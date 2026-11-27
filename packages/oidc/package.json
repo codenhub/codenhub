@@ -1,6 +1,6 @@
 {
   "name": "@codenhub/oidc",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "private": false,
   "description": "OpenID Connect for both sides: a relying-party client and an OpenID Provider on the Fetch API, built on @codenhub/jwt.",
   "keywords": [
