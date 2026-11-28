@@ -10,7 +10,7 @@ scope: What `@codenhub/oidc` 0.1 covers, the invariants it keeps, and the decisi
 >
 > The invariants and every decision in section 8 are approved by the maintainer.
 >
-> The display name is `OidcKit`. How the package is built, and why, is in [architecture.md](architecture.md). What remains before 0.1 is in [roadmap.md](roadmap.md).
+> The display name is `OidcKit`. How the package is built, and why, is in [architecture.md](architecture.md). What comes after 0.1 is in [roadmap.md](roadmap.md).
 
 ---
 

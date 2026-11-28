@@ -61,7 +61,7 @@ function subjectIssue(claims: Readonly<Record<string, unknown>>, subject: string
 
 /**
  * Checks the claims of a verified userinfo JWT (OpenID Connect Core §5.3.2): `iss` is the provider's and `aud`
- * holds this client when present, and the token is not another of the provider's JWTs.
+ * holds this client, and the token is not another of the provider's JWTs.
  */
 function jwtClaimIssues(
   header: { readonly typ?: string },

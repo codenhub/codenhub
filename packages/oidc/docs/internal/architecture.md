@@ -6,7 +6,7 @@ scope: How `@codenhub/oidc` is built and why, for whoever changes it next.
 
 # OidcKit architecture
 
-This records how `@codenhub/oidc` keeps the invariants of [scope.md](scope.md) section 4, and the reasoning behind choices that are not obvious from the code. Public behavior is in the package docs; this is for changing the package without breaking what it relies on. Decisions are listed in [scope.md](scope.md) section 8, and what remains before 0.1 in [roadmap.md](roadmap.md).
+This records how `@codenhub/oidc` keeps the invariants of [scope.md](scope.md) section 4, and the reasoning behind choices that are not obvious from the code. Public behavior is in the package docs; this is for changing the package without breaking what it relies on. Decisions are listed in [scope.md](scope.md) section 8, and what comes after 0.1 in [roadmap.md](roadmap.md).
 
 ## What the package defends against
 
