@@ -156,6 +156,7 @@ describe("formPostResponse", () => {
     ["a port", "https://app.example:8443/cb", "https://app.example:8443"],
     ["a custom scheme", "com.example.app:/callback", "com.example.app:"],
     ["a loopback address", "http://127.0.0.1:8000/cb", "http://127.0.0.1:8000"],
+    ["a custom scheme with an uppercase host", "myapp://Host.Example/cb", "myapp://host.example"],
   ])("restricts form-action to the redirect URI's origin for %s", (_label, uri, source) => {
     const policy = formPostResponse(uri, { code: "c" }).headers.get("content-security-policy");
 
