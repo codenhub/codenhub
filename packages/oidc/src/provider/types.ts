@@ -846,9 +846,9 @@ export interface AuthorizationGrant {
   readonly authTime: number;
   /** Granted scopes: a subset of the requested ones, including `openid`. */
   readonly scopes: readonly string[];
-  /** Authentication methods, such as `["pwd", "otp"]` (RFC 8176). */
+  /** Authentication methods, such as `["pwd", "otp"]` (RFC 8176), each a non-empty string. */
   readonly amr?: readonly string[];
-  /** Authentication context class. */
+  /** Authentication context class, a non-empty string. */
   readonly acr?: string;
   /**
    * The app's identifier for the session this sign-in belongs to: a non-empty string of visible ASCII (no space,

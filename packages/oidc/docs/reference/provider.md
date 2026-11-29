@@ -375,7 +375,7 @@ A user the app authenticated, and what they granted.
 readonly acr?: string;
 ```
 
-Authentication context class.
+Authentication context class, a non-empty string.
 
 #### AuthorizationGrant › amr
 
@@ -383,7 +383,7 @@ Authentication context class.
 readonly amr?: readonly string[];
 ```
 
-Authentication methods, such as `["pwd", "otp"]` (RFC 8176).
+Authentication methods, such as `["pwd", "otp"]` (RFC 8176), each a non-empty string.
 
 #### AuthorizationGrant › authTime
 

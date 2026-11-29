@@ -697,6 +697,20 @@ describe("completeAuthorization", () => {
     expect(retry.ok).toBe(true);
   });
 
+  it.each([
+    ["an amr with an empty entry", { amr: ["pwd", ""] }, "outcome.amr"],
+    ["an amr that is a string", { amr: "pwd" }, "outcome.amr"],
+    ["an empty acr", { acr: "" }, "outcome.acr"],
+    ["an acr that is a number", { acr: 2 }, "outcome.acr"],
+  ])("shouldThrowTypeErrorAndKeepInteractionFor%s", async (_name, members, path) => {
+    const interaction = await beginOk();
+    const attempt = completeAuthorization(options, interaction.id, { ...GRANT, ...members } as AuthorizationGrant);
+    await expect(attempt).rejects.toThrow(TypeError);
+    await expect(attempt).rejects.toThrow(path);
+    const retry = await completeAuthorization(options, interaction.id, GRANT);
+    expect(retry.ok).toBe(true);
+  });
+
   it("shouldGiveTheCodeTheClientsOwnLifetime", async () => {
     store.addClient({ ...client, ttl: { code: 300 } });
     const saveSpy = vi.spyOn(store, "saveCode");
