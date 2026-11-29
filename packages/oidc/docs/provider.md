@@ -501,7 +501,7 @@ A code lasts `ttl.code` seconds, 60 by default, or the client's own `ttl.code`, 
 
 The method throws `TypeError` in two cases, and they are different:
 
-- **The outcome is the wrong shape**, such as a `subject` that is missing or not 1 to 255 characters of visible ASCII, an `authTime` that is not a non-negative integer, a `sessionId` that is empty or not visible ASCII, or a denial with extra members. This is checked before the interaction is taken, so the interaction is still usable and the app can fix the call and retry.
+- **The outcome is the wrong shape**, such as a `subject` that is missing or not 1 to 255 characters of visible ASCII, an `authTime` that is not a non-negative integer, a `sessionId` that is empty or not visible ASCII, a member a grant does not have, such as a misspelled `sessionID`, or a denial with extra members. This is checked before the interaction is taken, so the interaction is still usable and the app can fix the call and retry.
 - **The outcome contradicts the request**: scopes the client did not request or no `openid`, an `authTime` in the future, an `authTime` before the interaction under `prompt=login`, or an `authTime` more than the requested `max_age` seconds before the request. The interaction has already been taken at this point, so it is gone. The app must restart the sign-in. These are bugs in the login flow, and the package refuses them rather than issue a code that would skip the step the client asked for.
 
 ### Pairwise subjects
@@ -593,7 +593,7 @@ A client takes part by registering a [`backchannelLogout`](store.md#client-recor
 
 - `null` when the client is unknown, or its record has no `backchannelLogout`. There is nothing to send, so the app skips it.
 - Otherwise a `POST` `Request` to the client's `uri`, with `Content-Type: application/x-www-form-urlencoded` and the body `logout_token=<token>`.
-- A `TypeError` when the call itself is wrong, which is a bug in the app: `clientId` is not a non-empty string, `subject` and `sessionId` are both absent, `subject` is present and is not 1 to 255 characters of visible ASCII, `sessionId` is present and is not a non-empty string, or the client's `sessionRequired` is `true` and there is no `sessionId`. The call is checked before the store is read, so these throw whether or not the client exists, except `sessionRequired`, which needs the record. A store that returns a malformed record makes it reject with `TypeError`, like every other method.
+- A `TypeError` when the call itself is wrong, which is a bug in the app: `clientId` is not a non-empty string, `subject` and `sessionId` are both absent, `subject` is present and is not 1 to 255 characters of visible ASCII, `sessionId` is present and is not a non-empty string of visible ASCII, the request has a member other than `clientId`, `subject` and `sessionId`, such as a misspelled `sessionID`, or the client's `sessionRequired` is `true` and there is no `sessionId`. The call is checked before the store is read, so these throw whether or not the client exists, except `sessionRequired`, which needs the record. A store that returns a malformed record makes it reject with `TypeError`, like every other method.
 
 Give `subject`, `sessionId` or both. A client that registered `sessionRequired: true` needs the `sessionId`, since it finds the session to end by `sid`. Giving both is the most useful when the client keeps sessions by either.
 
@@ -968,7 +968,7 @@ The value is a frozen copy of the token's [record](store.md#keys-and-records): `
 
 The audience is checked before the scopes, so a token for another API is refused as invalid rather than told which scopes it lacks. The failure's issue code is the RFC 6750 error, `invalid_token` for a request with no token, and it has the token's `clientId` once the store found the token. Each response is `no-store` and carries no CORS headers, since the app owns its API's cross-origin policy. Leave `audience` out only for an API that every access token of the provider may call: without it, a token issued for another resource server passes.
 
-`authenticate` never throws for a request and does not report to [`onDiagnostic`](#diagnostics), since a refused API call is the API's to log. It rejects when the store does, and with a `TypeError` when the options are malformed: not an object, `scopes` that is not an array of scope tokens, or an `audience` that is not a non-empty string. A resource server that does not share the store verifies a JWT access token offline instead; see [JWT access tokens](#jwt-access-tokens). Token introspection (RFC 7662) is not supported.
+`authenticate` never throws for a request and does not report to [`onDiagnostic`](#diagnostics), since a refused API call is the API's to log. It rejects when the store does, and with a `TypeError` when the options are malformed: not an object, a member other than `scopes` and `audience`, such as a misspelled `scope`, `scopes` that is not an array of scope tokens, or an `audience` that is not a non-empty string. A resource server that does not share the store verifies a JWT access token offline instead; see [JWT access tokens](#jwt-access-tokens). Token introspection (RFC 7662) is not supported.
 
 ## Userinfo
 

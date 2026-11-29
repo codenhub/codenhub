@@ -48,6 +48,9 @@ export const SCOPE_TOKEN = /^[\x21\x23-\x5B\x5D-\x7E]+$/;
  */
 export const SUBJECT = /^[!-~]{1,255}$/;
 
+/** A session identifier the app names: a non-empty run of visible ASCII, no space, control or non-ASCII character. */
+export const SESSION_ID = /^[!-~]+$/;
+
 const SECONDS_PER_DAY = 86_400;
 
 interface TtlRule {
@@ -61,7 +64,11 @@ const TTL_RULES = {
   interaction: { fallback: 1800, minimum: 60, maximum: SECONDS_PER_DAY },
   accessToken: { fallback: 600, minimum: 60, maximum: SECONDS_PER_DAY },
   idToken: { fallback: 600, minimum: 60, maximum: SECONDS_PER_DAY },
-  refreshToken: { fallback: 30 * SECONDS_PER_DAY, minimum: 60, maximum: 365 * SECONDS_PER_DAY },
+  refreshToken: {
+    fallback: 30 * SECONDS_PER_DAY,
+    minimum: 60,
+    maximum: 365 * SECONDS_PER_DAY,
+  },
 } as const satisfies Record<string, TtlRule>;
 
 /** Token lifetimes in seconds, every one resolved. */
@@ -161,12 +168,22 @@ const MAX_OPTION_NAME_LENGTH = 64;
  * still counts. `prefix` is the path of the nested object, such as `endpoints.`, or empty at the top level.
  */
 function rejectUnknownOptions(options: object, known: Readonly<Record<string, unknown>>, prefix: string): void {
-  for (const name of Object.keys(options)) {
-    if (!Object.hasOwn(known, name)) {
-      const shown = name.length > MAX_OPTION_NAME_LENGTH ? `${name.slice(0, MAX_OPTION_NAME_LENGTH)}...` : name;
-      fail(`${prefix}${shown}`, "is not an option");
-    }
+  const unknown = findUnknownMember(options, known);
+  if (unknown !== undefined) {
+    fail(`${prefix}${unknown}`, "is not an option");
   }
+}
+
+/**
+ * Returns the first own enumerable string key of `value` that `known` does not list, cut to 64 characters and `...`
+ * so a message can quote it, or `undefined` when every key is known. A member whose value is `undefined` still counts.
+ */
+export function findUnknownMember(value: object, known: Readonly<Record<string, unknown>>): string | undefined {
+  const name = Object.keys(value).find((key) => !Object.hasOwn(known, key));
+  if (name === undefined) {
+    return undefined;
+  }
+  return name.length > MAX_OPTION_NAME_LENGTH ? `${name.slice(0, MAX_OPTION_NAME_LENGTH)}...` : name;
 }
 
 /** Every member of {@link ProviderOptions}; the type keeps the list complete. */

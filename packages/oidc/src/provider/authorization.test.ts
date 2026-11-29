@@ -72,7 +72,11 @@ function query(overrides: Readonly<Record<string, string | null>> = {}): string 
 const getRequest = (search: string): Request => new Request(`${ISSUER}/authorize?${search}`);
 
 const postRequest = (body: string, contentType = "application/x-www-form-urlencoded"): Request =>
-  new Request(`${ISSUER}/authorize`, { method: "POST", headers: { "content-type": contentType }, body });
+  new Request(`${ISSUER}/authorize`, {
+    method: "POST",
+    headers: { "content-type": contentType },
+    body,
+  });
 
 function failureOf(result: OidcResult<unknown, AuthorizationFailure>): AuthorizationFailure {
   if (result.ok) {
@@ -198,7 +202,11 @@ describe("beginAuthorization", () => {
 
     it("shouldAcceptAScopeOnlyTheClientRecordAllows", async () => {
       // `data:ns:read` is in no `scopes` option: it lives only in the client's record.
-      store.addClient({ ...client, clientId: "db-app", scopes: [...client.scopes, "data:ns:read"] });
+      store.addClient({
+        ...client,
+        clientId: "db-app",
+        scopes: [...client.scopes, "data:ns:read"],
+      });
 
       const interaction = await beginOk(query({ client_id: "db-app", scope: "openid data:ns:read" }));
 
@@ -213,7 +221,11 @@ describe("beginAuthorization", () => {
     });
 
     it("shouldRefuseAScopeThatIsNotAScopeTokenEvenWhenTheClientRecordListsIt", async () => {
-      store.addClient({ ...client, clientId: "odd-app", scopes: ["openid", 'say"hi', "café"] });
+      store.addClient({
+        ...client,
+        clientId: "odd-app",
+        scopes: ["openid", 'say"hi', "café"],
+      });
 
       const quote = failureOf(
         await beginAuthorization(options, getRequest(query({ client_id: "odd-app", scope: 'openid say"hi' }))),
@@ -244,7 +256,10 @@ describe("beginAuthorization", () => {
 
     it("shouldReturnLoginHintAndUiLocales", async () => {
       const interaction = await beginOk(query({ login_hint: "ana@example.test", ui_locales: "fr en" }));
-      expect(interaction).toMatchObject({ loginHint: "ana@example.test", uiLocales: ["fr", "en"] });
+      expect(interaction).toMatchObject({
+        loginHint: "ana@example.test",
+        uiLocales: ["fr", "en"],
+      });
     });
 
     it("shouldDropEmptyUiLocaleEntries", async () => {
@@ -259,7 +274,11 @@ describe("beginAuthorization", () => {
 
     it("shouldReturnAcrValuesClaimsLocalesAndDisplayWhenRequested", async () => {
       const interaction = await beginOk(
-        query({ acr_values: "urn:loa:2 urn:loa:1", claims_locales: "pt-BR en", display: "popup" }),
+        query({
+          acr_values: "urn:loa:2 urn:loa:1",
+          claims_locales: "pt-BR en",
+          display: "popup",
+        }),
       );
       expect(interaction).toMatchObject({
         acrValues: ["urn:loa:2", "urn:loa:1"],
@@ -270,7 +289,13 @@ describe("beginAuthorization", () => {
 
     it("shouldSaveAcrValuesClaimsLocalesAndDisplayInTheInteractionRecord", async () => {
       const saveSpy = vi.spyOn(store, "saveInteraction");
-      await beginOk(query({ acr_values: "urn:loa:2", claims_locales: "en", display: "wap" }));
+      await beginOk(
+        query({
+          acr_values: "urn:loa:2",
+          claims_locales: "en",
+          display: "wap",
+        }),
+      );
       expect(saveSpy.mock.calls[0]?.[1]).toMatchObject({
         acrValues: ["urn:loa:2"],
         claimsLocales: ["en"],
@@ -562,7 +587,9 @@ describe("completeAuthorization", () => {
 
   it("shouldKeepRegisteredQueryOnCodeRedirect", async () => {
     const registered = "https://app.example/cb?a&team=a%20b&v=~1";
-    store = createMemoryStore({ clients: [{ ...client, redirectUris: [registered] }] });
+    store = createMemoryStore({
+      clients: [{ ...client, redirectUris: [registered] }],
+    });
     options = resolveOptions({
       issuer: ISSUER,
       signingKeys: [keyPair],
@@ -612,8 +639,15 @@ describe("completeAuthorization", () => {
   it("shouldCarryAmrAndAcrIntoCodeRecord", async () => {
     const saveSpy = vi.spyOn(store, "saveCode");
     const interaction = await beginOk();
-    await completeAuthorization(options, interaction.id, { ...GRANT, amr: ["pwd", "otp"], acr: "urn:example:loa2" });
-    expect(saveSpy.mock.calls[0]?.[1]).toMatchObject({ amr: ["pwd", "otp"], acr: "urn:example:loa2" });
+    await completeAuthorization(options, interaction.id, {
+      ...GRANT,
+      amr: ["pwd", "otp"],
+      acr: "urn:example:loa2",
+    });
+    expect(saveSpy.mock.calls[0]?.[1]).toMatchObject({
+      amr: ["pwd", "otp"],
+      acr: "urn:example:loa2",
+    });
   });
 
   it("shouldOmitAmrAndAcrWhenGrantOmitsThem", async () => {
@@ -629,8 +663,13 @@ describe("completeAuthorization", () => {
   it("shouldCarrySessionIdIntoCodeRecord", async () => {
     const saveSpy = vi.spyOn(store, "saveCode");
     const interaction = await beginOk();
-    await completeAuthorization(options, interaction.id, { ...GRANT, sessionId: "session-42" });
-    expect(saveSpy.mock.calls[0]?.[1]).toMatchObject({ sessionId: "session-42" });
+    await completeAuthorization(options, interaction.id, {
+      ...GRANT,
+      sessionId: "session-42",
+    });
+    expect(saveSpy.mock.calls[0]?.[1]).toMatchObject({
+      sessionId: "session-42",
+    });
   });
 
   it("shouldOmitSessionIdFromCodeRecordWhenGrantOmitsIt", async () => {
@@ -648,7 +687,10 @@ describe("completeAuthorization", () => {
     ["a string with a non-ASCII character", "sessão"],
   ])("shouldThrowTypeErrorAndKeepInteractionForSessionIdThatIs%s", async (_name, sessionId) => {
     const interaction = await beginOk();
-    const attempt = completeAuthorization(options, interaction.id, { ...GRANT, sessionId } as AuthorizationGrant);
+    const attempt = completeAuthorization(options, interaction.id, {
+      ...GRANT,
+      sessionId,
+    } as AuthorizationGrant);
     await expect(attempt).rejects.toThrow(TypeError);
     await expect(attempt).rejects.toThrow("outcome.sessionId");
     const retry = await completeAuthorization(options, interaction.id, GRANT);
@@ -660,14 +702,18 @@ describe("completeAuthorization", () => {
     const saveSpy = vi.spyOn(store, "saveCode");
     const interaction = await beginOk();
     await completeAuthorization(options, interaction.id, GRANT);
-    expect(saveSpy.mock.calls[0]?.[1]).toMatchObject({ expiresAt: NOW_SECONDS + 300 });
+    expect(saveSpy.mock.calls[0]?.[1]).toMatchObject({
+      expiresAt: NOW_SECONDS + 300,
+    });
   });
 
   it("shouldKeepTheProviderInteractionLifetimeWhateverTheClientSets", async () => {
     store.addClient({ ...client, ttl: { code: 300, accessToken: 120 } });
     const saveSpy = vi.spyOn(store, "saveInteraction");
     await beginOk();
-    expect(saveSpy.mock.calls[0]?.[1]).toMatchObject({ expiresAt: NOW_SECONDS + DEFAULT_INTERACTION_TTL });
+    expect(saveSpy.mock.calls[0]?.[1]).toMatchObject({
+      expiresAt: NOW_SECONDS + DEFAULT_INTERACTION_TTL,
+    });
   });
 
   it("shouldReturnNotFoundWhenTheClientWasRemovedDuringTheInteraction", async () => {
@@ -688,7 +734,10 @@ describe("completeAuthorization", () => {
     ["a denial", { error: "access_denied" } as const],
   ])("shouldReturnNotFoundFor%sWhenTheRedirectUriWasRemovedDuringTheInteraction", async (_name, outcome) => {
     const interaction = await beginOk();
-    store.addClient({ ...client, redirectUris: ["https://app.example/other"] });
+    store.addClient({
+      ...client,
+      redirectUris: ["https://app.example/other"],
+    });
     const saveSpy = vi.spyOn(store, "saveCode");
     const result = await completeAuthorization(options, interaction.id, outcome);
     expect(!result.ok && result.error.issues).toEqual([{ code: "interaction_not_found" }]);
@@ -716,16 +765,23 @@ describe("completeAuthorization", () => {
       scopes: ["openid", "profile", "email"],
     });
     expect(result.ok).toBe(true);
-    expect(saveSpy.mock.calls[0]?.[1]).toMatchObject({ scopes: ["openid", "email"] });
+    expect(saveSpy.mock.calls[0]?.[1]).toMatchObject({
+      scopes: ["openid", "email"],
+    });
   });
 
   it("shouldDropFromTheCodeAResourceRemovedFromTheClientDuringTheInteraction", async () => {
-    store.addClient({ ...client, resources: ["https://a.example", "https://b.example"] });
+    store.addClient({
+      ...client,
+      resources: ["https://a.example", "https://b.example"],
+    });
     const saveSpy = vi.spyOn(store, "saveCode");
     const interaction = await beginOk(`${query()}&resource=https%3A%2F%2Fa.example&resource=https%3A%2F%2Fb.example`);
     store.addClient({ ...client, resources: ["https://b.example"] });
     await completeAuthorization(options, interaction.id, GRANT);
-    expect(saveSpy.mock.calls[0]?.[1]).toMatchObject({ resources: ["https://b.example"] });
+    expect(saveSpy.mock.calls[0]?.[1]).toMatchObject({
+      resources: ["https://b.example"],
+    });
   });
 
   it("shouldSaveACodeWithoutResourcesWhenEveryResourceWasRemovedDuringTheInteraction", async () => {
@@ -740,13 +796,20 @@ describe("completeAuthorization", () => {
   it("shouldSaveGrantedScopesDeduplicated", async () => {
     const saveSpy = vi.spyOn(store, "saveCode");
     const interaction = await beginOk();
-    await completeAuthorization(options, interaction.id, { ...GRANT, scopes: ["openid", "openid", "profile"] });
-    expect(saveSpy.mock.calls[0]?.[1]).toMatchObject({ scopes: ["openid", "profile"] });
+    await completeAuthorization(options, interaction.id, {
+      ...GRANT,
+      scopes: ["openid", "openid", "profile"],
+    });
+    expect(saveSpy.mock.calls[0]?.[1]).toMatchObject({
+      scopes: ["openid", "profile"],
+    });
   });
 
   it("shouldRedirectDenialWithErrorAndNoCode", async () => {
     const interaction = await beginOk();
-    const result = await completeAuthorization(options, interaction.id, { error: "login_required" });
+    const result = await completeAuthorization(options, interaction.id, {
+      error: "login_required",
+    });
     expect(result.ok).toBe(true);
     const response = result.ok ? result.value : null;
     expectErrorRedirect(response, "login_required");
@@ -782,7 +845,11 @@ describe("completeAuthorization", () => {
   it("shouldNotConsumeInteractionWhenOutcomeShapeIsInvalid", async () => {
     const interaction = await beginOk();
     await expect(
-      completeAuthorization(options, interaction.id, { subject: "", authTime: NOW_SECONDS, scopes: ["openid"] }),
+      completeAuthorization(options, interaction.id, {
+        subject: "",
+        authTime: NOW_SECONDS,
+        scopes: ["openid"],
+      }),
     ).rejects.toThrow(TypeError);
     const result = await completeAuthorization(options, interaction.id, GRANT);
     expect(result.ok).toBe(true);
@@ -804,21 +871,30 @@ describe("completeAuthorization", () => {
     const interaction = await beginOk(query({ max_age: "60" }));
     // The login was 50 s old when the request arrived; the user then spent 20 s on the consent page.
     clockMs += 20_000;
-    const result = await completeAuthorization(options, interaction.id, { ...GRANT, authTime: NOW_SECONDS - 50 });
+    const result = await completeAuthorization(options, interaction.id, {
+      ...GRANT,
+      authTime: NOW_SECONDS - 50,
+    });
     expect(result.ok).toBe(true);
   });
 
   it("shouldAcceptMaxAgeZeroForALoginAfterTheRequest", async () => {
     const interaction = await beginOk(query({ max_age: "0" }));
     clockMs += 3_000;
-    const result = await completeAuthorization(options, interaction.id, { ...GRANT, authTime: NOW_SECONDS + 2 });
+    const result = await completeAuthorization(options, interaction.id, {
+      ...GRANT,
+      authTime: NOW_SECONDS + 2,
+    });
     expect(result.ok).toBe(true);
   });
 
   it("shouldThrowTypeErrorForMaxAgeZeroWithALoginBeforeTheRequest", async () => {
     const interaction = await beginOk(query({ max_age: "0" }));
     await expect(
-      completeAuthorization(options, interaction.id, { ...GRANT, authTime: NOW_SECONDS - 1 }),
+      completeAuthorization(options, interaction.id, {
+        ...GRANT,
+        authTime: NOW_SECONDS - 1,
+      }),
     ).rejects.toThrow("outcome.authTime");
   });
 
@@ -826,7 +902,10 @@ describe("completeAuthorization", () => {
     const interaction = await beginOk(query({ prompt: "login" }));
     clockMs += 10_000;
     await expect(
-      completeAuthorization(options, interaction.id, { ...GRANT, authTime: NOW_SECONDS - 10 }),
+      completeAuthorization(options, interaction.id, {
+        ...GRANT,
+        authTime: NOW_SECONDS - 10,
+      }),
     ).rejects.toThrow("outcome.authTime");
   });
 
@@ -859,6 +938,8 @@ describe("completeAuthorization", () => {
     ["a fractional authTime", { ...GRANT, authTime: 1.5 }, "outcome.authTime"],
     ["scopes that are not an array", { ...GRANT, scopes: "openid" }, "outcome.scopes"],
     ["amr that is not an array", { ...GRANT, amr: "pwd" }, "outcome.amr"],
+    ["a misspelled member", { ...GRANT, sessionID: "session-1" }, "outcome.sessionID is not a member"],
+    ["an unknown member set to undefined", { ...GRANT, acr_values: undefined }, "outcome.acr_values is not a member"],
     ["an acr that is not a string", { ...GRANT, acr: 1 }, "outcome.acr"],
   ])("shouldThrowTypeErrorNamingMemberFor%s", async (_name, outcome, member) => {
     const interaction = await beginOk();
@@ -880,7 +961,10 @@ describe("completeAuthorization", () => {
 
   it("shouldNotEchoOutcomeValueInTypeError", async () => {
     const interaction = await beginOk();
-    const outcome = { ...GRANT, authTime: "leak-me-authtime" } as unknown as AuthorizationGrant;
+    const outcome = {
+      ...GRANT,
+      authTime: "leak-me-authtime",
+    } as unknown as AuthorizationGrant;
     const error = await completeAuthorization(options, interaction.id, outcome).catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(TypeError);
     expect((error as Error).message).not.toContain("leak-me-authtime");
@@ -899,10 +983,18 @@ describe("requirePkce", () => {
     ...(requirePkce === undefined ? {} : { requirePkce }),
   });
   const withoutPkce = (overrides: Readonly<Record<string, string | null>> = {}): string =>
-    query({ client_id: "confidential", code_challenge: null, code_challenge_method: null, nonce: NONCE, ...overrides });
+    query({
+      client_id: "confidential",
+      code_challenge: null,
+      code_challenge_method: null,
+      nonce: NONCE,
+      ...overrides,
+    });
 
   beforeEach(() => {
-    store = createMemoryStore({ clients: [client, confidential(false), { ...confidential(), clientId: "strict" }] });
+    store = createMemoryStore({
+      clients: [client, confidential(false), { ...confidential(), clientId: "strict" }],
+    });
     options = resolveOptions({
       issuer: ISSUER,
       signingKeys: [keyPair],
@@ -970,9 +1062,17 @@ describe("requirePkce", () => {
   it("shouldAcceptAValidChallengeFromAClientThatTurnedPkceOffAndKeepIt", async () => {
     const saveSpy = vi.spyOn(store, "saveInteraction");
 
-    await beginOk(withoutPkce({ code_challenge: RFC_CHALLENGE, code_challenge_method: "S256", nonce: null }));
+    await beginOk(
+      withoutPkce({
+        code_challenge: RFC_CHALLENGE,
+        code_challenge_method: "S256",
+        nonce: null,
+      }),
+    );
 
-    expect(saveSpy.mock.calls[0]?.[1]).toMatchObject({ codeChallenge: RFC_CHALLENGE });
+    expect(saveSpy.mock.calls[0]?.[1]).toMatchObject({
+      codeChallenge: RFC_CHALLENGE,
+    });
   });
 
   it.each([
@@ -1028,11 +1128,17 @@ describe("response_mode", () => {
 
   it("answers a form_post denial with a page that posts the error", async () => {
     const interaction = await beginOk(query({ response_mode: "form_post" }));
-    const result = await completeAuthorization(options, interaction.id, { error: "access_denied" });
+    const result = await completeAuthorization(options, interaction.id, {
+      error: "access_denied",
+    });
 
     const page = await formPostOf(result.ok ? result.value : null);
 
-    expect(page.fields).toEqual({ error: "access_denied", state: STATE, iss: ISSUER });
+    expect(page.fields).toEqual({
+      error: "access_denied",
+      state: STATE,
+      iss: ISSUER,
+    });
   });
 
   it.each([
@@ -1145,7 +1251,10 @@ describe("extensions", () => {
   it("passes the parameters the provider does not recognize to the app, frozen", async () => {
     const interaction = await beginOk(query({ screen_hint: "signup", "x-tenant": "acme" }));
 
-    expect(interaction.extensions).toEqual({ screen_hint: "signup", "x-tenant": "acme" });
+    expect(interaction.extensions).toEqual({
+      screen_hint: "signup",
+      "x-tenant": "acme",
+    });
     expect(Object.isFrozen(interaction.extensions)).toBe(true);
   });
 
@@ -1187,7 +1296,9 @@ describe("extensions", () => {
     await beginOk(query({ screen_hint: "signup" }));
     await beginOk();
 
-    expect(saveSpy.mock.calls[0]?.[1].extensions).toEqual({ screen_hint: "signup" });
+    expect(saveSpy.mock.calls[0]?.[1].extensions).toEqual({
+      screen_hint: "signup",
+    });
     expect(Object.hasOwn(saveSpy.mock.calls[1]?.[1] ?? {}, "extensions")).toBe(false);
   });
 
@@ -1206,7 +1317,9 @@ describe("denial codes", () => {
     "redirects a %s denial to the client",
     async (error) => {
       const interaction = await beginOk();
-      const result = await completeAuthorization(options, interaction.id, { error });
+      const result = await completeAuthorization(options, interaction.id, {
+        error,
+      });
 
       expect(result.ok).toBe(true);
       expectErrorRedirect(result.ok ? result.value : null, error);

@@ -1,7 +1,7 @@
 import { failWith, ok } from "../shared/result";
 import type { OidcResult } from "../shared/types";
 import { findBearerAccessToken } from "./bearer";
-import { type ResolvedOptions, SCOPE_TOKEN } from "./options";
+import { findUnknownMember, type ResolvedOptions, SCOPE_TOKEN } from "./options";
 import { resourceChallengeResponse } from "./responses";
 import type {
   AccessTokenRecord,
@@ -11,6 +11,9 @@ import type {
 } from "./types";
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
+
+/** Every member of {@link AuthenticateOptions}; the type keeps the list complete. */
+const AUTHENTICATE_OPTIONS: Readonly<Record<keyof AuthenticateOptions, true>> = { scopes: true, audience: true };
 
 /** The requirements, checked: the scopes each once, in the order given. */
 interface Requirements {
@@ -63,6 +66,10 @@ function readRequirements(requirements: unknown): Requirements {
   }
   if (!isRecord(requirements) || Array.isArray(requirements)) {
     throw new TypeError("authenticate: options must be an object");
+  }
+  const unknown = findUnknownMember(requirements, AUTHENTICATE_OPTIONS);
+  if (unknown !== undefined) {
+    throw new TypeError(`authenticate: options.${unknown} is not an option`);
   }
   const { scopes, audience } = requirements as AuthenticateOptions;
   if (
