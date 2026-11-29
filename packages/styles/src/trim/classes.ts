@@ -17,9 +17,13 @@ export const WRITTEN_HEAD = /^\s*(?:\/\*! tailwindcss [^*]*\*\/\s*)?\/\*! @coden
    `btn: true` are found. A word may hold a dot or a slash, for a utility such
    as `px-1.5`; one that is not a class is read again by its parts around each,
    as the words they were before 0.12.0, so `styles.btn` still finds `btn` and
-   every class without a dot or a slash is found where it was. */
+   every class without a dot or a slash is found where it was. No class starts
+   or ends with either, so one at an end is punctuation, as the full stop in
+   `// keeps px-1.5.`, and is left off first. */
 export function* findClasses(content: string, known: ReadonlySet<string>): Generator<string, void, undefined> {
-  for (const word of splitWords(content, String.raw`\w:\-./`)) {
+  for (const raw of splitWords(content, String.raw`\w:\-./`)) {
+    const word = raw.replace(/^[./]+|[./]+$/g, "");
+
     if (known.has(word)) {
       yield word;
     } else if (!/[./]/.test(word)) {

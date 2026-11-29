@@ -30,6 +30,7 @@ describe("findClasses", () => {
     ["a class attribute", `<div class="px-1.5 gap-0.5">`, ["px-1.5", "gap-0.5"]],
     ["a variant", `<div class="md:mt-2.5 hover:p-3.5">`, ["md:mt-2.5", "hover:p-3.5"]],
     ["a class directive", `<div class:px-1.5={isTight}>`, ["px-1.5"]],
+    ["a comment that ends a sentence with one", "// keeps px-1.5. and w-1/2/", ["px-1.5", "w-1/2"]],
     ["a fraction", `<div class="w-1/2 md:max-w-3/4 inset-x-1/3">`, ["w-1/2", "md:max-w-3/4", "inset-x-1/3"]],
   ])("finds a utility with a dot or a slash in %s", (_where, content, names) => {
     expect([...found(content)].sort()).toEqual([...names].sort());

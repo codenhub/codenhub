@@ -2,7 +2,7 @@
 title: Vite
 description: Incluir solo las clases que usan tus páginas desde un proyecto Vite que no usa Tailwind, con el plugin de Vite del paquete.
 order: 6
-source: 2825aa37bfc31a021237dec63be3659da78fcc38
+source: 1ed409424c6469c505c4ea4d80f908b5fdca300c
 ---
 
 # Vite
@@ -61,7 +61,7 @@ Cada una se recorta a partir de su propio archivo, así que `/components` recort
 
 El import se recorta dondequiera que Vite lo resuelva: un `import` de JavaScript, un `@import` de CSS, un archivo CSS que otro archivo CSS importa, un `@use` o un `@import` de Sass, Lightning CSS como transformador de CSS de Vite, y las consultas `?inline`, `?url` y `?raw` de Vite. Una URL `pkg:` de Sass, como en `@use "pkg:@codenhub/styles"`, es la excepción: Sass la resuelve sin preguntar a Vite, así que se publica la hoja de estilos entera. Escribe `@use "@codenhub/styles"` en su lugar.
 
-La hoja de estilos recortada contiene lo que escribe [`chs build`](./without-a-bundler.md#opciones): el tema y sus tokens, el reset, las reglas base de las que depende cada componente, las cuatro clases que se conservan las nombre o no un archivo (`.dark`, `.theme-dark`, `.theme-light` y `.disabled`), cada clase de StyleKit que usan tus archivos, y cada [utilidad de Tailwind](./without-a-bundler.md#utilidades-de-tailwind) que nombran, escrita en la que importes de `@codenhub/styles`, `/components` y `/native`, y nunca en una estética. Siempre va minificada. Una estética que importas se recorta igual, a sus reglas para las clases que usan tus archivos; el import ya dice qué estéticas quieres, así que no hay nada que configurar.
+La hoja de estilos recortada contiene lo que escribe [`chs build`](./without-a-bundler.md#opciones): el tema y sus tokens, el reset donde la hoja de estilos lo tiene, que `/components` no tiene, las reglas base de las que depende cada componente, las cuatro clases que se conservan las nombre o no un archivo (`.dark`, `.theme-dark`, `.theme-light` y `.disabled`), cada clase de StyleKit que usan tus archivos, y cada [utilidad de Tailwind](./without-a-bundler.md#utilidades-de-tailwind) que nombran, escrita en la que importes de `@codenhub/styles`, `/components` y `/native`, y nunca en una estética. Siempre va minificada. Una estética que importas se recorta igual, a sus reglas para las clases que usan tus archivos; el import ya dice qué estéticas quieres, así que no hay nada que configurar.
 
 ## Qué archivos se leen
 
