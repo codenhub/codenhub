@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { COMPLETE, readOwnClasses, readSource } from "../../src/trim/index";
 import { withVariants } from "../../src/trim/own";
 import { classesOf, type Node, parse, serialize } from "../../src/trim/purge";
-import { compile, optimize, POLYFILLS_NONE } from "./tailwind";
+import { pinned, POLYFILLS_NONE } from "./tailwind";
 
 /* `chs build` and the Vite plugin trim a compiled stylesheet with the
    variants of its classes put in from `dist/classes.json`
@@ -15,7 +15,9 @@ import { compile, optimize, POLYFILLS_NONE } from "./tailwind";
    0.12.0 they trimmed `dist/purge/index.css`, which was `dist/index.css`
    outside its utilities layer and, inside it, the layer Tailwind compiles from
    `/tw` with every class a trim may drop. These tests hold each stylesheet to
-   the same, so for the same classes the trim writes the bytes it wrote. */
+   the same, so for the same classes the trim writes the bytes it wrote. Both
+   are what the release the package is built with writes, so the tests compile
+   with that release, not with the consumer's (`./tailwind.ts`). */
 
 const packageRoot = fileURLToPath(new URL("../..", import.meta.url));
 const own = await readOwnClasses();
@@ -26,14 +28,14 @@ const outsideUtilities = (tree: readonly Node[]) => serialize(tree.filter((node)
 
 async function compileTw(entry: string, candidates: string[]): Promise<Node[]> {
   const source = `@import ${JSON.stringify(pathToFileURL(path.join(packageRoot, "tw", entry)).href)};`;
-  const compiler = await compile(source, {
+  const compiler = await pinned.compile(source, {
     base: packageRoot,
     from: path.join(packageRoot, "own.css"),
     polyfills: POLYFILLS_NONE,
     onDependency() {},
   });
 
-  return parse(optimize(compiler.build(candidates), { minify: true }).code);
+  return parse(pinned.optimize(compiler.build(candidates), { minify: true }).code);
 }
 
 describe.each([

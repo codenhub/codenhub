@@ -7,14 +7,14 @@ import { describe, expect, test } from "vitest";
 
 import { readOwnClasses, readSource } from "../../src/trim/index";
 import { classSelector } from "../../src/trim/purge";
-import { compile, loadDesignSystem, optimize, POLYFILLS_NONE } from "./tailwind";
+import { compile, loadDesignSystem, optimize, pinned, POLYFILLS_NONE } from "./tailwind";
 
 /* `dist/utilities.json` is the table the generator writes Tailwind utilities
    from in a project that does not run Tailwind (docs/internal/generator.md).
    It is read from the catalog's Tailwind when the package is built; these
    tests hold it to the consumer's, loaded through `@tailwindcss/cli`
    (`./tailwind.ts`), so the Tailwind workflow fails when another release
-   writes a utility, a variant, a theme value, or the order differently. Both
+   writes a utility, a variant, or the order differently. Both
    sides go through that release's minifier, so a value it only spells another
    way is not a difference. */
 
@@ -35,12 +35,20 @@ const design = await loadDesignSystem(source, { base: packageRoot });
 const names = Object.keys(table.utilities);
 // The complete stylesheets, the ones the generator writes utilities into.
 const SOURCES = ["dist/index.css", "dist/components.css", "dist/native.css"];
+// The `/tw` entry each one is compiled from.
+const ENTRIES: Record<string, string> = {
+  "dist/index.css": "index.css",
+  "dist/components.css": "components/index.css",
+  "dist/native.css": "native.css",
+};
+const entrySource = (entry: string) =>
+  `@import ${JSON.stringify(pathToFileURL(path.join(packageRoot, "tw", entry)).href)};`;
 const variants = Object.keys(table.variants);
 const withVariants = [...names, ...variants.flatMap((variant) => names.map((name) => `${variant}:${name}`))];
 const minified = (css: string) => optimize(css, { minify: true }).code.trim();
 
-const consumerBuild = async (candidates: string[]) => {
-  const compiler = await compile(source, {
+const consumerBuild = async (candidates: string[], tailwind = { compile }, css = source) => {
+  const compiler = await tailwind.compile(css, {
     base: packageRoot,
     from: path.join(packageRoot, "consumer.css"),
     polyfills: POLYFILLS_NONE,
@@ -99,14 +107,27 @@ describe("dist/utilities.json", () => {
   });
 
   test.each(SOURCES)("ships the theme values Tailwind writes for the utilities that %s lacks", async (source) => {
-    const css = await consumerBuild(names);
+    /* Against the release the package is built with, not the consumer's: the
+       values stand in for the ones the complete stylesheet copies from that
+       release (`src/base/theme.css`), and a project that does not run Tailwind
+       has no release of its own. Releases change them: `--font-sans` is
+       `ui-sans-serif, …` in 4.3.2 and `-apple-system, …` in 4.3.4. */
+    const declared = new Map<string, string>();
+
+    postcss.parse(await consumerBuild(names, pinned, entrySource(ENTRIES[source]!))).walkAtRules("layer", (layer) => {
+      if (layer.params === "theme") {
+        layer.walkDecls((decl) => {
+          declared.set(decl.prop, decl.value);
+        });
+      }
+    });
+
     const theme = table.theme[source]!;
     const values = Object.fromEntries(
-      Object.keys(theme).map((property) => {
-        const value = new RegExp(`${property}:\\s*([^;]+);`).exec(css)?.[1] ?? "(none)";
-
-        return [property, minified(`a{b:${value}}`).replace(/^a\{b:|\}$/g, "")];
-      }),
+      Object.keys(theme).map((property) => [
+        property,
+        minified(`a{b:${declared.get(property) ?? "(none)"}}`).replace(/^a\{b:|\}$/g, ""),
+      ]),
     );
 
     expect(theme).toEqual(values);

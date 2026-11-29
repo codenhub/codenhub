@@ -1,4 +1,5 @@
 import { createRequire } from "node:module";
+import path from "node:path";
 
 /* The compiler a consumer's Tailwind runs, for the tests that compile `/tw` as
    a consumer does. It is the `@tailwindcss/node` that `@tailwindcss/cli`
@@ -19,7 +20,13 @@ import { createRequire } from "node:module";
 type TailwindNode = {
   compile(
     css: string,
-    options: { base: string; from: string; polyfills: number; onDependency(path: string): void },
+    options: {
+      base: string;
+      from: string;
+      polyfills: number;
+      onDependency(path: string): void;
+      customCssResolver?(id: string): Promise<string | undefined>;
+    },
   ): Promise<{ build(candidates: string[]): string }>;
   optimize(css: string, options: { minify: boolean }): { code: string };
   __unstable__loadDesignSystem(css: string, options: { base: string }): Promise<DesignSystem>;
@@ -38,6 +45,34 @@ export const {
   optimize,
   __unstable__loadDesignSystem: loadDesignSystem,
 } = requireFromCli("@tailwindcss/node") as TailwindNode;
+
+/* The compiler the package is built with, the catalog's pinned release, for
+   the tests that hold what the build wrote rather than what a consumer's
+   Tailwind writes. Releases minify differently: 4.3.2 merges
+   `.focus\:interactive:focus` into `.focus\:hoverable:focus`, which 4.3.4
+   writes apart, so shipped bytes match only the release that wrote them.
+   `@import "tailwindcss"` in `/tw` resolves from this package, which the
+   Tailwind workflow moves to another release, so it is pointed at the pinned
+   release's own, as `scripts/build-utilities.mjs` does. */
+const requireHere = createRequire(import.meta.url);
+const requirePinned = createRequire(requireHere.resolve("@tailwindcss/node"));
+const pinnedNode = requireHere("@tailwindcss/node") as TailwindNode;
+const pinnedRoot = path.dirname(requirePinned.resolve("tailwindcss/package.json"));
+
+export const pinned: Pick<TailwindNode, "compile" | "optimize"> = {
+  compile: (css, options) =>
+    pinnedNode.compile(css, {
+      ...options,
+      async customCssResolver(id) {
+        if (id === "tailwindcss") {
+          return path.join(pinnedRoot, "index.css");
+        }
+
+        return id.startsWith("tailwindcss/") ? path.join(pinnedRoot, id.slice("tailwindcss/".length)) : undefined;
+      },
+    }),
+  optimize: pinnedNode.optimize,
+};
 
 // `Polyfills` in `@tailwindcss/node`.
 export const POLYFILLS_NONE = 0;
