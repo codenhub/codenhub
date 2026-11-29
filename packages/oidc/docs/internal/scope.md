@@ -267,6 +267,24 @@ return provider.completeAuthorization(interaction, {
 - The client interoperates with `oidc-provider`.
 - The public API is stable enough to build the SSO application on.
 
+### Audit coverage
+
+The pre-tag audit of 0.1.0 (decisions 103 to 106) covered every entry point of the three exports: unknown and misspelt options at every level of each client call, provider option, provider call and client record; the type of every store record field read back, and the provider's clock; the store conformance cases against adapters that return their own columns or fill in defaults; the callback with `Request` objects from another Fetch API copy; concurrent code and refresh token replays; the `form_post` page's policy for unusual redirect URIs; `metadata` member names; and every claim of the docs and TSDoc against the code. Each context that found a defect is now a standing test beside the code it covers.
+
+Checked and found sound, so not to be raised again without new evidence:
+
+- The grant, `authenticate`, `backchannelLogout` and provider options refuse unknown members at every level, per `accessToken` format too.
+- Both `*_auth_signing_alg_values_supported` members are `@codenhub/jwt`'s `JWS_ALGORITHMS`, the list its verifier accepts; `id_token_signing_alg_values_supported` comes from the signing keys.
+- Every list read from the app or the store refuses holes, and the hard-coded mirrored lists (prompt values, response modes, grant types, auth methods) agree.
+- `metadata` cannot override a computed member, and prototype keys, depth and size are bounded.
+- `authenticate` answers each RFC 6750 case with the documented status, challenge and issue code, `no-store` and no CORS.
+- Revocation answers `400` for another client's token and `200` for an unknown one, as RFC 7009 §2.1 and decision 27 say, and reports neither unknown token to diagnostics.
+- The back-channel logout token and request meet OpenID Connect Back-Channel Logout 1.0, `sid` included when `sessionRequired` is set.
+- Diagnostics carry no token or secret (decisions 61 and 89).
+- A non-canonical issuer or endpoint is refused, and a failed JWKS export is not cached.
+
+Left open by the audit: whether the `form_post` page's `form-action` should allow the redirects a callback may follow, how an IPv6 literal host is written in that policy, and whether `backchannel_logout_supported` should follow whether the app sends logout requests at all.
+
 ---
 
 ## 8. Decisions
