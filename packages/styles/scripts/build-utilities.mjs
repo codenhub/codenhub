@@ -8,12 +8,13 @@
  *   utility in, where `$s` stands for the selector and `$b` for the body.
  * - `stride`: how many classes are ranked.
  * - `utilities`: each utility of `lib/utilities.mjs`, as `[rank, body]`.
- * - `rules`: for each node of the utilities layer of `dist/purge/index.css`,
+ * - `rules`: for each node of the utilities layer of the complete stylesheet
+ *   with the variants of the package's classes put in,
  *   the sort key of the class that writes it, or `null` where no utility's
  *   place relative to it matters, so the generator merges each utility before
  *   the first keyed node that sorts after it.
- * - `theme`: the theme values the utilities read that `dist/purge/index.css`
- *   does not declare, such as `--container-md`.
+ * - `theme`: the theme values the utilities read that `dist/index.css` does
+ *   not declare, such as `--container-md`.
  *
  * A rank is the class's position in the order Tailwind writes the utilities
  * layer in when it compiles `/tw`, with no variant. A key is the rank, plus,
@@ -23,7 +24,7 @@
  *
  * Everything is read from Tailwind compiling `/tw`, at this package's build,
  * so the generator needs no Tailwind where it runs, and no value is typed by
- * hand. It runs after `build-purge.mjs`, whose output it reads.
+ * hand. It runs after `build-classes.mjs`, whose output it reads.
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -33,6 +34,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { __unstable__loadDesignSystem, compile, optimize, Polyfills } from "@tailwindcss/node";
 import postcss from "postcss";
 
+import { withVariants } from "../src/trim/own.ts";
 import { classesOf, classSelector, parse, serialize, splitTop } from "../src/trim/purge.ts";
 import { TAILWIND_VERSION } from "./lib/compile.mjs";
 import { UTILITIES, VARIANTS } from "./lib/utilities.mjs";
@@ -61,13 +63,18 @@ if (duplicates.length > 0) {
 }
 
 const source = `@import ${JSON.stringify(pathToFileURL(path.join(packageRoot, "tw/index.css")).href)};`;
-const purgeCss = readFileSync(path.join(packageRoot, "dist/purge/index.css"), "utf8");
-const droppable = JSON.parse(readFileSync(path.join(packageRoot, "dist/purge/classes.json"), "utf8"));
+/* The complete stylesheet with the variants of the package's classes put in,
+   as `chs build` reads it before it writes any utility. */
+const classTable = JSON.parse(readFileSync(path.join(packageRoot, "dist/classes.json"), "utf8"));
+const sourceCss = serialize(
+  withVariants(parse(readFileSync(path.join(packageRoot, "dist/index.css"), "utf8")), "dist/index.css", classTable),
+);
+const droppable = classTable.classes;
 const own = droppable.filter((name) => !name.includes(":"));
 
 /* A utility with the name of a class of the package's would leave the scan
    unable to tell which one a template means. */
-const packageClasses = classesOf(parse(purgeCss));
+const packageClasses = classesOf(parse(sourceCss));
 const taken = UTILITIES.filter((name) => packageClasses.has(name));
 
 if (taken.length > 0) {
@@ -157,7 +164,7 @@ const keyOf = (candidate) => {
         order.get(candidate.slice(colon + 1));
 };
 
-/* The key of each rule `dist/purge/index.css` holds directly in its utilities
+/* The key of each rule the complete stylesheet holds directly in its utilities
    layer, in order. A rule's selector does not say which class wrote it, since
    `.input-group .ipt` is written by `ipt`, so each class is compiled alone and
    its selectors kept. A rule Lightning CSS merged from two neighbours takes
@@ -283,7 +290,7 @@ const keysOf = (node) => {
    a utility sorts inside, a rule Lightning CSS merged from two classes or a
    `@media` block holding several, would have to be split, which no node needs
    today, so the build fails on one rather than writing a key that is wrong. */
-const rules = findUtilities(purgeCss).children.map((node) => {
+const rules = findUtilities(sourceCss).children.map((node) => {
   const keys = keysOf(node);
 
   if (keys.length === 0) {
@@ -291,7 +298,7 @@ const rules = findUtilities(purgeCss).children.map((node) => {
   }
   if (fallsBetween(Math.min(...keys), Math.max(...keys))) {
     throw new Error(
-      `build-utilities: a utility sorts inside this node of dist/purge/index.css's utilities layer, which the generator cannot split:\n${serialize([node]).slice(0, 400)}`,
+      `build-utilities: a utility sorts inside this node of dist/index.css's utilities layer, which the generator cannot split:\n${serialize([node]).slice(0, 400)}`,
     );
   }
 
@@ -300,11 +307,11 @@ const rules = findUtilities(purgeCss).children.map((node) => {
 const keyed = rules.filter((key) => key !== null);
 
 if (keyed.some((key, index) => index > 0 && key < keyed[index - 1])) {
-  throw new Error("build-utilities: the keys of dist/purge/index.css's utilities layer are not in Tailwind's order");
+  throw new Error("build-utilities: the keys of dist/index.css's utilities layer are not in Tailwind's order");
 }
 
 /* The theme values the utilities read, from the theme layer Tailwind writes
-   for them. A value `dist/purge/index.css` declares must be Tailwind's, or the
+   for them. A value `dist/index.css` declares must be Tailwind's, or the
    two paths would size the same class differently. */
 const tailwindTheme = new Map();
 
@@ -314,13 +321,13 @@ postcss.parse(compiler.build(UTILITIES)).walkAtRules("layer", (layer) => {
   }
 });
 
-const purgeTheme = new Map();
+const sourceTheme = new Map();
 
-postcss.parse(purgeCss).walkAtRules("layer", (layer) => {
+postcss.parse(sourceCss).walkAtRules("layer", (layer) => {
   if (layer.params === "theme") {
     layer.each((node) => {
       if (node.type === "rule") {
-        node.each((decl) => decl.type === "decl" && purgeTheme.set(decl.prop, decl.value));
+        node.each((decl) => decl.type === "decl" && sourceTheme.set(decl.prop, decl.value));
       }
     });
   }
@@ -336,11 +343,11 @@ for (const property of [...read].sort()) {
 
   const value = minified(`a{${property}:${tailwindTheme.get(property)}}`).replace(/^a\{[^:]+:|\}$/g, "");
 
-  if (!purgeTheme.has(property)) {
+  if (!sourceTheme.has(property)) {
     theme[property] = value;
-  } else if (purgeTheme.get(property) !== value) {
+  } else if (sourceTheme.get(property) !== value) {
     throw new Error(
-      `build-utilities: ${property} is ${purgeTheme.get(property)} in dist/purge/index.css and ${value} in Tailwind ${TAILWIND_VERSION}`,
+      `build-utilities: ${property} is ${sourceTheme.get(property)} in dist/index.css and ${value} in Tailwind ${TAILWIND_VERSION}`,
     );
   }
 }

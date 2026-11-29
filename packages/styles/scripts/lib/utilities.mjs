@@ -10,8 +10,8 @@
  */
 
 /* The spacing steps, as Tailwind writes them. The halves (0.5, 1.5, 2.5, 3.5)
-   wait until the scan finds a class with a dot (generator.md, "No decimals or
-   fractions in the first release"). */
+   wait until the scan finds a class with a dot (generator.md, "Decimals and
+   fractions"). */
 const STEPS = [
   ...Array.from({ length: 13 }, (_, index) => String(index)),
   "14",
@@ -117,8 +117,8 @@ export const UTILITIES = [
 ];
 
 /* The variants a class takes without Tailwind, one at a time: the package's
-   axis and modifier classes, compiled ahead into `dist/purge/index.css` by
-   `build-purge.mjs`, and the utilities above. Each costs `build-purge.mjs` its
+   axis and modifier classes, compiled ahead into `dist/classes.json` by
+   `build-classes.mjs`, and the utilities above. Each costs `classes.json` its
    copy of every axis class, about 3 KB minified for the axis classes alone, so
    the list is the common ones rather than all of Tailwind's: 52 of its variants
    measured 197 KB, and stacking breakpoints on states another 845 KB. A project

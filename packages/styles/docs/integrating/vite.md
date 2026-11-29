@@ -45,21 +45,22 @@ Measured with Vite 8.3.6 on a page with one `btn primary` button, the build ship
 
 ## Which imports are trimmed
 
-The complete stylesheet and the aesthetics are trimmed. The other stylesheets load whole, exactly as they do without the plugin:
+The complete stylesheet, `/components`, `/native`, and the aesthetics are trimmed. `/theme` and `/palette` load whole, exactly as they do without the plugin:
 
-| Import                                             | Through the plugin                           |
-| -------------------------------------------------- | -------------------------------------------- |
-| `@codenhub/styles`                                 | Trimmed to the classes your files use.       |
-| `@codenhub/styles/aesthetics`                      | Trimmed, each aesthetic to the classes used. |
-| `@codenhub/styles/aesthetics/<name>`               | Trimmed to the classes used.                 |
-| `/components`, `/native`, `/theme`, and `/palette` | Whole.                                       |
-| The `/tw` paths                                    | Left alone; they are Tailwind source.        |
+| Import                                      | Through the plugin                           |
+| ------------------------------------------- | -------------------------------------------- |
+| `@codenhub/styles`                          | Trimmed to the classes your files use.       |
+| `@codenhub/styles/aesthetics`               | Trimmed, each aesthetic to the classes used. |
+| `@codenhub/styles/aesthetics/<name>`        | Trimmed to the classes used.                 |
+| `@codenhub/styles/components` and `/native` | Trimmed to the classes your files use.       |
+| `/theme` and `/palette`                     | Whole.                                       |
+| The `/tw` paths                             | Left alone; they are Tailwind source.        |
 
-So to ship less, import the complete stylesheet rather than `/components`. For the one-button page above, the trimmed stylesheet is about a fifth of the 186 KB `/components` loads whole. The trimmed stylesheet is built from the complete one, not from `/native`, so it has no classless mappings; a page that relies on them imports `/native`, which loads whole.
+Each is trimmed from its own file, so a trimmed `/components` still has no reset and no layout helpers, and a trimmed `/native` keeps its classless mappings. Before 0.12.0, `/components` and `/native` loaded whole through the plugin.
 
 The import is trimmed wherever Vite resolves it: a JavaScript `import`, a CSS `@import`, a CSS file that another CSS file imports, a Sass `@use` or `@import`, Lightning CSS as Vite's CSS transformer, and Vite's `?inline`, `?url`, and `?raw` queries. A Sass `pkg:` URL, as in `@use "pkg:@codenhub/styles"`, is the exception: Sass resolves it without asking Vite, so the whole stylesheet ships. Write `@use "@codenhub/styles"` instead.
 
-The trimmed stylesheet holds what [`chs build`](./without-a-bundler.md#options) writes: the theme and its tokens, the reset, the base rules every component relies on, the four classes kept whether or not a file names them (`.dark`, `.theme-dark`, `.theme-light`, and `.disabled`), each StyleKit class your files use, and each [Tailwind utility](./without-a-bundler.md#tailwind-utilities) they name, written into the complete stylesheet and never into an aesthetic. It is always minified. An aesthetic you import is trimmed the same way, to its rules for the classes your files use; the import already says which aesthetics you want, so there is nothing to configure.
+The trimmed stylesheet holds what [`chs build`](./without-a-bundler.md#options) writes: the theme and its tokens, the reset, the base rules every component relies on, the four classes kept whether or not a file names them (`.dark`, `.theme-dark`, `.theme-light`, and `.disabled`), each StyleKit class your files use, and each [Tailwind utility](./without-a-bundler.md#tailwind-utilities) they name, written into `@codenhub/styles` and never into `/components`, `/native`, or an aesthetic: a page that imports `/native` and writes `mt-4` gets no rule for it. It is always minified. An aesthetic you import is trimmed the same way, to its rules for the classes your files use; the import already says which aesthetics you want, so there is nothing to configure.
 
 ## Which files are read
 

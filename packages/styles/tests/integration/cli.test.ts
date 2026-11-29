@@ -300,14 +300,18 @@ describe("build", () => {
 
     // Every file the package ships, as collectstatic copies them: the aesthetics and the theme carry no head.
     await cp(path.join(packageRoot, "dist"), path.join(project, "staticfiles"), { recursive: true });
-    // An older version's class list, which this version's does not match byte for byte.
-    const classes = JSON.parse(
-      await readFile(path.join(packageRoot, "dist", "purge", "classes.json"), "utf8"),
-    ) as string[];
+    // A class list as 0.9.0 to 0.11.0 shipped it, in purge/classes.json, and an older version's class table.
+    const classes = JSON.parse(await readFile(path.join(packageRoot, "dist", "classes.json"), "utf8")) as {
+      classes: string[];
+    };
 
     await writeFile(
       path.join(project, "staticfiles", "classes.old.json"),
-      JSON.stringify(classes.slice(1), undefined, 2),
+      JSON.stringify(classes.classes.slice(1), undefined, 2),
+    );
+    await writeFile(
+      path.join(project, "staticfiles", "classes.table.old.json"),
+      JSON.stringify({ ...classes, classes: classes.classes.slice(1) }, undefined, 2),
     );
     // And an older version's utility table, which names every utility.
     const table = JSON.parse(await readFile(path.join(packageRoot, "dist", "utilities.json"), "utf8")) as {

@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { CLASSES_TABLE, withVariants } from "../../src/trim/own";
+import { parse, serialize } from "../../src/trim/purge";
 import { expect, test } from "./fixtures";
 import { getColorDistance, getContrastRatio, ORIGIN, settleAnimations } from "./test-utils";
 
@@ -394,10 +396,23 @@ const chsBuild = (() => {
 /* Every path a page takes the theme through: the compiled files, the
    Tailwind builds the dev server compiles, and `chs build`. */
 const THEME_PATHS: { name: string; style: () => { content: string } | { url: string } }[] = [
-  ...["index.css", "theme.css", "native.css", "components.css", "purge/index.css"].map((file) => ({
+  ...["index.css", "theme.css", "native.css", "components.css"].map((file) => ({
     name: `dist/${file}`,
     style: () => ({ content: readFileSync(path.join(packageRoot, "dist", file), "utf8") }),
   })),
+  // What `chs build` and the Vite plugin trim: the complete stylesheet with the variants of its classes.
+  {
+    name: "dist/index.css with its variants",
+    style: () => ({
+      content: serialize(
+        withVariants(
+          parse(readFileSync(path.join(packageRoot, "dist", "index.css"), "utf8")),
+          "dist/index.css",
+          JSON.parse(readFileSync(path.join(packageRoot, CLASSES_TABLE), "utf8")),
+        ),
+      ),
+    }),
+  },
   { name: "/tw", style: () => ({ url: `${ORIGIN}/shared/entry-tw.css` }) },
   { name: "/native/tw", style: () => ({ url: `${ORIGIN}/native/entry-tw.css` }) },
   { name: "chs build", style: () => ({ content: chsBuild() }) },
@@ -554,7 +569,7 @@ const PREFLIGHT_HOST_VALUES: Record<string, string> = {
 };
 
 const SHADOW_PATHS = THEME_PATHS.filter(({ name }) =>
-  ["dist/index.css", "dist/purge/index.css", "/tw", "chs build"].includes(name),
+  ["dist/index.css", "dist/index.css with its variants", "/tw", "chs build"].includes(name),
 );
 
 test("Preflight's html, :host rule sets only properties this suite gives a value", async ({ page }) => {

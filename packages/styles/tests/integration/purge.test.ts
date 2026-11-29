@@ -3,11 +3,15 @@ import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { canMatch, classesOf, classSelector, format, parse, purge, serialize } from "../../src/trim/purge";
+import { COMPLETE, readOwnClasses, readSource } from "../../src/trim/index";
+import { canMatch, classesOf, classSelector, format, type Node, parse, purge, serialize } from "../../src/trim/purge";
 
 const packageRoot = path.resolve(import.meta.dirname, "../..");
 const read = (file: string) => readFile(path.resolve(packageRoot, file), "utf8");
 const purged = (css: string, ...used: string[]) => serialize(purge(parse(css), new Set(used)));
+const own = await readOwnClasses();
+// The complete stylesheets a trim reads, with the variants of their classes put in.
+const SOURCES = ["dist/index.css", "dist/components.css", "dist/native.css"];
 
 describe("canMatch", () => {
   const used = new Set(["btn", "primary", "md:lg"]);
@@ -103,7 +107,7 @@ describe("classSelector", () => {
 
 describe("the stylesheets the command reads", () => {
   it.each([
-    "dist/purge/index.css",
+    ...SOURCES,
     "dist/aesthetics/neobrutalism.css",
     "dist/aesthetics/glass.css",
     "dist/aesthetics/pixel.css",
@@ -116,23 +120,30 @@ describe("the stylesheets the command reads", () => {
     expect(serialize(parse(css))).toBe(css);
   });
 
-  it.each(["dist/purge/index.css", "dist/index.css"])("%s parses no at-rule as a style rule", async (file) => {
-    const misread = parse(await read(file)).filter(
+  it("writes the variants of dist/classes.json back to the same bytes", () => {
+    expect(serialize(parse(own.table.families))).toBe(own.table.families);
+    expect(serialize(parse(own.table.rules))).toBe(own.table.rules);
+  });
+
+  it.each(SOURCES)("%s with its variants parses no at-rule as a style rule", async (file) => {
+    const nodes = (tree: readonly Node[]): Node[] =>
+      tree.flatMap((node) => (node.kind === "group" ? nodes(node.children) : [node]));
+    const misread = nodes(await readSource(file, own)).filter(
       (node) => node.kind === "block" && node.isRule && node.prelude.includes("@"),
     );
 
     expect(misread.map((node) => (node.kind === "block" ? node.prelude.slice(-40) : ""))).toEqual([]);
   });
 
-  it("the source purged to the complete stylesheet's classes is the complete stylesheet", async () => {
-    const complete = await read("dist/index.css");
+  it.each(SOURCES)("%s with its variants, purged to its own classes, is itself", async (file) => {
+    const compiled = await read(file);
 
-    expect(serialize(purge(parse(await read("dist/purge/index.css")), classesOf(parse(complete))))).toBe(complete);
+    expect(serialize(purge(await readSource(file, own), classesOf(parse(compiled))))).toBe(compiled);
   });
 
   it("every class the command may drop is in the source, and every other class is one a page gets at run time", async () => {
-    const droppable = new Set(JSON.parse(await read("dist/purge/classes.json")) as string[]);
-    const inSource = classesOf(parse(await read("dist/purge/index.css")));
+    const { droppable } = own;
+    const inSource = classesOf(await readSource(COMPLETE, own));
 
     expect([...droppable].filter((name) => !inSource.has(name))).toEqual([]);
     expect([...inSource].filter((name) => !droppable.has(name)).sort()).toEqual([
@@ -144,7 +155,7 @@ describe("the stylesheets the command reads", () => {
   });
 
   it("offers each variant on the axis classes", async () => {
-    const droppable = JSON.parse(await read("dist/purge/classes.json")) as string[];
+    const droppable = own.table.classes;
 
     for (const variant of ["sm", "md", "lg", "xl", "2xl", "hover", "focus", "focus-visible", "active", "dark"]) {
       expect(droppable).toEqual(expect.arrayContaining([`${variant}:primary`, `${variant}:soft`, `${variant}:lg`]));

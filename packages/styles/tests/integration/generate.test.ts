@@ -1,4 +1,3 @@
-import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -6,8 +5,8 @@ import postcss, { type Container, type Rule } from "postcss";
 import { describe, expect, test } from "vitest";
 
 import { generate, readUtilities } from "../../src/trim/generate";
-import { readDroppable, usedClasses } from "../../src/trim/index";
-import { classSelector, type Node, parse, purge, serialize } from "../../src/trim/purge";
+import { COMPLETE, readOwnClasses, readSource, usedClasses } from "../../src/trim/index";
+import { classSelector, type Node, purge, serialize } from "../../src/trim/purge";
 import { compile, optimize, POLYFILLS_NONE } from "./tailwind";
 
 /* The generator writes a utility where Tailwind sorts it among the package's
@@ -19,9 +18,10 @@ import { compile, optimize, POLYFILLS_NONE } from "./tailwind";
 
 const packageRoot = fileURLToPath(new URL("../..", import.meta.url));
 const source = `@import ${JSON.stringify(pathToFileURL(path.join(packageRoot, "tw/index.css")).href)};`;
-const purgeTree = parse(await readFile(path.join(packageRoot, "dist/purge/index.css"), "utf8"));
+const own = await readOwnClasses();
+const sourceTree = await readSource(COMPLETE, own);
 const utilities = await readUtilities();
-const droppable = await readDroppable();
+const { droppable } = own;
 
 const PAGES = {
   "a button with a margin, and a breakpoint on each": ["btn", "mt-4", "md:flex", "md:primary"],
@@ -113,7 +113,7 @@ const utilitiesLayer = (css: string) => {
 
 // The selectors of the package's rules a utility's place matters to: those the table keys.
 const keyed = (() => {
-  const layer = purgeTree.find((node) => node.kind === "group" && node.prelude.trim() === "@layer utilities");
+  const layer = sourceTree.find((node) => node.kind === "group" && node.prelude.trim() === "@layer utilities");
   const children = layer?.kind === "group" ? layer.children : [];
   const nodes = children.filter((_, index) => utilities.table.rules[index] !== null);
 
@@ -136,7 +136,7 @@ describe("the generator", () => {
     "writes each utility of %s on the side of each package rule Tailwind does",
     async (_, page) => {
       const ours = selectorsIn(
-        utilitiesLayer(serialize(purge(generate(purgeTree, page, utilities), usedClasses(new Set(page), droppable)))),
+        utilitiesLayer(serialize(purge(generate(sourceTree, page, utilities), usedClasses(new Set(page), droppable)))),
       );
       const theirs = selectorsIn(utilitiesLayer(await tailwindBuild(page)));
       const written = page.filter((name) => utilities.names.has(name));
@@ -172,7 +172,7 @@ describe("the generator", () => {
   );
 
   test("adds the theme values the utilities read and the source lacks, once", () => {
-    const css = serialize(generate(purgeTree, ["max-w-md", "md:max-w-md", "text-2xl"], utilities));
+    const css = serialize(generate(sourceTree, ["max-w-md", "md:max-w-md", "text-2xl"], utilities));
 
     expect(css.match(/--container-md:28rem/g)).toHaveLength(1);
     expect(css).toContain("--text-2xl:1.5rem;--text-2xl--line-height:calc(2 / 1.5)");
@@ -180,6 +180,6 @@ describe("the generator", () => {
   });
 
   test("leaves the source as it was for a page that names no utility", () => {
-    expect(serialize(generate(purgeTree, ["btn", "md:primary", "mt-13"], utilities))).toBe(serialize(purgeTree));
+    expect(serialize(generate(sourceTree, ["btn", "md:primary", "mt-13"], utilities))).toBe(serialize(sourceTree));
   });
 });

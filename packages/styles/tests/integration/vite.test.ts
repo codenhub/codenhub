@@ -250,7 +250,21 @@ describe("viteStyles: build", () => {
     expect(hasRuleFor(css, "alert")).toBe(false);
   });
 
-  it.each(["components", "native", "theme", "palette"])("leaves the %s stylesheet whole", async (name) => {
+  it.each(["components", "native"])("trims the %s stylesheet to the classes the project's files name", async (name) => {
+    await writeFiles({
+      "index.html": PAGE(`<button class="btn primary md:primary">Save</button>`),
+      "entry.js": `export { default } from "@codenhub/styles/${name}?raw";\n`,
+    });
+
+    const { default: css } = await loadInDev("/entry.js");
+
+    expect(hasRuleFor(css, "btn")).toBe(true);
+    expect(css).toContain(String.raw`.md\:primary{`);
+    expect(hasRuleFor(css, "alert")).toBe(false);
+    expect(css).not.toContain(String.raw`.md\:card{`);
+  });
+
+  it.each(["theme", "palette"])("leaves the %s stylesheet whole", async (name) => {
     await writeFiles({
       "index.html": PAGE(`<button class="btn primary">Save</button>`),
       "entry.js": `export { default } from "@codenhub/styles/${name}?raw";\n`,
@@ -449,11 +463,12 @@ describe("viteStyles: which files are read", () => {
     },
   );
 
-  it("leaves out a copy of the package's class list", async () => {
-    await writeFiles({
-      ...BUTTON_PAGE,
-      "public/classes.json": await readFile(path.join(packageRoot, "dist/purge/classes.json"), "utf8"),
-    });
+  it("leaves out a copy of the package's class list, as 0.9.0 to 0.11.0 shipped it", async () => {
+    const { classes } = JSON.parse(await readFile(path.join(packageRoot, "dist/classes.json"), "utf8")) as {
+      classes: string[];
+    };
+
+    await writeFiles({ ...BUTTON_PAGE, "public/classes.json": JSON.stringify(classes) });
 
     expect(hasRuleFor(await build(), "alert")).toBe(false);
   });
@@ -535,12 +550,9 @@ describe("viteStyles: content", () => {
     expect(hasRuleFor(await build({ content: ["generated/classes.txt"] }), "alert")).toBe(true);
   });
 
-  it("leaves out a copy of the package's class list an entry names", async () => {
+  it("leaves out a copy of the package's class table an entry names", async () => {
     await writeFiles(BUTTON_PAGE);
-    await writeFile(
-      path.join(outside, "classes.json"),
-      await readFile(path.join(packageRoot, "dist/purge/classes.json")),
-    );
+    await writeFile(path.join(outside, "classes.json"), await readFile(path.join(packageRoot, "dist/classes.json")));
 
     expect(hasRuleFor(await build({ content: [shared("classes.json")] }), "alert")).toBe(false);
   });

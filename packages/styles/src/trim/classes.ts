@@ -30,11 +30,11 @@ export function* findClasses(content: string, known: ReadonlySet<string>): Gener
    `collectstatic` copies the package's `dist/` into `staticfiles/`, and two
    builds over one folder read each other. A file that starts with the
    package's head is one of them; so is a JSON list of class names holding at
-   least half of this version's, as a copy of `purge/classes.json` from this or
-   a nearby version does and a safelist does not; so is the generator's table,
-   `utilities.json`, from any version, which names every utility; and so is a
-   file the same as one this version ships, such as an aesthetic, which
-   carries no head. */
+   least half of this version's, as a copy of `purge/classes.json`, which
+   0.9.0 to 0.11.0 shipped, does and a safelist does not; so is either of the
+   generator's tables, `utilities.json` and `classes.json`, from any version,
+   which name every class they write; and so is a file the same as one this
+   version ships, such as an aesthetic, which carries no head. */
 export async function isPackageCopy(
   content: string,
   droppable: ReadonlySet<string>,
@@ -46,7 +46,10 @@ export async function isPackageCopy(
   if (/^\s*\[/.test(content) && isClassList(content, droppable)) {
     return true;
   }
-  if (/^\s*\{\s*"tailwind"\s*:/.test(content) && isUtilityTable(content)) {
+  if (/^\s*\{\s*"tailwind"\s*:/.test(content) && isTable(content, ["variants", "stride", "utilities", "rules"])) {
+    return true;
+  }
+  if (/^\s*\{\s*"classes"\s*:/.test(content) && isTable(content, ["classes", "families", "rules", "at"])) {
     return true;
   }
 
@@ -60,8 +63,8 @@ export async function isPackageCopy(
   return false;
 }
 
-// The keys `scripts/build-utilities.mjs` writes.
-function isUtilityTable(content: string): boolean {
+// The keys `scripts/build-utilities.mjs` or `scripts/build-classes.mjs` writes.
+function isTable(content: string, keys: readonly string[]): boolean {
   let table: unknown;
 
   try {
@@ -70,11 +73,7 @@ function isUtilityTable(content: string): boolean {
     return false;
   }
 
-  return (
-    typeof table === "object" &&
-    table !== null &&
-    ["variants", "stride", "utilities", "rules"].every((key) => key in table)
-  );
+  return typeof table === "object" && table !== null && keys.every((key) => key in table);
 }
 
 function isClassList(content: string, droppable: ReadonlySet<string>): boolean {

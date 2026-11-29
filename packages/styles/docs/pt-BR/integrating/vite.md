@@ -46,21 +46,22 @@ Medido com o Vite 8.3.6 numa página com um botão `btn primary`, o build entreg
 
 ## Quais imports são reduzidos
 
-A folha de estilos completa e as estéticas são reduzidas. As outras folhas de estilos carregam inteiras, exatamente como sem o plugin:
+A folha de estilos completa, a `/components`, a `/native` e as estéticas são reduzidas. A `/theme` e a `/palette` carregam inteiras, exatamente como sem o plugin:
 
-| Import                                          | Com o plugin                                   |
-| ----------------------------------------------- | ---------------------------------------------- |
-| `@codenhub/styles`                              | Reduzida às classes que os seus arquivos usam. |
-| `@codenhub/styles/aesthetics`                   | Reduzida, cada estética às classes usadas.     |
-| `@codenhub/styles/aesthetics/<name>`            | Reduzida às classes usadas.                    |
-| `/components`, `/native`, `/theme` e `/palette` | Inteira.                                       |
-| Os caminhos `/tw`                               | Intocados; são código-fonte do Tailwind.       |
+| Import                                    | Com o plugin                                   |
+| ----------------------------------------- | ---------------------------------------------- |
+| `@codenhub/styles`                        | Reduzida às classes que os seus arquivos usam. |
+| `@codenhub/styles/aesthetics`             | Reduzida, cada estética às classes usadas.     |
+| `@codenhub/styles/aesthetics/<name>`      | Reduzida às classes usadas.                    |
+| `@codenhub/styles/components` e `/native` | Reduzida às classes que os seus arquivos usam. |
+| `/theme` e `/palette`                     | Inteira.                                       |
+| Os caminhos `/tw`                         | Intocados; são código-fonte do Tailwind.       |
 
-Então, para entregar menos, importe a folha de estilos completa em vez da `/components`. Para a página de um botão acima, a folha de estilos reduzida tem cerca de um quinto dos 186 KB que a `/components` carrega inteira. A folha de estilos reduzida é gerada a partir da completa, não da `/native`, então não inclui os mapeamentos sem classes; uma página que depende deles importa a `/native`, que carrega inteira.
+Cada uma é reduzida a partir do próprio arquivo, então a `/components` reduzida continua sem reset e sem os utilitários de layout, e a `/native` reduzida mantém os mapeamentos sem classes. Antes da 0.12.0, a `/components` e a `/native` carregavam inteiras pelo plugin.
 
 O import é reduzido onde quer que o Vite o resolva: um `import` de JavaScript, um `@import` de CSS, um arquivo CSS que outro arquivo CSS importa, um `@use` ou um `@import` de Sass, o Lightning CSS como transformador de CSS do Vite, e as consultas `?inline`, `?url` e `?raw` do Vite. Uma URL `pkg:` do Sass, como em `@use "pkg:@codenhub/styles"`, é a exceção: o Sass a resolve sem perguntar ao Vite, então a folha de estilos vai inteira. Escreva `@use "@codenhub/styles"` no lugar.
 
-A folha de estilos reduzida traz o que o [`chs build`](./without-a-bundler.md#opções) escreve: o tema e os tokens dele, o reset, as regras base de que todo componente depende, as quatro classes mantidas quer um arquivo as nomeie ou não (`.dark`, `.theme-dark`, `.theme-light` e `.disabled`), cada classe do StyleKit que os seus arquivos usam, e cada [utilitário do Tailwind](./without-a-bundler.md#utilitários-do-tailwind) que eles nomeiam, escrito na folha de estilos completa e nunca numa estética. Ela sempre vem minificada. Uma estética que você importa é reduzida do mesmo jeito, às regras dela para as classes que os seus arquivos usam; o import já diz quais estéticas você quer, então não há nada para configurar.
+A folha de estilos reduzida traz o que o [`chs build`](./without-a-bundler.md#opções) escreve: o tema e os tokens dele, o reset, as regras base de que todo componente depende, as quatro classes mantidas quer um arquivo as nomeie ou não (`.dark`, `.theme-dark`, `.theme-light` e `.disabled`), cada classe do StyleKit que os seus arquivos usam, e cada [utilitário do Tailwind](./without-a-bundler.md#utilitários-do-tailwind) que eles nomeiam, escrito na `@codenhub/styles` e nunca na `/components`, na `/native` ou numa estética: uma página que importa a `/native` e escreve `mt-4` não recebe regra nenhuma para ele. Ela sempre vem minificada. Uma estética que você importa é reduzida do mesmo jeito, às regras dela para as classes que os seus arquivos usam; o import já diz quais estéticas você quer, então não há nada para configurar.
 
 ## Quais arquivos são lidos
 

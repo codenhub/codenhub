@@ -1,10 +1,10 @@
 import {
+  COMPLETE,
   generate,
   type Node,
-  parse,
+  type OwnClasses,
   purge,
-  PURGE_SOURCE,
-  readPackageFile,
+  readSource,
   serialize,
   usedClasses,
   type Utilities,
@@ -23,9 +23,9 @@ export interface TrimmedImport {
 interface TrimmerOptions {
   imports: readonly TrimmedImport[];
   scan: ProjectScan;
-  // The class names the purge may drop.
-  droppable: ReadonlySet<string>;
-  // The utilities written into the package's stylesheet.
+  // The class names the purge may drop, and the variants of each.
+  own: OwnClasses;
+  // The utilities written into the package's complete stylesheet.
   utilities: Utilities;
 }
 
@@ -37,7 +37,7 @@ export class Trimmer {
   readonly #scan: ProjectScan;
   readonly #droppable: ReadonlySet<string>;
   readonly #utilities: Utilities;
-  readonly #sources: readonly { file: string; tree: readonly Node[]; isPackage: boolean }[];
+  readonly #sources: readonly { file: string; tree: readonly Node[]; isComplete: boolean }[];
   #queue: Promise<unknown> = Promise.resolve();
   // A write that failed is tried again on the next change, whether or not that change names a new class.
   #isStale = true;
@@ -46,18 +46,18 @@ export class Trimmer {
 
   private constructor(options: TrimmerOptions, trees: readonly (readonly Node[])[]) {
     this.#scan = options.scan;
-    this.#droppable = options.droppable;
+    this.#droppable = options.own.droppable;
     this.#utilities = options.utilities;
     this.#sources = options.imports.map(({ file, source }, index) => ({
       file,
       tree: trees[index],
-      isPackage: source === PURGE_SOURCE,
+      isComplete: source === COMPLETE,
     }));
   }
 
   // Reads the project and writes every trimmed file.
   static async start(options: TrimmerOptions): Promise<Trimmer> {
-    const trees = await Promise.all(options.imports.map(async ({ source }) => parse(await readPackageFile(source))));
+    const trees = await Promise.all(options.imports.map(({ source }) => readSource(source, options.own)));
     const trimmer = new Trimmer(options, trees);
 
     await options.scan.scanAll();
@@ -109,8 +109,8 @@ export class Trimmer {
     const used = usedClasses(found, this.#droppable);
     // Every write settles before the next change starts one, even when another fails.
     const results = await Promise.allSettled(
-      this.#sources.map(async ({ file, tree, isPackage }) => {
-        const source = isPackage ? generate(tree, found, this.#utilities) : tree;
+      this.#sources.map(async ({ file, tree, isComplete }) => {
+        const source = isComplete ? generate(tree, found, this.#utilities) : tree;
 
         if (await writeIfChanged(file, serialize(purge(source, used)))) {
           this.#written.add(file);

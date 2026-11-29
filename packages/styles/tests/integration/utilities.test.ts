@@ -5,7 +5,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import postcss, { type AtRule } from "postcss";
 import { describe, expect, test } from "vitest";
 
-import { classSelector, parse } from "../../src/trim/purge";
+import { COMPLETE, readOwnClasses, readSource } from "../../src/trim/index";
+import { classSelector } from "../../src/trim/purge";
 import { compile, loadDesignSystem, optimize, POLYFILLS_NONE } from "./tailwind";
 
 /* `dist/utilities.json` is the table the generator writes Tailwind utilities
@@ -128,8 +129,9 @@ describe("dist/utilities.json", () => {
   });
 
   test("keys each rule of the package's utilities layer in that order", async () => {
-    const css = await readFile(path.join(packageRoot, "dist/purge/index.css"), "utf8");
-    const layer = parse(css).find((node) => node.kind === "group" && node.prelude.trim() === "@layer utilities");
+    const layer = (await readSource(COMPLETE, await readOwnClasses())).find(
+      (node) => node.kind === "group" && node.prelude.trim() === "@layer utilities",
+    );
     const children = layer?.kind === "group" ? layer.children : [];
     const keyed = table.rules.filter((key) => key !== null);
 
