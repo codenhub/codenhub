@@ -167,7 +167,7 @@ if (signedIn.ok) {
 
 The checks run in this order, and each one that fails ends the callback with its issue, so a request that fails `state` never reaches the token endpoint:
 
-1. The input is a string, a `URL` or a `Request` whose body was not read, and `pending` has the right shape, including `requestedAt` when `maxAge` is set. Otherwise `TypeError`.
+1. The input is a string, a `URL` (any object with a string `href`, such as Next.js's `request.nextUrl`) or a `Request` whose body was not read, and `pending` has the right shape, including `requestedAt` when `maxAge` is set. Otherwise `TypeError`.
 2. The response arrived the way `pending` asked for: in the query of a URL or a `GET` request for `query`, and in a `POST` request for `form_post`. Otherwise `invalid_callback` with path `["callback", "method"]`. A `form_post` body is then read as [Form post responses](#form-post-responses) describes, and checks 3 and 4 are skipped.
 3. The URL is at most 8192 characters. Otherwise `invalid_callback` with path `["callback"]`.
 4. The URL is absolute, such as `request.url` of a Fetch API request. A relative URL, such as the path a framework hands over, is the app's mistake, not the browser's, so it throws `TypeError` whose message says so.
