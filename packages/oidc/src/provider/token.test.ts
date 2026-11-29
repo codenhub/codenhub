@@ -7,6 +7,7 @@ import { computeCodeChallenge } from "../shared/pkce";
 import { type MemoryStore, createMemoryStore } from "../testing/memory-store";
 import { reportRefusal } from "./diagnostics";
 import { type ResolvedOptions, resolveOptions } from "./options";
+import { handleRevocation } from "./revocation";
 import { hashClientSecret } from "./secrets";
 import { handleToken } from "./token";
 import type { ClientRecord, CodeRecord, ProviderDiagnostic, ProviderOptions, RefreshTokenRecord } from "./types";
@@ -455,6 +456,35 @@ describe("handleToken: authorization_code grant", () => {
     expect(await errorOf(replay)).toEqual({ status: 400, body: JSON.stringify({ error: "invalid_grant" }) });
     expect(await store.findAccessToken(accessDigest)).toBeUndefined();
     expect(await store.consumeRefreshToken(await digestKey(first.refresh_token ?? ""))).toBeUndefined();
+  });
+
+  it("rejects a replay the store answers without a grantId, rather than revoke nothing", async () => {
+    const { options, store } = await setup();
+    const code = await saveCode(store);
+    expect((await handleToken(options, tokenRequest(codeBody(code)))).status).toBe(200);
+    store.consumeCode = async () => ({ status: "replayed", grantId: undefined as never });
+
+    await expect(handleToken(options, tokenRequest(codeBody(code)))).rejects.toThrow(
+      "OidcStore.consumeCode: a replayed answer whose grantId is not a non-empty string",
+    );
+  });
+
+  it("rejects a refresh token replay the store answers without a grantId, at the token and revocation endpoints", async () => {
+    const { options, store } = await setup();
+    store.consumeRefreshToken = async () => ({ status: "replayed", grantId: "" });
+    const message = "OidcStore.consumeRefreshToken: a replayed answer whose grantId is not a non-empty string";
+
+    await expect(handleToken(options, tokenRequest(refreshBody("spent")))).rejects.toThrow(message);
+    await expect(
+      handleRevocation(
+        options,
+        new Request(`${ISSUER}/revoke`, {
+          method: "POST",
+          headers: { "content-type": "application/x-www-form-urlencoded" },
+          body: new URLSearchParams({ token: "spent", client_id: "public" }).toString(),
+        }),
+      ),
+    ).rejects.toThrow(message);
   });
 
   it("lets exactly one of two concurrent redemptions succeed", async () => {

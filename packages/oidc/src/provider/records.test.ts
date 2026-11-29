@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { readAccessTokenRecord, readCodeRecord, readInteractionRecord, readRefreshTokenRecord } from "./records";
+import {
+  readAccessTokenRecord,
+  readCodeConsumption,
+  readCodeRecord,
+  readInteractionRecord,
+  readRefreshTokenConsumption,
+  readRefreshTokenRecord,
+} from "./records";
 import type { AccessTokenRecord, CodeRecord, InteractionRecord, RefreshTokenRecord } from "./types";
 
 const interaction: InteractionRecord = {
@@ -113,5 +120,58 @@ describe("store record readers", () => {
     expect(read).not.toHaveProperty("audience");
     expect(read).not.toHaveProperty("amr");
     expect(read.scopes).toEqual(accessToken.scopes);
+  });
+});
+
+describe("readCodeConsumption and readRefreshTokenConsumption", () => {
+  const CONSUMPTION_READERS = [
+    ["consumeCode", readCodeConsumption, code],
+    ["consumeRefreshToken", readRefreshTokenConsumption, refreshToken],
+  ] as const;
+
+  it.each(CONSUMPTION_READERS)(
+    "%s: passes undefined, a replay and a consumed record through",
+    (_source, read, valid) => {
+      const consume = read as (answer: unknown) => unknown;
+
+      expect(consume(undefined)).toBeUndefined();
+      expect(consume({ status: "replayed", grantId: "grant-1" })).toEqual({ status: "replayed", grantId: "grant-1" });
+      expect(consume({ status: "consumed", record: valid })).toEqual({ status: "consumed", record: valid });
+    },
+  );
+
+  it.each(
+    CONSUMPTION_READERS.flatMap(
+      ([source, read]) =>
+        [
+          [source, read, null, "an answer that is not an object"],
+          [source, read, "replayed", "an answer that is not an object"],
+          [source, read, { status: "replayed" }, "a replayed answer whose grantId is not a non-empty string"],
+          [
+            source,
+            read,
+            { status: "replayed", grantId: undefined },
+            "a replayed answer whose grantId is not a non-empty string",
+          ],
+          [
+            source,
+            read,
+            { status: "replayed", grantId: "" },
+            "a replayed answer whose grantId is not a non-empty string",
+          ],
+          [
+            source,
+            read,
+            { status: "replayed", grantId: 7 },
+            "a replayed answer whose grantId is not a non-empty string",
+          ],
+          [source, read, { status: "used", grantId: "g" }, "an answer whose status is neither consumed nor replayed"],
+          [source, read, { status: "consumed", record: null }, "a record that is not an object"],
+        ] as const,
+    ),
+  )("%s: refuses the answer %o", (source, read, answer, problem) => {
+    expect(() => (read as (answer: unknown) => unknown)(answer)).toThrow(
+      expect.objectContaining({ name: "TypeError", message: `OidcStore.${source}: ${problem}` }),
+    );
   });
 });

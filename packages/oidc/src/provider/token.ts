@@ -18,7 +18,7 @@ import {
 } from "./client-record";
 import { type GrantOfRecord, refuse } from "./diagnostics";
 import { PROTOCOL_SCOPES, type ResolvedOptions, type ResolvedTtl, selectIdTokenKey } from "./options";
-import { readCodeRecord, readRefreshTokenRecord } from "./records";
+import { readCodeConsumption, readRefreshTokenConsumption } from "./records";
 import { jsonResponse, methodNotAllowed, preflightResponse, tokenErrorResponse } from "./responses";
 import type {
   AccessTokenClaimsRequest,
@@ -207,7 +207,7 @@ async function exchangeCode(
   if (resources !== undefined && !areResourcesOfClient(client, resources)) {
     return refused("invalid_target", "resource_invalid");
   }
-  const consumption = await options.store.consumeCode(await digestKey(code));
+  const consumption = readCodeConsumption(await options.store.consumeCode(await digestKey(code)));
   if (consumption === undefined) {
     return refused("invalid_grant", "code_unknown");
   }
@@ -215,7 +215,7 @@ async function exchangeCode(
     await options.store.revokeGrant(consumption.grantId);
     return refused("invalid_grant", "code_replayed", { grantId: consumption.grantId });
   }
-  const record = readCodeRecord(consumption.record);
+  const { record } = consumption;
   const grantOfRecord = { grantId: record.grantId, subject: record.subject };
   const unredeemable = await whyUnredeemable(options, client, record, redirectUri, verifier);
   if (unredeemable !== undefined) {
@@ -352,7 +352,9 @@ async function refreshTokens(
   if (resources !== undefined && !areResourcesOfClient(client, resources)) {
     return refused("invalid_target", "resource_invalid");
   }
-  const consumption = await options.store.consumeRefreshToken(await digestKey(refreshToken));
+  const consumption = readRefreshTokenConsumption(
+    await options.store.consumeRefreshToken(await digestKey(refreshToken)),
+  );
   if (consumption === undefined) {
     return refused("invalid_grant", "refresh_token_unknown");
   }
@@ -360,7 +362,7 @@ async function refreshTokens(
     await options.store.revokeGrant(consumption.grantId);
     return refused("invalid_grant", "refresh_token_replayed", { grantId: consumption.grantId });
   }
-  const record = readRefreshTokenRecord(consumption.record);
+  const { record } = consumption;
   const grantOfRecord = { grantId: record.grantId, subject: record.subject };
   if (record.expiresAt <= options.now()) {
     return refused("invalid_grant", "refresh_token_expired", grantOfRecord);
