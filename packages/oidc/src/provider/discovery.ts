@@ -70,7 +70,8 @@ const PROMPT_VALUES: readonly string[] = ["none", "login", "consent", "select_ac
  * Every value comes from the resolved options, so the document cannot drift from what the endpoints
  * enforce. The flags for features this package does not implement (`claims` and `request` parameters) are
  * published as unsupported, so a client never tries them. `subject_types_supported` is the app's `subjectTypes`,
- * since the app derives the subjects. The app's `metadata` members follow the computed ones.
+ * since the app derives the subjects. The app's `metadata` members follow the computed ones; they were checked only for
+ * shape and against the computed members, so the app answers for any feature one of them claims.
  *
  * @param options - Validated provider options.
  * @returns A deep-frozen metadata document.

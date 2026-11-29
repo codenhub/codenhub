@@ -1427,7 +1427,7 @@ The token is read from the `Authorization: Bearer` header only, as userinfo read
 - `request` — The request to the API. Only its headers are read.
 - `options` — What the token must carry.
 
-**Returns** — The token's record, a frozen copy, or a failure with the response to send. Never throws for any request; rejects only when the store does, or with a `TypeError` when `options` is malformed: not an object, a member other than `scopes` and `audience`, such as a misspelled `scope`, `scopes` that is not an array of scope tokens, or an `audience` that is not a non-empty string. Options are checked before the store is read.
+**Returns** — The token's record, a frozen copy, or a failure with the response to send. Never throws for any request; rejects only when the store does, or with a `TypeError` when `options` is malformed: not an object, a member other than `scopes` and `audience`, such as a misspelled `scope`, `scopes` that is not an array of scope tokens, or an `audience` that is not a non-empty string. Options are checked before the store is read. Also rejects with a `TypeError` when the store returns a malformed access token or client record.
 
 #### Provider › backchannelLogout
 
@@ -1904,7 +1904,7 @@ The issuer identifier: an `https` URL of visible ASCII, with no query, fragment 
 readonly metadata?: Readonly<Record<string, unknown>>;
 ```
 
-Extra members for the discovery document, merged after the ones the provider computes, such as `acr_values_supported`, `ui_locales_supported`, `op_policy_uri` or `service_documentation`. The provider does not act on them: they state what the app does, as `subjectTypes` does.
+Extra members for the discovery document, merged after the ones the provider computes, such as `acr_values_supported`, `ui_locales_supported`, `op_policy_uri` or `service_documentation`. The provider does not act on them: they state what the app does, as `subjectTypes` does. They are checked only for their shape and against the computed members, so one that claims a feature this package does not implement, such as `dpop_signing_alg_values_supported`, `pushed_authorization_request_endpoint` or `tls_client_certificate_bound_access_tokens`, is published as given, and the app answers for it.
 
 A member the provider computes, such as `issuer`, an endpoint URL or `response_modes_supported`, makes `createProvider` throw `TypeError`, so the document cannot contradict what the endpoints enforce. So does a value that is not JSON data (`null`, a boolean, a finite number, a well-formed string, a dense array or a plain object, with no accessor), one nested more than 16 levels deep, or members longer than 16384 characters as JSON. The provider keeps a deep-frozen copy.
 

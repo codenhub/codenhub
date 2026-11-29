@@ -220,7 +220,7 @@ export const provider = createProvider({
 });
 ```
 
-The members are copied and frozen when the provider is created, and added after the computed ones. The provider does not act on them: advertise only what the app does, since a relying party believes the document. `createProvider` throws `TypeError` when `metadata`:
+The members are copied and frozen when the provider is created, and added after the computed ones. The provider does not act on them: advertise only what the app does, since a relying party believes the document. They are checked only for their shape and against the computed members, so a member that claims a feature this package does not implement, such as `dpop_signing_alg_values_supported`, `pushed_authorization_request_endpoint` or `tls_client_certificate_bound_access_tokens`, is published as given, and a client that relies on it fails against the endpoints. `createProvider` throws `TypeError` when `metadata`:
 
 - names a member the provider computes, such as `issuer`, `jwks_uri` or `response_modes_supported`. Those come from the options so they cannot drift from what the endpoints enforce; change the option instead.
 - is not a plain object, or holds a value that is not JSON data: only strings, finite numbers, booleans, `null`, arrays and plain objects, with no getter, no sparse array, no string that is not well-formed Unicode, and an empty member name only below the top level.
@@ -970,7 +970,7 @@ The value is a frozen copy of the token's [record](store.md#keys-and-records): `
 
 The audience is checked before the scopes, so a token for another API is refused as invalid rather than told which scopes it lacks. The failure's issue code is the RFC 6750 error, `invalid_token` for a request with no token, and it has the token's `clientId` once the store found the token. Each response is `no-store` and carries no CORS headers, since the app owns its API's cross-origin policy. Leave `audience` out only for an API that every access token of the provider may call: without it, a token issued for another resource server passes.
 
-`authenticate` never throws for a request and does not report to [`onDiagnostic`](#diagnostics), since a refused API call is the API's to log. It rejects when the store does, and with a `TypeError` when the options are malformed: not an object, a member other than `scopes` and `audience`, such as a misspelled `scope`, `scopes` that is not an array of scope tokens, or an `audience` that is not a non-empty string. A resource server that does not share the store verifies a JWT access token offline instead; see [JWT access tokens](#jwt-access-tokens). Token introspection (RFC 7662) is not supported.
+`authenticate` never throws for a request and does not report to [`onDiagnostic`](#diagnostics), since a refused API call is the API's to log. It rejects when the store does, and with a `TypeError` when the options are malformed: not an object, a member other than `scopes` and `audience`, such as a misspelled `scope`, `scopes` that is not an array of scope tokens, or an `audience` that is not a non-empty string. It also rejects with a `TypeError` when the store returns a malformed access token or client record, as every method that reads one does. A resource server that does not share the store verifies a JWT access token offline instead; see [JWT access tokens](#jwt-access-tokens). Token introspection (RFC 7662) is not supported.
 
 ## Userinfo
 

@@ -694,7 +694,10 @@ export interface ProviderOptions {
   /**
    * Extra members for the discovery document, merged after the ones the provider computes, such as
    * `acr_values_supported`, `ui_locales_supported`, `op_policy_uri` or `service_documentation`. The provider does
-   * not act on them: they state what the app does, as `subjectTypes` does.
+   * not act on them: they state what the app does, as `subjectTypes` does. They are checked only for their shape
+   * and against the computed members, so one that claims a feature this package does not implement, such as
+   * `dpop_signing_alg_values_supported`, `pushed_authorization_request_endpoint` or
+   * `tls_client_certificate_bound_access_tokens`, is published as given, and the app answers for it.
    *
    * A member the provider computes, such as `issuer`, an endpoint URL or `response_modes_supported`, makes
    * `createProvider` throw `TypeError`, so the document cannot contradict what the endpoints enforce. So does a value
@@ -1033,7 +1036,8 @@ export interface Provider {
    * request; rejects only when the store does, or with a `TypeError` when `options` is malformed: not an object,
    * a member other than `scopes` and `audience`, such as a misspelled `scope`, `scopes` that is not an array of scope
    * tokens, or an `audience` that is not a non-empty string. Options are
-   * checked before the store is read.
+   * checked before the store is read. Also rejects with a `TypeError` when the store returns a malformed access
+   * token or client record.
    */
   authenticate(
     request: Request,
