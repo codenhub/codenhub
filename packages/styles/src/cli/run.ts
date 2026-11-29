@@ -243,7 +243,7 @@ async function build(options: BuildOptions, io: CliIo): Promise<string> {
   );
   // The utilities are written into the package's stylesheet, the first, never into an aesthetic.
   const css = trees
-    .map((tree, index) => write(purge(index === 0 ? generate(tree, found, utilities) : tree, used)))
+    .map((tree, index) => write(purge(index === 0 ? generate(tree, COMPLETE, found, utilities) : tree, used)))
     .join("");
 
   /* Written beside the output and renamed over it, so a write that fails

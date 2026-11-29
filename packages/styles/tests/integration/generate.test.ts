@@ -17,10 +17,15 @@ import { compile, optimize, POLYFILLS_NONE } from "./tailwind";
    and hold each utility to the same side of every package rule it could meet. */
 
 const packageRoot = fileURLToPath(new URL("../..", import.meta.url));
-const source = `@import ${JSON.stringify(pathToFileURL(path.join(packageRoot, "tw/index.css")).href)};`;
 const own = await readOwnClasses();
 const sourceTree = await readSource(COMPLETE, own);
 const utilities = await readUtilities();
+// Each complete stylesheet, and the `/tw` entry Tailwind compiles it from.
+const SOURCES = [
+  ["dist/index.css", "index.css"],
+  ["dist/components.css", "components/index.css"],
+  ["dist/native.css", "native.css"],
+] as const;
 const { droppable } = own;
 
 const PAGES = {
@@ -111,16 +116,27 @@ const utilitiesLayer = (css: string) => {
   return found!;
 };
 
-// The selectors of the package's rules a utility's place matters to: those the table keys.
-const keyed = (() => {
-  const layer = sourceTree.find((node) => node.kind === "group" && node.prelude.trim() === "@layer utilities");
+/* The selectors of the package's rules a utility's place matters to: those
+   the table keys. A selector that a rule the table does not key writes too,
+   as `/components` writes `.input-group` first in a rule that sets only the
+   package's own properties, is left out, since the test tells the two apart by
+   their selector alone. */
+function keyedIn(tree: readonly Node[], source: string): Set<string> {
+  const layer = tree.find((node) => node.kind === "group" && node.prelude.trim() === "@layer utilities");
   const children = layer?.kind === "group" ? layer.children : [];
-  const nodes = children.filter((_, index) => utilities.table.rules[index] !== null);
+  const selectorsOf = (keyed: boolean) =>
+    selectorsIn(
+      utilitiesLayer(
+        `@layer utilities{${serialize(children.filter((_, index) => (utilities.table.rules[source]![index] !== null) === keyed) as Node[])}}`,
+      ),
+    );
+  const unkeyed = new Set(selectorsOf(false));
 
-  return new Set(selectorsIn(utilitiesLayer(`@layer utilities{${serialize(nodes as Node[])}}`)));
-})();
+  return new Set(selectorsOf(true).filter((selector) => !unkeyed.has(selector)));
+}
 
-async function tailwindBuild(page: string[]): Promise<string> {
+async function tailwindBuild(entry: string, page: string[]): Promise<string> {
+  const source = `@import ${JSON.stringify(pathToFileURL(path.join(packageRoot, "tw", entry)).href)};`;
   const compiler = await compile(source, {
     base: packageRoot,
     from: path.join(packageRoot, "page.css"),
@@ -132,13 +148,21 @@ async function tailwindBuild(page: string[]): Promise<string> {
 }
 
 describe("the generator", () => {
-  test.each(Object.entries(PAGES))(
-    "writes each utility of %s on the side of each package rule Tailwind does",
-    async (_, page) => {
+  test.each(
+    SOURCES.flatMap(([source, entry]) =>
+      Object.entries(PAGES).map(([name, page]) => [name, source, entry, page] as const),
+    ),
+  )(
+    "writes each utility of %s into %s on the side of each package rule Tailwind does",
+    async (_, source, entry, page) => {
+      const tree = await readSource(source, own);
+      const keyed = keyedIn(tree, source);
       const ours = selectorsIn(
-        utilitiesLayer(serialize(purge(generate(sourceTree, page, utilities), usedClasses(new Set(page), droppable)))),
+        utilitiesLayer(
+          serialize(purge(generate(tree, source, page, utilities), usedClasses(new Set(page), droppable))),
+        ),
       );
-      const theirs = selectorsIn(utilitiesLayer(await tailwindBuild(page)));
+      const theirs = selectorsIn(utilitiesLayer(await tailwindBuild(entry, page)));
       const written = page.filter((name) => utilities.names.has(name));
       // The utility a rule the generator wrote starts with, as `.md\:flex` or `.hover\:underline:hover`.
       const names = (entry: string) => {
@@ -172,7 +196,7 @@ describe("the generator", () => {
   );
 
   test("adds the theme values the utilities read and the source lacks, once", () => {
-    const css = serialize(generate(sourceTree, ["max-w-md", "md:max-w-md", "text-2xl"], utilities));
+    const css = serialize(generate(sourceTree, COMPLETE, ["max-w-md", "md:max-w-md", "text-2xl"], utilities));
 
     expect(css.match(/--container-md:28rem/g)).toHaveLength(1);
     expect(css).toContain("--text-2xl:1.5rem;--text-2xl--line-height:calc(2 / 1.5)");
@@ -180,6 +204,23 @@ describe("the generator", () => {
   });
 
   test("leaves the source as it was for a page that names no utility", () => {
-    expect(serialize(generate(sourceTree, ["btn", "md:primary", "mt-13"], utilities))).toBe(serialize(sourceTree));
+    expect(serialize(generate(sourceTree, COMPLETE, ["btn", "md:primary", "mt-13"], utilities))).toBe(
+      serialize(sourceTree),
+    );
+  });
+
+  test("adds a theme value a stylesheet lacks even where the complete one declares it", async () => {
+    // `/components` declares no `--font-sans`; the complete stylesheet does.
+    const tree = await readSource("dist/components.css", own);
+
+    expect(serialize(generate(sourceTree, COMPLETE, ["font-sans"], utilities)).match(/--font-sans:/g)).toHaveLength(1);
+    expect(serialize(tree)).not.toContain("--font-sans:");
+    expect(serialize(generate(tree, "dist/components.css", ["font-sans"], utilities))).toContain("--font-sans:");
+  });
+
+  test("fails on a stylesheet the table has no utilities for", () => {
+    expect(() => generate(sourceTree, "dist/theme.css", ["mt-4"], utilities)).toThrow(
+      "dist/utilities.json has no utilities for dist/theme.css; reinstall @codenhub/styles.",
+    );
   });
 });

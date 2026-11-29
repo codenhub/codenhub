@@ -2,7 +2,7 @@
 title: Sem bundler
 description: Como referenciar as folhas de estilos compiladas a partir de HTML puro, Rails, Laravel, Django ou qualquer aplicação renderizada no servidor, e o build por linha de comando.
 order: 7
-source: 2eb080fbab740efd4afdecb8b7e0a443339ae8da
+source: 9c5fc43c4092e223fc8b80d60e305b6932bd59d3
 ---
 
 # Sem bundler
@@ -247,13 +247,13 @@ Eles são uma lista fixa, não o Tailwind inteiro:
 
 - **Display e layout:** `block`, `inline-block`, `inline`, `flex`, `inline-flex`, `grid`, `hidden`, `flex-row`, `flex-col`, `flex-wrap`, `flex-1`, `grow`, `shrink-0`, de `grid-cols-1` a `grid-cols-12` e de `col-span-1` a `col-span-12`.
 - **Alinhamento:** `items-*`, `justify-*`, `justify-items-*`, `justify-self-*`, `self-*`, `content-*` e `place-*`, com as palavras-chave do Tailwind, formas `-safe` incluídas.
-- **Espaçamento e tamanho:** padding (`p-*`, `px-*`, `pt-*` e os outros lados), margin (`m-*`, `mx-*`, `mt-*` e os outros lados), `gap-*`, `gap-x-*`, `gap-y-*`, os deslocamentos `inset-*`, `top-*`, `right-*`, `bottom-*` e `left-*`, e `w-*`, `h-*`, `min-w-*`, `min-h-*`, `max-w-*` e `max-h-*`. Cada um recebe os passos de 0 a 12, com as metades 0.5, 1.5, 2.5 e 3.5, como em `px-1.5`, depois 14, 16, 20, 24, 28, 32, 36, 40, 44, 48, 52, 56, 60, 64, 72, 80 e 96, e `px`. Margin também recebe `auto`, como em `mx-auto`, `w-*` e `h-*` também recebem `full`, `auto` e `screen`, como em `w-full`, e `min-h-*` recebe `screen`.
+- **Espaçamento e tamanho:** padding (`p-*`, `px-*`, `pt-*` e os outros lados), margin (`m-*`, `mx-*`, `mt-*` e os outros lados), `gap-*`, `gap-x-*`, `gap-y-*`, os deslocamentos `inset-*`, `top-*`, `right-*`, `bottom-*` e `left-*`, e `w-*`, `h-*`, `min-w-*`, `min-h-*`, `max-w-*` e `max-h-*`. Cada um recebe os passos de 0 a 12, com as metades 0.5, 1.5, 2.5 e 3.5, como em `px-1.5`, depois 14, 16, 20, 24, 28, 32, 36, 40, 44, 48, 52, 56, 60, 64, 72, 80 e 96, e `px`. Os deslocamentos e os tamanhos também recebem as frações 1/2, 1/3, 2/3, 1/4 e 3/4, como em `w-1/2` e `inset-x-1/4`. Margin também recebe `auto`, como em `mx-auto`, `w-*` e `h-*` também recebem `full`, `auto` e `screen`, como em `w-full`, e `min-h-*` recebe `screen`.
 - **Posição e overflow:** `static`, `relative`, `absolute`, `fixed`, `sticky`, e `overflow-*`, `overflow-x-*` e `overflow-y-*`.
 - **Tipografia:** `text-left`, `text-center`, `text-right`, `text-justify`, os tamanhos de `text-xs` a `text-9xl`, `font-sans`, `font-serif`, `font-mono`, os pesos de `font-thin` a `font-black`, `leading-*` e `tracking-*` pelos nomes do Tailwind, como `leading-tight`, de `max-w-3xs` a `max-w-7xl`, `underline` e `no-underline`.
 
 Um utilitário que lê um valor do tema que o pacote não declara, como `--container-md` para `max-w-md`, traz esse valor, e só os valores que os seus utilitários leem são escritos. Os utilitários ficam na camada `utilities` onde o Tailwind os ordena entre as regras do próprio pacote, então `class="btn mt-4"` se resolve como num projeto que compila o [entrypoint de código-fonte](./tailwind.md).
 
-O resto não recebe estilo, e o elemento aparece sem ele: os utilitários de cor e de borda, como `text-red-500` e `border-2`, já que a cor é das [classes de intenção e de apresentação](../concepts.md#intenção-qual-cor); um passo fora da lista, como `mt-13`; um valor arbitrário, como `mt-[13px]`; outro decimal, como `mt-4.5`; uma fração, como `w-1/2`; e prefixos empilhados, como `md:hover:flex`.
+O resto não recebe estilo, e o elemento aparece sem ele: os utilitários de cor e de borda, como `text-red-500` e `border-2`, já que a cor é das [classes de intenção e de apresentação](../concepts.md#intenção-qual-cor); um passo fora da lista, como `mt-13`; um valor arbitrário, como `mt-[13px]`; outro decimal, como `mt-4.5`; outra fração, ou uma no espaçamento, como `w-1/5` ou `p-1/2`; e prefixos empilhados, como `md:hover:flex`.
 
 ### O que ele não faz
 

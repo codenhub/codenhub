@@ -8,13 +8,13 @@
  *   utility in, where `$s` stands for the selector and `$b` for the body.
  * - `stride`: how many classes are ranked.
  * - `utilities`: each utility of `lib/utilities.mjs`, as `[rank, body]`.
- * - `rules`: for each node of the utilities layer of the complete stylesheet
- *   with the variants of the package's classes put in,
- *   the sort key of the class that writes it, or `null` where no utility's
- *   place relative to it matters, so the generator merges each utility before
- *   the first keyed node that sorts after it.
- * - `theme`: the theme values the utilities read that `dist/index.css` does
- *   not declare, such as `--container-md`.
+ * - `rules`: for each complete stylesheet, such as `dist/native.css`, and
+ *   each node of its utilities layer with the variants of the package's
+ *   classes put in, the sort key of the class that writes it, or `null` where
+ *   no utility's place relative to it matters, so the generator merges each
+ *   utility before the first keyed node that sorts after it.
+ * - `theme`: for each complete stylesheet, the theme values the utilities read
+ *   that it does not declare, such as `--container-md`.
  *
  * A rank is the class's position in the order Tailwind writes the utilities
  * layer in when it compiles `/tw`, with no variant. A key is the rank, plus,
@@ -37,6 +37,7 @@ import postcss from "postcss";
 import { withVariants } from "../src/trim/own.ts";
 import { classesOf, classSelector, parse, serialize, splitTop } from "../src/trim/purge.ts";
 import { TAILWIND_VERSION } from "./lib/compile.mjs";
+import { STYLES_ENTRIES } from "./lib/entries.mjs";
 import { UTILITIES, VARIANTS } from "./lib/utilities.mjs";
 
 const packageRoot = fileURLToPath(new URL("..", import.meta.url));
@@ -62,19 +63,23 @@ if (duplicates.length > 0) {
   throw new Error(`build-utilities: listed twice in scripts/lib/utilities.mjs: ${duplicates.join(", ")}`);
 }
 
-const source = `@import ${JSON.stringify(pathToFileURL(path.join(packageRoot, "tw/index.css")).href)};`;
-/* The complete stylesheet with the variants of the package's classes put in,
-   as `chs build` reads it before it writes any utility. */
+const entrySource = (tw) => `@import ${JSON.stringify(pathToFileURL(path.join(packageRoot, "tw", tw)).href)};`;
+const source = entrySource("index.css");
+/* The complete stylesheets, the ones that start with the package's head, each
+   with the variants of the package's classes put in, as `chs build` and the
+   Vite plugin read them before they write any utility. */
 const classTable = JSON.parse(readFileSync(path.join(packageRoot, "dist/classes.json"), "utf8"));
-const sourceCss = serialize(
-  withVariants(parse(readFileSync(path.join(packageRoot, "dist/index.css"), "utf8")), "dist/index.css", classTable),
-);
+const SOURCES = STYLES_ENTRIES.filter(({ head }) => head).map(({ output, tw }) => ({
+  source: output,
+  tw: tw[0],
+  css: serialize(withVariants(parse(readFileSync(path.join(packageRoot, output), "utf8")), output, classTable)),
+}));
 const droppable = classTable.classes;
 const own = droppable.filter((name) => !name.includes(":"));
 
 /* A utility with the name of a class of the package's would leave the scan
    unable to tell which one a template means. */
-const packageClasses = classesOf(parse(sourceCss));
+const packageClasses = new Set(SOURCES.flatMap(({ css }) => [...classesOf(parse(css))]));
 const taken = UTILITIES.filter((name) => packageClasses.has(name));
 
 if (taken.length > 0) {
@@ -195,28 +200,30 @@ design.candidatesToCss(droppable).forEach((css, index) => {
    Tailwind workflow moves to the consumer's release; the theme values are read
    from the release checked above instead, the one `src/base/` is copied from. */
 const tailwindRoot = path.dirname(tailwindManifest);
-const compiler = await compile(source, {
-  base: packageRoot,
-  from: path.join(packageRoot, "utilities.css"),
-  polyfills: Polyfills.None,
-  onDependency() {},
-  customCssResolver: async (id) => {
-    if (id === "tailwindcss") {
-      return path.join(tailwindRoot, "index.css");
-    }
+const compileEntry = (tw) =>
+  compile(entrySource(tw), {
+    base: packageRoot,
+    from: path.join(packageRoot, "utilities.css"),
+    polyfills: Polyfills.None,
+    onDependency() {},
+    customCssResolver: async (id) => {
+      if (id === "tailwindcss") {
+        return path.join(tailwindRoot, "index.css");
+      }
 
-    return id.startsWith("tailwindcss/") ? path.join(tailwindRoot, id.slice("tailwindcss/".length)) : undefined;
-  },
-});
+      return id.startsWith("tailwindcss/") ? path.join(tailwindRoot, id.slice("tailwindcss/".length)) : undefined;
+    },
+  });
+const compiler = await compileEntry("index.css");
 
 const findUtilities = (css) =>
   parse(css).find((node) => node.kind === "group" && node.prelude.trim() === "@layer utilities");
 
 /* A rule Tailwind writes with no class named is no class's, even where a
-   class writes the same selector too, as `input-group` does. */
-for (const selector of selectorsOf(findUtilities(minified(compiler.build([]))).children)) {
-  owner.delete(selector);
-}
+   class writes the same selector too, as `input-group` does. Each stylesheet
+   writes its own. */
+const unnamedOf = async (tw) =>
+  new Set(selectorsOf(findUtilities(minified((await compileEntry(tw)).build([]))).children));
 
 /* Every key a utility can take, plain or under a variant, in order, to tell
    whether any falls between two of the package's rules. */
@@ -270,17 +277,20 @@ const utilityFamilies = new Set([...bodies.values()].flatMap(declarationsOf).map
 const setsWhatUtilitiesSet = (body) =>
   declarationsOf(body).some((property) => property === "all" || utilityFamilies.has(familyOf(property)));
 
-/* The keys of the rules a node holds that a utility's place can matter to. */
-const keysOf = (node) => {
+/* The keys of the rules a node holds that a utility's place can matter to,
+   leaving out the selectors no class writes in its stylesheet. */
+const keysOf = (node, unnamed) => {
   if (node.kind === "group") {
     // A nested layer, such as `utilities.families`, is no utility's: none is written into it.
-    return /^\s*@layer\b/.test(node.prelude) ? [] : node.children.flatMap(keysOf);
+    return /^\s*@layer\b/.test(node.prelude) ? [] : node.children.flatMap((child) => keysOf(child, unnamed));
   }
   if (node.kind !== "block" || !node.isRule || !setsWhatUtilitiesSet(node.body)) {
     return [];
   }
 
-  return selectorsOf([node]).flatMap((selector) => (owner.has(selector) ? [owner.get(selector)] : []));
+  return selectorsOf([node]).flatMap((selector) =>
+    owner.has(selector) && !unnamed.has(selector) ? [owner.get(selector)] : [],
+  );
 };
 
 /* The key of each node of the utilities layer, in order: the generator writes
@@ -290,28 +300,33 @@ const keysOf = (node) => {
    a utility sorts inside, a rule Lightning CSS merged from two classes or a
    `@media` block holding several, would have to be split, which no node needs
    today, so the build fails on one rather than writing a key that is wrong. */
-const rules = findUtilities(sourceCss).children.map((node) => {
-  const keys = keysOf(node);
+const rulesOf = async ({ source, tw, css }) => {
+  const unnamed = await unnamedOf(tw);
+  const rules = findUtilities(css).children.map((node) => {
+    const keys = keysOf(node, unnamed);
 
-  if (keys.length === 0) {
-    return null;
+    if (keys.length === 0) {
+      return null;
+    }
+    if (fallsBetween(Math.min(...keys), Math.max(...keys))) {
+      throw new Error(
+        `build-utilities: a utility sorts inside this node of ${source}'s utilities layer, which the generator cannot split:\n${serialize([node]).slice(0, 400)}`,
+      );
+    }
+
+    return Math.min(...keys);
+  });
+  const keyed = rules.filter((key) => key !== null);
+
+  if (keyed.some((key, index) => index > 0 && key < keyed[index - 1])) {
+    throw new Error(`build-utilities: the keys of ${source}'s utilities layer are not in Tailwind's order`);
   }
-  if (fallsBetween(Math.min(...keys), Math.max(...keys))) {
-    throw new Error(
-      `build-utilities: a utility sorts inside this node of dist/index.css's utilities layer, which the generator cannot split:\n${serialize([node]).slice(0, 400)}`,
-    );
-  }
 
-  return Math.min(...keys);
-});
-const keyed = rules.filter((key) => key !== null);
-
-if (keyed.some((key, index) => index > 0 && key < keyed[index - 1])) {
-  throw new Error("build-utilities: the keys of dist/index.css's utilities layer are not in Tailwind's order");
-}
+  return rules;
+};
 
 /* The theme values the utilities read, from the theme layer Tailwind writes
-   for them. A value `dist/index.css` declares must be Tailwind's, or the
+   for them. A value a complete stylesheet declares must be Tailwind's, or the
    two paths would size the same class differently. */
 const tailwindTheme = new Map();
 
@@ -321,44 +336,50 @@ postcss.parse(compiler.build(UTILITIES)).walkAtRules("layer", (layer) => {
   }
 });
 
-const sourceTheme = new Map();
-
-postcss.parse(sourceCss).walkAtRules("layer", (layer) => {
-  if (layer.params === "theme") {
-    layer.each((node) => {
-      if (node.type === "rule") {
-        node.each((decl) => decl.type === "decl" && sourceTheme.set(decl.prop, decl.value));
-      }
-    });
-  }
-});
-
 const read = new Set([...bodies.values()].flatMap((body) => [...body.matchAll(/var\((--[\w-]+)/g)].map((m) => m[1])));
-const theme = {};
 
-for (const property of [...read].sort()) {
-  if (!tailwindTheme.has(property)) {
-    continue;
+// A stylesheet's values are its own: `/components` declares fewer than the complete stylesheet.
+const themeOf = ({ source, css }) => {
+  const sourceTheme = new Map();
+
+  postcss.parse(css).walkAtRules("layer", (layer) => {
+    if (layer.params === "theme") {
+      layer.each((node) => {
+        if (node.type === "rule") {
+          node.each((decl) => decl.type === "decl" && sourceTheme.set(decl.prop, decl.value));
+        }
+      });
+    }
+  });
+
+  const theme = {};
+
+  for (const property of [...read].sort()) {
+    if (!tailwindTheme.has(property)) {
+      continue;
+    }
+
+    const value = minified(`a{${property}:${tailwindTheme.get(property)}}`).replace(/^a\{[^:]+:|\}$/g, "");
+
+    if (!sourceTheme.has(property)) {
+      theme[property] = value;
+    } else if (sourceTheme.get(property) !== value) {
+      throw new Error(
+        `build-utilities: ${property} is ${sourceTheme.get(property)} in ${source} and ${value} in Tailwind ${TAILWIND_VERSION}`,
+      );
+    }
   }
 
-  const value = minified(`a{${property}:${tailwindTheme.get(property)}}`).replace(/^a\{[^:]+:|\}$/g, "");
-
-  if (!sourceTheme.has(property)) {
-    theme[property] = value;
-  } else if (sourceTheme.get(property) !== value) {
-    throw new Error(
-      `build-utilities: ${property} is ${sourceTheme.get(property)} in dist/index.css and ${value} in Tailwind ${TAILWIND_VERSION}`,
-    );
-  }
-}
+  return theme;
+};
 
 const table = {
   tailwind: TAILWIND_VERSION,
   variants: Object.fromEntries(sortedVariants),
   stride,
   utilities: Object.fromEntries(UTILITIES.map((name) => [name, [order.get(name), bodies.get(name)]])),
-  rules,
-  theme,
+  rules: Object.fromEntries(await Promise.all(SOURCES.map(async (entry) => [entry.source, await rulesOf(entry)]))),
+  theme: Object.fromEntries(SOURCES.map((entry) => [entry.source, themeOf(entry)])),
 };
 
 writeFileSync(path.join(packageRoot, "dist/utilities.json"), `${JSON.stringify(table)}\n`);

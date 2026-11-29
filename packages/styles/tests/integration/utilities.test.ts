@@ -5,7 +5,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import postcss, { type AtRule } from "postcss";
 import { describe, expect, test } from "vitest";
 
-import { COMPLETE, readOwnClasses, readSource } from "../../src/trim/index";
+import { readOwnClasses, readSource } from "../../src/trim/index";
 import { classSelector } from "../../src/trim/purge";
 import { compile, loadDesignSystem, optimize, POLYFILLS_NONE } from "./tailwind";
 
@@ -23,8 +23,8 @@ type Table = {
   variants: Record<string, string>;
   stride: number;
   utilities: Record<string, [rank: number, body: string]>;
-  rules: (number | null)[];
-  theme: Record<string, string>;
+  rules: Record<string, (number | null)[]>;
+  theme: Record<string, Record<string, string>>;
 };
 
 const packageRoot = fileURLToPath(new URL("../..", import.meta.url));
@@ -33,6 +33,8 @@ const source = `@import ${JSON.stringify(pathToFileURL(path.join(packageRoot, "t
 const design = await loadDesignSystem(source, { base: packageRoot });
 
 const names = Object.keys(table.utilities);
+// The complete stylesheets, the ones the generator writes utilities into.
+const SOURCES = ["dist/index.css", "dist/components.css", "dist/native.css"];
 const variants = Object.keys(table.variants);
 const withVariants = [...names, ...variants.flatMap((variant) => names.map((name) => `${variant}:${name}`))];
 const minified = (css: string) => optimize(css, { minify: true }).code.trim();
@@ -91,17 +93,23 @@ describe("dist/utilities.json", () => {
     expect(mismatches.slice(0, 20).join("\n")).toBe("");
   });
 
-  test("ships the theme values Tailwind writes for the utilities", async () => {
+  test("keys and themes each complete stylesheet", () => {
+    expect(Object.keys(table.rules)).toEqual(SOURCES);
+    expect(Object.keys(table.theme)).toEqual(SOURCES);
+  });
+
+  test.each(SOURCES)("ships the theme values Tailwind writes for the utilities that %s lacks", async (source) => {
     const css = await consumerBuild(names);
+    const theme = table.theme[source]!;
     const values = Object.fromEntries(
-      Object.keys(table.theme).map((property) => {
+      Object.keys(theme).map((property) => {
         const value = new RegExp(`${property}:\\s*([^;]+);`).exec(css)?.[1] ?? "(none)";
 
         return [property, minified(`a{b:${value}}`).replace(/^a\{b:|\}$/g, "")];
       }),
     );
 
-    expect(table.theme).toEqual(values);
+    expect(theme).toEqual(values);
   });
 
   test("ranks the utilities in the order Tailwind writes them", async () => {
@@ -128,19 +136,20 @@ describe("dist/utilities.json", () => {
     expect(order).toEqual(withVariants.toSorted((a, b) => keyOf(a) - keyOf(b)));
   });
 
-  test("keys each rule of the package's utilities layer in that order", async () => {
-    const layer = (await readSource(COMPLETE, await readOwnClasses())).find(
+  test.each(SOURCES)("keys each rule of the utilities layer of %s in that order", async (source) => {
+    const layer = (await readSource(source, await readOwnClasses())).find(
       (node) => node.kind === "group" && node.prelude.trim() === "@layer utilities",
     );
     const children = layer?.kind === "group" ? layer.children : [];
-    const keyed = table.rules.filter((key) => key !== null);
+    const rules = table.rules[source]!;
+    const keyed = rules.filter((key) => key !== null);
 
-    expect(table.rules).toHaveLength(children.length);
+    expect(rules).toHaveLength(children.length);
     expect(keyed).toEqual(keyed.toSorted((a, b) => a - b));
     // A nested layer, such as `utilities.families`, is no class's: no utility is written into it.
     expect(
       children.flatMap((node, index) =>
-        node.kind === "group" && node.prelude.startsWith("@layer") && table.rules[index] !== null ? [index] : [],
+        node.kind === "group" && node.prelude.startsWith("@layer") && rules[index] !== null ? [index] : [],
       ),
     ).toEqual([]);
     // A rule that sets nothing a utility sets carries none, but some rule sets what one does.

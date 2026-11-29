@@ -22,7 +22,7 @@ export { createTemporary, replaceFile, systemReason } from "./write";
 
 // The package's `engines` floor, checked at run time because an older Node.js installs the package without complaint.
 export const MIN_NODE_MAJOR = 24;
-// The complete stylesheet: what `chs build` trims, and the one the utilities are written into.
+// The complete stylesheet: what `chs build` trims and writes the utilities into.
 export const COMPLETE = "dist/index.css";
 
 export interface OwnClasses {

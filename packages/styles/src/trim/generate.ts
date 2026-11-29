@@ -1,5 +1,5 @@
 /* The generator: the rules of the Tailwind utilities a project names, written
-   into the complete stylesheet before it is trimmed, for a project that does
+   into a complete stylesheet before it is trimmed, for a project that does
    not run Tailwind (docs/internal/generator.md). Everything it writes is read
    from `dist/utilities.json`, which `scripts/build-utilities.mjs` reads from
    Tailwind when the package is built. */
@@ -15,10 +15,10 @@ interface Table {
   // How many classes are ranked: a class under a variant sorts after every one without.
   stride: number;
   utilities: Record<string, [rank: number, body: string]>;
-  // The sort key of each node of the source's utilities layer, `null` where a utility's place does not matter.
-  rules: (number | null)[];
-  // The theme values the utilities read that the source does not declare.
-  theme: Record<string, string>;
+  // For each complete stylesheet, the sort key of each node of its utilities layer, `null` where a utility's place does not matter.
+  rules: Record<string, (number | null)[]>;
+  // For each complete stylesheet, the theme values the utilities read that it does not declare.
+  theme: Record<string, Record<string, string>>;
 }
 
 export interface Utilities {
@@ -41,14 +41,26 @@ export async function readUtilities(): Promise<Utilities> {
 const isLayer = (node: Extract<Node, { kind: "group" }>, name: string) => node.prelude.trim() === `@layer ${name}`;
 
 /**
- * Returns `tree`, the untrimmed complete stylesheet with the variants of the
- * package's classes put in (`src/trim/own.ts`), with the rules of each
+ * Returns `tree`, the untrimmed complete stylesheet at `source`, such as
+ * `dist/native.css`, with the variants of the package's classes put in
+ * (`src/trim/own.ts`), with the rules of each
  * utility `found` names in its utilities layer, where Tailwind sorts them
  * among the package's own when it compiles `/tw`, and the theme values those
  * rules read added to its theme layer. Names that are not utilities are
  * ignored. `tree` itself is left as it was.
  */
-export function generate(tree: readonly Node[], found: Iterable<string>, { names, table }: Utilities): Node[] {
+export function generate(
+  tree: readonly Node[],
+  source: string,
+  found: Iterable<string>,
+  { names, table }: Utilities,
+): Node[] {
+  const keys = table.rules[source];
+
+  if (keys === undefined) {
+    throw new Error(`${UTILITIES_TABLE} has no utilities for ${source}; reinstall @codenhub/styles.`);
+  }
+
   const variants = Object.keys(table.variants);
   const written = [...new Set(found)]
     .filter((name) => names.has(name))
@@ -71,14 +83,14 @@ export function generate(tree: readonly Node[], found: Iterable<string>, { names
   }
 
   const read = new Set(written.flatMap(({ body }) => [...body.matchAll(/var\((--[\w-]+)/g)].map((match) => match[1]!)));
-  const theme = Object.entries(table.theme).filter(([property]) => read.has(property));
+  const theme = Object.entries(table.theme[source] ?? {}).filter(([property]) => read.has(property));
 
   return tree.map((node) => {
     if (node.kind !== "group") {
       return node;
     }
     if (isLayer(node, "utilities")) {
-      return { ...node, children: merge(node.children, table.rules, written) };
+      return { ...node, children: merge(node.children, keys, written) };
     }
 
     return isLayer(node, "theme") && theme.length > 0 ? { ...node, children: withTheme(node.children, theme) } : node;

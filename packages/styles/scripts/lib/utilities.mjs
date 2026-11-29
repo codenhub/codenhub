@@ -41,6 +41,9 @@ const STEPS = [
   "px",
 ];
 
+// Halves, thirds, and quarters (generator.md, "Decimals and fractions").
+const FRACTIONS = ["1/2", "1/3", "2/3", "1/4", "3/4"];
+
 const range = (prefix, from, to) => Array.from({ length: to - from + 1 }, (_, index) => `${prefix}${from + index}`);
 const each = (prefixes, values) => prefixes.flatMap((prefix) => values.map((value) => `${prefix}-${value}`));
 
@@ -107,6 +110,8 @@ export const UTILITIES = [
   // Spacing, and the sizing utilities that take a spacing value.
   ...each([...PADDING, ...MARGIN, ...GAP, ...OFFSETS, ...SIZES], STEPS),
   ...each(MARGIN, ["auto"]),
+  // The fractions, on the utilities Tailwind takes one on: sizes and offsets, not spacing.
+  ...each([...OFFSETS, ...SIZES], FRACTIONS),
 
   // Type and width, by Tailwind's theme keys.
   "text-left",

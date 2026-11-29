@@ -150,7 +150,7 @@ Node-based Vitest checks validate every published target. Every compiled export 
 
 `utilities.test.ts` holds `dist/utilities.json`, the table the [generator](./generator.md) writes Tailwind utilities from, to the Tailwind installed, through the `@tailwindcss/node` that `@tailwindcss/cli` brings, as `adapter.test.ts` does: each utility, plain and under each of the ten variants, declares what Tailwind declares for it; the theme values the table ships are Tailwind's; the utilities sort in the order Tailwind writes them; and the rules of the complete stylesheet's utilities layer, with its variants put in, that carry a key carry them in order.
 
-`generate.test.ts` holds the [generator](./generator.md#where-a-utility-sits-in-the-cascade) to Tailwind: for a page of the package's classes and utilities, with variants, it writes the page with the generator from `dist/` and compiles it from `/tw` with the Tailwind installed, through `tests/integration/tailwind.ts`, and each utility must sit on the same side of every keyed package rule in both. It also checks that the theme values the utilities read are added once, and that a page with no utility leaves the source as it was.
+`generate.test.ts` holds the [generator](./generator.md#where-a-utility-sits-in-the-cascade) to Tailwind: for a page of the package's classes and utilities, with variants, it writes the page with the generator into each of `dist/index.css`, `dist/components.css`, and `dist/native.css` and compiles it from that one's `/tw` entry with the Tailwind installed, through `tests/integration/tailwind.ts`, and each utility must sit on the same side of every keyed package rule in both. It also checks that the theme values the utilities read are added once, that a stylesheet gets a theme value it lacks even where the complete one declares it, and that a page with no utility leaves the source as it was.
 
 `source.test.ts` holds lists that `src/` repeats on purpose to each other: the languages the type scale and `/native` leave untracked.
 
@@ -171,7 +171,7 @@ Node-based Vitest checks validate every published target. Every compiled export 
 | `dist/aesthetics/pixel.css`                | 5,458    | 1,316  | 5,620   |
 | `dist/aesthetics/sketch.css`               | 14,905   | 2,081  | 15,350  |
 | `dist/classes.json`                        | 97,046   | 7,120  | 99,000  |
-| `dist/utilities.json`                      | 78,123   | 12,952 | 80,000  |
+| `dist/utilities.json`                      | 87,168   | 13,953 | 89,500  |
 | `/button/tw`, a page with `btn primary`    | 22,947   |        | 23,500  |
 | `/button/tw`, a page with no package class | 10,025   |        | 10,350  |
 | `/tw`, a page with `btn primary`           | 35,298   |        | 36,400  |

@@ -30,12 +30,14 @@ describe("findClasses", () => {
     ["a class attribute", `<div class="px-1.5 gap-0.5">`, ["px-1.5", "gap-0.5"]],
     ["a variant", `<div class="md:mt-2.5 hover:p-3.5">`, ["md:mt-2.5", "hover:p-3.5"]],
     ["a class directive", `<div class:px-1.5={isTight}>`, ["px-1.5"]],
-  ])("finds a utility with a dot in %s", (_where, content, names) => {
+    ["a fraction", `<div class="w-1/2 md:max-w-3/4 inset-x-1/3">`, ["w-1/2", "md:max-w-3/4", "inset-x-1/3"]],
+  ])("finds a utility with a dot or a slash in %s", (_where, content, names) => {
     expect([...found(content)].sort()).toEqual([...names].sort());
   });
 
-  it("finds a half step and not the whole step it starts with", () => {
+  it("finds a half step or a fraction and not the whole step it starts with", () => {
     expect(found(`<div class="px-1.5">`).has("px-1")).toBe(false);
+    expect(found(`<div class="w-1/2">`).has("w-1")).toBe(false);
   });
 
   it.each([

@@ -67,7 +67,7 @@ const COMPILED_CEILINGS: Record<string, number> = {
   "dist/classes.json": 99_000,
   /* Read by the generator, never served (docs/internal/generator.md). 72,000
      until the spacing steps took their halves, such as `px-1.5`. */
-  "dist/utilities.json": 80_000,
+  "dist/utilities.json": 89_500,
 };
 
 describe("compiled stylesheets", () => {

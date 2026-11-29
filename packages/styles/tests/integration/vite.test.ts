@@ -250,19 +250,27 @@ describe("viteStyles: build", () => {
     expect(hasRuleFor(css, "alert")).toBe(false);
   });
 
-  it.each(["components", "native"])("trims the %s stylesheet to the classes the project's files name", async (name) => {
-    await writeFiles({
-      "index.html": PAGE(`<button class="btn primary md:primary">Save</button>`),
-      "entry.js": `export { default } from "@codenhub/styles/${name}?raw";\n`,
-    });
+  it.each(["components", "native"])(
+    "trims the %s stylesheet to the classes the project's files name, with their utilities",
+    async (name) => {
+      await writeFiles({
+        "index.html": PAGE(`<button class="btn primary md:primary mt-4 md:flex font-sans">Save</button>`),
+        "entry.js": `export { default } from "@codenhub/styles/${name}?raw";\n`,
+      });
 
-    const { default: css } = await loadInDev("/entry.js");
+      const { default: css } = await loadInDev("/entry.js");
 
-    expect(hasRuleFor(css, "btn")).toBe(true);
-    expect(css).toContain(String.raw`.md\:primary{`);
-    expect(hasRuleFor(css, "alert")).toBe(false);
-    expect(css).not.toContain(String.raw`.md\:card{`);
-  });
+      expect(hasRuleFor(css, "btn")).toBe(true);
+      expect(css).toContain(String.raw`.md\:primary{`);
+      expect(hasRuleFor(css, "mt-4")).toBe(true);
+      expect(css).toContain(String.raw`.md\:flex{`);
+      // `font-sans` reads a theme value `/components` does not declare, and gets it.
+      expect(css).toContain("--font-sans:");
+      expect(hasRuleFor(css, "alert")).toBe(false);
+      expect(css).not.toContain(String.raw`.md\:card{`);
+      expect(hasRuleFor(css, "mt-2")).toBe(false);
+    },
+  );
 
   it.each(["theme", "palette"])("leaves the %s stylesheet whole", async (name) => {
     await writeFiles({

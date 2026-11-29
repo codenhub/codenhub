@@ -1,5 +1,4 @@
 import {
-  COMPLETE,
   generate,
   type Node,
   type OwnClasses,
@@ -25,7 +24,7 @@ interface TrimmerOptions {
   scan: ProjectScan;
   // The class names the purge may drop, and the variants of each.
   own: OwnClasses;
-  // The utilities written into the package's complete stylesheet.
+  // The utilities written into the package's complete stylesheets.
   utilities: Utilities;
 }
 
@@ -37,7 +36,7 @@ export class Trimmer {
   readonly #scan: ProjectScan;
   readonly #droppable: ReadonlySet<string>;
   readonly #utilities: Utilities;
-  readonly #sources: readonly { file: string; tree: readonly Node[]; isComplete: boolean }[];
+  readonly #sources: readonly { file: string; tree: readonly Node[]; source: string }[];
   #queue: Promise<unknown> = Promise.resolve();
   // A write that failed is tried again on the next change, whether or not that change names a new class.
   #isStale = true;
@@ -51,7 +50,7 @@ export class Trimmer {
     this.#sources = options.imports.map(({ file, source }, index) => ({
       file,
       tree: trees[index],
-      isComplete: source === COMPLETE,
+      source,
     }));
   }
 
@@ -109,10 +108,13 @@ export class Trimmer {
     const used = usedClasses(found, this.#droppable);
     // Every write settles before the next change starts one, even when another fails.
     const results = await Promise.allSettled(
-      this.#sources.map(async ({ file, tree, isComplete }) => {
-        const source = isComplete ? generate(tree, found, this.#utilities) : tree;
+      this.#sources.map(async ({ file, tree, source }) => {
+        // The utilities go into the package's complete stylesheets, never into an aesthetic.
+        const written = Object.hasOwn(this.#utilities.table.rules, source)
+          ? generate(tree, source, found, this.#utilities)
+          : tree;
 
-        if (await writeIfChanged(file, serialize(purge(source, used)))) {
+        if (await writeIfChanged(file, serialize(purge(written, used)))) {
           this.#written.add(file);
         }
       }),
