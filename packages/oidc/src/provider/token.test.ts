@@ -891,13 +891,13 @@ describe("handleToken: the grant context of record", () => {
     expect(Object.values(record ?? {})).not.toContain(null);
   });
 
-  it("still refuses an expired refresh token whose required expiresAt is null, rather than reading it as absent", async () => {
+  it("rejects with TypeError for a refresh token whose required expiresAt is null, rather than reading it as absent", async () => {
     const { options, store } = await setup();
     const token = await saveRefreshToken(store, { expiresAt: null as unknown as number });
 
-    const response = await handleToken(options, tokenRequest(refreshBody(token)));
-
-    expect(response.status).toBe(400);
+    await expect(handleToken(options, tokenRequest(refreshBody(token)))).rejects.toThrow(
+      "store: consumeRefreshToken returned a record whose expiresAt is not a finite number",
+    );
   });
 
   it("passes the session to the claims callback of a code exchange", async () => {

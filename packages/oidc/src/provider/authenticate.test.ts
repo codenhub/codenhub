@@ -501,3 +501,47 @@ describe("authenticate with issued tokens", () => {
     expect(value.audience).toEqual([API]);
   });
 });
+
+describe("authenticate: a malformed token record", () => {
+  it("rejects with TypeError rather than matching a scope or audience inside a string", async () => {
+    const { op, store } = await setup();
+    await seed(store, record({ scopes: "openid data:read" as never, audience: `["${API}/v2"]` as never }));
+
+    await expect(op.authenticate(apiRequest(`Bearer ${TOKEN}`), { scopes: ["data"], audience: API })).rejects.toThrow(
+      "store: findAccessToken returned a record whose scopes is not an array of strings",
+    );
+  });
+
+  it("rejects with TypeError rather than accepting a token whose expiresAt is not a number", async () => {
+    const { op, store } = await setup();
+    await seed(store, record({ expiresAt: "2026-01-01T00:00:00Z" as never }));
+
+    await expect(op.authenticate(apiRequest(`Bearer ${TOKEN}`))).rejects.toThrow(
+      "store: findAccessToken returned a record whose expiresAt is not a finite number",
+    );
+  });
+});
+
+describe("authenticate: a clock that returns no number", () => {
+  it.each([
+    ["undefined", undefined],
+    ["NaN", Number.NaN],
+    ["a Date", new Date(NOW_MS)],
+  ])("rejects with TypeError when now returns %s, rather than finding nothing expired", async (_name, value) => {
+    const store = createMemoryStore({
+      clients: [{ clientId: "web", redirectUris: [REDIRECT_URI], scopes: ["openid"], auth: { method: "none" } }],
+    });
+    const op = createProvider({
+      issuer: ISSUER,
+      signingKeys: [await generateKeyPair({ alg: "ES256", kid: "k1" })],
+      store,
+      claims: () => ({}),
+      now: () => value as unknown as number,
+    });
+    await seed(store, record({ expiresAt: 1 }));
+
+    await expect(op.authenticate(apiRequest(`Bearer ${TOKEN}`))).rejects.toThrow(
+      "createProvider: now must return a finite number of milliseconds",
+    );
+  });
+});
