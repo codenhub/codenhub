@@ -350,7 +350,8 @@ function readExtraParameters(value: unknown): readonly (readonly [string, string
 
 /**
  * Refuses an option `authorize` does not read, and one a plain OAuth 2.0 client cannot use. The name is quoted only
- * when it looks like an identifier, so a value passed as a key by mistake is not echoed.
+ * when it looks like an identifier, so a key holding a character an identifier cannot, such as a URL passed as a key by
+ * mistake, is not echoed.
  */
 function checkOptionNames(request: object, openid: boolean): void {
   for (const name of Object.keys(request)) {

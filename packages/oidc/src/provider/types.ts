@@ -941,7 +941,7 @@ export interface Provider {
    * @returns The response, or `null` when the request is for none of those URLs. Never throws for any
    * request; rejects only when the store, the `claims` callback or `onDiagnostic` does, or with a
    * `TypeError` when the `claims` callback resolves to something that is not an object, the store returns
-   * a malformed client record, or a token or revocation `POST`'s body was already read, such as by middleware
+   * a malformed client, code, access token or refresh token record, or a token or revocation `POST`'s body was already read, such as by middleware
    * that parsed it. A signing key from another `@codenhub/jwt` copy also makes the JWKS endpoint reject, and
    * any token response that signs an ID token or a JWT access token; see {@link ProviderOptions.signingKeys}.
    */
@@ -963,7 +963,7 @@ export interface Provider {
    * completed, or expired, or, for a grant or a denial, when its client is no longer in the store, no longer lists
    * the interaction's redirect URI, or no longer has the `authorization_code` grant type: the provider redirects
    * only to a URI the client's record lists now. Rejects when the store does,
-   * or with a `TypeError` when it returns a malformed client record.
+   * or with a `TypeError` when it returns a malformed client or interaction record.
    * @throws {TypeError} When `outcome` is malformed, such as a `subject` that is not 1 to 255 characters of visible ASCII, `scopes` that is not an array of
    * strings, a grant with a member that is not one of {@link AuthorizationGrant}'s, such as a misspelled
    * `sessionID`, or a denial with other members; the interaction is left in place, so a corrected retry works. Also

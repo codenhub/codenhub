@@ -7,8 +7,8 @@ export const optionLabel = (name: string): string => (OPTION_NAME.test(name) ? n
 /**
  * Throws when `value` has an own enumerable string key that `known` does not list, so a misspelt option fails at the
  * call instead of being dropped. A member whose value is `undefined` still counts. `path` starts the message, such as
- * `createClient: auth.`, and the name is quoted only when it looks like an identifier, so a value passed as a key by
- * mistake is not echoed.
+ * `createClient: auth.`, and the name is quoted only when it looks like an identifier, so a key holding a character an
+ * identifier cannot, such as a URL or a JWT passed as a key by mistake, is not echoed.
  */
 export function rejectUnknownOptions(value: object, known: ReadonlySet<string>, path: string): void {
   const name = Object.keys(value).find((key) => !known.has(key));

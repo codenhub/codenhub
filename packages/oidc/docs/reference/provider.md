@@ -1471,7 +1471,7 @@ completeAuthorization(interactionId: string, outcome: AuthorizationGrant | Autho
 
 Finishes an interaction: issues a code, or sends the denial, to the client's redirect URI: as a `302`, or, when the request asked for `response_mode=form_post`, as a `200` HTML page that posts it there. Either way, return the response as is: the page's headers forbid framing, caching and any script but its own.
 
-**Returns** — The response, or `interaction_not_found` when the interaction does not exist, was already completed, or expired, or, for a grant or a denial, when its client is no longer in the store, no longer lists the interaction's redirect URI, or no longer has the `authorization_code` grant type: the provider redirects only to a URI the client's record lists now. Rejects when the store does, or with a `TypeError` when it returns a malformed client record.
+**Returns** — The response, or `interaction_not_found` when the interaction does not exist, was already completed, or expired, or, for a grant or a denial, when its client is no longer in the store, no longer lists the interaction's redirect URI, or no longer has the `authorization_code` grant type: the provider redirects only to a URI the client's record lists now. Rejects when the store does, or with a `TypeError` when it returns a malformed client or interaction record.
 
 **Throws** — `TypeError` — When `outcome` is malformed, such as a `subject` that is not 1 to 255 characters of visible ASCII, `scopes` that is not an array of strings, a grant with a member that is not one of [`AuthorizationGrant`](#authorizationgrant)'s, such as a misspelled `sessionID`, or a denial with other members; the interaction is left in place, so a corrected retry works. Also when a well-formed grant does not fit the request: scopes outside the request or without `openid`, an `authTime` before the interaction under `prompt=login`, an `authTime` in the future, or more than the requested `max_age` before the request. The interaction is consumed before these checks, so after one of these a retry gets `interaction_not_found` and the user must start over.
 
@@ -1493,7 +1493,7 @@ handle(request: Request): Promise<Response | null>;
 
 Answers the discovery, JWKS, token, userinfo, and revocation endpoints.
 
-**Returns** — The response, or `null` when the request is for none of those URLs. Never throws for any request; rejects only when the store, the `claims` callback or `onDiagnostic` does, or with a `TypeError` when the `claims` callback resolves to something that is not an object, the store returns a malformed client record, or a token or revocation `POST`'s body was already read, such as by middleware that parsed it. A signing key from another `@codenhub/jwt` copy also makes the JWKS endpoint reject, and any token response that signs an ID token or a JWT access token; see `ProviderOptions.signingKeys`.
+**Returns** — The response, or `null` when the request is for none of those URLs. Never throws for any request; rejects only when the store, the `claims` callback or `onDiagnostic` does, or with a `TypeError` when the `claims` callback resolves to something that is not an object, the store returns a malformed client, code, access token or refresh token record, or a token or revocation `POST`'s body was already read, such as by middleware that parsed it. A signing key from another `@codenhub/jwt` copy also makes the JWKS endpoint reject, and any token response that signs an ID token or a JWT access token; see `ProviderOptions.signingKeys`.
 
 ### ProviderDiagnostic
 
