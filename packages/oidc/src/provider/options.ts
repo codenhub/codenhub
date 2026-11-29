@@ -517,6 +517,11 @@ function copyMetadataValue(value: unknown, depth: number, budget: { visits: numb
   }
   return Object.fromEntries(
     Object.keys(value).map((name) => {
+      // A member name is a JSON string too, and `JSON.stringify` would write a lone surrogate in it as an escape
+      // that a strict parser refuses.
+      if (!name.isWellFormed()) {
+        return fail("metadata", "must hold only well-formed Unicode strings");
+      }
       const descriptor = Object.getOwnPropertyDescriptor(value, name);
       if (descriptor === undefined || !("value" in descriptor)) {
         return fail("metadata", "must not hold an accessor property");

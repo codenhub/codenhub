@@ -546,6 +546,8 @@ describe("createProvider metadata", () => {
     ["a Date", { a: new Date(0) }],
     ["a class instance", { a: new Policy() }],
     ["a lone surrogate", { a: "\uD800" }],
+    ["a lone surrogate in a member name", { "a\uD800": "x" }],
+    ["a lone surrogate in a nested member name", { a: { "\uDC00": "x" } }],
     ["a sparse array", { a: Object.assign([], { 1: "x" }) }],
     ["an empty name", { "": "x" }],
     ["a cycle", { a: cyclic }],
