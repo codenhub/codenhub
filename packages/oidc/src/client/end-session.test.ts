@@ -93,3 +93,11 @@ describe("endSessionUrl", () => {
     expect(() => client().endSessionUrl(options as EndSessionOptions)).toThrow(member);
   });
 });
+
+describe("endSessionUrl: unknown members", () => {
+  it("throws TypeError for an option it does not read", () => {
+    expect(() =>
+      client().endSessionUrl({ postLogoutRedirectURI: "https://app.example/out" } as unknown as EndSessionOptions),
+    ).toThrow("endSessionUrl: postLogoutRedirectURI is not an option");
+  });
+});

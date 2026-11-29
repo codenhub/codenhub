@@ -375,7 +375,7 @@ A user the app authenticated, and what they granted.
 readonly acr?: string;
 ```
 
-Authentication context class.
+Authentication context class, a non-empty string.
 
 #### AuthorizationGrant › amr
 
@@ -383,7 +383,7 @@ Authentication context class.
 readonly amr?: readonly string[];
 ```
 
-Authentication methods, such as `["pwd", "otp"]` (RFC 8176).
+Authentication methods, such as `["pwd", "otp"]` (RFC 8176), each a non-empty string.
 
 #### AuthorizationGrant › authTime
 
@@ -1427,7 +1427,7 @@ The token is read from the `Authorization: Bearer` header only, as userinfo read
 - `request` — The request to the API. Only its headers are read.
 - `options` — What the token must carry.
 
-**Returns** — The token's record, a frozen copy, or a failure with the response to send. Never throws for any request; rejects only when the store does, or with a `TypeError` when `options` is malformed: not an object, a member other than `scopes` and `audience`, such as a misspelled `scope`, `scopes` that is not an array of scope tokens, or an `audience` that is not a non-empty string. Options are checked before the store is read.
+**Returns** — The token's record, a frozen copy, or a failure with the response to send. Never throws for any request; rejects only when the store does, or with a `TypeError` when `options` is malformed: not an object, a member other than `scopes` and `audience`, such as a misspelled `scope`, `scopes` that is not an array of scope tokens, or an `audience` that is not a non-empty string. Options are checked before the store is read. Also rejects with a `TypeError` when the store returns a malformed access token or client record.
 
 #### Provider › backchannelLogout
 
@@ -1471,7 +1471,7 @@ completeAuthorization(interactionId: string, outcome: AuthorizationGrant | Autho
 
 Finishes an interaction: issues a code, or sends the denial, to the client's redirect URI: as a `302`, or, when the request asked for `response_mode=form_post`, as a `200` HTML page that posts it there. Either way, return the response as is: the page's headers forbid framing, caching and any script but its own.
 
-**Returns** — The response, or `interaction_not_found` when the interaction does not exist, was already completed, or expired, or, for a grant or a denial, when its client is no longer in the store, no longer lists the interaction's redirect URI, or no longer has the `authorization_code` grant type: the provider redirects only to a URI the client's record lists now. Rejects when the store does, or with a `TypeError` when it returns a malformed client record.
+**Returns** — The response, or `interaction_not_found` when the interaction does not exist, was already completed, or expired, or, for a grant or a denial, when its client is no longer in the store, no longer lists the interaction's redirect URI, or no longer has the `authorization_code` grant type: the provider redirects only to a URI the client's record lists now. Rejects when the store does, or with a `TypeError` when it returns a malformed client or interaction record.
 
 **Throws** — `TypeError` — When `outcome` is malformed, such as a `subject` that is not 1 to 255 characters of visible ASCII, `scopes` that is not an array of strings, a grant with a member that is not one of [`AuthorizationGrant`](#authorizationgrant)'s, such as a misspelled `sessionID`, or a denial with other members; the interaction is left in place, so a corrected retry works. Also when a well-formed grant does not fit the request: scopes outside the request or without `openid`, an `authTime` before the interaction under `prompt=login`, an `authTime` in the future, or more than the requested `max_age` before the request. The interaction is consumed before these checks, so after one of these a retry gets `interaction_not_found` and the user must start over.
 
@@ -1493,7 +1493,7 @@ handle(request: Request): Promise<Response | null>;
 
 Answers the discovery, JWKS, token, userinfo, and revocation endpoints.
 
-**Returns** — The response, or `null` when the request is for none of those URLs. Never throws for any request; rejects only when the store, the `claims` callback or `onDiagnostic` does, or with a `TypeError` when the `claims` callback resolves to something that is not an object, the store returns a malformed client record, or a token or revocation `POST`'s body was already read, such as by middleware that parsed it. A signing key from another `@codenhub/jwt` copy also makes the JWKS endpoint reject, and any token response that signs an ID token or a JWT access token; see `ProviderOptions.signingKeys`.
+**Returns** — The response, or `null` when the request is for none of those URLs. Never throws for any request; rejects only when the store, the `claims` callback or `onDiagnostic` does, or with a `TypeError` when the `claims` callback resolves to something that is not an object, the store returns a malformed client, code, access token or refresh token record, or a token or revocation `POST`'s body was already read, such as by middleware that parsed it. A signing key from another `@codenhub/jwt` copy also makes the JWKS endpoint reject, and any token response that signs an ID token or a JWT access token; see `ProviderOptions.signingKeys`.
 
 ### ProviderDiagnostic
 
@@ -1904,7 +1904,7 @@ The issuer identifier: an `https` URL of visible ASCII, with no query, fragment 
 readonly metadata?: Readonly<Record<string, unknown>>;
 ```
 
-Extra members for the discovery document, merged after the ones the provider computes, such as `acr_values_supported`, `ui_locales_supported`, `op_policy_uri` or `service_documentation`. The provider does not act on them: they state what the app does, as `subjectTypes` does.
+Extra members for the discovery document, merged after the ones the provider computes, such as `acr_values_supported`, `ui_locales_supported`, `op_policy_uri` or `service_documentation`. The provider does not act on them: they state what the app does, as `subjectTypes` does. They are checked only for their shape and against the computed members, so one that claims a feature this package does not implement, such as `dpop_signing_alg_values_supported`, `pushed_authorization_request_endpoint` or `tls_client_certificate_bound_access_tokens`, is published as given, and the app answers for it.
 
 A member the provider computes, such as `issuer`, an endpoint URL or `response_modes_supported`, makes `createProvider` throw `TypeError`, so the document cannot contradict what the endpoints enforce. So does a value that is not JSON data (`null`, a boolean, a finite number, a well-formed string, a dense array or a plain object, with no accessor), one nested more than 16 levels deep, or members longer than 16384 characters as JSON. The provider keeps a deep-frozen copy.
 

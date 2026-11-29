@@ -468,9 +468,39 @@ describe("handleToken: authorization_code grant", () => {
 
     expect([first.status, second.status].sort()).toEqual([200, 400]);
   });
+
+  it("revokes the winner's tokens of two concurrent redemptions, since the other is a replay", async () => {
+    const { options, store } = await setup();
+    const code = await saveCode(store);
+
+    const responses = await Promise.all([
+      handleToken(options, tokenRequest(codeBody(code))),
+      handleToken(options, tokenRequest(codeBody(code))),
+    ]);
+    const winner = (await responses.find((response) => response.status === 200)?.json()) as TokenBody;
+
+    expect(await store.findAccessToken(await digestKey(winner.access_token))).toBeUndefined();
+    expect(await store.consumeRefreshToken(await digestKey(winner.refresh_token ?? ""))).toBeUndefined();
+  });
 });
 
 describe("handleToken: refresh_token grant", () => {
+  it("revokes the family, the winner's tokens included, when one refresh token is used twice at once", async () => {
+    const { options, store } = await setup();
+    const issued = await redeemCode(options, store);
+
+    const responses = await Promise.all([
+      handleToken(options, tokenRequest(refreshBody(issued.refresh_token ?? ""))),
+      handleToken(options, tokenRequest(refreshBody(issued.refresh_token ?? ""))),
+    ]);
+    const winner = (await responses.find((response) => response.status === 200)?.json()) as TokenBody;
+
+    expect(responses.map((response) => response.status).sort()).toEqual([200, 400]);
+    expect(await store.findAccessToken(await digestKey(winner.access_token))).toBeUndefined();
+    const rotated = await handleToken(options, tokenRequest(refreshBody(winner.refresh_token ?? "")));
+    expect(await errorOf(rotated)).toEqual({ status: 400, body: JSON.stringify({ error: "invalid_grant" }) });
+  });
+
   it("rotates the refresh token, which then works once more", async () => {
     const { options, store } = await setup();
     const issued = await redeemCode(options, store);
@@ -891,13 +921,13 @@ describe("handleToken: the grant context of record", () => {
     expect(Object.values(record ?? {})).not.toContain(null);
   });
 
-  it("still refuses an expired refresh token whose required expiresAt is null, rather than reading it as absent", async () => {
+  it("rejects with TypeError for a refresh token whose required expiresAt is null, rather than reading it as absent", async () => {
     const { options, store } = await setup();
     const token = await saveRefreshToken(store, { expiresAt: null as unknown as number });
 
-    const response = await handleToken(options, tokenRequest(refreshBody(token)));
-
-    expect(response.status).toBe(400);
+    await expect(handleToken(options, tokenRequest(refreshBody(token)))).rejects.toThrow(
+      "OidcStore.consumeRefreshToken: a record whose expiresAt is not a finite number",
+    );
   });
 
   it("passes the session to the claims callback of a code exchange", async () => {
@@ -942,6 +972,17 @@ describe("handleToken: a code exchange after the client's record changes", () =>
     expect(payloadOf(issued.id_token)).not.toHaveProperty("name");
     const family = await store.consumeRefreshToken(await digestKey(issued.refresh_token ?? ""));
     expect(family).toMatchObject({ record: { scopes: ["openid", "profile", "email", "offline_access"] } });
+  });
+
+  it("issues no refresh token when the record no longer lists offline_access", async () => {
+    const { options, store } = await setup({ clients: [PUBLIC] });
+    const code = await saveCode(store, { scopes: ["openid", "offline_access"] });
+
+    store.addClient({ ...PUBLIC, scopes: ["openid", "profile", "email"] });
+    const issued = (await (await handleToken(options, tokenRequest(codeBody(code)))).json()) as TokenBody;
+
+    expect(issued.scope).toBe("openid");
+    expect(issued).not.toHaveProperty("refresh_token");
   });
 
   it("issues the access token only for the code's resources the record still lists", async () => {

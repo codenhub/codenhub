@@ -2,6 +2,7 @@ import type { ProviderMetadata } from "../shared/types";
 import { isHttpsUrl, isRedirectUri } from "../shared/urls";
 import { readTenantIssuer, TENANT_PLACEHOLDER, type TenantRule } from "./issuer";
 import { checkMetadata, ID_TOKEN_ALGORITHMS, type IdTokenAlgorithm, type MetadataMode } from "./metadata";
+import { rejectUnknownOptions } from "./option-names";
 import type { AssertionAudience, AssertionHeader, ClientAuth, ClientOptions, OAuthClientOptions } from "./types";
 
 /** Every error this module throws starts with this, so a caller can tell which factory refused. */
@@ -24,6 +25,32 @@ const THUMBPRINT_LENGTHS: ReadonlyMap<string, number> = new Map([
 ]);
 
 const BASE64URL = /^[A-Za-z0-9_-]+$/;
+
+/** Every member of {@link ClientOptions}. Any other member throws, so a misspelt option is not silently dropped. */
+const CLIENT_OPTIONS: ReadonlySet<string> = new Set([
+  "metadata",
+  "clientId",
+  "redirectUri",
+  "auth",
+  "fetch",
+  "timeout",
+  "clockTolerance",
+  "backchannelLogout",
+  "now",
+  "openid",
+  "tenantIssuer",
+] satisfies (keyof ClientOptions)[]);
+
+/** The members of each `auth` method. */
+const AUTH_MEMBERS: Readonly<Record<string, ReadonlySet<string>>> = {
+  none: new Set(["method"]),
+  client_secret_basic: new Set(["method", "secret"]),
+  client_secret_post: new Set(["method", "secret"]),
+  client_secret_jwt: new Set(["method", "key", "audience"]),
+  private_key_jwt: new Set(["method", "key", "audience", "header"]),
+};
+
+const BACKCHANNEL_LOGOUT_OPTIONS: ReadonlySet<string> = new Set(["sessionRequired"]);
 
 /** Client options after validation, as every operation reads them. Frozen. */
 export interface ResolvedClientOptions {
@@ -190,6 +217,7 @@ function readAuth(auth: ClientAuth, metadata: ProviderMetadata): ClientAuth {
       `${PREFIX} auth.method must be one of none, client_secret_basic, client_secret_post, client_secret_jwt, private_key_jwt`,
     );
   }
+  rejectUnknownOptions(auth, AUTH_MEMBERS[auth.method] as ReadonlySet<string>, `${PREFIX} auth.`);
   checkAdvertised(metadata, auth.method);
   switch (auth.method) {
     case "none":
@@ -285,6 +313,7 @@ function readLogoutSessionRequired(value: unknown): boolean {
   if (!isObject(value)) {
     throw new TypeError(`${PREFIX} backchannelLogout must be an object`);
   }
+  rejectUnknownOptions(value, BACKCHANNEL_LOGOUT_OPTIONS, `${PREFIX} backchannelLogout.`);
   const { sessionRequired } = value as { readonly sessionRequired?: unknown };
   if (sessionRequired !== undefined && typeof sessionRequired !== "boolean") {
     throw new TypeError(`${PREFIX} backchannelLogout.sessionRequired must be a boolean`);
@@ -297,13 +326,14 @@ function readLogoutSessionRequired(value: unknown): boolean {
  *
  * @param options - The options from the caller. Invalid ones throw, so a misconfigured client never starts.
  * @returns A frozen copy of the options with defaults applied.
- * @throws {TypeError} When `options` is not an object, or one of its members is invalid. The message names
- * the member and never its value.
+ * @throws {TypeError} When `options` is not an object, one of its members is invalid, or it or a nested object
+ * has a member that is not an option. The message names the member and never its value.
  */
 export function resolveClientOptions(options: ClientOptions | OAuthClientOptions): ResolvedClientOptions {
   if (!isObject(options)) {
     throw new TypeError(`${PREFIX} options must be an object`);
   }
+  rejectUnknownOptions(options, CLIENT_OPTIONS, `${PREFIX} `);
   const openid = readOpenid(options.openid);
   const extra = options as { readonly backchannelLogout?: unknown; readonly tenantIssuer?: unknown };
   if (!openid && (extra.backchannelLogout !== undefined || extra.tenantIssuer !== undefined)) {

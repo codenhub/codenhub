@@ -312,7 +312,9 @@ async function issueFromCode(
     record.nonce === undefined ? {} : { nonce: record.nonce },
   );
   let refreshToken: string | undefined;
-  if (record.scopes.includes("offline_access")) {
+  // The narrowed scopes decide it, so a client whose record dropped `offline_access` after the code was issued gets
+  // no refresh token, as the response's `scope` already says.
+  if (scopes.includes("offline_access")) {
     refreshToken = randomToken();
     await options.store.saveRefreshToken(await digestKey(refreshToken), {
       ...grantRecord(grant),

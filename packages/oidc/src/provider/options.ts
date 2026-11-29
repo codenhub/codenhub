@@ -186,6 +186,17 @@ export function findUnknownMember(value: object, known: Readonly<Record<string, 
   return name.length > MAX_OPTION_NAME_LENGTH ? `${name.slice(0, MAX_OPTION_NAME_LENGTH)}...` : name;
 }
 
+/**
+ * Converts what the `now` option returned to whole seconds. A value that is not a finite number throws, since every
+ * expiry check compares against it and `NaN` compares as never expired.
+ */
+function readSeconds(milliseconds: unknown): number {
+  if (typeof milliseconds !== "number" || !Number.isFinite(milliseconds)) {
+    throw new TypeError("createProvider: now must return a finite number of milliseconds");
+  }
+  return Math.floor(milliseconds / 1000);
+}
+
 /** Every member of {@link ProviderOptions}; the type keeps the list complete. */
 const PROVIDER_OPTIONS = {
   issuer: true,
@@ -506,6 +517,11 @@ function copyMetadataValue(value: unknown, depth: number, budget: { visits: numb
   }
   return Object.fromEntries(
     Object.keys(value).map((name) => {
+      // A member name is a JSON string too, and `JSON.stringify` would write a lone surrogate in it as an escape
+      // that a strict parser refuses.
+      if (!name.isWellFormed()) {
+        return fail("metadata", "must hold only well-formed Unicode strings");
+      }
       const descriptor = Object.getOwnPropertyDescriptor(value, name);
       if (descriptor === undefined || !("value" in descriptor)) {
         return fail("metadata", "must not hold an accessor property");
@@ -591,7 +607,7 @@ export function resolveOptions(options: ProviderOptions): ResolvedOptions {
     scopeClaims: readScopes(options.scopes),
     ttl: Object.freeze(readTtl(options.ttl)),
     accessToken,
-    now: () => Math.floor(clock() / 1000),
+    now: () => readSeconds(clock()),
     onDiagnostic: options.onDiagnostic,
     onRefresh: options.onRefresh,
     subjectTypes: readSubjectTypes(options.subjectTypes),

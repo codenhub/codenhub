@@ -281,3 +281,14 @@ describe("discover: tenantIssuer", () => {
     await expect(discover(ISSUER, { tenantIssuer: "yes" as unknown as boolean })).rejects.toThrow("tenantIssuer");
   });
 });
+
+describe("discover: unknown members", () => {
+  it("throws TypeError for an option it does not read", async () => {
+    const fetch = stubFetch(() => jsonResponse(validDocument()));
+
+    await expect(discover(ISSUER, { fetch, tenantissuer: true } as unknown as DiscoverOptions)).rejects.toThrow(
+      "discover: options.tenantissuer is not an option",
+    );
+    expect(fetch).not.toHaveBeenCalled();
+  });
+});

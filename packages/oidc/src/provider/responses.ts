@@ -170,7 +170,9 @@ const escapeHtml = (text: string): string =>
  */
 function formActionSource(redirectUri: string): string | undefined {
   const url = new URL(redirectUri);
-  const source = url.host === "" ? url.protocol : `${url.protocol}//${url.host}`;
+  // The URL parser lowercases the host of a special scheme only, so `myapp://Host/cb` keeps `Host`; a policy
+  // compares hosts ignoring case, so lowercasing keeps the source without changing what it matches.
+  const source = url.host === "" ? url.protocol : `${url.protocol}//${url.host.toLowerCase()}`;
   return POLICY_SOURCE.test(source) ? source : undefined;
 }
 

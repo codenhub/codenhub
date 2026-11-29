@@ -375,3 +375,54 @@ describe("resolveClientOptions", () => {
     );
   });
 });
+
+describe("resolveClientOptions: unknown members", () => {
+  it.each([
+    ["the top level", { clockTolerence: 0 }, "createClient: clockTolerence is not an option"],
+    [
+      "the top level, with an undefined value",
+      { redirectURI: undefined },
+      "createClient: redirectURI is not an option",
+    ],
+    [
+      "backchannelLogout",
+      { backchannelLogout: { sessionRequred: true } },
+      "createClient: backchannelLogout.sessionRequred is not an option",
+    ],
+    ["auth for none", { auth: { method: "none", secret: "x" } }, "createClient: auth.secret is not an option"],
+    [
+      "auth for client_secret_basic",
+      { auth: { method: "client_secret_basic", secret: "s3cr3t-value", audience: "issuer" } },
+      "createClient: auth.audience is not an option",
+    ],
+  ])("throws TypeError for an unknown member of %s", (_name, overrides, message) => {
+    expect(() => resolveClientOptions(withOptions(overrides))).toThrow(
+      expect.objectContaining({ name: "TypeError", message }),
+    );
+  });
+
+  it("throws TypeError for an unknown member of an assertion's auth, of either method", () => {
+    expect(() =>
+      resolveClientOptions(withOptions({ auth: { method: "private_key_jwt", key: privateKey, headers: {} } })),
+    ).toThrow("createClient: auth.headers is not an option");
+    expect(() =>
+      resolveClientOptions(withOptions({ auth: { method: "client_secret_jwt", key: secretKey, header: {} } })),
+    ).toThrow("createClient: auth.header is not an option");
+  });
+
+  it("throws TypeError for an unknown member of tenantIssuer", () => {
+    const options = withOptions({
+      metadata: { ...validMetadata(), issuer: "https://login.example.com/{tenantid}/v2.0" },
+      auth: { method: "private_key_jwt", key: privateKey, audience: "token_endpoint" },
+      tenantIssuer: { tenant: ["a"] },
+    });
+
+    expect(() => resolveClientOptions(options)).toThrow("createClient: tenantIssuer.tenant is not an option");
+  });
+
+  it("quotes a name only when it looks like an identifier", () => {
+    expect(() => resolveClientOptions(withOptions({ "s3cr3t value": 1 }))).toThrow(
+      "createClient: a member is not an option",
+    );
+  });
+});

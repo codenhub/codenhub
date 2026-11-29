@@ -1,7 +1,14 @@
 import type { AsymmetricAlgorithm } from "@codenhub/jwt";
 
 import { isHttpsUrl, isRedirectUri, isResourceUri } from "../shared/urls";
-import { CLIENT_TTL_NAMES, describeTtlRange, isTtlInRange, type ResolvedTtl, SCOPE_TOKEN } from "./options";
+import {
+  CLIENT_TTL_NAMES,
+  describeTtlRange,
+  findUnknownMember,
+  isTtlInRange,
+  type ResolvedTtl,
+  SCOPE_TOKEN,
+} from "./options";
 import type { ClientRecord, GrantType, OidcStore } from "./types";
 
 /** Every algorithm a signing key may have; a `Record`, so a new `@codenhub/jwt` algorithm fails to compile here. */
@@ -29,6 +36,14 @@ const AUTH_METHODS = new Set([
 
 const GRANT_TYPES: ReadonlySet<unknown> = new Set<GrantType>(["authorization_code", "client_credentials"]);
 const DEFAULT_GRANT_TYPES: readonly GrantType[] = Object.freeze(["authorization_code"]);
+
+/**
+ * The members of the objects this package defines inside a record. Unlike the record itself, which may be a whole
+ * database row (scope.md decision 95), these hold nothing but what the provider reads, so a misspelt member such as
+ * `ttl.acessToken` is refused instead of leaving the provider's lifetime in place (decision 105).
+ */
+const TTL_MEMBERS: Readonly<Record<string, true>> = Object.fromEntries(CLIENT_TTL_NAMES.map((name) => [name, true]));
+const BACKCHANNEL_LOGOUT_MEMBERS: Readonly<Record<string, true>> = { uri: true, sessionRequired: true };
 
 /** A client record that passed {@link checkClientRecord}, with its grants and PKCE requirement resolved. */
 export type CheckedClient = ClientRecord & { readonly grantTypes: readonly GrantType[]; readonly requirePkce: boolean };
@@ -176,6 +191,15 @@ function checkBackchannelLogout(backchannelLogout: unknown): void {
       "must give backchannelLogout, when present, as an object with a uri that is an absolute https URL of visible ASCII without fragment or credentials, and a boolean sessionRequired when given",
     );
   }
+  rejectUnknownMember(backchannelLogout as object, BACKCHANNEL_LOGOUT_MEMBERS, "backchannelLogout");
+}
+
+/** Throws when `value`, an object this package defines inside a record, has a member the provider does not read. */
+function rejectUnknownMember(value: object, known: Readonly<Record<string, true>>, path: string): void {
+  const name = findUnknownMember(value, known);
+  if (name !== undefined) {
+    invalid(`must not have ${path}.${name}, which the provider does not read`);
+  }
 }
 
 /**
@@ -190,6 +214,7 @@ function checkTtl(ttl: unknown): void {
     invalid("must give ttl, when present, as an object");
   }
   const lifetimes = ttl as Record<string, unknown>;
+  rejectUnknownMember(lifetimes, TTL_MEMBERS, "ttl");
   for (const name of CLIENT_TTL_NAMES) {
     if (lifetimes[name] !== undefined && !isTtlInRange(name, lifetimes[name])) {
       invalid(`must give ttl.${name}, when present, as ${describeTtlRange(name)}`);

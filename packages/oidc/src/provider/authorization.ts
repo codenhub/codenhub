@@ -292,6 +292,10 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 const isStringArray = (value: unknown): value is string[] =>
   Array.isArray(value) && Array.from(value).every((item) => typeof item === "string");
 
+/** A list of method or class names, such as `amr`: each entry must name something, so `""` is refused. */
+const isNameArray = (value: unknown): value is string[] =>
+  Array.isArray(value) && Array.from(value).every((item) => typeof item === "string" && item !== "");
+
 const isNonNegativeInteger = (value: unknown): value is number =>
   typeof value === "number" && Number.isInteger(value) && value >= 0;
 
@@ -640,11 +644,11 @@ function assertOutcomeShape(outcome: unknown): asserts outcome is AuthorizationG
   if (!isStringArray(outcome.scopes)) {
     throw new TypeError("completeAuthorization: outcome.scopes must be an array of strings");
   }
-  if (outcome.amr !== undefined && !isStringArray(outcome.amr)) {
-    throw new TypeError("completeAuthorization: outcome.amr must be an array of strings");
+  if (outcome.amr !== undefined && !isNameArray(outcome.amr)) {
+    throw new TypeError("completeAuthorization: outcome.amr must be an array of non-empty strings");
   }
-  if (outcome.acr !== undefined && typeof outcome.acr !== "string") {
-    throw new TypeError("completeAuthorization: outcome.acr must be a string");
+  if (outcome.acr !== undefined && (typeof outcome.acr !== "string" || outcome.acr === "")) {
+    throw new TypeError("completeAuthorization: outcome.acr must be a non-empty string");
   }
   if (
     outcome.sessionId !== undefined &&

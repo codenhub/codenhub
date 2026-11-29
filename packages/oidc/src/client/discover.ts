@@ -2,6 +2,7 @@ import type { OidcResult, ProviderMetadata } from "../shared/types";
 import { isHttpsUrl } from "../shared/urls";
 import { requestFailure, requestJson } from "./http";
 import { checkMetadata } from "./metadata";
+import { rejectUnknownOptions } from "./option-names";
 import { readTimeoutSeconds } from "./options";
 import type { DiscoverOptions } from "./types";
 
@@ -21,6 +22,12 @@ function discoveryUrl(issuer: string): string {
   return `${base}${WELL_KNOWN_PATH}`;
 }
 
+const DISCOVER_OPTIONS: ReadonlySet<string> = new Set([
+  "fetch",
+  "timeout",
+  "tenantIssuer",
+] satisfies (keyof DiscoverOptions)[]);
+
 /** Checks the options object and returns the fetch and timeout, with defaults applied. */
 function readDiscoverOptions(options: DiscoverOptions | undefined): {
   readonly fetch: typeof fetch | undefined;
@@ -33,6 +40,7 @@ function readDiscoverOptions(options: DiscoverOptions | undefined): {
   if (typeof options !== "object" || options === null) {
     throw new TypeError("discover: options must be an object");
   }
+  rejectUnknownOptions(options, DISCOVER_OPTIONS, "discover: options.");
   if (options.fetch !== undefined && typeof options.fetch !== "function") {
     throw new TypeError("discover: fetch must be a function");
   }
@@ -72,8 +80,8 @@ function readDiscoverOptions(options: DiscoverOptions | undefined): {
  *   `["metadata", "jwks_uri"]`. Every such issue is collected in one result.
  *
  * @throws {TypeError} When `issuer` is not an `https` URL or has a query, when `options` is not an object,
- * when `options.fetch` is not a function, when `options.timeout` is not an integer from 1 through 60, or when
- * `options.tenantIssuer` is not a boolean.
+ * when `options.fetch` is not a function, when `options.timeout` is not an integer from 1 through 60, when
+ * `options.tenantIssuer` is not a boolean, or when `options` has a member that is not an option.
  *
  * @example
  * ```ts

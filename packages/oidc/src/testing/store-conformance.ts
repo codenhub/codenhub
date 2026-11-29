@@ -105,7 +105,7 @@ type Fields<TRecord> = Readonly<Record<keyof TRecord, true>>;
 
 /**
  * The fields of each record the store returns. A store may return columns of its own beside them, such as a
- * whole row with a `createdAt` or a `tenantId`, which the provider never reads (scope.md decision 95), so a case
+ * whole row with an `insertedAt` or a `tenantId`, which the provider never reads (scope.md decision 95), so a case
  * compares only these. A field listed here that comes back with a value it was not saved with still fails.
  */
 const RECORD_FIELDS = {
@@ -189,18 +189,62 @@ const RECORD_FIELDS = {
 type RecordKind = keyof typeof RECORD_FIELDS;
 
 /**
- * Whether a record the store returned holds the values of `expected`, comparing only the fields of a `kind`
- * record, so a column of the store's own is ignored. Anything that is not an object is compared as it is.
+ * The value the provider reads for an optional client field the record leaves out, so a store whose column has a
+ * default, such as `requirePkce BOOLEAN NOT NULL DEFAULT true` or an array column that is never `NULL`, returns
+ * the same client. Only these values count as absent; any other value of the field still has to match.
  */
-function sameStoredRecord(kind: RecordKind, actual: unknown, expected: unknown): boolean {
+const CLIENT_DEFAULTS: Readonly<Partial<Record<keyof ClientRecord, unknown>>> = {
+  grantTypes: ["authorization_code"],
+  postLogoutRedirectUris: [],
+  requirePkce: true,
+  idTokenClaims: false,
+  resources: [],
+};
+
+/** `record` without the client fields that hold their default, and with `backchannelLogout.sessionRequired` likewise. */
+function withoutClientDefaults(record: Readonly<Record<string, unknown>>): Record<string, unknown> {
+  const kept = Object.fromEntries(
+    Object.entries(record).filter(
+      ([name, value]) =>
+        !Object.hasOwn(CLIENT_DEFAULTS, name) || !sameRecord(value, CLIENT_DEFAULTS[name as keyof ClientRecord]),
+    ),
+  );
+  const { backchannelLogout } = kept;
+  if (typeof backchannelLogout === "object" && backchannelLogout !== null && !Array.isArray(backchannelLogout)) {
+    const { sessionRequired, ...rest } = backchannelLogout as Record<string, unknown>;
+    kept.backchannelLogout = sessionRequired === false ? rest : backchannelLogout;
+  }
+  return kept;
+}
+
+/**
+ * The first field of a `kind` record in which `actual`, what the store returned, differs from `expected`, or
+ * `undefined` when it holds the same values. Only the fields of a `kind` record are compared, so a column of the
+ * store's own is ignored, and a client field that holds the value the provider reads for it when absent counts as
+ * absent. Anything that is not an object differs as a whole, named `record`.
+ */
+function storedRecordDifference(kind: RecordKind, actual: unknown, expected: unknown): string | undefined {
   if (typeof actual !== "object" || actual === null || Array.isArray(actual)) {
-    return sameRecord(actual, expected);
+    return sameRecord(actual, expected) ? undefined : "record";
   }
   const fields: Readonly<Record<string, true>> = RECORD_FIELDS[kind];
-  return sameRecord(
-    Object.fromEntries(Object.entries(actual).filter(([name]) => Object.hasOwn(fields, name))),
-    expected,
-  );
+  const normalize = (record: object): Record<string, unknown> => {
+    const own = Object.fromEntries(Object.entries(record).filter(([name]) => Object.hasOwn(fields, name)));
+    return kind === "client" ? withoutClientDefaults(own) : own;
+  };
+  const found = normalize(actual);
+  const wanted = normalize(expected as object);
+  return Object.keys(fields).find((name) => !sameRecord(found[name], wanted[name]));
+}
+
+/** Whether a record the store returned holds the values of `expected`, as {@link storedRecordDifference} compares. */
+const sameStoredRecord = (kind: RecordKind, actual: unknown, expected: unknown): boolean =>
+  storedRecordDifference(kind, actual, expected) === undefined;
+
+/** Asserts that a client record the store returned holds the values of `expected`, naming the field that does not. */
+function assertSameClient(actual: unknown, expected: unknown, rule: string): void {
+  const field = storedRecordDifference("client", actual, expected);
+  assert(field === undefined, `${rule}; ${field ?? ""} differs`);
 }
 
 function interactionFixture(): InteractionRecord {
@@ -675,8 +719,9 @@ const cases: StoreConformanceCase[] = [
       resources: ["https://api.example/", "urn:example:data"],
     };
     const store = await createStore({ clients: [structuredClone(client)] });
-    assert(
-      sameStoredRecord("client", await store.findClient(client.clientId), client),
+    assertSameClient(
+      await store.findClient(client.clientId),
+      client,
       "findClient must return a registered client with the values it was registered with",
     );
   }),
@@ -723,8 +768,9 @@ const cases: StoreConformanceCase[] = [
       resources: ["https://api.example/"],
     };
     const store = await createStore({ clients: [structuredClone(client)] });
-    assert(
-      sameStoredRecord("client", await store.findClient(client.clientId), client),
+    assertSameClient(
+      await store.findClient(client.clientId),
+      client,
       "findClient must return every optional field a client was registered with, such as ttl, idTokenSigningAlg, requirePkce, backchannelLogout and idTokenClaims",
     );
   }),

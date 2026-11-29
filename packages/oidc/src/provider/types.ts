@@ -694,7 +694,10 @@ export interface ProviderOptions {
   /**
    * Extra members for the discovery document, merged after the ones the provider computes, such as
    * `acr_values_supported`, `ui_locales_supported`, `op_policy_uri` or `service_documentation`. The provider does
-   * not act on them: they state what the app does, as `subjectTypes` does.
+   * not act on them: they state what the app does, as `subjectTypes` does. They are checked only for their shape
+   * and against the computed members, so one that claims a feature this package does not implement, such as
+   * `dpop_signing_alg_values_supported`, `pushed_authorization_request_endpoint` or
+   * `tls_client_certificate_bound_access_tokens`, is published as given, and the app answers for it.
    *
    * A member the provider computes, such as `issuer`, an endpoint URL or `response_modes_supported`, makes
    * `createProvider` throw `TypeError`, so the document cannot contradict what the endpoints enforce. So does a value
@@ -843,9 +846,9 @@ export interface AuthorizationGrant {
   readonly authTime: number;
   /** Granted scopes: a subset of the requested ones, including `openid`. */
   readonly scopes: readonly string[];
-  /** Authentication methods, such as `["pwd", "otp"]` (RFC 8176). */
+  /** Authentication methods, such as `["pwd", "otp"]` (RFC 8176), each a non-empty string. */
   readonly amr?: readonly string[];
-  /** Authentication context class. */
+  /** Authentication context class, a non-empty string. */
   readonly acr?: string;
   /**
    * The app's identifier for the session this sign-in belongs to: a non-empty string of visible ASCII (no space,
@@ -938,7 +941,7 @@ export interface Provider {
    * @returns The response, or `null` when the request is for none of those URLs. Never throws for any
    * request; rejects only when the store, the `claims` callback or `onDiagnostic` does, or with a
    * `TypeError` when the `claims` callback resolves to something that is not an object, the store returns
-   * a malformed client record, or a token or revocation `POST`'s body was already read, such as by middleware
+   * a malformed client, code, access token or refresh token record, or a token or revocation `POST`'s body was already read, such as by middleware
    * that parsed it. A signing key from another `@codenhub/jwt` copy also makes the JWKS endpoint reject, and
    * any token response that signs an ID token or a JWT access token; see {@link ProviderOptions.signingKeys}.
    */
@@ -960,7 +963,7 @@ export interface Provider {
    * completed, or expired, or, for a grant or a denial, when its client is no longer in the store, no longer lists
    * the interaction's redirect URI, or no longer has the `authorization_code` grant type: the provider redirects
    * only to a URI the client's record lists now. Rejects when the store does,
-   * or with a `TypeError` when it returns a malformed client record.
+   * or with a `TypeError` when it returns a malformed client or interaction record.
    * @throws {TypeError} When `outcome` is malformed, such as a `subject` that is not 1 to 255 characters of visible ASCII, `scopes` that is not an array of
    * strings, a grant with a member that is not one of {@link AuthorizationGrant}'s, such as a misspelled
    * `sessionID`, or a denial with other members; the interaction is left in place, so a corrected retry works. Also
@@ -1033,7 +1036,8 @@ export interface Provider {
    * request; rejects only when the store does, or with a `TypeError` when `options` is malformed: not an object,
    * a member other than `scopes` and `audience`, such as a misspelled `scope`, `scopes` that is not an array of scope
    * tokens, or an `audience` that is not a non-empty string. Options are
-   * checked before the store is read.
+   * checked before the store is read. Also rejects with a `TypeError` when the store returns a malformed access
+   * token or client record.
    */
   authenticate(
     request: Request,

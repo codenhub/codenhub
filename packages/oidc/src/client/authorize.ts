@@ -4,6 +4,7 @@ import { computeCodeChallenge } from "../shared/pkce";
 import { deepFreeze } from "../shared/result";
 import type { Prompt } from "../shared/types";
 import { isResourceUri } from "../shared/urls";
+import { optionLabel } from "./option-names";
 import type { ResolvedClientOptions } from "./options";
 import type { AuthorizationStart, AuthorizeOptions, PendingAuthorization, ResponseMode } from "./types";
 
@@ -29,8 +30,6 @@ const DISPLAY_VALUES: ReadonlySet<string> = new Set(["page", "popup", "touch", "
 const RESPONSE_MODES: ReadonlySet<string> = new Set(["query", "form_post"]);
 /** How deep a `claims` request may nest. OpenID Connect Core §5.5 uses three levels; JSON can carry far more. */
 const MAX_CLAIMS_DEPTH = 8;
-/** An option name the TypeError may quote, since it is an identifier, not a value: a misspelt `login_hint` is common. */
-const OPTION_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
 
 /** Every option `authorize` reads. Any other member throws, so a misspelt option is not silently dropped. */
 const KNOWN_OPTIONS: ReadonlySet<string> = new Set([
@@ -351,11 +350,12 @@ function readExtraParameters(value: unknown): readonly (readonly [string, string
 
 /**
  * Refuses an option `authorize` does not read, and one a plain OAuth 2.0 client cannot use. The name is quoted only
- * when it looks like an identifier, so a value passed as a key by mistake is not echoed.
+ * when it looks like an identifier, so a key holding a character an identifier cannot, such as a URL passed as a key by
+ * mistake, is not echoed.
  */
 function checkOptionNames(request: object, openid: boolean): void {
   for (const name of Object.keys(request)) {
-    const label = OPTION_NAME.test(name) ? name : "a member";
+    const label = optionLabel(name);
     if (!KNOWN_OPTIONS.has(name)) {
       throw new TypeError(`authorize: ${label} is not an option; see AuthorizeOptions for the ones it reads`);
     }

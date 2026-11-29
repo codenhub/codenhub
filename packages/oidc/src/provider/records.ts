@@ -61,6 +61,124 @@ export const OPTIONAL_FIELDS = Object.freeze({
   refreshToken: Object.freeze(Object.keys(REFRESH_TOKEN_OPTIONAL)),
 });
 
+/** What a field of a store record holds: a string, a finite number, an array of strings, or an object of strings. */
+type FieldKind = "string" | "number" | "strings" | "parameters";
+
+/** The kind of every field of `TRecord`: a `Record`, so a new field fails to compile until it is given a kind. */
+type FieldKinds<TRecord> = Readonly<Record<keyof TRecord, FieldKind>>;
+
+const INTERACTION_FIELDS: FieldKinds<InteractionRecord> = {
+  clientId: "string",
+  redirectUri: "string",
+  scopes: "strings",
+  state: "string",
+  nonce: "string",
+  codeChallenge: "string",
+  prompt: "strings",
+  maxAge: "number",
+  loginHint: "string",
+  uiLocales: "strings",
+  acrValues: "strings",
+  claimsLocales: "strings",
+  display: "string",
+  resources: "strings",
+  responseMode: "string",
+  extensions: "parameters",
+  createdAt: "number",
+  expiresAt: "number",
+};
+
+const CODE_FIELDS: FieldKinds<CodeRecord> = {
+  grantId: "string",
+  clientId: "string",
+  redirectUri: "string",
+  codeChallenge: "string",
+  nonce: "string",
+  scopes: "strings",
+  subject: "string",
+  authTime: "number",
+  amr: "strings",
+  acr: "string",
+  sessionId: "string",
+  resources: "strings",
+  expiresAt: "number",
+};
+
+const ACCESS_TOKEN_FIELDS: FieldKinds<AccessTokenRecord> = {
+  grantId: "string",
+  clientId: "string",
+  subject: "string",
+  scopes: "strings",
+  grantType: "string",
+  authTime: "number",
+  amr: "strings",
+  acr: "string",
+  sessionId: "string",
+  audience: "strings",
+  expiresAt: "number",
+};
+
+const REFRESH_TOKEN_FIELDS: FieldKinds<RefreshTokenRecord> = {
+  grantId: "string",
+  clientId: "string",
+  subject: "string",
+  scopes: "strings",
+  authTime: "number",
+  amr: "strings",
+  acr: "string",
+  sessionId: "string",
+  resources: "strings",
+  issuedAt: "number",
+  expiresAt: "number",
+};
+
+const isString = (value: unknown): value is string => typeof value === "string";
+
+const KIND_CHECKS: Readonly<Record<FieldKind, (value: unknown) => boolean>> = {
+  string: isString,
+  number: (value) => typeof value === "number" && Number.isFinite(value),
+  // `Array.from` reads a hole as `undefined`, so a sparse list is refused rather than skipped.
+  strings: (value) => Array.isArray(value) && Array.from(value as unknown[]).every(isString),
+  parameters: (value) =>
+    typeof value === "object" && value !== null && !Array.isArray(value) && Object.values(value).every(isString),
+};
+
+const KIND_NAMES: Readonly<Record<FieldKind, string>> = {
+  string: "a string",
+  number: "a finite number",
+  strings: "an array of strings",
+  parameters: "an object of strings",
+};
+
+/**
+ * Throws `TypeError` when a field of `record` does not hold its kind, or a required one is missing, so a store that
+ * returns a timestamp as text or a list as one string fails loudly instead of passing an expiry or a scope check: an
+ * `expiresAt` that is not a number never compares as past, and a string's `includes` matches a substring. Members
+ * the record type does not list are the store's own and are left alone. The message names the field, never its
+ * value.
+ */
+function readRecord<TRecord extends object>(
+  found: TRecord,
+  kinds: FieldKinds<TRecord>,
+  optional: OptionalFields<TRecord>,
+  source: string,
+): TRecord {
+  if (typeof found !== "object" || found === null) {
+    throw new TypeError(`OidcStore.${source}: a record that is not an object`);
+  }
+  const record = withoutNulls(found, optional);
+  for (const [name, kind] of Object.entries(kinds) as [string, FieldKind][]) {
+    const value: unknown = (record as Record<string, unknown>)[name];
+    if (value === undefined && Object.hasOwn(optional, name)) {
+      continue;
+    }
+    if (!KIND_CHECKS[kind](value)) {
+      throw new TypeError(`OidcStore.${source}: a record whose ${name} is not ${KIND_NAMES[kind]}`);
+    }
+  }
+  return record;
+}
+
 /** A shallow copy of `record` without each `optional` field whose value is `null`; the record itself when none is. */
 function withoutNulls<TRecord extends object>(record: TRecord, optional: OptionalFields<TRecord>): TRecord {
   const isNullOptional = ([name, value]: [string, unknown]): boolean => value === null && Object.hasOwn(optional, name);
@@ -75,32 +193,37 @@ function withoutNulls<TRecord extends object>(record: TRecord, optional: Optiona
  *
  * @param record - What `consumeInteraction` returned.
  * @returns The record, without `null` optional fields, or `undefined` as given.
+ * @throws {TypeError} When a field does not hold the type the record names.
  */
 export const readInteractionRecord = (record: InteractionRecord | undefined): InteractionRecord | undefined =>
-  record === undefined ? undefined : withoutNulls(record, INTERACTION_OPTIONAL);
+  record === undefined ? undefined : readRecord(record, INTERACTION_FIELDS, INTERACTION_OPTIONAL, "consumeInteraction");
 
 /**
  * Reads a code record from the store, with every optional field that is `null` dropped.
  *
  * @param record - The record of a `consumed` code.
  * @returns The record, without `null` optional fields.
+ * @throws {TypeError} When a field does not hold the type the record names.
  */
-export const readCodeRecord = (record: CodeRecord): CodeRecord => withoutNulls(record, CODE_OPTIONAL);
+export const readCodeRecord = (record: CodeRecord): CodeRecord =>
+  readRecord(record, CODE_FIELDS, CODE_OPTIONAL, "consumeCode");
 
 /**
  * Reads an access token record from the store, with every optional field that is `null` dropped.
  *
  * @param record - What `findAccessToken` returned.
  * @returns The record, without `null` optional fields.
+ * @throws {TypeError} When a field does not hold the type the record names.
  */
 export const readAccessTokenRecord = (record: AccessTokenRecord): AccessTokenRecord =>
-  withoutNulls(record, ACCESS_TOKEN_OPTIONAL);
+  readRecord(record, ACCESS_TOKEN_FIELDS, ACCESS_TOKEN_OPTIONAL, "findAccessToken");
 
 /**
  * Reads a refresh token record from the store, with every optional field that is `null` dropped.
  *
  * @param record - The record of a `consumed` refresh token.
  * @returns The record, without `null` optional fields.
+ * @throws {TypeError} When a field does not hold the type the record names.
  */
 export const readRefreshTokenRecord = (record: RefreshTokenRecord): RefreshTokenRecord =>
-  withoutNulls(record, REFRESH_TOKEN_OPTIONAL);
+  readRecord(record, REFRESH_TOKEN_FIELDS, REFRESH_TOKEN_OPTIONAL, "consumeRefreshToken");

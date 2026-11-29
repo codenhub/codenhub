@@ -512,7 +512,8 @@ export interface Client {
    * @throws {TypeError} When `options` is invalid, such as an empty `refreshToken`, a `previous` without the
    * `iss`, `sub` and `aud` of an ID token, a scope list that is not
    * a non-empty array of scope tokens, or a `resource` that is not a non-empty array of at most 20 absolute URIs
-   * without a fragment. The message names the option and never its value.
+   * without a fragment, or when it has a member that is not an option. The message names the option and never its
+   * value.
    */
   refresh(options: RefreshOptions): Promise<OidcResult<Refreshed>>;
   /**
@@ -521,13 +522,14 @@ export interface Client {
    * it with `403 insufficient_scope`.
    *
    * A response signed as a JWT (`application/jwt`, OpenID Connect Core §5.3.2) is verified with the ID token's key
-   * set and algorithms. Its `iss` and `aud`, when present, must be the issuer and include this client, and its
+   * set and algorithms. Its `iss` and `aud` must be present, the issuer and including this client, and its
    * `sub` is checked as a JSON response's is. An encrypted (JWE) response is `invalid_userinfo` with
    * `params.reason` of `encrypted`, since this package decrypts nothing.
    *
    * @returns The claims, or every issue found. Never throws for any response; it rejects only for the caller
    * errors listed below.
-   * @throws {TypeError} When the provider metadata has no userinfo_endpoint, or an option is invalid.
+   * @throws {TypeError} When the provider metadata has no userinfo_endpoint, or an option is invalid or not an
+   * option.
    */
   userinfo(options: UserinfoOptions): Promise<OidcResult<UserinfoClaims>>;
   /**
@@ -537,7 +539,8 @@ export interface Client {
    * @returns Success when the provider answered `200`, which it also does for a token that was unknown or
    * already revoked, or every issue found. Never throws for any response; it rejects only for the caller
    * errors listed below.
-   * @throws {TypeError} When the provider metadata has no revocation_endpoint, or an option is invalid.
+   * @throws {TypeError} When the provider metadata has no revocation_endpoint, or an option is invalid or not an
+   * option.
    */
   revoke(options: RevokeOptions): Promise<OidcResult<void>>;
   /**
@@ -550,8 +553,8 @@ export interface Client {
    * Never throws for any response; it rejects only for the caller errors listed below.
    * @throws {TypeError} When the client authenticates with `none`, when the provider metadata lists
    * grant_types_supported without client_credentials, when `scope` is given but is not a non-empty array of at
-   * most 100 scope tokens, or when `resource` is given but is not a non-empty array of at most 20 absolute URIs
-   * without a fragment.
+   * most 100 scope tokens, when `resource` is given but is not a non-empty array of at most 20 absolute URIs
+   * without a fragment, or when `options` has a member that is not an option.
    */
   clientCredentials(options?: ClientCredentialsOptions): Promise<OidcResult<TokenSet>>;
   /**
@@ -559,8 +562,8 @@ export interface Client {
    * Revoke the tokens and end the app's own session as well: logging out at the provider does neither.
    *
    * @returns The logout request URL, with `client_id` always included.
-   * @throws {TypeError} When the provider metadata has no end_session_endpoint, an option is invalid, or the URL
-   * would be longer than 8192 characters.
+   * @throws {TypeError} When the provider metadata has no end_session_endpoint, an option is invalid or not an
+   * option, or the URL would be longer than 8192 characters.
    */
   endSessionUrl(options?: EndSessionOptions): string;
   /**
@@ -632,7 +635,7 @@ export interface OAuthClient {
    * Exchanges a refresh token for new tokens, as {@link Client.refresh} does, without an ID token.
    *
    * @returns The new tokens, or every issue found. Never throws for any response.
-   * @throws {TypeError} When `options` is invalid.
+   * @throws {TypeError} When `options` is invalid or has a member that is not an option, `previous` among them.
    */
   refresh(options: OAuthRefreshOptions): Promise<OidcResult<OAuthRefreshed>>;
   /**
@@ -640,7 +643,8 @@ export interface OAuthClient {
    * object it answers, as it is: nothing is compared, since there is no ID token.
    *
    * @returns The frozen object, or every issue found. Never throws for any response.
-   * @throws {TypeError} When the metadata has no userinfo_endpoint, or an option is invalid.
+   * @throws {TypeError} When the metadata has no userinfo_endpoint, or an option is invalid or not an option,
+   * `subject` among them.
    */
   userinfo(options: OAuthUserinfoOptions): Promise<OidcResult<Readonly<Record<string, unknown>>>>;
   /** As {@link Client.revoke}. */

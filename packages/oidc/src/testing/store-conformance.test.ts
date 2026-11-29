@@ -351,7 +351,7 @@ describe("storeConformanceCases and a store's own columns", () => {
   // `maxAgeRequested` is a column a 0.0.1 adapter still has, which the 0.1.0 changelog says is unaffected.
   it.each(storeConformanceCases)("passes $name for a store that returns columns of its own", async (c) => {
     const extra = {
-      createdAtColumn: 1_700_000_000,
+      insertedAt: 1_700_000_000,
       tenantId: "tenant-1",
       maxAgeRequested: false,
     };
@@ -364,6 +364,7 @@ describe("storeConformanceCases and a store's own columns", () => {
       (seed) => withColumns(seed, { requirePkce: false }),
     );
     expect(error.message).toMatch(/^OidcStore contract: findClient must return a registered client/);
+    expect(error.message).toMatch(/; requirePkce differs$/);
   });
 
   it("still fails a store that returns a record field that was never saved", async () => {
@@ -382,8 +383,78 @@ describe("storeConformanceCases checks findClient", () => {
       () => ({ ...createMemoryStore(), findClient: async () => undefined }),
     );
     expect(error.message).toBe(
-      "OidcStore contract: findClient must return a registered client with the values it was registered with",
+      "OidcStore contract: findClient must return a registered client with the values it was registered with; record differs",
     );
+  });
+
+  /** Fills in every optional client field the record leaves out with the value the provider reads for it. */
+  function fillingClientDefaults(seed: StoreSeed): OidcStore {
+    const memory = createMemoryStore(seed);
+    return {
+      ...memory,
+      findClient: async (id) => {
+        const found = await memory.findClient(id);
+        return found === undefined
+          ? undefined
+          : {
+              grantTypes: ["authorization_code"],
+              postLogoutRedirectUris: [],
+              requirePkce: true,
+              idTokenClaims: false,
+              resources: [],
+              ...found,
+              ...(found.backchannelLogout === undefined
+                ? {}
+                : { backchannelLogout: { sessionRequired: false, ...found.backchannelLogout } }),
+            };
+      },
+    };
+  }
+
+  it.each(storeConformanceCases.filter((c) => c.name.startsWith("findClient")))(
+    "passes $name for a store that fills in every client default",
+    async (c) => {
+      await expect(c.run(fillingClientDefaults)).resolves.toBeUndefined();
+    },
+  );
+
+  it.each([
+    ["grantTypes", ["client_credentials"]],
+    ["postLogoutRedirectUris", ["https://app.example/other"]],
+    ["requirePkce", false],
+    ["idTokenClaims", true],
+    ["resources", ["https://api.example/other"]],
+  ])("still fails a store that fills %s with a value other than its default", async (field, value) => {
+    const error = await failureOf(
+      "findClient returns a registered client with the values it was registered with",
+      (seed) => {
+        const memory = createMemoryStore(seed);
+        return {
+          ...memory,
+          findClient: async (id) => {
+            const found = await memory.findClient(id);
+            return found === undefined ? undefined : { ...found, [field]: value };
+          },
+        };
+      },
+    );
+    expect(error.message).toMatch(new RegExp(`; ${field} differs$`));
+  });
+
+  it("still fails a store that turns a client's sessionRequired off", async () => {
+    const error = await failureOf("findClient returns every optional field a client was registered with", (seed) => {
+      const memory = createMemoryStore(seed);
+      return {
+        ...memory,
+        findClient: async (id) => {
+          const found = await memory.findClient(id);
+          return found?.backchannelLogout === undefined
+            ? found
+            : { ...found, backchannelLogout: { ...found.backchannelLogout, sessionRequired: false } };
+        },
+      };
+    });
+    expect(error.message).toMatch(/; backchannelLogout differs$/);
   });
 
   it.each(["ttl", "idTokenSigningAlg", "requirePkce", "backchannelLogout", "idTokenClaims"])(

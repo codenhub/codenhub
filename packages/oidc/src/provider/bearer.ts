@@ -48,7 +48,7 @@ export type BearerLookup =
  * @param request - The request carrying the token.
  * @returns The record, without `null` optional fields, or why there is none. `clientId` and `grant` come with
  * `access_token_expired` and `access_token_client_unknown`, from the store's record. Rejects only when the store does, or with a `TypeError`
- * when it returns a malformed client record.
+ * when it returns a malformed access token or client record.
  */
 export async function findBearerAccessToken(options: ResolvedOptions, request: Request): Promise<BearerLookup> {
   const header = request.headers.get("authorization");

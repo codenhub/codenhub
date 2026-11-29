@@ -228,6 +228,16 @@ describe("checkClientRecord", () => {
       expect(attempt).toThrow("backchannelLogout");
     });
 
+    it.each([
+      ["a misspelt sessionRequired", { uri: URI, sessionRequried: true }, "backchannelLogout.sessionRequried"],
+      ["a member set to undefined", { uri: URI, extra: undefined }, "backchannelLogout.extra"],
+    ])("shouldRejectAnUnknownMember_%s", (_name, backchannelLogout, path) => {
+      const attempt = () => checkClientRecord(valid({ backchannelLogout }), "client-a", KEYS);
+
+      expect(attempt).toThrow(TypeError);
+      expect(attempt).toThrow(path);
+    });
+
     it("shouldNotEchoTheUriInTheError", () => {
       const attempt = () =>
         checkClientRecord(valid({ backchannelLogout: { uri: "http://secret.example/logout" } }), "client-a", KEYS);
@@ -405,6 +415,30 @@ describe("checkClientRecord", () => {
       ["a number", 60],
     ])("shouldRejectTtlThatIs%s", (_name, ttl) => {
       expect(() => checkClientRecord(valid({ ttl }), "client-a", KEYS)).toThrow(TypeError);
+    });
+
+    it.each([
+      ["a misspelt lifetime", { acessToken: 60 }, "ttl.acessToken"],
+      ["a lifetime the client cannot set", { interaction: 600 }, "ttl.interaction"],
+      ["a member set to undefined", { accessToken: 60, extra: undefined }, "ttl.extra"],
+    ])("shouldRejectAnUnknownMember_%s", (_name, ttl, path) => {
+      const attempt = () => checkClientRecord(valid({ ttl }), "client-a", KEYS);
+
+      expect(attempt).toThrow(TypeError);
+      expect(attempt).toThrow(path);
+    });
+
+    it("shouldCutALongUnknownMemberName", () => {
+      const attempt = () => checkClientRecord(valid({ ttl: { ["x".repeat(200)]: 60 } }), "client-a", KEYS);
+
+      expect(attempt).toThrow(`ttl.${"x".repeat(64)}...`);
+      expect(attempt).not.toThrow("x".repeat(65));
+    });
+
+    it("shouldStillAcceptAStoreOwnMemberOnTheRecord", () => {
+      expect(() =>
+        checkClientRecord({ ...valid({ ttl: { accessToken: 60 } }), insertedAt: 1 }, "client-a", KEYS),
+      ).not.toThrow();
     });
 
     it("shouldNotNameTheRejectedValue", () => {

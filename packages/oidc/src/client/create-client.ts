@@ -11,6 +11,7 @@ import { readErrorCode } from "./http";
 import { createIdTokenValidator, createProviderKeySet, type IdTokenValidator } from "./id-token";
 import { matchesTenantIssuer } from "./issuer";
 import { createLogoutTokenValidator, readBackchannelLogout } from "./logout-token";
+import { rejectUnknownOptions } from "./option-names";
 import { type ResolvedClientOptions, resolveClientOptions } from "./options";
 import { requestRevocation, requestTokens } from "./tokens";
 import type {
@@ -22,6 +23,7 @@ import type {
   ClientOptions,
   OAuthClient,
   OAuthClientOptions,
+  OAuthRefreshOptions,
   OAuthSignIn,
   PendingAuthorization,
   PreviousIdToken,
@@ -128,6 +130,26 @@ async function readFormParameters(request: Request): Promise<OidcResult<Readonly
 }
 
 /**
+ * Whether `input` is a Fetch API request, judged by the members the callback reads rather than by `instanceof`, so a
+ * request built by another copy of the Fetch API, such as the `undici` package or another realm, is accepted as
+ * `readBackchannelLogout` accepts it.
+ */
+function isRequestLike(input: unknown): input is Request {
+  if (typeof input !== "object" || input === null) {
+    return false;
+  }
+  const { method, url, headers, bodyUsed } = input as Record<string, unknown>;
+  return (
+    typeof method === "string" &&
+    typeof url === "string" &&
+    typeof bodyUsed === "boolean" &&
+    typeof headers === "object" &&
+    headers !== null &&
+    typeof (headers as { get?: unknown }).get === "function"
+  );
+}
+
+/**
  * Reads the parameters of the authorization response, from where the pending request's response mode puts them: the
  * URL's query for `query`, and a POST body for `form_post`. A response that arrived another way is refused, since a
  * provider never sends it so.
@@ -139,9 +161,6 @@ async function readCallbackParameters(
   const formPost = pending.responseMode === "form_post";
   if (typeof input === "string" || input instanceof URL) {
     return formPost ? invalidCallback(["callback", "method"]) : readUrlParameters(input);
-  }
-  if (!(input instanceof Request)) {
-    throw new TypeError("callback: input must be a string, a URL, or a Request");
   }
   assertBodyUnread(input, "callback");
   if (input.method === "GET" && !formPost) {
@@ -183,7 +202,7 @@ async function finishSignIn(
   input: CallbackInput,
   pendingInput: PendingAuthorization,
 ): Promise<OidcResult<SignIn | OAuthSignIn>> {
-  if (typeof input !== "string" && !(input instanceof URL) && !(input instanceof Request)) {
+  if (typeof input !== "string" && !(input instanceof URL) && !isRequestLike(input)) {
     throw new TypeError("callback: input must be a string, a URL, or a Request");
   }
   const redirectUri = requireRedirectUri(options, "callback");
@@ -281,7 +300,27 @@ function readPrevious(value: unknown): PreviousIdToken {
   };
 }
 
-/** Checks the refresh request. A bad argument is a caller bug, so it throws. */
+const REFRESH_OPTIONS: ReadonlySet<string> = new Set([
+  "refreshToken",
+  "previous",
+  "scope",
+  "resource",
+] satisfies (keyof RefreshOptions)[]);
+const OAUTH_REFRESH_OPTIONS: ReadonlySet<string> = new Set([
+  "refreshToken",
+  "scope",
+  "resource",
+] satisfies (keyof OAuthRefreshOptions)[]);
+const REVOKE_OPTIONS: ReadonlySet<string> = new Set(["token", "tokenTypeHint"] satisfies (keyof RevokeOptions)[]);
+const CLIENT_CREDENTIALS_OPTIONS: ReadonlySet<string> = new Set([
+  "scope",
+  "resource",
+] satisfies (keyof ClientCredentialsOptions)[]);
+
+/**
+ * Checks the refresh request. A bad argument is a caller bug, so it throws. `previous` holds the ID token's claims,
+ * which carry many more members than the client reads, so only the options themselves are checked for unknown names.
+ */
 function readRefreshOptions(
   options: unknown,
   openid: boolean,
@@ -294,6 +333,7 @@ function readRefreshOptions(
   if (!isObject(options)) {
     throw new TypeError("refresh: options must be an object");
   }
+  rejectUnknownOptions(options, openid ? REFRESH_OPTIONS : OAUTH_REFRESH_OPTIONS, "refresh: ");
   return {
     refreshToken: readRequiredString(options, "refreshToken", "refresh"),
     previous: openid ? readPrevious(options.previous) : undefined,
@@ -394,6 +434,7 @@ async function revokeToken(options: ResolvedClientOptions, input: RevokeOptions)
   if (!isObject(input)) {
     throw new TypeError("revoke: options must be an object");
   }
+  rejectUnknownOptions(input, REVOKE_OPTIONS, "revoke: ");
   const token = readRequiredString(input, "token", "revoke");
   const hint = input.tokenTypeHint;
   if (hint !== undefined && hint !== "access_token" && hint !== "refresh_token") {
@@ -418,6 +459,7 @@ async function requestClientToken(
   if (!isObject(input)) {
     throw new TypeError("clientCredentials: options must be an object");
   }
+  rejectUnknownOptions(input, CLIENT_CREDENTIALS_OPTIONS, "clientCredentials: ");
   // RFC 6749 §4.4: only a client that authenticates may use this grant.
   if (options.auth.method === "none") {
     throw new TypeError("clientCredentials: a client whose auth.method is none cannot use client_credentials");
@@ -465,8 +507,8 @@ async function requestClientToken(
  * Use {@link discover} to get the metadata from the issuer.
  * @returns A frozen client. Creating one makes no request.
  * @throws {TypeError} When `options` is invalid, such as a non-`https` endpoint, a `clientId` that is not a
- * non-empty string, or an auth method the provider does not advertise. The message names the option and
- * never its value.
+ * non-empty string, an auth method the provider does not advertise, or a member that is not an option at the top
+ * level or in `auth`, `backchannelLogout` or `tenantIssuer`. The message names the option and never its value.
  *
  * @example
  * ```ts

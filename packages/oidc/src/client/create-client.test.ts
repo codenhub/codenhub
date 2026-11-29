@@ -1162,6 +1162,53 @@ describe("callback: Request input and response modes", () => {
     expect(result.ok && Object.isFrozen(result.value.parameters)).toBe(true);
   });
 
+  /** `request` as another copy of the Fetch API, such as the `undici` package, makes it: no `instanceof Request`. */
+  const foreign = (request: Request): Request =>
+    ({
+      method: request.method,
+      url: request.url,
+      headers: request.headers,
+      get body() {
+        return request.body;
+      },
+      get bodyUsed() {
+        return request.bodyUsed;
+      },
+    }) as unknown as Request;
+
+  it.each([
+    ["a GET", "query"],
+    ["a form_post", "form_post"],
+  ] as const)("accepts %s request from another copy of the Fetch API", async (_name, responseMode) => {
+    const op = createFakeOp();
+    const rp = clientFor(op);
+    const { pending, url, code } = await begin(op, rp, {}, responseMode === "query" ? {} : { responseMode });
+    const request =
+      responseMode === "query"
+        ? new Request(url)
+        : formPost(new URLSearchParams({ code, state: pending.state }).toString());
+
+    expect(foreign(request)).not.toBeInstanceOf(Request);
+    expect(await rp.callback(foreign(request), pending)).toMatchObject({
+      ok: true,
+      value: { claims: { sub: "user-1" } },
+    });
+  });
+
+  it.each([
+    ["an object with only a url", { url: REDIRECT_URI }],
+    ["an object whose headers have no get", { method: "GET", url: REDIRECT_URI, headers: {}, bodyUsed: false }],
+    ["null", null],
+  ])("rejects %s with TypeError", async (_name, input) => {
+    const op = createFakeOp();
+    const rp = clientFor(op);
+    const { pending } = await begin(op, rp);
+
+    await expect(rp.callback(input as unknown as Request, pending)).rejects.toThrow(
+      "callback: input must be a string, a URL, or a Request",
+    );
+  });
+
   it("refuses a form_post pending answered by a URL or a GET, and a query pending answered by a POST", async () => {
     const op = createFakeOp();
     const rp = clientFor(op);
@@ -1517,6 +1564,18 @@ describe("plain OAuth 2.0 client", () => {
     expect(user).toEqual({ ok: true, value: { login: "octocat", id: 1 } });
   });
 
+  it("refuses the OpenID-only members of refresh and userinfo as unknown", async () => {
+    const { rp, requests } = githubLike();
+
+    await expect(rp.refresh({ refreshToken: "ghr_token", previous: PREVIOUS } as never)).rejects.toThrow(
+      "refresh: previous is not an option",
+    );
+    await expect(rp.userinfo({ accessToken: "gho_token", subject: "user-1" } as never)).rejects.toThrow(
+      "userinfo: subject is not an option",
+    );
+    expect(requests).toEqual([]);
+  });
+
   it("has no back-channel logout methods, and refuses the options that need ID tokens", () => {
     const { rp } = githubLike();
     const base = { metadata: oauthMetadata, clientId: CLIENT_ID, auth: { method: "none" } } as const;
@@ -1533,5 +1592,57 @@ describe("plain OAuth 2.0 client", () => {
     expect(() =>
       createClient({ metadata: oauthMetadata, clientId: CLIENT_ID, auth: { method: "none" } } as never),
     ).toThrow(TypeError);
+  });
+});
+
+describe("unknown members of a call's options", () => {
+  const confidentialClient = () => {
+    const fetchFunction = vi.fn(async () => json({}));
+    const rp = createClient({
+      ...baseOptions(fetchFunction as unknown as typeof fetch),
+      auth: { method: "client_secret_basic", secret: "s3cr3t-value" },
+      metadata: { ...fakeMetadata, revocation_endpoint: `${ISSUER}/revoke` },
+    });
+    return { rp, fetchFunction };
+  };
+
+  it.each<[string, (rp: Client) => Promise<unknown>, string]>([
+    [
+      "refresh",
+      (rp) => rp.refresh({ refreshToken: "rt", previous: PREVIOUS, scopes: ["openid"] } as never),
+      "refresh: scopes is not an option",
+    ],
+    [
+      "revoke",
+      (rp) => rp.revoke({ token: "rt", token_type_hint: "refresh_token" } as never),
+      "revoke: token_type_hint is not an option",
+    ],
+    [
+      "clientCredentials",
+      (rp) => rp.clientCredentials({ scopes: ["read"] } as never),
+      "clientCredentials: scopes is not an option",
+    ],
+    [
+      "userinfo",
+      (rp) => rp.userinfo({ accessToken: "at", subject: "user-1", sub: "x" } as never),
+      "userinfo: sub is not an option",
+    ],
+  ])("%s throws TypeError and sends no request", async (_name, call, message) => {
+    const { rp, fetchFunction } = confidentialClient();
+
+    await expect(call(rp)).rejects.toThrow(expect.objectContaining({ name: "TypeError", message }));
+    expect(fetchFunction).not.toHaveBeenCalled();
+  });
+
+  it("refresh still takes the whole claims of the sign-in as previous", async () => {
+    const op = createFakeOp();
+    op.refreshClaims = {};
+    const rp = clientFor(op);
+
+    const claims = { ...PREVIOUS, iat: NOW_S, exp: NOW_S + 60, email: "ada@example.com" };
+
+    const result = await rp.refresh({ refreshToken: "rt-seed", previous: claims });
+
+    expect(result.ok).toBe(true);
   });
 });

@@ -29,7 +29,7 @@ if (!discovered.ok) {
 }
 ```
 
-The document is requested from `{issuer}/.well-known/openid-configuration`. A trailing slash on the issuer is removed before the well-known path is added, and an issuer with a path keeps that path. The request does not follow redirects. Its response must be a `200` with a JSON object of at most 65536 bytes, and it must finish within the timeout. The document's `issuer` member must equal the issuer you passed, byte for byte, so a document served for another issuer is refused. A UTF-8 byte order mark at the start of a discovery, token, userinfo or revocation response is accepted, as RFC 8259 §8.1 allows. The JWKS response is parsed by `@codenhub/jwt`, which does not strip a byte order mark. A `revocation_endpoint`, when present, must be an `https` URL, like the other endpoints.
+The document is requested from `{issuer}/.well-known/openid-configuration`. A trailing slash on the issuer is removed before the well-known path is added, and an issuer with a path keeps that path. The request does not follow redirects. Its response must be a `200` with a JSON object of at most 65536 bytes, and it must finish within the timeout. The document's `issuer` member must equal the issuer you passed, byte for byte, so a document served for another issuer is refused. A UTF-8 byte order mark at the start of a discovery, token, userinfo or revocation response is accepted, as RFC 8259 §8.1 allows. The JWKS response is parsed by `@codenhub/jwt`, which drops one leading byte order mark the same way. A `revocation_endpoint`, when present, must be an `https` URL, like the other endpoints.
 
 | Option         | Meaning                                                                                                                                                                                                                                                                          | Default            |
 | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
@@ -87,6 +87,9 @@ The client accepts an ID token only when its signature verifies with one of the 
 - `auth.method` is not one of the five methods, or it is not in `metadata.token_endpoint_auth_methods_supported` when the provider lists those.
 - `auth.key` is not a key of the kind the method needs, or `auth.secret` is empty or not well-formed Unicode.
 - An option is missing or out of range.
+- A member is not an option, at the top level or in `auth`, `backchannelLogout` or a `tenantIssuer` object, even when its value is `undefined`. The message names it when it looks like an identifier, such as `createClient: backchannelLogout.sessionRequred is not an option`, so a typo never silently turns a check off. `metadata` is the provider's document and may hold any member.
+
+`refresh`, `clientCredentials`, `userinfo`, `revoke`, `endSessionUrl` and `discover` refuse a member that is not one of their options the same way, before any request is sent. A plain OAuth 2.0 client refuses `previous` and `subject` too, which only an OpenID client reads. `previous` itself may be the whole claims of the sign-in, since it is data rather than options.
 
 ## Starting a sign-in
 
@@ -521,7 +524,8 @@ Some providers sign users in with OAuth 2.0 alone and issue no ID token, such as
 const github = createClient({
   openid: false,
   metadata: {
-    // Any https URL the app chooses; it names the provider in the client, and no response is checked against it.
+    // GitHub sends no ID token, but a callback with an `iss` parameter must match this, and a client assertion
+    // (client_secret_jwt, private_key_jwt) is addressed to it, so use the issuer the provider documents.
     issuer: "https://github.com",
     authorization_endpoint: "https://github.com/login/oauth/authorize",
     token_endpoint: "https://github.com/login/oauth/access_token",
