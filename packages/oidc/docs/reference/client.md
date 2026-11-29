@@ -467,7 +467,7 @@ userinfo(options: UserinfoOptions): Promise<OidcResult<UserinfoClaims>>;
 
 Fetches the user's claims from the userinfo endpoint. The access token must be granted `openid`, so one from `Client.clientCredentials`, which has no user, gets an issue instead: this package's provider answers it with `403 insufficient_scope`.
 
-A response signed as a JWT (`application/jwt`, OpenID Connect Core §5.3.2) is verified with the ID token's key set and algorithms. Its `iss` and `aud`, when present, must be the issuer and include this client, and its `sub` is checked as a JSON response's is. An encrypted (JWE) response is `invalid_userinfo` with `params.reason` of `encrypted`, since this package decrypts nothing.
+A response signed as a JWT (`application/jwt`, OpenID Connect Core §5.3.2) is verified with the ID token's key set and algorithms. Its `iss` and `aud` must be present, the issuer and including this client, and its `sub` is checked as a JSON response's is. An encrypted (JWE) response is `invalid_userinfo` with `params.reason` of `encrypted`, since this package decrypts nothing.
 
 **Returns** — The claims, or every issue found. Never throws for any response; it rejects only for the caller errors listed below.
 

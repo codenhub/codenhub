@@ -1014,7 +1014,7 @@ The package has no introspection endpoint. A resource server sees a revocation o
 
 ## Discovery and JWKS
 
-Both are public documents and may be cached. They answer `GET`, with `Cache-Control: public, max-age=300`. The JWKS response is `{ "keys": [...] }`, holding the public half of every signing key as a JWK, so a relying party can verify the signatures. The keys are exported once and then served from memory, and a failed export is not kept, so the next request tries again.
+Both are public documents and may be cached. They answer `GET`, with `Cache-Control: public, max-age=300`. The JWKS response is `{ "keys": [...] }`, holding the public half of every signing key, and every key of `verificationKeys`, as a JWK, so a relying party can verify the signatures, including those of a key being rotated out. The keys are exported once and then served from memory, and a failed export is not kept, so the next request tries again.
 
 ## Cross-origin requests
 

@@ -522,7 +522,7 @@ export interface Client {
    * it with `403 insufficient_scope`.
    *
    * A response signed as a JWT (`application/jwt`, OpenID Connect Core §5.3.2) is verified with the ID token's key
-   * set and algorithms. Its `iss` and `aud`, when present, must be the issuer and include this client, and its
+   * set and algorithms. Its `iss` and `aud` must be present, the issuer and including this client, and its
    * `sub` is checked as a JSON response's is. An encrypted (JWE) response is `invalid_userinfo` with
    * `params.reason` of `encrypted`, since this package decrypts nothing.
    *
