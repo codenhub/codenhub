@@ -31,7 +31,7 @@ The ID token's signature, and a logout token's, is checked against the provider'
 
 **Returns** — A frozen client. Creating one makes no request.
 
-**Throws** — `TypeError` — When `options` is invalid, such as a non-`https` endpoint, a `clientId` that is not a non-empty string, or an auth method the provider does not advertise. The message names the option and never its value.
+**Throws** — `TypeError` — When `options` is invalid, such as a non-`https` endpoint, a `clientId` that is not a non-empty string, an auth method the provider does not advertise, or a member that is not an option at the top level or in `auth`, `backchannelLogout` or `tenantIssuer`. The message names the option and never its value.
 
 **Example**
 
@@ -81,7 +81,7 @@ Failures of the network, the response, or the document come back as results and 
 - `issuer_mismatch` when the document's `issuer` is not the given issuer.
 - `invalid_metadata` for each member that is missing or invalid, with its path, such as `["metadata", "jwks_uri"]`. Every such issue is collected in one result.
 
-**Throws** — `TypeError` — When `issuer` is not an `https` URL or has a query, when `options` is not an object, when `options.fetch` is not a function, when `options.timeout` is not an integer from 1 through 60, or when `options.tenantIssuer` is not a boolean.
+**Throws** — `TypeError` — When `issuer` is not an `https` URL or has a query, when `options` is not an object, when `options.fetch` is not a function, when `options.timeout` is not an integer from 1 through 60, when `options.tenantIssuer` is not a boolean, or when `options` has a member that is not an option.
 
 **Example**
 
@@ -399,7 +399,7 @@ Gets an access token for the client itself, with no user, through the `client_cr
 
 **Returns** — The tokens, or every issue found. An `id_token` or `refresh_token` in the response is dropped: nothing checks the one, and RFC 6749 §4.4.3 says the other SHOULD NOT be included. Never throws for any response; it rejects only for the caller errors listed below.
 
-**Throws** — `TypeError` — When the client authenticates with `none`, when the provider metadata lists grant_types_supported without client_credentials, when `scope` is given but is not a non-empty array of at most 100 scope tokens, or when `resource` is given but is not a non-empty array of at most 20 absolute URIs without a fragment.
+**Throws** — `TypeError` — When the client authenticates with `none`, when the provider metadata lists grant_types_supported without client_credentials, when `scope` is given but is not a non-empty array of at most 100 scope tokens, when `resource` is given but is not a non-empty array of at most 20 absolute URIs without a fragment, or when `options` has a member that is not an option.
 
 #### Client › endSessionUrl
 
@@ -411,7 +411,7 @@ Builds the URL to send the browser to so the provider ends the user's session th
 
 **Returns** — The logout request URL, with `client_id` always included.
 
-**Throws** — `TypeError` — When the provider metadata has no end_session_endpoint, an option is invalid, or the URL would be longer than 8192 characters.
+**Throws** — `TypeError` — When the provider metadata has no end_session_endpoint, an option is invalid or not an option, or the URL would be longer than 8192 characters.
 
 #### Client › readBackchannelLogout
 
@@ -445,7 +445,7 @@ When the response carries an ID token that fails validation, the result is a fai
 
 **Returns** — The new tokens, or every issue found. Never throws for any response.
 
-**Throws** — `TypeError` — When `options` is invalid, such as an empty `refreshToken`, a `previous` without the `iss`, `sub` and `aud` of an ID token, a scope list that is not a non-empty array of scope tokens, or a `resource` that is not a non-empty array of at most 20 absolute URIs without a fragment. The message names the option and never its value.
+**Throws** — `TypeError` — When `options` is invalid, such as an empty `refreshToken`, a `previous` without the `iss`, `sub` and `aud` of an ID token, a scope list that is not a non-empty array of scope tokens, or a `resource` that is not a non-empty array of at most 20 absolute URIs without a fragment, or when it has a member that is not an option. The message names the option and never its value.
 
 #### Client › revoke
 
@@ -457,7 +457,7 @@ Revokes an access or refresh token at the provider's revocation endpoint (RFC 70
 
 **Returns** — Success when the provider answered `200`, which it also does for a token that was unknown or already revoked, or every issue found. Never throws for any response; it rejects only for the caller errors listed below.
 
-**Throws** — `TypeError` — When the provider metadata has no revocation_endpoint, or an option is invalid.
+**Throws** — `TypeError` — When the provider metadata has no revocation_endpoint, or an option is invalid or not an option.
 
 #### Client › userinfo
 
@@ -471,7 +471,7 @@ A response signed as a JWT (`application/jwt`, OpenID Connect Core §5.3.2) is v
 
 **Returns** — The claims, or every issue found. Never throws for any response; it rejects only for the caller errors listed below.
 
-**Throws** — `TypeError` — When the provider metadata has no userinfo_endpoint, or an option is invalid.
+**Throws** — `TypeError` — When the provider metadata has no userinfo_endpoint, or an option is invalid or not an option.
 
 #### Client › verifyLogoutToken
 
@@ -985,7 +985,7 @@ Exchanges a refresh token for new tokens, as `Client.refresh` does, without an I
 
 **Returns** — The new tokens, or every issue found. Never throws for any response.
 
-**Throws** — `TypeError` — When `options` is invalid.
+**Throws** — `TypeError` — When `options` is invalid or has a member that is not an option, `previous` among them.
 
 #### OAuthClient › revoke
 
@@ -1005,7 +1005,7 @@ Fetches the metadata's `userinfo_endpoint` with the access token as a `Bearer` c
 
 **Returns** — The frozen object, or every issue found. Never throws for any response.
 
-**Throws** — `TypeError` — When the metadata has no userinfo_endpoint, or an option is invalid.
+**Throws** — `TypeError` — When the metadata has no userinfo_endpoint, or an option is invalid or not an option, `subject` among them.
 
 ### OAuthClientOptions
 

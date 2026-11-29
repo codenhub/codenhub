@@ -1,20 +1,30 @@
 import { MAX_PARAMETER_LENGTH, MAX_URL_LENGTH } from "../shared/limits";
 import { isRedirectUri } from "../shared/urls";
 import { readOptionalString, readUiLocales } from "./authorize";
+import { rejectUnknownOptions } from "./option-names";
 import type { ResolvedClientOptions } from "./options";
 import type { EndSessionOptions } from "./types";
+
+const END_SESSION_OPTIONS: ReadonlySet<string> = new Set([
+  "idTokenHint",
+  "postLogoutRedirectUri",
+  "state",
+  "logoutHint",
+  "uiLocales",
+] satisfies (keyof EndSessionOptions)[]);
 
 /**
  * Builds the URL that asks the provider to end the user's session (RP-Initiated Logout 1.0 §2). `client_id` is
  * always sent, so the provider can match `post_logout_redirect_uri` even when the ID token hint has expired.
  *
- * @throws {TypeError} When the metadata has no end_session_endpoint, an option is invalid, or the URL is longer
- * than the provider reads. The message names the option or the limit, never its value.
+ * @throws {TypeError} When the metadata has no end_session_endpoint, an option is invalid or not an option, or the
+ * URL is longer than the provider reads. The message names the option or the limit, never its value.
  */
 export function buildEndSessionUrl(options: ResolvedClientOptions, request: EndSessionOptions = {}): string {
   if (typeof request !== "object" || request === null) {
     throw new TypeError("endSessionUrl: options must be an object");
   }
+  rejectUnknownOptions(request, END_SESSION_OPTIONS, "endSessionUrl: ");
   const endpoint = options.metadata.end_session_endpoint;
   if (endpoint === undefined) {
     throw new TypeError("endSessionUrl: metadata has no end_session_endpoint");

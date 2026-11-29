@@ -2,9 +2,13 @@ import type { JwtPayload } from "@codenhub/jwt";
 
 import type { OidcIssue, OidcIssueCode } from "../shared/types";
 import { denseCopy } from "./authorize";
+import { rejectUnknownOptions } from "./option-names";
 
 /** The placeholder a multi-tenant issuer template holds, as the Microsoft identity platform writes it. */
 export const TENANT_PLACEHOLDER = "{tenantid}";
+
+/** The members of a `tenantIssuer` object. */
+const TENANT_ISSUER_OPTIONS: ReadonlySet<string> = new Set(["tenants"]);
 
 /** A tenant identifier: what the template's placeholder may become. Never a `/`, `.` or `%`, so never another path. */
 const TENANT_ID = /^[A-Za-z0-9-]+$/;
@@ -66,6 +70,9 @@ export function readTenantIssuer(value: unknown, issuer: string): TenantRule | u
   }
   if (value === true) {
     return Object.freeze({ template: issuer, tenants: undefined });
+  }
+  if (typeof value === "object" && value !== null) {
+    rejectUnknownOptions(value, TENANT_ISSUER_OPTIONS, "createClient: tenantIssuer.");
   }
   const tenants =
     typeof value === "object" && value !== null

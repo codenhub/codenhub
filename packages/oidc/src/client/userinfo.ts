@@ -6,6 +6,7 @@ import type { OidcIssue, OidcResult, UserinfoClaims } from "../shared/types";
 import { requestFailure, requestJson } from "./http";
 import { failAll, fromJwtIssues, isOtherTokenType } from "./id-token";
 import { tenantIssuerIssues } from "./issuer";
+import { rejectUnknownOptions } from "./option-names";
 import type { ResolvedClientOptions } from "./options";
 import type { OAuthUserinfoOptions, UserinfoOptions } from "./types";
 
@@ -25,6 +26,9 @@ const isObject = (value: unknown): value is Readonly<Record<string, unknown>> =>
 
 const isNonEmptyString = (value: unknown): value is string => typeof value === "string" && value !== "";
 
+const USERINFO_OPTIONS: ReadonlySet<string> = new Set(["accessToken", "subject"] satisfies (keyof UserinfoOptions)[]);
+const OAUTH_USERINFO_OPTIONS: ReadonlySet<string> = new Set(["accessToken"] satisfies (keyof OAuthUserinfoOptions)[]);
+
 /** Checks the userinfo request. A bad argument, or a provider without the endpoint, is a caller bug, so it throws. */
 function readUserinfoOptions(
   options: unknown,
@@ -33,6 +37,7 @@ function readUserinfoOptions(
   if (!isObject(options)) {
     throw new TypeError("userinfo: options must be an object");
   }
+  rejectUnknownOptions(options, openid ? USERINFO_OPTIONS : OAUTH_USERINFO_OPTIONS, "userinfo: ");
   const { accessToken, subject } = options;
   if (!isNonEmptyString(accessToken)) {
     throw new TypeError("userinfo: accessToken must be a non-empty string");

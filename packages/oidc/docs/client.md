@@ -87,6 +87,9 @@ The client accepts an ID token only when its signature verifies with one of the 
 - `auth.method` is not one of the five methods, or it is not in `metadata.token_endpoint_auth_methods_supported` when the provider lists those.
 - `auth.key` is not a key of the kind the method needs, or `auth.secret` is empty or not well-formed Unicode.
 - An option is missing or out of range.
+- A member is not an option, at the top level or in `auth`, `backchannelLogout` or a `tenantIssuer` object, even when its value is `undefined`. The message names it when it looks like an identifier, such as `createClient: backchannelLogout.sessionRequred is not an option`, so a typo never silently turns a check off. `metadata` is the provider's document and may hold any member.
+
+`refresh`, `clientCredentials`, `userinfo`, `revoke`, `endSessionUrl` and `discover` refuse a member that is not one of their options the same way, before any request is sent. A plain OAuth 2.0 client refuses `previous` and `subject` too, which only an OpenID client reads. `previous` itself may be the whole claims of the sign-in, since it is data rather than options.
 
 ## Starting a sign-in
 
