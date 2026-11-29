@@ -65,8 +65,9 @@ const COMPILED_CEILINGS: Record<string, number> = {
      installs it: the variants of the package's classes. It replaced
      `dist/purge/`, 338,900 and 6,834 bytes before 0.12.0. */
   "dist/classes.json": 99_000,
-  /* Read by the generator, never served (docs/internal/generator.md). */
-  "dist/utilities.json": 72_000,
+  /* Read by the generator, never served (docs/internal/generator.md). 72,000
+     until the spacing steps took their halves, such as `px-1.5`. */
+  "dist/utilities.json": 80_000,
 };
 
 describe("compiled stylesheets", () => {

@@ -9,11 +9,18 @@
  * one Tailwind does not compile, so a typo here cannot ship.
  */
 
-/* The spacing steps, as Tailwind writes them. The halves (0.5, 1.5, 2.5, 3.5)
-   wait until the scan finds a class with a dot (generator.md, "Decimals and
-   fractions"). */
+/* The spacing steps, as Tailwind writes them, with the halves 0.5 to 3.5
+   (generator.md, "Decimals and fractions"). */
 const STEPS = [
-  ...Array.from({ length: 13 }, (_, index) => String(index)),
+  "0",
+  "0.5",
+  "1",
+  "1.5",
+  "2",
+  "2.5",
+  "3",
+  "3.5",
+  ...Array.from({ length: 9 }, (_, index) => String(index + 4)),
   "14",
   "16",
   "20",

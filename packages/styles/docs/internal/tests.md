@@ -69,6 +69,7 @@ packages/styles/
       typography.spec.ts
     integration/
       adapter.test.ts
+      classes.test.ts
       cli-write.test.ts
       cli.test.ts
       exports.test.ts
@@ -143,7 +144,7 @@ Node-based Vitest checks validate every published target. Every compiled export 
 
 `purge.test.ts` covers the tree-shaking `chs build` runs, apart from the command: which selectors a set of used classes can match, which rules and selectors a purge drops, that the compiled stylesheets the command reads, with their variants put in, parse and write back unchanged, that purging each to its own classes gives the compiled stylesheet, and the readable output `--no-minify` writes.
 
-`own.test.ts` holds the variants `dist/classes.json` puts into `dist/index.css`, `dist/components.css`, and `dist/native.css` to the utilities layer Tailwind compiles from each one's `/tw` entry with every class a trim may drop, through `tests/integration/tailwind.ts`, so for the same classes a trim writes what it wrote from `dist/purge/index.css` before 0.12.0.
+`own.test.ts` holds the variants `dist/classes.json` puts into `dist/index.css`, `dist/components.css`, and `dist/native.css` to the utilities layer Tailwind compiles from each one's `/tw` entry with every class a trim may drop, through `tests/integration/tailwind.ts`, so for the same classes a trim writes what it wrote from `dist/purge/index.css` before 0.12.0. `classes.test.ts` holds how words are read from content: a half step such as `px-1.5` is found, and the package's own docs give the same package classes as the scan before 0.12.0, whose words held no dot or slash.
 
 `vite.test.ts` runs the [Vite plugin](./vite.md) inside a real Vite: builds through JavaScript, CSS, Sass, and Lightning CSS imports, an SSR build, the dev server and its live updates over its WebSocket, `vite build --watch`, the files the scan leaves out, every failure it reports, and the byte equality with `chs build` that [The same stylesheet](./vite.md#the-same-stylesheet-as-chs-build) records. It runs against the catalog Vite and, in `.github/workflows/vite.yml`, against the other releases the peer range covers. `vite-ignore.test.ts` holds the `.gitignore` matcher to `git ls-files --others --exclude-standard` on the same files.
 
@@ -170,7 +171,7 @@ Node-based Vitest checks validate every published target. Every compiled export 
 | `dist/aesthetics/pixel.css`                | 5,458    | 1,316  | 5,620   |
 | `dist/aesthetics/sketch.css`               | 14,905   | 2,081  | 15,350  |
 | `dist/classes.json`                        | 97,046   | 7,120  | 99,000  |
-| `dist/utilities.json`                      | 70,349   | 11,946 | 72,000  |
+| `dist/utilities.json`                      | 78,123   | 12,952 | 80,000  |
 | `/button/tw`, a page with `btn primary`    | 22,947   |        | 23,500  |
 | `/button/tw`, a page with no package class | 10,025   |        | 10,350  |
 | `/tw`, a page with `btn primary`           | 35,298   |        | 36,400  |

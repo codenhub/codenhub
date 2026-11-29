@@ -14,14 +14,36 @@ export const WRITTEN_HEAD = /^\s*(?:\/\*! tailwindcss [^*]*\*\/\s*)?\/\*! @coden
    characters a class name can hold is a word, and a word counts when it is a
    class this package defines. A word that is not one is read again by its
    parts around each colon, so Svelte's `class:primary={isPrimary}` and a Ruby
-   `btn: true` are found. */
+   `btn: true` are found. A word may hold a dot or a slash, for a utility such
+   as `px-1.5`; one that is not a class is read again by its parts around each,
+   as the words they were before 0.12.0, so `styles.btn` still finds `btn` and
+   every class without a dot or a slash is found where it was. */
 export function* findClasses(content: string, known: ReadonlySet<string>): Generator<string, void, undefined> {
-  for (const word of splitWords(content, String.raw`\w:-`)) {
+  for (const word of splitWords(content, String.raw`\w:\-./`)) {
     if (known.has(word)) {
       yield word;
-    } else if (word.includes(":")) {
-      yield* word.split(":").filter((part) => known.has(part));
+    } else if (!/[./]/.test(word)) {
+      yield* findInWord(word, known);
+    } else {
+      // `class:px-1.5`: a part around a colon that is a class only with its dot, and is not read again.
+      const parts = word.split(":");
+      const dotted = parts.filter((part) => /[./]/.test(part) && known.has(part));
+      const rest = parts.map((part) => (dotted.includes(part) ? "" : part)).join(":");
+
+      yield* dotted;
+
+      for (const part of rest.split(/[./]/)) {
+        yield* findInWord(part, known);
+      }
     }
+  }
+}
+
+function* findInWord(word: string, known: ReadonlySet<string>): Generator<string, void, undefined> {
+  if (known.has(word)) {
+    yield word;
+  } else if (word.includes(":")) {
+    yield* word.split(":").filter((part) => known.has(part));
   }
 }
 
