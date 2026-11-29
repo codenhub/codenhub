@@ -588,7 +588,7 @@ The client identifier the provider registered.
 readonly clockTolerance?: number;
 ```
 
-Seconds of clock skew allowed on the ID token's `exp`, `iat`, and `auth_time`. An integer from 0 through 300. With 0, a provider whose clock runs a second ahead of this one makes sign-ins fail with `issued_in_future`.
+Seconds of clock skew allowed on the `exp` of an ID token or logout token, and on `auth_time` under `max_age`. An integer from 0 through 300. With 0, a token is expired the second its `exp` passes. An `iat` ahead of this server's clock is accepted by up to 60 seconds whatever this is, as `@codenhub/jwt` allows, or by this many seconds when it is more.
 
 **Default** — 60
 

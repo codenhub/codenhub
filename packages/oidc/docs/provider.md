@@ -392,7 +392,7 @@ A request chooses how the result reaches the client with `response_mode`:
 
 The mode applies to every response the request gets at the redirect URI: the grant and the denial from `completeAuthorization`, and every failure of `beginAuthorization` that redirects. It is saved with the interaction as `responseMode`, `form_post` or absent for the query. Return the response as is, whichever it is. A value other than `query` or `form_post` is refused with `invalid_request`, answered in the query, since the provider does not offer the fragment mode, which the code flow never needs, or JARM.
 
-The `form_post` page is the one piece of HTML the provider renders. It is fixed: a form of hidden fields, one per parameter, with every name and value HTML-escaped, a script that submits it, and a **Continue** button for a browser without scripts. Its headers allow nothing else: a `Content-Security-Policy` of `default-src 'none'` that allows only that script, by its hash, and posting only to the redirect URI's origin, with `frame-ancestors 'none'` and `base-uri 'none'`; `X-Frame-Options: DENY`; `Referrer-Policy: no-referrer`; `X-Content-Type-Options: nosniff`; and `Cache-Control: no-store`. The app's own headers, such as a site-wide CSP from middleware, must not replace these on this response.
+The `form_post` page is the one piece of HTML the provider renders. It is fixed: a form of hidden fields, one per parameter, with every name and value HTML-escaped, a script that submits it, and a **Continue** button for a browser without scripts. Its headers allow nothing else: a `Content-Security-Policy` of `default-src 'none'` that allows only that script, by its hash, and posting only to the redirect URI's origin, except for a redirect URI whose host a CSP source cannot hold, such as one with `;`, where the policy leaves `form-action` out, with `frame-ancestors 'none'` and `base-uri 'none'`; `X-Frame-Options: DENY`; `Referrer-Policy: no-referrer`; `X-Content-Type-Options: nosniff`; and `Cache-Control: no-store`. The app's own headers, such as a site-wide CSP from middleware, must not replace these on this response.
 
 ### The id_token_hint
 
@@ -406,11 +406,12 @@ The provider does not enforce the hint, since it keeps no sessions: it hands `id
 import type { AuthorizationInteraction, Provider } from "@codenhub/oidc/provider";
 
 declare const provider: Provider;
-declare function sessionSubject(): Promise<string | undefined>; // the app's own session
+// The subject issued to this client for the user of the app's own session: the same for every client, or pairwise.
+declare function sessionSubject(clientId: string): Promise<string | undefined>;
 
 async function checkHint(interaction: AuthorizationInteraction): Promise<Response | undefined> {
   const hinted = interaction.idTokenHint?.subject;
-  if (hinted === undefined || hinted === (await sessionSubject())) {
+  if (hinted === undefined || hinted === (await sessionSubject(interaction.clientId))) {
     return undefined; // carry on with the login or consent pages
   }
   const result = await provider.completeAuthorization(interaction.id, { error: "login_required" });
@@ -525,7 +526,7 @@ async function pairwiseSubject(sector: string, userId: string): Promise<string> 
 }
 ```
 
-Keep the key secret and never rotate it while subjects derived from it are in use: a new key gives every user a new subject, which each client sees as a new account. Use the same subject everywhere the provider expects the user of that client: `completeAuthorization`, and the `subject` of [`backchannelLogout`](#back-channel-logout). The provider hands the same value back wherever it names the user, to `claims`, `onRefresh`, `accessTokenClaims` and in the record `authenticate` returns, and a keyed hash cannot be reversed, so keep a table from each pairwise subject to the user it stands for. A `client_credentials` token's subject is the client identifier either way.
+Keep the key secret and never rotate it while subjects derived from it are in use: a new key gives every user a new subject, which each client sees as a new account. Use the same subject everywhere the provider expects the user of that client: `completeAuthorization`, and the `subject` of [`backchannelLogout`](#back-channel-logout). The provider hands the same value back wherever it names the user, to `claims`, `onRefresh`, `accessTokenClaims`, in the record `authenticate` returns, in the `idTokenHint` of an [authorization request](#the-id_token_hint) and in the `subject` of [`endSession`](#ending-sessions). Compare a hinted subject with the one issued to that client for the user, not with the user's own identifier. A keyed hash cannot be reversed, so keep a table from each pairwise subject to the user it stands for. A `client_credentials` token's subject is the client identifier either way.
 
 Which clients get pairwise subjects is the app's choice, kept with its own client data: a client record has no subject type, since the provider never reads one.
 
@@ -555,7 +556,8 @@ The provider keeps no sessions. The app ends its own session, and may revoke the
 ```ts
 declare function renderError(issues: unknown): Response;
 declare function endAppSession(request: Request): Promise<void>;
-declare function sessionSubject(request: Request): Promise<string | undefined>; // the user of the app's own session
+// The subject issued to this client for the user of the app's own session: the same for every client, or pairwise.
+declare function sessionSubject(request: Request, clientId: string | undefined): Promise<string | undefined>;
 declare function renderLogoutConfirmation(request: Request): Response;
 declare function renderSignedOutPage(): Response;
 
@@ -564,7 +566,7 @@ const result = await provider.endSession(request);
 if (!result.ok) {
   return renderError(result.error.issues); // never redirect on failure
 }
-if (result.value.subject === undefined || result.value.subject !== (await sessionSubject(request))) {
+if (result.value.subject === undefined || result.value.subject !== (await sessionSubject(request, result.value.clientId))) {
   // No verified ID token hint, or one for another user than the session's, as an old hint may be: stop here, and
   // end the session only once the user confirms on the page the app renders.
   return renderLogoutConfirmation(request);
