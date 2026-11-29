@@ -51,6 +51,8 @@ The client's RP plans, which section 7 of scope.md asks for where practical, ran
 - **Config RP** (plan `KMoHMpn7sh2d1`): 5 of 6 modules passed, the key rotation among them.
 - In both, `oidcc-client-test-idtoken-sig-none` skips: the client refuses an unsigned ID token, which the suite accepts.
 
+Both RP plans ran again on 2026-11-29 on the 0.1.0 release commit, `1f5213ea`, as plans `ot6jil69Zm2lJ` (Basic RP) and `uSCoWC8upykPV` (Config RP), with every module's result and the client's issue in each module identical to the first run. The OP plans were not run again, since that needs a deploy.
+
 No module found a client defect. The runbook's "What to expect from the RP plans" has each module's outcome. Discovery's `id_token_signing_alg_values_supported` must list `RS256` for the Config OP plan, so the conformance host signs with an RS256 key. That key is this plan's, not a recorded decision; scope.md decisions 30 and 39 record only that the run waits for a deployable host and stays the 0.1 criterion.
 
 **PKCE.** Most modules of the Basic OP plan send no `code_challenge`, so the suite's clients are registered with `requirePkce: false` (scope.md decision 52), and one control client keeps it on; the host fails if the control client accepts a request without PKCE. `oidcc-ensure-request-without-nonce-succeeds-for-code-flow` sends neither PKCE nor a `nonce` and is a known failure, argued in the certification submission.
