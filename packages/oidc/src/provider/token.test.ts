@@ -468,9 +468,39 @@ describe("handleToken: authorization_code grant", () => {
 
     expect([first.status, second.status].sort()).toEqual([200, 400]);
   });
+
+  it("revokes the winner's tokens of two concurrent redemptions, since the other is a replay", async () => {
+    const { options, store } = await setup();
+    const code = await saveCode(store);
+
+    const responses = await Promise.all([
+      handleToken(options, tokenRequest(codeBody(code))),
+      handleToken(options, tokenRequest(codeBody(code))),
+    ]);
+    const winner = (await responses.find((response) => response.status === 200)?.json()) as TokenBody;
+
+    expect(await store.findAccessToken(await digestKey(winner.access_token))).toBeUndefined();
+    expect(await store.consumeRefreshToken(await digestKey(winner.refresh_token ?? ""))).toBeUndefined();
+  });
 });
 
 describe("handleToken: refresh_token grant", () => {
+  it("revokes the family, the winner's tokens included, when one refresh token is used twice at once", async () => {
+    const { options, store } = await setup();
+    const issued = await redeemCode(options, store);
+
+    const responses = await Promise.all([
+      handleToken(options, tokenRequest(refreshBody(issued.refresh_token ?? ""))),
+      handleToken(options, tokenRequest(refreshBody(issued.refresh_token ?? ""))),
+    ]);
+    const winner = (await responses.find((response) => response.status === 200)?.json()) as TokenBody;
+
+    expect(responses.map((response) => response.status).sort()).toEqual([200, 400]);
+    expect(await store.findAccessToken(await digestKey(winner.access_token))).toBeUndefined();
+    const rotated = await handleToken(options, tokenRequest(refreshBody(winner.refresh_token ?? "")));
+    expect(await errorOf(rotated)).toEqual({ status: 400, body: JSON.stringify({ error: "invalid_grant" }) });
+  });
+
   it("rotates the refresh token, which then works once more", async () => {
     const { options, store } = await setup();
     const issued = await redeemCode(options, store);
