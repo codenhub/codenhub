@@ -100,6 +100,109 @@ function definedEntries(value: object): [string, unknown][] {
   return Object.entries(value).filter(([, entry]) => entry !== undefined);
 }
 
+/** Each field of `TRecord`, named once: a `Record`, so a new field fails to compile until it is listed. */
+type Fields<TRecord> = Readonly<Record<keyof TRecord, true>>;
+
+/**
+ * The fields of each record the store returns. A store may return columns of its own beside them, such as a
+ * whole row with a `createdAt` or a `tenantId`, which the provider never reads (scope.md decision 95), so a case
+ * compares only these. A field listed here that comes back with a value it was not saved with still fails.
+ */
+const RECORD_FIELDS = {
+  client: {
+    clientId: true,
+    redirectUris: true,
+    scopes: true,
+    grantTypes: true,
+    auth: true,
+    postLogoutRedirectUris: true,
+    ttl: true,
+    idTokenSigningAlg: true,
+    requirePkce: true,
+    backchannelLogout: true,
+    idTokenClaims: true,
+    resources: true,
+  } satisfies Fields<ClientRecord>,
+  interaction: {
+    clientId: true,
+    redirectUri: true,
+    scopes: true,
+    state: true,
+    nonce: true,
+    codeChallenge: true,
+    prompt: true,
+    maxAge: true,
+    loginHint: true,
+    uiLocales: true,
+    acrValues: true,
+    claimsLocales: true,
+    display: true,
+    resources: true,
+    responseMode: true,
+    extensions: true,
+    createdAt: true,
+    expiresAt: true,
+  } satisfies Fields<InteractionRecord>,
+  code: {
+    grantId: true,
+    clientId: true,
+    redirectUri: true,
+    codeChallenge: true,
+    nonce: true,
+    scopes: true,
+    subject: true,
+    authTime: true,
+    amr: true,
+    acr: true,
+    sessionId: true,
+    resources: true,
+    expiresAt: true,
+  } satisfies Fields<CodeRecord>,
+  accessToken: {
+    grantId: true,
+    clientId: true,
+    subject: true,
+    scopes: true,
+    grantType: true,
+    authTime: true,
+    amr: true,
+    acr: true,
+    sessionId: true,
+    audience: true,
+    expiresAt: true,
+  } satisfies Fields<AccessTokenRecord>,
+  refreshToken: {
+    grantId: true,
+    clientId: true,
+    subject: true,
+    scopes: true,
+    authTime: true,
+    amr: true,
+    acr: true,
+    sessionId: true,
+    resources: true,
+    issuedAt: true,
+    expiresAt: true,
+  } satisfies Fields<RefreshTokenRecord>,
+};
+
+type RecordKind = keyof typeof RECORD_FIELDS;
+
+/**
+ * Whether a record the store returned holds the values of `expected`, comparing only the fields of a `kind`
+ * record, so a column of the store's own is ignored. Anything that is not an object is compared as it is.
+ */
+function sameStoredRecord(kind: RecordKind, actual: unknown, expected: unknown): boolean {
+  if (typeof actual !== "object" || actual === null || Array.isArray(actual)) {
+    return sameRecord(actual, expected);
+  }
+  const fields: Readonly<Record<string, true>> = RECORD_FIELDS[kind];
+  return sameRecord(
+    Object.fromEntries(Object.entries(actual).filter(([name]) => Object.hasOwn(fields, name))),
+    expected,
+  );
+}
+
 function interactionFixture(): InteractionRecord {
   const now = nowSeconds();
   return {
@@ -189,8 +292,9 @@ function assertOptionalFieldsAbsent(
   method: string,
   actual: unknown,
   expected: object,
-  optional: readonly string[],
+  kind: Exclude<RecordKind, "client">,
 ): void {
+  const optional = OPTIONAL_FIELDS[kind];
   assert(typeof actual === "object" && actual !== null, `${method} must return the record that was saved`);
   const returned = actual as Record<string, unknown>;
   for (const name of optional) {
@@ -201,7 +305,7 @@ function assertOptionalFieldsAbsent(
     );
   }
   assert(
-    sameRecord(withoutFields(returned, optional), expected),
+    sameStoredRecord(kind, withoutFields(returned, optional), expected),
     `${method} must return the other fields of a record saved without optional fields as they were saved`,
   );
 }
@@ -230,7 +334,7 @@ const cases: StoreConformanceCase[] = [
     const expected = structuredClone(record);
     await store.saveInteraction(key, record);
     assert(
-      sameRecord(await store.consumeInteraction(key), expected),
+      sameStoredRecord("interaction", await store.consumeInteraction(key), expected),
       "consumeInteraction must return the record that saveInteraction saved",
     );
     assert(
@@ -278,7 +382,12 @@ const cases: StoreConformanceCase[] = [
 
   defineCase("a record saved without its optional fields comes back with each one absent", async (createStore) => {
     const store = await createStore(NO_CLIENTS);
-    const keys = { interaction: newKey(), code: newKey(), accessToken: newKey(), refreshToken: newKey() };
+    const keys = {
+      interaction: newKey(),
+      code: newKey(),
+      accessToken: newKey(),
+      refreshToken: newKey(),
+    };
     // A request without state, nonce, PKCE or resources, a grant without amr, acr or session, and a row written
     // before a field existed all leave fields out. The provider reads null as absent, so a SQL column that returns
     // NULL passes; an empty string, an empty list, 0 or false is a value, and the provider would use it.
@@ -294,25 +403,20 @@ const cases: StoreConformanceCase[] = [
       "consumeInteraction",
       await store.consumeInteraction(keys.interaction),
       interaction,
-      OPTIONAL_FIELDS.interaction,
+      "interaction",
     );
     const consumedCode = await store.consumeCode(keys.code);
     assert(consumedCode?.status === "consumed", "consumeCode must return consumed on the first call");
-    assertOptionalFieldsAbsent("consumeCode", consumedCode.record, code, OPTIONAL_FIELDS.code);
+    assertOptionalFieldsAbsent("consumeCode", consumedCode.record, code, "code");
     assertOptionalFieldsAbsent(
       "findAccessToken",
       await store.findAccessToken(keys.accessToken),
       accessToken,
-      OPTIONAL_FIELDS.accessToken,
+      "accessToken",
     );
     const consumedRefresh = await store.consumeRefreshToken(keys.refreshToken);
     assert(consumedRefresh?.status === "consumed", "consumeRefreshToken must return consumed on the first call");
-    assertOptionalFieldsAbsent(
-      "consumeRefreshToken",
-      consumedRefresh.record,
-      refreshToken,
-      OPTIONAL_FIELDS.refreshToken,
-    );
+    assertOptionalFieldsAbsent("consumeRefreshToken", consumedRefresh.record, refreshToken, "refreshToken");
   }),
 
   defineCase(
@@ -326,7 +430,7 @@ const cases: StoreConformanceCase[] = [
       await store.saveCode(key, record);
       const first = await store.consumeCode(key);
       assert(
-        first !== undefined && first.status === "consumed" && sameRecord(first.record, expected),
+        first !== undefined && first.status === "consumed" && sameStoredRecord("code", first.record, expected),
         "consumeCode must return consumed with the record that saveCode saved on the first call",
       );
       const second = await store.consumeCode(key);
@@ -348,7 +452,7 @@ const cases: StoreConformanceCase[] = [
       await store.saveRefreshToken(key, record);
       const first = await store.consumeRefreshToken(key);
       assert(
-        first !== undefined && first.status === "consumed" && sameRecord(first.record, expected),
+        first !== undefined && first.status === "consumed" && sameStoredRecord("refreshToken", first.record, expected),
         "consumeRefreshToken must return consumed with the record that saveRefreshToken saved on the first call",
       );
       const second = await store.consumeRefreshToken(key);
@@ -489,11 +593,11 @@ const cases: StoreConformanceCase[] = [
       const expected = structuredClone(record);
       await store.saveAccessToken(key, record);
       assert(
-        sameRecord(await store.findAccessToken(key), expected),
+        sameStoredRecord("accessToken", await store.findAccessToken(key), expected),
         "findAccessToken must return the record that saveAccessToken saved",
       );
       assert(
-        sameRecord(await store.findAccessToken(key), expected),
+        sameStoredRecord("accessToken", await store.findAccessToken(key), expected),
         "findAccessToken must return the record again on a second call",
       );
     },
@@ -550,7 +654,7 @@ const cases: StoreConformanceCase[] = [
     await store.saveRefreshToken(otherRefreshKey, refreshTokenFixture(otherGrant));
     await store.revokeGrant(revokedGrant);
     assert(
-      sameRecord(await store.findAccessToken(otherAccessKey), otherAccessExpected),
+      sameStoredRecord("accessToken", await store.findAccessToken(otherAccessKey), otherAccessExpected),
       "revokeGrant must leave an access token of another grant findable",
     );
     const refresh = await store.consumeRefreshToken(otherRefreshKey);
@@ -572,7 +676,7 @@ const cases: StoreConformanceCase[] = [
     };
     const store = await createStore({ clients: [structuredClone(client)] });
     assert(
-      sameRecord(await store.findClient(client.clientId), client),
+      sameStoredRecord("client", await store.findClient(client.clientId), client),
       "findClient must return a registered client with the values it was registered with",
     );
   }),
@@ -602,19 +706,25 @@ const cases: StoreConformanceCase[] = [
       clientId: `conformance-${newKey()}`,
       redirectUris: ["https://app.example/callback"],
       scopes: ["openid", "email"],
-      auth: { method: "client_secret_post", secretHashes: [newKey(), newKey()] },
+      auth: {
+        method: "client_secret_post",
+        secretHashes: [newKey(), newKey()],
+      },
       grantTypes: ["authorization_code", "client_credentials"],
       postLogoutRedirectUris: ["https://app.example/signed-out"],
       ttl: { code: 120, accessToken: 300, idToken: 900, refreshToken: 86400 },
       idTokenSigningAlg: "ES256",
       requirePkce: false,
-      backchannelLogout: { uri: "https://app.example/backchannel-logout", sessionRequired: true },
+      backchannelLogout: {
+        uri: "https://app.example/backchannel-logout",
+        sessionRequired: true,
+      },
       idTokenClaims: true,
       resources: ["https://api.example/"],
     };
     const store = await createStore({ clients: [structuredClone(client)] });
     assert(
-      sameRecord(await store.findClient(client.clientId), client),
+      sameStoredRecord("client", await store.findClient(client.clientId), client),
       "findClient must return every optional field a client was registered with, such as ttl, idTokenSigningAlg, requirePkce, backchannelLogout and idTokenClaims",
     );
   }),
@@ -627,8 +737,15 @@ const cases: StoreConformanceCase[] = [
       generateSecretKey({ alg: "HS256", extractable: true }),
     ]);
     const clientId = `conformance-${newKey()}`;
-    const expected = { clientId, redirectUris: ["https://app.example/callback"], scopes: ["openid"] };
-    const client: ClientRecord = { ...expected, auth: { method: "client_secret_jwt", keys } };
+    const expected = {
+      clientId,
+      redirectUris: ["https://app.example/callback"],
+      scopes: ["openid"],
+    };
+    const client: ClientRecord = {
+      ...expected,
+      auth: { method: "client_secret_jwt", keys },
+    };
     const store = await createStore({ clients: [client] });
     const found = await store.findClient(clientId);
     const { auth, ...rest } = found ?? client;
@@ -637,18 +754,26 @@ const cases: StoreConformanceCase[] = [
         auth.method === "client_secret_jwt" &&
         Array.isArray(auth.keys) &&
         auth.keys.length === keys.length &&
-        sameRecord(rest, expected),
+        sameStoredRecord("client", rest, expected),
       "findClient must return a client_secret_jwt client with the values and the number of keys it was registered with",
     );
     const now = nowSeconds();
     const verifiedEach = await Promise.all(
       keys.map(async (key, index) => {
-        const assertion = await sign({ payload: { iss: clientId, sub: clientId, iat: now, exp: now + 60 }, key });
+        const assertion = await sign({
+          payload: { iss: clientId, sub: clientId, iat: now, exp: now + 60 },
+          key,
+        });
         try {
           const returned = auth.keys[index];
           return (
             returned !== undefined &&
-            (await createVerifier({ keys: createKeySet([returned]), issuer: clientId })(assertion)).ok
+            (
+              await createVerifier({
+                keys: createKeySet([returned]),
+                issuer: clientId,
+              })(assertion)
+            ).ok
           );
         } catch {
           // A key that is not a `SecretKey`, such as one rebuilt as a plain object, is refused with a TypeError.
@@ -702,25 +827,25 @@ const cases: StoreConformanceCase[] = [
         (record.scopes as string[]).push("mutated-by-caller");
       }
       assert(
-        sameRecord(await store.consumeInteraction(interactionKey), interactionExpected),
+        sameStoredRecord("interaction", await store.consumeInteraction(interactionKey), interactionExpected),
         "consumeInteraction must return the saved values, unaffected by later changes to the saved object",
       );
       const consumedCode = await store.consumeCode(codeKey);
       assert(
         consumedCode !== undefined &&
           consumedCode.status === "consumed" &&
-          sameRecord(consumedCode.record, codeExpected),
+          sameStoredRecord("code", consumedCode.record, codeExpected),
         "consumeCode must return the saved values, unaffected by later changes to the saved object",
       );
       assert(
-        sameRecord(await store.findAccessToken(accessKey), accessTokenExpected),
+        sameStoredRecord("accessToken", await store.findAccessToken(accessKey), accessTokenExpected),
         "findAccessToken must return the saved values, unaffected by later changes to the saved object",
       );
       const consumedRefresh = await store.consumeRefreshToken(refreshKey);
       assert(
         consumedRefresh !== undefined &&
           consumedRefresh.status === "consumed" &&
-          sameRecord(consumedRefresh.record, refreshTokenExpected),
+          sameStoredRecord("refreshToken", consumedRefresh.record, refreshTokenExpected),
         "consumeRefreshToken must return the saved values, unaffected by later changes to the saved object",
       );
     },

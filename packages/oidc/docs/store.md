@@ -244,6 +244,8 @@ The cases cover:
 - A record saved without its optional fields comes back with each one absent: missing, `undefined` or `null`. An empty string, an empty list, `0` or `false` fails, naming the field. This covers every optional field of the interaction, code, access token and refresh token records.
 - The records a store returns do not change when the caller changes what it saved.
 
+A record may come back with members of the store's own beside its fields, such as a whole row with a `createdAt` or `tenantId` column, or a `maxAgeRequested` column an adapter written for 0.0.1 still returns. The provider never reads them, and the cases ignore them. A field of the record that comes back with a value it was not saved with still fails, such as a `requirePkce: false` the client was not registered with.
+
 Passing the concurrent cases does not prove an adapter atomic. Twenty calls from one process can still be served one after another, such as by a database client that sends one query at a time over a single connection, and then a read followed by a separate write passes them while two servers running the same code would not. Make atomicity a property of each statement, as the SQL above does, rather than relying on these cases to find a race.
 
 Records use an `expiresAt` one hour ahead, so an adapter that purges expired rows still passes. Keys are random per case, so the factory may return stores on one shared database. The factory is called once for each case.
