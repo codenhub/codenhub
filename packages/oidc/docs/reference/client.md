@@ -431,7 +431,7 @@ Answer `200` on success and `400` on failure, both with `Cache-Control: no-store
 
 **Returns** — Who signed out, or every issue found. Never throws for any request a sender can make.
 
-**Throws** — `TypeError` — When the request's body was already read, which is a bug in the calling code, such as middleware that parsed the form first.
+**Throws** — `TypeError` — When `request` is not a Fetch API request, such as an Express `req`, or its body was already read, such as by middleware that parsed the form first; both are bugs in the calling code.
 
 #### Client › refresh
 

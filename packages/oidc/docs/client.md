@@ -378,7 +378,7 @@ The client stores nothing, so it accepts the same token again until it expires. 
 - The form parses under the same rules as every request the provider reads: no parameter twice, at most 32 parameters, none longer than 4096 characters, no percent-escape that is not UTF-8. Otherwise path `["request", "body"]`, with `params.reason` of `duplicate`, `too_many`, `too_long` or `malformed`. A second `logout_token`, even an empty one, is `duplicate`.
 - `logout_token` is present and not empty. Otherwise path `["request", "body", "logout_token"]`. Other parameters are ignored.
 
-It rejects with `TypeError` when the request's body was already read, such as by middleware that parsed the form first: route the request to it untouched.
+It rejects with `TypeError` when the request is not a Fetch API `Request`, such as an Express `req`, or its body was already read, such as by middleware that parsed the form first: route the request to it untouched.
 
 ### Logout token checks
 

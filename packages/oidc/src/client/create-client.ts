@@ -1,4 +1,4 @@
-import { assertBodyUnread, readBody } from "../shared/body";
+import { assertBodyUnread, isRequestLike, readBody } from "../shared/body";
 import { isFormContentType } from "../shared/content-type";
 import { timingSafeEqual } from "../shared/encoding";
 import { MAX_BODY_BYTES, MAX_PARAMETER_LENGTH, MAX_URL_LENGTH } from "../shared/limits";
@@ -136,26 +136,6 @@ async function readFormParameters(request: Request): Promise<OidcResult<Readonly
  */
 function isUrlLike(input: unknown): input is URL {
   return typeof input === "object" && input !== null && typeof (input as { href?: unknown }).href === "string";
-}
-
-/**
- * Whether `input` is a Fetch API request, judged by the members the callback reads rather than by `instanceof`, so a
- * request built by another copy of the Fetch API, such as the `undici` package or another realm, is accepted as
- * `readBackchannelLogout` accepts it.
- */
-function isRequestLike(input: unknown): input is Request {
-  if (typeof input !== "object" || input === null) {
-    return false;
-  }
-  const { method, url, headers, bodyUsed } = input as Record<string, unknown>;
-  return (
-    typeof method === "string" &&
-    typeof url === "string" &&
-    typeof bodyUsed === "boolean" &&
-    typeof headers === "object" &&
-    headers !== null &&
-    typeof (headers as { get?: unknown }).get === "function"
-  );
 }
 
 /**
