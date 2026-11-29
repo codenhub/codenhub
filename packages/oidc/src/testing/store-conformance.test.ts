@@ -120,6 +120,21 @@ describe("storeConformanceCases rejects broken stores", () => {
     );
   });
 
+  it("fails the absent-fields case when a store reads an empty required list back as null, such as prompt", async () => {
+    const memory = createMemoryStore();
+    const error = await failureOf(ABSENT_CASE, () => ({
+      ...memory,
+      consumeInteraction: async (key) => {
+        const record = await memory.consumeInteraction(key);
+        return record === undefined || record.prompt.length > 0 ? record : { ...record, prompt: null as never };
+      },
+    }));
+
+    expect(error.message).toBe(
+      "OidcStore contract: consumeInteraction must return the other fields of a record saved without optional fields as they were saved",
+    );
+  });
+
   it("names the access token field a store fills in, such as an empty audience", async () => {
     const memory = createMemoryStore();
     const error = await failureOf(ABSENT_CASE, () => ({
@@ -402,6 +417,7 @@ describe("storeConformanceCases checks findClient", () => {
               requirePkce: true,
               idTokenClaims: false,
               resources: [],
+              ttl: {},
               ...found,
               ...(found.backchannelLogout === undefined
                 ? {}
@@ -424,6 +440,7 @@ describe("storeConformanceCases checks findClient", () => {
     ["requirePkce", false],
     ["idTokenClaims", true],
     ["resources", ["https://api.example/other"]],
+    ["ttl", { code: 60 }],
   ])("still fails a store that fills %s with a value other than its default", async (field, value) => {
     const error = await failureOf(
       "findClient returns a registered client with the values it was registered with",

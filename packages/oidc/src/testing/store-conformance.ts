@@ -199,6 +199,7 @@ const CLIENT_DEFAULTS: Readonly<Partial<Record<keyof ClientRecord, unknown>>> = 
   requirePkce: true,
   idTokenClaims: false,
   resources: [],
+  ttl: {},
 };
 
 /** `record` without the client fields that hold their default, and with `backchannelLogout.sessionRequired` likewise. */
@@ -434,8 +435,9 @@ const cases: StoreConformanceCase[] = [
     };
     // A request without state, nonce, PKCE or resources, a grant without amr, acr or session, and a row written
     // before a field existed all leave fields out. The provider reads null as absent, so a SQL column that returns
-    // NULL passes; an empty string, an empty list, 0 or false is a value, and the provider would use it.
-    const interaction = withoutFields(interactionFixture(), OPTIONAL_FIELDS.interaction);
+    // NULL passes; an empty string, an empty list, 0 or false is a value, and the provider would use it. A required
+    // list may be empty, as `prompt` is for a request without one, and must come back empty rather than as NULL.
+    const interaction = { ...withoutFields(interactionFixture(), OPTIONAL_FIELDS.interaction), prompt: [] };
     const code = withoutFields(codeFixture(newKey()), OPTIONAL_FIELDS.code);
     const accessToken = withoutFields(accessTokenFixture(newKey()), OPTIONAL_FIELDS.accessToken);
     const refreshToken = withoutFields(refreshTokenFixture(newKey()), OPTIONAL_FIELDS.refreshToken);
