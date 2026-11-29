@@ -13,12 +13,12 @@
         "createClient": {
           "files": {
             "dist/client.js": {
-              "bytes": 41206,
+              "bytes": 41111,
               "declarations": {
-                "finishSignIn": 1189,
+                "finishSignIn": 1175,
                 "buildEndSessionUrl": 1130,
-                "createUserinfoFetcher": 1060,
-                "send": 928,
+                "createUserinfoFetcher": 1061,
+                "send": 930,
                 "resolveClientOptions": 895,
                 "readPrevious": 875,
                 "requestClientToken": 813,
@@ -38,6 +38,7 @@
                 "checkRevocationAuth": 529,
                 "tokenResponseIssues": 514,
                 "revokeToken": 501,
+                "readBackchannelLogout": 495,
                 "readRequest": 475,
                 "refreshTokens": 474,
                 "requestTokens": 467,
@@ -45,7 +46,6 @@
                 "copyValue": 440,
                 "readResources": 436,
                 "readPrompt": 420,
-                "readBackchannelLogout": 417,
                 "previousIssues": 401,
                 "readScope": 401,
                 "createClient": 390,
@@ -59,23 +59,22 @@
                 "requestJson": 326,
                 "AUTH_MEMBERS": 324,
                 "isJsonValue": 310,
-                "readUrlParameters": 306,
-                "checkOptionNames": 301,
+                "readUrlParameters": 309,
                 "readScopeList": 301,
                 "RESERVED_PARAMETERS": 299,
                 "readClaims": 293,
                 "readLogoutSessionRequired": 291,
                 "readOptionalString": 290,
+                "checkOptionNames": 286,
                 "readSpaceList": 286,
                 "requiredParameters": 280,
                 "checkRule": 272,
-                "readFormParameters": 268,
+                "readFormParameters": 269,
                 "readRefreshOptions": 251,
-                "readCallbackParameters": 236,
                 "signAssertion": 234,
+                "readCallbackParameters": 225,
                 "checkMetadata": 222,
                 "checkAssertionAlgorithm": 221,
-                "isRequestLike": 211,
                 "subjectIssues": 211,
                 "issuerIssue": 210,
                 "readRedirectUri": 204,
@@ -134,6 +133,7 @@
                 "wrongIssuer": 84,
                 "PROMPT_VALUES": 81,
                 "REFRESH_OPTIONS": 75,
+                "isUrlLike": 71,
                 "OPTIONAL_CLAIM_TYPES": 70,
                 "OPENID_OPTIONS": 65,
                 "OAUTH_REFRESH_OPTIONS": 64,
@@ -220,23 +220,24 @@
                 "DEFAULT_SCOPE": 8
               }
             },
-            "dist/urls-CFnibmZM.js": {
-              "bytes": 3719,
+            "dist/urls-BIWy3ypc.js": {
+              "bytes": 3927,
               "declarations": {
-                "parseParameters": 549,
+                "parseParameters": 550,
                 "deepFreeze": 277,
                 "readBody": 277,
                 "readStreamUpTo": 236,
+                "isRequestLike": 210,
                 "isFormContentType": 194,
-                "isHttpsUrl": 176,
-                "isRedirectUri": 174,
+                "isHttpsUrl": 175,
+                "isRedirectUri": 173,
                 "timingSafeEqual": 152,
                 "hasDoubleSlashAfterScheme": 151,
                 "isPlainContainer": 141,
                 "assertBodyUnread": 132,
                 "encodeBase64Url": 129,
-                "hasDisallowedUrlCharacter": 107,
-                "isResourceUri": 103,
+                "hasDisallowedUrlCharacter": 106,
+                "isResourceUri": 102,
                 "sha256": 94,
                 "isDeclaredLengthOver": 89,
                 "randomToken": 82,
@@ -255,7 +256,7 @@
                 "encoder": 18,
                 "DECIMAL_INTEGER_PATTERN": 10,
                 "MAX_BODY_BYTES": 9,
-                "MAX_RESPONSE_BYTES": 8,
+                "MAX_RESPONSE_BYTES": 9,
                 "MAX_URL_LENGTH": 8
               }
             },
@@ -263,8 +264,8 @@
               "bytes": 123
             }
           },
-          "gzip": 13354,
-          "minified": 45048
+          "gzip": 13370,
+          "minified": 45161
         },
         "discover": {
           "files": {
@@ -324,7 +325,7 @@
                 "ISSUER_MEMBER": 11
               }
             },
-            "dist/urls-CFnibmZM.js": {
+            "dist/urls-BIWy3ypc.js": {
               "bytes": 1290,
               "declarations": {
                 "deepFreeze": 275,
@@ -352,71 +353,70 @@
       },
       "files": {
         "dist/client.js": {
-          "bytes": 42276,
+          "bytes": 42181,
           "declarations": {
-            "finishSignIn": 1189,
+            "finishSignIn": 1175,
             "buildEndSessionUrl": 1130,
             "createUserinfoFetcher": 1060,
-            "send": 927,
-            "resolveClientOptions": 895,
+            "send": 928,
+            "resolveClientOptions": 894,
             "readPrevious": 875,
-            "requestClientToken": 813,
+            "requestClientToken": 814,
             "MEMBER_RULES": 811,
             "buildAuthorization": 802,
-            "readTenantIssuer": 795,
+            "readTenantIssuer": 796,
             "claimIssues$1": 790,
             "readAuth": 784,
             "readExtraParameters": 737,
             "readPending": 721,
             "optionalParameters": 687,
-            "createLogoutTokenValidator": 603,
+            "createLogoutTokenValidator": 604,
             "readAssertionHeader": 591,
             "jwtClaimIssues": 561,
             "OAUTH_ERROR_CODES": 560,
             "authenticate": 535,
-            "readDiscoverOptions": 535,
+            "readDiscoverOptions": 533,
             "checkRevocationAuth": 529,
             "tokenResponseIssues": 514,
             "revokeToken": 501,
-            "readRequest": 477,
+            "readBackchannelLogout": 494,
+            "readRequest": 478,
             "refreshTokens": 474,
             "requestTokens": 466,
             "readUserinfoOptions": 446,
             "copyValue": 440,
-            "readResources": 436,
+            "readResources": 437,
             "readPrompt": 420,
-            "readBackchannelLogout": 418,
             "previousIssues": 401,
             "readScope": 401,
             "createClient": 390,
             "authTimeIssues": 383,
             "requestRevocation": 381,
-            "readMetadata": 372,
-            "createIdTokenValidator": 355,
+            "readMetadata": 373,
+            "createIdTokenValidator": 356,
             "readResponseMode": 335,
             "claimIssues": 327,
             "toTokenSet": 327,
             "requestJson": 325,
             "AUTH_MEMBERS": 324,
             "isJsonValue": 313,
-            "readUrlParameters": 307,
-            "checkOptionNames": 301,
+            "readUrlParameters": 308,
             "readScopeList": 301,
             "RESERVED_PARAMETERS": 299,
             "readClaims": 294,
             "readLogoutSessionRequired": 291,
             "readOptionalString": 290,
             "readSpaceList": 287,
+            "checkOptionNames": 286,
             "requiredParameters": 280,
             "checkRule": 272,
-            "readFormParameters": 269,
+            "readFormParameters": 268,
             "discover": 263,
-            "readRefreshOptions": 251,
-            "readCallbackParameters": 236,
+            "readRefreshOptions": 252,
             "signAssertion": 234,
+            "readCallbackParameters": 225,
             "checkMetadata": 222,
             "checkAssertionAlgorithm": 221,
-            "isRequestLike": 211,
             "subjectIssues": 211,
             "issuerIssue": 210,
             "readRedirectUri": 204,
@@ -427,7 +427,7 @@
             "checkAdvertised": 186,
             "KNOWN_OPTIONS": 185,
             "checkUnlistedMembers": 185,
-            "tenantOf": 184,
+            "tenantOf": 185,
             "isPlainObject": 181,
             "atHashIssues": 178,
             "checkIssuer": 170,
@@ -442,8 +442,8 @@
             "readIssuer": 149,
             "denseCopy": 146,
             "readDisplay": 145,
+            "fromJwtIssues": 139,
             "requireRedirectUri": 139,
-            "fromJwtIssues": 138,
             "createProviderKeySet": 130,
             "readSecret": 128,
             "readClientId": 125,
@@ -476,11 +476,12 @@
             "wrongIssuer": 84,
             "PROMPT_VALUES": 81,
             "REFRESH_OPTIONS": 75,
+            "isUrlLike": 71,
             "OPTIONAL_CLAIM_TYPES": 70,
             "OPENID_OPTIONS": 65,
             "OAUTH_REFRESH_OPTIONS": 64,
             "DISCOVER_OPTIONS": 63,
-            "discardBody": 60,
+            "discardBody": 61,
             "formEncode": 60,
             "readUiLocales": 60,
             "DISPLAY_VALUES": 59,
@@ -502,10 +503,10 @@
             "CONSUMED_PARAMETERS": 51,
             "RESPONSE_MODES": 50,
             "readLoginHint": 50,
-            "readTimeoutSeconds": 50,
             "CLIENT_CREDENTIALS_OPTIONS": 49,
             "isDocumentObject": 49,
             "isJsonObject": 49,
+            "readTimeoutSeconds": 49,
             "BACKCHANNEL_LOGOUT_OPTIONS": 48,
             "readErrorCode": 47,
             "OAUTH_USERINFO_OPTIONS": 44,
@@ -554,7 +555,7 @@
             "EXPIRES_IN_TEXT": 19,
             "encoder": 19,
             "PREFIX": 18,
-            "TENANT_PLACEHOLDER": 15,
+            "TENANT_PLACEHOLDER": 16,
             "METADATA_ROOT": 13,
             "ISSUER_MEMBER": 12,
             "REQUIRED_SCOPE": 12,
@@ -563,13 +564,14 @@
             "DEFAULT_SCOPE": 8
           }
         },
-        "dist/urls-CFnibmZM.js": {
-          "bytes": 3716,
+        "dist/urls-BIWy3ypc.js": {
+          "bytes": 3924,
           "declarations": {
-            "parseParameters": 550,
+            "parseParameters": 549,
             "deepFreeze": 278,
             "readBody": 277,
             "readStreamUpTo": 236,
+            "isRequestLike": 210,
             "isFormContentType": 194,
             "isHttpsUrl": 174,
             "isRedirectUri": 172,
@@ -598,7 +600,7 @@
             "encoder": 18,
             "DECIMAL_INTEGER_PATTERN": 10,
             "MAX_BODY_BYTES": 9,
-            "MAX_RESPONSE_BYTES": 9,
+            "MAX_RESPONSE_BYTES": 8,
             "MAX_URL_LENGTH": 8
           }
         },
@@ -606,28 +608,28 @@
           "bytes": 138
         }
       },
-      "gzip": 13613,
-      "minified": 46130,
-      "sha256": "1a6bb6cc2d41b8f875e280a6896e5a9a782ceb00eb67c51c2d3a6f490773a7f9"
+      "gzip": 13631,
+      "minified": 46243,
+      "sha256": "2afaf8c02374961f60b97f84a788d40bd0861db61692186b1343b18532bb88bd"
     },
     "./provider": {
       "exports": {
         "createProvider": {
           "files": {
             "dist/provider.js": {
-              "bytes": 48518,
+              "bytes": 48548,
               "declarations": {
                 "checkClientRecord": 2465,
-                "refreshTokens": 1440,
+                "refreshTokens": 1442,
                 "resolveOptions": 1221,
-                "assertOutcomeShape": 1175,
+                "assertOutcomeShape": 1204,
                 "computeMetadata": 1068,
-                "copyMetadataValue": 988,
+                "copyMetadataValue": 991,
                 "saveInteraction": 979,
                 "endSession": 833,
                 "formPostResponse": 807,
-                "handleRevocation": 803,
-                "exchangeCode": 794,
+                "handleRevocation": 804,
+                "exchangeCode": 795,
                 "readEndpoints": 750,
                 "backchannelLogout": 686,
                 "assertGrantFits": 682,
@@ -635,31 +637,31 @@
                 "handleToken": 646,
                 "readRequest": 643,
                 "findBearerAccessToken": 632,
-                "readRequirements": 608,
+                "readRequirements": 607,
                 "verifyIdTokenHint": 597,
                 "readVerificationKeys": 592,
                 "checkRequest": 577,
                 "readClientRequest": 551,
-                "issueFromCode": 540,
-                "readScopes$1": 537,
+                "issueFromCode": 539,
+                "readScopes$1": 536,
                 "extractCredentials": 521,
                 "isRefreshAllowed": 500,
                 "signAccessToken": 459,
                 "extractBasic": 456,
-                "issueForClient": 450,
+                "issueForClient": 449,
                 "beginAuthorization": 448,
                 "proves": 447,
                 "readAccessTokenFormat": 429,
                 "issueCode": 419,
                 "readCodeChallenge": 415,
-                "issueAccessToken": 413,
+                "issueAccessToken": 412,
                 "answerRequest": 400,
-                "answerWithAccessToken": 396,
+                "answerWithAccessToken": 399,
                 "copyRecord": 396,
                 "appAccessTokenClaims": 372,
                 "issueIdToken": 361,
                 "checkBackchannelLogout": 355,
-                "readMetadata": 335,
+                "readMetadata": 336,
                 "authenticate": 330,
                 "whyUnredeemable": 330,
                 "completeAuthorization": 328,
@@ -689,7 +691,7 @@
                 "releaseClaims": 217,
                 "readFrontChannelParameters": 214,
                 "DENIAL_ERRORS": 211,
-                "bearerErrorResponse": 207,
+                "bearerErrorResponse": 208,
                 "preflightResponse": 205,
                 "lookupClient": 202,
                 "buildMetadata": 200,
@@ -759,12 +761,12 @@
                 "ENDPOINT_OPTIONS": 79,
                 "isPlainObject$1": 77,
                 "rejectUnknownOptions": 76,
-                "POLICY_SOURCE": 75,
                 "isNameArray": 75,
                 "isStringArray$1": 74,
                 "revocationResponse": 73,
                 "GRANT_TYPES": 72,
                 "redirectFailure": 72,
+                "POLICY_SOURCE": 71,
                 "BASE64_PATTERN": 70,
                 "optionalResources": 70,
                 "invalid$1": 69,
@@ -790,17 +792,17 @@
                 "NO_STORE_HEADERS": 49,
                 "BASIC_CHALLENGE": 46,
                 "issueOf": 45,
-                "isScopeOfClient": 42,
                 "DEFAULT_GRANT_TYPES": 41,
                 "REQUEST_MEMBERS": 41,
                 "TTL_MEMBERS": 41,
+                "isScopeOfClient": 41,
                 "BEARER_AUTHORIZATION": 40,
                 "CORS_HEADERS": 38,
                 "OPAQUE": 36,
                 "findClient": 36,
                 "DISPLAYS": 34,
-                "SCOPE_TOKEN": 33,
                 "isNonEmptyString": 33,
+                "SCOPE_TOKEN": 32,
                 "optionalMember": 32,
                 "BACKCHANNEL_LOGOUT_MEMBERS": 31,
                 "optionalMember$1": 31,
@@ -831,26 +833,26 @@
                 "TOKEN_ENDPOINT_AUTH_SIGNING_ALGS": 5
               }
             },
-            "dist/urls-CFnibmZM.js": {
-              "bytes": 3899,
+            "dist/urls-BIWy3ypc.js": {
+              "bytes": 3898,
               "declarations": {
                 "parseParameters": 550,
                 "deepFreeze": 277,
                 "readBody": 277,
                 "readStreamUpTo": 236,
                 "isFormContentType": 194,
-                "isHttpsUrl": 177,
-                "isRedirectUri": 174,
+                "isHttpsUrl": 176,
+                "isRedirectUri": 173,
                 "timingSafeEqual": 153,
                 "hasDoubleSlashAfterScheme": 151,
                 "isPlainContainer": 141,
                 "assertBodyUnread": 132,
-                "encodeBase64Url": 129,
-                "hasDisallowedUrlCharacter": 107,
-                "isResourceUri": 103,
+                "encodeBase64Url": 130,
+                "hasDisallowedUrlCharacter": 106,
+                "isResourceUri": 102,
                 "sha256": 93,
                 "isDeclaredLengthOver": 89,
-                "randomToken": 82,
+                "randomToken": 83,
                 "hasInvalidUtf8Escape": 79,
                 "FORBIDDEN_REDIRECT_PROTOCOLS": 72,
                 "BASE64URL_ALPHABET": 69,
@@ -860,7 +862,7 @@
                 "isCodeVerifier": 53,
                 "(top level)": 48,
                 "CODE_CHALLENGE_PATTERN": 43,
-                "digestKey": 41,
+                "digestKey": 42,
                 "ignoreRejection": 40,
                 "fail": 38,
                 "computeCodeChallenge": 33,
@@ -872,9 +874,10 @@
                 "DECIMAL_INTEGER_PATTERN": 10
               }
             },
-            "dist/records-CU2Jcx8Z.js": {
-              "bytes": 2473,
+            "dist/records-CGfRFWFl.js": {
+              "bytes": 3008,
               "declarations": {
+                "readConsumption": 463,
                 "INTERACTION_FIELDS": 351,
                 "readRecord": 299,
                 "CODE_FIELDS": 236,
@@ -890,22 +893,24 @@
                 "REFRESH_TOKEN_OPTIONAL": 57,
                 "readInteractionRecord": 56,
                 "readRefreshTokenRecord": 39,
+                "readRefreshTokenConsumption": 37,
                 "readAccessTokenRecord": 35,
                 "readCodeRecord": 31,
+                "readCodeConsumption": 29,
                 "isString": 25,
-                "(top level)": 18
+                "(top level)": 24
               }
             },
             "(unattributed)": {
               "bytes": 160
             }
           },
-          "gzip": 16446,
-          "minified": 55050
+          "gzip": 16572,
+          "minified": 55614
         },
         "generateClientSecret": {
           "files": {
-            "dist/urls-CFnibmZM.js": {
+            "dist/urls-BIWy3ypc.js": {
               "bytes": 302,
               "declarations": {
                 "encodeBase64Url": 129,
@@ -936,7 +941,7 @@
         },
         "hashClientSecret": {
           "files": {
-            "dist/urls-CFnibmZM.js": {
+            "dist/urls-BIWy3ypc.js": {
               "bytes": 356,
               "declarations": {
                 "encodeBase64Url": 129,
@@ -969,19 +974,19 @@
       },
       "files": {
         "dist/provider.js": {
-          "bytes": 48677,
+          "bytes": 48707,
           "declarations": {
             "checkClientRecord": 2465,
-            "refreshTokens": 1440,
+            "refreshTokens": 1442,
             "resolveOptions": 1221,
-            "assertOutcomeShape": 1175,
+            "assertOutcomeShape": 1204,
             "computeMetadata": 1068,
-            "copyMetadataValue": 988,
+            "copyMetadataValue": 991,
             "saveInteraction": 979,
             "endSession": 833,
             "formPostResponse": 807,
-            "handleRevocation": 803,
-            "exchangeCode": 794,
+            "handleRevocation": 804,
+            "exchangeCode": 795,
             "readEndpoints": 750,
             "backchannelLogout": 686,
             "assertGrantFits": 682,
@@ -989,31 +994,31 @@
             "handleToken": 646,
             "readRequest": 643,
             "findBearerAccessToken": 632,
-            "readRequirements": 608,
+            "readRequirements": 607,
             "verifyIdTokenHint": 597,
             "readVerificationKeys": 592,
             "checkRequest": 577,
             "readClientRequest": 551,
-            "issueFromCode": 540,
-            "readScopes$1": 537,
+            "issueFromCode": 539,
+            "readScopes$1": 536,
             "extractCredentials": 521,
             "isRefreshAllowed": 500,
             "signAccessToken": 459,
             "extractBasic": 456,
-            "issueForClient": 450,
+            "issueForClient": 449,
             "beginAuthorization": 448,
             "proves": 447,
             "readAccessTokenFormat": 429,
             "issueCode": 419,
             "readCodeChallenge": 415,
-            "issueAccessToken": 413,
+            "issueAccessToken": 412,
             "answerRequest": 400,
-            "answerWithAccessToken": 396,
+            "answerWithAccessToken": 399,
             "copyRecord": 396,
             "appAccessTokenClaims": 372,
             "issueIdToken": 361,
             "checkBackchannelLogout": 355,
-            "readMetadata": 335,
+            "readMetadata": 336,
             "authenticate": 330,
             "whyUnredeemable": 330,
             "completeAuthorization": 328,
@@ -1043,7 +1048,7 @@
             "releaseClaims": 217,
             "readFrontChannelParameters": 214,
             "DENIAL_ERRORS": 211,
-            "bearerErrorResponse": 207,
+            "bearerErrorResponse": 208,
             "preflightResponse": 205,
             "lookupClient": 202,
             "buildMetadata": 200,
@@ -1114,12 +1119,12 @@
             "ENDPOINT_OPTIONS": 79,
             "isPlainObject$1": 77,
             "rejectUnknownOptions": 76,
-            "POLICY_SOURCE": 75,
             "isNameArray": 75,
             "isStringArray$1": 74,
             "revocationResponse": 73,
             "GRANT_TYPES": 72,
             "redirectFailure": 72,
+            "POLICY_SOURCE": 71,
             "BASE64_PATTERN": 70,
             "optionalResources": 70,
             "invalid$1": 69,
@@ -1145,17 +1150,17 @@
             "NO_STORE_HEADERS": 49,
             "BASIC_CHALLENGE": 46,
             "issueOf": 45,
-            "isScopeOfClient": 42,
             "DEFAULT_GRANT_TYPES": 41,
             "REQUEST_MEMBERS": 41,
             "TTL_MEMBERS": 41,
+            "isScopeOfClient": 41,
             "BEARER_AUTHORIZATION": 40,
             "CORS_HEADERS": 38,
             "OPAQUE": 36,
             "findClient": 36,
             "DISPLAYS": 34,
-            "SCOPE_TOKEN": 33,
             "isNonEmptyString": 33,
+            "SCOPE_TOKEN": 32,
             "optionalMember": 32,
             "BACKCHANNEL_LOGOUT_MEMBERS": 31,
             "optionalMember$1": 31,
@@ -1187,26 +1192,26 @@
             "TOKEN_ENDPOINT_AUTH_SIGNING_ALGS": 5
           }
         },
-        "dist/urls-CFnibmZM.js": {
-          "bytes": 3899,
+        "dist/urls-BIWy3ypc.js": {
+          "bytes": 3898,
           "declarations": {
             "parseParameters": 550,
             "deepFreeze": 277,
             "readBody": 277,
             "readStreamUpTo": 236,
             "isFormContentType": 194,
-            "isHttpsUrl": 177,
-            "isRedirectUri": 174,
+            "isHttpsUrl": 176,
+            "isRedirectUri": 173,
             "timingSafeEqual": 153,
             "hasDoubleSlashAfterScheme": 151,
             "isPlainContainer": 141,
             "assertBodyUnread": 132,
-            "encodeBase64Url": 129,
-            "hasDisallowedUrlCharacter": 107,
-            "isResourceUri": 103,
+            "encodeBase64Url": 130,
+            "hasDisallowedUrlCharacter": 106,
+            "isResourceUri": 102,
             "sha256": 93,
             "isDeclaredLengthOver": 89,
-            "randomToken": 82,
+            "randomToken": 83,
             "hasInvalidUtf8Escape": 79,
             "FORBIDDEN_REDIRECT_PROTOCOLS": 72,
             "BASE64URL_ALPHABET": 69,
@@ -1216,7 +1221,7 @@
             "isCodeVerifier": 53,
             "(top level)": 48,
             "CODE_CHALLENGE_PATTERN": 43,
-            "digestKey": 41,
+            "digestKey": 42,
             "ignoreRejection": 40,
             "fail": 38,
             "computeCodeChallenge": 33,
@@ -1228,9 +1233,10 @@
             "DECIMAL_INTEGER_PATTERN": 10
           }
         },
-        "dist/records-CU2Jcx8Z.js": {
-          "bytes": 2473,
+        "dist/records-CGfRFWFl.js": {
+          "bytes": 3008,
           "declarations": {
+            "readConsumption": 463,
             "INTERACTION_FIELDS": 351,
             "readRecord": 299,
             "CODE_FIELDS": 236,
@@ -1246,28 +1252,30 @@
             "REFRESH_TOKEN_OPTIONAL": 57,
             "readInteractionRecord": 56,
             "readRefreshTokenRecord": 39,
+            "readRefreshTokenConsumption": 37,
             "readAccessTokenRecord": 35,
             "readCodeRecord": 31,
+            "readCodeConsumption": 29,
             "isString": 25,
-            "(top level)": 18
+            "(top level)": 24
           }
         },
         "(unattributed)": {
           "bytes": 210
         }
       },
-      "gzip": 16498,
-      "minified": 55259,
-      "sha256": "ccc9d77e56d93f9ca6f82850b56fc01a17f4ac54c1ae8255210050b51dfb0666"
+      "gzip": 16632,
+      "minified": 55823,
+      "sha256": "2420539c6674e4f87bb6621734cf068633455278724d0772b98b7033c05c25b3"
     },
     "./testing": {
       "exports": {
         "createMemoryStore": {
           "files": {
             "dist/testing.js": {
-              "bytes": 19017,
+              "bytes": 19039,
               "declarations": {
-                "cases": 12384,
+                "cases": 12399,
                 "createMemoryStore": 1179,
                 "RECORD_FIELDS": 863,
                 "interactionFixture": 518,
@@ -1282,7 +1290,7 @@
                 "newKey": 198,
                 "copyAuth": 169,
                 "consumeEntry": 138,
-                "CLIENT_DEFAULTS": 109,
+                "CLIENT_DEFAULTS": 116,
                 "withoutFields": 91,
                 "rejectIfPresent": 82,
                 "assertSameClient": 79,
@@ -1301,7 +1309,7 @@
                 "LIFETIME_SECONDS": 7
               }
             },
-            "dist/records-CU2Jcx8Z.js": {
+            "dist/records-CGfRFWFl.js": {
               "bytes": 524,
               "declarations": {
                 "OPTIONAL_FIELDS": 185,
@@ -1316,15 +1324,15 @@
               "bytes": 129
             }
           },
-          "gzip": 4837,
-          "minified": 19670
+          "gzip": 4845,
+          "minified": 19692
         },
         "storeConformanceCases": {
           "files": {
             "dist/testing.js": {
-              "bytes": 16917,
+              "bytes": 16939,
               "declarations": {
-                "cases": 12384,
+                "cases": 12399,
                 "RECORD_FIELDS": 863,
                 "interactionFixture": 518,
                 "codeFixture": 386,
@@ -1335,7 +1343,7 @@
                 "storedRecordDifference": 274,
                 "withoutClientDefaults": 246,
                 "newKey": 198,
-                "CLIENT_DEFAULTS": 109,
+                "CLIENT_DEFAULTS": 116,
                 "withoutFields": 91,
                 "assertSameClient": 79,
                 "KEY_ALPHABET": 69,
@@ -1351,7 +1359,7 @@
                 "LIFETIME_SECONDS": 7
               }
             },
-            "dist/records-CU2Jcx8Z.js": {
+            "dist/records-CGfRFWFl.js": {
               "bytes": 524,
               "declarations": {
                 "OPTIONAL_FIELDS": 185,
@@ -1366,15 +1374,15 @@
               "bytes": 133
             }
           },
-          "gzip": 4302,
-          "minified": 17574
+          "gzip": 4308,
+          "minified": 17596
         }
       },
       "files": {
         "dist/testing.js": {
-          "bytes": 19019,
+          "bytes": 19041,
           "declarations": {
-            "cases": 12384,
+            "cases": 12399,
             "createMemoryStore": 1179,
             "RECORD_FIELDS": 863,
             "interactionFixture": 518,
@@ -1389,7 +1397,7 @@
             "newKey": 198,
             "copyAuth": 169,
             "consumeEntry": 138,
-            "CLIENT_DEFAULTS": 109,
+            "CLIENT_DEFAULTS": 116,
             "withoutFields": 91,
             "rejectIfPresent": 82,
             "assertSameClient": 79,
@@ -1408,7 +1416,7 @@
             "LIFETIME_SECONDS": 7
           }
         },
-        "dist/records-CU2Jcx8Z.js": {
+        "dist/records-CGfRFWFl.js": {
           "bytes": 524,
           "declarations": {
             "OPTIONAL_FIELDS": 185,
@@ -1423,9 +1431,9 @@
           "bytes": 156
         }
       },
-      "gzip": 4850,
-      "minified": 19699,
-      "sha256": "4f485855803c01dbf1c68a8a7a45641dd5da865e195be162e607517d783652d9"
+      "gzip": 4859,
+      "minified": 19721,
+      "sha256": "ac00487b404e63137266ce37f9cce049b31d0bdc1cc0017fb2c40112637d85a7"
     }
   }
 }
