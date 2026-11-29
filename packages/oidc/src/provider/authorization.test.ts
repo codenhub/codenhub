@@ -699,6 +699,7 @@ describe("completeAuthorization", () => {
 
   it.each([
     ["an amr with an empty entry", { amr: ["pwd", ""] }, "outcome.amr"],
+    ["an empty amr", { amr: [] }, "outcome.amr"],
     ["an amr that is a string", { amr: "pwd" }, "outcome.amr"],
     ["an empty acr", { acr: "" }, "outcome.acr"],
     ["an acr that is a number", { acr: 2 }, "outcome.acr"],
