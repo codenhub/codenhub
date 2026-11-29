@@ -944,6 +944,17 @@ describe("handleToken: a code exchange after the client's record changes", () =>
     expect(family).toMatchObject({ record: { scopes: ["openid", "profile", "email", "offline_access"] } });
   });
 
+  it("issues no refresh token when the record no longer lists offline_access", async () => {
+    const { options, store } = await setup({ clients: [PUBLIC] });
+    const code = await saveCode(store, { scopes: ["openid", "offline_access"] });
+
+    store.addClient({ ...PUBLIC, scopes: ["openid", "profile", "email"] });
+    const issued = (await (await handleToken(options, tokenRequest(codeBody(code)))).json()) as TokenBody;
+
+    expect(issued.scope).toBe("openid");
+    expect(issued).not.toHaveProperty("refresh_token");
+  });
+
   it("issues the access token only for the code's resources the record still lists", async () => {
     const { options, store } = await setup({ clients: [PUBLIC] });
     const code = await saveCode(store, { resources: ["https://a.example", "https://b.example"] });
