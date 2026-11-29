@@ -149,7 +149,7 @@ interface ClientRecord {
 
 - `{ method: "none" }`, for a public client that relies on PKCE alone.
 - `{ method: "client_secret_basic", secretHashes }` and `{ method: "client_secret_post", secretHashes }`, where `secretHashes` is a non-empty list of digests from `hashClientSecret`. A presented secret authenticates when it matches any entry, so a client has two secrets while one is being [rotated](provider.md#rotating-a-secret).
-- `{ method: "client_secret_jwt", keys }`, where `keys` is a non-empty list of the client's HS256 `SecretKey` objects, from `generateSecretKey({ alg: "HS256" })` or `importSecretKey`. An assertion any of them verifies authenticates the client, so a client has two keys while one is being [rotated](provider.md#rotating-a-secret).
+- `{ method: "client_secret_jwt", keys }`, where `keys` is a non-empty list of the client's `SecretKey` objects, for `HS256`, `HS384` or `HS512`, from `generateSecretKey({ alg: "HS256" })` or `importSecretKey`. An assertion any of them verifies authenticates the client, so a client has two keys while one is being [rotated](provider.md#rotating-a-secret).
 - `{ method: "private_key_jwt", keys }`, where `keys` is the client's public `KeySet`, from `createKeySet`, `importKeySet` or `createRemoteKeySet`. A remote key set must be created once per client and reused, as described below.
 
 A record that breaks these rules is a bug in the store, and the provider throws `TypeError` for it.

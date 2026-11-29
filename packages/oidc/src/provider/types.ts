@@ -32,7 +32,7 @@ export type ClientAuthentication =
       readonly method: "client_secret_post";
       readonly secretHashes: readonly string[];
     }
-  /** The client's HS256 secrets, from `generateSecretKey` or `importSecretKey`; any one of them verifies. */
+  /** The client's `HS256`, `HS384` or `HS512` secrets, from `generateSecretKey` or `importSecretKey`; any one of them verifies. */
   | {
       readonly method: "client_secret_jwt";
       readonly keys: readonly SecretKey[];
