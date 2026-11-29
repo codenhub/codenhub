@@ -381,13 +381,12 @@ function readScopes(scopes: unknown): ReadonlyMap<string, readonly string[]> {
     if (!SCOPE_TOKEN.test(scope) || PROTOCOL_SCOPES.includes(scope)) {
       fail("scopes", "must use scope tokens other than openid and offline_access as keys");
     }
-    if (
-      !Array.isArray(claims) ||
-      claims.some((claim) => typeof claim !== "string" || claim === "" || claim === "sub")
-    ) {
-      fail(`scopes.${scope}`, "must be an array of claim names other than sub");
+    // `Array.from` reads a hole as `undefined`, so a sparse list is refused rather than published with a `null`.
+    const names = Array.isArray(claims) ? Array.from(claims as unknown[]) : undefined;
+    if (names === undefined || names.some((claim) => typeof claim !== "string" || claim === "" || claim === "sub")) {
+      return fail(`scopes.${scope}`, "must be an array of claim names other than sub");
     }
-    resolved.set(scope, Object.freeze([...(claims as string[])]));
+    resolved.set(scope, Object.freeze(names as string[]));
   }
   return resolved;
 }
