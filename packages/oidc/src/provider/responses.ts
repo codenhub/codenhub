@@ -149,11 +149,13 @@ export const FORM_POST_SCRIPT = "document.forms[0].submit();";
 const FORM_POST_SCRIPT_HASH = "sha256-8lDeP0UDwCO6/RhblgeH/ctdBzjVpJxrXizsnIk3cEQ=";
 
 /**
- * An origin `form-action` can name as written: a scheme, and for a URL with a host, `//`, a host of letters, digits,
- * dots, hyphens or an IPv6 literal, and a port. A registered redirect URI may hold a host the URL parser accepts
- * but a policy cannot, such as one with `;`, which would end the directive and start another.
+ * An origin `form-action` can name as written (CSP3 `host-source`): a scheme, and for a URL with a host, `//`, a host
+ * of non-empty dot-separated labels of letters, digits and hyphens, and a port. A registered redirect URI may hold a
+ * host the URL parser accepts but a policy cannot, such as one with `;`, which would end the directive and start
+ * another, or an IPv6 literal, which the grammar has no form for: a browser drops such a source, and a `form-action`
+ * left with none blocks the page's own form.
  */
-const POLICY_SOURCE = /^[a-z][a-z0-9+.-]*:(?:\/\/(?:[a-z0-9.-]+|\[[0-9a-f:.]+\])(?::\d+)?)?$/;
+const POLICY_SOURCE = /^[a-z][a-z0-9+.-]*:(?:\/\/[a-z0-9-]+(?:\.[a-z0-9-]+)*(?::\d+)?)?$/;
 
 /** Escapes text for an HTML attribute value in double quotes, or for text content. */
 const escapeHtml = (text: string): string =>
