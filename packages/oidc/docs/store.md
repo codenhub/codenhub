@@ -20,7 +20,7 @@ Every key the provider passes to the store for a code, a token or an interaction
 
 The one key that is not a digest is the client identifier, which `findClient` receives as the client sent it. Match it byte for byte: a lookup that ignores case, trims spaces or normalizes Unicode, such as a SQL column with a case-insensitive collation, would let `APP` reach the record of `app`. The provider treats a record whose `clientId` differs from the one it asked for as no client, so such a store fails closed, and the conformance cases flag one that ignores case or trims spaces.
 
-Records are plain JSON, with two exceptions. Times are whole seconds since the Unix epoch, under the names `expiresAt`, `createdAt` and `authTime`. A client record for `client_secret_jwt` holds a list of `SecretKey` objects and a record for `private_key_jwt` holds a `KeySet`, both from `@codenhub/jwt`; see [Client records](#client-records).
+Records are plain JSON, with two exceptions. Times are whole seconds since the Unix epoch, under the names `expiresAt`, `createdAt`, `authTime` and `issuedAt`. A client record for `client_secret_jwt` holds a list of `SecretKey` objects and a record for `private_key_jwt` holds a `KeySet`, both from `@codenhub/jwt`; see [Client records](#client-records).
 
 An optional field the provider did not set is left out of the record it saves. When the store reads the record back, the provider takes a missing field, `undefined` and `null` as the same absence, in every optional field of the interaction, code, access token and refresh token records, so a SQL column that returns `NULL` for a value never set needs no mapping. Any other value is a value: an empty string, an empty list, `0` or `false` would be used as given, such as an empty `nonce` echoed into an ID token, so a store must not fill in a missing field with one. A required field, such as `expiresAt`, is never `null`, and a `null` there is not read as absent. A required list may be empty, as an interaction's `prompt` is for a request without one, and must come back as `[]`, not `NULL`.
 
@@ -278,3 +278,5 @@ describe("OidcStore", () => {
 ```
 
 `node:test` works the same way, with `test` in place of `it`.
+
+Next, [Hostile input](security.md) covers what an attacker can send to each side, every limit with its value, and what the package leaves to the app.

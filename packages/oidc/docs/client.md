@@ -554,3 +554,18 @@ The differences from an OpenID client:
 - `backchannelLogout` and `tenantIssuer` throw `TypeError`, and the client has no `verifyLogoutToken` or `readBackchannelLogout`.
 
 `tokens.scope` is the provider's `scope` split on spaces. GitHub separates its scopes with commas, so its `"read:user,user:email"` comes back as one entry; split it on `,` yourself.
+
+GitHub's API refuses a request without a `User-Agent` header with `403`, so `userinfo` against `api.github.com` fails as `request_failed` on a runtime whose `fetch` sends none, such as Cloudflare Workers. Pass a `fetch` that adds one:
+
+```ts
+const github = createClient({
+  // ...the options above, and:
+  fetch: (input, init) => {
+    const headers = new Headers(init?.headers);
+    headers.set("user-agent", "my-app");
+    return fetch(input, { ...init, headers });
+  },
+});
+```
+
+Next, [Provider](provider.md) covers the other side: serving the endpoints a client like this one talks to.
