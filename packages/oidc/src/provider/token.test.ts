@@ -896,7 +896,7 @@ describe("handleToken: the grant context of record", () => {
     const token = await saveRefreshToken(store, { expiresAt: null as unknown as number });
 
     await expect(handleToken(options, tokenRequest(refreshBody(token)))).rejects.toThrow(
-      "store: consumeRefreshToken returned a record whose expiresAt is not a finite number",
+      "OidcStore.consumeRefreshToken: a record whose expiresAt is not a finite number",
     );
   });
 

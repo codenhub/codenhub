@@ -56,7 +56,7 @@ describe("store record readers", () => {
   });
 
   it.each(READERS)("%s: refuses a record that is not an object", (source, read) => {
-    expect(() => read("record")).toThrow(`store: ${source} returned a record that is not an object`);
+    expect(() => read("record")).toThrow(`OidcStore.${source}: a record that is not an object`);
   });
 
   it.each(
@@ -76,7 +76,7 @@ describe("store record readers", () => {
     expect(() => read({ ...valid, [field]: value })).toThrow(
       expect.objectContaining({
         name: "TypeError",
-        message: `store: ${source} returned a record whose ${field} is not ${kind}`,
+        message: `OidcStore.${source}: a record whose ${field} is not ${kind}`,
       }),
     );
   });

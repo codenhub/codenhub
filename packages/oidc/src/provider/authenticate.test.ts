@@ -508,7 +508,7 @@ describe("authenticate: a malformed token record", () => {
     await seed(store, record({ scopes: "openid data:read" as never, audience: `["${API}/v2"]` as never }));
 
     await expect(op.authenticate(apiRequest(`Bearer ${TOKEN}`), { scopes: ["data"], audience: API })).rejects.toThrow(
-      "store: findAccessToken returned a record whose scopes is not an array of strings",
+      "OidcStore.findAccessToken: a record whose scopes is not an array of strings",
     );
   });
 
@@ -517,7 +517,7 @@ describe("authenticate: a malformed token record", () => {
     await seed(store, record({ expiresAt: "2026-01-01T00:00:00Z" as never }));
 
     await expect(op.authenticate(apiRequest(`Bearer ${TOKEN}`))).rejects.toThrow(
-      "store: findAccessToken returned a record whose expiresAt is not a finite number",
+      "OidcStore.findAccessToken: a record whose expiresAt is not a finite number",
     );
   });
 });

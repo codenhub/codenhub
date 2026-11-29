@@ -164,7 +164,7 @@ function readRecord<TRecord extends object>(
   source: string,
 ): TRecord {
   if (typeof found !== "object" || found === null) {
-    throw new TypeError(`store: ${source} returned a record that is not an object`);
+    throw new TypeError(`OidcStore.${source}: a record that is not an object`);
   }
   const record = withoutNulls(found, optional);
   for (const [name, kind] of Object.entries(kinds) as [string, FieldKind][]) {
@@ -173,7 +173,7 @@ function readRecord<TRecord extends object>(
       continue;
     }
     if (!KIND_CHECKS[kind](value)) {
-      throw new TypeError(`store: ${source} returned a record whose ${name} is not ${KIND_NAMES[kind]}`);
+      throw new TypeError(`OidcStore.${source}: a record whose ${name} is not ${KIND_NAMES[kind]}`);
     }
   }
   return record;
