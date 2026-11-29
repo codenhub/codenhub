@@ -1162,6 +1162,53 @@ describe("callback: Request input and response modes", () => {
     expect(result.ok && Object.isFrozen(result.value.parameters)).toBe(true);
   });
 
+  /** `request` as another copy of the Fetch API, such as the `undici` package, makes it: no `instanceof Request`. */
+  const foreign = (request: Request): Request =>
+    ({
+      method: request.method,
+      url: request.url,
+      headers: request.headers,
+      get body() {
+        return request.body;
+      },
+      get bodyUsed() {
+        return request.bodyUsed;
+      },
+    }) as unknown as Request;
+
+  it.each([
+    ["a GET", "query"],
+    ["a form_post", "form_post"],
+  ] as const)("accepts %s request from another copy of the Fetch API", async (_name, responseMode) => {
+    const op = createFakeOp();
+    const rp = clientFor(op);
+    const { pending, url, code } = await begin(op, rp, {}, responseMode === "query" ? {} : { responseMode });
+    const request =
+      responseMode === "query"
+        ? new Request(url)
+        : formPost(new URLSearchParams({ code, state: pending.state }).toString());
+
+    expect(foreign(request)).not.toBeInstanceOf(Request);
+    expect(await rp.callback(foreign(request), pending)).toMatchObject({
+      ok: true,
+      value: { claims: { sub: "user-1" } },
+    });
+  });
+
+  it.each([
+    ["an object with only a url", { url: REDIRECT_URI }],
+    ["an object whose headers have no get", { method: "GET", url: REDIRECT_URI, headers: {}, bodyUsed: false }],
+    ["null", null],
+  ])("rejects %s with TypeError", async (_name, input) => {
+    const op = createFakeOp();
+    const rp = clientFor(op);
+    const { pending } = await begin(op, rp);
+
+    await expect(rp.callback(input as unknown as Request, pending)).rejects.toThrow(
+      "callback: input must be a string, a URL, or a Request",
+    );
+  });
+
   it("refuses a form_post pending answered by a URL or a GET, and a query pending answered by a POST", async () => {
     const op = createFakeOp();
     const rp = clientFor(op);

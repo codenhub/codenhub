@@ -130,6 +130,26 @@ async function readFormParameters(request: Request): Promise<OidcResult<Readonly
 }
 
 /**
+ * Whether `input` is a Fetch API request, judged by the members the callback reads rather than by `instanceof`, so a
+ * request built by another copy of the Fetch API, such as the `undici` package or another realm, is accepted as
+ * `readBackchannelLogout` accepts it.
+ */
+function isRequestLike(input: unknown): input is Request {
+  if (typeof input !== "object" || input === null) {
+    return false;
+  }
+  const { method, url, headers, bodyUsed } = input as Record<string, unknown>;
+  return (
+    typeof method === "string" &&
+    typeof url === "string" &&
+    typeof bodyUsed === "boolean" &&
+    typeof headers === "object" &&
+    headers !== null &&
+    typeof (headers as { get?: unknown }).get === "function"
+  );
+}
+
+/**
  * Reads the parameters of the authorization response, from where the pending request's response mode puts them: the
  * URL's query for `query`, and a POST body for `form_post`. A response that arrived another way is refused, since a
  * provider never sends it so.
@@ -141,9 +161,6 @@ async function readCallbackParameters(
   const formPost = pending.responseMode === "form_post";
   if (typeof input === "string" || input instanceof URL) {
     return formPost ? invalidCallback(["callback", "method"]) : readUrlParameters(input);
-  }
-  if (!(input instanceof Request)) {
-    throw new TypeError("callback: input must be a string, a URL, or a Request");
   }
   assertBodyUnread(input, "callback");
   if (input.method === "GET" && !formPost) {
@@ -185,7 +202,7 @@ async function finishSignIn(
   input: CallbackInput,
   pendingInput: PendingAuthorization,
 ): Promise<OidcResult<SignIn | OAuthSignIn>> {
-  if (typeof input !== "string" && !(input instanceof URL) && !(input instanceof Request)) {
+  if (typeof input !== "string" && !(input instanceof URL) && !isRequestLike(input)) {
     throw new TypeError("callback: input must be a string, a URL, or a Request");
   }
   const redirectUri = requireRedirectUri(options, "callback");
