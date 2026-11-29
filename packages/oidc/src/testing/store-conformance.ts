@@ -105,7 +105,7 @@ type Fields<TRecord> = Readonly<Record<keyof TRecord, true>>;
 
 /**
  * The fields of each record the store returns. A store may return columns of its own beside them, such as a
- * whole row with a `createdAt` or a `tenantId`, which the provider never reads (scope.md decision 95), so a case
+ * whole row with an `insertedAt` or a `tenantId`, which the provider never reads (scope.md decision 95), so a case
  * compares only these. A field listed here that comes back with a value it was not saved with still fails.
  */
 const RECORD_FIELDS = {

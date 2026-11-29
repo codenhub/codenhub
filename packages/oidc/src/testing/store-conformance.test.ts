@@ -351,7 +351,7 @@ describe("storeConformanceCases and a store's own columns", () => {
   // `maxAgeRequested` is a column a 0.0.1 adapter still has, which the 0.1.0 changelog says is unaffected.
   it.each(storeConformanceCases)("passes $name for a store that returns columns of its own", async (c) => {
     const extra = {
-      createdAtColumn: 1_700_000_000,
+      insertedAt: 1_700_000_000,
       tenantId: "tenant-1",
       maxAgeRequested: false,
     };
