@@ -692,7 +692,8 @@ Some providers sign users in with OAuth 2.0 alone and issue no ID token, such as
 const github = createClient({
   openid: false,
   metadata: {
-    // Any https URL the app chooses; it names the provider in the client, and no response is checked against it.
+    // GitHub sends no ID token, but a callback with an `iss` parameter must match this, and a client assertion
+    // (client_secret_jwt, private_key_jwt) is addressed to it, so use the issuer the provider documents.
     issuer: "https://github.com",
     authorization_endpoint: "https://github.com/login/oauth/authorize",
     token_endpoint: "https://github.com/login/oauth/access_token",
