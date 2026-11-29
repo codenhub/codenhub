@@ -24,10 +24,19 @@ import type { OidcFailure, OidcResult, Prompt, ProviderMetadata } from "../share
  */
 export type ClientAuthentication =
   | { readonly method: "none" }
-  | { readonly method: "client_secret_basic"; readonly secretHashes: readonly string[] }
-  | { readonly method: "client_secret_post"; readonly secretHashes: readonly string[] }
-  /** The client's HS256 secrets, from `generateSecretKey` or `importSecretKey`; any one of them verifies. */
-  | { readonly method: "client_secret_jwt"; readonly keys: readonly SecretKey[] }
+  | {
+      readonly method: "client_secret_basic";
+      readonly secretHashes: readonly string[];
+    }
+  | {
+      readonly method: "client_secret_post";
+      readonly secretHashes: readonly string[];
+    }
+  /** The client's `HS256`, `HS384` or `HS512` secrets, from `generateSecretKey` or `importSecretKey`; any one of them verifies. */
+  | {
+      readonly method: "client_secret_jwt";
+      readonly keys: readonly SecretKey[];
+    }
   /** The client's public keys, from `createKeySet`, `importKeySet`, or `createRemoteKeySet`. */
   | { readonly method: "private_key_jwt"; readonly keys: KeySet };
 
@@ -953,7 +962,8 @@ export interface Provider {
    * only to a URI the client's record lists now. Rejects when the store does,
    * or with a `TypeError` when it returns a malformed client record.
    * @throws {TypeError} When `outcome` is malformed, such as a `subject` that is not 1 to 255 characters of visible ASCII, `scopes` that is not an array of
-   * strings, or a denial with other members; the interaction is left in place, so a corrected retry works. Also
+   * strings, a grant with a member that is not one of {@link AuthorizationGrant}'s, such as a misspelled
+   * `sessionID`, or a denial with other members; the interaction is left in place, so a corrected retry works. Also
    * when a well-formed grant does not fit the request: scopes outside the request or without `openid`, an
    * `authTime` before the interaction under `prompt=login`, an `authTime` in the future, or more than the
    * requested `max_age` before the request. The interaction is consumed before these checks, so after one of
@@ -996,8 +1006,10 @@ export interface Provider {
    * @param request - The client, and who or what ended. At least one of `subject` and `sessionId` is required.
    * @returns The request to send, or `null` when the client is unknown or has no `backchannelLogout`, so there
    * is nothing to send. Rejects when the store does, or with a `TypeError` when it returns a malformed client record.
-   * @throws {TypeError} When `clientId` is not a non-empty string, when neither `subject` nor `sessionId` is given,
-   * when either is given and is not a non-empty string, or when the client's `sessionRequired` is `true` and
+   * @throws {TypeError} When the request has a member other than `clientId`, `subject` and `sessionId`, when
+   * `clientId` is not a non-empty string, when neither `subject` nor `sessionId` is given, when `subject` is given
+   * and is not 1 to 255 characters of visible ASCII or `sessionId` is given and is not a non-empty string of visible
+   * ASCII, as {@link Provider.completeAuthorization} requires of them, or when the client's `sessionRequired` is `true` and
    * `sessionId` is absent. The check of the arguments comes before the store is read.
    */
   backchannelLogout(request: {
@@ -1019,7 +1031,8 @@ export interface Provider {
    * @param options - What the token must carry.
    * @returns The token's record, a frozen copy, or a failure with the response to send. Never throws for any
    * request; rejects only when the store does, or with a `TypeError` when `options` is malformed: not an object,
-   * `scopes` that is not an array of scope tokens, or an `audience` that is not a non-empty string. Options are
+   * a member other than `scopes` and `audience`, such as a misspelled `scope`, `scopes` that is not an array of scope
+   * tokens, or an `audience` that is not a non-empty string. Options are
    * checked before the store is read.
    */
   authenticate(

@@ -138,7 +138,10 @@ describe("authenticate", () => {
     await seed(store, { ...record(), sessionId: "session-1" });
 
     const value = valueOf(
-      await op.authenticate(apiRequest(`Bearer ${TOKEN}`), { audience: API, scopes: ["data:read"] }),
+      await op.authenticate(apiRequest(`Bearer ${TOKEN}`), {
+        audience: API,
+        scopes: ["data:read"],
+      }),
     );
 
     expect(value).toEqual({ ...record(), sessionId: "session-1" });
@@ -152,7 +155,12 @@ describe("authenticate", () => {
 
   it("returns the grant type and authentication context of the record", async () => {
     const { op, store } = await setup();
-    const context = { grantType: "authorization_code", authTime: NOW_SECONDS - 30, amr: ["pwd", "otp"], acr: "loa2" };
+    const context = {
+      grantType: "authorization_code",
+      authTime: NOW_SECONDS - 30,
+      amr: ["pwd", "otp"],
+      acr: "loa2",
+    };
     await seed(store, { ...record(), ...context } as AccessTokenRecord);
 
     const value = valueOf(await op.authenticate(apiRequest(`Bearer ${TOKEN}`)));
@@ -163,8 +171,17 @@ describe("authenticate", () => {
 
   it("reads null optional fields of the record as absent", async () => {
     const { op, store } = await setup();
-    const nulls = { grantType: null, authTime: null, amr: null, acr: null, sessionId: null };
-    await seed(store, { ...record(), ...nulls } as unknown as AccessTokenRecord);
+    const nulls = {
+      grantType: null,
+      authTime: null,
+      amr: null,
+      acr: null,
+      sessionId: null,
+    };
+    await seed(store, {
+      ...record(),
+      ...nulls,
+    } as unknown as AccessTokenRecord);
 
     const value = valueOf(await op.authenticate(apiRequest(`Bearer ${TOKEN}`)));
 
@@ -173,7 +190,10 @@ describe("authenticate", () => {
 
   it("keeps only the record's contract fields", async () => {
     const { op, store } = await setup();
-    await seed(store, { ...record(), extra: "from-the-store" } as AccessTokenRecord);
+    await seed(store, {
+      ...record(),
+      extra: "from-the-store",
+    } as AccessTokenRecord);
 
     const value = valueOf(await op.authenticate(apiRequest(`Bearer ${TOKEN}`)));
 
@@ -275,7 +295,10 @@ describe("authenticate", () => {
     await seed(store, record({ audience: [DATA] }));
 
     const failure = failureOf(
-      await op.authenticate(apiRequest(`Bearer ${TOKEN}`), { audience: API, scopes: ["admin"] }),
+      await op.authenticate(apiRequest(`Bearer ${TOKEN}`), {
+        audience: API,
+        scopes: ["admin"],
+      }),
     );
 
     // The audience is checked first, so the challenge does not tell another API's token which scopes it lacks.
@@ -305,7 +328,9 @@ describe("authenticate", () => {
     const { op, store } = await setup();
     await seed(store, record({ audience: [DATA, API] }));
 
-    const result = await op.authenticate(apiRequest(`Bearer ${TOKEN}`), { audience: API });
+    const result = await op.authenticate(apiRequest(`Bearer ${TOKEN}`), {
+      audience: API,
+    });
 
     expect(result.ok).toBe(true);
   });
@@ -334,7 +359,9 @@ describe("authenticate", () => {
     const { op, store } = await setup();
     await seed(store);
 
-    const result = await op.authenticate(apiRequest(`Bearer ${TOKEN}`), { scopes: ["data:read", "data:read"] });
+    const result = await op.authenticate(apiRequest(`Bearer ${TOKEN}`), {
+      scopes: ["data:read", "data:read"],
+    });
 
     expect(result.ok).toBe(true);
   });
@@ -343,7 +370,11 @@ describe("authenticate", () => {
     const { op, store } = await setup();
     await seed(store);
 
-    const failure = failureOf(await op.authenticate(apiRequest(`Bearer ${TOKEN}`), { scopes: ["data:write"] }));
+    const failure = failureOf(
+      await op.authenticate(apiRequest(`Bearer ${TOKEN}`), {
+        scopes: ["data:write"],
+      }),
+    );
 
     expect(failure.response.headers.get("cache-control")).toBe("no-store");
     expect(failure.response.headers.get("access-control-allow-origin")).toBeNull();
@@ -373,12 +404,24 @@ describe("authenticate", () => {
     ["an empty scope", { scopes: [""] }],
     ["an empty audience", { audience: "" }],
     ["an audience that is not a string", { audience: [API] }],
+    ["a misspelled scopes beside a valid audience", { scope: ["data:write"], audience: API }],
+    ["an unknown member set to undefined", { scopes: ["data:read"], audiences: undefined }],
   ])("rejects options that are %s with a TypeError, before reading the store", async (_, options) => {
     const { op, store } = await setup();
     const find = vi.spyOn(store, "findAccessToken");
 
     await expect(op.authenticate(apiRequest(`Bearer ${TOKEN}`), options as never)).rejects.toThrow(TypeError);
     expect(find).not.toHaveBeenCalled();
+  });
+
+  it("names a member that is not an option", async () => {
+    const { op } = await setup();
+
+    await expect(
+      op.authenticate(apiRequest(`Bearer ${TOKEN}`), {
+        scope: ["data:write"],
+      } as never),
+    ).rejects.toThrow("authenticate: options.scope is not an option");
   });
 
   it("rejects when the store does", async () => {
@@ -403,7 +446,11 @@ describe("authenticate with issued tokens", () => {
     const idToken = failureOf(await op.authenticate(apiRequest(`Bearer ${issued.id_token ?? ""}`)));
     const refreshToken = failureOf(await op.authenticate(apiRequest(`Bearer ${issued.refresh_token ?? ""}`)));
 
-    expect(value).toMatchObject({ clientId: "web", subject: "user-1", audience: [API] });
+    expect(value).toMatchObject({
+      clientId: "web",
+      subject: "user-1",
+      audience: [API],
+    });
     expect(idToken.reason).toBe("access_token_unknown");
     expect(refreshToken.reason).toBe("access_token_unknown");
   });
@@ -416,7 +463,10 @@ describe("authenticate with issued tokens", () => {
       new Request(`${ISSUER}/revoke`, {
         method: "POST",
         headers: { "content-type": "application/x-www-form-urlencoded" },
-        body: new URLSearchParams({ client_id: "web", token: issued.refresh_token ?? "" }).toString(),
+        body: new URLSearchParams({
+          client_id: "web",
+          token: issued.refresh_token ?? "",
+        }).toString(),
       }),
     );
     expect(revoked?.status).toBe(200);
@@ -430,7 +480,9 @@ describe("authenticate with issued tokens", () => {
     const issued = await signIn(op, []);
 
     const failure = failureOf(
-      await op.authenticate(apiRequest(`Bearer ${issued.access_token ?? ""}`), { audience: API }),
+      await op.authenticate(apiRequest(`Bearer ${issued.access_token ?? ""}`), {
+        audience: API,
+      }),
     );
 
     expect(failure.reason).toBe("access_token_audience_mismatch");
@@ -440,7 +492,11 @@ describe("authenticate with issued tokens", () => {
     const { op } = await setup({ format: "jwt", audience: API });
     const issued = await signIn(op, []);
 
-    const value = valueOf(await op.authenticate(apiRequest(`Bearer ${issued.access_token ?? ""}`), { audience: API }));
+    const value = valueOf(
+      await op.authenticate(apiRequest(`Bearer ${issued.access_token ?? ""}`), {
+        audience: API,
+      }),
+    );
 
     expect(value.audience).toEqual([API]);
   });

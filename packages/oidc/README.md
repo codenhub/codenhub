@@ -72,7 +72,7 @@ To issue tokens as an OpenID Provider instead, see [Provider](docs/provider.md).
 - **The app keeps login, consent and sessions.** The provider decides what a request may ask for and checks the app's outcome against it. It does not decide who the user is, and it renders no page but the fixed one that posts a `response_mode=form_post` response back to the client.
 - **Token revocation.** A client revokes a token with `client.revoke` (RFC 7009), and the provider serves the revocation endpoint. The provider revokes the whole sign-in with either kind of token. A client presenting another client's access token is refused with `invalid_request`, and that token is left alone. See [Client](docs/client.md#revoking-tokens) and [Provider](docs/provider.md).
 - **Client assertion `jti` replay.** A client assertion's `jti` is required but not remembered, so an assertion can be replayed within its capped lifetime, which is five minutes plus the clock tolerance. This is by design: a replayed assertion alone yields nothing, since a code also needs its PKCE verifier and a refresh token is single-use. See [Hostile input](docs/security.md).
-- **Not yet:** certification by the OpenID conformance suite, the 0.1 criterion. Not planned: loopback redirect URIs with variable ports, PAR, and front-channel logout and session management.
+- **Conformance.** The provider passes the OpenID Foundation's Config OP plan and fails no Basic OP module through a defect of its own; the [0.1.0 changelog](docs/changelog/0.1.0.md) has the counts. Not planned: loopback redirect URIs with variable ports, PAR, and front-channel logout and session management.
 
 ## License
 

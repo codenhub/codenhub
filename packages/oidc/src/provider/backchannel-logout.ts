@@ -2,7 +2,7 @@ import { sign } from "@codenhub/jwt";
 
 import { randomToken } from "../shared/encoding";
 import { findClientRecord } from "./client-record";
-import { type ResolvedOptions, SUBJECT, selectIdTokenKey } from "./options";
+import { findUnknownMember, type ResolvedOptions, SESSION_ID, SUBJECT, selectIdTokenKey } from "./options";
 
 /** The event a logout token names (OpenID Connect Back-Channel Logout 1.0 §2.4). Its value is always `{}`. */
 const BACKCHANNEL_LOGOUT_EVENT = "http://schemas.openid.net/event/backchannel-logout";
@@ -23,6 +23,13 @@ interface Target {
 
 const isNonEmptyString = (value: unknown): value is string => typeof value === "string" && value !== "";
 
+/** Every member of the request {@link Provider.backchannelLogout} reads. */
+const REQUEST_MEMBERS: Readonly<Record<"clientId" | keyof Target, true>> = {
+  clientId: true,
+  subject: true,
+  sessionId: true,
+};
+
 const invalid = (requirement: string): never => {
   throw new TypeError(`backchannelLogout: ${requirement}`);
 };
@@ -32,12 +39,16 @@ function readRequest(request: unknown): { readonly clientId: string } & Target {
   if (typeof request !== "object" || request === null) {
     return invalid("the request must be an object");
   }
+  const unknown = findUnknownMember(request, REQUEST_MEMBERS);
+  if (unknown !== undefined) {
+    return invalid(`${unknown} is not a member of the request`);
+  }
   const { clientId, subject, sessionId } = request as Record<string, unknown>;
   if (!isNonEmptyString(clientId)) {
     return invalid("clientId must be a non-empty string");
   }
-  if (sessionId !== undefined && !isNonEmptyString(sessionId)) {
-    return invalid("sessionId, when given, must be a non-empty string");
+  if (sessionId !== undefined && (typeof sessionId !== "string" || !SESSION_ID.test(sessionId))) {
+    return invalid("sessionId, when given, must be a non-empty string of visible ASCII");
   }
   if (subject !== undefined && (typeof subject !== "string" || !SUBJECT.test(subject))) {
     return invalid("subject, when given, must be 1 to 255 characters of visible ASCII");

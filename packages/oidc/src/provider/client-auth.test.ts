@@ -1,4 +1,5 @@
 import {
+  JWS_ALGORITHMS,
   type JwtPayload,
   type KeyPair,
   type SecretKey,
@@ -6,6 +7,7 @@ import {
   createKeySet,
   generateKeyPair,
   generateSecretKey,
+  isSymmetricAlgorithm,
   sign,
 } from "@codenhub/jwt";
 import { describe, expect, it } from "vitest";
@@ -46,15 +48,32 @@ async function fixtures(): Promise<Fixtures> {
     {
       clientId: "basic",
       ...base,
-      auth: { method: "client_secret_basic", secretHashes: [await hashClientSecret(basicSecret)] },
+      auth: {
+        method: "client_secret_basic",
+        secretHashes: [await hashClientSecret(basicSecret)],
+      },
     },
     {
       clientId: "post",
       ...base,
-      auth: { method: "client_secret_post", secretHashes: [await hashClientSecret(postSecret)] },
+      auth: {
+        method: "client_secret_post",
+        secretHashes: [await hashClientSecret(postSecret)],
+      },
     },
-    { clientId: "hmac", ...base, auth: { method: "client_secret_jwt", keys: [hmacKey] } },
-    { clientId: "keyed", ...base, auth: { method: "private_key_jwt", keys: createKeySet([clientKey.publicKey]) } },
+    {
+      clientId: "hmac",
+      ...base,
+      auth: { method: "client_secret_jwt", keys: [hmacKey] },
+    },
+    {
+      clientId: "keyed",
+      ...base,
+      auth: {
+        method: "private_key_jwt",
+        keys: createKeySet([clientKey.publicKey]),
+      },
+    },
   ];
   return { clients, postSecret, hmacKey, clientKey, otherKey };
 }
@@ -62,7 +81,10 @@ async function fixtures(): Promise<Fixtures> {
 /** Provider options over a memory store holding `clients`. The provider's own key plays no part in client authentication. */
 async function setup(clients: readonly ClientRecord[]): Promise<ResolvedOptions> {
   const store = createMemoryStore({ clients });
-  const signingKey = await generateKeyPair({ alg: "ES256", kid: "provider-k1" });
+  const signingKey = await generateKeyPair({
+    alg: "ES256",
+    kid: "provider-k1",
+  });
   return resolveOptions({
     issuer: ISSUER,
     signingKeys: [signingKey],
@@ -78,12 +100,18 @@ async function authenticate(
   body: Record<string, string>,
   authorization?: string,
 ): Promise<ClientAuthResult> {
-  const headers: Record<string, string> = { "content-type": "application/x-www-form-urlencoded" };
+  const headers: Record<string, string> = {
+    "content-type": "application/x-www-form-urlencoded",
+  };
   if (authorization !== undefined) {
     headers.authorization = authorization;
   }
   const encoded = new URLSearchParams(body).toString();
-  const request = new Request(TOKEN_ENDPOINT, { method: "POST", headers, body: encoded });
+  const request = new Request(TOKEN_ENDPOINT, {
+    method: "POST",
+    headers,
+    body: encoded,
+  });
   const parsed = parseParameters(encoded);
   if (!parsed.ok) {
     throw new Error("test body must parse");
@@ -98,7 +126,14 @@ const basicHeader = (clientId: string, secret: string): string =>
 /** A client assertion (RFC 7523) with valid defaults, which a test overrides for one claim. */
 function assertion(key: SigningKey, claims: JwtPayload): Promise<string> {
   return sign({
-    payload: { iss: "keyed", sub: "keyed", aud: ISSUER, exp: NOW_SECONDS + 300, jti: "jti-1", ...claims },
+    payload: {
+      iss: "keyed",
+      sub: "keyed",
+      aud: ISSUER,
+      exp: NOW_SECONDS + 300,
+      jti: "jti-1",
+      ...claims,
+    },
     key,
   });
 }
@@ -108,7 +143,10 @@ async function errorOf(result: ClientAuthResult): Promise<{ readonly status: num
   if (result.ok) {
     throw new Error("expected a failure");
   }
-  return { status: result.response.status, body: await result.response.clone().json() };
+  return {
+    status: result.response.status,
+    body: await result.response.clone().json(),
+  };
 }
 
 /** The WWW-Authenticate challenge of a failed client authentication, or null when it sends none. */
@@ -136,7 +174,10 @@ describe("authenticateClient: successful methods", () => {
         client.clientId === "basic"
           ? {
               ...client,
-              auth: { method: "client_secret_basic" as const, secretHashes: [await hashClientSecret(secret)] },
+              auth: {
+                method: "client_secret_basic" as const,
+                secretHashes: [await hashClientSecret(secret)],
+              },
             }
           : client,
       ),
@@ -183,7 +224,10 @@ describe("authenticateClient: successful methods", () => {
         client.clientId === "basic"
           ? {
               ...client,
-              auth: { method: "client_secret_basic" as const, secretHashes: [await hashClientSecret("a b")] },
+              auth: {
+                method: "client_secret_basic" as const,
+                secretHashes: [await hashClientSecret("a b")],
+              },
             }
           : client,
       ),
@@ -199,7 +243,10 @@ describe("authenticateClient: successful methods", () => {
     const { clients, postSecret } = await fixtures();
     const options = await setup(clients);
 
-    const result = await authenticate(options, { client_id: "post", client_secret: postSecret });
+    const result = await authenticate(options, {
+      client_id: "post",
+      client_secret: postSecret,
+    });
 
     expect(result.ok && result.client.clientId).toBe("post");
   });
@@ -208,7 +255,13 @@ describe("authenticateClient: successful methods", () => {
     const { clients, hmacKey } = await fixtures();
     const options = await setup(clients);
     const token = await sign({
-      payload: { iss: "hmac", sub: "hmac", aud: ISSUER, exp: NOW_SECONDS + 300, jti: "jti-1" },
+      payload: {
+        iss: "hmac",
+        sub: "hmac",
+        aud: ISSUER,
+        exp: NOW_SECONDS + 300,
+        jti: "jti-1",
+      },
       key: hmacKey,
     });
 
@@ -219,6 +272,42 @@ describe("authenticateClient: successful methods", () => {
     });
 
     expect(result.ok && result.client.clientId).toBe("hmac");
+  });
+
+  // Discovery advertises JWS_ALGORITHMS as token_endpoint_auth_signing_alg_values_supported, so each must work.
+  it.each(JWS_ALGORITHMS)("authenticates an assertion signed with %s, which discovery advertises", async (alg) => {
+    const base = { redirectUris: [REDIRECT_URI], scopes: ["openid"] };
+    let client: ClientRecord;
+    let key: SigningKey;
+    if (isSymmetricAlgorithm(alg)) {
+      const secret = await generateSecretKey({ alg, extractable: false });
+      client = {
+        clientId: "keyed",
+        ...base,
+        auth: { method: "client_secret_jwt", keys: [secret] },
+      };
+      key = secret;
+    } else {
+      const pair = await generateKeyPair({ alg, kid: "client-k1" });
+      client = {
+        clientId: "keyed",
+        ...base,
+        auth: {
+          method: "private_key_jwt",
+          keys: createKeySet([pair.publicKey]),
+        },
+      };
+      key = pair.privateKey;
+    }
+    const options = await setup([client]);
+
+    const result = await authenticate(options, {
+      client_id: "keyed",
+      client_assertion_type: ASSERTION_TYPE,
+      client_assertion: await assertion(key, {}),
+    });
+
+    expect(result.ok && result.client.clientId).toBe("keyed");
   });
 
   it("authenticates client_secret_jwt with any key of a client whose secret is being rotated", async () => {
@@ -236,9 +325,22 @@ describe("authenticateClient: successful methods", () => {
     };
     const options = await setup([...clients, rotating]);
     const signedWith = (key: SecretKey, jti: string): Promise<string> =>
-      sign({ payload: { iss: "rotating", sub: "rotating", aud: ISSUER, exp: NOW_SECONDS + 300, jti }, key });
+      sign({
+        payload: {
+          iss: "rotating",
+          sub: "rotating",
+          aud: ISSUER,
+          exp: NOW_SECONDS + 300,
+          jti,
+        },
+        key,
+      });
     const present = async (token: string): Promise<ClientAuthResult> =>
-      authenticate(options, { client_id: "rotating", client_assertion_type: ASSERTION_TYPE, client_assertion: token });
+      authenticate(options, {
+        client_id: "rotating",
+        client_assertion_type: ASSERTION_TYPE,
+        client_assertion: token,
+      });
 
     const byCurrent = await present(await signedWith(current, "jti-current"));
     const byNext = await present(await signedWith(next, "jti-next"));
@@ -246,7 +348,10 @@ describe("authenticateClient: successful methods", () => {
 
     expect(byCurrent.ok && byCurrent.client.clientId).toBe("rotating");
     expect(byNext.ok && byNext.client.clientId).toBe("rotating");
-    expect(await errorOf(byRetired)).toMatchObject({ status: 401, body: { error: "invalid_client" } });
+    expect(await errorOf(byRetired)).toMatchObject({
+      status: 401,
+      body: { error: "invalid_client" },
+    });
   });
 
   it("throws a TypeError for a client_secret_jwt record with an empty key list", async () => {
@@ -261,12 +366,22 @@ describe("authenticateClient: successful methods", () => {
       },
     ]);
     const token = await sign({
-      payload: { iss: "keyless", sub: "keyless", aud: ISSUER, exp: NOW_SECONDS + 300, jti: "jti-1" },
+      payload: {
+        iss: "keyless",
+        sub: "keyless",
+        aud: ISSUER,
+        exp: NOW_SECONDS + 300,
+        jti: "jti-1",
+      },
       key: await generateSecretKey({ alg: "HS256" }),
     });
 
     await expect(
-      authenticate(options, { client_id: "keyless", client_assertion_type: ASSERTION_TYPE, client_assertion: token }),
+      authenticate(options, {
+        client_id: "keyless",
+        client_assertion_type: ASSERTION_TYPE,
+        client_assertion: token,
+      }),
     ).rejects.toThrow(TypeError);
   });
 
@@ -287,7 +402,9 @@ describe("authenticateClient: successful methods", () => {
   it("accepts an assertion issued 30 seconds in the future, within clock tolerance", async () => {
     const { clients, clientKey } = await fixtures();
     const options = await setup(clients);
-    const token = await assertion(clientKey.privateKey, { iat: NOW_SECONDS + 30 });
+    const token = await assertion(clientKey.privateKey, {
+      iat: NOW_SECONDS + 30,
+    });
 
     const result = await authenticate(options, {
       client_id: "keyed",
@@ -301,7 +418,9 @@ describe("authenticateClient: successful methods", () => {
   it("accepts an assertion whose exp is 30 seconds in the past, within clock tolerance", async () => {
     const { clients, clientKey } = await fixtures();
     const options = await setup(clients);
-    const token = await assertion(clientKey.privateKey, { exp: NOW_SECONDS - 30 });
+    const token = await assertion(clientKey.privateKey, {
+      exp: NOW_SECONDS - 30,
+    });
 
     const result = await authenticate(options, {
       client_id: "keyed",
@@ -315,7 +434,9 @@ describe("authenticateClient: successful methods", () => {
   it("accepts an assertion whose exp is exactly 300 seconds ahead", async () => {
     const { clients, clientKey } = await fixtures();
     const options = await setup(clients);
-    const token = await assertion(clientKey.privateKey, { exp: NOW_SECONDS + 300 });
+    const token = await assertion(clientKey.privateKey, {
+      exp: NOW_SECONDS + 300,
+    });
 
     const result = await authenticate(options, {
       client_id: "keyed",
@@ -354,18 +475,30 @@ describe("authenticateClient: invalid_client failures", () => {
   it("rejects a wrong client secret", async () => {
     const options = await setup((await fixtures()).clients);
 
-    const result = await authenticate(options, { client_id: "post", client_secret: "wrong" });
+    const result = await authenticate(options, {
+      client_id: "post",
+      client_secret: "wrong",
+    });
 
-    expect(await errorOf(result)).toEqual({ status: 401, body: { error: "invalid_client" } });
+    expect(await errorOf(result)).toEqual({
+      status: 401,
+      body: { error: "invalid_client" },
+    });
   });
 
   it("rejects a client secret presented for a public client", async () => {
     const { clients, postSecret } = await fixtures();
     const options = await setup(clients);
 
-    const result = await authenticate(options, { client_id: "public", client_secret: postSecret });
+    const result = await authenticate(options, {
+      client_id: "public",
+      client_secret: postSecret,
+    });
 
-    expect(await errorOf(result)).toEqual({ status: 401, body: { error: "invalid_client" } });
+    expect(await errorOf(result)).toEqual({
+      status: 401,
+      body: { error: "invalid_client" },
+    });
   });
 
   it("rejects no secret for a client that registered one", async () => {
@@ -373,7 +506,10 @@ describe("authenticateClient: invalid_client failures", () => {
 
     const result = await authenticate(options, { client_id: "post" });
 
-    expect(await errorOf(result)).toEqual({ status: 401, body: { error: "invalid_client" } });
+    expect(await errorOf(result)).toEqual({
+      status: 401,
+      body: { error: "invalid_client" },
+    });
   });
 
   it("rejects an unknown client", async () => {
@@ -381,7 +517,10 @@ describe("authenticateClient: invalid_client failures", () => {
 
     const result = await authenticate(options, { client_id: "nobody" });
 
-    expect(await errorOf(result)).toEqual({ status: 401, body: { error: "invalid_client" } });
+    expect(await errorOf(result)).toEqual({
+      status: 401,
+      body: { error: "invalid_client" },
+    });
   });
 
   it("rejects a wrong Basic secret and sends a WWW-Authenticate challenge", async () => {
@@ -389,7 +528,10 @@ describe("authenticateClient: invalid_client failures", () => {
 
     const result = await authenticate(options, {}, basicHeader("basic", "wrong"));
 
-    expect(await errorOf(result)).toEqual({ status: 401, body: { error: "invalid_client" } });
+    expect(await errorOf(result)).toEqual({
+      status: 401,
+      body: { error: "invalid_client" },
+    });
     expect(await challengeOf(result)).toBe('Basic realm="token"');
   });
 
@@ -398,7 +540,10 @@ describe("authenticateClient: invalid_client failures", () => {
 
     const result = await authenticate(options, {}, basicHeader("post", "anything"));
 
-    expect(await errorOf(result)).toEqual({ status: 401, body: { error: "invalid_client" } });
+    expect(await errorOf(result)).toEqual({
+      status: 401,
+      body: { error: "invalid_client" },
+    });
     expect(await challengeOf(result)).toBe('Basic realm="token"');
   });
 
@@ -407,7 +552,10 @@ describe("authenticateClient: invalid_client failures", () => {
 
     const result = await authenticate(options, { client_id: "public" }, "Bearer abc");
 
-    expect(await errorOf(result)).toEqual({ status: 401, body: { error: "invalid_client" } });
+    expect(await errorOf(result)).toEqual({
+      status: 401,
+      body: { error: "invalid_client" },
+    });
     expect(await challengeOf(result)).toBe('Basic realm="token"');
   });
 
@@ -416,7 +564,10 @@ describe("authenticateClient: invalid_client failures", () => {
 
     const result = await authenticate(options, { client_id: "public" }, "");
 
-    expect(await errorOf(result)).toEqual({ status: 401, body: { error: "invalid_client" } });
+    expect(await errorOf(result)).toEqual({
+      status: 401,
+      body: { error: "invalid_client" },
+    });
     expect(await challengeOf(result)).toBe('Basic realm="token"');
   });
 
@@ -425,7 +576,10 @@ describe("authenticateClient: invalid_client failures", () => {
 
     const result = await authenticate(options, { client_id: "public" }, "Basic");
 
-    expect(await errorOf(result)).toEqual({ status: 401, body: { error: "invalid_client" } });
+    expect(await errorOf(result)).toEqual({
+      status: 401,
+      body: { error: "invalid_client" },
+    });
     expect(await challengeOf(result)).toBe('Basic realm="token"');
   });
 
@@ -437,7 +591,10 @@ describe("authenticateClient: invalid_client failures", () => {
         client.clientId === "basic"
           ? {
               ...client,
-              auth: { method: "client_secret_basic" as const, secretHashes: [await hashClientSecret(secret)] },
+              auth: {
+                method: "client_secret_basic" as const,
+                secretHashes: [await hashClientSecret(secret)],
+              },
             }
           : client,
       ),
@@ -457,7 +614,10 @@ describe("authenticateClient: invalid_client failures", () => {
         client.clientId === "basic"
           ? {
               ...client,
-              auth: { method: "client_secret_basic" as const, secretHashes: [await hashClientSecret(secret)] },
+              auth: {
+                method: "client_secret_basic" as const,
+                secretHashes: [await hashClientSecret(secret)],
+              },
             }
           : client,
       ),
@@ -474,7 +634,10 @@ describe("authenticateClient: invalid_client failures", () => {
 
     const result = await authenticate(options, {}, `Basic ${btoa(":secret")}`);
 
-    expect(await errorOf(result)).toEqual({ status: 401, body: { error: "invalid_client" } });
+    expect(await errorOf(result)).toEqual({
+      status: 401,
+      body: { error: "invalid_client" },
+    });
     expect(await challengeOf(result)).toBe('Basic realm="token"');
   });
 
@@ -483,7 +646,10 @@ describe("authenticateClient: invalid_client failures", () => {
 
     const result = await authenticate(options, {}, `Basic ${btoa("basic")}`);
 
-    expect(await errorOf(result)).toEqual({ status: 401, body: { error: "invalid_client" } });
+    expect(await errorOf(result)).toEqual({
+      status: 401,
+      body: { error: "invalid_client" },
+    });
   });
 
   it("rejects Basic credentials that are not strict base64", async () => {
@@ -491,13 +657,18 @@ describe("authenticateClient: invalid_client failures", () => {
 
     const result = await authenticate(options, {}, "Basic !!!!");
 
-    expect(await errorOf(result)).toEqual({ status: 401, body: { error: "invalid_client" } });
+    expect(await errorOf(result)).toEqual({
+      status: 401,
+      body: { error: "invalid_client" },
+    });
   });
 
   it("rejects an assertion with the wrong audience", async () => {
     const { clients, clientKey } = await fixtures();
     const options = await setup(clients);
-    const token = await assertion(clientKey.privateKey, { aud: "https://elsewhere.example" });
+    const token = await assertion(clientKey.privateKey, {
+      aud: "https://elsewhere.example",
+    });
 
     const result = await authenticate(options, {
       client_id: "keyed",
@@ -505,13 +676,18 @@ describe("authenticateClient: invalid_client failures", () => {
       client_assertion: token,
     });
 
-    expect(await errorOf(result)).toEqual({ status: 401, body: { error: "invalid_client" } });
+    expect(await errorOf(result)).toEqual({
+      status: 401,
+      body: { error: "invalid_client" },
+    });
   });
 
   it("rejects an assertion with the wrong issuer", async () => {
     const { clients, clientKey } = await fixtures();
     const options = await setup(clients);
-    const token = await assertion(clientKey.privateKey, { iss: "someone-else" });
+    const token = await assertion(clientKey.privateKey, {
+      iss: "someone-else",
+    });
 
     const result = await authenticate(options, {
       client_id: "keyed",
@@ -519,13 +695,18 @@ describe("authenticateClient: invalid_client failures", () => {
       client_assertion: token,
     });
 
-    expect(await errorOf(result)).toEqual({ status: 401, body: { error: "invalid_client" } });
+    expect(await errorOf(result)).toEqual({
+      status: 401,
+      body: { error: "invalid_client" },
+    });
   });
 
   it("rejects an expired assertion", async () => {
     const { clients, clientKey } = await fixtures();
     const options = await setup(clients);
-    const token = await assertion(clientKey.privateKey, { exp: NOW_SECONDS - 90 });
+    const token = await assertion(clientKey.privateKey, {
+      exp: NOW_SECONDS - 90,
+    });
 
     const result = await authenticate(options, {
       client_id: "keyed",
@@ -533,13 +714,18 @@ describe("authenticateClient: invalid_client failures", () => {
       client_assertion: token,
     });
 
-    expect(await errorOf(result)).toEqual({ status: 401, body: { error: "invalid_client" } });
+    expect(await errorOf(result)).toEqual({
+      status: 401,
+      body: { error: "invalid_client" },
+    });
   });
 
   it("rejects an assertion issued 90 seconds in the future", async () => {
     const { clients, clientKey } = await fixtures();
     const options = await setup(clients);
-    const token = await assertion(clientKey.privateKey, { iat: NOW_SECONDS + 90 });
+    const token = await assertion(clientKey.privateKey, {
+      iat: NOW_SECONDS + 90,
+    });
 
     const result = await authenticate(options, {
       client_id: "keyed",
@@ -547,13 +733,18 @@ describe("authenticateClient: invalid_client failures", () => {
       client_assertion: token,
     });
 
-    expect(await errorOf(result)).toEqual({ status: 401, body: { error: "invalid_client" } });
+    expect(await errorOf(result)).toEqual({
+      status: 401,
+      body: { error: "invalid_client" },
+    });
   });
 
   it("rejects an assertion whose exp is past the 300-second lifetime plus clock tolerance", async () => {
     const { clients, clientKey } = await fixtures();
     const options = await setup(clients);
-    const token = await assertion(clientKey.privateKey, { exp: NOW_SECONDS + 361 });
+    const token = await assertion(clientKey.privateKey, {
+      exp: NOW_SECONDS + 361,
+    });
 
     const result = await authenticate(options, {
       client_id: "keyed",
@@ -561,13 +752,18 @@ describe("authenticateClient: invalid_client failures", () => {
       client_assertion: token,
     });
 
-    expect(await errorOf(result)).toEqual({ status: 401, body: { error: "invalid_client" } });
+    expect(await errorOf(result)).toEqual({
+      status: 401,
+      body: { error: "invalid_client" },
+    });
   });
 
   it("rejects an assertion whose exp is ten years ahead", async () => {
     const { clients, clientKey } = await fixtures();
     const options = await setup(clients);
-    const token = await assertion(clientKey.privateKey, { exp: NOW_SECONDS + 10 * 365 * 24 * 3600 });
+    const token = await assertion(clientKey.privateKey, {
+      exp: NOW_SECONDS + 10 * 365 * 24 * 3600,
+    });
 
     const result = await authenticate(options, {
       client_id: "keyed",
@@ -575,7 +771,10 @@ describe("authenticateClient: invalid_client failures", () => {
       client_assertion: token,
     });
 
-    expect(await errorOf(result)).toEqual({ status: 401, body: { error: "invalid_client" } });
+    expect(await errorOf(result)).toEqual({
+      status: 401,
+      body: { error: "invalid_client" },
+    });
   });
 
   it("rejects an assertion signed by another key with the same kid", async () => {
@@ -589,7 +788,10 @@ describe("authenticateClient: invalid_client failures", () => {
       client_assertion: token,
     });
 
-    expect(await errorOf(result)).toEqual({ status: 401, body: { error: "invalid_client" } });
+    expect(await errorOf(result)).toEqual({
+      status: 401,
+      body: { error: "invalid_client" },
+    });
   });
 
   it("rejects an assertion whose subject is not the client", async () => {
@@ -603,13 +805,19 @@ describe("authenticateClient: invalid_client failures", () => {
       client_assertion: token,
     });
 
-    expect(await errorOf(result)).toEqual({ status: 401, body: { error: "invalid_client" } });
+    expect(await errorOf(result)).toEqual({
+      status: 401,
+      body: { error: "invalid_client" },
+    });
   });
 
   it("rejects a private_key_jwt assertion presented for a client_secret_jwt client", async () => {
     const { clients, clientKey } = await fixtures();
     const options = await setup(clients);
-    const token = await assertion(clientKey.privateKey, { iss: "hmac", sub: "hmac" });
+    const token = await assertion(clientKey.privateKey, {
+      iss: "hmac",
+      sub: "hmac",
+    });
 
     const result = await authenticate(options, {
       client_id: "hmac",
@@ -617,7 +825,10 @@ describe("authenticateClient: invalid_client failures", () => {
       client_assertion: token,
     });
 
-    expect(await errorOf(result)).toEqual({ status: 401, body: { error: "invalid_client" } });
+    expect(await errorOf(result)).toEqual({
+      status: 401,
+      body: { error: "invalid_client" },
+    });
   });
 });
 
@@ -632,7 +843,10 @@ describe("authenticateClient: invalid_request failures", () => {
       basicHeader("basic", "anything"),
     );
 
-    expect(await errorOf(result)).toEqual({ status: 400, body: { error: "invalid_request" } });
+    expect(await errorOf(result)).toEqual({
+      status: 400,
+      body: { error: "invalid_request" },
+    });
   });
 
   it("rejects a body client_id that differs from the Basic one", async () => {
@@ -640,7 +854,10 @@ describe("authenticateClient: invalid_request failures", () => {
 
     const result = await authenticate(options, { client_id: "other" }, basicHeader("basic", "anything"));
 
-    expect(await errorOf(result)).toEqual({ status: 400, body: { error: "invalid_request" } });
+    expect(await errorOf(result)).toEqual({
+      status: 400,
+      body: { error: "invalid_request" },
+    });
   });
 
   it("rejects an assertion without client_id", async () => {
@@ -653,7 +870,10 @@ describe("authenticateClient: invalid_request failures", () => {
       client_assertion: token,
     });
 
-    expect(await errorOf(result)).toEqual({ status: 400, body: { error: "invalid_request" } });
+    expect(await errorOf(result)).toEqual({
+      status: 400,
+      body: { error: "invalid_request" },
+    });
   });
 
   it("rejects an assertion with another client_assertion_type", async () => {
@@ -667,7 +887,10 @@ describe("authenticateClient: invalid_request failures", () => {
       client_assertion: token,
     });
 
-    expect(await errorOf(result)).toEqual({ status: 400, body: { error: "invalid_request" } });
+    expect(await errorOf(result)).toEqual({
+      status: 400,
+      body: { error: "invalid_request" },
+    });
   });
 
   it("rejects a request with no credentials and no client_id", async () => {
@@ -675,6 +898,9 @@ describe("authenticateClient: invalid_request failures", () => {
 
     const result = await authenticate(options, {});
 
-    expect(await errorOf(result)).toEqual({ status: 400, body: { error: "invalid_request" } });
+    expect(await errorOf(result)).toEqual({
+      status: 400,
+      body: { error: "invalid_request" },
+    });
   });
 });

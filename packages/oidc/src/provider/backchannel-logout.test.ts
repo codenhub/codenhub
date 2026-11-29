@@ -21,9 +21,16 @@ const client = (clientId: string, overrides: Partial<ClientRecord> = {}): Client
 
 const CLIENTS: readonly ClientRecord[] = [
   client("rp", { backchannelLogout: { uri: LOGOUT_URI } }),
-  client("needs-session", { backchannelLogout: { uri: LOGOUT_URI, sessionRequired: true } }),
-  client("optional-session", { backchannelLogout: { uri: LOGOUT_URI, sessionRequired: false } }),
-  client("rs-signed", { backchannelLogout: { uri: LOGOUT_URI }, idTokenSigningAlg: "ES256" }),
+  client("needs-session", {
+    backchannelLogout: { uri: LOGOUT_URI, sessionRequired: true },
+  }),
+  client("optional-session", {
+    backchannelLogout: { uri: LOGOUT_URI, sessionRequired: false },
+  }),
+  client("rs-signed", {
+    backchannelLogout: { uri: LOGOUT_URI },
+    idTokenSigningAlg: "ES256",
+  }),
   client("without"),
 ];
 
@@ -65,7 +72,10 @@ describe("backchannelLogout", () => {
   it("returns a form POST to the client's URI carrying only the logout token", async () => {
     const { op } = await setup();
 
-    const request = await op.backchannelLogout({ clientId: "rp", sessionId: "sid-1" });
+    const request = await op.backchannelLogout({
+      clientId: "rp",
+      sessionId: "sid-1",
+    });
 
     expect(request).toBeInstanceOf(Request);
     expect(request?.method).toBe("POST");
@@ -78,14 +88,24 @@ describe("backchannelLogout", () => {
   it("signs a token that verifies against the provider's keys as logout+jwt, with every claim", async () => {
     const { op, keys } = await setup();
 
-    const token = await tokenOf(await op.backchannelLogout({ clientId: "rp", subject: "user-1", sessionId: "sid-1" }));
+    const token = await tokenOf(
+      await op.backchannelLogout({
+        clientId: "rp",
+        subject: "user-1",
+        sessionId: "sid-1",
+      }),
+    );
     const verified = await verifyLogoutToken(keys, token, "rp");
 
     expect(verified.ok).toBe(true);
     if (!verified.ok) {
       return;
     }
-    expect(verified.value.header).toMatchObject({ typ: "logout+jwt", alg: "RS256", kid: "rsa-1" });
+    expect(verified.value.header).toMatchObject({
+      typ: "logout+jwt",
+      alg: "RS256",
+      kid: "rsa-1",
+    });
     expect(verified.value.payload).toEqual({
       iss: ISSUER,
       aud: "rp",
@@ -104,7 +124,9 @@ describe("backchannelLogout", () => {
     const token = await tokenOf(await op.backchannelLogout({ clientId: "rp", sessionId: "sid-1" }));
     const verified = await verifyLogoutToken(keys, token, "rp");
 
-    expect(verified.ok && verified.value.payload).toMatchObject({ sid: "sid-1" });
+    expect(verified.ok && verified.value.payload).toMatchObject({
+      sid: "sid-1",
+    });
     expect(verified.ok && verified.value.payload).not.toHaveProperty("sub");
   });
 
@@ -114,14 +136,22 @@ describe("backchannelLogout", () => {
     const token = await tokenOf(await op.backchannelLogout({ clientId: "rp", subject: "user-1" }));
     const verified = await verifyLogoutToken(keys, token, "rp");
 
-    expect(verified.ok && verified.value.payload).toMatchObject({ sub: "user-1" });
+    expect(verified.ok && verified.value.payload).toMatchObject({
+      sub: "user-1",
+    });
     expect(verified.ok && verified.value.payload).not.toHaveProperty("sid");
   });
 
   it("never carries a nonce", async () => {
     const { op, keys } = await setup();
 
-    const token = await tokenOf(await op.backchannelLogout({ clientId: "rp", subject: "user-1", sessionId: "sid-1" }));
+    const token = await tokenOf(
+      await op.backchannelLogout({
+        clientId: "rp",
+        subject: "user-1",
+        sessionId: "sid-1",
+      }),
+    );
     const verified = await verifyLogoutToken(keys, token, "rp");
 
     expect(verified.ok && verified.value.payload).not.toHaveProperty("nonce");
@@ -143,7 +173,10 @@ describe("backchannelLogout", () => {
     const token = await tokenOf(await op.backchannelLogout({ clientId: "rs-signed", sessionId: "sid-1" }));
     const verified = await verifyLogoutToken(keys, token, "rs-signed");
 
-    expect(verified.ok && verified.value.header).toMatchObject({ alg: "ES256", kid: "ec-1" });
+    expect(verified.ok && verified.value.header).toMatchObject({
+      alg: "ES256",
+      kid: "ec-1",
+    });
   });
 
   it("expires 120 seconds after it is issued, on the provider's clock", async () => {
@@ -199,13 +232,23 @@ describe("backchannelLogout", () => {
     it("accepts a client that requires the session when the request has it", async () => {
       const { op } = await setup();
 
-      expect(await op.backchannelLogout({ clientId: "needs-session", sessionId: "sid-1" })).toBeInstanceOf(Request);
+      expect(
+        await op.backchannelLogout({
+          clientId: "needs-session",
+          sessionId: "sid-1",
+        }),
+      ).toBeInstanceOf(Request);
     });
 
     it("does not require the session when sessionRequired is false", async () => {
       const { op } = await setup();
 
-      expect(await op.backchannelLogout({ clientId: "optional-session", subject: "user-1" })).toBeInstanceOf(Request);
+      expect(
+        await op.backchannelLogout({
+          clientId: "optional-session",
+          subject: "user-1",
+        }),
+      ).toBeInstanceOf(Request);
     });
 
     it("throws TypeError for an unknown client's missing identifiers before it answers null", async () => {
@@ -226,6 +269,12 @@ describe("backchannelLogout", () => {
       ["an empty subject beside a valid sessionId", { subject: "", sessionId: "sid-1" }],
       ["a subject of 256 characters", { subject: "u".repeat(256) }],
       ["a subject with a control character", { subject: `user${String.fromCharCode(10)}1` }],
+      ["a sessionId with a control character", { sessionId: `sid${String.fromCharCode(10)}1` }],
+      ["a sessionId with a NUL", { sessionId: `sid${String.fromCharCode(0)}1` }],
+      ["a sessionId with a space", { sessionId: "sid 1" }],
+      ["a sessionId outside ASCII", { sessionId: "sessão" }],
+      ["a misspelled sessionId beside a valid subject", { subject: "user-1", sessionID: "sid-1" }],
+      ["an unknown member set to undefined", { subject: "user-1", session: undefined }],
     ])("throws TypeError for %s", async (_name, identifiers) => {
       const { op } = await setup();
 
@@ -253,7 +302,13 @@ describe("backchannelLogout", () => {
     const op = createProvider({
       issuer: ISSUER,
       signingKeys: keys,
-      store: createMemoryStore({ clients: [client("rp", { backchannelLogout: { uri: "http://rp.example/logout" } })] }),
+      store: createMemoryStore({
+        clients: [
+          client("rp", {
+            backchannelLogout: { uri: "http://rp.example/logout" },
+          }),
+        ],
+      }),
       claims: () => ({}),
       now: () => NOW_MS,
     });
@@ -265,7 +320,10 @@ describe("backchannelLogout", () => {
     const { op } = await setup();
 
     const error = await op
-      .backchannelLogout({ clientId: "needs-session", subject: "secret-subject" })
+      .backchannelLogout({
+        clientId: "needs-session",
+        subject: "secret-subject",
+      })
       .catch((caught: unknown) => caught);
 
     expect(String((error as Error).message)).not.toContain("secret-subject");

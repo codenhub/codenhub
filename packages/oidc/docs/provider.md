@@ -195,7 +195,7 @@ Each value is an absolute `https` URL of visible ASCII (no spaces, control or no
 - `response_types_supported`: `["code"]`. `response_modes_supported`: `["query", "form_post"]`. `prompt_values_supported`: `["none", "login", "consent", "select_account", "create"]`.
 - `grant_types_supported`: `["authorization_code", "refresh_token", "client_credentials"]`. `subject_types_supported`: the `subjectTypes` option, `["public"]` by default.
 - `id_token_signing_alg_values_supported`: the algorithms of the signing keys.
-- `token_endpoint_auth_methods_supported`: `client_secret_basic`, `client_secret_post`, `client_secret_jwt`, `private_key_jwt` and `none`. `token_endpoint_auth_signing_alg_values_supported`: `ES256`, `EdDSA`, `Ed25519`, `RS256`, `PS256` and `HS256`. The revocation endpoint publishes the same two lists as `revocation_endpoint_auth_methods_supported` and `revocation_endpoint_auth_signing_alg_values_supported`, and `revocation_endpoint` holds its URL.
+- `token_endpoint_auth_methods_supported`: `client_secret_basic`, `client_secret_post`, `client_secret_jwt`, `private_key_jwt` and `none`. `token_endpoint_auth_signing_alg_values_supported`: every algorithm `@codenhub/jwt` verifies, which for its 0.1 releases is `ES256`, `ES384`, `ES512`, `EdDSA`, `Ed25519`, `RS256`, `RS384`, `RS512`, `PS256`, `PS384`, `PS512`, `HS256`, `HS384` and `HS512`. A client assertion signed with any of them is accepted when the client registered its key. The revocation endpoint publishes the same two lists as `revocation_endpoint_auth_methods_supported` and `revocation_endpoint_auth_signing_alg_values_supported`, and `revocation_endpoint` holds its URL.
 - `claims_supported`: the ID token's claims, `sid` among them, and every claim the scopes release.
 - `code_challenge_methods_supported`: `["S256"]`. `authorization_response_iss_parameter_supported`: `true`.
 - `backchannel_logout_supported` and `backchannel_logout_session_supported`: `true`. See [Back-channel logout](#back-channel-logout).
@@ -392,7 +392,7 @@ A request chooses how the result reaches the client with `response_mode`:
 
 The mode applies to every response the request gets at the redirect URI: the grant and the denial from `completeAuthorization`, and every failure of `beginAuthorization` that redirects. It is saved with the interaction as `responseMode`, `form_post` or absent for the query. Return the response as is, whichever it is. A value other than `query` or `form_post` is refused with `invalid_request`, answered in the query, since the provider does not offer the fragment mode, which the code flow never needs, or JARM.
 
-The `form_post` page is the one piece of HTML the provider renders. It is fixed: a form of hidden fields, one per parameter, with every name and value HTML-escaped, a script that submits it, and a **Continue** button for a browser without scripts. Its headers allow nothing else: a `Content-Security-Policy` of `default-src 'none'` that allows only that script, by its hash, and posting only to the redirect URI's origin, with `frame-ancestors 'none'` and `base-uri 'none'`; `X-Frame-Options: DENY`; `Referrer-Policy: no-referrer`; `X-Content-Type-Options: nosniff`; and `Cache-Control: no-store`. The app's own headers, such as a site-wide CSP from middleware, must not replace these on this response.
+The `form_post` page is the one piece of HTML the provider renders. It is fixed: a form of hidden fields, one per parameter, with every name and value HTML-escaped, a script that submits it, and a **Continue** button for a browser without scripts. Its headers allow nothing else: a `Content-Security-Policy` of `default-src 'none'` that allows only that script, by its hash, and posting only to the redirect URI's origin, except for a redirect URI whose host a CSP source cannot hold, such as one with `;`, where the policy leaves `form-action` out, with `frame-ancestors 'none'` and `base-uri 'none'`; `X-Frame-Options: DENY`; `Referrer-Policy: no-referrer`; `X-Content-Type-Options: nosniff`; and `Cache-Control: no-store`. The app's own headers, such as a site-wide CSP from middleware, must not replace these on this response.
 
 ### The id_token_hint
 
@@ -406,11 +406,12 @@ The provider does not enforce the hint, since it keeps no sessions: it hands `id
 import type { AuthorizationInteraction, Provider } from "@codenhub/oidc/provider";
 
 declare const provider: Provider;
-declare function sessionSubject(): Promise<string | undefined>; // the app's own session
+// The subject issued to this client for the user of the app's own session: the same for every client, or pairwise.
+declare function sessionSubject(clientId: string): Promise<string | undefined>;
 
 async function checkHint(interaction: AuthorizationInteraction): Promise<Response | undefined> {
   const hinted = interaction.idTokenHint?.subject;
-  if (hinted === undefined || hinted === (await sessionSubject())) {
+  if (hinted === undefined || hinted === (await sessionSubject(interaction.clientId))) {
     return undefined; // carry on with the login or consent pages
   }
   const result = await provider.completeAuthorization(interaction.id, { error: "login_required" });
@@ -501,7 +502,7 @@ A code lasts `ttl.code` seconds, 60 by default, or the client's own `ttl.code`, 
 
 The method throws `TypeError` in two cases, and they are different:
 
-- **The outcome is the wrong shape**, such as a `subject` that is missing or not 1 to 255 characters of visible ASCII, an `authTime` that is not a non-negative integer, a `sessionId` that is empty or not visible ASCII, or a denial with extra members. This is checked before the interaction is taken, so the interaction is still usable and the app can fix the call and retry.
+- **The outcome is the wrong shape**, such as a `subject` that is missing or not 1 to 255 characters of visible ASCII, an `authTime` that is not a non-negative integer, a `sessionId` that is empty or not visible ASCII, a member a grant does not have, such as a misspelled `sessionID`, or a denial with extra members. This is checked before the interaction is taken, so the interaction is still usable and the app can fix the call and retry.
 - **The outcome contradicts the request**: scopes the client did not request or no `openid`, an `authTime` in the future, an `authTime` before the interaction under `prompt=login`, or an `authTime` more than the requested `max_age` seconds before the request. The interaction has already been taken at this point, so it is gone. The app must restart the sign-in. These are bugs in the login flow, and the package refuses them rather than issue a code that would skip the step the client asked for.
 
 ### Pairwise subjects
@@ -525,7 +526,7 @@ async function pairwiseSubject(sector: string, userId: string): Promise<string> 
 }
 ```
 
-Keep the key secret and never rotate it while subjects derived from it are in use: a new key gives every user a new subject, which each client sees as a new account. Use the same subject everywhere the provider expects the user of that client: `completeAuthorization`, and the `subject` of [`backchannelLogout`](#back-channel-logout). The provider hands the same value back wherever it names the user, to `claims`, `onRefresh`, `accessTokenClaims` and in the record `authenticate` returns, and a keyed hash cannot be reversed, so keep a table from each pairwise subject to the user it stands for. A `client_credentials` token's subject is the client identifier either way.
+Keep the key secret and never rotate it while subjects derived from it are in use: a new key gives every user a new subject, which each client sees as a new account. Use the same subject everywhere the provider expects the user of that client: `completeAuthorization`, and the `subject` of [`backchannelLogout`](#back-channel-logout). The provider hands the same value back wherever it names the user, to `claims`, `onRefresh`, `accessTokenClaims`, in the record `authenticate` returns, in the `idTokenHint` of an [authorization request](#the-id_token_hint) and in the `subject` of [`endSession`](#ending-sessions). Compare a hinted subject with the one issued to that client for the user, not with the user's own identifier. A keyed hash cannot be reversed, so keep a table from each pairwise subject to the user it stands for. A `client_credentials` token's subject is the client identifier either way.
 
 Which clients get pairwise subjects is the app's choice, kept with its own client data: a client record has no subject type, since the provider never reads one.
 
@@ -555,7 +556,8 @@ The provider keeps no sessions. The app ends its own session, and may revoke the
 ```ts
 declare function renderError(issues: unknown): Response;
 declare function endAppSession(request: Request): Promise<void>;
-declare function sessionSubject(request: Request): Promise<string | undefined>; // the user of the app's own session
+// The subject issued to this client for the user of the app's own session: the same for every client, or pairwise.
+declare function sessionSubject(request: Request, clientId: string | undefined): Promise<string | undefined>;
 declare function renderLogoutConfirmation(request: Request): Response;
 declare function renderSignedOutPage(): Response;
 
@@ -564,7 +566,7 @@ const result = await provider.endSession(request);
 if (!result.ok) {
   return renderError(result.error.issues); // never redirect on failure
 }
-if (result.value.subject === undefined || result.value.subject !== (await sessionSubject(request))) {
+if (result.value.subject === undefined || result.value.subject !== (await sessionSubject(request, result.value.clientId))) {
   // No verified ID token hint, or one for another user than the session's, as an old hint may be: stop here, and
   // end the session only once the user confirms on the page the app renders.
   return renderLogoutConfirmation(request);
@@ -593,7 +595,7 @@ A client takes part by registering a [`backchannelLogout`](store.md#client-recor
 
 - `null` when the client is unknown, or its record has no `backchannelLogout`. There is nothing to send, so the app skips it.
 - Otherwise a `POST` `Request` to the client's `uri`, with `Content-Type: application/x-www-form-urlencoded` and the body `logout_token=<token>`.
-- A `TypeError` when the call itself is wrong, which is a bug in the app: `clientId` is not a non-empty string, `subject` and `sessionId` are both absent, `subject` is present and is not 1 to 255 characters of visible ASCII, `sessionId` is present and is not a non-empty string, or the client's `sessionRequired` is `true` and there is no `sessionId`. The call is checked before the store is read, so these throw whether or not the client exists, except `sessionRequired`, which needs the record. A store that returns a malformed record makes it reject with `TypeError`, like every other method.
+- A `TypeError` when the call itself is wrong, which is a bug in the app: `clientId` is not a non-empty string, `subject` and `sessionId` are both absent, `subject` is present and is not 1 to 255 characters of visible ASCII, `sessionId` is present and is not a non-empty string of visible ASCII, the request has a member other than `clientId`, `subject` and `sessionId`, such as a misspelled `sessionID`, or the client's `sessionRequired` is `true` and there is no `sessionId`. The call is checked before the store is read, so these throw whether or not the client exists, except `sessionRequired`, which needs the record. A store that returns a malformed record makes it reject with `TypeError`, like every other method.
 
 Give `subject`, `sessionId` or both. A client that registered `sessionRequired: true` needs the `sessionId`, since it finds the session to end by `sid`. Giving both is the most useful when the client keeps sessions by either.
 
@@ -715,7 +717,7 @@ The `Basic` scheme may be followed by one or more spaces before the credentials,
 
 A client secret is compared by its SHA-256 digest, in constant time. The record holds the digest from [hashClientSecret](#client-secrets), never the secret.
 
-A client assertion is a JWT that the provider verifies with the client's keys from the record. A `client_secret_jwt` record lists one or more HS256 keys in `auth.keys`, and an assertion any of them verifies authenticates the client; see [Rotating a secret](#rotating-a-secret). Its `iss` and `sub` must be the client identifier, and its `aud` must be the issuer identifier, as a single string. draft-ietf-oauth-rfc7523bis requires that audience, so an assertion a client made for another provider's token endpoint, which an attacker posing as that provider could collect, cannot be replayed here; the token endpoint URL, or an array, is refused. It must carry a `jti`, and it must not be expired. Its `exp` may be at most 300 seconds ahead of the provider's clock, plus the 60-second clock tolerance that applies to `exp`, `nbf` and `iat`: an assertion whose `exp` is 360 seconds ahead is accepted, and one 361 seconds ahead is refused. The `jti` is not remembered, so an assertion may be replayed within that lifetime. This is by design, and a captured assertion is not harmless: for a client with the `client_credentials` grant it mints access tokens until it expires. For the other grants it gets nothing alone, since a code also needs its PKCE verifier and a refresh token is single use. Remembering every `jti` would cost each store a table and a write on every token request.
+A client assertion is a JWT that the provider verifies with the client's keys from the record. A `client_secret_jwt` record lists one or more `SecretKey` objects in `auth.keys`, for `HS256`, `HS384` or `HS512`, and an assertion any of them verifies authenticates the client; see [Rotating a secret](#rotating-a-secret). Its `iss` and `sub` must be the client identifier, and its `aud` must be the issuer identifier, as a single string. draft-ietf-oauth-rfc7523bis requires that audience, so an assertion a client made for another provider's token endpoint, which an attacker posing as that provider could collect, cannot be replayed here; the token endpoint URL, or an array, is refused. It must carry a `jti`, and it must not be expired. Its `exp` may be at most 300 seconds ahead of the provider's clock, plus the 60-second clock tolerance that applies to `exp`, `nbf` and `iat`: an assertion whose `exp` is 360 seconds ahead is accepted, and one 361 seconds ahead is refused. The `jti` is not remembered, so an assertion may be replayed within that lifetime. This is by design, and a captured assertion is not harmless: for a client with the `client_credentials` grant it mints access tokens until it expires. For the other grants it gets nothing alone, since a code also needs its PKCE verifier and a refresh token is single use. Remembering every `jti` would cost each store a table and a write on every token request.
 
 ### Authorization code
 
@@ -968,7 +970,7 @@ The value is a frozen copy of the token's [record](store.md#keys-and-records): `
 
 The audience is checked before the scopes, so a token for another API is refused as invalid rather than told which scopes it lacks. The failure's issue code is the RFC 6750 error, `invalid_token` for a request with no token, and it has the token's `clientId` once the store found the token. Each response is `no-store` and carries no CORS headers, since the app owns its API's cross-origin policy. Leave `audience` out only for an API that every access token of the provider may call: without it, a token issued for another resource server passes.
 
-`authenticate` never throws for a request and does not report to [`onDiagnostic`](#diagnostics), since a refused API call is the API's to log. It rejects when the store does, and with a `TypeError` when the options are malformed: not an object, `scopes` that is not an array of scope tokens, or an `audience` that is not a non-empty string. A resource server that does not share the store verifies a JWT access token offline instead; see [JWT access tokens](#jwt-access-tokens). Token introspection (RFC 7662) is not supported.
+`authenticate` never throws for a request and does not report to [`onDiagnostic`](#diagnostics), since a refused API call is the API's to log. It rejects when the store does, and with a `TypeError` when the options are malformed: not an object, a member other than `scopes` and `audience`, such as a misspelled `scope`, `scopes` that is not an array of scope tokens, or an `audience` that is not a non-empty string. A resource server that does not share the store verifies a JWT access token offline instead; see [JWT access tokens](#jwt-access-tokens). Token introspection (RFC 7662) is not supported.
 
 ## Userinfo
 
@@ -1039,7 +1041,7 @@ The list must be non-empty and every entry a non-empty string, or the provider t
 
 A single SHA-256 is enough here because the secret is 256 bits of randomness and cannot be guessed. It is not enough for a password a person chose, so never use one as a client secret: the hash would then be cheap to attack offline. `client_secret_jwt` is the exception. Its HMAC key must be the secret itself, so the record holds `SecretKey` objects instead of digests, and the store must keep those keys protected.
 
-A `client_secret_jwt` client rotates the same way, through `auth.keys`: a non-empty list of HS256 `SecretKey` objects, any of which may sign the client's assertions. Add the new key next to the old one, roll it out to the client, and remove the old key once the client no longer signs with it. The provider verifies an assertion with every key in the list, and does not stop at the first that verifies, as it does for `secretHashes`. An empty list, or an entry that is not a `SecretKey`, is a bug in the store, and the provider throws `TypeError` when it reads the record.
+A `client_secret_jwt` client rotates the same way, through `auth.keys`: a non-empty list of `SecretKey` objects, any of which may sign the client's assertions. Add the new key next to the old one, roll it out to the client, and remove the old key once the client no longer signs with it. The provider verifies an assertion with every key in the list, and does not stop at the first that verifies, as it does for `secretHashes`. An empty list, or an entry that is not a `SecretKey`, is a bug in the store, and the provider throws `TypeError` when it reads the record.
 
 ## Errors
 

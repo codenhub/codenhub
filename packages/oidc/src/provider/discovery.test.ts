@@ -78,7 +78,22 @@ describe("buildMetadata", () => {
         "private_key_jwt",
         "none",
       ],
-      token_endpoint_auth_signing_alg_values_supported: ["ES256", "EdDSA", "Ed25519", "RS256", "PS256", "HS256"],
+      token_endpoint_auth_signing_alg_values_supported: [
+        "ES256",
+        "ES384",
+        "ES512",
+        "EdDSA",
+        "Ed25519",
+        "RS256",
+        "RS384",
+        "RS512",
+        "PS256",
+        "PS384",
+        "PS512",
+        "HS256",
+        "HS384",
+        "HS512",
+      ],
       claims_supported: CLAIMS_SUPPORTED,
       code_challenge_methods_supported: ["S256"],
       revocation_endpoint: `${ISSUER}/revoke`,
@@ -90,7 +105,22 @@ describe("buildMetadata", () => {
         "private_key_jwt",
         "none",
       ],
-      revocation_endpoint_auth_signing_alg_values_supported: ["ES256", "EdDSA", "Ed25519", "RS256", "PS256", "HS256"],
+      revocation_endpoint_auth_signing_alg_values_supported: [
+        "ES256",
+        "ES384",
+        "ES512",
+        "EdDSA",
+        "Ed25519",
+        "RS256",
+        "RS384",
+        "RS512",
+        "PS256",
+        "PS384",
+        "PS512",
+        "HS256",
+        "HS384",
+        "HS512",
+      ],
       authorization_response_iss_parameter_supported: true,
       backchannel_logout_supported: true,
       backchannel_logout_session_supported: true,
@@ -218,15 +248,24 @@ describe("createJwksDocument", () => {
 
   it("shouldRetryTheExportWhenThePreviousOneRejected", async () => {
     const good = await keyPair("2026-10");
-    const bad = { kind: "public", alg: "ES256", kid: "2026-10" } as unknown as KeyPair["publicKey"];
+    const bad = {
+      kind: "public",
+      alg: "ES256",
+      kid: "2026-10",
+    } as unknown as KeyPair["publicKey"];
     // Mutating the array between calls simulates a key that becomes valid after a transient failure.
     const publishedKeys = [bad];
-    const options = { ...resolve({}, [good]), publishedKeys } as ResolvedOptions;
+    const options = {
+      ...resolve({}, [good]),
+      publishedKeys,
+    } as ResolvedOptions;
     const jwks = createJwksDocument(options);
 
     await expect(jwks()).rejects.toThrow(TypeError);
     publishedKeys.splice(0, 1, good.publicKey);
 
-    expect(await jwks()).toEqual({ keys: [expect.objectContaining({ kid: "2026-10" })] });
+    expect(await jwks()).toEqual({
+      keys: [expect.objectContaining({ kid: "2026-10" })],
+    });
   });
 });

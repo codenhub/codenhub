@@ -91,7 +91,10 @@ describe("storeConformanceCases rejects broken stores", () => {
       consumeRefreshToken: async (key) => {
         const consumption = await memory.consumeRefreshToken(key);
         return consumption?.status === "consumed"
-          ? { status: "consumed", record: fill(consumption.record, refreshFields) }
+          ? {
+              status: "consumed",
+              record: fill(consumption.record, refreshFields),
+            }
           : consumption;
       },
     };
@@ -161,7 +164,10 @@ describe("storeConformanceCases rejects broken stores", () => {
     const createBroken = (): OidcStore => ({
       ...createMemoryStore(),
       saveRefreshToken: async (key, record) => {
-        refreshTokens.set(key, { record: structuredClone(record), used: false });
+        refreshTokens.set(key, {
+          record: structuredClone(record),
+          used: false,
+        });
       },
       consumeRefreshToken: async (key) => {
         const entry = refreshTokens.get(key);
@@ -308,6 +314,67 @@ describe("storeConformanceCases rejects broken stores", () => {
   });
 });
 
+describe("storeConformanceCases and a store's own columns", () => {
+  /** Adds `extra` to every record the store returns, as a store that returns its whole rows would. */
+  function withColumns(seed: StoreSeed, extra: Readonly<Record<string, unknown>>): OidcStore {
+    const memory = createMemoryStore(seed);
+    const add = <T extends object>(record: T): T => ({ ...extra, ...record });
+    return {
+      ...memory,
+      findClient: async (id) => {
+        const found = await memory.findClient(id);
+        return found === undefined ? undefined : add(found);
+      },
+      consumeInteraction: async (key) => {
+        const record = await memory.consumeInteraction(key);
+        return record === undefined ? undefined : add(record);
+      },
+      consumeCode: async (key) => {
+        const consumption = await memory.consumeCode(key);
+        return consumption?.status === "consumed"
+          ? { status: "consumed", record: add(consumption.record) }
+          : consumption;
+      },
+      findAccessToken: async (key) => {
+        const record = await memory.findAccessToken(key);
+        return record === undefined ? undefined : add(record);
+      },
+      consumeRefreshToken: async (key) => {
+        const consumption = await memory.consumeRefreshToken(key);
+        return consumption?.status === "consumed"
+          ? { status: "consumed", record: add(consumption.record) }
+          : consumption;
+      },
+    };
+  }
+
+  // `maxAgeRequested` is a column a 0.0.1 adapter still has, which the 0.1.0 changelog says is unaffected.
+  it.each(storeConformanceCases)("passes $name for a store that returns columns of its own", async (c) => {
+    const extra = {
+      createdAtColumn: 1_700_000_000,
+      tenantId: "tenant-1",
+      maxAgeRequested: false,
+    };
+    await expect(c.run((seed) => withColumns(seed, extra))).resolves.toBeUndefined();
+  });
+
+  it("still fails a store that returns a client field the client was not registered with", async () => {
+    const error = await failureOf(
+      "findClient returns a registered client with the values it was registered with",
+      (seed) => withColumns(seed, { requirePkce: false }),
+    );
+    expect(error.message).toMatch(/^OidcStore contract: findClient must return a registered client/);
+  });
+
+  it("still fails a store that returns a record field that was never saved", async () => {
+    const error = await failureOf(
+      "a record saved without its optional fields comes back with each one absent",
+      (seed) => withColumns(seed, { sessionId: "session-1" }),
+    );
+    expect(error.message).toMatch(/^OidcStore contract: /);
+  });
+});
+
 describe("storeConformanceCases checks findClient", () => {
   it("rejects a store that never finds a registered client", async () => {
     const error = await failureOf(
@@ -361,7 +428,10 @@ describe("storeConformanceCases checks findClient", () => {
         findClient: async (id) => {
           const client = await memory.findClient(id);
           return client?.auth.method === "client_secret_jwt"
-            ? { ...client, auth: { ...client.auth, keys: client.auth.keys.slice(0, 1) } }
+            ? {
+                ...client,
+                auth: { ...client.auth, keys: client.auth.keys.slice(0, 1) },
+              }
             : client;
         },
       };

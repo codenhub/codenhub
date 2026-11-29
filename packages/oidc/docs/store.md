@@ -18,7 +18,7 @@ import type { OidcStore } from "@codenhub/oidc/provider";
 
 Every key the provider passes to the store for a code, a token or an interaction is a SHA-256 digest of the value, encoded as base64url. The provider computes the digest before it calls the store, so the store never holds a value that could be used. A leaked store therefore holds no code, token or interaction a client or user can present. Client records are different: a `client_secret_jwt` client's record holds its HMAC secrets, which can forge that client's assertions, so client authentication keys need the protection any credential store gets.
 
-The one key that is not a digest is the client identifier, which `findClient` receives as the client sent it. Match it byte for byte: a lookup that ignores case, trims spaces or normalizes Unicode, such as a SQL column with a case-insensitive collation, would let `APP` reach the record of `app`. The provider treats a record whose `clientId` differs from the one it asked for as no client, so such a store fails closed, but the conformance cases flag it.
+The one key that is not a digest is the client identifier, which `findClient` receives as the client sent it. Match it byte for byte: a lookup that ignores case, trims spaces or normalizes Unicode, such as a SQL column with a case-insensitive collation, would let `APP` reach the record of `app`. The provider treats a record whose `clientId` differs from the one it asked for as no client, so such a store fails closed, and the conformance cases flag one that ignores case or trims spaces.
 
 Records are plain JSON, with two exceptions. Times are whole seconds since the Unix epoch, under the names `expiresAt`, `createdAt` and `authTime`. A client record for `client_secret_jwt` holds a list of `SecretKey` objects and a record for `private_key_jwt` holds a `KeySet`, both from `@codenhub/jwt`; see [Client records](#client-records).
 
@@ -149,7 +149,7 @@ interface ClientRecord {
 
 - `{ method: "none" }`, for a public client that relies on PKCE alone.
 - `{ method: "client_secret_basic", secretHashes }` and `{ method: "client_secret_post", secretHashes }`, where `secretHashes` is a non-empty list of digests from `hashClientSecret`. A presented secret authenticates when it matches any entry, so a client has two secrets while one is being [rotated](provider.md#rotating-a-secret).
-- `{ method: "client_secret_jwt", keys }`, where `keys` is a non-empty list of the client's HS256 `SecretKey` objects, from `generateSecretKey({ alg: "HS256" })` or `importSecretKey`. An assertion any of them verifies authenticates the client, so a client has two keys while one is being [rotated](provider.md#rotating-a-secret).
+- `{ method: "client_secret_jwt", keys }`, where `keys` is a non-empty list of the client's `SecretKey` objects, for `HS256`, `HS384` or `HS512`, from `generateSecretKey({ alg: "HS256" })` or `importSecretKey`. An assertion any of them verifies authenticates the client, so a client has two keys while one is being [rotated](provider.md#rotating-a-secret).
 - `{ method: "private_key_jwt", keys }`, where `keys` is the client's public `KeySet`, from `createKeySet`, `importKeySet` or `createRemoteKeySet`. A remote key set must be created once per client and reused, as described below.
 
 A record that breaks these rules is a bug in the store, and the provider throws `TypeError` for it.
@@ -243,6 +243,8 @@ The cases cover:
 - `findClient` returns a `client_secret_jwt` client with as many keys as it was registered with, in their order, each of which still verifies what the registered key signed. The seeded keys are extractable, so an adapter that persists them can export them with `exportSecretJwk`. No case seeds a `private_key_jwt` client, since a `KeySet` cannot be exported; test that your adapter rebuilds one with `importKeySet` yourself.
 - A record saved without its optional fields comes back with each one absent: missing, `undefined` or `null`. An empty string, an empty list, `0` or `false` fails, naming the field. This covers every optional field of the interaction, code, access token and refresh token records.
 - The records a store returns do not change when the caller changes what it saved.
+
+A record may come back with members of the store's own beside its fields, such as a whole row with a `createdAt` or `tenantId` column, or a `maxAgeRequested` column an adapter written for 0.0.1 still returns. The provider never reads them, and the cases ignore them. A field of the record that comes back with a value it was not saved with still fails, such as a `requirePkce: false` the client was not registered with.
 
 Passing the concurrent cases does not prove an adapter atomic. Twenty calls from one process can still be served one after another, such as by a database client that sends one query at a time over a single connection, and then a read followed by a separate write passes them while two servers running the same code would not. Make atomicity a property of each statement, as the SQL above does, rather than relying on these cases to find a race.
 

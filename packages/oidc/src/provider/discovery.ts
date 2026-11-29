@@ -1,4 +1,4 @@
-import { exportPublicJwk, type Jwk } from "@codenhub/jwt";
+import { exportPublicJwk, JWS_ALGORITHMS, type Jwk } from "@codenhub/jwt";
 
 import { deepFreeze } from "../shared/result";
 import type { ProviderMetadata } from "../shared/types";
@@ -32,9 +32,11 @@ const TOKEN_ENDPOINT_AUTH_METHODS: readonly string[] = [
 
 /**
  * Algorithms a client may sign its token-endpoint authentication with (RFC 7523 §3, OpenID Connect Core
- * §9), published so a client picks one the provider accepts.
+ * §9), published so a client picks one the provider accepts. The assertion verifier accepts every algorithm
+ * `@codenhub/jwt` verifies whose key the client registered, so the list is that package's own: a hand-written
+ * one fell behind when `@codenhub/jwt` 0.1.0 added algorithms, and a strict client refused the ones left out.
  */
-const TOKEN_ENDPOINT_AUTH_SIGNING_ALGS: readonly string[] = ["ES256", "EdDSA", "Ed25519", "RS256", "PS256", "HS256"];
+const TOKEN_ENDPOINT_AUTH_SIGNING_ALGS: readonly string[] = JWS_ALGORITHMS;
 
 /** The members of a JWKS document (RFC 7517 §5). */
 export interface JwksDocument {

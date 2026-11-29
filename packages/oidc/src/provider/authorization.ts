@@ -20,7 +20,7 @@ import {
 } from "./client-record";
 import { readFrontChannelParameters } from "./front-channel";
 import { verifyIdTokenHint } from "./id-token-hint";
-import { type ResolvedOptions, SUBJECT } from "./options";
+import { findUnknownMember, type ResolvedOptions, SESSION_ID, SUBJECT } from "./options";
 import { readInteractionRecord } from "./records";
 import { formPostResponse, redirectResponse } from "./responses";
 import type {
@@ -86,8 +86,15 @@ interface RequestContext {
 }
 
 const MAX_AGE_PATTERN = /^\d{1,9}$/;
-/** A non-empty run of visible ASCII: no space, control character or non-ASCII character. */
-const VISIBLE_ASCII = /^[!-~]+$/;
+/** Every member of {@link AuthorizationGrant}; the type keeps the list complete. */
+const GRANT_MEMBERS: Readonly<Record<keyof AuthorizationGrant, true>> = {
+  subject: true,
+  authTime: true,
+  scopes: true,
+  amr: true,
+  acr: true,
+  sessionId: true,
+};
 /** The `prompt` values of OpenID Connect Core §3.1.2.1, and `create` of Initiating User Registration via OpenID Connect 1.0. */
 const PROMPTS: readonly Prompt[] = ["none", "login", "consent", "select_account", "create"];
 /** The response modes this provider answers with: the query (RFC 6749 §4.1.2) and OAuth 2.0 Form Post Response Mode. */
@@ -175,7 +182,13 @@ export async function beginAuthorization(
     state: parameters.get("state"),
     issuer: options.issuer,
   };
-  const checked = checkRequest({ options, client: client.value, parameters, resources, target });
+  const checked = checkRequest({
+    options,
+    client: client.value,
+    parameters,
+    resources,
+    target,
+  });
   if (!checked.ok) {
     return checked;
   }
@@ -328,7 +341,13 @@ async function readParameters(request: Request): Promise<Checked<RequestParamete
         : { code: "invalid_request", params: { reason: read.reason } },
     );
   }
-  return { ok: true, value: { parameters: read.parameters, resources: read.lists.get("resource") } };
+  return {
+    ok: true,
+    value: {
+      parameters: read.parameters,
+      resources: read.lists.get("resource"),
+    },
+  };
 }
 
 /**
@@ -608,6 +627,10 @@ function assertOutcomeShape(outcome: unknown): asserts outcome is AuthorizationG
     }
     return;
   }
+  const unknown = findUnknownMember(outcome, GRANT_MEMBERS);
+  if (unknown !== undefined) {
+    throw new TypeError(`completeAuthorization: outcome.${unknown} is not a member of a grant`);
+  }
   if (typeof outcome.subject !== "string" || !SUBJECT.test(outcome.subject)) {
     throw new TypeError("completeAuthorization: outcome.subject must be 1 to 255 characters of visible ASCII");
   }
@@ -625,7 +648,7 @@ function assertOutcomeShape(outcome: unknown): asserts outcome is AuthorizationG
   }
   if (
     outcome.sessionId !== undefined &&
-    (typeof outcome.sessionId !== "string" || !VISIBLE_ASCII.test(outcome.sessionId))
+    (typeof outcome.sessionId !== "string" || !SESSION_ID.test(outcome.sessionId))
   ) {
     throw new TypeError("completeAuthorization: outcome.sessionId must be a non-empty string of visible ASCII");
   }

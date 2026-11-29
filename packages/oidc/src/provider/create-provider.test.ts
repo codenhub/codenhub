@@ -29,13 +29,17 @@ describe("createProvider", () => {
   it("shouldThrowTypeErrorWhenStoreLacksAMethod", async () => {
     const store: Partial<MemoryStore> = createMemoryStore();
     delete store.findClient;
-    const options = await optionsWith({ store: store as unknown as ProviderOptions["store"] });
+    const options = await optionsWith({
+      store: store as unknown as ProviderOptions["store"],
+    });
 
     expect(() => createProvider(options)).toThrow(TypeError);
   });
 
   it("shouldThrowTypeErrorWhenTwoSigningKeysShareAKid", async () => {
-    const options = await optionsWith({ signingKeys: [await keyPair("same"), await keyPair("same")] });
+    const options = await optionsWith({
+      signingKeys: [await keyPair("same"), await keyPair("same")],
+    });
 
     expect(() => createProvider(options)).toThrow(TypeError);
   });
@@ -47,7 +51,9 @@ describe("createProvider", () => {
   });
 
   it("shouldThrowTypeErrorWhenTtlIsExplicitlyNull", async () => {
-    const options = await optionsWith({ ttl: { code: null } as unknown as ProviderOptions["ttl"] });
+    const options = await optionsWith({
+      ttl: { code: null } as unknown as ProviderOptions["ttl"],
+    });
 
     expect(() => createProvider(options)).toThrow(TypeError);
   });
@@ -60,8 +66,28 @@ describe("createProvider", () => {
     expect(() => createProvider(options)).toThrow(TypeError);
   });
 
+  it.each([
+    ["sparse", Object.assign(["a"], { 2: "b" })],
+    ["holding sub", ["a", "sub"]],
+    ["holding an empty name", ["a", ""]],
+    ["not an array", "a"],
+  ])("shouldThrowTypeErrorWhenAScopesClaimListIs %s", async (_name, claims) => {
+    const options = await optionsWith({
+      scopes: { custom: claims } as unknown as ProviderOptions["scopes"],
+    });
+
+    expect(() => createProvider(options)).toThrow(
+      expect.objectContaining({
+        name: "TypeError",
+        message: expect.stringContaining("scopes.custom"),
+      }),
+    );
+  });
+
   it("shouldThrowTypeErrorWhenOnRefreshIsNotAFunction", async () => {
-    const options = await optionsWith({ onRefresh: true as unknown as ProviderOptions["onRefresh"] });
+    const options = await optionsWith({
+      onRefresh: true as unknown as ProviderOptions["onRefresh"],
+    });
 
     expect(() => createProvider(options)).toThrow(TypeError);
   });
@@ -80,23 +106,34 @@ describe("createProvider", () => {
     ["sparse", Object.assign([] as string[], { 1: "public" })],
     ["null", null],
   ])("shouldThrowTypeErrorWhenSubjectTypesIs %s", async (_name, subjectTypes) => {
-    const options = await optionsWith({ subjectTypes: subjectTypes as ProviderOptions["subjectTypes"] });
+    const options = await optionsWith({
+      subjectTypes: subjectTypes as ProviderOptions["subjectTypes"],
+    });
 
     expect(() => createProvider(options)).toThrow(
-      expect.objectContaining({ name: "TypeError", message: expect.stringContaining("subjectTypes") }),
+      expect.objectContaining({
+        name: "TypeError",
+        message: expect.stringContaining("subjectTypes"),
+      }),
     );
   });
 
   it("shouldNotRepeatTheSubjectTypesInItsMessage", async () => {
-    const options = await optionsWith({ subjectTypes: ["secret-type"] as unknown as ProviderOptions["subjectTypes"] });
+    const options = await optionsWith({
+      subjectTypes: ["secret-type"] as unknown as ProviderOptions["subjectTypes"],
+    });
 
     expect(() => createProvider(options)).toThrow(
-      expect.objectContaining({ message: expect.not.stringContaining("secret-type") }),
+      expect.objectContaining({
+        message: expect.not.stringContaining("secret-type"),
+      }),
     );
   });
 
   it("shouldThrowTypeErrorWhenAnEndpointIsExplicitlyNull", async () => {
-    const options = await optionsWith({ endpoints: { token: null } as unknown as ProviderOptions["endpoints"] });
+    const options = await optionsWith({
+      endpoints: { token: null } as unknown as ProviderOptions["endpoints"],
+    });
 
     expect(() => createProvider(options)).toThrow(TypeError);
   });
@@ -112,7 +149,10 @@ describe("provider.handle", () => {
     expect(response?.headers.get("content-type")).toBe("application/json");
     expect(response?.headers.get("access-control-allow-origin")).toBe("*");
     expect(response?.headers.get("cache-control")).toBe("public, max-age=300");
-    expect(await response?.json()).toMatchObject({ issuer: ISSUER, jwks_uri: JWKS });
+    expect(await response?.json()).toMatchObject({
+      issuer: ISSUER,
+      jwks_uri: JWKS,
+    });
   });
 
   it("shouldRespond405ToPostOnDiscovery", async () => {
@@ -161,7 +201,9 @@ describe("provider.handle", () => {
 
   it("shouldAnswerJwksWithOneKeyPerSigningKey", async () => {
     const provider = createProvider(
-      await optionsWith({ signingKeys: [await keyPair("2026-10"), await keyPair("2026-11")] }),
+      await optionsWith({
+        signingKeys: [await keyPair("2026-10"), await keyPair("2026-11")],
+      }),
     );
 
     const response = await provider.handle(new Request(JWKS));
@@ -195,7 +237,9 @@ describe("provider.handle", () => {
     const response = await provider.handle(new Request("https://op.example/tenant/.well-known/openid-configuration"));
 
     expect(response?.status).toBe(200);
-    expect(await response?.json()).toMatchObject({ token_endpoint: "https://op.example/tenant/token" });
+    expect(await response?.json()).toMatchObject({
+      token_endpoint: "https://op.example/tenant/token",
+    });
   });
 
   it("shouldHandleTokenJwksAndUserinfoUnderTheIssuerPath", async () => {
@@ -251,7 +295,9 @@ describe("createProvider verificationKeys", () => {
     const incoming = await keyPair("2026-11");
     const provider = createProvider(await optionsWith({ verificationKeys: [incoming.publicKey] }));
 
-    const body = (await (await provider.handle(new Request(JWKS)))?.json()) as { keys: { kid?: string }[] };
+    const body = (await (await provider.handle(new Request(JWKS)))?.json()) as {
+      keys: { kid?: string }[];
+    };
 
     expect(body.keys.map((key) => key.kid)).toEqual(["2026-10", "2026-11"]);
   });
@@ -283,7 +329,9 @@ describe("createProvider verificationKeys", () => {
               ? [unkeyed.publicKey]
               : Object.assign([], { 1: pair.publicKey });
     const thrown = thrownBy(
-      await optionsWith({ verificationKeys: value as unknown as ProviderOptions["verificationKeys"] }),
+      await optionsWith({
+        verificationKeys: value as unknown as ProviderOptions["verificationKeys"],
+      }),
     );
 
     expect(thrown?.message).toContain("verificationKeys");
@@ -293,9 +341,13 @@ describe("createProvider verificationKeys", () => {
     const first = await keyPair("2026-11");
     const second = await keyPair("2026-11");
 
-    expect(thrownBy(await optionsWith({ verificationKeys: [first.publicKey, second.publicKey] }))?.message).toContain(
-      "verificationKeys",
-    );
+    expect(
+      thrownBy(
+        await optionsWith({
+          verificationKeys: [first.publicKey, second.publicKey],
+        }),
+      )?.message,
+    ).toContain("verificationKeys");
   });
 
   it("throws TypeError for a verification key with a signing key's kid", async () => {
@@ -316,7 +368,13 @@ describe("createProvider unknown options", () => {
     ["a lifetime", { ttl: { accessTokens: 600 } }, "createProvider: ttl.accessTokens is not an option"],
     [
       "an access token member",
-      { accessToken: { format: "jwt", audience: "https://api.example", aud: "x" } },
+      {
+        accessToken: {
+          format: "jwt",
+          audience: "https://api.example",
+          aud: "x",
+        },
+      },
       "createProvider: accessToken.aud is not an option",
     ],
     [
@@ -326,14 +384,20 @@ describe("createProvider unknown options", () => {
     ],
     ["an undefined member", { onDiagnostics: undefined }, "createProvider: onDiagnostics is not an option"],
   ])("throws TypeError naming %s", async (_label, extra, message) => {
-    const thrown = thrownBy({ ...(await optionsWith()), ...(extra as Partial<ProviderOptions>) });
+    const thrown = thrownBy({
+      ...(await optionsWith()),
+      ...(extra as Partial<ProviderOptions>),
+    });
 
     expect(thrown?.message).toBe(message);
   });
 
   it("cuts a long unknown name in its message", async () => {
     const name = "x".repeat(200);
-    const thrown = thrownBy({ ...(await optionsWith()), [name]: true } as ProviderOptions);
+    const thrown = thrownBy({
+      ...(await optionsWith()),
+      [name]: true,
+    } as ProviderOptions);
 
     expect(thrown?.message).toBe(`createProvider: ${"x".repeat(64)}... is not an option`);
   });
@@ -341,7 +405,13 @@ describe("createProvider unknown options", () => {
   it("accepts every documented option", async () => {
     const options = await optionsWith({
       scopes: { "read:orders": ["order_count"] },
-      ttl: { code: 60, interaction: 1800, accessToken: 600, idToken: 600, refreshToken: 86400 },
+      ttl: {
+        code: 60,
+        interaction: 1800,
+        accessToken: 600,
+        idToken: 600,
+        refreshToken: 86400,
+      },
       accessToken: { format: "jwt", audience: "https://api.example" },
       accessTokenClaims: () => ({}),
       endpoints: {
@@ -428,7 +498,11 @@ describe("createProvider metadata", () => {
   it("keeps a deep-frozen copy, so a later change to the option does not reach discovery", async () => {
     const locales = ["en"];
     const nested = { region: { name: "eu" } };
-    const provider = createProvider(await optionsWith({ metadata: { ui_locales_supported: locales, nested } }));
+    const provider = createProvider(
+      await optionsWith({
+        metadata: { ui_locales_supported: locales, nested },
+      }),
+    );
     locales.push("fr");
     nested.region.name = "us";
 
@@ -484,7 +558,14 @@ describe("createProvider metadata", () => {
   });
 
   it("accepts null, booleans, numbers, strings, arrays and plain objects", async () => {
-    const metadata = { a: null, b: true, c: 1.5, d: "text", e: [1, "two", { three: [null] }], f: Object.create(null) };
+    const metadata = {
+      a: null,
+      b: true,
+      c: 1.5,
+      d: "text",
+      e: [1, "two", { three: [null] }],
+      f: Object.create(null),
+    };
 
     expect(thrownBy(await optionsWith({ metadata }))).toBeUndefined();
   });
