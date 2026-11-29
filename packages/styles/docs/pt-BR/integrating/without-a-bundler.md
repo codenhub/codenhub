@@ -2,7 +2,7 @@
 title: Sem bundler
 description: Como referenciar as folhas de estilos compiladas a partir de HTML puro, Rails, Laravel, Django ou qualquer aplicação renderizada no servidor, e o build por linha de comando.
 order: 7
-source: aa5be69af6edce7dd7ff1bb17d93f7bcab4bc2a1
+source: 2eb080fbab740efd4afdecb8b7e0a443339ae8da
 ---
 
 # Sem bundler

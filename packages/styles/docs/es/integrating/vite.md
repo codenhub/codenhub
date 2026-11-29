@@ -2,7 +2,7 @@
 title: Vite
 description: Incluir solo las clases que usan tus páginas desde un proyecto Vite que no usa Tailwind, con el plugin de Vite del paquete.
 order: 6
-source: d4fcfa73b8c2079da549ef95cdb50bb9849c0594
+source: 8cdbb894864da05f0caa3ef1ad176d35032fc824
 ---
 
 # Vite

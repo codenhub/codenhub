@@ -2,7 +2,7 @@
 title: Sin bundler
 description: Enlazar las hojas de estilos compiladas desde HTML simple, Rails, Laravel, Django o cualquier aplicación renderizada en el servidor, y el build por línea de comandos.
 order: 7
-source: aa5be69af6edce7dd7ff1bb17d93f7bcab4bc2a1
+source: 2eb080fbab740efd4afdecb8b7e0a443339ae8da
 ---
 
 # Sin bundler

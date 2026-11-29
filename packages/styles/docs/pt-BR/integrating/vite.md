@@ -2,7 +2,7 @@
 title: Vite
 description: Entregar só as classes que as suas páginas usam a partir de um projeto Vite que não usa Tailwind, com o plugin de Vite do pacote.
 order: 6
-source: d4fcfa73b8c2079da549ef95cdb50bb9849c0594
+source: 8cdbb894864da05f0caa3ef1ad176d35032fc824
 ---
 
 # Vite
