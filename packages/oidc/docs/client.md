@@ -167,7 +167,7 @@ if (signedIn.ok) {
 
 The checks run in this order, and each one that fails ends the callback with its issue, so a request that fails `state` never reaches the token endpoint:
 
-1. The input is a string, a `URL` or a `Request` whose body was not read, and `pending` has the right shape, including `requestedAt` when `maxAge` is set. Otherwise `TypeError`.
+1. The input is a string, a `URL` (any object with a string `href`, such as Next.js's `request.nextUrl`) or a `Request` whose body was not read, and `pending` has the right shape, including `requestedAt` when `maxAge` is set. Otherwise `TypeError`.
 2. The response arrived the way `pending` asked for: in the query of a URL or a `GET` request for `query`, and in a `POST` request for `form_post`. Otherwise `invalid_callback` with path `["callback", "method"]`. A `form_post` body is then read as [Form post responses](#form-post-responses) describes, and checks 3 and 4 are skipped.
 3. The URL is at most 8192 characters. Otherwise `invalid_callback` with path `["callback"]`.
 4. The URL is absolute, such as `request.url` of a Fetch API request. A relative URL, such as the path a framework hands over, is the app's mistake, not the browser's, so it throws `TypeError` whose message says so.
@@ -378,7 +378,7 @@ The client stores nothing, so it accepts the same token again until it expires. 
 - The form parses under the same rules as every request the provider reads: no parameter twice, at most 32 parameters, none longer than 4096 characters, no percent-escape that is not UTF-8. Otherwise path `["request", "body"]`, with `params.reason` of `duplicate`, `too_many`, `too_long` or `malformed`. A second `logout_token`, even an empty one, is `duplicate`.
 - `logout_token` is present and not empty. Otherwise path `["request", "body", "logout_token"]`. Other parameters are ignored.
 
-It rejects with `TypeError` when the request's body was already read, such as by middleware that parsed the form first: route the request to it untouched.
+It rejects with `TypeError` when the request is not a Fetch API `Request`, such as an Express `req`, or its body was already read, such as by middleware that parsed the form first: route the request to it untouched.
 
 ### Logout token checks
 
@@ -547,10 +547,25 @@ if (signedIn.ok) {
 The differences from an OpenID client:
 
 - The metadata needs no `jwks_uri`, `response_types_supported`, `subject_types_supported` or `id_token_signing_alg_values_supported`. They are checked when present. No key set is created, and nothing is fetched from one.
-- `authorize` sends no `nonce`, and no `scope` unless you set one, which need not include `openid`. PKCE is still sent. `maxAge`, `idTokenHint`, `acrValues`, `claims` and `claimsLocales` reject with `TypeError`, since only an OpenID Provider reads them.
+- `authorize` sends no `nonce`, and no `scope` unless you set one, which need not include `openid`. PKCE is still sent. `maxAge`, `idTokenHint`, `acrValues`, `claims` and `claimsLocales` reject with `TypeError`, even when set to `undefined`, since only an OpenID Provider reads them.
 - `callback` returns `{ tokens, parameters }`. No ID token is required, and one in the response is ignored, even a malformed one: `tokens.idToken` is always absent.
 - `refresh` takes no `previous`, and returns `{ tokens }`.
 - `userinfo` takes no `subject`, accepts JSON only, and returns the object the provider sent, frozen, since such a provider promises no `sub`.
 - `backchannelLogout` and `tenantIssuer` throw `TypeError`, and the client has no `verifyLogoutToken` or `readBackchannelLogout`.
 
 `tokens.scope` is the provider's `scope` split on spaces. GitHub separates its scopes with commas, so its `"read:user,user:email"` comes back as one entry; split it on `,` yourself.
+
+GitHub's API refuses a request without a `User-Agent` header with `403`, so `userinfo` against `api.github.com` fails as `request_failed` on a runtime whose `fetch` sends none, such as Cloudflare Workers. Pass a `fetch` that adds one:
+
+```ts
+const github = createClient({
+  // ...the options above, and:
+  fetch: (input, init) => {
+    const headers = new Headers(init?.headers);
+    headers.set("user-agent", "my-app");
+    return fetch(input, { ...init, headers });
+  },
+});
+```
+
+Next, [Provider](provider.md) covers the other side: serving the endpoints a client like this one talks to.

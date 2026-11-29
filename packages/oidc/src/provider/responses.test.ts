@@ -163,10 +163,16 @@ describe("formPostResponse", () => {
     expect(policy).toContain(`; form-action ${source};`);
   });
 
-  it("leaves form-action out rather than write a host the policy syntax cannot hold", () => {
-    const policy = formPostResponse("https://a;script-src*.example/cb", { code: "c" }).headers.get(
-      "content-security-policy",
-    );
+  it.each([
+    ["a host holding a semicolon", "https://a;script-src*.example/cb"],
+    ["an IPv6 loopback address", "http://[::1]:8443/cb"],
+    ["an IPv6 address in a custom scheme", "myapp://[::1]/cb"],
+    ["an IPv4-mapped IPv6 address", "https://[::ffff:7f00:1]/cb"],
+    ["a host with an empty label", "myapp://a..b/cb"],
+    ["a host with a leading dot", "myapp://.ab/cb"],
+    ["a host with a trailing dot", "https://app.example./cb"],
+  ])("leaves form-action out rather than write a source the policy syntax cannot hold: %s", (_label, uri) => {
+    const policy = formPostResponse(uri, { code: "c" }).headers.get("content-security-policy");
 
     expect(policy).toBe(
       `default-src 'none'; script-src 'sha256-${policyHash()}'; frame-ancestors 'none'; base-uri 'none'`,

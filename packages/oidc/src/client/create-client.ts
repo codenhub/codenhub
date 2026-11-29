@@ -1,4 +1,4 @@
-import { assertBodyUnread, readBody } from "../shared/body";
+import { assertBodyUnread, isRequestLike, readBody } from "../shared/body";
 import { isFormContentType } from "../shared/content-type";
 import { timingSafeEqual } from "../shared/encoding";
 import { MAX_BODY_BYTES, MAX_PARAMETER_LENGTH, MAX_URL_LENGTH } from "../shared/limits";
@@ -100,7 +100,7 @@ const invalidCallback = (path: readonly string[], params?: Readonly<Record<strin
 
 /** Reads the parameters of a callback URL's query, where the `query` response mode puts them. */
 function readUrlParameters(url: string | URL): OidcResult<ReadonlyMap<string, string>> {
-  const text = url instanceof URL ? url.href : url;
+  const text = typeof url === "string" ? url : url.href;
   if (text.length > MAX_URL_LENGTH) {
     return invalidCallback(["callback"]);
   }
@@ -130,23 +130,12 @@ async function readFormParameters(request: Request): Promise<OidcResult<Readonly
 }
 
 /**
- * Whether `input` is a Fetch API request, judged by the members the callback reads rather than by `instanceof`, so a
- * request built by another copy of the Fetch API, such as the `undici` package or another realm, is accepted as
- * `readBackchannelLogout` accepts it.
+ * Whether `input` is a URL, judged by the `href` the callback reads rather than by `instanceof`, so a URL that does
+ * not extend the global `URL`, such as Next.js's `request.nextUrl`, is accepted as its type says. A Fetch API request
+ * has no `href`, so the two never overlap.
  */
-function isRequestLike(input: unknown): input is Request {
-  if (typeof input !== "object" || input === null) {
-    return false;
-  }
-  const { method, url, headers, bodyUsed } = input as Record<string, unknown>;
-  return (
-    typeof method === "string" &&
-    typeof url === "string" &&
-    typeof bodyUsed === "boolean" &&
-    typeof headers === "object" &&
-    headers !== null &&
-    typeof (headers as { get?: unknown }).get === "function"
-  );
+function isUrlLike(input: unknown): input is URL {
+  return typeof input === "object" && input !== null && typeof (input as { href?: unknown }).href === "string";
 }
 
 /**
@@ -159,7 +148,7 @@ async function readCallbackParameters(
   pending: PendingAuthorization,
 ): Promise<OidcResult<ReadonlyMap<string, string>>> {
   const formPost = pending.responseMode === "form_post";
-  if (typeof input === "string" || input instanceof URL) {
+  if (typeof input === "string" || isUrlLike(input)) {
     return formPost ? invalidCallback(["callback", "method"]) : readUrlParameters(input);
   }
   assertBodyUnread(input, "callback");
@@ -202,7 +191,7 @@ async function finishSignIn(
   input: CallbackInput,
   pendingInput: PendingAuthorization,
 ): Promise<OidcResult<SignIn | OAuthSignIn>> {
-  if (typeof input !== "string" && !(input instanceof URL) && !isRequestLike(input)) {
+  if (typeof input !== "string" && !isUrlLike(input) && !isRequestLike(input)) {
     throw new TypeError("callback: input must be a string, a URL, or a Request");
   }
   const redirectUri = requireRedirectUri(options, "callback");

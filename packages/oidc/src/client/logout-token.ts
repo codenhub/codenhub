@@ -1,6 +1,6 @@
 import { createVerifier, type JwtPayload, type KeySet } from "@codenhub/jwt";
 
-import { assertBodyUnread, readBody } from "../shared/body";
+import { assertBodyUnread, isRequestLike, readBody } from "../shared/body";
 import { isFormContentType } from "../shared/content-type";
 import { MAX_BODY_BYTES } from "../shared/limits";
 import { parseParameters } from "../shared/parameters";
@@ -141,12 +141,15 @@ const invalidRequest = (path: readonly string[], reason?: string): OidcResult<ne
  * Reads a back-channel logout request (§2.5) and verifies its token. The checks stop at the first failure of the
  * request, so a token is verified only when it arrived as the specification says it must.
  *
- * @throws {TypeError} When the request's body was already read.
+ * @throws {TypeError} When `request` is not a Fetch API request, or its body was already read.
  */
 export async function readBackchannelLogout(
   verify: LogoutTokenValidator,
   request: Request,
 ): Promise<OidcResult<BackchannelLogout>> {
+  if (!isRequestLike(request)) {
+    throw new TypeError("readBackchannelLogout: request must be a Request");
+  }
   assertBodyUnread(request, "readBackchannelLogout");
   if (request.method !== "POST") {
     return invalidRequest(["request", "method"]);

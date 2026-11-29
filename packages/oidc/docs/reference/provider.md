@@ -383,7 +383,7 @@ Authentication context class, a non-empty string.
 readonly amr?: readonly string[];
 ```
 
-Authentication methods, such as `["pwd", "otp"]` (RFC 8176), each a non-empty string.
+Authentication methods, such as `["pwd", "otp"]` (RFC 8176): at least one, each a non-empty string.
 
 #### AuthorizationGrant › authTime
 

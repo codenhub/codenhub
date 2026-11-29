@@ -644,8 +644,8 @@ function assertOutcomeShape(outcome: unknown): asserts outcome is AuthorizationG
   if (!isStringArray(outcome.scopes)) {
     throw new TypeError("completeAuthorization: outcome.scopes must be an array of strings");
   }
-  if (outcome.amr !== undefined && !isNameArray(outcome.amr)) {
-    throw new TypeError("completeAuthorization: outcome.amr must be an array of non-empty strings");
+  if (outcome.amr !== undefined && (!isNameArray(outcome.amr) || outcome.amr.length === 0)) {
+    throw new TypeError("completeAuthorization: outcome.amr must be a non-empty array of non-empty strings");
   }
   if (outcome.acr !== undefined && (typeof outcome.acr !== "string" || outcome.acr === "")) {
     throw new TypeError("completeAuthorization: outcome.acr must be a non-empty string");

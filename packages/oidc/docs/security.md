@@ -278,3 +278,5 @@ These are outside its scope. Each one is either the app's job or a known gap.
 - **Key management.** The package signs with the keys it is given. Storage of the private keys, the timing of rotation, and a compromised signing key are the app's. A key that leaks lets anyone forge ID tokens for that provider.
 - **Redirect URI registration.** The app registers each client's URIs. The package matches them exactly and does not decide which are safe.
 - **The provider's identity on the client side.** The client trusts discovery over `https`, the issuer match and the signatures from the provider's keys. It does not pin the keys or the endpoints beyond that.
+
+Next, [Issues](errors.md) lists every issue code these inputs produce, with its path and params, and what throws instead.

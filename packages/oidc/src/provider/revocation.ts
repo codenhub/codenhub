@@ -1,7 +1,7 @@
 import { digestKey } from "../shared/encoding";
 import { type GrantOfRecord, refuse } from "./diagnostics";
 import type { ResolvedOptions } from "./options";
-import { readAccessTokenRecord, readRefreshTokenRecord } from "./records";
+import { readAccessTokenRecord, readRefreshTokenConsumption } from "./records";
 import { revocationResponse, tokenErrorResponse } from "./responses";
 import { readClientRequest } from "./token";
 
@@ -59,7 +59,7 @@ export async function handleRevocation(options: ResolvedOptions, request: Reques
     return revoked(grant);
   }
 
-  const consumption = await options.store.consumeRefreshToken(key);
+  const consumption = readRefreshTokenConsumption(await options.store.consumeRefreshToken(key));
   if (consumption === undefined) {
     return revocationResponse();
   }
@@ -68,7 +68,7 @@ export async function handleRevocation(options: ResolvedOptions, request: Reques
     await options.store.revokeGrant(consumption.grantId);
     return revoked({ grantId: consumption.grantId });
   }
-  const record = readRefreshTokenRecord(consumption.record);
+  const { record } = consumption;
   const grant = { grantId: record.grantId, subject: record.subject };
   await options.store.revokeGrant(record.grantId);
   return record.clientId === clientId

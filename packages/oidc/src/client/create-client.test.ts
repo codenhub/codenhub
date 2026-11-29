@@ -1195,8 +1195,42 @@ describe("callback: Request input and response modes", () => {
     });
   });
 
+  it("accepts a URL that is not an instanceof URL, such as Next.js's request.nextUrl", async () => {
+    const op = createFakeOp();
+    const rp = clientFor(op);
+    const { pending, url } = await begin(op, rp);
+    /** A wrapper with the URL members, as Next.js's `NextURL` is, that does not extend `URL`. */
+    class WrappedUrl {
+      readonly #url: URL;
+      constructor(href: string) {
+        this.#url = new URL(href);
+      }
+      get href(): string {
+        return this.#url.href;
+      }
+      get searchParams(): URLSearchParams {
+        return this.#url.searchParams;
+      }
+    }
+    const nextUrl = new WrappedUrl(url) as unknown as URL;
+
+    expect(nextUrl).not.toBeInstanceOf(URL);
+    expect(await rp.callback(nextUrl, pending)).toMatchObject({ ok: true, value: { claims: { sub: "user-1" } } });
+  });
+
+  it("refuses a URL-like object for a form_post pending, as it refuses a URL", async () => {
+    const op = createFakeOp();
+    const rp = clientFor(op);
+    const { pending } = await begin(op, rp, {}, { responseMode: "form_post" });
+
+    expect(issuesOf(await rp.callback({ href: `${REDIRECT_URI}?code=c` } as unknown as URL, pending))).toEqual([
+      { code: "invalid_callback", path: ["callback", "method"] },
+    ]);
+  });
+
   it.each([
     ["an object with only a url", { url: REDIRECT_URI }],
+    ["an object whose href is not a string", { href: 7 }],
     ["an object whose headers have no get", { method: "GET", url: REDIRECT_URI, headers: {}, bodyUsed: false }],
     ["null", null],
   ])("rejects %s with TypeError", async (_name, input) => {

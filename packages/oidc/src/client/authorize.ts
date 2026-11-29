@@ -349,7 +349,8 @@ function readExtraParameters(value: unknown): readonly (readonly [string, string
 }
 
 /**
- * Refuses an option `authorize` does not read, and one a plain OAuth 2.0 client cannot use. The name is quoted only
+ * Refuses an option `authorize` does not read, and one a plain OAuth 2.0 client cannot use, by name even when its value
+ * is `undefined`, as every other call counts a member. The name is quoted only
  * when it looks like an identifier, so a key holding a character an identifier cannot, such as a URL passed as a key by
  * mistake, is not echoed.
  */
@@ -359,7 +360,7 @@ function checkOptionNames(request: object, openid: boolean): void {
     if (!KNOWN_OPTIONS.has(name)) {
       throw new TypeError(`authorize: ${label} is not an option; see AuthorizeOptions for the ones it reads`);
     }
-    if (!openid && OPENID_OPTIONS.includes(name) && (request as Record<string, unknown>)[name] !== undefined) {
+    if (!openid && OPENID_OPTIONS.includes(name)) {
       throw new TypeError(`authorize: ${name} needs an OpenID Provider, and this client has openid: false`);
     }
   }

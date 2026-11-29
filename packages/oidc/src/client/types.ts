@@ -602,8 +602,8 @@ export interface Client {
    *
    * @param request - The incoming request, before anything has read its body.
    * @returns Who signed out, or every issue found. Never throws for any request a sender can make.
-   * @throws {TypeError} When the request's body was already read, which is a bug in the calling code, such as
-   * middleware that parsed the form first.
+   * @throws {TypeError} When `request` is not a Fetch API request, such as an Express `req`, or its body was already
+   * read, such as by middleware that parsed the form first; both are bugs in the calling code.
    */
   readBackchannelLogout(request: Request): Promise<OidcResult<BackchannelLogout>>;
 }

@@ -1,4 +1,4 @@
-import type { AccessTokenRecord, CodeRecord, InteractionRecord, RefreshTokenRecord } from "./types";
+import type { AccessTokenRecord, CodeRecord, Consumption, InteractionRecord, RefreshTokenRecord } from "./types";
 
 /** The keys of `TRecord` that may be left out. */
 type OptionalKeys<TRecord> = { [K in keyof TRecord]-?: object extends Pick<TRecord, K> ? K : never }[keyof TRecord];
@@ -227,3 +227,56 @@ export const readAccessTokenRecord = (record: AccessTokenRecord): AccessTokenRec
  */
 export const readRefreshTokenRecord = (record: RefreshTokenRecord): RefreshTokenRecord =>
   readRecord(record, REFRESH_TOKEN_FIELDS, REFRESH_TOKEN_OPTIONAL, "consumeRefreshToken");
+
+/**
+ * Reads the answer of `consumeCode` or `consumeRefreshToken`: a `consumed` answer's record through `read`, and a
+ * `replayed` answer's `grantId`, which must be a non-empty string. A replay revokes the grant it names, so a store
+ * that answered without one, such as an adapter reading a misnamed column, would refuse the replay and leave the
+ * tokens it issued working, without a word.
+ */
+function readConsumption<TRecord>(
+  consumption: Consumption<TRecord> | undefined,
+  read: (record: TRecord) => TRecord,
+  source: string,
+): Consumption<TRecord> | undefined {
+  if (consumption === undefined) {
+    return undefined;
+  }
+  if (typeof consumption !== "object" || consumption === null) {
+    throw new TypeError(`OidcStore.${source}: an answer that is not an object`);
+  }
+  if (consumption.status === "consumed") {
+    return { status: "consumed", record: read(consumption.record) };
+  }
+  if (consumption.status === "replayed") {
+    if (typeof consumption.grantId !== "string" || consumption.grantId === "") {
+      throw new TypeError(`OidcStore.${source}: a replayed answer whose grantId is not a non-empty string`);
+    }
+    return consumption;
+  }
+  throw new TypeError(`OidcStore.${source}: an answer whose status is neither consumed nor replayed`);
+}
+
+/**
+ * Reads what `consumeCode` returned, with the record of a `consumed` code read as {@link readCodeRecord} does.
+ *
+ * @param consumption - What `consumeCode` returned.
+ * @returns The answer, or `undefined` as given.
+ * @throws {TypeError} When the answer, its status, a replay's `grantId` or a field of the record is malformed.
+ */
+export const readCodeConsumption = (
+  consumption: Consumption<CodeRecord> | undefined,
+): Consumption<CodeRecord> | undefined => readConsumption(consumption, readCodeRecord, "consumeCode");
+
+/**
+ * Reads what `consumeRefreshToken` returned, with the record of a `consumed` token read as
+ * {@link readRefreshTokenRecord} does.
+ *
+ * @param consumption - What `consumeRefreshToken` returned.
+ * @returns The answer, or `undefined` as given.
+ * @throws {TypeError} When the answer, its status, a replay's `grantId` or a field of the record is malformed.
+ */
+export const readRefreshTokenConsumption = (
+  consumption: Consumption<RefreshTokenRecord> | undefined,
+): Consumption<RefreshTokenRecord> | undefined =>
+  readConsumption(consumption, readRefreshTokenRecord, "consumeRefreshToken");

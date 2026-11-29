@@ -7,6 +7,7 @@ import { computeCodeChallenge } from "../shared/pkce";
 import { type MemoryStore, createMemoryStore } from "../testing/memory-store";
 import { reportRefusal } from "./diagnostics";
 import { type ResolvedOptions, resolveOptions } from "./options";
+import { handleRevocation } from "./revocation";
 import { hashClientSecret } from "./secrets";
 import { handleToken } from "./token";
 import type { ClientRecord, CodeRecord, ProviderDiagnostic, ProviderOptions, RefreshTokenRecord } from "./types";
@@ -457,6 +458,35 @@ describe("handleToken: authorization_code grant", () => {
     expect(await store.consumeRefreshToken(await digestKey(first.refresh_token ?? ""))).toBeUndefined();
   });
 
+  it("rejects a replay the store answers without a grantId, rather than revoke nothing", async () => {
+    const { options, store } = await setup();
+    const code = await saveCode(store);
+    expect((await handleToken(options, tokenRequest(codeBody(code)))).status).toBe(200);
+    store.consumeCode = async () => ({ status: "replayed", grantId: undefined as never });
+
+    await expect(handleToken(options, tokenRequest(codeBody(code)))).rejects.toThrow(
+      "OidcStore.consumeCode: a replayed answer whose grantId is not a non-empty string",
+    );
+  });
+
+  it("rejects a refresh token replay the store answers without a grantId, at the token and revocation endpoints", async () => {
+    const { options, store } = await setup();
+    store.consumeRefreshToken = async () => ({ status: "replayed", grantId: "" });
+    const message = "OidcStore.consumeRefreshToken: a replayed answer whose grantId is not a non-empty string";
+
+    await expect(handleToken(options, tokenRequest(refreshBody("spent")))).rejects.toThrow(message);
+    await expect(
+      handleRevocation(
+        options,
+        new Request(`${ISSUER}/revoke`, {
+          method: "POST",
+          headers: { "content-type": "application/x-www-form-urlencoded" },
+          body: new URLSearchParams({ token: "spent", client_id: "public" }).toString(),
+        }),
+      ),
+    ).rejects.toThrow(message);
+  });
+
   it("lets exactly one of two concurrent redemptions succeed", async () => {
     const { options, store } = await setup();
     const code = await saveCode(store);
@@ -763,6 +793,21 @@ describe("handleToken: a refresh after the client's record changes", () => {
     expect(payloadOf(narrowed.id_token)).not.toHaveProperty("name");
     expect(restored.scope).toBe("openid profile email offline_access");
     expect(payloadOf(restored.id_token)).toMatchObject({ name: "Ada Lovelace", email: "ada@example.com" });
+  });
+
+  it("still rotates the refresh token when the record no longer lists offline_access (decision 56)", async () => {
+    // Unlike a code exchange, which then issues no refresh token, a refresh keeps the family going until it expires
+    // or the app revokes the grant or refuses it in onRefresh, as a refresh request that leaves offline_access out
+    // does. Changing this signs out every user of the client on their next refresh, so it is a recorded decision.
+    const { options, store } = await setup({ clients: [PUBLIC] });
+    const issued = await redeemCode(options, store, { scopes: ["openid", "offline_access"] });
+
+    store.addClient(withScopes(["openid", "profile", "email"]));
+    const rotated = (await (await refresh(options, issued.refresh_token ?? "")).json()) as TokenBody;
+
+    expect(rotated.scope).toBe("openid");
+    expect(rotated.refresh_token).toEqual(expect.any(String));
+    expect((await refresh(options, rotated.refresh_token ?? "")).status).toBe(200);
   });
 
   it("tells onRefresh the narrowed scopes", async () => {

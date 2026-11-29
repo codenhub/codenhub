@@ -528,6 +528,18 @@ describe("readBackchannelLogout", () => {
     ]);
   });
 
+  it.each([
+    [
+      "an Express-style request whose headers is a plain object",
+      { method: "POST", url: "https://rp.example/bcl", headers: {}, body: {} },
+    ],
+    ["null", null],
+  ])("should throw TypeError for %s, not a Request", async (_name, request) => {
+    await expect(readBackchannelLogout(validatorWith(), request as unknown as Request)).rejects.toThrow(
+      "readBackchannelLogout: request must be a Request",
+    );
+  });
+
   it("should throw when the body was already read", async () => {
     const request = formRequest(new URLSearchParams({ logout_token: await tokenWith() }));
     await request.text();

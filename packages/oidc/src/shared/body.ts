@@ -16,6 +16,25 @@ export function assertBodyUnread(request: Request, operation: string): void {
 }
 
 /**
+ * Whether `input` is a Fetch API request, judged by the members the client reads rather than by `instanceof`, so a
+ * request built by another copy of the Fetch API, such as the `undici` package or another realm, is accepted.
+ */
+export function isRequestLike(input: unknown): input is Request {
+  if (typeof input !== "object" || input === null) {
+    return false;
+  }
+  const { method, url, headers, bodyUsed } = input as Record<string, unknown>;
+  return (
+    typeof method === "string" &&
+    typeof url === "string" &&
+    typeof bodyUsed === "boolean" &&
+    typeof headers === "object" &&
+    headers !== null &&
+    typeof (headers as { get?: unknown }).get === "function"
+  );
+}
+
+/**
  * Reads a request body as UTF-8 text, refusing it once it exceeds `maxBytes`.
  *
  * A `content-length` over the limit is refused without reading. The header can lie, so the byte count

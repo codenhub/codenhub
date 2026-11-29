@@ -661,7 +661,8 @@ describe("buildAuthorization: plain OAuth 2.0 client", () => {
     ["acrValues", ["a"]],
     ["claims", {}],
     ["claimsLocales", ["en"]],
-  ])("throws TypeError for %s, which only an OpenID Provider reads", async (name, value) => {
+    ["maxAge set to undefined", undefined, "maxAge"],
+  ])("throws TypeError for %s, which only an OpenID Provider reads", async (label, value, name = label) => {
     await expect(buildAuthorization(oauthOptions(), { [name]: value } as AuthorizeOptions)).rejects.toThrow(
       "openid: false",
     );
