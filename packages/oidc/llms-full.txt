@@ -715,7 +715,7 @@ if (signedIn.ok) {
 The differences from an OpenID client:
 
 - The metadata needs no `jwks_uri`, `response_types_supported`, `subject_types_supported` or `id_token_signing_alg_values_supported`. They are checked when present. No key set is created, and nothing is fetched from one.
-- `authorize` sends no `nonce`, and no `scope` unless you set one, which need not include `openid`. PKCE is still sent. `maxAge`, `idTokenHint`, `acrValues`, `claims` and `claimsLocales` reject with `TypeError`, since only an OpenID Provider reads them.
+- `authorize` sends no `nonce`, and no `scope` unless you set one, which need not include `openid`. PKCE is still sent. `maxAge`, `idTokenHint`, `acrValues`, `claims` and `claimsLocales` reject with `TypeError`, even when set to `undefined`, since only an OpenID Provider reads them.
 - `callback` returns `{ tokens, parameters }`. No ID token is required, and one in the response is ignored, even a malformed one: `tokens.idToken` is always absent.
 - `refresh` takes no `previous`, and returns `{ tokens }`.
 - `userinfo` takes no `subject`, accepts JSON only, and returns the object the provider sent, frozen, since such a provider promises no `sub`.
