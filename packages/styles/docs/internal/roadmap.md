@@ -1,6 +1,6 @@
 ---
 status: APPROVED
-last_updated: 2026-11-25
+last_updated: 2026-11-29
 scope: `@codenhub/styles` package direction.
 ---
 
@@ -18,7 +18,7 @@ Finished work is not tracked here. The current token contract, component coverag
 
 ## Current Focus
 
-0.11.0 adds the `data-contrast` and `data-motion` app settings, which let an app decide in place of the system's contrast and reduced-motion settings ([#582](https://github.com/codenhub/codenhub/issues/582)), as [App settings](../accessibility.md#app-settings) describes. Nothing else is committed to a version. The foundation was built for structure, not for a look: a new material part must pass [What enters the material contract](./model.md#what-enters-the-material-contract), independently of the aesthetic that would use it. An aesthetic the foundation cannot express without breaking that rule needs a separate decision before implementation.
+0.12.0 adds the [Vite plugin](./vite.md) and the [generator](#generator), and draws the checkbox marks in-house. The generator's utilities are merged; its other two parts are the work left before the release. Nothing else is committed to a version. The foundation was built for structure, not for a look: a new material part must pass [What enters the material contract](./model.md#what-enters-the-material-contract), independently of the aesthetic that would use it. An aesthetic the foundation cannot express without breaking that rule needs a separate decision before implementation.
 
 ## Planned
 
@@ -26,7 +26,9 @@ Finished work is not tracked here. The current token contract, component coverag
 
 A build step that writes the rules a project's files use: layout, spacing, sizing, display, and type utilities with Tailwind's names and values for a project that does not run Tailwind, then the package's own classes in place of trimming `dist/purge/`. Delivered through the Vite plugin and `chs build`, with no new option. [Generator](./generator.md) records its decisions, all taken by the maintainer by 2026-11-26.
 
-It ships in 0.12.0, with the package's own checkbox marks and the Vite plugin. An exception taken on 2026-11-25 deferred it to the release after, because its design still had open questions; it was reversed on 2026-11-26, since "Versioning" in `docs/specs/packages-lifecycle.md` rejects deferring a feature because it needs its own design, and the questions were decisions within the package, not a runtime, dependency, or outside decision it waits on.
+It ships whole in 0.12.0, with the Vite plugin: the utilities, already merged; [the package's own classes](./generator.md#the-packages-own-classes-second), which retire `dist/purge/`; and [decimals and fractions](./generator.md#decimals-and-fractions), such as `px-1.5`. The maintainer decided on 2026-11-29 not to release the utilities without the other two, since "Versioning" in `docs/specs/packages-lifecycle.md` allows deferring them only for a wait outside the package, and they have none.
+
+An exception taken on 2026-11-25 deferred the utilities past 0.12.0, because the design still had open questions; it was reversed on 2026-11-26, since "Versioning" in `docs/specs/packages-lifecycle.md` rejects deferring a feature because it needs its own design, and the questions were decisions within the package, not a runtime, dependency, or outside decision it waits on.
 
 ### Aesthetics
 

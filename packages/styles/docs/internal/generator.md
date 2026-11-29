@@ -1,6 +1,6 @@
 ---
 status: APPROVED
-last_updated: 2026-11-27
+last_updated: 2026-11-29
 scope: Decisions on a build step that writes, rather than trims, the rules a project's files use.
 ---
 
@@ -34,7 +34,7 @@ No new command, option, or configuration file. The Vite plugin and `chs build` f
 
 ### The package's own classes, second
 
-Once the utilities ship, the generator also writes the package's own classes, in place of trimming `dist/purge/index.css`. For the same classes its output is the trimmed stylesheet byte for byte, which a test holds. It retires `dist/purge/` (about 324 KB in every install), and it trims the entrypoints that trimming cannot reach without a second data file: `/components` and `/native`.
+In the same release as the utilities, 0.12.0, the generator also writes the package's own classes, in place of trimming `dist/purge/index.css`. For the same classes its output is the trimmed stylesheet byte for byte, which a test holds. It retires `dist/purge/` (about 324 KB in every install), and it trims the entrypoints that trimming cannot reach without a second data file: `/components` and `/native`.
 
 ## What this reverses
 
@@ -51,9 +51,9 @@ Tailwind 4 accepts any spacing number, so `mt-13` compiles there; the generator 
 
 The build fails on a name Tailwind does not compile, a name listed twice, one that is a class of the package's own, and one that sets an unregistered `--tw-*` property or nests a rule. `tests/integration/utilities.test.ts` compiles each class, plain and under each of the ten variants, with Tailwind, and compares the declarations with the generator's, after that release's minifier, so a value it only spells another way is not a difference. It loads the compiler through `@tailwindcss/cli` (`tests/integration/tailwind.ts`), as `tests/browser/tw-consumer.spec.ts` does, not through `@tailwindcss/node`, which pins its own `tailwindcss` exactly and so never runs the release the Tailwind workflow installs.
 
-### No decimals or fractions in the first release
+### Decimals and fractions
 
-Classes are found as words of letters, digits, `:`, and `-` (`src/trim/classes.ts`), so `px-1.5` and `w-1/2` would never be found, and the halves above are written only once the scan finds them. They are left out of the release that first ships the generator: adding them later breaks no page, while widening the word set changes what the scan keeps for the package's own classes too. Rejected: widening it in the same release, which puts a change to every project's trimmed stylesheet behind a feature most of them do not use.
+Classes are found as words of letters, digits, `:`, and `-` (`src/trim/classes.ts`), so `px-1.5` and `w-1/2` would never be found, and the halves above are written only once the scan finds them. Widening the word set changes what the scan keeps for the package's own classes too, so it changes every project's trimmed stylesheet. It ships in 0.12.0, the release that first ships the generator, as the maintainer decided on 2026-11-29. That reverses a decision of 2026-11-26 to leave them out of that release because adding them later breaks no page. It did not weigh "Versioning" in `docs/specs/packages-lifecycle.md`, which rejects deferring a feature because it is additive, and the change to every trimmed stylesheet only moves to a later release, after projects have adopted the narrower scan.
 
 ## Where a utility sits in the cascade
 
@@ -67,7 +67,7 @@ The values are frozen to `TAILWIND_VERSION` in `scripts/lib/compile.mjs`, the re
 
 ## What the consumer installs
 
-A JSON table under `dist/`, read through `readPackageFile` as `classes.json` is, so it is not copied into both `cli.js` and `vite.js`: each class's body and sort key, the theme values it reads, and the ten variant wrappers and their order. Measured on Tailwind 4.3.4, `dist/utilities.json` is 70,349 bytes, 11,946 gzipped, under the estimate of 110 to 130 KB made from a draft of the list, since each body is stored once, as declarations, and its selector is written when the generator runs; the code in each bundle is still estimated at 8 to 15 KB. The table also ships the theme values the utilities read that `dist/purge/index.css` does not declare, such as `--container-md`, and the build fails when one it does declare is not Tailwind's value. A body keeps Tailwind's references to the theme, so `mt-4` is `margin-top: calc(var(--spacing) * 4)` on both paths, and every step follows the one `--spacing` token the components read too. The variants are applied when the generator runs: every class compiled ahead under all ten measured 1,366,411 bytes, the size [Build command → No Tailwind utilities, ten variants](./cli.md#no-tailwind-utilities-ten-variants) already rejected. `dist/purge/` stays until [the package's own classes](#the-packages-own-classes-second) are generated too, so the first release grows each install by about 70 KB. The work is string handling and JSON, so the Node.js floor stays at 24.
+A JSON table under `dist/`, read through `readPackageFile` as `classes.json` is, so it is not copied into both `cli.js` and `vite.js`: each class's body and sort key, the theme values it reads, and the ten variant wrappers and their order. Measured on Tailwind 4.3.4, `dist/utilities.json` is 70,349 bytes, 11,946 gzipped, under the estimate of 110 to 130 KB made from a draft of the list, since each body is stored once, as declarations, and its selector is written when the generator runs; the code in each bundle is still estimated at 8 to 15 KB. The table also ships the theme values the utilities read that `dist/purge/index.css` does not declare, such as `--container-md`, and the build fails when one it does declare is not Tailwind's value. A body keeps Tailwind's references to the theme, so `mt-4` is `margin-top: calc(var(--spacing) * 4)` on both paths, and every step follows the one `--spacing` token the components read too. The variants are applied when the generator runs: every class compiled ahead under all ten measured 1,366,411 bytes, the size [Build command → No Tailwind utilities, ten variants](./cli.md#no-tailwind-utilities-ten-variants) already rejected. [The package's own classes](#the-packages-own-classes-second) ship in the same release and retire `dist/purge/`, so the table does not add to an install that drops it. The work is string handling and JSON, so the Node.js floor stays at 24.
 
 ## How it is built
 
