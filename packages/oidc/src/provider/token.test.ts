@@ -795,6 +795,21 @@ describe("handleToken: a refresh after the client's record changes", () => {
     expect(payloadOf(restored.id_token)).toMatchObject({ name: "Ada Lovelace", email: "ada@example.com" });
   });
 
+  it("still rotates the refresh token when the record no longer lists offline_access (decision 56)", async () => {
+    // Unlike a code exchange, which then issues no refresh token, a refresh keeps the family going until it expires
+    // or the app revokes the grant or refuses it in onRefresh, as a refresh request that leaves offline_access out
+    // does. Changing this signs out every user of the client on their next refresh, so it is a recorded decision.
+    const { options, store } = await setup({ clients: [PUBLIC] });
+    const issued = await redeemCode(options, store, { scopes: ["openid", "offline_access"] });
+
+    store.addClient(withScopes(["openid", "profile", "email"]));
+    const rotated = (await (await refresh(options, issued.refresh_token ?? "")).json()) as TokenBody;
+
+    expect(rotated.scope).toBe("openid");
+    expect(rotated.refresh_token).toEqual(expect.any(String));
+    expect((await refresh(options, rotated.refresh_token ?? "")).status).toBe(200);
+  });
+
   it("tells onRefresh the narrowed scopes", async () => {
     const seen: unknown[] = [];
     const { options, store } = await setup({
