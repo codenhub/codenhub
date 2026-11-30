@@ -6,7 +6,7 @@
         "default": {
           "files": {
             "dist/vite.js": {
-              "bytes": 27410,
+              "bytes": 27449,
               "declarations": {
                 "viteStyles": 3641,
                 "ProjectScan": 1616,
@@ -27,13 +27,13 @@
                 "findFiles": 330,
                 "findCacheDir": 321,
                 "readContentOption": 313,
+                "findClasses": 308,
                 "resolveEntry": 308,
                 "CHARACTER_CLASSES": 306,
                 "writeIfChanged": 300,
                 "reasonUnmatched": 290,
                 "purge": 283,
                 "reloadTrimmed": 274,
-                "findClasses": 269,
                 "updateTrimmed": 266,
                 "isWalked": 260,
                 "withTheme": 258,
@@ -143,13 +143,13 @@
               "bytes": 291
             }
           },
-          "gzip": 10466,
-          "minified": 27701
+          "gzip": 10480,
+          "minified": 27740
         },
         "viteStyles": {
           "files": {
             "dist/vite.js": {
-              "bytes": 27410,
+              "bytes": 27449,
               "declarations": {
                 "viteStyles": 3641,
                 "ProjectScan": 1616,
@@ -170,13 +170,13 @@
                 "findFiles": 330,
                 "findCacheDir": 321,
                 "readContentOption": 313,
+                "findClasses": 308,
                 "resolveEntry": 308,
                 "CHARACTER_CLASSES": 306,
                 "writeIfChanged": 300,
                 "reasonUnmatched": 290,
                 "purge": 283,
                 "reloadTrimmed": 274,
-                "findClasses": 269,
                 "updateTrimmed": 266,
                 "isWalked": 260,
                 "withTheme": 258,
@@ -286,13 +286,13 @@
               "bytes": 294
             }
           },
-          "gzip": 10469,
-          "minified": 27704
+          "gzip": 10483,
+          "minified": 27743
         }
       },
       "files": {
         "dist/vite.js": {
-          "bytes": 27410,
+          "bytes": 27449,
           "declarations": {
             "viteStyles": 3641,
             "ProjectScan": 1616,
@@ -313,13 +313,13 @@
             "findFiles": 330,
             "findCacheDir": 321,
             "readContentOption": 313,
+            "findClasses": 308,
             "resolveEntry": 308,
             "CHARACTER_CLASSES": 306,
             "writeIfChanged": 300,
             "reasonUnmatched": 290,
             "purge": 283,
             "reloadTrimmed": 274,
-            "findClasses": 269,
             "updateTrimmed": 266,
             "isWalked": 260,
             "withTheme": 258,
@@ -429,9 +429,9 @@
           "bytes": 308
         }
       },
-      "gzip": 10474,
-      "minified": 27718,
-      "sha256": "82588d7c17d42620e27482ddacb9d41eef55857e5371c0dfeb81b5163e7221aa"
+      "gzip": 10488,
+      "minified": 27757,
+      "sha256": "b3cdc07dc4b5234152b80b16a3d8bedc5de7586276874a09266a815f3f366a7a"
     }
   }
 }
