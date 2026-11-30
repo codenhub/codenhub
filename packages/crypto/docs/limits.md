@@ -42,6 +42,8 @@ Lowering a limit is allowed too, down to the hasher's own cost. Stored hashes ab
 
 Every hasher that checks your hashes needs limits at least as high as the cost of every hasher that writes them. If a Node.js server writes 128 MiB hashes and a Worker checks them, the Worker refuses them unless its `maxMemory` is raised too, and on Workers it cannot be raised that far, as [Runtimes](runtimes.md#cloudflare-workers) explains. Give every hasher in an app the same options and this takes care of itself.
 
+Outside Node.js, the WebAssembly core cannot go past 2 GiB of memory (`2_097_152` KiB) whatever the limit says: `hash` and `verify` reject with an `Error` for such a cost, rather than return a result.
+
 ## The password limit
 
 `maxPasswordBytes` bounds the password, counted in UTF-8 bytes after NFKC normalization. Over it, `hash` returns `password_too_long` and `verify` answers `isMatch: false`, both without deriving anything.

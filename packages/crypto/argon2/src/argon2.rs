@@ -123,7 +123,7 @@ struct Position {
     index: u32,
 }
 
-/// Maps the pseudo-random J1 to a block index within the reference lane (RFC 9106, section 3.4.1.2).
+/// Maps the pseudo-random J1 to a block index within the reference lane (RFC 9106, section 3.4.2).
 fn reference_index(shape: &Shape, position: &Position, j1: u32, is_same_lane: bool) -> u32 {
     let area = if position.pass == 0 {
         if position.slice == 0 {

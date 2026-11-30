@@ -48,8 +48,14 @@ fn base() -> u64 {
     align_up(unsafe { &__heap_base as *const u8 as usize } as u64)
 }
 
+/// Also refuses more than 2 GiB of blocks: `pointer::add` past `isize::MAX` bytes, which is 2^31 - 1 on
+/// wasm32, is undefined behavior, and only a limit raised far past its default reaches it.
 fn is_valid_cost(memory_kib: u32, passes: u32, lanes: u32) -> bool {
-    lanes >= 1 && lanes <= MAX_LANES && passes >= 1 && memory_kib as u64 >= 8 * lanes as u64
+    lanes >= 1
+        && lanes <= MAX_LANES
+        && passes >= 1
+        && memory_kib as u64 >= 8 * lanes as u64
+        && block_count(memory_kib, lanes) as u64 * BLOCK_BYTES as u64 <= isize::MAX as u64
 }
 
 fn blocks_offset(input_bytes: u32) -> u64 {
