@@ -192,16 +192,16 @@ From `hash`. The password is longer than `limits.maxPasswordBytes` UTF-8 bytes a
 
 From `verify`. The stored value is not a well-formed Argon2id PHC string. `params.check` names the first check that failed:
 
-| `check`      | What was wrong                                                                                      |
-| ------------ | --------------------------------------------------------------------------------------------------- |
-| `type`       | It is not a string, such as `null` from an empty column.                                            |
-| `length`     | It is longer than 256 characters.                                                                   |
-| `format`     | It does not have the five `$`-separated fields, such as an empty string or a truncated hash.        |
-| `algorithm`  | The algorithm field is not a PHC algorithm name.                                                    |
-| `version`    | The version field is not `v=` and a number.                                                         |
+| `check`      | What was wrong                                                                                                                                                                          |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `type`       | It is not a string, such as `null` from an empty column.                                                                                                                                |
+| `length`     | It is longer than 256 characters.                                                                                                                                                       |
+| `format`     | It does not have the five `$`-separated fields, such as an empty string or a truncated hash.                                                                                            |
+| `algorithm`  | The algorithm field is not a PHC algorithm name.                                                                                                                                        |
+| `version`    | The version field is not `v=` and a number.                                                                                                                                             |
 | `parameters` | The cost is not exactly `m=<n>,t=<n>,p=<n>`, in that order, with whole numbers and no leading zeros, or a number is out of RFC 9106's range, such as `t=0` or less than 8 KiB per lane. |
-| `salt`       | The salt is not canonical base64 without padding, or is shorter than 8 bytes.                       |
-| `hash`       | The key is not canonical base64 without padding, or is empty.                                       |
+| `salt`       | The salt is not canonical base64 without padding, or is shorter than 8 bytes.                                                                                                           |
+| `hash`       | The key is not canonical base64 without padding, or is empty.                                                                                                                           |
 
 Canonical means standard base64 (`+` and `/`, not the URL-safe `-` and `_`), no `=` padding, no whitespace, and no stray bits in the last character. Node.js and the reference implementation write exactly that.
 
@@ -212,11 +212,11 @@ Canonical means standard base64 (`+` and `/`, not the URL-safe `-` and `_`), no 
 
 From `verify`. The stored value is a well-formed PHC string, but not one this package checks. `params.check` says why:
 
-| `check`     | What it is                                                                         |
-| ----------- | ---------------------------------------------------------------------------------- |
-| `algorithm` | Another algorithm, such as bcrypt (`$2b$`), scrypt, PBKDF2, Argon2i or Argon2d.    |
-| `version`   | Argon2id version 16 (`v=16`), or a hash with no version field, which means 16.     |
-| `hash`      | An Argon2id key shorter than 16 bytes.                                             |
+| `check`     | What it is                                                                      |
+| ----------- | ------------------------------------------------------------------------------- |
+| `algorithm` | Another algorithm, such as bcrypt (`$2b$`), scrypt, PBKDF2, Argon2i or Argon2d. |
+| `version`   | Argon2id version 16 (`v=16`), or a hash with no version field, which means 16.  |
+| `hash`      | An Argon2id key shorter than 16 bytes.                                          |
 
 - `params`: `{ check }`.
 - Handle it: these are hashes from another system. If you are migrating, check them with the library that wrote them, then hash the password with this package at that sign-in.
@@ -225,13 +225,13 @@ From `verify`. The stored value is a well-formed PHC string, but not one this pa
 
 From `verify`. The stored hash is well formed, but one of its settings is above a [limit](docs/limits.md), so checking it could cost more than you allow.
 
-| `check`       | Limit                    |
-| ------------- | ------------------------ |
-| `memory`      | `limits.maxMemory`       |
-| `passes`      | `limits.maxPasses`       |
-| `parallelism` | `limits.maxParallelism`  |
-| `salt`        | 64 bytes, fixed          |
-| `hash`        | 64 bytes, fixed          |
+| `check`       | Limit                   |
+| ------------- | ----------------------- |
+| `memory`      | `limits.maxMemory`      |
+| `passes`      | `limits.maxPasses`      |
+| `parallelism` | `limits.maxParallelism` |
+| `salt`        | 64 bytes, fixed         |
+| `hash`        | 64 bytes, fixed         |
 
 - `params`: `{ check, maximum }`.
 - Handle it: if another hasher of yours wrote it with a higher cost, raise this hasher's limits to match. Otherwise treat it like `malformed_hash`: the row was tampered with.
@@ -285,11 +285,11 @@ Calls can overlap. Each call is independent, and the WebAssembly core runs one d
 
 Three options set what each new hash costs. They apply only to hashes this hasher makes; checking a stored hash uses the cost written in that hash.
 
-| Option        | Unit           | Default  | What raising it does                                                       |
-| ------------- | -------------- | -------- | -------------------------------------------------------------------------- |
-| `memory`      | KiB            | `19456`  | Each check fills that much memory, which is what slows guessing on GPUs.   |
-| `passes`      | passes         | `2`      | Each check goes over the memory that many times: more time, same memory.   |
-| `parallelism` | lanes          | `1`      | Splits the memory into lanes. More lanes do not make a hash stronger here. |
+| Option        | Unit   | Default | What raising it does                                                       |
+| ------------- | ------ | ------- | -------------------------------------------------------------------------- |
+| `memory`      | KiB    | `19456` | Each check fills that much memory, which is what slows guessing on GPUs.   |
+| `passes`      | passes | `2`     | Each check goes over the memory that many times: more time, same memory.   |
+| `parallelism` | lanes  | `1`     | Splits the memory into lanes. More lanes do not make a hash stronger here. |
 
 The defaults are OWASP's first recommended configuration for Argon2id: 19 MiB, two passes, one lane. Raise them when your servers can afford it:
 
@@ -347,12 +347,12 @@ This page covers the bounds a hasher checks before it does any work. They matter
 
 ## The defaults
 
-| Limit              | Default | Bounds                                          |
-| ------------------ | ------- | ----------------------------------------------- |
-| `maxMemory`        | `65536` | a stored hash's `m`, in KiB: 64 MiB             |
-| `maxPasses`        | `10`    | a stored hash's `t`                             |
-| `maxParallelism`   | `16`    | a stored hash's `p`                             |
-| `maxPasswordBytes` | `1024`  | a password, in UTF-8 bytes after normalization  |
+| Limit              | Default | Bounds                                         |
+| ------------------ | ------- | ---------------------------------------------- |
+| `maxMemory`        | `65536` | a stored hash's `m`, in KiB: 64 MiB            |
+| `maxPasses`        | `10`    | a stored hash's `t`                            |
+| `maxParallelism`   | `16`    | a stored hash's `p`                            |
+| `maxPasswordBytes` | `1024`  | a password, in UTF-8 bytes after normalization |
 
 The memory default leaves room above every OWASP configuration, the largest of which is 46 MiB, and stays well inside Cloudflare Workers' 128 MB per isolate. A stored hash over a limit gives a `hash_over_limit` failure that names the setting and the limit, such as `params: { check: "memory", maximum: 65536 }`.
 
@@ -402,11 +402,11 @@ This page covers what actually runs when you call `hash` or `verify` on each run
 
 The package has three builds, and your runtime or bundler picks one through `package.json` export conditions. You never import them by path.
 
-| Condition | Who picks it                                  | What it runs                                                                                     |
-| --------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `workerd` | Cloudflare Workers bundlers, such as Wrangler | The WebAssembly core, imported as a separate `argon2.wasm` module.                               |
+| Condition | Who picks it                                  | What it runs                                                                                        |
+| --------- | --------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `workerd` | Cloudflare Workers bundlers, such as Wrangler | The WebAssembly core, imported as a separate `argon2.wasm` module.                                  |
 | `node`    | Node.js, Bun, Deno                            | `node:crypto`'s native Argon2id when the runtime has a working one, the WebAssembly core otherwise. |
-| default   | Browsers and their bundlers, everything else  | The WebAssembly core, compiled from bytes the JavaScript carries.                                |
+| default   | Browsers and their bundlers, everything else  | The WebAssembly core, compiled from bytes the JavaScript carries.                                   |
 
 The WebAssembly core is about 26 KB, written for this package with no dependencies, and tested against RFC 9106's vectors, the reference implementation's, and Node.js's output for random inputs. Every build gives the same bytes for the same password, salt and cost, so where a hash was made never matters.
 
@@ -496,11 +496,11 @@ if (!check.value.isMatch) {
 
 There are three answers:
 
-| Result                                                    | Meaning                                                                     |
-| --------------------------------------------------------- | --------------------------------------------------------------------------- |
-| `{ ok: true, value: { isMatch: true, needsRehash } }`     | The password is right. `needsRehash` is covered below.                      |
-| `{ ok: true, value: { isMatch: false, needsRehash: false } }` | The password is wrong.                                                  |
-| `{ ok: false, error: { issues } }`                        | The stored string is not a hash this hasher checks. No password was tried. |
+| Result                                                        | Meaning                                                                    |
+| ------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `{ ok: true, value: { isMatch: true, needsRehash } }`         | The password is right. `needsRehash` is covered below.                     |
+| `{ ok: true, value: { isMatch: false, needsRehash: false } }` | The password is wrong.                                                     |
+| `{ ok: false, error: { issues } }`                            | The stored string is not a hash this hasher checks. No password was tried. |
 
 A wrong password is an ordinary answer, not a failure, because it is the expected outcome of a typo. A failure is about the stored string: it is malformed, it comes from another algorithm such as bcrypt, or its cost is above your limits. That usually means a bug, a migration that left old rows behind, or a row someone tampered with, which is why the example logs it. The issues never hold the password, the salt or the key, so logging them is safe. [Issues](docs/errors.md) lists each code.
 
