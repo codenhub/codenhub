@@ -66,8 +66,10 @@ const COMPILED_CEILINGS: Record<string, number> = {
      `dist/purge/`, 338,900 and 6,834 bytes before 0.12.0. */
   "dist/classes.json": 99_000,
   /* Read by the generator, never served (docs/internal/generator.md). 72,000
-     until the spacing steps took their halves, such as `px-1.5`. */
-  "dist/utilities.json": 89_500,
+     until the spacing steps took their halves, such as `px-1.5`, and 89,500
+     until 0.12.0 took `size-*`, `basis-*`, the grid lines, `order-*`, `z-*`,
+     and the other families generator.md records. */
+  "dist/utilities.json": 101_700,
 };
 
 describe("compiled stylesheets", () => {
