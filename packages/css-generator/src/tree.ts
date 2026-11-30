@@ -1,15 +1,16 @@
-/* The tree-shaker behind `chs build` and the Vite plugin: it reads the
-   stylesheet this package compiled and keeps the rules that can match the
-   classes a project uses.
+/* A stylesheet as a tree, and the tree-shaker over it: it keeps the rules that
+   can match the classes a project uses.
 
-   It parses only what `scripts/build-styles.mjs` writes: minified CSS with no
-   nesting, where every block is a style rule, a grouping at-rule that holds
-   rules (`@layer`, `@media`, `@supports`), or an at-rule whose body is kept
-   whole (`@property`, `@keyframes`). `tests/integration/purge.test.ts` holds
-   that: parsing and writing the stylesheet back gives the same bytes.
+   It parses only minified CSS with no nesting, as Lightning CSS writes it,
+   where every block is a style rule, a grouping at-rule that holds rules
+   (`@layer`, `@media`, `@supports`), or an at-rule whose body is kept whole
+   (`@property`, `@keyframes`). `@codenhub/styles` holds that on every
+   stylesheet it ships, in `tests/integration/purge.test.ts`: parsing and
+   writing one back gives the same bytes.
 
-   The syntax here is erasable TypeScript only, because `scripts/build-classes.mjs`
-   and `scripts/build-utilities.mjs` import this file as it is. */
+   The syntax here is erasable TypeScript only, because build scripts import
+   this package as it is, such as `scripts/build-classes.mjs` in
+   `@codenhub/styles`. */
 
 export type Node =
   | { kind: "statement"; text: string }
@@ -101,7 +102,7 @@ export function parse(css: string, start = 0, end = css.length): Node[] {
   while (index < end) {
     /* A comment between rules, such as Tailwind's licence banner, is kept as it
        is rather than read as part of the next prelude, together with the
-       whitespace before it: the package's own head follows the banner on a
+       whitespace before it: a package's own head follows the banner on a
        new line, and read into the prelude it hid the at-rule after it. */
     let comment = index;
 

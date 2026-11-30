@@ -2,11 +2,11 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { classSelector } from "@codenhub/css-generator";
 import postcss, { type AtRule } from "postcss";
 import { describe, expect, test } from "vitest";
 
 import { readOwnClasses, readSource } from "../../src/trim/index";
-import { classSelector } from "../../src/trim/purge";
 import { compile, loadDesignSystem, optimize, pinned, POLYFILLS_NONE } from "./tailwind";
 
 /* `dist/utilities.json` is the table the generator writes Tailwind utilities

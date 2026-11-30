@@ -3,7 +3,7 @@ import * as fs from "node:fs/promises";
 import path from "node:path";
 import { parseArgs } from "node:util";
 
-import { findFiles, readFiles, UnmatchedEntryError } from "@codenhub/scan";
+import { findFiles, readFiles, UnmatchedEntryError } from "@codenhub/file-scanner";
 
 import {
   COMPLETE,

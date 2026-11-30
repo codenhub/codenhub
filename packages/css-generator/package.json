@@ -1,8 +1,8 @@
 {
-  "name": "@codenhub/scan",
+  "name": "@codenhub/css-generator",
   "version": "0.0.0",
   "private": true,
-  "description": "Finds and reads the content files the build commands of @codenhub/styles and @codenhub/icons scan for class names.",
+  "description": "Finds the classes a project's files name and writes their CSS, for @codenhub/styles and @codenhub/icons.",
   "type": "module",
   "exports": {
     ".": "./src/index.ts"
@@ -12,6 +12,9 @@
     "test:coverage": "vitest run --coverage",
     "test:watch": "vitest",
     "typecheck": "tsc -b"
+  },
+  "dependencies": {
+    "@codenhub/file-scanner": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "catalog:",

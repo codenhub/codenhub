@@ -1,10 +1,11 @@
+import { classSelector, insertByKey, type KeyedRule, type Node, writeRule } from "@codenhub/css-generator";
+
 /* The generator: the rules of the Tailwind utilities a project names, written
    into a complete stylesheet before it is trimmed, for a project that does
    not run Tailwind (docs/internal/generator.md). Everything it writes is read
    from `dist/utilities.json`, which `scripts/build-utilities.mjs` reads from
    Tailwind when the package is built. */
 import { readPackageFile } from "./package";
-import { classSelector, type Node, parse } from "./purge";
 
 export const UTILITIES_TABLE = "dist/utilities.json";
 
@@ -69,10 +70,7 @@ export function generate(
       const variant = colon === -1 ? undefined : candidate.slice(0, colon);
       const [rank, body] = table.utilities[candidate.slice(colon + 1)]!;
       const selector = classSelector(candidate);
-      const css =
-        variant === undefined
-          ? `${selector}{${body}}`
-          : table.variants[variant]!.replaceAll("$s", () => selector).replaceAll("$b", () => body);
+      const css = writeRule(selector, body, variant === undefined ? undefined : table.variants[variant]);
 
       return { key: (variant === undefined ? 0 : variants.indexOf(variant) + 1) * table.stride + rank, body, css };
     })
@@ -97,35 +95,15 @@ export function generate(
   });
 }
 
-// Each rule written before the first node whose key is larger, and the rest after the last.
-function merge(
-  children: readonly Node[],
-  keys: readonly (number | null)[],
-  written: readonly { key: number; css: string }[],
-) {
+// Each rule written where Tailwind sorts it among the layer's own, which the table keys.
+function merge(children: readonly Node[], keys: readonly (number | null)[], written: readonly KeyedRule[]): Node[] {
   if (keys.length !== children.length) {
     throw new Error(
       `${UTILITIES_TABLE} keys ${keys.length} rules of the utilities layer, which holds ${children.length}; reinstall @codenhub/styles.`,
     );
   }
 
-  const merged: Node[] = [];
-  let next = 0;
-
-  children.forEach((child, index) => {
-    const key = keys[index];
-
-    for (; key !== null && key !== undefined && next < written.length && written[next]!.key < key; next += 1) {
-      merged.push(...parse(written[next]!.css));
-    }
-    merged.push(child);
-  });
-
-  for (; next < written.length; next += 1) {
-    merged.push(...parse(written[next]!.css));
-  }
-
-  return merged;
+  return insertByKey(children, keys, written);
 }
 
 // The values go in the theme layer's first rule, `:root`, where the source declares the others.

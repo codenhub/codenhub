@@ -1,6 +1,6 @@
 ---
 status: IMPLEMENTED
-last_updated: 2026-11-22
+last_updated: 2026-11-30
 scope: Design decisions, options, limits, and failure modes of the `chi` build command in `@codenhub/icons`, and the private scanner it shares with `@codenhub/styles`.
 ---
 
@@ -76,7 +76,7 @@ The plugins cannot do this, as [Roadmap](./roadmap.md) records, because they see
 
 ## The shared scanner
 
-Finding classes in files is the same work in both build commands: expand each content entry into files, read each file as text, and fail when an entry names no file. It lives in a private workspace package, `@codenhub/scan` in `packages/scan`, that both `@codenhub/icons` and `@codenhub/styles` inline, as [A private workspace package](../../../../docs/specs/packages-lifecycle.md#a-private-workspace-package) describes.
+Finding classes in files is the same work in both build commands: expand each content entry into files, read each file as text, and fail when an entry names no file. It lives in a private workspace package, `@codenhub/file-scanner` in `packages/file-scanner`, named `@codenhub/scan` until 2026-11-30, that both `@codenhub/icons` and `@codenhub/styles` inline, as [A private workspace package](../../../../docs/specs/packages-lifecycle.md#a-private-workspace-package) describes.
 
 **What it holds:**
 
@@ -92,8 +92,8 @@ Finding classes in files is the same work in both build commands: expand each co
 Rejected:
 
 - **A scanner in each package.** Today's state: `src/scanner/class-scanner.ts` here and `findFiles` in `@codenhub/styles`. The two already differ, one failing on an entry that matches nothing or a file it cannot read and the other skipping both, one reading a literal path first and the other not, and every fix would be made twice.
-- **One engine for both packages**, scanning and writing CSS. The two write CSS in opposite ways, as [The command generates](#the-command-generates-it-does-not-trim) says, so what they share stops at the words. An engine that held both ways would need candidates, providers, variants, and layer order, which is a general CSS compiler with two consumers to design it from.
-- **A public scanner package.** Rejected for now for the reasons under "Why private". Worth deciding again when a third consumer needs it, or when keeping two packages on one revision costs more than a release would.
+- **One engine for both packages**, scanning and writing CSS. The two write CSS in opposite ways, as [The command generates](#the-command-generates-it-does-not-trim) says, so what they share stops at the words. An engine that held both ways would need candidates, providers, variants, and layer order, which is a general CSS compiler with two consumers to design it from. Reversed, and planned in the [repository roadmap](../../../../docs/roadmap.md#current-focus) as the private `@codenhub/css-generator`: the `@codenhub/styles` generator has since built the variants and layer order, and this rejection did not weigh a project that uses both packages, which reads its files twice under two sets of rules.
+- **A public scanner package.** Rejected for now for the reasons under "Why private". Worth deciding again when a third consumer needs it, or when keeping two packages on one revision costs more than a release would. It was renamed `@codenhub/file-scanner` so that a later publication renames nothing.
 
 ## Dependencies
 

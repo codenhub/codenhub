@@ -539,6 +539,25 @@ importers:
         specifier: 'catalog:'
         version: 4.1.12(@types/node@26.6.6)(@vitest/coverage-v8@4.1.12)(jsdom@30.1.3)(vite@8.3.6(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.108.2)(yaml@2.9.1))
 
+  packages/css-generator:
+    dependencies:
+      '@codenhub/file-scanner':
+        specifier: workspace:*
+        version: link:../file-scanner
+    devDependencies:
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.6
+      '@vitest/coverage-v8':
+        specifier: 'catalog:'
+        version: 4.1.12(vitest@4.1.12)
+      typescript:
+        specifier: 'catalog:'
+        version: 6.0.3
+      vitest:
+        specifier: 'catalog:'
+        version: 4.1.12(@types/node@26.6.6)(@vitest/coverage-v8@4.1.12)(jsdom@30.1.3)(vite@8.3.6(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.108.2)(yaml@2.9.1))
+
   packages/error:
     devDependencies:
       '@playwright/test':
@@ -578,6 +597,21 @@ importers:
         specifier: 'catalog:'
         version: 4.1.12(@types/node@26.6.6)(@vitest/coverage-v8@4.1.12)(jsdom@30.1.3)(vite@8.3.6(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.108.2)(yaml@2.9.1))
 
+  packages/file-scanner:
+    devDependencies:
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.6
+      '@vitest/coverage-v8':
+        specifier: 'catalog:'
+        version: 4.1.12(vitest@4.1.12)
+      typescript:
+        specifier: 'catalog:'
+        version: 6.0.3
+      vitest:
+        specifier: 'catalog:'
+        version: 4.1.12(@types/node@26.6.6)(@vitest/coverage-v8@4.1.12)(jsdom@30.1.3)(vite@8.3.6(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.108.2)(yaml@2.9.1))
+
   packages/i18n:
     devDependencies:
       '@codenhub/error':
@@ -610,9 +644,9 @@ importers:
 
   packages/icons:
     devDependencies:
-      '@codenhub/scan':
+      '@codenhub/file-scanner':
         specifier: workspace:*
-        version: link:../scan
+        version: link:../file-scanner
       '@codenhub/tools':
         specifier: workspace:*
         version: link:../tools
@@ -908,21 +942,6 @@ importers:
         specifier: 'catalog:'
         version: 8.3.6(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.108.2)(yaml@2.9.1)
 
-  packages/scan:
-    devDependencies:
-      '@types/node':
-        specifier: 'catalog:'
-        version: 26.6.6
-      '@vitest/coverage-v8':
-        specifier: 'catalog:'
-        version: 4.1.12(vitest@4.1.12)
-      typescript:
-        specifier: 'catalog:'
-        version: 6.0.3
-      vitest:
-        specifier: 'catalog:'
-        version: 4.1.12(@types/node@26.6.6)(@vitest/coverage-v8@4.1.12)(jsdom@30.1.3)(vite@8.3.6(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.108.2)(yaml@2.9.1))
-
   packages/skills:
     devDependencies:
       '@types/node':
@@ -982,9 +1001,12 @@ importers:
 
   packages/styles:
     devDependencies:
-      '@codenhub/scan':
+      '@codenhub/css-generator':
         specifier: workspace:*
-        version: link:../scan
+        version: link:../css-generator
+      '@codenhub/file-scanner':
+        specifier: workspace:*
+        version: link:../file-scanner
       '@codenhub/tools':
         specifier: workspace:*
         version: link:../tools

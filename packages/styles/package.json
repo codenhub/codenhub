@@ -263,7 +263,8 @@
     "typecheck": "tsc -b"
   },
   "devDependencies": {
-    "@codenhub/scan": "workspace:*",
+    "@codenhub/css-generator": "workspace:*",
+    "@codenhub/file-scanner": "workspace:*",
     "@codenhub/tools": "workspace:*",
     "@playwright/test": "catalog:",
     "@tailwindcss/cli": "catalog:",
@@ -292,7 +293,8 @@
   },
   "codenhub": {
     "bundled": [
-      "@codenhub/scan"
+      "@codenhub/css-generator",
+      "@codenhub/file-scanner"
     ],
     "label": "StyleKit",
     "status": "active",

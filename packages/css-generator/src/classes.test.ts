@@ -1,0 +1,32 @@
+import { describe, expect, it } from "vitest";
+
+import { findClasses } from "./classes.ts";
+
+const known = new Set(["btn", "primary", "md:flex", "px-1", "px-1.5", "w-1/2"]);
+const found = (content: string) => [...findClasses(content, known)];
+
+describe("findClasses", () => {
+  it.each([
+    ["a class attribute", `<a class="btn primary">`, ["btn", "primary"]],
+    ["a variant", `<div class="md:flex">`, ["md:flex"]],
+    ["a Svelte class directive", `<a class:primary={isPrimary}>`, ["primary"]],
+    ["a CSS module's property", "styles.btn", ["btn"]],
+    ["a half step, not the whole step before its dot", `<div class="px-1.5">`, ["px-1.5"]],
+    ["a fraction", `<div class="w-1/2">`, ["w-1/2"]],
+    ["a half step that ends a sentence", "// keeps px-1.5.", ["px-1.5"]],
+    ["a class directive on a half step", `<div class:px-1.5={tight}>`, ["px-1.5"]],
+  ])("finds %s", (_case, content, names) => {
+    expect(found(content)).toEqual(names);
+  });
+
+  it("finds nothing in a word that only holds a known class", () => {
+    expect(found("buttons btn-group")).toEqual([]);
+  });
+
+  it("reads a long run of dots in linear time", () => {
+    const start = performance.now();
+
+    expect(found(`${".".repeat(100_000)}x btn`)).toEqual(["btn"]);
+    expect(performance.now() - start).toBeLessThan(1000);
+  });
+});

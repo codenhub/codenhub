@@ -1,0 +1,22 @@
+{
+  "name": "@codenhub/file-scanner",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Finds, reads, and watches the files of a project that a build reads as text: globs, .gitignore rules, binaries, and encodings.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "test:watch": "vitest",
+    "typecheck": "tsc -b"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "@vitest/coverage-v8": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

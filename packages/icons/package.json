@@ -183,7 +183,7 @@
     "typecheck": "tsc -b"
   },
   "devDependencies": {
-    "@codenhub/scan": "workspace:*",
+    "@codenhub/file-scanner": "workspace:*",
     "@codenhub/tools": "workspace:*",
     "@material-symbols/svg-400": "0.48.3",
     "@phosphor-icons/core": "2.1.1",
@@ -223,7 +223,7 @@
   },
   "codenhub": {
     "bundled": [
-      "@codenhub/scan"
+      "@codenhub/file-scanner"
     ],
     "label": "IconKit",
     "status": "active",

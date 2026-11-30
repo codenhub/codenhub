@@ -24,10 +24,10 @@ import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { classesOf, parse, serialize } from "@codenhub/css-generator";
 import { compile, optimize, Polyfills } from "@tailwindcss/node";
 
 import { withVariants } from "../src/trim/own.ts";
-import { classesOf, parse, serialize } from "../src/trim/purge.ts";
 import { STYLES_ENTRIES } from "./lib/entries.mjs";
 import { VARIANTS } from "./lib/utilities.mjs";
 

@@ -352,3 +352,7 @@ function isFileOrUnknown(file: string): boolean {
     return true;
   }
 }
+
+export { isBinary, waitUntilWritten } from "./read.ts";
+export { ignoreFilesAbove, isInside, isWalked, UnreadablePathError, walkProject } from "./walk.ts";
+export type { WalkOptions } from "./walk.ts";

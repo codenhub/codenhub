@@ -1,11 +1,14 @@
+import { type ClassSet, type Node, parse } from "@codenhub/css-generator";
+
 import type { Utilities } from "./generate";
 import { type ClassTable, CLASSES_TABLE, withVariants } from "./own";
 /* What `chs build` and the Vite plugin share, so for the same classes both
    write the same bytes. */
 import { readPackageFile } from "./package";
-import { type ClassSet, type Node, parse } from "./purge";
 
-export { findClasses, HEAD_BYTES, isPackageCopy, WRITTEN_HEAD } from "./classes";
+export { findClasses, format, parse, purge, serialize } from "@codenhub/css-generator";
+export type { ClassSet, Node } from "@codenhub/css-generator";
+export { HEAD_BYTES, isPackageCopy, WRITTEN_HEAD } from "./classes";
 export {
   findPackageRoot,
   readAestheticNames,
@@ -16,8 +19,6 @@ export {
 } from "./package";
 export { generate, readUtilities } from "./generate";
 export type { Utilities } from "./generate";
-export { format, parse, purge, serialize } from "./purge";
-export type { ClassSet, Node } from "./purge";
 export { createTemporary, replaceFile, systemReason } from "./write";
 
 // The package's `engines` floor, checked at run time because an older Node.js installs the package without complaint.

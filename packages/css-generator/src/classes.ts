@@ -1,0 +1,60 @@
+import { splitWords } from "@codenhub/file-scanner";
+
+/**
+ * Yields each class in `known` that the content names, as often as it names it.
+ *
+ * Content is read as text and never run, as Tailwind reads it: every run of characters a class
+ * name can hold is a word, and a word counts when it is a known class. A word that is not one is
+ * read again by its parts around each colon, so Svelte's `class:primary={isPrimary}` and a Ruby
+ * `btn: true` are found. A word may hold a dot or a slash, for a class such as `px-1.5` or `w-1/2`;
+ * one that is not a class is read again by its parts around each, so `styles.btn` finds `btn`. No
+ * class starts or ends with either, so one at an end is punctuation, as the full stop in
+ * `// keeps px-1.5.`, and is left off first.
+ *
+ * @yields Each known class the content names, in the order it appears.
+ */
+export function* findClasses(content: string, known: ReadonlySet<string>): Generator<string, void, undefined> {
+  for (const raw of splitWords(content, String.raw`\w:\-./`)) {
+    const word = trimDotsAndSlashes(raw);
+
+    if (known.has(word)) {
+      yield word;
+    } else if (!/[./]/.test(word)) {
+      yield* findInWord(word, known);
+    } else {
+      // `class:px-1.5`: a part around a colon that is a class only with its dot, and is not read again.
+      const parts = word.split(":");
+      const dotted = parts.filter((part) => /[./]/.test(part) && known.has(part));
+      const rest = parts.map((part) => (dotted.includes(part) ? "" : part)).join(":");
+
+      yield* dotted;
+
+      for (const part of rest.split(/[./]/)) {
+        yield* findInWord(part, known);
+      }
+    }
+  }
+}
+
+// A loop rather than `/[./]+$/`, which backtracks from every dot and takes quadratic time on a long run of them.
+function trimDotsAndSlashes(word: string): string {
+  let start = 0;
+  let end = word.length;
+
+  while (start < end && (word[start] === "." || word[start] === "/")) {
+    start++;
+  }
+  while (end > start && (word[end - 1] === "." || word[end - 1] === "/")) {
+    end--;
+  }
+
+  return word.slice(start, end);
+}
+
+function* findInWord(word: string, known: ReadonlySet<string>): Generator<string, void, undefined> {
+  if (known.has(word)) {
+    yield word;
+  } else if (word.includes(":")) {
+    yield* word.split(":").filter((part) => known.has(part));
+  }
+}
