@@ -1,0 +1,6 @@
+[build]
+target = "wasm32-unknown-unknown"
+
+[target.wasm32-unknown-unknown]
+# SIMD lets LLVM vectorize the block compression; every runtime the package supports runs it.
+rustflags = ["-C", "target-feature=+simd128"]

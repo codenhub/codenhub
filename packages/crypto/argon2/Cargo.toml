@@ -1,0 +1,22 @@
+[package]
+name = "argon2"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "The Argon2id core of @codenhub/crypto, built to WebAssembly with no crates."
+
+[lib]
+crate-type = ["cdylib"]
+path = "src/lib.rs"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+debug = false
+strip = true
+incremental = false
+
+[profile.dev]
+panic = "abort"
