@@ -1,6 +1,6 @@
 ---
 status: APPROVED
-last_updated: 2026-11-18
+last_updated: 2026-11-30
 scope: repo-wide direction for the workspace's packages and deploy surfaces
 ---
 
@@ -26,6 +26,8 @@ Durable direction for the workspace: what is being worked on now, what is intend
 
 - **Repository governance.** `SECURITY.md`, the issue forms, the label list, and the pull-request template have landed. `CODEOWNERS` pays off once more than one person reviews here.
 - **Backfill package demos.** `apps/demo` aggregates `packages/*/demo/`, and only `icons`, `styles`, `theme`, and `toaster` have one; every other public package is missing from the deployed surface.
+- **`@codenhub/crypto`.** Argon2id password hashing that gives the same bytes on Node.js, Bun, Deno, Workers and browsers, so Symbolon's database moves between Node.js and Workers in both directions without password resets. `packages/crypto/docs/internal/scope.md` holds its scope, invariants and decisions.
+- **`@codenhub/mail`.** Sending mail over SMTP on every runtime that opens TCP connections (Node.js, Bun, Deno, Workers), with the general name leaving room for receiving over IMAP later. It follows `@codenhub/crypto`, and its scope document comes first.
 - **Bootstrap the unpublished packages.** `components` and `kbd` have never been published; each needs one manual `hub publish` from a maintainer's machine before its trusted publisher can be configured on npm.
 
 ## Later / Possible
