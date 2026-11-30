@@ -88,9 +88,14 @@ export function createWasmArgon2id(instantiate: () => Promise<WebAssembly.Instan
       throw error;
     }
   };
-  return async (request) => {
-    core ??= load();
-    const ready = await core;
+  const run: Argon2id = async (request) => {
+    const pending = (core ??= load());
+    const ready = await pending;
+    if (core !== pending) {
+      // A call that ran first failed and zeroed this instance, its constants included, while this one
+      // waited for it, so this one starts over on a fresh instance.
+      return run(request);
+    }
     try {
       return runCore(ready, request);
     } catch (error) {
@@ -101,6 +106,7 @@ export function createWasmArgon2id(instantiate: () => Promise<WebAssembly.Instan
       throw error;
     }
   };
+  return run;
 }
 
 /** Decodes standard base64 with `atob`, which every supported runtime has. */

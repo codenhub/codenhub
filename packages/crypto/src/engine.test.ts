@@ -100,6 +100,33 @@ describe("the WebAssembly core", () => {
     expect(contains(key)).toBe(false);
   });
 
+  it("refuses 2 GiB of blocks or more before growing its memory, where wasm32 offsets overflow", async () => {
+    const { exports } = (await WebAssembly.instantiate(bytesFromBase64(CORE_BASE64), {})).instance;
+    const { memory, reserve } = exports as { memory: WebAssembly.Memory; reserve: (...args: number[]) => number };
+    const before = memory.buffer.byteLength;
+    expect(reserve(64, 2_097_152, 1)).toBe(0);
+    expect(reserve(64, 4_294_967_295, 16)).toBe(0);
+    expect(memory.buffer.byteLength).toBe(before);
+  });
+
+  it("gives a call waiting on the core the right key when a call before it fails and drops the core", async () => {
+    const argon2id = createWasmArgon2id(
+      async () => (await WebAssembly.instantiate(bytesFromBase64(CORE_BASE64), {})).instance,
+    );
+    const refused = {
+      password: new Uint8Array(1),
+      salt: new Uint8Array(4),
+      memory: 8,
+      passes: 1,
+      parallelism: 1,
+      tagLength: 32,
+    };
+    const { expected, ...vector } = RFC_9106;
+    const [failed, waiting] = await Promise.allSettled([argon2id(refused), argon2id(vector)]);
+    expect(failed.status).toBe("rejected");
+    expect(waiting.status === "fulfilled" ? toHex(waiting.value) : waiting.reason).toBe(expected);
+  });
+
   it("retries instantiation after it fails, as under a policy that later allows WebAssembly", async () => {
     let attempts = 0;
     const argon2id = createWasmArgon2id(async () => {
