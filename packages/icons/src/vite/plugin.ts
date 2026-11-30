@@ -1,4 +1,4 @@
-import { readFiles } from "@codenhub/scan";
+import { readFiles } from "@codenhub/file-scanner";
 import type { Plugin, ViteDevServer } from "vite";
 
 import {

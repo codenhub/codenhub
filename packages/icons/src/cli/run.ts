@@ -4,7 +4,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
-import { findFiles, readFiles, UnmatchedEntryError } from "@codenhub/scan";
+import { findFiles, readFiles, UnmatchedEntryError } from "@codenhub/file-scanner";
 
 import { renderAttributionBanner, renderSuppressedAttributionWarning } from "../catalog/attribution.js";
 import { parseIconClass, resolveIconClassName } from "../core/class-names.js";

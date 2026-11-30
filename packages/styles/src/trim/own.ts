@@ -6,7 +6,7 @@
 
    The syntax here is erasable TypeScript only, because the build scripts
    import this file as it is. */
-import { classesOf, type Node, parse, purge } from "./purge.ts";
+import { classesOf, type Node, parse, purge } from "@codenhub/css-generator";
 
 export const CLASSES_TABLE = "dist/classes.json";
 

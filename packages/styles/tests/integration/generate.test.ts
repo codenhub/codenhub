@@ -1,12 +1,12 @@
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { classSelector, type Node, purge, serialize } from "@codenhub/css-generator";
 import postcss, { type Container, type Rule } from "postcss";
 import { describe, expect, test } from "vitest";
 
 import { generate, readUtilities } from "../../src/trim/generate";
 import { COMPLETE, readOwnClasses, readSource, usedClasses } from "../../src/trim/index";
-import { classSelector, type Node, purge, serialize } from "../../src/trim/purge";
 import { compile, optimize, POLYFILLS_NONE } from "./tailwind";
 
 /* The generator writes a utility where Tailwind sorts it among the package's

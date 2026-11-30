@@ -1,6 +1,6 @@
 ---
 status: APPROVED
-last_updated: 2026-11-27
+last_updated: 2026-11-30
 scope: `@codenhub/styles` package test strategy.
 ---
 
@@ -80,7 +80,6 @@ packages/styles/
       size.test.ts
       source.test.ts
       utilities.test.ts
-      vite-ignore.test.ts
       vite.test.ts
 ```
 
@@ -146,7 +145,7 @@ Node-based Vitest checks validate every published target. Every compiled export 
 
 `own.test.ts` holds the variants `dist/classes.json` puts into `dist/index.css`, `dist/components.css`, and `dist/native.css` to the utilities layer Tailwind compiles from each one's `/tw` entry with every class a trim may drop, so for the same classes a trim writes what it wrote from `dist/purge/index.css` before 0.12.0. It compiles with the release `src/base/` was copied from, through the package's own `@tailwindcss/node`, with `tailwindcss` resolved to that release's, since it holds bytes the build wrote: 4.3.2 minifies the same rules differently, merging `.focus:interactive:focus` into `.focus:hoverable:focus`. `classes.test.ts` holds how words are read from content: a half step such as `px-1.5` is found, and the package's own docs give the same package classes as the scan before 0.12.0, whose words held no dot or slash.
 
-`vite.test.ts` runs the [Vite plugin](./vite.md) inside a real Vite: builds through JavaScript, CSS, Sass, and Lightning CSS imports, an SSR build, the dev server and its live updates over its WebSocket, `vite build --watch`, the files the scan leaves out, every failure it reports, and the byte equality with `chs build` that [The same stylesheet](./vite.md#the-same-stylesheet-as-chs-build) records. It runs against the catalog Vite and, in `.github/workflows/vite.yml`, against the other releases the peer range covers. `vite-ignore.test.ts` holds the `.gitignore` matcher to `git ls-files --others --exclude-standard` on the same files.
+`vite.test.ts` runs the [Vite plugin](./vite.md) inside a real Vite: builds through JavaScript, CSS, Sass, and Lightning CSS imports, an SSR build, the dev server and its live updates over its WebSocket, `vite build --watch`, the files the scan leaves out, every failure it reports, and the byte equality with `chs build` that [The same stylesheet](./vite.md#the-same-stylesheet-as-chs-build) records. It runs against the catalog Vite and, in `.github/workflows/vite.yml`, against the other releases the peer range covers. The `.gitignore` matcher it runs on is held to `git ls-files --others --exclude-standard` on the same files by `src/walk.test.ts` in `@codenhub/file-scanner`, and the CSS tree and tree-shaker by `src/tree.test.ts` in `@codenhub/css-generator`; `purge.test.ts` here holds them on the stylesheets the package ships.
 
 `utilities.test.ts` holds `dist/utilities.json`, the table the [generator](./generator.md) writes Tailwind utilities from, to the Tailwind installed, through the `@tailwindcss/node` that `@tailwindcss/cli` brings, as `adapter.test.ts` does: each utility, plain and under each of the ten variants, declares what Tailwind declares for it; the theme values the table ships are those of the release `src/base/` was copied from, compiled as `own.test.ts` compiles, since a project that does not run Tailwind has no release of its own and those values change between releases, as `--font-sans` did in 4.3.4; the utilities sort in the order Tailwind writes them; and the rules of the complete stylesheet's utilities layer, with its variants put in, that carry a key carry them in order.
 

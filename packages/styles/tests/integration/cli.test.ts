@@ -4,11 +4,11 @@ import { createRequire } from "node:module";
 import { tmpdir, userInfo } from "node:os";
 import path from "node:path";
 
+import { classesOf, parse } from "@codenhub/css-generator";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { run } from "../../src/cli/run";
 import { findPackageRoot } from "../../src/trim";
-import { classesOf, parse } from "../../src/trim/purge";
 
 const { version } = createRequire(import.meta.url)("../../package.json") as { version: string };
 const packageRoot = path.resolve(import.meta.dirname, "../..");

@@ -1,12 +1,22 @@
 import fs from "node:fs";
 import path from "node:path";
-import { setTimeout as delay } from "node:timers/promises";
 
-import { findFiles, readFiles, UnmatchedEntryError } from "@codenhub/scan";
+import {
+  findFiles,
+  ignoreFilesAbove,
+  isBinary,
+  isInside,
+  isWalked,
+  readFiles,
+  UnmatchedEntryError,
+  UnreadablePathError,
+  waitUntilWritten,
+  walkProject,
+  type WalkOptions,
+} from "@codenhub/file-scanner";
 
 import { findClasses, isPackageCopy } from "../trim";
 import { cannotRead, pluginError } from "./errors";
-import { ignoreFilesAbove, isInside, isWalked, unreadable, walkProject } from "./ignore";
 
 export interface ScanOptions {
   // The Vite root, as the system resolves it.
@@ -27,11 +37,6 @@ export interface ScanOptions {
 /* The extensions Vite processes as CSS. A property value is a word too, and
    `border: 1px solid` would keep `.solid`. */
 const STYLESHEET = /\.(?:css|less|sass|scss|styl|stylus|pcss|postcss|sss)$/i;
-// How much of a file git reads to call it binary.
-const BINARY_PROBE = 8000;
-// How long a file reported empty is waited on for its text: 10 polls, 10 ms apart.
-const WRITE_POLLS = 10;
-const WRITE_POLL_MS = 10;
 const NONE: ReadonlySet<string> = new Set();
 
 export type FileEvent = "create" | "update" | "delete";
@@ -63,7 +68,7 @@ export class ProjectScan {
       // oxlint-disable-next-line no-await-in-loop -- one file at a time, so a large project holds one file's text
       byFile.set(file, await this.#classesIn(readNamed(file)));
     }
-    for (const file of walkProject({ root: this.#options.root, skip: this.#skip })) {
+    for (const file of walk({ root: this.#options.root, skip: this.#skip })) {
       if (!named.has(file) && !STYLESHEET.test(file)) {
         // oxlint-disable-next-line no-await-in-loop -- as above
         byFile.set(file, await this.#classesIn(readWalked(file)));
@@ -104,14 +109,14 @@ export class ProjectScan {
     }
     if (this.#named.has(file) || (event === "create" && this.#isNamedNow(file))) {
       this.#named.add(file);
-      await untilWritten(file);
+      await waitUntilWritten(file);
 
       return this.#record(file, await this.#classesIn(readNamed(file)));
     }
-    if (STYLESHEET.test(file) || !isWalked({ root, skip: this.#skip }, file)) {
+    if (STYLESHEET.test(file) || !isWalkedOrFail({ root, skip: this.#skip }, file)) {
       return false;
     }
-    await untilWritten(file);
+    await waitUntilWritten(file);
 
     return this.#record(file, await this.#classesIn(readWalked(file)));
   }
@@ -257,43 +262,37 @@ function readWalked(file: string): string | undefined {
   }
 }
 
-/* Writing a file empties it before its text lands, and the watcher can report
-   the change in between. Chokidar 3, which Vite 5 to 8 bundle, drops a second
-   change within 50 ms, so the write that follows may never be reported, and
-   the file's classes would be lost until it changes again. A file that is
-   empty is waited on until it holds text, for at most 100 ms, as Vite's own
-   `read()` waits (vitejs/vite#610); one emptied again in that time is still
-   waited on. A file that cannot be read is left to the read, which reports it. */
-async function untilWritten(file: string): Promise<void> {
-  const isEmpty = (): boolean => {
-    try {
-      return fs.statSync(file).size === 0;
-    } catch {
-      return false;
-    }
-  };
-
-  for (let poll = 0; poll < WRITE_POLLS && isEmpty(); poll += 1) {
-    // oxlint-disable-next-line no-await-in-loop -- each poll waits on the one before
-    await delay(WRITE_POLL_MS);
+/* The walk's failures, in the plugin's words: a `.gitignore` is read before
+   any rule applies, so no `.gitignore` can leave it out. */
+function* walk(options: WalkOptions): Generator<string, void, undefined> {
+  try {
+    yield* walkProject(options);
+  } catch (error) {
+    throw fromWalk(error);
   }
 }
 
-/* By git's rule, a file with a NUL byte in its first bytes, unless it starts
-   with a UTF-16 byte order mark. Only those bytes are read, so a video costs
-   nothing. */
-function isBinary(file: string): boolean {
-  const head = Buffer.alloc(BINARY_PROBE);
-  const handle = fs.openSync(file, "r");
-  let length: number;
-
+function isWalkedOrFail(options: WalkOptions, file: string): boolean {
   try {
-    length = fs.readSync(handle, head, 0, BINARY_PROBE, 0);
-  } finally {
-    fs.closeSync(handle);
+    return isWalked(options, file);
+  } catch (error) {
+    throw fromWalk(error);
+  }
+}
+
+function fromWalk(error: unknown): unknown {
+  if (!(error instanceof UnreadablePathError)) {
+    return error;
   }
 
-  const isUtf16 = (head[0] === 0xff && head[1] === 0xfe) || (head[0] === 0xfe && head[1] === 0xff);
+  return cannotRead({
+    file: error.path,
+    error: error.cause,
+    remedy: error.isIgnoreFile ? "remove it" : "add it to .gitignore",
+  });
+}
 
-  return !isUtf16 && head.subarray(0, length).includes(0);
+// A file the walk found and cannot read, which `.gitignore` can leave out.
+function unreadable(file: string, error: unknown): Error {
+  return cannotRead({ file, error, remedy: "add it to .gitignore" });
 }

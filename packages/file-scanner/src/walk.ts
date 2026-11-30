@@ -1,13 +1,11 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { cannotRead } from "./errors";
-
-/* Which files under the Vite root the plugin reads: everything but what
-   `.gitignore` excludes, `node_modules`, `.git`, and the folders it is told to
-   skip. The `.gitignore` rules are git's, ported from its `dir.c` and
-   `wildmatch.c`, so a project reads the same files whether git is installed or
-   not; `tests/integration/vite-ignore.test.ts` holds them to git itself. Git
+/* Which files under a project's root are read: everything but what
+   `.gitignore` excludes, `node_modules`, `.git`, and the folders the caller
+   skips, such as build output. The `.gitignore` rules are git's, ported from
+   its `dir.c` and `wildmatch.c`, so a project reads the same files whether git
+   is installed or not; `walk.test.ts` holds them to git itself. Git
    matches bytes, so paths and patterns are matched as their UTF-8 bytes, each
    byte one character of a latin1 string: `?` matches one byte of `é`. */
 
@@ -22,7 +20,28 @@ const SKIPPED_FOLDERS = new Set(["node_modules", ".git"]);
 const IGNORE_FILE = ".gitignore";
 const UTF8_BOM = "ï»¿";
 
-// Every file under the root the plugin reads, in no set order.
+/**
+ * A file or folder the walk cannot read. Each caller words its own message; `isIgnoreFile` tells a
+ * `.gitignore`, which is read before any rule applies and so cannot be left out by one, from a path
+ * a `.gitignore` could leave out. The error Node.js threw is the `cause`.
+ */
+export class UnreadablePathError extends Error {
+  readonly path: string;
+  readonly isIgnoreFile: boolean;
+
+  constructor(file: string, isIgnoreFile: boolean, cause: unknown) {
+    super(`cannot read "${file}"`, { cause });
+    this.name = "UnreadablePathError";
+    this.path = file;
+    this.isIgnoreFile = isIgnoreFile;
+  }
+}
+
+/**
+ * Lists every file under the root the walk reads.
+ *
+ * @yields Each file's absolute path, in no set order.
+ */
 export function* walkProject(options: WalkOptions): Generator<string, void, undefined> {
   const entries = readFolder(options.root);
 
@@ -103,7 +122,7 @@ function readFolder(folder: string): fs.Dirent[] {
   try {
     return fs.readdirSync(folder, { withFileTypes: true });
   } catch (error) {
-    throw unreadable(folder, error);
+    throw new UnreadablePathError(folder, false, error);
   }
 }
 
@@ -114,11 +133,6 @@ function isFolder(folder: string): boolean {
 
 function isFile(file: string): boolean {
   return fs.statSync(file, { throwIfNoEntry: false })?.isFile() ?? false;
-}
-
-// A file or folder the walk cannot read, which `.gitignore` can leave out.
-export function unreadable(file: string, error: unknown): Error {
-  return cannotRead({ file, error, remedy: "add it to .gitignore" });
 }
 
 interface Pattern {
@@ -244,7 +258,7 @@ function readPatterns(file: string): Pattern[] {
     }
 
     // Read before any rule applies, so no `.gitignore` can leave it out.
-    throw cannotRead({ file, error, remedy: "remove it" });
+    throw new UnreadablePathError(file, true, error);
   }
 
   let text = bytes.toString("latin1");

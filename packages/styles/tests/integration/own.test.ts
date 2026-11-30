@@ -2,11 +2,11 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { classesOf, type Node, parse, serialize } from "@codenhub/css-generator";
 import { describe, expect, it } from "vitest";
 
 import { COMPLETE, readOwnClasses, readSource } from "../../src/trim/index";
 import { withVariants } from "../../src/trim/own";
-import { classesOf, type Node, parse, serialize } from "../../src/trim/purge";
 import { pinned, POLYFILLS_NONE } from "./tailwind";
 
 /* `chs build` and the Vite plugin trim a compiled stylesheet with the

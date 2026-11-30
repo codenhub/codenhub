@@ -2,7 +2,7 @@ import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { splitWords } from "@codenhub/scan";
+import { splitWords } from "@codenhub/file-scanner";
 import { describe, expect, it } from "vitest";
 
 import { readUtilities } from "../../src/trim/generate";

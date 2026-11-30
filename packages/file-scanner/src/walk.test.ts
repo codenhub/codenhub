@@ -6,7 +6,7 @@ import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { walkProject } from "../../src/vite/ignore";
+import { walkProject } from "./walk.ts";
 
 /* The plugin's `.gitignore` rules are an in-house port of git's, so each case
    here is checked against git itself on the same files: what

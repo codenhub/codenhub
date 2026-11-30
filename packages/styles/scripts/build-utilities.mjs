@@ -31,11 +31,11 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { classesOf, classSelector, parse, serialize, splitTop } from "@codenhub/css-generator";
 import { __unstable__loadDesignSystem, compile, optimize, Polyfills } from "@tailwindcss/node";
 import postcss from "postcss";
 
 import { withVariants } from "../src/trim/own.ts";
-import { classesOf, classSelector, parse, serialize, splitTop } from "../src/trim/purge.ts";
 import { TAILWIND_VERSION } from "./lib/compile.mjs";
 import { STYLES_ENTRIES } from "./lib/entries.mjs";
 import { UTILITIES, VARIANTS } from "./lib/utilities.mjs";

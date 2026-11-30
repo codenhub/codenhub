@@ -4,8 +4,9 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { parse, serialize } from "@codenhub/css-generator";
+
 import { CLASSES_TABLE, withVariants } from "../../src/trim/own";
-import { parse, serialize } from "../../src/trim/purge";
 import { expect, test } from "./fixtures";
 import { getColorDistance, getContrastRatio, ORIGIN, settleAnimations } from "./test-utils";
 

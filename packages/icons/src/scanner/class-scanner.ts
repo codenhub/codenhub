@@ -1,4 +1,4 @@
-import { readFiles } from "@codenhub/scan";
+import { readFiles } from "@codenhub/file-scanner";
 
 /**
  * Options for scanning content for icon class names.

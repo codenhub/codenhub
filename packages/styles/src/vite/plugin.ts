@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
+import { ignoreFilesAbove, isInside } from "@codenhub/file-scanner";
 import type { AliasOptions, Logger, Plugin, ViteDevServer } from "vite";
 
 import {
@@ -14,7 +15,6 @@ import {
   resolveExport,
 } from "../trim";
 import { pluginError } from "./errors";
-import { ignoreFilesAbove, isInside } from "./ignore";
 import { createOutputFolder } from "./output";
 import { type FileEvent, ProjectScan } from "./scan";
 import { type TrimmedImport, Trimmer } from "./trimmer";
@@ -35,7 +35,7 @@ const PACKAGE = "@codenhub/styles";
    leaves its result kept this long once it settles: a change queued behind a
    long burst is never dropped while it is still running. */
 const CHANGE_KEPT_MS = 60_000;
-// `(` starts every extglob, as `@codenhub/scan` reads them.
+// `(` starts every extglob, as `@codenhub/file-scanner` reads them.
 const GLOB_CHARACTERS = /[*?[\]{}(]/;
 // Vite's test for a module it processes as CSS, which matches a Vue or Svelte style block by its `lang.css` query too.
 const CSS_REQUEST = /\.(?:css|less|sass|scss|styl|stylus|pcss|postcss|sss)(?:$|\?)/;
