@@ -1,6 +1,6 @@
 ---
-status: APPROVED
-last_updated: 2026-11-29
+status: IMPLEMENTED
+last_updated: 2026-11-30
 scope: Decisions on a build step that writes, rather than trims, the rules a project's files use.
 ---
 
@@ -8,7 +8,7 @@ scope: Decisions on a build step that writes, rather than trims, the rules a pro
 
 ## Purpose
 
-A project that does not run Tailwind gets StyleKit's components and its layout and content helpers, such as `stack`, `cluster`, and `auto-grid`, and nothing finer: `class="flex gap-4 mt-6 text-center"` does nothing there. The generator closes that gap. It writes, for the classes a project's files name, the rules of a closed set of utilities, and later the package's own classes too, through the same two routes a project without Tailwind already has: the Vite plugin and `chs build`. It moves from [Roadmap → Possible](./roadmap.md#possible) to Planned by the decisions below, taken by the maintainer on 2026-11-25.
+A project that does not run Tailwind gets StyleKit's components and its layout and content helpers, such as `stack`, `cluster`, and `auto-grid`, and nothing finer: `class="flex gap-4 mt-6 text-center"` does nothing there. The generator closes that gap. It writes, for the classes a project's files name, the rules of a closed set of utilities and the package's own classes, through the same two routes a project without Tailwind already has: the Vite plugin and `chs build`. It moved from [Roadmap → Possible](./roadmap.md#possible) to Planned by the decisions below, taken by the maintainer on 2026-11-25, and shipped whole in 0.12.0.
 
 ## Decisions
 
@@ -31,6 +31,8 @@ The fixed list that the package's axis classes take under `chs build` today, one
 ### Delivery
 
 No new command, option, or configuration file. The Vite plugin and `chs build` find utility names the way they find the package's classes, and write their rules into the same stylesheet. A configuration file for look stays [Not Planned](./roadmap.md#not-planned): the generator writes only what the content names, and the same markup renders the same in every project.
+
+It shipped in one release, 0.12.0, with the Vite plugin: the utilities, the half steps and fractions, and the package's own classes. An exception taken on 2026-11-25 deferred the utilities past 0.12.0, because the design still had open questions; it was reversed on 2026-11-26, since "Versioning" in `docs/specs/packages-lifecycle.md` rejects deferring a feature because it needs its own design, and the questions were decisions within the package, not a runtime, dependency, or outside decision it waits on. On 2026-11-29 the maintainer decided not to release the utilities without the other two, for the same reason: "Versioning" allows deferring them only for a wait outside the package, and they had none.
 
 ### The package's own classes, second
 

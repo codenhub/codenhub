@@ -1,6 +1,6 @@
 ---
 status: APPROVED
-last_updated: 2026-11-29
+last_updated: 2026-11-30
 scope: `@codenhub/styles` package direction.
 ---
 
@@ -18,17 +18,9 @@ Finished work is not tracked here. The current token contract, component coverag
 
 ## Current Focus
 
-0.12.0 adds the [Vite plugin](./vite.md) and the [generator](#generator), and draws the checkbox marks in-house. Nothing else is committed to a version. The foundation was built for structure, not for a look: a new material part must pass [What enters the material contract](./model.md#what-enters-the-material-contract), independently of the aesthetic that would use it. An aesthetic the foundation cannot express without breaking that rule needs a separate decision before implementation.
+Nothing is committed to a version. The [Vite plugin](./vite.md) and the [generator](./generator.md) shipped in 0.12.0. The foundation was built for structure, not for a look: a new material part must pass [What enters the material contract](./model.md#what-enters-the-material-contract), independently of the aesthetic that would use it. An aesthetic the foundation cannot express without breaking that rule needs a separate decision before implementation.
 
 ## Planned
-
-### Generator
-
-A build step that writes the rules a project's files use: layout, spacing, sizing, display, and type utilities with Tailwind's names and values for a project that does not run Tailwind, then the package's own classes in place of trimming `dist/purge/`. Delivered through the Vite plugin and `chs build`, with no new option. [Generator](./generator.md) records its decisions, all taken by the maintainer by 2026-11-26.
-
-It shipped whole in 0.12.0, with the Vite plugin: the utilities, the half spacing steps such as `px-1.5` among them, and [the package's own classes](./generator.md#the-packages-own-classes-second), which retired `dist/purge/` and let the plugin trim `/components` and `/native`. The sizes and offsets take halves, thirds, and quarters, such as `w-1/2` ([Decimals and fractions](./generator.md#decimals-and-fractions)), and the utilities go into `/components` and `/native` as well as the complete stylesheet. The maintainer decided on 2026-11-29 not to release the utilities without the other two, since "Versioning" in `docs/specs/packages-lifecycle.md` allows deferring them only for a wait outside the package, and they have none.
-
-An exception taken on 2026-11-25 deferred the utilities past 0.12.0, because the design still had open questions; it was reversed on 2026-11-26, since "Versioning" in `docs/specs/packages-lifecycle.md` rejects deferring a feature because it needs its own design, and the questions were decisions within the package, not a runtime, dependency, or outside decision it waits on.
 
 ### Aesthetics
 
@@ -55,7 +47,7 @@ Ideas kept for later, not planned: no release is prepared toward them, so they a
   - the order-safe saving on `dist/index.css` passes about 100 KB minified, roughly 4 to 5 ms of parsing with the CPU slowed four times; measure it again whenever a component that composes a body over 1 KB is added;
   - the package decides, on both paths, which declarations win when a component and a helper it composes sit on one element. That is a contract decision of its own, and it would let `surface`'s body be written once.
 
-  The design weighed then: a pass after minification that joins the selectors of rules with the same body, in the same layer and chain of at-rules, as a plain list, never `:is()`, so each selector keeps its specificity, and only selectors every target browser parses, since one it rejects drops the whole list. A rule moves only when no rule between the two positions, at the same layer, specificity, pseudo-element, and importance, sets a property of the same shorthand family to a different value. `adapter.test.ts` would compare `/tw` with a compile run without the pass, and a new test would hold the order of every pair of competing declarations. `chs build` already purges a selector list selector by selector, and `scripts/build-purge.mjs` would apply the same pass to `dist/purge/index.css`.
+  The design weighed then: a pass after minification that joins the selectors of rules with the same body, in the same layer and chain of at-rules, as a plain list, never `:is()`, so each selector keeps its specificity, and only selectors every target browser parses, since one it rejects drops the whole list. A rule moves only when no rule between the two positions, at the same layer, specificity, pseudo-element, and importance, sets a property of the same shorthand family to a different value. `adapter.test.ts` would compare `/tw` with a compile run without the pass, and a new test would hold the order of every pair of competing declarations. `chs build` already purges a selector list selector by selector. The pass was weighed when `chs build` trimmed `dist/purge/index.css`, which 0.12.0 retired; it would now have to run on the stylesheet the generator puts together, after the variants from `dist/classes.json` are in.
 
 ## Known gaps
 
@@ -79,7 +71,7 @@ Rejected: a source of plain CSS, with a shared body written once under a list of
 
 The reason is that the dependence that costs is on Tailwind's compiler, not on its utilities. Most of what the source applies is the package's own (`box`, `surface`, `text-control`), and the Tailwind utilities applied are single declarations such as `flex`, `items-center`, and `py-2`. What the package works around is how the compiler behaves: a referenced file that strips the theme's tokens ([Which files import the theme](./model.md#which-files-import-the-theme)), a utility that repeats its body once for each route that reaches it ([One route to each utility](./model.md#one-route-to-each-utility)), and a scan that ships a word of prose as a class, which a source Tailwind compiles has to hold back with `@source not` lines. The peer range, `>=4.3.2 <5`, also means the next Tailwind major is a port of the whole source; with an adapter it is a port of the adapter.
 
-It is also what a larger aim needs. The package is meant to give a project most of what an interface needs and to make building one faster, and the [Generator](#generator) under Planned is the step that takes it. A package compiled by another project's compiler cannot decide what its own build does.
+It is also what a larger aim needs. The package is meant to give a project most of what an interface needs and to make building one faster, and the [generator](./generator.md), shipped in 0.12.0, is the step that takes it. A package compiled by another project's compiler cannot decide what its own build does.
 
 Rejected:
 
@@ -110,7 +102,7 @@ Documentation status remains `active`: supported for normal consumer use, not fr
 ## Not Planned
 
 - **Removing `.theme-light` and `.theme-dark`**: `@codenhub/theme` writes a `theme-<name>` class by default, and the toaster's standalone fallback reads it, so it is not a second name nothing uses.
-- **A configuration file for look**: a project file that would give a plain class such as `.btn` a default look, such as a `.lg` soft button under `.neobrutalism`. The component, intent, presentation, elevation, corner, size, and modifier classes are `/tw` utilities, so a project names a look once in a class of its own, `@utility btn-save { @apply btn primary soft sm; }`, as [Presets](../usage/presets.md) describes. What the file would add is a default for the plain class itself, and that is what it costs: the same markup would render differently from one project to the next, and it needs a build step that writes this package's rules for each project, which `chs build` does not do, since it only trims a stylesheet the package compiled. A [generator](./generator.md) is now planned, so the second cost no longer holds on its own; the entry stands on the first, since the generator writes only what the content names and never a default for a plain class.
+- **A configuration file for look**: a project file that would give a plain class such as `.btn` a default look, such as a `.lg` soft button under `.neobrutalism`. The component, intent, presentation, elevation, corner, size, and modifier classes are `/tw` utilities, so a project names a look once in a class of its own, `@utility btn-save { @apply btn primary soft sm; }`, as [Presets](../usage/presets.md) describes. What the file would add is a default for the plain class itself, and that is what it costs: the same markup would render differently from one project to the next, and it needs a build step that writes this package's rules for each project. Since 0.12.0 the [generator](./generator.md) is that step, so the second cost no longer holds on its own; the entry stands on the first, since the generator writes only what the content names and never a default for a plain class.
 - **Neumorphism**: Its defining trait is a borderless control distinguished only by low-contrast shadow, which fails WCAG 1.4.11 non-text contrast. Not shipped unless a variant is found that keeps the look and passes.
 - **Bundled fonts**: `.pixel` reads `--font-pixel` and falls back to monospace. The package ships no font binary and stays free of network side effects. The playground supplies Pixelify Sans from a CDN so the aesthetic can be reviewed against a real bitmap face; that is preview scaffolding and never ships. A substitute needs distinct uppercase and lowercase glyphs and real 400-700 weights, since components set `font-weight` 500 to 700 and synthetic bold smears a bitmap glyph. Silkscreen fails the first requirement: it draws the same glyph for both cases, which makes every heading read as shouting and hides real casing mistakes.
 - **JS/TS Helpers**: Runtime DOM helpers such as a typed `createElement` wrapper are not planned. The package ships no runtime JavaScript. The JavaScript it ships runs at build time on the developer's machine, never in the browser: the `chs` build command and the Vite plugin, which both trim this package's compiled stylesheet to a project's templates for a project that does not run Tailwind. Their decisions and limits are in [Build command](./cli.md) and [Vite plugin](./vite.md).
