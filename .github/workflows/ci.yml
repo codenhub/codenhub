@@ -146,6 +146,80 @@ jobs:
           node --version
           pnpm test ${{ steps.packages.outputs.list }} $SELECTOR
 
+  # Packages that also promise Bun and Deno, or commit a WebAssembly binary built from source, declare
+  # `test:bun`, `test:deno` or `wasm:check`. The list is read from the scripts, so a package that adds one
+  # joins this job in the same change, and a run that selects none installs nothing.
+  runtimes:
+    name: Other runtimes
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Set up the workspace
+        uses: ./.github/actions/setup
+
+      - name: Assert the base ref is present
+        if: github.event_name == 'pull_request'
+        run: git rev-parse --verify origin/${{ github.base_ref }}
+
+      # As in the verify job: a change to CI runs every package here.
+      - name: Widen the selection for a change to CI
+        if: github.event_name == 'pull_request'
+        run: |
+          if git diff --name-only "origin/${{ github.base_ref }}...HEAD" | grep -q '^\.github/'; then
+            echo "SELECTOR=" >> "$GITHUB_ENV"
+          fi
+
+      - name: List the packages with runtime or WebAssembly checks
+        id: packages
+        run: |
+          packages="$(pnpm --silent hub list --json $SELECTOR | node -e '
+            const listed = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+            const pick = (script) => listed.filter((entry) => !entry.isPrivate && entry.scripts.includes(script)).map((entry) => entry.location).join(" ");
+            console.log(`bun=${pick("test:bun")}\ndeno=${pick("test:deno")}\nwasm=${pick("wasm:check")}`);
+          ')"
+          echo "$packages"
+          echo "$packages" >> "$GITHUB_OUTPUT"
+
+      # The crate pins its toolchain in `rust-toolchain.toml`, which rustup on the runner installs on first
+      # use; the same compiler is what makes a rebuild byte-identical to the committed binary.
+      - name: Rebuild WebAssembly and compare it with the committed binary
+        if: steps.packages.outputs.wasm != ''
+        run: pnpm hub wasm:check ${{ steps.packages.outputs.wasm }}
+
+      # The runtime smoke tests import the built package by name, and `hub` builds first only for `test`.
+      - name: Build the packages under test
+        if: steps.packages.outputs.bun != '' || steps.packages.outputs.deno != ''
+        run: pnpm build ${{ steps.packages.outputs.bun }} ${{ steps.packages.outputs.deno }}
+
+      - name: Install Bun
+        if: steps.packages.outputs.bun != ''
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.3.13
+
+      - name: Test on Bun
+        if: steps.packages.outputs.bun != ''
+        run: |
+          bun --version
+          pnpm hub test:bun ${{ steps.packages.outputs.bun }}
+
+      - name: Install Deno
+        if: steps.packages.outputs.deno != ''
+        uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
+        with:
+          deno-version: 2.9.8
+
+      - name: Test on Deno
+        if: steps.packages.outputs.deno != ''
+        run: |
+          deno --version
+          pnpm hub test:deno ${{ steps.packages.outputs.deno }}
+
   # The browser jobs run in Playwright's own image, which carries the system
   # libraries and the browsers of one Playwright version. Installing them on a
   # bare runner meant about 130 MB from the runner's Ubuntu package mirror on
