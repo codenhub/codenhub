@@ -1,0 +1,7 @@
+{
+  // Measures the CPU time of one Argon2id hash on a deployed Worker; ../docs/internal/measurement.md is the runbook.
+  "name": "codenhub-crypto-measure",
+  "main": "worker.js",
+  "compatibility_date": "2026-07-01",
+  "observability": { "enabled": true },
+}

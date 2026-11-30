@@ -1,0 +1,9 @@
+[build]
+target = "wasm32-unknown-unknown"
+
+[target.wasm32-unknown-unknown]
+# SIMD lets LLVM vectorize the block compression; every runtime the package supports runs it.
+# Bounds checks keep their source path in the binary, and a Windows build writes it with a backslash
+# (`src\blake2b.rs`). The remap gives every host the Linux spelling, and so the same bytes; on Linux it
+# matches nothing.
+rustflags = ["-C", "target-feature=+simd128", '--remap-path-prefix=src\=src/']

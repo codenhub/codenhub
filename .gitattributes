@@ -15,6 +15,7 @@
 *.pdf binary
 *.png binary
 *.ttf binary
+*.wasm binary
 *.webp binary
 *.woff binary
 *.woff2 binary

@@ -1,0 +1,5 @@
+# The committed .wasm is rebuilt in CI and compared byte for byte, so the compiler is pinned.
+[toolchain]
+channel = "1.93.1"
+targets = ["wasm32-unknown-unknown"]
+profile = "minimal"

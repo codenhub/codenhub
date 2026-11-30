@@ -1,0 +1,83 @@
+{
+  "name": "@codenhub/crypto",
+  "version": "0.0.1",
+  "private": false,
+  "description": "Argon2id password hashing that gives the same bytes on Node.js, Bun, Deno, Cloudflare Workers and browsers.",
+  "keywords": [
+    "argon2",
+    "argon2id",
+    "cloudflare-workers",
+    "kdf",
+    "password",
+    "password-hashing",
+    "phc",
+    "webassembly"
+  ],
+  "homepage": "https://codenhub.dev/packages/crypto/",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/codenhub/codenhub.git",
+    "directory": "packages/crypto"
+  },
+  "files": [
+    "dist",
+    "docs",
+    "llms.txt",
+    "llms-full.txt"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "workerd": "./dist/workerd.js",
+      "node": "./dist/node.js",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsdown",
+    "prepublishOnly": "pnpm build && pnpm typecheck",
+    "status:npm": "npm view @codenhub/crypto version dist-tags time --json && npm dist-tag ls @codenhub/crypto && npm access get status @codenhub/crypto",
+    "status:pack": "npm pack --dry-run --ignore-scripts",
+    "test": "vitest run",
+    "test:browser": "playwright test",
+    "test:browser:watch": "playwright test --ui",
+    "test:bun": "bun tests/runtimes/smoke.mjs",
+    "test:coverage": "vitest run --coverage",
+    "test:deno": "deno run --allow-read --allow-env tests/runtimes/smoke.mjs",
+    "test:watch": "vitest",
+    "typecheck": "tsc -b",
+    "wasm:build": "node scripts/build-wasm.mjs",
+    "wasm:check": "node scripts/build-wasm.mjs --check"
+  },
+  "devDependencies": {
+    "@playwright/test": "catalog:",
+    "@types/node": "catalog:",
+    "@vitest/coverage-v8": "catalog:",
+    "miniflare": "catalog:",
+    "tsdown": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:"
+  },
+  "engines": {
+    "node": ">=26"
+  },
+  "codenhub": {
+    "label": "CryptoKit",
+    "status": "experimental",
+    "docs": {
+      "reference": {}
+    }
+  }
+}
