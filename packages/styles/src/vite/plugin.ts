@@ -5,11 +5,10 @@ import path from "node:path";
 import type { AliasOptions, Logger, Plugin, ViteDevServer } from "vite";
 
 import {
-  PURGE_SOURCE,
   MIN_NODE_MAJOR,
   readAestheticNames,
   knownClasses,
-  readDroppable,
+  readOwnClasses,
   readShippedSizes,
   readUtilities,
   resolveExport,
@@ -48,9 +47,10 @@ interface ModuleGraphOf<Module> {
 }
 
 /**
- * Returns a Vite plugin that trims `@codenhub/styles` and its aesthetics, as
- * the project imports them, to the StyleKit classes its files under Vite's
- * `root` and the files `content` names use, as `chs build` trims them.
+ * Returns a Vite plugin that trims `@codenhub/styles`, `/components`, `/native`,
+ * and the aesthetics, as the project imports them, to the StyleKit classes its
+ * files under Vite's `root` and the files `content` names use, as `chs build`
+ * trims them.
  *
  * @throws Error when Node.js is older than 24, or when `content` is not an
  *   array of non-empty strings. Vite's start or build fails instead for a
@@ -171,7 +171,11 @@ export function viteStyles(options: ViteStylesOptions = {}): Plugin {
         const folder = path.join(cacheDir, "codenhub-styles", keyOf(configuredRoot, content));
         const output = createOutputFolder(folder);
         const every = [
-          { specifier: PACKAGE, source: PURGE_SOURCE, file: path.join(output, "index.css") },
+          ...["", "/components", "/native"].map((subpath) => ({
+            specifier: `${PACKAGE}${subpath}`,
+            source: path.posix.normalize(resolveExport(`.${subpath}`)),
+            file: path.join(output, `${subpath.slice(1) || "index"}.css`),
+          })),
           {
             specifier: `${PACKAGE}/aesthetics`,
             source: resolveExport("./aesthetics"),
@@ -214,7 +218,8 @@ export function viteStyles(options: ViteStylesOptions = {}): Plugin {
         );
       }
 
-      const droppable = await readDroppable();
+      const own = await readOwnClasses();
+      const { droppable } = own;
       const utilities = await readUtilities();
       const outDirs = [
         config.build,
@@ -228,7 +233,7 @@ export function viteStyles(options: ViteStylesOptions = {}): Plugin {
       recent.clear();
       trimmer = await Trimmer.start({
         imports,
-        droppable,
+        own,
         utilities,
         scan: new ProjectScan({
           root: root.real,

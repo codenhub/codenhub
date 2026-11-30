@@ -6,6 +6,7 @@ import { parseArgs } from "node:util";
 import { findFiles, readFiles, UnmatchedEntryError } from "@codenhub/scan";
 
 import {
+  COMPLETE,
   createTemporary,
   findClasses,
   format,
@@ -14,14 +15,12 @@ import {
   isPackageCopy,
   knownClasses,
   MIN_NODE_MAJOR,
-  parse,
   purge,
-  PURGE_SOURCE,
   readAestheticNames,
-  readDroppable,
   readManifest,
-  readPackageFile,
+  readOwnClasses,
   readShippedSizes,
+  readSource,
   readUtilities,
   replaceFile,
   resolveExport,
@@ -217,7 +216,8 @@ async function build(options: BuildOptions, io: CliIo): Promise<string> {
   const resolved = path.join(await realPathOf(path.dirname(output)), path.basename(output));
   const contents = readContent(options.contentGlobs, io.cwd, resolved, options.output);
 
-  const droppable = await readDroppable();
+  const own = await readOwnClasses();
+  const { droppable } = own;
   const utilities = await readUtilities();
   const known = knownClasses(droppable, utilities);
   const shipped = await readShippedSizes();
@@ -236,16 +236,14 @@ async function build(options: BuildOptions, io: CliIo): Promise<string> {
   const used = usedClasses(found, droppable);
 
   const write = options.shouldMinify ? serialize : format;
-  const stylesheets = await Promise.all(
-    [PURGE_SOURCE, ...options.aesthetics.map((name) => resolveExport(`./aesthetics/${name}`))].map(readPackageFile),
+  const trees = await Promise.all(
+    [COMPLETE, ...options.aesthetics.map((name) => resolveExport(`./aesthetics/${name}`))].map((source) =>
+      readSource(source, own),
+    ),
   );
   // The utilities are written into the package's stylesheet, the first, never into an aesthetic.
-  const css = stylesheets
-    .map((stylesheet, index) => {
-      const tree = parse(stylesheet);
-
-      return write(purge(index === 0 ? generate(tree, found, utilities) : tree, used));
-    })
+  const css = trees
+    .map((tree, index) => write(purge(index === 0 ? generate(tree, COMPLETE, found, utilities) : tree, used)))
     .join("");
 
   /* Written beside the output and renamed over it, so a write that fails

@@ -1,8 +1,9 @@
 import type { Utilities } from "./generate";
+import { type ClassTable, CLASSES_TABLE, withVariants } from "./own";
 /* What `chs build` and the Vite plugin share, so for the same classes both
    write the same bytes. */
 import { readPackageFile } from "./package";
-import type { ClassSet } from "./purge";
+import { type ClassSet, type Node, parse } from "./purge";
 
 export { findClasses, HEAD_BYTES, isPackageCopy, WRITTEN_HEAD } from "./classes";
 export {
@@ -21,13 +22,28 @@ export { createTemporary, replaceFile, systemReason } from "./write";
 
 // The package's `engines` floor, checked at run time because an older Node.js installs the package without complaint.
 export const MIN_NODE_MAJOR = 24;
-/* What `scripts/build-purge.mjs` writes: the complete stylesheet with the
-   variants the command offers, and the class names it may drop from one. */
-export const PURGE_SOURCE = "dist/purge/index.css";
-const PURGE_CLASSES = "dist/purge/classes.json";
+// The complete stylesheet: what `chs build` trims and writes the utilities into.
+export const COMPLETE = "dist/index.css";
 
-export async function readDroppable(): Promise<Set<string>> {
-  return new Set(JSON.parse(await readPackageFile(PURGE_CLASSES)) as string[]);
+export interface OwnClasses {
+  // The class names a trim may drop.
+  readonly droppable: ReadonlySet<string>;
+  readonly table: ClassTable;
+}
+
+export async function readOwnClasses(): Promise<OwnClasses> {
+  const table = JSON.parse(await readPackageFile(CLASSES_TABLE)) as ClassTable;
+
+  return { droppable: new Set(table.classes), table };
+}
+
+/* A stylesheet a trim reads, relative to the package root: a complete one of
+   the package's with the variants of its classes put in, or an aesthetic as
+   it ships. */
+export async function readSource(source: string, { table }: OwnClasses): Promise<Node[]> {
+  const tree = parse(await readPackageFile(source));
+
+  return Object.hasOwn(table.at, source) ? withVariants(tree, source, table) : tree;
 }
 
 /* The words worth keeping from a project's files: the classes the purge may

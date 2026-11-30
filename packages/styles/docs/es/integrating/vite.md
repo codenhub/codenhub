@@ -2,7 +2,7 @@
 title: Vite
 description: Incluir solo las clases que usan tus páginas desde un proyecto Vite que no usa Tailwind, con el plugin de Vite del paquete.
 order: 6
-source: d4fcfa73b8c2079da549ef95cdb50bb9849c0594
+source: 1ed409424c6469c505c4ea4d80f908b5fdca300c
 ---
 
 # Vite
@@ -46,21 +46,22 @@ Medido con Vite 8.3.6 en una página con un botón `btn primary`, el build publi
 
 ## Qué imports se recortan
 
-Se recortan la hoja de estilos completa y las estéticas. Las demás hojas de estilos se cargan enteras, exactamente como sin el plugin:
+Se recortan la hoja de estilos completa, `/components`, `/native` y las estéticas. `/theme` y `/palette` se cargan enteras, exactamente como sin el plugin:
 
-| Import                                          | Con el plugin                                 |
-| ----------------------------------------------- | --------------------------------------------- |
-| `@codenhub/styles`                              | Recortada a las clases que usan tus archivos. |
-| `@codenhub/styles/aesthetics`                   | Recortada, cada estética a las clases usadas. |
-| `@codenhub/styles/aesthetics/<name>`            | Recortada a las clases usadas.                |
-| `/components`, `/native`, `/theme` y `/palette` | Entera.                                       |
-| Las rutas `/tw`                                 | Sin tocar; son código fuente de Tailwind.     |
+| Import                                    | Con el plugin                                 |
+| ----------------------------------------- | --------------------------------------------- |
+| `@codenhub/styles`                        | Recortada a las clases que usan tus archivos. |
+| `@codenhub/styles/aesthetics`             | Recortada, cada estética a las clases usadas. |
+| `@codenhub/styles/aesthetics/<name>`      | Recortada a las clases usadas.                |
+| `@codenhub/styles/components` y `/native` | Recortada a las clases que usan tus archivos. |
+| `/theme` y `/palette`                     | Entera.                                       |
+| Las rutas `/tw`                           | Sin tocar; son código fuente de Tailwind.     |
 
-Así que, para publicar menos, importa la hoja de estilos completa en lugar de `/components`. Para la página de un botón de arriba, la hoja de estilos recortada ocupa alrededor de una quinta parte de los 186 KB que `/components` carga entera. La hoja de estilos recortada se genera a partir de la completa, no de `/native`, así que no incluye los mapeos sin clases; una página que depende de ellos importa `/native`, que se carga entera.
+Cada una se recorta a partir de su propio archivo, así que `/components` recortada sigue sin reset ni helpers de layout, y `/native` recortada conserva sus mapeos sin clases. Antes de 0.12.0, `/components` y `/native` se cargaban enteras con el plugin.
 
 El import se recorta dondequiera que Vite lo resuelva: un `import` de JavaScript, un `@import` de CSS, un archivo CSS que otro archivo CSS importa, un `@use` o un `@import` de Sass, Lightning CSS como transformador de CSS de Vite, y las consultas `?inline`, `?url` y `?raw` de Vite. Una URL `pkg:` de Sass, como en `@use "pkg:@codenhub/styles"`, es la excepción: Sass la resuelve sin preguntar a Vite, así que se publica la hoja de estilos entera. Escribe `@use "@codenhub/styles"` en su lugar.
 
-La hoja de estilos recortada contiene lo que escribe [`chs build`](./without-a-bundler.md#opciones): el tema y sus tokens, el reset, las reglas base de las que depende cada componente, las cuatro clases que se conservan las nombre o no un archivo (`.dark`, `.theme-dark`, `.theme-light` y `.disabled`), cada clase de StyleKit que usan tus archivos, y cada [utilidad de Tailwind](./without-a-bundler.md#utilidades-de-tailwind) que nombran, escrita en la hoja de estilos completa y nunca en una estética. Siempre va minificada. Una estética que importas se recorta igual, a sus reglas para las clases que usan tus archivos; el import ya dice qué estéticas quieres, así que no hay nada que configurar.
+La hoja de estilos recortada contiene lo que escribe [`chs build`](./without-a-bundler.md#opciones): el tema y sus tokens, el reset donde la hoja de estilos lo tiene, que `/components` no tiene, las reglas base de las que depende cada componente, las cuatro clases que se conservan las nombre o no un archivo (`.dark`, `.theme-dark`, `.theme-light` y `.disabled`), cada clase de StyleKit que usan tus archivos, y cada [utilidad de Tailwind](./without-a-bundler.md#utilidades-de-tailwind) que nombran, escrita en la que importes de `@codenhub/styles`, `/components` y `/native`, y nunca en una estética. Siempre va minificada. Una estética que importas se recorta igual, a sus reglas para las clases que usan tus archivos; el import ya dice qué estéticas quieres, así que no hay nada que configurar.
 
 ## Qué archivos se leen
 

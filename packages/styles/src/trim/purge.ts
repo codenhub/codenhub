@@ -8,8 +8,8 @@
    whole (`@property`, `@keyframes`). `tests/integration/purge.test.ts` holds
    that: parsing and writing the stylesheet back gives the same bytes.
 
-   The syntax here is erasable TypeScript only, because `scripts/build-purge.mjs`
-   imports this file as it is. */
+   The syntax here is erasable TypeScript only, because `scripts/build-classes.mjs`
+   and `scripts/build-utilities.mjs` import this file as it is. */
 
 export type Node =
   | { kind: "statement"; text: string }

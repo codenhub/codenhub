@@ -9,11 +9,18 @@
  * one Tailwind does not compile, so a typo here cannot ship.
  */
 
-/* The spacing steps, as Tailwind writes them. The halves (0.5, 1.5, 2.5, 3.5)
-   wait until the scan finds a class with a dot (generator.md, "No decimals or
-   fractions in the first release"). */
+/* The spacing steps, as Tailwind writes them, with the halves 0.5 to 3.5
+   (generator.md, "Decimals and fractions"). */
 const STEPS = [
-  ...Array.from({ length: 13 }, (_, index) => String(index)),
+  "0",
+  "0.5",
+  "1",
+  "1.5",
+  "2",
+  "2.5",
+  "3",
+  "3.5",
+  ...Array.from({ length: 9 }, (_, index) => String(index + 4)),
   "14",
   "16",
   "20",
@@ -33,6 +40,9 @@ const STEPS = [
   "96",
   "px",
 ];
+
+// Halves, thirds, and quarters (generator.md, "Decimals and fractions").
+const FRACTIONS = ["1/2", "1/3", "2/3", "1/4", "3/4"];
 
 const range = (prefix, from, to) => Array.from({ length: to - from + 1 }, (_, index) => `${prefix}${from + index}`);
 const each = (prefixes, values) => prefixes.flatMap((prefix) => values.map((value) => `${prefix}-${value}`));
@@ -100,6 +110,8 @@ export const UTILITIES = [
   // Spacing, and the sizing utilities that take a spacing value.
   ...each([...PADDING, ...MARGIN, ...GAP, ...OFFSETS, ...SIZES], STEPS),
   ...each(MARGIN, ["auto"]),
+  // The fractions, on the utilities Tailwind takes one on: sizes and offsets, not spacing.
+  ...each([...OFFSETS, ...SIZES], FRACTIONS),
 
   // Type and width, by Tailwind's theme keys.
   "text-left",
@@ -117,8 +129,8 @@ export const UTILITIES = [
 ];
 
 /* The variants a class takes without Tailwind, one at a time: the package's
-   axis and modifier classes, compiled ahead into `dist/purge/index.css` by
-   `build-purge.mjs`, and the utilities above. Each costs `build-purge.mjs` its
+   axis and modifier classes, compiled ahead into `dist/classes.json` by
+   `build-classes.mjs`, and the utilities above. Each costs `classes.json` its
    copy of every axis class, about 3 KB minified for the axis classes alone, so
    the list is the common ones rather than all of Tailwind's: 52 of its variants
    measured 197 KB, and stacking breakpoints on states another 845 KB. A project

@@ -241,7 +241,7 @@ test("every declared package export target exists after build", async () => {
 
 /* What npm would publish, which `files` decides, as the publish workflow packs
    it. An export target that exists after a build but sits outside `files`
-   ships as a broken path, and the command's bundle and the purge sources are
+   ships as a broken path, and the command's bundle and the tables it reads are
    no export at all, so they are named too. Run through a shell on Windows,
    where npm is a `.cmd` script. */
 test(
@@ -257,8 +257,7 @@ test(
     const expected = [
       ...new Set(exportTargets.map(({ target }) => target.replace(/^\.\//, ""))),
       ...Object.values(manifest.bin ?? {}).map((target) => target.replace(/^\.\//, "")),
-      "dist/purge/index.css",
-      "dist/purge/classes.json",
+      "dist/classes.json",
       "dist/utilities.json",
       "package.json",
       "NOTICE",
@@ -301,12 +300,7 @@ test("exactly the complete compiled stylesheets start with the package's head", 
   const headed = stylesheets.filter((_, index) => HEADED.test(outputs[index]!));
   const named = stylesheets.filter((_, index) => outputs[index]!.includes("@codenhub/styles |"));
 
-  expect(headed.toSorted()).toEqual([
-    "dist/components.css",
-    "dist/index.css",
-    "dist/native.css",
-    "dist/purge/index.css",
-  ]);
+  expect(headed.toSorted()).toEqual(["dist/components.css", "dist/index.css", "dist/native.css"]);
   expect(named.toSorted()).toEqual(headed.toSorted());
 });
 

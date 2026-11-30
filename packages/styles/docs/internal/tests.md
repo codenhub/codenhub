@@ -69,10 +69,12 @@ packages/styles/
       typography.spec.ts
     integration/
       adapter.test.ts
+      classes.test.ts
       cli-write.test.ts
       cli.test.ts
       exports.test.ts
       generate.test.ts
+      own.test.ts
       purge.test.ts
       registry.test.ts
       size.test.ts
@@ -140,13 +142,15 @@ Node-based Vitest checks validate every published target. Every compiled export 
 
 `cli-write.test.ts` checks how `chs build` writes its temporary file, through a stubbed `fs.open`, since a test cannot plant a link at a name the build picks at random: the file is created exclusively under a name no one can guess, another name is taken when one is taken, and a failed write removes it and leaves the previous stylesheet whole, the hardening [Replacing the output](./cli.md#replacing-the-output) records.
 
-`purge.test.ts` covers the tree-shaking `chs build` runs, apart from the command: which selectors a set of used classes can match, which rules and selectors a purge drops, that the compiled stylesheets the command reads parse and write back unchanged, that purging the source to every class of the complete stylesheet gives that stylesheet, and the readable output `--no-minify` writes.
+`purge.test.ts` covers the tree-shaking `chs build` runs, apart from the command: which selectors a set of used classes can match, which rules and selectors a purge drops, that the compiled stylesheets the command reads, with their variants put in, parse and write back unchanged, that purging each to its own classes gives the compiled stylesheet, and the readable output `--no-minify` writes.
+
+`own.test.ts` holds the variants `dist/classes.json` puts into `dist/index.css`, `dist/components.css`, and `dist/native.css` to the utilities layer Tailwind compiles from each one's `/tw` entry with every class a trim may drop, so for the same classes a trim writes what it wrote from `dist/purge/index.css` before 0.12.0. It compiles with the release `src/base/` was copied from, through the package's own `@tailwindcss/node`, with `tailwindcss` resolved to that release's, since it holds bytes the build wrote: 4.3.2 minifies the same rules differently, merging `.focus:interactive:focus` into `.focus:hoverable:focus`. `classes.test.ts` holds how words are read from content: a half step such as `px-1.5` is found, and the package's own docs give the same package classes as the scan before 0.12.0, whose words held no dot or slash.
 
 `vite.test.ts` runs the [Vite plugin](./vite.md) inside a real Vite: builds through JavaScript, CSS, Sass, and Lightning CSS imports, an SSR build, the dev server and its live updates over its WebSocket, `vite build --watch`, the files the scan leaves out, every failure it reports, and the byte equality with `chs build` that [The same stylesheet](./vite.md#the-same-stylesheet-as-chs-build) records. It runs against the catalog Vite and, in `.github/workflows/vite.yml`, against the other releases the peer range covers. `vite-ignore.test.ts` holds the `.gitignore` matcher to `git ls-files --others --exclude-standard` on the same files.
 
-`utilities.test.ts` holds `dist/utilities.json`, the table the [generator](./generator.md) writes Tailwind utilities from, to the Tailwind installed, through the `@tailwindcss/node` that `@tailwindcss/cli` brings, as `adapter.test.ts` does: each utility, plain and under each of the ten variants, declares what Tailwind declares for it; the theme values the table ships are Tailwind's; the utilities sort in the order Tailwind writes them; and the rules of the utilities layer of `dist/purge/index.css` that carry a key carry them in order.
+`utilities.test.ts` holds `dist/utilities.json`, the table the [generator](./generator.md) writes Tailwind utilities from, to the Tailwind installed, through the `@tailwindcss/node` that `@tailwindcss/cli` brings, as `adapter.test.ts` does: each utility, plain and under each of the ten variants, declares what Tailwind declares for it; the theme values the table ships are those of the release `src/base/` was copied from, compiled as `own.test.ts` compiles, since a project that does not run Tailwind has no release of its own and those values change between releases, as `--font-sans` did in 4.3.4; the utilities sort in the order Tailwind writes them; and the rules of the complete stylesheet's utilities layer, with its variants put in, that carry a key carry them in order.
 
-`generate.test.ts` holds the [generator](./generator.md#where-a-utility-sits-in-the-cascade) to Tailwind: for a page of the package's classes and utilities, with variants, it writes the page with the generator from `dist/` and compiles it from `/tw` with the Tailwind installed, through `tests/integration/tailwind.ts`, and each utility must sit on the same side of every keyed package rule in both. It also checks that the theme values the utilities read are added once, and that a page with no utility leaves the source as it was.
+`generate.test.ts` holds the [generator](./generator.md#where-a-utility-sits-in-the-cascade) to Tailwind: for a page of the package's classes and utilities, with variants, it writes the page with the generator into each of `dist/index.css`, `dist/components.css`, and `dist/native.css` and compiles it from that one's `/tw` entry with the Tailwind installed, through `tests/integration/tailwind.ts`, and each utility must sit on the same side of every keyed package rule in both. It also checks that the theme values the utilities read are added once, that a stylesheet gets a theme value it lacks even where the complete one declares it, and that a page with no utility leaves the source as it was.
 
 `source.test.ts` holds lists that `src/` repeats on purpose to each other: the languages the type scale and `/native` leave untracked.
 
@@ -166,16 +170,15 @@ Node-based Vitest checks validate every published target. Every compiled export 
 | `dist/aesthetics/neobrutalism.css`         | 4,586    | 1,263  | 4,750   |
 | `dist/aesthetics/pixel.css`                | 5,458    | 1,316  | 5,620   |
 | `dist/aesthetics/sketch.css`               | 14,905   | 2,081  | 15,350  |
-| `dist/purge/index.css`                     | 334,724  | 27,162 | 344,800 |
-| `dist/purge/classes.json`                  | 6,871    | 1,630  | 7,100   |
-| `dist/utilities.json`                      | 70,349   | 11,946 | 72,000  |
+| `dist/classes.json`                        | 97,046   | 7,120  | 99,000  |
+| `dist/utilities.json`                      | 87,168   | 13,953 | 89,500  |
 | `/button/tw`, a page with `btn primary`    | 22,947   |        | 23,500  |
 | `/button/tw`, a page with no package class | 10,025   |        | 10,350  |
 | `/tw`, a page with `btn primary`           | 35,298   |        | 36,400  |
 
 About 694 bytes of each of the three `/tw` rows are the nine `--tw-*` registrations `/tw` ships itself, with the fallbacks Tailwind's polyfills write for them, because Tailwind registers each only on a page that uses a utility setting it, and registers nothing a utility body sets by hand. `dist/aesthetics/index.css` carries no Tailwind banner, as it carries none of Tailwind's CSS.
 
-The `dist/purge/` and `dist/utilities.json` rows are under a ceiling too: `chs build` reads those files and no page serves them, but every consumer installs them, as [Build command](./cli.md) and [Generator](./generator.md) accept.
+The `dist/classes.json` and `dist/utilities.json` rows are under a ceiling too: `chs build` and the Vite plugin read those files and no page serves them, but every consumer installs them, as [Build command](./cli.md) and [Generator](./generator.md) accept.
 
 The `/tw` rows are the package's cost over Tailwind alone on the same page, compiled with Tailwind's polyfills on as a consumer's CLI or Vite build compiles it, so a Tailwind release that changes Preflight moves no ceiling. The compiled files are also checked for Tailwind's fallbacks for browsers without `color-mix()` or `@property`, which the compiled build does not write, and a page that names no package class is checked for having no component rule.
 

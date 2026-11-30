@@ -1,7 +1,7 @@
 /**
  * The comment a complete compiled stylesheet starts with, after Tailwind's
- * banner: `dist/index.css`, `components.css`, `native.css`, and
- * `purge/index.css`, so every stylesheet `chs build` writes from the last. It
+ * banner: `dist/index.css`, `components.css`, and `native.css`, and so every
+ * stylesheet `chs build` and the Vite plugin write from them. It
  * names the package and its licence, and the command reads it, as
  * `WRITTEN_HEAD` in `src/cli/run.ts`, to replace only an output it wrote and to
  * skip a copy of one of these files in the content it scans. Each of them names
