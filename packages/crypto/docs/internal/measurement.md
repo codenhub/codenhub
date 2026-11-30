@@ -38,11 +38,11 @@ A Worker cannot time itself: its clocks do not advance while it computes, a Spec
    for i in $(seq 1 20); do curl -s "$BASE/noop" > /dev/null; done
    ```
 
-4. Read the CPU time per request from the dashboard (Workers & Pages, the Worker, Observability), or stream it while step 3 runs with `wrangler tail --format json` and read each event's `cpuTime`. Record the median and the 95th percentile per configuration, and the `/noop` median, which is the cost of a request without a meaningful hash.
+4. Read the CPU time per request from the dashboard (Workers & Pages, the Worker, Observability), or stream it while step 3 runs with `../../oidc/conformance/node_modules/.bin/wrangler tail --format json` from the same directory and read each event's `cpuTime`. Record the median and the 95th percentile per configuration, and the `/noop` median, which is the cost of a request without a meaningful hash.
 
 5. On the Free plan, record whether requests fail with error 1102 (CPU limit exceeded) instead of the time.
 
-6. Delete the Worker: `wrangler delete`.
+6. Delete the Worker, from the same directory: `../../oidc/conformance/node_modules/.bin/wrangler delete`.
 
 ## Results
 

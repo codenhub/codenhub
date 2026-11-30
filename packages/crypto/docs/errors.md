@@ -53,7 +53,7 @@ From `verify`. The stored value is not a well-formed Argon2id PHC string. `param
 Canonical means standard base64 (`+` and `/`, not the URL-safe `-` and `_`), no `=` padding, no whitespace, and no stray bits in the last character. Node.js and the reference implementation write exactly that.
 
 - `params`: `{ check }`.
-- Handle it: the row is corrupt or was written by something else. Log it with the user's id, and send the user through a password reset.
+- Handle it: the row is corrupt or was written by something else. Log the issue, which holds no input, and send the user through a password reset.
 
 ### `unsupported_hash`
 

@@ -32,14 +32,17 @@ if (hashed.ok) {
 
 // At sign-in, check the password against the stored string.
 const check = await passwords.verify(password, user.passwordHash);
-if (check.ok && check.value.isMatch) {
+if (!check.ok) {
+  // a stored hash it cannot read: check.error.issues says why
+} else if (!check.value.isMatch) {
+  // wrong password
+} else {
   if (check.value.needsRehash) {
     const upgraded = await passwords.hash(password);
-    if (upgraded.ok) await db.users.update(user.id, { passwordHash: upgraded.value });
+    // Only if the row still holds the hash just checked, so a password reset in between wins.
+    if (upgraded.ok) await db.users.updateWhere({ id: user.id, passwordHash: user.passwordHash }, { passwordHash: upgraded.value });
   }
   // signed in
-} else {
-  // wrong password, or a stored hash it cannot read: check.error.issues says which
 }
 ```
 

@@ -34,14 +34,17 @@ if (hashed.ok) {
 
 // At sign-in, check the password against the stored string.
 const check = await passwords.verify(password, user.passwordHash);
-if (check.ok && check.value.isMatch) {
+if (!check.ok) {
+  // a stored hash it cannot read: check.error.issues says why
+} else if (!check.value.isMatch) {
+  // wrong password
+} else {
   if (check.value.needsRehash) {
     const upgraded = await passwords.hash(password);
-    if (upgraded.ok) await db.users.update(user.id, { passwordHash: upgraded.value });
+    // Only if the row still holds the hash just checked, so a password reset in between wins.
+    if (upgraded.ok) await db.users.updateWhere({ id: user.id, passwordHash: user.passwordHash }, { passwordHash: upgraded.value });
   }
   // signed in
-} else {
-  // wrong password, or a stored hash it cannot read: check.error.issues says which
 }
 ```
 
@@ -206,7 +209,7 @@ From `verify`. The stored value is not a well-formed Argon2id PHC string. `param
 Canonical means standard base64 (`+` and `/`, not the URL-safe `-` and `_`), no `=` padding, no whitespace, and no stray bits in the last character. Node.js and the reference implementation write exactly that.
 
 - `params`: `{ check }`.
-- Handle it: the row is corrupt or was written by something else. Log it with the user's id, and send the user through a password reset.
+- Handle it: the row is corrupt or was written by something else. Log the issue, which holds no input, and send the user through a password reset.
 
 ### `unsupported_hash`
 
@@ -380,6 +383,8 @@ Lowering a limit is allowed too, down to the hasher's own cost. Stored hashes ab
 
 Every hasher that checks your hashes needs limits at least as high as the cost of every hasher that writes them. If a Node.js server writes 128 MiB hashes and a Worker checks them, the Worker refuses them unless its `maxMemory` is raised too, and on Workers it cannot be raised that far, as [Runtimes](docs/runtimes.md#cloudflare-workers) explains. Give every hasher in an app the same options and this takes care of itself.
 
+Outside Node.js, the WebAssembly core cannot go past 2 GiB of memory (`2_097_152` KiB) whatever the limit says: `hash` and `verify` reject with an `Error` for such a cost, rather than return a result.
+
 ## The password limit
 
 `maxPasswordBytes` bounds the password, counted in UTF-8 bytes after NFKC normalization. Over it, `hash` returns `password_too_long` and `verify` answers `isMatch: false`, both without deriving anything.
@@ -408,7 +413,7 @@ The package has three builds, and your runtime or bundler picks one through `pac
 | `node`    | Node.js, Bun, Deno                            | `node:crypto`'s native Argon2id when the runtime has a working one, the WebAssembly core otherwise. |
 | default   | Browsers and their bundlers, everything else  | The WebAssembly core, compiled from bytes the JavaScript carries.                                   |
 
-The WebAssembly core is about 26 KB, written for this package with no dependencies, and tested against RFC 9106's vectors, the reference implementation's, and Node.js's output for random inputs. Every build gives the same bytes for the same password, salt and cost, so where a hash was made never matters.
+The WebAssembly core is about 26 KB, written for this package with no dependencies, and tested against RFC 9106's vectors, the reference implementation's, and Node.js's output for random inputs. Every build gives the same bytes for the same password, salt and cost, so where a hash was made does not matter, with one rare exception for runtimes of very different ages, covered under [Unicode versions](#unicode-versions).
 
 ### Node.js
 
@@ -438,7 +443,7 @@ export default {
 
 A bundler that ignores the `workerd` condition picks the default build instead, and the first `hash` or `verify` call rejects with a `CompileError` from Workers. If you see that, configure the bundler to resolve the `workerd` condition and to keep `.wasm` imports as modules.
 
-> **CPU time.** One hash at the default cost takes on the order of a hundred milliseconds of CPU time. The Workers Free plan allows 10 ms of CPU time per request, so password hashing does not fit on it, at the default cost or at any cost OWASP recommends, and the package will not go lower. Use a paid plan, whose default limit of 30 seconds per request leaves ample room. A request over its plan's CPU limit fails with Cloudflare's error 1102 rather than a result from this package.
+> **CPU time.** On a desktop machine, one hash at the default cost takes about a hundred milliseconds of CPU time; it has not been measured on a deployed Worker yet. The Workers Free plan allows 10 ms of CPU time per request, so expect password hashing not to fit on it, at the default cost or at any cost OWASP recommends, since they all do about the same work, and the package will not go lower. Use a paid plan, whose default limit of 30 seconds per request leaves ample room. A request over its plan's CPU limit fails with Cloudflare's error 1102 rather than a result from this package.
 
 Memory counts too. A Worker isolate has 128 MB, WebAssembly included. The core's memory grows to fit the largest hash it has computed and never shrinks, and it is shared by every request the isolate serves. With the default `maxMemory` of 64 MiB that is at most a little over 64 MiB for the core, whatever stored hash comes in. Raising `maxMemory` above that is possible but leaves less room for the rest of your Worker, and a limit near 128 MB lets a single stored hash run the isolate out of memory.
 
@@ -483,7 +488,7 @@ const user = await db.users.findByEmail(email);
 const check = await passwords.verify(password, user.passwordHash);
 
 if (!check.ok) {
-  log.error("unreadable password hash", { userId: user.id, issues: check.error.issues });
+  log.error("unreadable password hash", { issues: check.error.issues });
   return { error: "Sign-in failed." };
 }
 if (!check.value.isMatch) {
@@ -516,10 +521,13 @@ Like `hash`, `verify` throws a `TypeError` when the password is not a string. Th
 if (check.value.needsRehash) {
   const upgraded = await passwords.hash(password);
   if (upgraded.ok) {
-    await db.users.update(user.id, { passwordHash: upgraded.value });
+    // Only if the row still holds the hash just checked: a password reset in between must win.
+    await db.users.updateWhere({ id: user.id, passwordHash: user.passwordHash }, { passwordHash: upgraded.value });
   }
 }
 ```
+
+Make the update conditional on the hash you verified, as above, or in SQL `UPDATE users SET password_hash = $new WHERE id = $id AND password_hash = $checked`. If the user resets their password while this sign-in is hashing, an unconditional update would write a hash of the old password over the new one, and the old password would work again.
 
 The stored hash is compared setting by setting. It needs a rehash when any one of these is below the hasher's current value:
 

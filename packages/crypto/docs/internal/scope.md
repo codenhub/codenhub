@@ -90,9 +90,11 @@ const stored = await passwords.hash(password);
 // { ok: true, value: "$argon2id$v=19$m=19456,t=2,p=1$…$…" }
 // { ok: false, error: { issues: [{ code: "password_too_long", … }] } }
 
-const check = await passwords.verify(password, stored.value);
-// { ok: true, value: { isMatch: true, needsRehash: false } }
-// { ok: false, error: { issues: [{ code: "malformed_hash" | "unsupported_hash" | "hash_over_limit", … }] } }
+if (stored.ok) {
+  const check = await passwords.verify(password, stored.value);
+  // { ok: true, value: { isMatch: true, needsRehash: false } }
+  // { ok: false, error: { issues: [{ code: "malformed_hash" | "unsupported_hash" | "hash_over_limit", … }] } }
+}
 ```
 
 Options are `memory` (KiB), `passes`, `parallelism` and `limits` (`maxMemory`, `maxPasses`, `maxParallelism`, `maxPasswordBytes`). Both methods take the password as a string and return the codenhub result shape (decision 8). Symbolon's `PasswordHasher` port throws on an unreadable hash today, so Symbolon wraps the package in a small adapter.

@@ -14,7 +14,7 @@ const user = await db.users.findByEmail(email);
 const check = await passwords.verify(password, user.passwordHash);
 
 if (!check.ok) {
-  log.error("unreadable password hash", { userId: user.id, issues: check.error.issues });
+  log.error("unreadable password hash", { issues: check.error.issues });
   return { error: "Sign-in failed." };
 }
 if (!check.value.isMatch) {
@@ -47,10 +47,13 @@ Like `hash`, `verify` throws a `TypeError` when the password is not a string. Th
 if (check.value.needsRehash) {
   const upgraded = await passwords.hash(password);
   if (upgraded.ok) {
-    await db.users.update(user.id, { passwordHash: upgraded.value });
+    // Only if the row still holds the hash just checked: a password reset in between must win.
+    await db.users.updateWhere({ id: user.id, passwordHash: user.passwordHash }, { passwordHash: upgraded.value });
   }
 }
 ```
+
+Make the update conditional on the hash you verified, as above, or in SQL `UPDATE users SET password_hash = $new WHERE id = $id AND password_hash = $checked`. If the user resets their password while this sign-in is hashing, an unconditional update would write a hash of the old password over the new one, and the old password would work again.
 
 The stored hash is compared setting by setting. It needs a rehash when any one of these is below the hasher's current value:
 

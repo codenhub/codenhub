@@ -39,7 +39,8 @@ export type {
  * const check = await passwords.verify("correct horse battery staple", storedHash);
  * if (check.ok && check.value.isMatch && check.value.needsRehash) {
  *   const fresh = await passwords.hash("correct horse battery staple");
- *   if (fresh.ok) await saveHash(userId, fresh.value);
+ *   // Only if the row still holds storedHash, so a password reset in between wins.
+ *   if (fresh.ok) await replaceHash(userId, storedHash, fresh.value);
  * }
  * ```
  *
