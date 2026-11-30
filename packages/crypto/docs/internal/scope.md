@@ -1,12 +1,12 @@
 ---
-status: DRAFT
+status: APPROVED
 last_updated: 2026-11-30
 scope: What `@codenhub/crypto` 0.1 covers, the invariants it keeps, and the decisions taken before building it.
 ---
 
 # `@codenhub/crypto`: package scope
 
-> **How to read this document.** It is a draft: the package does not exist yet. Section 3 lists the **invariants**, the security and design commitments that hold unless there is a strong, explained reason to break them. Sections 1, 2, 4 and 6 are the proposed scope of 0.1. The API sketch in section 5 is a **proposal**. Section 7 records the decisions the maintainer approved. If building the package finds a better shape, propose it and explain why, as `docs/guidelines/documentation.md` asks for reversing a decision.
+> **How to read this document.** Section 3 lists the **invariants**, the security and design commitments that hold unless there is a strong, explained reason to break them. Sections 1, 2, 4, 5 and 6 are the scope of 0.1, and section 7 records the decisions the maintainer approved: 1 to 7 before the build, 8 to 18 in the review of this document that settled its open questions. [architecture.md](architecture.md) says how the package keeps all of it. Reversing a decision follows "Recording decisions" in `docs/guidelines/documentation.md`.
 
 ---
 
@@ -40,7 +40,8 @@ Hashing and other cryptographic needs come up across the ecosystem: Symbolon's c
 - **Argon2id** (RFC 9106, version `0x13`): hash a password with a fresh salt, and check a password against a stored hash.
 - **The PHC string format** for stored hashes, as `node:crypto` and the reference implementation write it: `$argon2id$v=19$m=19456,t=2,p=1$<salt>$<hash>`, standard base64 without padding.
 - **Rehash reporting.** Checking a password also says whether its hash is weaker than what the package makes now, so the caller replaces it at that sign-in.
-- **Parameters** with OWASP's first recommended configuration as the default (19 MiB, two passes, one lane), and options to raise them.
+- **Parameters** with OWASP's first recommended configuration as the default (19 MiB, two passes, one lane), and options to raise them (decision 13), never below OWASP's floor (decision 11).
+- **Limits** on what a stored hash may cost to check, with defaults and an option to change them (decision 9).
 - **Password normalization.** Every password is normalized to Unicode NFKC before hashing and checking, as part of the stored format (decision 5).
 
 ### Out of scope (0.1)
@@ -69,36 +70,32 @@ Hashing and other cryptographic needs come up across the ecosystem: Symbolon's c
 
 ## 4. Behavior details worth getting right
 
-- **Rehash rule.** A matching hash needs rehashing when its algorithm is not Argon2id, its version is not `0x13`, or any of its memory, passes, salt length or hash length is below the hasher's current setting. A stored hash with a higher setting is never downgraded.
+- **Rehash rule.** A matching hash needs rehashing when any of its memory, passes, salt length or hash length is below the hasher's current setting, each compared on its own. A hash is kept when every one of those is at least the current setting (decision 12). A hash of another algorithm or version is never matched: `verify` refuses it as `unsupported_hash`.
 - **Salt and output.** 16 bytes of salt from `crypto.getRandomValues`, and a 32-byte derived key.
 - **Normalization before length.** The password is normalized to NFKC first, and the length bound of invariant 4 applies to the normalized UTF-8 bytes, so two spellings of one password are bounded alike.
 - **Strict format parsing.** Only canonical base64 without padding, parameters in the order `m,t,p`, no leading zeros, and no unknown fields.
-- **WebAssembly memory.** A WebAssembly memory grows but never shrinks, so an instance keeps the largest memory it has used. Workers allows 128 MB per isolate, including WebAssembly ([Cloudflare limits](https://developers.cloudflare.com/workers/platform/limits/)). The memory bound in invariant 4 keeps a stored hash from exhausting it, and the architecture document decides how instances are reused across concurrent calls.
+- **WebAssembly memory.** A WebAssembly memory grows but never shrinks, so an instance keeps the largest memory it has used. Workers allows 128 MB per isolate, including WebAssembly ([Cloudflare limits](https://developers.cloudflare.com/workers/platform/limits/)). The memory bound in invariant 4 keeps a stored hash from exhausting it, and one instance serves the isolate (decision 15).
 - **Native or WebAssembly.** The native path is chosen by detecting `node:crypto`'s `argon2`, not by runtime name, since Bun and Deno answer to the `node` export condition and may or may not implement it. Both paths are tested to give the same bytes (section 6).
 
 ---
 
-## 5. API sketch (a proposal, change freely)
-
-The shape follows Symbolon's `PasswordHasher` port, so Symbolon plugs the package in without an adapter:
+## 5. API
 
 ```ts
 import { createPasswordHasher } from "@codenhub/crypto";
 
-const passwords = createPasswordHasher(); // OWASP defaults; options raise them
+const passwords = createPasswordHasher(); // { memory: 19456, passes: 2, parallelism: 1 }
 
 const stored = await passwords.hash(password);
-// "$argon2id$v=19$m=19456,t=2,p=1$…$…"
+// { ok: true, value: "$argon2id$v=19$m=19456,t=2,p=1$…$…" }
+// { ok: false, error: { issues: [{ code: "password_too_long", … }] } }
 
-const check = await passwords.verify(password, stored);
+const check = await passwords.verify(password, stored.value);
 // { ok: true, value: { isMatch: true, needsRehash: false } }
-// { ok: false, error: { issues: [{ code: "unreadable_hash" }] } } for a malformed or out-of-bounds hash
+// { ok: false, error: { issues: [{ code: "malformed_hash" | "unsupported_hash" | "hash_over_limit", … }] } }
 ```
 
-Questions the build should answer:
-
-- Whether `verify` returns the codenhub result shape, as above, or throws on an unreadable hash, as Symbolon's port does today. The result shape follows invariant 5.
-- What the upper bounds in invariant 4 default to, and whether a caller can raise them.
+Options are `memory` (KiB), `passes`, `parallelism` and `limits` (`maxMemory`, `maxPasses`, `maxParallelism`, `maxPasswordBytes`). Both methods take the password as a string and return the codenhub result shape (decision 8). Symbolon's `PasswordHasher` port throws on an unreadable hash today, so Symbolon wraps the package in a small adapter.
 
 ---
 
@@ -117,7 +114,9 @@ Questions the build should answer:
 
 - Everything in scope above works on every runtime in the matrix.
 - Every invariant holds and has a test.
-- Symbolon's Node.js app and Worker both use it, and a database moved between them in either direction keeps every password working.
+- The Worker measurement is recorded in [measurement.md](measurement.md). A maintainer deploys it, since deploying is outward-facing.
+
+Symbolon's Node.js app and Worker move to the package after its first release, and that move is where a database moved between them in either direction is shown to keep every password working.
 
 ---
 
@@ -135,3 +134,19 @@ These were asked explicitly and approved. They bind work while they stand; rever
 5. **The package normalizes passwords with Unicode NFKC**, so a password typed as a composed or a decomposed "é" matches, for every consumer without each remembering to. It is part of the stored format and can never change. Symbolon normalizing as well changes nothing, since NFKC applied twice gives the same result. Rejected: leaving normalization to each consumer, where one that forgets locks out users whose keyboard encodes a character differently.
 6. **No pepper or associated data in the public API in 0.1.** Nobody has asked for them, and adding them later is not breaking.
 7. **Bun and Deno are tested in CI**, unlike `@codenhub/jwt`, which only expects them to work. Running everywhere is the package's whole point, and Bun and Deno are where detecting the native implementation (section 4) can go wrong.
+
+### Approved in the review of this document
+
+These settled the questions the draft left open, and the gaps its review found. Each was put to the maintainer with a recommendation, and the recommendations were taken.
+
+8. **`hash` and `verify` return the codenhub result shape.** Issue codes are `malformed_hash`, `unsupported_hash`, `hash_over_limit` and `password_too_long`, each with `params` that never hold input. A password over the limit fails `hash` and answers `isMatch: false` from `verify`, since no stored hash can match it. Symbolon adapts with a small wrapper. Rejected: throwing on an unreadable stored hash, as Symbolon's port does, which breaks invariant 5.
+9. **Limits default to 64 MiB of memory, 10 passes, 16 lanes and 1024 password bytes** (UTF-8, after NFKC), and `limits` changes them. Salt is bounded to 8–64 bytes and the key to 16–64, with no option. A hasher whose own cost is above its limits throws a `TypeError`, so it can always check what it writes. 64 MiB clears OWASP's largest configuration (46 MiB) and stays well inside Workers' 128 MB.
+10. **The WebAssembly is delivered two ways.** The default and `node` entries carry it as base64 and compile it at run time, which works with any bundler and none; the `workerd` entry imports `argon2.wasm` as a module, the only form Workers runs. Rejected: a `.wasm` file for every runtime, which makes each consumer's bundler configuration part of first use.
+11. **OWASP's floor.** A new hash's memory and passes must both be at least those of one of OWASP's five configurations: 47104 KiB with 1 pass, 19456 with 2, 12288 with 3, 9216 with 4, 7168 with 5.
+12. **The rehash rule compares settings one at a time.** A hash with more memory and fewer passes than the current cost is rehashed, even when OWASP rates the two equal. Rejected: ranking configurations by strength, which a consumer cannot predict as easily, to save one hash at one sign-in.
+13. **Options are `memory` (KiB), `passes` and `parallelism`**, the names `node:crypto` uses. Passwords are strings only; bytes are not accepted, since NFKC is defined on text.
+14. **Outside Node.js the core runs on the calling thread**, and the docs say so, with a Web Worker as the answer in browsers. Rejected for 0.1: running the core in a worker thread, which needs a separate file per runtime and brings back the bundler problem decision 10 avoids.
+15. **One WebAssembly instance per isolate**, reused across calls. Calls cannot interleave inside it because each runs synchronously. Rejected: an instance per call, which pays compilation and a fresh memory every time.
+16. **Export conditions:** `workerd` gets the module import; `node` gets native Argon2id when `node:crypto` has a working one and the embedded core otherwise; `default` gets the embedded core. Release size tooling that cannot measure the `workerd` entry is raised before it is changed.
+17. **Metadata:** `engines.node` `>=26`, status `experimental`, label `CryptoKit`.
+18. **Build pins:** Rust 1.93.1, `Cargo.lock` committed and built with `--locked`, `*.wasm` marked binary in `.gitattributes`. CI runs Bun, Deno and the rebuild comparison in a job of its own, with actions pinned by commit SHA.
