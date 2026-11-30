@@ -2,7 +2,7 @@
 title: Sin bundler
 description: Enlazar las hojas de estilos compiladas desde HTML simple, Rails, Laravel, Django o cualquier aplicación renderizada en el servidor, y el build por línea de comandos.
 order: 7
-source: 9c5fc43c4092e223fc8b80d60e305b6932bd59d3
+source: 7c5fc78fb27878e79efafbb0807ada582892fe54
 ---
 
 # Sin bundler
@@ -245,15 +245,15 @@ El build también escribe las utilidades de layout, espaciado, tamaño y tipogra
 
 Son una lista fija, no todo Tailwind:
 
-- **Display y layout:** `block`, `inline-block`, `inline`, `flex`, `inline-flex`, `grid`, `hidden`, `flex-row`, `flex-col`, `flex-wrap`, `flex-1`, `grow`, `shrink-0`, de `grid-cols-1` a `grid-cols-12` y de `col-span-1` a `col-span-12`.
+- **Display y layout:** `block`, `inline-block`, `inline`, `flex`, `inline-flex`, `grid`, `inline-grid`, `contents`, `flow-root`, `table`, `hidden`, `visible` y `invisible`; `flex-row`, `flex-col` y sus formas `-reverse`, `flex-wrap`, `flex-wrap-reverse`, `flex-nowrap`, `flex-1`, `flex-auto`, `flex-initial`, `flex-none`, `grow`, `grow-0`, `shrink`, `shrink-0`, y de `order-1` a `order-12` con `order-first`, `order-last` y `order-none`; de `grid-cols-1` a `grid-cols-12` y de `grid-rows-1` a `grid-rows-12`, cada uno con `-none`, de `col-span-1` a `col-span-12` y de `row-span-1` a `row-span-12`, cada uno con `-full`, `col-start-*`, `col-end-*`, `row-start-*` y `row-end-*` del 1 al 13 y `auto`, y `grid-flow-row`, `grid-flow-col` y sus formas `-dense`.
 - **Alineación:** `items-*`, `justify-*`, `justify-items-*`, `justify-self-*`, `self-*`, `content-*` y `place-*`, con las palabras clave de Tailwind, formas `-safe` incluidas.
-- **Espaciado y tamaño:** padding (`p-*`, `px-*`, `pt-*` y los demás lados), margin (`m-*`, `mx-*`, `mt-*` y los demás lados), `gap-*`, `gap-x-*`, `gap-y-*`, los desplazamientos `inset-*`, `top-*`, `right-*`, `bottom-*` y `left-*`, y `w-*`, `h-*`, `min-w-*`, `min-h-*`, `max-w-*` y `max-h-*`. Cada uno lleva los pasos del 0 al 12, con las mitades 0.5, 1.5, 2.5 y 3.5, como en `px-1.5`, luego 14, 16, 20, 24, 28, 32, 36, 40, 44, 48, 52, 56, 60, 64, 72, 80 y 96, y `px`. Los desplazamientos y los tamaños también llevan las fracciones 1/2, 1/3, 2/3, 1/4 y 3/4, como en `w-1/2` e `inset-x-1/4`. Margin también lleva `auto`, como en `mx-auto`, `w-*` y `h-*` también llevan `full`, `auto` y `screen`, como en `w-full`, y `min-h-*` lleva `screen`.
-- **Posición y overflow:** `static`, `relative`, `absolute`, `fixed`, `sticky`, y `overflow-*`, `overflow-x-*` y `overflow-y-*`.
-- **Tipografía:** `text-left`, `text-center`, `text-right`, `text-justify`, los tamaños de `text-xs` a `text-9xl`, `font-sans`, `font-serif`, `font-mono`, los pesos de `font-thin` a `font-black`, `leading-*` y `tracking-*` con los nombres de Tailwind, como `leading-tight`, de `max-w-3xs` a `max-w-7xl`, `underline` y `no-underline`.
+- **Espaciado y tamaño:** padding (`p-*`, `px-*`, `pt-*` y los demás lados), margin (`m-*`, `mx-*`, `mt-*` y los demás lados), `gap-*`, `gap-x-*`, `gap-y-*`, los desplazamientos `inset-*`, `top-*`, `right-*`, `bottom-*` y `left-*`, `w-*`, `h-*`, `size-*`, `min-w-*`, `min-h-*`, `max-w-*` y `max-h-*`, y `basis-*`. Cada uno lleva los pasos del 0 al 12, con las mitades 0.5, 1.5, 2.5 y 3.5, como en `px-1.5`, luego 14, 16, 20, 24, 28, 32, 36, 40, 44, 48, 52, 56, 60, 64, 72, 80 y 96, y `px`. Los desplazamientos, los tamaños y `basis-*` también llevan las fracciones 1/2, 1/3, 2/3, 1/4 y 3/4, como en `w-1/2` e `inset-x-1/4`. Margin, los desplazamientos y `basis-*` también llevan `auto`, como en `mx-auto`, y `basis-*` lleva `full`. `w-*` y `h-*` también llevan `full`, `auto`, `screen`, `fit`, `min` y `max`, como en `w-full` y `w-fit`, `size-*` lleva `full`, `auto`, `fit`, `min` y `max`, `h-dvh` y `min-h-dvh` llevan el viewport dinámico, están `min-w-full`, `min-h-full` y `min-h-screen`, y `max-w-full`, `max-w-none`, `max-w-prose`, `max-h-full` y `max-h-screen`.
+- **Posición y overflow:** `static`, `relative`, `absolute`, `fixed`, `sticky`, `z-0`, `z-10`, `z-20`, `z-30`, `z-40`, `z-50` y `z-auto`, y `overflow-*`, `overflow-x-*` y `overflow-y-*`.
+- **Tipografía:** `text-left`, `text-center`, `text-right`, `text-justify`, `text-start`, `text-end`, los tamaños de `text-xs` a `text-9xl`, `font-sans`, `font-serif`, `font-mono`, los pesos de `font-thin` a `font-black`, `leading-*` y `tracking-*` con los nombres de Tailwind, como `leading-tight` y `leading-none`, de `max-w-3xs` a `max-w-7xl`, `underline` y `no-underline`.
 
 Una utilidad que lee un valor del tema que el paquete no declara, como `--container-md` para `max-w-md`, trae ese valor, y solo se escriben los valores que leen tus utilidades. Las utilidades van en la capa `utilities` donde Tailwind las ordena entre las reglas del propio paquete, así que `class="btn mt-4"` se resuelve como en un proyecto que compila el [punto de entrada de código fuente](./tailwind.md).
 
-Lo demás no recibe estilo, y el elemento se renderiza sin ello: las utilidades de color y de borde, como `text-red-500` y `border-2`, porque el color es de las [clases de intención y de presentación](../concepts.md#intención-qué-color); un paso fuera de la lista, como `mt-13`; un valor arbitrario, como `mt-[13px]`; otro decimal, como `mt-4.5`; otra fracción, o una en el espaciado, como `w-1/5` o `p-1/2`; y los prefijos apilados, como `md:hover:flex`.
+Lo demás no recibe estilo, y el elemento se renderiza sin ello: las utilidades de color y de borde, como `text-red-500` y `border-2`, porque el color es de las [clases de intención y de presentación](../concepts.md#intención-qué-color); un paso fuera de la lista, como `mt-13`; un paso negativo, como `-mt-4`; un valor arbitrario, como `mt-[13px]`; otro decimal, como `mt-4.5`; otra fracción, o una en el espaciado, como `w-1/5` o `p-1/2`; y los prefijos apilados, como `md:hover:flex`.
 
 ### Lo que no hace
 

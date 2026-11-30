@@ -158,20 +158,20 @@ Node-based Vitest checks validate every published target. Every compiled export 
 
 | Measured                                   | Minified | Gzip   | Ceiling |
 | ------------------------------------------ | -------- | ------ | ------- |
-| `dist/index.css`                           | 245,297  | 20,693 | 252,700 |
-| `dist/components.css`                      | 195,444  | 15,686 | 201,400 |
-| `dist/native.css`                          | 375,517  | 27,567 | 386,800 |
-| `dist/theme.css`                           | 13,232   | 2,626  | 13,650  |
-| `dist/palette.css`                         | 38,940   | 3,316  | 40,100  |
-| `dist/aesthetics/index.css`                | 51,294   | 5,506  | 52,900  |
-| `dist/aesthetics/chunky-tile.css`          | 6,161    | 1,526  | 6,350   |
+| `dist/index.css`                           | 249,473  | 19,912 | 252,700 |
+| `dist/components.css`                      | 198,416  | 14,828 | 201,400 |
+| `dist/native.css`                          | 373,355  | 26,842 | 386,800 |
+| `dist/theme.css`                           | 13,249   | 2,634  | 13,650  |
+| `dist/palette.css`                         | 52,045   | 4,492  | 52,500  |
+| `dist/aesthetics/index.css`                | 51,741   | 5,655  | 52,900  |
+| `dist/aesthetics/chunky-tile.css`          | 6,161    | 1,531  | 6,350   |
 | `dist/aesthetics/cyber.css`                | 4,734    | 1,307  | 4,900   |
-| `dist/aesthetics/glass.css`                | 15,721   | 2,414  | 16,200  |
-| `dist/aesthetics/neobrutalism.css`         | 4,586    | 1,263  | 4,750   |
-| `dist/aesthetics/pixel.css`                | 5,458    | 1,316  | 5,620   |
-| `dist/aesthetics/sketch.css`               | 14,905   | 2,081  | 15,350  |
-| `dist/classes.json`                        | 97,046   | 7,120  | 99,000  |
-| `dist/utilities.json`                      | 87,168   | 13,953 | 89,500  |
+| `dist/aesthetics/glass.css`                | 16,168   | 2,496  | 16,200  |
+| `dist/aesthetics/neobrutalism.css`         | 4,586    | 1,265  | 4,750   |
+| `dist/aesthetics/pixel.css`                | 5,458    | 1,317  | 5,620   |
+| `dist/aesthetics/sketch.css`               | 14,905   | 2,092  | 15,350  |
+| `dist/classes.json`                        | 97,046   | 7,045  | 99,000  |
+| `dist/utilities.json`                      | 98,770   | 16,254 | 101,700 |
 | `/button/tw`, a page with `btn primary`    | 22,947   |        | 23,500  |
 | `/button/tw`, a page with no package class | 10,025   |        | 10,350  |
 | `/tw`, a page with `btn primary`           | 35,298   |        | 36,400  |
