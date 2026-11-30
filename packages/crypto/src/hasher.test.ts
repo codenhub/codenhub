@@ -177,10 +177,19 @@ describe("verify", () => {
     });
   });
 
-  it("returns a stored hash it cannot read as a failure, without deriving", async () => {
+  it.each([
+    ["an unsupported", "$2b$10$abc", "unsupported_hash"],
+    ["a malformed", "$argon2id$v=19$m=19456,t=2,p=1$c29tZXNhbHQ", "malformed_hash"],
+    [
+      "an over-limit",
+      "$argon2id$v=19$m=4194304,t=2,p=1$c29tZXNhbHQ$CTFhFdXPJO1aFaMaO6Mm5c8y7cJHAph8ArZWb2GRPPc",
+      "hash_over_limit",
+    ],
+    ["a null", null, "malformed_hash"],
+  ])("returns %s stored hash as a failure, without deriving", async (_, stored, code) => {
     const engine = vi.fn(nodeArgon2id);
-    const result = await createHasher(engine, undefined).verify("pw", "$2b$10$abc");
-    expect(result.ok ? undefined : result.error.issues[0]?.code).toBe("unsupported_hash");
+    const result = await createHasher(engine, undefined).verify("pw", stored as string);
+    expect(result.ok ? undefined : result.error.issues[0]?.code).toBe(code);
     expect(engine).not.toHaveBeenCalled();
   });
 

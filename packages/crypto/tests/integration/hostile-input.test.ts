@@ -1,13 +1,12 @@
-import { performance } from "node:perf_hooks";
-
 import { describe, expect, it } from "vitest";
 
-import { importEntry, unwrap } from "./support";
+import { importEntry } from "./support";
 
 /*
  * A stored hash comes from a database an attacker may have written to, so `verify` must refuse every
  * hash it cannot read, or that would cost more than its limits allow, without deriving anything. Each
- * case asserts the exact failure, and the whole set must take less time than one real derivation.
+ * case asserts the exact failure on the built entries; that a failure derives nothing is asserted
+ * against an injected engine in `src/hasher.test.ts`, which a timing comparison here could only guess.
  */
 
 const SALT = "c29tZXNhbHQ";
@@ -63,17 +62,5 @@ describe.each(["index", "node"] as const)("the %s entry", (entry) => {
   it.each(CASES)("refuses %s", async (_, stored, issue) => {
     const hasher = (await importEntry(entry)).createPasswordHasher();
     expect(await hasher.verify("password", stored as string)).toEqual({ ok: false, error: { issues: [issue] } });
-  });
-
-  it("refuses the whole set faster than it derives one key", async () => {
-    const hasher = (await importEntry(entry)).createPasswordHasher();
-    const fresh = unwrap(await hasher.hash("password"));
-    const derive = performance.now();
-    await hasher.verify("password", fresh);
-    const oneDerivation = performance.now() - derive;
-
-    const start = performance.now();
-    await Promise.all(CASES.map(([, stored]) => hasher.verify("password", stored as string)));
-    expect(performance.now() - start).toBeLessThan(oneDerivation);
   });
 });

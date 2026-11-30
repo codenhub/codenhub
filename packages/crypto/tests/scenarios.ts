@@ -39,7 +39,7 @@ export const scenarios: Readonly<Record<string, Scenario>> = {
   "hashes a password and verifies it": async (module) => {
     const stored = await hashOf(module, "correct horse battery staple");
     if (!/^\$argon2id\$v=19\$m=19456,t=2,p=1\$[A-Za-z0-9+/]{22}\$[A-Za-z0-9+/]{43}$/.test(stored)) {
-      throw new Error(`unexpected hash format: ${stored}`);
+      throw new Error(`unexpected hash format: ${stored.split("$").slice(0, 4).join("$")}$…`);
     }
     const check = await module.createPasswordHasher().verify("correct horse battery staple", stored);
     expectEqual(check, { ok: true, value: { isMatch: true, needsRehash: false } }, "verify");
