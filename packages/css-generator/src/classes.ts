@@ -15,7 +15,7 @@ import { splitWords } from "@codenhub/file-scanner";
  */
 export function* findClasses(content: string, known: ReadonlySet<string>): Generator<string, void, undefined> {
   for (const raw of splitWords(content, String.raw`\w:\-./`)) {
-    const word = raw.replace(/^[./]+|[./]+$/g, "");
+    const word = trimDotsAndSlashes(raw);
 
     if (known.has(word)) {
       yield word;
@@ -34,6 +34,21 @@ export function* findClasses(content: string, known: ReadonlySet<string>): Gener
       }
     }
   }
+}
+
+// A loop rather than `/[./]+$/`, which backtracks from every dot and takes quadratic time on a long run of them.
+function trimDotsAndSlashes(word: string): string {
+  let start = 0;
+  let end = word.length;
+
+  while (start < end && (word[start] === "." || word[start] === "/")) {
+    start++;
+  }
+  while (end > start && (word[end - 1] === "." || word[end - 1] === "/")) {
+    end--;
+  }
+
+  return word.slice(start, end);
 }
 
 function* findInWord(word: string, known: ReadonlySet<string>): Generator<string, void, undefined> {

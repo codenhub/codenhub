@@ -22,4 +22,11 @@ describe("findClasses", () => {
   it("finds nothing in a word that only holds a known class", () => {
     expect(found("buttons btn-group")).toEqual([]);
   });
+
+  it("reads a long run of dots in linear time", () => {
+    const start = performance.now();
+
+    expect(found(`${".".repeat(100_000)}x btn`)).toEqual(["btn"]);
+    expect(performance.now() - start).toBeLessThan(1000);
+  });
 });
