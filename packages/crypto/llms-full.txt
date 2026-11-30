@@ -83,7 +83,7 @@ Licensed under [Apache-2.0](LICENSE).
 
 `@codenhub/crypto` (CryptoKit) stores passwords the way they should be stored: as Argon2id hashes, the algorithm OWASP recommends first. It makes a hash when a user sets a password, checks a password against that hash when they sign in, and tells you when an old hash should be replaced with a stronger one.
 
-The part it exists for is the word "anywhere". Node.js has Argon2id built in. Cloudflare Workers, browsers, Bun and Deno do not, and Web Crypto offers only PBKDF2, so an app that runs on more than one of them usually ends up with two kinds of hash in one table, and a database that can move in only one direction. CryptoKit gives every runtime the same Argon2id: Node.js's own where it exists, and a small WebAssembly core everywhere else, tested to give the same bytes. A hash made by a Worker is checked by a Node.js server and the other way around, and a user never has to reset a password because the code moved.
+The part it exists for is the word "anywhere". Node.js has Argon2id built in. Cloudflare Workers, browsers, Bun and Deno do not, and Web Crypto offers only PBKDF2, so an app that runs on more than one of them usually ends up with two kinds of hash in one table, and a database that can move in only one direction. CryptoKit gives every runtime the same Argon2id: Node.js's own where it exists, and a small WebAssembly core everywhere else, tested to give the same bytes. A hash made by a Worker is checked by a Node.js server and the other way around, and a user does not have to reset a password because the code moved, short of a rare Unicode case between runtimes of very different ages that [Runtimes](docs/runtimes.md#unicode-versions) describes.
 
 ## A password hash in one paragraph
 
