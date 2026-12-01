@@ -1,6 +1,6 @@
 ---
 status: APPROVED
-last_updated: 2026-11-30
+last_updated: 2026-12-01
 scope: The CSS that `@codenhub/styles` and `@codenhub/icons` write, wherever both can sit on one page, and the private `@codenhub/css-generator` that writes it.
 ---
 
@@ -49,13 +49,15 @@ A browser ranks layers in the order it first meets their names. An icons stylesh
 | `utilities`          | Every component, and every utility, such as `hidden` and `mt-4`.                      | Nothing.                                                                                        |
 | _unlayered_          | Forced-colours overrides, closed dialog and popover rules, solo classes, `@property`. | The motion keyframes.                                                                           |
 
-The two sublayers of `utilities` are stated in one order, families first, by both packages, after the four layers:
+The two sublayers of `utilities` are stated in one order, families first, after the four layers, by `@codenhub/icons` and by every stylesheet the generator writes for both packages:
 
 ```css
 @layer utilities.families, utilities.icons;
 ```
 
 A family class and an icon class rarely set the same property on one element, so the order between them is stated for the same reason as the four layers: so that it does not depend on which stylesheet loads first.
+
+A stylesheet of `@codenhub/styles` alone does not state it, and the order holds either way: it names `utilities.families` before it could meet `utilities.icons`, so an icons stylesheet loaded after it adds `utilities.icons` after the families, and one loaded before it states the order itself. Stated in every styles stylesheet, it would change their bytes in a release and no page's cascade. Decided on 2026-12-01; the first version of this section asked both packages to state it without weighing that.
 
 An icon's reduced-motion rules keep their `!important`. An important declaration beats every normal one, in any layer, so moving them into the layer changes nothing for a reader who asked for reduced motion.
 
@@ -113,5 +115,7 @@ An icon at its default size, `1em`, follows the font size of the element around 
 - the class's rules, plain, as written without a variant;
 - the layer the class writes into, from [What each package writes where](#what-each-package-writes-where);
 - its sort key within that layer, where the package's own order needs one, as `@codenhub/styles` does with its utilities.
+
+A package may give a class's rules already under each variant, compiled ahead from the generator's list, where its own build merges them into blocks that a variant applied at run time would split, as `@codenhub/styles` does with its own classes ([Generator → The package's own classes, second](../../packages/styles/docs/internal/generator.md#the-packages-own-classes-second)).
 
 The generator holds the rest: the variants and what each writes, the layer statements above, and writing each rule into its layer. Classes from two packages never share a layer, so the generator never orders one package's rule against another's: the layers do. Each package keeps its own command and plugins, thin over the generator, and still works alone.
