@@ -170,7 +170,7 @@ Node-based Vitest checks validate every published target. Every compiled export 
 | `dist/aesthetics/pixel.css`                | 5,458    | 1,317  | 5,620   |
 | `dist/aesthetics/sketch.css`               | 14,905   | 2,092  | 15,350  |
 | `dist/classes.json`                        | 97,046   | 7,045  | 99,000  |
-| `dist/utilities.json`                      | 98,770   | 16,254 | 101,700 |
+| `dist/utilities.json`                      | 98,190   | 16,003 | 101,700 |
 | `/button/tw`, a page with `btn primary`    | 22,947   |        | 23,500  |
 | `/button/tw`, a page with no package class | 10,025   |        | 10,350  |
 | `/tw`, a page with `btn primary`           | 35,298   |        | 36,400  |

@@ -5,6 +5,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 
+import { LAYERS } from "@codenhub/css-generator";
 import postcss, { type AtRule } from "postcss";
 import ts from "typescript";
 import { expect, test } from "vitest";
@@ -590,11 +591,10 @@ for (const [exportName, contract] of Object.entries(compiledExportContracts)) {
 
 /* Cascade layers (docs/internal/model.md#cascade-layers). A browser orders layers by
    the first time it meets each name, so every compiled entrypoint has to name
-   the package's four in Tailwind's order before it uses one -- a sheet that
+   the four in the order `@codenhub/css-generator` holds before it uses one -- a sheet that
    opened `components` first would rank it below `theme` and `base` when loaded
    on its own. `properties` is Tailwind's `@property` fallback layer and sits
    wherever Tailwind puts it. */
-const LAYER_ORDER = ["theme", "base", "components", "utilities"];
 
 function firstLayerOrder(source: string): string[] {
   const css = source.replace(/\/\*[\s\S]*?\*\//g, "");
@@ -710,7 +710,7 @@ for (const target of compiledTargets) {
   test(`${target} declares the package's layer order before using a layer`, async () => {
     const output = await readFile(path.resolve(packageRoot, target), "utf8");
 
-    expect(firstLayerOrder(output)).toEqual(LAYER_ORDER);
+    expect(firstLayerOrder(output)).toEqual(LAYERS);
   });
 
   test(`${target} leaves nothing unlayered but the allowlist`, async () => {
