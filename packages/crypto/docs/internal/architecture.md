@@ -1,6 +1,6 @@
 ---
 status: IMPLEMENTED
-last_updated: 2026-11-30
+last_updated: 2026-12-01
 scope: How `@codenhub/crypto` is built and why, for whoever changes it next.
 ---
 
@@ -111,6 +111,5 @@ Canonical decoding matters because two strings that decode to the same bytes wou
 
 ## Open questions
 
-- The CPU time of one hash on a deployed Worker is not measured yet. [measurement.md](measurement.md) is the procedure; the numbers go there, and decide what `docs/runtimes.md` says about Workers.
 - The release tooling measures every `exports` entrypoint with rolldown. Whether it handles the `workerd` entry's `.wasm` import is unknown until the first cut; if it does not, the tooling change is raised then (decision 16).
 - Cloudflare's Vite plugin has not been tried. Wrangler is the tested path.
