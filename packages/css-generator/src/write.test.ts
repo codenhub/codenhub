@@ -102,6 +102,24 @@ describe("writeCandidate", () => {
     expect(() => writeCandidate("md:x", String.raw`.a\.x{color:red}`)).toThrow(RangeError);
   });
 
+  it("reads a dot after an escaped backslash as the start of the class", () => {
+    expect(writeCandidate("md:x", String.raw`.a\\.x{color:red}`)).toBe(
+      String.raw`@media (min-width:48rem){.a\\.md\:x{color:red}}`,
+    );
+  });
+
+  it("leaves the class's name alone inside a quoted attribute value", () => {
+    expect(writeCandidate("md:x", '.x[data-label=".x"]{color:red}')).toBe(
+      String.raw`@media (min-width:48rem){.md\:x[data-label=".x"]{color:red}}`,
+    );
+  });
+
+  it("writes the variant's pseudo-class before a pseudo-element, where it can match", () => {
+    expect(writeCandidate("focus:x", ".x::first-line,.x:not(.y)::before{color:red}")).toBe(
+      String.raw`.focus\:x:focus::first-line,.focus\:x:not(.y):focus::before{color:red}`,
+    );
+  });
+
   it("finds a class whose name needs escaping", () => {
     expect(writeCandidate("active:ic-heart/1.5", String.raw`.ic-heart\/1\.5{--ic-mask:none}`)).toBe(
       String.raw`.active\:ic-heart\/1\.5:active{--ic-mask:none}`,
