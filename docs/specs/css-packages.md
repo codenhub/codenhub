@@ -57,7 +57,7 @@ The two sublayers of `utilities` are stated in one order, families first, after 
 
 A family class and an icon class rarely set the same property on one element, so the order between them is stated for the same reason as the four layers: so that it does not depend on which stylesheet loads first.
 
-A stylesheet of `@codenhub/styles` alone does not state it, and the order holds either way: it names `utilities.families` before it could meet `utilities.icons`, so an icons stylesheet loaded after it adds `utilities.icons` after the families, and one loaded before it states the order itself. Stated in every styles stylesheet, it would change their bytes in a release and no page's cascade. Decided on 2026-12-01; the first version of this section asked both packages to state it without weighing that.
+A stylesheet of `@codenhub/styles` alone does not state it, and the order holds either way: it names `utilities.families` before it could meet `utilities.icons`, so an icons stylesheet loaded after it adds `utilities.icons` after the families, and one loaded before it states the order itself. Stated in every styles stylesheet, it would change their bytes in a release and no page's cascade.
 
 An icon's reduced-motion rules keep their `!important`. An important declaration beats every normal one, in any layer, so moving them into the layer changes nothing for a reader who asked for reduced motion.
 
