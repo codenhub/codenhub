@@ -4,7 +4,7 @@
  * package's own classes, second"):
  *
  * - `classes`: the class names a trim may drop, each axis and modifier class
- *   under each variant in `VARIANTS` included, such as `md:lg` and
+ *   under each variant `@codenhub/css-generator` holds included, such as `md:lg` and
  *   `hover:primary`. Any other class in a stylesheet is one Tailwind always
  *   emits, such as `.theme-dark`, which a script adds at run time and no
  *   template names, so a trim keeps it.
@@ -24,12 +24,11 @@ import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { classesOf, parse, serialize } from "@codenhub/css-generator";
+import { classesOf, parse, serialize, VARIANTS } from "@codenhub/css-generator";
 import { compile, optimize, Polyfills } from "@tailwindcss/node";
 
 import { withVariants } from "../src/trim/own.ts";
 import { STYLES_ENTRIES } from "./lib/entries.mjs";
-import { VARIANTS } from "./lib/utilities.mjs";
 
 const packageRoot = fileURLToPath(new URL("..", import.meta.url));
 const registry = JSON.parse(readFileSync(path.join(packageRoot, "registry.json"), "utf8"));
@@ -83,7 +82,7 @@ const variantClasses = [
   ...Object.keys(registry.presentation.edge),
   ...Object.values(registry.modifiers).flatMap((group) => (Array.isArray(group) ? group : Object.keys(group))),
 ].filter((name) => base.includes(name) && !NO_VARIANT.has(name));
-const variants = VARIANTS.flatMap((variant) => variantClasses.map((name) => `${variant}:${name}`));
+const variants = Object.keys(VARIANTS).flatMap((variant) => variantClasses.map((name) => `${variant}:${name}`));
 
 /* Each stylesheet's `/tw` entry compiled twice with Tailwind: with the
    classes it defines, and with their variants too. The two differ only in

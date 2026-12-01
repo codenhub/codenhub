@@ -29,7 +29,7 @@ export async function isPackageCopy(
   if (/^\s*\[/.test(content) && isClassList(content, droppable)) {
     return true;
   }
-  if (/^\s*\{\s*"tailwind"\s*:/.test(content) && isTable(content, ["variants", "stride", "utilities", "rules"])) {
+  if (/^\s*\{\s*"tailwind"\s*:/.test(content) && isTable(content, ["stride", "utilities", "rules"])) {
     return true;
   }
   if (/^\s*\{\s*"classes"\s*:/.test(content) && isTable(content, ["classes", "families", "rules", "at"])) {

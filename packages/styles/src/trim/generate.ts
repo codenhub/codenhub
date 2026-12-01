@@ -1,9 +1,19 @@
-import { classSelector, insertByKey, type KeyedRule, type Node, writeRule } from "@codenhub/css-generator";
+import {
+  classSelector,
+  insertByKey,
+  type KeyedRule,
+  type Node,
+  sortKey,
+  splitVariant,
+  VARIANTS,
+  writeRule,
+} from "@codenhub/css-generator";
 
 /* The generator: the rules of the Tailwind utilities a project names, written
    into a complete stylesheet before it is trimmed, for a project that does
-   not run Tailwind (docs/internal/generator.md). Everything it writes is read
-   from `dist/utilities.json`, which `scripts/build-utilities.mjs` reads from
+   not run Tailwind (docs/internal/generator.md). The variants and what each
+   writes are `@codenhub/css-generator`'s; the rest is read from
+   `dist/utilities.json`, which `scripts/build-utilities.mjs` reads from
    Tailwind when the package is built. */
 import { readPackageFile } from "./package";
 
@@ -11,8 +21,6 @@ export const UTILITIES_TABLE = "dist/utilities.json";
 
 interface Table {
   tailwind: string;
-  // Each variant, in Tailwind's order, and the CSS it wraps a rule in: `$s` is the selector, `$b` the body.
-  variants: Record<string, string>;
   // How many classes are ranked: a class under a variant sorts after every one without.
   stride: number;
   utilities: Record<string, [rank: number, body: string]>;
@@ -33,7 +41,7 @@ export async function readUtilities(): Promise<Utilities> {
   const plain = Object.keys(table.utilities);
   const names = new Set([
     ...plain,
-    ...Object.keys(table.variants).flatMap((variant) => plain.map((name) => `${variant}:${name}`)),
+    ...Object.keys(VARIANTS).flatMap((variant) => plain.map((name) => `${variant}:${name}`)),
   ]);
 
   return { names, table };
@@ -62,17 +70,14 @@ export function generate(
     throw new Error(`${UTILITIES_TABLE} has no utilities for ${source}; reinstall @codenhub/styles.`);
   }
 
-  const variants = Object.keys(table.variants);
   const written = [...new Set(found)]
     .filter((name) => names.has(name))
     .map((candidate) => {
-      const colon = candidate.indexOf(":");
-      const variant = colon === -1 ? undefined : candidate.slice(0, colon);
-      const [rank, body] = table.utilities[candidate.slice(colon + 1)]!;
-      const selector = classSelector(candidate);
-      const css = writeRule(selector, body, variant === undefined ? undefined : table.variants[variant]);
+      const [variant, name] = splitVariant(candidate);
+      const [rank, body] = table.utilities[name]!;
+      const css = writeRule(classSelector(candidate), body, variant === undefined ? undefined : VARIANTS[variant]);
 
-      return { key: (variant === undefined ? 0 : variants.indexOf(variant) + 1) * table.stride + rank, body, css };
+      return { key: sortKey(candidate, rank, table.stride), body, css };
     })
     .toSorted((a, b) => a.key - b.key);
 

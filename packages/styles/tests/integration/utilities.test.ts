@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { classSelector } from "@codenhub/css-generator";
+import { classSelector, VARIANTS } from "@codenhub/css-generator";
 import postcss, { type AtRule } from "postcss";
 import { describe, expect, test } from "vitest";
 
@@ -14,13 +14,13 @@ import { compile, loadDesignSystem, optimize, pinned, POLYFILLS_NONE } from "./t
    It is read from the catalog's Tailwind when the package is built; these
    tests hold it to the consumer's, loaded through `@tailwindcss/cli`
    (`./tailwind.ts`), so the Tailwind workflow fails when another release
-   writes a utility, a variant, or the order differently. Both
+   writes a utility, a variant, or the order differently; the variants are
+   `@codenhub/css-generator`'s. Both
    sides go through that release's minifier, so a value it only spells another
    way is not a difference. */
 
 type Table = {
   tailwind: string;
-  variants: Record<string, string>;
   stride: number;
   utilities: Record<string, [rank: number, body: string]>;
   rules: Record<string, (number | null)[]>;
@@ -43,7 +43,7 @@ const ENTRIES: Record<string, string> = {
 };
 const entrySource = (entry: string) =>
   `@import ${JSON.stringify(pathToFileURL(path.join(packageRoot, "tw", entry)).href)};`;
-const variants = Object.keys(table.variants);
+const variants = Object.keys(VARIANTS);
 const withVariants = [...names, ...variants.flatMap((variant) => names.map((name) => `${variant}:${name}`))];
 const minified = (css: string) => optimize(css, { minify: true }).code.trim();
 
@@ -66,7 +66,7 @@ function written(candidate: string): string {
 
   return variant === undefined
     ? `${selector}{${body}}`
-    : table.variants[variant]!.replaceAll("$s", selector).replaceAll("$b", body);
+    : VARIANTS[variant]!.replaceAll("$s", selector).replaceAll("$b", body);
 }
 
 /* The sort key of `candidate`, as the generator reads it from the table. */

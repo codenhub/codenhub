@@ -4,7 +4,7 @@ import { createRequire } from "node:module";
 import { tmpdir, userInfo } from "node:os";
 import path from "node:path";
 
-import { classesOf, parse } from "@codenhub/css-generator";
+import { classesOf, parse, VARIANTS } from "@codenhub/css-generator";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { run } from "../../src/cli/run";
@@ -313,14 +313,14 @@ describe("build", () => {
       path.join(project, "staticfiles", "classes.table.old.json"),
       JSON.stringify({ ...classes, classes: classes.classes.slice(1) }, undefined, 2),
     );
-    // And an older version's utility table, which names every utility.
+    // And an older version's utility table, which names every utility and, in 0.12.0, the variants.
     const table = JSON.parse(await readFile(path.join(packageRoot, "dist", "utilities.json"), "utf8")) as {
       tailwind: string;
     };
 
     await writeFile(
       path.join(project, "staticfiles", "utilities.old.json"),
-      JSON.stringify({ ...table, tailwind: "4.0.0" }, undefined, 2),
+      JSON.stringify({ ...table, tailwind: "4.0.0", variants: VARIANTS }, undefined, 2),
     );
 
     expect(

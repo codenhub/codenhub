@@ -4,8 +4,6 @@
  * (`docs/internal/generator.md`):
  *
  * - `tailwind`: the release every value was read from.
- * - `variants`: the variants in Tailwind's order, each with the CSS it wraps a
- *   utility in, where `$s` stands for the selector and `$b` for the body.
  * - `stride`: how many classes are ranked.
  * - `utilities`: each utility of `lib/utilities.mjs`, as `[rank, body]`.
  * - `rules`: for each complete stylesheet, such as `dist/native.css`, and
@@ -20,7 +18,11 @@
  * layer in when it compiles `/tw`, with no variant. A key is the rank, plus,
  * under a variant, the variant's position in Tailwind's order, counted from
  * one, times `stride`, so a class under a variant sorts after every class
- * without one, as Tailwind sorts it.
+ * without one, as Tailwind sorts it (`sortKey` in `@codenhub/css-generator`).
+ *
+ * The variants, their order, and the CSS each wraps a rule in are
+ * `@codenhub/css-generator`'s, and the build fails when Tailwind writes them
+ * otherwise.
  *
  * Everything is read from Tailwind compiling `/tw`, at this package's build,
  * so the generator needs no Tailwind where it runs, and no value is typed by
@@ -31,14 +33,14 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { classesOf, classSelector, parse, serialize, splitTop } from "@codenhub/css-generator";
+import { classesOf, classSelector, parse, serialize, sortKey, splitTop, VARIANTS } from "@codenhub/css-generator";
 import { __unstable__loadDesignSystem, compile, optimize, Polyfills } from "@tailwindcss/node";
 import postcss from "postcss";
 
 import { withVariants } from "../src/trim/own.ts";
 import { TAILWIND_VERSION } from "./lib/compile.mjs";
 import { STYLES_ENTRIES } from "./lib/entries.mjs";
-import { UTILITIES, VARIANTS } from "./lib/utilities.mjs";
+import { UTILITIES } from "./lib/utilities.mjs";
 
 const packageRoot = fileURLToPath(new URL("..", import.meta.url));
 
@@ -128,10 +130,12 @@ UTILITIES.forEach((name, index) => {
 });
 
 /* Each wrapper is read from the variant applied to `flex`, so it is
-   Tailwind's own, minified as the rest of the table is. */
+   Tailwind's own, minified as the rest of the table is, and held to the one
+   `@codenhub/css-generator` writes. */
 const PROBE = "display:flex";
-const variantCss = design.candidatesToCss(VARIANTS.map((variant) => `${variant}:flex`));
-const wrappers = VARIANTS.map((variant, index) => {
+const variantNames = Object.keys(VARIANTS);
+const variantCss = design.candidatesToCss(variantNames.map((variant) => `${variant}:flex`));
+const wrappers = variantNames.map((variant, index) => {
   const wrapper = minified(variantCss[index]);
 
   if (!wrapper.includes(escape(`${variant}:flex`)) || !wrapper.includes(PROBE)) {
@@ -152,22 +156,21 @@ const order = new Map(
 );
 
 /* The variants in Tailwind's order: the order it writes one class under each. */
-const variantRank = new Map(design.getClassOrder(VARIANTS.map((variant) => `${variant}:flex`)));
+const variantRank = new Map(design.getClassOrder(variantNames.map((variant) => `${variant}:flex`)));
 const sortedVariants = wrappers.toSorted(([a], [b]) =>
   variantRank.get(`${a}:flex`) < variantRank.get(`${b}:flex`) ? -1 : 1,
 );
 
+if (JSON.stringify(sortedVariants) !== JSON.stringify(Object.entries(VARIANTS))) {
+  throw new Error(
+    `build-utilities: Tailwind ${TAILWIND_VERSION} writes the variants otherwise than @codenhub/css-generator holds them:\n${JSON.stringify(Object.fromEntries(sortedVariants), null, 2)}`,
+  );
+}
+
 /* A class's sort key, one number: its rank without a variant, and past every
    class without one under a variant, by the variant's place, then the rank. */
 const stride = order.size;
-const keyOf = (candidate) => {
-  const colon = candidate.indexOf(":");
-
-  return colon === -1
-    ? order.get(candidate)
-    : (sortedVariants.findIndex(([variant]) => variant === candidate.slice(0, colon)) + 1) * stride +
-        order.get(candidate.slice(colon + 1));
-};
+const keyOf = (candidate) => sortKey(candidate, order.get(candidate.slice(candidate.indexOf(":") + 1)), stride);
 
 /* The key of each rule the complete stylesheet holds directly in its utilities
    layer, in order. A rule's selector does not say which class wrote it, since
@@ -227,7 +230,7 @@ const unnamedOf = async (tw) =>
 
 /* Every key a utility can take, plain or under a variant, in order, to tell
    whether any falls between two of the package's rules. */
-const utilityKeys = [...UTILITIES, ...VARIANTS.flatMap((variant) => UTILITIES.map((name) => `${variant}:${name}`))]
+const utilityKeys = [...UTILITIES, ...variantNames.flatMap((variant) => UTILITIES.map((name) => `${variant}:${name}`))]
   .map(keyOf)
   .toSorted((a, b) => a - b);
 const fallsBetween = (low, high) => {
@@ -375,7 +378,6 @@ const themeOf = ({ source, css }) => {
 
 const table = {
   tailwind: TAILWIND_VERSION,
-  variants: Object.fromEntries(sortedVariants),
   stride,
   utilities: Object.fromEntries(UTILITIES.map((name) => [name, [order.get(name), bodies.get(name)]])),
   rules: Object.fromEntries(await Promise.all(SOURCES.map(async (entry) => [entry.source, await rulesOf(entry)]))),
