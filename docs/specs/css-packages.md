@@ -18,7 +18,7 @@ Each of these is a page a project can write now:
 
 - **An icon ignores `hidden`.** `<i class="ic-lucide-x md:hidden">` keeps showing on a wide screen. The icon's base rule, `i[class^="ic-"] { display: inline-block; … }`, is written outside any cascade layer, and a rule outside a layer beats every layered one, whatever its specificity. `hidden` from `@codenhub/styles` is in `utilities`, so it loses. The same holds for `size-6` on an icon, which keeps the icon at `1em`.
 - **A component cannot size an icon by its box.** For the same reason, an alert in `@codenhub/styles` sets `--ic-size: 1.25rem` for its icon instead of the icon's `width`, as `packages/styles/src/components/feedback.rules.css` explains. That works only while the icons package keeps its default prefix, `ic`.
-- **Variants work on one route only.** `hover:ic-anim-spin` and `md:ic-lg` work in a project that runs Tailwind, through the icons plugin, and nowhere else. `chi build`, the Vite plugin, and the PostCSS plugin write no variants. `@codenhub/styles` takes ten variants on every route.
+- **Variants work on one route only, and not for every class.** `hover:ic-anim-spin` works in a project that runs Tailwind, through the icons plugin, and nowhere else. `md:ic-lg` works nowhere: the plugin does not register the size classes, which only the base stylesheet holds. `chi build`, the Vite plugin, and the PostCSS plugin write no variants. `@codenhub/styles` takes ten variants on every route.
 - **The layer an icon lands in depends on the route.** Under Tailwind, the icon classes the plugin generates land in `utilities`, while the base stylesheet, imported as `@import "@codenhub/icons"`, is unlayered. On every other route, everything is unlayered. The same markup can cascade differently in two projects.
 
 ## Cascade layers
@@ -78,7 +78,7 @@ Rejected:
 
 ## Variants
 
-Both packages take one list, the one `@codenhub/styles` already ships on every route: `sm`, `md`, `lg`, `xl`, `2xl`, `hover`, `focus`, `focus-visible`, `active`, and `dark`, one at a time. `md:ic-lg` and `hover:ic-anim-spin` then work without Tailwind, as `md:flex` does. `md:hover:ic-anim-spin` does not, as `md:hover:underline` does not. [Generator → Variants](../../packages/styles/docs/internal/generator.md#variants) records why the list is closed and why variants do not stack. Its reasons do not depend on which package's class a variant wraps.
+Both packages take one list, the one `@codenhub/styles` already ships on every route: `sm`, `md`, `lg`, `xl`, `2xl`, `hover`, `focus`, `focus-visible`, `active`, and `dark`, one at a time. `md:ic-lg` and `hover:ic-anim-spin` then work on every route, as `md:flex` does, so the size classes become utilities the icons plugin registers too. `md:hover:ic-anim-spin` does not, as `md:hover:underline` does not. [Generator → Variants](../../packages/styles/docs/internal/generator.md#variants) records why the list is closed and why variants do not stack. Its reasons do not depend on which package's class a variant wraps.
 
 Each variant means the same in both packages. The breakpoints are Tailwind's, and `dark` matches what `@codenhub/styles` matches: `.dark` on the root, `.theme-dark` and `[data-theme="dark"]` on an ancestor, and the dark OS preference outside a `.theme-light` or `[data-theme="light"]` subtree. The generator holds the list and the selector or media query each variant writes. A package adds no variant of its own.
 
