@@ -7,7 +7,7 @@ CryptoKit hashes and checks passwords with Argon2id, and gives the same bytes on
 - **Bad input never throws.** A stored hash that is malformed, from another algorithm, or over the limits gives a failed result naming which check failed, never what the input said.
 - **It tells you when to upgrade a hash.** Each successful check says whether the stored hash is weaker than what the hasher makes now, so you replace it at that sign-in.
 
-> **Experimental:** no real application has run on this API yet. The function name, option names, issue codes and their `params` are meant to hold, but a real consumer may still show that one of them must change. The stored hash format cannot change: it is the PHC string `node:crypto` and the reference implementation write, with passwords normalized to Unicode NFKC.
+> **Experimental:** no real application has run on this API yet. The function name, option names, issue codes and their `params` are meant to hold, but a real consumer may still show that one of them must change. The stored hash format cannot change: it is the PHC string the reference implementation writes, with passwords normalized to Unicode NFKC.
 
 ## Installation
 

@@ -93,7 +93,7 @@ export function createHasher(
       }
     },
 
-    async verify(password: string, stored: string): Promise<CryptoResult<PasswordCheck>> {
+    async verify(password: string, stored: string | null | undefined): Promise<CryptoResult<PasswordCheck>> {
       requireString(password);
       const parsed = parseHash(stored, settings.limits);
       if (!parsed.ok) {

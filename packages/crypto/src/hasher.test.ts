@@ -1,10 +1,11 @@
 import { argon2Sync, randomBytes } from "node:crypto";
 
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, expectTypeOf, it, vi } from "vitest";
 
 import type { Argon2id, DeriveRequest } from "./engine";
 import { constantTimeEqual, createHasher } from "./hasher";
 import { formatHash } from "./phc";
+import type { CryptoFailure, CryptoIssue, PasswordHasher } from "./types";
 
 const nodeArgon2id: Argon2id = async (request) =>
   new Uint8Array(
@@ -186,9 +187,10 @@ describe("verify", () => {
       "hash_over_limit",
     ],
     ["a null", null, "malformed_hash"],
+    ["an undefined", undefined, "malformed_hash"],
   ])("returns %s stored hash as a failure, without deriving", async (_, stored, code) => {
     const engine = vi.fn(nodeArgon2id);
-    const result = await createHasher(engine, undefined).verify("pw", stored as string);
+    const result = await createHasher(engine, undefined).verify("pw", stored);
     expect(result.ok ? undefined : result.error.issues[0]?.code).toBe(code);
     expect(engine).not.toHaveBeenCalled();
   });
@@ -220,6 +222,16 @@ describe("results", () => {
       expect(Object.isFrozen(result.ok ? result.value : result.error)).toBe(true);
     }
     expect(Object.isFrozen(hasher)).toBe(true);
+  });
+});
+
+describe("types", () => {
+  it("promise at least one issue in every failure", () => {
+    expectTypeOf<CryptoFailure["issues"]>().toEqualTypeOf<readonly [CryptoIssue, ...CryptoIssue[]]>();
+  });
+
+  it("take a stored hash from a nullable column without a cast", () => {
+    expectTypeOf<PasswordHasher["verify"]>().parameter(1).toEqualTypeOf<string | null | undefined>();
   });
 });
 

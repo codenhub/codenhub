@@ -90,7 +90,7 @@ The rehash rule compares each setting on its own (decision 12): memory, passes, 
 5. Memory, passes and lanes against the hasher's limits (`hash_over_limit`).
 6. Salt and hash as canonical base64: standard alphabet, no padding, no length that no byte string has, and no set bits past the last byte. Then their byte bounds.
 
-Canonical decoding matters because two strings that decode to the same bytes would both check, and the rehash rule and any deduplication a consumer does assume one hash has one spelling. Node.js and the reference implementation write the canonical form, so nothing real is refused.
+Canonical decoding matters because two strings that decode to the same bytes would both check, and the rehash rule and any deduplication a consumer does assume one hash has one spelling. The reference implementation and this package write the canonical form, so nothing real is refused.
 
 ## Options
 

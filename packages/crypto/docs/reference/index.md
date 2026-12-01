@@ -53,10 +53,7 @@ if (check.ok && check.value.isMatch && check.value.needsRehash) {
 ```ts
 export interface CryptoErr {
     readonly ok: false;
-    readonly error: {
-        /** The failures, at least one. */
-        readonly issues: readonly CryptoIssue[];
-    };
+    readonly error: CryptoFailure;
 }
 ```
 
@@ -65,10 +62,7 @@ A failed result.
 #### CryptoErr › error
 
 ```ts
-readonly error: {
-    /** The failures, at least one. */
-    readonly issues: readonly CryptoIssue[];
-};
+readonly error: CryptoFailure;
 ```
 
 What failed.
@@ -80,6 +74,24 @@ readonly ok: false;
 ```
 
 Always `false`.
+
+### CryptoFailure
+
+```ts
+export interface CryptoFailure {
+    readonly issues: readonly [CryptoIssue, ...CryptoIssue[]];
+}
+```
+
+Everything a failed call found.
+
+#### CryptoFailure › issues
+
+```ts
+readonly issues: readonly [CryptoIssue, ...CryptoIssue[]];
+```
+
+The failures, in the order the checks ran. Never empty, so `issues[0]` is always an issue.
 
 ### CryptoIssue
 
@@ -176,7 +188,7 @@ Whether to store a fresh `PasswordHasher.hash` of the password now, because the 
 ```ts
 export interface PasswordHasher {
     hash(password: string): Promise<CryptoResult<string>>;
-    verify(password: string, stored: string): Promise<CryptoResult<PasswordCheck>>;
+    verify(password: string, stored: string | null | undefined): Promise<CryptoResult<PasswordCheck>>;
 }
 ```
 
@@ -201,7 +213,7 @@ Hashes a password with a fresh 16-byte salt.
 #### PasswordHasher › verify
 
 ```ts
-verify(password: string, stored: string): Promise<CryptoResult<PasswordCheck>>;
+verify(password: string, stored: string | null | undefined): Promise<CryptoResult<PasswordCheck>>;
 ```
 
 Checks a password against a stored hash.
@@ -209,7 +221,7 @@ Checks a password against a stored hash.
 **Parameters**
 
 - `password` — The password as the user typed it. A password over the limit never matches.
-- `stored` — The PHC string from the database, whatever it holds.
+- `stored` — The PHC string from the database, whatever it holds. `null` or `undefined`, as from an empty column, fails as `malformed_hash`.
 
 **Returns** — Whether it matches and whether to rehash, or `malformed_hash`, `unsupported_hash`, or `hash_over_limit` when the stored hash cannot be checked.
 

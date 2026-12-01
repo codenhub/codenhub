@@ -9,5 +9,5 @@ export const fail = (code: CryptoIssueCode, message: string, params?: Record<str
     params === undefined
       ? Object.freeze({ code, message })
       : Object.freeze({ code, message, params: Object.freeze(params) });
-  return Object.freeze({ ok: false as const, error: Object.freeze({ issues: Object.freeze([issue]) }) });
+  return Object.freeze({ ok: false as const, error: Object.freeze({ issues: Object.freeze([issue] as const) }) });
 };

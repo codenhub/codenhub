@@ -50,7 +50,7 @@ From `verify`. The stored value is not a well-formed Argon2id PHC string. `param
 | `salt`       | The salt is not canonical base64 without padding, or is shorter than 8 bytes.                                                                                                           |
 | `hash`       | The key is not canonical base64 without padding, or is empty.                                                                                                                           |
 
-Canonical means standard base64 (`+` and `/`, not the URL-safe `-` and `_`), no `=` padding, no whitespace, and no stray bits in the last character. Node.js and the reference implementation write exactly that.
+Canonical means standard base64 (`+` and `/`, not the URL-safe `-` and `_`), no `=` padding, no whitespace, and no stray bits in the last character. The reference implementation, and this package on every runtime, write exactly that.
 
 - `params`: `{ check }`.
 - Handle it: the row is corrupt or was written by something else. Log the issue, which holds no input, and send the user through a password reset.
@@ -97,6 +97,9 @@ A `TypeError` means the calling code is wrong, so it throws as early as possible
 
 `hash` and `verify` throw when the password is not a string.
 
-Nothing throws for a stored hash. One more failure is possible outside these: if the platform refuses WebAssembly, such as a browser page whose Content Security Policy forbids it, `hash` and `verify` reject with the platform's error, and try again on the next call. [Runtimes](runtimes.md#browsers) says what to allow.
+Nothing throws for what a stored hash says. Two more failures come from the platform rather than from any input, and reject the call with the platform's or the core's `Error` instead of returning a result:
+
+- The platform refuses WebAssembly, such as a browser page whose Content Security Policy forbids it. The next call tries again. [Runtimes](runtimes.md#browsers) says what to allow.
+- The runtime cannot give the hash the memory it needs, such as a Worker isolate near its 128 MB or a cost of 2 GiB or more on the WebAssembly core ([Limits](limits.md#raising-the-limits)).
 
 Next, [Runtimes](runtimes.md) covers what runs where.
