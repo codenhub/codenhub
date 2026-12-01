@@ -1,6 +1,6 @@
 ---
 status: IMPLEMENTED
-last_updated: 2026-11-23
+last_updated: 2026-12-01
 scope: Why `@codenhub/i18n` behaves as it does, with the alternatives each decision rejected, for whoever changes it next.
 ---
 
@@ -62,7 +62,7 @@ Rejected: matching only in the browser entry point, so a server resolving `Accep
 
 **An underscore reads as a hyphen.** Platform and POSIX locales are written `pt_BR` and `zh_Hant_TW`, and an app passes them on from an OS, a database, or a cookie it set. `Intl.Locale` rejects them, so they would match nothing. Rejected: leaving it to the caller, who has no reason to expect the difference.
 
-**`no` and `nb` match each other.** Compared as `Intl.Locale` gives them, a site configured with `no` would serve the default locale to a browser that sends `nb`, and the other way round. Both are Norwegian Bokmål in practice: `no` is the macrolanguage, browsers and content use either code for Bokmål, and CLDR treats them as one. They are compared as one language at every step after the exact match, so a site listing both still serves each its own. Nynorsk, `nn`, is a separate written standard and stays apart. The guide's static-site redirect script maps `no` to `nb` the same way, so it keeps agreeing with `matchLocale()`. Rejected: a general table of macrolanguages, which no other language has needed; and matching `nn` to `no` too, which would serve Bokmål to a Nynorsk reader as an exact language.
+**`no` and `nb` match each other.** Compared as `Intl.Locale` gives them, a site configured with `no` would serve the default locale to a browser that sends `nb`, and the other way round. Both are Norwegian Bokmål in practice: `no` is the macrolanguage, browsers and content use either code for Bokmål, and CLDR treats them as one. They are compared as one language at every step after the exact match, so a site listing both still serves each its own. Nynorsk, `nn`, is a separate written standard and stays apart. `createRedirectScript`'s script maps `no` to `nb` the same way, so it keeps agreeing with `matchLocale()`. Rejected: a general table of macrolanguages, which no other language has needed; and matching `nn` to `no` too, which would serve Bokmål to a Nynorsk reader as an exact language.
 
 ### Interpolation uses ICU syntax
 
@@ -405,6 +405,16 @@ Rejected:
 - A lazy getter for `alternates`, which saves one `localize` per locale for callers that don't read it, but makes the result more than plain data, which frameworks serialize.
 
 **The clash error names the URL and the page it opens.** It names the URL `localize` would build and the page that URL opens, gives advice for both causes, a URL passed as a canonical path and a canonical path whose URL belongs to another page, and points request-time links to `alternates`. It keeps its `… would be read as "X" in "Y"; …` start. Rejected: only saying "pass a canonical path, such as parse().pathname", which misleads a caller who already passed one.
+
+### The static-site redirect ships as a script builder (0.6.0)
+
+A static site with an unprefixed default locale has no server to read `Accept-Language`, so the browser redirects. 0.2.1 gave the guide's script for each site to copy; Vista's site was the second to need it, the point at which 0.2.1 said it was worth packaging, and it serves `script-src 'self'`, which blocks the guide's inline script. `createRedirectScript(routing, { pages, storageKey })` returns the script's source, which a site loads as a same-origin file or inlines with its hash.
+
+- **One output, the page table included.** The script finds the current page by looking up `location.pathname` in a table of every page's URL in every other locale, so the same text works as a file, which can't receive per-page data, and inline. Its size grows with the pages, about 30 bytes for each page and locale; a site large enough to care builds one script per page, `pages: [pathname]`, which is the inline form. Rejected: a separate per-page mode, which is the same call with one page; and working out targets from `location.pathname` with `parse` in the browser, which would ship routing to every page before first paint.
+- **Matching is `matchLocale()`'s for one locale per language and script.** The table is built from the same prepared forms `matchLocale()` compares, exact tags first, and the script maximizes each preference as it does, with `no` as `nb`. A test runs both on the same preferences. With two locales of one language and script, such as `es-419` and `es-ES`, the table can't pick as `matchLocale()` does, by region and then by order, so `createRedirectScript` throws a `RangeError`. Rejected: picking the first silently, which sends a visitor to a different locale than the server-side `matchLocale()` would; and shipping the region rules to the browser, for a case no site has.
+- **The saved choice is the first preference**, as the browser binding reads it: exact, then matched, then the browser's languages. Only `localStorage` under `storageKey` is read; a site that uses the binding's `storage` option keeps its choice where the script can't see it.
+- **A page missing from `pages` never redirects**, so loading the script on a prefixed page, or on a page the build didn't list, does nothing. The script is a string, not a serialized function, so neither the bundler nor a coverage tool can rewrite what browsers run.
+- **It needs `routing`, not a locale list,** and reads the default locale as `parse("/")` gives it and the locales from `localizeAll("/")`, so `LocaleRouting` grows no new members. With `localePrefix: "always"`, `/` has no locale, and the builder throws a `RangeError`: such a site has no unprefixed page to redirect from.
 
 ### `hreflang` tags are built from the app's own constants (0.5.0)
 

@@ -48,7 +48,7 @@ Esa última línea es la razón de ser de todo el paquete: la errata falla en tu
 Dos puntos de entrada opcionales cubren lo que cambia según el entorno:
 
 - `@codenhub/i18n/browser` detecta el idioma del visitante, recuerda el que elige tu app, mantiene sincronizados `<html lang>` y `dir`, y puede traducir HTML marcado con `data-i18n`.
-- `@codenhub/i18n/routing` lee y construye rutas localizadas, como `/pt/about` o `/pt/sobre`, y puede quitar el prefijo del locale donde una ruta no es ambigua, como en `/sobre`.
+- `@codenhub/i18n/routing` lee y construye rutas localizadas, como `/pt/about` o `/pt/sobre`, y puede quitar el prefijo del locale donde una ruta no es ambigua, como en `/sobre`. En un sitio estático, construye el script que manda al visitante a su idioma.
 
 ## Documentación
 

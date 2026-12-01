@@ -48,7 +48,7 @@ Essa última linha é a razão de ser do pacote inteiro: o erro de digitação f
 Dois entry points opcionais cobrem o que muda de um ambiente para outro:
 
 - `@codenhub/i18n/browser` detecta o idioma do visitante, lembra o que o seu app escolher, mantém `<html lang>` e `dir` em sincronia e pode traduzir HTML marcado com `data-i18n`.
-- `@codenhub/i18n/routing` lê e monta caminhos localizados, como `/pt/about` ou `/pt/sobre`, e pode dispensar o prefixo do locale quando um caminho não deixa dúvida, como em `/sobre`.
+- `@codenhub/i18n/routing` lê e monta caminhos localizados, como `/pt/about` ou `/pt/sobre`, e pode dispensar o prefixo do locale quando um caminho não deixa dúvida, como em `/sobre`. Num site estático, ele monta o script que manda o visitante para o idioma dele.
 
 ## Documentação
 

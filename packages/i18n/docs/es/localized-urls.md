@@ -335,102 +335,52 @@ Pásale tu lista de páginas para obtener cada página que necesita un build est
 
 Un servidor manda a un visitante que llega a `/` a su idioma según `Accept-Language`, como en [Lee el locale de una ruta](#lee-el-locale-de-una-ruta). Un sitio estático con `localePrefix: "except-default"` no tiene un servidor que vea ese encabezado: las páginas del locale por defecto son las que no tienen prefijo, y la redirección la tiene que hacer el navegador.
 
-Es un script corto con una lista larga de maneras de hacerlo casi bien, así que primero van esas:
-
-- **Se ejecuta antes del primer pintado.** Un script diferido redirige después de que la página se mostró en el idioma por defecto, así que el visitante la ve parpadear. Pon la redirección en un script inline en `<head>`. Un script inline no puede hacer `import`, así que ni `matchLocale()` ni `routing` están ahí: calcula lo que necesita en tiempo de build y pásaselo.
-- **La elección del visitante gana.** Revisa el idioma guardado antes que `navigator.languages`. Si no, un navegador en portugués que elige inglés vuelve directamente al portugués. El binding del navegador, configurado como en [Lee el locale en el cliente](#lee-el-locale-en-el-cliente), ya lo guarda: almacena `{"locale":"en"}` bajo la clave `"i18n"`, o tu `storageKey`, en cada página en la que arranca. Como cambiar de idioma es una navegación, ese es el idioma de la última página que leyó el visitante, incluida aquella a la que lo llevó su cambio.
-- **Un enlace de tu propio sitio nunca redirige.** Donde el almacenamiento está bloqueado, la elección no se puede guardar, así que una llegada desde tu propio sitio, un `document.referrer` del mismo origen, conserva la página que pidió. Eso requiere que el navegador envíe el referrer. Un enlace con `rel="noreferrer"`, o una página servida con `Referrer-Policy: no-referrer`, no envía ninguno, y su visita se redirige como una que viene de otro lado, así que un cambio al idioma por defecto puede terminar devuelto al punto de partida. No uses ninguno de los dos en tus propios enlaces, incluido el selector de idioma.
-- **Una URL con prefijo nunca redirige.** Renderiza el script solo en las páginas del locale por defecto, así un enlace compartido a `/pt/about` siempre se abre en portugués. Conserva `search` y `hash` al redirigir.
-
-En tiempo de build, mientras [renderizas cada página](#genera-cada-página-localizada), calcula dos cosas para el script: la ruta de esta página en cada uno de los otros locales, con `localize()`, y una tabla que va de cada idioma y su script probable, como `zh-Hant` para `zh-TW`, a su locale:
+`createRedirectScript()` construye esa redirección en tiempo de build, a partir de tu routing y de las páginas que renderizas:
 
 ```ts
-// Tiempo de build, para la página en `pathname` en el locale por defecto.
-const locales = ["en", "pt", "es"] as const;
-const defaultLocale = "en";
+import { writeFile } from "node:fs/promises";
+import { createRedirectScript } from "@codenhub/i18n/routing";
 
-const config = {
-  storageKey: "i18n", // el storageKey del binding del navegador
-  locales,
-  // `zh-TW` es `zh-Hant`: un idioma y su script probable, como los compara `matchLocale()`, con el noruego `no` como `nb`.
-  languages: Object.fromEntries(
-    locales.flatMap((locale) => {
-      let likely;
-      try {
-        likely = new Intl.Locale(locale).maximize();
-      } catch {
-        return []; // Un locale de uso privado, como `x-pirate`, no tiene un idioma que comparar; solo lo elige una elección guardada.
-      }
-      return [[`${likely.language === "no" ? "nb" : likely.language}-${likely.script}`, locale]];
-    }),
-  ),
-  targets: Object.fromEntries(locales.filter((locale) => locale !== defaultLocale).map((locale) => [locale, routing.localize(pathname, locale)])),
-};
-// Escribe `<` como `\u003c`, así ninguna ruta puede cerrar antes de tiempo el elemento script.
-const json = JSON.stringify(config).replaceAll("<", "\\u003c");
+// En tiempo de build: cada página, tal como la renderizas en el locale por defecto.
+const script = createRedirectScript(routing, {
+  pages: ["/", "/about", "/blog/hello"],
+  storageKey: "i18n", // el storageKey del binding del navegador; "i18n", salvo que lo hayas cambiado
+});
+await writeFile("dist/redirect.js", script);
 ```
 
-Después renderiza, solo en las páginas del locale por defecto:
+Luego cárgalo al principio de `<head>` en las páginas del locale por defecto, sin `defer` ni `async`:
 
 ```html
-<script>
-  ((config) => {
-    try {
-      if (document.referrer !== "" && new URL(document.referrer).origin === location.origin) return;
-    } catch {
-      // Un referrer ilegible cuenta como una llegada desde otro lado.
-    }
-
-    let saved;
-    try {
-      // El binding guarda `{"locale":"pt"}`.
-      saved = JSON.parse(localStorage.getItem(config.storageKey) ?? "null")?.locale;
-    } catch {
-      // Almacenamiento bloqueado o ilegible: recurre a los idiomas del navegador.
-    }
-
-    // Un locale guardado que tu sitio ya no tiene, como `pt-PT`, se compara como el primer idioma del navegador.
-    let target = config.locales.includes(saved) ? saved : undefined;
-    if (target === undefined) {
-      const browser = navigator.languages.length > 0 ? navigator.languages : [navigator.language];
-      const preferences = typeof saved === "string" ? [saved, ...browser] : browser;
-      for (const preference of preferences) {
-        let language;
-        try {
-          const tag = new Intl.Locale(preference);
-          if (tag.language === "und") continue; // Ningún idioma, aunque maximize() lo convertiría en inglés.
-          // Lee los códigos antiguos como lo hace `matchLocale()`, como `iw-IL` como hebreo, `he`, y agrega el script probable.
-          const likely = tag.maximize();
-          language = `${likely.language === "no" ? "nb" : likely.language}-${likely.script}`;
-        } catch {
-          continue; // No es una etiqueta de idioma.
-        }
-        if (Object.hasOwn(config.languages, language)) {
-          target = config.languages[language];
-          break;
-        }
-      }
-    }
-
-    if (target !== undefined && Object.hasOwn(config.targets, target)) {
-      location.replace(config.targets[target] + location.search + location.hash);
-    }
-  })(/* el `json` del build */);
-</script>
+<head>
+  <script src="/redirect.js"></script>
+  <!-- … -->
+</head>
 ```
 
-Un locale por defecto guardado no encuentra ningún destino, así que el visitante se queda. `location.replace()` deja la página del locale por defecto fuera del historial, así que el botón Atrás no cae en una página que vuelve a redirigir.
+Un visitante que llega a `/about` desde un buscador, con el navegador en portugués, va a `/pt/sobre`. El script sigue estas reglas, cada una una manera en que una redirección escrita a mano suele quedar casi bien:
+
+- **Se ejecuta antes del primer pintado.** Un script diferido redirige después de que la página se mostró en el idioma por defecto, así que el visitante la ve parpadear. Un script sin `defer` ni `async` en `<head>` se ejecuta antes.
+- **La elección del visitante gana.** Lee el idioma que guardó el binding del navegador, configurado como en [Lee el locale en el cliente](#lee-el-locale-en-el-cliente), antes que `navigator.languages`, así un navegador en portugués que eligió inglés no vuelve directamente al portugués. El binding lo guarda en cada página en la que arranca, así que es el idioma de la última página que leyó el visitante. Un idioma guardado que tu sitio ya no lista, como `pt-PT`, se compara como el primer idioma del navegador. El script lee solo `localStorage`: con la opción `storage` del binding, como una cookie, se guía por los idiomas del navegador.
+- **Un enlace de tu propio sitio nunca redirige.** Donde el almacenamiento está bloqueado, la elección no se puede guardar, así que una llegada desde tu propio sitio, un `document.referrer` del mismo origen, conserva la página que pidió. Eso requiere que el navegador envíe el referrer. Un enlace con `rel="noreferrer"`, o una página servida con `Referrer-Policy: no-referrer`, no envía ninguno, y su visita se redirige como una que viene de otro lado, así que un cambio al idioma por defecto puede terminar devuelto al punto de partida. No uses ninguno de los dos en tus propios enlaces, incluido el selector de idioma; `Referrer-Policy: same-origin` evita que otros sitios se enteren de nada.
+- **Una URL con prefijo nunca redirige.** El script solo redirige desde una URL de `pages`, tal como la escribe el locale por defecto, así un enlace compartido a `/pt/about` siempre se abre en portugués, incluso donde el script se carga por error. Conserva la query y el fragmento, y usa `location.replace()`, así el botón Atrás no cae en una página que vuelve a redirigir.
+
+Una URL se busca tal como la escribe `localize()`, así que elige el `trailingSlash` que sirve tu host: con un host que sirve `/about/` para `/about` sin redirigir, un visitante en la grafía que el routing no escribe se queda donde está.
+
+### Cárgalo con una content security policy estricta
+
+Un sitio cuya `Content-Security-Policy` tiene `script-src 'self'`, o cualquier otra sin `'unsafe-inline'`, bloquea un script inline. Tienes dos opciones:
+
+- **Cargarlo como archivo**, como arriba. `'self'` lo permite, y sigue ejecutándose antes del primer pintado, a cambio de una petición pequeña que el navegador guarda en caché.
+- **Ponerlo inline** en un `<script>`, y añadir su hash a la policy, como `script-src 'self' 'sha256-…'`. El script cambia cada vez que cambian tus páginas o locales, así que calcula el hash en cada build, con `createHash("sha256").update(script).digest("base64")` de `node:crypto`. El `<` se escribe escapado, así que ninguna ruta puede cerrar el elemento.
+
+El script guarda la URL de cada página en cada uno de los otros locales, unos 30 bytes por página y por locale después del primero. Un sitio con miles de páginas puede construir un script por página, `createRedirectScript(routing, { pages: [pathname] })`, y ponerlo inline en su propia página, con su propio hash bajo una policy estricta.
 
 ### Qué tan cerca llega de `matchLocale()`
 
-Comparar por idioma y script elige lo mismo que `matchLocale()` cuando tu sitio tiene un locale por idioma y script, como `en`, `pt-BR`, `es`, `zh-Hans` y `zh-Hant`: `pt-PT` obtiene `pt-BR`, `es-MX` obtiene `es` y `zh-TW` obtiene `zh-Hant`. Un idioma en otro script nunca coincide, así que con solo `zh`, que es simplificado, un visitante `zh-TW` pasa a su siguiente idioma.
+El script elige lo mismo que `matchLocale()` cuando tu sitio tiene un locale por idioma y script, como `en`, `pt-BR`, `es`, `zh-Hans` y `zh-Hant`: `pt-PT` obtiene `pt-BR`, `es-MX` obtiene `es` y `zh-TW` obtiene `zh-Hant`. Un idioma en otro script nunca coincide, así que con solo `zh`, que es simplificado, un visitante `zh-TW` pasa a su siguiente idioma. El paquete prueba los dos uno contra el otro, así que tu sitio no tiene que hacerlo.
 
-Mantén las dos cosas alineadas con un test que ejecute la misma comparación contra `matchLocale()` para algunas listas de preferencias.
-
-Con más de un locale por idioma y script, como `es-419` y `es-ES`, o `no` y `nb`, que cuentan como un mismo idioma, la tabla no puede elegir entre ellos. Tienes dos opciones:
-
-- Calcular una tabla en tiempo de build a partir de las etiquetas de navegador que esperas recibir, pasando cada una por `matchLocale()`.
-- Ejecutar la redirección en un script diferido que importa tu gestor y llama a `matchLocale(navigator.languages)`, y aceptar el parpadeo.
+Con más de un locale por idioma y script, como `es-419` y `es-ES`, o `no` y `nb`, que cuentan como un mismo idioma, el script no puede elegir entre ellos, y `createRedirectScript()` lanza un `RangeError`. En ese caso, ejecuta la redirección en un script diferido que importa tu gestor y llama a `matchLocale(navigator.languages)`, y acepta el parpadeo.
 
 ## Rutas que acepta
 
