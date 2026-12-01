@@ -1,6 +1,6 @@
 ---
 status: IMPLEMENTED
-last_updated: 2026-11-30
+last_updated: 2026-12-01
 scope: Design decisions, options, limits, and failure modes of the `chi` build command in `@codenhub/icons`, and the private scanner it shares with `@codenhub/styles`.
 ---
 
@@ -58,7 +58,7 @@ Each option is the PostCSS plugin's, with the same default, so moving a project 
 
 ## How classes are found
 
-Content is read as text and never run. The command finds icon classes as the plugins do, with the pattern of `src/scanner/class-scanner.ts`: the class prefix, a dash, a name, and an optional stroke modifier, so `ic-lucide-heart/1.5` is one class. Relative paths and globs are read from the working directory, as in the PostCSS plugin.
+Content is read as text and never run. The command finds icon classes as the plugins do, with the pattern of `src/scanner/class-scanner.ts`: an optional variant from the ten the [CSS packages](../../../../docs/specs/css-packages.md#variants) share, the class prefix, a dash, a name, and an optional stroke modifier, so `md:ic-lucide-heart/1.5` is one class. Relative paths and globs are read from the working directory, as in the PostCSS plugin.
 
 Reading the files is the job of the [shared scanner](#the-shared-scanner); which words count as icon classes stays in this package.
 
@@ -97,7 +97,7 @@ Rejected:
 
 ## Dependencies
 
-The command imports Node.js built-ins, this package's own modules, and the inlined scanner, and nothing else, which a test checks of the built `bin`, as `@codenhub/styles` checks `dist/cli.js`. The family data it loads is this package's own `dist/data/`, resolved from the package's files rather than through its name, as `chs` finds its root.
+The command imports Node.js built-ins, this package's own modules, and the inlined `@codenhub/file-scanner` and `@codenhub/css-generator`, and nothing else, which a test checks of the built `bin`, as `@codenhub/styles` checks `dist/cli.js`. The family data it loads is this package's own `dist/data/`, resolved from the package's files rather than through its name, as `chs` finds its root.
 
 ## Node.js version
 

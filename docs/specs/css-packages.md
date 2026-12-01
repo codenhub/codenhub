@@ -14,12 +14,9 @@ What each package draws, and how, stays in its own documentation: [the styles mo
 
 ## Where they disagree today
 
-Each of these is a page a project can write now:
+`@codenhub/icons` 0.5.0 is brought to this document: its rules sit in `utilities.icons` on every route, and it takes the ten variants on every route that reads a project's markup. One page still differs:
 
-- **An icon ignores `hidden`.** `<i class="ic-lucide-x md:hidden">` keeps showing on a wide screen. The icon's base rule, `i[class^="ic-"] { display: inline-block; … }`, is written outside any cascade layer, and a rule outside a layer beats every layered one, whatever its specificity. `hidden` from `@codenhub/styles` is in `utilities`, so it loses. The same holds for `size-6` on an icon, which keeps the icon at `1em`.
-- **A component cannot size an icon by its box.** For the same reason, an alert in `@codenhub/styles` sets `--ic-size: 1.25rem` for its icon instead of the icon's `width`, as `packages/styles/src/components/feedback.rules.css` explains. That works only while the icons package keeps its default prefix, `ic`.
-- **Variants work on one route only, and not for every class.** `hover:ic-anim-spin` works in a project that runs Tailwind, through the icons plugin, and nowhere else. `md:ic-lg` works nowhere: the plugin does not register the size classes, which only the base stylesheet holds. `chi build`, the Vite plugin, and the PostCSS plugin write no variants. `@codenhub/styles` takes ten variants on every route.
-- **The layer an icon lands in depends on the route.** Under Tailwind, the icon classes the plugin generates land in `utilities`, while the base stylesheet, imported as `@import "@codenhub/icons"`, is unlayered. On every other route, everything is unlayered. The same markup can cascade differently in two projects.
+- **A component sizes an icon through its custom property.** An alert in `@codenhub/styles` sets `--ic-size: 1.25rem` for its icon instead of the icon's `width`, as `packages/styles/src/components/feedback.rules.css` explains, from when the icon's rules sat outside any layer and beat every layered one. That works only while the icons package keeps its default prefix, `ic`. Now that a component in `utilities` beats an icon rule in `utilities.icons`, the alert can set the `width` instead.
 
 ## Cascade layers
 
@@ -71,7 +68,7 @@ A layer's own rules beat the rules of every layer nested in it. So with icons in
 
 It is a sublayer of `utilities`, not `components`, because of Tailwind. Variants and `@apply` reach only utilities, so the icons plugin registers icon classes as utilities. A body wrapped in `@layer icons` inside a utility lands in `utilities.icons`, the way the families land in `utilities.families`. No utility can put a rule in `components`.
 
-The move ships in the `@codenhub/icons` release that moves it onto the generator and adds the variants, so the package changes once. It is breaking: a project's own unlayered CSS that styles an icon with lower specificity than the icon's rule, such as `nav i { width: 2rem }`, starts winning where it lost, and those icons change size.
+The move shipped in `@codenhub/icons` 0.5.0, with the variants, so the package changed once. It is breaking: a project's own unlayered CSS that styles an icon with lower specificity than the icon's rule, such as `nav i { width: 2rem }`, starts winning where it lost, and those icons change size.
 
 Rejected:
 
@@ -118,4 +115,4 @@ An icon at its default size, `1em`, follows the font size of the element around 
 
 A package may give a class's rules already under each variant, compiled ahead from the generator's list, where its own build merges them into blocks that a variant applied at run time would split, as `@codenhub/styles` does with its own classes ([Generator → The package's own classes, second](../../packages/styles/docs/internal/generator.md#the-packages-own-classes-second)).
 
-The generator holds the rest: the variants and what each writes, the layer statements above, and writing each rule into its layer. Classes from two packages never share a layer, so the generator never orders one package's rule against another's: the layers do. Each package keeps its own command and plugins, thin over the generator, and still works alone.
+The generator holds the rest: the variants and what each writes, and the layer statements above. Each package writes its rules into its own layer, since it is the one that knows which of its rules stay outside any layer, as the icons' keyframes do. `@codenhub/icons` gives `writeCandidate` a class's plain rules and wraps what it writes in `@layer utilities.icons`; `@codenhub/styles` merges its rules into its layers by sort key. Classes from two packages never share a layer, so the generator never orders one package's rule against another's: the layers do. Each package keeps its own command and plugins, thin over the generator, and still works alone.
