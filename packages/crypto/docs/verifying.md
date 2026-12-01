@@ -1,11 +1,11 @@
 ---
 title: Verifying passwords
-description: Checking a password at sign-in, what each answer means, and replacing a weak hash when needsRehash says so.
+description: Checking a password at sign-in, what each answer means, hiding which emails have accounts, and replacing a weak hash when needsRehash says so.
 ---
 
 # Verifying passwords
 
-This page covers the sign-in half of the running example: checking what a user typed against the string you stored at sign-up, and using the same sign-in to upgrade a hash that has fallen behind your current settings.
+This page covers the sign-in half of the running example: checking what a user typed against the string you stored at sign-up, keeping that check from revealing who has an account, and using the same sign-in to upgrade a hash that has fallen behind your current settings.
 
 ## Checking a password
 
@@ -37,7 +37,7 @@ A wrong password is an ordinary answer, not a failure, because it is the expecte
 
 A password longer than the [password limit](limits.md#the-password-limit) is answered with `isMatch: false`, without deriving anything, since no hash this hasher makes can match it. The stored string is read first, so an unreadable hash is reported even when the password is also too long.
 
-Like `hash`, `verify` throws a `TypeError` when the password is not a string. The stored hash can be anything: a `null` from an empty column gives a `malformed_hash` failure, not an exception.
+Like `hash`, `verify` throws a `TypeError` when the password is not a string. The stored hash can be anything: a `null` or `undefined` from an empty column gives a `malformed_hash` failure, not an exception.
 
 ## When there is no hash to check
 
@@ -60,7 +60,7 @@ The decoy never matches a password anyone types, and the check of `user?.passwor
 
 ## Upgrading a weak hash
 
-`needsRehash` is `true` when the password matched and the stored hash is weaker than what this hasher makes now. That is when you have the password in hand, so it is the one moment you can replace the hash:
+`needsRehash` is `true` when the password matched and the stored hash is weaker than what this hasher makes now. The only time you hold the plain password is during a sign-in, so this is the one moment you can replace the hash. Skip it and the weak hash waits for the next sign-in, which for some accounts is next year.
 
 ```ts
 if (check.value.needsRehash) {
@@ -81,7 +81,7 @@ The stored hash is compared setting by setting. It needs a rehash when any one o
 - its salt, shorter than 16 bytes;
 - its key, shorter than 32 bytes.
 
-A hash is kept when every one of them is at least the current value. A hash with more memory and fewer passes than the hasher's, such as 46 MiB and one pass against the default 19 MiB and two, is rehashed even though OWASP rates both equally strong: comparing each setting on its own keeps the rule simple to predict, and the rehash costs one extra hash at one sign-in. Lanes are not compared, since a different lane count makes a hash neither stronger nor weaker.
+A hash is kept when every one of them is at least the current value. A hash with more memory and fewer passes than the hasher's, such as 46 MiB and one pass against the default 19 MiB and two, is rehashed even though OWASP rates both equally strong: comparing each setting on its own keeps the rule simple to predict, and the price of that simplicity is one extra hash at one sign-in. Lanes are not compared, since a different lane count makes a hash neither stronger nor weaker.
 
 `needsRehash` is always `false` when the password does not match, so a wrong password never triggers a write.
 

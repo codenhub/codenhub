@@ -1,6 +1,6 @@
 # @codenhub/crypto
 
-CryptoKit hashes and checks passwords with Argon2id, and gives the same bytes on Node.js, Bun, Deno, Cloudflare Workers and browsers, so a hash made on one runtime is checked on any other. It is written for apps that store password hashes in a database more than one runtime reads:
+CryptoKit hashes and checks passwords with Argon2id, and gives the same bytes on Node.js, Bun, Deno, Cloudflare Workers and browsers, so a hash made on one runtime is checked on any other. It is written for apps that store password hashes in a database more than one runtime reads, which is how a table ends up with a column called `password_hash_v2`:
 
 - **One algorithm everywhere.** Argon2id (RFC 9106) on every runtime, Workers included, using Node.js's own implementation where it has one and a small WebAssembly core everywhere else.
 - **A stored hash cannot cost more than you allow.** Memory, passes, lanes, salt and hash lengths are checked against limits before any work starts, so a row someone tampered with cannot make a sign-in allocate gigabytes.
@@ -46,7 +46,7 @@ if (!check.ok) {
 }
 ```
 
-Create the hasher once, when your module loads, and use it for every call. Options it cannot accept, such as a cost below OWASP's recommendations, throw a `TypeError` there, not at sign-in.
+Create the hasher once, when your module loads, and use it for every call. Options it cannot accept, such as a cost below OWASP's recommendations, throw a `TypeError` there, at startup, rather than at somebody's first sign-in.
 
 ## Documentation
 
@@ -67,7 +67,7 @@ Create the hasher once, when your module loads, and use it for every call. Optio
 
 ## Notes
 
-- **Password hashing only.** Despite the name, 0.1 does Argon2id password hashing and nothing else: no encryption, no general-purpose hashing (Web Crypto's `crypto.subtle.digest` does that), no bcrypt, scrypt or PBKDF2. Other areas are added when a project needs them.
+- **Password hashing only.** Despite the grand name, 0.1 does Argon2id password hashing and nothing else: no encryption, no general-purpose hashing (Web Crypto's `crypto.subtle.digest` does that), no bcrypt, scrypt or PBKDF2. Other areas are added when a project needs them.
 - **Off the main thread only on Node.js.** Node.js's native Argon2id runs on its thread pool. Everywhere else the WebAssembly core runs on the calling thread, about a tenth of a second per hash at the default cost, so a browser page that hashes should do it in a Web Worker.
 - **No pepper and no associated data** in 0.1. Adding them later is not breaking.
 
