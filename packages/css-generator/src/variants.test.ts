@@ -1,0 +1,44 @@
+import { describe, expect, it } from "vitest";
+
+import { sortKey, splitVariant, VARIANTS } from "./variants.ts";
+
+describe("VARIANTS", () => {
+  it("holds the ten variants of the specification", () => {
+    expect(Object.keys(VARIANTS).toSorted()).toEqual(
+      ["sm", "md", "lg", "xl", "2xl", "hover", "focus", "focus-visible", "active", "dark"].toSorted(),
+    );
+  });
+
+  it("gives each a template that writes the selector and the body", () => {
+    for (const template of Object.values(VARIANTS)) {
+      expect(template).toContain("$s");
+      expect(template).toContain("$b");
+    }
+  });
+});
+
+describe("splitVariant", () => {
+  it("reads a plain class as one without a variant", () => {
+    expect(splitVariant("mt-4")).toEqual([undefined, "mt-4"]);
+  });
+
+  it("splits a class under a variant", () => {
+    expect(splitVariant("focus-visible:underline")).toEqual(["focus-visible", "underline"]);
+  });
+
+  it("fails on a variant that is not in the list", () => {
+    expect(() => splitVariant("group-hover:flex")).toThrow(RangeError);
+  });
+});
+
+describe("sortKey", () => {
+  it("keys a plain class by its rank", () => {
+    expect(sortKey("mt-4", 7, 100)).toBe(7);
+  });
+
+  it("keys a class under a variant past every plain one, by the variant's place", () => {
+    expect(sortKey("hover:mt-4", 7, 100)).toBe(107);
+    expect(sortKey("dark:mt-4", 7, 100)).toBe(1007);
+    expect(sortKey("hover:mt-4", 99, 100)).toBeLessThan(sortKey("focus:mt-4", 0, 100));
+  });
+});
