@@ -48,7 +48,7 @@ That last line is the point of the whole package: the typo fails in your editor,
 Two optional entry points cover what differs by environment:
 
 - `@codenhub/i18n/browser` detects the visitor's language, remembers the one your app chooses, keeps `<html lang>` and `dir` in step, and can translate HTML marked with `data-i18n`.
-- `@codenhub/i18n/routing` reads and builds localized paths, such as `/pt/about` or `/pt/sobre`, and can drop the locale prefix where a path is unambiguous, as in `/sobre`.
+- `@codenhub/i18n/routing` reads and builds localized paths, such as `/pt/about` or `/pt/sobre`, and can drop the locale prefix where a path is unambiguous, as in `/sobre`. On a static site, it builds the script that sends a visitor to their language.
 
 ## Documentation
 
@@ -1788,102 +1788,52 @@ Feed it your page list to get every page a static build needs, then render each 
 
 A server sends a visitor who arrives at `/` to their language from `Accept-Language`, as in [Read the locale from a path](#read-the-locale-from-a-path). A static site with `localePrefix: "except-default"` has no server to see that header: the default locale's pages are the unprefixed ones, and the browser has to do the redirect.
 
-It is a short script with a long list of ways to get it slightly wrong, so here they are first:
-
-- **It runs before first paint.** A deferred script redirects after the page has shown in the default language, so the visitor sees it flash. Put the redirect in an inline script in `<head>`. An inline script cannot `import`, so neither `matchLocale()` nor `routing` is there: compute what it needs at build time and pass it in.
-- **The visitor's choice wins.** Check the saved language before `navigator.languages`. Otherwise a Portuguese browser that picks English is sent straight back to Portuguese. The browser binding, set up as in [Read the locale on the client](#read-the-locale-on-the-client), already saves it: it stores `{"locale":"en"}` under the key `"i18n"`, or your `storageKey`, on every page it starts on. Since switching language is a navigation, that is the language of the last page the visitor read, including the one their switch led to.
-- **A link on your own site never redirects.** Where storage is blocked, the choice can't be saved, so an arrival from your own site, a same-origin `document.referrer`, keeps the page it asked for. That needs the browser to send the referrer. A link with `rel="noreferrer"`, or a page served with `Referrer-Policy: no-referrer`, sends none, and its visit is redirected like one from elsewhere, so a switch to the default language can be sent straight back. Leave both off your own links, including the language switcher.
-- **A prefixed URL never redirects.** Render the script only on the default locale's pages, so a shared `/pt/about` link always opens in Portuguese. Keep `search` and `hash` when redirecting.
-
-At build time, while you [render each page](#generate-every-localized-page), compute two things for the script: this page's path in every other locale, with `localize()`, and a table from each language and its likely script, such as `zh-Hant` for `zh-TW`, to its locale:
+`createRedirectScript()` builds that redirect at build time, from your routing and the pages you render:
 
 ```ts
-// Build time, for the page at `pathname` in the default locale.
-const locales = ["en", "pt", "es"] as const;
-const defaultLocale = "en";
+import { writeFile } from "node:fs/promises";
+import { createRedirectScript } from "@codenhub/i18n/routing";
 
-const config = {
-  storageKey: "i18n", // the browser binding's storageKey
-  locales,
-  // `zh-TW` is `zh-Hant`: a language and its likely script, as `matchLocale()` compares them, with Norwegian `no` as `nb`.
-  languages: Object.fromEntries(
-    locales.flatMap((locale) => {
-      let likely;
-      try {
-        likely = new Intl.Locale(locale).maximize();
-      } catch {
-        return []; // A private-use locale, such as `x-pirate`, has no language to match; only a saved choice selects it.
-      }
-      return [[`${likely.language === "no" ? "nb" : likely.language}-${likely.script}`, locale]];
-    }),
-  ),
-  targets: Object.fromEntries(locales.filter((locale) => locale !== defaultLocale).map((locale) => [locale, routing.localize(pathname, locale)])),
-};
-// Writes `<` as `\u003c`, so no path can close the script element early.
-const json = JSON.stringify(config).replaceAll("<", "\\u003c");
+// Build time: every page, as you render it in the default locale.
+const script = createRedirectScript(routing, {
+  pages: ["/", "/about", "/blog/hello"],
+  storageKey: "i18n", // the browser binding's storageKey; "i18n" unless you changed it
+});
+await writeFile("dist/redirect.js", script);
 ```
 
-Then render, on the default locale's pages only:
+Then load it at the top of `<head>` on the default locale's pages, without `defer` or `async`:
 
 ```html
-<script>
-  ((config) => {
-    try {
-      if (document.referrer !== "" && new URL(document.referrer).origin === location.origin) return;
-    } catch {
-      // An unreadable referrer counts as arriving from elsewhere.
-    }
-
-    let saved;
-    try {
-      // The binding saves `{"locale":"pt"}`.
-      saved = JSON.parse(localStorage.getItem(config.storageKey) ?? "null")?.locale;
-    } catch {
-      // Storage blocked or unreadable: fall back to the browser's languages.
-    }
-
-    // A saved locale your site no longer lists, such as `pt-PT`, is matched like the browser's first language.
-    let target = config.locales.includes(saved) ? saved : undefined;
-    if (target === undefined) {
-      const browser = navigator.languages.length > 0 ? navigator.languages : [navigator.language];
-      const preferences = typeof saved === "string" ? [saved, ...browser] : browser;
-      for (const preference of preferences) {
-        let language;
-        try {
-          const tag = new Intl.Locale(preference);
-          if (tag.language === "und") continue; // No language at all, though it would maximize to English.
-          // Reads old codes as `matchLocale()` does, such as `iw-IL` as Hebrew, `he`, and adds the likely script.
-          const likely = tag.maximize();
-          language = `${likely.language === "no" ? "nb" : likely.language}-${likely.script}`;
-        } catch {
-          continue; // Not a language tag.
-        }
-        if (Object.hasOwn(config.languages, language)) {
-          target = config.languages[language];
-          break;
-        }
-      }
-    }
-
-    if (target !== undefined && Object.hasOwn(config.targets, target)) {
-      location.replace(config.targets[target] + location.search + location.hash);
-    }
-  })(/* the build's `json` */);
-</script>
+<head>
+  <script src="/redirect.js"></script>
+  <!-- … -->
+</head>
 ```
 
-A saved default locale finds no target, so the visitor stays. `location.replace()` keeps the default-locale page out of history, so Back doesn't land on a page that redirects again.
+A visitor who arrives at `/about` from a search engine, with a Portuguese browser, is sent to `/pt/sobre`. The script follows these rules, each one a way a hand-written redirect tends to go slightly wrong:
+
+- **It runs before first paint.** A deferred script redirects after the page has shown in the default language, so the visitor sees it flash. A script without `defer` or `async` in `<head>` runs first.
+- **The visitor's choice wins.** It reads the language the browser binding saved, set up as in [Read the locale on the client](#read-the-locale-on-the-client), before `navigator.languages`, so a Portuguese browser that picked English isn't sent straight back to Portuguese. The binding saves it on every page it starts on, so that is the language of the last page the visitor read. A saved language your site no longer lists, such as `pt-PT`, is matched like the browser's first language. The script reads `localStorage` only: with the binding's `storage` option, such as a cookie, it goes by the browser's languages.
+- **A link on your own site never redirects.** Where storage is blocked, the choice can't be saved, so an arrival from your own site, a same-origin `document.referrer`, keeps the page it asked for. That needs the browser to send the referrer. A link with `rel="noreferrer"`, or a page served with `Referrer-Policy: no-referrer`, sends none, and its visit is redirected like one from elsewhere, so a switch to the default language can be sent straight back. Leave both off your own links, including the language switcher; `Referrer-Policy: same-origin` keeps other sites from learning anything.
+- **A prefixed URL never redirects.** The script redirects only from a URL in `pages`, as the default locale writes it, so a shared `/pt/about` link always opens in Portuguese, even where the script loads by mistake. It keeps the query and fragment, and uses `location.replace()`, so Back doesn't land on a page that redirects again.
+
+A URL is looked up as `localize()` writes it, so choose the `trailingSlash` your host serves: with a host that serves `/about/` for `/about` without redirecting, a visitor at the spelling routing doesn't write stays put.
+
+### Load it under a strict content security policy
+
+A site whose `Content-Security-Policy` has `script-src 'self'`, or anything else without `'unsafe-inline'`, blocks an inline script. You have two options:
+
+- **Load it as a file**, as above. `'self'` allows it, and it still runs before first paint, for one small request that the browser caches.
+- **Inline it** in `<script>`, and add its hash to the policy, such as `script-src 'self' 'sha256-…'`. The script changes whenever your pages or locales do, so compute the hash at each build, with `createHash("sha256").update(script).digest("base64")` from `node:crypto`. `<` is written escaped, so no path can close the element.
+
+The script holds every page's URL in every other locale, about 30 bytes for each page and each locale after the first. A site with thousands of pages can build one script per page, `createRedirectScript(routing, { pages: [pathname] })`, and inline each in its own page, with its own hash under a strict policy.
 
 ### How close it gets to `matchLocale()`
 
-Matching by language and script picks what `matchLocale()` would when your site has one locale per language and script, such as `en`, `pt-BR`, `es`, `zh-Hans`, and `zh-Hant`: `pt-PT` gets `pt-BR`, `es-MX` gets `es`, and `zh-TW` gets `zh-Hant`. A language in another script never matches, so with only `zh`, which is Simplified, a `zh-TW` visitor moves on to their next language.
+The script picks what `matchLocale()` would when your site has one locale per language and script, such as `en`, `pt-BR`, `es`, `zh-Hans`, and `zh-Hant`: `pt-PT` gets `pt-BR`, `es-MX` gets `es`, and `zh-TW` gets `zh-Hant`. A language in another script never matches, so with only `zh`, which is Simplified, a `zh-TW` visitor moves on to their next language. The package tests the two against each other, so your site doesn't have to.
 
-Hold the two together with a test that runs the same matching against `matchLocale()` for a few preference lists.
-
-With more than one locale per language and script, such as `es-419` and `es-ES`, or `no` and `nb`, which count as one language, the table can't choose between them. You have two options:
-
-- Compute a table at build time from the browser tags you expect to see, running each through `matchLocale()`.
-- Run the redirect in a deferred script that imports your manager and calls `matchLocale(navigator.languages)`, and accept the flash.
+With more than one locale per language and script, such as `es-419` and `es-ES`, or `no` and `nb`, which count as one language, the script can't choose between them, and `createRedirectScript()` throws a `RangeError`. Run the redirect in a deferred script that imports your manager and calls `matchLocale(navigator.languages)` instead, and accept the flash.
 
 ## Paths it accepts
 
@@ -2101,82 +2051,11 @@ The browser warnings are silenced along with the rest when the manager has `isSi
 
 The [reference](docs/reference/index.md) documents every export, option, and the errors each one throws. If the behavior changed after an upgrade, the [changelog](docs/changelog/index.md) says what changed and how to move to it.
 
-<!-- Source: docs/changelog/0.5.0.md -->
+<!-- Source: docs/changelog/0.6.0.md -->
 
-# 0.5.0
+# 0.6.0
 
 ## Added
 
-- **`binding.switchToSystemLocale()`** forgets the saved locale and switches to the one detected from the browser right now, without saving it, so a "System" entry in your picker can undo a visitor's choice. When the detected locale fails to load, it rejects with the loader's `I18nError` and the page keeps its language; the saved choice is already forgotten, so the next visit detects again. See [Offer a "System" choice](docs/browser.md#offer-a-system-choice).
-- **`binding.isUsingSystemLocale`** says whether to show "System" selected: `true` after a start with nothing chosen and after `switchToSystemLocale()`, `false` once your app applies a locale with `setLocale()` or `init()`.
-- **`binding.subscribe()`** calls your function once after each change to what a picker shows, the language or `isUsingSystemLocale`, including a pick of the language already showing, which `i18n.subscribe()` doesn't report. Render a framework picker from it, as the [React example](docs/browser.md#offer-a-system-choice) does.
-- **`parse()` returns `alternates`**, the page's URL in every language that has one, for language switchers and `hreflang` tags. A language whose URL would open another page is left out, where `localize()` throws, so an English product `/products/novo` next to a translated `/products/new` no longer makes the guide's switcher answer 500. See [Link to another language](docs/localized-urls.md#link-to-another-language).
-- **`select` takes a boolean**, picking the option named `true` or `false`, or `other`: `{isAdmin, select, true {Admin} other {Member}}` shows "Admin" for `{ isAdmin: true }`, where it showed the message's source. The types accept a boolean for `select` only; in a plain `{isAdmin}` it stays as written.
-- **`initializeBrowserI18n`'s `storage` option** saves the visitor's choice somewhere other than `localStorage`, such as a cookie your server reads, through `get()`, `set(locale)`, and `remove()`. A choice read from it is matched and falls back when its dictionary fails to load, as a saved one does, which a choice passed as `locale` can't. A value that isn't a configured locale counts as nothing saved, and a method that throws warns. Passing it with `storageKey` or `persistLocale: false` rejects with a `TypeError`. See [Hand the locale to the browser](docs/server-rendering.md#hand-the-locale-to-the-browser).
-- If your code implements `I18n`, `BrowserI18nBinding`, or `LocaleRouting`, or builds `parse()` results, as a test double might, add the new members, or build the double from the real thing. A test that compares a `parse()` result with `toEqual({ locale, pathname })` now needs `alternates` too, or `toMatchObject`.
-
-## Changed
-
-- **Every segment is normalized as RFC 3986 says**, parameters and unlisted segments included. `localize("/products/café", "en")` returns `/products/caf%C3%A9`, where it wrote a raw `é` into the link, and `parse("/pt/produtos/café").pathname` is `/products/caf%C3%A9` too, so two spellings of one page give one `pathname`. A segment is normalized as RFC 3986 says: an escaped unreserved character such as `%61` is decoded, other escapes are written in upper case, and an escaped reserved character stays escaped, so `c%2B%2B` and `c++` stay two pages. That also encodes `[`, `]`, `|`, and `^`, which a URL's pathname can leave raw, depending on the runtime. A lone surrogate, which is not text, is written as `%EF%BF%BD`, as a URL writes it. A canonical redirect that compares the request with `localize(route.pathname, …)` now redirects a hand-typed `/café` once, to the encoded form. Code that compares `parse().pathname` with a path of its own needs that path in the same encoded form, as `localize()` returns it; decoding `pathname` with `decodeURI()` instead fails for a segment such as `%3F` or `%2B`, which it leaves encoded.
-- **A regional locale falls back to the configured locale of its likely script** after its parents: `zh-HK` reads `zh-Hant`, and `sr-ME` reads `sr-Latn`, where both fell back to the default. The fallback locale loads with it.
-- **`matchLocale()` reads `_` as `-`**, so `pt_BR` and `zh_Hant_TW`, as an OS or a database writes them, match `pt-BR` and `zh-Hant-TW`, where they matched nothing.
-- **`resolveLocale()` reads `_` as `-`** too, so `pt_BR` from a cookie or a back end resolves to `pt-BR`, where it returned `undefined`.
-- **The default missing-key warning is logged once per process for each locale and key**, shared by every manager, where each manager kept its own record. A server with a manager per request logged one missing word once for every visitor. A test that expects each new manager to warn again passes `onMissingKey` instead.
-- **An invalid message warns once per process for each locale, key, and text**, shared by every manager, as a missing key does, so an edited text warns again. Both records keep a bounded amount of memory, about 1,000 typical keys, and remember a message by a hash of its text, not the text itself.
-- **Names in a message take letters and digits in any script**: an argument such as `{año}` and a select option such as `niño {…}`, where only ASCII letters, digits, and `_` were read: such a message was invalid syntax. The types check values only for ASCII names; a message with another name accepts any values.
-- **`data-i18n` and `data-i18n-<attribute>` keep the HTML's value for a message that needs values**, one with a placeholder, a plural, or a select, and warns once per key, where it wrote the message as written, such as `Hello {name}`, without a warning. Render that text with `t()`.
-- **`data-i18n` and `data-i18n-<attribute>` set `lang` on text from a fallback locale's dictionary**, so a screen reader reads an English fallback on a French page in English. The locale is compared with the language the element has without the mark, its own `lang` or its nearest ancestor's, so a French text in a widget under `<html lang="en">` is marked `fr` with `syncDocument: false` too. An element is marked only when every key it shows comes from that one locale, so a button with French text and an English `title` isn't. The binding restores the element's own `lang` when the text is translated again, unless your code has changed that `lang`, which then stays yours to update.
-- **A configuration error quotes a received string**, so `localePrefix: "as-needed"` reads `Expected …, received "as-needed"`, where it read `received string`.
-- **`createI18n()` and `createLocaleRouting()` reject a locale that `Intl` rejects**, such as `en-US-US` or `en-GB-oed`, with `locales[1]: Must be a language tag Intl accepts, …`, where it was accepted, and in routing became a URL prefix, so a typo served `/en-US-US/…` without an error. A private-use tag, such as `x-pirate`, is still accepted, and matches only exactly, where a locale `Intl` rejected matched by its language subtag. A configuration that throws now fixes the tag, or uses `x-` for a locale of its own.
-- **`matchLocale()` skips a preference longer than 255 characters**, as it skips one that isn't a string. A 16 KB `Accept-Language` entry cost about 25 ms a match.
-- **`data-i18n` skips `iframe`, `noembed`, `noframes`, `plaintext`, and `xmp`**, as it skips `script` and `style`, with a warning. Serializing the page writes their text without escaping, so a translation in one of them could become markup in server-rendered or prerendered HTML.
-- **Only the content of those elements is skipped.** Their own `data-i18n-<attribute>` keys are translated, so an `<iframe>`'s `data-i18n-title`, the name a screen reader gives an embedded video or map, follows the language. That includes `<template>` and `<noscript>`, whose attributes 0.4.0 left untranslated.
-- **`initializeBrowserI18n()` rejects with a `TypeError` when there is no global event target**, before touching the manager, where it initialized the manager and then rejected.
-- **`t()` takes values typed by an interface or a class**, such as a `User`, where only object literals and index-signature types compiled, and checks only the values the message uses. Any other value may have any type, in an interface or an object literal, so a `User` with an `isAdmin: boolean` is taken whole; a missing or wrongly typed value the message uses still fails to compile. `t()` has a second type parameter for the values; a call that passes the key's type argument, `t<"cart.title">(…)`, is unaffected.
-- **A visitor who never chose a language follows the browser mid-visit.** While `isUsingSystemLocale` is `true`, a `languagechange` event switches to the newly detected locale without saving it, where the page kept its language until a reload. A visitor's pick still loading when the event arrives is kept, and if it fails, the page follows the event. A load that fails warns, "Could not switch to the detected locale", and keeps the current language. A picker that sets its value only after its own switches keeps showing the old language; render it from `binding.subscribe()`, as [Let visitors switch languages](docs/browser.md#let-visitors-switch-languages) does. A visitor who chose a language, or a start with an explicit `locale`, is not affected.
-- **A `setLocale()` to the language already showing is saved**, like any other choice, where nothing was saved. A visitor who picks English while English was detected has chosen it, and keeps it after changing their browser's language.
-- `disconnect()` also stops following the browser's language and calling `binding.subscribe()` listeners, and drops a switch to a detected locale still loading. A `setLocale()` still loading still applies.
-- **The guide's language switcher and `hreflang` tags read `route.alternates`** instead of calling `localize()` on a path from the request. Do the same in yours. The `x-default` tag is left out when the default locale has no URL for the page, and its default locale comes from the constants the guide's routing module exports, not a second copy that drifts when the default changes. A static build still uses `localizeAll()`, which throws on a clash, so the build finds it.
-- **A JSON dictionary's plural group needs a numeric `count` in `t()`.** With forms typed `string`, as from a JSON import, `t("cart.items")` compiled and then showed `cart.items`.
-- **Routing errors quote the value and name the rule it breaks**, such as `[I18n] pathname "/help/../admin" must not contain a dot segment, . or ..` and `[I18n] Unsupported locale "fr".`, as the manager's errors do. They replace "must be a valid absolute application pathname" and "must not contain dot segments". A configuration error for a table entry reads `Must start with /` and similar. A value that doesn't start with `/`, such as a full URL, whose user info can carry a credential, isn't quoted, and one with a query or fragment, which can carry a token, is quoted up to the first `?` or `#`, which the message names. An unsupported locale passed to `localize()` or to the manager is cut at `?` or `#` the same way.
-- **`localize()`'s "would be read as" `RangeError` names the URL it would build**, such as `"/pt/produtos/novo"`, and no longer tells you to pass `parse().pathname` when that is what you passed. Code that matches the text after the `;` needs updating.
-- **Paths have at most 100 segments.** `parse()` returns `undefined` for a longer one, and `localize()` throws a `TypeError` for one, or a `RangeError` when its prefix or translated words take it past 100, as for 8,192 characters. A request made of thousands of one-letter segments, such as `/a/a/a/…`, costs work for each segment in every locale, so anyone could keep a server busy with it. The `RangeError` reads "would be longer than 8,192 characters or 100 segments", and gives the length the URL would have.
-- **`loadLocale` must accept every configured locale.** A loader typed for fewer, such as `(locale: keyof typeof dictionaries)` before every dictionary exists, no longer compiles, where `init()` rejected at runtime.
-- **`initializeBrowserI18n`'s `locale` must be a configured locale.** `initializeBrowserI18n({ i18n, locale: "fr" })` on a manager without `fr` no longer compiles, where it rejected at runtime.
-- **`t()` accepts any values for a message it prints as written**: one with an unknown style, such as `{n, number, currency}`, a `plural` or `select` without `other`, or `'#` quoting a brace inside a plural. The types required values the runtime never filled in.
-- **`t()` takes any key when the loader returns `Record<string, unknown>`**, where no key compiled.
-- **An `init()` that switches a ready manager to another locale also dispatches `locale-change`**, after `ready`, with `previousLocale`, where it dispatched only `ready`, so a `locale-change` listener missed the switch. `subscribe()` listeners are still called once for it, and a bound page is translated once. The first `init()` dispatches only `ready`, and an `init()` with the locale already active dispatches no `locale-change`.
-- **`t(key, values)` throws a `TypeError` when `values` is `null` or a primitive.** `null` failed with a native error from inside the package, and a string was ignored.
-- **Errors that name a dictionary key, a locale, a path, or a configuration property quote it**, with line breaks escaped, and cut it after 100 characters. A test that matches such a message for an unusual key or locale may need updating; ordinary ones read the same. Routing errors do the same for a pathname, and so do the warnings for invalid syntax, which name an unknown type, style, plural form, or repeated option.
-- **The `data-i18n` warnings name the key and the element.** "Skipping translation because data-i18n contains an invalid key", "translated elements must be leaves", and "the element can run, hide, or reparse its text as HTML" now quote the key, and pass the element after the message, so the browser console points to it. The message is the second argument, after a `"%s"` format, so a key such as `%o` is shown as written. A test that expects the exact message, or one argument, needs updating.
-- **`i18n.subscribe` and `binding.subscribe` are typed as function properties**, not methods, so a lint rule against unbound methods, such as `@typescript-eslint/unbound-method`, accepts `useSyncExternalStore(binding.subscribe, …)`. Both were already bound at runtime. A test double that implements one as a method with a narrower listener type no longer compiles.
-- **A `data-i18n` or `data-i18n-<attribute>` whose `onMissingKey` throws shows the HTML's value**, where it kept the translation of the earlier key or locale. The error is still reported.
-- **`formatRelativeTime()` and `formatList()` reuse their `Intl` formatters**, several times faster in a list of "3 days ago" labels.
-- **`matchLocale()` takes a few microseconds whatever the number of locales**, where it took about 160 µs a call with 20 locales and 770 µs with 100, since each locale's forms are computed once per manager, and likely subtags and canonical tags once per process. **Creating a manager is about 3 times faster** with 20 to 100 locales: about 55 µs with 20 and 240 µs with 100, where it took 160 µs and 780 µs. Measured on Node.js 26.13 with three preferences that match by likely subtags.
-- **`parse()` stops at the first route that matches**, where it tried every route of the path's shape: a table of 2,000 deep routes reads a path in about half the time.
-
-## Fixed
-
-- **The server-rendering guide no longer overwrites a visitor's choice.** It passed the server's `Accept-Language` match to the binding as `locale`, which the binding saves, so on a site without a locale in the URL a visitor who picked Portuguese got English saved over it on every page load. The guide now keeps the choice in a cookie that the server reads and the binding reads, writes, and deletes through its new `storage` option, so a cookie choice that fails to load falls back as a saved one does, and a language the binding detects is never written. The server reads a choice you no longer list exactly, such as `pt-BR` once you list only `pt`, with `matchLocale()` after `resolveLocale()`, and the binding matches it the same way, so it isn't lost to the `Accept-Language` guess. If you followed it, see [Hand the locale to the browser](docs/server-rendering.md#hand-the-locale-to-the-browser).
-- **Each `#` counts toward the 100 arguments one call fills**, and past them a `#` is written as `#`. A plural form of 99,970 `#` with `1e308` made one `t()` return 41 million characters, since only arguments were counted, so a fetched message could make a server allocate tens of megabytes per request.
-- **The default direction is `rtl` for variants of a right-to-left script**: `Aran` (Arabic Nastaliq), `Syre`, `Syrj`, and `Syrn` (Syriac), and `Phlv` (Book Pahlavi), so `ur-Aran` is `rtl`, where it was `ltr`.
-- **Two bindings whose roots overlap no longer hang the page.** Each rewrote the other's text, forever. A binding now skips text it wrote itself; the guide says to keep roots apart.
-- **A loader type made of `Partial<typeof en>` checks values**, where it accepted any values for every key.
-- **The shared message cache counts what each message keeps in memory**, not only its length, so a dictionary of messages full of placeholders or `#` can no longer keep hundreds of megabytes alive on a server.
-- **`matchLocale()` ignores a preference's extensions**, so `es-u-hc-h23`, which a browser may send, matches `es-ES` as `es` does, where it matched the first Spanish locale listed, such as `es-419`.
-- **A language with no likely script matches and falls back to its parent**, so `nah-MX` matches and falls back to `nah`, where it matched nothing and fell back to the default.
-- **A locale falls back to a parent written under another code for its language**, such as a configured `iw` for `he-IL`, `he` for `iw-IL`, `in` for `id-ID`, or `no` for `nb-NO`, where it fell back to the default. Deprecated codes are read as `Intl` canonicalizes them, and `no` and `nb` count as one language, as in `matchLocale()`.
-- **`t()` leaves a date or time as written for a timestamp past what a `Date` holds**, such as `1e16`, where it threw a `RangeError`, and formats a `Date` from another realm, such as an iframe, where it left it as written.
-- **`parse()` and `localize()` read a percent-encoded locale prefix**, so `/%70t/sobre` is Portuguese, as `/pt/sobre` is, and `/pt/%65n/about` is refused, as `/pt/en/about` is.
-- **A key over 10,000 characters is refused before it is trimmed**, as documented, with an error that names that limit.
-- **A key with spaces around it is no longer refused** by `t()`, `has()`, or `data-i18n` when it is within 1,000 characters once trimmed. Spaces are trimmed, Unicode ones such as the no-break space included, and so are the byte order mark and the Unicode line and paragraph separators. A tab, a line feed, a carriage return, or any other ASCII control is still refused wherever it is in the key.
-- **Creating a routing with `localePrefix: "when-ambiguous"` takes linear time** in tables whose translated paths start with a parameter: 20,000 such routes took about 17 s and take about 0.4 s. Which paths drop the prefix is unchanged.
-- **`localizeAll("/help/:path*")` translates through the table's catch-all.** With `/help/:id` also listed, it returned the parameter route's form, such as `/pt/ajuda/artigo/:path*`, and a router registered it for the wrong pages.
-- **A `data-i18n` or `data-i18n-<attribute>` key changed to an invalid one shows the HTML's value**, as a missing key does, where the element kept the translation of its earlier key. A blank key, one over the length limit, and one with an ASCII control are invalid, and the HTML's value comes back whether a later binding, an observed change, a language change, or moving the element back in reads the key.
-- **With `observe`, text other code writes over a keyed element no longer becomes its fallback.** The binding writes the translation back, and the HTML's text stays the one shown for a language without the key.
-- The docs say that a plural group `has()` finds needs `count` in `t()`.
-- The docs say that the binding never enters a shadow root, a custom element's or a plain element's.
-- The browser guide's language picker shows the language in use after a switch fails, where it kept the language that failed to load selected. It also renders from `binding.subscribe()`, so it follows a language the binding switches to, and keeps the latest of several quick picks selected while it loads.
-- The docs say that the second `initializeBrowserI18n()` rejects with a `TypeError`, and that a start in a Web Worker without `syncDocument: false` rejects rather than throws.
-- The translations guide says its test checks every message's syntax, where it said it checks every message.
-- The localized-URL guide skips the paths you serve as files, where it skipped every path ending in an extension, such as the page `/blog/node.js`, and its static-site redirect builder skips a private-use locale, such as `x-pirate`, where it threw.
+- **`createRedirectScript()`** in `@codenhub/i18n/routing` builds the script that sends a visitor arriving at a default-locale page of a static site to the same page in their language, where you copied it from the guide. Give it your routing and the pages you render: `createRedirectScript(routing, { pages: ["/", "/about"] })`. It follows the guide's rules: the saved choice first, then `navigator.languages`, matched as `matchLocale()` matches them; no redirect for a link from your own site or a prefixed URL; the query and fragment kept. It throws a `RangeError` when two of your locales share a language and script, such as `es-419` and `es-ES`, which it can't choose between, or when your default locale's paths are prefixed. See [Detect the language on a static site](docs/localized-urls.md#detect-the-language-on-a-static-site).
+- **The guide covers a strict content security policy**, such as `script-src 'self'`, which blocks the inline script the guide used to give: load the redirect as a same-origin file, or inline it with its hash in the policy. If you copied the guide's script, you can replace it with `createRedirectScript()`.
