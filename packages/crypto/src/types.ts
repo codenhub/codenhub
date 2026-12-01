@@ -30,15 +30,18 @@ export interface CryptoOk<T> {
   readonly value: T;
 }
 
+/** Everything a failed call found. */
+export interface CryptoFailure {
+  /** The failures, in the order the checks ran. Never empty, so `issues[0]` is always an issue. */
+  readonly issues: readonly [CryptoIssue, ...CryptoIssue[]];
+}
+
 /** A failed result. */
 export interface CryptoErr {
   /** Always `false`. */
   readonly ok: false;
   /** What failed. */
-  readonly error: {
-    /** The failures, at least one. */
-    readonly issues: readonly CryptoIssue[];
-  };
+  readonly error: CryptoFailure;
 }
 
 /** What {@link PasswordHasher.hash} and {@link PasswordHasher.verify} return: the value, or why there is none. */
@@ -103,10 +106,11 @@ export interface PasswordHasher {
    * Checks a password against a stored hash.
    *
    * @param password - The password as the user typed it. A password over the limit never matches.
-   * @param stored - The PHC string from the database, whatever it holds.
+   * @param stored - The PHC string from the database, whatever it holds. `null` or `undefined`, as from an
+   *   empty column, fails as `malformed_hash`.
    * @returns Whether it matches and whether to rehash, or `malformed_hash`, `unsupported_hash`, or
    *   `hash_over_limit` when the stored hash cannot be checked.
    * @throws {TypeError} When `password` is not a string.
    */
-  verify(password: string, stored: string): Promise<CryptoResult<PasswordCheck>>;
+  verify(password: string, stored: string | null | undefined): Promise<CryptoResult<PasswordCheck>>;
 }

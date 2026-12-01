@@ -10,6 +10,7 @@ import type { PasswordHasher, PasswordHasherOptions } from "./types";
 
 export type {
   CryptoErr,
+  CryptoFailure,
   CryptoIssue,
   CryptoIssueCode,
   CryptoOk,

@@ -1,12 +1,12 @@
 ---
 status: APPROVED
-last_updated: 2026-11-30
+last_updated: 2026-12-01
 scope: What `@codenhub/crypto` 0.1 covers, the invariants it keeps, and the decisions taken before building it.
 ---
 
 # `@codenhub/crypto`: package scope
 
-> **How to read this document.** Section 3 lists the **invariants**, the security and design commitments that hold unless there is a strong, explained reason to break them. Sections 1, 2, 4, 5 and 6 are the scope of 0.1, and section 7 records the decisions the maintainer approved: 1 to 7 before the build, 8 to 18 in the review of this document that settled its open questions. [architecture.md](architecture.md) says how the package keeps all of it. Reversing a decision follows "Recording decisions" in `docs/guidelines/documentation.md`.
+> **How to read this document.** Section 3 lists the **invariants**, the security and design commitments that hold unless there is a strong, explained reason to break them. Sections 1, 2, 4, 5 and 6 are the scope of 0.1, and section 7 records the decisions the maintainer approved: 1 to 7 before the build, 8 to 18 in the review of this document that settled its open questions, and 19 and 20 in the audit before the first release. [architecture.md](architecture.md) says how the package keeps all of it. Reversing a decision follows "Recording decisions" in `docs/guidelines/documentation.md`.
 
 ---
 
@@ -38,7 +38,7 @@ Hashing and other cryptographic needs come up across the ecosystem: Symbolon's c
 ### In scope (0.1)
 
 - **Argon2id** (RFC 9106, version `0x13`): hash a password with a fresh salt, and check a password against a stored hash.
-- **The PHC string format** for stored hashes, as `node:crypto` and the reference implementation write it: `$argon2id$v=19$m=19456,t=2,p=1$<salt>$<hash>`, standard base64 without padding.
+- **The PHC string format** for stored hashes, as the reference implementation writes it (`node:crypto` returns only the key, so the package writes the string on every runtime): `$argon2id$v=19$m=19456,t=2,p=1$<salt>$<hash>`, standard base64 without padding.
 - **Rehash reporting.** Checking a password also says whether its hash is weaker than what the package makes now, so the caller replaces it at that sign-in.
 - **Parameters** with OWASP's first recommended configuration as the default (19 MiB, two passes, one lane), and options to raise them (decision 13), never below OWASP's floor (decision 11).
 - **Limits** on what a stored hash may cost to check, with defaults and an option to change them (decision 9).
@@ -152,3 +152,8 @@ These settled the questions the draft left open, and the gaps its review found. 
 16. **Export conditions:** `workerd` gets the module import; `node` gets native Argon2id when `node:crypto` has a working one and the embedded core otherwise; `default` gets the embedded core. Release size tooling that cannot measure the `workerd` entry is raised before it is changed.
 17. **Metadata:** `engines.node` `>=26`, status `experimental`, label `CryptoKit`.
 18. **Build pins:** Rust 1.93.1, `Cargo.lock` committed and built with `--locked`, `*.wasm` marked binary in `.gitattributes`. CI runs Bun, Deno and the rebuild comparison in a job of its own, with actions pinned by commit SHA.
+
+### Approved in the audit before the first release
+
+19. **A failure's `issues` is typed as never empty** (`readonly [CryptoIssue, ...CryptoIssue[]]`), in an exported `CryptoFailure`, as `@codenhub/jwt` types its own. `issues[0]` is then an issue under `noUncheckedIndexedAccess`, as the docs' examples use it. Rejected: `readonly CryptoIssue[]`, which made every consumer write `issues[0]?.code` for a list that is never empty.
+20. **`verify` takes `stored: string | null | undefined`.** A user who signs in another way has no password hash, so the column is nullable, and the docs already promised that `null` fails as `malformed_hash`. Rejected: `string`, which made a nullable column need a cast, and `unknown`, which would accept values no database column holds.
