@@ -19,11 +19,11 @@ The package has three builds, and your runtime or bundler picks one through `pac
 
 The WebAssembly core is about 26 KB, written for this package with no dependencies, and tested against RFC 9106's vectors, the reference implementation's, and Node.js's output for random inputs. Every build gives the same bytes for the same password, salt and cost, so where a hash was made does not matter, with one rare exception for runtimes of very different ages, covered under [Unicode versions](#unicode-versions).
 
-The implementation is loaded on the first `hash` or `verify` call, not when the module is imported or the hasher is created, so that first call is a little slower than the rest: it compiles the WebAssembly core, or, on the `node` build, runs the known-answer check described below. Later calls reuse what it set up.
+The implementation is loaded on the first `hash` or `verify` call, not when the module is imported or the hasher is created, so that first call is a little slower than the rest: it compiles the WebAssembly core, or, on the `node` build when `node:crypto` has an `argon2`, runs the known-answer check described below instead. On Bun and Deno, which have none, the `node` build compiles the WebAssembly core without that check. Later calls reuse what it set up.
 
 ### Node.js
 
-Node.js 26 has Argon2id in `node:crypto`, and the package uses it. It runs on Node.js's thread pool, so a sign-in does not block other requests while its hash is computed. On first use the package checks Node.js's implementation against a known answer, a tiny hash that takes well under a millisecond, and falls back to the WebAssembly core if the answer is wrong, which no released Node.js does. A function named `argon2` is a claim; the known answer is the proof.
+Node.js 26 has Argon2id in `node:crypto`, and the package uses it. It runs on Node.js's thread pool, so a sign-in does not block other requests while its hash is computed. On first use the package checks Node.js's implementation against a known answer, a tiny hash that takes well under a millisecond, and falls back to the WebAssembly core if the answer is wrong, which no released Node.js does. A function named `argon2` is only a claim; one known answer is a cheap way to catch a false one, though not proof that every other answer is right.
 
 ### Bun and Deno
 
@@ -57,7 +57,7 @@ Memory counts too. A Worker isolate has 128 MB, WebAssembly included. The core's
 
 The default build compiles the WebAssembly core from bytes it carries, so it works with any bundler, or none, with no file to copy or serve. It needs WebAssembly with SIMD, which Chrome 91, Firefox 89 and Safari 16.4 and later have.
 
-A page with a Content Security Policy must allow compiling WebAssembly with `'wasm-unsafe-eval'` in `script-src`. Without it, `hash` and `verify` reject with the browser's `CompileError`, and are tried again on the next call, so fixing the policy needs no reload logic.
+A page with a Content Security Policy must allow compiling WebAssembly with `'wasm-unsafe-eval'` in `script-src`. Without it, `hash` and `verify` reject with the browser's `CompileError`. A page keeps the policy it was loaded with, so fixing the policy takes effect when the page is loaded again. The package does not remember the failure: the next call on a page served with the fixed policy compiles the core.
 
 Hashing in a browser is unusual, since the server must hash whatever it stores anyway; hashing on the client first does not replace that. It fits apps that run entirely in the browser, such as an offline app that guards local data with a password.
 

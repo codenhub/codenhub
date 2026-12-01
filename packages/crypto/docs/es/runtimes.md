@@ -1,7 +1,7 @@
 ---
 title: Runtimes
 description: Qué implementación recibe cada runtime, la primera llamada, la configuración de Cloudflare Workers y sus límites de CPU, los navegadores, el event loop, la memoria y las versiones de Unicode.
-source: 5dbbf7ec2c63b5b18f78a061bbe068449ca40a8c
+source: 0739178787e4e280c263f256f96fc9f43f18b663
 ---
 
 # Runtimes
@@ -20,11 +20,11 @@ El paquete tiene tres builds, y tu runtime o tu bundler elige uno mediante las c
 
 El núcleo de WebAssembly pesa unos 26 KB, está escrito para este paquete sin dependencias y está probado contra los vectores de RFC 9106, los de la implementación de referencia y la salida de Node.js para entradas aleatorias. Todos los builds dan los mismos bytes para la misma contraseña, el mismo salt y el mismo costo, así que no importa dónde se creó un hash, con una excepción rara para runtimes de edades muy distintas, que se cubre en [Versiones de Unicode](#versiones-de-unicode).
 
-La implementación se carga en la primera llamada a `hash` o `verify`, no cuando se importa el módulo ni cuando se crea el hasher, así que esa primera llamada es un poco más lenta que las demás: compila el núcleo de WebAssembly o, en el build `node`, ejecuta la comprobación de respuesta conocida que se describe más abajo. Las llamadas siguientes reutilizan lo que dejó preparado.
+La implementación se carga en la primera llamada a `hash` o `verify`, no cuando se importa el módulo ni cuando se crea el hasher, así que esa primera llamada es un poco más lenta que las demás: compila el núcleo de WebAssembly o, en el build `node` cuando `node:crypto` tiene un `argon2`, ejecuta en su lugar la comprobación de respuesta conocida que se describe más abajo. En Bun y Deno, que no tienen ninguno, el build `node` compila el núcleo de WebAssembly sin esa comprobación. Las llamadas siguientes reutilizan lo que dejó preparado.
 
 ### Node.js
 
-Node.js 26 trae Argon2id en `node:crypto`, y el paquete lo usa. Se ejecuta en el pool de hilos de Node.js, así que un inicio de sesión no bloquea otras solicitudes mientras se calcula su hash. En el primer uso, el paquete compara la implementación de Node.js con una respuesta conocida, un hash diminuto que tarda mucho menos de un milisegundo, y recurre al núcleo de WebAssembly si la respuesta es incorrecta, algo que no hace ninguna versión publicada de Node.js. Una función llamada `argon2` es una promesa; la respuesta conocida es la prueba.
+Node.js 26 trae Argon2id en `node:crypto`, y el paquete lo usa. Se ejecuta en el pool de hilos de Node.js, así que un inicio de sesión no bloquea otras solicitudes mientras se calcula su hash. En el primer uso, el paquete compara la implementación de Node.js con una respuesta conocida, un hash diminuto que tarda mucho menos de un milisegundo, y recurre al núcleo de WebAssembly si la respuesta es incorrecta, algo que no hace ninguna versión publicada de Node.js. Una función llamada `argon2` es solo una promesa; una respuesta conocida es una forma barata de detectar una falsa, aunque no prueba que todas las demás respuestas sean correctas.
 
 ### Bun y Deno
 
@@ -58,7 +58,7 @@ La memoria también cuenta. Un isolate de Worker tiene 128 MB, WebAssembly inclu
 
 El build default compila el núcleo de WebAssembly a partir de los bytes que lleva, así que funciona con cualquier bundler, o sin ninguno, sin archivos que copiar ni servir. Necesita WebAssembly con SIMD, que tienen Chrome 91, Firefox 89 y Safari 16.4 y posteriores.
 
-Una página con una Content Security Policy tiene que permitir la compilación de WebAssembly con `'wasm-unsafe-eval'` en `script-src`. Sin eso, `hash` y `verify` rechazan con el `CompileError` del navegador, y se vuelven a intentar en la siguiente llamada, así que corregir la política no requiere ninguna lógica de recarga.
+Una página con una Content Security Policy tiene que permitir la compilación de WebAssembly con `'wasm-unsafe-eval'` en `script-src`. Sin eso, `hash` y `verify` rechazan con el `CompileError` del navegador. Una página conserva la política con la que se cargó, así que corregir la política surte efecto cuando la página se vuelve a cargar. El paquete no recuerda el fallo: la siguiente llamada en una página servida con la política corregida compila el núcleo.
 
 Hashear en el navegador es poco común, porque el servidor tiene que hashear de todos modos lo que almacena; hashear primero en el cliente no reemplaza eso. Encaja en apps que se ejecutan por completo en el navegador, como una app sin conexión que protege datos locales con una contraseña.
 

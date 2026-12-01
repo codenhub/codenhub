@@ -66,7 +66,7 @@ Argon2id can split its memory into lanes that separate threads fill at once. Onl
 
 ### Changing the cost later
 
-Raising the cost does not invalidate a single stored hash. Each hash carries its own cost, so old hashes keep checking, and [`verify`](verifying.md#upgrading-a-weak-hash) reports them as needing a rehash, which you do at the user's next sign-in. No migration script, no maintenance window. Lowering the cost is possible too, down to the floor, but `verify` does not ask you to downgrade the stronger hashes already stored.
+Raising the cost does not invalidate a single stored hash. Each hash carries its own cost, so old hashes keep checking, and [`verify`](verifying.md#upgrading-a-weak-hash) reports them as needing a rehash, which you do at the user's next sign-in. No migration script, no maintenance window. Lowering the cost is possible too, down to the floor, but lowering it alone does not make `verify` ask you to downgrade the stronger hashes already stored. A stronger hash that needs a rehash for another reason, such as a salt shorter than 16 bytes, is rewritten at the current, lower cost.
 
 ## Normalization
 

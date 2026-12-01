@@ -1,7 +1,7 @@
 ---
 title: Verificação de senhas
 description: Como conferir uma senha no login, o que cada resposta quer dizer, como esconder quais emails têm conta e como trocar um hash fraco quando needsRehash pedir.
-source: 4ec1272eabc5aff9bdf51d99ac0d27f6f2a5784d
+source: 2af089ff02cf2b76db9fd0426755f33423cc065e
 ---
 
 # Verificação de senhas
@@ -42,15 +42,19 @@ Assim como o `hash`, o `verify` lança um `TypeError` quando a senha não é uma
 
 ## Quando não há hash para conferir
 
-O exemplo acima supõe que o email pertence a um usuário com senha. Quando não pertence, porque ninguém se cadastrou com aquele email ou porque o usuário entra de outro jeito e não tem hash, retornar na hora responde em bem menos de um milissegundo, enquanto uma verificação de verdade leva dezenas de milissegundos. Qualquer pessoa consegue medir essa diferença e descobrir quais emails têm conta. Em vez disso, confira a senha com uma isca, um hash gerado uma vez na inicialização com o próprio custo do hasher, para que todo login leve o mesmo tempo:
+O exemplo acima supõe que o email pertence a um usuário com senha. Quando não pertence, porque ninguém se cadastrou com aquele email ou porque o usuário entra de outro jeito e não tem hash, retornar na hora responde em bem menos de um milissegundo, enquanto uma verificação de verdade leva dezenas de milissegundos. Qualquer pessoa consegue medir essa diferença e descobrir quais emails têm conta. Em vez disso, confira a senha com uma isca, um hash gerado uma vez na inicialização com o próprio custo do hasher, para que um login com um email desconhecido leve o mesmo tempo que um de uma conta real:
 
 ```ts
 // Uma vez, quando o módulo carrega: o hash de uma senha aleatória que ninguém conhece.
 const decoy = await passwords.hash(crypto.randomUUID());
+if (!decoy.ok) throw new Error("The decoy password is longer than limits.maxPasswordBytes.");
 
 const user = await db.users.findByEmail(email);
-const stored = user?.passwordHash ?? (decoy.ok ? decoy.value : null);
-const check = await passwords.verify(password, stored);
+const check = await passwords.verify(password, user?.passwordHash ?? decoy.value);
+if (!check.ok) {
+  log.error("unreadable password hash", { issues: check.error.issues });
+  await passwords.verify(password, decoy.value); // leva o mesmo tempo que um hash legível levaria
+}
 if (!user?.passwordHash || !check.ok || !check.value.isMatch) {
   return { error: "Email ou senha incorretos." };
 }
@@ -58,6 +62,10 @@ if (!user?.passwordHash || !check.ok || !check.value.isMatch) {
 ```
 
 A isca nunca bate com uma senha que alguém digite, e a verificação de `user?.passwordHash` garante que ela não consiga fazer ninguém entrar mesmo que batesse. Dê a mesma resposta para um email desconhecido e para uma senha errada, como acima, ou a resposta revela o que o tempo já não revela.
+
+Dois detalhes mantêm o tempo igual. Um hash armazenado que o hasher não consegue ler é recusado antes de qualquer trabalho, então o exemplo confere a isca também nesse caso; senão, uma resposta rápida marcaria aquele email como um que tem conta. E a isca precisa existir: um UUID aleatório tem 36 bytes, muito abaixo do limite padrão de senha, mas um hasher com `maxPasswordBytes` abaixo disso não consegue gerar o hash dele, então o exemplo para na inicialização em vez de rodar sem isca.
+
+A isca iguala o tempo só para hashes com o custo atual do hasher. Uma conta cujo hash ainda tem um custo mais antigo leva o tempo desse custo até receber o rehash, então o tempo ainda pode destacar essas contas, e uma resposta igual não impede ninguém de tentar muitos emails. Limite também as tentativas de login por endereço e por cliente.
 
 ## Atualizando um hash fraco
 

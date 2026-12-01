@@ -1,7 +1,7 @@
 ---
 title: Runtimes
 description: Qual implementação cada runtime recebe, a primeira chamada, a configuração e os limites de CPU dos Cloudflare Workers, navegadores, o event loop, a memória e as versões do Unicode.
-source: 5dbbf7ec2c63b5b18f78a061bbe068449ca40a8c
+source: 0739178787e4e280c263f256f96fc9f43f18b663
 ---
 
 # Runtimes
@@ -20,11 +20,11 @@ O pacote tem três builds, e o seu runtime ou bundler escolhe um deles pelas exp
 
 O núcleo em WebAssembly tem cerca de 26 KB, foi escrito para este pacote sem dependências e é testado contra os vetores da RFC 9106, os da implementação de referência e a saída do Node.js para entradas aleatórias. Todos os builds dão os mesmos bytes para a mesma senha, o mesmo salt e o mesmo custo, então não importa onde um hash foi gerado, com uma exceção rara para runtimes de idades muito diferentes, coberta em [Versões do Unicode](#versões-do-unicode).
 
-A implementação é carregada na primeira chamada a `hash` ou `verify`, não quando o módulo é importado nem quando o hasher é criado, então essa primeira chamada é um pouco mais lenta que as outras: ela compila o núcleo em WebAssembly ou, no build `node`, roda o teste de resposta conhecida descrito abaixo. As chamadas seguintes reaproveitam o que ela preparou.
+A implementação é carregada na primeira chamada a `hash` ou `verify`, não quando o módulo é importado nem quando o hasher é criado, então essa primeira chamada é um pouco mais lenta que as outras: ela compila o núcleo em WebAssembly ou, no build `node` quando o `node:crypto` tem um `argon2`, roda em vez disso o teste de resposta conhecida descrito abaixo. No Bun e no Deno, que não têm nenhum, o build `node` compila o núcleo em WebAssembly sem esse teste. As chamadas seguintes reaproveitam o que ela preparou.
 
 ### Node.js
 
-O Node.js 26 tem Argon2id no `node:crypto`, e o pacote o usa. Ele roda no thread pool do Node.js, então um login não bloqueia outras requisições enquanto o hash dele é calculado. No primeiro uso, o pacote confere a implementação do Node.js com uma resposta conhecida, um hash minúsculo que leva bem menos de um milissegundo, e volta para o núcleo em WebAssembly se a resposta estiver errada, o que nenhuma versão lançada do Node.js faz. Ter uma função chamada `argon2` é só uma promessa; a resposta conhecida é a prova.
+O Node.js 26 tem Argon2id no `node:crypto`, e o pacote o usa. Ele roda no thread pool do Node.js, então um login não bloqueia outras requisições enquanto o hash dele é calculado. No primeiro uso, o pacote confere a implementação do Node.js com uma resposta conhecida, um hash minúsculo que leva bem menos de um milissegundo, e volta para o núcleo em WebAssembly se a resposta estiver errada, o que nenhuma versão lançada do Node.js faz. Ter uma função chamada `argon2` é só uma promessa; uma resposta conhecida é um jeito barato de pegar uma promessa falsa, mas não prova que todas as outras respostas estejam certas.
 
 ### Bun e Deno
 
@@ -58,7 +58,7 @@ A memória também conta. Um isolate de Worker tem 128 MB, WebAssembly incluído
 
 O build padrão compila o núcleo em WebAssembly a partir dos bytes que carrega, então funciona com qualquer bundler, ou sem nenhum, sem arquivo para copiar ou servir. Ele precisa de WebAssembly com SIMD, que o Chrome 91, o Firefox 89 e o Safari 16.4 e versões posteriores têm.
 
-Uma página com Content Security Policy precisa permitir a compilação de WebAssembly com `'wasm-unsafe-eval'` em `script-src`. Sem isso, `hash` e `verify` rejeitam com o `CompileError` do navegador e são tentados de novo na próxima chamada, então corrigir a política não exige nenhuma lógica de recarregamento.
+Uma página com Content Security Policy precisa permitir a compilação de WebAssembly com `'wasm-unsafe-eval'` em `script-src`. Sem isso, `hash` e `verify` rejeitam com o `CompileError` do navegador. Uma página mantém a política com que foi carregada, então a correção da política passa a valer quando a página é carregada de novo. O pacote não guarda a falha: a próxima chamada em uma página servida com a política corrigida compila o núcleo.
 
 Gerar hash no navegador é incomum, já que o servidor precisa gerar o hash do que guarda de qualquer jeito; gerar o hash antes no cliente não substitui isso. Faz sentido em aplicações que rodam inteiramente no navegador, como uma aplicação offline que protege dados locais com uma senha.
 

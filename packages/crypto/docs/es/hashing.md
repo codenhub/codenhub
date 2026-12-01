@@ -1,7 +1,7 @@
 ---
 title: Hashear contraseñas
 description: Crear un hash en el registro, las opciones de costo y el mínimo de OWASP, la normalización Unicode y el límite de longitud de la contraseña.
-source: 59b9a9ab8add10dabb27c2a6799424fb45793613
+source: 717bade71c21fc37dd01fc5f64a467e05f1d878b
 ---
 
 # Hashear contraseñas
@@ -67,7 +67,7 @@ Argon2id puede dividir su memoria en lanes que varios hilos llenan a la vez. Sol
 
 ### Cambiar el costo más adelante
 
-Subir el costo no invalida ni un solo hash almacenado. Cada hash lleva su propio costo, así que los hashes viejos se siguen verificando, y [`verify`](verifying.md#actualizar-un-hash-débil) indica que necesitan un rehash, que haces en el siguiente inicio de sesión del usuario. Sin script de migración, sin ventana de mantenimiento. Bajar el costo también es posible, hasta el mínimo, pero `verify` no te pide degradar los hashes más fuertes que ya están almacenados.
+Subir el costo no invalida ni un solo hash almacenado. Cada hash lleva su propio costo, así que los hashes viejos se siguen verificando, y [`verify`](verifying.md#actualizar-un-hash-débil) indica que necesitan un rehash, que haces en el siguiente inicio de sesión del usuario. Sin script de migración, sin ventana de mantenimiento. Bajar el costo también es posible, hasta el mínimo, pero bajarlo por sí solo no hace que `verify` te pida degradar los hashes más fuertes que ya están almacenados. Un hash más fuerte que necesita un rehash por otro motivo, como un salt de menos de 16 bytes, se reescribe con el costo actual, más bajo.
 
 ## Normalización
 

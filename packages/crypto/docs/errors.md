@@ -45,7 +45,7 @@ From `verify`. The stored value is not a well-formed Argon2id PHC string. `param
 | `length`     | It is longer than 256 characters.                                                                                                                                                       |
 | `format`     | It does not have the five `$`-separated fields, such as an empty string, a hash cut short, or one with an extra field.                                                                  |
 | `algorithm`  | The algorithm field is not a PHC algorithm name, which is 1 to 32 lowercase letters, digits and hyphens. `Argon2id!` is one example.                                                    |
-| `version`    | The version field is missing, or is not `v=` and a number without leading zeros.                                                                                                        |
+| `version`    | The string ends after the algorithm, or the version field is not `v=` and a number without leading zeros, such as `version=19`.                                                         |
 | `parameters` | The cost is not exactly `m=<n>,t=<n>,p=<n>`, in that order, with whole numbers and no leading zeros, or a number is out of RFC 9106's range, such as `t=0` or less than 8 KiB per lane. |
 | `salt`       | The salt is not canonical base64 without padding, or is shorter than 8 bytes.                                                                                                           |
 | `hash`       | The key is not canonical base64 without padding, or is empty.                                                                                                                           |

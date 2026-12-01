@@ -201,7 +201,7 @@ From `verify`. The stored value is not a well-formed Argon2id PHC string. `param
 | `length`     | It is longer than 256 characters.                                                                                                                                                       |
 | `format`     | It does not have the five `$`-separated fields, such as an empty string, a hash cut short, or one with an extra field.                                                                  |
 | `algorithm`  | The algorithm field is not a PHC algorithm name, which is 1 to 32 lowercase letters, digits and hyphens. `Argon2id!` is one example.                                                    |
-| `version`    | The version field is missing, or is not `v=` and a number without leading zeros.                                                                                                        |
+| `version`    | The string ends after the algorithm, or the version field is not `v=` and a number without leading zeros, such as `version=19`.                                                         |
 | `parameters` | The cost is not exactly `m=<n>,t=<n>,p=<n>`, in that order, with whole numbers and no leading zeros, or a number is out of RFC 9106's range, such as `t=0` or less than 8 KiB per lane. |
 | `salt`       | The salt is not canonical base64 without padding, or is shorter than 8 bytes.                                                                                                           |
 | `hash`       | The key is not canonical base64 without padding, or is empty.                                                                                                                           |
@@ -363,7 +363,7 @@ Argon2id can split its memory into lanes that separate threads fill at once. Onl
 
 ### Changing the cost later
 
-Raising the cost does not invalidate a single stored hash. Each hash carries its own cost, so old hashes keep checking, and [`verify`](docs/verifying.md#upgrading-a-weak-hash) reports them as needing a rehash, which you do at the user's next sign-in. No migration script, no maintenance window. Lowering the cost is possible too, down to the floor, but `verify` does not ask you to downgrade the stronger hashes already stored.
+Raising the cost does not invalidate a single stored hash. Each hash carries its own cost, so old hashes keep checking, and [`verify`](docs/verifying.md#upgrading-a-weak-hash) reports them as needing a rehash, which you do at the user's next sign-in. No migration script, no maintenance window. Lowering the cost is possible too, down to the floor, but lowering it alone does not make `verify` ask you to downgrade the stronger hashes already stored. A stronger hash that needs a rehash for another reason, such as a salt shorter than 16 bytes, is rewritten at the current, lower cost.
 
 ## Normalization
 
@@ -456,11 +456,11 @@ The package has three builds, and your runtime or bundler picks one through `pac
 
 The WebAssembly core is about 26 KB, written for this package with no dependencies, and tested against RFC 9106's vectors, the reference implementation's, and Node.js's output for random inputs. Every build gives the same bytes for the same password, salt and cost, so where a hash was made does not matter, with one rare exception for runtimes of very different ages, covered under [Unicode versions](#unicode-versions).
 
-The implementation is loaded on the first `hash` or `verify` call, not when the module is imported or the hasher is created, so that first call is a little slower than the rest: it compiles the WebAssembly core, or, on the `node` build, runs the known-answer check described below. Later calls reuse what it set up.
+The implementation is loaded on the first `hash` or `verify` call, not when the module is imported or the hasher is created, so that first call is a little slower than the rest: it compiles the WebAssembly core, or, on the `node` build when `node:crypto` has an `argon2`, runs the known-answer check described below instead. On Bun and Deno, which have none, the `node` build compiles the WebAssembly core without that check. Later calls reuse what it set up.
 
 ### Node.js
 
-Node.js 26 has Argon2id in `node:crypto`, and the package uses it. It runs on Node.js's thread pool, so a sign-in does not block other requests while its hash is computed. On first use the package checks Node.js's implementation against a known answer, a tiny hash that takes well under a millisecond, and falls back to the WebAssembly core if the answer is wrong, which no released Node.js does. A function named `argon2` is a claim; the known answer is the proof.
+Node.js 26 has Argon2id in `node:crypto`, and the package uses it. It runs on Node.js's thread pool, so a sign-in does not block other requests while its hash is computed. On first use the package checks Node.js's implementation against a known answer, a tiny hash that takes well under a millisecond, and falls back to the WebAssembly core if the answer is wrong, which no released Node.js does. A function named `argon2` is only a claim; one known answer is a cheap way to catch a false one, though not proof that every other answer is right.
 
 ### Bun and Deno
 
@@ -494,7 +494,7 @@ Memory counts too. A Worker isolate has 128 MB, WebAssembly included. The core's
 
 The default build compiles the WebAssembly core from bytes it carries, so it works with any bundler, or none, with no file to copy or serve. It needs WebAssembly with SIMD, which Chrome 91, Firefox 89 and Safari 16.4 and later have.
 
-A page with a Content Security Policy must allow compiling WebAssembly with `'wasm-unsafe-eval'` in `script-src`. Without it, `hash` and `verify` reject with the browser's `CompileError`, and are tried again on the next call, so fixing the policy needs no reload logic.
+A page with a Content Security Policy must allow compiling WebAssembly with `'wasm-unsafe-eval'` in `script-src`. Without it, `hash` and `verify` reject with the browser's `CompileError`. A page keeps the policy it was loaded with, so fixing the policy takes effect when the page is loaded again. The package does not remember the failure: the next call on a page served with the fixed policy compiles the core.
 
 Hashing in a browser is unusual, since the server must hash whatever it stores anyway; hashing on the client first does not replace that. It fits apps that run entirely in the browser, such as an offline app that guards local data with a password.
 
@@ -558,15 +558,19 @@ Like `hash`, `verify` throws a `TypeError` when the password is not a string. Th
 
 ## When there is no hash to check
 
-The example above assumes the email belongs to a user with a password. When it does not, because nobody signed up with that email or the user signs in another way and has no hash, returning at once answers in well under a millisecond, while a real check takes tens of milliseconds. Anyone can time that difference and learn which emails have accounts. Check the password against a decoy instead, a hash made once at startup at the hasher's own cost, so every sign-in takes the same time:
+The example above assumes the email belongs to a user with a password. When it does not, because nobody signed up with that email or the user signs in another way and has no hash, returning at once answers in well under a millisecond, while a real check takes tens of milliseconds. Anyone can time that difference and learn which emails have accounts. Check the password against a decoy instead, a hash made once at startup at the hasher's own cost, so a sign-in for an unknown email takes as long as one for a real account:
 
 ```ts
 // Once, when the module loads: the hash of a random password nobody knows.
 const decoy = await passwords.hash(crypto.randomUUID());
+if (!decoy.ok) throw new Error("The decoy password is longer than limits.maxPasswordBytes.");
 
 const user = await db.users.findByEmail(email);
-const stored = user?.passwordHash ?? (decoy.ok ? decoy.value : null);
-const check = await passwords.verify(password, stored);
+const check = await passwords.verify(password, user?.passwordHash ?? decoy.value);
+if (!check.ok) {
+  log.error("unreadable password hash", { issues: check.error.issues });
+  await passwords.verify(password, decoy.value); // take as long as a readable hash would
+}
 if (!user?.passwordHash || !check.ok || !check.value.isMatch) {
   return { error: "Wrong email or password." };
 }
@@ -574,6 +578,10 @@ if (!user?.passwordHash || !check.ok || !check.value.isMatch) {
 ```
 
 The decoy never matches a password anyone types, and the check of `user?.passwordHash` makes sure it cannot sign anyone in even if it did. Give the same answer for an unknown email and a wrong password, as above, or the answer reveals what the timing no longer does.
+
+Two details keep the timing even. A stored hash the hasher cannot read is refused before any work, so the example checks the decoy then too; otherwise a fast answer would mark that email as one with an account. And the decoy must exist: a random UUID is 36 bytes, far under the default password limit, but a hasher with `maxPasswordBytes` below that cannot hash it, so the example stops at startup rather than run without a decoy.
+
+The decoy evens out the time only for hashes at the hasher's current cost. An account whose hash still has an older cost takes that cost's time until it is rehashed, so timing can still single out such accounts, and an even answer does not stop anyone from trying many emails. Limit sign-in attempts per address and per client as well.
 
 ## Upgrading a weak hash
 

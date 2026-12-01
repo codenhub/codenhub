@@ -1,7 +1,7 @@
 ---
 title: Hash de senhas
 description: Como gerar um hash no cadastro, as opções de custo e o piso da OWASP, a normalização Unicode e o limite de tamanho da senha.
-source: 59b9a9ab8add10dabb27c2a6799424fb45793613
+source: 717bade71c21fc37dd01fc5f64a467e05f1d878b
 ---
 
 # Hash de senhas
@@ -67,7 +67,7 @@ O Argon2id pode dividir a memória em lanes que threads separadas preenchem ao m
 
 ### Mudando o custo depois
 
-Aumentar o custo não invalida nenhum hash armazenado. Cada hash carrega o próprio custo, então os antigos continuam sendo conferidos, e o [`verify`](verifying.md#atualizando-um-hash-fraco) avisa que eles precisam de rehash, que você faz no próximo login do usuário. Sem script de migração, sem janela de manutenção. Diminuir o custo também é possível, até o piso, mas o `verify` não pede para você rebaixar os hashes mais fortes já armazenados.
+Aumentar o custo não invalida nenhum hash armazenado. Cada hash carrega o próprio custo, então os antigos continuam sendo conferidos, e o [`verify`](verifying.md#atualizando-um-hash-fraco) avisa que eles precisam de rehash, que você faz no próximo login do usuário. Sem script de migração, sem janela de manutenção. Diminuir o custo também é possível, até o piso, mas diminuí-lo sozinho não faz o `verify` pedir para você rebaixar os hashes mais fortes já armazenados. Um hash mais forte que precisa de rehash por outro motivo, como um salt com menos de 16 bytes, é regravado com o custo atual, mais baixo.
 
 ## Normalização
 

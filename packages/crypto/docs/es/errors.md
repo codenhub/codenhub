@@ -1,7 +1,7 @@
 ---
 title: Problemas
 description: El resultado fallido, cada código de problema con su mensaje y sus params, los tipos exportados y qué errores lanzan un TypeError en su lugar.
-source: 040c43c39d2959742792683ad4a69d2293760e50
+source: 70e6aca0bbd724984b29e72a92c89f41357bdd52
 ---
 
 # Problemas
@@ -46,7 +46,7 @@ Viene de `verify`. El valor almacenado no es un string PHC de Argon2id bien form
 | `length`     | Tiene más de 256 caracteres.                                                                                                                                                                      |
 | `format`     | No tiene los cinco campos separados por `$`, como un string vacío, un hash recortado o uno con un campo de más.                                                                                   |
 | `algorithm`  | El campo del algoritmo no es un nombre de algoritmo PHC, que tiene de 1 a 32 letras minúsculas, dígitos y guiones. `Argon2id!` es un ejemplo.                                                     |
-| `version`    | Falta el campo de versión, o no es `v=` seguido de un número sin ceros a la izquierda.                                                                                                            |
+| `version`    | El string termina después del algoritmo, o el campo de versión no es `v=` seguido de un número sin ceros a la izquierda, como `version=19`.                                                       |
 | `parameters` | El costo no es exactamente `m=<n>,t=<n>,p=<n>`, en ese orden, con números enteros y sin ceros a la izquierda, o un número está fuera del rango de RFC 9106, como `t=0` o menos de 8 KiB por lane. |
 | `salt`       | El salt no está en base64 canónico sin padding, o tiene menos de 8 bytes.                                                                                                                         |
 | `hash`       | La clave no está en base64 canónico sin padding, o está vacía.                                                                                                                                    |

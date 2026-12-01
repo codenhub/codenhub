@@ -41,15 +41,19 @@ Like `hash`, `verify` throws a `TypeError` when the password is not a string. Th
 
 ## When there is no hash to check
 
-The example above assumes the email belongs to a user with a password. When it does not, because nobody signed up with that email or the user signs in another way and has no hash, returning at once answers in well under a millisecond, while a real check takes tens of milliseconds. Anyone can time that difference and learn which emails have accounts. Check the password against a decoy instead, a hash made once at startup at the hasher's own cost, so every sign-in takes the same time:
+The example above assumes the email belongs to a user with a password. When it does not, because nobody signed up with that email or the user signs in another way and has no hash, returning at once answers in well under a millisecond, while a real check takes tens of milliseconds. Anyone can time that difference and learn which emails have accounts. Check the password against a decoy instead, a hash made once at startup at the hasher's own cost, so a sign-in for an unknown email takes as long as one for a real account:
 
 ```ts
 // Once, when the module loads: the hash of a random password nobody knows.
 const decoy = await passwords.hash(crypto.randomUUID());
+if (!decoy.ok) throw new Error("The decoy password is longer than limits.maxPasswordBytes.");
 
 const user = await db.users.findByEmail(email);
-const stored = user?.passwordHash ?? (decoy.ok ? decoy.value : null);
-const check = await passwords.verify(password, stored);
+const check = await passwords.verify(password, user?.passwordHash ?? decoy.value);
+if (!check.ok) {
+  log.error("unreadable password hash", { issues: check.error.issues });
+  await passwords.verify(password, decoy.value); // take as long as a readable hash would
+}
 if (!user?.passwordHash || !check.ok || !check.value.isMatch) {
   return { error: "Wrong email or password." };
 }
@@ -57,6 +61,10 @@ if (!user?.passwordHash || !check.ok || !check.value.isMatch) {
 ```
 
 The decoy never matches a password anyone types, and the check of `user?.passwordHash` makes sure it cannot sign anyone in even if it did. Give the same answer for an unknown email and a wrong password, as above, or the answer reveals what the timing no longer does.
+
+Two details keep the timing even. A stored hash the hasher cannot read is refused before any work, so the example checks the decoy then too; otherwise a fast answer would mark that email as one with an account. And the decoy must exist: a random UUID is 36 bytes, far under the default password limit, but a hasher with `maxPasswordBytes` below that cannot hash it, so the example stops at startup rather than run without a decoy.
+
+The decoy evens out the time only for hashes at the hasher's current cost. An account whose hash still has an older cost takes that cost's time until it is rehashed, so timing can still single out such accounts, and an even answer does not stop anyone from trying many emails. Limit sign-in attempts per address and per client as well.
 
 ## Upgrading a weak hash
 
