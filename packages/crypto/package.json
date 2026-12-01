@@ -22,6 +22,7 @@
   },
   "files": [
     "dist",
+    "!dist/**/*.map",
     "docs",
     "llms.txt",
     "llms-full.txt"
