@@ -1,4 +1,4 @@
-<!-- source: ea7ff0aee43744868631acc059c3f98eaeba1ff0 -->
+<!-- source: 059a30e5d5388a03627a91a5c01a6228de84a5da -->
 
 # @codenhub/i18n
 

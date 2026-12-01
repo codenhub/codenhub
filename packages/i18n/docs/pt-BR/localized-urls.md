@@ -2,7 +2,7 @@
 title: URLs localizadas
 description: Coloque o locale no caminho, traduza o próprio caminho, leia os dois de volta, crie links para outros idiomas, gere todas as páginas localizadas e mande os visitantes para o idioma deles num site estático.
 order: 4
-source: 5f0e503e14d61f5148c6bba2a83d6e3e1126ff28
+source: 92ea67906fe69fed1fd796d541b01e9e852d7191
 ---
 
 # URLs localizadas
