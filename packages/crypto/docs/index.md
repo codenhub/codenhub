@@ -13,7 +13,7 @@ The part it exists for is the word "anywhere". Node.js has Argon2id built in. Cl
 
 A password hash is a slow, salted, one-way function of the password. **One-way** means the stored string does not reveal the password. **Salted** means each hash mixes in 16 random bytes, so two users with the same password get different strings and an attacker cannot look passwords up in a precomputed table. **Slow** is the point: checking one guess costs about 19 MiB of memory and a few dozen milliseconds, which you pay once per sign-in and an attacker who stole your database pays once per guess per user. Argon2id's cost comes mostly from memory, which is what makes guessing on graphics cards expensive.
 
-The stored string carries everything needed to check a password later, in the PHC string format Node.js and the reference implementation also write:
+The stored string carries everything needed to check a password later, in the PHC string format the reference implementation also writes. Node.js returns only the key, so on Node.js too the package writes the string itself:
 
 ```text
 $argon2id$v=19$m=19456,t=2,p=1$<salt>$<hash>
