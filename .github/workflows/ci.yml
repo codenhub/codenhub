@@ -174,11 +174,12 @@ jobs:
             echo "SELECTOR=" >> "$GITHUB_ENV"
           fi
 
+      # `hub` prints nothing, not `[]`, when the selection matches no package, as on a root-docs-only change.
       - name: List the packages with runtime or WebAssembly checks
         id: packages
         run: |
           packages="$(pnpm --silent hub list --json $SELECTOR | node -e '
-            const listed = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+            const listed = JSON.parse(require("node:fs").readFileSync(0, "utf8") || "[]");
             const pick = (script) => listed.filter((entry) => !entry.isPrivate && entry.scripts.includes(script)).map((entry) => entry.location).join(" ");
             console.log(`bun=${pick("test:bun")}\ndeno=${pick("test:deno")}\nwasm=${pick("wasm:check")}`);
           ')"
