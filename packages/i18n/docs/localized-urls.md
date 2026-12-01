@@ -340,7 +340,7 @@ A server sends a visitor who arrives at `/` to their language from `Accept-Langu
 import { writeFile } from "node:fs/promises";
 import { createRedirectScript } from "@codenhub/i18n/routing";
 
-// Build time: every page, as you render it in the default locale.
+// Build time: every page, by the canonical path your app routes on, such as `/about` for `/pt/sobre`.
 const script = createRedirectScript(routing, {
   pages: ["/", "/about", "/blog/hello"],
   storageKey: "i18n", // the browser binding's storageKey; "i18n" unless you changed it
@@ -379,7 +379,7 @@ The script holds every page's URL in every other locale, about 30 bytes for each
 
 The script picks what `matchLocale()` would when your site has one locale per language and script, such as `en`, `pt-BR`, `es`, `zh-Hans`, and `zh-Hant`: `pt-PT` gets `pt-BR`, `es-MX` gets `es`, and `zh-TW` gets `zh-Hant`. A language in another script never matches, so with only `zh`, which is Simplified, a `zh-TW` visitor moves on to their next language. The package tests the two against each other, so your site doesn't have to.
 
-With more than one locale per language and script, such as `es-419` and `es-ES`, or `no` and `nb`, which count as one language, the script can't choose between them, and `createRedirectScript()` throws a `RangeError`. Run the redirect in a deferred script that imports your manager and calls `matchLocale(navigator.languages)` instead, and accept the flash.
+With more than one locale per language and script, such as `es-419` and `es-ES`, or `no` and `nb`, which count as one language, the script can't choose between them, and `createRedirectScript()` throws a `RangeError`. Run the redirect in a deferred script that imports your manager and calls `matchLocale()` with the saved choice before `navigator.languages` instead, and accept the flash.
 
 ## Paths it accepts
 

@@ -2,7 +2,7 @@
 title: URLs localizadas
 description: Coloque o locale no caminho, traduza o próprio caminho, leia os dois de volta, crie links para outros idiomas, gere todas as páginas localizadas e mande os visitantes para o idioma deles num site estático.
 order: 4
-source: 92ea67906fe69fed1fd796d541b01e9e852d7191
+source: 24df78490134c2641d1ba7bd52e98a72bb2c0e4c
 ---
 
 # URLs localizadas
@@ -341,7 +341,7 @@ Um servidor manda o visitante que chega em `/` para o idioma dele a partir do `A
 import { writeFile } from "node:fs/promises";
 import { createRedirectScript } from "@codenhub/i18n/routing";
 
-// No build: todas as páginas, como você as renderiza no locale padrão.
+// No build: todas as páginas, pelo caminho canônico em que o seu app roteia, como `/about` para `/pt/sobre`.
 const script = createRedirectScript(routing, {
   pages: ["/", "/about", "/blog/hello"],
   storageKey: "i18n", // o storageKey do binding do navegador; "i18n", a não ser que você o tenha mudado
@@ -380,7 +380,7 @@ O script guarda a URL de cada página em cada um dos outros locales, uns 30 byte
 
 O script escolhe o mesmo que `matchLocale()` escolheria quando o seu site tem um locale por idioma e escrita, como `en`, `pt-BR`, `es`, `zh-Hans` e `zh-Hant`: `pt-PT` recebe `pt-BR`, `es-MX` recebe `es` e `zh-TW` recebe `zh-Hant`. Um idioma em outra escrita nunca corresponde, então, só com `zh`, que é simplificado, um visitante `zh-TW` passa para o próximo idioma dele. O pacote testa os dois um contra o outro, então o seu site não precisa.
 
-Com mais de um locale por idioma e escrita, como `es-419` e `es-ES`, ou `no` e `nb`, que contam como um idioma só, o script não consegue escolher entre eles, e `createRedirectScript()` lança um `RangeError`. Nesse caso, rode o redirecionamento num script com defer que importa o seu gerenciador e chama `matchLocale(navigator.languages)`, e aceite a piscada.
+Com mais de um locale por idioma e escrita, como `es-419` e `es-ES`, ou `no` e `nb`, que contam como um idioma só, o script não consegue escolher entre eles, e `createRedirectScript()` lança um `RangeError`. Nesse caso, rode o redirecionamento num script com defer que importa o seu gerenciador e chama `matchLocale()` com a escolha salva antes de `navigator.languages`, e aceite a piscada.
 
 ## Caminhos que ele aceita
 

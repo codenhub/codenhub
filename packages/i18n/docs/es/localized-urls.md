@@ -2,7 +2,7 @@
 title: URLs localizadas
 description: Pon el locale en la ruta, traduce la propia ruta, lee ambas de vuelta, enlaza a otros idiomas, genera cada página localizada y lleva a cada visitante a su propio idioma en un sitio estático.
 order: 4
-source: 92ea67906fe69fed1fd796d541b01e9e852d7191
+source: 24df78490134c2641d1ba7bd52e98a72bb2c0e4c
 ---
 
 # URLs localizadas
@@ -341,7 +341,7 @@ Un servidor manda a un visitante que llega a `/` a su idioma según `Accept-Lang
 import { writeFile } from "node:fs/promises";
 import { createRedirectScript } from "@codenhub/i18n/routing";
 
-// En tiempo de build: cada página, tal como la renderizas en el locale por defecto.
+// En tiempo de build: cada página, por la ruta canónica con la que enruta tu app, como `/about` para `/pt/sobre`.
 const script = createRedirectScript(routing, {
   pages: ["/", "/about", "/blog/hello"],
   storageKey: "i18n", // el storageKey del binding del navegador; "i18n", salvo que lo hayas cambiado
@@ -380,7 +380,7 @@ El script guarda la URL de cada página en cada uno de los otros locales, unos 3
 
 El script elige lo mismo que `matchLocale()` cuando tu sitio tiene un locale por idioma y script, como `en`, `pt-BR`, `es`, `zh-Hans` y `zh-Hant`: `pt-PT` obtiene `pt-BR`, `es-MX` obtiene `es` y `zh-TW` obtiene `zh-Hant`. Un idioma en otro script nunca coincide, así que con solo `zh`, que es simplificado, un visitante `zh-TW` pasa a su siguiente idioma. El paquete prueba los dos uno contra el otro, así que tu sitio no tiene que hacerlo.
 
-Con más de un locale por idioma y script, como `es-419` y `es-ES`, o `no` y `nb`, que cuentan como un mismo idioma, el script no puede elegir entre ellos, y `createRedirectScript()` lanza un `RangeError`. En ese caso, ejecuta la redirección en un script diferido que importa tu gestor y llama a `matchLocale(navigator.languages)`, y acepta el parpadeo.
+Con más de un locale por idioma y script, como `es-419` y `es-ES`, o `no` y `nb`, que cuentan como un mismo idioma, el script no puede elegir entre ellos, y `createRedirectScript()` lanza un `RangeError`. En ese caso, ejecuta la redirección en un script diferido que importa tu gestor y llama a `matchLocale()` con la elección guardada antes de `navigator.languages`, y acepta el parpadeo.
 
 ## Rutas que acepta
 
