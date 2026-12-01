@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { parse, serialize } from "./tree.ts";
-import { insertByKey, writeRule } from "./write.ts";
+import { insertByKey, writeCandidate, writeRule } from "./write.ts";
 
 describe("writeRule", () => {
   it("writes a plain rule", () => {
@@ -53,5 +53,74 @@ describe("insertByKey", () => {
 
   it("fails when the keys do not match the children", () => {
     expect(() => insert([10], [])).toThrow(RangeError);
+  });
+});
+
+describe("writeCandidate", () => {
+  it("returns a plain class's rules as they are", () => {
+    expect(writeCandidate("ic-lg", ".ic-lg {\n  --ic-size: 1.25rem;\n}")).toBe(".ic-lg {\n  --ic-size: 1.25rem;\n}");
+  });
+
+  it("writes the rule under the variant, naming the candidate", () => {
+    expect(writeCandidate("md:ic-lg", ".ic-lg{--ic-size:1.25rem}")).toBe(
+      String.raw`@media (min-width:48rem){.md\:ic-lg{--ic-size:1.25rem}}`,
+    );
+  });
+
+  it("gives each selector of a list the variant's pseudo-class, not only the last", () => {
+    expect(writeCandidate("hover:x", "i.x:not(.y,.z),.a.x{color:red}")).toBe(
+      String.raw`@media (hover:hover){i.hover\:x:not(.y,.z):hover,.a.hover\:x:hover{color:red}}`,
+    );
+  });
+
+  it("writes every rule of the class, and keeps one inside an at-rule inside it", () => {
+    expect(
+      writeCandidate(
+        "focus:spin",
+        ".spin{animation:spin 1s}@media (prefers-reduced-motion:reduce){.spin{animation:none!important}}",
+      ),
+    ).toBe(
+      String.raw`.focus\:spin:focus{animation:spin 1s}@media (prefers-reduced-motion:reduce){.focus\:spin:focus{animation:none!important}}`,
+    );
+  });
+
+  it("writes both halves of a variant that writes the rule twice", () => {
+    const css = writeCandidate("dark:x", ".x{color:red}");
+
+    expect(css.match(/color:red/g)).toHaveLength(2);
+    expect(css).toContain(String.raw`.dark\:x:where(`);
+    expect(css).toContain(String.raw`@media (prefers-color-scheme:dark){.dark\:x:not(`);
+  });
+
+  it("renames the class only where it is the whole class", () => {
+    expect(writeCandidate("sm:ic-lg", ".ic-lg,.ic-lg-x .ic-lg{color:red}")).toBe(
+      String.raw`@media (min-width:40rem){.sm\:ic-lg,.ic-lg-x .sm\:ic-lg{color:red}}`,
+    );
+  });
+
+  it("does not read an escaped dot inside a longer name as the class", () => {
+    expect(() => writeCandidate("md:x", String.raw`.a\.x{color:red}`)).toThrow(RangeError);
+  });
+
+  it("finds a class whose name needs escaping", () => {
+    expect(writeCandidate("active:ic-heart/1.5", String.raw`.ic-heart\/1\.5{--ic-mask:none}`)).toBe(
+      String.raw`.active\:ic-heart\/1\.5:active{--ic-mask:none}`,
+    );
+  });
+
+  it("reads a `$` in a selector or a body as text", () => {
+    expect(writeCandidate("focus:x", ".x{content:'$s $b'}")).toBe(String.raw`.focus\:x:focus{content:'$s $b'}`);
+  });
+
+  it("fails on a selector that does not name the class", () => {
+    expect(() => writeCandidate("md:x", "i[class^=x-]{color:red}")).toThrow(RangeError);
+  });
+
+  it("fails on an at-rule it cannot write under a variant", () => {
+    expect(() => writeCandidate("md:x", "@keyframes x{to{opacity:0}}")).toThrow(RangeError);
+  });
+
+  it("fails on a variant that is not in the list", () => {
+    expect(() => writeCandidate("group-hover:x", ".x{color:red}")).toThrow(RangeError);
   });
 });
