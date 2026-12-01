@@ -2,7 +2,7 @@
 title: Tailwind CSS
 description: Un import hace resolubles todas las familias no de marca; Tailwind emite solo los iconos que usó tu marcado.
 order: 2
-source: 5f1f664bdcd07fdf9ae2782f1d69676fe3c9519c
+source: 1c4547fadd09456cd67e3aed22424e7dc1186f7a
 ---
 
 # Tailwind CSS v4
@@ -62,6 +62,10 @@ Como las clases de movimiento son utilidades reales de Tailwind, las variantes d
 ```
 
 Cuando uses variantes, empareja `group-focus-visible:ic-anim-spin` con `group-hover:ic-anim-spin` para que quienes usan teclado reciban la misma señal; `ic-on-hover` gestiona el foco visible automáticamente. Las preferencias de movimiento reducido desactivan las animaciones incluso cuando coincide una variante. El material gráfico animado no tiene forma con variante, así que mantén `ic-on-hover` junto a la clase del icono en esos casos. Consulta [Movimiento](../concepts.md#movimiento) para ver las cinco clases, los valores por defecto, los prefijos personalizados y los límites de animación en máscara CSS.
+
+## Variantes y capas
+
+Las clases de icono, las de tamaño y las de movimiento son todas utilidades de Tailwind, así que cualquier variante de Tailwind las alcanza: `md:ic-lg`, `dark:ic-lucide-moon`, `group-hover:ic-anim-spin`. Sus reglas caen en `utilities.icons`, una capa anidada en `utilities`, así que una utilidad como `hidden` o `size-6` en el mismo icono gana a su visualización y su tamaño propios. Consulta [Capas de cascada](../concepts.md#capas-de-cascada).
 
 ## Atribución
 

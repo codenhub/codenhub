@@ -319,6 +319,51 @@ When the user's device requests reduced motion, motion classes stop, Line MD sho
 
 Motion classes move the whole icon element. In CSS-mask mode, the artwork is an image, so CSS cannot reach inside it to target or animate individual paths. `ic-on-hover` relies on complex `:not()` selectors and `:focus-visible`, which work together in Chrome 88+, Firefox 85+, and Safari 15.4+. Motion was verified in Chrome; Firefox and Safari are untested.
 
+## Cascade layers
+
+Every icon rule sits in one cascade layer, `utilities.icons`, and every stylesheet the package writes opens by naming the layers in Tailwind's order:
+
+```css
+@layer theme, base, components, utilities;
+@layer utilities.families, utilities.icons;
+```
+
+A layer's own rules beat the rules of a layer nested in it, and a rule outside any layer beats every layered one, whatever its selector. So on the same element, a utility such as `hidden` or `size-6`, from Tailwind or `@codenhub/styles`, wins over the icon's own display and size, and so does your own CSS written outside a layer:
+
+```html
+<i class="ic-lucide-menu md:hidden" aria-hidden="true"></i>
+```
+
+```css
+/* Wins over the icon's own width. */
+nav i {
+  width: 2rem;
+}
+```
+
+That holds for a reset too: `svg { display: block }` outside any layer reaches an icon in [inline SVG mode](delivery/vite.md#inline-svg-mode). Write resets in `@layer base` to leave icons inline. The motion keyframes stay outside any layer, and the reduced-motion rules keep `!important`, so a request for reduced motion still wins everywhere.
+
+## Variants
+
+Write a variant in front of an icon, size, or motion class to apply it only in a state or from a screen width:
+
+```html
+<i class="ic-lucide-search ic-sm md:ic-lg" aria-hidden="true"></i>
+<i class="ic-lucide-refresh-cw hover:ic-anim-spin" aria-hidden="true"></i>
+<i class="ic-lucide-sun dark:ic-lucide-moon" aria-hidden="true"></i>
+```
+
+| Variant                            | Applies                                                                                                                                                      |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `hover`                            | While hovered, on a device that can hover                                                                                                                    |
+| `focus`, `focus-visible`, `active` | In that state                                                                                                                                                |
+| `sm`, `md`, `lg`, `xl`, `2xl`      | From `40rem`, `48rem`, `64rem`, `80rem`, and `96rem` wide                                                                                                    |
+| `dark`                             | Under `.dark` on the root, `.theme-dark` or `[data-theme="dark"]` on an ancestor, or the dark OS preference outside `.theme-light` or `[data-theme="light"]` |
+
+They are the variants `@codenhub/styles` takes, with the same meaning, one at a time: `md:hover:ic-anim-spin` writes nothing. A class under a variant is written after every plain class, so `ic-sm md:ic-lg` is large from `48rem` whatever their order in the attribute.
+
+Variants need a method that reads your markup: the [build command](delivery/cli.md), the [Vite plugin](delivery/vite.md) in CSS mode, the [PostCSS plugin](delivery/postcss.md), or [Tailwind](delivery/tailwind.md), where every Tailwind variant works, `group-hover:` and stacked ones included, with the meaning Tailwind gives it. The family stylesheets and the base stylesheet are written ahead of your markup, so they hold no rule for a class under a variant, and neither does inline SVG mode, which serves no stylesheet of its own.
+
 ## Next
 
 Read [Delivery methods](delivery/index.md) to pick how icon classes become CSS in your build — plain CSS, Tailwind CSS v4, Vite, or PostCSS.
