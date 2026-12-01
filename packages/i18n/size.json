@@ -32,19 +32,17 @@
         "createI18n": {
           "files": {
             "dist/index.js": {
-              "bytes": 20162,
+              "bytes": 18975,
               "declarations": {
                 "I18nInstance": 7386,
                 "Parser": 3598,
                 "formatNodes": 1032,
                 "createFallbackChains": 525,
-                "matchConfiguredLocale": 474,
-                "validateI18nConfig": 464,
+                "validateI18nConfig": 465,
                 "createLocaleLoader": 454,
                 "WarningRecord": 408,
                 "NUMBER_FORMAT_OPTIONS": 369,
                 "hashText": 367,
-                "prepareLocales": 297,
                 "RTL_SCRIPTS": 267,
                 "DATE_TIME_FORMAT_OPTIONS": 235,
                 "parseCachedMessage": 213,
@@ -56,11 +54,9 @@
                 "formatPlainValue": 173,
                 "cachedFormatter": 150,
                 "getRelativeTimeFormat": 149,
-                "findPrefixLocale": 145,
                 "getDateTimeFormat": 139,
                 "getNumberFormat": 136,
                 "getListFormat": 133,
-                "aliasLanguage": 129,
                 "needsValues": 123,
                 "interpolate": 115,
                 "createCustomEvent": 100,
@@ -72,22 +68,19 @@
                 "formatMessage": 75,
                 "intlLocale": 75,
                 "PLURAL_KEYWORDS": 70,
-                "(top level)": 68,
                 "isNewInvalidMessage": 65,
+                "(top level)": 62,
                 "isPlainMessage": 58,
                 "RELATIVE_TIME_FORMAT_OPTIONS": 57,
                 "SELECT_KEY_PATTERN": 52,
                 "readValue": 52,
                 "isOptionsObject": 51,
-                "maximizeLocale": 48,
                 "PLACEHOLDER_PATTERN": 44,
-                "LANGUAGE_ALIASES": 42,
                 "prefixKey": 38,
                 "DATE_STYLES": 36,
                 "LIST_FORMAT_OPTIONS": 36,
                 "NAME_CHARACTER": 34,
                 "createI18n": 32,
-                "preparedLists": 30,
                 "EXACT_VALUE_PATTERN": 28,
                 "formatters": 26,
                 "parsedMessages": 26,
@@ -95,7 +88,6 @@
                 "NUMBER_STYLES": 25,
                 "NAME_PATTERN": 21,
                 "copyDateTimeFormatOptions": 18,
-                "comparableTag": 17,
                 "SCRIPT_SUBTAG_PATTERN": 16,
                 "PLURAL_FALLBACK_FORM": 11,
                 "MAX_TIME": 10,
@@ -105,38 +97,46 @@
                 "cachedCost": 4
               }
             },
-            "dist/config-validators-rwNVhd7g.js": {
-              "bytes": 3628,
+            "dist/config-validators-tiUXkS3M.js": {
+              "bytes": 4815,
               "declarations": {
                 "readLocales": 618,
-                "i18nConfig": 471,
-                "readDictionaryLimits": 314,
+                "matchConfiguredLocale": 474,
+                "i18nConfig": 470,
+                "readDictionaryLimits": 313,
+                "prepareLocales": 297,
                 "cacheTags": 270,
                 "readTimeZone": 231,
                 "assertConfig": 155,
                 "describeType": 152,
-                "readDefaultLocale": 132,
-                "resolveConfiguredLocale": 128,
-                "readObject": 118,
-                "describeUnsupportedLocale": 111,
+                "findPrefixLocale": 145,
+                "readDefaultLocale": 133,
+                "resolveConfiguredLocale": 129,
+                "aliasLanguage": 128,
+                "readObject": 117,
+                "describeUnsupportedLocale": 112,
                 "languageAndScript": 86,
                 "DICTIONARY_LIMIT_NAMES": 84,
+                "formatReportedInput": 73,
                 "propertyPath": 73,
-                "formatReportedInput": 72,
                 "ConfigIssue": 67,
                 "maximizedTags": 61,
                 "readFunction": 59,
                 "expectType": 50,
                 "readBoolean": 49,
                 "isLanguageTag": 48,
+                "maximizeLocale": 48,
+                "LANGUAGE_ALIASES": 41,
                 "own": 40,
                 "canonicalTags": 39,
                 "LOCALE_IDENTIFIER_PATTERN": 38,
                 "isValidLocaleIdentifier": 33,
+                "preparedLists": 30,
                 "readOptionalFunction": 30,
                 "PRIVATE_USE_TAG_PATTERN": 29,
+                "(top level)": 28,
                 "fail": 28,
-                "(top level)": 22,
+                "comparableTag": 17,
                 "canonicalizeTag": 10,
                 "maximizeTag": 10
               }
@@ -173,7 +173,7 @@
               "bytes": 25
             }
           },
-          "gzip": 9195,
+          "gzip": 9183,
           "minified": 27279
         },
         "i18nErrors": {
@@ -195,19 +195,17 @@
       },
       "files": {
         "dist/index.js": {
-          "bytes": 20162,
+          "bytes": 18975,
           "declarations": {
             "I18nInstance": 7386,
             "Parser": 3598,
             "formatNodes": 1032,
             "createFallbackChains": 525,
-            "matchConfiguredLocale": 474,
-            "validateI18nConfig": 464,
+            "validateI18nConfig": 465,
             "createLocaleLoader": 454,
             "WarningRecord": 408,
             "NUMBER_FORMAT_OPTIONS": 369,
             "hashText": 367,
-            "prepareLocales": 297,
             "RTL_SCRIPTS": 267,
             "DATE_TIME_FORMAT_OPTIONS": 235,
             "parseCachedMessage": 213,
@@ -219,11 +217,9 @@
             "formatPlainValue": 173,
             "cachedFormatter": 150,
             "getRelativeTimeFormat": 149,
-            "findPrefixLocale": 145,
             "getDateTimeFormat": 139,
             "getNumberFormat": 136,
             "getListFormat": 133,
-            "aliasLanguage": 129,
             "needsValues": 123,
             "interpolate": 115,
             "createCustomEvent": 100,
@@ -235,22 +231,19 @@
             "formatMessage": 75,
             "intlLocale": 75,
             "PLURAL_KEYWORDS": 70,
-            "(top level)": 68,
             "isNewInvalidMessage": 65,
+            "(top level)": 62,
             "isPlainMessage": 58,
             "RELATIVE_TIME_FORMAT_OPTIONS": 57,
             "SELECT_KEY_PATTERN": 52,
             "readValue": 52,
             "isOptionsObject": 51,
-            "maximizeLocale": 48,
             "PLACEHOLDER_PATTERN": 44,
-            "LANGUAGE_ALIASES": 42,
             "prefixKey": 38,
             "DATE_STYLES": 36,
             "LIST_FORMAT_OPTIONS": 36,
             "NAME_CHARACTER": 34,
             "createI18n": 32,
-            "preparedLists": 30,
             "EXACT_VALUE_PATTERN": 28,
             "formatters": 26,
             "parsedMessages": 26,
@@ -258,7 +251,6 @@
             "NUMBER_STYLES": 25,
             "NAME_PATTERN": 21,
             "copyDateTimeFormatOptions": 18,
-            "comparableTag": 17,
             "SCRIPT_SUBTAG_PATTERN": 16,
             "PLURAL_FALLBACK_FORM": 11,
             "MAX_TIME": 10,
@@ -268,19 +260,23 @@
             "cachedCost": 4
           }
         },
-        "dist/config-validators-rwNVhd7g.js": {
-          "bytes": 3630,
+        "dist/config-validators-tiUXkS3M.js": {
+          "bytes": 4817,
           "declarations": {
             "readLocales": 618,
-            "i18nConfig": 471,
-            "readDictionaryLimits": 314,
+            "matchConfiguredLocale": 474,
+            "i18nConfig": 470,
+            "readDictionaryLimits": 313,
+            "prepareLocales": 297,
             "cacheTags": 270,
             "readTimeZone": 231,
             "assertConfig": 155,
             "describeType": 152,
-            "readDefaultLocale": 132,
-            "resolveConfiguredLocale": 128,
-            "readObject": 118,
+            "findPrefixLocale": 145,
+            "readDefaultLocale": 133,
+            "aliasLanguage": 129,
+            "resolveConfiguredLocale": 129,
+            "readObject": 117,
             "describeUnsupportedLocale": 112,
             "languageAndScript": 86,
             "DICTIONARY_LIMIT_NAMES": 84,
@@ -292,14 +288,18 @@
             "expectType": 50,
             "readBoolean": 49,
             "isLanguageTag": 48,
+            "maximizeLocale": 48,
+            "LANGUAGE_ALIASES": 42,
             "own": 40,
             "canonicalTags": 39,
             "LOCALE_IDENTIFIER_PATTERN": 38,
             "isValidLocaleIdentifier": 33,
+            "preparedLists": 30,
             "readOptionalFunction": 30,
             "PRIVATE_USE_TAG_PATTERN": 29,
+            "(top level)": 28,
             "fail": 28,
-            "(top level)": 22,
+            "comparableTag": 17,
             "canonicalizeTag": 10,
             "maximizeTag": 10
           }
@@ -337,9 +337,9 @@
           "bytes": 56
         }
       },
-      "gzip": 9283,
+      "gzip": 9278,
       "minified": 27479,
-      "sha256": "9e4cee47780f5b68d2e2d50a1621d627df32404630526373e0a3e1c5c5a4bff9"
+      "sha256": "daa1681d5075ff518555c7d8947835ea9dda6217376fc215aa17bfcdd0f0b20d"
     },
     "./browser": {
       "exports": {
@@ -537,7 +537,7 @@
                 "(top level)": 6
               }
             },
-            "dist/config-validators-rwNVhd7g.js": {
+            "dist/config-validators-tiUXkS3M.js": {
               "bytes": 3194,
               "declarations": {
                 "readLocales": 615,
@@ -588,22 +588,56 @@
           },
           "gzip": 5746,
           "minified": 14889
+        },
+        "createRedirectScript": {
+          "files": {
+            "(unattributed)": {
+              "bytes": 1297
+            },
+            "dist/routing.js": {
+              "bytes": 1127,
+              "declarations": {
+                "createRedirectScript": 1127
+              }
+            },
+            "dist/config-validators-tiUXkS3M.js": {
+              "bytes": 1041,
+              "declarations": {
+                "prepareLocales": 296,
+                "cacheTags": 270,
+                "aliasLanguage": 128,
+                "languageAndScript": 86,
+                "maximizedTags": 61,
+                "maximizeLocale": 48,
+                "LANGUAGE_ALIASES": 41,
+                "canonicalTags": 39,
+                "preparedLists": 30,
+                "comparableTag": 16,
+                "canonicalizeTag": 10,
+                "maximizeTag": 10,
+                "(top level)": 6
+              }
+            }
+          },
+          "gzip": 1521,
+          "minified": 3465
         }
       },
       "files": {
         "dist/routing.js": {
-          "bytes": 11091,
+          "bytes": 12223,
           "declarations": {
             "createLocaleRouting": 3890,
-            "compilePathnames": 1538,
-            "PATHNAME_RULES": 767,
+            "compilePathnames": 1537,
+            "createRedirectScript": 1128,
+            "PATHNAME_RULES": 768,
             "indexByShape": 715,
-            "findOverlapped": 611,
+            "findOverlapped": 610,
             "parsePattern": 524,
-            "findPathnameProblem": 469,
+            "findPathnameProblem": 470,
             "classify": 337,
-            "normalizeSegment": 243,
-            "findEscapeProblem": 207,
+            "normalizeSegment": 244,
+            "findEscapeProblem": 208,
             "bySpecificity": 188,
             "comparedLength": 187,
             "readParameters": 167,
@@ -619,49 +653,60 @@
             "DISALLOWED_ESCAPE_PATTERN": 60,
             "joinPathname": 55,
             "wordsAt": 49,
+            "NORMAL_SEGMENT_PATTERN": 38,
             "hasRest": 38,
-            "NORMAL_SEGMENT_PATTERN": 37,
             "SPECIFICITY": 28,
             "SEGMENT_PART_PATTERN": 25,
             "REST_KEY_PATTERN": 24,
             "UNRESERVED_PATTERN": 23,
             "PARAMETER_NAME_PATTERN": 20,
-            "describePathnameRule": 10,
+            "describePathnameRule": 11,
             "(top level)": 6
           }
         },
-        "dist/config-validators-rwNVhd7g.js": {
-          "bytes": 3194,
+        "dist/config-validators-tiUXkS3M.js": {
+          "bytes": 3859,
           "declarations": {
-            "readLocales": 615,
-            "readPathnames": 439,
+            "readLocales": 616,
+            "readPathnames": 441,
+            "prepareLocales": 296,
             "cacheTags": 270,
-            "localeRoutingConfig": 206,
+            "localeRoutingConfig": 210,
             "assertConfig": 154,
             "describeType": 152,
-            "readDefaultLocale": 131,
+            "readDefaultLocale": 132,
+            "aliasLanguage": 128,
             "resolveConfiguredLocale": 128,
             "readObject": 117,
             "describeUnsupportedLocale": 110,
-            "readTrailingSlash": 101,
-            "readLocalePrefix": 91,
+            "readTrailingSlash": 102,
+            "readLocalePrefix": 93,
+            "languageAndScript": 86,
+            "propertyPath": 73,
             "formatReportedInput": 72,
-            "propertyPath": 72,
             "ConfigIssue": 67,
-            "maximizedTags": 59,
+            "maximizedTags": 61,
             "expectType": 50,
-            "LOCALE_PREFIXES": 47,
+            "LOCALE_PREFIXES": 48,
+            "maximizeLocale": 48,
             "isLanguageTag": 46,
+            "LANGUAGE_ALIASES": 41,
             "own": 40,
             "canonicalTags": 39,
             "LOCALE_IDENTIFIER_PATTERN": 37,
-            "TRAILING_SLASHES": 32,
+            "TRAILING_SLASHES": 33,
             "isValidLocaleIdentifier": 31,
+            "preparedLists": 30,
             "PRIVATE_USE_TAG_PATTERN": 28,
             "fail": 28,
-            "(top level)": 22,
-            "canonicalizeTag": 10
+            "(top level)": 16,
+            "comparableTag": 16,
+            "canonicalizeTag": 10,
+            "maximizeTag": 10
           }
+        },
+        "(unattributed)": {
+          "bytes": 1324
         },
         "dist/dictionary-ChWBGFxA.js": {
           "bytes": 570,
@@ -674,14 +719,11 @@
             "UNESCAPED_LINE_BREAKS": 33,
             "(top level)": 6
           }
-        },
-        "(unattributed)": {
-          "bytes": 34
         }
       },
-      "gzip": 5746,
-      "minified": 14889,
-      "sha256": "b8d6fc6634659305642bc21625dc448532991b4c608b1a00736d90694c38bd51"
+      "gzip": 6777,
+      "minified": 17976,
+      "sha256": "d1be22fe3a2d1a02181fbafa8cd2934b3556b70bb9c7ab86f306b810dd10a3f7"
     }
   }
 }

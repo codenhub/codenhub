@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 
 import type { initializeBrowserI18n } from "../../src/browser";
 import type { createI18n } from "../../src/index";
+import { createLocaleRouting, createRedirectScript } from "../../src/routing";
 
 declare global {
   interface Window {
@@ -101,4 +102,42 @@ test("disconnects document and mutation effects without resetting translated con
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
   await expect(page.getByRole("heading")).toHaveText("Hello");
   await expect(page.getByTestId("after-disconnect")).toHaveText("Untouched fallback");
+});
+
+test.describe("the static-site redirect script", () => {
+  // A Portuguese visitor in Portugal, so the redirect goes through matching by language and script, not an exact tag.
+  test.use({ locale: "pt-PT" });
+
+  // Served on its own origin under `script-src 'self'`, which blocks inline scripts, as a site with a strict policy is.
+  test.beforeEach(async ({ page }) => {
+    const routing = createLocaleRouting({
+      defaultLocale: "en",
+      locales: ["en", "pt-BR", "es"],
+      localePrefix: "except-default",
+      pathnames: { "/about": { "pt-BR": "/sobre", es: "/acerca" } },
+    });
+    const script = createRedirectScript(routing, { pages: ["/", "/about"] });
+    await page.route("http://site.test/**", (route) => {
+      const { pathname } = new URL(route.request().url());
+      if (pathname === "/redirect.js") {
+        return route.fulfill({ contentType: "text/javascript", body: script });
+      }
+      return route.fulfill({
+        contentType: "text/html",
+        headers: { "Content-Security-Policy": "script-src 'self'" },
+        body: `<!doctype html><html><head><script src="/redirect.js"></script></head><body><a href="/about">About</a><h1>${pathname}</h1></body></html>`,
+      });
+    });
+  });
+
+  test("sends a visitor to their language's page from a file a strict policy allows", async ({ page }) => {
+    await page.goto("http://site.test/about?ref=mail#team");
+    await expect(page).toHaveURL("http://site.test/pt-BR/sobre?ref=mail#team");
+  });
+
+  test("leaves a visitor who followed a link on the site where they asked to go", async ({ page }) => {
+    await page.goto("http://site.test/pt-BR");
+    await page.getByRole("link").click();
+    await expect(page.getByRole("heading")).toHaveText("/about");
+  });
 });

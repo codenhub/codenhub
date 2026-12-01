@@ -46,7 +46,7 @@ That last line is the point of the whole package: the typo fails in your editor,
 Two optional entry points cover what differs by environment:
 
 - `@codenhub/i18n/browser` detects the visitor's language, remembers the one your app chooses, keeps `<html lang>` and `dir` in step, and can translate HTML marked with `data-i18n`.
-- `@codenhub/i18n/routing` reads and builds localized paths, such as `/pt/about` or `/pt/sobre`, and can drop the locale prefix where a path is unambiguous, as in `/sobre`.
+- `@codenhub/i18n/routing` reads and builds localized paths, such as `/pt/about` or `/pt/sobre`, and can drop the locale prefix where a path is unambiguous, as in `/sobre`. On a static site, it builds the script that sends a visitor to their language.
 
 ## Documentation
 
