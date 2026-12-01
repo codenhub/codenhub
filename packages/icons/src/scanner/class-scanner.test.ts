@@ -16,6 +16,20 @@ describe("class-scanner", () => {
     ]);
   });
 
+  it("keeps a variant in front of a class", () => {
+    expect([
+      ...scanIconClasses('<i class="ic-lucide-x md:ic-lg hover:ic-anim-spin focus-visible:ic-heart/1.5 2xl:ic-xl">'),
+    ]).toEqual(["ic-lucide-x", "md:ic-lg", "hover:ic-anim-spin", "focus-visible:ic-heart/1.5", "2xl:ic-xl"]);
+  });
+
+  it("reads a class without a variant the list does not hold, or under two", () => {
+    expect([...scanIconClasses('<i class="group-hover:ic-x md:hover:ic-y print:ic-z">')]).toEqual([
+      "ic-x",
+      "ic-y",
+      "ic-z",
+    ]);
+  });
+
   it("should extract ic-* classes from HTML string", () => {
     const html = '<button class="btn ic-close ic-search"></button>';
     const found = scanIconClasses(html);

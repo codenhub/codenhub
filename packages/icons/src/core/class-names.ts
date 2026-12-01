@@ -1,3 +1,5 @@
+import { VARIANTS } from "@codenhub/css-generator";
+
 import type { IconRegistry } from "./registry.js";
 import type { ResolvedIcon } from "./types.js";
 
@@ -98,4 +100,21 @@ export function resolveIconClassName(registry: IconRegistry, name: string): Reso
   }
 
   return undefined;
+}
+
+/**
+ * Splits a scanned candidate such as `md:ic-lg` into its variant and its class.
+ * A candidate whose part before a colon is not one of the variants has none,
+ * so it is read as a class, which no icon prefix then matches.
+ * @param candidate - A class as written, with its variant if it has one.
+ * @returns The variant, or `undefined`, and the class.
+ * @internal
+ */
+export function splitIconCandidate(candidate: string): [variant: string | undefined, className: string] {
+  const colon = candidate.indexOf(":");
+  const variant = candidate.slice(0, colon);
+
+  return colon !== -1 && Object.hasOwn(VARIANTS, variant)
+    ? [variant, candidate.slice(colon + 1)]
+    : [undefined, candidate];
 }

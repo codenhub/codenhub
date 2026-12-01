@@ -4,7 +4,7 @@ import { carriesNotice, describeFamilyNotice } from "../catalog/attribution.js";
 import { isMotionName, parseIconClass, resolveIconClassName } from "../core/class-names.js";
 import { IconRegistry } from "../core/registry.js";
 import type { IconFamilyData } from "../core/types.js";
-import { getIconCssProps } from "../generator/css-generator.js";
+import { getIconCssProps, SIZES } from "../generator/css-generator.js";
 import { ICON_MOTIONS, motionRestSelector } from "../generator/motion.js";
 
 /**
@@ -81,6 +81,15 @@ export interface TailwindIconsOptions {
    * How license notices reach the output. Defaults to `"auto"`.
    */
   attribution?: TailwindAttributionMode;
+}
+
+/* A body in the `icons` layer: inside a utility, which Tailwind writes in
+   `utilities`, it lands in `utilities.icons`, where every other route writes
+   icon rules (docs/specs/css-packages.md, "Why a sublayer of `utilities`"). */
+type CssBody = { [key: string]: string | CssBody };
+
+function inIconsLayer(body: CssBody): CssBody {
+  return { "@layer icons": body };
 }
 
 function toArray(value: string | string[] | undefined): string[] | undefined {
@@ -198,17 +207,24 @@ export function createIconsTailwindPlugin(availableFamilies: readonly IconFamily
         ),
       );
 
+      // Registered as utilities, so a variant reaches them: `md:ic-lg`, `hover:ic-anim-spin`.
       addUtilities({
+        ...Object.fromEntries(
+          Object.entries(SIZES).map(([size, value]) => [
+            `.${prefix}-${size}`,
+            inIconsLayer({ [`--${prefix}-size`]: value }),
+          ]),
+        ),
         ...Object.fromEntries(
           Object.entries(ICON_MOTIONS).map(([name, motion]) => [
             `.${prefix}-anim-${name}`,
-            {
+            inIconsLayer({
               animation: `${prefix}-anim-${name} var(--${prefix}-anim-duration, ${motion.duration}) ${motion.easing} var(--${prefix}-anim-iterations, infinite)`,
               "@media (prefers-reduced-motion: reduce)": { animation: "none !important" },
-            },
+            }),
           ]),
         ),
-        [`.${prefix}-on-hover`]: {
+        [`.${prefix}-on-hover`]: inIconsLayer({
           [`&[class*="${prefix}-anim-"]`]: { "animation-iteration-count": `var(--${prefix}-anim-iterations, 1)` },
           [`&${motionRestSelector(prefix)}`]: { animation: "none" },
           [`&:is(i, .${prefix})${motionRestSelector(prefix)}`]: {
@@ -219,7 +235,7 @@ export function createIconsTailwindPlugin(availableFamilies: readonly IconFamily
             "mask-image": `var(--${prefix}-static-mask, var(--${prefix}-mask)) !important`,
             "-webkit-mask-image": `var(--${prefix}-static-mask, var(--${prefix}-mask)) !important`,
           },
-        },
+        }),
       });
 
       const values = buildValues(families, options.default);
@@ -269,7 +285,7 @@ export function createIconsTailwindPlugin(availableFamilies: readonly IconFamily
           }
 
           noticeFamily(icon.prefix);
-          return properties;
+          return inIconsLayer(properties);
         },
       };
 

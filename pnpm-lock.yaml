@@ -671,6 +671,9 @@ importers:
 
   packages/icons:
     devDependencies:
+      '@codenhub/css-generator':
+        specifier: workspace:*
+        version: link:../css-generator
       '@codenhub/file-scanner':
         specifier: workspace:*
         version: link:../file-scanner

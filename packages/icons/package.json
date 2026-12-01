@@ -183,6 +183,7 @@
     "typecheck": "tsc -b"
   },
   "devDependencies": {
+    "@codenhub/css-generator": "workspace:*",
     "@codenhub/file-scanner": "workspace:*",
     "@codenhub/tools": "workspace:*",
     "@material-symbols/svg-400": "0.48.3",
@@ -223,6 +224,7 @@
   },
   "codenhub": {
     "bundled": [
+      "@codenhub/css-generator",
       "@codenhub/file-scanner"
     ],
     "label": "IconKit",

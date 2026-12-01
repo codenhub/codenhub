@@ -1,5 +1,7 @@
+import { classSelector, format, LAYER_ORDER, parse, VARIANTS, writeCandidate } from "@codenhub/css-generator";
+
 import { carriesNotice, describeFamilyNotice } from "../catalog/attribution.js";
-import { isMotionName, parseIconClass, resolveIconClassName } from "../core/class-names.js";
+import { isMotionName, parseIconClass, resolveIconClassName, splitIconCandidate } from "../core/class-names.js";
 import { IconRegistry as IconRegistryConstructor } from "../core/registry.js";
 import type { IconRegistry } from "../core/registry.js";
 import { renderSvg } from "../core/render.js";
@@ -171,27 +173,90 @@ function renderBrandPaint(prefix: string): string {
  * Class names, custom properties, and keyframes all follow the class prefix;
  * docs/internal/motion.md records the design.
  *
+ * The stylesheet opens with the statements that fix the cascade layer order,
+ * then the keyframes, outside any layer, then every rule in the
+ * `utilities.icons` layer, so `hidden` or `size-6` from `@codenhub/styles` on
+ * the same element wins over the icon's own size and display.
+ *
  * @param options - Class prefix.
  * @returns The base stylesheet, including motion keyframes and utilities.
  */
 export function generateBaseCss(options?: BaseCssOptions): string {
   const p = options?.prefix ?? DEFAULT_PREFIX;
-  const motions = Object.entries(ICON_MOTIONS);
-  const keyframes = motions.map(([name, motion]) => {
-    const frames = Object.entries(motion.keyframes).map(([step, properties]) => {
-      const declarations = Object.entries(properties)
-        .map(([property, value]) => `    ${property}: ${value};`)
-        .join("\n");
-      return `  ${step} {\n${declarations}\n  }`;
-    });
-    return `@keyframes ${p}-anim-${name} {\n${frames.join("\n")}\n}`;
-  });
-  const utilities = motions.map(
-    ([name, motion]) =>
-      `.${p}-anim-${name} {\n  animation: ${p}-anim-${name} var(--${p}-anim-duration, ${motion.duration}) ${motion.easing} var(--${p}-anim-iterations, infinite);\n}`,
-  );
-  const reducedSelectors = motions.map(([name]) => `  .${p}-anim-${name}`).join(",\n");
+  return inIconsLayer(baseRules(p), keyframes(p));
+}
+
+// The layer every icon rule is written into (docs/specs/css-packages.md, "Cascade layers").
+const ICONS_LAYER = "utilities.icons";
+
+/**
+ * Rem sizes of the size axis, `ic-xs` to `ic-xl`, which the Tailwind plugin registers too.
+ * @internal
+ */
+export const SIZES: Readonly<Record<string, string>> = {
+  xs: "0.75rem",
+  sm: "0.875rem",
+  md: "1rem",
+  lg: "1.25rem",
+  xl: "1.5rem",
+};
+
+/**
+ * A stylesheet of icon rules: the statements that fix the layer order, then
+ * `unlayered`, the motion keyframes, then `rules` in the icons layer. A rule
+ * outside any layer beats every layered one, so without the layer an icon's
+ * base rule would beat `hidden` or `size-6` from `@codenhub/styles` on the
+ * same element.
+ */
+function inIconsLayer(rules: string, unlayered = ""): string {
+  const statements = LAYER_ORDER.replaceAll(";@", ";\n@");
+  const before = unlayered === "" ? "" : `${unlayered}\n\n`;
+  return `${statements}\n\n${before}@layer ${ICONS_LAYER} {\n${rules}\n}`;
+}
+
+function keyframes(p: string): string {
+  return Object.entries(ICON_MOTIONS)
+    .map(([name, motion]) => {
+      const frames = Object.entries(motion.keyframes).map(([step, properties]) => {
+        const declarations = Object.entries(properties)
+          .map(([property, value]) => `    ${property}: ${value};`)
+          .join("\n");
+        return `  ${step} {\n${declarations}\n  }`;
+      });
+      return `@keyframes ${p}-anim-${name} {\n${frames.join("\n")}\n}`;
+    })
+    .join("\n\n");
+}
+
+function sizeRule(p: string, size: string): string {
+  return `.${p}-${size} {\n  --${p}-size: ${SIZES[size]};\n}`;
+}
+
+function motionRule(p: string, name: string): string {
+  const motion = ICON_MOTIONS[name]!;
+  return `.${p}-anim-${name} {\n  animation: ${p}-anim-${name} var(--${p}-anim-duration, ${motion.duration}) ${motion.easing} var(--${p}-anim-iterations, infinite);\n}`;
+}
+
+function onHoverRules(p: string): string {
   const rest = motionRestSelector(p);
+  return `.${p}-on-hover[class*="${p}-anim-"] {
+  animation-iteration-count: var(--${p}-anim-iterations, 1);
+}
+
+.${p}-on-hover${rest} {
+  animation: none;
+}
+
+i.${p}-on-hover${rest},
+.${p}.${p}-on-hover${rest} {
+  mask-image: var(--${p}-static-mask, var(--${p}-mask));
+  -webkit-mask-image: var(--${p}-static-mask, var(--${p}-mask));
+}`;
+}
+
+function baseRules(p: string): string {
+  const motions = Object.keys(ICON_MOTIONS);
+  const reducedSelectors = motions.map((name) => `  .${p}-anim-${name}`).join(",\n");
   return `i[class^="${p}-"],
 i[class*=" ${p}-"],
 .${p} {
@@ -219,43 +284,13 @@ svg[class*=" ${p}-"] {
   color: var(--${p}-color, currentColor);
 }
 
-.${p}-xs {
-  --${p}-size: 0.75rem;
-}
+${Object.keys(SIZES)
+  .map((size) => sizeRule(p, size))
+  .join("\n\n")}
 
-.${p}-sm {
-  --${p}-size: 0.875rem;
-}
+${motions.map((name) => motionRule(p, name)).join("\n\n")}
 
-.${p}-md {
-  --${p}-size: 1rem;
-}
-
-.${p}-lg {
-  --${p}-size: 1.25rem;
-}
-
-.${p}-xl {
-  --${p}-size: 1.5rem;
-}
-
-${keyframes.join("\n\n")}
-
-${utilities.join("\n\n")}
-
-.${p}-on-hover[class*="${p}-anim-"] {
-  animation-iteration-count: var(--${p}-anim-iterations, 1);
-}
-
-.${p}-on-hover${rest} {
-  animation: none;
-}
-
-i.${p}-on-hover${rest},
-.${p}.${p}-on-hover${rest} {
-  mask-image: var(--${p}-static-mask, var(--${p}-mask));
-  -webkit-mask-image: var(--${p}-static-mask, var(--${p}-mask));
-}
+${onHoverRules(p)}
 
 @media (prefers-reduced-motion: reduce) {
   i[class^="${p}-"],
@@ -268,6 +303,30 @@ ${reducedSelectors} {
     animation: none !important;
   }
 }`;
+}
+
+/**
+ * The plain rules of a class of the base rules that takes a variant, as
+ * `md:ic-lg` and `hover:ic-anim-spin` do: a size, a motion class with its own
+ * reduced-motion rule, or `ic-on-hover`. The shared element rules, `.ic`, and
+ * `ic-trigger`, which sets nothing, take none.
+ */
+function variantSource(p: string, className: string): string | undefined {
+  const name = className.slice(p.length + 1);
+  if (!className.startsWith(`${p}-`)) {
+    return undefined;
+  }
+  if (Object.hasOwn(SIZES, name)) {
+    return sizeRule(p, name);
+  }
+  if (name === "on-hover") {
+    return onHoverRules(p);
+  }
+  const motion = /^anim-(.+)$/.exec(name)?.[1];
+  if (motion !== undefined && Object.hasOwn(ICON_MOTIONS, motion)) {
+    return `${motionRule(p, motion)}\n@media (prefers-reduced-motion: reduce) {\n.${p}-anim-${motion} {\n  animation: none !important;\n}\n}`;
+  }
+  return undefined;
 }
 
 /**
@@ -292,6 +351,20 @@ export function generateIconCss(selectors: string | string[], svg: string, optio
 }`;
 }
 
+// What an icon's rule carries beside its artwork: static artwork, its own color, and multicolor paint.
+function paintOf(
+  icon: ResolvedIcon,
+  strokeWidth?: number | string,
+): { staticSvg?: string; color?: string; multicolor?: true } {
+  return {
+    ...(icon.staticBody === undefined
+      ? {}
+      : { staticSvg: renderMaskSvg({ ...icon, body: icon.staticBody }, strokeWidth) }),
+    ...(icon.color === undefined ? {} : { color: icon.color }),
+    ...(icon.multicolor ? { multicolor: true as const } : {}),
+  };
+}
+
 /**
  * Generates the stylesheet for a set of scanned icon classes.
  *
@@ -306,7 +379,16 @@ export function generateIconCss(selectors: string | string[], svg: string, optio
  * Icons with static artwork include `--<prefix>-static-mask` at the same stroke
  * width and for the same selectors; the base rules select it for reduced motion.
  *
- * @param classes - Scanned class names, stroke modifiers included.
+ * A class under a variant, as `md:ic-lg`, `hover:ic-anim-spin`, or
+ * `dark:ic-lucide-moon`, gets its rules under that variant, after every plain
+ * rule. The variants are `@codenhub/styles`'s ten, one at a time.
+ *
+ * The stylesheet opens with the statements that fix the cascade layer order,
+ * keeps the motion keyframes outside any layer, and writes every rule into
+ * the `utilities.icons` layer, so a utility such as `hidden` on the same
+ * element wins over an icon rule. It is empty when there is nothing to write.
+ *
+ * @param classes - Scanned class names, stroke modifiers and variants included.
  * @param registry - Registry holding the loaded families.
  * @param options - Class prefix, base rule injection, and default stroke width.
  * @returns The stylesheet and the families it drew from.
@@ -329,25 +411,27 @@ export function generateIconSetCss(
 
   function addRule(icon: ResolvedIcon, selector: string, strokeWidth?: number | string): void {
     const svg = renderMaskSvg(icon, strokeWidth);
-    const staticSvg =
-      icon.staticBody === undefined ? undefined : renderMaskSvg({ ...icon, body: icon.staticBody }, strokeWidth);
-    const key = `${icon.color ?? ""}\n${icon.multicolor ?? ""}\n${svg}\n${staticSvg ?? ""}`;
+    const paint = paintOf(icon, strokeWidth);
+    const key = `${icon.color ?? ""}\n${icon.multicolor ?? ""}\n${svg}\n${paint.staticSvg ?? ""}`;
     const rule = rules.get(key);
     if (rule) {
       rule.selectors.push(selector);
       return;
     }
-    rules.set(key, {
-      svg,
-      ...(staticSvg === undefined ? {} : { staticSvg }),
-      selectors: [selector],
-      ...(icon.color === undefined ? {} : { color: icon.color }),
-      ...(icon.multicolor ? { multicolor: true } : {}),
-    });
+    rules.set(key, { svg, ...paint, selectors: [selector] });
   }
 
-  for (const className of classes) {
+  // Each candidate under a variant, with the plain rules of its class to write under it.
+  const underVariants: { candidate: string; variant: string; source: string }[] = [];
+
+  for (const candidate of classes) {
+    const [variant, className] = splitIconCandidate(candidate);
     if (!className.startsWith(prefixDash)) {
+      continue;
+    }
+    const own = variant === undefined ? undefined : variantSource(prefix, className);
+    if (variant !== undefined && own !== undefined) {
+      underVariants.push({ candidate, variant, source: own });
       continue;
     }
     const parsed = parseIconClass(className.slice(prefixDash.length));
@@ -358,16 +442,34 @@ export function generateIconSetCss(
     usedPrefixes.add(icon.prefix);
 
     const strokeWidth = parsed.strokeWidth ?? options?.strokeWidth;
-    addRule(icon, `.${escapeSelectorClass(className)}`, strokeWidth);
+    if (variant === undefined) {
+      addRule(icon, `.${escapeSelectorClass(className)}`, strokeWidth);
+    } else {
+      // Written with the generator's own escaping, which is how it finds the class to rename.
+      const source = generateIconCss(classSelector(className), renderMaskSvg(icon, strokeWidth), {
+        prefix,
+        ...paintOf(icon, strokeWidth),
+      });
+      underVariants.push({ candidate, variant, source });
+    }
   }
 
-  const chunks = injectBase ? [generateBaseCss({ prefix })] : [];
+  const chunks = injectBase ? [baseRules(prefix)] : [];
   for (const { svg, selectors, ...paint } of rules.values()) {
     chunks.push(generateIconCss(selectors, svg, { prefix, ...paint }));
   }
+  // After every plain rule, in the order of the variants, as Tailwind writes them.
+  const order = Object.keys(VARIANTS);
+  const sorted = underVariants.toSorted(
+    (first, second) =>
+      order.indexOf(first.variant) - order.indexOf(second.variant) || first.candidate.localeCompare(second.candidate),
+  );
+  for (const { candidate, source } of sorted) {
+    chunks.push(format(parse(writeCandidate(candidate, source))).trimEnd());
+  }
 
   return {
-    css: chunks.join("\n\n"),
+    css: chunks.length === 0 ? "" : inIconsLayer(chunks.join("\n\n"), injectBase ? keyframes(prefix) : ""),
     families: [...usedPrefixes]
       .toSorted((first, second) => first.localeCompare(second))
       .flatMap((usedPrefix) => registry.getFamily(usedPrefix) ?? []),
@@ -471,6 +573,9 @@ export interface GenerateFamilyCssOptions extends BaseCssOptions {
  * Icons with static artwork include `--<prefix>-static-mask` for the same
  * selectors; the base rules select it for hover and reduced motion.
  *
+ * Every rule is written into the `utilities.icons` cascade layer, after the
+ * statements that fix the layer order, as the base rules are.
+ *
  * Stroke width cannot be varied here. It is baked into the artwork each rule
  * carries, and a stylesheet with no build step behind it has no way to know
  * which widths a project wants, so `ic-heart/1.5` needs one of the plugins.
@@ -513,5 +618,5 @@ export function generateFamilyCss(family: IconFamilyData, options?: GenerateFami
       ? `/*!\n * Icon artwork in this stylesheet:\n * ${describeFamilyNotice(family)}\n */\n`
       : "";
 
-  return `${banner}${rules.join("\n\n")}\n`;
+  return `${banner}${inIconsLayer(rules.join("\n\n"))}\n`;
 }
