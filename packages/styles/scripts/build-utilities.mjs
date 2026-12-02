@@ -18,10 +18,10 @@
  * layer in when it compiles `/tw`, with no variant. A key is the rank, plus,
  * under a variant, the variant's position in Tailwind's order, counted from
  * one, times `stride`, so a class under a variant sorts after every class
- * without one, as Tailwind sorts it (`sortKey` in `@codenhub/css-generator`).
+ * without one, as Tailwind sorts it (`sortKey` in `gampi`).
  *
  * The variants, their order, and the CSS each wraps a rule in are
- * `@codenhub/css-generator`'s, and the build fails when Tailwind writes them
+ * `gampi`'s, and the build fails when Tailwind writes them
  * otherwise.
  *
  * Everything is read from Tailwind compiling `/tw`, at this package's build,
@@ -33,8 +33,8 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { classesOf, classSelector, parse, serialize, sortKey, splitTop, VARIANTS } from "@codenhub/css-generator";
 import { __unstable__loadDesignSystem, compile, optimize, Polyfills } from "@tailwindcss/node";
+import { classesOf, classSelector, parse, serialize, sortKey, splitTop, VARIANTS } from "gampi";
 import postcss from "postcss";
 
 import { withVariants } from "../src/trim/own.ts";
@@ -131,7 +131,7 @@ UTILITIES.forEach((name, index) => {
 
 /* Each wrapper is read from the variant applied to `flex`, so it is
    Tailwind's own, minified as the rest of the table is, and held to the one
-   `@codenhub/css-generator` writes. */
+   `gampi` writes. */
 const PROBE = "display:flex";
 const variantNames = Object.keys(VARIANTS);
 const variantCss = design.candidatesToCss(variantNames.map((variant) => `${variant}:flex`));
@@ -163,7 +163,7 @@ const sortedVariants = wrappers.toSorted(([a], [b]) =>
 
 if (JSON.stringify(sortedVariants) !== JSON.stringify(Object.entries(VARIANTS))) {
   throw new Error(
-    `build-utilities: Tailwind ${TAILWIND_VERSION} writes the variants otherwise than @codenhub/css-generator holds them:\n${JSON.stringify(Object.fromEntries(sortedVariants), null, 2)}`,
+    `build-utilities: Tailwind ${TAILWIND_VERSION} writes the variants otherwise than gampi holds them:\n${JSON.stringify(Object.fromEntries(sortedVariants), null, 2)}`,
   );
 }
 

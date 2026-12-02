@@ -10,7 +10,7 @@ scope: Design decisions, limits, and failure modes of the Vite plugin that ships
 
 `viteStyles()` gives a Vite project that does not run Tailwind the trimmed stylesheet [`chs build`](./cli.md) writes, with no command to run and no file to name. The project keeps the import it already has, `import "@codenhub/styles"` in JavaScript or `@import "@codenhub/styles";` in CSS, adds the plugin to `vite.config.js`, and the build ships only the StyleKit classes its files use. The dev server follows the files as they change. The plugin is the recommended path for a Vite project; `chs build` stays the path for every other project, with a bundler or without one, and a project that runs Tailwind CSS v4 trims through the [source entrypoint](../integrating/tailwind.md) instead.
 
-The source is `src/vite.ts` and `src/vite/`, bundled to `dist/vite.js` with its declarations by `pnpm build:vite`. The trimming engine both share is `src/trim/`, on the private `@codenhub/css-generator`; which files are read, and the wait for a file still being written, are the private `@codenhub/file-scanner`'s. The tests are `tests/integration/vite.test.ts` here and `src/walk.test.ts` in `@codenhub/file-scanner`. Public usage is in [Vite](../integrating/vite.md).
+The source is `src/vite.ts` and `src/vite/`, bundled to `dist/vite.js` with its declarations by `pnpm build:vite`. The trimming engine both share is `src/trim/`, on the private `gampi`; which files are read, and the wait for a file still being written, are the private `@codenhub/file-scanner`'s. The tests are `tests/integration/vite.test.ts` here and `src/walk.test.ts` in `@codenhub/file-scanner`. Public usage is in [Vite](../integrating/vite.md).
 
 ## One entry, one option
 

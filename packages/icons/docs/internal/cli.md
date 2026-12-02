@@ -92,12 +92,12 @@ Finding classes in files is the same work in both build commands: expand each co
 Rejected:
 
 - **A scanner in each package.** Today's state: `src/scanner/class-scanner.ts` here and `findFiles` in `@codenhub/styles`. The two already differ, one failing on an entry that matches nothing or a file it cannot read and the other skipping both, one reading a literal path first and the other not, and every fix would be made twice.
-- **One engine for both packages**, scanning and writing CSS. The two write CSS in opposite ways, as [The command generates](#the-command-generates-it-does-not-trim) says, so what they share stops at the words. An engine that held both ways would need candidates, providers, variants, and layer order, which is a general CSS compiler with two consumers to design it from. Reversed, and planned in the [repository roadmap](../../../../docs/roadmap.md#current-focus) as the private `@codenhub/css-generator`: the `@codenhub/styles` generator has since built the variants and layer order, and this rejection did not weigh a project that uses both packages, which reads its files twice under two sets of rules.
+- **One engine for both packages**, scanning and writing CSS. The two write CSS in opposite ways, as [The command generates](#the-command-generates-it-does-not-trim) says, so what they share stops at the words. An engine that held both ways would need candidates, providers, variants, and layer order, which is a general CSS compiler with two consumers to design it from. Reversed, and planned in the [repository roadmap](../../../../docs/roadmap.md#current-focus) as the private `gampi`: the `@codenhub/styles` generator has since built the variants and layer order, and this rejection did not weigh a project that uses both packages, which reads its files twice under two sets of rules.
 - **A public scanner package.** Rejected for now for the reasons under "Why private". Worth deciding again when a third consumer needs it, or when keeping two packages on one revision costs more than a release would. It was renamed `@codenhub/file-scanner` so that a later publication renames nothing.
 
 ## Dependencies
 
-The command imports Node.js built-ins, this package's own modules, and the inlined `@codenhub/file-scanner` and `@codenhub/css-generator`, and nothing else, which a test checks of the built `bin`, as `@codenhub/styles` checks `dist/cli.js`. The family data it loads is this package's own `dist/data/`, resolved from the package's files rather than through its name, as `chs` finds its root.
+The command imports Node.js built-ins, this package's own modules, and the inlined `@codenhub/file-scanner` and `gampi`, and nothing else, which a test checks of the built `bin`, as `@codenhub/styles` checks `dist/cli.js`. The family data it loads is this package's own `dist/data/`, resolved from the package's files rather than through its name, as `chs` finds its root.
 
 ## Node.js version
 

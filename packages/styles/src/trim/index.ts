@@ -1,4 +1,4 @@
-import { type ClassSet, type Node, parse } from "@codenhub/css-generator";
+import { type ClassSet, type Node, parse } from "gampi";
 
 import type { Utilities } from "./generate";
 import { type ClassTable, CLASSES_TABLE, withVariants } from "./own";
@@ -6,8 +6,8 @@ import { type ClassTable, CLASSES_TABLE, withVariants } from "./own";
    write the same bytes. */
 import { readPackageFile } from "./package";
 
-export { findClasses, format, parse, purge, serialize } from "@codenhub/css-generator";
-export type { ClassSet, Node } from "@codenhub/css-generator";
+export { findClasses, format, parse, purge, serialize } from "gampi";
+export type { ClassSet, Node } from "gampi";
 export { HEAD_BYTES, isPackageCopy, WRITTEN_HEAD } from "./classes";
 export {
   findPackageRoot,

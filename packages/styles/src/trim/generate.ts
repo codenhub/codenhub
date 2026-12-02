@@ -7,12 +7,12 @@ import {
   splitVariant,
   VARIANTS,
   writeRule,
-} from "@codenhub/css-generator";
+} from "gampi";
 
 /* The generator: the rules of the Tailwind utilities a project names, written
    into a complete stylesheet before it is trimmed, for a project that does
    not run Tailwind (docs/internal/generator.md). The variants and what each
-   writes are `@codenhub/css-generator`'s; the rest is read from
+   writes are `gampi`'s; the rest is read from
    `dist/utilities.json`, which `scripts/build-utilities.mjs` reads from
    Tailwind when the package is built. */
 import { readPackageFile } from "./package";

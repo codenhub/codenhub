@@ -263,7 +263,6 @@
     "typecheck": "tsc -b"
   },
   "devDependencies": {
-    "@codenhub/css-generator": "workspace:*",
     "@codenhub/file-scanner": "workspace:*",
     "@codenhub/tools": "workspace:*",
     "@playwright/test": "catalog:",
@@ -271,6 +270,7 @@
     "@tailwindcss/node": "catalog:",
     "@types/node": "catalog:",
     "@vitest/coverage-v8": "catalog:",
+    "gampi": "workspace:*",
     "lightningcss": "catalog:",
     "postcss": "catalog:",
     "sass": "catalog:",
@@ -293,7 +293,7 @@
   },
   "codenhub": {
     "bundled": [
-      "@codenhub/css-generator",
+      "gampi",
       "@codenhub/file-scanner"
     ],
     "label": "StyleKit",
