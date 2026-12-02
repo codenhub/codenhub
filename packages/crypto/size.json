@@ -1,0 +1,202 @@
+{
+  "bundler": "rolldown@1.2.16",
+  "entrypoints": {
+    ".": {
+      "exports": {
+        "createPasswordHasher": {
+          "files": {
+            "src/embedded.ts": {
+              "bytes": 35131,
+              "declarations": {
+                "embeddedArgon2id": 35125,
+                "(top level)": 6
+              }
+            },
+            "src/phc.ts": {
+              "bytes": 2166,
+              "declarations": {
+                "parseHash": 546,
+                "readCost": 364,
+                "decodeBase64": 229,
+                "encodeBase64": 185,
+                "readVersion": 161,
+                "formatHash": 119,
+                "malformed": 109,
+                "overLimit": 103,
+                "unsupported": 100,
+                "BASE64_ALPHABET": 69,
+                "BASE64_VALUES": 36,
+                "COST": 35,
+                "NUMBER": 24,
+                "ALGORITHM_NAME": 22,
+                "VERSION_FIELD": 21,
+                "ALGORITHM": 13,
+                "MAX_UINT32": 13,
+                "MAX_LANES": 11,
+                "(top level)": 6
+              }
+            },
+            "src/options.ts": {
+              "bytes": 1796,
+              "declarations": {
+                "readOptions": 981,
+                "readRecord": 268,
+                "readInteger": 164,
+                "LIMIT_KEYS": 89,
+                "DEFAULT_LIMITS": 73,
+                "OPTION_KEYS": 70,
+                "OWASP_CONFIGURATIONS": 52,
+                "meetsOwasp": 47,
+                "DEFAULT_COST": 40,
+                "(top level)": 12
+              }
+            },
+            "src/hasher.ts": {
+              "bytes": 1332,
+              "declarations": {
+                "createHasher": 849,
+                "encodePassword": 113,
+                "constantTimeEqual": 110,
+                "needsRehash": 110,
+                "requireString": 81,
+                "NO_MATCH": 45,
+                "encoder": 18,
+                "(top level)": 6
+              }
+            },
+            "src/engine.ts": {
+              "bytes": 1094,
+              "declarations": {
+                "runCore": 580,
+                "createWasmArgon2id": 242,
+                "STATUS_MESSAGES": 126,
+                "bytesFromBase64": 113,
+                "EMPTY": 33
+              }
+            },
+            "src/result.ts": {
+              "bytes": 222,
+              "declarations": {
+                "fail": 186,
+                "ok": 36
+              }
+            },
+            "(unattributed)": {
+              "bytes": 34
+            },
+            "src/index.ts": {
+              "bytes": 28,
+              "declarations": {
+                "createPasswordHasher": 28
+              }
+            },
+            "src/core-base64.ts": {
+              "bytes": 6,
+              "declarations": {
+                "(top level)": 6
+              }
+            }
+          },
+          "gzip": 14741,
+          "minified": 41809
+        }
+      },
+      "files": {
+        "src/embedded.ts": {
+          "bytes": 35131,
+          "declarations": {
+            "embeddedArgon2id": 35125,
+            "(top level)": 6
+          }
+        },
+        "src/phc.ts": {
+          "bytes": 2166,
+          "declarations": {
+            "parseHash": 546,
+            "readCost": 364,
+            "decodeBase64": 229,
+            "encodeBase64": 185,
+            "readVersion": 161,
+            "formatHash": 119,
+            "malformed": 109,
+            "overLimit": 103,
+            "unsupported": 100,
+            "BASE64_ALPHABET": 69,
+            "BASE64_VALUES": 36,
+            "COST": 35,
+            "NUMBER": 24,
+            "ALGORITHM_NAME": 22,
+            "VERSION_FIELD": 21,
+            "ALGORITHM": 13,
+            "MAX_UINT32": 13,
+            "MAX_LANES": 11,
+            "(top level)": 6
+          }
+        },
+        "src/options.ts": {
+          "bytes": 1796,
+          "declarations": {
+            "readOptions": 981,
+            "readRecord": 268,
+            "readInteger": 164,
+            "LIMIT_KEYS": 89,
+            "DEFAULT_LIMITS": 73,
+            "OPTION_KEYS": 70,
+            "OWASP_CONFIGURATIONS": 52,
+            "meetsOwasp": 47,
+            "DEFAULT_COST": 40,
+            "(top level)": 12
+          }
+        },
+        "src/hasher.ts": {
+          "bytes": 1332,
+          "declarations": {
+            "createHasher": 849,
+            "encodePassword": 113,
+            "constantTimeEqual": 110,
+            "needsRehash": 110,
+            "requireString": 81,
+            "NO_MATCH": 45,
+            "encoder": 18,
+            "(top level)": 6
+          }
+        },
+        "src/engine.ts": {
+          "bytes": 1094,
+          "declarations": {
+            "runCore": 580,
+            "createWasmArgon2id": 242,
+            "STATUS_MESSAGES": 126,
+            "bytesFromBase64": 113,
+            "EMPTY": 33
+          }
+        },
+        "src/result.ts": {
+          "bytes": 222,
+          "declarations": {
+            "fail": 186,
+            "ok": 36
+          }
+        },
+        "(unattributed)": {
+          "bytes": 34
+        },
+        "src/index.ts": {
+          "bytes": 28,
+          "declarations": {
+            "createPasswordHasher": 28
+          }
+        },
+        "src/core-base64.ts": {
+          "bytes": 6,
+          "declarations": {
+            "(top level)": 6
+          }
+        }
+      },
+      "gzip": 14741,
+      "minified": 41809,
+      "sha256": "3f02ce370b5d61308beb5e990d550aba5f75fe5f822f4ec24268aa8415a4eb49"
+    }
+  }
+}
