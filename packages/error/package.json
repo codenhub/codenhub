@@ -97,7 +97,7 @@
     "jsdom": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
-    "svelte": "^5.57.3",
+    "svelte": "^5.59.2",
     "tsdown": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
