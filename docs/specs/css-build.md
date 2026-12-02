@@ -49,7 +49,7 @@ What changes in each package:
 | `@codenhub/styles`        | Its stylesheets, `/tw`, and the data its build writes: `dist/classes.json` and `dist/utilities.json` | `chs`, `/vite`, the trimming code in `src/trim/`, the optional `vite` peer, and `engines.node`                   |
 | `@codenhub/icons`         | Family data, base CSS, the registry and its JavaScript API, the Tailwind plugin                      | `chi`, `/vite`, `/postcss`, the file scanning in its JavaScript API, and the optional `vite` and `postcss` peers |
 | `@codenhub/css-generator` | The private generator's code, now public                                                             | `private: true`                                                                                                  |
-| `@codenhub/file-scanner`  | Nothing                                                                                              | Folded into `@codenhub/css-generator`, its only remaining user                                                   |
+| `@codenhub/file-scanner`  | Stays private, inlined into `@codenhub/css-generator`, its only user                                 | Nothing                                                                                                          |
 
 `@codenhub/styles` becomes CSS and data only, with no JavaScript a consumer runs. That removes the two costs its tools put on every install, including a project that only links the CSS: the Node.js floor, which pnpm with `engine-strict` enforces on install, and the optional `vite` peer, which fails `npm install` on Vite 4 ([Vite plugin](../../packages/styles/docs/internal/vite.md#one-entry-one-option)).
 
@@ -106,7 +106,7 @@ export default defineConfig({
 });
 ```
 
-`content` sits at the top level, since it is read for every package. Icon options sit under `icons`, as `viteIcons` takes them. Each package keeps the delivery its documents record, now implemented here:
+`content` sits at the top level, since it is read for every package. Icon options sit under `icons`, as `viteIcons` takes them, `mode: "svg"` and the per-icon `virtual:@codenhub/icons/<name>` modules included, so a project that inlines icons runs the same one plugin. Neither reads a file list, so the reading rule does not touch them; their code moves here from `@codenhub/icons` unchanged. Each package keeps the delivery its documents record, now implemented here:
 
 - **`@codenhub/styles`:** `import "@codenhub/styles"`, `/components`, `/native`, and the aesthetics resolve to trimmed copies ([Vite plugin](../../packages/styles/docs/internal/vite.md#the-import-is-swapped-by-an-alias)).
 - **`@codenhub/icons`:** `@import "@codenhub/icons"` stays the base rules, and the generated rules arrive as `virtual:icons.css`, linked from every HTML entry.
@@ -144,8 +144,11 @@ Its Node.js floor is 24, the lowest line CI tests.
 - **A way for other packages to plug in.** The build tool reads two packages it knows. A third would make what they give it a plugin API.
 - **Moving the repository's apps to the route**, which is step 4 of [the roadmap](../roadmap.md#current-focus).
 
+## Implementation notes
+
+- **`@codenhub/file-scanner` stays a separate private package.** It holds nothing about CSS, so keeping it apart lets it serve another tool, or be published, without a rename, as its README records. With one user it is inlined once, so keeping it separate costs a folder, not a copy.
+- **No workspace cycle.** `@codenhub/styles`'s build scripts use the generator's tree and variants, and the build tool's tests need both packages' data. Before implementation, settle which way these run: the scripts keep what they need, or the tests read fixtures.
+
 ## Open questions
 
-1. **Icons' Vite-only features.** `viteIcons` also rewrites `<i class="ic-…">` tags as inline SVG (`mode: "svg"`) and serves `virtual:@codenhub/icons/<name>` modules. Neither reads a file list. Recommended: the build tool's Vite plugin takes them as `icons` options, so there is one plugin. The alternatives are keeping a slim `@codenhub/icons/vite` for them alone, or dropping them.
-2. **A clean cut.** Recommended: both CSS packages drop their tools in the release the build tool's 0.1.0 reads. The alternative is one release that keeps them, marked deprecated, which means shipping the code twice for that release.
-3. **Workspace cycle.** `@codenhub/styles`'s build scripts use the generator's tree and variants, and the build tool's tests need both packages' data. Before implementation, check which way these run: the scripts keep what they need, or the tests read fixtures.
+1. **Where a project gets the build tool.** Recommended: `@codenhub/styles` and `@codenhub/icons` each list `@codenhub/css-generator` as a dependency and expose it as they expose their tools today, so `pnpm add @codenhub/styles` is the whole setup and the code still exists once. The alternative is that a project installs `@codenhub/css-generator` itself, which keeps it out of a project that only links the CSS. The pull request that proposes this document weighs both.
