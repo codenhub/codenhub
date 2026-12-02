@@ -3,7 +3,7 @@ import { join } from "node:path";
 
 import { releaseTagFor } from "../release/publish.ts";
 import { listTags } from "../release/published-tags.ts";
-import type { ReadinessCheck } from "../release/readiness.ts";
+import { checkSize, type SizeChecker } from "../release/readiness.ts";
 import { SIZE_FILE } from "../release/size-report.ts";
 import type { WorkspacePackage } from "../workspace/discover.ts";
 import type { CheckRule, Finding } from "./rule.ts";
@@ -13,7 +13,7 @@ export interface SizeRuleSources {
   /** Every local tag name. */
   listTags: () => Promise<readonly string[]>;
   /** The `size` publish precondition: re-measures the package and compares it with `size.json`. */
-  checkSize: (workspacePackage: WorkspacePackage, timeoutMs?: number) => Promise<ReadinessCheck>;
+  checkSize: SizeChecker;
 }
 
 /**
@@ -25,8 +25,7 @@ export interface SizeRuleSources {
 export function createSizeRuleSources(root: string): SizeRuleSources {
   let tags: Promise<readonly string[]> | undefined;
   return {
-    checkSize: async (workspacePackage, timeoutMs) =>
-      (await import("../release/bundle-size.ts")).checkBundleSize(workspacePackage, { timeoutMs }),
+    checkSize,
     listTags: async () => {
       tags ??= listTags(root);
       return tags;
@@ -40,18 +39,23 @@ export function createSizeRuleSources(root: string): SizeRuleSources {
  * That is the window between `hub release --cut` and the tag that publishes,
  * the only time `size.json` must match the working tree. A version that has its
  * tag is released, and `size.json` records it rather than the code since. A
- * package with no tag at all has never been released through a tag: its first
- * release is published by hand, where `hub publish` checks the file itself.
+ * package with an earlier release tag is in the window as soon as its version
+ * moves past it. A package with no tag at all is in it once a cut has written
+ * its first `size.json`: before that it is still in development, and has no
+ * file to keep current. Checking a first release here rather than only in
+ * `hub publish` catches a stale file in the pull request that staled it, not on
+ * a maintainer's machine after tagging.
  * @param workspacePackage Package to inspect.
  * @param tags Every local tag name.
+ * @param hasSizeFile Whether the package carries a `size.json`.
  * @returns True when the version awaits its release tag.
  */
-function isPendingRelease(workspacePackage: WorkspacePackage, tags: readonly string[]): boolean {
+function isPendingRelease(workspacePackage: WorkspacePackage, tags: readonly string[], hasSizeFile: boolean): boolean {
   if (tags.includes(releaseTagFor(workspacePackage))) {
     return false;
   }
   const prefix = `${workspacePackage.name}@`;
-  return tags.some((tag) => tag.startsWith(prefix));
+  return hasSizeFile || tags.some((tag) => tag.startsWith(prefix));
 }
 
 async function run(
@@ -59,17 +63,17 @@ async function run(
   sources: SizeRuleSources,
   timeoutMs: number | undefined,
 ): Promise<Finding[]> {
-  if (!isPendingRelease(workspacePackage, await sources.listTags())) {
-    return [];
-  }
-  const version = String(workspacePackage.manifest.version);
-  const remeasure = `Run \`pnpm hub release ${workspacePackage.name} --cut=${version}\` to record it, and commit the result.`;
-  const untagged = `${releaseTagFor(workspacePackage)} has no tag yet, so this version is awaiting release and \`hub publish\` will compare ${SIZE_FILE} with the build. If it is already released, run \`git fetch --tags\`.`;
   const exists = await access(join(workspacePackage.directory, SIZE_FILE)).then(
     () => true,
     // Any other error is not evidence of absence; the comparison reports it.
     (error: NodeJS.ErrnoException) => error.code !== "ENOENT",
   );
+  if (!isPendingRelease(workspacePackage, await sources.listTags(), exists)) {
+    return [];
+  }
+  const version = String(workspacePackage.manifest.version);
+  const remeasure = `Run \`pnpm hub release ${workspacePackage.name} --cut=${version}\` to record it, and commit the result.`;
+  const untagged = `${releaseTagFor(workspacePackage)} has no tag yet, so this version is awaiting release and \`hub publish\` will compare ${SIZE_FILE} with the build. If it is already released, run \`git fetch --tags\`.`;
   if (!exists) {
     return [
       {

@@ -1,7 +1,13 @@
-import { mapConcurrent } from "../process/concurrency.ts";
+import { mapConcurrent, mapSeries } from "../process/concurrency.ts";
 import { cutRelease } from "../release/cut.ts";
 import { fetchReleaseTags, listTags, runGit, type GitRunner } from "../release/published-tags.ts";
-import { readPackageReadiness, type PackageReadiness, type ReadinessOptions } from "../release/readiness.ts";
+import {
+  checkSize,
+  readPackageReadiness,
+  type PackageReadiness,
+  type ReadinessOptions,
+  type SizeChecker,
+} from "../release/readiness.ts";
 import { readUnreleasedChanges } from "../release/unreleased.ts";
 import type { SummaryRow } from "../reporting/reporter.ts";
 import type { WorkspacePackage } from "../workspace/discover.ts";
@@ -41,22 +47,6 @@ function report(context: CommandContext, results: readonly PackageReadiness[]): 
   context.reporter.summarize(results.map(toSummaryRow));
 }
 
-/**
- * Creates the command that reports whether packages could be published.
- *
- * It writes nothing, tags nothing, and publishes nothing. Publishing is
- * irreversible in a way no other repository action is — a version can be
- * deprecated but never replaced — so the tooling stops at the report and leaves
- * the irreversible step to a person.
- *
- * The preconditions are the ones a build and a test run cannot answer: what the
- * registry already has, whether the tarball carries what the manifest promises,
- * and whether the source on disk is the source in a commit. Everything else is
- * `hub verify`, which this runs first unless `--skip-verify` says otherwise.
- * @param resolver Resolver for the verification step, defaulting to the command registry.
- * @param readiness Preflight overrides, injected by tests.
- * @returns Command definition ready for registration.
- */
 function readCutFlag(passthrough: readonly string[]): string | undefined | { error: string } {
   if (passthrough.includes(CUT_FLAG)) {
     return { error: `${CUT_FLAG} takes its value with "=", as ${CUT_FLAG}=minor or ${CUT_FLAG}=0.4.0.` };
@@ -74,9 +64,10 @@ function readCutFlag(passthrough: readonly string[]): string | undefined | { err
  * committed itself would publish a changelog full of TODO bullets.
  * @param context Command context for this invocation.
  * @param requested A bump name, or an explicit version.
+ * @param git Git runner for the release tags.
  * @returns Process exit code.
  */
-async function runCut(context: CommandContext, requested: string): Promise<number> {
+async function runCut(context: CommandContext, requested: string, git: GitRunner): Promise<number> {
   const packages = context.selection.targets
     .map(({ package: workspacePackage }) => workspacePackage)
     .filter(({ isPrivate }) => !isPrivate);
@@ -86,18 +77,27 @@ async function runCut(context: CommandContext, requested: string): Promise<numbe
   }
   const [workspacePackage] = packages as [(typeof packages)[number]];
 
+  // Fetched first: a clone that never fetched a tag would otherwise re-record a
+  // released version, or take a released package for a first release.
+  let tags: Promise<string[]> | undefined;
+  const readTags = async (): Promise<string[]> => {
+    tags ??= (async () => {
+      if (!(await fetchReleaseTags(workspacePackage.directory, git))) {
+        context.reporter.warn("Could not fetch release tags from origin; checking local tags.");
+      }
+      return listTags(workspacePackage.directory, git);
+    })();
+    return tags;
+  };
+
   let result;
+  let isFirstRelease;
   try {
     result = await cutRelease(workspacePackage, requested, new Date().toISOString().slice(0, 10), {
+      isTagged: async (tag) => (await readTags()).includes(tag),
       timeoutMs: context.options.timeoutMs,
-      // A clone that never fetched the tag would otherwise re-record a released version.
-      isTagged: async (tag, cwd) => {
-        if (!(await fetchReleaseTags(cwd))) {
-          context.reporter.warn("Could not fetch release tags from origin; checking local tags.");
-        }
-        return (await listTags(cwd)).includes(tag);
-      },
     });
+    isFirstRelease = !(await readTags()).some((tag) => tag.startsWith(`${workspacePackage.name}@`));
   } catch (error) {
     context.reporter.error(error instanceof Error ? error.message : String(error));
     return EXIT_FAILURE;
@@ -109,14 +109,23 @@ async function runCut(context: CommandContext, requested: string): Promise<numbe
   }
   context.reporter.blank();
   context.reporter.info("Next, in this order:");
-  if (result.isRecut) {
-    context.reporter.detail("  1. Commit it, then merge");
-    context.reporter.detail(`  2. Tag the merge: git tag "${result.tag}" && git push origin "${result.tag}"`);
-    return EXIT_SUCCESS;
+  const steps = result.isRecut
+    ? ["Commit it, then merge"]
+    : [
+        `Fill in ${workspacePackage.location}/docs/changelog/${result.version}.md`,
+        "Run `pnpm generate` and commit it with everything above, then merge",
+      ];
+  if (isFirstRelease) {
+    // npm cannot configure a trusted publisher for a name it does not have yet,
+    // so the workflow cannot publish it; the tag is pushed once npm has it.
+    steps.push(
+      `On the merge, tag it and publish it from your machine, since this is the package's first release: git tag "${result.tag}" && pnpm hub publish ${workspacePackage.name}`,
+      `Once npm has it, push the tag: git push origin "${result.tag}"`,
+    );
+  } else {
+    steps.push(`Tag the merge: git tag "${result.tag}" && git push origin "${result.tag}"`);
   }
-  context.reporter.detail(`  1. Fill in ${workspacePackage.location}/docs/changelog/${result.version}.md`);
-  context.reporter.detail("  2. Run `pnpm generate` and commit it with everything above, then merge");
-  context.reporter.detail(`  3. Tag the merge: git tag "${result.tag}" && git push origin "${result.tag}"`);
+  steps.forEach((step, index) => context.reporter.detail(`  ${index + 1}. ${step}`));
   return EXIT_SUCCESS;
 }
 
@@ -177,10 +186,32 @@ async function runUnreleased(
   return results.some((result) => result instanceof Error) ? EXIT_FAILURE : EXIT_SUCCESS;
 }
 
+/**
+ * Creates the command that reports whether packages could be published.
+ *
+ * It writes nothing, tags nothing, and publishes nothing. Publishing is
+ * irreversible in a way no other repository action is — a version can be
+ * deprecated but never replaced — so the tooling stops at the report and leaves
+ * the irreversible step to a person.
+ *
+ * The preconditions are the ones a build and a test run cannot answer: what the
+ * registry already has, whether the tarball carries what the manifest promises,
+ * whether the source on disk is the source in a commit, and whether `size.json`
+ * matches the build. That last one is `hub publish`'s own `size` precondition,
+ * so "ready to publish" means `hub publish` will accept the package. Everything
+ * else is `hub verify`, which this runs first unless `--skip-verify` says
+ * otherwise.
+ * @param resolver Resolver for the verification step, defaulting to the command registry.
+ * @param readiness Preflight overrides, injected by tests.
+ * @param git Git runner for `--unreleased`, injected by tests.
+ * @param sizeChecker The `size` precondition, defaulting to building and measuring the package.
+ * @returns Command definition ready for registration.
+ */
 export function createReleaseCommand(
   resolver?: CommandResolver,
   readiness: ReadinessOptions = {},
   git: GitRunner = runGit,
+  sizeChecker: SizeChecker = checkSize,
 ): CommandDefinition {
   return {
     name: "release",
@@ -196,7 +227,7 @@ export function createReleaseCommand(
         return EXIT_FAILURE;
       }
       if (cut !== undefined) {
-        return runCut(context, cut);
+        return runCut(context, cut, git);
       }
 
       const publishable = context.selection.targets
@@ -222,9 +253,18 @@ export function createReleaseCommand(
         }
       }
 
-      const results = await mapConcurrent(publishable, context.options.concurrency, async (workspacePackage) =>
+      const reports = await mapConcurrent(publishable, context.options.concurrency, async (workspacePackage) =>
         readPackageReadiness(workspacePackage, { timeoutMs: context.options.timeoutMs, ...readiness }),
       );
+      // After the others and one package at a time: measuring rebuilds the
+      // package, and neither `npm pack` nor another build may read `dist` then.
+      const sizeChecks = await mapSeries(publishable, async (workspacePackage) =>
+        sizeChecker(workspacePackage, context.options.timeoutMs),
+      );
+      const results = reports.map((result, index) => ({
+        ...result,
+        checks: [...result.checks, sizeChecks[index]!],
+      }));
       report(context, results);
 
       const blocked = results.some(({ checks }) => checks.some(({ status }) => status === "blocked"));

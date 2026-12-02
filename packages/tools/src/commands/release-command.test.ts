@@ -2,12 +2,19 @@ import { describe, expect, it, vi } from "vitest";
 
 import { parseArguments } from "../cli/parse-arguments.ts";
 import type { TranslationDriftReport } from "../documentation/translations.ts";
+import type * as Cut from "../release/cut.ts";
+import { cutRelease, type CutResult } from "../release/cut.ts";
 import type { GitRunner } from "../release/published-tags.ts";
-import type { ReadinessOptions, ReleaseRunner } from "../release/readiness.ts";
+import type { ReadinessCheck, ReadinessOptions, ReleaseRunner, SizeChecker } from "../release/readiness.ts";
 import { createReporter } from "../reporting/reporter.ts";
 import type { WorkspacePackage } from "../workspace/discover.ts";
 import { EXIT_FAILURE, EXIT_SUCCESS, type CommandContext, type CommandDefinition } from "./definition.ts";
 import { createReleaseCommand } from "./release-command.ts";
+
+vi.mock("../release/cut.ts", async (importOriginal) => ({
+  ...(await importOriginal<typeof Cut>()),
+  cutRelease: vi.fn(),
+}));
 
 function createPackage(name: string, isPrivate = false): WorkspacePackage {
   const unscopedName = name.slice(name.lastIndexOf("/") + 1);
@@ -41,6 +48,15 @@ const readiness: ReadinessOptions = {
   run: runner,
 };
 
+const sizeReady: ReadinessCheck = { detail: "size.json matches this build", name: "size", status: "ready" };
+
+interface RunOverrides {
+  /** The `size` precondition, ready by default so no test builds a package. */
+  sizeChecker?: SizeChecker;
+  /** Whether the packages were selected by name. */
+  isNamed?: boolean;
+}
+
 interface RunResult {
   exitCode: number;
   output: string;
@@ -53,6 +69,7 @@ async function runRelease(
   argv: readonly string[],
   verifyExitCode = EXIT_SUCCESS,
   git?: GitRunner,
+  overrides: RunOverrides = {},
 ): Promise<RunResult> {
   const lines: string[] = [];
   const errors: string[] = [];
@@ -76,7 +93,7 @@ async function runRelease(
       writeError: (line) => errors.push(line),
     }),
     selection: {
-      isImplicit: true,
+      isImplicit: overrides.isNamed !== true,
       targets: packages.map((workspacePackage) => ({ package: workspacePackage, paths: [] })),
       unownedPaths: [],
     },
@@ -86,7 +103,8 @@ async function runRelease(
 
   // The command has to finish before the captured output is read: an object
   // literal evaluates its properties in source order.
-  const exitCode = await createReleaseCommand(resolver, readiness, git).run(context);
+  const sizeChecker = overrides.sizeChecker ?? (async () => sizeReady);
+  const exitCode = await createReleaseCommand(resolver, readiness, git, sizeChecker).run(context);
   return { errors: errors.join("\n"), exitCode, output: lines.join("\n"), verified };
 }
 
@@ -137,6 +155,84 @@ describe("hub release", () => {
 
     expect(result.output).toContain("is not newer than the published 0.9.0");
     expect(result.exitCode).toBe(EXIT_FAILURE);
+  });
+
+  it("blocks on the size.json that hub publish would refuse", async () => {
+    const stale: ReadinessCheck = {
+      detail: "size.json was measured with rolldown@1.2.16, not rolldown@1.3.4",
+      name: "size",
+      status: "blocked",
+    };
+
+    const result = await runRelease([createPackage("@codenhub/crypto")], ["--skip-verify"], EXIT_SUCCESS, undefined, {
+      sizeChecker: async () => stale,
+    });
+
+    expect(result.output).toContain("block  size");
+    expect(result.output).toContain("rolldown@1.2.16");
+    expect(result.output).not.toContain("ready to publish");
+    expect(result.exitCode).toBe(EXIT_FAILURE);
+  });
+
+  it("measures one package at a time, since each measurement builds its package", async () => {
+    let running = 0;
+    let overlapped = false;
+    const sizeChecker = vi.fn<SizeChecker>(async () => {
+      running += 1;
+      overlapped ||= running > 1;
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      running -= 1;
+      return sizeReady;
+    });
+
+    await runRelease(
+      [createPackage("@codenhub/error"), createPackage("@codenhub/jwt")],
+      ["--skip-verify"],
+      EXIT_SUCCESS,
+      undefined,
+      {
+        sizeChecker,
+      },
+    );
+
+    expect(sizeChecker).toHaveBeenCalledTimes(2);
+    expect(overlapped).toBe(false);
+  });
+});
+
+describe("hub release --cut", () => {
+  const cut: CutResult = {
+    isRecut: false,
+    tag: "@codenhub/kbd@0.1.0",
+    version: "0.1.0",
+    written: ["package.json", "size.json"],
+  };
+
+  it("says how to tag a release when the package has an earlier one", async () => {
+    vi.mocked(cutRelease).mockResolvedValueOnce({ ...cut, tag: "@codenhub/kbd@0.2.0", version: "0.2.0" });
+    const git = fakeGit(["@codenhub/kbd@0.1.0"], {});
+
+    const result = await runRelease([createPackage("@codenhub/kbd")], ["--cut=minor"], EXIT_SUCCESS, git, {
+      isNamed: true,
+    });
+
+    expect(result.output).toContain('3. Tag the merge: git tag "@codenhub/kbd@0.2.0" && git push origin');
+    expect(result.output).not.toContain("hub publish");
+    expect(result.exitCode).toBe(EXIT_SUCCESS);
+  });
+
+  it("says to publish a first release by hand before pushing its tag", async () => {
+    vi.mocked(cutRelease).mockResolvedValueOnce(cut);
+    const git = fakeGit(["@codenhub/kbd-extra@1.0.0"], {});
+
+    const result = await runRelease([createPackage("@codenhub/kbd")], ["--cut=0.1.0"], EXIT_SUCCESS, git, {
+      isNamed: true,
+    });
+
+    expect(result.output).toContain("3. On the merge, tag it and publish it from your machine");
+    expect(result.output).toContain('git tag "@codenhub/kbd@0.1.0" && pnpm hub publish @codenhub/kbd');
+    expect(result.output).toContain('4. Once npm has it, push the tag: git push origin "@codenhub/kbd@0.1.0"');
+    expect(result.exitCode).toBe(EXIT_SUCCESS);
   });
 });
 
