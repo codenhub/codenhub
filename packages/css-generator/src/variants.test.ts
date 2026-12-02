@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { sortKey, splitVariant, VARIANTS } from "./variants.ts";
+import { LAYER_ORDER, LAYERS, sortKey, splitVariant, VARIANTS } from "./variants.ts";
+
+describe("LAYER_ORDER", () => {
+  it("names the four layers, then the two sublayers of utilities, families first", () => {
+    expect(LAYER_ORDER).toBe("@layer theme,base,components,utilities;@layer utilities.families,utilities.icons;");
+    expect(LAYER_ORDER.startsWith(`@layer ${LAYERS.join(",")};`)).toBe(true);
+  });
+});
 
 describe("VARIANTS", () => {
   it("holds the ten variants of the specification", () => {

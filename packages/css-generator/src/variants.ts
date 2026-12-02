@@ -5,6 +5,14 @@
 export const LAYERS: readonly string[] = Object.freeze(["theme", "base", "components", "utilities"]);
 
 /**
+ * The statements that fix the layer order whichever stylesheet loads first: the four layers, then
+ * the sublayers of `utilities` the two packages write into, `families` before `icons`. Every
+ * stylesheet of `@codenhub/icons` states it, as does every one the generator writes for both
+ * packages.
+ */
+export const LAYER_ORDER = `@layer ${LAYERS.join(",")};@layer utilities.families,utilities.icons;`;
+
+/**
  * The variants a class takes, one at a time, in the order Tailwind writes one class under each, and
  * the CSS each wraps a rule in: `$s` is the selector, `$b` the body. Each template is Tailwind
  * 4.3.4's, minified by Lightning CSS; `@codenhub/styles` fails its build when the Tailwind it
