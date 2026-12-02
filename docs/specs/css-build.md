@@ -1,6 +1,6 @@
 ---
-status: DRAFT
-last_updated: 2026-12-01
+status: APPROVED
+last_updated: 2026-12-02
 scope: The one public package that builds the CSS of `@codenhub/styles` and `@codenhub/icons` without Tailwind, its command and its Vite and PostCSS plugins, what each package gives it, and how projects move to it.
 ---
 
@@ -8,7 +8,7 @@ scope: The one public package that builds the CSS of `@codenhub/styles` and `@co
 
 ## Purpose
 
-A project that uses `@codenhub/styles` and `@codenhub/icons` without Tailwind runs two builds today, each reading the project's files under its own rules, and the reading, watching, and writing code behind them is copied into five tools: `chs`, `viteStyles`, `chi`, `viteIcons`, and `postcssIcons`. [The roadmap](../roadmap.md#current-focus) plans one public package for both. This document designs it, for approval before any code.
+A project that uses `@codenhub/styles` and `@codenhub/icons` without Tailwind runs two builds today, each reading the project's files under its own rules, and the reading, watching, and writing code behind them is copied into five tools: `chs`, `viteStyles`, `chi`, `viteIcons`, and `postcssIcons`. [The roadmap](../roadmap.md#current-focus) plans one public package for both. This document designs it.
 
 The design follows four rules:
 
