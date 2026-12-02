@@ -412,6 +412,35 @@ export const scenarios: Readonly<Record<string, Scenario>> = {
     );
   },
 
+  "authenticates a client assertion that names its client only by iss": async (modules) => {
+    const { op, clientAuth } = await setUp(modules, "private_key_jwt");
+    if (clientAuth.method !== "private_key_jwt") {
+      throw new Error("unreachable");
+    }
+    const revoke = async (sub: string): Promise<number> => {
+      const assertion = await modules.jwt.sign({
+        payload: { iss: "app", sub, aud: ISSUER, exp: Math.floor(Date.now() / 1000) + 60, jti: crypto.randomUUID() },
+        key: clientAuth.key,
+      });
+      const response = await op.handle(
+        new Request(`${ISSUER}/revoke`, {
+          method: "POST",
+          headers: { "content-type": "application/x-www-form-urlencoded" },
+          body: new URLSearchParams({
+            token: "unknown",
+            client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+            client_assertion: assertion,
+          }).toString(),
+        }),
+      );
+      return response?.status ?? 0;
+    };
+    const named = await revoke("app");
+    check(named === 200, `an assertion without client_id was refused: ${named}`);
+    const misnamed = await revoke("someone");
+    check(misnamed === 401, `an assertion whose sub is not its iss was answered ${misnamed}`);
+  },
+
   // Run here as well as on Node.js because a bundler once dropped the check as dead code.
   "refuses invalid UTF-8 escapes": async (modules) => {
     const { op } = await setUp(modules, "none");

@@ -45,8 +45,14 @@ type Presented =
   | { readonly method: "assertion"; readonly clientId: string; readonly assertion: string }
   | { readonly method: "none"; readonly clientId: string };
 
+/** A client assertion presented without `client_id`, whose client is not known until its `iss` is read. */
+interface UnnamedAssertion {
+  readonly method: "assertion";
+  readonly assertion: string;
+}
+
 type Extracted =
-  | { readonly ok: true; readonly presented: Presented }
+  | { readonly ok: true; readonly presented: Presented | UnnamedAssertion }
   | { readonly ok: false; readonly response: Response };
 
 const invalidRequest = (reason: ProviderDiagnosticReason): Extracted => ({
@@ -89,7 +95,10 @@ export async function authenticateClient(
   if (!extracted.ok) {
     return extracted;
   }
-  const { presented } = extracted;
+  const presented = await nameClient(extracted.presented);
+  if (presented === undefined) {
+    return { ok: false, response: refuse(tokenErrorResponse("invalid_request"), "client_credentials_missing") };
+  }
   const client = await findClientRecord(options.store, presented.clientId, options.publicKeys);
   if (client === undefined) {
     return rejectClient(presented, "client_unknown");
@@ -166,16 +175,48 @@ function extractBasic(authorization: string, parameters: ReadonlyMap<string, str
   return { ok: true, presented: { method: "basic", clientId, secret } };
 }
 
-/** Reads a JWT client assertion. Its `client_id` is required, since the payload is not decoded before it is verified. */
+/** Reads a JWT client assertion. Its `client_id` is optional (RFC 7521 §4.2): without it, the assertion's `iss` names the client. */
 function extractAssertion(assertion: string, parameters: ReadonlyMap<string, string>): Extracted {
-  const clientId = parameters.get("client_id");
-  if (clientId === undefined) {
-    return invalidRequest("client_credentials_missing");
-  }
   if (parameters.get("client_assertion_type") !== CLIENT_ASSERTION_TYPE) {
     return invalidRequest("client_credentials_malformed");
   }
-  return { ok: true, presented: { method: "assertion", clientId, assertion } };
+  const clientId = parameters.get("client_id");
+  return {
+    ok: true,
+    presented:
+      clientId === undefined ? { method: "assertion", assertion } : { method: "assertion", clientId, assertion },
+  };
+}
+
+/**
+ * Names the client of an assertion presented without `client_id` by its claimed `iss`, which must then verify as
+ * `iss` and `sub` just as a `client_id` would. `undefined` when the assertion claims no issuer that could be a client
+ * identifier: such a request has no client identifier anywhere, and never reaches the store.
+ */
+async function nameClient(presented: Presented | UnnamedAssertion): Promise<Presented | undefined> {
+  if ("clientId" in presented) {
+    return presented;
+  }
+  const issuer = await claimedIssuer(presented.assertion);
+  return issuer === undefined || issuer === "" || !issuer.isWellFormed()
+    ? undefined
+    : { method: "assertion", clientId: issuer, assertion: presented.assertion };
+}
+
+/**
+ * Reads an assertion's claimed `iss` through the verifier's `keys` function (jwt scope.md decision 47), so the
+ * provider never decodes an unverified payload itself. The function answers no key set, which fails this
+ * verification: the claim only chooses whose keys the real one uses.
+ */
+async function claimedIssuer(assertion: string): Promise<string | undefined> {
+  let issuer: string | undefined;
+  await createVerifier({
+    keys: (iss) => {
+      issuer = iss;
+      return undefined;
+    },
+  })(assertion);
+  return issuer;
 }
 
 /** The method a registered client authentication expects to be presented with. */
