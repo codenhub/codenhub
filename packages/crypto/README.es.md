@@ -1,4 +1,4 @@
-<!-- source: 16436ce0360d2067727846b7d106c7882883afdb -->
+<!-- source: 31339fa6026a5ef91beda9432c4a5d1aa56c9798 -->
 
 # @codenhub/crypto
 
@@ -9,7 +9,7 @@ CryptoKit hashea y verifica contraseñas con Argon2id, y da los mismos bytes en 
 - **Una entrada inválida nunca lanza una excepción.** Un hash almacenado mal formado, de otro algoritmo o por encima de los límites da un resultado fallido que nombra la comprobación que falló, nunca lo que decía la entrada.
 - **Te avisa cuándo actualizar un hash.** Cada verificación exitosa dice si el hash almacenado es más débil que el que el hasher crea ahora, para que lo reemplaces en ese inicio de sesión.
 
-> **Experimental:** ninguna aplicación real ha usado esta API todavía. El nombre de la función, los nombres de las opciones, los códigos de problema y sus `params` están pensados para mantenerse, pero un consumidor real todavía puede demostrar que alguno tiene que cambiar. El formato del hash almacenado no puede cambiar: es el string PHC que escribe la implementación de referencia, con las contraseñas normalizadas a Unicode NFKC.
+> **Experimental:** la API todavía puede cambiar. Su primer consumidor, [Symbolon](https://github.com/codenhub/symbolon), genera y verifica hashes de contraseñas con las opciones por defecto en Node.js y Cloudflare Workers, por ahora en sus suites de pruebas y no en producción, y no necesitó ningún cambio en la API. Ningún consumidor real ha usado opciones o límites personalizados, ni ha ejecutado el paquete en Bun, Deno o un navegador, y uno todavía puede demostrar que el nombre de la función, el nombre de una opción, un código de problema o sus `params` tienen que cambiar. El formato del hash almacenado no puede cambiar: es el string PHC que escribe la implementación de referencia, con las contraseñas normalizadas a Unicode NFKC.
 
 ## Instalación
 

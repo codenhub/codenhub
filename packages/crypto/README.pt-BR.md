@@ -1,4 +1,4 @@
-<!-- source: 16436ce0360d2067727846b7d106c7882883afdb -->
+<!-- source: 31339fa6026a5ef91beda9432c4a5d1aa56c9798 -->
 
 # @codenhub/crypto
 
@@ -9,7 +9,7 @@ O CryptoKit gera e confere hashes de senha com Argon2id, e produz os mesmos byte
 - **Entrada ruim nunca lança exceção.** Um hash armazenado malformado, de outro algoritmo ou acima dos limites dá um resultado com falha que diz qual verificação falhou, nunca o que a entrada continha.
 - **Ele avisa quando um hash precisa ser atualizado.** Cada verificação bem-sucedida diz se o hash armazenado é mais fraco do que o que o hasher gera hoje, para você substituí-lo naquele login.
 
-> **Experimental:** nenhuma aplicação real rodou com esta API ainda. O nome da função, os nomes das opções, os códigos de problema e os `params` deles foram pensados para durar, mas um consumidor real ainda pode mostrar que um deles precisa mudar. O formato do hash armazenado não pode mudar: é a string PHC que a implementação de referência escreve, com as senhas normalizadas para Unicode NFKC.
+> **Experimental:** a API ainda pode mudar. O primeiro consumidor, o [Symbolon](https://github.com/codenhub/symbolon), gera e verifica hashes de senha com as opções padrão no Node.js e no Cloudflare Workers, por enquanto nas suítes de teste dele e não em produção, e não precisou de nenhuma mudança na API. Nenhum consumidor real usou opções ou limites personalizados, nem rodou o pacote no Bun, no Deno ou num navegador, e um deles ainda pode mostrar que o nome da função, o nome de uma opção, um código de problema ou os `params` dele precisam mudar. O formato do hash armazenado não pode mudar: é a string PHC que a implementação de referência escreve, com as senhas normalizadas para Unicode NFKC.
 
 ## Instalação
 

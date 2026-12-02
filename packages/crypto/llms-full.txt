@@ -9,7 +9,7 @@ CryptoKit hashes and checks passwords with Argon2id, and gives the same bytes on
 - **Bad input never throws.** A stored hash that is malformed, from another algorithm, or over the limits gives a failed result naming which check failed, never what the input said.
 - **It tells you when to upgrade a hash.** Each successful check says whether the stored hash is weaker than what the hasher makes now, so you replace it at that sign-in.
 
-> **Experimental:** no real application has run on this API yet. The function name, option names, issue codes and their `params` are meant to hold, but a real consumer may still show that one of them must change. The stored hash format cannot change: it is the PHC string the reference implementation writes, with passwords normalized to Unicode NFKC.
+> **Experimental:** the API may still change. Its first consumer, [Symbolon](https://github.com/codenhub/symbolon), hashes and checks passwords with the default options on Node.js and Cloudflare Workers, so far in its test suites rather than in production, and needed no change to the API. No real consumer has used custom options or limits, or run the package on Bun, Deno or in a browser, and one may still show that a function name, option name, issue code or its `params` must change. The stored hash format cannot change: it is the PHC string the reference implementation writes, with passwords normalized to Unicode NFKC.
 
 ## Installation
 
