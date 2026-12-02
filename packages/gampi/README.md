@@ -1,8 +1,8 @@
-# @codenhub/css-generator
+# gampi
 
 Finds the classes a project's files name and writes their CSS, for `@codenhub/styles` and `@codenhub/icons`.
 
-This package is private and repository-local. It is not published: each package that uses it declares it as a `workspace:*` devDependency, lists it in `codenhub.bundled`, and inlines it into its own build, as [A private workspace package](../../docs/specs/packages-lifecycle.md#a-private-workspace-package) describes. A change here reaches consumers only through those packages' releases, so it passes the gate for each of them, `pnpm verify css-generator styles icons`, and is named in their changelogs. Reading files is `@codenhub/file-scanner`'s; this package starts from their text.
+This package is private and repository-local. It is not published: each package that uses it declares it as a `workspace:*` devDependency, lists it in `codenhub.bundled`, and inlines it into its own build, as [A private workspace package](../../docs/specs/packages-lifecycle.md#a-private-workspace-package) describes. A change here reaches consumers only through those packages' releases, so it passes the gate for each of them, `pnpm verify gampi styles icons`, and is named in their changelogs. Reading files is `@codenhub/file-scanner`'s; this package starts from their text.
 
 It is the first step of the generator the [repository roadmap](../../docs/roadmap.md#current-focus) plans for both CSS packages. Today it holds what `@codenhub/styles` built for its own generator and is not about that package's classes:
 
@@ -19,8 +19,8 @@ The syntax is erasable TypeScript only, because build scripts import the package
 ## Development
 
 ```sh
-pnpm test css-generator
-pnpm typecheck css-generator
+pnpm test gampi
+pnpm typecheck gampi
 ```
 
 The source runs as it is: `exports` names `src/index.ts`, and each package's bundler compiles it into that package's output.

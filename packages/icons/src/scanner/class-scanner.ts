@@ -1,5 +1,5 @@
-import { VARIANTS } from "@codenhub/css-generator";
 import { readFiles } from "@codenhub/file-scanner";
+import { VARIANTS } from "gampi";
 
 /**
  * Options for scanning content for icon class names.

@@ -102,7 +102,7 @@
                 "(top level)": 6
               }
             },
-            "dist/css-generator/src/variants.js": {
+            "dist/gampi/src/variants.js": {
               "bytes": 715,
               "declarations": {
                 "VARIANTS": 570,
@@ -159,7 +159,7 @@
                 "renderBrandPaint": 67
               }
             },
-            "dist/css-generator/src/variants.js": {
+            "dist/gampi/src/variants.js": {
               "bytes": 715,
               "declarations": {
                 "VARIANTS": 570,
@@ -220,7 +220,7 @@
                 "(top level)": 6
               }
             },
-            "dist/css-generator/src/tree.js": {
+            "dist/gampi/src/tree.js": {
               "bytes": 1928,
               "declarations": {
                 "parse": 530,
@@ -254,7 +254,7 @@
                 "DEFAULT_FILL": 9
               }
             },
-            "dist/css-generator/src/write.js": {
+            "dist/gampi/src/write.js": {
               "bytes": 1462,
               "declarations": {
                 "writeUnder": 505,
@@ -267,7 +267,7 @@
                 "(top level)": 6
               }
             },
-            "dist/css-generator/src/variants.js": {
+            "dist/gampi/src/variants.js": {
               "bytes": 919,
               "declarations": {
                 "VARIANTS": 570,
@@ -530,7 +530,7 @@
                 "(top level)": 10
               }
             },
-            "dist/css-generator/src/variants.js": {
+            "dist/gampi/src/variants.js": {
               "bytes": 663,
               "declarations": {
                 "VARIANTS": 570,
@@ -561,7 +561,7 @@
         },
         "scanIconClasses": {
           "files": {
-            "dist/css-generator/src/variants.js": {
+            "dist/gampi/src/variants.js": {
               "bytes": 663,
               "declarations": {
                 "VARIANTS": 570,
@@ -681,7 +681,7 @@
             "(top level)": 10
           }
         },
-        "dist/css-generator/src/tree.js": {
+        "dist/gampi/src/tree.js": {
           "bytes": 1930,
           "declarations": {
             "parse": 530,
@@ -715,7 +715,7 @@
             "DEFAULT_FILL": 9
           }
         },
-        "dist/css-generator/src/write.js": {
+        "dist/gampi/src/write.js": {
           "bytes": 1471,
           "declarations": {
             "writeUnder": 508,
@@ -741,7 +741,7 @@
             "(top level)": 6
           }
         },
-        "dist/css-generator/src/variants.js": {
+        "dist/gampi/src/variants.js": {
           "bytes": 919,
           "declarations": {
             "VARIANTS": 570,
@@ -1329,7 +1329,7 @@
                 "(top level)": 10
               }
             },
-            "dist/css-generator/src/tree.js": {
+            "dist/gampi/src/tree.js": {
               "bytes": 1930,
               "declarations": {
                 "parse": 530,
@@ -1363,7 +1363,7 @@
                 "DEFAULT_FILL": 9
               }
             },
-            "dist/css-generator/src/write.js": {
+            "dist/gampi/src/write.js": {
               "bytes": 1468,
               "declarations": {
                 "writeUnder": 508,
@@ -1393,7 +1393,7 @@
             "(unattributed)": {
               "bytes": 943
             },
-            "dist/css-generator/src/variants.js": {
+            "dist/gampi/src/variants.js": {
               "bytes": 922,
               "declarations": {
                 "VARIANTS": 570,
@@ -1509,7 +1509,7 @@
                 "(top level)": 10
               }
             },
-            "dist/css-generator/src/tree.js": {
+            "dist/gampi/src/tree.js": {
               "bytes": 1930,
               "declarations": {
                 "parse": 530,
@@ -1543,7 +1543,7 @@
                 "DEFAULT_FILL": 9
               }
             },
-            "dist/css-generator/src/write.js": {
+            "dist/gampi/src/write.js": {
               "bytes": 1468,
               "declarations": {
                 "writeUnder": 508,
@@ -1573,7 +1573,7 @@
             "(unattributed)": {
               "bytes": 948
             },
-            "dist/css-generator/src/variants.js": {
+            "dist/gampi/src/variants.js": {
               "bytes": 922,
               "declarations": {
                 "VARIANTS": 570,
@@ -1689,7 +1689,7 @@
                 "(top level)": 10
               }
             },
-            "dist/css-generator/src/tree.js": {
+            "dist/gampi/src/tree.js": {
               "bytes": 1930,
               "declarations": {
                 "parse": 530,
@@ -1723,7 +1723,7 @@
                 "DEFAULT_FILL": 9
               }
             },
-            "dist/css-generator/src/write.js": {
+            "dist/gampi/src/write.js": {
               "bytes": 1466,
               "declarations": {
                 "writeUnder": 505,
@@ -1753,7 +1753,7 @@
             "(unattributed)": {
               "bytes": 955
             },
-            "dist/css-generator/src/variants.js": {
+            "dist/gampi/src/variants.js": {
               "bytes": 923,
               "declarations": {
                 "VARIANTS": 570,
@@ -1870,7 +1870,7 @@
             "(top level)": 10
           }
         },
-        "dist/css-generator/src/tree.js": {
+        "dist/gampi/src/tree.js": {
           "bytes": 1930,
           "declarations": {
             "parse": 530,
@@ -1904,7 +1904,7 @@
             "DEFAULT_FILL": 9
           }
         },
-        "dist/css-generator/src/write.js": {
+        "dist/gampi/src/write.js": {
           "bytes": 1467,
           "declarations": {
             "writeUnder": 506,
@@ -1934,7 +1934,7 @@
         "(unattributed)": {
           "bytes": 986
         },
-        "dist/css-generator/src/variants.js": {
+        "dist/gampi/src/variants.js": {
           "bytes": 923,
           "declarations": {
             "VARIANTS": 570,
@@ -2094,7 +2094,7 @@
                 "(top level)": 10
               }
             },
-            "dist/css-generator/src/tree.js": {
+            "dist/gampi/src/tree.js": {
               "bytes": 1935,
               "declarations": {
                 "parse": 532,
@@ -2128,7 +2128,7 @@
                 "DEFAULT_FILL": 10
               }
             },
-            "dist/css-generator/src/write.js": {
+            "dist/gampi/src/write.js": {
               "bytes": 1475,
               "declarations": {
                 "writeUnder": 508,
@@ -2158,7 +2158,7 @@
             "(unattributed)": {
               "bytes": 1016
             },
-            "dist/css-generator/src/variants.js": {
+            "dist/gampi/src/variants.js": {
               "bytes": 923,
               "declarations": {
                 "VARIANTS": 570,
@@ -2306,7 +2306,7 @@
                 "(top level)": 10
               }
             },
-            "dist/css-generator/src/tree.js": {
+            "dist/gampi/src/tree.js": {
               "bytes": 1935,
               "declarations": {
                 "parse": 532,
@@ -2340,7 +2340,7 @@
                 "DEFAULT_FILL": 10
               }
             },
-            "dist/css-generator/src/write.js": {
+            "dist/gampi/src/write.js": {
               "bytes": 1475,
               "declarations": {
                 "writeUnder": 508,
@@ -2370,7 +2370,7 @@
             "(unattributed)": {
               "bytes": 1018
             },
-            "dist/css-generator/src/variants.js": {
+            "dist/gampi/src/variants.js": {
               "bytes": 923,
               "declarations": {
                 "VARIANTS": 570,
@@ -2519,7 +2519,7 @@
                 "(top level)": 10
               }
             },
-            "dist/css-generator/src/tree.js": {
+            "dist/gampi/src/tree.js": {
               "bytes": 1932,
               "declarations": {
                 "parse": 531,
@@ -2553,7 +2553,7 @@
                 "DEFAULT_FILL": 9
               }
             },
-            "dist/css-generator/src/write.js": {
+            "dist/gampi/src/write.js": {
               "bytes": 1475,
               "declarations": {
                 "writeUnder": 508,
@@ -2583,7 +2583,7 @@
             "(unattributed)": {
               "bytes": 1024
             },
-            "dist/css-generator/src/variants.js": {
+            "dist/gampi/src/variants.js": {
               "bytes": 923,
               "declarations": {
                 "VARIANTS": 570,
@@ -2732,7 +2732,7 @@
             "(top level)": 10
           }
         },
-        "dist/css-generator/src/tree.js": {
+        "dist/gampi/src/tree.js": {
           "bytes": 1932,
           "declarations": {
             "parse": 531,
@@ -2766,7 +2766,7 @@
             "DEFAULT_FILL": 9
           }
         },
-        "dist/css-generator/src/write.js": {
+        "dist/gampi/src/write.js": {
           "bytes": 1475,
           "declarations": {
             "writeUnder": 510,
@@ -2796,7 +2796,7 @@
             "(top level)": 6
           }
         },
-        "dist/css-generator/src/variants.js": {
+        "dist/gampi/src/variants.js": {
           "bytes": 923,
           "declarations": {
             "VARIANTS": 570,

@@ -1,5 +1,5 @@
 {
-  "name": "@codenhub/css-generator",
+  "name": "gampi",
   "version": "0.0.0",
   "private": true,
   "description": "Finds the classes a project's files name and writes their CSS, for @codenhub/styles and @codenhub/icons.",

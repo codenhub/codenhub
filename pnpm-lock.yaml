@@ -567,25 +567,6 @@ importers:
         specifier: 'catalog:'
         version: 4.1.12(@types/node@26.6.11)(@vitest/coverage-v8@4.1.12)(jsdom@31.0.1)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.108.2)(yaml@2.9.1))
 
-  packages/css-generator:
-    dependencies:
-      '@codenhub/file-scanner':
-        specifier: workspace:*
-        version: link:../file-scanner
-    devDependencies:
-      '@types/node':
-        specifier: 'catalog:'
-        version: 26.6.11
-      '@vitest/coverage-v8':
-        specifier: 'catalog:'
-        version: 4.1.12(vitest@4.1.12)
-      typescript:
-        specifier: 'catalog:'
-        version: 6.0.3
-      vitest:
-        specifier: 'catalog:'
-        version: 4.1.12(@types/node@26.6.11)(@vitest/coverage-v8@4.1.12)(jsdom@31.0.1)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.108.2)(yaml@2.9.1))
-
   packages/error:
     devDependencies:
       '@playwright/test':
@@ -640,6 +621,25 @@ importers:
         specifier: 'catalog:'
         version: 4.1.12(@types/node@26.6.11)(@vitest/coverage-v8@4.1.12)(jsdom@31.0.1)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.108.2)(yaml@2.9.1))
 
+  packages/gampi:
+    dependencies:
+      '@codenhub/file-scanner':
+        specifier: workspace:*
+        version: link:../file-scanner
+    devDependencies:
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.11
+      '@vitest/coverage-v8':
+        specifier: 'catalog:'
+        version: 4.1.12(vitest@4.1.12)
+      typescript:
+        specifier: 'catalog:'
+        version: 6.0.3
+      vitest:
+        specifier: 'catalog:'
+        version: 4.1.12(@types/node@26.6.11)(@vitest/coverage-v8@4.1.12)(jsdom@31.0.1)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.108.2)(yaml@2.9.1))
+
   packages/i18n:
     devDependencies:
       '@codenhub/error':
@@ -672,9 +672,6 @@ importers:
 
   packages/icons:
     devDependencies:
-      '@codenhub/css-generator':
-        specifier: workspace:*
-        version: link:../css-generator
       '@codenhub/file-scanner':
         specifier: workspace:*
         version: link:../file-scanner
@@ -693,6 +690,9 @@ importers:
       '@vitest/coverage-v8':
         specifier: 'catalog:'
         version: 4.1.12(vitest@4.1.12)
+      gampi:
+        specifier: workspace:*
+        version: link:../gampi
       gilbarbara-logos:
         specifier: github:gilbarbara/logos#dafdf2df1334b2327497bfff40111aff0713c992
         version: https://codeload.github.com/gilbarbara/logos/tar.gz/dafdf2df1334b2327497bfff40111aff0713c992
@@ -1032,9 +1032,6 @@ importers:
 
   packages/styles:
     devDependencies:
-      '@codenhub/css-generator':
-        specifier: workspace:*
-        version: link:../css-generator
       '@codenhub/file-scanner':
         specifier: workspace:*
         version: link:../file-scanner
@@ -1056,6 +1053,9 @@ importers:
       '@vitest/coverage-v8':
         specifier: 'catalog:'
         version: 4.1.12(vitest@4.1.12)
+      gampi:
+        specifier: workspace:*
+        version: link:../gampi
       lightningcss:
         specifier: 'catalog:'
         version: 1.33.0

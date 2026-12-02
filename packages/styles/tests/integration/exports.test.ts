@@ -5,7 +5,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 
-import { LAYERS } from "@codenhub/css-generator";
+import { LAYERS } from "gampi";
 import postcss, { type AtRule } from "postcss";
 import ts from "typescript";
 import { expect, test } from "vitest";
@@ -591,7 +591,7 @@ for (const [exportName, contract] of Object.entries(compiledExportContracts)) {
 
 /* Cascade layers (docs/internal/model.md#cascade-layers). A browser orders layers by
    the first time it meets each name, so every compiled entrypoint has to name
-   the four in the order `@codenhub/css-generator` holds before it uses one -- a sheet that
+   the four in the order `gampi` holds before it uses one -- a sheet that
    opened `components` first would rank it below `theme` and `base` when loaded
    on its own. `properties` is Tailwind's `@property` fallback layer and sits
    wherever Tailwind puts it. */

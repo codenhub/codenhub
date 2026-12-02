@@ -1,14 +1,14 @@
 ---
 status: APPROVED
 last_updated: 2026-12-01
-scope: The CSS that `@codenhub/styles` and `@codenhub/icons` write, wherever both can sit on one page, and the private `@codenhub/css-generator` that writes it.
+scope: The CSS that `@codenhub/styles` and `@codenhub/icons` write, wherever both can sit on one page, and the private `gampi` that writes it.
 ---
 
 # CSS packages
 
 ## Purpose
 
-A project uses `@codenhub/styles`, `@codenhub/icons`, or both, with or without Tailwind, and gets the same result, as [the roadmap](../roadmap.md#current-focus) records. Each package was designed alone, so "both on one page" is not settled anywhere: where an icon's rule stands against a component's or a utility's, which variants each takes, and which names each may use. This document settles it. It is what `@codenhub/icons` is brought to, and what `@codenhub/css-generator` writes for both.
+A project uses `@codenhub/styles`, `@codenhub/icons`, or both, with or without Tailwind, and gets the same result, as [the roadmap](../roadmap.md#current-focus) records. Each package was designed alone, so "both on one page" is not settled anywhere: where an icon's rule stands against a component's or a utility's, which variants each takes, and which names each may use. This document settles it. It is what `@codenhub/icons` is brought to, and what `gampi` writes for both.
 
 What each package draws, and how, stays in its own documentation: [the styles model](../../packages/styles/docs/internal/model.md) and [the icons registry](../../packages/icons/docs/internal/registry-architecture.md). This document holds only what the two must agree on.
 
@@ -107,7 +107,7 @@ An icon at its default size, `1em`, follows the font size of the element around 
 
 ## What a package gives the generator
 
-`@codenhub/css-generator` writes one stylesheet from what each package gives it. A package gives, for each class it knows:
+`gampi` writes one stylesheet from what each package gives it. A package gives, for each class it knows:
 
 - the class's rules, plain, as written without a variant;
 - the layer the class writes into, from [What each package writes where](#what-each-package-writes-where);

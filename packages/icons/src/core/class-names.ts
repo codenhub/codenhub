@@ -1,4 +1,4 @@
-import { VARIANTS } from "@codenhub/css-generator";
+import { VARIANTS } from "gampi";
 
 import type { IconRegistry } from "./registry.js";
 import type { ResolvedIcon } from "./types.js";
