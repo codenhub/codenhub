@@ -1,5 +1,5 @@
 ---
-status: DRAFT
+status: APPROVED
 last_updated: 2026-12-02
 scope: "`gampi`, the public package that builds a project's CSS without Tailwind: its inputs, its command and its Vite and PostCSS plugins, the source interface through which `@codenhub/styles` and `@codenhub/icons` take part, and how projects move to it."
 ---
