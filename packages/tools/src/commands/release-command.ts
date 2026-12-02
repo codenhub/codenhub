@@ -77,27 +77,21 @@ async function runCut(context: CommandContext, requested: string, git: GitRunner
   }
   const [workspacePackage] = packages as [(typeof packages)[number]];
 
-  // Fetched first: a clone that never fetched a tag would otherwise re-record a
-  // released version, or take a released package for a first release.
-  let tags: Promise<string[]> | undefined;
-  const readTags = async (): Promise<string[]> => {
-    tags ??= (async () => {
-      if (!(await fetchReleaseTags(workspacePackage.directory, git))) {
-        context.reporter.warn("Could not fetch release tags from origin; checking local tags.");
-      }
-      return listTags(workspacePackage.directory, git);
-    })();
-    return tags;
-  };
-
   let result;
   let isFirstRelease;
   try {
+    // Fetched first: a clone that never fetched a tag would otherwise re-record
+    // a released version, or take a released package for a first release. Read
+    // before the cut writes anything, so a failure leaves the package untouched.
+    if (!(await fetchReleaseTags(workspacePackage.directory, git))) {
+      context.reporter.warn("Could not fetch release tags from origin; checking local tags.");
+    }
+    const tags = await listTags(workspacePackage.directory, git);
+    isFirstRelease = !tags.some((tag) => tag.startsWith(`${workspacePackage.name}@`));
     result = await cutRelease(workspacePackage, requested, new Date().toISOString().slice(0, 10), {
-      isTagged: async (tag) => (await readTags()).includes(tag),
+      isTagged: async (tag) => tags.includes(tag),
       timeoutMs: context.options.timeoutMs,
     });
-    isFirstRelease = !(await readTags()).some((tag) => tag.startsWith(`${workspacePackage.name}@`));
   } catch (error) {
     context.reporter.error(error instanceof Error ? error.message : String(error));
     return EXIT_FAILURE;

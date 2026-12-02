@@ -221,6 +221,19 @@ describe("hub release --cut", () => {
     expect(result.exitCode).toBe(EXIT_SUCCESS);
   });
 
+  it("writes nothing when it cannot read the release tags", async () => {
+    vi.mocked(cutRelease).mockClear();
+    const git = vi.fn<GitRunner>(async () => ({ isSuccess: false, stdout: "" }));
+
+    const result = await runRelease([createPackage("@codenhub/kbd")], ["--cut=minor"], EXIT_SUCCESS, git, {
+      isNamed: true,
+    });
+
+    expect(cutRelease).not.toHaveBeenCalled();
+    expect(result.errors).toContain("Could not list git tags");
+    expect(result.exitCode).toBe(EXIT_FAILURE);
+  });
+
   it("says to publish a first release by hand before pushing its tag", async () => {
     vi.mocked(cutRelease).mockResolvedValueOnce(cut);
     const git = fakeGit(["@codenhub/kbd-extra@1.0.0"], {});
