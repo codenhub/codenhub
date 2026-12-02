@@ -447,3 +447,51 @@ describe("checkMetadata: modes and tenant templates", () => {
     );
   });
 });
+
+describe("checkMetadata: an http issuer on a loopback host", () => {
+  const LOOPBACK_ISSUER = "http://localhost:3000";
+  const ENDPOINTS = [
+    "authorization_endpoint",
+    "token_endpoint",
+    "jwks_uri",
+    "userinfo_endpoint",
+    "revocation_endpoint",
+    "end_session_endpoint",
+  ];
+
+  const loopbackDocument = (base: string): Record<string, unknown> => ({
+    ...validDocument(),
+    issuer: LOOPBACK_ISSUER,
+    ...Object.fromEntries(ENDPOINTS.map((name) => [name, `${base}/${name}`])),
+  });
+
+  it.each([LOOPBACK_ISSUER, "http://127.0.0.1:3000", "http://[::1]:3000", ISSUER])(
+    "accepts every endpoint on %s",
+    (base) => {
+      expect(checkMetadata(loopbackDocument(base), LOOPBACK_ISSUER).ok).toBe(true);
+    },
+  );
+
+  it.each(ENDPOINTS)("refuses an http %s off the loopback host", (name) => {
+    const document = { ...loopbackDocument(LOOPBACK_ISSUER), [name]: "http://login.example.com/x" };
+
+    expect(issuesOf(checkMetadata(document, LOOPBACK_ISSUER))).toEqual([
+      { code: "invalid_metadata", path: ["metadata", name] },
+    ]);
+  });
+
+  it.each(ENDPOINTS)("refuses an http loopback %s under an https issuer", (name) => {
+    const document = { ...validDocument(), [name]: `${LOOPBACK_ISSUER}/x` };
+
+    expect(issuesOf(checkMetadata(document, ISSUER))).toEqual([{ code: "invalid_metadata", path: ["metadata", name] }]);
+  });
+
+  it("still caps the length of an http loopback authorization endpoint", () => {
+    const authorization = `${LOOPBACK_ISSUER}/${"a".repeat(MAX_PARAMETER_LENGTH)}`;
+    const document = { ...loopbackDocument(LOOPBACK_ISSUER), authorization_endpoint: authorization };
+
+    expect(issuesOf(checkMetadata(document, LOOPBACK_ISSUER))).toEqual([
+      { code: "invalid_metadata", path: ["metadata", "authorization_endpoint"] },
+    ]);
+  });
+});

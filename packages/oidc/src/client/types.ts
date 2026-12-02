@@ -165,8 +165,9 @@ export interface ClientOptions {
  */
 export interface OAuthMetadata {
   /**
-   * The provider's issuer identifier: an `https` URL without query or fragment. For a provider that names none,
-   * use the URL it is known by, such as `https://github.com`. An `iss` callback parameter (RFC 9207) must equal
+   * The provider's issuer identifier: an `https` URL without query or fragment, or for local development an `http`
+   * one on a loopback host, under which the endpoints may be `http` on a loopback host too. For a provider that names
+   * none, use the URL it is known by, such as `https://github.com`. An `iss` callback parameter (RFC 9207) must equal
    * it, and a client assertion names it as its audience unless `auth.audience` says otherwise.
    */
   readonly issuer: string;

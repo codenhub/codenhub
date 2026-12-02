@@ -1,7 +1,7 @@
 import { MAX_PARAMETER_LENGTH } from "../shared/limits";
 import { fail, ok } from "../shared/result";
 import type { OidcIssue, OidcResult, ProviderMetadata } from "../shared/types";
-import { isHttpsUrl } from "../shared/urls";
+import { isHttpsUrl, isLoopbackHttpUrl } from "../shared/urls";
 import { isTenantTemplate, tenantOf } from "./issuer";
 
 /**
@@ -44,7 +44,11 @@ const ISSUER_MEMBER = "issuer";
 const RESPONSE_TYPE_CODE = "code";
 const CODE_CHALLENGE_METHOD_S256 = "S256";
 
-type Predicate = (value: unknown) => boolean;
+/**
+ * Tests a member's value. `loopbackIssuer` is whether the issuer is an `http` URL on a loopback host, under which an
+ * endpoint may be `http` on a loopback host too (scope.md decision 111).
+ */
+type Predicate = (value: unknown, loopbackIssuer: boolean) => boolean;
 
 /** What one discovery member must hold, checked only when the member is present unless it is required. */
 interface MemberRule {
@@ -82,8 +86,13 @@ const includesAnyOf =
 
 const isBoolean = (value: unknown): boolean => typeof value === "boolean";
 
-/** An https URL short enough that the authorization request URL still has room for its own parameters. */
-const isShortHttpsUrl = (value: unknown): boolean => isHttpsUrl(value) && value.length <= MAX_PARAMETER_LENGTH;
+/** An https URL, or under an http loopback issuer an http URL on a loopback host. */
+const isEndpointUrl = (value: unknown, loopbackIssuer: boolean): value is string =>
+  isHttpsUrl(value) || (loopbackIssuer && isLoopbackHttpUrl(value));
+
+/** An endpoint URL short enough that the authorization request URL still has room for its own parameters. */
+const isShortEndpointUrl = (value: unknown, loopbackIssuer: boolean): boolean =>
+  isEndpointUrl(value, loopbackIssuer) && value.length <= MAX_PARAMETER_LENGTH;
 
 const required = (name: string, accepts: Predicate): MemberRule => ({ name, required: true, accepts });
 
@@ -103,13 +112,13 @@ const requiredForOpenid = (name: string, accepts: Predicate): MemberRule => ({
  */
 const MEMBER_RULES: readonly MemberRule[] = [
   // Capped so a valid endpoint always leaves room in the 8192-character request limit for the request's parameters.
-  required("authorization_endpoint", isShortHttpsUrl),
-  required("token_endpoint", isHttpsUrl),
-  requiredForOpenid("jwks_uri", isHttpsUrl),
-  optional("userinfo_endpoint", isHttpsUrl),
-  optional("revocation_endpoint", isHttpsUrl),
+  required("authorization_endpoint", isShortEndpointUrl),
+  required("token_endpoint", isEndpointUrl),
+  requiredForOpenid("jwks_uri", isEndpointUrl),
+  optional("userinfo_endpoint", isEndpointUrl),
+  optional("revocation_endpoint", isEndpointUrl),
   // Capped like the authorization endpoint, since the logout request is also a URL the browser is sent to.
-  optional("end_session_endpoint", isShortHttpsUrl),
+  optional("end_session_endpoint", isShortEndpointUrl),
   requiredForOpenid("response_types_supported", includesString(RESPONSE_TYPE_CODE)),
   requiredForOpenid("subject_types_supported", isStringArray),
   requiredForOpenid("id_token_signing_alg_values_supported", includesAnyOf(ID_TOKEN_ALGORITHMS)),
@@ -237,7 +246,7 @@ function copyValue(value: unknown): unknown {
  * Checks one listed member against its rule. The rule reads a copy, so a getter inside an array or object is
  * found before the rule can run it.
  */
-function checkRule(document: object, rule: MemberRule, mode: MetadataMode): OidcIssue[] {
+function checkRule(document: object, rule: MemberRule, mode: MetadataMode, loopbackIssuer: boolean): OidcIssue[] {
   const read = readMember(document, rule.name);
   const path = [METADATA_ROOT, rule.name];
   const isRequired = rule.required && (mode === "openid" || rule.openidOnly !== true);
@@ -255,7 +264,7 @@ function checkRule(document: object, rule: MemberRule, mode: MetadataMode): Oidc
   if (copy === UNCOPYABLE) {
     return [invalid([METADATA_ROOT])];
   }
-  return rule.accepts(copy) ? [] : [invalid(path)];
+  return rule.accepts(copy, loopbackIssuer) ? [] : [invalid(path)];
 }
 
 /**
@@ -286,7 +295,8 @@ function copyDocument(document: object): ProviderMetadata | typeof UNCOPYABLE {
  * their descriptors, never by running getters.
  *
  * @param value - The parsed document, which may be any untrusted value.
- * @param issuer - The issuer the document must name, byte for byte.
+ * @param issuer - The issuer the document must name, byte for byte. When it is an `http` URL on a loopback host,
+ * each endpoint may be one too; otherwise every endpoint must be `https`.
  * @param options - The rules to hold it to: OpenID by default, and an exact issuer.
  * @returns A deep-frozen copy of the document, or every issue found. Issues never hold a value from the
  * document.
@@ -300,9 +310,10 @@ export function checkMetadata(
     return fail(invalid([METADATA_ROOT]));
   }
   const mode = options.mode ?? "openid";
+  const loopbackIssuer = isLoopbackHttpUrl(issuer);
   const issues = [
     ...checkIssuer(value, issuer, options.tenantIssuer === true),
-    ...MEMBER_RULES.flatMap((rule) => checkRule(value, rule, mode)),
+    ...MEMBER_RULES.flatMap((rule) => checkRule(value, rule, mode, loopbackIssuer)),
     ...checkUnlistedMembers(value),
   ];
   const [first, ...rest] = issues;

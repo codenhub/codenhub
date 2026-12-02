@@ -426,3 +426,34 @@ describe("resolveClientOptions: unknown members", () => {
     );
   });
 });
+
+describe("resolveClientOptions with an http issuer on a loopback host", () => {
+  const LOOPBACK_ISSUER = "http://localhost:3000";
+
+  const loopbackMetadata = (): ProviderMetadata => ({
+    ...validMetadata(),
+    issuer: LOOPBACK_ISSUER,
+    authorization_endpoint: `${LOOPBACK_ISSUER}/authorize`,
+    token_endpoint: `${LOOPBACK_ISSUER}/token`,
+    jwks_uri: `${LOOPBACK_ISSUER}/jwks`,
+  });
+
+  it("accepts the issuer and its http loopback endpoints", () => {
+    expect(resolveClientOptions(withOptions({ metadata: loopbackMetadata() })).metadata.issuer).toBe(LOOPBACK_ISSUER);
+  });
+
+  it.each(["http://login.example.com", "http://app.localhost:3000", "http://127.1:3000", "http://LOCALHOST:3000"])(
+    "throws TypeError for the issuer %s",
+    (issuer) => {
+      expect(() => resolveClientOptions(withOptions({ metadata: { ...loopbackMetadata(), issuer } }))).toThrow(
+        "createClient: metadata.issuer must be an own data property holding an https URL, or http on a loopback host, without query, fragment, or credentials",
+      );
+    },
+  );
+
+  it("throws TypeError for an http loopback endpoint under an https issuer", () => {
+    expect(() => resolveClientOptions(withMetadata({ token_endpoint: `${LOOPBACK_ISSUER}/token` }))).toThrow(
+      "metadata.token_endpoint",
+    );
+  });
+});
