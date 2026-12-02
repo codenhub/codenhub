@@ -1,6 +1,6 @@
 ---
 status: APPROVED
-last_updated: 2026-11-30
+last_updated: 2026-12-01
 scope: repo-wide direction for the workspace's packages and deploy surfaces
 ---
 
@@ -27,7 +27,7 @@ Durable direction for the workspace: what is being worked on now, what is intend
 
      Once both packages run on it, a public package, the generator made public or one beside it, holding one command and one Vite and PostCSS plugin for both, is decided from those two real consumers rather than designed ahead of them; its name was settled with the two above so that publishing it renames nothing. This reverses the rejection of one engine for both packages in [`@codenhub/icons` → Build command](../packages/icons/docs/internal/cli.md#the-shared-scanner), which weighed the variants, layer order, and providers such an engine needs as a compiler built for two consumers. It did not weigh that the `@codenhub/styles` generator, shipped in 0.12.0, has since built the variants, layer order, and sort keys, nor the project that uses both packages and pays for two reads and two configurations.
 
-  2. **A specification the CSS packages share**, `docs/specs/css-packages.md`: the cascade layer each package writes into, the list of variants, class prefixes and reserved names, how the size scales relate (`ic-sm` beside `.sm`), and the custom property namespaces. It is what makes "either or both" safe, and what `@codenhub/icons` is brought to. Settled; `@codenhub/icons` 0.5.0 is brought to it, and an alert in `@codenhub/styles` still sizes its icon through `--ic-size`.
+  2. **A specification the CSS packages share**, `docs/specs/css-packages.md`: the cascade layer each package writes into, the list of variants, class prefixes and reserved names, how the size scales relate (`ic-sm` beside `.sm`), and the custom property namespaces. It is what makes "either or both" safe, and what `@codenhub/icons` is brought to. Settled, and `@codenhub/icons` 0.5.0 is brought to it.
   3. **The parity and scope work in `@codenhub/styles`**: composing a class of one's own without Tailwind, and the final boundary of the utility list, as [its roadmap](../packages/styles/docs/internal/roadmap.md#planned) records.
   4. **First-party apps on the canonical route.** `apps/www` and `apps/demo` import `@codenhub/styles/native` whole and untrimmed, and `apps/docs` runs Tailwind, so no app here runs the route the packages call canonical. `apps/www` and `apps/demo` move to `viteStyles`.
   5. **`@codenhub/icons` brought up to it** once 1 and 2 land. Variants and a cascade layer without Tailwind landed in 0.5.0, writing through the generator; reading a project's files through `@codenhub/file-scanner`'s rules waits on the shared Vite plugin, as [its roadmap](../packages/icons/docs/internal/roadmap.md#planned) records.

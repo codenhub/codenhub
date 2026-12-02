@@ -745,9 +745,10 @@ test.describe("feedback", () => {
   });
 
   /* `.alert-icon` sizes whatever icon is dropped in, including a glyph from
-     `@codenhub/icons`, whose own sizing rule is unlayered. It does so through
-     the icon set's `--ic-size` knob rather than `!important`, so a consumer's
-     ordinary rule can still resize it. */
+     `@codenhub/icons`. It sets the box and the icon set's `--ic-size` knob,
+     which a glyph from before icons 0.5.0 reads, as that one sizes itself
+     outside any layer. No `!important`, so a consumer's ordinary rule can
+     still resize it. */
   test("sizes an alert icon without shutting out the consumer", async ({ page }) => {
     await page.goto(FORMS_URL);
 
