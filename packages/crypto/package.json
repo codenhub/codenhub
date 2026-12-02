@@ -1,6 +1,6 @@
 {
   "name": "@codenhub/crypto",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "private": false,
   "description": "Argon2id password hashing that gives the same bytes on Node.js, Bun, Deno, Cloudflare Workers and browsers.",
   "keywords": [
