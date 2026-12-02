@@ -176,6 +176,55 @@ The `keys` values are `@codenhub/jwt` objects, not JSON. A plain object is not o
 
 A remote key set is the exception: never rebuild it on each read. Its cached keys and its limit on fetches live in the object, so a new one for every `findClient` call starts empty, and each token request that presents a client assertion for that client, whoever signed it, makes the provider fetch the client's JWKS. Create one per client and keep it, such as in a map keyed by the client identifier and the JWKS URL, and replace it only when the URL changes.
 
+### Checking a record before storing it
+
+An app that registers clients at run time, such as through an admin form, stores the record before the provider ever reads it, so a value the provider refuses, such as the redirect URI `https://app.example.com/cb#x`, would only surface as a `TypeError` on every sign-in to that client. `provider.checkClient(record)` checks the record by the same rules first, without a request and without the store:
+
+```ts
+const checked = provider.checkClient(record);
+if (!checked.ok) {
+  const [{ path }] = checked.error.issues; // ["redirectUris", 0] for the example above
+  return showFormError(path);
+}
+await saveClient(record);
+```
+
+A record that passes is one `findClient` may return. `checked.value` is a frozen copy of the members the provider reads, with `grantTypes` and `requirePkce` filled in with their defaults; members the provider does not read, such as a row's own columns, are left out, and the record passed in is never changed or frozen. `clientId` must be a non-empty string, since there is no lookup to compare it with. `idTokenSigningAlg` is checked against this provider's signing keys, so a stored record that names the algorithm of a key a later [rotation](provider.md#rotating-a-signing-key) removes is refused from then on, by `checkClient` and by the provider when it reads the record alike.
+
+A failure is one `invalid_client_record` issue for the first rule the record breaks, in a fixed order; a record that breaks several needs one fix and one check per rule. The issue carries no message, so the app writes its own text from the `path`, which names the member from the top of the record, with an index for a list entry (`i` below):
+
+| `path`                                     | The member breaks this rule                                                                                                                                 |
+| ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `[]`                                       | The record is not an object.                                                                                                                                |
+| `["clientId"]`                             | It is not a non-empty string.                                                                                                                               |
+| `["grantTypes"]`                           | It is not a list, or the list is empty.                                                                                                                     |
+| `["grantTypes", i]`                        | The entry is not `authorization_code` or `client_credentials`, repeats an earlier entry, or is `client_credentials` while `auth.method` is `none`.          |
+| `["redirectUris"]`                         | It is not a list, or the list is empty while the client has `authorization_code`.                                                                           |
+| `["redirectUris", i]`                      | The entry is not a redirect URI: an absolute URL of visible ASCII, without fragment or credentials, and not `javascript:`, `data:`, `vbscript:` or `file:`. |
+| `["scopes"]`                               | It is not a list, or the list lacks `openid` while the client has `authorization_code`.                                                                     |
+| `["scopes", i]`                            | The entry is not a non-empty string.                                                                                                                        |
+| `["auth"]`                                 | It is not an object.                                                                                                                                        |
+| `["auth", "method"]`                       | It is not one of the five methods above.                                                                                                                    |
+| `["auth", "secretHashes"]`                 | A client secret method has no list of secret hashes, or an empty one.                                                                                       |
+| `["auth", "secretHashes", i]`              | The entry is not a non-empty string.                                                                                                                        |
+| `["auth", "keys"]`                         | `client_secret_jwt` has no list of keys, or an empty one; `private_key_jwt` has no key set.                                                                 |
+| `["auth", "keys", i]`                      | The entry of a `client_secret_jwt` list is not a secret key.                                                                                                |
+| `["postLogoutRedirectUris"]`               | It is not a list.                                                                                                                                           |
+| `["postLogoutRedirectUris", i]`            | The entry is not a redirect URI, by the rules of `redirectUris`.                                                                                            |
+| `["ttl"]`                                  | It is not an object.                                                                                                                                        |
+| `["ttl", name]`                            | The lifetime is out of its range or not an integer, or the member is not one of the four lifetimes.                                                         |
+| `["idTokenSigningAlg"]`                    | It is not the algorithm of one of this provider's signing keys.                                                                                             |
+| `["requirePkce"]`                          | It is not a boolean, or it is `false` while `auth.method` is `none`.                                                                                        |
+| `["idTokenClaims"]`                        | It is not a boolean.                                                                                                                                        |
+| `["resources"]`                            | It is not a list.                                                                                                                                           |
+| `["resources", i]`                         | The entry is not an absolute URI of visible ASCII without a fragment or a backslash, with an authority after `//` for a special scheme such as `https`.     |
+| `["backchannelLogout"]`                    | It is not an object.                                                                                                                                        |
+| `["backchannelLogout", "uri"]`             | It is not an absolute `https` URL of visible ASCII without fragment or credentials, nor `http` on a loopback host under `allowInsecureLoopback`.            |
+| `["backchannelLogout", "sessionRequired"]` | It is not a boolean.                                                                                                                                        |
+| `["backchannelLogout", name]`              | The member is not `uri` or `sessionRequired`.                                                                                                               |
+
+A `name` the provider does not read is the record's own spelling, cut to 64 characters and `...` when longer.
+
 ### Removing or disabling a client
 
 The contract has no flag that disables a client: to disable one, make `findClient` return `undefined` for it, and to enable it again, return the record. The provider reads the record on every request that involves the client, so the change takes effect at once:
