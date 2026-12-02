@@ -1,5 +1,5 @@
 /* Tailwind's registrations for the `--tw-*` properties the package's utilities
-   set or read, from Tailwind CSS 4.3.4, which is MIT licensed (see NOTICE).
+   set or read, from Tailwind CSS 4.3.5, which is MIT licensed (see NOTICE).
    Registered so that they do not inherit: `font-bold` on a card would otherwise
    reach every descendant's `--tw-font-weight`. The compiled build writes each
    one where its output sets the property, or reads it expecting the initial

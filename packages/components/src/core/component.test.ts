@@ -512,7 +512,7 @@ describe("Shadow DOM", () => {
     expect(el.shadowRoot!.innerHTML).toContain("<p>shadow</p>");
   });
 
-  it("shouldInjectStyleTagIntoShadowRoot", () => {
+  it("shouldApplyStylesTextToShadowRoot", () => {
     const tag = generateUniqueTag("shadow-style");
     const component = defineComponent(tag, {
       hasShadow: true,
@@ -526,8 +526,13 @@ describe("Shadow DOM", () => {
     const el = component.create();
     document.body.appendChild(el);
 
-    const style = el.shadowRoot!.querySelector("style");
-    expect(style?.textContent).toContain(".card { color: red; }");
+    // Adopted stylesheets where the environment has them (jsdom 31 does), a `<style>` tag otherwise.
+    const [sheet] = el.shadowRoot!.adoptedStyleSheets ?? [];
+    const css =
+      sheet === undefined
+        ? el.shadowRoot!.querySelector("style")?.textContent
+        : Array.from(sheet.cssRules, (rule) => rule.cssText).join("\n");
+    expect(css).toMatch(/\.card\s*\{\s*color:\s*red;?\s*\}/);
   });
 
   it("shouldThrowErrorWhenShadowRootContentWrapperIsMissing", () => {
@@ -1107,6 +1112,8 @@ describe("defineComponent - additional validations and features", () => {
   it("shouldLogAndThrowErrorDuringAsyncRender", async () => {
     const tag = generateUniqueTag("async-err");
     const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    // Without `reportError` the error is rethrown; jsdom 31 has it, so take it away.
+    vi.stubGlobal("reportError", undefined);
     let shouldThrow = false;
 
     const component = defineComponent(tag, {
@@ -1146,6 +1153,7 @@ describe("defineComponent - additional validations and features", () => {
     );
 
     errSpy.mockRestore();
+    vi.unstubAllGlobals();
   });
 
   it("shouldCallReportErrorDuringAsyncRenderIfAvailable", async () => {

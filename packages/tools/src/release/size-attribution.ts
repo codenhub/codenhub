@@ -53,11 +53,12 @@ interface Source {
 
 /**
  * Names a source the way `size.json` does: a dependency by package name, a
- * virtual module as unattributed, anything else by package-relative path.
- * @param source Absolute path, as the bundle's `sourcemapPathTransform` leaves it.
+ * virtual module or a missing source as unattributed, anything else by
+ * package-relative path.
+ * @param source Absolute path, as the bundle's `sourcemapPathTransform` leaves it, or `null`, which rolldown 1.3 allows.
  */
-function describeSource(source: string, packageDirectory: string): Source {
-  if (source === "" || source.includes("\0")) {
+function describeSource(source: string | null, packageDirectory: string): Source {
+  if (source === null || source === "" || source.includes("\0")) {
     return { key: UNATTRIBUTED };
   }
   const path = source.replaceAll("\\", "/");
