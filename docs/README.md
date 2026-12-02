@@ -66,5 +66,5 @@ Package-specific consumer and maintainer documentation lives with each workspace
 | [Package demos](specs/packages-demo.md)                          | Package demos and the application that aggregates them.                                     |
 | [Errors](specs/errors.md)                                        | Consumer-facing error conventions and documentation.                                        |
 | [CSS packages](specs/css-packages.md)                            | Cascade layers, variants, and names that `@codenhub/styles` and `@codenhub/icons` share.    |
-| [CSS build](specs/css-build.md)                                  | The one command and Vite and PostCSS plugin for both CSS packages, in design.               |
+| [CSS build](specs/css-build.md)                                  | The one public build tool for both CSS packages, in design.                                 |
 | [Roadmaps](specs/roadmaps.md)                                    | Durable roadmap structure and content.                                                      |
