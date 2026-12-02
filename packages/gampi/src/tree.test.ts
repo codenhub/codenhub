@@ -53,6 +53,13 @@ describe("purge", () => {
     );
   });
 
+  // A stylesheet written by hand, which `css(file)` trims, leaves whitespace between its rules.
+  it("drops a media block left with nothing but whitespace and comments", () => {
+    expect(
+      purged("@media (min-width:48rem) {\n  .card { color: blue; }\n  /* card */\n}\n.btn{color:red}", "btn"),
+    ).toBe("\n.btn{color:red}");
+  });
+
   it("keeps at-rules that hold no selectors whole", () => {
     const css = '@property --x{syntax:"*";inherits:false}@keyframes spin{to{rotate:1turn}}';
 
