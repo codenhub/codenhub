@@ -7,7 +7,7 @@ import { parseArgs } from "node:util";
 import { findFiles, readFiles, UnmatchedEntryError } from "@codenhub/file-scanner";
 
 import { renderAttributionBanner, renderSuppressedAttributionWarning } from "../catalog/attribution.js";
-import { parseIconClass, resolveIconClassName } from "../core/class-names.js";
+import { parseIconClass, resolveIconClassName, splitIconCandidate } from "../core/class-names.js";
 import { IconRegistry } from "../core/registry.js";
 import type { IconFamilyData } from "../core/types.js";
 import { generateBaseCss, generateIconSetCss } from "../generator/css-generator.js";
@@ -287,7 +287,9 @@ async function loadFamilies(
   found: ReadonlySet<string>,
   options: BuildOptions,
 ): Promise<IconFamilyData[]> {
-  const names = [...found].map((className) => parseIconClass(className.slice(options.prefix.length + 1)).name);
+  const names = [...found].map(
+    (candidate) => parseIconClass(splitIconCandidate(candidate)[1].slice(options.prefix.length + 1)).name,
+  );
   const named = selected.filter(
     (prefix) => prefix === options.defaultPrefix || names.some((name) => name.startsWith(`${prefix}-`)),
   );
@@ -318,16 +320,19 @@ async function loadFamily(prefix: string): Promise<IconFamilyData> {
 
 /* A class the base rules own, a size or a motion utility, resolves to no icon
    by design, so it is read from the base rules themselves rather than listed
-   twice. */
+   twice. A class under a variant, as `md:ic-lg`, is judged by its class. */
 function findUnresolved(found: ReadonlySet<string>, registry: IconRegistry, prefix: string): string[] {
   const owned = scanIconClasses(generateBaseCss({ prefix }), { prefix });
 
   return [...found]
-    .filter(
-      (className) =>
+    .filter((candidate) => {
+      const [, className] = splitIconCandidate(candidate);
+
+      return (
         !owned.has(className) &&
-        resolveIconClassName(registry, parseIconClass(className.slice(prefix.length + 1)).name) === undefined,
-    )
+        resolveIconClassName(registry, parseIconClass(className.slice(prefix.length + 1)).name) === undefined
+      );
+    })
     .toSorted();
 }
 

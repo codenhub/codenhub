@@ -75,6 +75,8 @@ An icon paints in `--${p}-color` when one is set on it or an ancestor, else in i
 
 Motion classes `${p}-anim-spin`, `pulse`, `beat`, `bounce`, and `wiggle` move the glyph; `--${p}-anim-duration` sets their speed and `--${p}-anim-iterations` their repeat count, `infinite` by default. `${p}-on-hover` plays glyph motion and animated artwork only while the icon, its parent, or a `${p}-trigger` ancestor is hovered or has visible focus, once per hover by default; at rest, artwork shows `--${p}-static-mask`. Reduced-motion preferences stop glyph motion and show static artwork. Class names, custom properties, and keyframes all follow the class prefix; docs/internal/motion.md records the design.
 
+The stylesheet opens with the statements that fix the cascade layer order, then the keyframes, outside any layer, then every rule in the `utilities.icons` layer, so `hidden` or `size-6` from `@codenhub/styles` on the same element wins over the icon's own size and display.
+
 **Parameters**
 
 - `options` — Class prefix.
@@ -90,6 +92,8 @@ export declare function generateFamilyCss(family: IconFamilyData, options?: Gene
 Generates the complete stylesheet for one icon family.
 
 Every icon is written out, because this is the plugin-free path: nothing is scanning the consumer's markup, so nothing can narrow the family down. A project chooses its cost one family at a time, by choosing which families it imports. Icons with static artwork include `--<prefix>-static-mask` for the same selectors; the base rules select it for hover and reduced motion.
+
+Every rule is written into the `utilities.icons` cascade layer, after the statements that fix the layer order, as the base rules are.
 
 Stroke width cannot be varied here. It is baked into the artwork each rule carries, and a stylesheet with no build step behind it has no way to know which widths a project wants, so `ic-heart/1.5` needs one of the plugins.
 
@@ -112,9 +116,13 @@ Icons sharing identical animated and static artwork are grouped into one rule, s
 
 A class carrying a stroke modifier, as in `ic-heart/1.5`, renders at that width. One class is one rule: the width is part of the artwork the rule carries, so only the widths the markup actually asked for are generated. Icons with static artwork include `--<prefix>-static-mask` at the same stroke width and for the same selectors; the base rules select it for reduced motion.
 
+A class under a variant, as `md:ic-lg`, `hover:ic-anim-spin`, or `dark:ic-lucide-moon`, gets its rules under that variant, after every plain rule. The variants are `@codenhub/styles`'s ten, one at a time.
+
+The stylesheet opens with the statements that fix the cascade layer order, keeps the motion keyframes outside any layer, and writes every rule into the `utilities.icons` layer, so a utility such as `hidden` on the same element wins over an icon rule. It is empty when there is nothing to write.
+
 **Parameters**
 
-- `classes` — Scanned class names, stroke modifiers included.
+- `classes` — Scanned class names, stroke modifiers and variants included.
 - `registry` — Registry holding the loaded families.
 - `options` — Class prefix, base rule injection, and default stroke width.
 
@@ -249,7 +257,7 @@ Patterns are expanded here rather than by the caller, because every integration 
 export declare function scanIconClasses(content: string, options?: ScanIconClassesOptions): Set<string>;
 ```
 
-Scans a file or code content string and extracts all class names matching the icon prefix format (e.g. `ic-*`).
+Scans a file or code content string and extracts all class names matching the icon prefix format (e.g. `ic-*`), each with the variant written in front of it, such as `md:ic-lg`, when it has one.
 
 **Parameters**
 

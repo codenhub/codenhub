@@ -62,6 +62,10 @@ Because motion classes are real Tailwind utilities, Tailwind's variants remain a
 
 When using variants, pair `group-focus-visible:ic-anim-spin` with `group-hover:ic-anim-spin` so keyboard users get the same cue; `ic-on-hover` handles visible focus automatically. Reduced-motion preferences disable animations even when a variant matches. Animated artwork has no variant form, so keep `ic-on-hover` beside the icon class for those. See [Motion](../concepts.md#motion) for all five classes, defaults, custom prefixes, and CSS-mask animation limits.
 
+## Variants and layers
+
+The icon classes, the size classes, and the motion classes are all Tailwind utilities, so any Tailwind variant reaches them: `md:ic-lg`, `dark:ic-lucide-moon`, `group-hover:ic-anim-spin`. Their rules land in `utilities.icons`, a layer nested in `utilities`, so a utility such as `hidden` or `size-6` on the same icon wins over its own display and size. See [Cascade layers](../concepts.md#cascade-layers).
+
 ## Attribution
 
 `@import "@codenhub/icons/tw"` inlines a static stylesheet, so it carries an ordinary `/*! … */` banner naming every family it resolves — a superset notice that is always safe. Declaring `@plugin` yourself narrows resolution, and there the notice travels as a `--ic-attribution-<family>` custom property on `:root` instead, emitted once per family the build actually used. See [Licensing](../licensing.md).

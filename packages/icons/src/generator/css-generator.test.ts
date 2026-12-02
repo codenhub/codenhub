@@ -87,6 +87,105 @@ function createRegistry(): IconRegistry {
   return registry;
 }
 
+const LAYER_STATEMENTS = "@layer theme,base,components,utilities;\n@layer utilities.families,utilities.icons;";
+
+// The CSS inside the `utilities.icons` layer, and what comes before that layer.
+function splitAtLayer(css: string): { before: string; layered: string } {
+  const at = css.indexOf("@layer utilities.icons {");
+
+  return { before: css.slice(0, at), layered: css.slice(at) };
+}
+
+describe("cascade layers", () => {
+  it("opens the base rules with the layer order, keeps the keyframes unlayered, and layers every rule", () => {
+    const { before, layered } = splitAtLayer(generateBaseCss());
+
+    expect(before.startsWith(LAYER_STATEMENTS)).toBe(true);
+    expect(before).toContain("@keyframes ic-anim-spin");
+    expect(before).not.toContain("{\n  display");
+    expect(layered).toContain('i[class^="ic-"]');
+    expect(layered).toContain(".ic-lg {");
+    expect(layered).not.toContain("@keyframes");
+    expect(layered.trimEnd().endsWith("}")).toBe(true);
+  });
+
+  it("layers an icon set, with the keyframes only when it holds the base rules", () => {
+    const withBase = generateIconSetCss(["ic-heart"], createRegistry()).css;
+    const without = generateIconSetCss(["ic-heart"], createRegistry(), { injectBase: false }).css;
+
+    expect(splitAtLayer(withBase).layered).toContain(".ic-heart {");
+    expect(withBase).toContain("@keyframes");
+    expect(without.startsWith(`${LAYER_STATEMENTS}\n\n@layer utilities.icons {`)).toBe(true);
+    expect(without).not.toContain("@keyframes");
+  });
+
+  it("writes nothing for an icon set with nothing to write", () => {
+    expect(generateIconSetCss(["ic-nope"], createRegistry(), { injectBase: false }).css).toBe("");
+  });
+
+  it("layers a family stylesheet after its notice", () => {
+    const css = generateFamilyCss(createQuillFamily());
+
+    expect(css.startsWith("/*!")).toBe(true);
+    expect(css).toContain(`*/\n${LAYER_STATEMENTS}`);
+    expect(splitAtLayer(css).layered).toContain(".ic-quill-heart");
+  });
+});
+
+describe("variants", () => {
+  const set = (classes: string[], options?: { injectBase?: boolean }) =>
+    generateIconSetCss(classes, createRegistry(), { injectBase: false, ...options }).css;
+
+  it("writes a size under a breakpoint", () => {
+    expect(set(["md:ic-lg"])).toContain("@media (min-width:48rem) {\n  .md\\:ic-lg {\n    --ic-size: 1.25rem;\n  }\n}");
+  });
+
+  it("writes a motion class under a state, with its own reduced-motion rule", () => {
+    const css = set(["hover:ic-anim-spin"]);
+
+    expect(css).toContain(".hover\\:ic-anim-spin:hover {\n    animation: ic-anim-spin");
+    expect(css).toContain(
+      "@media (prefers-reduced-motion: reduce) {\n  @media (hover:hover) {\n    .hover\\:ic-anim-spin:hover {\n      animation: none !important;",
+    );
+  });
+
+  it("writes an icon's artwork under a variant, with its paint", () => {
+    const css = set(["dark:ic-brand-mark"]);
+
+    expect(css).toContain(".dark\\:ic-brand-mark:where(");
+    expect(css).toContain(".dark\\:ic-brand-mark:not(");
+    expect(css.match(/--ic-brand-color: #181717;/g)).toHaveLength(2);
+  });
+
+  it("writes an icon with a stroke modifier under a variant", () => {
+    expect(set(["focus:ic-heart/1.5"])).toContain(".focus\\:ic-heart\\/1\\.5:focus {");
+  });
+
+  it("writes every rule of ic-on-hover under the variant", () => {
+    const css = set(["md:ic-on-hover"]);
+
+    expect(css.match(/\.md\\:ic-on-hover/g)?.length).toBe(4);
+    expect(css).not.toMatch(/[^:]ic-on-hover/);
+  });
+
+  it("writes the rules under variants after every plain rule, in the order of the variants", () => {
+    const css = set(["dark:ic-x", "md:ic-lg", "hover:ic-xs", "ic-heart"]);
+    const at = (text: string) => css.indexOf(text);
+
+    expect(at(".ic-heart {")).toBeLessThan(at("@media (hover:hover)"));
+    expect(at("@media (hover:hover)")).toBeLessThan(at("@media (min-width:48rem)"));
+    expect(at("@media (min-width:48rem)")).toBeLessThan(at(".dark\\:ic-x"));
+  });
+
+  it("skips a class under a variant that is no icon and none of the base classes", () => {
+    expect(set(["md:ic-nope", "md:ic", "md:ic-trigger"])).toBe("");
+  });
+
+  it("reads a class under something that is not a variant as no icon class", () => {
+    expect(set(["print:ic-heart"])).toBe("");
+  });
+});
+
 describe("generateBaseCss", () => {
   it("covers the standalone element and .ic forms only", () => {
     const css = generateBaseCss();
@@ -437,7 +536,8 @@ describe("generateFamilyCss", () => {
   it("omits the notice when it is not wanted", () => {
     const css = generateFamilyCss(family, { attribution: false });
 
-    expect(css.startsWith(".ic-quill")).toBe(true);
+    expect(css.startsWith("@layer theme,base,components,utilities;")).toBe(true);
+    expect(css).not.toContain("/*!");
   });
 
   it("honours a custom class prefix", () => {

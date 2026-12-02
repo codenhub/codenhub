@@ -2,7 +2,7 @@
 title: Conceitos
 description: Famílias, resolução de nomes, nomes reservados, espessura do traço e as formas de markup — o modelo compartilhado por todo método de entrega.
 order: 1
-source: 514d5acfaaa74c953f1b2bf01e0f36f5bef74062
+source: f015185c8e29e9834d936248c1c6d87495227b75
 ---
 
 # Como o sistema de ícones se encaixa
@@ -319,6 +319,51 @@ O import base, `@import "@codenhub/icons"`, inclui os keyframes e as classes de 
 Quando o dispositivo do usuário pede movimento reduzido, as classes de movimento param, o Line MD mostra sua arte estática mesmo durante o hover e `playIcon` não faz nada. Os ícones do SVG Spinners continuam se movendo, porque não têm arte estática. Mantenha informações de carregamento ou status disponíveis em texto; movimento nunca deve ser a única forma de entender um estado.
 
 As classes de movimento movem o elemento inteiro do ícone. No modo máscara CSS, a arte é uma imagem, então o CSS não consegue entrar nela para mirar ou animar caminhos individuais. `ic-on-hover` depende de seletores `:not()` complexos e `:focus-visible`, que funcionam juntos no Chrome 88+, Firefox 85+ e Safari 15.4+. O movimento foi verificado no Chrome; Firefox e Safari não foram testados.
+
+## Camadas de cascata
+
+Toda regra de ícone fica em uma única camada de cascata, `utilities.icons`, e toda folha de estilos que o pacote escreve começa nomeando as camadas na ordem do Tailwind:
+
+```css
+@layer theme, base, components, utilities;
+@layer utilities.families, utilities.icons;
+```
+
+As regras da própria camada vencem as de uma camada aninhada nela, e uma regra fora de qualquer camada vence todas as que estão em uma, seja qual for o seletor. Então, no mesmo elemento, uma utilidade como `hidden` ou `size-6`, do Tailwind ou do `@codenhub/styles`, vence o display e o tamanho do próprio ícone, e o seu próprio CSS escrito fora de uma camada também:
+
+```html
+<i class="ic-lucide-menu md:hidden" aria-hidden="true"></i>
+```
+
+```css
+/* Vence a largura do próprio ícone. */
+nav i {
+  width: 2rem;
+}
+```
+
+Isso vale para um reset também: `svg { display: block }` fora de qualquer camada alcança um ícone no [modo SVG inline](delivery/vite.md#modo-svg-inline). Escreva resets em `@layer base` para manter os ícones inline. Os keyframes de movimento ficam fora de qualquer camada, e as regras de movimento reduzido mantêm `!important`, então pedir movimento reduzido continua vencendo em todo lugar.
+
+## Variantes
+
+Escreva uma variante na frente de uma classe de ícone, de tamanho ou de movimento para aplicá-la só em um estado ou a partir de uma largura de tela:
+
+```html
+<i class="ic-lucide-search ic-sm md:ic-lg" aria-hidden="true"></i>
+<i class="ic-lucide-refresh-cw hover:ic-anim-spin" aria-hidden="true"></i>
+<i class="ic-lucide-sun dark:ic-lucide-moon" aria-hidden="true"></i>
+```
+
+| Variante                           | Aplica                                                                                                                                                               |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `hover`                            | Com o ponteiro em cima, em um dispositivo que permite isso                                                                                                           |
+| `focus`, `focus-visible`, `active` | Nesse estado                                                                                                                                                         |
+| `sm`, `md`, `lg`, `xl`, `2xl`      | A partir de `40rem`, `48rem`, `64rem`, `80rem` e `96rem` de largura                                                                                                  |
+| `dark`                             | Sob `.dark` na raiz, `.theme-dark` ou `[data-theme="dark"]` em um ancestral, ou com a preferência escura do sistema fora de `.theme-light` ou `[data-theme="light"]` |
+
+São as variantes que o `@codenhub/styles` aceita, com o mesmo significado, uma por vez: `md:hover:ic-anim-spin` não escreve nada. Uma classe com variante é escrita depois de todas as classes sem variante, então `ic-sm md:ic-lg` fica grande a partir de `48rem` seja qual for a ordem no atributo.
+
+Variantes precisam de um método que leia sua marcação: o [comando build](delivery/cli.md), o [plugin do Vite](delivery/vite.md) no modo CSS, o [plugin do PostCSS](delivery/postcss.md) ou o [Tailwind](delivery/tailwind.md), onde toda variante do Tailwind funciona, `group-hover:` e as empilhadas incluídas, com o significado que o Tailwind dá a ela. As folhas de estilos de família e a folha base são escritas antes da sua marcação, então não têm regra para uma classe com variante, e o modo SVG inline também não, já que não serve uma folha de estilos própria.
 
 ## A seguir
 

@@ -28,6 +28,7 @@ function createFamily(prefix: string, overrides?: Partial<IconFamilyData>): Icon
 }
 
 type UtilityResult = Record<string, string> | null;
+type LayeredResult = { "@layer icons": Record<string, string> } | null;
 
 /**
  * Runs the plugin the way Tailwind does and captures what it registered.
@@ -42,7 +43,7 @@ function runPlugin(families: IconFamilyData[], options?: TailwindIconsOptions) {
 
   const base: Record<string, Record<string, string>>[] = [];
   let values: Record<string, string> = {};
-  let resolve: ((value: string, extra?: { modifier?: string | null }) => UtilityResult) | undefined;
+  let resolve: ((value: string, extra?: { modifier?: string | null }) => LayeredResult) | undefined;
 
   created(options).handler({
     // The motion keyframes are base rules too, registered whatever is used; only notices are recorded.
@@ -53,7 +54,7 @@ function runPlugin(families: IconFamilyData[], options?: TailwindIconsOptions) {
     },
     addUtilities: () => undefined,
     matchUtilities: (
-      utilities: Record<string, (value: string, extra?: { modifier?: string | null }) => UtilityResult>,
+      utilities: Record<string, (value: string, extra?: { modifier?: string | null }) => LayeredResult>,
       config: { values: Record<string, string> },
     ) => {
       values = config.values;
@@ -63,7 +64,9 @@ function runPlugin(families: IconFamilyData[], options?: TailwindIconsOptions) {
 
   return {
     base,
-    resolve: (value: string, modifier?: string | null): UtilityResult => resolve?.(value, { modifier }) ?? null,
+    // An icon's properties, read from inside the `icons` layer every utility body is wrapped in.
+    resolve: (value: string, modifier?: string | null): UtilityResult =>
+      resolve?.(value, { modifier })?.["@layer icons"] ?? null,
     values,
   };
 }
@@ -321,6 +324,41 @@ describe("Tailwind motion utilities", () => {
 
     expect(keyframes).toEqual(expect.arrayContaining([`${prefix}-anim-spin`, `${prefix}-anim-pulse`]));
     expect(nested).toEqual([]);
+  });
+
+  it("writes every icon utility into utilities.icons, under a variant too", async () => {
+    const compiler = await compile(`@plugin "icons"; @layer utilities { @tailwind utilities; }`, {
+      loadModule: async () => ({ path: "icons", base: "", module: createIconsTailwindPlugin([createFamily("alpha")]) }),
+    });
+    const root = postcss.parse(compiler.build(["ic-alpha-heart", "md:ic-lg", "hover:ic-anim-spin", "ic-on-hover"]));
+    const outside: string[] = [];
+
+    root.walkRules((rule) => {
+      const layers: string[] = [];
+      for (let parent = rule.parent; parent && parent.type !== "root"; parent = parent.parent) {
+        if (parent.type === "atrule" && (parent as postcss.AtRule).name === "layer") {
+          layers.unshift((parent as postcss.AtRule).params);
+        }
+      }
+      if (!rule.parent || (rule.parent.type === "atrule" && (rule.parent as postcss.AtRule).name === "keyframes")) {
+        return;
+      }
+      // The family notices are custom properties on `:root`, in `base` by design.
+      if (rule.selector !== ":root" && layers.join(".") !== "utilities.icons") {
+        outside.push(`${rule.selector} in ${layers.join(".") || "no layer"}`);
+      }
+    });
+
+    expect(outside).toEqual([]);
+  });
+
+  it("registers the size axis as utilities, so a variant reaches it", async () => {
+    const compiler = await compileMotion();
+    const css = compiler.build(["dark:ic-lg", "ic-xs"]);
+
+    expect(css).toContain(".dark\\:ic-lg");
+    expect(css).toContain("--ic-size: 1.25rem;");
+    expect(css).toContain("--ic-size: 0.75rem;");
   });
 
   it("registers the hover trigger and motion with a custom prefix and repeat count", async () => {

@@ -504,6 +504,51 @@ When the user's device requests reduced motion, motion classes stop, Line MD sho
 
 Motion classes move the whole icon element. In CSS-mask mode, the artwork is an image, so CSS cannot reach inside it to target or animate individual paths. `ic-on-hover` relies on complex `:not()` selectors and `:focus-visible`, which work together in Chrome 88+, Firefox 85+, and Safari 15.4+. Motion was verified in Chrome; Firefox and Safari are untested.
 
+## Cascade layers
+
+Every icon rule sits in one cascade layer, `utilities.icons`, and every stylesheet the package writes opens by naming the layers in Tailwind's order:
+
+```css
+@layer theme, base, components, utilities;
+@layer utilities.families, utilities.icons;
+```
+
+A layer's own rules beat the rules of a layer nested in it, and a rule outside any layer beats every layered one, whatever its selector. So on the same element, a utility such as `hidden` or `size-6`, from Tailwind or `@codenhub/styles`, wins over the icon's own display and size, and so does your own CSS written outside a layer:
+
+```html
+<i class="ic-lucide-menu md:hidden" aria-hidden="true"></i>
+```
+
+```css
+/* Wins over the icon's own width. */
+nav i {
+  width: 2rem;
+}
+```
+
+That holds for a reset too: `svg { display: block }` outside any layer reaches an icon in [inline SVG mode](docs/delivery/vite.md#inline-svg-mode). Write resets in `@layer base` to leave icons inline. The motion keyframes stay outside any layer, and the reduced-motion rules keep `!important`, so a request for reduced motion still wins everywhere.
+
+## Variants
+
+Write a variant in front of an icon, size, or motion class to apply it only in a state or from a screen width:
+
+```html
+<i class="ic-lucide-search ic-sm md:ic-lg" aria-hidden="true"></i>
+<i class="ic-lucide-refresh-cw hover:ic-anim-spin" aria-hidden="true"></i>
+<i class="ic-lucide-sun dark:ic-lucide-moon" aria-hidden="true"></i>
+```
+
+| Variant                            | Applies                                                                                                                                                      |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `hover`                            | While hovered, on a device that can hover                                                                                                                    |
+| `focus`, `focus-visible`, `active` | In that state                                                                                                                                                |
+| `sm`, `md`, `lg`, `xl`, `2xl`      | From `40rem`, `48rem`, `64rem`, `80rem`, and `96rem` wide                                                                                                    |
+| `dark`                             | Under `.dark` on the root, `.theme-dark` or `[data-theme="dark"]` on an ancestor, or the dark OS preference outside `.theme-light` or `[data-theme="light"]` |
+
+They are the variants `@codenhub/styles` takes, with the same meaning, one at a time: `md:hover:ic-anim-spin` writes nothing. A class under a variant is written after every plain class, so `ic-sm md:ic-lg` is large from `48rem` whatever their order in the attribute.
+
+Variants need a method that reads your markup: the [build command](docs/delivery/cli.md), the [Vite plugin](docs/delivery/vite.md) in CSS mode, the [PostCSS plugin](docs/delivery/postcss.md), or [Tailwind](docs/delivery/tailwind.md), where every Tailwind variant works, `group-hover:` and stacked ones included, with the meaning Tailwind gives it. The family stylesheets and the base stylesheet are written ahead of your markup, so they hold no rule for a class under a variant, and neither does inline SVG mode, which serves no stylesheet of its own.
+
 ## Next
 
 Read [Delivery methods](docs/delivery/index.md) to pick how icon classes become CSS in your build — plain CSS, Tailwind CSS v4, Vite, or PostCSS.
@@ -638,6 +683,10 @@ Because motion classes are real Tailwind utilities, Tailwind's variants remain a
 ```
 
 When using variants, pair `group-focus-visible:ic-anim-spin` with `group-hover:ic-anim-spin` so keyboard users get the same cue; `ic-on-hover` handles visible focus automatically. Reduced-motion preferences disable animations even when a variant matches. Animated artwork has no variant form, so keep `ic-on-hover` beside the icon class for those. See [Motion](docs/concepts.md#motion) for all five classes, defaults, custom prefixes, and CSS-mask animation limits.
+
+## Variants and layers
+
+The icon classes, the size classes, and the motion classes are all Tailwind utilities, so any Tailwind variant reaches them: `md:ic-lg`, `dark:ic-lucide-moon`, `group-hover:ic-anim-spin`. Their rules land in `utilities.icons`, a layer nested in `utilities`, so a utility such as `hidden` or `size-6` on the same icon wins over its own display and size. See [Cascade layers](docs/concepts.md#cascade-layers).
 
 ## Attribution
 
@@ -1320,39 +1369,22 @@ A minifier configured with `legalComments: "none"` strips `/*! … */` comments.
 
 Return to the [Overview](docs/index.md) for the full reading path, or look up individual exports and options in the [API reference](docs/reference/index.md).
 
-<!-- Source: docs/changelog/0.4.0.md -->
+<!-- Source: docs/changelog/0.5.0.md -->
 
-# 0.4.0
+# 0.5.0
 
 ## Added
 
-- Motion classes that move the whole icon: `ic-anim-spin`, `ic-anim-pulse`, `ic-anim-beat`, `ic-anim-bounce`, and `ic-anim-wiggle`. They run for as long as the class is present, `--ic-anim-duration` sets their speed, `--ic-anim-iterations` their repeat count, and `prefers-reduced-motion: reduce` turns them off. In Tailwind they are utilities, so variants such as `group-hover:ic-anim-spin` work too. They move the whole glyph: the artwork is a CSS mask, so parts of an icon cannot be animated from the page. See Concepts, Motion.
-- `ic-on-hover` plays an icon's motion, from a motion class or from its animated artwork, while its trigger is hovered or has visible focus, and holds it at rest otherwise: upright, or on its static artwork. The trigger is the icon, its parent, or any ancestor marked `ic-trigger`, such as a card. Each hover plays from the start, once by default; `--ic-anim-iterations: infinite` keeps it moving while hovered.
-- `@codenhub/icons/play`, an opt-in entry point with no icon data. `playIcon(element)` plays an icon from the start, for feedback on an event such as a copy or a like. `bindIconPlayback()` replays one-shot artwork, such as a Line MD draw-in, on every hover rather than the first only, which CSS cannot do because a browser does not restart an image it has already shown. See JavaScript API, Playing icons from code.
-- `line-md`, a core family of 1,222 animated, stroke-based icons such as `ic-line-md-loading-loop` and `ic-line-md-heart`, from [Line MD](https://github.com/cyberalien/line-md) 3.0.5 under MIT, and its stylesheet `@codenhub/icons/line-md`. Icons named `-loop` animate continuously; the others draw in or morph once. Under `prefers-reduced-motion: reduce`, CSS masks switch to the upstream static artwork, in the family stylesheet, Tailwind, and CSS mode in Vite and PostCSS; inline SVG keeps the animated artwork, since CSS cannot stop it. Tested in Chrome only; Firefox and Safari are untested. See Concepts, Animated families.
-- `svg-spinners`, a core family of 46 loading indicators such as `ic-svg-spinners-90-ring`, from [SVG Spinners](https://github.com/n3r4zzurr0/svg-spinners) under MIT, and its stylesheet `@codenhub/icons/svg-spinners`. They keep animating under reduced motion, because the motion conveys loading.
-- `--ic-static-mask` carries an animated icon's static artwork, next to `--ic-mask`. `IconData.staticBody` and `ResolvedIcon.staticBody` carry the same artwork as markup.
-- `chi build`, a command that reads a project's files and writes a stylesheet holding the base rules and only the icons they use, for a project that runs neither Tailwind CSS, Vite, nor PostCSS. Its options are the PostCSS plugin's, and it writes the same rules, stroke-width modifiers such as `ic-lucide-heart/1.5` included. It resolves every family except the brand ones unless `--family` names others, fails without writing when a `--content` glob matches no file, and warns once on the classes that resolve to no icon. Run it from a `package.json` script, or as `npx @codenhub/icons build`. See Delivery methods, Build command.
+- Variants on every method that reads your markup. `md:ic-lg`, `hover:ic-anim-spin`, and `dark:ic-lucide-moon` now work with `chi build`, the Vite plugin in CSS mode, and the PostCSS plugin, as they did only under Tailwind before. The ten variants are the ones `@codenhub/styles` takes, with the same meaning: `hover`, `focus`, `focus-visible`, `active`, `sm`, `md`, `lg`, `xl`, `2xl`, and `dark`, one at a time. A rule under a variant is written after every plain rule. See Concepts, Variants.
+- Under Tailwind, the size classes `ic-xs`–`ic-xl` are utilities, so a variant reaches them too: `md:ic-lg` was ignored before, because only the base stylesheet held those classes.
 
 ## Changed
 
-- **Breaking.** The `<svg>` a `virtual:@codenhub/icons/<family>/<name>` module exports carries the icon's qualified class, such as `class="ic-lucide-tag"`, so the base rules size and color it from `--ic-size`, `--ic-color`, and the `ic-xs`–`ic-xl` classes, as they do an `<svg>` that svg mode inlines. Code that adds its own `class` attribute to that markup as a string now produces a second one; add to the existing attribute, or use `classList`. [codenhub/codenhub#452](https://github.com/codenhub/codenhub/issues/452)
-- **Breaking.** `anim` is reserved for the motion utilities, as `xs`–`xl` are for size. A class `ic-anim` or `ic-anim-*` never resolves as an icon, including from a family adopted with `adoptIconifySet`, and the generator refuses a family prefix or icon named that way, or leaves the icon out of a brand family. The exact names `on-hover` and `trigger` are reserved the same way. No icon in a shipped family is affected.
-- **Breaking.** A relative `content` entry for the Vite plugin is read from Vite's `root` instead of the working directory, so `./src/**/*.astro` finds the app's files when the build runs from a monorepo root or with `vite --root`. A project whose `root` differs from the directory it builds from and whose entries were written relative to that directory needs them rewritten relative to `root`, or made absolute. The PostCSS plugin, which has no root, still reads from the working directory.
-- **Breaking.** Node.js 26 or newer. `engines.node` is `>=26`, so Yarn 1, and npm with `engine-strict`, refuse the install on Node.js 24. Update Node.js where the package is installed or where the build-time plugins and helpers run; the plain CSS stylesheets themselves need nothing. See [Overview → Requirements](docs/index.md#requirements). ([#553](https://github.com/codenhub/codenhub/issues/553))
-- The package is larger: the tarball unpacks to about 72 MB, up from 67 MB, and the full `line-md` stylesheet is about 3 MB, a third of it the static fallback. CSS from the plugins still carries only the icons a project uses.
+- **Breaking.** Every icon rule now sits in the `utilities.icons` cascade layer, on every method, and each stylesheet opens with `@layer theme, base, components, utilities;` and `@layer utilities.families, utilities.icons;`. The motion keyframes stay outside any layer, and the reduced-motion rules keep `!important`. A utility on the same element now wins over the icon's own rules: `<i class="ic-lucide-x md:hidden">` hides on a wide screen, and `size-6` sizes the icon, where both lost before. Your own CSS outside a layer wins too, so a rule such as `nav i { width: 2rem }` that lost to the icon's selector now applies, and those icons change size; a reset such as `svg { display: block }` outside any layer now reaches an icon in inline SVG mode. Move such a reset into `@layer base`, or drop a rule that was only ever losing. See Concepts, Cascade layers.
+- **Breaking.** `generateBaseCss`, `generateIconSetCss`, and `generateFamilyCss` return that layered CSS, and `generateIconSetCss` writes the rules for a class under a variant. Code that concatenates their output into a stylesheet of its own gets the layer statements with it; code that parses or compares the output needs updating.
+- **Breaking.** `scanIconClasses` and `scanFiles` return a class with its variant, as `md:ic-lg`, where they returned `ic-lg`. A class under something that is not one of the ten, as `group-hover:ic-x`, is still returned without it.
 
 ## Fixed
 
-- In `mode: "svg"`, an icon tag written inside a string in an `.astro` frontmatter broke `astro build` with a parse error. Astro compiled the file before the plugin's transform ran, so the `<svg>` landed unescaped in a string the compiler had re-quoted. The transform now runs ahead of other plugins' ordinary transforms, Astro's compiler among them; a plugin that also orders its transform `"pre"` and is listed earlier still runs first. [codenhub/codenhub#451](https://github.com/codenhub/codenhub/issues/451)
-- In `mode: "svg"`, an icon inlined as a React JSX element kept HTML attribute names such as `stroke-width`, so React logged an invalid DOM property warning for every stroked icon in development. In a project that uses `@vitejs/plugin-react` or `@vitejs/plugin-react-swc`, hyphenated attributes in a JSX element are now written as React names them, such as `strokeWidth` and `fillRule`, and a `style` becomes an object. Solid, Preact, and Vue JSX write attribute names into HTML as given, so there the hyphenated names and the `style` string stay. An icon tag inside a string, as one assigned to `innerHTML`, keeps the hyphenated names the HTML parser reads. [codenhub/codenhub#561](https://github.com/codenhub/codenhub/issues/561)
-- In `mode: "svg"`, a quote in JSX text, such as the apostrophe in `<p>Don't</p>`, made the transform treat the next icon tag as part of a string and escape its markup, so the page showed the escaped `<svg>`. A string now ends at its line, and a quote opens one only where an expression can start.
-- In `mode: "svg"`, an icon tag with a `>` inside an attribute, such as `onClick={() => a > b}` or `title="a > b"`, was cut at that `>` and left broken markup. The whole tag is now replaced.
-- In `mode: "svg"`, a file with many unclosed `<i` tags took over a minute to transform. It now takes milliseconds.
-- In `mode: "svg"`, a quote in a `.vue` or `.svelte` template, which the framework reads as markup, made the next icon inlined inside it be escaped as if it were in a JavaScript string. Templates and `<script>` blocks are now read separately.
-- In `mode: "svg"`, an icon removed from a file kept its family in the attribution notice, and its class in the unresolved-class warning, of every later build in the same process, such as `vite build --watch`. Each file now forgets what it used when it is transformed again or deleted.
-- With the Tailwind plugin, a variant on a motion utility, such as `hover:ic-anim-spin`, lost its animation in a production build, because Tailwind's optimizer drops a rule that nests `@keyframes`. The keyframes are now declared once at the top level.
-- `playIcon` and `bindIconPlayback` threw in jsdom, which has neither `matchMedia` nor `SVGSVGElement.setCurrentTime`. Without `matchMedia`, an icon is not played, since the page cannot say whether motion is reduced; an inline `<svg>` without `setCurrentTime` restarts its glyph motion only.
-- `generateFamilyCss` with `bareNames` wrote a bare selector for an icon named like a motion utility, such as `anim-spin`, so `class="ic-anim-spin"` painted that icon. Such an icon now keeps only its qualified selector.
-- An `ic-on-hover` icon that itself had keyboard focus stayed at rest, though its focused parent or `ic-trigger` played it. The icon now plays when it has `:focus-visible` too, in CSS as `bindIconPlayback` already did.
-- An icon name inherited by every JavaScript object, such as `ic-lucide-constructor`, resolved as an empty icon. Only a family's own icons and aliases resolve now.
+- `chi build` lost every class in a file written as UTF-16, such as a safelist from Windows PowerShell 5.1's `"ic-lucide-x" > safelist.txt`. A file with a UTF-16 byte order mark is now read as UTF-16, in the Vite and PostCSS `content` lists as well. ([#654](https://github.com/codenhub/codenhub/issues/654))
+- A `--content` entry for `chi build` that matches no file now says why: a folder gets the glob for the files in it, and a `[` in a name gets the `[[]` escape when the escaped entry matches a file, where the message only said to check the path. ([#654](https://github.com/codenhub/codenhub/issues/654))

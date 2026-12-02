@@ -7,7 +7,7 @@ import {
   renderSuppressedAttributionWarning,
 } from "../catalog/attribution.js";
 import type { AttributionMode } from "../catalog/attribution.js";
-import { parseIconClass, resolveIconClassName } from "../core/class-names.js";
+import { parseIconClass, resolveIconClassName, splitIconCandidate } from "../core/class-names.js";
 import { IconRegistry } from "../core/registry.js";
 import { renderSvg } from "../core/render.js";
 import type { IconFamilyData, ResolvedIcon } from "../core/types.js";
@@ -746,7 +746,7 @@ export function viteIcons(options: ViteIconsOptions = {}): Plugin {
   function collectUnreplacedClasses(source: string, file: string): void {
     const classes = new Set<string>();
     for (const className of scanIconClasses(source, { prefix })) {
-      const parsed = parseIconClass(className.slice(prefix.length + 1));
+      const parsed = parseIconClass(splitIconCandidate(className)[1].slice(prefix.length + 1));
       if (resolveIconClassName(registry, parsed.name)) {
         classes.add(className);
       }
