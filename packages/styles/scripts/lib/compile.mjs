@@ -33,7 +33,7 @@ import { compareUtilities, propertySort } from "./sort.mjs";
 /* The Tailwind CSS release `src/base/` is copied from. Its banner heads every
    entry that carries any of that copy, as Tailwind heads every entry it
    compiles. */
-export const TAILWIND_VERSION = "4.3.4";
+export const TAILWIND_VERSION = "4.3.5";
 const BANNER = `/*! tailwindcss v${TAILWIND_VERSION} | MIT License | https://tailwindcss.com */\n`;
 
 const UTILITY = /^\.[A-Za-z0-9_-]+$/;

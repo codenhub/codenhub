@@ -712,7 +712,7 @@ describe("failures", () => {
      stylesheet written then is still one this command wrote. */
   it("replaces a stylesheet an earlier version wrote with the longer head", async () => {
     const earlier =
-      "/*! tailwindcss v4.3.4 | MIT License | https://tailwindcss.com */\n" +
+      "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n" +
       "/*! @codenhub/styles | Apache-2.0 | The checkbox marks are derived from the Lucide check and minus icons (ISC), which derive from Feather (MIT).\n\n" +
       `${"This product contains SVG icon assets derived from Lucide.\n".repeat(40)}*/\n` +
       "@layer theme{}@layer components{.btn{color:red}}";

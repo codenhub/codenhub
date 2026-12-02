@@ -1,5 +1,5 @@
 {
-  "bundler": "rolldown@1.2.16",
+  "bundler": "rolldown@1.3.4",
   "entrypoints": {
     ".": {
       "exports": {
@@ -819,21 +819,21 @@
               }
             },
             "dist/data/simple-icons.js": {
-              "bytes": 4414913,
+              "bytes": 4417400,
               "declarations": {
-                "default": 4414913
+                "default": 4417400
               }
             },
             "dist/data/material-symbols-rounded.js": {
-              "bytes": 2877175,
+              "bytes": 2881515,
               "declarations": {
-                "default": 2877175
+                "default": 2881515
               }
             },
             "dist/data/material-symbols-rounded-fill.js": {
-              "bytes": 2486471,
+              "bytes": 2489690,
               "declarations": {
-                "default": 2486471
+                "default": 2489690
               }
             },
             "dist/data/line-md.js": {
@@ -843,33 +843,33 @@
               }
             },
             "dist/data/material-symbols-outlined.js": {
-              "bytes": 1795519,
+              "bytes": 1798028,
               "declarations": {
-                "default": 1795519
+                "default": 1798028
               }
             },
             "dist/data/material-symbols-sharp.js": {
-              "bytes": 1535176,
+              "bytes": 1536726,
               "declarations": {
-                "default": 1535176
+                "default": 1536726
               }
             },
             "dist/data/material-symbols-outlined-fill.js": {
-              "bytes": 1502989,
+              "bytes": 1505159,
               "declarations": {
-                "default": 1502989
+                "default": 1505159
               }
             },
             "dist/data/material-symbols-sharp-fill.js": {
-              "bytes": 1274641,
+              "bytes": 1275987,
               "declarations": {
-                "default": 1274641
+                "default": 1275987
               }
             },
             "dist/data/lucide.js": {
-              "bytes": 1030104,
+              "bytes": 1115000,
               "declarations": {
-                "default": 1030104
+                "default": 1115000
               }
             },
             "dist/data/phosphor-duotone.js": {
@@ -1008,8 +1008,8 @@
               "bytes": 55
             }
           },
-          "gzip": 8736546,
-          "minified": 28945894
+          "gzip": 8758994,
+          "minified": 29048411
         }
       },
       "files": {
@@ -1020,21 +1020,21 @@
           }
         },
         "dist/data/simple-icons.js": {
-          "bytes": 4414913,
+          "bytes": 4417400,
           "declarations": {
-            "default": 4414913
+            "default": 4417400
           }
         },
         "dist/data/material-symbols-rounded.js": {
-          "bytes": 2877175,
+          "bytes": 2881515,
           "declarations": {
-            "default": 2877175
+            "default": 2881515
           }
         },
         "dist/data/material-symbols-rounded-fill.js": {
-          "bytes": 2486471,
+          "bytes": 2489690,
           "declarations": {
-            "default": 2486471
+            "default": 2489690
           }
         },
         "dist/data/line-md.js": {
@@ -1044,33 +1044,33 @@
           }
         },
         "dist/data/material-symbols-outlined.js": {
-          "bytes": 1795519,
+          "bytes": 1798028,
           "declarations": {
-            "default": 1795519
+            "default": 1798028
           }
         },
         "dist/data/material-symbols-sharp.js": {
-          "bytes": 1535176,
+          "bytes": 1536726,
           "declarations": {
-            "default": 1535176
+            "default": 1536726
           }
         },
         "dist/data/material-symbols-outlined-fill.js": {
-          "bytes": 1502989,
+          "bytes": 1505159,
           "declarations": {
-            "default": 1502989
+            "default": 1505159
           }
         },
         "dist/data/material-symbols-sharp-fill.js": {
-          "bytes": 1274641,
+          "bytes": 1275987,
           "declarations": {
-            "default": 1274641
+            "default": 1275987
           }
         },
         "dist/data/lucide.js": {
-          "bytes": 1030104,
+          "bytes": 1115000,
           "declarations": {
-            "default": 1030104
+            "default": 1115000
           }
         },
         "dist/data/phosphor-duotone.js": {
@@ -1209,9 +1209,9 @@
           "bytes": 55
         }
       },
-      "gzip": 8736546,
-      "minified": 28945894,
-      "sha256": "0980a344312db8e21439dd9c02e31e89380d1457bed6650dc21e27d0b46b53bd"
+      "gzip": 8758994,
+      "minified": 29048411,
+      "sha256": "60eaba54d0379e6966c9c7fe724c9bcc296366254c1827f1b14a197e3b666eef"
     },
     "./play": {
       "exports": {

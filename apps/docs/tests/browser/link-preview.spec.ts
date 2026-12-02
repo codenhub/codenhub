@@ -23,8 +23,9 @@ test("draws every icon in a site link's preview card", async ({ page }) => {
     await expect(icon.locator("path").first()).toHaveAttribute("d", /\S/);
     expect(await icon.evaluate((element) => element.getBoundingClientRect().width)).toBe(size);
   };
+  const [trailIcons, actionIcons] = await Promise.all([trail.all(), actions.all()]);
   await Promise.all([
-    ...(await trail.all()).map((icon) => expectDrawn(icon, 14)),
-    ...(await actions.all()).map((icon) => expectDrawn(icon, 16)),
+    ...trailIcons.map((icon) => expectDrawn(icon, 14)),
+    ...actionIcons.map((icon) => expectDrawn(icon, 16)),
   ]);
 });
