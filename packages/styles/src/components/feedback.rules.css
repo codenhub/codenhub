@@ -80,11 +80,12 @@
     align-items: center;
     justify-content: center;
 
-    /* A `@codenhub/icons` glyph sizes itself in an unlayered rule, which no
-       layered rule outranks whatever its specificity, but it reads its size from
-       `--ic-size`, so the size goes there as well as on the box for any other
-       icon. No `!important`: that would shut out the consumer's own resize too.
-       An icon set with another prefix, or one that sizes unlayered with no knob,
+    /* Since `@codenhub/icons` 0.5.0 a glyph sizes itself in `utilities.icons`,
+       a sublayer this rule outranks, so the `width` and `height` below win.
+       `--ic-size` stays for a project on an earlier release, whose glyph sizes
+       itself outside any layer, where no layered rule reaches it and the knob
+       is the only way in. No `!important`: that would shut out the consumer's
+       own resize too. An icon set that sizes outside any layer with no knob
        keeps its own size. */
     --ic-size: 1.25rem;
 
