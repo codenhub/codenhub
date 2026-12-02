@@ -3,6 +3,9 @@
   "version": "0.0.0",
   "private": true,
   "description": "Finds the classes a project's files name and writes their CSS, for @codenhub/styles and @codenhub/icons.",
+  "bin": {
+    "gampi": "./src/cli.ts"
+  },
   "type": "module",
   "exports": {
     ".": "./src/index.ts"
@@ -21,5 +24,8 @@
     "@vitest/coverage-v8": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
+  },
+  "engines": {
+    "node": ">=24"
   }
 }

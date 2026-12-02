@@ -299,6 +299,11 @@ function isEmptyLayer(node: Node): boolean {
   return node.kind === "group" && isLayer(node) && node.children.every(isEmptyLayer);
 }
 
+// What a block left with only this holds nothing: an empty layer, or the whitespace and comments around removed rules.
+function isHollow(node: Node): boolean {
+  return isEmptyLayer(node) || (node.kind === "statement" && /^(?:\s|\/\*(?:[^*]|\*(?!\/))*\*\/)*$/.test(node.text));
+}
+
 /**
  * Returns the tree without the rules that cannot match `used`. A selector list
  * keeps only its selectors that can. A `@layer` block emptied this way stays,
@@ -313,7 +318,7 @@ export function purge(nodes: readonly Node[], used: ClassSet): Node[] {
     if (node.kind === "group") {
       const children = purge(node.children, used);
 
-      if (isLayer(node) ? true : children.some((child) => !isEmptyLayer(child))) {
+      if (isLayer(node) ? true : children.some((child) => !isHollow(child))) {
         kept.push({ ...node, children });
       }
     } else if (node.kind === "block" && node.isRule) {

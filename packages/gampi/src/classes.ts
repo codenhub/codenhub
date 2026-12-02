@@ -1,7 +1,9 @@
 import { splitWords } from "@codenhub/file-scanner";
 
+import type { ClassSet } from "./tree.ts";
+
 /**
- * Yields each class in `known` that the content names, as often as it names it.
+ * Yields each class `known` holds that the content names, as often as it names it.
  *
  * Content is read as text and never run, as Tailwind reads it: every run of characters a class
  * name can hold is a word, and a word counts when it is a known class. A word that is not one is
@@ -13,7 +15,7 @@ import { splitWords } from "@codenhub/file-scanner";
  *
  * @yields Each known class the content names, in the order it appears.
  */
-export function* findClasses(content: string, known: ReadonlySet<string>): Generator<string, void, undefined> {
+export function* findClasses(content: string, known: ClassSet): Generator<string, void, undefined> {
   for (const raw of splitWords(content, String.raw`\w:\-./`)) {
     const word = trimDotsAndSlashes(raw);
 
@@ -51,7 +53,7 @@ function trimDotsAndSlashes(word: string): string {
   return word.slice(start, end);
 }
 
-function* findInWord(word: string, known: ReadonlySet<string>): Generator<string, void, undefined> {
+function* findInWord(word: string, known: ClassSet): Generator<string, void, undefined> {
   if (known.has(word)) {
     yield word;
   } else if (word.includes(":")) {
