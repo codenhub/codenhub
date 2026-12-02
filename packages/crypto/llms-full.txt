@@ -2,7 +2,7 @@
 
 # @codenhub/crypto
 
-CryptoKit hashes and checks passwords with Argon2id, and gives the same bytes on Node.js, Bun, Deno, Cloudflare Workers and browsers, so a hash made on one runtime is checked on any other. It is written for apps that store password hashes in a database more than one runtime reads:
+CryptoKit hashes and checks passwords with Argon2id, and gives the same bytes on Node.js, Bun, Deno, Cloudflare Workers and browsers, so a hash made on one runtime is checked on any other. It is written for apps that store password hashes in a database more than one runtime reads, which is how a table ends up with a column called `password_hash_v2`:
 
 - **One algorithm everywhere.** Argon2id (RFC 9106) on every runtime, Workers included, using Node.js's own implementation where it has one and a small WebAssembly core everywhere else.
 - **A stored hash cannot cost more than you allow.** Memory, passes, lanes, salt and hash lengths are checked against limits before any work starts, so a row someone tampered with cannot make a sign-in allocate gigabytes.
@@ -48,7 +48,7 @@ if (!check.ok) {
 }
 ```
 
-Create the hasher once, when your module loads, and use it for every call. Options it cannot accept, such as a cost below OWASP's recommendations, throw a `TypeError` there, not at sign-in.
+Create the hasher once, when your module loads, and use it for every call. Options it cannot accept, such as a cost below OWASP's recommendations, throw a `TypeError` there, at startup, rather than at somebody's first sign-in.
 
 ## Documentation
 
@@ -69,7 +69,7 @@ Create the hasher once, when your module loads, and use it for every call. Optio
 
 ## Notes
 
-- **Password hashing only.** Despite the name, 0.1 does Argon2id password hashing and nothing else: no encryption, no general-purpose hashing (Web Crypto's `crypto.subtle.digest` does that), no bcrypt, scrypt or PBKDF2. Other areas are added when a project needs them.
+- **Password hashing only.** Despite the grand name, 0.1 does Argon2id password hashing and nothing else: no encryption, no general-purpose hashing (Web Crypto's `crypto.subtle.digest` does that), no bcrypt, scrypt or PBKDF2. Other areas are added when a project needs them.
 - **Off the main thread only on Node.js.** Node.js's native Argon2id runs on its thread pool. Everywhere else the WebAssembly core runs on the calling thread, about a tenth of a second per hash at the default cost, so a browser page that hashes should do it in a Web Worker.
 - **No pepper and no associated data** in 0.1. Adding them later is not breaking.
 
@@ -83,11 +83,11 @@ Licensed under [Apache-2.0](LICENSE).
 
 `@codenhub/crypto` (CryptoKit) stores passwords the way they should be stored: as Argon2id hashes, the algorithm OWASP recommends first. It makes a hash when a user sets a password, checks a password against that hash when they sign in, and tells you when an old hash should be replaced with a stronger one.
 
-The part it exists for is the word "anywhere". Node.js has Argon2id built in. Cloudflare Workers, browsers, Bun and Deno do not, and Web Crypto offers only PBKDF2, so an app that runs on more than one of them usually ends up with two kinds of hash in one table, and a database that can move in only one direction. CryptoKit gives every runtime the same Argon2id: Node.js's own where it exists, and a small WebAssembly core everywhere else, tested to give the same bytes. A hash made by a Worker is checked by a Node.js server and the other way around, and a user does not have to reset a password because the code moved, short of a rare Unicode case between runtimes of very different ages that [Runtimes](docs/runtimes.md#unicode-versions) describes.
+The part it exists for is the word "anywhere". Node.js has Argon2id built in. Cloudflare Workers, browsers, Bun and Deno do not, and Web Crypto offers only PBKDF2, so an app that runs on more than one of them usually ends up with two kinds of hash in one table, and a database that can move in only one direction. Nobody plans that migration; it just happens. CryptoKit gives every runtime the same Argon2id: Node.js's own where it exists, and a small WebAssembly core everywhere else, tested to give the same bytes. A hash made by a Worker is checked by a Node.js server and the other way around, and a user does not have to reset a password because the code moved, short of a rare Unicode case between runtimes of very different ages that [Runtimes](docs/runtimes.md#unicode-versions) describes.
 
 ## A password hash in one paragraph
 
-A password hash is a slow, salted, one-way function of the password. **One-way** means the stored string does not reveal the password. **Salted** means each hash mixes in 16 random bytes, so two users with the same password get different strings and an attacker cannot look passwords up in a precomputed table. **Slow** is the point: checking one guess costs about 19 MiB of memory and a few dozen milliseconds, which you pay once per sign-in and an attacker who stole your database pays once per guess per user. Argon2id's cost comes mostly from memory, which is what makes guessing on graphics cards expensive.
+A password hash is a slow, salted, one-way function of the password. **One-way** means the stored string does not reveal the password. **Salted** means each hash mixes in 16 random bytes, so two users with the same password get different strings and an attacker cannot look passwords up in a precomputed table. **Slow** is the point, and it is the rare corner of software where "too fast" is a bug report: checking one guess costs about 19 MiB of memory and a few dozen milliseconds, which you pay once per sign-in and an attacker who stole your database pays once per guess per user. Argon2id's cost comes mostly from memory, which is what makes guessing on graphics cards expensive.
 
 The stored string carries everything needed to check a password later, in the PHC string format the reference implementation also writes. Node.js returns only the key, so on Node.js too the package writes the string itself:
 
@@ -103,7 +103,7 @@ $argon2id$v=19$m=19456,t=2,p=1$<salt>$<hash>
 pnpm add @codenhub/crypto
 ```
 
-The package is ESM only and has no runtime dependencies. Everything is imported by name from `@codenhub/crypto`; the only other export is `@codenhub/crypto/package.json`, for tools that read the version. The right implementation for your runtime is picked by export conditions, so the import is the same everywhere, [Runtimes](docs/runtimes.md) explains how.
+The package is ESM only and has no runtime dependencies. Everything is imported by name from `@codenhub/crypto`; the only other export is `@codenhub/crypto/package.json`, for tools that read the version. The right implementation for your runtime is picked by export conditions, so the import is the same everywhere; [Runtimes](docs/runtimes.md) explains how.
 
 ## Quick start
 
@@ -127,7 +127,7 @@ if (check.ok && check.value.isMatch) {
 }
 ```
 
-`createPasswordHasher` is called once, when your module loads. It checks its options then and throws a `TypeError` for a mistake in them; the hasher it returns is used for every call.
+`createPasswordHasher` is called once, when your module loads. It checks its options then and throws a `TypeError` for a mistake in them, so a typo in the configuration fails at startup instead of at someone's sign-in. Creating a hasher does no other work: the implementation loads on the first `hash` or `verify` call. The hasher it returns is frozen and is shared by every call.
 
 ## Reading the result
 
@@ -143,14 +143,14 @@ if (check.ok) {
 }
 ```
 
-A wrong password is not a failure: it is `{ ok: true, value: { isMatch: false, needsRehash: false } }`. A failure means the stored string is one the hasher cannot or will not check. No issue ever holds the password, the salt or the hash, so a failed result is safe to log. The shape is the same as `@codenhub/validation`'s and `@codenhub/jwt`'s results, so code that handles one handles the others.
+A wrong password is not a failure: it is `{ ok: true, value: { isMatch: false, needsRehash: false } }`. People mistype passwords all day; that is a typo, not an incident. A failure means the stored string is one the hasher cannot or will not check. No issue ever holds the password, the salt or the hash, so a failed result is safe to log. The shape is the same as `@codenhub/validation`'s and `@codenhub/jwt`'s results, so code that handles one handles the others. [Issues](docs/errors.md) lists every failure and the types for your own code.
 
 ## Reading path
 
 1. [Hashing passwords](docs/hashing.md): making a hash at sign-up, what the cost options do, and how passwords are normalized and bounded.
-2. [Verifying passwords](docs/verifying.md): checking a password at sign-in, and replacing a weak hash when `needsRehash` says so.
+2. [Verifying passwords](docs/verifying.md): checking a password at sign-in, hiding which emails have accounts, and replacing a weak hash when `needsRehash` says so.
 3. [Limits](docs/limits.md): the upper bounds that keep a tampered stored hash from costing you gigabytes, and how to raise them with your cost.
-4. [Issues](docs/errors.md): every failure code, its `params`, and the `TypeError`s for mistakes in your own code.
+4. [Issues](docs/errors.md): every failure code, its `params`, the exported types, and the `TypeError`s for mistakes in your own code.
 5. [Runtimes](docs/runtimes.md): what runs where, Cloudflare Workers setup and its CPU limits, browsers, the event loop, and what the package cannot wipe from memory.
 
 The [API reference](docs/reference/index.md) lists every export with its signature.
@@ -161,7 +161,7 @@ Start with [Hashing passwords](docs/hashing.md).
 
 # Issues
 
-This page lists every way a call can fail, so you can decide what to do with each. Failures caused by input, a password or a stored hash, come back as a failed result. Mistakes in your own code, such as an invalid option, throw a `TypeError`.
+This page lists every way a call can fail, so you can decide what to do with each; keep it open while you write the `else` branches. Failures caused by input, a password or a stored hash, come back as a failed result. Mistakes in your own code, such as an invalid option, throw a `TypeError`.
 
 ## The failed result
 
@@ -174,7 +174,7 @@ This page lists every way a call can fail, so you can decide what to do with eac
 }
 ```
 
-`issues` always holds exactly one issue. Each issue has:
+`issues` is never empty, so `issues[0]` is always an issue, and its type says so. Today it holds exactly one: the checks run in order and stop at the first that fails. Each issue has:
 
 - `code`: a stable string to branch on. A new code may be added in a minor release, so give a `switch` over it a default branch.
 - `message`: an English sentence for logs. It may be reworded in any release; never parse it.
@@ -199,9 +199,9 @@ From `verify`. The stored value is not a well-formed Argon2id PHC string. `param
 | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `type`       | It is not a string, such as `null` from an empty column.                                                                                                                                |
 | `length`     | It is longer than 256 characters.                                                                                                                                                       |
-| `format`     | It does not have the five `$`-separated fields, such as an empty string or a truncated hash.                                                                                            |
-| `algorithm`  | The algorithm field is not a PHC algorithm name.                                                                                                                                        |
-| `version`    | The version field is not `v=` and a number.                                                                                                                                             |
+| `format`     | It does not have the five `$`-separated fields, such as an empty string, a hash cut short, or one with an extra field.                                                                  |
+| `algorithm`  | The algorithm field is not a PHC algorithm name, which is 1 to 32 lowercase letters, digits and hyphens. `Argon2id!` is one example.                                                    |
+| `version`    | The string ends after the algorithm, or the version field is not `v=` and a number without leading zeros, such as `version=19`.                                                         |
 | `parameters` | The cost is not exactly `m=<n>,t=<n>,p=<n>`, in that order, with whole numbers and no leading zeros, or a number is out of RFC 9106's range, such as `t=0` or less than 8 KiB per lane. |
 | `salt`       | The salt is not canonical base64 without padding, or is shorter than 8 bytes.                                                                                                           |
 | `hash`       | The key is not canonical base64 without padding, or is empty.                                                                                                                           |
@@ -215,11 +215,11 @@ Canonical means standard base64 (`+` and `/`, not the URL-safe `-` and `_`), no 
 
 From `verify`. The stored value is a well-formed PHC string, but not one this package checks. `params.check` says why:
 
-| `check`     | What it is                                                                      |
-| ----------- | ------------------------------------------------------------------------------- |
-| `algorithm` | Another algorithm, such as bcrypt (`$2b$`), scrypt, PBKDF2, Argon2i or Argon2d. |
-| `version`   | Argon2id version 16 (`v=16`), or a hash with no version field, which means 16.  |
-| `hash`      | An Argon2id key shorter than 16 bytes.                                          |
+| `check`     | What it is                                                                                                  |
+| ----------- | ----------------------------------------------------------------------------------------------------------- |
+| `algorithm` | Another algorithm, such as bcrypt (`$2b$`), scrypt, PBKDF2, Argon2i or Argon2d.                             |
+| `version`   | An Argon2id version other than 19, such as `v=16`, or a hash with no version field, which means version 16. |
+| `hash`      | An Argon2id key shorter than 16 bytes.                                                                      |
 
 - `params`: `{ check }`.
 - Handle it: these are hashes from another system. If you are migrating, check them with the library that wrote them, then hash the password with this package at that sign-in.
@@ -238,6 +238,44 @@ From `verify`. The stored hash is well formed, but one of its settings is above 
 
 - `params`: `{ check, maximum }`.
 - Handle it: if another hasher of yours wrote it with a higher cost, raise this hasher's limits to match. Otherwise treat it like `malformed_hash`: the row was tampered with.
+
+## Types for your own code
+
+Every type the package uses is exported by name, for annotating the code you write around the hasher:
+
+| Type                    | What it is                                                                           |
+| ----------------------- | ------------------------------------------------------------------------------------ |
+| `PasswordHasher`        | What `createPasswordHasher` returns: `hash` and `verify`.                            |
+| `PasswordHasherOptions` | Its options: `memory`, `passes`, `parallelism` and `limits`.                         |
+| `PasswordLimits`        | The `limits` object: `maxMemory`, `maxPasses`, `maxParallelism`, `maxPasswordBytes`. |
+| `PasswordCheck`         | What a successful `verify` holds: `{ isMatch, needsRehash }`.                        |
+| `CryptoResult<T>`       | Either `CryptoOk<T>` or `CryptoErr`, as `hash` and `verify` return.                  |
+| `CryptoOk<T>`           | `{ ok: true, value: T }`.                                                            |
+| `CryptoErr`             | `{ ok: false, error: CryptoFailure }`.                                               |
+| `CryptoFailure`         | `{ issues }`, a list with at least one `CryptoIssue`.                                |
+| `CryptoIssue`           | One issue: `code`, `message`, and `params` when the code has details.                |
+| `CryptoIssueCode`       | The union of the four codes above.                                                   |
+
+For example, a function that picks the HTTP status your API answers a failed sign-in with:
+
+```ts
+import type { CryptoIssueCode } from "@codenhub/crypto";
+
+function statusFor(code: CryptoIssueCode): number {
+  switch (code) {
+    case "password_too_long":
+      return 400;
+    case "malformed_hash":
+    case "unsupported_hash":
+    case "hash_over_limit":
+      return 500;
+    default:
+      return 500; // a code added in a later minor release
+  }
+}
+```
+
+Everything but `createPasswordHasher` is a type, so `import type` keeps the import out of your bundle.
 
 ## What throws
 
@@ -281,9 +319,9 @@ await db.users.insert({ email, passwordHash: hashed.value });
 // hashed.value: "$argon2id$v=19$m=19456,t=2,p=1$x8n3…$Yq0E…"
 ```
 
-Each call draws a fresh 16-byte salt from `crypto.getRandomValues`, derives a 32-byte key, and returns both with the cost in one PHC string, at most a little over 100 characters. Hashing the same password twice gives two different strings, and both check. Store the string as it is: it is plain ASCII, and every part of it is needed to check a password later.
+Each call draws a fresh 16-byte salt from `crypto.getRandomValues`, derives a 32-byte key, and returns both with the cost in one PHC string, about 100 characters long. Hashing the same password twice gives two different strings, and both check. Store the string as it is: it is plain ASCII, and every part of it is needed to check a password later. Give the column room to spare, such as a `text` column: a hash cut short to fit a narrow one never checks again.
 
-`hash` takes a string. Anything else, such as a `Buffer` or `undefined` from a missing form field, throws a `TypeError`, since that is a bug in the calling code rather than something a user typed. An empty string is a valid password as far as this package is concerned: rules about what makes a password acceptable, such as a minimum length or a check against breached passwords, are yours to apply before you call `hash`.
+`hash` takes a string. Anything else, such as a `Buffer` or `undefined` from a missing form field, throws a `TypeError`, since that is a bug in the calling code rather than something a user typed. An empty string is a valid password as far as this package is concerned. The package hashes what it is given; rules about what makes a password acceptable, such as a minimum length or a check against breached passwords, are yours to apply before you call `hash`.
 
 Calls can overlap. Each call is independent, and the WebAssembly core runs one derivation at a time and queues the rest, so a burst of sign-ups is slower, never wrong.
 
@@ -297,7 +335,7 @@ Three options set what each new hash costs. They apply only to hashes this hashe
 | `passes`      | passes | `2`     | Each check goes over the memory that many times: more time, same memory.   |
 | `parallelism` | lanes  | `1`     | Splits the memory into lanes. More lanes do not make a hash stronger here. |
 
-The defaults are OWASP's first recommended configuration for Argon2id: 19 MiB, two passes, one lane. Raise them when your servers can afford it:
+The defaults are OWASP's first recommended configuration for Argon2id: 19 MiB, two passes, one lane. Raise them when your servers can afford it; the graphics cards on the other side only get faster.
 
 ```ts
 const passwords = createPasswordHasher({ memory: 47_104, passes: 1 }); // 46 MiB, one pass
@@ -315,7 +353,7 @@ A hasher refuses to make hashes weaker than OWASP's recommendations. Its `memory
 | 9216 (9 MiB)   | 4                 |
 | 7168 (7 MiB)   | 5                 |
 
-So `{ memory: 12_288, passes: 3 }` is accepted, trading memory for time, and `{ memory: 12_288, passes: 2 }` throws a `TypeError` that lists the configurations. There is no option to go lower. If a platform cannot afford the floor, the platform is the problem, as [Runtimes](docs/runtimes.md#cloudflare-workers) discusses for the Workers Free plan.
+So `{ memory: 12_288, passes: 3 }` is accepted, trading memory for time, and `{ memory: 12_288, passes: 2 }` throws a `TypeError` that lists the configurations. There is no option to go lower, not even a scary-sounding one. If a platform cannot afford the floor, the platform is the problem, as [Runtimes](docs/runtimes.md#cloudflare-workers) discusses for the Workers Free plan.
 
 Each option must be a whole number from 1 up. `memory` must also be at least 8 KiB per lane, which RFC 9106 requires, and every option must fit within the hasher's [limits](docs/limits.md), so the hasher can always check the hashes it makes. Each of these mistakes throws a `TypeError` when the hasher is created, naming the option.
 
@@ -325,11 +363,11 @@ Argon2id can split its memory into lanes that separate threads fill at once. Onl
 
 ### Changing the cost later
 
-Raising the cost does not invalidate a single stored hash. Each hash carries its own cost, so old hashes keep checking, and [`verify`](docs/verifying.md#upgrading-a-weak-hash) reports them as needing a rehash, which you do at the user's next sign-in. Lowering the cost is possible too, down to the floor, but `verify` does not ask you to downgrade the stronger hashes already stored.
+Raising the cost does not invalidate a single stored hash. Each hash carries its own cost, so old hashes keep checking, and [`verify`](docs/verifying.md#upgrading-a-weak-hash) reports them as needing a rehash, which you do at the user's next sign-in. No migration script, no maintenance window. Lowering the cost is possible too, down to the floor, but lowering it alone does not make `verify` ask you to downgrade the stronger hashes already stored. A stronger hash that needs a rehash for another reason, such as a salt shorter than 16 bytes, is rewritten at the current, lower cost.
 
 ## Normalization
 
-Before hashing, and before checking, every password is normalized to Unicode NFKC. The same visible password can reach your server as different code points, depending on the keyboard, the operating system and the browser:
+Before hashing, and before checking, every password is normalized to Unicode NFKC. The same visible password can reach your server as different code points, depending on the keyboard, the operating system and the browser, and users have no way of knowing which ones they typed:
 
 - `ä` typed as one code point (U+00E4) or as `a` plus a combining diaeresis (U+0061 U+0308);
 - the ligature `ﬁ` (U+FB01) pasted from a document, where the user meant `fi`;
@@ -339,7 +377,7 @@ NFKC turns each pair into one spelling, so the user signs in whichever way they 
 
 ## Password length
 
-A password can be at most 1024 bytes long once normalized and encoded as UTF-8. That is 1024 ASCII characters, or 512 characters such as `é` that take two bytes each. Longer passwords make `hash` return a `password_too_long` failure, with the limit in `params.maximum`. A user is very unlikely to hit it, while a client that posts megabytes into a password field is turned away before the server spends any time on it: a string longer than eight times the limit is refused without being normalized at all.
+A password can be at most 1024 bytes long once normalized and encoded as UTF-8. That is 1024 ASCII characters, or 512 characters such as `é` that take two bytes each. Longer passwords make `hash` return a `password_too_long` failure, with the limit in `params.maximum`. That is a long password even by password-manager standards, so a person is very unlikely to hit it, while a client that posts megabytes into a password field is turned away before the server spends any time on it: a string longer than eight times the limit is refused without being normalized at all.
 
 The limit is counted after normalization, so two spellings of one password are counted alike. To allow longer passwords, raise `limits.maxPasswordBytes`, as [Limits](docs/limits.md#the-password-limit) shows.
 
@@ -349,7 +387,7 @@ Next, [Verifying passwords](docs/verifying.md) checks those hashes at sign-in.
 
 # Limits
 
-This page covers the bounds a hasher checks before it does any work. They matter because the cost of a check is written in the stored hash, and a stored hash comes from your database, which is not as trustworthy as it feels. Anyone who can write one row, through an injection bug, a compromised admin tool, or a restored backup from somewhere odd, could set `m=4194304` and make the next sign-in for that user allocate 4 GiB. The limits refuse such a hash before allocating anything.
+This page covers the bounds a hasher checks before it does any work. They matter because the cost of a check is written in the stored hash, and a stored hash comes from your database, which is not as trustworthy as it feels. Anyone who can write one row, through an injection bug, a compromised admin tool, or a backup restored from somewhere odd, could set `m=4194304` and make the next sign-in for that user allocate 4 GiB. The limits refuse such a hash before allocating anything.
 
 ## The defaults
 
@@ -364,14 +402,14 @@ The memory default leaves room above every OWASP configuration, the largest of w
 
 Two more bounds are fixed, because no option needs to move them:
 
-- The salt must be 8 to 64 bytes. RFC 9106 sets the 8; 64 is far above the 16 this package writes.
+- The salt must be 8 to 64 bytes. RFC 9106 sets the 8; 64 is far above the 16 this package writes. A shorter salt is `malformed_hash`, a longer one `hash_over_limit`.
 - The key must be 16 to 64 bytes. A key shorter than 16 bytes is refused as `unsupported_hash`, since it is too short to be safe; one longer than 64 as `hash_over_limit`.
 
 And a stored hash longer than 256 characters is refused as `malformed_hash` before it is parsed at all, since no hash within the bounds above is that long.
 
 ## Raising the limits
 
-Pass `limits` with only the bounds you want to change:
+Pass `limits` with only the bounds you want to change; the others keep their defaults:
 
 ```ts
 const passwords = createPasswordHasher({
@@ -380,11 +418,11 @@ const passwords = createPasswordHasher({
 });
 ```
 
-A hasher's own cost must fit within its limits, or it could not check the hashes it makes. `createPasswordHasher({ memory: 131_072 })` alone throws a `TypeError` saying `memory` is above `limits.maxMemory`. That keeps the limits and the cost from drifting apart: raising the cost means raising the limit in the same place.
+A hasher's own cost must fit within its limits, or it could not check the hashes it makes. `createPasswordHasher({ memory: 131_072 })` alone throws a `TypeError` saying `memory` is above `limits.maxMemory`. That keeps the limits and the cost from drifting apart: raising the cost means raising the limit in the same place, in the same commit.
 
 Lowering a limit is allowed too, down to the hasher's own cost. Stored hashes above the new limit then fail with `hash_over_limit`, so lower a limit only after rehashing every stored hash above it.
 
-Every hasher that checks your hashes needs limits at least as high as the cost of every hasher that writes them. If a Node.js server writes 128 MiB hashes and a Worker checks them, the Worker refuses them unless its `maxMemory` is raised too, and on Workers it cannot be raised that far, as [Runtimes](docs/runtimes.md#cloudflare-workers) explains. Give every hasher in an app the same options and this takes care of itself.
+Every hasher that checks your hashes needs limits at least as high as the cost of every hasher that writes them. If a Node.js server writes 128 MiB hashes and a Worker checks them, the Worker refuses them unless its `maxMemory` is raised too, and on Workers it cannot be raised that far, as [Runtimes](docs/runtimes.md#cloudflare-workers) explains. Give every hasher in an app the same options and this takes care of itself; a shared module that exports one `createPasswordHasher(...)` call is the easy way.
 
 Outside Node.js, the WebAssembly core needs less than 2 GiB of memory (`2_097_152` KiB) per hash whatever the limit says: `hash` and `verify` reject with an `Error` for such a cost, rather than return a result.
 
@@ -418,9 +456,11 @@ The package has three builds, and your runtime or bundler picks one through `pac
 
 The WebAssembly core is about 26 KB, written for this package with no dependencies, and tested against RFC 9106's vectors, the reference implementation's, and Node.js's output for random inputs. Every build gives the same bytes for the same password, salt and cost, so where a hash was made does not matter, with one rare exception for runtimes of very different ages, covered under [Unicode versions](#unicode-versions).
 
+The implementation is loaded on the first `hash` or `verify` call, not when the module is imported or the hasher is created, so that first call is a little slower than the rest: it compiles the WebAssembly core, or, on the `node` build when `node:crypto` has an `argon2`, runs the known-answer check described below instead. On Bun and Deno, which have none, the `node` build compiles the WebAssembly core without that check. Later calls reuse what it set up.
+
 ### Node.js
 
-Node.js 26 has Argon2id in `node:crypto`, and the package uses it. It runs on Node.js's thread pool, so a sign-in does not block other requests while its hash is computed. On first use the package checks Node.js's implementation against a known answer, a tiny hash that takes well under a millisecond, and falls back to the WebAssembly core if the answer is wrong, which no released Node.js does.
+Node.js 26 has Argon2id in `node:crypto`, and the package uses it. It runs on Node.js's thread pool, so a sign-in does not block other requests while its hash is computed. On first use the package checks Node.js's implementation against a known answer, a tiny hash that takes well under a millisecond, and falls back to the WebAssembly core if the answer is wrong, which no released Node.js does. A function named `argon2` is only a claim; one known answer is a cheap way to catch a false one, though not proof that every other answer is right.
 
 ### Bun and Deno
 
@@ -454,9 +494,9 @@ Memory counts too. A Worker isolate has 128 MB, WebAssembly included. The core's
 
 The default build compiles the WebAssembly core from bytes it carries, so it works with any bundler, or none, with no file to copy or serve. It needs WebAssembly with SIMD, which Chrome 91, Firefox 89 and Safari 16.4 and later have.
 
-A page with a Content Security Policy must allow compiling WebAssembly with `'wasm-unsafe-eval'` in `script-src`. Without it, `hash` and `verify` reject with the browser's `CompileError`, and are tried again on the next call, so fixing the policy needs no reload logic.
+A page with a Content Security Policy must allow compiling WebAssembly with `'wasm-unsafe-eval'` in `script-src`. Without it, `hash` and `verify` reject with the browser's `CompileError`. A page keeps the policy it was loaded with, so fixing the policy takes effect when the page is loaded again. The package does not remember the failure: the next call on a page served with the fixed policy compiles the core.
 
-Hashing in a browser is unusual, since the server must hash whatever it stores anyway. It fits apps that run entirely in the browser, such as an offline app that guards local data with a password.
+Hashing in a browser is unusual, since the server must hash whatever it stores anyway; hashing on the client first does not replace that. It fits apps that run entirely in the browser, such as an offline app that guards local data with a password.
 
 ## The event loop
 
@@ -464,7 +504,7 @@ Outside Node.js, the WebAssembly core runs on the thread that calls it. At the d
 
 - On a server, Bun or Deno, that is a tenth of a second during which other requests on the same process wait. Run more processes, or keep the cost in mind when sizing them.
 - In a Worker, each request already has its own CPU time, so this is only the CPU cost above.
-- In a browser page, it is a visible freeze. Call the hasher from a Web Worker instead of the page.
+- In a browser page, it is a visible freeze, long enough for someone to click the button a second time. Call the hasher from a Web Worker instead of the page.
 
 Calls never overlap inside the core: concurrent calls run one after another, each to completion.
 
@@ -474,7 +514,7 @@ The WebAssembly core zeroes the password, every block of its working memory, and
 
 ## Unicode versions
 
-Passwords are normalized to NFKC with the runtime's `String.prototype.normalize`, which follows the Unicode version the runtime was built with. Characters assigned in a newer Unicode version than a runtime knows are left as they are by that runtime, and a newer runtime may normalize them. In practice this concerns characters added to Unicode recently that also have a compatibility mapping, almost never found in passwords, and only when two runtimes of very different ages check the same hash. If a user reports that a password works on one of your runtimes and not on another, this is one cause to rule out.
+Passwords are normalized to NFKC with the runtime's `String.prototype.normalize`, which follows the Unicode version the runtime was built with. Characters assigned in a newer Unicode version than a runtime knows are left as they are by that runtime, and a newer runtime may normalize them. In practice this concerns characters added to Unicode recently that also have a compatibility mapping, almost never found in passwords, and only when two runtimes of very different ages check the same hash. If a user reports that a password works on one of your runtimes and not on another, this is one cause to rule out, right after checking that both runtimes read the same database.
 
 This is the end of the reading path. The [API reference](docs/reference/index.md) lists every export with its signature, and [Issues](docs/errors.md) is the page to keep open while you write the error handling.
 
@@ -482,7 +522,7 @@ This is the end of the reading path. The [API reference](docs/reference/index.md
 
 # Verifying passwords
 
-This page covers the sign-in half of the running example: checking what a user typed against the string you stored at sign-up, and using the same sign-in to upgrade a hash that has fallen behind your current settings.
+This page covers the sign-in half of the running example: checking what a user typed against the string you stored at sign-up, keeping that check from revealing who has an account, and using the same sign-in to upgrade a hash that has fallen behind your current settings.
 
 ## Checking a password
 
@@ -514,30 +554,38 @@ A wrong password is an ordinary answer, not a failure, because it is the expecte
 
 A password longer than the [password limit](docs/limits.md#the-password-limit) is answered with `isMatch: false`, without deriving anything, since no hash this hasher makes can match it. The stored string is read first, so an unreadable hash is reported even when the password is also too long.
 
-Like `hash`, `verify` throws a `TypeError` when the password is not a string. The stored hash can be anything: a `null` from an empty column gives a `malformed_hash` failure, not an exception.
+Like `hash`, `verify` throws a `TypeError` when the password is not a string. The stored hash can be anything: a `null` or `undefined` from an empty column gives a `malformed_hash` failure, not an exception.
 
 ## When there is no hash to check
 
-The example above assumes the email belongs to a user with a password. When it does not, because nobody signed up with that email or the user signs in another way and has no hash, returning at once answers in well under a millisecond, while a real check takes tens of milliseconds. Anyone can time that difference and learn which emails have accounts. Check the password against a decoy instead, a hash made once at startup at the hasher's own cost, so every sign-in takes the same time:
+The example above assumes the email belongs to a user with a password. When it does not, because nobody signed up with that email or the user signs in another way and has no hash, returning at once answers in well under a millisecond, while a real check takes tens of milliseconds. Anyone can time that difference and learn which emails have accounts. Check the password against a decoy instead, a hash made once at startup at the hasher's own cost, so a sign-in for an unknown email takes as long as one for an account whose hash is at that cost:
 
 ```ts
 // Once, when the module loads: the hash of a random password nobody knows.
 const decoy = await passwords.hash(crypto.randomUUID());
+if (!decoy.ok) throw new Error("The decoy password is longer than limits.maxPasswordBytes.");
 
 const user = await db.users.findByEmail(email);
-const stored = user?.passwordHash ?? (decoy.ok ? decoy.value : null);
-const check = await passwords.verify(password, stored);
+const check = await passwords.verify(password, user?.passwordHash ?? decoy.value);
+if (!check.ok) {
+  log.error("unreadable password hash", { issues: check.error.issues });
+  await passwords.verify(password, decoy.value); // take as long as a readable hash would
+}
 if (!user?.passwordHash || !check.ok || !check.value.isMatch) {
   return { error: "Wrong email or password." };
 }
 // signed in
 ```
 
-The decoy never matches a password anyone types, and the check of `user?.passwordHash` makes sure it cannot sign anyone in even if it did. Give the same answer for an unknown email and a wrong password, as above, or the answer reveals what the timing no longer does.
+The decoy never matches a password anyone types, and the check of `user?.passwordHash` makes sure it cannot sign anyone in even if it did. Give the same answer for an unknown email and a wrong password, as above, or the answer gives away what the decoy is there to hide.
+
+Two details keep the timing even. A stored hash the hasher cannot read is refused before any work, so the example checks the decoy then too; otherwise a fast answer would mark that email as one with an account. And the decoy must exist: a random UUID is 36 bytes, far under the default password limit, but a hasher with `maxPasswordBytes` below that cannot hash it, so the example stops at startup rather than run without a decoy.
+
+The decoy evens out the time only for hashes at the hasher's current cost. An account whose hash still has an older cost takes that cost's time until it is rehashed, so timing can still single out such accounts, and an even answer does not stop anyone from trying many emails. Limit sign-in attempts per address and per client as well.
 
 ## Upgrading a weak hash
 
-`needsRehash` is `true` when the password matched and the stored hash is weaker than what this hasher makes now. That is when you have the password in hand, so it is the one moment you can replace the hash:
+`needsRehash` is `true` when the password matched and the stored hash is weaker than what this hasher makes now. The only time you hold the plain password is during a sign-in, so this is the one moment you can replace the hash. Skip it and the weak hash waits for the next sign-in, which for some accounts is next year.
 
 ```ts
 if (check.value.needsRehash) {
@@ -558,7 +606,7 @@ The stored hash is compared setting by setting. It needs a rehash when any one o
 - its salt, shorter than 16 bytes;
 - its key, shorter than 32 bytes.
 
-A hash is kept when every one of them is at least the current value. A hash with more memory and fewer passes than the hasher's, such as 46 MiB and one pass against the default 19 MiB and two, is rehashed even though OWASP rates both equally strong: comparing each setting on its own keeps the rule simple to predict, and the rehash costs one extra hash at one sign-in. Lanes are not compared, since a different lane count makes a hash neither stronger nor weaker.
+A hash is kept when every one of them is at least the current value. A hash with more memory and fewer passes than the hasher's, such as 46 MiB and one pass against the default 19 MiB and two, is rehashed even though OWASP rates both equally strong: comparing each setting on its own keeps the rule simple to predict, and the price of that simplicity is one extra hash at one sign-in. Lanes are not compared, since a different lane count makes a hash neither stronger nor weaker.
 
 `needsRehash` is always `false` when the password does not match, so a wrong password never triggers a write.
 
