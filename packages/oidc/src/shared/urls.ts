@@ -58,6 +58,44 @@ export function isHttpsUrl(value: unknown): value is string {
 }
 
 /**
+ * Whether a parsed hostname is a loopback host: `localhost`, an address in `127.0.0.0/8`, or `[::1]`. Copied from
+ * `@codenhub/jwt`'s remote key set (its scope.md decision 29), so both packages draw the line in the same place; a
+ * name under `localhost`, such as `app.localhost`, is not one.
+ */
+const isLoopbackHost = (hostname: string): boolean =>
+  hostname === "localhost" || hostname === "[::1]" || /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(hostname);
+
+/**
+ * Whether the string names the host and port exactly as the URL parser serializes them, right after the `//`, so
+ * `http://127.1`, `http://LOCALHOST` or `http://localhost:80` is not read as a loopback host its text does not show.
+ */
+function hasSerializedHost(value: string, url: URL): boolean {
+  const start = url.protocol.length + 2;
+  const end = start + url.host.length;
+  const next = value.charAt(end);
+  return value.slice(start, end) === url.host && (next === "" || next === "/" || next === "?");
+}
+
+/**
+ * Tests whether a value is an absolute `http:` URL on a loopback host, by the rules of {@link isHttpsUrl}, with its
+ * host and port written as the URL parser serializes them.
+ */
+export function isLoopbackHttpUrl(value: unknown): value is string {
+  if (typeof value !== "string" || value.includes("#") || hasDisallowedUrlCharacter(value) || !URL.canParse(value)) {
+    return false;
+  }
+  const url = new URL(value);
+  return (
+    url.protocol === "http:" &&
+    hasDoubleSlashAfterScheme(value, url) &&
+    url.username === "" &&
+    url.password === "" &&
+    isLoopbackHost(url.hostname) &&
+    hasSerializedHost(value, url)
+  );
+}
+
+/**
  * Tests whether a value is an absolute URL of visible ASCII usable as a redirect URI, with no credentials and
  * no fragment.
  *

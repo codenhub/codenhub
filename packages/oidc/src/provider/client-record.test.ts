@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { checkClientRecord, findClientRecord, lifetimesOf } from "./client-record";
 import type { ClientRecord } from "./types";
 
-const KEYS = [{ alg: "ES256" }, { alg: "RS256" }];
+const PROVIDER = { publicKeys: [{ alg: "ES256" }, { alg: "RS256" }], allowInsecureLoopback: false };
 
 const valid = (overrides: Record<string, unknown> = {}): Record<string, unknown> => ({
   clientId: "client-a",
@@ -17,7 +17,7 @@ describe("checkClientRecord", () => {
   it("shouldAcceptAValidRecord", () => {
     const record = valid() as unknown as ClientRecord;
 
-    expect(checkClientRecord(record, "client-a", KEYS)).toEqual({
+    expect(checkClientRecord(record, "client-a", PROVIDER)).toEqual({
       ...record,
       grantTypes: ["authorization_code"],
       requirePkce: true,
@@ -27,7 +27,7 @@ describe("checkClientRecord", () => {
   it.each([[["https://api.example"]], [["urn:example:data", "https://api.example/v1?tenant=a"]], [[]]])(
     "shouldAcceptResourcesOfAbsoluteUris_%#",
     (resources) => {
-      expect(() => checkClientRecord(valid({ resources }), "client-a", KEYS)).not.toThrow();
+      expect(() => checkClientRecord(valid({ resources }), "client-a", PROVIDER)).not.toThrow();
     },
   );
 
@@ -45,31 +45,31 @@ describe("checkClientRecord", () => {
     ["a non-string resource", [42]],
     ["a string instead of a list", "https://api.example"],
   ])("shouldRejectResourcesWith_%s", (_, resources) => {
-    expect(() => checkClientRecord(valid({ resources }), "client-a", KEYS)).toThrow(
+    expect(() => checkClientRecord(valid({ resources }), "client-a", PROVIDER)).toThrow(
       "OidcStore.findClient: a client record must list resources, when present, as absolute URIs of visible ASCII without a fragment or a backslash, with an authority after // for a special scheme such as https",
     );
   });
 
   it("shouldRejectARecordWithAnotherClientId", () => {
-    expect(() => checkClientRecord(valid({ clientId: "client-b" }), "client-a", KEYS)).toThrow(TypeError);
+    expect(() => checkClientRecord(valid({ clientId: "client-b" }), "client-a", PROVIDER)).toThrow(TypeError);
   });
 
   it.each([undefined, null, "client-a", 42])("shouldRejectANonObjectRecord_%s", (record) => {
-    expect(() => checkClientRecord(record, "client-a", KEYS)).toThrow(TypeError);
+    expect(() => checkClientRecord(record, "client-a", PROVIDER)).toThrow(TypeError);
   });
 
   it("shouldRejectAnEmptyRedirectUriList", () => {
-    expect(() => checkClientRecord(valid({ redirectUris: [] }), "client-a", KEYS)).toThrow(TypeError);
+    expect(() => checkClientRecord(valid({ redirectUris: [] }), "client-a", PROVIDER)).toThrow(TypeError);
   });
 
   it("shouldRejectARedirectUriWithAFragment", () => {
-    expect(() => checkClientRecord(valid({ redirectUris: ["https://app.example/cb#x"] }), "client-a", KEYS)).toThrow(
-      TypeError,
-    );
+    expect(() =>
+      checkClientRecord(valid({ redirectUris: ["https://app.example/cb#x"] }), "client-a", PROVIDER),
+    ).toThrow(TypeError);
   });
 
   it("shouldRejectAJavascriptRedirectUriAndNameTheForbiddenSchemes", () => {
-    const attempt = () => checkClientRecord(valid({ redirectUris: ["javascript:alert(1)"] }), "client-a", KEYS);
+    const attempt = () => checkClientRecord(valid({ redirectUris: ["javascript:alert(1)"] }), "client-a", PROVIDER);
 
     expect(attempt).toThrow(TypeError);
     expect(attempt).toThrow("not javascript:, data:, vbscript: or file:");
@@ -77,14 +77,14 @@ describe("checkClientRecord", () => {
 
   it("shouldRejectARedirectUriWithALoneSurrogate", () => {
     const attempt = () =>
-      checkClientRecord(valid({ redirectUris: ["https://app.example/cb\uD800"] }), "client-a", KEYS);
+      checkClientRecord(valid({ redirectUris: ["https://app.example/cb\uD800"] }), "client-a", PROVIDER);
 
     expect(attempt).toThrow(TypeError);
     expect(attempt).toThrow("of visible ASCII");
   });
 
   it("shouldRejectARecordWithoutOpenidScope", () => {
-    expect(() => checkClientRecord(valid({ scopes: ["email"] }), "client-a", KEYS)).toThrow(TypeError);
+    expect(() => checkClientRecord(valid({ scopes: ["email"] }), "client-a", PROVIDER)).toThrow(TypeError);
   });
 
   describe("grantTypes", () => {
@@ -98,7 +98,7 @@ describe("checkClientRecord", () => {
       });
 
     it("shouldAcceptAClientCredentialsClientWithNoRedirectUriAndNoOpenid", () => {
-      expect(checkClientRecord(machine(), "client-a", KEYS).grantTypes).toEqual(["client_credentials"]);
+      expect(checkClientRecord(machine(), "client-a", PROVIDER).grantTypes).toEqual(["client_credentials"]);
     });
 
     it("shouldAcceptBothGrants", () => {
@@ -107,7 +107,7 @@ describe("checkClientRecord", () => {
         grantTypes: ["authorization_code", "client_credentials"],
       });
 
-      expect(checkClientRecord(record, "client-a", KEYS).grantTypes).toEqual([
+      expect(checkClientRecord(record, "client-a", PROVIDER).grantTypes).toEqual([
         "authorization_code",
         "client_credentials",
       ]);
@@ -118,7 +118,7 @@ describe("checkClientRecord", () => {
         checkClientRecord(
           machine({ grantTypes: ["authorization_code", "client_credentials"], scopes: ["openid"] }),
           "client-a",
-          KEYS,
+          PROVIDER,
         ),
       ).toThrow("at least one for authorization_code");
     });
@@ -131,13 +131,13 @@ describe("checkClientRecord", () => {
             redirectUris: ["https://app.example/callback"],
           }),
           "client-a",
-          KEYS,
+          PROVIDER,
         ),
       ).toThrow("including openid for authorization_code");
     });
 
     it("shouldRejectClientCredentialsForAPublicClient", () => {
-      expect(() => checkClientRecord(machine({ auth: { method: "none" } }), "client-a", KEYS)).toThrow(
+      expect(() => checkClientRecord(machine({ auth: { method: "none" } }), "client-a", PROVIDER)).toThrow(
         "must not allow client_credentials to a client whose auth.method is none",
       );
     });
@@ -149,7 +149,7 @@ describe("checkClientRecord", () => {
       ["a repeat", ["client_credentials", "client_credentials"]],
       ["a non-array", "client_credentials"],
     ])("shouldRejectGrantTypesWith%s", (_name, grantTypes) => {
-      expect(() => checkClientRecord(machine({ grantTypes }), "client-a", KEYS)).toThrow("grantTypes");
+      expect(() => checkClientRecord(machine({ grantTypes }), "client-a", PROVIDER)).toThrow("grantTypes");
     });
   });
 
@@ -162,11 +162,11 @@ describe("checkClientRecord", () => {
       ["a public client that asks for it", { requirePkce: true }, true],
       ["a confidential client that turns it off", { auth: confidential, requirePkce: false }, false],
     ])("shouldResolve%s", (_name, overrides, expected) => {
-      expect(checkClientRecord(valid(overrides), "client-a", KEYS).requirePkce).toBe(expected);
+      expect(checkClientRecord(valid(overrides), "client-a", PROVIDER).requirePkce).toBe(expected);
     });
 
     it("shouldRejectTurningItOffForAPublicClient", () => {
-      const attempt = () => checkClientRecord(valid({ requirePkce: false }), "client-a", KEYS);
+      const attempt = () => checkClientRecord(valid({ requirePkce: false }), "client-a", PROVIDER);
 
       expect(attempt).toThrow(TypeError);
       expect(attempt).toThrow("requirePkce");
@@ -177,7 +177,7 @@ describe("checkClientRecord", () => {
       ["a number", 0],
       ["null", null],
     ])("shouldRejectRequirePkceAs%s", (_name, requirePkce) => {
-      expect(() => checkClientRecord(valid({ auth: confidential, requirePkce }), "client-a", KEYS)).toThrow(
+      expect(() => checkClientRecord(valid({ auth: confidential, requirePkce }), "client-a", PROVIDER)).toThrow(
         "requirePkce",
       );
     });
@@ -192,13 +192,13 @@ describe("checkClientRecord", () => {
       ["a uri that does not need it", { uri: URI, sessionRequired: false }],
       ["a uri with a port and a query", { uri: "https://app.example:8443/logout?tenant=a" }],
     ])("shouldAccept%s", (_name, backchannelLogout) => {
-      expect(checkClientRecord(valid({ backchannelLogout }), "client-a", KEYS).backchannelLogout).toEqual(
+      expect(checkClientRecord(valid({ backchannelLogout }), "client-a", PROVIDER).backchannelLogout).toEqual(
         backchannelLogout,
       );
     });
 
     it("shouldAcceptARecordWithoutIt", () => {
-      expect(checkClientRecord(valid(), "client-a", KEYS)).not.toHaveProperty("backchannelLogout");
+      expect(checkClientRecord(valid(), "client-a", PROVIDER)).not.toHaveProperty("backchannelLogout");
     });
 
     it.each([
@@ -222,7 +222,7 @@ describe("checkClientRecord", () => {
       ["a sessionRequired null", { uri: URI, sessionRequired: null }],
       ["a sessionRequired number", { uri: URI, sessionRequired: 1 }],
     ])("shouldReject%s", (_name, backchannelLogout) => {
-      const attempt = () => checkClientRecord(valid({ backchannelLogout }), "client-a", KEYS);
+      const attempt = () => checkClientRecord(valid({ backchannelLogout }), "client-a", PROVIDER);
 
       expect(attempt).toThrow(TypeError);
       expect(attempt).toThrow("backchannelLogout");
@@ -232,7 +232,7 @@ describe("checkClientRecord", () => {
       ["a misspelt sessionRequired", { uri: URI, sessionRequried: true }, "backchannelLogout.sessionRequried"],
       ["a member set to undefined", { uri: URI, extra: undefined }, "backchannelLogout.extra"],
     ])("shouldRejectAnUnknownMember_%s", (_name, backchannelLogout, path) => {
-      const attempt = () => checkClientRecord(valid({ backchannelLogout }), "client-a", KEYS);
+      const attempt = () => checkClientRecord(valid({ backchannelLogout }), "client-a", PROVIDER);
 
       expect(attempt).toThrow(TypeError);
       expect(attempt).toThrow(path);
@@ -240,20 +240,55 @@ describe("checkClientRecord", () => {
 
     it("shouldNotEchoTheUriInTheError", () => {
       const attempt = () =>
-        checkClientRecord(valid({ backchannelLogout: { uri: "http://secret.example/logout" } }), "client-a", KEYS);
+        checkClientRecord(valid({ backchannelLogout: { uri: "http://secret.example/logout" } }), "client-a", PROVIDER);
 
       expect(attempt).toThrow(TypeError);
       expect(attempt).not.toThrow("secret.example");
+    });
+
+    describe("with allowInsecureLoopback", () => {
+      const LOOPBACK = { ...PROVIDER, allowInsecureLoopback: true };
+
+      it.each(["http://localhost:4000/logout", "http://127.0.0.1:4000/logout", "http://[::1]:4000/logout", URI])(
+        "shouldAccept %s",
+        (uri) => {
+          expect(
+            checkClientRecord(valid({ backchannelLogout: { uri } }), "client-a", LOOPBACK).backchannelLogout,
+          ).toEqual({ uri });
+        },
+      );
+
+      it.each(["http://app.example/logout", "http://app.localhost:4000/logout", "http://10.0.0.1/logout"])(
+        "shouldReject %s",
+        (uri) => {
+          expect(() => checkClientRecord(valid({ backchannelLogout: { uri } }), "client-a", LOOPBACK)).toThrow(
+            "backchannelLogout",
+          );
+        },
+      );
+
+      it("shouldRejectALoopbackHttpUriWhenOff", () => {
+        const attempt = () =>
+          checkClientRecord(
+            valid({ backchannelLogout: { uri: "http://localhost:4000/logout" } }),
+            "client-a",
+            PROVIDER,
+          );
+
+        expect(attempt).toThrow(
+          "OidcStore.findClient: a client record must give backchannelLogout, when present, as an object with a uri that is an absolute https URL, or http on a loopback host with allowInsecureLoopback, of visible ASCII without fragment or credentials, and a boolean sessionRequired when given",
+        );
+      });
     });
   });
 
   describe("idTokenClaims", () => {
     it.each([true, false])("shouldAcceptABoolean_%s", (idTokenClaims) => {
-      expect(checkClientRecord(valid({ idTokenClaims }), "client-a", KEYS).idTokenClaims).toBe(idTokenClaims);
+      expect(checkClientRecord(valid({ idTokenClaims }), "client-a", PROVIDER).idTokenClaims).toBe(idTokenClaims);
     });
 
     it("shouldLeaveItAbsentWhenTheRecordHasNone", () => {
-      expect(checkClientRecord(valid(), "client-a", KEYS)).not.toHaveProperty("idTokenClaims");
+      expect(checkClientRecord(valid(), "client-a", PROVIDER)).not.toHaveProperty("idTokenClaims");
     });
 
     it.each([
@@ -261,7 +296,7 @@ describe("checkClientRecord", () => {
       ["a number", 1],
       ["null", null],
     ])("shouldRejectIdTokenClaimsAs%s", (_name, idTokenClaims) => {
-      const attempt = () => checkClientRecord(valid({ idTokenClaims }), "client-a", KEYS);
+      const attempt = () => checkClientRecord(valid({ idTokenClaims }), "client-a", PROVIDER);
 
       expect(attempt).toThrow(TypeError);
       expect(attempt).toThrow("idTokenClaims");
@@ -270,13 +305,13 @@ describe("checkClientRecord", () => {
 
   describe("idTokenSigningAlg", () => {
     it.each(["ES256", "RS256"])("shouldAcceptAnAlgorithmASigningKeyHas_%s", (idTokenSigningAlg) => {
-      expect(checkClientRecord(valid({ idTokenSigningAlg }), "client-a", KEYS).idTokenSigningAlg).toBe(
+      expect(checkClientRecord(valid({ idTokenSigningAlg }), "client-a", PROVIDER).idTokenSigningAlg).toBe(
         idTokenSigningAlg,
       );
     });
 
     it("shouldAcceptARecordWithoutIt", () => {
-      expect(checkClientRecord(valid(), "client-a", KEYS).idTokenSigningAlg).toBeUndefined();
+      expect(checkClientRecord(valid(), "client-a", PROVIDER).idTokenSigningAlg).toBeUndefined();
     });
 
     it.each([
@@ -288,7 +323,7 @@ describe("checkClientRecord", () => {
       ["a non-string", 256],
       ["an empty string", ""],
     ])("shouldRejectAnIdTokenSigningAlgOf%s", (_name, idTokenSigningAlg) => {
-      const attempt = () => checkClientRecord(valid({ idTokenSigningAlg }), "client-a", KEYS);
+      const attempt = () => checkClientRecord(valid({ idTokenSigningAlg }), "client-a", PROVIDER);
 
       expect(attempt).toThrow(TypeError);
       expect(attempt).toThrow("idTokenSigningAlg");
@@ -296,7 +331,7 @@ describe("checkClientRecord", () => {
   });
 
   it("shouldRejectAnUnsupportedAuthMethod", () => {
-    expect(() => checkClientRecord(valid({ auth: { method: "tls_client_auth" } }), "client-a", KEYS)).toThrow(
+    expect(() => checkClientRecord(valid({ auth: { method: "tls_client_auth" } }), "client-a", PROVIDER)).toThrow(
       TypeError,
     );
   });
@@ -309,7 +344,7 @@ describe("checkClientRecord", () => {
     ["a single string, as the old secretHash member held", "hash"],
   ])("shouldRejectClientSecretBasicWithSecretHashes%s", (_name, secretHashes) => {
     const attempt = () =>
-      checkClientRecord(valid({ auth: { method: "client_secret_basic", secretHashes } }), "client-a", KEYS);
+      checkClientRecord(valid({ auth: { method: "client_secret_basic", secretHashes } }), "client-a", PROVIDER);
 
     expect(attempt).toThrow(TypeError);
     expect(attempt).toThrow("auth.secretHashes");
@@ -320,25 +355,29 @@ describe("checkClientRecord", () => {
       checkClientRecord(
         valid({ auth: { method: "client_secret_basic", secretHashes: ["old", "new"] } }),
         "client-a",
-        KEYS,
+        PROVIDER,
       ),
     ).not.toThrow();
   });
 
   it("shouldRejectClientSecretPostWithoutSecretHash", () => {
-    expect(() => checkClientRecord(valid({ auth: { method: "client_secret_post" } }), "client-a", KEYS)).toThrow(
+    expect(() => checkClientRecord(valid({ auth: { method: "client_secret_post" } }), "client-a", PROVIDER)).toThrow(
       TypeError,
     );
   });
 
   it("shouldAcceptClientSecretPostWithASecretHash", () => {
     expect(() =>
-      checkClientRecord(valid({ auth: { method: "client_secret_post", secretHashes: ["hash"] } }), "client-a", KEYS),
+      checkClientRecord(
+        valid({ auth: { method: "client_secret_post", secretHashes: ["hash"] } }),
+        "client-a",
+        PROVIDER,
+      ),
     ).not.toThrow();
   });
 
   it("shouldRejectClientSecretJwtWithoutKey", () => {
-    expect(() => checkClientRecord(valid({ auth: { method: "client_secret_jwt" } }), "client-a", KEYS)).toThrow(
+    expect(() => checkClientRecord(valid({ auth: { method: "client_secret_jwt" } }), "client-a", PROVIDER)).toThrow(
       TypeError,
     );
   });
@@ -350,7 +389,7 @@ describe("checkClientRecord", () => {
     ["a null entry", { keys: [null] }],
   ])("shouldRejectClientSecretJwtWith %s", (_name, auth) => {
     expect(() =>
-      checkClientRecord(valid({ auth: { method: "client_secret_jwt", ...auth } }), "client-a", KEYS),
+      checkClientRecord(valid({ auth: { method: "client_secret_jwt", ...auth } }), "client-a", PROVIDER),
     ).toThrow(
       expect.objectContaining({
         name: "TypeError",
@@ -364,15 +403,15 @@ describe("checkClientRecord", () => {
       checkClientRecord(
         valid({ auth: { method: "client_secret_jwt", keys: [{ kind: "secret" }, { kind: "secret" }] } }),
         "client-a",
-        KEYS,
+        PROVIDER,
       ),
     ).not.toThrow();
   });
 
   it("shouldRejectPrivateKeyJwtWithKeysLackingSelect", () => {
-    expect(() => checkClientRecord(valid({ auth: { method: "private_key_jwt", keys: {} } }), "client-a", KEYS)).toThrow(
-      TypeError,
-    );
+    expect(() =>
+      checkClientRecord(valid({ auth: { method: "private_key_jwt", keys: {} } }), "client-a", PROVIDER),
+    ).toThrow(TypeError);
   });
 
   describe("ttl", () => {
@@ -380,12 +419,12 @@ describe("checkClientRecord", () => {
       const low = { code: 1, accessToken: 60, idToken: 60, refreshToken: 60 };
       const high = { code: 600, accessToken: 86_400, idToken: 86_400, refreshToken: 31_536_000 };
 
-      expect(() => checkClientRecord(valid({ ttl: low }), "client-a", KEYS)).not.toThrow();
-      expect(() => checkClientRecord(valid({ ttl: high }), "client-a", KEYS)).not.toThrow();
+      expect(() => checkClientRecord(valid({ ttl: low }), "client-a", PROVIDER)).not.toThrow();
+      expect(() => checkClientRecord(valid({ ttl: high }), "client-a", PROVIDER)).not.toThrow();
     });
 
     it("shouldAcceptAnEmptyTtlAndKeepIt", () => {
-      expect(checkClientRecord(valid({ ttl: {} }), "client-a", KEYS).ttl).toEqual({});
+      expect(checkClientRecord(valid({ ttl: {} }), "client-a", PROVIDER).ttl).toEqual({});
     });
 
     it.each([
@@ -402,7 +441,7 @@ describe("checkClientRecord", () => {
       ["idToken", "600"],
       ["refreshToken", null],
     ])("shouldRejectTtl_%s_of_%s", (name, value) => {
-      const attempt = () => checkClientRecord(valid({ ttl: { [name as string]: value } }), "client-a", KEYS);
+      const attempt = () => checkClientRecord(valid({ ttl: { [name as string]: value } }), "client-a", PROVIDER);
 
       expect(attempt).toThrow(TypeError);
       expect(attempt).toThrow(`ttl.${name}`);
@@ -414,7 +453,7 @@ describe("checkClientRecord", () => {
       ["an array", [60]],
       ["a number", 60],
     ])("shouldRejectTtlThatIs%s", (_name, ttl) => {
-      expect(() => checkClientRecord(valid({ ttl }), "client-a", KEYS)).toThrow(TypeError);
+      expect(() => checkClientRecord(valid({ ttl }), "client-a", PROVIDER)).toThrow(TypeError);
     });
 
     it.each([
@@ -422,14 +461,14 @@ describe("checkClientRecord", () => {
       ["a lifetime the client cannot set", { interaction: 600 }, "ttl.interaction"],
       ["a member set to undefined", { accessToken: 60, extra: undefined }, "ttl.extra"],
     ])("shouldRejectAnUnknownMember_%s", (_name, ttl, path) => {
-      const attempt = () => checkClientRecord(valid({ ttl }), "client-a", KEYS);
+      const attempt = () => checkClientRecord(valid({ ttl }), "client-a", PROVIDER);
 
       expect(attempt).toThrow(TypeError);
       expect(attempt).toThrow(path);
     });
 
     it("shouldCutALongUnknownMemberName", () => {
-      const attempt = () => checkClientRecord(valid({ ttl: { ["x".repeat(200)]: 60 } }), "client-a", KEYS);
+      const attempt = () => checkClientRecord(valid({ ttl: { ["x".repeat(200)]: 60 } }), "client-a", PROVIDER);
 
       expect(attempt).toThrow(`ttl.${"x".repeat(64)}...`);
       expect(attempt).not.toThrow("x".repeat(65));
@@ -437,12 +476,12 @@ describe("checkClientRecord", () => {
 
     it("shouldStillAcceptAStoreOwnMemberOnTheRecord", () => {
       expect(() =>
-        checkClientRecord({ ...valid({ ttl: { accessToken: 60 } }), insertedAt: 1 }, "client-a", KEYS),
+        checkClientRecord({ ...valid({ ttl: { accessToken: 60 } }), insertedAt: 1 }, "client-a", PROVIDER),
       ).not.toThrow();
     });
 
     it("shouldNotNameTheRejectedValue", () => {
-      expect(() => checkClientRecord(valid({ ttl: { accessToken: 12_345_678 } }), "client-a", KEYS)).toThrow(
+      expect(() => checkClientRecord(valid({ ttl: { accessToken: 12_345_678 } }), "client-a", PROVIDER)).toThrow(
         /^(?!.*12345678)/,
       );
     });
@@ -456,39 +495,39 @@ describe("findClientRecord", () => {
   };
 
   it("returns the checked record of the client asked for", async () => {
-    expect(await findClientRecord(caseInsensitiveStore, "client-a", KEYS)).toMatchObject({ clientId: "client-a" });
+    expect(await findClientRecord(caseInsensitiveStore, "client-a", PROVIDER)).toMatchObject({ clientId: "client-a" });
   });
 
   it("treats a record of another identifier as no client", async () => {
-    expect(await findClientRecord(caseInsensitiveStore, "CLIENT-A", KEYS)).toBeUndefined();
+    expect(await findClientRecord(caseInsensitiveStore, "CLIENT-A", PROVIDER)).toBeUndefined();
   });
 
   it("returns undefined when the store finds no client", async () => {
-    expect(await findClientRecord({ findClient: async () => undefined }, "client-a", KEYS)).toBeUndefined();
+    expect(await findClientRecord({ findClient: async () => undefined }, "client-a", PROVIDER)).toBeUndefined();
   });
 
   it("throws TypeError for a malformed record of the client asked for", async () => {
     await expect(
-      findClientRecord({ findClient: async () => valid({ scopes: "openid" }) as never }, "client-a", KEYS),
+      findClientRecord({ findClient: async () => valid({ scopes: "openid" }) as never }, "client-a", PROVIDER),
     ).rejects.toThrow(TypeError);
   });
 
   it("refuses a sparse list of grant types", async () => {
     const grantTypes = Object.assign(["authorization_code"], { length: 2 });
 
-    expect(() => checkClientRecord(valid({ grantTypes }), "client-a", KEYS)).toThrow(TypeError);
+    expect(() => checkClientRecord(valid({ grantTypes }), "client-a", PROVIDER)).toThrow(TypeError);
   });
 
   it("refuses a sparse list of redirect URIs", async () => {
     const redirectUris = Object.assign(["https://app.example/callback"], { length: 2 });
 
-    expect(() => checkClientRecord(valid({ redirectUris }), "client-a", KEYS)).toThrow(TypeError);
+    expect(() => checkClientRecord(valid({ redirectUris }), "client-a", PROVIDER)).toThrow(TypeError);
   });
 });
 
 describe("lifetimesOf", () => {
   const provider = { code: 60, interaction: 1800, accessToken: 600, idToken: 600, refreshToken: 2_592_000 };
-  const client = (ttl?: Record<string, number>) => checkClientRecord(valid({ ttl }), "client-a", KEYS);
+  const client = (ttl?: Record<string, number>) => checkClientRecord(valid({ ttl }), "client-a", PROVIDER);
 
   it("shouldReturnTheProviderLifetimesForAClientWithoutTtl", () => {
     expect(lifetimesOf(provider, client())).toEqual(provider);

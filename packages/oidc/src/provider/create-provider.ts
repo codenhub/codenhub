@@ -108,9 +108,10 @@ async function answerRequest(context: ProviderContext, request: Request): Promis
  * @param options - The issuer, signing keys, store, claims callback, and optional scopes, lifetimes, and
  * endpoints.
  * @returns A frozen provider. Its `metadata` is the discovery document it publishes.
- * @throws {TypeError} When an option is invalid, such as a non-`https` issuer, a store missing a method, two
- * signing keys with the same `kid`, a lifetime outside its range, a member that is not an option (such as a
- * misspelled `ttl.acessToken`, at any level), or an issuer or endpoint not written as the URL parser serializes it.
+ * @throws {TypeError} When an option is invalid, such as a non-`https` issuer (an `http` one is accepted only on a
+ * loopback host, with `allowInsecureLoopback`), a store missing a method, two signing keys with the same `kid`, a
+ * lifetime outside its range, a member that is not an option (such as a misspelled `ttl.acessToken`, at any level),
+ * or an issuer or endpoint not written as the URL parser serializes it.
  * The message names the option, never its value.
  * @example
  * ```ts

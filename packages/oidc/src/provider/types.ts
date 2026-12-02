@@ -125,7 +125,8 @@ export interface ClientRecord {
     /**
      * The client's `backchannel_logout_uri`: an absolute `https` URL of visible ASCII, without a fragment or
      * credentials. It is called by the app's server, not by a browser, so it is held to the rule of every
-     * server-to-server URL, which is `https`.
+     * server-to-server URL, which is `https`. With {@link ProviderOptions.allowInsecureLoopback}, it may also be an
+     * `http` URL on a loopback host.
      */
     readonly uri: string;
     /**
@@ -561,9 +562,20 @@ export interface ProviderOptions {
    * The issuer identifier: an `https` URL of visible ASCII, with no query, fragment or credentials, used byte for
    * byte everywhere. It must be written as the URL parser serializes it, with a lowercase scheme and host, no
    * default port and no dot segments, so `https://OP.example` or `https://op.example:443` is refused;
-   * `https://op.example`, which the parser reads with an empty path, is accepted as written.
+   * `https://op.example`, which the parser reads with an empty path, is accepted as written. With
+   * {@link ProviderOptions.allowInsecureLoopback}, it may also be an `http` URL on a loopback host.
    */
   readonly issuer: string;
+  /**
+   * Accepts an `http` URL on a loopback host, `localhost`, an address in `127.0.0.0/8` or `[::1]`, for the issuer,
+   * every endpoint, and a client record's back-channel logout URI, so a provider can run on `http://localhost:3000`
+   * during local development. Every other `http` URL is still refused, as is a name under `localhost` such as
+   * `app.localhost`, and the host must be written as the URL parser serializes it. Turn it on only in development:
+   * OpenID Connect requires an `https` issuer.
+   *
+   * @defaultValue `false`
+   */
+  readonly allowInsecureLoopback?: boolean;
   /**
    * Key pairs from `generateKeyPair` or `importPrivateKey`/`importPublicKey`, each with a unique `kid`.
    * A client's ID tokens are signed with the first key of the algorithm its `idTokenSigningAlg` names, or without

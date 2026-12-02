@@ -329,3 +329,31 @@ describe("backchannelLogout", () => {
     expect(String((error as Error).message)).not.toContain("secret-subject");
   });
 });
+
+describe("backchannelLogout with allowInsecureLoopback", () => {
+  const LOOPBACK_URI = "http://localhost:4000/backchannel-logout";
+
+  const providerFor = async (allowInsecureLoopback: boolean): Promise<Provider> =>
+    createProvider({
+      issuer: ISSUER,
+      allowInsecureLoopback,
+      signingKeys: [await generateKeyPair({ alg: "ES256", kid: "ec-1" })],
+      store: createMemoryStore({ clients: [client("rp", { backchannelLogout: { uri: LOOPBACK_URI } })] }),
+      claims: () => ({}),
+      now: () => NOW_MS,
+    });
+
+  it("posts to a client's http URI on a loopback host when on", async () => {
+    const op = await providerFor(true);
+
+    const request = await op.backchannelLogout({ clientId: "rp", sessionId: "sid-1" });
+
+    expect(request?.url).toBe(LOOPBACK_URI);
+  });
+
+  it("throws TypeError for that URI when off", async () => {
+    const op = await providerFor(false);
+
+    await expect(op.backchannelLogout({ clientId: "rp", sessionId: "sid-1" })).rejects.toThrow(TypeError);
+  });
+});
