@@ -37,7 +37,7 @@ const manifest = JSON.parse(await readFile(packagePath, "utf8")) as PackageManif
 const isTailwindExport = (subpath: string) => subpath === "./tw" || subpath.endsWith("/tw");
 // Every export but the manifest and the Vite plugin, which is JavaScript.
 const stylesheetSubpaths = Object.keys(manifest.exports).filter(
-  (subpath) => subpath !== "./package.json" && subpath !== "./vite",
+  (subpath) => !["./package.json", "./vite", "./gampi"].includes(subpath),
 );
 const exportTargets = Object.entries(manifest.exports).flatMap(([subpath, target]) =>
   typeof target === "string"
@@ -223,10 +223,12 @@ const representativePublicRules = [".box{--_fill-cap:100%;--_cap-lift:0%;--_d-fi
 /* An optional peer still takes part in npm's resolution: a project on Tailwind
    3, or on 4.x below the documented floor, failed `npm install` with ERESOLVE
    even when it only linked the compiled CSS. The floor is documented instead.
-   Vite is the one peer, accepted for the plugin (`docs/internal/vite.md`). */
-test("declares no peer but an optional Vite, so no consumer's Tailwind blocks the install", () => {
-  expect(manifest.peerDependencies).toEqual({ vite: ">=5.0.0" });
-  expect(manifest.peerDependenciesMeta).toEqual({ vite: { optional: true } });
+   Vite is a peer, accepted for the plugin (`docs/internal/vite.md`), and
+   `gampi` the other, for the source `/gampi` exports, whose range is meant to
+   be reported (docs/specs/css-build.md, "A source"). */
+test("declares no peer but an optional Vite and gampi, so no consumer's Tailwind blocks the install", () => {
+  expect(manifest.peerDependencies).toEqual({ gampi: "^0.1.0", vite: ">=5.0.0" });
+  expect(manifest.peerDependenciesMeta).toEqual({ gampi: { optional: true }, vite: { optional: true } });
 });
 
 test("every declared package export target exists after build", async () => {

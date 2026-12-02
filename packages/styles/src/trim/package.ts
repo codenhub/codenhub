@@ -52,6 +52,10 @@ export function readPackageFile(relativePath: string): Promise<string> {
   return fs.readFile(path.resolve(packageRoot, relativePath), "utf8");
 }
 
+export function readPackageFileSync(relativePath: string): string {
+  return readFileSync(path.resolve(packageRoot, relativePath), "utf8");
+}
+
 /* The files this package ships under `dist/`, by size, so a content file is
    compared with one only when the sizes agree. */
 export async function readShippedSizes(): Promise<Map<number, string[]>> {

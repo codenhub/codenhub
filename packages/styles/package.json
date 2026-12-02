@@ -228,6 +228,11 @@
       "import": "./dist/native.css",
       "default": "./dist/native.css"
     },
+    "./gampi": {
+      "types": "./dist/gampi.d.ts",
+      "import": "./dist/gampi.js",
+      "default": "./dist/gampi.js"
+    },
     "./vite": {
       "types": "./dist/vite.d.ts",
       "import": "./dist/vite.js",
@@ -244,14 +249,15 @@
     "debug": "pnpm build && pnpm --filter=@codenhub/styles-debug dev",
     "demo": "pnpm build && pnpm --filter=@codenhub/styles-demo dev",
     "generate": "node scripts/generate-palette.mjs",
-    "build": "pnpm clean && node scripts/build-styles.mjs && pnpm build:tw && pnpm build:classes && pnpm build:utilities && pnpm build:cli && pnpm build:vite",
+    "build": "pnpm clean && node scripts/build-styles.mjs && pnpm build:tw && pnpm build:classes && pnpm build:utilities && pnpm build:cli && pnpm build:vite && pnpm build:gampi",
     "build:styles": "node scripts/build-styles.mjs --styles",
     "build:aesthetics": "node scripts/build-styles.mjs --aesthetics",
     "build:tw": "node scripts/build-tw.mjs",
     "build:classes": "node scripts/build-classes.mjs",
     "build:utilities": "node scripts/build-utilities.mjs",
-    "build:cli": "tsdown src/cli/cli.ts --format esm --no-clean --no-fixed-extension --no-dts",
-    "build:vite": "tsdown src/vite.ts --format esm --no-clean --no-fixed-extension --dts",
+    "build:cli": "tsdown src/cli/cli.ts --format esm --no-clean --no-fixed-extension --no-dts --deps.always-bundle gampi",
+    "build:vite": "tsdown src/vite.ts --format esm --no-clean --no-fixed-extension --dts --deps.always-bundle gampi",
+    "build:gampi": "tsdown src/gampi.ts --format esm --no-clean --no-fixed-extension --dts --deps.never-bundle gampi",
     "prepublishOnly": "pnpm --filter=@codenhub/icons build && pnpm build && pnpm typecheck && pnpm test",
     "status:npm": "npm view @codenhub/styles version dist-tags time --json && npm dist-tag ls @codenhub/styles && npm access get status @codenhub/styles",
     "status:pack": "npm pack --dry-run --ignore-scripts",
@@ -281,9 +287,13 @@
     "vitest": "catalog:"
   },
   "peerDependencies": {
+    "gampi": "^0.1.0",
     "vite": ">=5.0.0"
   },
   "peerDependenciesMeta": {
+    "gampi": {
+      "optional": true
+    },
     "vite": {
       "optional": true
     }

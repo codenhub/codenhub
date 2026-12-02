@@ -1,6 +1,6 @@
 ---
 status: IMPLEMENTED
-last_updated: 2026-11-25
+last_updated: 2026-12-02
 scope: Approved exceptions for workspace packages.
 ---
 
@@ -28,6 +28,14 @@ An exception to a rule that `hub check` enforces MUST also declare a `Checks byp
 - **Why acceptable:** The `/tw` files are source the consumer's own Tailwind compiles, so the consumer supplies Tailwind by running it, and the package never resolves it. Declared as an optional peer until 0.11.0, it still took part in npm's resolution: a project on Tailwind 3, or on 4.x below the floor, failed `npm install` with `ERESOLVE`, even one that only linked the compiled CSS, which needs no Tailwind. The supported range is stated in `packages/styles/docs/integrating/tailwind.md` instead, where `.github/workflows/tailwind.yml` reads the floor it tests, and `packages/styles/docs/internal/model.md`, "No Tailwind peer", records the decision. The cost is that no package manager checks a `/tw` consumer's Tailwind version.
 - **Temporary or permanent:** Permanent while npm fails an install on an out-of-range optional peer.
 - **Reevaluate when:** npm treats an optional peer's range as a warning, as pnpm does; or `/tw` moves to a package of its own, whose every consumer runs Tailwind and could take a required peer.
+
+## `@codenhub/styles`: `gampi` is inlined and a peer
+
+- **Rules bypassed:** `docs/specs/packages-lifecycle.md`, "A private workspace package" (a package listed in `codenhub.bundled` is inlined, so no built file names it).
+- **Checks bypassed:** `dependencies/bundled-leaked`.
+- **Where it applies:** `packages/styles/dist/gampi.js`, which the `/gampi` export names. `chs` and the Vite plugin still inline `gampi`.
+- **Why acceptable:** `/gampi` is the package's source for `gampi build` and the `gampi` plugins, which a project installs and runs itself, so the source uses that project's `gampi` through the optional peer [CSS build → A source](./css-build.md#a-source) settles. Inlining a second copy would let the two disagree on a variant or the layer order. `chs` and the Vite plugin run without `gampi` installed, so they keep inlining it until they are removed.
+- **Temporary or permanent:** Temporary. Remove this entry in the change that removes `chs` and `/vite`, which also takes `gampi` out of `codenhub.bundled`.
 
 ## `@codenhub/styles`: no visual regression baselines
 
