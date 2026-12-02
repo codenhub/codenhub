@@ -1,6 +1,7 @@
 import type { KeyPair, PublicKey } from "@codenhub/jwt";
 
 import { deepFreeze } from "../shared/result";
+import type { Prompt } from "../shared/types";
 import { isHttpsUrl, isLoopbackHttpUrl } from "../shared/urls";
 import type {
   AccessTokenClaimsRequest,
@@ -103,6 +104,15 @@ export interface ResolvedEndpoints {
   readonly endSession: string;
 }
 
+/** The values of the discovery members the `metadata` option may narrow, after narrowing. */
+export interface Advertised {
+  readonly grantTypes: readonly string[];
+  readonly tokenAuthMethods: readonly string[];
+  readonly revocationAuthMethods: readonly string[];
+  readonly scopes: readonly string[];
+  readonly prompts: readonly Prompt[];
+}
+
 /** Provider options after validation, as every endpoint reads them. */
 export interface ResolvedOptions {
   readonly issuer: string;
@@ -120,8 +130,13 @@ export interface ResolvedOptions {
    * `verificationKeys`, which never sign.
    */
   readonly publishedKeys: readonly PublicKey[];
-  /** Extra discovery members, a deep-frozen copy of the `metadata` option; buildMetadata refuses a computed one. */
+  /**
+   * Extra discovery members, a deep-frozen copy of the `metadata` option without the members it narrows;
+   * buildMetadata refuses a computed one.
+   */
   readonly metadata: Readonly<Record<string, unknown>>;
+  /** What discovery advertises for the members the `metadata` option may narrow, and the prompts the provider accepts. */
+  readonly advertised: Advertised;
   readonly store: OidcStore;
   readonly claims: (
     request: ClaimsRequest,
@@ -569,6 +584,85 @@ function readMetadata(metadata: unknown): Readonly<Record<string, unknown>> {
 
 const EMPTY_METADATA: Readonly<Record<string, unknown>> = Object.freeze({});
 
+const GRANT_TYPES: readonly string[] = Object.freeze(["authorization_code", "refresh_token", "client_credentials"]);
+const CLIENT_AUTH_METHODS: readonly string[] = Object.freeze([
+  "client_secret_basic",
+  "client_secret_post",
+  "client_secret_jwt",
+  "private_key_jwt",
+  "none",
+]);
+/** The `prompt` values of OpenID Connect Core §3.1.2.1, and `create` of Initiating User Registration via OpenID Connect 1.0. */
+const PROMPTS: readonly Prompt[] = Object.freeze(["none", "login", "consent", "select_account", "create"]);
+
+/** The discovery members the `metadata` option may narrow. */
+const NARROWABLE_MEMBERS: readonly string[] = [
+  "grant_types_supported",
+  "token_endpoint_auth_methods_supported",
+  "revocation_endpoint_auth_methods_supported",
+  "scopes_supported",
+  "prompt_values_supported",
+];
+
+/**
+ * Reads one narrowed member: a non-empty list of distinct strings, each one the provider computes, that keeps
+ * `required` when one is given. The list was already copied and frozen by {@link readMetadata}.
+ */
+function readNarrowed<T extends string>(
+  metadata: Readonly<Record<string, unknown>>,
+  name: string,
+  computed: readonly T[],
+  required?: T,
+): readonly T[] | undefined {
+  const value = metadata[name];
+  if (value === undefined) {
+    return undefined;
+  }
+  if (
+    !Array.isArray(value) ||
+    value.length === 0 ||
+    !value.every((entry) => typeof entry === "string") ||
+    new Set(value).size !== value.length
+  ) {
+    return fail(`metadata.${name}`, "must be a non-empty array of distinct strings");
+  }
+  const isComputed = (entry: string): entry is T => (computed as readonly string[]).includes(entry);
+  if (!value.every(isComputed)) {
+    return fail(`metadata.${name}`, "must list only values the provider computes for it");
+  }
+  if (required !== undefined && !value.includes(required)) {
+    return fail(`metadata.${name}`, `must include ${required}`);
+  }
+  return value;
+}
+
+/**
+ * Reads the members of the `metadata` option that narrow a computed one. The token and revocation endpoints share
+ * client authentication, so when only one of their method lists is given, the other takes the same value.
+ */
+function readAdvertised(
+  metadata: Readonly<Record<string, unknown>>,
+  scopeClaims: ReadonlyMap<string, readonly string[]>,
+): Advertised {
+  const tokenAuthMethods = readNarrowed(metadata, "token_endpoint_auth_methods_supported", CLIENT_AUTH_METHODS);
+  const revocationAuthMethods = readNarrowed(
+    metadata,
+    "revocation_endpoint_auth_methods_supported",
+    CLIENT_AUTH_METHODS,
+  );
+  return Object.freeze({
+    grantTypes: readNarrowed(metadata, "grant_types_supported", GRANT_TYPES, "authorization_code") ?? GRANT_TYPES,
+    tokenAuthMethods: tokenAuthMethods ?? revocationAuthMethods ?? CLIENT_AUTH_METHODS,
+    revocationAuthMethods: revocationAuthMethods ?? tokenAuthMethods ?? CLIENT_AUTH_METHODS,
+    scopes: readNarrowed(metadata, "scopes_supported", [...scopeClaims.keys()], "openid") ?? [...scopeClaims.keys()],
+    prompts: readNarrowed(metadata, "prompt_values_supported", PROMPTS) ?? PROMPTS,
+  });
+}
+
+/** The `metadata` option without the members {@link readAdvertised} reads. */
+const withoutNarrowed = (metadata: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>> =>
+  Object.freeze(Object.fromEntries(Object.entries(metadata).filter(([name]) => !NARROWABLE_MEMBERS.includes(name))));
+
 /**
  * Validates provider options once, at creation.
  *
@@ -608,6 +702,8 @@ export function resolveOptions(options: ProviderOptions): ResolvedOptions {
     }
   }
   const clock = options.now ?? Date.now;
+  const metadata = readMetadata(options.metadata);
+  const scopeClaims = readScopes(options.scopes);
   return Object.freeze({
     issuer,
     allowInsecureLoopback,
@@ -616,10 +712,11 @@ export function resolveOptions(options: ProviderOptions): ResolvedOptions {
     signingKeys: Object.freeze([...signingKeys]),
     publicKeys,
     publishedKeys: Object.freeze([...publicKeys, ...readVerificationKeys(options.verificationKeys, signingKeys)]),
-    metadata: readMetadata(options.metadata),
+    metadata: withoutNarrowed(metadata),
+    advertised: readAdvertised(metadata, scopeClaims),
     store: readStore(options.store),
     claims: options.claims,
-    scopeClaims: readScopes(options.scopes),
+    scopeClaims,
     ttl: Object.freeze(readTtl(options.ttl)),
     accessToken,
     now: () => readSeconds(clock()),

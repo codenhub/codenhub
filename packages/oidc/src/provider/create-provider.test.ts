@@ -605,14 +605,88 @@ describe("createProvider metadata", () => {
     expect(({} as Record<string, unknown>).polluted).toBeUndefined();
   });
 
-  it.each(["issuer", "response_modes_supported", "prompt_values_supported", "jwks_uri", "claims_parameter_supported"])(
-    "throws TypeError for %s, which the provider computes",
-    async (member) => {
-      expect(thrownBy(await optionsWith({ metadata: { [member]: "x" } }))?.message).toBe(
-        `createProvider: metadata.${member} is a member the provider computes`,
-      );
-    },
-  );
+  it.each([
+    "issuer",
+    "response_modes_supported",
+    "response_types_supported",
+    "claims_supported",
+    "token_endpoint_auth_signing_alg_values_supported",
+    "jwks_uri",
+    "claims_parameter_supported",
+  ])("throws TypeError for %s, which the provider computes", async (member) => {
+    expect(thrownBy(await optionsWith({ metadata: { [member]: "x" } }))?.message).toBe(
+      `createProvider: metadata.${member} is a member the provider computes`,
+    );
+  });
+
+  it.each([
+    "token_endpoint_auth_signing_alg_values_supported",
+    "revocation_endpoint_auth_signing_alg_values_supported",
+  ])("throws TypeError for %s even when narrowed auth methods leave it out", async (member) => {
+    const metadata = {
+      token_endpoint_auth_methods_supported: ["client_secret_basic"],
+      revocation_endpoint_auth_methods_supported: ["client_secret_basic"],
+      [member]: ["HS256"],
+    };
+
+    expect(thrownBy(await optionsWith({ metadata }))?.message).toBe(
+      `createProvider: metadata.${member} is a member the provider computes`,
+    );
+  });
+
+  const NARROWABLE = [
+    "grant_types_supported",
+    "token_endpoint_auth_methods_supported",
+    "revocation_endpoint_auth_methods_supported",
+    "scopes_supported",
+    "prompt_values_supported",
+  ];
+
+  it.each(
+    NARROWABLE.flatMap((member) =>
+      [
+        ["a string", "x"],
+        ["an object", { a: "x" }],
+        ["an empty array", []],
+        ["a non-string entry", [1]],
+        ["a repeated entry", ["openid", "openid"]],
+      ].map(([label, value]) => [member, label, value] as const),
+    ),
+  )("throws TypeError for %s as %s", async (member, _label, value) => {
+    expect(thrownBy(await optionsWith({ metadata: { [member]: value } }))?.message).toBe(
+      `createProvider: metadata.${member} must be a non-empty array of distinct strings`,
+    );
+  });
+
+  it.each([
+    ["grant_types_supported", ["authorization_code", "implicit"]],
+    ["token_endpoint_auth_methods_supported", ["tls_client_auth"]],
+    ["revocation_endpoint_auth_methods_supported", ["none", "self_signed_tls_client_auth"]],
+    ["scopes_supported", ["openid", "read:orders"]],
+    ["prompt_values_supported", ["login", "unknown"]],
+  ])("throws TypeError for %s naming a value the provider does not compute", async (member, value) => {
+    expect(thrownBy(await optionsWith({ metadata: { [member]: value } }))?.message).toBe(
+      `createProvider: metadata.${member} must list only values the provider computes for it`,
+    );
+  });
+
+  it("accepts a scope the scopes option adds", async () => {
+    const options = await optionsWith({
+      scopes: { "read:orders": [] },
+      metadata: { scopes_supported: ["openid", "read:orders"] },
+    });
+
+    expect(createProvider(options).metadata.scopes_supported).toEqual(["openid", "read:orders"]);
+  });
+
+  it.each([
+    ["grant_types_supported", ["refresh_token"], "authorization_code"],
+    ["scopes_supported", ["profile"], "openid"],
+  ])("throws TypeError for %s leaving out its required value", async (member, value, required) => {
+    expect(thrownBy(await optionsWith({ metadata: { [member]: value } }))?.message).toBe(
+      `createProvider: metadata.${member} must include ${required}`,
+    );
+  });
 
   class Policy {
     readonly uri = "https://sso.example/policy";

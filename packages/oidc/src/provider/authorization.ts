@@ -95,8 +95,6 @@ const GRANT_MEMBERS: Readonly<Record<keyof AuthorizationGrant, true>> = {
   acr: true,
   sessionId: true,
 };
-/** The `prompt` values of OpenID Connect Core §3.1.2.1, and `create` of Initiating User Registration via OpenID Connect 1.0. */
-const PROMPTS: readonly Prompt[] = ["none", "login", "consent", "select_account", "create"];
 /** The response modes this provider answers with: the query (RFC 6749 §4.1.2) and OAuth 2.0 Form Post Response Mode. */
 const RESPONSE_MODES: readonly ResponseMode[] = ["query", "form_post"];
 /**
@@ -298,8 +296,6 @@ const isNameArray = (value: unknown): value is string[] =>
 
 const isNonNegativeInteger = (value: unknown): value is number =>
   typeof value === "number" && Number.isInteger(value) && value >= 0;
-
-const isPrompt = (value: string): value is Prompt => (PROMPTS as readonly string[]).includes(value);
 
 /** The response for a request the app must render itself, because nothing it names can be trusted. */
 function renderError(issue: OidcIssue): Failure {
@@ -522,14 +518,19 @@ function readCodeChallenge({ client, parameters, target }: RequestContext): Chec
   return { ok: true, value: challenge };
 }
 
-/** Prompt values split on single spaces; `none` must stand alone, since it forbids any interaction. */
-function readPrompt({ parameters, target }: RequestContext): Checked<readonly Prompt[]> {
+/**
+ * Prompt values split on single spaces; `none` must stand alone, since it forbids any interaction. A value discovery
+ * does not advertise is refused with `invalid_request`, as Initiating User Registration via OpenID Connect 1.0 §4.1
+ * asks, whether the provider never knew it or the `metadata` option narrowed it away.
+ */
+function readPrompt({ options, parameters, target }: RequestContext): Checked<readonly Prompt[]> {
   const requested = parameters.get("prompt");
   if (requested === undefined) {
     return { ok: true, value: [] };
   }
   const values = [...new Set(requested.split(" "))];
-  const prompts = values.filter(isPrompt);
+  const advertised: readonly string[] = options.advertised.prompts;
+  const prompts = values.filter((value): value is Prompt => advertised.includes(value));
   if (prompts.length !== values.length || (prompts.includes("none") && prompts.length > 1)) {
     return redirectFailure(target, "invalid_request", ["prompt"]);
   }
