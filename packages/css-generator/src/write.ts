@@ -84,7 +84,6 @@ interface Under {
   readonly template: string;
 }
 
-const BLANK = /^\s*(?:\/\*[^]*?\*\/\s*)*$/;
 // A character that continues a class name: past the class, the name is a longer one's.
 const IDENT_CHAR = /[\w\-\\\u{80}-\u{10ffff}]/u;
 
@@ -92,7 +91,7 @@ function writeUnder(nodes: readonly Node[], under: Under): string {
   return nodes
     .map((node) => {
       if (node.kind === "statement") {
-        if (BLANK.test(node.text)) {
+        if (isBlank(node.text)) {
           return "";
         }
 
@@ -109,10 +108,74 @@ function writeUnder(nodes: readonly Node[], under: Under): string {
 
       // One pass, so a `$s` or `$b` in a selector or the body is written as text.
       return under.template.replace(/\$s([^{]*)|\$b/g, (_match, suffix: string | undefined) =>
-        suffix === undefined ? node.body : selectors.map((selector) => `${selector}${suffix}`).join(","),
+        suffix === undefined ? node.body : selectors.map((selector) => withSuffix(selector, suffix)).join(","),
       );
     })
     .join("");
+}
+
+/* Whitespace and comments only. A loop rather than a regex over repeated
+   comments, which backtracks exponentially on `/*` and many `*/ /*`. */
+function isBlank(text: string): boolean {
+  let rest = text.trim();
+
+  while (rest.startsWith("/*")) {
+    const end = rest.indexOf("*/", 2);
+
+    if (end === -1) {
+      return false;
+    }
+    rest = rest.slice(end + 2).trimStart();
+  }
+
+  return rest === "";
+}
+
+/* Each top-level position in a selector, outside brackets, parentheses,
+   strings, and escapes, as `visit(at)`; `visit` returns how many characters it
+   consumed, or 0 to read the character as usual. */
+function scanSelector(selector: string, visit: (at: number, depth: number) => number): void {
+  let depth = 0;
+  let quote: string | undefined;
+
+  for (let at = 0; at < selector.length; at += 1) {
+    const char = selector[at];
+
+    if (char === "\\") {
+      // An escape takes the next character, so `\.` is no dot and `\\.` is one.
+      at += 1;
+    } else if (quote !== undefined) {
+      quote = char === quote ? undefined : quote;
+    } else if (char === '"' || char === "'") {
+      quote = char;
+    } else {
+      const consumed = visit(at, depth);
+
+      if (consumed > 0) {
+        at += consumed - 1;
+      } else if (char === "(" || char === "[") {
+        depth += 1;
+      } else if (char === ")" || char === "]") {
+        depth -= 1;
+      }
+    }
+  }
+}
+
+// A pseudo-class after the selector, written before its pseudo-element, which a pseudo-class after it could never match.
+function withSuffix(selector: string, suffix: string): string {
+  let pseudoElement = -1;
+
+  scanSelector(selector, (at, depth) => {
+    if (pseudoElement === -1 && depth === 0 && selector.startsWith("::", at)) {
+      pseudoElement = at;
+    }
+    return 0;
+  });
+
+  return pseudoElement === -1
+    ? `${selector}${suffix}`
+    : `${selector.slice(0, pseudoElement)}${suffix}${selector.slice(pseudoElement)}`;
 }
 
 // The selector with each occurrence of the plain class that is a whole class, not the start of a longer one, renamed.
@@ -120,15 +183,20 @@ function renameClass(selector: string, { candidate, from, to }: Under): string {
   let renamed = "";
   let index = 0;
 
-  for (let at = selector.indexOf(from); at !== -1; at = selector.indexOf(from, at + 1)) {
+  // Outside a string, as in `[data-label=".x"]`, and not after a backslash, as in `.px-1\.5`.
+  scanSelector(selector, (at) => {
+    if (!selector.startsWith(from, at)) {
+      return 0;
+    }
+
     const next = selector[at + from.length];
 
-    // After a backslash, the dot is an escaped one inside a longer name, as in `.px-1\.5`.
-    if (selector[at - 1] !== "\\" && (next === undefined || !IDENT_CHAR.test(next))) {
+    if (next === undefined || !IDENT_CHAR.test(next)) {
       renamed += selector.slice(index, at) + to;
       index = at + from.length;
     }
-  }
+    return from.length;
+  });
 
   if (index === 0) {
     throw new RangeError(`${candidate} cannot be written from the selector ${selector}, which does not name ${from}.`);
