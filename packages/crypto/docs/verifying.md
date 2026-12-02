@@ -41,7 +41,7 @@ Like `hash`, `verify` throws a `TypeError` when the password is not a string. Th
 
 ## When there is no hash to check
 
-The example above assumes the email belongs to a user with a password. When it does not, because nobody signed up with that email or the user signs in another way and has no hash, returning at once answers in well under a millisecond, while a real check takes tens of milliseconds. Anyone can time that difference and learn which emails have accounts. Check the password against a decoy instead, a hash made once at startup at the hasher's own cost, so a sign-in for an unknown email takes as long as one for a real account:
+The example above assumes the email belongs to a user with a password. When it does not, because nobody signed up with that email or the user signs in another way and has no hash, returning at once answers in well under a millisecond, while a real check takes tens of milliseconds. Anyone can time that difference and learn which emails have accounts. Check the password against a decoy instead, a hash made once at startup at the hasher's own cost, so a sign-in for an unknown email takes as long as one for an account whose hash is at that cost:
 
 ```ts
 // Once, when the module loads: the hash of a random password nobody knows.
@@ -60,7 +60,7 @@ if (!user?.passwordHash || !check.ok || !check.value.isMatch) {
 // signed in
 ```
 
-The decoy never matches a password anyone types, and the check of `user?.passwordHash` makes sure it cannot sign anyone in even if it did. Give the same answer for an unknown email and a wrong password, as above, or the answer reveals what the timing no longer does.
+The decoy never matches a password anyone types, and the check of `user?.passwordHash` makes sure it cannot sign anyone in even if it did. Give the same answer for an unknown email and a wrong password, as above, or the answer gives away what the decoy is there to hide.
 
 Two details keep the timing even. A stored hash the hasher cannot read is refused before any work, so the example checks the decoy then too; otherwise a fast answer would mark that email as one with an account. And the decoy must exist: a random UUID is 36 bytes, far under the default password limit, but a hasher with `maxPasswordBytes` below that cannot hash it, so the example stops at startup rather than run without a decoy.
 

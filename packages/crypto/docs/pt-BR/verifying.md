@@ -1,7 +1,7 @@
 ---
 title: Verificação de senhas
 description: Como conferir uma senha no login, o que cada resposta quer dizer, como esconder quais emails têm conta e como trocar um hash fraco quando needsRehash pedir.
-source: 2af089ff02cf2b76db9fd0426755f33423cc065e
+source: 94bfc608097af5eda0636bcd6bbffb23ca77cc23
 ---
 
 # Verificação de senhas
@@ -42,7 +42,7 @@ Assim como o `hash`, o `verify` lança um `TypeError` quando a senha não é uma
 
 ## Quando não há hash para conferir
 
-O exemplo acima supõe que o email pertence a um usuário com senha. Quando não pertence, porque ninguém se cadastrou com aquele email ou porque o usuário entra de outro jeito e não tem hash, retornar na hora responde em bem menos de um milissegundo, enquanto uma verificação de verdade leva dezenas de milissegundos. Qualquer pessoa consegue medir essa diferença e descobrir quais emails têm conta. Em vez disso, confira a senha com uma isca, um hash gerado uma vez na inicialização com o próprio custo do hasher, para que um login com um email desconhecido leve o mesmo tempo que um de uma conta real:
+O exemplo acima supõe que o email pertence a um usuário com senha. Quando não pertence, porque ninguém se cadastrou com aquele email ou porque o usuário entra de outro jeito e não tem hash, retornar na hora responde em bem menos de um milissegundo, enquanto uma verificação de verdade leva dezenas de milissegundos. Qualquer pessoa consegue medir essa diferença e descobrir quais emails têm conta. Em vez disso, confira a senha com uma isca, um hash gerado uma vez na inicialização com o próprio custo do hasher, para que um login com um email desconhecido leve o mesmo tempo que um de uma conta cujo hash tem esse custo:
 
 ```ts
 // Uma vez, quando o módulo carrega: o hash de uma senha aleatória que ninguém conhece.
@@ -61,7 +61,7 @@ if (!user?.passwordHash || !check.ok || !check.value.isMatch) {
 // login feito
 ```
 
-A isca nunca bate com uma senha que alguém digite, e a verificação de `user?.passwordHash` garante que ela não consiga fazer ninguém entrar mesmo que batesse. Dê a mesma resposta para um email desconhecido e para uma senha errada, como acima, ou a resposta revela o que o tempo já não revela.
+A isca nunca bate com uma senha que alguém digite, e a verificação de `user?.passwordHash` garante que ela não consiga fazer ninguém entrar mesmo que batesse. Dê a mesma resposta para um email desconhecido e para uma senha errada, como acima, ou a resposta entrega o que a isca está ali para esconder.
 
 Dois detalhes mantêm o tempo igual. Um hash armazenado que o hasher não consegue ler é recusado antes de qualquer trabalho, então o exemplo confere a isca também nesse caso; senão, uma resposta rápida marcaria aquele email como um que tem conta. E a isca precisa existir: um UUID aleatório tem 36 bytes, muito abaixo do limite padrão de senha, mas um hasher com `maxPasswordBytes` abaixo disso não consegue gerar o hash dele, então o exemplo para na inicialização em vez de rodar sem isca.
 

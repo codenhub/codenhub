@@ -1,7 +1,7 @@
 ---
 title: Verificar contraseñas
 description: Verificar una contraseña en el inicio de sesión, qué significa cada respuesta, ocultar qué correos tienen cuenta y reemplazar un hash débil cuando needsRehash lo indica.
-source: 2af089ff02cf2b76db9fd0426755f33423cc065e
+source: 94bfc608097af5eda0636bcd6bbffb23ca77cc23
 ---
 
 # Verificar contraseñas
@@ -42,7 +42,7 @@ Igual que `hash`, `verify` lanza un `TypeError` cuando la contraseña no es un s
 
 ## Cuando no hay hash que comprobar
 
-El ejemplo anterior supone que el correo pertenece a un usuario con contraseña. Cuando no es así, porque nadie se registró con ese correo o porque el usuario inicia sesión de otra forma y no tiene hash, devolver de inmediato responde en mucho menos de un milisegundo, mientras que una verificación real tarda decenas de milisegundos. Cualquiera puede medir esa diferencia y saber qué correos tienen cuenta. En su lugar, verifica la contraseña contra un señuelo, un hash creado una vez al arrancar con el costo del propio hasher, para que un inicio de sesión con un correo desconocido tarde lo mismo que uno con una cuenta real:
+El ejemplo anterior supone que el correo pertenece a un usuario con contraseña. Cuando no es así, porque nadie se registró con ese correo o porque el usuario inicia sesión de otra forma y no tiene hash, devolver de inmediato responde en mucho menos de un milisegundo, mientras que una verificación real tarda decenas de milisegundos. Cualquiera puede medir esa diferencia y saber qué correos tienen cuenta. En su lugar, verifica la contraseña contra un señuelo, un hash creado una vez al arrancar con el costo del propio hasher, para que un inicio de sesión con un correo desconocido tarde lo mismo que uno con una cuenta cuyo hash tiene ese costo:
 
 ```ts
 // Una vez, cuando carga el módulo: el hash de una contraseña aleatoria que nadie conoce.
@@ -61,7 +61,7 @@ if (!user?.passwordHash || !check.ok || !check.value.isMatch) {
 // sesión iniciada
 ```
 
-El señuelo nunca coincide con una contraseña que alguien escriba, y la comprobación de `user?.passwordHash` garantiza que no pueda iniciar la sesión de nadie aunque coincidiera. Da la misma respuesta para un correo desconocido y para una contraseña incorrecta, como arriba, o la respuesta revelará lo que el tiempo ya no revela.
+El señuelo nunca coincide con una contraseña que alguien escriba, y la comprobación de `user?.passwordHash` garantiza que no pueda iniciar la sesión de nadie aunque coincidiera. Da la misma respuesta para un correo desconocido y para una contraseña incorrecta, como arriba, o la respuesta delatará lo que el señuelo está ahí para ocultar.
 
 Dos detalles mantienen parejo el tiempo. Un hash almacenado que el hasher no puede leer se rechaza antes de hacer ningún trabajo, así que el ejemplo verifica el señuelo también en ese caso; si no, una respuesta rápida marcaría ese correo como uno con cuenta. Y el señuelo tiene que existir: un UUID aleatorio ocupa 36 bytes, muy por debajo del límite de contraseña predeterminado, pero un hasher con `maxPasswordBytes` por debajo de eso no puede crear su hash, así que el ejemplo se detiene al arrancar en lugar de funcionar sin señuelo.
 
