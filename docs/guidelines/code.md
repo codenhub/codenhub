@@ -1,6 +1,6 @@
 ---
 status: IMPLEMENTED
-last_updated: 2026-11-22
+last_updated: 2026-12-01
 scope: Coding conventions for every package and app in the workspace.
 ---
 
@@ -28,6 +28,19 @@ Name by domain intent. Avoid names that say only the type or the mechanism, such
 - Do not add compatibility layers unless there is a real consumer, persisted data, shipped behavior, or explicit requirement that needs one.
 
 Workspace packages live in `packages/` and the sites in `apps/`. An app may import packages; a package never imports an app. A public package installs its public siblings from their npm releases through the catalog, never from the working tree, so it is built and tested against what its consumers install; [`docs/specs/packages-lifecycle.md`](../specs/packages-lifecycle.md), "Ranges", owns that rule. `packages/tools` is private, and every package builds and checks with it.
+
+### What a package costs its consumers
+
+A package ships only what its consumer asked for, in as little code as does the job. Every dependency, feature, and line a package ships is paid for by each consumer who installs it, in install size, bundle size, speed, and things to learn and keep working, while only the consumers who use it benefit. The goal is less code, not more: few or no dependencies, as [Few dependencies](#few-dependencies) asks, a small and fast bundle, which [Bundle size](../specs/packages-lifecycle.md#bundle-size) records for every release, and no feature written ahead of a need.
+
+- **Packages integrate; they do not depend on one another.** Packages that work together agree on the names and formats they share, so a consumer can install either one alone or both, and neither imports the other or a third-party library to fit. A dependency between packages makes every consumer of one install the other; an agreement costs the consumer of one package nothing. [CSS packages](../specs/css-packages.md) is such an agreement, between `@codenhub/styles` and `@codenhub/icons`.
+- **Nothing is written twice.** Code two packages both need lives in one place, as the private package in [Few dependencies](#few-dependencies) describes, not in a copy in each. Copies drift, and a fix reaches only the one it was made in.
+- **When those cannot all hold, take the lesser harm.** From least to most harmful:
+  1. Copying code into a second package. The copies can drift, but each consumer still gets only what they use.
+  2. Shipping code a consumer did not ask for. Every consumer pays for it, whether they use it or not.
+  3. A tangle of dependencies, integrations, and required configuration. A consumer cannot take one part without the others, and a change to one part reaches all of them.
+- **Packages are general-purpose.** A package usually starts because one app or package needs it, but it is built for the other cases its job covers, and its name and API say what it does, not who needed it first. A package named or shaped after its first use is not found by, or does not fit, the next project that needs the same thing, which then writes a second one. General-purpose means not tied to the first use; it does not mean options no one has asked for, which the goal of less code rules out.
+- **Less setup, but not at every consumer's expense.** A package works with as little setup as it can: defaults that suit the common case and no required configuration. When less setup would mean installing something for every consumer, the consumer who needs it does the setup instead, since only what a consumer asked for comes first. `@codenhub/styles` rejected making `npx @codenhub/styles build` work in an empty folder through Tailwind CSS, which would have installed 19 MB for every consumer, including those who only link its CSS ([Build command](../../packages/styles/docs/internal/cli.md#the-command-tree-shakes-it-does-not-compile)).
 
 ### Few dependencies
 
