@@ -1,6 +1,6 @@
 ---
 status: APPROVED
-last_updated: 2026-11-30
+last_updated: 2026-12-01
 scope: Icon data model, family catalog, generation pipeline, and resolution core of `@codenhub/icons`.
 ---
 
@@ -296,17 +296,7 @@ The package is pre-1.0. The rewrite breaks freely and documents what breaks; no 
 - `strokeConfigurable` per icon is replaced by `info.strokeWidth` per family.
 - The default prefix `"lucide"` is removed; consumers configure their own.
 
-## Testing
+## References
 
-- Core resolution, aliasing, tiering, and loader behavior are unit tested with small hand-written fixtures, never against a real family.
-- Source adapters are unit tested against a few checked-in SVG fixtures per family so a layout change upstream fails loudly.
-- Generated data is validated by the generator itself, not by tests asserting the presence of individual icons; a test naming `lucide:heart` fails on an upstream rename that is not our bug.
-- The CI drift gate (`hub generate --dry-run`) is what proves committed data matches the pinned upstream.
-
-## Open direction
-
-Not scheduled, recorded so the design leaves room:
-
-- A first-party family owning the semantic names.
-- Per-icon virtual modules for bundlers other than Vite; only the Vite plugin serves them today.
-- Per-family Tailwind plugin entry points, e.g. `@plugin "@codenhub/icons/tailwind/lucide"`. A Tailwind plugin handler must be synchronous — utilities registered after an `await` are dropped — so the generated `dist/tw/plugin.js` imports every family statically and every build pays to load them: measured at ~265 ms and ~103 MB RSS with all fourteen, ~220 ms and ~89 MB with the thirteen non-brand families, and ~35 ms and ~53 MB for one (Node 24.14, importing the built plugin or the family modules in a fresh process). With `logos`, it is ~150–190 ms and ~112 MB RSS with all fifteen (Node 24.19, same method), which every Tailwind build pays though `logos` resolves only when named. A per-family entry would load only what a project names, at the cost of one generated module per family, a `./tailwind/*` export, and a rule for how `default:` resolves across several `@plugin` imports (`default: true` per plugin, last import wins bare names by cascade). `/tw` stays all non-brand families: that is the price of its zero configuration. The cost is per build and does not grow with project size, so this is optimisation, not correctness.
+- [Tests](./tests.md): how this design is tested.
+- [Roadmap](./roadmap.md): the direction it leaves room for, such as a first-party family.
