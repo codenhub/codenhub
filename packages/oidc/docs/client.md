@@ -29,7 +29,7 @@ if (!discovered.ok) {
 }
 ```
 
-The document is requested from `{issuer}/.well-known/openid-configuration`. A trailing slash on the issuer is removed before the well-known path is added, and an issuer with a path keeps that path. The request does not follow redirects. Its response must be a `200` with a JSON object of at most 65536 bytes, and it must finish within the timeout. The document's `issuer` member must equal the issuer you passed, byte for byte, so a document served for another issuer is refused. A UTF-8 byte order mark at the start of a discovery, token, userinfo or revocation response is accepted, as RFC 8259 §8.1 allows. The JWKS response is parsed by `@codenhub/jwt`, which drops one leading byte order mark the same way. A `revocation_endpoint`, when present, must be an `https` URL, like the other endpoints.
+The document is requested from `{issuer}/.well-known/openid-configuration`. A trailing slash on the issuer is removed before the well-known path is added, and an issuer with a path keeps that path. The request does not follow redirects. Its response must be a `200` with a JSON object of at most 65536 bytes, and it must finish within the timeout. The document's `issuer` member must equal the issuer you passed, byte for byte, so a document served for another issuer is refused. A UTF-8 byte order mark at the start of a discovery, token, userinfo or revocation response is accepted, as RFC 8259 §8.1 allows. The JWKS response is parsed by `@codenhub/jwt`, which drops one leading byte order mark the same way. A `revocation_endpoint`, when present, must be an `https` URL, like the other endpoints, except under a loopback issuer as [Local development](#local-development) describes.
 
 | Option         | Meaning                                                                                                                                                                                                                                                                          | Default            |
 | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
@@ -43,9 +43,21 @@ The document is requested from `{issuer}/.well-known/openid-configuration`. A tr
 - `issuer_mismatch` when the document's `issuer` is not the issuer you passed.
 - `invalid_metadata` for each member that is missing or invalid, with its path, such as `["metadata", "jwks_uri"]`. Every such member is reported in one result. An `authorization_endpoint` longer than 4096 characters is `invalid_metadata` too, so the 8192-character authorization URL that `authorize` builds always has room for it. An `end_session_endpoint` longer than 4096 characters is capped the same way, so it is `invalid_metadata` too, and an over-long one fails `discover` for every caller, not only those that log out. `revocation_endpoint_auth_methods_supported` and `revocation_endpoint_auth_signing_alg_values_supported`, when present, must be arrays of strings.
 
-Only a bad argument throws `TypeError`: an issuer that is not an `https` URL or has a query, `options` that is not an object, a `fetch` that is not a function, or a timeout outside 1 through 60.
+Only a bad argument throws `TypeError`: an issuer that is neither an `https` URL nor an `http` one on a loopback host (see [Local development](#local-development)), or that has a query, `options` that is not an object, a `fetch` that is not a function, or a timeout outside 1 through 60.
 
 Cache the metadata, or the client, rather than calling `discover` on every sign-in. A provider's discovery document changes rarely, and each call is a request.
+
+### Local development
+
+A provider running on a developer's machine, such as one created with [`allowInsecureLoopback`](provider.md#local-development), can be discovered over `http` with no option:
+
+```ts
+const discovered = await discover("http://localhost:3000");
+```
+
+An `http` issuer is accepted when its host is a loopback host, `localhost`, an address in `127.0.0.0/8` or `[::1]`, written as the URL parser serializes it, so `http://127.1`, `http://LOCALHOST` and a name under `localhost` such as `app.localhost` are refused. Under such an issuer, each endpoint in the document, and the JWKS URL, may be `http` on a loopback host too, or `https`. Under an `https` issuer every endpoint must still be `https`, so a production provider cannot point a client at plain `http`. `createClient` applies the same rule to hand-written metadata.
+
+The app's own cookies, such as the one that keeps `pending`, are where `http` shows first. Chrome and Firefox treat `http://localhost` as secure and keep a `Secure` cookie it sets, but Safari's handling depends on its version, and recent versions still drop a cookie named with the `__Host-` or `__Secure-` prefix there ([WebKit bug 218980](https://bugs.webkit.org/show_bug.cgi?id=218980)). Test sign-in in each browser you develop in, or leave the prefix and `Secure` off only when the app runs on loopback.
 
 ## Creating a client
 
@@ -83,7 +95,7 @@ The client accepts an ID token only when its signature verifies with one of the 
 
 `createClient` throws `TypeError` when:
 
-- The issuer in `metadata` is not an own data property holding an `https` URL of visible ASCII with no query, fragment or credentials, or the metadata is not valid. The message names the first invalid member. Hand-written metadata may reuse one object for two members, such as one algorithms array, because each place is copied. A value nested deeper than 32 levels, or a copy that would hold more than 65536 containers, makes the whole metadata invalid, even for a member the package does not read.
+- The issuer in `metadata` is not an own data property holding an `https` URL of visible ASCII with no query, fragment or credentials, or an `http` one on a loopback host as [Local development](#local-development) describes, or the metadata is not valid. The message names the first invalid member. Hand-written metadata may reuse one object for two members, such as one algorithms array, because each place is copied. A value nested deeper than 32 levels, or a copy that would hold more than 65536 containers, makes the whole metadata invalid, even for a member the package does not read.
 - `auth.method` is not one of the five methods, or it is not in `metadata.token_endpoint_auth_methods_supported` when the provider lists those.
 - `auth.key` is not a key of the kind the method needs, or `auth.secret` is empty or not well-formed Unicode.
 - An option is missing or out of range.

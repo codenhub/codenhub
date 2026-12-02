@@ -26,7 +26,7 @@ The provider answers the discovery, JWKS, token, userinfo, and revocation endpoi
 
 **Returns** — A frozen provider. Its `metadata` is the discovery document it publishes.
 
-**Throws** — `TypeError` — When an option is invalid, such as a non-`https` issuer, a store missing a method, two signing keys with the same `kid`, a lifetime outside its range, a member that is not an option (such as a misspelled `ttl.acessToken`, at any level), or an issuer or endpoint not written as the URL parser serializes it. The message names the option, never its value.
+**Throws** — `TypeError` — When an option is invalid, such as a non-`https` issuer (an `http` one is accepted only on a loopback host, with `allowInsecureLoopback`), a store missing a method, two signing keys with the same `kid`, a lifetime outside its range, a member that is not an option (such as a misspelled `ttl.acessToken`, at any level), or an issuer or endpoint not written as the URL parser serializes it. The message names the option, never its value.
 
 **Example**
 
@@ -625,7 +625,8 @@ export interface ClientRecord {
         /**
          * The client's `backchannel_logout_uri`: an absolute `https` URL of visible ASCII, without a fragment or
          * credentials. It is called by the app's server, not by a browser, so it is held to the rule of every
-         * server-to-server URL, which is `https`.
+         * server-to-server URL, which is `https`. With {@link ProviderOptions.allowInsecureLoopback}, it may also be an
+         * `http` URL on a loopback host.
          */
         readonly uri: string;
         /**
@@ -658,7 +659,8 @@ readonly backchannelLogout?: {
     /**
      * The client's `backchannel_logout_uri`: an absolute `https` URL of visible ASCII, without a fragment or
      * credentials. It is called by the app's server, not by a browser, so it is held to the rule of every
-     * server-to-server URL, which is `https`.
+     * server-to-server URL, which is `https`. With {@link ProviderOptions.allowInsecureLoopback}, it may also be an
+     * `http` URL on a loopback host.
      */
     readonly uri: string;
     /**
@@ -1831,6 +1833,7 @@ Any other metadata member, unused by this package.
 ```ts
 export interface ProviderOptions {
     readonly issuer: string;
+    readonly allowInsecureLoopback?: boolean;
     readonly signingKeys: readonly KeyPair[];
     readonly verificationKeys?: readonly PublicKey[];
     readonly store: OidcStore;
@@ -1874,6 +1877,16 @@ A result that is not a plain object, such as an array, `null`, a `Date`, a `Map`
 
 Requires `accessToken: { format: "jwt" }`; given with opaque access tokens, `createProvider` throws `TypeError`, since an opaque token carries no claims.
 
+#### ProviderOptions › allowInsecureLoopback
+
+```ts
+readonly allowInsecureLoopback?: boolean;
+```
+
+Accepts an `http` URL on a loopback host, `localhost`, an address in `127.0.0.0/8` or `[::1]`, for the issuer, every endpoint, and a client record's back-channel logout URI, so a provider can run on `http://localhost:3000` during local development. Every other `http` URL is still refused, as is a name under `localhost` such as `app.localhost`, and the host must be written as the URL parser serializes it. Turn it on only in development: OpenID Connect requires an `https` issuer.
+
+**Default** — `false`
+
 #### ProviderOptions › claims
 
 ```ts
@@ -1896,7 +1909,7 @@ Endpoint URLs.
 readonly issuer: string;
 ```
 
-The issuer identifier: an `https` URL of visible ASCII, with no query, fragment or credentials, used byte for byte everywhere. It must be written as the URL parser serializes it, with a lowercase scheme and host, no default port and no dot segments, so `https://OP.example` or `https://op.example:443` is refused; `https://op.example`, which the parser reads with an empty path, is accepted as written.
+The issuer identifier: an `https` URL of visible ASCII, with no query, fragment or credentials, used byte for byte everywhere. It must be written as the URL parser serializes it, with a lowercase scheme and host, no default port and no dot segments, so `https://OP.example` or `https://op.example:443` is refused; `https://op.example`, which the parser reads with an empty path, is accepted as written. With `ProviderOptions.allowInsecureLoopback`, it may also be an `http` URL on a loopback host.
 
 #### ProviderOptions › metadata
 

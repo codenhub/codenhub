@@ -36,28 +36,30 @@ export async function createSsoProvider() {
 }
 ```
 
-| Option              | Meaning                                                                                                                                                                                                         | Default                     |
-| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- |
-| `issuer`            | The issuer identifier: an `https` URL of visible ASCII, with no query, fragment or credentials, written as the URL parser serializes it. It is used byte for byte in `iss`, and a trailing slash is kept there. | Required                    |
-| `signingKeys`       | Key pairs from `generateKeyPair`, or from `importPrivateKey` and `importPublicKey`. See [Signing keys](#signing-keys).                                                                                          | Required                    |
-| `verificationKeys`  | Public keys that are published and accepted, but never sign: a key being introduced or retired. See [Rotating a signing key](#rotating-a-signing-key).                                                          | None                        |
-| `store`             | Where clients, codes, tokens and interactions are kept. An object with every method of `OidcStore`. See [Store](store.md).                                                                                      | Required                    |
-| `claims`            | Returns the claims about a user for the scopes granted. See [Claims](#claims).                                                                                                                                  | Required                    |
-| `scopes`            | Extra scopes and the claims each releases, merged over the standard scopes. See [Scopes](#scopes).                                                                                                              | Standard scopes only        |
-| `ttl`               | Token and interaction lifetimes in seconds. See [Lifetimes](#lifetimes).                                                                                                                                        | See [Lifetimes](#lifetimes) |
-| `accessToken`       | How access tokens are issued: opaque, the default, or a signed JWT. See [JWT access tokens](#jwt-access-tokens).                                                                                                | `{ format: "opaque" }`      |
-| `accessTokenClaims` | Returns extra claims for each JWT access token. Needs `accessToken: { format: "jwt" }`. See [Claims for the resource server](#claims-for-the-resource-server).                                                  | None                        |
-| `endpoints`         | The URLs of the authorization, end-session, token, userinfo, JWKS and revocation endpoints. See [Endpoints](#endpoints).                                                                                        | Paths under the issuer      |
-| `onDiagnostic`      | Called with the reason, and the request, for each token, userinfo or revocation refusal, and for each revocation. See [Diagnostics](#diagnostics).                                                              | None                        |
-| `onRefresh`         | Asked before each refresh issues tokens, so the app can end a family whose user is no longer entitled to it. See [Re-checking a refresh](#re-checking-a-refresh).                                               | Every refresh is issued     |
-| `subjectTypes`      | The subject identifier types discovery advertises, `public`, `pairwise` or both. The app derives the subjects. See [Pairwise subjects](#pairwise-subjects).                                                     | `["public"]`                |
-| `metadata`          | Extra members for the discovery document, such as `ui_locales_supported` or `op_policy_uri`. See [Extra metadata](#extra-metadata).                                                                             | None                        |
-| `now`               | The current time in milliseconds since the Unix epoch. For tests.                                                                                                                                               | `Date.now`                  |
+| Option                  | Meaning                                                                                                                                                                                                         | Default                     |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- |
+| `issuer`                | The issuer identifier: an `https` URL of visible ASCII, with no query, fragment or credentials, written as the URL parser serializes it. It is used byte for byte in `iss`, and a trailing slash is kept there. | Required                    |
+| `allowInsecureLoopback` | Accepts an `http` issuer, endpoint or back-channel logout URI on a loopback host, for local development only. See [Local development](#local-development).                                                      | `false`                     |
+| `signingKeys`           | Key pairs from `generateKeyPair`, or from `importPrivateKey` and `importPublicKey`. See [Signing keys](#signing-keys).                                                                                          | Required                    |
+| `verificationKeys`      | Public keys that are published and accepted, but never sign: a key being introduced or retired. See [Rotating a signing key](#rotating-a-signing-key).                                                          | None                        |
+| `store`                 | Where clients, codes, tokens and interactions are kept. An object with every method of `OidcStore`. See [Store](store.md).                                                                                      | Required                    |
+| `claims`                | Returns the claims about a user for the scopes granted. See [Claims](#claims).                                                                                                                                  | Required                    |
+| `scopes`                | Extra scopes and the claims each releases, merged over the standard scopes. See [Scopes](#scopes).                                                                                                              | Standard scopes only        |
+| `ttl`                   | Token and interaction lifetimes in seconds. See [Lifetimes](#lifetimes).                                                                                                                                        | See [Lifetimes](#lifetimes) |
+| `accessToken`           | How access tokens are issued: opaque, the default, or a signed JWT. See [JWT access tokens](#jwt-access-tokens).                                                                                                | `{ format: "opaque" }`      |
+| `accessTokenClaims`     | Returns extra claims for each JWT access token. Needs `accessToken: { format: "jwt" }`. See [Claims for the resource server](#claims-for-the-resource-server).                                                  | None                        |
+| `endpoints`             | The URLs of the authorization, end-session, token, userinfo, JWKS and revocation endpoints. See [Endpoints](#endpoints).                                                                                        | Paths under the issuer      |
+| `onDiagnostic`          | Called with the reason, and the request, for each token, userinfo or revocation refusal, and for each revocation. See [Diagnostics](#diagnostics).                                                              | None                        |
+| `onRefresh`             | Asked before each refresh issues tokens, so the app can end a family whose user is no longer entitled to it. See [Re-checking a refresh](#re-checking-a-refresh).                                               | Every refresh is issued     |
+| `subjectTypes`          | The subject identifier types discovery advertises, `public`, `pairwise` or both. The app derives the subjects. See [Pairwise subjects](#pairwise-subjects).                                                     | `["public"]`                |
+| `metadata`              | Extra members for the discovery document, such as `ui_locales_supported` or `op_policy_uri`. See [Extra metadata](#extra-metadata).                                                                             | None                        |
+| `now`                   | The current time in milliseconds since the Unix epoch. For tests.                                                                                                                                               | `Date.now`                  |
 
 `createProvider` throws `TypeError` when:
 
 - The options hold a member that is not an option, at the top level or in `endpoints`, `ttl` or `accessToken`, such as a misspelled `endpoint` or `ttl.acessToken`. The message names it, as `createProvider: ttl.acessToken is not an option`, so a typo is not silently ignored. A member whose value is `undefined` counts too.
-- The issuer is not an `https` URL of visible ASCII with no query, fragment or credentials, or is not written as the URL parser serializes it: a lowercase scheme and host, no default port such as `:443`, no `.` or `..` segment, and percent-encoding as the parser writes it. `https://op.example` is accepted, though the parser adds a `/` to it. A relying party compares `iss` byte for byte, so an issuer that the parser would rewrite would fail there in a way that is hard to trace.
+- `allowInsecureLoopback` is given and is not a boolean.
+- The issuer is not an `https` URL of visible ASCII with no query, fragment or credentials, nor with `allowInsecureLoopback` an `http` one on a loopback host, or is not written as the URL parser serializes it: a lowercase scheme and host, no default port such as `:443`, no `.` or `..` segment, and percent-encoding as the parser writes it. `https://op.example` is accepted, though the parser adds a `/` to it. A relying party compares `iss` byte for byte, so an issuer that the parser would rewrite would fail there in a way that is hard to trace.
 - `verificationKeys` is not an array of at most 16 public keys from `@codenhub/jwt`, gives a key no `kid`, or repeats a `kid`, of another verification key or of a signing key.
 - `metadata` is not a plain object of JSON data, names a member the provider computes, or is too large. See [Extra metadata](#extra-metadata).
 - `signingKeys` is empty, is not an array of `{ privateKey, publicKey }` pairs, pairs a private and a public key of different algorithms, gives a pair's two keys different `kid`s, or repeats a `kid`.
@@ -65,7 +67,7 @@ export async function createSsoProvider() {
 - `claims` is not a function, or `now`, `onDiagnostic` or `onRefresh` is given and is not a function.
 - `accessToken` is not `{ format: "opaque" }` or `{ format: "jwt", audience }`, or its `audience` is missing, empty or not well-formed Unicode. The message names `accessToken.format` or `accessToken.audience`.
 - `subjectTypes` is not a non-empty array of `public` and `pairwise`, or repeats one.
-- A lifetime is outside its range, an endpoint is not an `https` URL written as the URL parser serializes it, two endpoints share an origin and path, or `scopes` breaks the rules under [Scopes](#scopes).
+- A lifetime is outside its range, an endpoint is not an `https` URL (or with `allowInsecureLoopback` an `http` one on a loopback host) written as the URL parser serializes it, two endpoints share an origin and path, or `scopes` breaks the rules under [Scopes](#scopes).
 
 ### Signing keys
 
@@ -185,7 +187,7 @@ The five endpoints the provider answers, and the authorization and end-session e
 | `revocation`    | `{issuer}/revoke`    |
 | `endSession`    | `{issuer}/logout`    |
 
-Each value is an absolute `https` URL of visible ASCII (no spaces, control or non-ASCII characters, and no backslash, which the URL parser reads as a slash; use punycode hosts and percent-encoding), with no fragment or credentials, on any origin. The seven URLs, including discovery, must each have their own origin and path, because a request is routed by origin and path. The query string is ignored when a request is routed.
+Each value is an absolute `https` URL of visible ASCII (no spaces, control or non-ASCII characters, and no backslash, which the URL parser reads as a slash; use punycode hosts and percent-encoding), with no fragment or credentials, on any origin, or with `allowInsecureLoopback` an `http` URL on a loopback host (see [Local development](#local-development)). The seven URLs, including discovery, must each have their own origin and path, because a request is routed by origin and path. The query string is ignored when a request is routed.
 
 ### The published metadata
 
@@ -246,6 +248,24 @@ A key moves through `verificationKeys` on its way in and on its way out. Do it i
 Keep the retired key until the longest-lived token it signed has expired. That is the longest ID token lifetime and, with `accessToken: { format: "jwt" }`, the longest JWT access token lifetime, counted from step 2. Read the longest from the provider's `ttl.idToken` and `ttl.accessToken` and from the `ttl` of every client record, since a client's own lifetime may exceed the provider's. A relying party that verifies an ID token on arrival needs less, but one that keeps it and verifies it later, or an `id_token_hint` (which accepts an expired token signed by a published key), needs the key for as long as it holds the token. Removing the key early makes those tokens fail verification.
 
 Changing `signingKeys` changes which key signs at once, in every instance that has rebuilt, as [Signing keys](#signing-keys) describes: a client that names no `idTokenSigningAlg` gets the first `RS256` pair when there is one, and JWT access tokens are signed with the first pair. So adding the first `RS256` pair moves every such client's ID tokens to `RS256` immediately, and reordering the list changes which pair signs JWT access tokens and ID tokens. A key that only appears in `signingKeys` is published in the same rebuild that starts signing with it, which leaves relying parties no time to learn it. Pre-publish it in `verificationKeys` first, as above, and when the list holds pairs of several algorithms, swap one in at the position of the pair it replaces, keeping the order of the rest.
+
+### Local development
+
+OpenID Connect requires an `https` issuer, so by default the provider refuses `http://localhost:3000`. To run it on a developer's machine without TLS, set `allowInsecureLoopback: true`:
+
+```ts
+const op = createProvider({
+  issuer: "http://localhost:3000",
+  allowInsecureLoopback: process.env.NODE_ENV === "development",
+  signingKeys,
+  store,
+  claims,
+});
+```
+
+The issuer, every endpoint and a client record's back-channel logout `uri` may then be `http` on a loopback host: `localhost`, an address in `127.0.0.0/8`, or `[::1]`, the hosts `@codenhub/jwt` accepts for a JWKS over `http`. Every other `http` URL is still refused, as is a name under `localhost` such as `app.localhost`, and the host must be written as the URL parser serializes it, so `http://127.1` and `http://LOCALHOST` are refused too. An `https` URL is accepted as before. Turn it on only in development; [Hostile input](security.md#what-the-package-does-not-defend) explains what it opens.
+
+The app's own cookies are where `http` shows first. Chrome and Firefox treat `http://localhost` as secure and keep a `Secure` cookie it sets, but Safari's handling depends on its version, and recent versions still drop a cookie named with the `__Host-` or `__Secure-` prefix there ([WebKit bug 218980](https://bugs.webkit.org/show_bug.cgi?id=218980)). Test sign-in in each browser you develop in, or leave the prefix and `Secure` off only when the app runs on loopback.
 
 ## Routing requests with handle
 
@@ -589,7 +609,7 @@ const request = await provider.backchannelLogout({
 });
 ```
 
-A client takes part by registering a [`backchannelLogout`](store.md#client-records) entry in its record: its `uri`, which must be an absolute `https` URL, and whether it needs the session (`sessionRequired`, `false` by default).
+A client takes part by registering a [`backchannelLogout`](store.md#client-records) entry in its record: its `uri`, which must be an absolute `https` URL (or with `allowInsecureLoopback` an `http` one on a loopback host), and whether it needs the session (`sessionRequired`, `false` by default).
 
 ### What the method returns
 

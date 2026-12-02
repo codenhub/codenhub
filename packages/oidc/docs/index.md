@@ -80,7 +80,7 @@ The detailed steps are in [Client](client.md) and [Provider](provider.md). The g
 - `@codenhub/jwt` as a peer dependency, `^0.1.0`. Install one copy of it, because keys it creates are recognized only by the copy that created them.
 - ES modules only. Ed25519 requires Web Crypto's Ed25519 support.
 
-Every URL the package uses must be `https`, including the issuer, every endpoint and the JWKS URL, with no exception for `localhost`. The one exception is the redirect URI, which may use any scheme except `javascript:`, `data:`, `vbscript:` and `file:`, so a native app can register a custom scheme.
+Every URL the package uses must be `https`, including the issuer, every endpoint and the JWKS URL. For local development, an `http` issuer on a loopback host, `localhost`, an address in `127.0.0.0/8` or `[::1]`, is accepted: by the provider only with `allowInsecureLoopback`, and by the client whenever the issuer itself is one, as [Provider](provider.md#local-development) and [Client](client.md#local-development) describe. The other exception is the redirect URI, which may use any scheme except `javascript:`, `data:`, `vbscript:` and `file:`, so a native app can register a custom scheme.
 
 ## Next steps
 
