@@ -19,8 +19,6 @@ An item below that changes a contract, such as a record the store persists, a cl
 
 ## Later / Possible
 
-- **A client assertion without `client_id`** ([#615](https://github.com/codenhub/codenhub/issues/615)). It only accepts requests the provider refuses today, so it is not breaking and can ship in a minor release. It revises scope.md decision 15, which waits for the maintainer's approval of the change itself.
-
 Pairwise subject identifiers shipped as the `subjectTypes` option (scope.md decision 60).
 
 ## Not Planned

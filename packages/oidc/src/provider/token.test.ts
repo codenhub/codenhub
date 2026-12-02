@@ -1,4 +1,4 @@
-import { type KeyPair, createKeySet, createVerifier, generateKeyPair, tokenHash } from "@codenhub/jwt";
+import { type KeyPair, createKeySet, createVerifier, generateKeyPair, sign, tokenHash } from "@codenhub/jwt";
 import { describe, expect, it } from "vitest";
 
 import { digestKey, randomToken } from "../shared/encoding";
@@ -1727,5 +1727,55 @@ describe("handleToken: PKCE for a client with requirePkce off", () => {
     const response = await handleToken(options, tokenRequest(form(code, { client_id: "strict" })));
 
     expect(await errorOf(response)).toEqual(INVALID_GRANT);
+  });
+});
+
+describe("handleToken and handleRevocation: a client assertion without client_id", () => {
+  it("redeems a code and revokes its token for a private_key_jwt client named by the assertion's iss", async () => {
+    const clientKey = await generateKeyPair({ alg: "ES256", kid: "client-k1" });
+    const { options, store } = await setup({
+      clients: [
+        {
+          clientId: "keyed",
+          redirectUris: [REDIRECT_URI],
+          scopes: ["openid"],
+          auth: { method: "private_key_jwt", keys: createKeySet([clientKey.publicKey]) },
+        },
+      ],
+    });
+    const credentials = async (jti: string): Promise<Record<string, string>> => ({
+      client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+      client_assertion: await sign({
+        payload: { iss: "keyed", sub: "keyed", aud: ISSUER, exp: NOW_SECONDS + 60, jti },
+        key: clientKey.privateKey,
+      }),
+    });
+    const code = await saveCode(store, { clientId: "keyed", scopes: ["openid"] });
+    const redeemed = await handleToken(
+      options,
+      tokenRequest(
+        new URLSearchParams({
+          grant_type: "authorization_code",
+          code,
+          redirect_uri: REDIRECT_URI,
+          code_verifier: VERIFIER,
+          ...(await credentials("jti-token")),
+        }).toString(),
+      ),
+    );
+    expect(redeemed.status).toBe(200);
+    const { access_token: accessToken } = (await redeemed.json()) as TokenBody;
+
+    const revoked = await handleRevocation(
+      options,
+      new Request(`${ISSUER}/revoke`, {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ token: accessToken, ...(await credentials("jti-revoke")) }).toString(),
+      }),
+    );
+
+    expect(revoked.status).toBe(200);
+    expect(await store.findAccessToken(await digestKey(accessToken))).toBeUndefined();
   });
 });

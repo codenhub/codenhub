@@ -15,6 +15,7 @@ import { describe, expect, it } from "vitest";
 import { parseParameters } from "../shared/parameters";
 import { createMemoryStore } from "../testing/memory-store";
 import { type ClientAuthResult, authenticateClient } from "./client-auth";
+import { reportRefusal } from "./diagnostics";
 import { type ResolvedOptions, resolveOptions } from "./options";
 import { generateClientSecret, hashClientSecret } from "./secrets";
 import type { ClientRecord } from "./types";
@@ -860,22 +861,6 @@ describe("authenticateClient: invalid_request failures", () => {
     });
   });
 
-  it("rejects an assertion without client_id", async () => {
-    const { clients, clientKey } = await fixtures();
-    const options = await setup(clients);
-    const token = await assertion(clientKey.privateKey, {});
-
-    const result = await authenticate(options, {
-      client_assertion_type: ASSERTION_TYPE,
-      client_assertion: token,
-    });
-
-    expect(await errorOf(result)).toEqual({
-      status: 400,
-      body: { error: "invalid_request" },
-    });
-  });
-
   it("rejects an assertion with another client_assertion_type", async () => {
     const { clients, clientKey } = await fixtures();
     const options = await setup(clients);
@@ -902,5 +887,188 @@ describe("authenticateClient: invalid_request failures", () => {
       status: 400,
       body: { error: "invalid_request" },
     });
+  });
+});
+
+/** The diagnostic reason a failed client authentication reports to `onDiagnostic`. */
+async function reasonOf(result: ClientAuthResult): Promise<string | undefined> {
+  if (result.ok) {
+    throw new Error("expected a failure");
+  }
+  let reason: string | undefined;
+  await reportRefusal(
+    (diagnostic) => {
+      reason = diagnostic.reason;
+    },
+    "token",
+    new Request(TOKEN_ENDPOINT),
+    result.response,
+  );
+  return reason;
+}
+
+/** Records each client id the provider asks the store for. */
+function watchFindClient(options: ResolvedOptions): readonly string[] {
+  const asked: string[] = [];
+  const findClient = options.store.findClient.bind(options.store);
+  options.store.findClient = async (clientId) => {
+    asked.push(clientId);
+    return findClient(clientId);
+  };
+  return asked;
+}
+
+/** A token with the given payload whose signature is never checked, because the request is refused before that. */
+function unsignedToken(payload: string): string {
+  const encode = (text: string): string => Buffer.from(text, "utf8").toString("base64url");
+  return `${encode(JSON.stringify({ alg: "ES256", kid: "client-k1" }))}.${encode(payload)}.${encode("signature")}`;
+}
+
+describe("authenticateClient: an assertion without client_id", () => {
+  it("authenticates private_key_jwt by the assertion's iss", async () => {
+    const { clients, clientKey } = await fixtures();
+    const options = await setup(clients);
+    const asked = watchFindClient(options);
+
+    const result = await authenticate(options, {
+      client_assertion_type: ASSERTION_TYPE,
+      client_assertion: await assertion(clientKey.privateKey, {}),
+    });
+
+    expect(result.ok && result.client.clientId).toBe("keyed");
+    expect(asked).toEqual(["keyed"]);
+  });
+
+  it("authenticates client_secret_jwt by the assertion's iss", async () => {
+    const { clients, hmacKey } = await fixtures();
+    const options = await setup(clients);
+
+    const result = await authenticate(options, {
+      client_assertion_type: ASSERTION_TYPE,
+      client_assertion: await assertion(hmacKey, { iss: "hmac", sub: "hmac" }),
+    });
+
+    expect(result.ok && result.client.clientId).toBe("hmac");
+  });
+
+  it("authenticates client_secret_jwt with the second key of a client whose secret is being rotated", async () => {
+    const { clients } = await fixtures();
+    const [current, next] = await Promise.all([
+      generateSecretKey({ alg: "HS256", extractable: false }),
+      generateSecretKey({ alg: "HS256", extractable: false }),
+    ]);
+    const options = await setup([
+      ...clients,
+      {
+        clientId: "rotating",
+        redirectUris: [REDIRECT_URI],
+        scopes: ["openid"],
+        auth: { method: "client_secret_jwt", keys: [current, next] },
+      },
+    ]);
+
+    const result = await authenticate(options, {
+      client_assertion_type: ASSERTION_TYPE,
+      client_assertion: await assertion(next, { iss: "rotating", sub: "rotating" }),
+    });
+
+    expect(result.ok && result.client.clientId).toBe("rotating");
+  });
+
+  it("rejects an assertion whose sub is not its iss", async () => {
+    const { clients, clientKey } = await fixtures();
+    const options = await setup(clients);
+
+    const result = await authenticate(options, {
+      client_assertion_type: ASSERTION_TYPE,
+      client_assertion: await assertion(clientKey.privateKey, { sub: "someone" }),
+    });
+
+    expect(await errorOf(result)).toEqual({ status: 401, body: { error: "invalid_client" } });
+    expect(await reasonOf(result)).toBe("client_credentials_wrong");
+  });
+
+  it("rejects an assertion whose iss names no client", async () => {
+    const { clients, clientKey } = await fixtures();
+    const options = await setup(clients);
+
+    const result = await authenticate(options, {
+      client_assertion_type: ASSERTION_TYPE,
+      client_assertion: await assertion(clientKey.privateKey, { iss: "nobody", sub: "nobody" }),
+    });
+
+    expect(await errorOf(result)).toEqual({ status: 401, body: { error: "invalid_client" } });
+    expect(await reasonOf(result)).toBe("client_unknown");
+  });
+
+  it("rejects an assertion whose iss names a client_secret_basic client", async () => {
+    const { clients, hmacKey } = await fixtures();
+    const options = await setup(clients);
+
+    const result = await authenticate(options, {
+      client_assertion_type: ASSERTION_TYPE,
+      client_assertion: await assertion(hmacKey, { iss: "basic", sub: "basic" }),
+    });
+
+    expect(await errorOf(result)).toEqual({ status: 401, body: { error: "invalid_client" } });
+    expect(await reasonOf(result)).toBe("client_method_mismatch");
+  });
+
+  it("rejects an assertion whose iss differs from the client_id the request names", async () => {
+    const { clients, clientKey } = await fixtures();
+    const options = await setup(clients);
+
+    const result = await authenticate(options, {
+      client_id: "hmac",
+      client_assertion_type: ASSERTION_TYPE,
+      client_assertion: await assertion(clientKey.privateKey, {}),
+    });
+
+    expect(await errorOf(result)).toEqual({ status: 401, body: { error: "invalid_client" } });
+  });
+
+  it.each([
+    ["an empty iss", JSON.stringify({ iss: "", sub: "", aud: ISSUER })],
+    ["an iss with a lone surrogate", JSON.stringify({ iss: "a\uD800", sub: "a\uD800", aud: ISSUER })],
+    ["no iss", JSON.stringify({ sub: "keyed", aud: ISSUER })],
+    ["a numeric iss", JSON.stringify({ iss: 1, sub: "keyed", aud: ISSUER })],
+    ["a payload that is not JSON", "not json"],
+  ])("refuses an assertion with %s as missing credentials, without asking the store", async (_name, payload) => {
+    const options = await setup((await fixtures()).clients);
+    const asked = watchFindClient(options);
+
+    const result = await authenticate(options, {
+      client_assertion_type: ASSERTION_TYPE,
+      client_assertion: unsignedToken(payload),
+    });
+
+    expect(await errorOf(result)).toEqual({ status: 400, body: { error: "invalid_request" } });
+    expect(await reasonOf(result)).toBe("client_credentials_missing");
+    expect(asked).toEqual([]);
+  });
+
+  it("refuses a client_assertion that is not a JWT as missing credentials", async () => {
+    const options = await setup((await fixtures()).clients);
+
+    const result = await authenticate(options, {
+      client_assertion_type: ASSERTION_TYPE,
+      client_assertion: "not-a-jwt",
+    });
+
+    expect(await errorOf(result)).toEqual({ status: 400, body: { error: "invalid_request" } });
+    expect(await reasonOf(result)).toBe("client_credentials_missing");
+  });
+
+  it("checks client_assertion_type before reading the assertion", async () => {
+    const { clients, clientKey } = await fixtures();
+    const options = await setup(clients);
+
+    const result = await authenticate(options, {
+      client_assertion_type: "urn:example:other",
+      client_assertion: await assertion(clientKey.privateKey, {}),
+    });
+
+    expect(await errorOf(result)).toEqual({ status: 400, body: { error: "invalid_request" } });
+    expect(await reasonOf(result)).toBe("client_credentials_malformed");
   });
 });
