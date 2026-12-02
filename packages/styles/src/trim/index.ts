@@ -2,6 +2,8 @@ import { type ClassSet, type Node, parse } from "gampi";
 
 import type { Utilities } from "./generate";
 import { type ClassTable, CLASSES_TABLE, withVariants } from "./own";
+
+export { CLASSES_TABLE } from "./own";
 /* What `chs build` and the Vite plugin share, so for the same classes both
    write the same bytes. */
 import { readPackageFile } from "./package";
@@ -14,10 +16,11 @@ export {
   readAestheticNames,
   readManifest,
   readPackageFile,
+  readPackageFileSync,
   readShippedSizes,
   resolveExport,
 } from "./package";
-export { generate, readUtilities } from "./generate";
+export { generate, readUtilities, UTILITIES_TABLE, utilitiesOf } from "./generate";
 export type { Utilities } from "./generate";
 export { createTemporary, replaceFile, systemReason } from "./write";
 
@@ -33,7 +36,12 @@ export interface OwnClasses {
 }
 
 export async function readOwnClasses(): Promise<OwnClasses> {
-  const table = JSON.parse(await readPackageFile(CLASSES_TABLE)) as ClassTable;
+  return ownClassesOf(await readPackageFile(CLASSES_TABLE));
+}
+
+// The classes in `text`, the contents of `dist/classes.json`.
+export function ownClassesOf(text: string): OwnClasses {
+  const table = JSON.parse(text) as ClassTable;
 
   return { droppable: new Set(table.classes), table };
 }

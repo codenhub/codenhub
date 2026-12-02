@@ -37,7 +37,12 @@ export interface Utilities {
 }
 
 export async function readUtilities(): Promise<Utilities> {
-  const table = JSON.parse(await readPackageFile(UTILITIES_TABLE)) as Table;
+  return utilitiesOf(await readPackageFile(UTILITIES_TABLE));
+}
+
+// The utilities in `text`, the contents of `dist/utilities.json`.
+export function utilitiesOf(text: string): Utilities {
+  const table = JSON.parse(text) as Table;
   const plain = Object.keys(table.utilities);
   const names = new Set([
     ...plain,
