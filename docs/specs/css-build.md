@@ -38,7 +38,7 @@ plugins: [viteStyles(), viteIcons({ content: ["./src/**/*.{html,ts,tsx}"], famil
 
 ## One package
 
-**`@codenhub/css-generator`, made public, is the only build tool for both packages.** It holds the command, the Vite plugin, and the PostCSS plugin, and everything they share. `@codenhub/styles` and `@codenhub/icons` ship no command and no build plugin of their own.
+**`@codenhub/css-generator`, made public, is the only build tool for both packages.** A project that builds installs it beside the packages it uses; a project that only links the CSS installs nothing more. The name is a working name, settled before the first publish ([Open questions](#open-questions)). It holds the command, the Vite plugin, and the PostCSS plugin, and everything they share. `@codenhub/styles` and `@codenhub/icons` ship no command and no build plugin of their own.
 
 A second package, private code beside a public shell, was needed only while each CSS package kept tools of its own and inlined the shared code into them. With the tools in one package, the shared code has one consumer, so it lives there, and nothing is inlined into three places.
 
@@ -151,4 +151,4 @@ Its Node.js floor is 24, the lowest line CI tests.
 
 ## Open questions
 
-1. **Where a project gets the build tool.** Recommended: `@codenhub/styles` and `@codenhub/icons` each list `@codenhub/css-generator` as a dependency and expose it as they expose their tools today, so `pnpm add @codenhub/styles` is the whole setup and the code still exists once. The alternative is that a project installs `@codenhub/css-generator` itself, which keeps it out of a project that only links the CSS. The pull request that proposes this document weighs both.
+1. **The package's name and its command's name.** `@codenhub/css-generator` and `css-generator` are working names. The package is meant to grow past these two packages, toward a general CSS generator, and a project types the command often, so both need a name that is short and does not tie the package to today's scope. They are settled before the first publish, since a published name can only be deprecated, and every name in this document changes with them.
