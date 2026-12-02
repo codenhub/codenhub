@@ -57,6 +57,11 @@
       "import": "./dist/tw/plugin.js",
       "default": "./dist/tw/plugin.js"
     },
+    "./gampi": {
+      "types": "./dist/gampi.d.ts",
+      "import": "./dist/gampi.js",
+      "default": "./dist/gampi.js"
+    },
     "./play": {
       "types": "./dist/play.d.ts",
       "import": "./dist/play.js",
@@ -167,8 +172,9 @@
     "access": "public"
   },
   "scripts": {
-    "build": "tsdown src/index.ts src/postcss.ts src/vite.ts src/tailwind.ts src/play.ts --format esm --dts --clean --no-fixed-extension --unbundle && node scripts/build-data.mjs && node scripts/build-tailwind.mjs && node scripts/build-style.mjs && node scripts/build-css.mjs && pnpm build:cli",
-    "build:cli": "tsdown src/cli/cli.ts --format esm --no-clean --no-fixed-extension --no-dts",
+    "build": "tsdown src/index.ts src/postcss.ts src/vite.ts src/tailwind.ts src/play.ts --format esm --dts --clean --no-fixed-extension --unbundle --deps.always-bundle gampi && pnpm build:gampi && node scripts/build-data.mjs && node scripts/build-tailwind.mjs && node scripts/build-style.mjs && node scripts/build-css.mjs && pnpm build:cli",
+    "build:cli": "tsdown src/cli/cli.ts --format esm --no-clean --no-fixed-extension --no-dts --deps.always-bundle gampi",
+    "build:gampi": "tsdown src/gampi.ts --format esm --no-clean --no-fixed-extension --dts --deps.never-bundle gampi",
     "clean": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",
     "dev": "pnpm --filter=@codenhub/icons-dev dev",
     "debug": "pnpm build && pnpm --filter=@codenhub/icons-debug dev",
@@ -204,11 +210,15 @@
     "vitest": "catalog:"
   },
   "peerDependencies": {
+    "gampi": "^0.1.0",
     "postcss": ">=8.0.0",
     "tailwindcss": ">=4.0.0",
     "vite": ">=5.0.0"
   },
   "peerDependenciesMeta": {
+    "gampi": {
+      "optional": true
+    },
     "postcss": {
       "optional": true
     },
