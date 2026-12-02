@@ -268,6 +268,20 @@ async function checkTranslations(workspacePackage: WorkspacePackage, read: Trans
     : { detail: problems.join("; "), name: "translation", status: "blocked" };
 }
 
+/** The `size` precondition: re-measures a package and compares it with its `size.json`. */
+export type SizeChecker = (workspacePackage: WorkspacePackage, timeoutMs?: number) => Promise<ReadinessCheck>;
+
+/**
+ * The `size` precondition, loaded on first use so that every other `hub`
+ * command starts without rolldown. It builds the package, emptying its `dist/`
+ * while it runs, so callers run it apart from anything that reads the build.
+ * @param workspacePackage Package to measure.
+ * @param timeoutMs Milliseconds before the build is killed.
+ * @returns The precondition's outcome.
+ */
+export const checkSize: SizeChecker = async (workspacePackage, timeoutMs) =>
+  (await import("./bundle-size.ts")).checkBundleSize(workspacePackage, { timeoutMs });
+
 /** Everything a preflight learned about one package. */
 export interface PackageReadiness {
   /** Package that was inspected. */

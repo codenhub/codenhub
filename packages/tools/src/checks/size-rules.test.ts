@@ -44,11 +44,26 @@ describe("size rule", () => {
     expect(checkSize).not.toHaveBeenCalled();
   });
 
-  it("leaves a package that has never been released through a tag alone", async () => {
+  it("leaves a package with no release tag and no size.json alone, since no version of it is cut yet", async () => {
     const { checkSize, rule } = createRule(["@codenhub/other@1.0.0"]);
 
     expect(await rule.run({ includePack: false, package: await createPackage("0.1.0") })).toEqual([]);
     expect(checkSize).not.toHaveBeenCalled();
+  });
+
+  it("checks a first release once its cut has written size.json", async () => {
+    const { checkSize, rule } = createRule(["@codenhub/other@1.0.0"], {
+      detail: "size.json was measured with rolldown@1.2.16, not rolldown@1.3.4",
+      name: "size",
+      status: "blocked",
+    });
+
+    const findings = await rule.run({ includePack: false, package: await createPackage("0.1.0", { sizeFile: true }) });
+
+    expect(checkSize).toHaveBeenCalledOnce();
+    expect(findings).toEqual([
+      expect.objectContaining({ code: "size/stale", location: "size.json", severity: "error" }),
+    ]);
   });
 
   it("reports a version awaiting release that carries no size.json", async () => {

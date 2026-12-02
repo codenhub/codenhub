@@ -13,10 +13,11 @@ import {
   type VersionLookup,
 } from "../release/publish.ts";
 import {
+  checkSize,
   readPackageReadiness,
   type PackageReadiness,
-  type ReadinessCheck,
   type ReadinessOptions,
+  type SizeChecker,
 } from "../release/readiness.ts";
 import { prepareCapturedOutput } from "../reporting/captured-output.ts";
 import type { WorkspacePackage } from "../workspace/discover.ts";
@@ -39,12 +40,8 @@ export interface PublishOptions {
   /** Resolver for the release-tag precondition, defaulting to `git rev-parse`. */
   resolveRevision?: RevisionResolver;
   /** The bundle-size precondition, defaulting to building and measuring the package. */
-  checkSize?: (workspacePackage: WorkspacePackage, timeoutMs?: number) => Promise<ReadinessCheck>;
+  checkSize?: SizeChecker;
 }
-
-// Loaded on demand so that every other `hub` command starts without rolldown.
-const checkSize = async (workspacePackage: WorkspacePackage, timeoutMs?: number): Promise<ReadinessCheck> =>
-  (await import("../release/bundle-size.ts")).checkBundleSize(workspacePackage, { timeoutMs });
 
 function readTagFlag(passthrough: readonly string[]): string | undefined | { error: string } {
   if (passthrough.includes(FROM_TAG_FLAG)) {
