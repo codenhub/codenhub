@@ -80,15 +80,23 @@ interface Source {
   readonly name: string;
   /** Where its CSS is delivered; see Delivery. */
   readonly delivery: { readonly replaces: readonly string[] } | { readonly module: string; readonly after: string };
+  /** Whether `word` is one of its classes, as `px-1.5` or `md:ic-heart/1.5`. */
+  isClass(word: string): boolean;
+  /** Whether `text`, a project file's, is a copy of a file it ships, which names every class it holds. */
+  isCopy?(text: string): boolean | Promise<boolean>;
   /**
-   * The CSS for `found`, every word the project's files hold that may be a class. For a source that
-   * replaces imports, `entry` is the one to write, and without it the stylesheet the command writes.
+   * The CSS for `found`, the classes it claimed in the project's files. For a source that replaces
+   * imports, `entry` is the one to write, and without it the stylesheet the command writes.
    */
   css(found: ReadonlySet<string>, entry?: string): string | Promise<string>;
 }
 ```
 
 A package exports a function that takes its options and returns its source, as `icons({ families: [lucide] })`. The source writes its rules into its own layer, states its own sublayers, and applies the variants through `writeCandidate`, which `gampi` exports with the rest of its helpers, so a variant means the same in every package. `gampi` calls it, and checks only what it returns.
+
+**`gampi` finds classes by asking the sources.** It reads a file's text as words of the characters a class may hold, and keeps a word when a source's `isClass` claims it. A word no source claims is read again by its parts around each `:`, `.`, and `/`, as [Generator → Decimals and fractions](../../packages/styles/docs/internal/generator.md#decimals-and-fractions) records, so `class:primary` finds `primary` while `px-1.5` stays one class. Each source gets only the words it claimed. A CSS file's source claims the classes the file defines. Rejected: handing every source every word and every part of one, which needs no method but keeps the rule of `px-1` on a page that names only `px-1.5`, since the split cannot know which whole words are classes.
+
+**A copy of a file a source ships is not read.** It names every class it holds, so read as content it keeps them all: Django's `collectstatic` copies a package's `dist/` into a folder the command may be told to read. `gampi` skips a file that starts with its own head comment, which an earlier build wrote, and one that a source's `isCopy` claims, as `@codenhub/styles` claims its stylesheets and tables. Rejected: skipping only `gampi`'s own output, which leaves a project that reads such a folder with an untrimmed stylesheet and no message.
 
 Since a source imports `gampi`'s helpers, each package declares `gampi` as an optional peer. A package manager installs nothing for it, and reports a `gampi` outside the range a package names. A breaking release of `gampi`'s helpers or of this interface needs a release of each package that widens its range; one that keeps both needs none.
 
