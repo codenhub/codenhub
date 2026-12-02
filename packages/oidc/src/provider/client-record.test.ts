@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { checkClientRecord, findClientRecord, lifetimesOf } from "./client-record";
+import { checkClient, checkClientRecord, findClientRecord, lifetimesOf } from "./client-record";
 import type { ClientRecord } from "./types";
 
 const PROVIDER = { publicKeys: [{ alg: "ES256" }, { alg: "RS256" }], allowInsecureLoopback: false };
@@ -485,6 +485,277 @@ describe("checkClientRecord", () => {
         /^(?!.*12345678)/,
       );
     });
+  });
+});
+
+describe("checkClient", () => {
+  const REDIRECT_URIS =
+    "must list redirect URIs, at least one for authorization_code, each absolute, of visible ASCII, without fragment or credentials, and not javascript:, data:, vbscript: or file:";
+  const SCOPES = "must list scopes, including openid for authorization_code";
+  const GRANT_TYPES = "must list grantTypes as authorization_code or client_credentials, at least one, without repeats";
+  const AUTH_METHOD = "must have an auth.method this provider supports";
+  const SECRET_HASHES = "must carry a non-empty auth.secretHashes list of non-empty strings for a client secret method";
+  const SECRET_KEYS = "must carry a non-empty auth.keys list of secret keys for client_secret_jwt";
+  const POST_LOGOUT = "must list postLogoutRedirectUris, when present, by the rules of redirectUris";
+  const RESOURCES =
+    "must list resources, when present, as absolute URIs of visible ASCII without a fragment or a backslash, with an authority after // for a special scheme such as https";
+  const BACKCHANNEL =
+    "must give backchannelLogout, when present, as an object with a uri that is an absolute https URL, or http on a loopback host with allowInsecureLoopback, of visible ASCII without fragment or credentials, and a boolean sessionRequired when given";
+  const machine = (overrides: Record<string, unknown> = {}) =>
+    valid({ grantTypes: ["client_credentials"], redirectUris: [], scopes: [], ...overrides });
+  const URI = "https://app.example/logout";
+
+  // Each rule in the order it is checked: the path checkClient reports and the requirement checkClientRecord throws.
+  it.each<[string, unknown, readonly (string | number)[], string]>([
+    ["a record that is not an object", "client-a", [], "must be an object whose clientId is the one looked up"],
+    ["null", null, [], "must be an object whose clientId is the one looked up"],
+    ["grantTypes that is not a list", valid({ grantTypes: "authorization_code" }), ["grantTypes"], GRANT_TYPES],
+    ["empty grantTypes", valid({ grantTypes: [] }), ["grantTypes"], GRANT_TYPES],
+    ["an unknown grant", valid({ grantTypes: ["authorization_code", "password"] }), ["grantTypes", 1], GRANT_TYPES],
+    [
+      "a hole in grantTypes",
+      valid({ grantTypes: Object.assign(["authorization_code"], { length: 2 }) }),
+      ["grantTypes", 1],
+      GRANT_TYPES,
+    ],
+    [
+      "a repeated grant",
+      valid({ grantTypes: ["client_credentials", "authorization_code", "client_credentials"] }),
+      ["grantTypes", 2],
+      GRANT_TYPES,
+    ],
+    [
+      "redirectUris that is not a list",
+      valid({ redirectUris: "https://app.example/cb" }),
+      ["redirectUris"],
+      REDIRECT_URIS,
+    ],
+    ["no redirect URI for authorization_code", valid({ redirectUris: [] }), ["redirectUris"], REDIRECT_URIS],
+    [
+      "a redirect URI with a fragment",
+      valid({ redirectUris: ["https://app.example/cb", "https://app.example.com/cb#x"] }),
+      ["redirectUris", 1],
+      REDIRECT_URIS,
+    ],
+    ["an empty redirect URI", valid({ redirectUris: [""] }), ["redirectUris", 0], REDIRECT_URIS],
+    ["a redirect URI that is not a string", valid({ redirectUris: [42] }), ["redirectUris", 0], REDIRECT_URIS],
+    ["scopes that is not a list", valid({ scopes: "openid" }), ["scopes"], SCOPES],
+    ["an empty scope", valid({ scopes: ["openid", ""] }), ["scopes", 1], SCOPES],
+    ["no openid for authorization_code", valid({ scopes: ["profile"] }), ["scopes"], SCOPES],
+    ["auth that is not an object", valid({ auth: "none" }), ["auth"], AUTH_METHOD],
+    ["an unknown auth.method", valid({ auth: { method: "tls_client_auth" } }), ["auth", "method"], AUTH_METHOD],
+    ["no secretHashes", machine({ auth: { method: "client_secret_basic" } }), ["auth", "secretHashes"], SECRET_HASHES],
+    [
+      "empty secretHashes",
+      machine({ auth: { method: "client_secret_post", secretHashes: [] } }),
+      ["auth", "secretHashes"],
+      SECRET_HASHES,
+    ],
+    [
+      "an empty secret hash",
+      machine({ auth: { method: "client_secret_basic", secretHashes: ["h", ""] } }),
+      ["auth", "secretHashes", 1],
+      SECRET_HASHES,
+    ],
+    ["no secret keys", machine({ auth: { method: "client_secret_jwt", keys: [] } }), ["auth", "keys"], SECRET_KEYS],
+    [
+      "a key that is not a secret key",
+      machine({ auth: { method: "client_secret_jwt", keys: [{ kind: "secret" }, { kind: "public" }] } }),
+      ["auth", "keys", 1],
+      SECRET_KEYS,
+    ],
+    [
+      "a key set without select",
+      machine({ auth: { method: "private_key_jwt", keys: {} } }),
+      ["auth", "keys"],
+      "must carry an auth.keys key set for private_key_jwt",
+    ],
+    [
+      "postLogoutRedirectUris that is not a list",
+      valid({ postLogoutRedirectUris: "https://app.example/" }),
+      ["postLogoutRedirectUris"],
+      POST_LOGOUT,
+    ],
+    [
+      "a post-logout URI with a fragment",
+      valid({ postLogoutRedirectUris: ["https://app.example/bye#x"] }),
+      ["postLogoutRedirectUris", 0],
+      POST_LOGOUT,
+    ],
+    [
+      "client_credentials for a public client",
+      valid({ grantTypes: ["authorization_code", "client_credentials"] }),
+      ["grantTypes", 1],
+      "must not allow client_credentials to a client whose auth.method is none",
+    ],
+    ["a ttl that is not an object", valid({ ttl: [] }), ["ttl"], "must give ttl, when present, as an object"],
+    [
+      "an unknown ttl member",
+      valid({ ttl: { acessToken: 60 } }),
+      ["ttl", "acessToken"],
+      "must not have ttl.acessToken, which the provider does not read",
+    ],
+    [
+      "a lifetime out of range",
+      valid({ ttl: { accessToken: 0 } }),
+      ["ttl", "accessToken"],
+      "must give ttl.accessToken, when present, as",
+    ],
+    [
+      "an idTokenSigningAlg without a key",
+      valid({ idTokenSigningAlg: "PS256" }),
+      ["idTokenSigningAlg"],
+      "must name, as idTokenSigningAlg, the algorithm of one of the provider's signing keys",
+    ],
+    [
+      "a requirePkce that is not a boolean",
+      valid({ requirePkce: "false" }),
+      ["requirePkce"],
+      "must give requirePkce, when present, as a boolean",
+    ],
+    [
+      "an idTokenClaims that is not a boolean",
+      valid({ idTokenClaims: 1 }),
+      ["idTokenClaims"],
+      "must give idTokenClaims, when present, as a boolean",
+    ],
+    [
+      "PKCE turned off for a public client",
+      valid({ requirePkce: false }),
+      ["requirePkce"],
+      "must not turn requirePkce off for a client whose auth.method is none",
+    ],
+    ["resources that is not a list", valid({ resources: "https://api.example" }), ["resources"], RESOURCES],
+    [
+      "a resource with a fragment",
+      valid({ resources: ["https://api.example", "https://api.example#x"] }),
+      ["resources", 1],
+      RESOURCES,
+    ],
+    [
+      "a backchannelLogout that is not an object",
+      valid({ backchannelLogout: URI }),
+      ["backchannelLogout"],
+      BACKCHANNEL,
+    ],
+    [
+      "a backchannel URI that is not https",
+      valid({ backchannelLogout: { uri: "http://app.example/logout" } }),
+      ["backchannelLogout", "uri"],
+      BACKCHANNEL,
+    ],
+    [
+      "a sessionRequired that is not a boolean",
+      valid({ backchannelLogout: { uri: URI, sessionRequired: "true" } }),
+      ["backchannelLogout", "sessionRequired"],
+      BACKCHANNEL,
+    ],
+    [
+      "an unknown backchannelLogout member",
+      valid({ backchannelLogout: { uri: URI, extra: 1 } }),
+      ["backchannelLogout", "extra"],
+      "must not have backchannelLogout.extra, which the provider does not read",
+    ],
+  ])("shouldAgreeWithCheckClientRecordOn_%s", (_name, record, path, requirement) => {
+    expect(checkClient(record, PROVIDER)).toEqual({
+      ok: false,
+      error: { issues: [{ code: "invalid_client_record", path }] },
+    });
+    expect(() => checkClientRecord(record, "client-a", PROVIDER)).toThrow(
+      `OidcStore.findClient: a client record ${requirement}`,
+    );
+  });
+
+  it.each([
+    ["absent", undefined],
+    ["empty", ""],
+    ["not a string", 42],
+  ])("shouldRequireANonEmptyClientId_%s", (_name, clientId) => {
+    expect(checkClient(valid({ clientId }), PROVIDER)).toEqual({
+      ok: false,
+      error: { issues: [{ code: "invalid_client_record", path: ["clientId"] }] },
+    });
+  });
+
+  it("shouldReportTheFirstBrokenRuleOnly", () => {
+    const record = valid({ redirectUris: ["https://app.example/cb#x"], scopes: "openid" });
+
+    expect(checkClient(record, PROVIDER)).toEqual({
+      ok: false,
+      error: { issues: [{ code: "invalid_client_record", path: ["redirectUris", 0] }] },
+    });
+  });
+
+  it("shouldReturnTheRecordWithItsDefaultsFilledIn", () => {
+    expect(checkClient(valid(), PROVIDER)).toEqual({
+      ok: true,
+      value: { ...valid(), grantTypes: ["authorization_code"], requirePkce: true },
+    });
+  });
+
+  it("shouldKeepEveryMemberTheProviderReads", () => {
+    const record = valid({
+      scopes: ["openid", "profile"],
+      grantTypes: ["authorization_code"],
+      postLogoutRedirectUris: ["https://app.example/bye"],
+      ttl: { accessToken: 60 },
+      idTokenSigningAlg: "RS256",
+      requirePkce: true,
+      backchannelLogout: { uri: URI, sessionRequired: true },
+      idTokenClaims: true,
+      resources: ["https://api.example"],
+    });
+
+    expect(checkClient(record, PROVIDER)).toEqual({ ok: true, value: record });
+  });
+
+  it("shouldLeaveOutMembersTheProviderDoesNotRead", () => {
+    const result = checkClient({ ...valid({ auth: { method: "none", note: "x" } }), ownerId: "u-1" }, PROVIDER);
+
+    expect(result).toEqual({
+      ok: true,
+      value: { ...valid(), grantTypes: ["authorization_code"], requirePkce: true },
+    });
+  });
+
+  it("shouldHoldABackchannelLogoutUriToTheProvidersLoopbackRule", () => {
+    const record = valid({ backchannelLogout: { uri: "http://localhost:4000/backchannel" } });
+
+    expect(checkClient(record, PROVIDER)).toEqual({
+      ok: false,
+      error: { issues: [{ code: "invalid_client_record", path: ["backchannelLogout", "uri"] }] },
+    });
+    expect(checkClient(record, { ...PROVIDER, allowInsecureLoopback: true }).ok).toBe(true);
+  });
+
+  it("shouldFreezeTheResultButNotTheInput", () => {
+    const secretHashes = ["h"];
+    const record = machine({
+      auth: { method: "client_secret_basic", secretHashes },
+      scopes: ["read"],
+      postLogoutRedirectUris: ["https://app.example/bye"],
+      ttl: { accessToken: 60 },
+      backchannelLogout: { uri: URI },
+      resources: ["https://api.example"],
+    });
+
+    const result = checkClient(record, PROVIDER);
+
+    expect(result.ok && Object.isFrozen(result.value.auth)).toBe(true);
+    const containers = [record, secretHashes, ...Object.values(record).filter((member) => typeof member === "object")];
+    expect(containers.filter((container) => Object.isFrozen(container))).toEqual([]);
+  });
+
+  it("shouldLeaveAKeySetTheAppWroteUnfrozen", () => {
+    const keys = { cache: { hits: 0 }, select: async () => [] };
+    const secret = { kind: "secret", state: { uses: 0 } };
+
+    const signed = checkClient(machine({ auth: { method: "private_key_jwt", keys } }), PROVIDER);
+    const shared = checkClient(machine({ auth: { method: "client_secret_jwt", keys: [secret] } }), PROVIDER);
+
+    expect(signed.ok && Object.isFrozen(signed.value.auth)).toBe(true);
+    expect(shared.ok && Object.isFrozen(shared.value.auth)).toBe(true);
+    expect([keys, keys.cache, secret, secret.state].filter((value) => Object.isFrozen(value))).toEqual([]);
   });
 });
 
