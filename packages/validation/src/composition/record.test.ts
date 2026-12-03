@@ -115,6 +115,21 @@ describe("record", () => {
     ]);
   });
 
+  it("should not call a second key that becomes __proto__ a repeat of one it refused", () => {
+    const lowered = record(string({ case: "lower" }), number());
+    const parsed = JSON.parse('{"__proto__": 1, "__PROTO__": 2}') as unknown;
+    expect(issuesOf(lowered(parsed)).map((issue) => [issue.code, issue.path, issue.params])).toEqual([
+      ["invalid_key", ["__proto__"], { issues: [{ code: "invalid_value", path: [], params: { reserved: true } }] }],
+      ["invalid_key", ["__PROTO__"], { issues: [{ code: "invalid_value", path: [], params: { reserved: true } }] }],
+    ]);
+  });
+
+  it("should not call a second key that becomes __proto__ a repeat of one it refused, when a value waits", async () => {
+    const lowered = record(string({ case: "lower" }), isFree);
+    const parsed = JSON.parse('{"__proto__": "a", "__PROTO__": "b"}') as unknown;
+    expect(codesOf(await lowered(parsed))).toEqual(["invalid_key", "invalid_key"]);
+  });
+
   it("should reject an object with a custom prototype, so inherited values are never read", () => {
     const inherited = Object.create({ a: 1 }) as Record<string, unknown>;
     expect(codesOf(scores(inherited))).toEqual(["invalid_type"]);

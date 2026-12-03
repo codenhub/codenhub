@@ -76,10 +76,13 @@ export function settleEntries<TOutput>(
     if (value === FAIL) {
       under(valueMark, segment);
     }
+    // A key `inspect` refuses, such as `__proto__` in a record, keeps its entry out of the output, so a later
+    // key that comes out the same is not reported as its repeat.
+    const before = count();
     if (key !== FAIL && inspect !== undefined) {
       inspect(key, message, segment);
     }
-    values[entryIndex] = value;
+    values[entryIndex] = count() > before ? FAIL : value;
     return value;
   };
 
@@ -124,13 +127,7 @@ export function settleEntries<TOutput>(
       }
       continue;
     }
-    if (value === FAIL) {
-      under(valueMark, segment);
-    }
-    if (key !== FAIL && inspect !== undefined) {
-      inspect(key, message, segment);
-    }
-    values[index] = value;
+    onValue(index, key, value, valueMark, segment);
     const now = count();
     if (now > mark) {
       weight += weightSince(mark);

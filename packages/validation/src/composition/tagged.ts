@@ -155,8 +155,9 @@ export function tagged(key: string, variants: Variants, ...rest: unknown[]): Any
       return report("invalid_union", { discriminator: key, options: [...tags] }, message, key);
     }
     const others = {};
-    for (const name in input) {
-      if (name !== key && Object.hasOwn(input, name)) {
+    // Listed at once, before any is read, as an object lists the keys its shape does not.
+    for (const name of Object.keys(input)) {
+      if (name !== key) {
         setOwn(others, name, input[name]);
       }
     }

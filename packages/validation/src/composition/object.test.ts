@@ -14,6 +14,7 @@ import { object } from "./object";
 import { objectWithRest } from "./object-with-rest";
 import { optional } from "./optional";
 import { strictObject } from "./strict-object";
+import { tagged } from "./tagged";
 
 /** An asynchronous validator that accepts strings not equal to `taken`, failing others with `username_taken`. */
 const isFree = validator(async (input) =>
@@ -469,5 +470,51 @@ describe("objectWithRest", () => {
 
   it("should stay synchronous when the validator of unlisted keys is and every property is", () => {
     expect("then" in objectWithRest({ name: string() }, number())({ name: "Ada", a: 1 })).toBe(false);
+  });
+});
+
+describe("keys the shape does not list", () => {
+  /** An input whose unlisted key `x` is a getter that deletes the unlisted key `y` after it. */
+  const deleting = (listed: Record<string, unknown>): Record<string, unknown> => {
+    const input: Record<string, unknown> = { ...listed };
+    Object.defineProperty(input, "x", {
+      enumerable: true,
+      configurable: true,
+      get() {
+        delete input["y"];
+        return "x";
+      },
+    });
+    input["y"] = "y";
+    return input;
+  };
+
+  it.each([
+    ["looseObject", looseObject({ a: number() }), { a: 1 }],
+    ["objectWithRest", objectWithRest({ a: number() }, unknown()), { a: 1 }],
+    ["tagged", tagged("type", { a: looseObject({}) }), { type: "a" }],
+  ])("should list them all before reading any, in %s", (_, schema, listed) => {
+    const output = valueOf((schema as Validator<Record<string, unknown>>)(deleting(listed)));
+    expect(Object.keys(output)).toEqual([...Object.keys(listed), "x", "y"]);
+    expect(output["y"]).toBeUndefined();
+  });
+
+  it.each([
+    ["strictObject", strictObject({ type: string(), v: number() }), false],
+    ["looseObject", looseObject({ type: string(), v: number() }), true],
+    ["tagged", tagged("type", { a: looseObject({ v: number() }) }), true],
+  ])("should ask a proxy for its prototype once, in %s", (_, schema, ok) => {
+    let asked = 0;
+    const input = new Proxy(
+      { type: "a", v: 1, extra: 2 },
+      {
+        getPrototypeOf() {
+          asked += 1;
+          return Object.prototype;
+        },
+      },
+    );
+    expect((schema as Validator<unknown>)(input).ok).toBe(ok);
+    expect(asked).toBe(1);
   });
 });

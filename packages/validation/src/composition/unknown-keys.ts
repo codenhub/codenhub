@@ -29,8 +29,10 @@ export type Unknowns = readonly [
 
 const read = (input: Record<string, unknown>, known: ReadonlySet<string>): Extra | undefined => {
   let extra: [string, unknown][] | undefined;
-  for (const key in input) {
-    if (Object.hasOwn(input, key) && !known.has(key)) {
+  // Listed at once, before any is read, so a getter that deletes a later key cannot hide it, and a proxy
+  // is asked for its keys once rather than for its prototype at every step of a `for...in`.
+  for (const key of Object.keys(input)) {
+    if (!known.has(key)) {
       (extra ??= []).push([key, input[key]]);
     }
   }
@@ -43,8 +45,8 @@ export const STRICT: Unknowns = [
     const start = count();
     let unknownCount = 0;
     // The sender adds as many keys as it likes, so they are listed up to the limit of a collection.
-    for (const key in input) {
-      if (Object.hasOwn(input, key) && !known.has(key)) {
+    for (const key of Object.keys(input)) {
+      if (!known.has(key)) {
         if (unknownCount < MAX_ISSUES) {
           report("unrecognized_key", { key }, message, key);
         }

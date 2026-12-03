@@ -48,19 +48,14 @@ export function pass<T>(value: T): ValidationOk<T> {
  * `"confirm"`, would be spread into one segment per letter, and a symbol cannot be written in a path or
  * a field name. The list is spread first, so a hole, which `every` would skip, is read as undefined.
  */
-export const isPath = (path: unknown): boolean => {
-  if (!Array.isArray(path)) {
-    return false;
-  }
-  for (let index = 0; index < path.length; index += 1) {
-    const segment: unknown = path[index];
+export const isPath = (path: unknown): boolean =>
+  Array.isArray(path) &&
+  // Spread as every copy of a path is, so what is checked is what is kept, even from a list whose iterator
+  // gives other segments than its indexes hold.
+  [...(path as unknown[])].every(
     // An index is a whole number of zero or more, as the indexes of a list are: `-1` or `NaN` names no item.
-    if (typeof segment !== "string" && (!Number.isInteger(segment) || (segment as number) < 0)) {
-      return false;
-    }
-  }
-  return true;
-};
+    (segment) => typeof segment === "string" || (Number.isInteger(segment) && (segment as number) >= 0),
+  );
 
 /**
  * Tests whether a value is a plain object: created by `{}`, `Object.create(null)`, or `JSON.parse`,
