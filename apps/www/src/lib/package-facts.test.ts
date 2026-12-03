@@ -141,8 +141,11 @@ describe("describeRootSize", () => {
     expect(describeRootSize(size, "pt-BR")).toBe("27,6 kB gzip");
   });
 
-  it("shows a root with no runtime code as costing nothing", () => {
-    expect(describeRootSize({ bundler: "rolldown@1.1.5", entrypoints: { ".": entry(0, 20) } })).toBe("0 B gzip");
+  // Such as @codenhub/oidc, whose root holds only types: 0 B would read as the package's cost, which its subpaths carry.
+  it("shows nothing for a root with no runtime code", () => {
+    const size = { bundler: "rolldown@1.1.5", entrypoints: { ".": entry(0, 20), "./client": entry(46_782, 13_800) } };
+
+    expect(describeRootSize(size)).toBeUndefined();
   });
 
   it("shows nothing for a release without a size or without a measured root", () => {

@@ -23,7 +23,7 @@ function fraction(part: number, whole: number): number {
   return whole === 0 ? 0 : part / whole;
 }
 
-// No runtime code costs nothing, not the 20 bytes gzip spends on an empty file, as `describeRootSize` reads it.
+// No runtime code costs nothing, not the 20 bytes gzip spends on an empty file.
 function emptyGzip(minified: number, gzip: number): number {
   return minified === 0 ? 0 : gzip;
 }
