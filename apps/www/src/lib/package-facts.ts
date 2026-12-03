@@ -157,18 +157,19 @@ export function formatBytes(bytes: number, locale = "en"): string {
 /**
  * Describes what importing a package's root entrypoint costs, from its release's `size.json`.
  *
- * A root with no runtime code, such as one that only re-exports types, costs
- * nothing, so it reads `0 B` rather than the 20 bytes gzip spends on an empty file.
+ * A root with no runtime code, such as `@codenhub/oidc`'s, which holds only types, gives no figure: `0 B` would read
+ * as what the package costs, when its subpaths carry the code, and the entrypoints table shows each of them.
  * @param size The release's size report, absent for a release cut before sizes were recorded.
  * @param locale The page's locale. Defaults to English.
- * @returns Such as `27.6 kB gzip`, or `undefined` when the release has no measured root entrypoint.
+ * @returns Such as `27.6 kB gzip`, or `undefined` when the release has no measured root entrypoint or the root has
+ * no runtime code.
  */
 export function describeRootSize(size: SizeReport | undefined, locale = "en"): string | undefined {
   const root = size?.entrypoints["."];
-  if (root === undefined) {
+  if (root === undefined || root.minified === 0) {
     return undefined;
   }
-  return `${formatBytes(root.minified === 0 ? 0 : root.gzip, locale)} gzip`;
+  return `${formatBytes(root.gzip, locale)} gzip`;
 }
 
 /**
