@@ -46,22 +46,46 @@ jobs:
             exit 1
           fi
 
+      # A comment run checks out the default branch unless told otherwise; the
+      # review reads the pull request's own files. A fork never gets here.
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: refs/pull/${{ github.event.issue.number || github.event.pull_request.number }}/head
           fetch-depth: 1
 
+      # `prompt` runs the action in agent mode: no progress comment and no git
+      # tools of its own, so the run posts only what the prompt asks for. The
+      # action still checks the commenter's write access in this mode.
       - name: Review
         uses: anthropics/claude-code-action@79726e053e92242dd7646f03bbe761ca2a2a6aa6 # v1.0.293
+        env:
+          REQUEST: ${{ github.event.comment.body }}
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          # `default` makes the tool list below strict: the action's own
-          # default, auto mode, may run a tool the list leaves out. A mention
-          # runs in tag mode, which also grants its own git add, commit, push
-          # and rm wrappers; the action applies a deny of each git command to
-          # its wrapper, so the deny list is what keeps the run comment-only.
+          prompt: |
+            Review pull request #${{ github.event.issue.number || github.event.pull_request.number }} in ${{ github.repository }}.
+            The maintainer's request is in the REQUEST environment variable; it may name a focus. Read it with `printenv REQUEST`.
+
+            Read AGENTS.md and CONTRIBUTING.md first, and the AGENTS.md of each directory the diff touches; their rules are what the change is held to. Read the diff with `gh pr diff` and the description with `gh pr view`.
+
+            Report defects a realistic input or caller would hit, broken repository rules, and changes to a published package's contract that the description does not call out. Ground each finding in the case that triggers it. Leave out style preferences, anything no realistic case supports, and questions you cannot ground.
+
+            Output, and nothing else:
+            1. One inline comment per finding, on its line: the severity (high, medium, or low), what goes wrong for which input or caller, and the fix in a sentence.
+            2. Then one pull request comment, in exactly this shape:
+
+               **Claude review** of <short head SHA>: <N> findings
+
+               1. **<severity>** `<path>:<line>`: <one line, what goes wrong>
+
+               or, when there are none: **Claude review** of <short head SHA>: no findings.
+
+            No checklist, no list of what you checked, no praise, no questions back, and no offer to make changes. This comment is the review itself; the reporting rules in AGENTS.md for messages to the maintainer do not apply to it.
+          # `default` makes the allowed list strict: the action's default, auto
+          # mode, may run a tool the list leaves out. The deny list stays as a
+          # guard should the action grant edit or git tools again.
           claude_args: |
             --permission-mode default
             --disallowedTools "Bash(git add:*),Bash(git commit:*),Bash(git push:*),Bash(git rm:*),Edit,MultiEdit,Write,NotebookEdit"
-            --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*),Read,Grep,Glob"
-            --append-system-prompt "When asked to review, read AGENTS.md and CONTRIBUTING.md first, and the AGENTS.md of each directory the diff touches; their rules are what the change is held to. Report defects a realistic input or caller would hit, broken repository rules, and changes to a published package's contract that the description does not call out. Ground each finding in the case that triggers it, and leave out style preferences and anything no realistic case supports. Put each finding on its line as an inline comment, and finish with one comment that lists the findings by severity or says plainly that there are none."
+            --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*),Bash(printenv REQUEST),Read,Grep,Glob"
