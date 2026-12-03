@@ -4,7 +4,7 @@
 
 OidcKit is OpenID Connect for both sides of the exchange: a relying-party client that signs users in through an identity provider, and an OpenID Provider that issues the tokens. Both sides run on the Fetch API (`Request`, `Response`, `fetch`) and Web Crypto, and both use `@codenhub/jwt` for every signature. Anything the other side sends, such as a discovery document, a callback URL, a token response or a token, is untrusted input: an operation on it returns a result or an OAuth error response and never throws.
 
-> **Experimental:** no real application has run on this API yet. Option names, the `OidcStore` contract, issue `params` and function names are meant to hold, but a real consumer may still show that one of them must change; a breaking change ships as a new version with its migration documented. The security behavior in the docs is not expected to loosen.
+> **Experimental:** no application runs on this API in production yet. The first, an SSO application, is building on it and is still in development. Option names, the `OidcStore` contract, issue `params` and function names are meant to hold, but a real consumer may still show that one of them must change; a breaking change ships as a new version with its migration documented. The security behavior in the docs is not expected to loosen.
 
 ## Installation
 
@@ -2651,19 +2651,12 @@ Hostile input never produces a `TypeError`. A token that does not parse, a disco
 
 That ends the path. The [API reference](docs/reference/index.md) has every export with its signature, for looking up a name rather than reading in order.
 
-<!-- Source: docs/changelog/0.2.0.md -->
+<!-- Source: docs/changelog/0.3.0.md -->
 
-# 0.2.0
+# 0.3.0
 
-0.2.0 adds what the SSO application asked for while building on 0.1.0. Nothing in it changes how an existing provider or client behaves: each addition is either opt-in or accepts a request 0.1.0 refused. The one change to watch is a new `OidcIssueCode`, under Changed.
-
-## Added
-
-- `createProvider({ allowInsecureLoopback: true })` accepts an `http` issuer, endpoints and back-channel logout URIs on a loopback host (`localhost`, `127.0.0.0/8` or `[::1]`) for local development; it is off by default, and every other `http` URL is still refused. The client's `discover` and `createClient` accept such an issuer without an option, and only under it may the provider's endpoints be loopback `http`. [Local development](docs/provider.md#local-development) and [its client side](docs/client.md#local-development) cover both. ([#744](https://github.com/codenhub/codenhub/issues/744), [#707](https://github.com/codenhub/codenhub/issues/707))
-- The provider accepts a `private_key_jwt` or `client_secret_jwt` client assertion without `client_id`, as RFC 7521 allows: the assertion's `iss` names the client, and `sub` must equal it. A request that sends `client_id` is checked as before. ([#615](https://github.com/codenhub/codenhub/issues/615))
-- `metadata` may narrow `grant_types_supported`, `token_endpoint_auth_methods_supported`, `revocation_endpoint_auth_methods_supported`, `scopes_supported` and `prompt_values_supported` to a subset of what the provider computes, so the discovery document advertises only what the app offers. A `prompt` value the document leaves out is refused with `invalid_request`; grants, auth methods and scopes are advertised only, and client records still decide what each client may use. [Narrowing computed members](docs/provider.md#narrowing-computed-members) covers it. ([#742](https://github.com/codenhub/codenhub/issues/742))
-- `provider.checkClient(record)` checks a client record by the rules the provider holds `findClient`'s records to, so an app can check what an admin entered before storing it. It returns the record with its defaults filled in, or `invalid_client_record` with the path of the first rule the record breaks. [Checking a record before storing it](docs/store.md#checking-a-record-before-storing-it) lists every path. ([#709](https://github.com/codenhub/codenhub/issues/709))
+0.3.0 has one change, and it only reaches a provider started with `allowInsecureLoopback: true`. A provider that runs without it behaves exactly as in 0.2.0.
 
 ## Changed
 
-- `OidcIssueCode` gains `invalid_client_record`, which only `checkClient` returns. TypeScript code that switches over every code without a default branch stops compiling until it handles the new one.
+- With `allowInsecureLoopback`, an endpoint may be `http` on a loopback host only when the issuer is one too. 0.2.0 accepted an `https` issuer beside an endpoint such as `endpoints.token: "http://localhost:3000/token"` and published it, but the client refuses an `http` endpoint in a document whose issuer is `https`, so every sign-in against that provider failed once it had started. `createProvider` now throws `TypeError` for that configuration instead. To upgrade, make the issuer `http` on a loopback host too, or the endpoint `https`. A back-channel logout `uri` is the relying party's own URL and may still be `http` on a loopback host under either issuer. [Local development](docs/provider.md#local-development) covers both.
