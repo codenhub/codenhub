@@ -70,13 +70,14 @@ describe("a value that cannot be a date, a map or a set", () => {
     expect(thrown(time)).toBe(0);
   });
 
-  it("should let a union with date accept 100,000 plain objects in linear time", () => {
-    // Each probe that threw took about 10 µs: this took a second, and takes about 15 ms.
+  it("should let a union with date accept 100,000 plain objects without a probe that throws", () => {
+    // Each probe that threw took about 10 µs (~1 s for 100,000 rows); asserting zero throws catches the
+    // regression deterministically without depending on machine load (#692).
+    const { time } = spies();
     const schema = array(object({ at: union([date(), object({})]) }));
     const rows = Array.from({ length: 100_000 }, () => ({ at: {} }));
-    const start = performance.now();
     expect(schema(rows).ok).toBe(true);
-    expect(performance.now() - start).toBeLessThan(300);
+    expect(thrown(time)).toBe(0);
   });
 
   it("should still be rejected by date, map and set, and named by its type", () => {

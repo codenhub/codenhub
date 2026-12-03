@@ -384,33 +384,30 @@ describe("lazy", () => {
       ]);
     });
 
-    it(
-      "should find what it kept for an object without going through every place the object was reached at",
-      { timeout: 60_000 },
-      () => {
-        // Ten objects shared by the rows, as rows that point at their category do. Kept by the last
-        // segment of the place alone, every row went through the places of the rows before it, so twice
-        // the rows took four times as long: 7.8 s for 80,000. The two times are compared with each
-        // other and not with a limit, which a busy machine fails by its load. Four times the rows take
-        // about 4x as long when lookup is linear and about 16x when it is quadratic. The limit of 8x sits
-        // at twice the first and half the second, so noise can double the ratio before the test fails.
-        const tag = object({ name: string() });
-        const rows = array(object({ id: number(), tag: lazy(() => tag, { maxCalls: 100_000 }) }));
-        const tags = Array.from({ length: 10 }, (_, index) => ({ name: `tag ${index}` }));
-        const fastest = (length: number): number => {
-          const input = Array.from({ length }, (_, id) => ({ id, tag: tags[id % tags.length] }));
-          let best = Infinity;
-          for (let run = 0; run < 3; run += 1) {
-            const started = performance.now();
-            expect(rows(input).ok).toBe(true);
-            best = Math.min(best, performance.now() - started);
-          }
-          return best;
-        };
-        const quarter = fastest(20_000);
-        expect(fastest(80_000)).toBeLessThan(8 * quarter);
-      },
-    );
+    it("should reuse what it kept for an object across 80,000 rows without re-validating it", () => {
+      // Ten objects shared by 80,000 rows, as rows that point at their category do. Asserting the exact
+      // validation count verifies the cache hit deterministically without a wall-clock bound (#748).
+      let calls = 0;
+      const tag = object({ name: string() });
+      const counted = validator((input) => {
+        calls += 1;
+        return tag(input);
+      });
+      const rows = array(object({ id: number(), tag: lazy(() => counted, { maxCalls: 100_000 }) }));
+      const tags = Array.from({ length: 10 }, (_, index) => ({ name: `tag ${index}` }));
+      const input = Array.from({ length: 80_000 }, (_, id) => ({ id, tag: tags[id % tags.length] }));
+      expect(rows(input).ok).toBe(true);
+      expect(calls).toBe(10);
+
+      calls = 0;
+      tags[3] = { name: 123 as never };
+      const badInput = Array.from({ length: 100 }, (_, id) => ({ id, tag: tags[id % tags.length] }));
+      const failed = issuesOf(rows(badInput));
+      expect(calls).toBe(10);
+      expect(failed.map((issue) => issue.path)).toEqual(
+        Array.from({ length: 10 }, (_, i) => [i * 10 + 3, "tag", "name"]),
+      );
+    });
 
     it("should tell a place from another with the same keys in another order, and an index from a key", () => {
       const point = lazy(() => object({ x: number() }));

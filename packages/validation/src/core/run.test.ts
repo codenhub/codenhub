@@ -70,13 +70,13 @@ describe("deep input with many issues", () => {
   }));
   // Deeper than the default limit of 128, so the two depths compared can be far apart.
   const level: Validator<Level> = object({
-    next: optional(lazy(() => level, { maxDepth: 200 })),
+    next: optional(lazy(() => level, { maxDepth: 350 })),
     items: optional(many),
   });
 
-  const nested = (depth: number): Level => {
-    let input: Level = { items: Array.from({ length: 10_000 }, () => "x") };
-    for (let count = 0; count < depth; count += 1) {
+  const nested = (depth: number, count = 10_000): Level => {
+    let input: Level = { items: Array.from({ length: count }, () => "x") };
+    for (let index = 0; index < depth; index += 1) {
       input = { next: input };
     }
     return input;
@@ -90,14 +90,15 @@ describe("deep input with many issues", () => {
   };
 
   /**
-   * The fastest of six runs of each input, in milliseconds, so a pause of the machine during one does not
-   * count. The runs alternate between the inputs, so a busy stretch slows both rather than only the one
-   * timed during it, and each input goes first in half the rounds, so neither always pays for collecting
-   * the garbage the other left.
+   * The fastest of eight runs of each input after warming up, in milliseconds, so a pause of the machine
+   * during one does not count. The runs alternate between the inputs, so a busy stretch slows both
+   * rather than only the one timed during it, and each input goes first in half the rounds.
    */
   const fastestOfEach = (first: Level, second: Level): [number, number] => {
+    level(first);
+    level(second);
     const fastest: [number, number] = [Infinity, Infinity];
-    for (let round = 0; round < 6; round += 1) {
+    for (let round = 0; round < 8; round += 1) {
       for (const index of round % 2 === 0 ? [0, 1] : [1, 0]) {
         fastest[index] = Math.min(fastest[index] ?? Infinity, time(index === 0 ? first : second));
       }
@@ -114,19 +115,11 @@ describe("deep input with many issues", () => {
   });
 
   // Each composer used to copy the path of every issue below it, which cost the square of the depth for
-  // each issue. Two depths are compared, not one timed alone, so a slower or busier machine changes both
-  // and not the answer: four times the depth takes about five times as long when each path is written
-  // once, and sixteen when it is copied at every level. One level is no longer what the deep input is
-  // compared with: a path of three segments became six times faster to write and one of a hundred three
-  // times, so that ratio rose from 14 to 28 with nothing copied twice, and the test failed one run in two.
-  // The depths were once timed one after the other, and a CI runner busy only while the deep one ran
-  // measured a ratio of 10.04 where a quiet machine measures about five. Comparing 100 levels with 25
-  // left too little room on either side: the copying was measured at 12 to 14 times, and a busy runner
-  // still measured 10.03 interleaved. Sixteen times the depth separates the two: on one machine, 160
-  // levels took 11 to 13 times what 10 took alone and 6 to 21 times with four suites running at once,
-  // while copying the path at every level took 250 to 270 times alone and 81 to 300 under that load.
+  // each issue. Comparing 320 levels with 10 (32x depth, 2,000 issues to reduce GC noise) separates linear
+  // from quadratic by an order of magnitude: linear scales ~32x while copying at every level scales ~1,024x,
+  // so a 150x bar leaves wide margin for loaded CI runners while still catching quadratic regressions (#650).
   it("should report them in time that grows with the input", { timeout: 30_000 }, () => {
-    const [deepTime, shallowTime] = fastestOfEach(deep, nested(10));
-    expect(deepTime).toBeLessThan(40 * shallowTime);
+    const [deepTime, shallowTime] = fastestOfEach(nested(320, 2_000), nested(10, 2_000));
+    expect(deepTime).toBeLessThan(150 * shallowTime);
   });
 });
