@@ -206,7 +206,8 @@ describe("gampi/vite: an import a source replaces", () => {
   ])("resolves through %s", async (_route, files) => {
     await writeFiles({ "index.html": PAGE(`<button class="btn">Save</button>`), ...files });
 
-    const { css } = await build();
+    // Vite 5.0 inlines a `?url` stylesheet this small as a data URL, which emits no file to read.
+    const { css } = await build([kit()], { build: { assetsInlineLimit: 0 } });
 
     expect(hasRuleFor(css, "btn")).toBe(true);
     expect(hasRuleFor(css, "card")).toBe(false);
