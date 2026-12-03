@@ -63,8 +63,6 @@ export function array(item: AnyValidator, ...rest: unknown[]): AnyValidator {
   const isSized = min !== undefined || max !== undefined || exact !== undefined;
   const accept = accepter(checks, message);
   const tools = toolsOf([runItem], waitsOf(checks));
-  // Made once, and given the input by `settle`, so validating a list makes no function.
-  const runAt = (index: number, input: readonly unknown[]): unknown => runItem(input[index]);
   const run: Run = (input) => {
     if (!isArray(input)) {
       return refuse("array", input, message);
@@ -74,9 +72,12 @@ export function array(item: AnyValidator, ...rest: unknown[]): AnyValidator {
     if (isSized && reportSize(length, "array", options, message)) {
       return FAIL;
     }
+    if (length === 0) {
+      return accept([]);
+    }
     // Read by index up to the length that was checked, never through the array's own iterator, which
     // the input can replace to yield other items or never stop.
-    return settle(length, runAt, message, tools, accept, undefined, undefined, input);
+    return settle(length, runItem, message, tools, accept, undefined, undefined, input, true);
   };
   run.w = tools;
   return toValidator(run, { kind: "array", options, checks, item }, SIZE_WORDS, [item]);

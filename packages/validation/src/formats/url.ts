@@ -1,10 +1,10 @@
-import { assertOption, issue } from "../core/result";
-import { count, cut, straighten } from "../core/run";
+import { assertOption, issue, nested } from "../core/result";
+import { count, cut, report, straighten, type Fail } from "../core/run";
 import { split } from "../core/split";
 import type { AnyValidator, AsyncCheck, AsyncSchema, Check, Composed, MessageOptions, Schema } from "../core/types";
 import { HOSTLESS_SCHEMES, toHostlessUrl } from "./hostless-url";
 import { toCanonicalIpv6 } from "./ip";
-import { assertParts, notFormat, partIssue, partsFormat, readEntries, type Part, type Reading } from "./parts";
+import { assertParts, partsFormat, readEntries, type Part, type Reading } from "./parts";
 import { HOST_MAX_LENGTH, HOST_TEXT_MAX_LENGTH, isIdnHost, isPublicHost, readUrl } from "./patterns";
 import { formatted } from "./text-format";
 
@@ -254,21 +254,24 @@ export function url(...rest: unknown[]): AnyValidator {
     return scheme;
   });
 
+  const hasParts =
+    credentials !== undefined || host !== undefined || port !== undefined || path !== undefined || query !== undefined;
+  const failUrl = (): Fail => report("invalid_format", { format: "url" }, message);
   const read = (text: string): Reading => {
     const parsed = WRITTEN_URL_PATTERN.test(text) && !hasOverlongHost(text) ? readUrl(text) : undefined;
     if (parsed === undefined) {
-      return notFormat("url");
+      return failUrl();
     }
     const scheme = parsed.protocol.slice(0, -1);
     const isHostless = parsed.host === "" || HOSTLESS_SCHEMES.includes(scheme);
     const hasCredentials = parsed.username !== "" || parsed.password !== "";
     // A credentials validator decides for a URL with a host; one without a host never takes them.
     if (!protocols.includes(scheme) || (hasCredentials && (credentials === undefined || isHostless))) {
-      return notFormat("url");
+      return failUrl();
     }
     if (isHostless) {
       const hostless = toHostlessUrl(scheme, parsed.href.slice(parsed.protocol.length), false);
-      return hostless === undefined ? notFormat("url") : { value: `${parsed.protocol}${hostless}`, parts: [] };
+      return hostless === undefined ? failUrl() : `${parsed.protocol}${hostless}`;
     }
     // A scheme the parser has no rules for, such as `ssh`, keeps its host as written, so the host is
     // normalized as RFC 3986 does it: letters in lowercase and escapes in uppercase. For any other scheme
@@ -290,12 +293,15 @@ export function url(...rest: unknown[]): AnyValidator {
         ? !isPublicHost(hostname)
         : !isIdnHost(hostname) || (SPECIAL_SCHEMES.includes(scheme) && !isPlainHost(text, hostname)))
     ) {
-      return notFormat("url");
+      return failUrl();
     }
     // Port 0 asks a system for any free port, so no URL can reach it, as `port()` says. A port
     // validator replaces this rule, as a host validator replaces the one above.
     if (port === undefined && parsed.port === "0") {
-      return notFormat("url");
+      return failUrl();
+    }
+    if (!hasParts) {
+      return parsed.href;
     }
     const parts: Part[] = [];
     if (credentials !== undefined) {
@@ -318,12 +324,20 @@ export function url(...rest: unknown[]): AnyValidator {
       // that decodes it before routing, so `/api/..%2fadmin` would pass a check for `/api/` and reach
       // `/admin`. It fails before the path validator runs, as a repeated query key does.
       if (ENCODED_SEPARATOR_PATTERN.test(parsed.pathname)) {
-        return { issues: [partIssue("url", "path", [issue("invalid_value", { encodedSeparator: true })])] };
+        return report(
+          "invalid_format",
+          { format: "url", part: "path", issues: [issue("invalid_value", { encodedSeparator: true })] },
+          message,
+        );
       }
       // So is `..;`: one segment to the parser, and `..` to a server that drops parameters first, so
       // `/api/..;/admin` would reach `/admin` too.
       if (DOT_SEGMENT_PATTERN.test(parsed.pathname)) {
-        return { issues: [partIssue("url", "path", [issue("invalid_value", { dotSegment: true })])] };
+        return report(
+          "invalid_format",
+          { format: "url", part: "path", issues: [issue("invalid_value", { dotSegment: true })] },
+          message,
+        );
       }
       parts.push(["path", path, parsed.pathname]);
     }
@@ -333,7 +347,11 @@ export function url(...rest: unknown[]): AnyValidator {
       const value = readEntries(parsed.searchParams, repeated, undefined);
       const found = cut(from);
       if (found !== undefined) {
-        return { issues: [partIssue("url", "query", straighten(found))] };
+        return report(
+          "invalid_format",
+          { format: "url", part: "query", issues: straighten(found).map(nested) },
+          message,
+        );
       }
       parts.push(["query", query, value]);
     }

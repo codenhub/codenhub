@@ -59,13 +59,14 @@ const wait = (
  */
 export function settle(
   length: number,
-  work: (index: number, source: never) => unknown,
+  work: (indexOrItem: never, source: never) => unknown,
   message: Message | undefined,
   tools: Tools | undefined,
   accept: (value: unknown) => unknown,
   keys?: readonly (ValidationPathSegment | undefined)[],
   build?: Build,
   source?: unknown,
+  byItem = false,
 ): unknown {
   const start = count();
   const values: unknown[] = [];
@@ -76,27 +77,35 @@ export function settle(
   let pendingKeys: (ValidationPathSegment | undefined)[] | undefined;
   let marks: number[] | undefined;
   for (; index < length && weight < MAX_ISSUES; index += 1) {
-    const value = work(index, source as never);
-    const key = keys === undefined ? index : keys[index];
+    const value = byItem
+      ? work((source as readonly unknown[])[index] as never, source as never)
+      : work(index as never, source as never);
     if (value === FAIL) {
       weight += weightSince(mark);
-      mark = under(mark, key);
+      mark = under(mark, keys === undefined ? index : keys[index]);
     } else if (tools !== undefined && tools.is(value)) {
       (pendings ??= []).push(value);
-      (pendingKeys ??= []).push(key);
+      (pendingKeys ??= []).push(keys === undefined ? index : keys[index]);
       (marks ??= []).push(mark - start);
     }
     values[index] = value;
   }
-  const ending: Ending = [values, index < length, message, accept, build];
-  return pendings === undefined
-    ? end(ending, start)
-    : wait(
-        tools as Tools,
-        start,
-        pendings,
-        pendingKeys as (ValidationPathSegment | undefined)[],
-        marks as number[],
-        ending,
-      );
+  if (pendings !== undefined) {
+    return wait(
+      tools as Tools,
+      start,
+      pendings,
+      pendingKeys as (ValidationPathSegment | undefined)[],
+      marks as number[],
+      [values, index < length, message, accept, build],
+    );
+  }
+  if (build === undefined) {
+    if (weight === 0) {
+      return accept(values);
+    }
+    return weight <= MAX_ISSUES && index === length ? FAIL : cap(start, message, index < length);
+  }
+  const built = build(values, start);
+  return count() > start ? cap(start, message, index < length) : accept(built);
 }

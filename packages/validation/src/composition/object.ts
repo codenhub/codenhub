@@ -146,11 +146,14 @@ export function objectOf(shape: Shape, args: readonly unknown[], unknownKeys?: U
     if (!isPlainObject(input)) {
       return refuseObject(input, message);
     }
+    if (size === 0 && unknowns === undefined) {
+      return accept({});
+    }
     const start = count();
     // What is refused is reported, and what is kept is read, before any property is validated.
-    const extra = unknowns?.[0](input, known as ReadonlySet<string>, message);
+    const extra = unknowns === undefined ? undefined : unknowns[0](input, known as ReadonlySet<string>, message);
     const output: Record<string, unknown> = {};
-    let mark = count();
+    let mark = unknowns === undefined ? start : count();
     let failed: string[] | undefined;
     let waited: Pending[] | undefined;
     let waitedKeys: (string | undefined)[] | undefined;
@@ -164,7 +167,9 @@ export function objectOf(shape: Shape, args: readonly unknown[], unknownKeys?: U
       const value = (runs[index] as Run)(isPresent ? input[key] : undefined);
       if (value === FAIL) {
         mark = under(mark, key);
-        (failed ??= []).push(key);
+        if (failFields !== undefined) {
+          (failed ??= []).push(key);
+        }
       } else if (tools !== undefined && tools.is(value)) {
         (waited ??= []).push(value);
         (waitedKeys ??= []).push(key);
@@ -184,9 +189,8 @@ export function objectOf(shape: Shape, args: readonly unknown[], unknownKeys?: U
         (marks ??= []).push(count() - start);
       }
     }
-    return waited === undefined
-      ? end(start, output, failed)
-      : waitFor(
+    return waited !== undefined
+      ? waitFor(
           tools as NonNullable<typeof tools>,
           start,
           waited,
@@ -196,7 +200,10 @@ export function objectOf(shape: Shape, args: readonly unknown[], unknownKeys?: U
           output,
           failed,
           end,
-        );
+        )
+      : mark === start && extra === undefined
+        ? accept(output)
+        : end(start, output, failed);
   };
   run.w = tools;
   return toValidator(

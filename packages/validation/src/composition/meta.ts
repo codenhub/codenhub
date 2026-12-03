@@ -24,7 +24,7 @@ export interface Meta {
 }
 
 /** What stands for a value that is not JSON in {@link frozenJson}. */
-const NOT_JSON = Symbol("not JSON");
+const NOT_JSON = /* @__PURE__ */ Symbol("not JSON");
 
 /**
  * A frozen copy of a JSON value, or `NOT_JSON` for anything else: a `bigint`, a `Date` or `undefined`
@@ -66,7 +66,7 @@ function frozenJson(value: unknown, holding: readonly unknown[] = []): unknown {
 const RULES: Readonly<Record<string, readonly [test: (value: unknown) => boolean, must: string]>> = {
   title: [(value) => typeof value === "string", "text"],
   description: [(value) => typeof value === "string", "text"],
-  examples: [Array.isArray, "a list of JSON values"],
+  examples: [(value) => Array.isArray(value), "a list of JSON values"],
   deprecated: [(value) => typeof value === "boolean", "true or false"],
 };
 

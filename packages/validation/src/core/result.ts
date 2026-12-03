@@ -8,7 +8,7 @@ import type {
 } from "./types";
 
 /** Shared by every issue at the root, so reporting one allocates no path. */
-export const ROOT_PATH: readonly ValidationPathSegment[] = Object.freeze([]);
+export const ROOT_PATH: readonly ValidationPathSegment[] = /* @__PURE__ */ Object.freeze([]);
 
 /** An issue as a validator author writes it; {@link fail} fills in the rest. */
 export interface IssueInput {
@@ -48,12 +48,19 @@ export function pass<T>(value: T): ValidationOk<T> {
  * `"confirm"`, would be spread into one segment per letter, and a symbol cannot be written in a path or
  * a field name. The list is spread first, so a hole, which `every` would skip, is read as undefined.
  */
-export const isPath = (path: unknown): boolean =>
-  Array.isArray(path) &&
-  [...path].every(
+export const isPath = (path: unknown): boolean => {
+  if (!Array.isArray(path)) {
+    return false;
+  }
+  for (let index = 0; index < path.length; index += 1) {
+    const segment: unknown = path[index];
     // An index is a whole number of zero or more, as the indexes of a list are: `-1` or `NaN` names no item.
-    (segment) => typeof segment === "string" || (Number.isInteger(segment) && (segment as number) >= 0),
-  );
+    if (typeof segment !== "string" && (!Number.isInteger(segment) || (segment as number) < 0)) {
+      return false;
+    }
+  }
+  return true;
+};
 
 /**
  * Tests whether a value is a plain object: created by `{}`, `Object.create(null)`, or `JSON.parse`,
@@ -106,7 +113,7 @@ export function fail(...issues: [IssueInput, ...IssueInput[]]): ValidationErr {
     throw new TypeError("fail() needs at least one issue");
   }
   issues.forEach(assertIssue);
-  return failWith(issues.map(toIssue));
+  return { ok: false, error: { issues: issues.map(toIssue) as unknown as ValidationFailure["issues"] } };
 }
 
 /**
@@ -131,12 +138,6 @@ export function assertIssue(each: unknown): asserts each is IssueInput {
   }
   assertParams(params);
 }
-
-/** Wraps issues that are already complete into a failed result. Every caller passes at least one. */
-export const failWith = (issues: readonly ValidationIssue[]): ValidationErr => ({
-  ok: false,
-  error: { issues: issues as ValidationFailure["issues"] },
-});
 
 /** Fills in the defaults of an issue written by a validator author. */
 export function toIssue({ code = "custom", path = ROOT_PATH, params, message }: IssueInput): ValidationIssue {
@@ -217,20 +218,28 @@ export function nested(found: ValidationIssue): ValidationIssue {
     return limit;
   }
   const { params: all, ...rest } = found;
-  const params = Object.fromEntries(Object.entries(all ?? {}).filter(([name]) => name !== "issues"));
-  return Object.keys(params).length > 0 ? { ...rest, params } : rest;
+  if (all === undefined) {
+    return rest;
+  }
+  const params: Record<string, unknown> = {};
+  let hasParam = false;
+  for (const key in all) {
+    if (key !== "issues" && Object.hasOwn(all, key)) {
+      Object.defineProperty(params, key, {
+        value: (all as Record<string, unknown>)[key],
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      });
+      hasParam = true;
+    }
+  }
+  return hasParam ? { ...rest, params } : rest;
 }
 
 /** The issue for an item equal to an earlier one, where a collection requires them distinct. */
 export const repeatedItem = (segment: ValidationPathSegment): ValidationIssue =>
   issue("invalid_value", { unique: true }, [segment]);
-
-/**
- * The issue for an entry whose key, once its validator has changed it, is one an earlier entry already
- * has. Reported as a bad key, since keeping both would silently drop one of the values.
- */
-export const repeatedKey = (segment: ValidationPathSegment): ValidationIssue =>
-  issue("invalid_key", { issues: [issue("invalid_value", { unique: true })] }, [segment]);
 
 /**
  * The key an assignment reads as the prototype to give an object. As data of an output it is harmless
@@ -252,11 +261,12 @@ export const reservedKey = (segment: ValidationPathSegment): ValidationIssue =>
  * value, so no getter runs; a proxy trap that throws is caught, so naming a value never throws.
  */
 export function describeType(value: unknown): string {
-  if (typeof value === "number" && !Number.isFinite(value)) {
+  const kind = typeof value;
+  if (kind === "number" && !Number.isFinite(value)) {
     return Number.isNaN(value) ? "nan" : "infinity";
   }
-  if (typeof value !== "object") {
-    return typeof value;
+  if (kind !== "object") {
+    return kind;
   }
   if (value === null) {
     return "null";
@@ -280,10 +290,6 @@ export function describeType(value: unknown): string {
     return "object";
   }
 }
-
-/** The issue for an input that is not the type a validator accepts, naming both types and never the value. */
-export const typeIssue = (expected: string, input: unknown): ValidationIssue =>
-  issue("invalid_type", { expected, received: describeType(input) });
 
 /**
  * Rejects a lower and an upper bound that no value can satisfy, since that is a mistake in the schema

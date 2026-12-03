@@ -13,8 +13,10 @@ import type {
   Composed,
   Infer,
   InferInput,
+  Message,
   MessageOptions,
   Rest,
+  ValidationPathSegment,
 } from "../core/types";
 import { wordKey, wordSize, wordType } from "../core/words";
 import { settleEntries } from "./entries";
@@ -42,6 +44,26 @@ export type InferRecordInput<TKey extends AnyValidator, TValue extends AnyValida
   [InferInput<TKey>] extends [string] ? InferInput<TKey> : string,
   InferInput<TValue>
 >;
+
+/** Adds an own entry to `output` when `name` is not already present, returning whether it was added. */
+function putRecord(output: Record<string, unknown>, name: unknown, item: unknown): boolean {
+  if (Object.hasOwn(output, name as string)) {
+    return false;
+  }
+  setOwn(output, name as string, item);
+  return true;
+}
+
+/** Rejects non-string keys with a `TypeError` and `__proto__` keys with an `invalid_key` issue. */
+function inspectRecord(name: unknown, worded: Message | undefined, segment: ValidationPathSegment): void {
+  if (typeof name !== "string") {
+    // The types forbid it, but a number would become text and a symbol a key no `Object.keys` lists.
+    throw new TypeError(`A record's key validator must produce text, received ${describeType(name)}`);
+  }
+  if (name === RESERVED_KEY) {
+    refuseReserved(worded, segment);
+  }
+}
 
 /**
  * Creates a validator for plain objects used as a dictionary: any number of keys, all following
@@ -100,7 +122,8 @@ export function record(key: AnyValidator, value: AnyValidator, ...rest: unknown[
   const runValue = runOf(value, "value");
   const [options, checks] = split<SizeOptions & MessageOptions, Record<string, unknown>>(rest, SIZE_OPTIONS);
   assertSizeOptions(options);
-  const { message } = options;
+  const { min, max, length, message } = options;
+  const isSized = min !== undefined || max !== undefined || length !== undefined;
   const accept = accepter(checks, message);
   const tools = toolsOf([runKey, runValue], waitsOf(checks));
   const run: Run = (input) => {
@@ -108,39 +131,20 @@ export function record(key: AnyValidator, value: AnyValidator, ...rest: unknown[
       return refuseObject(input, message);
     }
     const names = Object.keys(input);
-    if (reportSize(names.length, "record", options, message)) {
+    const size = names.length;
+    if (isSized && reportSize(size, "record", options, message)) {
       return FAIL;
     }
-    const output: Record<string, unknown> = {};
-    return settleEntries(
-      names,
-      // Every value is read before any validator runs, so neither a key validator that changes the
-      // input nor a change made while one waits can reach the output.
-      names.map((name) => input[name]),
-      names,
-      runKey,
-      runValue,
-      tools,
-      message,
-      accept,
-      (name, item) => {
-        if (Object.hasOwn(output, name as string)) {
-          return false;
-        }
-        setOwn(output, name as string, item);
-        return true;
-      },
-      output,
-      (name, worded, segment) => {
-        if (typeof name !== "string") {
-          // The types forbid it, but a number would become text and a symbol a key no `Object.keys` lists.
-          throw new TypeError(`A record's key validator must produce text, received ${describeType(name)}`);
-        }
-        if (name === RESERVED_KEY) {
-          refuseReserved(worded, segment);
-        }
-      },
-    );
+    if (size === 0) {
+      return accept({});
+    }
+    // Every value is read before any validator runs, so neither a key validator that changes the
+    // input nor a change made while one waits can reach the output.
+    const items: unknown[] = [];
+    for (let index = 0; index < size; index += 1) {
+      items.push(input[names[index] as string]);
+    }
+    return settleEntries(names, items, names, runKey, runValue, tools, message, accept, putRecord, {}, inspectRecord);
   };
   run.w = tools;
   return toValidator(run, { kind: "record", options, checks, key, value }, [wordType, wordSize, wordKey], [key, value]);

@@ -1,7 +1,7 @@
 import { runOf } from "../core/child";
 import { toValidator } from "../core/make";
 import { assertFunction } from "../core/result";
-import { after, count, detached, FAIL, type Run } from "../core/run";
+import { count, detached, FAIL, type Run } from "../core/run";
 import { isThenable } from "../core/thenable";
 import type { AnyValidator, AsyncSchema, Schema, Validator } from "../core/types";
 import { tools } from "../core/wait";
@@ -77,7 +77,13 @@ export function transform<T, R>(
     const made = detached(convert, value as T);
     return isThenable(made) ? tools.wait(count(), made, same) : made;
   };
-  const run: Run = (input) => after(tools, count(), runInner(input), converted);
+  const innerTools = runInner.w;
+  const run: Run = (input) => {
+    const value = runInner(input);
+    return innerTools !== undefined && innerTools.is(value)
+      ? innerTools.after(count(), value, converted)
+      : converted(value);
+  };
   // The function may return a promise whatever the validator does, so this one may always wait.
   run.w = tools;
   return toValidator(run, { kind: "transform", inner: validator, convert }, NO_WORDS, [validator]);

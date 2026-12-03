@@ -114,9 +114,10 @@ export const isPunycodeHost = (host: string): boolean =>
       return false;
     }
     const decoded = fromPunycode(label.slice(4));
-    return (
-      decoded !== undefined &&
-      URL.canParse(`http://${decoded}`) &&
-      new URL(`http://${decoded}`).hostname === label.toLowerCase()
-    );
+    if (decoded === undefined) {
+      return false;
+    }
+    const target = `http://${decoded}`;
+    const parsed = URL.parse !== undefined ? URL.parse(target) : URL.canParse(target) ? new URL(target) : null;
+    return parsed?.hostname === label.toLowerCase();
   });

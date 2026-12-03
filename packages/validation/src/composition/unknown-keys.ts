@@ -27,22 +27,31 @@ export type Unknowns = readonly [
   words: readonly Word[],
 ];
 
-const unlisted = (input: Record<string, unknown>, known: ReadonlySet<string>): string[] =>
-  Object.keys(input).filter((key) => !known.has(key));
-
-const read = (input: Record<string, unknown>, known: ReadonlySet<string>): Extra =>
-  unlisted(input, known).map((key) => [key, input[key]] as const);
+const read = (input: Record<string, unknown>, known: ReadonlySet<string>): Extra | undefined => {
+  let extra: [string, unknown][] | undefined;
+  for (const key in input) {
+    if (Object.hasOwn(input, key) && !known.has(key)) {
+      (extra ??= []).push([key, input[key]]);
+    }
+  }
+  return extra;
+};
 
 /** Refuses every unlisted key. */
 export const STRICT: Unknowns = [
   (input, known, message) => {
     const start = count();
-    const keys = unlisted(input, known);
+    let unknownCount = 0;
     // The sender adds as many keys as it likes, so they are listed up to the limit of a collection.
-    for (let index = 0; index < keys.length && index < MAX_ISSUES; index += 1) {
-      report("unrecognized_key", { key: keys[index] }, message, keys[index]);
+    for (const key in input) {
+      if (Object.hasOwn(input, key) && !known.has(key)) {
+        if (unknownCount < MAX_ISSUES) {
+          report("unrecognized_key", { key }, message, key);
+        }
+        unknownCount += 1;
+      }
     }
-    if (keys.length > MAX_ISSUES) {
+    if (unknownCount > MAX_ISSUES) {
       cap(start, message, true);
     }
     return undefined;
@@ -56,7 +65,7 @@ export const PASSTHROUGH: Unknowns = [
   (input, known, message) => {
     const extra = read(input, known);
     // Kept or copied, `__proto__` would be the prototype of whatever the output is next assigned to.
-    if (extra.some(([key]) => key === RESERVED_KEY)) {
+    if (extra !== undefined && extra.some(([key]) => key === RESERVED_KEY)) {
       refuseReserved(message, RESERVED_KEY);
     }
     return extra;

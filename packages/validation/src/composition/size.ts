@@ -1,6 +1,6 @@
-import { assertOrder, assertSize, issue } from "../core/result";
+import { assertOrder, assertSize } from "../core/result";
 import { report } from "../core/run";
-import type { Message, ValidationIssue } from "../core/types";
+import type { Message } from "../core/types";
 
 /** The names of the size options, for the options a collection reads. */
 export const SIZE_OPTIONS = "min max length";
@@ -37,10 +37,6 @@ export function assertSizeOptions({ min, max, length }: SizeOptions, noun = "Siz
 }
 
 /**
- * The issues for a value whose size breaks a constraint, added to `issues`, which is a new list unless one
- * is given, and empty when the size satisfies them all.
- */
-/**
  * Reports each bound a size is outside of, at the value being validated, worded by `message`, and says
  * whether it reported any.
  */
@@ -68,26 +64,4 @@ export function reportSize(
     );
   }
   return isOutside;
-}
-
-export function sizeIssues(
-  size: number,
-  type: string,
-  { min, max, length }: SizeOptions,
-  issues: ValidationIssue[] = [],
-): ValidationIssue[] {
-  if (min !== undefined && size < min) {
-    issues.push(issue("too_small", { minimum: min, type }));
-  }
-  if (max !== undefined && size > max) {
-    issues.push(issue("too_big", { maximum: max, type }));
-  }
-  if (length !== undefined && size !== length) {
-    issues.push(
-      size < length
-        ? issue("too_small", { minimum: length, exact: true, type })
-        : issue("too_big", { maximum: length, exact: true, type }),
-    );
-  }
-  return issues;
 }

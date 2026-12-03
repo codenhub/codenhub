@@ -23,47 +23,42 @@ export function assertShape(shape: unknown, name = "shape"): void {
 }
 
 /**
- * Runs a built-in method on a value and returns what it gives, or undefined when the value is not
- * the kind the method belongs to. The methods are called through their own prototype, not through the
- * value, so a Date, Map or Set from another realm, or one whose prototype was swapped, is read the same
- * way, and the validators never call a method the value may not have.
+ * Reads `size` with the getter of a Map or Set prototype. It is looked up when called and not once at
+ * load, because a call made while the module loads is never dropped from a bundle, and every consumer
+ * would carry it.
  */
-const brand = <T>(read: () => T): T | undefined => {
+const sizeOf = (prototype: object, value: unknown): number | undefined => {
+  if (typeof value !== "object" || value === null) {
+    return undefined;
+  }
+  const getter = Object.getOwnPropertyDescriptor(prototype, "size")?.get as (() => number) | undefined;
   try {
-    return read();
+    return Array.isArray(value) ? undefined : getter?.call(value);
   } catch {
     return undefined;
   }
 };
 
 /**
- * Runs a built-in method that reads the slot of a Date, a Map or a Set, as {@link brand} does, unless the
- * value cannot have one: anything that is not an object, and an array. The method throws for those, and
- * a throw costs far more than the validation around it: 100,000 dates read from text by `coerceDate`
- * took 1.3 seconds, found by the audit of 0.3.0. `isArray` throws for a revoked proxy, so it is asked inside.
- */
-const slot = <T>(value: unknown, read: () => T): T | undefined =>
-  typeof value === "object" && value !== null ? brand(() => (Array.isArray(value) ? undefined : read())) : undefined;
-
-/**
- * Reads `size` with the getter of a Map or Set prototype. It is looked up when called and not once at
- * load, because a call made while the module loads is never dropped from a bundle, and every consumer
- * would carry it.
- */
-const sizeOf = (prototype: object, value: unknown): number | undefined => {
-  const getter = Object.getOwnPropertyDescriptor(prototype, "size")?.get as (() => number) | undefined;
-  return slot(value, () => getter?.call(value));
-};
-
-/**
  * Tests whether a value is an instance of a class with `instanceof`. A value the test throws for, such
  * as a revoked proxy or a proxy whose prototype trap throws, is not one.
  */
-export const isInstance = (value: unknown, target: abstract new (...args: never[]) => unknown): boolean =>
-  brand(() => value instanceof target) === true;
+export const isInstance = (value: unknown, target: abstract new (...args: never[]) => unknown): boolean => {
+  try {
+    return value instanceof target;
+  } catch {
+    return false;
+  }
+};
 
 /** Tests whether a value is an array, in any realm. A revoked proxy, whose test throws, is not one. */
-export const isArray = (value: unknown): value is unknown[] => brand(() => Array.isArray(value)) === true;
+export const isArray = (value: unknown): value is unknown[] => {
+  try {
+    return Array.isArray(value);
+  } catch {
+    return false;
+  }
+};
 
 /**
  * The moment a `Date` holds, `NaN` for an invalid one, or undefined when the value is not a `Date`, in any
@@ -71,10 +66,19 @@ export const isArray = (value: unknown): value is unknown[] => brand(() => Array
  * prototype is tagged `[object Date]` unless its class names itself otherwise: 100,000 `{}` under a `union`
  * with `date` took a second. A tag can be claimed, so it only ever refuses; `getTime` decides the rest.
  */
-export const timeOf = (value: unknown): number | undefined =>
-  slot(value, () =>
-    Object.prototype.toString.call(value) === "[object Object]" ? undefined : Date.prototype.getTime.call(value),
-  );
+export const timeOf = (value: unknown): number | undefined => {
+  if (typeof value !== "object" || value === null) {
+    return undefined;
+  }
+  try {
+    if (Array.isArray(value) || Object.prototype.toString.call(value) === "[object Object]") {
+      return undefined;
+    }
+    return Date.prototype.getTime.call(value);
+  } catch {
+    return undefined;
+  }
+};
 
 /**
  * The source of a regular expression, or undefined when the value is not one, in any realm. The getter
@@ -83,7 +87,11 @@ export const timeOf = (value: unknown): number | undefined =>
  */
 export const sourceOfRegExp = (value: unknown): string | undefined => {
   const getter = Object.getOwnPropertyDescriptor(RegExp.prototype, "source")?.get as (() => string) | undefined;
-  return brand(() => getter?.call(value));
+  try {
+    return getter?.call(value);
+  } catch {
+    return undefined;
+  }
 };
 
 /** How many entries a `Map` holds, or undefined when the value is not a `Map`, in any realm. */
@@ -97,8 +105,13 @@ export const sizeOfSet = (value: unknown): number | undefined => sizeOf(Set.prot
  * the built-in `toString`, which checks the value's own slot, so one from an iframe or with its prototype
  * swapped is read, and an object that only claims the prototype is not.
  */
-export const queryOf = (value: unknown): string | undefined =>
-  brand(() => URLSearchParams.prototype.toString.call(value as URLSearchParams));
+export const queryOf = (value: unknown): string | undefined => {
+  try {
+    return URLSearchParams.prototype.toString.call(value as URLSearchParams);
+  } catch {
+    return undefined;
+  }
+};
 
 /**
  * Reads a getter of a built-in prototype on a value. It is looked up when called, as `size` is, and checks
@@ -113,21 +126,35 @@ const own = (prototype: object, key: string, value: unknown): unknown =>
  * checks its slot, and a value that only claims the tag is refused by that throw. A `Blob` is no file: a
  * form sends a file with its name.
  */
-export const fileOf = (value: unknown): { size: number; type: string } | undefined =>
-  slot(value, () => {
-    if (Object.prototype.toString.call(value) !== "[object File]") {
+export const fileOf = (value: unknown): { size: number; type: string } | undefined => {
+  if (typeof value !== "object" || value === null) {
+    return undefined;
+  }
+  try {
+    if (Array.isArray(value) || Object.prototype.toString.call(value) !== "[object File]") {
       return undefined;
     }
     own(File.prototype, "name", value);
     return { size: own(Blob.prototype, "size", value) as number, type: own(Blob.prototype, "type", value) as string };
-  });
+  } catch {
+    return undefined;
+  }
+};
 
 /**
  * The entries of a `FormData`, or undefined when the value is not one, in any realm, read with the built-in
  * iterator, which checks the value's own slot.
  */
-export const formEntriesOf = (value: unknown): [string, unknown][] | undefined =>
-  slot(value, () => [...FormData.prototype.entries.call(value as FormData)]);
+export const formEntriesOf = (value: unknown): [string, unknown][] | undefined => {
+  if (typeof value !== "object" || value === null) {
+    return undefined;
+  }
+  try {
+    return Array.isArray(value) ? undefined : [...FormData.prototype.entries.call(value as FormData)];
+  } catch {
+    return undefined;
+  }
+};
 
 /** The entries of a value already known to be a `Map`, read with the built-in iterator. */
 export const entriesOf = (map: unknown): [unknown, unknown][] => [

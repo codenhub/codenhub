@@ -86,7 +86,7 @@ export function toCanonicalIpv6(canonical: string): string {
   }
   const [, prefix, high = "0", low] = match;
   const word = Number.parseInt(high, 16) * 0x1_00_00 + Number.parseInt(low || "0", 16);
-  return `${prefix}${[24, 16, 8, 0].map((shift) => (word >>> shift) & 0xff).join(".")}`;
+  return `${prefix}${(word >>> 24) & 0xff}.${(word >>> 16) & 0xff}.${(word >>> 8) & 0xff}.${word & 0xff}`;
 }
 
 /**

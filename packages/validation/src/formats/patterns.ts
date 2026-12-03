@@ -49,7 +49,7 @@ const PUNYCODE_LABEL_PATTERN = /(?:^|\.)xn--/i;
  * the host the same.
  */
 export const isIdnHost = (host: string): boolean =>
-  !PUNYCODE_LABEL_PATTERN.test(host) || (isPunycodeHost(host) && isBidiHost(host));
+  !host.includes("--") || !PUNYCODE_LABEL_PATTERN.test(host) || (isPunycodeHost(host) && isBidiHost(host));
 
 /**
  * Tests whether a host is a public domain name, which is what "public" means for email and URL hosts,
@@ -128,7 +128,7 @@ const NUMERIC_HOST_PATTERN = /(?:^|\.)(?:\d+|0x[0-9a-f]*)\.?$/i;
 export function toPlainHost(host: string): string | undefined {
   return host.length <= HOST_MAX_LENGTH &&
     ASCII_HOST_PATTERN.test(host) &&
-    !PUNYCODE_LABEL_PATTERN.test(host) &&
+    (!host.includes("--") || !PUNYCODE_LABEL_PATTERN.test(host)) &&
     !NUMERIC_HOST_PATTERN.test(host)
     ? host.toLowerCase()
     : undefined;

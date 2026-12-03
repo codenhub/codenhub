@@ -1,11 +1,23 @@
-import { settle } from "../composition/items";
 import { runOf, toolsOf } from "../core/child";
 import { accepter, waitsOf } from "../core/finish";
 import { refuseRepeated } from "../core/keys";
 import { setOwn } from "../core/objects";
-import { issue, nested } from "../core/result";
-import { adopt, after, cap, count, cut, FAIL, MAX_ISSUES, refuse, report, straighten, type Run } from "../core/run";
-import type { AnyValidator, AsyncCheck, Message, ValidationIssue } from "../core/types";
+import { nested } from "../core/result";
+import {
+  cap,
+  count,
+  cut,
+  FAIL,
+  MAX_ISSUES,
+  refuse,
+  report,
+  straighten,
+  type Fail,
+  type Pending,
+  type Run,
+  type Tools,
+} from "../core/run";
+import type { AnyValidator, AsyncCheck, Message } from "../core/types";
 
 /** Every part places its own issue, at the text itself. */
 const PLACED: readonly undefined[] = [];
@@ -14,18 +26,10 @@ const PLACED: readonly undefined[] = [];
 export type Part = [name: string, validator: AnyValidator, value: unknown];
 
 /**
- * What reading a composite format found: its value and the parts to check, or the issues that make the
- * text invalid, which the format's message words.
+ * What reading a composite format found: the value itself when there are no parts to check, its value and
+ * the parts to check, or `FAIL` once the format's own issue has been reported.
  */
-export type Reading = { value: string; parts: Part[] } | { issues: ValidationIssue[] };
-
-/**
- * The issue of a composite format one of whose parts failed: `invalid_format` at the value's own place,
- * naming the format and the part, with what was found in the part in `params.issues`, its paths relative
- * to the part. A form shows it beside the field the text came from, since a path into text names nothing.
- */
-export const partIssue = (format: string, part: string, issues: readonly ValidationIssue[]): ValidationIssue =>
-  issue("invalid_format", { format, part, issues: issues.map(nested) });
+export type Reading = string | { value: string; parts: Part[] } | Fail;
 
 /**
  * Rejects a part validator that is given and is not a validator of this copy of the package, such as a
@@ -80,14 +84,14 @@ export function readEntries(
 
 /**
  * Builds the validator of a composite format, such as a URL or an email address: `read` gives the value
- * and the parts to check, or the issues that make the text invalid. Each part's validator runs on what
- * was read, and a part that fails is one {@link partIssue}. Every issue is the format's own, so
- * `message` words it, and the checks run once every part has passed. It stays synchronous while every
- * part is.
+ * and the parts to check, or reports the issues that make the text invalid and returns `FAIL`. Each part's
+ * validator runs on what was read, and a part that fails is one `invalid_format` issue naming the part.
+ * Every issue is the format's own, so `message` words it, and the checks run once every part has passed.
+ * It stays synchronous while every part is.
  */
 export function partsFormat(
   format: string,
-  read: (text: string) => Reading,
+  read: (text: string, message: Message | undefined) => Reading,
   message: Message | undefined,
   checks: readonly AsyncCheck<string>[],
   validators: readonly (AnyValidator | undefined)[],
@@ -101,37 +105,42 @@ export function partsFormat(
   }
   const tools = toolsOf([...runs.values()], waitsOf(checks));
   const accept = accepter(checks, message);
+  const reportPart = (name: string, from: number): Fail =>
+    report("invalid_format", { format, part: name, issues: straighten(cut(from) ?? []).map(nested) }, message);
   const run: Run = (input) => {
     if (typeof input !== "string") {
       return refuse("string", input, message);
     }
-    const reading = read(input);
-    if ("issues" in reading) {
-      return adopt(reading.issues, message);
+    const reading = read(input, message);
+    if (reading === FAIL) {
+      return FAIL;
+    }
+    if (typeof reading === "string") {
+      return accept(reading);
     }
     const { value, parts } = reading;
-    return settle(
-      parts.length,
-      (index) => {
-        const [name, validator, part] = parts[index] as Part;
-        // What the part's validator found is relative to the part, so it is held behind an issue of the format.
-        return after(tools, count(), (runs.get(validator) as Run)(part), (produced, from) =>
-          produced === FAIL
-            ? report("invalid_format", { format, part: name, issues: straighten(cut(from) ?? []).map(nested) }, message)
-            : produced,
+    const start = count();
+    let waited: Pending[] | undefined;
+    let marks: number[] | undefined;
+    for (let index = 0; index < parts.length; index += 1) {
+      const [name, validator, part] = parts[index] as Part;
+      // What the part's validator found is relative to the part, so it is held behind an issue of the format.
+      const from = count();
+      const produced = (runs.get(validator) as Run)(part);
+      if (produced === FAIL) {
+        reportPart(name, from);
+      } else if (tools !== undefined && tools.is(produced)) {
+        (waited ??= []).push(
+          tools.after(from, produced, (later, begin) => (later === FAIL ? reportPart(name, begin) : later)),
         );
-      },
-      message,
-      tools,
-      () => accept(value),
-      PLACED,
-    );
+        (marks ??= []).push(from - start);
+      }
+    }
+    if (waited === undefined) {
+      return count() > start ? FAIL : accept(value);
+    }
+    return (tools as Tools).join(start, waited, PLACED, marks as number[], () => (count() > 0 ? FAIL : accept(value)));
   };
   run.w = tools;
   return run;
 }
-
-/** The issue of a composite format whose text is not of the format. */
-export const notFormat = (format: string): { issues: ValidationIssue[] } => ({
-  issues: [issue("invalid_format", { format })],
-});

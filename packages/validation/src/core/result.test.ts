@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { assertSize, describeType, fail, issue, pass, toIssue, typeIssue } from "./result";
+import { assertSize, describeType, fail, issue, nested, pass, toIssue } from "./result";
 
 describe("pass", () => {
   it("should wrap the value in a successful result", () => {
@@ -142,19 +142,24 @@ describe("describeType", () => {
   });
 });
 
-describe("typeIssue", () => {
-  it("should name both types and never echo the value", () => {
-    expect(typeIssue("string", "hunter2-as-number-42".length)).toEqual({
-      code: "invalid_type",
-      path: [],
-      params: { expected: "string", received: "number" },
-    });
-  });
-});
-
 describe("issue", () => {
   it("should omit params when none are given", () => {
     expect(issue("custom")).toEqual({ code: "custom", path: [] });
+  });
+
+  it("should keep an own __proto__ parameter when nested strips issues", () => {
+    const inner = issue("custom", { issues: [issue("custom")] });
+    const params = Object.defineProperty({ issues: [inner], keep: true }, "__proto__", {
+      value: "own",
+      enumerable: true,
+      writable: true,
+      configurable: true,
+    }) as Record<string, unknown>;
+    const stripped = nested({ code: "custom", path: [], params });
+    expect(Object.hasOwn(stripped.params ?? {}, "__proto__")).toBe(true);
+    expect(Object.getOwnPropertyDescriptor(stripped.params, "__proto__")?.value).toBe("own");
+    expect(stripped.params?.keep).toBe(true);
+    expect(stripped.params?.issues).toBeUndefined();
   });
 });
 

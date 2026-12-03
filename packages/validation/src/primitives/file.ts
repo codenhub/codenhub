@@ -1,10 +1,10 @@
-import { leaf } from "../core/leaf";
+import { runnerOf } from "../core/finish";
 import { toValidator } from "../core/make";
 import { fileOf } from "../core/objects";
 import { assertList, assertOrder, assertSize } from "../core/result";
-import { report } from "../core/run";
+import { count, FAIL, refuse, report, type Run } from "../core/run";
 import { split } from "../core/split";
-import type { Factory, MessageOptions } from "../core/types";
+import type { AsyncCheck, Factory, MessageOptions } from "../core/types";
 import { SIZE_WORDS } from "../core/words";
 
 /**
@@ -103,13 +103,17 @@ export const file = ((...args: unknown[]) => {
   }
   assertOrder("minSize", minSize, "maxSize", maxSize);
   const types = readTypes(options.types);
-  const run = leaf<GlobalFile>(
-    "file",
-    (input) => fileOf(input) !== undefined,
-    message,
-    checks,
-    (value) => {
-      const { size, type } = fileOf(value) as { size: number; type: string };
+  const runner = runnerOf(checks);
+  const finish = runner?.r;
+  const isPlain = minSize === undefined && maxSize === undefined && types === undefined;
+  const run: Run = (input) => {
+    const info = fileOf(input);
+    if (info === undefined) {
+      return refuse("file", input, message);
+    }
+    if (!isPlain) {
+      const { size, type } = info;
+      const mark = count();
       if (minSize !== undefined && size < minSize) {
         report("too_small", { minimum: minSize, type: "file" }, message);
       }
@@ -119,8 +123,12 @@ export const file = ((...args: unknown[]) => {
       if (types !== undefined && !types.includes(essenceOf(type))) {
         report("invalid_value", { options: types, type: "file" }, message);
       }
-      return value;
-    },
-  );
+      if (count() !== mark) {
+        return FAIL;
+      }
+    }
+    return finish === undefined ? input : finish(input, checks as readonly AsyncCheck<never>[], message);
+  };
+  run.w = runner?.w;
   return toValidator(run, { kind: "file", options, checks }, SIZE_WORDS);
 }) as Factory<GlobalFile, FileOptions>;

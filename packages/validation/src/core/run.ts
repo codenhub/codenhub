@@ -17,7 +17,6 @@ import type {
   ValidationErr,
   ValidationFailure,
   ValidationIssue,
-  ValidationOk,
   ValidationPathSegment,
   ValidationResult,
 } from "./types";
@@ -182,12 +181,13 @@ export function under(mark: number, key: ValidationPathSegment | undefined): num
   if (issues === undefined) {
     return 0;
   }
+  const end = issues.length;
   if (key !== undefined) {
-    for (let index = mark; index < issues.length; index += 1) {
+    for (let index = mark; index < end; index += 1) {
       (issues[index] as Draft).path.push(key);
     }
   }
-  return issues.length;
+  return end;
 }
 
 /**
@@ -209,9 +209,13 @@ const weigh = (found: unknown): number => {
 
 /** How many issues were reported since `mark`, counted as the limit of a collection counts them. */
 export function weightSince(mark: number): number {
+  if (issues === undefined) {
+    return 0;
+  }
   let weight = 0;
-  for (let index = mark; index < count(); index += 1) {
-    weight += weigh((issues as Draft[])[index]);
+  const end = issues.length;
+  for (let index = mark; index < end; index += 1) {
+    weight += weigh(issues[index]);
   }
   return weight;
 }
@@ -226,14 +230,27 @@ export function cap(start: number, message: Message | undefined, isCut = false):
   const list = (issues ??= []);
   // Cut after the issue that reaches the limit, counting what each holds.
   let kept = start;
-  for (let weight = 0; kept < list.length && weight < MAX_ISSUES; kept += 1) {
+  const end = list.length;
+  for (let weight = 0; kept < end && weight < MAX_ISSUES; kept += 1) {
     weight += weigh(list[kept]);
   }
-  if (isCut || kept < list.length) {
+  if (isCut || kept < end) {
     list.length = kept;
     report("too_big", { maximum: MAX_ISSUES, type: "issues" }, message);
   }
   return FAIL;
+}
+
+/** Discards any issues reported since `mark` without allocating a copy. */
+export function drop(mark: number): void {
+  if (issues === undefined) {
+    return;
+  }
+  if (mark === 0) {
+    issues = undefined;
+  } else if (issues.length > mark) {
+    issues.length = mark;
+  }
 }
 
 /** Takes the issues reported since `mark` out of the validation running now, or undefined when none was. */
@@ -274,7 +291,7 @@ export function restore(
 export function straighten(list: Draft[]): ValidationIssue[] {
   for (const each of list) {
     if (each.path.length > 1) {
-      each.path = [...each.path].reverse();
+      each.path = each.path.slice().reverse();
     }
   }
   return list;
@@ -324,6 +341,9 @@ export const setLevels = (open: number): void => {
  * validation running now, so a validator it calls is a validation of its own, with counts of its own.
  */
 export function detached<A, R>(callback: (argument: A) => R, argument: A): R {
+  if (scope === undefined) {
+    return callback(argument);
+  }
   const held = scope;
   scope = undefined;
   try {
@@ -369,9 +389,6 @@ export const after = (
   next: (value: unknown, from: number) => unknown,
 ): unknown => (tools !== undefined && tools.is(value) ? tools.after(mark, value, next) : next(value, mark));
 
-/** The result of a value that passed. */
-const passed = <T>(value: T): ValidationOk<T> => ({ ok: true, value });
-
 /**
  * The public call of a validator: its run, with a list of issues of its own, whatever is running around
  * it. A validation that something asked for while it ran ends with it.
@@ -385,7 +402,8 @@ export function call(run: Run, input: unknown): ValidationResult<unknown> | Prom
     if (value === FAIL) {
       return finished(issues as unknown as Draft[]);
     }
-    return run.w !== undefined && run.w.is(value) ? run.w.settle(value) : passed(value);
+    const w = run.w;
+    return w !== undefined && w.is(value) ? w.settle(value) : { ok: true, value };
   } finally {
     issues = outer;
     scope = held;
