@@ -452,7 +452,8 @@ export type AccessTokenFormat =
   | { readonly format: "jwt"; readonly audience: string };
 
 /**
- * Endpoint URLs, each an absolute `https` URL on any origin. A default appends its path to the issuer without
+ * Endpoint URLs, each an absolute `https` URL on any origin, or under an `http` loopback issuer with
+ * {@link ProviderOptions.allowInsecureLoopback} an `http` URL on a loopback host. A default appends its path to the issuer without
  * the issuer's trailing `/`, so the issuer `https://id.example/` gives `https://id.example/token`.
  */
 export interface ProviderEndpoints {
@@ -569,7 +570,8 @@ export interface ProviderOptions {
   /**
    * Accepts an `http` URL on a loopback host, `localhost`, an address in `127.0.0.0/8` or `[::1]`, for the issuer,
    * every endpoint, and a client record's back-channel logout URI, so a provider can run on `http://localhost:3000`
-   * during local development. Every other `http` URL is still refused, as is a name under `localhost` such as
+   * during local development. An endpoint may be `http` only under an `http` issuer, since a client refuses an `http`
+   * endpoint beside an `https` issuer. Every other `http` URL is still refused, as is a name under `localhost` such as
    * `app.localhost`, and the host must be written as the URL parser serializes it. Turn it on only in development:
    * OpenID Connect requires an `https` issuer.
    *

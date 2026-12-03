@@ -15,6 +15,7 @@ An item below that changes a contract, such as a record the store persists, a cl
 ## Current Focus
 
 - **The SSO application builds on 0.2.0.** It is the package's first real consumer, and 0.1.0 was the judgment that it can build on the package without a breaking change (`docs/specs/packages-lifecycle.md`, "Versioning"). 0.2.0 ships what it found missing in 0.1.0 (scope.md decisions 110 to 113), none of it breaking. What it finds that the public API needs ships in the release that makes it, as a breaking change if it is one. Its `OidcStore` adapters, its endpoints and its logout are where the record shapes and options are first used for real.
+- **Waiting for the next release: scope.md decision 114.** `createProvider` now refuses an `http` loopback endpoint beside an `https` issuer under `allowInsecureLoopback`, a configuration no client accepted. It narrows what 0.2.0 accepts, so the next release is a minor one and lists it under Changed.
 - **Translations, once people use the package.** A package people use is translated into every supported locale (`docs/specs/packages-translations.md`). Until the SSO application runs on it, translation stays optional, since the surface may still change.
 
 ## Later / Possible

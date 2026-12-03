@@ -67,7 +67,7 @@ export async function createSsoProvider() {
 - `claims` is not a function, or `now`, `onDiagnostic` or `onRefresh` is given and is not a function.
 - `accessToken` is not `{ format: "opaque" }` or `{ format: "jwt", audience }`, or its `audience` is missing, empty or not well-formed Unicode. The message names `accessToken.format` or `accessToken.audience`.
 - `subjectTypes` is not a non-empty array of `public` and `pairwise`, or repeats one.
-- A lifetime is outside its range, an endpoint is not an `https` URL (or with `allowInsecureLoopback` an `http` one on a loopback host) written as the URL parser serializes it, two endpoints share an origin and path, or `scopes` breaks the rules under [Scopes](#scopes).
+- A lifetime is outside its range, an endpoint is not an `https` URL (or with `allowInsecureLoopback` and an `http` loopback issuer, an `http` one on a loopback host) written as the URL parser serializes it, two endpoints share an origin and path, or `scopes` breaks the rules under [Scopes](#scopes).
 
 ### Signing keys
 
@@ -187,7 +187,7 @@ The five endpoints the provider answers, and the authorization and end-session e
 | `revocation`    | `{issuer}/revoke`    |
 | `endSession`    | `{issuer}/logout`    |
 
-Each value is an absolute `https` URL of visible ASCII (no spaces, control or non-ASCII characters, and no backslash, which the URL parser reads as a slash; use punycode hosts and percent-encoding), with no fragment or credentials, on any origin, or with `allowInsecureLoopback` an `http` URL on a loopback host (see [Local development](#local-development)). The seven URLs, including discovery, must each have their own origin and path, because a request is routed by origin and path. The query string is ignored when a request is routed.
+Each value is an absolute `https` URL of visible ASCII (no spaces, control or non-ASCII characters, and no backslash, which the URL parser reads as a slash; use punycode hosts and percent-encoding), with no fragment or credentials, on any origin, or with `allowInsecureLoopback` and an `http` loopback issuer, an `http` URL on a loopback host (see [Local development](#local-development)). The seven URLs, including discovery, must each have their own origin and path, because a request is routed by origin and path. The query string is ignored when a request is routed.
 
 ### The published metadata
 
@@ -289,7 +289,7 @@ const op = createProvider({
 });
 ```
 
-The issuer, every endpoint and a client record's back-channel logout `uri` may then be `http` on a loopback host: `localhost`, an address in `127.0.0.0/8`, or `[::1]`, the hosts `@codenhub/jwt` accepts for a JWKS over `http`. Every other `http` URL is still refused, as is a name under `localhost` such as `app.localhost`, and the host must be written as the URL parser serializes it, so `http://127.1` and `http://LOCALHOST` are refused too. An `https` URL is accepted as before. Turn it on only in development; [Hostile input](security.md#what-the-package-does-not-defend) explains what it opens.
+The issuer, every endpoint and a client record's back-channel logout `uri` may then be `http` on a loopback host: `localhost`, an address in `127.0.0.0/8`, or `[::1]`, the hosts `@codenhub/jwt` accepts for a JWKS over `http`. Every other `http` URL is still refused, as is a name under `localhost` such as `app.localhost`, and the host must be written as the URL parser serializes it, so `http://127.1` and `http://LOCALHOST` are refused too. An `https` URL is accepted as before. An endpoint may be `http` only when the issuer is: a client refuses an `http` endpoint in a document whose issuer is `https`, so `createProvider` refuses to publish one. A client record's back-channel logout `uri` is the relying party's own URL and may be `http` on a loopback host under either issuer. Turn it on only in development; [Hostile input](security.md#what-the-package-does-not-defend) explains what it opens.
 
 The app's own cookies are where `http` shows first. Chrome and Firefox treat `http://localhost` as secure and keep a `Secure` cookie it sets, but Safari's handling depends on its version, and recent versions still drop a cookie named with the `__Host-` or `__Secure-` prefix there ([WebKit bug 218980](https://bugs.webkit.org/show_bug.cgi?id=218980)). Test sign-in in each browser you develop in, or leave the prefix and `Secure` off only when the app runs on loopback.
 

@@ -490,7 +490,7 @@ describe("createProvider allowInsecureLoopback", () => {
 
   it("throws TypeError for an http loopback endpoint by default", async () => {
     expect(thrownBy(await optionsWith({ endpoints: { token: "http://localhost:3000/token" } }))?.message).toBe(
-      "createProvider: endpoints.token must be an https URL, or http on a loopback host with allowInsecureLoopback, without fragment or credentials",
+      "createProvider: endpoints.token must be an https URL, or http on a loopback host under an http loopback issuer with allowInsecureLoopback, without fragment or credentials",
     );
   });
 
@@ -514,10 +514,26 @@ describe("createProvider allowInsecureLoopback", () => {
     });
   });
 
-  it("accepts an http loopback endpoint under an https issuer when on", async () => {
+  // The client refuses an http endpoint under an https issuer, so such a document would fail every sign-in.
+  it.each(["authorization", "token", "userinfo", "jwks", "revocation", "endSession"])(
+    "throws TypeError for an http loopback endpoints.%s under an https issuer even when on",
+    async (name) => {
+      const options = await optionsWith({
+        allowInsecureLoopback: true,
+        endpoints: { [name]: `http://127.0.0.1:3000/${name}` },
+      });
+
+      expect(thrownBy(options)?.message).toBe(
+        `createProvider: endpoints.${name} must be an https URL, or http on a loopback host under an http loopback issuer with allowInsecureLoopback, without fragment or credentials`,
+      );
+    },
+  );
+
+  it("accepts an https endpoint under an http loopback issuer when on", async () => {
     const options = await optionsWith({
+      issuer: LOOPBACK_ISSUER,
       allowInsecureLoopback: true,
-      endpoints: { token: "http://127.0.0.1:3000/token" },
+      endpoints: { token: "https://token.example/token" },
     });
 
     expect(thrownBy(options)).toBeUndefined();
