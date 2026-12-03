@@ -7,6 +7,7 @@ import { fail, pass } from "../core/result";
 import type { AsyncSchema, Infer, InferInput, Schema, ValidationResult, Validator } from "../core/types";
 import { string } from "../primitives/string";
 import { isPending, issuesOf } from "../test-utils";
+import { check } from "./check";
 import { validator } from "./validator";
 
 const even = validator((input) =>
@@ -109,6 +110,21 @@ describe("validator", () => {
     const waiting = validator(async () => ({ ok: false, error: { issues: [{ path: "confirm" }] } }) as never);
     await expect(waiting(1)).rejects.toThrow("issue.path must be a list of keys and indexes");
     expect(issuesOf(failing([{ code: "a", path: ["b", 0] }])(1))).toEqual([{ code: "a", path: ["b", 0] }]);
+  });
+
+  it("should check the path it copies, for a list whose iterator gives other segments than its indexes", () => {
+    class Odd extends Array<unknown> {
+      override *[Symbol.iterator](): ArrayIterator<unknown> {
+        yield -1;
+      }
+    }
+    const byHand = validator(
+      () => ({ ok: false, error: { issues: [{ code: "c", path: Odd.from(["a", 1]) }] } }) as never,
+    );
+    expect(() => byHand(1)).toThrow(new TypeError("issue.path must be a list of keys and indexes"));
+    expect(() => check(() => false, { path: Odd.from(["a", 1]) as never })).toThrow(
+      new TypeError("issue.path must be a list of keys and indexes"),
+    );
   });
 });
 
