@@ -4,9 +4,21 @@
  */
 import { refuseRepeated } from "../core/keys";
 import { nested } from "../core/result";
-import { count, cut, FAIL, MAX_ISSUES, report, straighten, under, type Run, type Tools } from "../core/run";
+import {
+  cap,
+  count,
+  cut,
+  FAIL,
+  MAX_ISSUES,
+  report,
+  straighten,
+  under,
+  weightSince,
+  type Pending,
+  type Run,
+  type Tools,
+} from "../core/run";
 import type { Message, ValidationPathSegment } from "../core/types";
-import { settle } from "./items";
 
 /** Every entry places its own issues, since the ones about its key are not below it. */
 const PLACED: readonly undefined[] = [];
@@ -22,7 +34,7 @@ const PLACED: readonly undefined[] = [];
  * earlier entry already has is reported, after the issues of the entries, since which entries passed is
  * known only once every one of them has settled.
  */
-export function settleEntries(
+export function settleEntries<TOutput>(
   names: readonly unknown[],
   items: readonly unknown[],
   segments: readonly ValidationPathSegment[],
@@ -31,57 +43,112 @@ export function settleEntries(
   tools: Tools | undefined,
   message: Message | undefined,
   accept: (value: unknown) => unknown,
-  put: (key: unknown, value: unknown) => boolean,
-  output: unknown,
+  put: (output: TOutput, key: unknown, value: unknown) => boolean,
+  output: TOutput,
   inspect?: (key: unknown, message: Message | undefined, segment: ValidationPathSegment) => void,
 ): unknown {
+  const length = names.length;
+  const start = count();
   const produced: unknown[] = [];
-  // `from` is where the issues of the entry begin, and `before` how many of them are about its key.
-  const valued = (index: number, value: unknown, from: number, before: number): unknown => {
-    const segment = segments[index] as ValidationPathSegment;
-    under(from + before, segment);
-    if (inspect !== undefined && produced[index] !== FAIL) {
-      inspect(produced[index], message, segment);
-    }
-    return count() > from ? FAIL : value;
+  const values: unknown[] = [];
+  let mark = start;
+  let weight = 0;
+  let index = 0;
+  let pendings: Pending[] | undefined;
+  let marks: number[] | undefined;
+
+  const badKey = (from: number, segment: ValidationPathSegment): void => {
+    report("invalid_key", { issues: straighten(cut(from) ?? []).map(nested) }, message, segment);
   };
-  const keyed = (index: number, key: unknown, from: number): unknown => {
+
+  const queue = (pending: Pending, offset: number): void => {
+    (pendings ??= []).push(pending);
+    (marks ??= []).push(offset);
+  };
+
+  const onValue = (
+    entryIndex: number,
+    key: unknown,
+    value: unknown,
+    valueMark: number,
+    segment: ValidationPathSegment,
+  ): unknown => {
+    if (value === FAIL) {
+      under(valueMark, segment);
+    }
+    if (key !== FAIL && inspect !== undefined) {
+      inspect(key, message, segment);
+    }
+    values[entryIndex] = value;
+    return value;
+  };
+
+  const onKey = (entryIndex: number, key: unknown, from: number, segment: ValidationPathSegment): unknown => {
+    produced[entryIndex] = key;
+    if (key === FAIL) {
+      badKey(from, segment);
+    }
+    const valueMark = count();
+    const value = runValue(items[entryIndex]);
+    return tools !== undefined && tools.is(value)
+      ? tools.after(valueMark, value, (later, vFrom) => onValue(entryIndex, key, later, vFrom, segment))
+      : onValue(entryIndex, key, value, valueMark, segment);
+  };
+
+  for (; index < length && weight < MAX_ISSUES; index += 1) {
+    const segment = segments[index] as ValidationPathSegment;
+    const key = runKey(names[index]);
+    if (tools !== undefined && tools.is(key)) {
+      const entryIndex = index;
+      queue(
+        tools.after(mark, key, (later, from) => onKey(entryIndex, later, from, segment)),
+        mark - start,
+      );
+      continue;
+    }
     produced[index] = key;
     if (key === FAIL) {
-      report(
-        "invalid_key",
-        { issues: straighten(cut(from) ?? []).map(nested) },
-        message,
-        segments[index] as ValidationPathSegment,
-      );
+      badKey(mark, segment);
     }
-    const before = count() - from;
+    const valueMark = count();
     const value = runValue(items[index]);
-    return tools !== undefined && tools.is(value)
-      ? tools.after(from, value, (later, start) => valued(index, later, start, before))
-      : valued(index, value, from, before);
+    if (tools !== undefined && tools.is(value)) {
+      const entryIndex = index;
+      queue(
+        tools.after(valueMark, value, (later, vFrom) => onValue(entryIndex, key, later, vFrom, segment)),
+        valueMark - start,
+      );
+      if (valueMark > mark) {
+        weight += weightSince(mark);
+        mark = valueMark;
+      }
+      continue;
+    }
+    if (value === FAIL) {
+      under(valueMark, segment);
+    }
+    if (key !== FAIL && inspect !== undefined) {
+      inspect(key, message, segment);
+    }
+    values[index] = value;
+    const now = count();
+    if (now > mark) {
+      weight += weightSince(mark);
+      mark = now;
+    }
+  }
+
+  const finish = (from: number, isCut: boolean): unknown => {
+    for (let i = 0; i < index; i += 1) {
+      const val = values[i];
+      if (val !== FAIL && produced[i] !== FAIL && !put(output, produced[i], val) && count() - from <= MAX_ISSUES) {
+        refuseRepeated(message, segments[i] as ValidationPathSegment);
+      }
+    }
+    return count() > from ? cap(from, message, isCut) : accept(output);
   };
-  return settle(
-    names.length,
-    (index) => {
-      const mark = count();
-      const key = runKey(names[index]);
-      return tools !== undefined && tools.is(key)
-        ? tools.after(mark, key, (later, from) => keyed(index, later, from))
-        : keyed(index, key, mark);
-    },
-    message,
-    tools,
-    accept,
-    PLACED,
-    (values, from) => {
-      values.forEach((value, index) => {
-        // One past the limit, which is how the list is known to be cut.
-        if (value !== FAIL && !put(produced[index], value) && count() - from <= MAX_ISSUES) {
-          refuseRepeated(message, segments[index] as ValidationPathSegment);
-        }
-      });
-      return output;
-    },
-  );
+
+  return pendings !== undefined
+    ? (tools as Tools).join(start, pendings, PLACED, marks as number[], () => finish(0, index < length))
+    : finish(start, index < length);
 }

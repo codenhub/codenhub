@@ -14,19 +14,20 @@ const addressOf = (
   toHost: (host: string) => string | undefined,
   isHost: (host: string) => boolean,
 ): string | undefined => {
-  const [local, host, extra] = text.split("@");
-  const asciiHost = host === undefined ? undefined : toHost(host);
-  const isAddress =
-    extra === undefined &&
-    local !== undefined &&
-    asciiHost !== undefined &&
-    // The limit is on the address as it is delivered, where an internationalized host is longer than it is written.
-    local.length + 1 + asciiHost.length <= EMAIL_MAX_LENGTH &&
-    local.length <= EMAIL_LOCAL_MAX_LENGTH &&
-    EMAIL_LOCAL_PATTERN.test(local) &&
-    isHost(asciiHost) &&
-    (allowPlus || !local.includes("+"));
-  return isAddress ? `${local}@${asciiHost}` : undefined;
+  const at = text.indexOf("@");
+  if (at <= 0 || at > EMAIL_LOCAL_MAX_LENGTH || text.indexOf("@", at + 1) !== -1) {
+    return undefined;
+  }
+  const local = text.slice(0, at);
+  if ((!allowPlus && local.includes("+")) || !EMAIL_LOCAL_PATTERN.test(local)) {
+    return undefined;
+  }
+  const asciiHost = toHost(text.slice(at + 1));
+  // The limit is on the address as it is delivered, where an internationalized host is longer than it is written.
+  if (asciiHost === undefined || at + 1 + asciiHost.length > EMAIL_MAX_LENGTH || !isHost(asciiHost)) {
+    return undefined;
+  }
+  return `${local}@${asciiHost}`;
 };
 
 /** What reads an address for an email validator: one of the two below. */

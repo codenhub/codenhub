@@ -32,7 +32,7 @@ class Waiting implements Pending {
   }
 }
 
-const { is } = Waiting;
+const is = (value: unknown): value is Pending => Waiting.is(value);
 
 function merged(list: Draft[] | undefined, more: Draft[] | undefined): Draft[] | undefined {
   if (list === undefined || more === undefined) {

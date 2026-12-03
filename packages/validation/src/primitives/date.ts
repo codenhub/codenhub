@@ -64,17 +64,26 @@ export const date = ((...args: unknown[]) => {
   const max = readBound("Maximum date", options.max);
   assertOrder("min", min, "max", max);
   const { message } = options;
+  const isBounded = min !== undefined || max !== undefined;
   return toValidator(
-    leaf<Date>("valid date", isValidDate, message, checks, (value) => {
-      const time = timeOf(value) as number;
-      if (min !== undefined && time < min) {
-        report("too_small", { minimum: new Date(min), inclusive: true, type: "date" }, message);
-      }
-      if (max !== undefined && time > max) {
-        report("too_big", { maximum: new Date(max), inclusive: true, type: "date" }, message);
-      }
-      return value;
-    }),
+    leaf<Date>(
+      "valid date",
+      isValidDate,
+      message,
+      checks,
+      isBounded
+        ? (value) => {
+            const time = Date.prototype.getTime.call(value);
+            if (min !== undefined && time < min) {
+              report("too_small", { minimum: new Date(min), inclusive: true, type: "date" }, message);
+            }
+            if (max !== undefined && time > max) {
+              report("too_big", { maximum: new Date(max), inclusive: true, type: "date" }, message);
+            }
+            return value;
+          }
+        : undefined,
+    ),
     { kind: "date", options, checks },
     SIZE_WORDS,
   );

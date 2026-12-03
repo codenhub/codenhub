@@ -1,4 +1,5 @@
 import { member } from "../core/leaf";
+import { FAIL } from "../core/run";
 import type { AnyValidator, AsyncRest, AsyncSchema, MessageOptions, Rest, Schema } from "../core/types";
 
 /** A value a validator can require exactly: any primitive, including `null` and `undefined`. */
@@ -41,7 +42,7 @@ export function literal(value: LiteralValue, ...rest: unknown[]): AnyValidator {
   }
   // A bigint is reported as its decimal digits and `type: "bigint"`, since `JSON.stringify` throws on one.
   return member(
-    (input) => (input === value ? [value] : undefined),
+    (input) => (input === value ? value : FAIL),
     () => (typeof value === "bigint" ? { expected: String(value), type: "bigint" } : { expected: value }),
     rest,
     { kind: "literal", value },

@@ -1,7 +1,7 @@
 import type { Description } from "./describe";
-import { finisherOf, waitsOf } from "./finish";
+import { runnerOf } from "./finish";
 import { toValidator } from "./make";
-import { count, FAIL, refuse, report, type Run } from "./run";
+import { count, FAIL, refuse, report, type Fail, type Run } from "./run";
 /*
  * The builders every leaf is made with.
  */
@@ -22,7 +22,8 @@ export function leaf<T>(
   checks: readonly AsyncCheck<T>[],
   inspect?: (value: T) => T,
 ): Run {
-  const finish = finisherOf(checks);
+  const runner = runnerOf(checks);
+  const finish = runner?.r;
   const run: Run =
     inspect === undefined && finish === undefined
       ? // A value no option reads is the value as it is.
@@ -41,7 +42,7 @@ export function leaf<T>(
           }
           return finish === undefined ? value : finish(value, checks as readonly AsyncCheck<never>[], message);
         };
-  run.w = waitsOf(checks);
+  run.w = runner?.w;
   return run;
 }
 
@@ -53,21 +54,22 @@ export function leaf<T>(
  * declared.
  */
 export function member<T, TValidator>(
-  find: (input: unknown) => readonly [value: T] | undefined,
+  find: (input: unknown) => T | Fail,
   params: () => Readonly<Record<string, unknown>>,
   args: readonly unknown[],
   description: Omit<Description, "options">,
 ): TValidator {
   const [options, checks] = split<MessageOptions, T>(args);
   const { message } = options;
-  const finish = finisherOf(checks);
+  const runner = runnerOf(checks);
+  const finish = runner?.r;
   const run: Run = (input) => {
     const found = find(input);
-    if (found === undefined) {
+    if (found === FAIL) {
       return report("invalid_value", params(), message);
     }
-    return finish === undefined ? found[0] : finish(found[0], checks as readonly AsyncCheck<never>[], message);
+    return finish === undefined ? found : finish(found, checks as readonly AsyncCheck<never>[], message);
   };
-  run.w = waitsOf(checks);
+  run.w = runner?.w;
   return toValidator(run, { ...description, options, checks }, NO_WORDS);
 }

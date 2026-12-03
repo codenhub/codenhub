@@ -1,7 +1,7 @@
 import { runOf, toolsOf } from "../core/child";
 import { accepter, waitsOf } from "../core/finish";
 import { toValidator } from "../core/make";
-import { entriesOf, sizeOfMap } from "../core/objects";
+import { sizeOfMap } from "../core/objects";
 import { FAIL, refuse, type Run } from "../core/run";
 import { split } from "../core/split";
 import type {
@@ -13,10 +13,20 @@ import type {
   InferInput,
   MessageOptions,
   Rest,
+  ValidationPathSegment,
 } from "../core/types";
 import { wordKey, wordSize, wordType } from "../core/words";
 import { settleEntries } from "./entries";
 import { SIZE_OPTIONS, assertSizeOptions, reportSize, type SizeOptions } from "./size";
+
+/** Adds an entry to `output` when `name` is not already present, returning whether it was added. */
+function putMap(output: Map<unknown, unknown>, name: unknown, item: unknown): boolean {
+  if (output.has(name)) {
+    return false;
+  }
+  output.set(name, item);
+  return true;
+}
 
 /**
  * Creates a validator for `Map`s whose every key passes `key` and every value passes `value`.
@@ -63,7 +73,8 @@ export function map(key: AnyValidator, value: AnyValidator, ...rest: unknown[]):
   const runValue = runOf(value, "value");
   const [options, checks] = split<SizeOptions & MessageOptions, Map<unknown, unknown>>(rest, SIZE_OPTIONS);
   assertSizeOptions(options);
-  const { message } = options;
+  const { min, max, length, message } = options;
+  const isSized = min !== undefined || max !== undefined || length !== undefined;
   const accept = accepter(checks, message);
   const tools = toolsOf([runKey, runValue], waitsOf(checks));
   const run: Run = (input) => {
@@ -71,30 +82,24 @@ export function map(key: AnyValidator, value: AnyValidator, ...rest: unknown[]):
     if (size === undefined) {
       return refuse("map", input, message);
     }
-    if (reportSize(size, "map", options, message)) {
+    if (isSized && reportSize(size, "map", options, message)) {
       return FAIL;
     }
-    const entries = entriesOf(input);
-    const output = new Map<unknown, unknown>();
-    return settleEntries(
-      entries.map(([name]) => name),
-      entries.map(([, item]) => item),
+    if (size === 0) {
+      return accept(new Map());
+    }
+    const names: unknown[] = [];
+    const items: unknown[] = [];
+    const segments: ValidationPathSegment[] = [];
+    let index = 0;
+    for (const [name, item] of Map.prototype.entries.call(input as Map<unknown, unknown>)) {
+      names.push(name);
+      items.push(item);
       // A string key is its own segment; any other is the position, a number, so segments never collide.
-      entries.map(([name], index) => (typeof name === "string" ? name : index)),
-      runKey,
-      runValue,
-      tools,
-      message,
-      accept,
-      (name, item) => {
-        if (output.has(name)) {
-          return false;
-        }
-        output.set(name, item);
-        return true;
-      },
-      output,
-    );
+      segments.push(typeof name === "string" ? name : index);
+      index += 1;
+    }
+    return settleEntries(names, items, segments, runKey, runValue, tools, message, accept, putMap, new Map());
   };
   run.w = tools;
   return toValidator(run, { kind: "map", options, checks, key, value }, [wordType, wordSize, wordKey], [key, value]);

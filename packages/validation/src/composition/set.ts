@@ -57,42 +57,40 @@ export function set(item: AnyValidator, ...rest: unknown[]): AnyValidator {
   const runItem = runOf(item, "item");
   const [options, checks] = split<SizeOptions & MessageOptions, Set<unknown>>(rest, SIZE_OPTIONS);
   assertSizeOptions(options);
-  const { message } = options;
+  const { min, max, length, message } = options;
+  const isSized = min !== undefined || max !== undefined || length !== undefined;
   const accept = accepter(checks, message);
   const tools = toolsOf([runItem], waitsOf(checks));
+  const build = (values: unknown[], from: number): Set<unknown> => {
+    const output = new Set<unknown>();
+    // Only once every item passed. A value that validation made equal to an earlier one is reported,
+    // not merged, so the output holds as many values as the size options were checked against.
+    if (count() === from) {
+      for (let index = 0; index < values.length; index += 1) {
+        const value = values[index];
+        if (!output.has(value)) {
+          output.add(value);
+        } else if (count() - from <= MAX_ISSUES) {
+          // One past the limit, which is how the list is known to be cut.
+          report("invalid_value", { unique: true }, message, index);
+        }
+      }
+    }
+    return output;
+  };
   const run: Run = (input) => {
     const size = sizeOfSet(input);
     if (size === undefined) {
       return refuse("set", input, message);
     }
-    if (reportSize(size, "set", options, message)) {
+    if (isSized && reportSize(size, "set", options, message)) {
       return FAIL;
     }
+    if (size === 0) {
+      return accept(new Set());
+    }
     const items = valuesOf(input);
-    return settle(
-      items.length,
-      (index) => runItem(items[index]),
-      message,
-      tools,
-      accept,
-      undefined,
-      (values, from) => {
-        const output = new Set<unknown>();
-        // Only once every item passed. A value that validation made equal to an earlier one is reported,
-        // not merged, so the output holds as many values as the size options were checked against.
-        if (count() === from) {
-          values.forEach((value, index) => {
-            if (!output.has(value)) {
-              output.add(value);
-            } else if (count() - from <= MAX_ISSUES) {
-              // One past the limit, which is how the list is known to be cut.
-              report("invalid_value", { unique: true }, message, index);
-            }
-          });
-        }
-        return output;
-      },
-    );
+    return settle(items.length, runItem, message, tools, accept, undefined, build, items, true);
   };
   run.w = tools;
   return toValidator(run, { kind: "set", options, checks, item }, SIZE_WORDS, [item]);

@@ -8,6 +8,7 @@ import {
   count,
   cut,
   detached,
+  drop,
   FAIL,
   levels,
   report,
@@ -16,6 +17,7 @@ import {
   setLevels,
   type Draft,
   type Run,
+  type Scope,
 } from "../core/run";
 import { split } from "../core/split";
 import type {
@@ -240,13 +242,13 @@ export function lazy(getter: () => AnyValidator, ...rest: unknown[]): AnyValidat
     keepResolved(validator, resolved);
     return runOf(resolved, "getter()");
   };
-  const validate = (input: unknown, isPrimitive: boolean): unknown => {
-    const tooMany = (): unknown => report("too_big", { maximum: maxCalls, type: "calls" }, message);
+  const tooMany = (): unknown => report("too_big", { maximum: maxCalls, type: "calls" }, message);
+  const validate = (input: unknown, isPrimitive: boolean, currentScope: Scope): unknown => {
     // One primitive past the limit is let through to see whether it ends the recursion, in which case it
     // was never a call to count: refused here, the last value of a tree with exactly `maxCalls` objects
     // failed it. Its call is given back only if it does end it, so a second one finds the count two past
     // the limit and is refused, after an await too, and nothing runs on past the limit.
-    const calls = (scopeNow().calls ??= new Map<object, number>());
+    const calls = (currentScope.calls ??= new Map<object, number>());
     const spent = (calls.get(counted) ?? 0) + 1;
     calls.set(counted, spent);
     const isOver = spent > maxCalls;
@@ -270,13 +272,13 @@ export function lazy(getter: () => AnyValidator, ...rest: unknown[]): AnyValidat
       // the recursion goes on through, as text a `json` or a `transform` reads the next level from, stays
       // counted, and so does one whose result is pending, since calls made meanwhile cannot be told apart.
       if (isPrimitive && started === mark && !tools.is(outcome)) {
-        calls.set(counted, (calls.get(counted) as number) - 1);
+        calls.set(counted, spent - 1);
         return outcome;
       }
       if (isOver) {
         // What it reported goes with it. A result that waits has reported nothing here, and a rejection
         // of it is handled where it was made, since nothing waits for it now.
-        cut(from);
+        drop(from);
         return tooMany();
       }
       return outcome;
@@ -288,10 +290,11 @@ export function lazy(getter: () => AnyValidator, ...rest: unknown[]): AnyValidat
   // validated once. What was found is relative to the object, so it holds wherever the object is reached.
   // A primitive is not kept: it has no children, so validating it again cannot multiply the work.
   const run: Run = (input) => {
+    const currentScope = scopeNow();
     if ((typeof input !== "object" && typeof input !== "function") || input === null) {
-      return validate(input, true);
+      return validate(input, true, currentScope);
     }
-    const all = (scopeNow().results ??= new Map<object, unknown>());
+    const all = (currentScope.results ??= new Map<object, unknown>());
     let mine = all.get(self) as Map<object, Kept> | undefined;
     if (mine === undefined) {
       mine = new Map();
@@ -306,7 +309,7 @@ export function lazy(getter: () => AnyValidator, ...rest: unknown[]): AnyValidat
       }
     }
     const from = count();
-    const value = validate(input, false);
+    const value = validate(input, false, currentScope);
     // Read now, and not before: an object that holds itself was kept, deeper, while it was validated.
     const kept: Kept = { depth, value, other: mine.get(input) };
     mine.set(input, kept);

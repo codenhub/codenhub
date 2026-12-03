@@ -41,19 +41,19 @@ const scenarios: Scenario[] = [
     source: `import { string } from "DIST"; export const check = string({ min: 2, trim: true });`,
     budget: 2490,
   },
-  { name: "email", source: `import { email } from "DIST"; export const check = email();`, budget: 3610 },
+  { name: "email", source: `import { email } from "DIST"; export const check = email();`, budget: 3120 },
   {
     name: "object of three fields",
     source: `import { email, number, object, optional, string } from "DIST";
 export const check = object({ name: string({ min: 2 }), email: email(), age: optional(number({ int: true })) });`,
-    budget: 6240,
+    budget: 5870,
   },
   {
     name: "object of three fields with messages",
     source: `import { email, englishMessages, formatIssue, number, object, optional, string } from "DIST";
 export const check = object({ name: string({ min: 2 }), email: email(), age: optional(number({ int: true })) });
 export const describe = (input: unknown) => { const result = check(input); return result.ok ? [] : result.error.issues.map((issue) => formatIssue(issue, englishMessages)); };`,
-    budget: 8450,
+    budget: 8070,
   },
   {
     name: "object with checkFields",
@@ -227,7 +227,7 @@ export const check = tagged("type", { a: object({ a: string() }), b: object({ b:
     source: `import { object, standardJsonSchema, string } from "DIST"; export const check = standardJsonSchema(object({ name: string() }));`,
     budget: 9440,
   },
-  { name: "file", source: `import { file } from "DIST"; export const check = file({ maxSize: 1000 });`, budget: 2650 },
+  { name: "file", source: `import { file } from "DIST"; export const check = file({ maxSize: 1000 });`, budget: 2530 },
   {
     name: "file with contentType",
     source: `import { contentType, file } from "DIST"; export const check = file({ maxSize: 1000 }, contentType(["image/png"]));`,
@@ -241,7 +241,7 @@ export const check = tagged("type", { a: object({ a: string() }), b: object({ b:
   {
     name: "internationalEmail",
     source: `import { internationalEmail } from "DIST"; export const check = internationalEmail();`,
-    budget: 4940,
+    budget: 4470,
   },
   {
     name: "strictObject",

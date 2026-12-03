@@ -1,4 +1,5 @@
 import { member } from "../core/leaf";
+import { FAIL } from "../core/run";
 import type { AnyValidator, AsyncRest, AsyncSchema, MessageOptions, Rest, Schema } from "../core/types";
 import type { LiteralValue } from "./literal";
 
@@ -85,7 +86,7 @@ export function oneOf(values: readonly LiteralValue[] | EnumLike, ...rest: unkno
   return member(
     (input) => {
       const index = options.indexOf(input);
-      return index === -1 ? undefined : [options[index]];
+      return index === -1 ? FAIL : options[index];
     },
     () => (isBigints ? { options: [...reported], type: "bigint" } : { options: [...reported] }),
     rest,

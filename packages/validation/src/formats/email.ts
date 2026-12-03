@@ -1,8 +1,9 @@
 import { assertOption } from "../core/result";
+import { report } from "../core/run";
 import { split } from "../core/split";
 import type { AnyValidator, AsyncCheck, AsyncSchema, Check, Composed, MessageOptions, Schema } from "../core/types";
 import { toPlainEmailAddress, type ReadAddress } from "./email-address";
-import { assertParts, notFormat, partsFormat, type Part } from "./parts";
+import { assertParts, partsFormat, type Part } from "./parts";
 import { formatted } from "./text-format";
 
 /** Options for {@link email} and `internationalEmail`. */
@@ -41,13 +42,17 @@ export function emailOf(rest: readonly unknown[], read: ReadAddress, internation
   const { allowPlus = true, domain, local, message } = options;
   assertOption("allowPlus", allowPlus, "boolean");
   assertParts({ domain, local });
+  const hasParts = local !== undefined || domain !== undefined;
   const validator = partsFormat(
     "email",
     (text) => {
       // A domain validator replaces the rule that the domain is public, never the rule that it is a host.
       const address = read(text, allowPlus, domain !== undefined);
       if (address === undefined) {
-        return notFormat("email");
+        return report("invalid_format", { format: "email" }, message);
+      }
+      if (!hasParts) {
+        return address;
       }
       const at = address.lastIndexOf("@");
       const parts: Part[] = [];

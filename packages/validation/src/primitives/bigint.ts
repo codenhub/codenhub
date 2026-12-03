@@ -58,22 +58,31 @@ export const bigint = ((...args: unknown[]) => {
   if (gt !== undefined && lt !== undefined && lt - gt <= 1n) {
     throw new RangeError(`No bigint lies between gt ${gt} and lt ${lt}`);
   }
+  const isPlain = min === undefined && max === undefined && gt === undefined && lt === undefined;
   return toValidator(
-    leaf<bigint>("bigint", isBigint, message, checks, (value) => {
-      if (min !== undefined && value < min) {
-        outOfRange("min", min, true, message);
-      }
-      if (gt !== undefined && value <= gt) {
-        outOfRange("min", gt, false, message);
-      }
-      if (max !== undefined && value > max) {
-        outOfRange("max", max, true, message);
-      }
-      if (lt !== undefined && value >= lt) {
-        outOfRange("max", lt, false, message);
-      }
-      return value;
-    }),
+    leaf<bigint>(
+      "bigint",
+      isBigint,
+      message,
+      checks,
+      isPlain
+        ? undefined
+        : (value) => {
+            if (min !== undefined && value < min) {
+              outOfRange("min", min, true, message);
+            }
+            if (gt !== undefined && value <= gt) {
+              outOfRange("min", gt, false, message);
+            }
+            if (max !== undefined && value > max) {
+              outOfRange("max", max, true, message);
+            }
+            if (lt !== undefined && value >= lt) {
+              outOfRange("max", lt, false, message);
+            }
+            return value;
+          },
+    ),
     { kind: "bigint", options, checks },
     SIZE_WORDS,
   );

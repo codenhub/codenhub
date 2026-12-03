@@ -2,7 +2,7 @@ import { runOf, toolsOf } from "../core/child";
 import { accepter, waitsOf } from "../core/finish";
 import { toValidator } from "../core/make";
 import { assertList, nested } from "../core/result";
-import { count, cut, FAIL, report, straighten, type Draft, type Run } from "../core/run";
+import { count, cut, drop, FAIL, report, restore, straighten, type Draft, type Run } from "../core/run";
 import { split } from "../core/split";
 import type {
   AnyValidator,
@@ -63,42 +63,60 @@ export function union(options: readonly AnyValidator[], ...rest: unknown[]): Any
   const { message } = settings;
   const accept = accepter(checks, message);
   const tools = toolsOf(runs, waitsOf(checks));
+  const len = runs.length;
+  const sliceFrom = (from: number, marks: readonly number[]): (Draft[] | undefined)[] => {
+    const all = cut(from);
+    const out: (Draft[] | undefined)[] = [];
+    let pos = 0;
+    for (const end of marks) {
+      const rel = end - from;
+      out.push(all !== undefined && rel > pos ? all.slice(pos, rel) : undefined);
+      pos = rel;
+    }
+    if (all !== undefined && pos < all.length) {
+      restore(all, undefined, pos);
+    }
+    return out;
+  };
   // Tried in a loop while the values are ready, and not by one call inside another: every option that
   // failed would stay on the stack while the next ran, so a recursive union of twenty options overflowed
-  // it inside the default depth of `lazy`. What an option found is taken out of the validation as it
-  // fails, relative to the value, as `params.issues` holds it. `from` is where the issues of this union
-  // begin, and `found` what each option before `start` reported.
+  // it inside the default depth of `lazy`. Issues stay in the validation list while options fail so
+  // an option that passes drops them without copying, and are sliced per option only if every option fails
+  // or an option waits.
   const attempt = (input: unknown, start: number, from: number, before?: (Draft[] | undefined)[]): unknown => {
-    // Made by the first option that fails: the first one passes most values.
     let found = before;
-    for (let index = start; index < runs.length; index += 1) {
+    let mark0 = 0;
+    let marks: number[] | undefined;
+    for (let index = start; index < len; index += 1) {
       const value = (runs[index] as Run)(input);
       if (tools !== undefined && tools.is(value)) {
+        if (found === undefined) {
+          found = index === start ? [] : sliceFrom(from, marks ?? [mark0]);
+        }
         return tools.after(from, value, (later, begin) => {
           if (later !== FAIL) {
             return accept(later);
           }
-          const lists = (found ??= []);
-          lists.push(cut(begin));
-          return attempt(input, index + 1, begin, lists);
+          (found as (Draft[] | undefined)[]).push(cut(begin));
+          return attempt(input, index + 1, begin, found);
         });
       }
       if (value !== FAIL) {
+        if (found === undefined && index > start) {
+          drop(from);
+        }
         return accept(value);
       }
-      const list = cut(from);
-      if (found === undefined) {
-        found = [list];
+      if (found !== undefined) {
+        found.push(cut(from));
+      } else if (index === start) {
+        mark0 = count();
       } else {
-        found.push(list);
+        (marks ??= [mark0]).push(count());
       }
     }
-    // Written out only now, since an option that passes leaves nothing to say about the ones before it.
-    return report(
-      "invalid_union",
-      { issues: (found ?? []).map((list) => straighten(list ?? []).map(nested)) },
-      message,
-    );
+    const lists = found ?? sliceFrom(from, marks ?? [mark0]);
+    return report("invalid_union", { issues: lists.map((list) => straighten(list ?? []).map(nested)) }, message);
   };
   const run: Run = (input) => attempt(input, 0, count());
   run.w = tools;

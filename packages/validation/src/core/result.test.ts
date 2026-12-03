@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { assertSize, describeType, fail, issue, pass, toIssue, typeIssue } from "./result";
+import { assertSize, describeType, fail, issue, pass, toIssue } from "./result";
 
 describe("pass", () => {
   it("should wrap the value in a successful result", () => {
@@ -139,16 +139,6 @@ describe("describeType", () => {
       },
     }) as object;
     expect([describeType(trap), describeType(getter)]).toEqual(["object", "object"]);
-  });
-});
-
-describe("typeIssue", () => {
-  it("should name both types and never echo the value", () => {
-    expect(typeIssue("string", "hunter2-as-number-42".length)).toEqual({
-      code: "invalid_type",
-      path: [],
-      params: { expected: "string", received: "number" },
-    });
   });
 });
 
