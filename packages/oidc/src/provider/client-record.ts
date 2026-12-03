@@ -1,10 +1,11 @@
 import type { AsymmetricAlgorithm } from "@codenhub/jwt";
 
-import { isHttpsUrl, isRedirectUri, isResourceUri } from "../shared/urls";
+import { isRedirectUri, isResourceUri } from "../shared/urls";
 import {
   CLIENT_TTL_NAMES,
   describeTtlRange,
   findUnknownMember,
+  isSecureUrl,
   isTtlInRange,
   type ResolvedTtl,
   SCOPE_TOKEN,
@@ -58,20 +59,25 @@ const invalid = (requirement: string): never => {
   throw new TypeError(`OidcStore.findClient: a client record ${requirement}`);
 };
 
+/** What a client record is checked against: the provider's resolved options it reads. */
+export interface ClientRecordRules {
+  /** The provider's signing keys, one of which the record's `idTokenSigningAlg` must name. */
+  readonly publicKeys: readonly { readonly alg: string }[];
+  /** Whether `backchannelLogout.uri` may be `http` on a loopback host. */
+  readonly allowInsecureLoopback: boolean;
+}
+
 /**
  * Checks a client record the store returned for the client it was asked for. The store is the app's own
  * code, so a malformed record is a programmer error and throws rather than failing the request.
  *
  * @param record - What the store returned.
  * @param clientId - The client that was looked up.
- * @param signingKeys - The provider's signing keys, one of which the record's `idTokenSigningAlg` must name.
+ * @param rules - The provider options the record is checked against.
  * @throws {TypeError} When the record is malformed or names another client.
  */
-export function checkClientRecord(
-  record: unknown,
-  clientId: string,
-  signingKeys: readonly { readonly alg: string }[],
-): CheckedClient {
+export function checkClientRecord(record: unknown, clientId: string, rules: ClientRecordRules): CheckedClient {
+  const signingKeys = rules.publicKeys;
   if (!isRecord(record) || record.clientId !== clientId) {
     return invalid("must be an object whose clientId is the one looked up");
   }
@@ -144,7 +150,7 @@ export function checkClientRecord(
       "must list resources, when present, as absolute URIs of visible ASCII without a fragment or a backslash, with an authority after // for a special scheme such as https",
     );
   }
-  checkBackchannelLogout(record.backchannelLogout);
+  checkBackchannelLogout(record.backchannelLogout, rules.allowInsecureLoopback);
   // Resolved here, so every endpoint reads the list and the flag without repeating the default.
   return { ...(record as unknown as ClientRecord), grantTypes, requirePkce: requirePkce ?? true };
 }
@@ -161,7 +167,7 @@ export function checkClientRecord(
 export async function findClientRecord(
   store: Pick<OidcStore, "findClient">,
   clientId: string,
-  signingKeys: readonly { readonly alg: string }[],
+  rules: ClientRecordRules,
 ): Promise<CheckedClient | undefined> {
   const record: unknown = await store.findClient(clientId);
   if (record === undefined) {
@@ -170,25 +176,26 @@ export async function findClientRecord(
   if (isRecord(record) && typeof record.clientId === "string" && record.clientId !== clientId) {
     return undefined;
   }
-  return checkClientRecord(record, clientId, signingKeys);
+  return checkClientRecord(record, clientId, rules);
 }
 
 /**
  * Checks a client's back-channel logout registration. Its URI is called by the app's server, so it must be `https`
- * (scope.md decision 7), unlike a redirect URI, which a browser follows and a native app may register by custom scheme.
+ * (scope.md decision 7), or `http` on a loopback host with `allowInsecureLoopback` (decision 111), unlike a redirect
+ * URI, which a browser follows and a native app may register by custom scheme.
  */
-function checkBackchannelLogout(backchannelLogout: unknown): void {
+function checkBackchannelLogout(backchannelLogout: unknown, allowInsecureLoopback: boolean): void {
   if (backchannelLogout === undefined) {
     return;
   }
   if (
     !isRecord(backchannelLogout) ||
     Array.isArray(backchannelLogout) ||
-    !isHttpsUrl(backchannelLogout.uri) ||
+    !isSecureUrl(backchannelLogout.uri, allowInsecureLoopback) ||
     (backchannelLogout.sessionRequired !== undefined && typeof backchannelLogout.sessionRequired !== "boolean")
   ) {
     invalid(
-      "must give backchannelLogout, when present, as an object with a uri that is an absolute https URL of visible ASCII without fragment or credentials, and a boolean sessionRequired when given",
+      "must give backchannelLogout, when present, as an object with a uri that is an absolute https URL, or http on a loopback host with allowInsecureLoopback, of visible ASCII without fragment or credentials, and a boolean sessionRequired when given",
     );
   }
   rejectUnknownMember(backchannelLogout as object, BACKCHANNEL_LOGOUT_MEMBERS, "backchannelLogout");

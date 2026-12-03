@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { isHttpsUrl, isRedirectUri } from "./urls";
+import { isHttpsUrl, isLoopbackHttpUrl, isRedirectUri } from "./urls";
 
 describe("isHttpsUrl", () => {
   it.each(["https://example。com/cb", "https://​example.com/cb", "https://op.example/café"])(
@@ -70,6 +70,64 @@ describe("isHttpsUrl", () => {
   it("shouldRejectNonStrings", () => {
     expect(isHttpsUrl(new URL("https://x/"))).toBe(false);
     expect(isHttpsUrl(undefined)).toBe(false);
+  });
+});
+
+describe("isLoopbackHttpUrl", () => {
+  it.each([
+    "http://localhost",
+    "http://localhost/",
+    "http://localhost:3000",
+    "http://localhost:3000/authorize?x=1",
+    "http://127.0.0.1:8787/",
+    "http://127.5.6.7/cb",
+    "http://127.255.255.255",
+    "http://[::1]:3000/",
+    "HTTP://localhost:3000",
+  ])("accepts an http URL on a loopback host: %s", (value) => {
+    expect(isLoopbackHttpUrl(value)).toBe(true);
+  });
+
+  it.each([
+    ["a host under localhost", "http://foo.localhost:3000"],
+    ["a private address", "http://10.0.0.1"],
+    ["a public host", "http://op.example"],
+    ["the unspecified address", "http://0.0.0.0:3000"],
+    ["an IPv4-mapped loopback", "http://[::ffff:127.0.0.1]"],
+    ["an https URL", "https://localhost:3000"],
+    ["another scheme", "ws://localhost:3000"],
+    ["credentials", "http://user:pw@localhost:3000"],
+    ["a username", "http://user@localhost"],
+    ["a fragment", "http://localhost/#"],
+    ["a backslash", "http://localhost\\evil.example"],
+    ["a scheme without //", "http:localhost"],
+    ["an extra slash", "http:///localhost"],
+    ["a relative URL", "/authorize"],
+  ])("refuses %s: %s", (_name, value) => {
+    expect(isLoopbackHttpUrl(value)).toBe(false);
+  });
+
+  it.each([
+    "http://LOCALHOST",
+    "http://Localhost:3000",
+    "http://localhost.",
+    "http://localhost%2e",
+    "http://l%6Fcalhost",
+    "http://127.1",
+    "http://127.0.0.1.",
+    "http://0x7f.0.0.1",
+    "http://2130706433",
+    "http://127.000.000.001",
+    "http://[0:0:0:0:0:0:0:1]",
+    "http://localhost:80",
+    "http://localhost:03000",
+  ])("refuses a host the URL parser would rewrite, even to a loopback host: %s", (value) => {
+    expect(isLoopbackHttpUrl(value)).toBe(false);
+  });
+
+  it("refuses non-strings", () => {
+    expect(isLoopbackHttpUrl(new URL("http://localhost/"))).toBe(false);
+    expect(isLoopbackHttpUrl(undefined)).toBe(false);
   });
 });
 

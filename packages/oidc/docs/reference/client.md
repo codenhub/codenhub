@@ -72,7 +72,7 @@ Failures of the network, the response, or the document come back as results and 
 
 **Parameters**
 
-- `issuer` — The provider's issuer identifier, an `https` URL with no query or fragment. A trailing slash is removed before the well-known path is added.
+- `issuer` — The provider's issuer identifier, an `https` URL with no query or fragment. A trailing slash is removed before the well-known path is added. For local development it may be an `http` URL on a loopback host, `localhost`, an address in `127.0.0.0/8` or `[::1]`, written as the URL parser serializes it; the document's endpoints may then be `http` on a loopback host too. Under an `https` issuer, every endpoint must be `https`.
 - `options` — The `fetch`, `timeout` and `tenantIssuer` to use. Omit it for the global `fetch`, a 5-second timeout, and an exact issuer.
 
 **Returns** — The frozen metadata, or every issue found. The failures are:
@@ -81,7 +81,7 @@ Failures of the network, the response, or the document come back as results and 
 - `issuer_mismatch` when the document's `issuer` is not the given issuer.
 - `invalid_metadata` for each member that is missing or invalid, with its path, such as `["metadata", "jwks_uri"]`. Every such issue is collected in one result.
 
-**Throws** — `TypeError` — When `issuer` is not an `https` URL or has a query, when `options` is not an object, when `options.fetch` is not a function, when `options.timeout` is not an integer from 1 through 60, when `options.tenantIssuer` is not a boolean, or when `options` has a member that is not an option.
+**Throws** — `TypeError` — When `issuer` is neither an `https` URL nor an `http` one on a loopback host, or has a query, when `options` is not an object, when `options.fetch` is not a function, when `options.timeout` is not an integer from 1 through 60, when `options.tenantIssuer` is not a boolean, or when `options` has a member that is not an option.
 
 **Example**
 
@@ -1126,7 +1126,7 @@ readonly grant_types_supported?: readonly string[];
 readonly issuer: string;
 ```
 
-The provider's issuer identifier: an `https` URL without query or fragment. For a provider that names none, use the URL it is known by, such as `https://github.com`. An `iss` callback parameter (RFC 9207) must equal it, and a client assertion names it as its audience unless `auth.audience` says otherwise.
+The provider's issuer identifier: an `https` URL without query or fragment, or for local development an `http` one on a loopback host, under which the endpoints may be `http` on a loopback host too. For a provider that names none, use the URL it is known by, such as `https://github.com`. An `iss` callback parameter (RFC 9207) must equal it, and a client assertion names it as its audience unless `auth.audience` says otherwise.
 
 #### OAuthMetadata › response\_modes\_supported
 

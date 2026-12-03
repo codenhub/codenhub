@@ -33,7 +33,12 @@ function check(condition: boolean, what: string): void {
 type AuthMethod = "none" | "client_secret_basic" | "client_secret_post" | "client_secret_jwt" | "private_key_jwt";
 
 /** A provider and a `fetch` that answers the client's requests from it, with no network. */
-async function setUp(modules: Modules, auth: AuthMethod, accessToken?: providerModule.AccessTokenFormat) {
+async function setUp(
+  modules: Modules,
+  auth: AuthMethod,
+  accessToken?: providerModule.AccessTokenFormat,
+  issuer = ISSUER,
+) {
   const { jwt, provider, testing } = modules;
   const signingKey = await jwt.generateKeyPair({ alg: "ES256", kid: "op-1" });
   const secret = provider.generateClientSecret();
@@ -61,7 +66,8 @@ async function setUp(modules: Modules, auth: AuthMethod, accessToken?: providerM
     ],
   });
   const op = provider.createProvider({
-    issuer: ISSUER,
+    issuer,
+    allowInsecureLoopback: issuer !== ISSUER,
     signingKeys: [signingKey],
     store,
     claims: ({ subject }) => ({ name: `User ${subject}`, email: "never-released@example.com" }),
@@ -88,9 +94,10 @@ async function signIn(
   auth: AuthMethod,
   maxAge = 300,
   accessToken?: providerModule.AccessTokenFormat,
+  issuer = ISSUER,
 ) {
-  const { op, fetchFromProvider, clientAuth, signingKey } = await setUp(modules, auth, accessToken);
-  const discovered = await modules.client.discover(ISSUER, { fetch: fetchFromProvider });
+  const { op, fetchFromProvider, clientAuth, signingKey } = await setUp(modules, auth, accessToken, issuer);
+  const discovered = await modules.client.discover(issuer, { fetch: fetchFromProvider });
   check(discovered.ok, "discovery failed");
   if (!discovered.ok) {
     throw new Error("unreachable");
@@ -150,6 +157,16 @@ export const scenarios: Readonly<Record<string, Scenario>> = {
   "signs in with private_key_jwt": signInWith("private_key_jwt"),
 
   // max_age=0 asks for a login after the request, which the app reports as now.
+  // A provider in local development, on http://localhost with allowInsecureLoopback, and a client that discovers it.
+  "signs in on an http loopback issuer": async (modules) => {
+    const issuer = "http://localhost:3000";
+    const { rp, signedIn } = await signIn(modules, "client_secret_basic", 300, undefined, issuer);
+    check(signedIn.claims.iss === issuer, "wrong iss");
+    check(rp.metadata.token_endpoint === `${issuer}/token`, "wrong token endpoint");
+    const info = await rp.userinfo({ accessToken: signedIn.tokens.accessToken, subject: signedIn.claims.sub });
+    check(info.ok, `userinfo failed: ${JSON.stringify(info)}`);
+  },
+
   "signs in under max_age=0": async (modules) => {
     const { signedIn } = await signIn(modules, "none", 0);
     check(signedIn.claims.sub === "user-1", "wrong sub");

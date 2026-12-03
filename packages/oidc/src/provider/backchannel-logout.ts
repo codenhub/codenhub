@@ -74,7 +74,7 @@ function readRequest(request: unknown): { readonly clientId: string } & Target {
  */
 export async function backchannelLogout(options: ResolvedOptions, request: unknown): Promise<Request | null> {
   const { clientId, subject, sessionId } = readRequest(request);
-  const client = await findClientRecord(options.store, clientId, options.publicKeys);
+  const client = await findClientRecord(options.store, clientId, options);
   if (client === undefined) {
     return null;
   }

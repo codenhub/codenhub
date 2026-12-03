@@ -1,7 +1,7 @@
 import type { KeyPair, PublicKey } from "@codenhub/jwt";
 
 import { deepFreeze } from "../shared/result";
-import { isHttpsUrl } from "../shared/urls";
+import { isHttpsUrl, isLoopbackHttpUrl } from "../shared/urls";
 import type {
   AccessTokenClaimsRequest,
   AccessTokenFormat,
@@ -106,6 +106,8 @@ export interface ResolvedEndpoints {
 /** Provider options after validation, as every endpoint reads them. */
 export interface ResolvedOptions {
   readonly issuer: string;
+  /** Whether the issuer, endpoints and back-channel logout URIs may be `http` on a loopback host. */
+  readonly allowInsecureLoopback: boolean;
   readonly endpoints: ResolvedEndpoints;
   /** The pair that signs JWT access tokens: the first one given. */
   readonly signingKey: KeyPair;
@@ -200,6 +202,7 @@ function readSeconds(milliseconds: unknown): number {
 /** Every member of {@link ProviderOptions}; the type keeps the list complete. */
 const PROVIDER_OPTIONS = {
   issuer: true,
+  allowInsecureLoopback: true,
   signingKeys: true,
   verificationKeys: true,
   store: true,
@@ -229,13 +232,20 @@ function isCanonicalUrl(value: string): boolean {
   return href === value || (pathname === "/" && search === "" && href === `${value}/`);
 }
 
+/** What an issuer or endpoint URL must be, before its query and serialization rules. */
+const SECURE_URL = "must be an https URL, or http on a loopback host with allowInsecureLoopback,";
+
+/** An `https` URL, or with `allowInsecureLoopback` an `http` URL on a loopback host (scope.md decision 111). */
+export const isSecureUrl = (value: unknown, allowInsecureLoopback: boolean): value is string =>
+  isHttpsUrl(value) || (allowInsecureLoopback && isLoopbackHttpUrl(value));
+
 /**
  * Checks the issuer: an `https` URL without query, fragment, or credentials (OpenID Connect Discovery §2), written as
- * the URL parser serializes it.
+ * the URL parser serializes it, or an `http` one on a loopback host with `allowInsecureLoopback`.
  */
-function readIssuer(issuer: unknown): string {
-  if (!isHttpsUrl(issuer) || new URL(issuer).search !== "" || issuer.includes("?")) {
-    return fail("issuer", "must be an https URL without query, fragment, or credentials");
+function readIssuer(issuer: unknown, allowInsecureLoopback: boolean): string {
+  if (!isSecureUrl(issuer, allowInsecureLoopback) || new URL(issuer).search !== "" || issuer.includes("?")) {
+    return fail("issuer", `${SECURE_URL} without query, fragment, or credentials`);
   }
   if (!isCanonicalUrl(issuer)) {
     return fail("issuer", CANONICAL_URL);
@@ -252,7 +262,7 @@ const ENDPOINT_OPTIONS = {
   endSession: true,
 } as const satisfies Record<keyof ProviderEndpoints, true>;
 
-function readEndpoints(issuer: string, endpoints: unknown): ResolvedEndpoints {
+function readEndpoints(issuer: string, endpoints: unknown, allowInsecureLoopback: boolean): ResolvedEndpoints {
   if (endpoints !== undefined && !isRecord(endpoints)) {
     return fail("endpoints", "must be an object");
   }
@@ -267,8 +277,8 @@ function readEndpoints(issuer: string, endpoints: unknown): ResolvedEndpoints {
     // Only `undefined` takes the default: an explicit `null` is a mistake to report, not a request for the default.
     const given = isRecord(endpoints) ? endpoints[name] : undefined;
     const value = given === undefined ? `${base}${path}` : given;
-    if (!isHttpsUrl(value)) {
-      return fail(`endpoints.${name}`, "must be an https URL without fragment or credentials");
+    if (!isSecureUrl(value, allowInsecureLoopback)) {
+      return fail(`endpoints.${name}`, `${SECURE_URL} without fragment or credentials`);
     }
     if (!isCanonicalUrl(value)) {
       return fail(`endpoints.${name}`, CANONICAL_URL);
@@ -569,7 +579,11 @@ export function resolveOptions(options: ProviderOptions): ResolvedOptions {
     return fail("options", "must be an object");
   }
   rejectUnknownOptions(options, PROVIDER_OPTIONS, "");
-  const issuer = readIssuer(options.issuer);
+  if (options.allowInsecureLoopback !== undefined && typeof options.allowInsecureLoopback !== "boolean") {
+    fail("allowInsecureLoopback", "must be a boolean");
+  }
+  const allowInsecureLoopback = options.allowInsecureLoopback === true;
+  const issuer = readIssuer(options.issuer, allowInsecureLoopback);
   const signingKeys = readSigningKeys(options.signingKeys);
   const publicKeys = Object.freeze(signingKeys.map((pair) => pair.publicKey));
   if (typeof options.claims !== "function") {
@@ -596,7 +610,8 @@ export function resolveOptions(options: ProviderOptions): ResolvedOptions {
   const clock = options.now ?? Date.now;
   return Object.freeze({
     issuer,
-    endpoints: Object.freeze(readEndpoints(issuer, options.endpoints)),
+    allowInsecureLoopback,
+    endpoints: Object.freeze(readEndpoints(issuer, options.endpoints, allowInsecureLoopback)),
     signingKey: signingKeys[0] as KeyPair,
     signingKeys: Object.freeze([...signingKeys]),
     publicKeys,

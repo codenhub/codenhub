@@ -60,7 +60,7 @@ const optionalMember = <K extends string, V>(key: K, value: V | undefined): Part
   value === undefined ? {} : ({ [key]: value } as Record<K, V>);
 
 const findClient = (options: ResolvedOptions, clientId: string): Promise<ClientRecord | undefined> =>
-  findClientRecord(options.store, clientId, options.publicKeys);
+  findClientRecord(options.store, clientId, options);
 
 /**
  * The redirect after logout, or `null` when the request names no `post_logout_redirect_uri`. The URI must be one

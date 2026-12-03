@@ -99,7 +99,7 @@ export async function authenticateClient(
   if (presented === undefined) {
     return { ok: false, response: refuse(tokenErrorResponse("invalid_request"), "client_credentials_missing") };
   }
-  const client = await findClientRecord(options.store, presented.clientId, options.publicKeys);
+  const client = await findClientRecord(options.store, presented.clientId, options);
   if (client === undefined) {
     return rejectClient(presented, "client_unknown");
   }

@@ -70,7 +70,7 @@ export async function findBearerAccessToken(options: ResolvedOptions, request: R
   if (record.expiresAt <= options.now()) {
     return { ok: false, reason: "access_token_expired", clientId: record.clientId, grant };
   }
-  if ((await findClientRecord(options.store, record.clientId, options.publicKeys)) === undefined) {
+  if ((await findClientRecord(options.store, record.clientId, options)) === undefined) {
     return { ok: false, reason: "access_token_client_unknown", clientId: record.clientId, grant };
   }
   return { ok: true, record };

@@ -1,5 +1,5 @@
 import type { ProviderMetadata } from "../shared/types";
-import { isHttpsUrl, isRedirectUri } from "../shared/urls";
+import { isHttpsUrl, isLoopbackHttpUrl, isRedirectUri } from "../shared/urls";
 import { readTenantIssuer, TENANT_PLACEHOLDER, type TenantRule } from "./issuer";
 import { checkMetadata, ID_TOKEN_ALGORITHMS, type IdTokenAlgorithm, type MetadataMode } from "./metadata";
 import { rejectUnknownOptions } from "./option-names";
@@ -124,9 +124,9 @@ function readMetadata(metadata: ProviderMetadata, mode: MetadataMode): ProviderM
   // A hand-written document is held to the issuer rules `discover` applies to its argument. A `{tenantid}` template
   // is checked as the issuer of one tenant, since braces are not URL characters.
   const checked = issuer.replaceAll(TENANT_PLACEHOLDER, "tenant");
-  if (!isHttpsUrl(checked) || checked.includes("?")) {
+  if (!(isHttpsUrl(checked) || isLoopbackHttpUrl(checked)) || checked.includes("?")) {
     throw new TypeError(
-      `${PREFIX} metadata.issuer must be an own data property holding an https URL without query, fragment, or credentials`,
+      `${PREFIX} metadata.issuer must be an own data property holding an https URL, or http on a loopback host, without query, fragment, or credentials`,
     );
   }
   const result = checkMetadata(metadata, issuer, { mode });

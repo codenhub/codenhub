@@ -1,5 +1,5 @@
 import type { OidcResult, ProviderMetadata } from "../shared/types";
-import { isHttpsUrl } from "../shared/urls";
+import { isHttpsUrl, isLoopbackHttpUrl } from "../shared/urls";
 import { requestFailure, requestJson } from "./http";
 import { checkMetadata } from "./metadata";
 import { rejectUnknownOptions } from "./option-names";
@@ -15,8 +15,8 @@ const MILLISECONDS_PER_SECOND = 1000;
  * Discovery 1.0 §4.1). An issuer with a path keeps that path.
  */
 function discoveryUrl(issuer: string): string {
-  if (!isHttpsUrl(issuer) || issuer.includes("?")) {
-    throw new TypeError("discover: issuer must be an https URL without query or fragment");
+  if (!(isHttpsUrl(issuer) || isLoopbackHttpUrl(issuer)) || issuer.includes("?")) {
+    throw new TypeError("discover: issuer must be an https URL, or http on a loopback host, without query or fragment");
   }
   const base = issuer.endsWith("/") ? issuer.slice(0, -1) : issuer;
   return `${base}${WELL_KNOWN_PATH}`;
@@ -68,7 +68,9 @@ function readDiscoverOptions(options: DiscoverOptions | undefined): {
  * provider that is down or misconfigured is an ordinary outcome. Only a bad argument throws.
  *
  * @param issuer - The provider's issuer identifier, an `https` URL with no query or fragment. A trailing
- * slash is removed before the well-known path is added.
+ * slash is removed before the well-known path is added. For local development it may be an `http` URL on a loopback
+ * host, `localhost`, an address in `127.0.0.0/8` or `[::1]`, written as the URL parser serializes it; the document's
+ * endpoints may then be `http` on a loopback host too. Under an `https` issuer, every endpoint must be `https`.
  * @param options - The `fetch`, `timeout` and `tenantIssuer` to use. Omit it for the global `fetch`, a 5-second
  * timeout, and an exact issuer.
  * @returns The frozen metadata, or every issue found. The failures are:
@@ -79,7 +81,7 @@ function readDiscoverOptions(options: DiscoverOptions | undefined): {
  * - `invalid_metadata` for each member that is missing or invalid, with its path, such as
  *   `["metadata", "jwks_uri"]`. Every such issue is collected in one result.
  *
- * @throws {TypeError} When `issuer` is not an `https` URL or has a query, when `options` is not an object,
+ * @throws {TypeError} When `issuer` is neither an `https` URL nor an `http` one on a loopback host, or has a query, when `options` is not an object,
  * when `options.fetch` is not a function, when `options.timeout` is not an integer from 1 through 60, when
  * `options.tenantIssuer` is not a boolean, or when `options` has a member that is not an option.
  *

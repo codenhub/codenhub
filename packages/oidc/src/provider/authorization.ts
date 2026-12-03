@@ -271,7 +271,7 @@ async function currentClient(
   options: ResolvedOptions,
   interaction: InteractionRecord,
 ): Promise<CheckedClient | undefined> {
-  const client = await findClientRecord(options.store, interaction.clientId, options.publicKeys);
+  const client = await findClientRecord(options.store, interaction.clientId, options);
   return client !== undefined &&
     client.grantTypes.includes("authorization_code") &&
     client.redirectUris.includes(interaction.redirectUri)
@@ -365,7 +365,7 @@ async function lookupClient(options: ResolvedOptions, parameters: ParameterMap):
   if (clientId === undefined) {
     return renderError(issueOf("invalid_request", ["client_id"]));
   }
-  const client = await findClientRecord(options.store, clientId, options.publicKeys);
+  const client = await findClientRecord(options.store, clientId, options);
   if (client === undefined) {
     return renderError(issueOf("unknown_client"));
   }

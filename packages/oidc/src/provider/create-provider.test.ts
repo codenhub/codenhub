@@ -479,6 +479,92 @@ describe("createProvider canonical URLs", () => {
   });
 });
 
+describe("createProvider allowInsecureLoopback", () => {
+  const LOOPBACK_ISSUER = "http://localhost:3000";
+
+  it("throws TypeError for an http loopback issuer by default", async () => {
+    expect(thrownBy(await optionsWith({ issuer: LOOPBACK_ISSUER }))?.message).toBe(
+      "createProvider: issuer must be an https URL, or http on a loopback host with allowInsecureLoopback, without query, fragment, or credentials",
+    );
+  });
+
+  it("throws TypeError for an http loopback endpoint by default", async () => {
+    expect(thrownBy(await optionsWith({ endpoints: { token: "http://localhost:3000/token" } }))?.message).toBe(
+      "createProvider: endpoints.token must be an https URL, or http on a loopback host with allowInsecureLoopback, without fragment or credentials",
+    );
+  });
+
+  it.each(["http://localhost:3000", "http://localhost:3000/", "http://127.0.0.1:8787/tenant", "http://[::1]:3000"])(
+    "accepts the http loopback issuer %s when on",
+    async (issuer) => {
+      expect(thrownBy(await optionsWith({ issuer, allowInsecureLoopback: true }))).toBeUndefined();
+    },
+  );
+
+  it("serves http endpoints under an http loopback issuer when on", async () => {
+    const provider = createProvider(await optionsWith({ issuer: LOOPBACK_ISSUER, allowInsecureLoopback: true }));
+
+    const response = await provider.handle(new Request(`${LOOPBACK_ISSUER}/.well-known/openid-configuration`));
+
+    expect(await response?.json()).toMatchObject({
+      issuer: LOOPBACK_ISSUER,
+      authorization_endpoint: `${LOOPBACK_ISSUER}/authorize`,
+      token_endpoint: `${LOOPBACK_ISSUER}/token`,
+      jwks_uri: `${LOOPBACK_ISSUER}/jwks`,
+    });
+  });
+
+  it("accepts an http loopback endpoint under an https issuer when on", async () => {
+    const options = await optionsWith({
+      allowInsecureLoopback: true,
+      endpoints: { token: "http://127.0.0.1:3000/token" },
+    });
+
+    expect(thrownBy(options)).toBeUndefined();
+  });
+
+  it.each([
+    "http://op.example",
+    "http://10.0.0.1:3000",
+    "http://app.localhost:3000",
+    "http://0.0.0.0:3000",
+    "http://user@localhost:3000",
+  ])("throws TypeError for the issuer %s even when on", async (issuer) => {
+    expect(thrownBy(await optionsWith({ issuer, allowInsecureLoopback: true }))?.message).toMatch(
+      /^createProvider: issuer must be an https URL, or http on a loopback host/,
+    );
+  });
+
+  it("throws TypeError for an http endpoint off the loopback host even when on", async () => {
+    const options = await optionsWith({
+      issuer: LOOPBACK_ISSUER,
+      allowInsecureLoopback: true,
+      endpoints: { token: "http://op.example/token" },
+    });
+
+    expect(thrownBy(options)?.message).toMatch(/^createProvider: endpoints\.token must be an https URL/);
+  });
+
+  it.each(["http://127.1:3000", "http://LOCALHOST:3000", "http://localhost:80"])(
+    "throws TypeError for the loopback issuer %s, which the URL parser rewrites",
+    async (issuer) => {
+      expect(thrownBy(await optionsWith({ issuer, allowInsecureLoopback: true }))?.message).toMatch(
+        /^createProvider: issuer /,
+      );
+    },
+  );
+
+  it.each([["true"], [1], [null]])("throws TypeError when allowInsecureLoopback is %j", async (value) => {
+    const options = await optionsWith({ allowInsecureLoopback: value as unknown as boolean });
+
+    expect(thrownBy(options)?.message).toBe("createProvider: allowInsecureLoopback must be a boolean");
+  });
+
+  it("accepts false as the default", async () => {
+    expect(thrownBy(await optionsWith({ allowInsecureLoopback: false }))).toBeUndefined();
+  });
+});
+
 describe("createProvider metadata", () => {
   it("merges extra members into discovery after the computed ones", async () => {
     const extra = {

@@ -232,7 +232,41 @@ describe("discover", () => {
   });
 
   it("throws TypeError for an issuer that is not an https URL", async () => {
-    await expect(discover("http://login.example.com")).rejects.toThrow(TypeError);
+    await expect(discover("http://login.example.com")).rejects.toThrow(
+      "discover: issuer must be an https URL, or http on a loopback host, without query or fragment",
+    );
+  });
+
+  it.each(["http://localhost:3000", "http://127.0.0.1:3000/tenant", "http://[::1]:3000"])(
+    "fetches the document of the http loopback issuer %s, whose endpoints may be http on a loopback host",
+    async (issuer) => {
+      const document = {
+        ...validDocument(issuer),
+        authorization_endpoint: `${issuer}/authorize`,
+        token_endpoint: "http://localhost:4000/token",
+      };
+      const stub = stubFetch(() => jsonResponse(document));
+
+      const result = await discover(issuer, { fetch: stub });
+
+      expect(result.ok).toBe(true);
+      expect(requestedUrl(stub)).toBe(`${issuer}${DISCOVERY_PATH}`);
+    },
+  );
+
+  it.each(["http://app.localhost:3000", "http://10.0.0.1:3000", "http://127.1:3000", "http://LOCALHOST:3000"])(
+    "throws TypeError for the http issuer %s",
+    async (issuer) => {
+      await expect(discover(issuer)).rejects.toThrow(TypeError);
+    },
+  );
+
+  it("refuses an http loopback endpoint in the document of an https issuer", async () => {
+    const document = { ...validDocument(), token_endpoint: "http://localhost:3000/token" };
+
+    const result = await discover(ISSUER, { fetch: stubFetch(() => jsonResponse(document)) });
+
+    expect(issuesOf(result)).toEqual([{ code: "invalid_metadata", path: ["metadata", "token_endpoint"] }]);
   });
 
   it("throws TypeError for an issuer with a query", async () => {
