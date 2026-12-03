@@ -195,4 +195,4 @@ Each package's optional peer range names `gampi` 0.1.
 
 - **`@codenhub/file-scanner` stays a separate private package.** It holds nothing about CSS, so keeping it apart lets it serve another tool, or be published, without a rename, as its README records. With one user it is inlined once, so keeping it separate costs a folder, not a copy.
 - **No workspace cycle.** `@codenhub/styles` and `@codenhub/icons` depend on `gampi`, for their sources and for the styles build scripts; `gampi` depends on neither, and its tests use fixture sources. The tests that build a project with both packages live in the packages.
-- **Releases from CI take an unscoped tag.** The publish workflow runs only on tags matching `@codenhub/*@*`. The first release is published by hand; before the second, the workflow also has to run on `gampi@*` (#739).
+- **Releases from CI take an unscoped tag.** The publish workflow lists `gampi@*` beside `@codenhub/*@*`. The first release is published by hand, like any package's, and `gampi` is registered as a trusted publisher on npm after it.

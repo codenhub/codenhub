@@ -5,9 +5,15 @@ name: Publish
 # run when that version disagrees with the package manifest at the tagged
 # commit. `docs/specs/packages-lifecycle.md` owns the rule; `docs/ci.md`
 # explains why this workflow exists at all.
+#
+# An unscoped package is listed by name, one pattern each, so a tag nobody
+# planned starts nothing. Add a line here before a new unscoped package's
+# second release; its first is published by hand.
 on:
   push:
-    tags: ["@codenhub/*@*"]
+    tags:
+      - "@codenhub/*@*"
+      - "gampi@*"
 
 # Two runs would race for the same version, and the loser is a failed publish
 # rather than a duplicate. Nothing is cancelled: a publish half-way through is
