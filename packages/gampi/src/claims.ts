@@ -1,0 +1,129 @@
+import { findClasses } from "./classes.ts";
+import type { Config, Source } from "./source.ts";
+
+/** What every stylesheet the command writes starts with. */
+export const HEAD = "/*! gampi */";
+/** How much of a file is read to tell whether this package wrote it. */
+export const HEAD_BYTES = 1024;
+/** A file the command wrote, which names every class an earlier build kept. */
+export const OWN_HEAD = /^\s*\/\*! gampi[\s*]/;
+/** The lowest Node.js line the command and the plugins run on, as `engines.node` states it. */
+export const MIN_NODE_MAJOR = 24;
+
+/* Which sources claim each word a project's files hold, asked of every source
+   once. A word no source claims is read again by its parts, which
+   `findClasses` does, and a word two sources claim goes to both. */
+export class Claims {
+  readonly sources: readonly Source[];
+  readonly #claims = new Map<string, Source[]>();
+  /** The words any source claims, as `findClasses` asks. */
+  readonly known = { has: (word: string) => this.claimants(word).length > 0 };
+
+  constructor(sources: readonly Source[]) {
+    this.sources = sources;
+  }
+
+  /** The sources that claim `word`. */
+  claimants(word: string): Source[] {
+    let claimed = this.#claims.get(word);
+
+    if (claimed === undefined) {
+      claimed = this.sources.filter((source) => ask(source, () => source.isClass(word)));
+      this.#claims.set(word, claimed);
+    }
+
+    return claimed;
+  }
+
+  /** The classes `text` names, or none for a file this package wrote or a source takes for a copy of its own. */
+  async classesIn(text: string): Promise<Set<string>> {
+    if (OWN_HEAD.test(text.slice(0, HEAD_BYTES)) || (await this.#isCopy(text))) {
+      return new Set();
+    }
+
+    return new Set(findClasses(text, this.known));
+  }
+
+  /** The classes each source claimed among `words`. */
+  split(words: Iterable<string>): Map<Source, Set<string>> {
+    const found = new Map(this.sources.map((source) => [source, new Set<string>()]));
+
+    for (const word of words) {
+      for (const source of this.claimants(word)) {
+        found.get(source)!.add(word);
+      }
+    }
+
+    return found;
+  }
+
+  async #isCopy(text: string): Promise<boolean> {
+    for (const source of this.sources) {
+      // oxlint-disable-next-line no-await-in-loop -- the first source that claims the file is enough
+      if (source.isCopy !== undefined && (await askAsync(source, () => source.isCopy!(text)))) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+}
+
+/* A source's failure, named after it, so a project with several sees which one failed. */
+export function ask<T>(source: Source, call: () => T): T {
+  try {
+    return call();
+  } catch (error) {
+    throw failureOf(source, error);
+  }
+}
+
+export async function askAsync<T>(source: Source, call: () => T | Promise<T>): Promise<T> {
+  try {
+    return await call();
+  } catch (error) {
+    throw failureOf(source, error);
+  }
+}
+
+/** A source's CSS, checked to be a string. */
+export async function cssOf(source: Source, found: ReadonlySet<string>, entry?: string): Promise<string> {
+  const css = await askAsync(source, () => source.css(found, entry));
+
+  if (typeof css !== "string") {
+    throw new Error(`${source.name}: its CSS is ${css === null ? "null" : typeof css}, not a string.`);
+  }
+
+  return css;
+}
+
+function failureOf(source: Source, error: unknown): Error {
+  return new Error(`${source.name}: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
+}
+
+/* What a configuration holds, checked, so a mistake in it reads as one rather
+   than as a call to a missing method. `label` names it, and `shape` shows how
+   to write one. */
+export function checkConfig(config: unknown, label: string, shape: string): Config {
+  if (typeof config !== "object" || config === null) {
+    throw new Error(`${label} is no object; ${shape}.`);
+  }
+
+  const { sources, content } = config as { sources?: unknown; content?: unknown };
+
+  if (!Array.isArray(sources) || sources.length === 0) {
+    throw new Error(`${label} lists no sources; ${shape}, as in sources: [css("./app.css")].`);
+  }
+  sources.forEach((source: unknown, index) => {
+    const { name, isClass, css } = (source ?? {}) as Partial<Source>;
+
+    if (typeof name !== "string" || typeof isClass !== "function" || typeof css !== "function") {
+      throw new Error(`${label}: source ${index + 1} is not a source; it needs a name, isClass, and css.`);
+    }
+  });
+  if (content !== undefined && !(Array.isArray(content) && content.every((entry) => typeof entry === "string"))) {
+    throw new Error(`${label}: content is not a list of paths or globs.`);
+  }
+
+  return config as Config;
+}

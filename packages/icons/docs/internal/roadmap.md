@@ -1,6 +1,6 @@
 ---
 status: APPROVED
-last_updated: 2026-12-02
+last_updated: 2026-12-03
 scope: `@codenhub/icons` package direction.
 ---
 
@@ -26,7 +26,7 @@ Nothing is committed to a version. 0.5.0 brought the package to [CSS packages](.
 
 `chi build` and the plugins are the route, and the Tailwind plugin is an adapter, as [A build tool is an adapter](#a-build-tool-is-an-adapter-not-the-path) records. The shared work, the private `@codenhub/file-scanner` and `gampi` packages and the specification the CSS packages share, is in [the repository roadmap](../../../../docs/roadmap.md#current-focus). What belongs to this package:
 
-- **One reading rule for both packages.** The Vite plugin reads the modules Vite loads plus a `content` list, where `viteStyles` reads the whole Vite root and follows `.gitignore`, so a project that uses both configures each differently. It waits on the shared Vite plugin the repository roadmap records, rather than moving this plugin alone and again; [CSS build](../../../../docs/specs/css-build.md#migration-and-versions), approved, replaces this package's command and its PostCSS and mask-mode Vite plugins with `gampi`. `scanFiles` and `scanIconClasses` keep what their TSDoc promises until 0.6.0, which removes them, as that specification records. On 2026-12-02 `/gampi` began exporting the source, `icons(options)`, which writes what the PostCSS plugin appends for the same classes, beside the command and plugins it will replace.
+- **One reading rule for both packages.** The Vite plugin reads the modules Vite loads plus a `content` list, where `viteStyles` reads the whole Vite root and follows `.gitignore`, so a project that uses both configures each differently. It waits on the shared Vite plugin the repository roadmap records, rather than moving this plugin alone and again; [CSS build](../../../../docs/specs/css-build.md#migration-and-versions), approved, replaces this package's command and its PostCSS and mask-mode Vite plugins with `gampi`. `scanFiles` and `scanIconClasses` keep what their TSDoc promises until 0.6.0, which removes them, as that specification records. On 2026-12-02 `/gampi` began exporting the source, `icons(options)`, which writes what the PostCSS plugin appends for the same classes, beside the command and plugins it will replace. On 2026-12-03 `gampi/vite` landed, the plugin that replaces the mask mode.
 
 ### A first-party icon family
 

@@ -1,0 +1,61 @@
+import path from "node:path";
+
+const STRING = String.raw`"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'`;
+/* An `@import` string, a `url()`, or any other string, which is matched so a
+   `url(` inside it, as in `content:"url(x)"`, is left alone. */
+const REFERENCE = new RegExp(String.raw`(@import\s*)(${STRING})|url\(\s*(${STRING}|[^)'"\s]*)\s*\)|${STRING}`, "g");
+// A scheme, as `data:` or `https:`, a path from the root, or a fragment, which mean the same from any folder.
+const NOT_RELATIVE = /^(?:[a-z][\d+.a-z-]*:|[/\\#])/i;
+
+/**
+ * Returns `css`, read from the file `from`, as it reads from the file `to`:
+ * each relative path an `@import` or a `url()` names is rewritten to reach the
+ * same file. A stylesheet written elsewhere than the one it trims keeps its
+ * fonts, images, and imports.
+ */
+export function rebase(css: string, from: string, to: string): string {
+  const move = (reference: string): string | undefined => {
+    if (reference === "" || NOT_RELATIVE.test(reference)) {
+      return undefined;
+    }
+
+    const relative = path.relative(path.dirname(to), path.resolve(path.dirname(from), reference));
+
+    // Another drive, which no relative path reaches.
+    if (path.isAbsolute(relative)) {
+      return undefined;
+    }
+
+    const posix = relative.split(path.sep).join("/");
+
+    return posix.startsWith(".") ? posix : `./${posix}`;
+  };
+
+  return css.replace(REFERENCE, (match, importAt?: string, imported?: string, url?: string) => {
+    if (imported !== undefined) {
+      const moved = move(unquote(imported));
+
+      return moved === undefined ? match : `${importAt}${quote(moved)}`;
+    }
+    if (url !== undefined) {
+      const isQuoted = url.startsWith('"') || url.startsWith("'");
+      const moved = move(isQuoted ? unquote(url) : url);
+
+      if (moved === undefined) {
+        return match;
+      }
+
+      return `url(${isQuoted || /[\s"'()\\]/.test(moved) ? quote(moved) : moved})`;
+    }
+
+    return match;
+  });
+}
+
+function unquote(text: string): string {
+  return text.slice(1, -1).replaceAll(/\\(.)/g, "$1");
+}
+
+function quote(text: string): string {
+  return `"${text.replaceAll(/["\\]/g, String.raw`\$&`)}"`;
+}

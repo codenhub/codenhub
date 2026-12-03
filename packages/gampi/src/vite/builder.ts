@@ -1,0 +1,150 @@
+import { type Claims, cssOf } from "../claims.ts";
+import type { Source } from "../source.ts";
+import { writeIfChanged } from "./output.ts";
+import { rebase } from "./rebase.ts";
+import type { FileEvent, ProjectScan } from "./scan.ts";
+
+/**
+ * An import a source replaces, and the file its CSS is written to, which the
+ * import resolves to. `from` is the stylesheet an import of a file names, whose
+ * relative paths the written CSS is rebased from.
+ */
+export interface ReplacedImport {
+  source: Source;
+  specifier: string;
+  file: string;
+  from?: string;
+}
+
+/** A stylesheet of a source's own, which the source names `name`, served as the virtual module `id`, its name ending in `.css`. */
+export interface OwnModule {
+  source: Source;
+  name: string;
+  id: string;
+}
+
+/** What a write changed: the files rewritten and the modules whose CSS changed. */
+export interface Written {
+  files: string[];
+  modules: string[];
+}
+
+interface BuilderOptions {
+  imports: readonly ReplacedImport[];
+  modules: readonly OwnModule[];
+  scan: ProjectScan;
+  claims: Claims;
+}
+
+/* The CSS of one configuration, written again as the files the scan reads
+   change. A source whose classes did not change is not asked again. Changes
+   are handled one at a time, in the order they come, so two writes of one
+   file never race and the last change is the one written. */
+export class Builder {
+  readonly #options: BuilderOptions;
+  #queue: Promise<unknown> = Promise.resolve();
+  // The classes each source was last written for; a source missing here is written on the next change.
+  readonly #writtenFor = new Map<Source, ReadonlySet<string>>();
+  readonly #moduleCss = new Map<string, string>();
+  // What a failed write changed, so the next write that succeeds still reports it.
+  readonly #changed: Written = { files: [], modules: [] };
+
+  private constructor(options: BuilderOptions) {
+    this.#options = options;
+  }
+
+  // Reads the project and writes the CSS of every source.
+  static async start(options: BuilderOptions): Promise<Builder> {
+    const builder = new Builder(options);
+
+    await options.scan.scanAll({ isStartup: true });
+    await builder.#write();
+
+    return builder;
+  }
+
+  // What the change rewrote: nothing when each source's classes are the ones it was written for.
+  change(file: string, event: FileEvent): Promise<Written> {
+    return this.#enqueue(() => this.#options.scan.change(file, event));
+  }
+
+  // What reading every file again rewrote, which finds a file created where nothing watches.
+  rescan(): Promise<Written> {
+    return this.#enqueue(() => this.#options.scan.scanAll({ isStartup: false }));
+  }
+
+  // Every file the project's classes were read from.
+  files(): string[] {
+    return this.#options.scan.files();
+  }
+
+  // The CSS of the module `id`, as last written.
+  moduleCss(id: string): string {
+    return this.#moduleCss.get(id) ?? "";
+  }
+
+  #enqueue(read: () => Promise<boolean>): Promise<Written> {
+    const handled = (async (before: Promise<unknown>) => {
+      await before;
+      await read();
+
+      return this.#write();
+    })(this.#queue);
+
+    // A failed change does not stop the ones after it.
+    this.#queue = Promise.allSettled([handled]);
+
+    return handled;
+  }
+
+  async #write(): Promise<Written> {
+    const { claims, imports, modules, scan } = this.#options;
+    const found = claims.split(scan.classes());
+    const stale = claims.sources.filter((source) => !isSame(this.#writtenFor.get(source), found.get(source)!));
+
+    // Every write settles before the next change starts one, even when another fails.
+    const results = await Promise.allSettled(
+      stale.map(async (source) => {
+        this.#writtenFor.delete(source);
+
+        const classes = found.get(source)!;
+
+        for (const { specifier, file, from } of imports.filter((replaced) => replaced.source === source)) {
+          // oxlint-disable-next-line no-await-in-loop -- one entry at a time, so a failure names the first that failed
+          const css = await cssOf(source, classes, specifier);
+
+          // oxlint-disable-next-line no-await-in-loop -- as above
+          if (await writeIfChanged(file, from === undefined ? css : rebase(css, from, file))) {
+            this.#changed.files.push(file);
+          }
+        }
+        for (const { id } of modules.filter((own) => own.source === source)) {
+          // oxlint-disable-next-line no-await-in-loop -- as above
+          const css = await cssOf(source, classes);
+
+          if (this.#moduleCss.get(id) !== css) {
+            this.#moduleCss.set(id, css);
+            this.#changed.modules.push(id);
+          }
+        }
+        this.#writtenFor.set(source, classes);
+      }),
+    );
+    const failed = results.find((result) => result.status === "rejected");
+
+    if (failed !== undefined) {
+      throw failed.reason;
+    }
+
+    const changed = { files: [...new Set(this.#changed.files)], modules: [...new Set(this.#changed.modules)] };
+
+    this.#changed.files = [];
+    this.#changed.modules = [];
+
+    return changed;
+  }
+}
+
+function isSame(before: ReadonlySet<string> | undefined, after: ReadonlySet<string>): boolean {
+  return before !== undefined && before.size === after.size && [...after].every((name) => before.has(name));
+}

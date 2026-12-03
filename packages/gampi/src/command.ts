@@ -6,7 +6,7 @@ import { parseArgs } from "node:util";
 
 import { findFiles, readFiles, UnmatchedEntryError } from "@codenhub/file-scanner";
 
-import { findClasses } from "./classes.ts";
+import { checkConfig, Claims, cssOf, HEAD, HEAD_BYTES, MIN_NODE_MAJOR, OWN_HEAD } from "./claims.ts";
 import { createTemporary, replaceFile, systemReason } from "./output.ts";
 import type { Config, Source } from "./source.ts";
 import { format, parse } from "./tree.ts";
@@ -21,14 +21,7 @@ export interface CliIo {
 }
 
 const BIN = "gampi";
-/** The lowest Node.js line the command runs on, as `engines.node` states it. */
-const MIN_NODE_MAJOR = 24;
 const CONFIG_FILES = ["gampi.config.js", "gampi.config.mjs"];
-/** What every stylesheet the command writes starts with. */
-const HEAD = "/*! gampi */";
-/** How much of a file is read to tell whether this command wrote it. */
-const HEAD_BYTES = 1024;
-const OWN_HEAD = /^\s*\/\*! gampi[\s*]/;
 /* What `chs build` of `@codenhub/styles` wrote, before this command took its
    place: the package's head, after Tailwind's banner. */
 const CHS_HEAD = /^\s*(?:\/\*! tailwindcss [^*]*\*\/\s*)?\/\*! @codenhub\/styles\b/;
@@ -220,12 +213,7 @@ async function build(options: BuildOptions, io: CliIo): Promise<string> {
 
   for (const source of config.sources) {
     // oxlint-disable-next-line no-await-in-loop -- one source at a time, so a failure names the first that failed
-    const css = await askAsync(source, () => source.css(found.get(source)!));
-
-    if (typeof css !== "string") {
-      throw new Error(`${source.name}: its CSS is ${css === null ? "null" : typeof css}, not a string.`);
-    }
-    written.push(css);
+    written.push(await cssOf(source, found.get(source)!));
   }
 
   const body = `${LAYER_ORDER}${written.join("")}`;
@@ -235,73 +223,22 @@ async function build(options: BuildOptions, io: CliIo): Promise<string> {
   return output;
 }
 
-/* The classes each source claimed in the files. A word is asked of every
-   source once; one no source claims is read again by its parts, which
-   `findClasses` does, and a word two sources claim goes to both. A file that
-   starts with this command's head, which an earlier build wrote, or that a
-   source takes for a copy of its own, names every class it holds, so it is
-   not read. */
+/* The classes each source claimed in the files. A file that starts with this
+   command's head, which an earlier build wrote, or that a source takes for a
+   copy of its own, names every class it holds, so it is not read. */
 async function findUsed(sources: readonly Source[], contents: Iterable<string>): Promise<Map<Source, Set<string>>> {
-  const found = new Map(sources.map((source) => [source, new Set<string>()]));
-  const claims = new Map<string, Source[]>();
-  const claimants = (word: string): Source[] => {
-    let claimed = claims.get(word);
-
-    if (claimed === undefined) {
-      claimed = sources.filter((source) => ask(source, () => source.isClass(word)));
-      claims.set(word, claimed);
-    }
-
-    return claimed;
-  };
-  const known = { has: (word: string) => claimants(word).length > 0 };
+  const claims = new Claims(sources);
+  const words = new Set<string>();
 
   // One file at a time, so a broad glob holds only the file being read and the classes found so far.
   for (const content of contents) {
     // oxlint-disable-next-line no-await-in-loop -- one file at a time, as the loop reads them
-    if (OWN_HEAD.test(content.slice(0, HEAD_BYTES)) || (await isCopy(sources, content))) {
-      continue;
-    }
-    for (const word of findClasses(content, known)) {
-      for (const source of claimants(word)) {
-        found.get(source)!.add(word);
-      }
+    for (const word of await claims.classesIn(content)) {
+      words.add(word);
     }
   }
 
-  return found;
-}
-
-async function isCopy(sources: readonly Source[], content: string): Promise<boolean> {
-  for (const source of sources) {
-    // oxlint-disable-next-line no-await-in-loop -- the first source that claims the file is enough
-    if (source.isCopy !== undefined && (await askAsync(source, () => source.isCopy!(content)))) {
-      return true;
-    }
-  }
-
-  return false;
-}
-
-/* A source's failure, named after it, so a project with several sees which one failed. */
-function ask<T>(source: Source, call: () => T): T {
-  try {
-    return call();
-  } catch (error) {
-    throw failureOf(source, error);
-  }
-}
-
-async function askAsync<T>(source: Source, call: () => T | Promise<T>): Promise<T> {
-  try {
-    return await call();
-  } catch (error) {
-    throw failureOf(source, error);
-  }
-}
-
-function failureOf(source: Source, error: unknown): Error {
-  return new Error(`${source.name}: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
+  return claims.split(words);
 }
 
 /* The config `--config` names, or the first of `CONFIG_FILES` in the working
@@ -343,23 +280,7 @@ async function loadConfig(given: string | undefined, cwd: string): Promise<Confi
     throw new Error(`${label} exports no default object; export default { sources: [...] }.`);
   }
 
-  const { sources, content } = config as { sources?: unknown; content?: unknown };
-
-  if (!Array.isArray(sources) || sources.length === 0) {
-    throw new Error(`${label} lists no sources; export default { sources: [...] }, as in sources: [css("./app.css")].`);
-  }
-  sources.forEach((source: unknown, index) => {
-    const { name, isClass, css } = (source ?? {}) as Partial<Source>;
-
-    if (typeof name !== "string" || typeof isClass !== "function" || typeof css !== "function") {
-      throw new Error(`${label}: source ${index + 1} is not a source; it needs a name, isClass, and css.`);
-    }
-  });
-  if (content !== undefined && !(Array.isArray(content) && content.every((entry) => typeof entry === "string"))) {
-    throw new Error(`${label}: content is not a list of paths or globs.`);
-  }
-
-  return config as Config;
+  return checkConfig(config, label, "export default { sources: [...] }");
 }
 
 /* Written beside the output and renamed over it, so a write that fails partway,

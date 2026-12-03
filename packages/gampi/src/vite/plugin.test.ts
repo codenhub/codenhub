@@ -1,0 +1,1750 @@
+import { realpathSync } from "node:fs";
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, utimes, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+
+import type * as Vite from "vite";
+import type { InlineConfig, Logger, Plugin, ViteDevServer } from "vite";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { type Config, css as cssFile, type Source } from "../source.ts";
+import { parse, purge, serialize } from "../tree.ts";
+import gampi from "../vite.ts";
+
+/* CI runs this suite against other Vite releases installed under this name,
+   since Vitest needs a Vite of its own (`.github/workflows/vite.yml`). */
+const vite = (await import(process.env.VITE_UNDER_TEST ?? "vite")) as typeof Vite;
+const viteMajor = Number.parseInt(vite.version, 10);
+const viteMinor = Number.parseInt(vite.version.split(".")[1], 10);
+// Windows links a file only with Developer Mode on or as an administrator.
+const canLinkFiles = await probeFileLinks();
+
+let project: string;
+let cwd: string;
+
+beforeEach(async () => {
+  // As the system resolves it, so a Windows 8.3 short name in the temporary folder does not differ from what Vite reports.
+  project = realpathSync.native(await mkdtemp(path.join(tmpdir(), "gampi-vite-")));
+  await writeFiles({ "package.json": `{ "name": "fixture", "private": true, "type": "module" }\n` });
+  // A plain stylesheet's source reads its file from the working directory.
+  cwd = process.cwd();
+  process.chdir(project);
+});
+
+afterEach(async () => {
+  process.chdir(cwd);
+  await rm(project, { recursive: true, force: true, maxRetries: 5 });
+});
+
+/* A package's source that replaces its imports: `fixture-kit`, its complete
+   stylesheet, and `fixture-kit/extra`, an entry of its own. */
+const KIT = ".btn{color:red}.card{color:blue}.alert{color:green}";
+const EXTRA = ".badge{color:gray}.chip{color:black}";
+
+function kit(): Source {
+  const classes = new Set(["btn", "card", "alert", "badge", "chip"]);
+
+  return {
+    name: "fixture-kit",
+    delivery: { replaces: ["fixture-kit", "fixture-kit/extra"] },
+    isClass: (word) => classes.has(word),
+    isCopy: (text) => text.includes(KIT),
+    css: (found, entry) => serialize(purge(parse(entry === "fixture-kit/extra" ? EXTRA : KIT), found)),
+  };
+}
+
+/* A package's source with a stylesheet of its own: a rule for each `mk-` class found. */
+function marks(): Source {
+  return {
+    name: "fixture-marks",
+    delivery: { module: "virtual:marks.css", after: "fixture-marks" },
+    isClass: (word) => /^mk-[a-z]+$/.test(word),
+    css: (found) =>
+      [...found]
+        .toSorted()
+        .map((name) => `.${name}{content:"${name.slice(3)}"}`)
+        .join(""),
+  };
+}
+
+/* The chokidar 3 that Vite 5 and 6 bundle drops a change to a file within
+   50 ms of its last one and never reports it, so a test that writes a file
+   twice in a row waits that long. Seen on Linux in about 1 run in 50. */
+const WATCHER_THROTTLE = 60;
+const lastWrites = new Map<string, number>();
+
+async function writeFiles(files: Record<string, string>): Promise<void> {
+  await Promise.all(
+    Object.entries(files).map(async ([name, text]) => {
+      const file = path.join(project, name);
+      const wait = (lastWrites.get(file) ?? -Infinity) + WATCHER_THROTTLE - performance.now();
+
+      if (wait > 0) {
+        await delay(wait);
+      }
+      await mkdir(path.dirname(file), { recursive: true });
+      await writeFile(file, text);
+      lastWrites.set(file, performance.now());
+    }),
+  );
+}
+
+async function probeFileLinks(): Promise<boolean> {
+  const folder = await mkdtemp(path.join(tmpdir(), "gampi-vite-link-"));
+
+  try {
+    await writeFile(path.join(folder, "target"), "");
+    await symlink(path.join(folder, "target"), path.join(folder, "link"), "file");
+
+    return true;
+  } catch (error) {
+    if ((error as { code?: string }).code !== "EPERM") {
+      throw error;
+    }
+
+    return false;
+  } finally {
+    await rm(folder, { recursive: true, force: true });
+  }
+}
+
+// The CSS a production build emits, every file of it in name order, and its pages.
+async function build(
+  sources: readonly Source[] = [kit()],
+  config: InlineConfig = {},
+  content?: string[],
+): Promise<{ css: string; html: string }> {
+  await vite.build({
+    root: project,
+    configFile: false,
+    logLevel: "silent",
+    plugins: [gampi({ sources, content })],
+    ...config,
+  });
+
+  const folder = path.join(project, config.build?.outDir ?? "dist");
+  const files = (await readdir(folder, { recursive: true })).toSorted();
+  const read = (extension: string) =>
+    Promise.all(
+      files.filter((name) => name.endsWith(extension)).map((name) => readFile(path.join(folder, name), "utf8")),
+    );
+
+  return { css: (await read(".css")).join(""), html: (await read(".html")).join("") };
+}
+
+async function serve(sources: readonly Source[], config: InlineConfig = {}): Promise<ViteDevServer> {
+  return vite.createServer({
+    root: project,
+    configFile: false,
+    logLevel: "silent",
+    appType: "custom",
+    server: { middlewareMode: true, watch: null },
+    plugins: [gampi({ sources })],
+    ...config,
+  });
+}
+
+// A module's exports, loaded through a dev server the way server-side rendering loads them.
+async function loadInDev(url: string, sources: readonly Source[]): Promise<Record<string, string>> {
+  const server = await serve(sources);
+
+  try {
+    return (await server.ssrLoadModule(url)) as Record<string, string>;
+  } finally {
+    await server.close();
+  }
+}
+
+function collectingLogger(warnings: string[]): Logger {
+  const logger = vite.createLogger("silent");
+
+  return { ...logger, warn: (message) => warnings.push(message), warnOnce: (message) => warnings.push(message) };
+}
+
+async function readCss(folder: string): Promise<string> {
+  const files = (await readdir(folder, { recursive: true })).filter((name) => name.endsWith(".css")).toSorted();
+
+  return (await Promise.all(files.map((name) => readFile(path.join(folder, name), "utf8")))).join("");
+}
+
+function escapeRegExp(text: string): string {
+  return text.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
+}
+
+function hasRuleFor(css: string, name: string): boolean {
+  return css.includes(`.${name}{`);
+}
+
+const PAGE = (body: string, script = "/main.js") =>
+  `<!doctype html><html><head><script type="module" src="${script}"></script></head><body>${body}</body></html>\n`;
+
+describe("gampi/vite: an import a source replaces", () => {
+  it("resolves to the CSS the source writes for the classes the project's files name", async () => {
+    await writeFiles({ "index.html": PAGE(`<button class="btn">Save</button>`), "main.js": `import "fixture-kit";\n` });
+
+    const { css } = await build();
+
+    expect(hasRuleFor(css, "btn")).toBe(true);
+    expect(hasRuleFor(css, "card")).toBe(false);
+  });
+
+  it("writes each entry the source names for that entry", async () => {
+    await writeFiles({
+      "index.html": PAGE(`<button class="btn badge">Save</button>`),
+      "entry.js": `export { default } from "fixture-kit/extra?raw";\n`,
+    });
+
+    const { default: css } = await loadInDev("/entry.js", [kit()]);
+
+    expect(css).toBe(".badge{color:gray}");
+  });
+
+  it.each([
+    ["a stylesheet", { "main.js": `import "./app.css";\n`, "app.css": `@import "fixture-kit";\n` }],
+    ["a ?url import", { "main.js": `import href from "fixture-kit?url";\nconsole.log(href);\n` }],
+  ])("resolves through %s", async (_route, files) => {
+    await writeFiles({ "index.html": PAGE(`<button class="btn">Save</button>`), ...files });
+
+    // Vite 5.0 inlines a `?url` stylesheet this small as a data URL, which emits no file to read.
+    const { css } = await build([kit()], { build: { assetsInlineLimit: 0 } });
+
+    expect(hasRuleFor(css, "btn")).toBe(true);
+    expect(hasRuleFor(css, "card")).toBe(false);
+  });
+
+  it("keeps a project's own alias for an import, and warns once naming it", async () => {
+    const warnings: string[] = [];
+
+    await writeFiles({
+      "index.html": PAGE(`<button class="btn">Save</button>`),
+      "main.js": `import "fixture-kit";\n`,
+      "vendor/kit.css": ".vendored{color:red}",
+    });
+
+    const { css } = await build([kit()], {
+      customLogger: collectingLogger(warnings),
+      logLevel: "warn",
+      resolve: { alias: { "fixture-kit": path.join(project, "vendor/kit.css") } },
+    });
+
+    expect(css).toContain(".vendored{");
+    expect(warnings.filter((warning) => warning.includes('resolve.alias already maps "fixture-kit"'))).toHaveLength(1);
+  });
+});
+
+describe("gampi/vite: a plain stylesheet", () => {
+  const WIDGETS = ".widget{color:red}.gadget{color:blue}";
+
+  it.each([
+    ["a script", { "src/main.js": `import "./vendor/widgets.css";\n` }],
+    ["a stylesheet", { "src/main.js": `import "./app.css";\n`, "src/app.css": `@import "./vendor/widgets.css";\n` }],
+    [
+      "a stylesheet in another folder",
+      { "src/main.js": `import "./app/app.css";\n`, "src/app/app.css": `@import "../vendor/widgets.css";\n` },
+    ],
+  ])("is trimmed where %s imports it", async (_route, files) => {
+    await writeFiles({
+      "index.html": PAGE(`<p class="widget">Hi</p>`, "/src/main.js"),
+      "src/vendor/widgets.css": WIDGETS,
+      ...files,
+    });
+
+    const { css } = await build([cssFile("src/vendor/widgets.css")]);
+
+    expect(hasRuleFor(css, "widget")).toBe(true);
+    expect(hasRuleFor(css, "gadget")).toBe(false);
+  });
+
+  it("leaves another stylesheet of the same name whole", async () => {
+    await writeFiles({
+      "index.html": PAGE(`<p class="widget">Hi</p>`, "/src/main.js"),
+      "src/vendor/widgets.css": WIDGETS,
+      "src/other/widgets.css": ".other{color:red}.unused{color:blue}",
+      "src/main.js": `import "./vendor/widgets.css";\nimport "./other/widgets.css";\n`,
+    });
+
+    const { css } = await build([cssFile("src/vendor/widgets.css")]);
+
+    expect(hasRuleFor(css, "gadget")).toBe(false);
+    expect(hasRuleFor(css, "unused")).toBe(true);
+  });
+
+  it("trims each of two configured stylesheets of the same name", async () => {
+    await writeFiles({
+      "index.html": PAGE(`<p class="widget other">Hi</p>`, "/src/main.js"),
+      "src/vendor/widgets.css": WIDGETS,
+      "src/other/widgets.css": ".other{color:green}.unused{color:blue}",
+      "src/main.js": `import "./vendor/widgets.css";\nimport "./other/widgets.css";\n`,
+    });
+
+    const { css } = await build([cssFile("src/vendor/widgets.css"), cssFile("src/other/widgets.css")]);
+
+    expect(hasRuleFor(css, "widget")).toBe(true);
+    expect(hasRuleFor(css, "other")).toBe(true);
+    expect(hasRuleFor(css, "gadget")).toBe(false);
+    expect(hasRuleFor(css, "unused")).toBe(false);
+  });
+
+  it("keeps the files it imports and the files its rules name, by paths relative to it", async () => {
+    await writeFiles({
+      "index.html": PAGE(`<p class="widget">Hi</p>`, "/src/main.js"),
+      "src/vendor/widgets.css": `@import "./reset.css";.widget{background:url(./badge.svg)}${WIDGETS}`,
+      "src/vendor/reset.css": ".reset{margin:0}",
+      "src/vendor/badge.svg": `<svg xmlns="http://www.w3.org/2000/svg"></svg>\n`,
+      "src/main.js": `import "./vendor/widgets.css";\n`,
+    });
+
+    const { css } = await build([cssFile("src/vendor/widgets.css")], { build: { assetsInlineLimit: 0 } });
+
+    expect(hasRuleFor(css, "reset")).toBe(true);
+    expect(css).toMatch(/url\("?\/assets\/badge-[\w-]+\.svg"?\)/);
+    expect(hasRuleFor(css, "gadget")).toBe(false);
+  });
+});
+
+describe("gampi/vite: a stylesheet of a source's own", () => {
+  it("is linked from every page of a build, as an asset", async () => {
+    await writeFiles({
+      "index.html": PAGE(`<i class="mk-star"></i>`),
+      "about.html": PAGE(`<p>About</p>`),
+      "main.js": `console.log("app");\n`,
+    });
+
+    const { css, html } = await build([marks()], {
+      build: { rollupOptions: { input: [path.join(project, "index.html"), path.join(project, "about.html")] } },
+    });
+
+    expect(css).toBe(`.mk-star{content:"star"}`);
+    expect(html.match(/<link rel="stylesheet" href="\/assets\/marks-[\w-]+\.css">/g)).toHaveLength(2);
+  });
+
+  it("is served as its module, and linked from every page in dev", async () => {
+    await writeFiles({ "index.html": PAGE(`<i class="mk-star"></i>`), "main.js": "" });
+
+    const server = await serve([marks()], { appType: "spa" });
+
+    try {
+      const html = await server.transformIndexHtml(
+        "/index.html",
+        await readFile(path.join(project, "index.html"), "utf8"),
+      );
+      const module = await server.transformRequest("/@id/virtual:marks.css");
+
+      expect(html).toContain(`<script type="module" src="/@id/virtual:marks.css"></script>`);
+      expect(module?.code).toContain(String.raw`.mk-star{content:\"star\"}`);
+    } finally {
+      await server.close();
+    }
+  });
+
+  it("is served as CSS for a module name with no extension", async () => {
+    await writeFiles({ "index.html": PAGE(`<i class="mk-star"></i>`), "main.js": "" });
+
+    const source: Source = { ...marks(), delivery: { module: "virtual:marks", after: "fixture-marks" } };
+    const server = await serve([source], { appType: "spa" });
+
+    try {
+      const html = await server.transformIndexHtml(
+        "/index.html",
+        await readFile(path.join(project, "index.html"), "utf8"),
+      );
+      const module = await server.transformRequest("/@id/virtual:marks.css");
+
+      expect(html).toContain(`<script type="module" src="/@id/virtual:marks.css"></script>`);
+      expect(module?.code).toContain(String.raw`.mk-star{content:\"star\"}`);
+      expect((await build([source])).css).toBe(`.mk-star{content:"star"}`);
+    } finally {
+      await server.close();
+    }
+  });
+
+  it("is written beside a source that replaces imports, each with its own classes", async () => {
+    await writeFiles({
+      "index.html": PAGE(`<button class="btn"><i class="mk-star"></i></button>`),
+      "main.js": `import "fixture-kit";\n`,
+    });
+
+    const { css } = await build([kit(), marks()]);
+
+    expect(hasRuleFor(css, "btn")).toBe(true);
+    expect(css).toContain(`.mk-star{content:"star"}`);
+    expect(hasRuleFor(css, "card")).toBe(false);
+  });
+});
+
+// A page naming `btn`, with a script importing both entries of `kit()`, so a rule of either shows a class read.
+const BUTTON_PAGE = {
+  "index.html": PAGE(`<button class="btn">Save</button>`),
+  "main.js": `import "fixture-kit";\nimport "fixture-kit/extra";\n`,
+};
+
+describe("gampi/vite: which files are read", () => {
+  it("reads every file under the root, in any folder", async () => {
+    await writeFiles({ ...BUTTON_PAGE, "src/deep/er/note.txt": "alert\n" });
+
+    expect(hasRuleFor((await build()).css, "alert")).toBe(true);
+  });
+
+  it("leaves out an earlier build's output, which names the classes that build kept", async () => {
+    await writeFiles({ ...BUTTON_PAGE, "dist/assets/old.js": `const a = "alert";\n` });
+
+    expect(hasRuleFor((await build()).css, "alert")).toBe(false);
+  });
+
+  it("leaves out an output folder named by build.outDir", async () => {
+    await writeFiles({ ...BUTTON_PAGE, "www/old.js": `const a = "alert";\n` });
+
+    expect(hasRuleFor((await build([kit()], { build: { outDir: "www" } })).css, "alert")).toBe(false);
+  });
+
+  it.runIf(viteMajor >= 6)("leaves out each environment's output folder", async () => {
+    await writeFiles({ ...BUTTON_PAGE, "dist-ssr/old.js": `const a = "alert";\n` });
+
+    const { css } = await build([kit()], { environments: { ssr: { build: { outDir: "dist-ssr" } } } });
+
+    expect(hasRuleFor(css, "alert")).toBe(false);
+  });
+
+  it("leaves out Vite's cache folder, where it keeps generated code", async () => {
+    await writeFiles({ ...BUTTON_PAGE, "cache/deps/chunk.js": `const a = "alert";\n` });
+
+    expect(hasRuleFor((await build([kit()], { cacheDir: "cache" })).css, "alert")).toBe(false);
+  });
+
+  it("leaves out stylesheets, where a property value is a word too", async () => {
+    await writeFiles({
+      "index.html": PAGE(`<button class="btn">Save</button>`),
+      "main.js": `import "./app.css";\n`,
+      "app.css": `@import "fixture-kit";\n.note { animation: alert 1s; }\n`,
+      "theme.scss": `.x { animation: card 1s; }\n`,
+    });
+
+    const { css } = await build();
+
+    expect(hasRuleFor(css, "alert")).toBe(false);
+    expect(hasRuleFor(css, "card")).toBe(false);
+  });
+
+  it("leaves out a binary file, and reads a UTF-16 one", async () => {
+    await writeFiles(BUTTON_PAGE);
+    await writeFile(
+      path.join(project, "photo.png"),
+      Buffer.concat([Buffer.from([0x89, 0, 0, 0]), Buffer.from(" alert ")]),
+    );
+    await writeFile(
+      path.join(project, "notes.txt"),
+      Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(" card ", "utf16le")]),
+    );
+    await writeFile(
+      path.join(project, "big-endian.txt"),
+      Buffer.concat([Buffer.from([0xfe, 0xff]), Buffer.from(" badge ", "utf16le").swap16()]),
+    );
+
+    const { css } = await build();
+
+    expect(hasRuleFor(css, "alert")).toBe(false);
+    expect(hasRuleFor(css, "card")).toBe(true);
+    expect(hasRuleFor(css, "badge")).toBe(true);
+  });
+
+  it("reads a file whose name a glob would read as a pattern, as route files have", async () => {
+    await writeFiles({
+      ...BUTTON_PAGE,
+      "src/routes/[slug].vue": `<template><div class="alert"></div></template>\n`,
+      "src/routes/(group)/+page.svelte": `<div class="card"></div>\n`,
+      "src/routes/{a,b}.astro": `<div class="badge"></div>\n`,
+    });
+
+    const { css } = await build();
+
+    expect(hasRuleFor(css, "alert")).toBe(true);
+    expect(hasRuleFor(css, "card")).toBe(true);
+    expect(hasRuleFor(css, "badge")).toBe(true);
+  });
+
+  it("leaves out what .gitignore excludes", async () => {
+    await writeFiles({
+      ...BUTTON_PAGE,
+      ".gitignore": "coverage/\n",
+      "coverage/index.html": `<div class="alert"></div>\n`,
+    });
+
+    expect(hasRuleFor((await build()).css, "alert")).toBe(false);
+  });
+
+  it("does not follow a link to a folder", async () => {
+    const outside = await mkdtemp(path.join(tmpdir(), "gampi-vite-outside-"));
+
+    try {
+      await writeFile(path.join(outside, "note.txt"), "alert\n");
+      await writeFiles(BUTTON_PAGE);
+      await symlink(outside, path.join(project, "linked"), "junction");
+
+      expect(hasRuleFor((await build()).css, "alert")).toBe(false);
+    } finally {
+      await rm(outside, { recursive: true, force: true });
+    }
+  });
+
+  it.skipIf(!canLinkFiles)("reads a file a link points to", async () => {
+    const outside = await mkdtemp(path.join(tmpdir(), "gampi-vite-outside-"));
+
+    try {
+      await writeFile(path.join(outside, "note.txt"), "alert\n");
+      await writeFiles(BUTTON_PAGE);
+      await symlink(path.join(outside, "note.txt"), path.join(project, "note.txt"), "file");
+
+      expect(hasRuleFor((await build()).css, "alert")).toBe(true);
+    } finally {
+      await rm(outside, { recursive: true, force: true });
+    }
+  });
+
+  // Windows grants an administrator every folder, and so does Unix its root user.
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+    "fails naming a folder it cannot read, and how to fix it",
+    async () => {
+      await writeFiles({ ...BUTTON_PAGE, "locked/note.txt": "alert\n" });
+      await chmod(path.join(project, "locked"), 0o000);
+
+      try {
+        await expect(build()).rejects.toThrow(
+          `gampi/vite: cannot read "${path.join(project, "locked")}" (EACCES); fix its permissions or add it to .gitignore.`,
+        );
+      } finally {
+        await chmod(path.join(project, "locked"), 0o700);
+      }
+    },
+  );
+
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+    "fails naming a .gitignore it cannot read, and how to fix it",
+    async () => {
+      await writeFiles({ ...BUTTON_PAGE, "src/.gitignore": "*.log\n" });
+      await chmod(path.join(project, "src", ".gitignore"), 0o000);
+
+      await expect(build()).rejects.toThrow(
+        `gampi/vite: cannot read "${path.join(project, "src", ".gitignore")}" (EACCES); fix its permissions or remove it.`,
+      );
+    },
+  );
+
+  it("leaves out a file a source takes for a copy of its own stylesheet", async () => {
+    await writeFiles({ ...BUTTON_PAGE, "public/kit.txt": KIT });
+
+    expect(hasRuleFor((await build()).css, "alert")).toBe(false);
+  });
+
+  it("leaves out a file that starts as the stylesheets the command writes do", async () => {
+    await writeFiles({ ...BUTTON_PAGE, "public/old.js": `/*! gampi */\nconst a = "alert";\n` });
+
+    expect(hasRuleFor((await build()).css, "alert")).toBe(false);
+  });
+
+  it("writes a project that names none of a source's classes, with no warning", async () => {
+    await writeFiles({ "index.html": PAGE(`<p>Hello</p>`), "main.js": `import "fixture-kit";\n` });
+    const warnings: string[] = [];
+
+    const { css } = await build([kit()], { customLogger: collectingLogger(warnings) });
+
+    expect(hasRuleFor(css, "btn")).toBe(false);
+    expect(warnings).toEqual([]);
+  });
+});
+
+describe("gampi/vite: content", () => {
+  let outside: string;
+
+  beforeEach(async () => {
+    outside = realpathSync.native(await mkdtemp(path.join(tmpdir(), "gampi-vite-shared-")));
+  });
+
+  afterEach(async () => {
+    await rm(outside, { recursive: true, force: true });
+  });
+
+  // An entry for a file in the folder outside the root, relative to the root as a project writes it.
+  function shared(name: string): string {
+    return path.relative(project, path.join(outside, name)).split(path.sep).join("/");
+  }
+
+  it("reads the files outside the root an entry names, relative to the root", async () => {
+    await writeFiles(BUTTON_PAGE);
+    await mkdir(path.join(outside, "cards"));
+    await writeFile(path.join(outside, "cards", "card.html"), `<div class="card"></div>\n`);
+
+    const { css } = await build([kit()], {}, [shared("**/*.html")]);
+
+    expect(hasRuleFor(css, "card")).toBe(true);
+    expect(hasRuleFor(css, "alert")).toBe(false);
+  });
+
+  it("reads an entry from the root as Vite names it, when Vite keeps the link that names it", async () => {
+    // The project is in project/app, and Vite is given a link to it in the other folder. Each has a shared folder beside it.
+    const root = path.join(outside, "app");
+
+    await writeFiles({ "app/index.html": BUTTON_PAGE["index.html"], "app/main.js": BUTTON_PAGE["main.js"] });
+    await writeFiles({ "shared/card.txt": "alert\n" });
+    await symlink(path.join(project, "app"), root, "junction");
+    await mkdir(path.join(outside, "shared"));
+    await writeFile(path.join(outside, "shared", "card.txt"), "card\n");
+    // Vite 8 and newer resolve the root to its real path unless told to keep links.
+    await vite.build({
+      root,
+      configFile: false,
+      logLevel: "silent",
+      resolve: { preserveSymlinks: true },
+      plugins: [gampi({ sources: [kit()], content: ["../shared/*.txt"] })],
+    });
+
+    const css = await readCss(path.join(project, "app", "dist"));
+
+    // `../shared` is read beside the link, as Vite reads `build.outDir: "../out"`, not beside the folder it links to.
+    expect(hasRuleFor(css, "card")).toBe(true);
+    expect(hasRuleFor(css, "alert")).toBe(false);
+  });
+
+  it("reads a file an entry names even where .gitignore leaves it out", async () => {
+    await writeFiles({ ...BUTTON_PAGE, ".gitignore": "generated/\n", "generated/classes.txt": "alert\n" });
+
+    expect(hasRuleFor((await build([kit()], {}, ["generated/classes.txt"])).css, "alert")).toBe(true);
+  });
+
+  it("fails naming an entry that matches no file, and the root it was read from", async () => {
+    await writeFiles(BUTTON_PAGE);
+
+    await expect(build([kit()], {}, ["templates/**/*.html"])).rejects.toThrow(
+      `gampi/vite: content "templates/**/*.html" matches no file in ${project}; check the path, which is read from the Vite root.`,
+    );
+  });
+
+  it("fails naming an entry that is a folder, with the glob that reads it", async () => {
+    await writeFiles(BUTTON_PAGE);
+
+    await expect(build([kit()], {}, [shared("")])).rejects.toThrow(
+      `gampi/vite: content "${shared("")}" is a folder in ${project}, not a file; name the files in it, as in "${shared("")}/**/*".`,
+    );
+  });
+
+  it.each([
+    ["a string", "src/**/*.html"],
+    ["an array holding a number", [1]],
+    ["null", null],
+  ])("fails for a content that is %s, when the configuration calls it", (_case, content) => {
+    expect(() => gampi({ sources: [kit()], content } as unknown as Config)).toThrow(
+      `gampi/vite: content must be an array of paths or globs, as in content: ["../shared/**/*.html"].`,
+    );
+  });
+
+  it.each([[""], ["  "]])("fails for a content entry of %j", (entry) => {
+    expect(() => gampi({ sources: [kit()], content: ["src/*.html", entry] })).toThrow(
+      `gampi/vite: content holds an empty entry; remove it or name a path or glob.`,
+    );
+  });
+});
+
+describe("gampi/vite: the written files", () => {
+  const folder = () => path.join(project, "node_modules", ".vite", "gampi");
+
+  async function writtenFiles(): Promise<string[]> {
+    const names = await readdir(folder(), { recursive: true });
+
+    return names.filter((name) => name.endsWith(".css")).map((name) => path.join(folder(), name));
+  }
+
+  it("writes each one again only when its bytes change", async () => {
+    await writeFiles(BUTTON_PAGE);
+    await build();
+
+    const files = await writtenFiles();
+    const past = new Date("2020-01-01T00:00:00Z");
+
+    expect(files.length).toBeGreaterThan(0);
+    await Promise.all(files.map((file) => utimes(file, past, past)));
+    await build();
+
+    const times = await Promise.all(files.map(async (file) => (await stat(file)).mtime));
+
+    expect(times).toEqual(files.map(() => past));
+  });
+
+  it("keeps them in Vite's cache folder for a project without package.json", async () => {
+    await rm(path.join(project, "package.json"));
+    await writeFiles({ "index.html": PAGE(`<p>Hello</p>`), "main.js": `import "fixture-kit";\n` });
+    await build();
+
+    const { cacheDir } = await vite.resolveConfig({ root: project, configFile: false, logLevel: "silent" }, "build");
+
+    expect((await readdir(path.join(cacheDir, "gampi"), { recursive: true })).length).toBeGreaterThan(0);
+  });
+
+  it("leaves no temporary file beside them", async () => {
+    await writeFiles({ "index.html": PAGE(`<p>Hello</p>`), "main.js": `import "fixture-kit";\n` });
+    await build();
+
+    expect((await readdir(folder(), { recursive: true })).filter((name) => name.endsWith(".tmp"))).toEqual([]);
+  });
+
+  it("fails naming the folder it cannot write them to, and how to fix it", async () => {
+    await writeFiles({ "index.html": PAGE(`<p>Hello</p>`), "main.js": `import "fixture-kit";\n`, blocker: "a file" });
+
+    await expect(build([kit()], { cacheDir: "blocker/cache" })).rejects.toThrow(
+      new RegExp(
+        String.raw`^gampi/vite: cannot write to "${escapeRegExp(path.join(project, "blocker", "cache", "gampi"))}[^"]*": [^()]+ \(E[A-Z]+\); fix that, or set cacheDir to a folder you can write to\.$`,
+      ),
+    );
+  });
+});
+
+describe("gampi/vite: vite preview", () => {
+  // Vite 5.0 does not tell a plugin it is a preview; 5.1 passes `isPreview`.
+  it.skipIf(viteMajor === 5 && viteMinor < 1)(
+    "starts without reading the project or writing a file, since it serves a finished build",
+    async () => {
+      await writeFiles({
+        "index.html": PAGE(`<button class="btn">Save</button>`),
+        "main.js": `console.log("app");\n`,
+        blocker: "a file",
+      });
+      await vite.build({ root: project, configFile: false, logLevel: "silent" });
+
+      // A content entry that matches nothing and a cache folder it cannot write to each fail a start that reads the project.
+      const server = await vite.preview({
+        root: project,
+        configFile: false,
+        logLevel: "silent",
+        cacheDir: "blocker/cache",
+        preview: { port: 0, open: false },
+        plugins: [gampi({ sources: [kit()], content: ["templates/**/*.html"] })],
+      });
+
+      try {
+        expect(server.resolvedUrls?.local.length).toBeGreaterThan(0);
+      } finally {
+        await new Promise<void>((resolve, reject) => {
+          server.httpServer.close((error) => (error ? reject(error) : resolve()));
+        });
+      }
+    },
+  );
+});
+
+describe("gampi/vite: Node.js", () => {
+  it("fails naming both versions on a Node.js older than 24, when the configuration calls it", () => {
+    const actual = Object.getOwnPropertyDescriptor(process.versions, "node") as PropertyDescriptor;
+
+    Object.defineProperty(process.versions, "node", { ...actual, value: "22.12.0" });
+    try {
+      expect(() => gampi({ sources: [kit()] })).toThrow(
+        "gampi/vite: this plugin needs Node.js 24 or newer; this is Node.js 22.12.0.",
+      );
+    } finally {
+      Object.defineProperty(process.versions, "node", actual);
+    }
+  });
+});
+
+describe("gampi/vite: a project's own alias", () => {
+  const VENDORED = {
+    "index.html": PAGE(`<button class="btn">Save</button>`),
+    "main.js": `import "fixture-kit";\n`,
+    "vendor/kit.css": `.vendored{color:red}\n`,
+  };
+
+  function warningFor(name: string): string {
+    return `gampi/vite: resolve.alias already maps "${name}", so that import keeps your alias and is not replaced; remove the alias to replace it.`;
+  }
+
+  it("keeps the project's alias for an import, and warns once naming it", async () => {
+    await writeFiles(VENDORED);
+    const warnings: string[] = [];
+
+    const { css } = await build([kit()], {
+      customLogger: collectingLogger(warnings),
+      resolve: { alias: [{ find: /^fixture-kit$/, replacement: path.join(project, "vendor/kit.css") }] },
+    });
+
+    expect(css).toContain(".vendored{");
+    expect(warnings).toEqual([warningFor("fixture-kit")]);
+  });
+
+  it("warns once for an alias that maps the package and every path below it", async () => {
+    await writeFiles(VENDORED);
+    const warnings: string[] = [];
+
+    const { css } = await build([kit()], {
+      customLogger: collectingLogger(warnings),
+      resolve: { alias: { "fixture-kit": path.join(project, "vendor/kit.css") } },
+    });
+
+    expect(css).toContain(".vendored{");
+    expect(warnings).toEqual([warningFor("fixture-kit")]);
+  });
+
+  it("still replaces an import the project's alias does not map", async () => {
+    await writeFiles({
+      "index.html": PAGE(`<button class="btn badge">Save</button>`),
+      "entry.js": `export { default } from "fixture-kit/extra?raw";\n`,
+    });
+
+    const server = await serve([kit()], {
+      customLogger: collectingLogger([]),
+      resolve: { alias: [{ find: /^fixture-kit$/, replacement: path.join(project, "vendor/kit.css") }] },
+    });
+
+    try {
+      const { default: css } = (await server.ssrLoadModule("/entry.js")) as Record<string, string>;
+
+      expect(css).toBe(".badge{color:gray}");
+    } finally {
+      await server.close();
+    }
+  });
+
+  it("maps no import a project alias for a longer name would", async () => {
+    await writeFiles({ ...VENDORED, "main.js": `import "fixture-kit";\nimport "fixture-kit-extra";\n` });
+    await writeFiles({ "vendor/extra.css": `.extra{color:blue}\n` });
+    const warnings: string[] = [];
+
+    const { css } = await build([kit()], {
+      customLogger: collectingLogger(warnings),
+      resolve: { alias: { "fixture-kit-extra": path.join(project, "vendor/extra.css") } },
+    });
+
+    expect(css).toContain(".extra{");
+    expect(hasRuleFor(css, "btn")).toBe(true);
+    expect(hasRuleFor(css, "alert")).toBe(false);
+    expect(warnings).toEqual([]);
+  });
+});
+
+// What a dev server sends its page over the WebSocket, as much of it as the tests read.
+interface HotMessage {
+  type: string;
+  updates?: { type: string; path: string }[];
+  err?: { message: string };
+}
+
+interface DevServer {
+  server: ViteDevServer;
+  // Every message the server sent the page, in order.
+  messages: HotMessage[];
+  // A module as the page fetches it, or a stylesheet as a <link> fetches it with `text/css`.
+  fetch: (url: string, accept?: string) => Promise<string>;
+  // A module and every module it imports, fetched as a page would, so the server knows the page uses them. The URLs fetched.
+  load: (url: string) => Promise<string[]>;
+  /* The first message after the `from`th that `test` accepts, waiting for it.
+     A test that waits more than once names each wait, so a timeout says which. */
+  waitFor: (test: (message: HotMessage) => boolean, from: number, what?: string) => Promise<HotMessage>;
+  // Waits until the server's watcher reports a file written in the folder, so a change made next is not missed.
+  watching: (folder: string) => Promise<void>;
+}
+
+const WAIT = { timeout: 10_000, interval: 50 };
+
+// A dev server on a free port with a page connected to it, closed once `use` settles.
+async function withDevServer(
+  use: (dev: DevServer) => Promise<void>,
+  config: Config = { sources: [kit()] },
+  viteConfig: InlineConfig = {},
+): Promise<void> {
+  const server = await vite.createServer({
+    root: project,
+    configFile: false,
+    logLevel: "silent",
+    server: { host: "127.0.0.1", port: 0 },
+    optimizeDeps: { noDiscovery: true },
+    plugins: [gampi(config)],
+    ...viteConfig,
+  });
+  let socket: WebSocket | undefined;
+
+  try {
+    await server.listen();
+
+    const address = server.httpServer?.address();
+
+    if (typeof address !== "object" || address === null) {
+      throw new Error("the dev server listens on no port");
+    }
+
+    const { port } = address;
+    const origin = `http://127.0.0.1:${port}`;
+    // Vite 5.4.12 and newer refuse a page that does not send the token the page's client script holds.
+    const token = (server.config as { webSocketToken?: string }).webSocketToken;
+    const messages: HotMessage[] = [];
+
+    socket = new WebSocket(`ws://127.0.0.1:${port}/${token === undefined ? "" : `?token=${token}`}`, "vite-hmr");
+    socket.addEventListener("message", (event) => messages.push(JSON.parse(String(event.data)) as HotMessage));
+
+    const fetchText = async (url: string, accept = "*/*"): Promise<string> => {
+      const response = await fetch(`${origin}${url}`, { headers: { accept } });
+
+      expect({ url, status: response.status }).toStrictEqual({ url, status: 200 });
+
+      return response.text();
+    };
+    const load = async (url: string, seen = new Set<string>()): Promise<string[]> => {
+      seen.add(url);
+
+      const code = await fetchText(url);
+      const imports = [...code.matchAll(/\b(?:from|import)\s*["'](\/[^"']+)["']/g)].map(([, found]) => found);
+
+      await Promise.all(
+        imports.filter((found) => !found.startsWith("/@vite/") && !seen.has(found)).map((found) => load(found, seen)),
+      );
+
+      return [...seen];
+    };
+    const waitFor = (test: (message: HotMessage) => boolean, from: number, what?: string): Promise<HotMessage> =>
+      vi.waitFor(() => {
+        const found = messages.slice(from).find(test);
+
+        if (found === undefined) {
+          const among = `among ${JSON.stringify(messages.slice(from))}`;
+
+          throw new Error(what === undefined ? `no such message ${among}` : `no ${what} ${among}`);
+        }
+
+        return found;
+      }, WAIT);
+    const watching = async (folder: string): Promise<void> => {
+      const probe = path.join(folder, "watcher-probe.txt");
+      let isSeen = false;
+      const onEvent = (file: string): void => {
+        isSeen ||= path.resolve(file) === probe;
+      };
+
+      await mkdir(folder, { recursive: true });
+      server.watcher.on("add", onEvent).on("change", onEvent);
+      try {
+        await vi.waitFor(async () => {
+          if (!isSeen) {
+            await writeFile(probe, `${Date.now()}\n`);
+            throw new Error(`the watcher never reported ${probe}`);
+          }
+        }, WAIT);
+      } finally {
+        server.watcher.off("add", onEvent).off("change", onEvent);
+      }
+    };
+
+    await waitFor((message) => message.type === "connected", 0);
+    await watching(server.config.root);
+    await use({ server, messages, fetch: fetchText, load, waitFor, watching });
+  } finally {
+    socket?.close();
+    await server.close();
+  }
+}
+
+// Whether the message updates the module at `url` in place, whatever query Vite adds, as the page's client matches it.
+function updates(message: HotMessage, url: string): boolean {
+  return message.type === "update" && message.updates?.some((update) => update.path.split("?")[0] === url) === true;
+}
+
+// The URL the page loads `marks()`'s own module by, as the tag the plugin adds to every page names it: a script, which holds the CSS as text.
+const MARKS = "/@id/virtual:marks.css";
+
+// Whether the message updates `marks()`'s own module in place, whichever spelling of its id Vite sends.
+function updatesMarks(message: HotMessage): boolean {
+  return (
+    message.type === "update" && message.updates?.some((update) => update.path.includes("virtual:marks.css")) === true
+  );
+}
+
+// A watcher can take seconds to report a change on a loaded machine.
+describe("gampi/vite: live update", { timeout: 40_000 }, () => {
+  // A module that takes its own updates, as a framework's component does, so a change to it updates in place.
+  const VIEW = (markup: string) => `export const view = ${JSON.stringify(markup)};\nimport.meta.hot?.accept();\n`;
+  const SCRIPT_PAGE = {
+    "index.html": PAGE(`<p>Hello</p>`),
+    "main.js": `import "fixture-kit";\nimport "./view.js";\n`,
+    "view.js": VIEW(`<p>Hi</p>`),
+  };
+  const BUTTON = `<button class="btn">Save</button>`;
+  const STAR = `<i class="mk-star"></i>`;
+
+  // The URL of the stylesheet `fixture-kit` resolves to, which the page loaded through main.js.
+  async function loadPage(dev: DevServer): Promise<string> {
+    const stylesheet = (await dev.load("/main.js")).find((url) => url.includes("/.vite/gampi/"));
+
+    expect(stylesheet).toBeDefined();
+
+    return stylesheet as string;
+  }
+
+  it("updates a stylesheet a script imports, in place, when a file names a new class", async () => {
+    await writeFiles(SCRIPT_PAGE);
+    await withDevServer(async (dev) => {
+      const stylesheet = await loadPage(dev);
+
+      expect(hasRuleFor(await dev.fetch(stylesheet, "text/css"), "btn")).toBe(false);
+
+      const from = dev.messages.length;
+
+      await writeFiles({ "view.js": VIEW(BUTTON) });
+      await dev.waitFor((message) => updates(message, stylesheet), from);
+
+      expect(hasRuleFor(await dev.fetch(stylesheet, "text/css"), "btn")).toBe(true);
+    });
+  });
+
+  it("updates its own stylesheet, in place, when a file names a new class", async () => {
+    await writeFiles(SCRIPT_PAGE);
+    await withDevServer(
+      async (dev) => {
+        await dev.load("/main.js");
+        await dev.load(MARKS);
+
+        expect(hasRuleFor(await dev.fetch(MARKS), "mk-star")).toBe(false);
+
+        const from = dev.messages.length;
+
+        await writeFiles({ "view.js": VIEW(STAR) });
+        await dev.waitFor(updatesMarks, from);
+
+        expect(hasRuleFor(await dev.fetch(MARKS), "mk-star")).toBe(true);
+      },
+      { sources: [kit(), marks()] },
+    );
+  });
+
+  it("keeps the changed file's own update beside the stylesheet's", async () => {
+    await writeFiles(SCRIPT_PAGE);
+    await withDevServer(async (dev) => {
+      const stylesheet = await loadPage(dev);
+      const from = dev.messages.length;
+
+      await writeFiles({ "view.js": VIEW(BUTTON) });
+
+      const message = await dev.waitFor((sent) => updates(sent, stylesheet), from);
+
+      expect(updates(message, "/view.js")).toBe(true);
+    });
+  });
+
+  it("drops a class's rule once no file names it", async () => {
+    await writeFiles({ ...SCRIPT_PAGE, "view.js": VIEW(BUTTON) });
+    await withDevServer(async (dev) => {
+      const stylesheet = await loadPage(dev);
+
+      expect(hasRuleFor(await dev.fetch(stylesheet, "text/css"), "btn")).toBe(true);
+
+      const from = dev.messages.length;
+
+      await writeFiles({ "view.js": VIEW(`<p>Hi</p>`) });
+      await dev.waitFor((message) => updates(message, stylesheet), from);
+
+      expect(hasRuleFor(await dev.fetch(stylesheet, "text/css"), "btn")).toBe(false);
+    });
+  });
+
+  /* Writing a file empties it before its text lands, and the watcher can report
+     it in between. Chokidar 3 drops a second change within 50 ms, so the write
+     that follows may never be reported. The watcher is told to leave the file
+     alone here, and the report is sent by hand while the file is empty. */
+  it("reads a file reported while it was still empty, once its text lands", async () => {
+    await writeFiles(SCRIPT_PAGE);
+
+    const view = path.join(project, "view.js");
+
+    await withDevServer(
+      async (dev) => {
+        const stylesheet = await loadPage(dev);
+        const from = dev.messages.length;
+
+        await writeFile(view, "");
+        dev.server.watcher.emit("change", view);
+        await delay(30);
+        await writeFile(view, VIEW(BUTTON));
+        await dev.waitFor((message) => updates(message, stylesheet), from);
+
+        expect(hasRuleFor(await dev.fetch(stylesheet, "text/css"), "btn")).toBe(true);
+      },
+      undefined,
+      { server: { host: "127.0.0.1", port: 0, watch: { ignored: [view] } } },
+    );
+  });
+
+  it("sends no stylesheet update for a change that names the same classes", async () => {
+    await writeFiles({ ...SCRIPT_PAGE, "view.js": VIEW(BUTTON) });
+    await withDevServer(async (dev) => {
+      const stylesheet = await loadPage(dev);
+      const from = dev.messages.length;
+
+      await writeFiles({ "view.js": VIEW(`<button class="btn">Send</button>`) });
+
+      const message = await dev.waitFor((sent) => updates(sent, "/view.js"), from);
+
+      expect(updates(message, stylesheet)).toBe(false);
+    });
+  });
+
+  it("updates only the stylesheets whose written bytes change", async () => {
+    await writeFiles({
+      ...SCRIPT_PAGE,
+      "main.js": `import "fixture-kit";\nimport "fixture-kit/extra";\nimport "./view.js";\n`,
+    });
+    await withDevServer(async (dev) => {
+      const written = (await dev.load("/main.js")).filter((url) => url.includes("/.vite/gampi/"));
+      const extra = written.find((url) => url.endsWith("extra.css")) as string;
+      const whole = written.find((url) => url !== extra) as string;
+
+      expect(written).toHaveLength(2);
+
+      const from = dev.messages.length;
+
+      // `fixture-kit` styles `.card`, and `fixture-kit/extra` does not.
+      await writeFiles({ "view.js": VIEW(`<div class="card">K</div>`) });
+
+      const message = await dev.waitFor((sent) => updates(sent, whole), from);
+
+      expect(hasRuleFor(await dev.fetch(whole, "text/css"), "card")).toBe(true);
+      expect(updates(message, extra)).toBe(false);
+    });
+  });
+
+  it("updates the stylesheet when a later plugin picks the modules a change updates, as a framework's does", async () => {
+    // Says it handled the change and nothing else updates, as @vitejs/plugin-vue does for a part of a component.
+    const picky: Plugin = { name: "picky", hotUpdate: () => [], handleHotUpdate: () => [] };
+
+    await writeFiles(SCRIPT_PAGE);
+    await withDevServer(
+      async (dev) => {
+        const stylesheet = await loadPage(dev);
+        const from = dev.messages.length;
+
+        await writeFiles({ "src/card.txt": BUTTON });
+        await dev.waitFor((message) => updates(message, stylesheet), from);
+
+        expect(hasRuleFor(await dev.fetch(stylesheet, "text/css"), "btn")).toBe(true);
+      },
+      undefined,
+      { plugins: [gampi({ sources: [kit()] }), picky] },
+    );
+  });
+
+  it("updates a stylesheet that imports a replaced one through the stylesheet a page links", async () => {
+    await writeFiles({
+      "index.html": PAGE(`<p>Hello</p>`).replace("</head>", `<link rel="stylesheet" href="/main.css"></head>`),
+      "main.js": `import "./view.js";\n`,
+      "main.css": `@import "fixture-kit";\n`,
+      "view.js": VIEW(`<p>Hi</p>`),
+    });
+    await withDevServer(async (dev) => {
+      await dev.load("/main.js");
+
+      expect(hasRuleFor(await dev.fetch("/main.css", "text/css"), "btn")).toBe(false);
+
+      const from = dev.messages.length;
+
+      await writeFiles({ "view.js": VIEW(BUTTON) });
+      await dev.waitFor((message) => updates(message, "/main.css"), from);
+
+      expect(hasRuleFor(await dev.fetch("/main.css", "text/css"), "btn")).toBe(true);
+    });
+  });
+
+  it("reads a file created under the root", async () => {
+    await writeFiles(SCRIPT_PAGE);
+    await withDevServer(async (dev) => {
+      const stylesheet = await loadPage(dev);
+      const from = dev.messages.length;
+
+      await writeFiles({ "src/card.txt": BUTTON });
+      await dev.waitFor((message) => updates(message, stylesheet), from);
+
+      expect(hasRuleFor(await dev.fetch(stylesheet, "text/css"), "btn")).toBe(true);
+    });
+  });
+
+  it("drops the classes of a file deleted", async () => {
+    await writeFiles({ ...SCRIPT_PAGE, "src/card.txt": BUTTON });
+    await withDevServer(async (dev) => {
+      const stylesheet = await loadPage(dev);
+      const from = dev.messages.length;
+
+      await rm(path.join(project, "src", "card.txt"));
+      await dev.waitFor((message) => updates(message, stylesheet), from);
+
+      expect(hasRuleFor(await dev.fetch(stylesheet, "text/css"), "btn")).toBe(false);
+    });
+  });
+
+  it("drops the classes of a file deleted from its own stylesheet", async () => {
+    await writeFiles({ ...SCRIPT_PAGE, "src/star.txt": STAR });
+    await withDevServer(
+      async (dev) => {
+        await dev.load("/main.js");
+        await dev.load(MARKS);
+
+        expect(hasRuleFor(await dev.fetch(MARKS), "mk-star")).toBe(true);
+
+        const from = dev.messages.length;
+
+        await rm(path.join(project, "src", "star.txt"));
+        await dev.waitFor(updatesMarks, from);
+
+        expect(hasRuleFor(await dev.fetch(MARKS), "mk-star")).toBe(false);
+      },
+      { sources: [kit(), marks()] },
+    );
+  });
+
+  // Vite's own watcher leaves out a build's output folder unless the build keeps what is there.
+  it.each([
+    ["a folder .gitignore leaves out", "drafts/old.js", { ".gitignore": "drafts/\n" }, {}],
+    ["a build's output folder", "dist/assets/old.js", {}, { build: { emptyOutDir: false } }],
+  ])("leaves out a file created in %s", async (_, name, files, config) => {
+    await writeFiles({ ...SCRIPT_PAGE, ...files });
+    await withDevServer(
+      async (dev) => {
+        const stylesheet = await loadPage(dev);
+
+        await writeFiles({ [name]: BUTTON });
+        await dev.watching(path.dirname(path.join(project, name)));
+
+        // A change that does update the stylesheet, made after the one above, so the server has handled both.
+        const from = dev.messages.length;
+
+        await writeFiles({ "view.js": VIEW(`<div class="alert">Saved</div>`) });
+        await dev.waitFor((message) => updates(message, stylesheet), from);
+
+        const css = await dev.fetch(stylesheet, "text/css");
+
+        expect(hasRuleFor(css, "alert")).toBe(true);
+        expect(hasRuleFor(css, "btn")).toBe(false);
+      },
+      undefined,
+      config,
+    );
+  });
+
+  it("reloads the page for an HTML change, and the page it reloads gets the new stylesheet", async () => {
+    await writeFiles(SCRIPT_PAGE);
+    await withDevServer(async (dev) => {
+      const stylesheet = await loadPage(dev);
+
+      expect(hasRuleFor(await dev.fetch(stylesheet, "text/css"), "btn")).toBe(false);
+
+      const from = dev.messages.length;
+
+      await writeFiles({ "index.html": PAGE(BUTTON) });
+      await dev.waitFor((message) => message.type === "full-reload", from);
+
+      expect(hasRuleFor(await dev.fetch(stylesheet, "text/css"), "btn")).toBe(true);
+    });
+  });
+
+  it("reloads the page for an HTML change, and the page it reloads gets its own stylesheet anew", async () => {
+    await writeFiles(SCRIPT_PAGE);
+    await withDevServer(
+      async (dev) => {
+        await dev.load("/main.js");
+        await dev.load(MARKS);
+
+        expect(hasRuleFor(await dev.fetch(MARKS), "mk-star")).toBe(false);
+
+        const from = dev.messages.length;
+
+        await writeFiles({ "index.html": PAGE(STAR) });
+        await dev.waitFor((message) => message.type === "full-reload", from);
+
+        expect(hasRuleFor(await dev.fetch(MARKS), "mk-star")).toBe(true);
+      },
+      { sources: [kit(), marks()] },
+    );
+  });
+
+  it("reads the root again when a .gitignore changes", async () => {
+    await writeFiles({ ...SCRIPT_PAGE, "drafts/card.txt": BUTTON });
+    await withDevServer(async (dev) => {
+      const stylesheet = await loadPage(dev);
+
+      expect(hasRuleFor(await dev.fetch(stylesheet, "text/css"), "btn")).toBe(true);
+
+      const from = dev.messages.length;
+
+      await writeFiles({ ".gitignore": "drafts/\n" });
+      await dev.waitFor((message) => updates(message, stylesheet), from);
+
+      expect(hasRuleFor(await dev.fetch(stylesheet, "text/css"), "btn")).toBe(false);
+    });
+  });
+
+  it("reads the root again when a .gitignore above it changes", async () => {
+    const app = Object.fromEntries(
+      Object.entries({ ...SCRIPT_PAGE, "drafts/card.txt": BUTTON }).map(([name, text]) => [`app/${name}`, text]),
+    );
+
+    await writeFiles({ ...app, ".git/HEAD": "ref: refs/heads/main\n", ".gitignore": "*.log\n" });
+    await withDevServer(
+      async (dev) => {
+        const stylesheet = await loadPage(dev);
+
+        expect(hasRuleFor(await dev.fetch(stylesheet, "text/css"), "btn")).toBe(true);
+
+        const from = dev.messages.length;
+
+        await writeFiles({ ".gitignore": "*.log\ndrafts/\n" });
+        await dev.waitFor((message) => updates(message, stylesheet), from);
+
+        expect(hasRuleFor(await dev.fetch(stylesheet, "text/css"), "btn")).toBe(false);
+      },
+      undefined,
+      { root: path.join(project, "app") },
+    );
+  });
+
+  it("writes the files again into a cache folder deleted while the server runs", async () => {
+    await writeFiles(SCRIPT_PAGE);
+    await withDevServer(async (dev) => {
+      const stylesheet = await loadPage(dev);
+      const from = dev.messages.length;
+
+      await rm(path.join(project, "node_modules", ".vite", "gampi"), { recursive: true });
+      await writeFiles({ "view.js": VIEW(BUTTON) });
+      await dev.waitFor((message) => updates(message, stylesheet), from);
+
+      expect(hasRuleFor(await dev.fetch(stylesheet, "text/css"), "btn")).toBe(true);
+    });
+  });
+
+  it("shows the page an error for a file it cannot write, and writes it once it can", async () => {
+    await writeFiles(SCRIPT_PAGE);
+    await withDevServer(async (dev) => {
+      const stylesheet = await loadPage(dev);
+      const cache = path.join(project, "node_modules", ".vite", "gampi");
+      let from = dev.messages.length;
+
+      // A file where the folder was, so the folder cannot be created again.
+      await rm(cache, { recursive: true });
+      await writeFile(cache, "");
+      await writeFiles({ "view.js": VIEW(BUTTON) });
+
+      const message = await dev.waitFor((sent) => sent.type === "error", from, "error for the failed write");
+
+      expect(message.err?.message).toMatch(/^gampi\/vite: cannot write to ".+"/);
+
+      // The next change names no new class, and the stylesheet is still written.
+      from = dev.messages.length;
+      await rm(cache);
+      await writeFiles({ "view.js": VIEW(`<button class="btn">Send</button>`) });
+      await dev.waitFor((sent) => updates(sent, stylesheet), from, "stylesheet update once it can write");
+
+      expect(hasRuleFor(await dev.fetch(stylesheet, "text/css"), "btn")).toBe(true);
+    });
+  });
+
+  it("updates the page for a file it wrote while writing another failed", async () => {
+    await writeFiles(SCRIPT_PAGE);
+    await withDevServer(async (dev) => {
+      const stylesheet = await loadPage(dev);
+      const cache = path.join(project, "node_modules", ".vite", "gampi");
+      const key = (await readdir(cache)).find((name) => !name.startsWith(".")) ?? "";
+      const blocked = path.join(
+        cache,
+        key,
+        (await readdir(path.join(cache, key))).find((name) => name.endsWith("extra.css")) ?? "",
+      );
+      let from = dev.messages.length;
+
+      // The stylesheet the page loads is written; the entry beside it, a folder now, is not.
+      await rm(blocked);
+      await mkdir(blocked);
+      await writeFiles({ "view.js": VIEW(BUTTON) });
+      await dev.waitFor((sent) => sent.type === "error", from, "error for the entry it cannot write");
+
+      from = dev.messages.length;
+      await rm(blocked, { recursive: true });
+      await writeFiles({ "view.js": VIEW(`<button class="btn">Send</button>`) });
+      await dev.waitFor((sent) => updates(sent, stylesheet), from, "stylesheet update once it can write");
+
+      expect(hasRuleFor(await dev.fetch(stylesheet, "text/css"), "btn")).toBe(true);
+    });
+  });
+
+  it("updates the stylesheet server-side rendering loads", async () => {
+    await writeFiles({ ...SCRIPT_PAGE, "entry.js": `export { default } from "fixture-kit?inline";\n` });
+    await withDevServer(async (dev) => {
+      const before = (await dev.server.ssrLoadModule("/entry.js")) as { default: string };
+
+      expect(hasRuleFor(before.default, "btn")).toBe(false);
+
+      await writeFiles({ "src/card.txt": BUTTON });
+      await vi.waitFor(async () => {
+        const after = (await dev.server.ssrLoadModule("/entry.js")) as { default: string };
+
+        expect(hasRuleFor(after.default, "btn")).toBe(true);
+      }, WAIT);
+    });
+  });
+
+  it("updates the stylesheet server-side rendering loads after a burst of changes, as a checkout makes", async () => {
+    const others = Array.from({ length: 40 }, (_, index) => `src/other-${index}.txt`);
+
+    await writeFiles({
+      ...SCRIPT_PAGE,
+      ...Object.fromEntries(others.map((name) => [name, "Other\n"])),
+      "src/card.txt": "Card\n",
+      "entry.js": `export { default } from "fixture-kit?inline";\n`,
+    });
+    await withDevServer(async (dev) => {
+      const before = (await dev.server.ssrLoadModule("/entry.js")) as { default: string };
+
+      expect(hasRuleFor(before.default, "btn")).toBe(false);
+
+      // Reported all at once, the change that adds a class first, so the others are in flight while it is.
+      await writeFile(path.join(project, "src", "card.txt"), BUTTON);
+      for (const name of ["src/card.txt", ...others]) {
+        dev.server.watcher.emit("change", path.join(project, name));
+      }
+      await vi.waitFor(async () => {
+        const after = (await dev.server.ssrLoadModule("/entry.js")) as { default: string };
+
+        expect(hasRuleFor(after.default, "btn")).toBe(true);
+      }, WAIT);
+    });
+  });
+
+  it("shows the terminal an error for a file it cannot write, after a file is created", async () => {
+    const errors: string[] = [];
+    const logger = vite.createLogger("silent");
+
+    await writeFiles(SCRIPT_PAGE);
+    await withDevServer(
+      async (dev) => {
+        await loadPage(dev);
+
+        const cache = path.join(project, "node_modules", ".vite", "gampi");
+        const from = dev.messages.length;
+
+        // A file where the folder was, so the folder cannot be created again.
+        await rm(cache, { recursive: true });
+        await writeFile(cache, "");
+        await writeFiles({ "src/card.txt": BUTTON });
+        await dev.waitFor((sent) => sent.type === "error", from, "error on the page");
+        await vi.waitFor(() => {
+          expect(errors.some((message) => message.includes("gampi/vite: cannot write to"))).toBe(true);
+        }, WAIT);
+      },
+      undefined,
+      { customLogger: { ...logger, error: (message) => errors.push(message) } },
+    );
+  });
+
+  describe("with content outside the root", () => {
+    // A component no module of the page imports, as in a shared library the project names in content.
+    const CARD = (markup: string) => `export const Card = () => ${markup};\n`;
+    let outside: string;
+
+    beforeEach(async () => {
+      outside = realpathSync.native(await mkdtemp(path.join(tmpdir(), "gampi-vite-shared-")));
+      await mkdir(path.join(outside, "cards"));
+      await writeFile(path.join(outside, "cards", "a.tsx"), CARD("<p>Card</p>"));
+    });
+
+    afterEach(async () => {
+      await rm(outside, { recursive: true, force: true, maxRetries: 5 });
+    });
+
+    const entry = () => path.relative(project, path.join(outside, "cards")).split(path.sep).join("/") + "/*.tsx";
+
+    it("follows a file an entry names", async () => {
+      await writeFiles(SCRIPT_PAGE);
+      await withDevServer(
+        async (dev) => {
+          const stylesheet = await loadPage(dev);
+
+          await dev.watching(path.join(outside, "cards"));
+
+          const from = dev.messages.length;
+
+          // Written again until an update comes: on a loaded machine the watcher can miss a write outside the root.
+          await vi.waitFor(
+            async () => {
+              if (!dev.messages.slice(from).some((message) => updates(message, stylesheet))) {
+                await writeFile(path.join(outside, "cards", "a.tsx"), CARD(BUTTON));
+                throw new Error(`no stylesheet update among ${JSON.stringify(dev.messages.slice(from))}`);
+              }
+            },
+            { ...WAIT, interval: 300 },
+          );
+
+          expect(hasRuleFor(await dev.fetch(stylesheet, "text/css"), "btn")).toBe(true);
+        },
+        { sources: [kit()], content: [entry()] },
+      );
+    });
+
+    it("reads a file created where an entry reads", async () => {
+      await writeFiles(SCRIPT_PAGE);
+      await withDevServer(
+        async (dev) => {
+          const stylesheet = await loadPage(dev);
+
+          await dev.watching(path.join(outside, "cards"));
+
+          const from = dev.messages.length;
+
+          await writeFile(path.join(outside, "cards", "b.tsx"), CARD(BUTTON));
+          await dev.waitFor((message) => updates(message, stylesheet), from);
+
+          expect(hasRuleFor(await dev.fetch(stylesheet, "text/css"), "btn")).toBe(true);
+        },
+        { sources: [kit()], content: [entry()] },
+      );
+    });
+  });
+
+  it("updates its own stylesheet when a file names a new class", async () => {
+    await writeFiles({ "index.html": PAGE(`<i class="mk-star"></i>`), "main.js": "" });
+
+    const server = await vite.createServer({
+      root: project,
+      configFile: false,
+      logLevel: "silent",
+      server: { middlewareMode: true },
+      plugins: [gampi({ sources: [marks()] })],
+    });
+
+    try {
+      await server.transformRequest("/@id/virtual:marks.css");
+      await writeFiles({ "page.html": `<i class="mk-moon"></i>` });
+
+      let code = "";
+
+      for (let attempt = 0; attempt < 100 && !code.includes("mk-moon"); attempt += 1) {
+        // oxlint-disable-next-line no-await-in-loop -- polls until the watcher reports the change
+        await delay(100);
+        // oxlint-disable-next-line no-await-in-loop -- as above
+        code = (await server.transformRequest("/@id/virtual:marks.css"))?.code ?? "";
+      }
+
+      expect(code).toContain("mk-moon");
+    } finally {
+      await server.close();
+    }
+  });
+});
+
+describe("gampi/vite: the configuration", () => {
+  it.each([
+    ["no sources", {}, "lists no sources"],
+    ["something that is not a source", { sources: [{ name: "x" }] }, "source 1 is not a source"],
+    ["an empty content entry", { sources: [kit()], content: [" "] }, "content holds an empty entry"],
+  ])("fails when it holds %s", (_case, config, message) => {
+    expect(() => gampi(config as never)).toThrow(new RegExp(`^gampi/vite: .*${message}`));
+  });
+
+  it("fails naming the source that failed", async () => {
+    await writeFiles({ "index.html": PAGE(`<button class="btn">Save</button>`), "main.js": `import "fixture-kit";\n` });
+
+    const failing: Source = {
+      ...kit(),
+      css: () => {
+        throw new Error("no data");
+      },
+    };
+
+    await expect(build([failing])).rejects.toThrow("fixture-kit: no data");
+  });
+});
+
+// What Rollup's and Rolldown's watchers share, as much of it as the tests use.
+interface BuildWatcher {
+  on: (name: "event", listener: (event: { code: string; error?: Error }) => void) => unknown;
+  close: () => Promise<void>;
+}
+
+interface WatchedBuild {
+  // Makes a change, repeating it until a build starts, and returns the CSS the build after it emits.
+  rebuild: (change: () => Promise<void>) => Promise<string>;
+}
+
+// A build in watch mode, its first build ended, closed once `use` settles.
+async function withWatchedBuild(
+  use: (build: WatchedBuild) => Promise<void>,
+  config: Config = { sources: [kit()] },
+  viteConfig: InlineConfig = {},
+): Promise<void> {
+  const watcher = (await vite.build({
+    root: project,
+    configFile: false,
+    logLevel: "silent",
+    plugins: [gampi(config)],
+    build: { watch: {} },
+    ...viteConfig,
+  })) as unknown as BuildWatcher;
+  let starts = 0;
+  let ends = 0;
+  let failure: Error | undefined;
+
+  watcher.on("event", (event) => {
+    starts += event.code === "START" ? 1 : 0;
+    ends += event.code === "END" ? 1 : 0;
+    failure = event.code === "ERROR" ? event.error : failure;
+  });
+
+  const ended = async (count: number): Promise<void> => {
+    await vi.waitFor(() => {
+      if (failure !== undefined) {
+        throw failure;
+      }
+      expect(ends).toBeGreaterThanOrEqual(count);
+    }, WAIT);
+  };
+
+  try {
+    await ended(1);
+    await use({
+      rebuild: async (change) => {
+        const before = starts;
+
+        // The watcher takes a moment to watch a file after the build that added it, so a change it missed is made again.
+        await vi.waitFor(
+          async () => {
+            if (starts === before) {
+              await change();
+              throw new Error("no build started");
+            }
+          },
+          { ...WAIT, interval: 300 },
+        );
+        await vi.waitFor(() => expect(ends).toBe(starts), WAIT);
+        if (failure !== undefined) {
+          throw failure;
+        }
+
+        return readCss(path.join(project, "dist"));
+      },
+    });
+  } finally {
+    await watcher.close();
+  }
+}
+
+describe("gampi/vite: build --watch", { timeout: 40_000 }, () => {
+  const BUTTON = `<button class="btn">Save</button>`;
+
+  it("rebuilds with the classes a changed file names, though no module imports it", async () => {
+    await writeFiles({
+      "index.html": PAGE(`<p>Hello</p>`),
+      "main.js": `import "fixture-kit";\n`,
+      "card.txt": "Card\n",
+    });
+    await withWatchedBuild(async ({ rebuild }) => {
+      const css = await rebuild(() => writeFiles({ "card.txt": BUTTON }));
+
+      expect(hasRuleFor(css, "btn")).toBe(true);
+    });
+  });
+
+  it("rebuilds a stylesheet that imports a replaced one", async () => {
+    await writeFiles({
+      "index.html": PAGE(`<p>Hello</p>`),
+      "main.js": `import "./app.css";\n`,
+      "app.css": `@import "fixture-kit";\n`,
+      "card.txt": "Card\n",
+    });
+    await withWatchedBuild(async ({ rebuild }) => {
+      const css = await rebuild(() => writeFiles({ "card.txt": BUTTON }));
+
+      expect(hasRuleFor(css, "btn")).toBe(true);
+    });
+  });
+
+  it("drops the classes of a file deleted", async () => {
+    await writeFiles({ "index.html": PAGE(`<p>Hello</p>`), "main.js": `import "fixture-kit";\n`, "card.txt": BUTTON });
+    await withWatchedBuild(async ({ rebuild }) => {
+      const css = await rebuild(() => rm(path.join(project, "card.txt"), { force: true }));
+
+      expect(hasRuleFor(css, "btn")).toBe(false);
+    });
+  });
+
+  it("drops the classes of the last file a content entry matched, and keeps building", async () => {
+    await writeFiles({
+      "index.html": PAGE(`<p>Hello</p>`),
+      "main.js": `import "fixture-kit";\n`,
+      "templates/card.html": BUTTON,
+    });
+    await withWatchedBuild(
+      async ({ rebuild }) => {
+        const css = await rebuild(() => rm(path.join(project, "templates/card.html"), { force: true }));
+
+        expect(hasRuleFor(css, "btn")).toBe(false);
+      },
+      { sources: [kit()], content: ["templates/*.html"] },
+    );
+  });
+
+  it("leaves out the output it wrote, for a root named through a link and no output folder yet", async () => {
+    // A link stands for any root spelled other than its real path: a subst drive, an 8.3 name, a path in another case.
+    const other = realpathSync.native(await mkdtemp(path.join(tmpdir(), "gampi-vite-link-")));
+    const root = path.join(other, "app");
+    const readScripts = async (): Promise<string> => {
+      const folder = path.join(project, "dist", "assets");
+      const files = (await readdir(folder)).filter((name) => name.endsWith(".js"));
+
+      return (await Promise.all(files.map((name) => readFile(path.join(folder, name), "utf8")))).join("");
+    };
+
+    await symlink(project, root, "junction");
+    await writeFiles({
+      "index.html": PAGE(`<p>Hello</p>`),
+      // The stylesheet's text lands in the script the build writes, which then names every class it kept.
+      "main.js": `import css from "fixture-kit?inline";\ndocument.head.append(Object.assign(document.createElement("style"), { textContent: css }));\n`,
+      "card.txt": BUTTON,
+    });
+    try {
+      await withWatchedBuild(
+        async ({ rebuild }) => {
+          expect(hasRuleFor(await readScripts(), "btn")).toBe(true);
+
+          await rebuild(() => writeFiles({ "card.txt": "Card\n" }));
+
+          expect(hasRuleFor(await readScripts(), "btn")).toBe(false);
+        },
+        undefined,
+        // Vite 8 and newer resolve the root to its real path unless told to keep links.
+        { root, resolve: { preserveSymlinks: true } },
+      );
+    } finally {
+      await rm(other, { recursive: true, force: true });
+    }
+  });
+
+  it("reads a file created while it runs at the next rebuild", async () => {
+    await writeFiles({ "index.html": PAGE(`<p>Hello</p>`), "main.js": `import "fixture-kit";\n` });
+    await withWatchedBuild(async ({ rebuild }) => {
+      // Nothing watches the new file's folder, so the module edited after it starts the rebuild.
+      const css = await rebuild(async () => {
+        await writeFiles({ "card.txt": BUTTON });
+        await writeFiles({ "main.js": `import "fixture-kit";\n// card\n` });
+      });
+
+      expect(hasRuleFor(css, "btn")).toBe(true);
+    });
+  });
+});
+
+describe("gampi/vite: paths", () => {
+  it("writes for a root whose path holds a space, a $, and brackets", async () => {
+    const root = path.join(project, "my app $& [v2]");
+
+    await writeFiles({
+      "my app $& [v2]/package.json": `{ "name": "app", "private": true, "type": "module" }\n`,
+      "my app $& [v2]/index.html": PAGE(`<button class="btn">Save</button>`),
+      "my app $& [v2]/main.js": `import "fixture-kit";\n`,
+    });
+
+    await vite.build({ root, configFile: false, logLevel: "silent", plugins: [gampi({ sources: [kit()] })] });
+    const css = await readCss(path.join(root, "dist"));
+
+    expect(hasRuleFor(css, "btn")).toBe(true);
+    expect(hasRuleFor(css, "alert")).toBe(false);
+  });
+});
