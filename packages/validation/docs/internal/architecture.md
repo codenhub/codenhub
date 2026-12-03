@@ -1,6 +1,6 @@
 ---
 status: IMPLEMENTED
-last_updated: 2026-11-22
+last_updated: 2026-12-03
 scope: How the validation package is built and why, for whoever changes it next.
 ---
 
@@ -418,7 +418,7 @@ The package is `sideEffects: false`, every module is side-effect free at load, a
 
 ## Speed
 
-This section is in order of time: what was measured and changed up to 0.5.1, then [One pass](#one-pass), which replaced the core those changes were made in. The names in the first part, such as `call`, `childOf`, `runEach`, `collect`, `chain` and `pathAt`, are of that earlier core, and are kept for what they measured.
+This section is in order of time: what was measured and changed up to 0.5.1, then [One pass](#one-pass), which replaced the core those changes were made in. It records what was measured to decide a change; the figures of the current release, against the one before and against zod/mini and valibot, are in [measurements.md](measurements.md). The names in the first part, such as `call`, `childOf`, `runEach`, `collect`, `chain` and `pathAt`, are of that earlier core, and are kept for what they measured.
 
 Measured against valibot, zod and yup on 2026-10-07, the leaves were within a small factor of theirs and the composers about ten times slower: an `object` of three strings ran 1.1 million times a second where its three leaves alone allow about ten. [the 0.4.0 design](https://github.com/codenhub/codenhub/blob/143373b0bc5bb928766e5bd0f8033435ae53c077/packages/validation/docs/internal/0.4.0.md#what-the-comparison-measured) has the comparison. Nothing had measured time before, only size, so each of these had been paid on every call without anyone seeing it:
 
@@ -624,7 +624,7 @@ Recorded on 2026-11-05 by the owner's decision: the size the package holds itsel
 - **zod/mini was passed and is now ahead.** At 0.3.0, measured on 2026-10-07, the package was smaller than zod/mini on its form of three fields; it is now about 1.2 kB larger on the typical form. No budget caught it, since each budget is reset from this package's own measurement when a change it accepts passes it.
 - **Where the bytes go**, on that form: `core/result` and the core around it, 2.7 kB; the brief English messages that each validator's own `~standard` reports (`messages/brief`), 1.15 kB; the punycode and bidi rules that `email`, `url` and `domain` read a domain with, 2.0 kB; and the fast path, whose test of each composer walks its children a second time beside the full work.
 
-The measurement is internal, and only to set the bar: [No comparison with other libraries](roadmap.md#no-comparison-with-other-libraries) still holds for what is published. [roadmap.md](roadmap.md#later--possible) has the step that closes the gap. Rejected: valibot as the bar, for the reason above, and no outside bar at all, which is how the 1.2 kB grew unseen.
+The measurement is internal, and only to set the bar: [No comparison with other libraries](roadmap.md#no-comparison-with-other-libraries) still holds for what is published. [measurements.md](measurements.md) has the current release's figures, its speed against zod/mini's included. [roadmap.md](roadmap.md#later--possible) has the step that closes the gap. Rejected: valibot as the bar, for the reason above, and no outside bar at all, which is how the 1.2 kB grew unseen.
 
 **The gap measured again, 2026-11-05.** With the same method on `origin/main` at `b9fa66cc`, the form is 7.97 kB against zod/mini's 6.50 kB, 1.47 kB larger. Without its `email` it is 5.69 kB against 6.25 kB, 0.56 kB smaller. So the gap is not in the core or the fast path: `email` adds 2.28 kB to this package's form and 0.25 kB to zod/mini's, which tests the address with one pattern. The difference is what `email` checks: an internationalized domain, its punycode decoded and its bidi rules held, and a public host. That is behavior, and it stays.
 

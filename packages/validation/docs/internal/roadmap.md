@@ -1,6 +1,6 @@
 ---
 status: APPROVED
-last_updated: 2026-11-22
+last_updated: 2026-12-03
 scope: What `@codenhub/validation` builds toward, what its next releases are for, and the decisions it keeps.
 ---
 
@@ -22,7 +22,7 @@ This records what `@codenhub/validation` is building toward, what its next relea
 
 ## Current Focus
 
-**0.6.0 is the API.** It rewrote the core as one pass over the input, for size, and what a caller of 0.5.1 changes is in the [0.6.0 changelog](../changelog/0.6.0.md). What follows it is 0.6.x: fixes, new validators, new checks, new options, better messages. A change that would break a caller means the design missed something, such as no type for what a validator accepts, values passed or failed wrongly, or a core that makes every schema carry what it does not use; it is the next minor and a signal to revisit [architecture.md](architecture.md), not a routine event. What counts as breaking for a format is set by [Compatibility of a format](architecture.md#compatibility-of-a-format).
+**0.6.0 is the API.** It rewrote the core as one pass over the input, for size, and what a caller of 0.5.1 changes is in the [0.6.0 changelog](../changelog/0.6.0.md). 0.7.0 broke only the Node.js floor, raised to the pinned line as the lifecycle spec asks of a package's next breaking release, and changed no API. What follows it is 0.7.x: fixes, new validators, new checks, new options, better messages. A change that would break a caller means the design missed something, such as no type for what a validator accepts, values passed or failed wrongly, or a core that makes every schema carry what it does not use; it is the next minor and a signal to revisit [architecture.md](architecture.md), not a routine event. What counts as breaking for a format is set by [Compatibility of a format](architecture.md#compatibility-of-a-format).
 
 ## Decisions
 
@@ -38,13 +38,13 @@ The package publishes no comparison with other validation libraries, and its rel
 - **It is a commitment to compete.** A published comparison sets the package against those libraries before its own future is settled.
 - **It is upkeep paid on their schedule.** Keeping it true means following each library's releases and running their benchmarks again, for a package with no real-world use yet.
 
-The measurements in [the 0.4.0 design](https://github.com/codenhub/codenhub/blob/143373b0bc5bb928766e5bd0f8033435ae53c077/packages/validation/docs/internal/0.4.0.md) are the evidence for the steps they led to, not a claim about those libraries today. A comparison may come back once the package has been used for real. Rejected: keeping the page with a note that it may be out of date, which keeps the upkeep and the claim.
+The measurements in [the 0.4.0 design](https://github.com/codenhub/codenhub/blob/143373b0bc5bb928766e5bd0f8033435ae53c077/packages/validation/docs/internal/0.4.0.md) are the evidence for the steps they led to, not a claim about those libraries today. A comparison may come back once the package has been used for real. Until then, measuring against those libraries stays internal, as the bar for size and speed: [measurements.md](measurements.md) holds the current release's figures. Rejected: keeping the page with a note that it may be out of date, which keeps the upkeep and the claim.
 
 ## Later / Possible
 
-Each is additive, so it fits a 0.6.x release.
+Each is additive, so it fits a 0.7.x release.
 
-- **The speed of a `union` past its first option, and of a `record`.** In 0.6.0 a `union` that accepts its second option runs at half its speed in 0.5.1, since each option that fails reports its issue before the next is tried, and a `record` of ten numbers at two thirds, since it runs through the code it shares with `map` ([One pass](architecture.md#one-pass)). Both are accepted for the size. Each is worth work once a schema someone uses is shown to be held by it, and only for bytes that the schemas without a `union` or a `record` do not pay.
+- **The speed of a `union` past its first option, of a `record`, and of a `lazy` tree.** In 0.6.0 a `union` that accepts its second option ran at half its speed in 0.5.1, since each option that fails reports its issue before the next is tried, and a `record` of ten numbers at two thirds, since it runs through the code it shares with `map` ([One pass](architecture.md#one-pass)). Both were accepted for the size. 0.7.0 made the `record` 1.4 times as fast as 0.6.0's, level with zod/mini's within the noise, and the `union` runs about twice as fast as zod/mini's; a `lazy` tree runs at half zod/mini's speed ([measurements.md](measurements.md)). Each is worth work once a schema someone uses is shown to be held by it, and only for bytes that the schemas without one do not pay.
 
 - **The typical form with English messages.** It is about 1.5 kB gzipped over zod/mini's, and the difference is the English map ([The bar for size](architecture.md#the-bar-for-size)). The form itself is under the bar, since `email` reads ASCII domains.
 
