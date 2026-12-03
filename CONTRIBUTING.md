@@ -221,7 +221,7 @@ One reviewer is the default. Pick it by what the change risks:
 
 - **CodeRabbit** for a routine change: a doc, an app page, a refactor that keeps behavior. It comments broadly, small things included, and its hourly allowance comes back on its own, so it is the one to spend freely.
 - **Codex** for logic: a parser, a state machine, an edge case a test could miss. It reports only severe issues, so a quiet review is a meaningful one.
-- **Claude** for a change the repository's own rules govern: a published package's exports or behavior, a specification, CI, a generated file. It reads `AGENTS.md` and `CONTRIBUTING.md` before the diff, so it checks the change against them.
+- **Claude** for a change the repository's own rules govern: a published package's exports or behavior, a specification, CI, a generated file. It reads `AGENTS.md` and `CONTRIBUTING.md` before the diff, so it checks the change against them. It reads no other comment on the pull request, so put any context it needs from the conversation in the `@claude review` comment.
 - **cubic** as the second opinion. Its allowance is the smallest and does not come back within the hour, so it is kept for the pull requests below.
 
 Ask a second reviewer, of a different model, when a missed defect would reach users before anyone noticed: a change to a published package's contract, a security property, or the release and publishing workflows. Ask every reviewer only for the pull request that cuts a release. When two reviewers disagree, the finding with a concrete failing case wins, whichever one raised it.
