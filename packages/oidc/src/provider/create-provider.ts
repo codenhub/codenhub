@@ -2,6 +2,7 @@ import type { ProviderMetadata } from "../shared/types";
 import { authenticate } from "./authenticate";
 import { beginAuthorization, completeAuthorization } from "./authorization";
 import { backchannelLogout } from "./backchannel-logout";
+import { checkClient } from "./client-record";
 import { reportRefusal } from "./diagnostics";
 import { buildMetadata, createJwksDocument, type JwksDocument } from "./discovery";
 import { endSession } from "./end-session";
@@ -149,5 +150,6 @@ export function createProvider(options: ProviderOptions): Provider {
     endSession: (request: Request) => endSession(resolved, request),
     backchannelLogout: (request: Parameters<Provider["backchannelLogout"]>[0]) => backchannelLogout(resolved, request),
     authenticate: (request: Request, options?: AuthenticateOptions) => authenticate(resolved, request, options),
+    checkClient: (record: unknown) => checkClient(record, resolved),
   });
 }

@@ -1064,6 +1064,26 @@ export interface Provider {
     request: Request,
     options?: AuthenticateOptions,
   ): Promise<OidcResult<AccessTokenRecord, AuthenticationFailure>>;
+  /**
+   * Checks a client record before the app stores it, such as one an admin entered in a form, by the rules the
+   * provider holds every record {@link OidcStore.findClient} returns to, so a record that passes never makes a
+   * request throw `TypeError` once it is stored. `idTokenSigningAlg` is checked against this provider's signing keys.
+   *
+   * @remarks
+   * `clientId` must be a non-empty string; there is no lookup to compare it with. The rules run in a fixed order,
+   * and only the first one the record breaks is reported. The issue carries no message: its `path` names the member,
+   * from the record, with an index for a list entry, so the app writes its own text for it. `docs/store.md` lists
+   * each path and what it means.
+   *
+   * @param record - The record to check; it is read, never changed or frozen.
+   * @returns A frozen copy of the members the provider reads, with `grantTypes` and `requirePkce` filled in with
+   * their defaults when absent; members the provider does not read, such as a database row's own columns, are left
+   * out. Or an `invalid_client_record` failure with the `path` of the first rule broken, such as
+   * `["redirectUris", 0]` for a first redirect URI with a fragment, `["idTokenSigningAlg"]` for an algorithm none of
+   * the signing keys has, or `[]` when the record is not an object. Throws only when reading the record does, such as
+   * from a getter.
+   */
+  checkClient(record: unknown): OidcResult<ClientRecord>;
 }
 
 /**

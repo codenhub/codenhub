@@ -1401,6 +1401,7 @@ export interface Provider {
         readonly sessionId?: string;
     }): Promise<Request | null>;
     authenticate(request: Request, options?: AuthenticateOptions): Promise<OidcResult<AccessTokenRecord, AuthenticationFailure>>;
+    checkClient(record: unknown): OidcResult<ClientRecord>;
 }
 ```
 
@@ -1464,6 +1465,22 @@ beginAuthorization(request: Request): Promise<OidcResult<AuthorizationInteractio
 Validates an authorization request and saves it as an interaction for the app's login and consent pages.
 
 **Returns** — The interaction, or a failure whose `redirect` is the response to send (a `302`, or the `form_post` page), or `null` when the app must render an error itself. Never throws for any request; rejects only when the store does, or with a `TypeError` when the store returns a malformed client record or a `POST`'s body was already read.
+
+#### Provider › checkClient
+
+```ts
+checkClient(record: unknown): OidcResult<ClientRecord>;
+```
+
+Checks a client record before the app stores it, such as one an admin entered in a form, by the rules the provider holds every record `OidcStore.findClient` returns to, so a record that passes never makes a request throw `TypeError` once it is stored. `idTokenSigningAlg` is checked against this provider's signing keys.
+
+`clientId` must be a non-empty string; there is no lookup to compare it with. The rules run in a fixed order, and only the first one the record breaks is reported. The issue carries no message: its `path` names the member, from the record, with an index for a list entry, so the app writes its own text for it. `docs/store.md` lists each path and what it means.
+
+**Parameters**
+
+- `record` — The record to check; it is read, never changed or frozen.
+
+**Returns** — A frozen copy of the members the provider reads, with `grantTypes` and `requirePkce` filled in with their defaults when absent; members the provider does not read, such as a database row's own columns, are left out. Or an `invalid_client_record` failure with the `path` of the first rule broken, such as `["redirectUris", 0]` for a first redirect URI with a fragment, `["idTokenSigningAlg"]` for an algorithm none of the signing keys has, or `[]` when the record is not an object. Throws only when reading the record does, such as from a getter.
 
 #### Provider › completeAuthorization
 
@@ -2387,12 +2404,12 @@ OAuth 2.0 and OpenID Connect error codes a provider sends to a client, from RFC 
 ### OidcIssueCode
 
 ```ts
-export type OidcIssueCode = "request_failed" | "invalid_metadata" | "issuer_mismatch" | "invalid_token_response" | "invalid_userinfo" | "provider_error" | "invalid_callback" | "state_mismatch" | "iss_mismatch" | "invalid_id_token" | "nonce_mismatch" | "azp_mismatch" | "at_hash_mismatch" | "auth_time_missing" | "auth_too_old" | "subject_mismatch" | "id_token_mismatch" | "invalid_logout_request" | "invalid_logout_token" | "unknown_client" | "invalid_redirect_uri" | "interaction_not_found" | "invalid_request" | "unauthorized_client" | "unsupported_response_type" | "invalid_scope" | "request_not_supported" | "request_uri_not_supported" | "registration_not_supported" | "invalid_target" | "invalid_token" | "insufficient_scope";
+export type OidcIssueCode = "request_failed" | "invalid_metadata" | "issuer_mismatch" | "invalid_token_response" | "invalid_userinfo" | "provider_error" | "invalid_callback" | "state_mismatch" | "iss_mismatch" | "invalid_id_token" | "nonce_mismatch" | "azp_mismatch" | "at_hash_mismatch" | "auth_time_missing" | "auth_too_old" | "subject_mismatch" | "id_token_mismatch" | "invalid_logout_request" | "invalid_logout_token" | "unknown_client" | "invalid_redirect_uri" | "interaction_not_found" | "invalid_request" | "unauthorized_client" | "unsupported_response_type" | "invalid_scope" | "request_not_supported" | "request_uri_not_supported" | "registration_not_supported" | "invalid_target" | "invalid_token" | "insufficient_scope" | "invalid_client_record";
 ```
 
 Stable category of a failure that callers can branch on without parsing messages.
 
-Client codes come from `discover` and the client's methods; provider codes from `beginAuthorization`, `completeAuthorization`, `endSession` and `authenticate`. A `beginAuthorization` failure that redirects reuses the OAuth error code the client is sent; only the codes it can send are listed, so an exhaustive `switch` has no dead branches. An OAuth code a provider sends to this client is reported as `provider_error` with the code in `params.error`.
+Client codes come from `discover` and the client's methods; provider codes from `beginAuthorization`, `completeAuthorization`, `endSession`, `authenticate` and `checkClient`. A `beginAuthorization` failure that redirects reuses the OAuth error code the client is sent; only the codes it can send are listed, so an exhaustive `switch` has no dead branches. An OAuth code a provider sends to this client is reported as `provider_error` with the code in `params.error`.
 
 ### OidcPathSegment
 

@@ -6,7 +6,7 @@ order: 2
 
 # Provider
 
-The provider is the OpenID Provider for one issuer. It answers the discovery, JWKS, token, userinfo and revocation endpoints itself, and it runs the authorization step in two calls the app makes from its own login and consent pages. The provider stores what it needs through the `OidcStore` you implement; see [Store](store.md).
+The provider is the OpenID Provider for one issuer. It answers the discovery, JWKS, token, userinfo and revocation endpoints itself, and it runs the authorization step in two calls the app makes from its own login and consent pages. The provider stores what it needs through the `OidcStore` you implement; see [Store](store.md). An app that registers clients at run time, such as through an admin form, checks each record with `provider.checkClient(record)` before storing it, by the same rules the provider holds the store's records to; see [Checking a record before storing it](store.md#checking-a-record-before-storing-it).
 
 Import it from `@codenhub/oidc/provider`:
 

@@ -9,6 +9,6 @@ Entrypoints: `@codenhub/oidc/client` exports `discover` and `createClient`; `@co
 - [Documentation overview](docs/index.md): what the code flow is, which entrypoint to import, the result shape, and a full sign-in walkthrough.
 - [Client](docs/client.md): discovery, every `createClient` option, starting and finishing a sign-in, refresh, userinfo, revoking tokens, client credentials, ending the session at the provider, and client authentication methods.
 - [Provider](docs/provider.md): every `createProvider` option, routing, the authorization step, the token endpoint and client credentials, JWT access tokens, userinfo, the revocation endpoint, ending sessions, and published metadata.
-- [Store](docs/store.md): the `OidcStore` contract method by method, its atomicity requirement, the in-memory reference, and the conformance suite for adapters.
+- [Store](docs/store.md): the `OidcStore` contract method by method, its atomicity requirement, the client record and checking one with `provider.checkClient` before storing it, the in-memory reference, and the conformance suite for adapters.
 - [Hostile input](docs/security.md): what each kind of hostile input gets from each side, every limit, and what the package does not defend.
 - [Issues](docs/errors.md): every issue code with its path and params, what the app does with each client issue, and which mistakes throw instead.

@@ -732,3 +732,51 @@ describe("createProvider metadata", () => {
     expect(thrownBy(await optionsWith({ metadata }))).toBeUndefined();
   });
 });
+
+describe("provider.checkClient", () => {
+  const form = (overrides: Record<string, unknown> = {}): Record<string, unknown> => ({
+    clientId: "dashboard-app",
+    redirectUris: ["https://app.example.com/cb"],
+    scopes: ["openid"],
+    auth: { method: "none" },
+    ...overrides,
+  });
+
+  it("shouldAcceptARecordAndFillInItsDefaults", async () => {
+    const provider = createProvider(await optionsWith());
+
+    expect(provider.checkClient(form({ idTokenSigningAlg: "ES256" }))).toEqual({
+      ok: true,
+      value: { ...form({ idTokenSigningAlg: "ES256" }), grantTypes: ["authorization_code"], requirePkce: true },
+    });
+  });
+
+  it("shouldPointAtARedirectUriWithAFragment", async () => {
+    const provider = createProvider(await optionsWith());
+
+    expect(provider.checkClient(form({ redirectUris: ["https://app.example.com/cb#x"] }))).toEqual({
+      ok: false,
+      error: { issues: [{ code: "invalid_client_record", path: ["redirectUris", 0] }] },
+    });
+  });
+
+  it("shouldRefuseAnIdTokenSigningAlgTheProviderHasNoKeyFor", async () => {
+    const provider = createProvider(await optionsWith());
+
+    expect(provider.checkClient(form({ idTokenSigningAlg: "RS256" }))).toEqual({
+      ok: false,
+      error: { issues: [{ code: "invalid_client_record", path: ["idTokenSigningAlg"] }] },
+    });
+  });
+
+  it("shouldNotFreezeTheInput", async () => {
+    const provider = createProvider(await optionsWith());
+    const record = form();
+
+    provider.checkClient(record);
+
+    expect([record, record.redirectUris, record.scopes, record.auth].some((value) => Object.isFrozen(value))).toBe(
+      false,
+    );
+  });
+});
