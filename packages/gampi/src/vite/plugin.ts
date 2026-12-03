@@ -7,7 +7,7 @@ import type { Alias, AliasOptions, HtmlTagDescriptor, Logger, Plugin, ViteDevSer
 
 import { Claims } from "../claims.ts";
 import { readOptions } from "../plugins/options.ts";
-import { type FileEvent, ProjectScan } from "../plugins/scan.ts";
+import { type FileEvent, globBase, ProjectScan } from "../plugins/scan.ts";
 import { fileOf } from "../rebase.ts";
 import type { Config, Source } from "../source.ts";
 import { Builder, type OwnModule, type ReplacedImport, type Written } from "./builder.ts";
@@ -20,8 +20,6 @@ import { createOutputFolder } from "./output.ts";
    leaves its result kept this long once it settles: a change queued behind a
    long burst is never dropped while it is still running. */
 const CHANGE_KEPT_MS = 60_000;
-// `(` starts every extglob, as `@codenhub/file-scanner` reads them.
-const GLOB_CHARACTERS = /[*?[\]{}(]/;
 // Vite's test for a module it processes as CSS, which matches a Vue or Svelte style block by its `lang.css` query too.
 const CSS_REQUEST = /\.(?:css|less|sass|scss|styl|stylus|pcss|postcss|sss)(?:$|\?)/;
 
@@ -434,15 +432,6 @@ async function reloadWritten(server: ViteDevServer, change: () => Promise<Writte
 
     server.ws.send({ type: "error", err: { message, stack } });
   }
-}
-
-/* The folder a `content` entry reads from: its path up to the first segment
-   with a wildcard, as watched to see a file created there. */
-function globBase(entry: string): string {
-  const segments = entry.split(process.platform === "win32" ? /[\\/]/ : "/");
-  const literal = segments.findIndex((segment) => GLOB_CHARACTERS.test(segment));
-
-  return (literal === -1 ? segments : segments.slice(0, literal)).join("/") || ".";
 }
 
 function findsOf(alias: AliasOptions | undefined): (string | RegExp)[] {

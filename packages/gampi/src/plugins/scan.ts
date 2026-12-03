@@ -186,6 +186,18 @@ export class ProjectScan {
   }
 }
 
+// `(` starts every extglob, as `@codenhub/file-scanner` reads them.
+const GLOB_CHARACTERS = /[*?[\]{}(]/;
+
+/* The folder a `content` entry reads from: its path up to the first segment
+   with a wildcard, as watched to see a file created there. */
+export function globBase(entry: string): string {
+  const segments = entry.split(process.platform === "win32" ? /[\\/]/ : "/");
+  const literal = segments.findIndex((segment) => GLOB_CHARACTERS.test(segment));
+
+  return (literal === -1 ? segments : segments.slice(0, literal)).join("/") || ".";
+}
+
 /* The files the `content` entries name, each resolved from the root with the
    command's rules: a wildcard stays out of `node_modules` unless the entry
    names it, and an entry that names no file fails, naming it. */
