@@ -250,6 +250,10 @@ function isCanonicalUrl(value: string): boolean {
 /** What an issuer or endpoint URL must be, before its query and serialization rules. */
 const SECURE_URL = "must be an https URL, or http on a loopback host with allowInsecureLoopback,";
 
+/** What an endpoint URL must be, before its serialization rule. */
+const SECURE_ENDPOINT =
+  "must be an https URL, or http on a loopback host under an http loopback issuer with allowInsecureLoopback,";
+
 /** An `https` URL, or with `allowInsecureLoopback` an `http` URL on a loopback host (scope.md decision 111). */
 export const isSecureUrl = (value: unknown, allowInsecureLoopback: boolean): value is string =>
   isHttpsUrl(value) || (allowInsecureLoopback && isLoopbackHttpUrl(value));
@@ -285,6 +289,8 @@ function readEndpoints(issuer: string, endpoints: unknown, allowInsecureLoopback
     rejectUnknownOptions(endpoints, ENDPOINT_OPTIONS, "endpoints.");
   }
   const base = issuer.endsWith("/") ? issuer.slice(0, -1) : issuer;
+  // Only under an http loopback issuer: the client refuses an http endpoint beside an https issuer (decision 114).
+  const allowLoopbackEndpoint = allowInsecureLoopback && isLoopbackHttpUrl(issuer);
   const read = (
     name: "authorization" | "token" | "userinfo" | "jwks" | "revocation" | "endSession",
     path: string,
@@ -292,8 +298,8 @@ function readEndpoints(issuer: string, endpoints: unknown, allowInsecureLoopback
     // Only `undefined` takes the default: an explicit `null` is a mistake to report, not a request for the default.
     const given = isRecord(endpoints) ? endpoints[name] : undefined;
     const value = given === undefined ? `${base}${path}` : given;
-    if (!isSecureUrl(value, allowInsecureLoopback)) {
-      return fail(`endpoints.${name}`, `${SECURE_URL} without fragment or credentials`);
+    if (!isSecureUrl(value, allowLoopbackEndpoint)) {
+      return fail(`endpoints.${name}`, `${SECURE_ENDPOINT} without fragment or credentials`);
     }
     if (!isCanonicalUrl(value)) {
       return fail(`endpoints.${name}`, CANONICAL_URL);
