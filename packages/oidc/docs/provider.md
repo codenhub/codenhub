@@ -52,7 +52,7 @@ export async function createSsoProvider() {
 | `onDiagnostic`          | Called with the reason, and the request, for each token, userinfo or revocation refusal, and for each revocation. See [Diagnostics](#diagnostics).                                                              | None                        |
 | `onRefresh`             | Asked before each refresh issues tokens, so the app can end a family whose user is no longer entitled to it. See [Re-checking a refresh](#re-checking-a-refresh).                                               | Every refresh is issued     |
 | `subjectTypes`          | The subject identifier types discovery advertises, `public`, `pairwise` or both. The app derives the subjects. See [Pairwise subjects](#pairwise-subjects).                                                     | `["public"]`                |
-| `metadata`              | Extra members for the discovery document, such as `ui_locales_supported` or `op_policy_uri`. See [Extra metadata](#extra-metadata).                                                                             | None                        |
+| `metadata`              | Extra members for the discovery document, such as `ui_locales_supported` or `op_policy_uri`, and narrower lists for five computed ones. See [Extra metadata](#extra-metadata).                                  | None                        |
 | `now`                   | The current time in milliseconds since the Unix epoch. For tests.                                                                                                                                               | `Date.now`                  |
 
 `createProvider` throws `TypeError` when:
@@ -61,7 +61,7 @@ export async function createSsoProvider() {
 - `allowInsecureLoopback` is given and is not a boolean.
 - The issuer is not an `https` URL of visible ASCII with no query, fragment or credentials, nor with `allowInsecureLoopback` an `http` one on a loopback host, or is not written as the URL parser serializes it: a lowercase scheme and host, no default port such as `:443`, no `.` or `..` segment, and percent-encoding as the parser writes it. `https://op.example` is accepted, though the parser adds a `/` to it. A relying party compares `iss` byte for byte, so an issuer that the parser would rewrite would fail there in a way that is hard to trace.
 - `verificationKeys` is not an array of at most 16 public keys from `@codenhub/jwt`, gives a key no `kid`, or repeats a `kid`, of another verification key or of a signing key.
-- `metadata` is not a plain object of JSON data, names a member the provider computes, or is too large. See [Extra metadata](#extra-metadata).
+- `metadata` is not a plain object of JSON data, names a member the provider computes other than the five it may narrow, narrows one wrongly, or is too large. See [Extra metadata](#extra-metadata).
 - `signingKeys` is empty, is not an array of `{ privateKey, publicKey }` pairs, pairs a private and a public key of different algorithms, gives a pair's two keys different `kid`s, or repeats a `kid`.
 - `store` is not an object, or one of its methods is not a function. The message names the first missing method, such as `store.findClient`.
 - `claims` is not a function, or `now`, `onDiagnostic` or `onRefresh` is given and is not a function.
@@ -204,6 +204,8 @@ Each value is an absolute `https` URL of visible ASCII (no spaces, control or no
 - `claims_parameter_supported`, `request_parameter_supported` and `request_uri_parameter_supported`: `false`, because the package does not implement them.
 - Then the members of the [`metadata`](#extra-metadata) option, last.
 
+The `metadata` option may narrow `grant_types_supported`, `token_endpoint_auth_methods_supported`, `revocation_endpoint_auth_methods_supported`, `scopes_supported` and `prompt_values_supported`; a narrowed list keeps its place in the document. See [Narrowing computed members](#narrowing-computed-members).
+
 #### Extra metadata
 
 The `metadata` option adds members the provider does not compute, for what the app itself implements or publishes, such as the classes it can satisfy for `acr_values`, the languages of its pages, and its policy pages:
@@ -224,9 +226,33 @@ export const provider = createProvider({
 
 The members are copied and frozen when the provider is created, and added after the computed ones. The provider does not act on them: advertise only what the app does, since a relying party believes the document. They are checked only for their shape and against the computed members, so a member that claims a feature this package does not implement, such as `dpop_signing_alg_values_supported`, `pushed_authorization_request_endpoint` or `tls_client_certificate_bound_access_tokens`, is published as given, and a client that relies on it fails against the endpoints. `createProvider` throws `TypeError` when `metadata`:
 
-- names a member the provider computes, such as `issuer`, `jwks_uri` or `response_modes_supported`. Those come from the options so they cannot drift from what the endpoints enforce; change the option instead.
+- names a member the provider computes, such as `issuer`, `jwks_uri` or `response_modes_supported`, other than the five of [Narrowing computed members](#narrowing-computed-members). Those come from the options so they cannot drift from what the endpoints enforce; change the option instead.
+- gives one of those five a value that is not a non-empty array of distinct strings, lists a value the provider does not compute for it, or leaves out `authorization_code` from `grant_types_supported` or `openid` from `scopes_supported`.
 - is not a plain object, or holds a value that is not JSON data: only strings, finite numbers, booleans, `null`, arrays and plain objects, with no getter, no sparse array, no string that is not well-formed Unicode, and an empty member name only below the top level.
 - nests deeper than 16 levels, or serializes to more than 16384 characters of JSON.
+
+#### Narrowing computed members
+
+The provider advertises every grant, client authentication method, standard scope and prompt it implements. An app that offers fewer, such as one that never registers a `client_credentials` client or has no sign-up page for `prompt=create`, sets the shorter list in `metadata`, so a relying party that reads the document does not pick a feature the app does not offer:
+
+```ts
+export const provider = createProvider({
+  // issuer, signingKeys, store, claims, ...
+  metadata: {
+    grant_types_supported: ["authorization_code", "refresh_token"],
+    token_endpoint_auth_methods_supported: ["private_key_jwt", "none"],
+    scopes_supported: ["openid", "offline_access", "profile", "email"],
+    prompt_values_supported: ["none", "login", "consent", "select_account"],
+  },
+});
+```
+
+Each list must be a non-empty array of distinct strings, each one in the list the provider would publish without it: a scope of the `scopes` option counts, a scope only a client record lists does not. `grant_types_supported` must keep `authorization_code`, the grant of every sign-in, and `scopes_supported` must keep `openid`. Otherwise `createProvider` throws `TypeError`.
+
+- **Grants, client authentication methods and scopes are advertised, not enforced.** The client record still decides what a client may use: a client whose record allows `client_credentials` still gets a token after `grant_types_supported` leaves it out. Narrow the records too.
+- **The token and revocation endpoints share client authentication.** When only one of `token_endpoint_auth_methods_supported` and `revocation_endpoint_auth_methods_supported` is given, the other is narrowed to the same list. Give both to publish different ones. A list with neither `client_secret_jwt` nor `private_key_jwt` leaves out its `*_auth_signing_alg_values_supported` member, since no method in it signs.
+- **Prompt values are enforced.** A request whose `prompt` holds a value `prompt_values_supported` does not list is refused with `invalid_request`. See [Prompt and max_age](#prompt-and-max_age).
+- `claims_supported` is not narrowed with `scopes_supported`: it still lists the claims of every scope the provider defines.
 
 ### Changing configuration
 
@@ -341,26 +367,26 @@ declare function showLogin(interaction: AuthorizationInteraction): Response; // 
 
 The checks run in this order, and the first failure is the one reported. Failures before the client and its redirect URI are verified render an error; failures after are sent to the client's registered redirect URI with `error`, `state` and `iss`, so the client can see why, in the response mode the request asked for (see [Response modes](#response-modes)).
 
-| Check                                                                                                                                                                       | Failure                                                                                        | `redirect` |
-| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- | ---------- |
-| The URL is at most 8192 characters.                                                                                                                                         | `invalid_request`                                                                              | `null`     |
-| The method is `GET`, or `POST` with a form body. The body is at most 81920 bytes, so an `id_token_hint` fits.                                                               | `invalid_request`                                                                              | `null`     |
-| The parameters parse: no duplicate except `resource`, at most 32, none but `id_token_hint` longer than 4096 characters, and no percent-escape that is not valid UTF-8.      | `invalid_request`, with `params.reason` of `duplicate`, `too_many`, `too_long` or `malformed`  | `null`     |
-| `client_id` is present.                                                                                                                                                     | `invalid_request`, path `["client_id"]`                                                        | `null`     |
-| The client is registered.                                                                                                                                                   | `unknown_client`                                                                               | `null`     |
-| `redirect_uri` is present and is one of the client's registered URIs, byte for byte.                                                                                        | `invalid_redirect_uri`                                                                         | `null`     |
-| The client is registered with `authorization_code` in its `grantTypes`. A client registered only for `client_credentials` signs no users in.                                | `unauthorized_client`                                                                          | Redirect   |
-| No `request`, `request_uri` or `registration` parameter is present.                                                                                                         | `request_not_supported`, `request_uri_not_supported` or `registration_not_supported`           | Redirect   |
-| `response_type` is present and is `code`.                                                                                                                                   | `invalid_request` with path `["response_type"]` when missing, else `unsupported_response_type` | Redirect   |
-| `response_mode`, when present, is `query` or `form_post`. The fragment mode and JARM (`jwt`, `query.jwt`, `form_post.jwt` and the rest) are refused, answered in the query. | `invalid_request`, path `["response_mode"]`                                                    | Redirect   |
-| `scope` contains `openid`, and every scope is a scope token that the client's record lists.                                                                                 | `invalid_scope`                                                                                | Redirect   |
-| Each `resource`, when present, is one of the client's [`resources`](#resource-indicators), byte for byte.                                                                   | `invalid_target`                                                                               | Redirect   |
-| `code_challenge` is present and has the shape of an S256 challenge. A client with [`requirePkce: false`](#clients-that-send-no-pkce) may leave it out.                      | `invalid_request`, path `["code_challenge"]`                                                   | Redirect   |
-| `code_challenge_method` is `S256`. `plain` is refused.                                                                                                                      | `invalid_request`, path `["code_challenge_method"]`                                            | Redirect   |
-| A client with `requirePkce: false` that sent no `code_challenge` sent a non-empty `nonce`.                                                                                  | `invalid_request`, path `["nonce"]`                                                            | Redirect   |
-| `prompt`, when present, is one or more of `none`, `login`, `consent`, `select_account` and `create`, and `none` stands alone. A repeated value counts once.                 | `invalid_request`, path `["prompt"]`                                                           | Redirect   |
-| `max_age`, when present, is at most nine digits.                                                                                                                            | `invalid_request`, path `["max_age"]`                                                          | Redirect   |
-| An `id_token_hint` that verifies, expired or not, names this client among its audiences. One that does not verify is ignored. See [The id_token_hint](#the-id_token_hint).  | `invalid_request`, path `["id_token_hint"]`                                                    | Redirect   |
+| Check                                                                                                                                                                                             | Failure                                                                                        | `redirect` |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- | ---------- |
+| The URL is at most 8192 characters.                                                                                                                                                               | `invalid_request`                                                                              | `null`     |
+| The method is `GET`, or `POST` with a form body. The body is at most 81920 bytes, so an `id_token_hint` fits.                                                                                     | `invalid_request`                                                                              | `null`     |
+| The parameters parse: no duplicate except `resource`, at most 32, none but `id_token_hint` longer than 4096 characters, and no percent-escape that is not valid UTF-8.                            | `invalid_request`, with `params.reason` of `duplicate`, `too_many`, `too_long` or `malformed`  | `null`     |
+| `client_id` is present.                                                                                                                                                                           | `invalid_request`, path `["client_id"]`                                                        | `null`     |
+| The client is registered.                                                                                                                                                                         | `unknown_client`                                                                               | `null`     |
+| `redirect_uri` is present and is one of the client's registered URIs, byte for byte.                                                                                                              | `invalid_redirect_uri`                                                                         | `null`     |
+| The client is registered with `authorization_code` in its `grantTypes`. A client registered only for `client_credentials` signs no users in.                                                      | `unauthorized_client`                                                                          | Redirect   |
+| No `request`, `request_uri` or `registration` parameter is present.                                                                                                                               | `request_not_supported`, `request_uri_not_supported` or `registration_not_supported`           | Redirect   |
+| `response_type` is present and is `code`.                                                                                                                                                         | `invalid_request` with path `["response_type"]` when missing, else `unsupported_response_type` | Redirect   |
+| `response_mode`, when present, is `query` or `form_post`. The fragment mode and JARM (`jwt`, `query.jwt`, `form_post.jwt` and the rest) are refused, answered in the query.                       | `invalid_request`, path `["response_mode"]`                                                    | Redirect   |
+| `scope` contains `openid`, and every scope is a scope token that the client's record lists.                                                                                                       | `invalid_scope`                                                                                | Redirect   |
+| Each `resource`, when present, is one of the client's [`resources`](#resource-indicators), byte for byte.                                                                                         | `invalid_target`                                                                               | Redirect   |
+| `code_challenge` is present and has the shape of an S256 challenge. A client with [`requirePkce: false`](#clients-that-send-no-pkce) may leave it out.                                            | `invalid_request`, path `["code_challenge"]`                                                   | Redirect   |
+| `code_challenge_method` is `S256`. `plain` is refused.                                                                                                                                            | `invalid_request`, path `["code_challenge_method"]`                                            | Redirect   |
+| A client with `requirePkce: false` that sent no `code_challenge` sent a non-empty `nonce`.                                                                                                        | `invalid_request`, path `["nonce"]`                                                            | Redirect   |
+| `prompt`, when present, is one or more of `prompt_values_supported`, by default `none`, `login`, `consent`, `select_account` and `create`, and `none` stands alone. A repeated value counts once. | `invalid_request`, path `["prompt"]`                                                           | Redirect   |
+| `max_age`, when present, is at most nine digits.                                                                                                                                                  | `invalid_request`, path `["max_age"]`                                                          | Redirect   |
+| An `id_token_hint` that verifies, expired or not, names this client among its audiences. One that does not verify is ignored. See [The id_token_hint](#the-id_token_hint).                        | `invalid_request`, path `["id_token_hint"]`                                                    | Redirect   |
 
 On success the result carries the interaction:
 
@@ -477,6 +503,7 @@ The provider does not show pages, so the app enforces what the request asks for:
 - `prompt=consent`: the app must ask the user to consent, then pass the granted scopes.
 - `prompt=select_account`: the app must let the user choose an account.
 - `prompt=create` ([Initiating User Registration via OpenID Connect](https://openid.net/specs/openid-connect-prompt-create-1_0.html)): the client asks the app to show its sign-up page rather than its login page. The app may still let the user sign in to an account they already have. With `none` it is `invalid_request`, as every value is.
+- A value that [`prompt_values_supported`](#narrowing-computed-members) does not list is `invalid_request`, as Initiating User Registration via OpenID Connect §4.1 asks. An app with no sign-up page leaves `create` out of it, so a client asking for one is refused rather than shown the login page.
 - `prompt=none`: the app must not show any page. If the user is not signed in, or consent is needed, the app completes the interaction with a denial such as `login_required`, `consent_required`, `interaction_required` or `account_selection_required`. The package does not check the user's session for `prompt=none`, so this is the app's responsibility.
 - `max_age`: the app must not grant a login that happened more than `max_age` seconds before the request arrived. `completeAuthorization` rejects an `authTime` more than `max_age` seconds before the interaction's `createdAt`, with `TypeError`. Time spent on the login and consent pages does not count, so `max_age=0` asks for a login after the request.
 

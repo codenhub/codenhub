@@ -705,7 +705,10 @@ describe("completeAuthorization", () => {
     ["an acr that is a number", { acr: 2 }, "outcome.acr"],
   ])("shouldThrowTypeErrorAndKeepInteractionFor%s", async (_name, members, path) => {
     const interaction = await beginOk();
-    const attempt = completeAuthorization(options, interaction.id, { ...GRANT, ...members } as AuthorizationGrant);
+    const attempt = completeAuthorization(options, interaction.id, {
+      ...GRANT,
+      ...members,
+    } as AuthorizationGrant);
     await expect(attempt).rejects.toThrow(TypeError);
     await expect(attempt).rejects.toThrow(path);
     const retry = await completeAuthorization(options, interaction.id, GRANT);
@@ -1259,6 +1262,35 @@ describe("prompt=create", () => {
 
     expectErrorRedirect(failure.redirect, "invalid_request");
     expect(failure.issues).toEqual([{ code: "invalid_request", path: ["prompt"] }]);
+  });
+});
+
+describe("prompt values the metadata option narrows", () => {
+  beforeEach(() => {
+    options = resolveOptions({
+      issuer: ISSUER,
+      signingKeys: [keyPair],
+      store,
+      claims: () => ({}),
+      now: () => clockMs,
+      metadata: { prompt_values_supported: ["none", "login", "consent"] },
+    });
+  });
+
+  it.each(["create", "select_account", "login select_account"])(
+    "redirects with invalid_request for prompt=%s, which the provider does not advertise",
+    async (prompt) => {
+      const failure = failureOf(await beginAuthorization(options, getRequest(query({ prompt }))));
+
+      expectErrorRedirect(failure.redirect, "invalid_request");
+      expect(failure.issues).toEqual([{ code: "invalid_request", path: ["prompt"] }]);
+    },
+  );
+
+  it("passes an advertised prompt to the app", async () => {
+    const interaction = await beginOk(query({ prompt: "login consent" }));
+
+    expect(interaction.prompt).toEqual(["login", "consent"]);
   });
 });
 

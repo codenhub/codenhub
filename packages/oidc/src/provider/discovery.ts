@@ -22,14 +22,6 @@ const ID_TOKEN_CLAIMS: readonly string[] = [
   "sid",
 ];
 
-const TOKEN_ENDPOINT_AUTH_METHODS: readonly string[] = [
-  "client_secret_basic",
-  "client_secret_post",
-  "client_secret_jwt",
-  "private_key_jwt",
-  "none",
-];
-
 /**
  * Algorithms a client may sign its token-endpoint authentication with (RFC 7523 §3, OpenID Connect Core
  * §9), published so a client picks one the provider accepts. The assertion verifier accepts every algorithm
@@ -60,8 +52,26 @@ function listSigningAlgs(options: ResolvedOptions): string[] {
   return unique(options.publicKeys.map((key) => key.alg));
 }
 
-/** The `prompt` values the authorization endpoint accepts (OpenID Connect Prompt Create 1.0 §4.1). */
-const PROMPT_VALUES: readonly string[] = ["none", "login", "consent", "select_account", "create"];
+/** The auth methods that sign an assertion, and so need a list of signing algorithms beside them. */
+const SIGNING_AUTH_METHODS: readonly string[] = ["client_secret_jwt", "private_key_jwt"];
+
+/**
+ * The signing algorithm members, computed even when left out: an app's list beside auth methods that sign nothing
+ * would advertise algorithms no endpoint uses.
+ */
+const SIGNING_ALG_MEMBERS: readonly string[] = [
+  "token_endpoint_auth_signing_alg_values_supported",
+  "revocation_endpoint_auth_signing_alg_values_supported",
+];
+
+/** The member `name` listing the signing algorithms, or no member when none of `methods` signs. */
+const signingAlgsMember = <K extends string>(
+  name: K,
+  methods: readonly string[],
+): Partial<Record<K, readonly string[]>> =>
+  methods.some((method) => SIGNING_AUTH_METHODS.includes(method))
+    ? ({ [name]: TOKEN_ENDPOINT_AUTH_SIGNING_ALGS } as Record<K, readonly string[]>)
+    : {};
 
 /**
  * Builds the OpenID Provider metadata this provider publishes at its discovery endpoint.
@@ -70,8 +80,10 @@ const PROMPT_VALUES: readonly string[] = ["none", "login", "consent", "select_ac
  * Every value comes from the resolved options, so the document cannot drift from what the endpoints
  * enforce. The flags for features this package does not implement (`claims` and `request` parameters) are
  * published as unsupported, so a client never tries them. `subject_types_supported` is the app's `subjectTypes`,
- * since the app derives the subjects. The app's `metadata` members follow the computed ones; they were checked only for
- * shape and against the computed members, so the app answers for any feature one of them claims.
+ * since the app derives the subjects. The grant types, client auth methods, scopes and prompt values are the ones
+ * `metadata` narrowed them to, if it did; a signing algorithm list is left out when its auth methods sign nothing. The
+ * app's other `metadata` members follow the computed ones; they were checked only for shape and against the computed
+ * members, so the app answers for any feature one of them claims.
  *
  * @param options - Validated provider options.
  * @returns A deep-frozen metadata document.
@@ -80,7 +92,7 @@ const PROMPT_VALUES: readonly string[] = ["none", "login", "consent", "select_ac
 export function buildMetadata(options: ResolvedOptions): ProviderMetadata {
   const computed = computeMetadata(options);
   for (const name of Object.keys(options.metadata)) {
-    if (Object.hasOwn(computed, name)) {
+    if (Object.hasOwn(computed, name) || SIGNING_ALG_MEMBERS.includes(name)) {
       throw new TypeError(`createProvider: metadata.${name} is a member the provider computes`);
     }
   }
@@ -94,27 +106,30 @@ function computeMetadata(options: ResolvedOptions): ProviderMetadata {
     token_endpoint: options.endpoints.token,
     userinfo_endpoint: options.endpoints.userinfo,
     jwks_uri: options.endpoints.jwks,
-    scopes_supported: [...options.scopeClaims.keys()],
+    scopes_supported: options.advertised.scopes,
     response_types_supported: ["code"],
     response_modes_supported: ["query", "form_post"],
-    grant_types_supported: ["authorization_code", "refresh_token", "client_credentials"],
+    grant_types_supported: options.advertised.grantTypes,
     subject_types_supported: options.subjectTypes,
     id_token_signing_alg_values_supported: listSigningAlgs(options),
-    token_endpoint_auth_methods_supported: TOKEN_ENDPOINT_AUTH_METHODS,
-    token_endpoint_auth_signing_alg_values_supported: TOKEN_ENDPOINT_AUTH_SIGNING_ALGS,
+    token_endpoint_auth_methods_supported: options.advertised.tokenAuthMethods,
+    ...signingAlgsMember("token_endpoint_auth_signing_alg_values_supported", options.advertised.tokenAuthMethods),
     claims_supported: listClaimsSupported(options),
     code_challenge_methods_supported: ["S256"],
     revocation_endpoint: options.endpoints.revocation,
     end_session_endpoint: options.endpoints.endSession,
-    revocation_endpoint_auth_methods_supported: TOKEN_ENDPOINT_AUTH_METHODS,
-    revocation_endpoint_auth_signing_alg_values_supported: TOKEN_ENDPOINT_AUTH_SIGNING_ALGS,
+    revocation_endpoint_auth_methods_supported: options.advertised.revocationAuthMethods,
+    ...signingAlgsMember(
+      "revocation_endpoint_auth_signing_alg_values_supported",
+      options.advertised.revocationAuthMethods,
+    ),
     authorization_response_iss_parameter_supported: true,
     backchannel_logout_supported: true,
     backchannel_logout_session_supported: true,
     claims_parameter_supported: false,
     request_parameter_supported: false,
     request_uri_parameter_supported: false,
-    prompt_values_supported: PROMPT_VALUES,
+    prompt_values_supported: options.advertised.prompts,
   };
 }
 

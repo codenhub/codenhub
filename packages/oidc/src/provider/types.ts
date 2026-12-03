@@ -711,8 +711,17 @@ export interface ProviderOptions {
    * `dpop_signing_alg_values_supported`, `pushed_authorization_request_endpoint` or
    * `tls_client_certificate_bound_access_tokens`, is published as given, and the app answers for it.
    *
-   * A member the provider computes, such as `issuer`, an endpoint URL or `response_modes_supported`, makes
-   * `createProvider` throw `TypeError`, so the document cannot contradict what the endpoints enforce. So does a value
+   * Five computed members may be narrowed: `grant_types_supported`, `token_endpoint_auth_methods_supported`,
+   * `revocation_endpoint_auth_methods_supported`, `scopes_supported` and `prompt_values_supported`. Each must be a
+   * non-empty array of distinct strings from the computed list, and the narrowed list replaces it in place;
+   * `grant_types_supported` must keep `authorization_code` and `scopes_supported` must keep `openid`. When only one of
+   * the two auth-method lists is given, the other follows it. Grants, auth methods and scopes are only advertised, since
+   * client records decide what a client may use; a `prompt` value outside `prompt_values_supported` is refused with
+   * `invalid_request`.
+   *
+   * Any other member the provider computes, such as `issuer`, an endpoint URL or `response_modes_supported`, makes
+   * `createProvider` throw `TypeError`, so the document cannot contradict what the endpoints enforce. So does a narrowed
+   * member that breaks the rules above, or a value
    * that is not JSON data (`null`, a boolean, a finite number, a well-formed string, a dense array or a plain object,
    * with no accessor), one nested more than 16 levels deep, or members longer than 16384 characters as JSON. The
    * provider keeps a deep-frozen copy.
