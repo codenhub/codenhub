@@ -1,18 +1,25 @@
 import { type Claims, cssOf } from "../claims.ts";
 import type { Source } from "../source.ts";
 import { writeIfChanged } from "./output.ts";
+import { rebase } from "./rebase.ts";
 import type { FileEvent, ProjectScan } from "./scan.ts";
 
-/** An import a source replaces, and the file its CSS is written to, which the import resolves to. */
+/**
+ * An import a source replaces, and the file its CSS is written to, which the
+ * import resolves to. `from` is the stylesheet an import of a file names, whose
+ * relative paths the written CSS is rebased from.
+ */
 export interface ReplacedImport {
   source: Source;
   specifier: string;
   file: string;
+  from?: string;
 }
 
-/** A stylesheet of a source's own, served as the virtual module `id`. */
+/** A stylesheet of a source's own, which the source names `name`, served as the virtual module `id`, its name ending in `.css`. */
 export interface OwnModule {
   source: Source;
+  name: string;
   id: string;
 }
 
@@ -50,7 +57,7 @@ export class Builder {
   static async start(options: BuilderOptions): Promise<Builder> {
     const builder = new Builder(options);
 
-    await options.scan.scanAll();
+    await options.scan.scanAll({ isStartup: true });
     await builder.#write();
 
     return builder;
@@ -63,7 +70,7 @@ export class Builder {
 
   // What reading every file again rewrote, which finds a file created where nothing watches.
   rescan(): Promise<Written> {
-    return this.#enqueue(() => this.#options.scan.scanAll());
+    return this.#enqueue(() => this.#options.scan.scanAll({ isStartup: false }));
   }
 
   // Every file the project's classes were read from.
@@ -102,9 +109,12 @@ export class Builder {
 
         const classes = found.get(source)!;
 
-        for (const { specifier, file } of imports.filter((replaced) => replaced.source === source)) {
+        for (const { specifier, file, from } of imports.filter((replaced) => replaced.source === source)) {
           // oxlint-disable-next-line no-await-in-loop -- one entry at a time, so a failure names the first that failed
-          if (await writeIfChanged(file, await cssOf(source, classes, specifier))) {
+          const css = await cssOf(source, classes, specifier);
+
+          // oxlint-disable-next-line no-await-in-loop -- as above
+          if (await writeIfChanged(file, from === undefined ? css : rebase(css, from, file))) {
             this.#changed.files.push(file);
           }
         }

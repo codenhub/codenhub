@@ -51,7 +51,7 @@ export function gampi(config: Config): Plugin {
   const { sources } = readConfig(config);
   const claims = new Claims(sources);
   const modules: OwnModule[] = sources.flatMap((source) =>
-    "module" in source.delivery ? [{ source, id: source.delivery.module }] : [],
+    "module" in source.delivery ? [{ source, name: source.delivery.module, id: cssIdOf(source.delivery.module) }] : [],
   );
   let imports: ReplacedImport[] = [];
   // The first replaced import each of the project's aliases maps, which keeps that alias.
@@ -172,6 +172,7 @@ export function gampi(config: Config): Plugin {
                 source,
                 specifier,
                 file: path.join(output, `${index}-${entry}-${slugOf(specifier)}.css`),
+                from: fileOf(specifier),
               }))
             : [],
         );
@@ -192,7 +193,7 @@ export function gampi(config: Config): Plugin {
 
         return {
           resolve: {
-            alias: imports.map(({ specifier, file }) => aliasOf(specifier, file, configuredRoot)),
+            alias: aliasesOf(imports, configuredRoot),
           },
         };
       },
@@ -238,7 +239,9 @@ export function gampi(config: Config): Plugin {
     resolveId(id) {
       const raw = id.replace(/^\//, "").replace(/^@id\//, "");
 
-      return modules.some((own) => own.id === raw) ? `\0${raw}` : undefined;
+      const own = modules.find(({ name, id }) => raw === name || raw === id);
+
+      return own === undefined ? undefined : `\0${own.id}`;
     },
     load(id) {
       return id.startsWith("\0") && modules.some((own) => own.id === id.slice(1))
@@ -576,42 +579,58 @@ function fileOf(specifier: string): string | undefined {
   }
 }
 
-/* The alias that resolves an import to the file its CSS is written to. A
+/* The aliases that resolve each import to the file its CSS is written to. A
    package's import is matched by its name, as `@codenhub/styles` and not
    `@codenhub/styles/tw`, its query kept. A file's is matched by its name
    only, then resolved from the importer, so `./widgets.css` and
    `../vendor/widgets.css` both reach it while another `widgets.css` keeps its
-   own. Every route Vite resolves an import by reads `resolve.alias` first, a
+   own; the files of one name share an alias, since Vite asks only the first
+   alias that matches. Every route Vite resolves an import by reads `resolve.alias` first, a
    CSS `@import` and a Sass `@use` among them. */
-function aliasOf(specifier: string, file: string, root: string): Alias {
-  const target = toPosix(file);
-  const real = fileOf(specifier);
+function aliasesOf(imports: readonly ReplacedImport[], root: string): Alias[] {
+  const aliases: Alias[] = [];
+  const byName = new Map<string, Map<string, string>>();
 
-  if (real === undefined) {
-    return {
-      find: new RegExp(`^${escapeRegExp(specifier)}(?=$|\\?)`),
-      replacement: target.replaceAll("$", "$$$$"),
-    };
+  for (const { specifier, file, from } of imports) {
+    if (from === undefined) {
+      aliases.push({
+        find: new RegExp(`^${escapeRegExp(specifier)}(?=$|\\?)`),
+        replacement: toPosix(file).replaceAll("$", "$$$$"),
+      });
+    } else {
+      const name = path.basename(from);
+      const targets = byName.get(name) ?? new Map<string, string>();
+
+      if (!targets.has(from)) {
+        targets.set(from, toPosix(file));
+      }
+      byName.set(name, targets);
+    }
+  }
+  for (const [name, targets] of byName) {
+    aliases.push({
+      find: new RegExp(`(?:^|[\\\\/])${escapeRegExp(name)}(?=$|\\?)`),
+      replacement: "$&",
+      customResolver(id: string, importer: string | undefined) {
+        const [request = "", query = ""] = id.split(/(?=\?)/);
+        let resolved: string | undefined;
+
+        if (request.startsWith(".") && importer !== undefined) {
+          resolved = path.resolve(path.dirname(importer.split("?")[0]!), request);
+        } else if (request.startsWith("/") && fs.existsSync(path.join(root, request))) {
+          resolved = path.join(root, request);
+        } else if (path.isAbsolute(request)) {
+          resolved = request;
+        }
+
+        const target = resolved === undefined ? undefined : targets.get(fileOf(resolved) ?? "");
+
+        return target === undefined ? null : `${target}${query}`;
+      },
+    });
   }
 
-  return {
-    find: new RegExp(`(?:^|[\\\\/])${escapeRegExp(path.basename(real))}(?=$|\\?)`),
-    replacement: "$&",
-    customResolver(id: string, importer: string | undefined) {
-      const [request = "", query = ""] = id.split(/(?=\?)/);
-      let resolved: string | undefined;
-
-      if (request.startsWith(".") && importer !== undefined) {
-        resolved = path.resolve(path.dirname(importer.split("?")[0]!), request);
-      } else if (request.startsWith("/") && fs.existsSync(path.join(root, request))) {
-        resolved = path.join(root, request);
-      } else if (path.isAbsolute(request)) {
-        resolved = request;
-      }
-
-      return resolved !== undefined && fileOf(resolved) === real ? `${target}${query}` : null;
-    },
-  };
+  return aliases;
 }
 
 // A file name that keeps what an import names readable, as `0-1-_codenhub_styles_native.css`.
@@ -619,11 +638,15 @@ function slugOf(specifier: string): string {
   return specifier.replaceAll(/[^\w.-]+/g, "_").slice(-60);
 }
 
-// The asset an own module is emitted as, as `icons.css` for `virtual:icons.css`.
-function assetNameOf(id: string): string {
-  const name = path.posix.basename(id.replace(/^virtual:/, ""));
-
+/* The id an own module is served as: its name, with `.css` added when it has
+   none, since Vite treats a module as CSS by its extension. */
+function cssIdOf(name: string): string {
   return name.endsWith(".css") ? name : `${name}.css`;
+}
+
+// The asset an own module is emitted as, as `icons.css` for `virtual:icons.css`, from its id, which ends in `.css`.
+function assetNameOf(id: string): string {
+  return path.posix.basename(id.replace(/^virtual:/, ""));
 }
 
 export default gampi;

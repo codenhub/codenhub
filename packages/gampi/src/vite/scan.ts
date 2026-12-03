@@ -57,8 +57,11 @@ export class ProjectScan {
   }
 
   // Whether the project names a different set of classes than before. What was read stays until every file is read again.
-  async scanAll(): Promise<boolean> {
-    const named = findNamed(this.#options);
+  /* Whether reading every file changed the set of classes. A `content` entry
+     that matches no file fails startup; once running, it matches nothing, as
+     when its last file is deleted. */
+  async scanAll({ isStartup }: { isStartup: boolean }): Promise<boolean> {
+    const named = findNamed(this.#options, isStartup);
     const byFile = new Map<string, ReadonlySet<string>>();
 
     for (const file of named) {
@@ -97,7 +100,7 @@ export class ProjectScan {
     const { root } = this.#options;
 
     if (path.basename(file) === ".gitignore" && (isInside(root, file) || ignoreFilesAbove(root).includes(file))) {
-      return this.scanAll();
+      return this.scanAll({ isStartup: false });
     }
     if (event === "delete") {
       this.#named.delete(file);
@@ -182,7 +185,7 @@ export class ProjectScan {
 /* The files the `content` entries name, each resolved from the root with the
    command's rules: a wildcard stays out of `node_modules` unless the entry
    names it, and an entry that names no file fails, naming it. */
-function findNamed({ content, root, viteRoot }: ScanOptions): Set<string> {
+function findNamed({ content, root, viteRoot }: ScanOptions, failOnUnmatched: boolean): Set<string> {
   const files = new Set<string>();
 
   for (const entry of content) {
@@ -191,7 +194,7 @@ function findNamed({ content, root, viteRoot }: ScanOptions): Set<string> {
     try {
       matched = findFiles([entry], {
         cwd: viteRoot,
-        failOnUnmatched: true,
+        failOnUnmatched,
         failOnUnreadable: true,
         skipNodeModules: true,
       });

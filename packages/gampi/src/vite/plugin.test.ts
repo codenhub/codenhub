@@ -269,6 +269,38 @@ describe("gampi/vite: a plain stylesheet", () => {
     expect(hasRuleFor(css, "gadget")).toBe(false);
     expect(hasRuleFor(css, "unused")).toBe(true);
   });
+
+  it("trims each of two configured stylesheets of the same name", async () => {
+    await writeFiles({
+      "index.html": PAGE(`<p class="widget other">Hi</p>`, "/src/main.js"),
+      "src/vendor/widgets.css": WIDGETS,
+      "src/other/widgets.css": ".other{color:green}.unused{color:blue}",
+      "src/main.js": `import "./vendor/widgets.css";\nimport "./other/widgets.css";\n`,
+    });
+
+    const { css } = await build([cssFile("src/vendor/widgets.css"), cssFile("src/other/widgets.css")]);
+
+    expect(hasRuleFor(css, "widget")).toBe(true);
+    expect(hasRuleFor(css, "other")).toBe(true);
+    expect(hasRuleFor(css, "gadget")).toBe(false);
+    expect(hasRuleFor(css, "unused")).toBe(false);
+  });
+
+  it("keeps the files it imports and the files its rules name, by paths relative to it", async () => {
+    await writeFiles({
+      "index.html": PAGE(`<p class="widget">Hi</p>`, "/src/main.js"),
+      "src/vendor/widgets.css": `@import "./reset.css";.widget{background:url(./badge.svg)}${WIDGETS}`,
+      "src/vendor/reset.css": ".reset{margin:0}",
+      "src/vendor/badge.svg": `<svg xmlns="http://www.w3.org/2000/svg"></svg>\n`,
+      "src/main.js": `import "./vendor/widgets.css";\n`,
+    });
+
+    const { css } = await build([cssFile("src/vendor/widgets.css")], { build: { assetsInlineLimit: 0 } });
+
+    expect(hasRuleFor(css, "reset")).toBe(true);
+    expect(css).toMatch(/url\("?\/assets\/badge-[\w-]+\.svg"?\)/);
+    expect(hasRuleFor(css, "gadget")).toBe(false);
+  });
 });
 
 describe("gampi/vite: a stylesheet of a source's own", () => {
@@ -301,6 +333,27 @@ describe("gampi/vite: a stylesheet of a source's own", () => {
 
       expect(html).toContain(`<script type="module" src="/@id/virtual:marks.css"></script>`);
       expect(module?.code).toContain(String.raw`.mk-star{content:\"star\"}`);
+    } finally {
+      await server.close();
+    }
+  });
+
+  it("is served as CSS for a module name with no extension", async () => {
+    await writeFiles({ "index.html": PAGE(`<i class="mk-star"></i>`), "main.js": "" });
+
+    const source: Source = { ...marks(), delivery: { module: "virtual:marks", after: "fixture-marks" } };
+    const server = await serve([source], { appType: "spa" });
+
+    try {
+      const html = await server.transformIndexHtml(
+        "/index.html",
+        await readFile(path.join(project, "index.html"), "utf8"),
+      );
+      const module = await server.transformRequest("/@id/virtual:marks.css");
+
+      expect(html).toContain(`<script type="module" src="/@id/virtual:marks.css"></script>`);
+      expect(module?.code).toContain(String.raw`.mk-star{content:\"star\"}`);
+      expect((await build([source])).css).toBe(`.mk-star{content:"star"}`);
     } finally {
       await server.close();
     }
@@ -666,10 +719,13 @@ describe("gampi/vite: vite preview", () => {
         plugins: [gampi({ sources: [kit()], content: ["templates/**/*.html"] })],
       });
 
-      expect(server.resolvedUrls?.local.length).toBeGreaterThan(0);
-      await new Promise<void>((resolve, reject) => {
-        server.httpServer.close((error) => (error ? reject(error) : resolve()));
-      });
+      try {
+        expect(server.resolvedUrls?.local.length).toBeGreaterThan(0);
+      } finally {
+        await new Promise<void>((resolve, reject) => {
+          server.httpServer.close((error) => (error ? reject(error) : resolve()));
+        });
+      }
     },
   );
 });
@@ -1607,6 +1663,22 @@ describe("gampi/vite: build --watch", { timeout: 40_000 }, () => {
 
       expect(hasRuleFor(css, "btn")).toBe(false);
     });
+  });
+
+  it("drops the classes of the last file a content entry matched, and keeps building", async () => {
+    await writeFiles({
+      "index.html": PAGE(`<p>Hello</p>`),
+      "main.js": `import "fixture-kit";\n`,
+      "templates/card.html": BUTTON,
+    });
+    await withWatchedBuild(
+      async ({ rebuild }) => {
+        const css = await rebuild(() => rm(path.join(project, "templates/card.html"), { force: true }));
+
+        expect(hasRuleFor(css, "btn")).toBe(false);
+      },
+      { sources: [kit()], content: ["templates/*.html"] },
+    );
   });
 
   it("leaves out the output it wrote, for a root named through a link and no output folder yet", async () => {
