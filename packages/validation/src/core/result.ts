@@ -225,7 +225,12 @@ export function nested(found: ValidationIssue): ValidationIssue {
   let hasParam = false;
   for (const key in all) {
     if (key !== "issues" && Object.hasOwn(all, key)) {
-      params[key] = (all as Record<string, unknown>)[key];
+      Object.defineProperty(params, key, {
+        value: (all as Record<string, unknown>)[key],
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      });
       hasParam = true;
     }
   }
