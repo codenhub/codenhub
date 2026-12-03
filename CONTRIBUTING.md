@@ -206,7 +206,7 @@ A pull request that resolves an issue says `Fixes #123` in its description, so m
 
 ### AI review
 
-No AI reviewer runs on its own. Each one draws on a limited allowance, so a review is asked for on the pull requests that need it rather than spent on every push:
+No AI reviewer runs on its own: automatic reviews are off in the CodeRabbit, cubic, and Codex dashboards, and Claude runs only from a workflow that answers a mention. Each one draws on a limited allowance, so a review is asked for on the pull requests that need it rather than spent on every push:
 
 | Reviewer   | Ask with                                 | Draws on                                               |
 | ---------- | ---------------------------------------- | ------------------------------------------------------ |
