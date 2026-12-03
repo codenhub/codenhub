@@ -248,7 +248,7 @@ Previewing the merge rather than a working tree is the one thing it does not do.
 
 `.github/workflows/publish.yml` publishes one package to npm. It is the only workflow that changes anything outside this repository, and everything about it is shaped by that.
 
-It triggers on a tag matching `@codenhub/*@*` and on nothing else. The tag names the package and the version — `@codenhub/error@0.3.0` — and that pairing is the authorization: `docs/specs/packages-lifecycle.md` requires the version in the tag to equal the version in the manifest at the tagged commit, and `hub publish` refuses the run when they disagree. A merge never publishes. A merge is a decision to change `main`, not a decision to release, and keeping them apart is what makes a version bump revertible right up until someone tags it.
+It triggers on a tag matching `@codenhub/*@*`, or on the tag of an unscoped package the workflow lists by name, such as `gampi@*`, and on nothing else. Unscoped packages are listed one by one rather than matched by `*@*`, so a tag nobody planned starts no run; a new unscoped package adds its pattern before its second release, since the first is published by hand ("Credentials" below). The tag names the package and the version — `@codenhub/error@0.3.0` — and that pairing is the authorization: `docs/specs/packages-lifecycle.md` requires the version in the tag to equal the version in the manifest at the tagged commit, and `hub publish` refuses the run when they disagree. A merge never publishes. A merge is a decision to change `main`, not a decision to release, and keeping them apart is what makes a version bump revertible right up until someone tags it.
 
 The `publish` job's body is one command:
 
