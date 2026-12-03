@@ -49,7 +49,7 @@ The median of eight rounds of each.
 | The same, invalid                      | 2.64   | 2.77   | 1.05  |
 | `array` of strings, a hundred bad ones | 0.135  | 0.140  | 1.04  |
 
-`email()` and the `record` are faster beyond what the runs differ by. Every other scenario is within it, the nested `object` and the `transform` included.
+`email()` and the `record` are faster beyond what the runs differ by. Every other scenario is within it, the nested `object` and the `transform` included. A second set of twelve rounds, of 0.6.0 built from its tag against 0.7.0, put every scenario at or above 0.6.0 (from 1.00 to 1.61), `email()` at 1.61 and the `record` at 1.22: the scenarios under 1 above are the noise, not a regression.
 
 Size, from `size.json`: the bundle of every export is 33.64 kB gzipped, from 32.77 kB. Measured with the same rolldown, 1.3.4, the typical form is 5.92 kB against 5.90 kB.
 

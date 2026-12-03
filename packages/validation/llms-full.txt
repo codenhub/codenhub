@@ -3190,7 +3190,7 @@ That is the end of the reading path, and of our opinions about `__proto__`. For 
 ## Changed
 
 - **Breaking.** `engines.node` is `>=26`, from `>=24`, so Yarn 1, and npm or pnpm with `engine-strict`, refuse to install the package on Node.js 24 or 25. Upgrade Node.js to 26, the Active LTS line.
-- `email()` validates about 1.9 times as fast, and a `record` of ten numbers about 1.4 times, measured against the published 0.6.0 with the scenarios of `pnpm bench` on Node.js 26.13.1, the median of eight whole runs of each, alternated. No other scenario moved by more than the runs differ by.
+- `email()` validates 1.6 to 1.9 times as fast, and a `record` of ten numbers 1.2 to 1.4 times, measured against 0.6.0 with the scenarios of `pnpm bench` on Node.js 26.13.1, in two sets of eight and twelve whole runs of each, alternated. No scenario is slower beyond what the runs differ by.
 - `email()` imported alone is 2.87 kB gzipped, from 3.28 kB in 0.6.0, and a lone `string()` 2.19 kB, from 2.26 kB. A lone `union` is 2.12 kB, from 1.96 kB, and the bundle of every export 33.64 kB, from 32.77 kB, as `size.json` in the package records each.
 
 ## Fixed
