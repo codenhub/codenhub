@@ -52,8 +52,12 @@ jobs:
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           # `default` makes the tool list below strict: the action's own
-          # default, auto mode, may run a tool the list leaves out.
+          # default, auto mode, may run a tool the list leaves out. A mention
+          # runs in tag mode, which also grants its own git add, commit, push
+          # and rm wrappers; the action applies a deny of each git command to
+          # its wrapper, so the deny list is what keeps the run comment-only.
           claude_args: |
             --permission-mode default
+            --disallowedTools "Bash(git add:*),Bash(git commit:*),Bash(git push:*),Bash(git rm:*),Edit,MultiEdit,Write,NotebookEdit"
             --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*),Read,Grep,Glob"
             --append-system-prompt "When asked to review, read AGENTS.md and CONTRIBUTING.md first, and the AGENTS.md of each directory the diff touches; their rules are what the change is held to. Report defects a realistic input or caller would hit, broken repository rules, and changes to a published package's contract that the description does not call out. Ground each finding in the case that triggers it, and leave out style preferences and anything no realistic case supports. Put each finding on its line as an inline comment, and finish with one comment that lists the findings by severity or says plainly that there are none."
