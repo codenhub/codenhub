@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import path from "node:path";
 
 const STRING = String.raw`"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'`;
@@ -58,4 +59,20 @@ function unquote(text: string): string {
 
 function quote(text: string): string {
   return `"${text.replaceAll(/["\\]/g, String.raw`\$&`)}"`;
+}
+
+/* A replaced import that names a file, as the source of a plain stylesheet
+   does, which a project imports by a path relative to the importer: the file,
+   as the system resolves it, relative to the working directory, as the source
+   reads it. */
+export function fileOf(specifier: string): string | undefined {
+  if (!/^\.{0,2}[\\/]/.test(specifier) && !path.isAbsolute(specifier) && !/\.css$/i.test(specifier)) {
+    return undefined;
+  }
+
+  try {
+    return fs.realpathSync.native(path.resolve(specifier));
+  } catch {
+    return undefined;
+  }
 }

@@ -5,12 +5,14 @@ import path from "node:path";
 import { ignoreFilesAbove, isInside } from "@codenhub/file-scanner";
 import type { Alias, AliasOptions, HtmlTagDescriptor, Logger, Plugin, ViteDevServer } from "vite";
 
-import { checkConfig, Claims, MIN_NODE_MAJOR } from "../claims.ts";
+import { Claims } from "../claims.ts";
+import { readOptions } from "../plugins/options.ts";
+import { type FileEvent, globBase, ProjectScan } from "../plugins/scan.ts";
+import { fileOf } from "../rebase.ts";
 import type { Config, Source } from "../source.ts";
 import { Builder, type OwnModule, type ReplacedImport, type Written } from "./builder.ts";
-import { pluginError } from "./errors.ts";
+import { LABEL, pluginError } from "./errors.ts";
 import { createOutputFolder } from "./output.ts";
-import { type FileEvent, ProjectScan } from "./scan.ts";
 
 /* Vite 6 and newer call `hotUpdate` once per environment for one change, so
    the first call's result is kept until every environment has had it. A call
@@ -18,8 +20,6 @@ import { type FileEvent, ProjectScan } from "./scan.ts";
    leaves its result kept this long once it settles: a change queued behind a
    long burst is never dropped while it is still running. */
 const CHANGE_KEPT_MS = 60_000;
-// `(` starts every extglob, as `@codenhub/file-scanner` reads them.
-const GLOB_CHARACTERS = /[*?[\]{}(]/;
 // Vite's test for a module it processes as CSS, which matches a Vue or Svelte style block by its `lang.css` query too.
 const CSS_REQUEST = /\.(?:css|less|sass|scss|styl|stylus|pcss|postcss|sss)(?:$|\?)/;
 
@@ -44,11 +44,7 @@ interface ModuleGraphOf<Module> {
  *   write.
  */
 export function gampi(config: Config): Plugin {
-  assertNodeVersion(process.versions.node);
-
-  // The content first, so a mistake in it reads with an example of the right form.
-  const content = readContentOption((config ?? {}) as Config);
-  const { sources } = readConfig(config);
+  const { sources, content } = readOptions(LABEL, config);
   const claims = new Claims(sources);
   const modules: OwnModule[] = sources.flatMap((source) =>
     "module" in source.delivery ? [{ source, name: source.delivery.module, id: cssIdOf(source.delivery.module) }] : [],
@@ -226,6 +222,8 @@ export function gampi(config: Config): Plugin {
         modules,
         claims,
         scan: new ProjectScan({
+          label: LABEL,
+          rootName: "the Vite root",
           root: root.real,
           viteRoot: root.vite,
           skip: [...outDirs.map(({ outDir }) => path.resolve(config.root, outDir)), config.cacheDir, cacheDir].map(
@@ -436,15 +434,6 @@ async function reloadWritten(server: ViteDevServer, change: () => Promise<Writte
   }
 }
 
-/* The folder a `content` entry reads from: its path up to the first segment
-   with a wildcard, as watched to see a file created there. */
-function globBase(entry: string): string {
-  const segments = entry.split(process.platform === "win32" ? /[\\/]/ : "/");
-  const literal = segments.findIndex((segment) => GLOB_CHARACTERS.test(segment));
-
-  return (literal === -1 ? segments : segments.slice(0, literal)).join("/") || ".";
-}
-
 function findsOf(alias: AliasOptions | undefined): (string | RegExp)[] {
   if (alias === undefined) {
     return [];
@@ -462,36 +451,6 @@ function isAliasedBy(find: string | RegExp, specifier: string): boolean {
   }
 
   return specifier === find || specifier.startsWith(`${find}/`);
-}
-
-// Vite 5 runs on Node.js 18, which the scan's `fs.globSync` predates.
-function assertNodeVersion(nodeVersion: string): void {
-  if (Number.parseInt(nodeVersion, 10) < MIN_NODE_MAJOR) {
-    throw pluginError(`this plugin needs Node.js ${MIN_NODE_MAJOR} or newer; this is Node.js ${nodeVersion}.`);
-  }
-}
-
-function readConfig(config: Config): Config {
-  try {
-    return checkConfig(config, "the configuration", "pass gampi({ sources: [...] })");
-  } catch (error) {
-    throw pluginError((error as Error).message);
-  }
-}
-
-// A copy, so a configuration that changes its array later does not change what is read.
-function readContentOption({ content }: Config): readonly string[] {
-  if (content === undefined) {
-    return [];
-  }
-  if (!Array.isArray(content) || !content.every((entry) => typeof entry === "string")) {
-    throw pluginError(`content must be an array of paths or globs, as in content: ["../shared/**/*.html"].`);
-  }
-  if (content.some((entry) => entry.trim() === "")) {
-    throw pluginError("content holds an empty entry; remove it or name a path or glob.");
-  }
-
-  return [...content];
 }
 
 /* Where Vite keeps its own generated files, found as Vite 5 to 8 find it,
@@ -561,22 +520,6 @@ function escapeRegExp(text: string): string {
 
 function toPosix(file: string): string {
   return file.split(path.sep).join("/");
-}
-
-/* A replaced import that names a file, as the source of a plain stylesheet
-   does, which a project imports by a path relative to the importer: the file,
-   as the system resolves it, relative to the working directory, as the source
-   reads it. */
-function fileOf(specifier: string): string | undefined {
-  if (!/^\.{0,2}[\\/]/.test(specifier) && !path.isAbsolute(specifier) && !/\.css$/i.test(specifier)) {
-    return undefined;
-  }
-
-  try {
-    return fs.realpathSync.native(path.resolve(specifier));
-  } catch {
-    return undefined;
-  }
 }
 
 /* The aliases that resolve each import to the file its CSS is written to. A

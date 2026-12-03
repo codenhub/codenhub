@@ -19,9 +19,13 @@ import type { Claims } from "../claims.ts";
 import { cannotRead, pluginError } from "./errors.ts";
 
 export interface ScanOptions {
-  // The Vite root, as the system resolves it.
+  // The plugin, as `gampi/vite`, which every error names.
+  label: string;
+  // What the root is to the project, as `the Vite root`, which an error names.
+  rootName: string;
+  // The root, as the system resolves it.
   root: string;
-  // The Vite root as Vite names it, which a relative `content` entry is read from, as Vite reads its other paths.
+  // The root as the bundler names it, which a relative `content` entry is read from, as the bundler reads its other paths.
   viteRoot: string;
   // Folders under the root never read: build output and caches.
   skip: readonly string[];
@@ -31,7 +35,7 @@ export interface ScanOptions {
   claims: Claims;
 }
 
-/* The extensions Vite processes as CSS. A property value is a word too, and
+/* The extensions bundlers process as CSS. A property value is a word too, and
    `border: 1px solid` would keep `.solid`. */
 const STYLESHEET = /\.(?:css|less|sass|scss|styl|stylus|pcss|postcss|sss)$/i;
 const NONE: ReadonlySet<string> = new Set();
@@ -66,12 +70,12 @@ export class ProjectScan {
 
     for (const file of named) {
       // oxlint-disable-next-line no-await-in-loop -- one file at a time, so a large project holds one file's text
-      byFile.set(file, await this.#classesIn(readNamed(file)));
+      byFile.set(file, await this.#classesIn(readNamed(this.#options.label, file)));
     }
-    for (const file of walk({ root: this.#options.root, skip: this.#skip })) {
+    for (const file of walk(this.#options.label, { root: this.#options.root, skip: this.#skip })) {
       if (!named.has(file) && !STYLESHEET.test(file)) {
         // oxlint-disable-next-line no-await-in-loop -- as above
-        byFile.set(file, await this.#classesIn(readWalked(file)));
+        byFile.set(file, await this.#classesIn(readWalked(this.#options.label, file)));
       }
     }
 
@@ -111,14 +115,14 @@ export class ProjectScan {
       this.#named.add(file);
       await waitUntilWritten(file);
 
-      return this.#record(file, await this.#classesIn(readNamed(file)));
+      return this.#record(file, await this.#classesIn(readNamed(this.#options.label, file)));
     }
-    if (STYLESHEET.test(file) || !isWalkedOrFail({ root, skip: this.#skip }, file)) {
+    if (STYLESHEET.test(file) || !isWalkedOrFail(this.#options.label, { root, skip: this.#skip }, file)) {
       return false;
     }
     await waitUntilWritten(file);
 
-    return this.#record(file, await this.#classesIn(readWalked(file)));
+    return this.#record(file, await this.#classesIn(readWalked(this.#options.label, file)));
   }
 
   classes(): Set<string> {
@@ -182,10 +186,22 @@ export class ProjectScan {
   }
 }
 
+// `(` starts every extglob, as `@codenhub/file-scanner` reads them.
+const GLOB_CHARACTERS = /[*?[\]{}(]/;
+
+/* The folder a `content` entry reads from: its path up to the first segment
+   with a wildcard, as watched to see a file created there. */
+export function globBase(entry: string): string {
+  const segments = entry.split(process.platform === "win32" ? /[\\/]/ : "/");
+  const literal = segments.findIndex((segment) => GLOB_CHARACTERS.test(segment));
+
+  return (literal === -1 ? segments : segments.slice(0, literal)).join("/") || ".";
+}
+
 /* The files the `content` entries name, each resolved from the root with the
    command's rules: a wildcard stays out of `node_modules` unless the entry
    names it, and an entry that names no file fails, naming it. */
-function findNamed({ content, root, viteRoot }: ScanOptions, failOnUnmatched: boolean): Set<string> {
+function findNamed({ content, label, root, rootName, viteRoot }: ScanOptions, failOnUnmatched: boolean): Set<string> {
   const files = new Set<string>();
 
   for (const entry of content) {
@@ -200,12 +216,13 @@ function findNamed({ content, root, viteRoot }: ScanOptions, failOnUnmatched: bo
       });
     } catch (error) {
       if (!(error instanceof UnmatchedEntryError)) {
-        throw cannotRead({ file: (error as { path?: string }).path ?? entry, error, remedy: "change content" });
+        throw cannotRead({ label, file: (error as { path?: string }).path ?? entry, error, remedy: "change content" });
       }
       // The scanner's advice for no cause it can name is to run from the project root, which a plugin does not choose.
       throw pluginError(
+        label,
         error.reason === undefined
-          ? `content "${entry}" matches no file in ${viteRoot}; check the path, which is read from the Vite root.`
+          ? `content "${entry}" matches no file in ${viteRoot}; check the path, which is read from ${rootName}.`
           : `content ${error.message}`,
       );
     }
@@ -225,7 +242,7 @@ function toWalkedPath({ root, viteRoot }: Pick<ScanOptions, "root" | "viteRoot">
 }
 
 // A file a `content` entry names, read as the command reads it, or nothing when it was deleted since.
-function readNamed(file: string): string | undefined {
+function readNamed(label: string, file: string): string | undefined {
   try {
     for (const text of readFiles([file], { failOnUnreadable: true })) {
       return text;
@@ -233,12 +250,12 @@ function readNamed(file: string): string | undefined {
 
     return undefined;
   } catch (error) {
-    throw cannotRead({ file, error, remedy: "remove it from content" });
+    throw cannotRead({ label, file, error, remedy: "remove it from content" });
   }
 }
 
 // A file's text, or nothing for a binary file or one deleted since the walk found it.
-function readWalked(file: string): string | undefined {
+function readWalked(label: string, file: string): string | undefined {
   try {
     if (isBinary(file)) {
       return undefined;
@@ -254,34 +271,35 @@ function readWalked(file: string): string | undefined {
       return undefined;
     }
 
-    throw unreadable(file, error);
+    throw unreadable(label, file, error);
   }
 }
 
 /* The walk's failures, in the plugin's words: a `.gitignore` is read before
    any rule applies, so no `.gitignore` can leave it out. */
-function* walk(options: WalkOptions): Generator<string, void, undefined> {
+function* walk(label: string, options: WalkOptions): Generator<string, void, undefined> {
   try {
     yield* walkProject(options);
   } catch (error) {
-    throw fromWalk(error);
+    throw fromWalk(label, error);
   }
 }
 
-function isWalkedOrFail(options: WalkOptions, file: string): boolean {
+function isWalkedOrFail(label: string, options: WalkOptions, file: string): boolean {
   try {
     return isWalked(options, file);
   } catch (error) {
-    throw fromWalk(error);
+    throw fromWalk(label, error);
   }
 }
 
-function fromWalk(error: unknown): unknown {
+function fromWalk(label: string, error: unknown): unknown {
   if (!(error instanceof UnreadablePathError)) {
     return error;
   }
 
   return cannotRead({
+    label,
     file: error.path,
     error: error.cause,
     remedy: error.isIgnoreFile ? "remove it" : "add it to .gitignore",
@@ -289,6 +307,6 @@ function fromWalk(error: unknown): unknown {
 }
 
 // A file the walk found and cannot read, which `.gitignore` can leave out.
-function unreadable(file: string, error: unknown): Error {
-  return cannotRead({ file, error, remedy: "add it to .gitignore" });
+function unreadable(label: string, file: string, error: unknown): Error {
+  return cannotRead({ label, file, error, remedy: "add it to .gitignore" });
 }

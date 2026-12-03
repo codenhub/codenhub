@@ -122,7 +122,7 @@ A project with one package names one. `gampi`'s own `css(file)` makes the source
 
 One rule, implemented once, for every input on every route. Only the starting point differs:
 
-- **The plugins read the project root**, the Vite root or, for PostCSS, the working directory, by the rules `viteStyles` follows today ([Which files are read](../../packages/styles/docs/internal/vite.md#which-files-are-read)). They follow `.gitignore` with git's precedence and never read `node_modules`, `.git`, build output, the cache folders, stylesheets, binaries, or a copy of an input's own files. `content` adds files outside the root, and an entry that names no file fails startup.
+- **The plugins read the project root**, the Vite root or, for PostCSS, the working directory, by the rules `viteStyles` follows today ([Which files are read](../../packages/styles/docs/internal/vite.md#which-files-are-read)). They follow `.gitignore` with git's precedence and never read `node_modules`, `.git`, build output and the cache folders (under PostCSS, only once ignored, as [PostCSS](#postcss) records), stylesheets, binaries, or a copy of an input's own files. `content` adds files outside the root, and an entry that names no file fails startup.
 - **The command reads the `--content` entries it is given**, by the rules `chs build` follows today. It tries a literal path before a glob, and a wildcard does not enter `node_modules` unless the entry names it. It fails on an entry that names no file or a file it cannot read, and it never reads the output or a copy of an input's own files.
 
 The root is read whole at startup and followed by the watcher, so the stylesheet is complete before the first page loads. Today `viteIcons` adds an icon only once a module that names it is transformed. The PostCSS plugin reports the root and each `content` folder to the bundler as dependencies, so a bundler that watches rebuilds when a template changes.
@@ -156,6 +156,12 @@ export default { plugins: [gampi(config)] };
 ```
 
 The options are the Vite plugin's. The plugin goes before `postcss-import`, so the imports it replaces are still there to replace.
+
+A replaced import becomes the source's rules where it stood, so the output is plain CSS whether or not an import inliner runs after it. An `@import` after a rule is ignored, by `postcss-import` and by browsers alike, so the plugin fails naming an `@import` that follows a replaced one and the import to move it above. Layers fix the cascade of both packages' rules, so moving a replaced import below the others changes no rule's weight. An import with conditions, such as `layer(vendor)`, fails too, since wrapping its rules would nest the layers they declare. A stylesheet that imports nothing a source replaces or follows is left alone and reads no file.
+
+The plugin reads the project again for each stylesheet it changes, on every run. PostCSS tells a plugin nothing about which file changed, so a scan kept between runs could miss a class added since, and a project usually has one or two stylesheets that import a package. The working directory has no build output or cache folder the plugin knows of, as Vite's `outDir` and `cacheDir` are, so it leaves out only what `.gitignore` does: a project whose build output is not ignored has the classes in it read, and should ignore it.
+
+Rejected: **writing each replaced copy to a cache file and pointing the import at it**, as the Vite plugin does. Any import order would work, but without an inliner after it, as with plain `postcss-cli`, the shipped stylesheet would import a file under `node_modules/.cache`. Rejected too: **moving the later imports above the replaced one**, which would let an import that declares layers fix their order before the packages' own statement does.
 
 ## Delivery
 
