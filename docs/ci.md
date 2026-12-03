@@ -284,7 +284,7 @@ The first release still ends in the workflow, though, because it still needs its
 
 A tag push runs this workflow, and `hub publish`, as they were at the tagged commit, so that no-op exists only for tags on commits that carry it. A tag added to an older commit, to record a version published before tags were kept, runs whatever that commit had: nothing at all before this workflow existed, and a refused publish between then and the no-op. Such a tag still does its real job — the documentation site reads it on its next build — but it does not trigger that build, and a refused run it starts can be cancelled.
 
-A tag can be pushed by anyone with write access, from any commit. The job therefore runs in the `npm` environment, which is where a required reviewer is configured. Until one is, the environment exists with no protection rules and the workflow runs unimpeded; the environment is what gives that decision somewhere to live.
+A tag can be pushed by anyone with write access, from any commit. The job therefore runs in the `npm` environment, which requires a maintainer's approval before it starts and admits only the tags it lists, `@codenhub/*@*` and one pattern per unscoped package. That list is repository settings, separate from the workflow's trigger, and the two must name the same patterns: a tag the trigger accepts but the environment does not starts a run that fails before publishing, so a new unscoped package adds its pattern to both.
 
 ### Not covered yet
 
