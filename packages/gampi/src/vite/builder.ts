@@ -1,8 +1,8 @@
 import { type Claims, cssOf } from "../claims.ts";
+import type { FileEvent, ProjectScan } from "../plugins/scan.ts";
+import { rebase } from "../rebase.ts";
 import type { Source } from "../source.ts";
 import { writeIfChanged } from "./output.ts";
-import { rebase } from "./rebase.ts";
-import type { FileEvent, ProjectScan } from "./scan.ts";
 
 /**
  * An import a source replaces, and the file its CSS is written to, which the

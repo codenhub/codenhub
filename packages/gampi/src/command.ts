@@ -8,6 +8,7 @@ import { findFiles, readFiles, UnmatchedEntryError } from "@codenhub/file-scanne
 
 import { checkConfig, Claims, cssOf, HEAD, HEAD_BYTES, MIN_NODE_MAJOR, OWN_HEAD } from "./claims.ts";
 import { createTemporary, replaceFile, systemReason } from "./output.ts";
+import { fileOf, rebase } from "./rebase.ts";
 import type { Config, Source } from "./source.ts";
 import { format, parse } from "./tree.ts";
 import { LAYER_ORDER } from "./variants.ts";
@@ -213,7 +214,12 @@ async function build(options: BuildOptions, io: CliIo): Promise<string> {
 
   for (const source of config.sources) {
     // oxlint-disable-next-line no-await-in-loop -- one source at a time, so a failure names the first that failed
-    written.push(await cssOf(source, found.get(source)!));
+    const css = await cssOf(source, found.get(source)!);
+    // A plain stylesheet's relative paths, rewritten to reach the same files from the output.
+    const { replaces } = (source.delivery ?? {}) as { replaces?: readonly string[] };
+    const from = replaces?.map(fileOf).find(Boolean);
+
+    written.push(from === undefined ? css : rebase(css, from, resolved));
   }
 
   const body = `${LAYER_ORDER}${written.join("")}`;

@@ -114,6 +114,27 @@ describe("build", () => {
     );
   });
 
+  it("rewrites a plain stylesheet's relative paths to reach the same files from the output", async () => {
+    const widgets = path.join(project, "vendor", "widgets.css");
+
+    await mkdir(path.dirname(widgets));
+    await writeFile(widgets, "");
+    await writeFile(
+      path.join(project, "widgets.config.mjs"),
+      `export default { sources: [{ name: "widgets", delivery: { replaces: [${JSON.stringify(widgets)}] }, isClass: (word) => word === "btn", css: () => '@import "./reset.css";.btn{background:url(badge.svg)}' }] };
+`,
+    );
+
+    expect(await build("build", "--config", "widgets.config.mjs", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(
+      0,
+    );
+
+    expect(await readOutput()).toBe(
+      `/*! gampi */
+${LAYER_ORDER}@import "./vendor/reset.css";.btn{background:url(./vendor/badge.svg)}`,
+    );
+  });
+
   it("reports the output path and its size in bytes", async () => {
     expect(await build("build", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(0);
 
