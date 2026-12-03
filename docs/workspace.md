@@ -72,6 +72,8 @@ The TypeScript and Vitest configurations depend on how the project runs its chec
 | `.prettierignore`     | Also keeps the vendored icon attributions in `packages/icons/data/` and the skills' eval fixtures as received.                                                                                   |
 | `.gitattributes`      | Also keeps the skills' CSV eval fixtures byte-for-byte, line endings included.                                                                                                                   |
 | `patches/`            | pnpm patches for dependencies, each named by `patchedDependencies` in `pnpm-workspace.yaml` with the reason and the condition for removing it.                                                   |
+| `.coderabbit.yaml`    | CodeRabbit: automatic reviews off, so it reviews only when asked, as [Contributing](../CONTRIBUTING.md#ai-review) describes.                                                                     |
+| `cubic.yaml`          | cubic: every branch ignored for automatic reviews, so it reviews only when asked, as [Contributing](../CONTRIBUTING.md#ai-review) describes.                                                     |
 | `.github/labels.json` | The fixed issue label groups; `pnpm hub labels` adds a `pkg:` and `app:` label per package and app.                                                                                              |
 
 ### Two formatters
