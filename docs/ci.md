@@ -1,6 +1,6 @@
 ---
 status: IMPLEMENTED
-last_updated: 2026-11-25
+last_updated: 2026-12-03
 scope: Continuous integration workflows and the checks that report on pull requests.
 ---
 
@@ -95,7 +95,7 @@ The gate also catches what an install itself writes. A tracked `bin` target has 
 
 ## Changing the workflow
 
-Prefer adding a script to `package.json` over adding a step to the workflow. A step only CI can run is a step nobody can reproduce before pushing, and that is how CI turns into a second build system.
+Prefer adding a check to the gate over adding a step to the workflow. A step only CI can run is a step nobody can reproduce before pushing, and that is how CI turns into a second build system.
 
 ### Pinning third-party actions
 
