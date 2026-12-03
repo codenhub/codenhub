@@ -10,18 +10,22 @@ on:
   pull_request_review_comment:
     types: [created]
 
-concurrency:
-  group: ${{ github.workflow }}-${{ github.event.issue.number || github.event.pull_request.number }}
-  cancel-in-progress: false
-
 permissions:
   contents: read
 
 jobs:
   review:
+    # The author check runs before the queue below: a group holds one pending
+    # run and a newer one replaces it, so a mention the action would reject
+    # must never enter it, or it would discard a maintainer's queued review.
     if: >-
       contains(github.event.comment.body, '@claude') &&
-      (github.event_name == 'pull_request_review_comment' || github.event.issue.pull_request)
+      (github.event_name == 'pull_request_review_comment' || github.event.issue.pull_request) &&
+      contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association)
+    # One review per pull request at a time; a running one is never cancelled.
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.event.issue.number || github.event.pull_request.number }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
