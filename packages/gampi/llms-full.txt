@@ -271,7 +271,7 @@ On every route, each relative path the stylesheet names in an `@import` or a `ur
 - **It writes no variant.** A class under a variant is claimed only when the stylesheet itself compiles it: `md:card` is found when the stylesheet holds a `.md\:card` rule, and never invented from `.card`. A selector does not say which class a rule belongs to, so renaming a class inside it would give the variant rules the plain class never had.
 - **It does not minify.** It writes the kept rules as the stylesheet wrote them, comments and spacing included. Minify the stylesheet first, or let your bundler minify the result.
 - **It does not understand nesting.** A nested rule, such as `.card { &:hover { … } .title { … } }`, stays or goes with its outer rule, and a class that only a nested selector names, `title` here, is not claimed: a template naming only `title` keeps nothing. Compile nesting away before `gampi` reads the stylesheet, or write the rule flat.
-- **It reads the file once.** The source reads the stylesheet the first time it is asked about a class, and keeps that text. Under `vite` or a watching PostCSS build, an edit to the stylesheet itself does not reach the trimmed copy until you restart; an edit to a template does. The command reads it on every run, so it is unaffected.
+- **It follows edits.** The source reads the stylesheet the first time it is asked about a class. The Vite plugin reads it again when it changes, and the PostCSS plugin on every run, so an edit to the stylesheet itself reaches the trimmed copy like an edit to a template. The command reads it on every run.
 
 ## Next
 
@@ -533,7 +533,7 @@ The dev server follows every file the plugin read, with no reload by hand:
 - **A file outside the root** that `content` names is followed too, as is a new file created in a folder a `content` entry reads from, except under `node_modules`, which Vite's watcher leaves out.
 - **A stylesheet that cannot be written** shows its error on the page and in the terminal, and is written on the next change.
 
-A `css(file)` source reads its stylesheet once, so an edit to that stylesheet itself shows up only after you restart Vite. Edits to the files that name its classes show up live.
+A `css(file)` source reads its stylesheet again when it changes, and the plugin then reads the project again, since the stylesheet decides which words are classes. An edit to it shows up live, as an edit to the files that name its classes does.
 
 ### `vite build --watch`
 
@@ -665,7 +665,7 @@ It has no build output folder to leave out, as Vite's plugin does. If your build
 
 So that a watching bundler runs the stylesheet again when a template changes, the plugin reports the working directory and each `content` entry's folder to it as directory dependencies, and each other file it read, such as a `.gitignore` above the project, as a file dependency. A bundler that honors PostCSS dependency messages, as webpack's `postcss-loader` and Vite do, rebuilds on its own.
 
-A `css(file)` source reads its stylesheet once per process, so under a watching bundler an edit to that stylesheet itself shows up after a restart. Edits to the files that name its classes show up on the next run.
+A `css(file)` source reads its stylesheet again on every run, so an edit to that stylesheet shows up on the next run, as an edit to the files that name its classes does.
 
 ## Errors
 
@@ -861,9 +861,8 @@ The class is in your markup, the rule is in the source's stylesheet, and the out
 3. **Is the source in `sources`?** Installing a package does nothing until the configuration lists its source.
 4. **Is it a variant `css(file)` cannot write?** `md:card` gets a rule from a plain stylesheet only when that stylesheet compiles `.md\:card` itself. [Configuration](docs/configuration.md#what-it-does-not-do) explains why.
 5. **Is it inside a nested rule?** A class that only a nested selector names, as `.title` in `.card { .title { … } }`, is not claimed by `css(file)`. Flatten the rule, or compile nesting away first.
-6. **Did you edit the stylesheet itself while Vite ran?** A `css(file)` source reads its stylesheet once. Restart the dev server.
-7. **Under PostCSS, is the import there when `gampi` runs?** If `postcss-import` runs first, it inlines the full stylesheet and `gampi` finds nothing to replace. Put `gampi(config)` first in `plugins`.
-8. **Under Vite, does your own alias map the import?** The plugin warns once at startup, `resolve.alias already maps …`, and leaves that import untrimmed. Remove the alias.
+6. **Under PostCSS, is the import there when `gampi` runs?** If `postcss-import` runs first, it inlines the full stylesheet and `gampi` finds nothing to replace. Put `gampi(config)` first in `plugins`.
+7. **Under Vite, does your own alias map the import?** The plugin warns once at startup, `resolve.alias already maps …`, and leaves that import untrimmed. Remove the alias.
 
 ## A rule ships that nothing uses
 

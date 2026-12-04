@@ -140,6 +140,20 @@ describe("gampi/postcss: a plain stylesheet", () => {
     expect(css).toBe(`@import "./vendor/reset.css";.widget{background:url(./vendor/badge.svg)}`);
   });
 
+  it("reads the stylesheet again on each run, so an edit to it reaches the next", async () => {
+    await writeFiles({ "index.html": `<p class="widget badge">Hi</p>`, "src/vendor/widgets.css": WIDGETS });
+
+    const plugin = gampi({ sources: [cssFile("src/vendor/widgets.css")] });
+    const from = path.join(project, "src", "app.css");
+    const input = `@import "./vendor/widgets.css";`;
+
+    expect((await postcss([plugin]).process(input, { from })).css).toBe(`.widget{color:red}`);
+
+    await writeFiles({ "src/vendor/widgets.css": ".widget{color:green}.badge{color:teal}" });
+
+    expect((await postcss([plugin]).process(input, { from })).css).toBe(`.widget{color:green}.badge{color:teal}`);
+  });
+
   it("leaves another stylesheet of the same name alone", async () => {
     await writeFiles({ "src/vendor/widgets.css": WIDGETS, "src/other/widgets.css": ".other{color:red}" });
 

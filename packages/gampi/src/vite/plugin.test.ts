@@ -1011,6 +1011,36 @@ describe("gampi/vite: live update", { timeout: 40_000 }, () => {
     );
   });
 
+  it("updates a plain stylesheet's trimmed copy when the stylesheet itself changes", async () => {
+    await writeFiles({
+      "index.html": PAGE(`<p>Hello</p>`),
+      "main.js": `import "./vendor/widgets.css";
+import "./view.js";
+`,
+      "view.js": VIEW(`<p class="widget badge">Hi</p>`),
+      "vendor/widgets.css": ".widget{color:red}.gadget{color:blue}",
+    });
+    await withDevServer(
+      async (dev) => {
+        const stylesheet = await loadPage(dev);
+
+        expect(hasRuleFor(await dev.fetch(stylesheet, "text/css"), "badge")).toBe(false);
+
+        const from = dev.messages.length;
+
+        await writeFiles({ "vendor/widgets.css": ".widget{color:green}.gadget{color:blue}.badge{color:teal}" });
+        await dev.waitFor((message) => updates(message, stylesheet), from);
+
+        const css = await dev.fetch(stylesheet, "text/css");
+
+        expect(hasRuleFor(css, "badge")).toBe(true);
+        expect(css).toContain("color:green");
+        expect(hasRuleFor(css, "gadget")).toBe(false);
+      },
+      { sources: [cssFile("vendor/widgets.css")] },
+    );
+  });
+
   it("keeps the changed file's own update beside the stylesheet's", async () => {
     await writeFiles(SCRIPT_PAGE);
     await withDevServer(async (dev) => {

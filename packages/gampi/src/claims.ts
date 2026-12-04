@@ -23,6 +23,11 @@ export class Claims {
     this.sources = sources;
   }
 
+  /** Forgets which sources claim which words, after a source's classes changed. */
+  forget(): void {
+    this.#claims.clear();
+  }
+
   /** The sources that claim `word`. */
   claimants(word: string): Source[] {
     let claimed = this.#claims.get(word);
