@@ -120,6 +120,7 @@ Forms make good families because they have a natural order, such as length, temp
 Coined names are the easiest to own and the hardest to make meaningful. Build them from a meaningful root so they still have a story.
 
 - **Blend.** Join two words at a shared sound: Netflix, Pinterest, Microsoft, Instagram, Zillow (zillions and pillow).
+- **Phrase fusion.** Join a word from the field to a particle or a short phrase people already say: LogMeIn, Hopin ("hop in"). It says what the thing does in everyday words and stays short. Build every combination of the field's words and particles rather than the few that come to mind, since the good ones are often pairs nobody tried. Weigh how each reads in writing: a fusion ending in "in" can read as "-ing", a particle can merge into a different word, and one letter from a competitor's fusion in the same category sends search traffic to them.
 - **Truncate.** Cut a meaningful word down: Insta, Tumblr from tumbler.
 - **Respell.** Change a real word's spelling: Google from googol, Lyft. Respellings that drop vowels make people ask "how do you spell that?".
 - **Invented word.** Alternate consonants and vowels into a word with no prior meaning, as in Kodak and Xano. Check that the result doesn't mean something in another language: Hulu, for example, is also a Chinese word for a gourd.
