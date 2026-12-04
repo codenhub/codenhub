@@ -199,8 +199,8 @@ catalogs:
       specifier: ^5.20261128.1
       version: 5.20261129.1
     '@codenhub/error':
-      specifier: ^0.3.0
-      version: 0.3.0
+      specifier: ^0.4.0
+      version: 0.4.0
     '@codenhub/jwt':
       specifier: ^0.1.0
       version: 0.1.0
@@ -650,7 +650,7 @@ importers:
     devDependencies:
       '@codenhub/error':
         specifier: 'catalog:'
-        version: 0.3.0(react@19.3.1)(svelte@5.59.2)
+        version: 0.4.0(react@19.3.1)(svelte@5.59.2)
       '@playwright/test':
         specifier: 'catalog:'
         version: 1.63.0
@@ -1007,7 +1007,7 @@ importers:
         version: 5.20261129.1
       '@codenhub/error':
         specifier: 'catalog:'
-        version: 0.3.0(react@19.3.1)(svelte@5.59.2)
+        version: 0.4.0(react@19.3.1)(svelte@5.59.2)
       '@playwright/test':
         specifier: 'catalog:'
         version: 1.63.0
@@ -1687,9 +1687,9 @@ packages:
       vitest:
         optional: true
 
-  '@codenhub/error@0.3.0':
-    resolution: {integrity: sha512-C5rxfj1GnC79PA2tyCzj/JYeQXXmyb6E+zBuzh2Ha865rgWFOfkJZCbTC+WH5Fee6wEvNQ0qnB/zDxzvqGXlfA==}
-    engines: {node: '>=24'}
+  '@codenhub/error@0.4.0':
+    resolution: {integrity: sha512-El+Wc86krt/rxk+BiwR7YSbAhUXS2scvIw8s39gyXIbYZrsoHph6ZvLLg1HSjUp8ox1qaef3QL+sAfj2/7xt7g==}
+    engines: {node: '>=26'}
     peerDependencies:
       react: '>=18.0.0'
       svelte: '>=5.3.0'
@@ -5489,7 +5489,7 @@ snapshots:
     optionalDependencies:
       vitest: 4.1.12(@types/node@26.6.11)(@vitest/coverage-v8@4.1.12)(jsdom@31.0.1)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.108.2)(yaml@2.9.1))
 
-  '@codenhub/error@0.3.0(react@19.3.1)(svelte@5.59.2)':
+  '@codenhub/error@0.4.0(react@19.3.1)(svelte@5.59.2)':
     optionalDependencies:
       react: 19.3.1
       svelte: 5.59.2
