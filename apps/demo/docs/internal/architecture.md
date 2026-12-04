@@ -18,7 +18,7 @@ The header, footer, theme toggle, skip link, and `robots.txt` / `sitemap.xml` bo
 
 ## Icons
 
-`@codenhub/icons/vite` runs in **CSS mode**, not SVG mode. The shell's `<i class="ic-…">` markup resolves under `node_modules`, which the plugin's per-file scan skips in either mode; CSS mode picks those classes up through a `content` glob instead and serves mask rules that apply to any element, where SVG mode would leave them unrendered. `virtual:icons.css`, imported by the shell's base layout, carries the base rules and the generated masks, so `src/styles/global.css` must not also `@import "@codenhub/icons"`. The aggregated package demos each bring their own icon handling and are untouched by this.
+Styles and icons build through `gampi/vite`, with the `@codenhub/styles` and `@codenhub/icons` sources. `@codenhub/styles/native` is replaced with the rules the app's classes use, and the icon masks arrive through `virtual:icons.css`, imported by the shell's base layout; `src/styles/global.css` imports `@codenhub/icons` for the base rules. The shell's `<i class="ic-…">` markup resolves under `node_modules`, which `gampi` does not read, so a `content` glob names the shell's sources. Icons use masks rather than `@codenhub/icons/vite`'s SVG mode, which would leave the shell's markup unrendered. The aggregated package demos are built on their own and are untouched by this.
 
 ## Build
 

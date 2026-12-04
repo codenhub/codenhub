@@ -15,4 +15,12 @@ describe("Astro configuration", () => {
 
     expect(iconsPlugin).toBeDefined();
   });
+
+  it("builds its styles through gampi", () => {
+    const gampiPlugin = (config.vite?.plugins as { name?: string }[] | undefined)?.find(
+      (plugin) => plugin?.name === "gampi",
+    );
+
+    expect(gampiPlugin).toBeDefined();
+  });
 });

@@ -1,9 +1,9 @@
 @import "@codenhub/styles/native";
+@import "@codenhub/icons";
 @import "@codenhub/app-shell/styles.css";
-/* The icon base rules, size classes, and generated mask rules arrive through
-   `virtual:icons.css`, which the shared base layout imports. In CSS mode that
-   stylesheet carries the base, so a separate `@import "@codenhub/icons"` here
-   would only duplicate it. */
+/* `@codenhub/icons` is the icon base rules; the rules of the icons this app
+   names arrive through `virtual:icons.css`, which the shared base layout
+   imports. */
 
 /* Page width, gutter, and centering come from `.shell-content` in
    `@codenhub/app-shell/styles.css`, so the page lines up with the header and

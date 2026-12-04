@@ -29,7 +29,7 @@ Durable direction for the workspace: what is being worked on now, what is intend
 
   2. **A specification the CSS packages share**, `docs/specs/css-packages.md`: the cascade layer each package writes into, the list of variants, class prefixes and reserved names, how the size scales relate (`ic-sm` beside `.sm`), and the custom property namespaces. It is what makes "either or both" safe, and what `@codenhub/icons` is brought to. Settled, and `@codenhub/icons` 0.5.0 is brought to it.
   3. **The parity and scope work in `@codenhub/styles`**: composing a class of one's own without Tailwind, and the final boundary of the utility list, as [its roadmap](../packages/styles/docs/internal/roadmap.md#planned) records.
-  4. **First-party apps on the canonical route.** `apps/www` and `apps/demo` import `@codenhub/styles/native` whole and untrimmed, and `apps/docs` runs Tailwind, so no app here runs the route the packages call canonical. `apps/www` and `apps/demo` move to `gampi`.
+  4. **First-party apps on the canonical route.** `apps/www` and `apps/demo` imported `@codenhub/styles/native` whole and untrimmed, and `apps/docs` runs Tailwind, so no app here ran the route the packages call canonical. `apps/www` and `apps/demo` now build through `gampi/vite` from the workspace; `apps/www` keeps `@codenhub/icons/vite` for its inline SVG icons, which [CSS build](specs/css-build.md#delivery) leaves out of `gampi`.
   5. **`@codenhub/icons` brought up to it** once 1 and 2 land. Variants and a cascade layer without Tailwind landed in 0.5.0, writing through the generator; reading a project's files through `@codenhub/file-scanner`'s rules waits on the shared Vite plugin, as [its roadmap](../packages/icons/docs/internal/roadmap.md#planned) records.
 
 ## Planned
