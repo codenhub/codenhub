@@ -481,8 +481,13 @@ describe("failures", () => {
     ["an empty list of sources", "export default { sources: [] };", "lists no sources"],
     ["a source with no css method", 'export default { sources: [{ name: "x", isClass: () => true }] };', "source 1"],
     [
+      "a source with no delivery",
+      'export default { sources: [{ name: "x", isClass: () => true, css: () => "" }] };',
+      "source 1, x, has no delivery",
+    ],
+    [
       "content that is not a list",
-      'export default { sources: [{ name: "x", isClass: () => true, css: () => "" }], content: "a.html" };',
+      'export default { sources: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "" }], content: "a.html" };',
       "content",
     ],
   ])("rejects a config with %s", async (_, text, message) => {

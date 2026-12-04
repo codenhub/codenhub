@@ -33,7 +33,7 @@ beforeEach(async () => {
   await writeFile(path.join(project, "app", "show.html"), '<button class="btn">Save</button>\n');
   await writeFile(
     path.join(project, "gampi.config.mjs"),
-    'export default { sources: [{ name: "x", isClass: (w) => w === "btn", css: (found) => [...found].map((c) => "." + c + "{}").join("") }] };\n',
+    'export default { sources: [{ name: "x", delivery: { replaces: ["x"] }, isClass: (w) => w === "btn", css: (found) => [...found].map((c) => "." + c + "{}").join("") }] };\n',
   );
   stderr = [];
   opened = [];

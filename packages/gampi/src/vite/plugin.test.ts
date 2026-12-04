@@ -1564,6 +1564,16 @@ describe("gampi/vite: the configuration", () => {
   it.each([
     ["no sources", {}, "lists no sources"],
     ["something that is not a source", { sources: [{ name: "x" }] }, "source 1 is not a source"],
+    [
+      "a source with no delivery",
+      { sources: [{ ...kit(), delivery: undefined }] },
+      "source 1, fixture-kit, has no delivery",
+    ],
+    [
+      "a source whose delivery is neither shape",
+      { sources: [{ ...kit(), delivery: { replaces: "fixture-kit" } }] },
+      "source 1, fixture-kit, has no delivery",
+    ],
     ["an empty content entry", { sources: [kit()], content: [" "] }, "content holds an empty entry"],
   ])("fails when it holds %s", (_case, config, message) => {
     expect(() => gampi(config as never)).toThrow(new RegExp(`^gampi/vite: .*${message}`));
