@@ -1,3 +1,11 @@
+/**
+ * What a source needs to write a package's CSS for `gampi`: the `Source` and
+ * `Config` types, `css()` for a plain stylesheet, finding classes in text, the
+ * stylesheet tree and the tree-shaker, and the variants and layer order every
+ * CSS package shares.
+ *
+ * @packageDocumentation
+ */
 export { findClasses } from "./classes.ts";
 export { css } from "./source.ts";
 export type { Config, Delivery, Source } from "./source.ts";

@@ -1,33 +1,69 @@
 # gampi
 
-Finds the classes a project's files name and writes their CSS, for `@codenhub/styles` and `@codenhub/icons`.
+Writes only the CSS a project uses. List the stylesheets and packages a project draws on as _sources_, and `gampi` reads the project's files, finds the classes they name, and writes just the rules those classes need: as a command (`gampi build`), a Vite plugin (`gampi/vite`), or a PostCSS plugin (`gampi/postcss`). It is the build behind `@codenhub/styles` and `@codenhub/icons` without Tailwind CSS, and it trims a project's own stylesheet the same way.
 
-This package is private and repository-local. It is not published: each package that uses it declares it as a `workspace:*` devDependency, lists it in `codenhub.bundled`, and inlines it into its own build, as [A private workspace package](../../docs/specs/packages-lifecycle.md#a-private-workspace-package) describes. A change here reaches consumers only through those packages' releases, so it passes the gate for each of them, `pnpm verify gampi styles icons`, and is named in their changelogs. Reading files is `@codenhub/file-scanner`'s; this package starts from their text.
+It is named after the shrub whose bark makes the finest washi paper: your classes are the fiber, and `gampi` makes the sheet.
 
-It is the first step of the generator the [repository roadmap](../../docs/roadmap.md#current-focus) plans for both CSS packages. Today it holds what `@codenhub/styles` built for its own generator and is not about that package's classes:
+> [!WARNING] This package is experimental. The source interface and the helpers a package's source uses to write its rules may change in a minor release, and so may how the plugins deliver CSS: which imports they replace, where a source's own stylesheet goes, and which files they read.
 
-- **The stylesheet as a tree.** `parse`, `serialize`, and `format` read and write minified CSS with no nesting, as Lightning CSS writes it. `classSelector` writes a class's selector escaped as Lightning CSS writes it.
-- **The tree-shaker.** `purge` keeps the rules whose selectors can match a set of used classes, and `canMatch` and `classesOf` read the classes a selector requires or names.
-- **Finding classes.** `findClasses` reads text as words of the characters a class may hold, `:`, `.`, and `/` among them, and yields those a set of known classes holds, or anything that answers `has`, with the second readings around a colon, a dot, or a slash that [Generator](../styles/docs/internal/generator.md#decimals-and-fractions) in `@codenhub/styles` records.
-- **The layers and the variants.** `LAYERS` holds Tailwind's four layers in their order, `LAYER_ORDER` the statements that fix them and the two sublayers of `utilities` whichever stylesheet loads first, and `VARIANTS` the ten variants both CSS packages take, in the order Tailwind writes one class under each, with the CSS each wraps a rule in, as [CSS packages](../../docs/specs/css-packages.md#variants) settles. `splitVariant` reads a candidate such as `md:flex` into its variant and class, and `sortKey` places it within its layer from its class's rank.
-- **Writing rules into a layer.** `writeRule` writes a rule plain or in a variant's template, and `insertByKey` merges written rules among a layer's own by sort key, as [Where a utility sits in the cascade](../styles/docs/internal/generator.md#where-a-utility-sits-in-the-cascade) records. `writeCandidate` writes a candidate such as `md:ic-lg` from its class's plain rules, for a class whose rules are more than one selector and body: a selector list, several rules, or a rule inside a reduced-motion `@media`, as an icon class's are.
-
-It also holds the start of the build [CSS build](../../docs/specs/css-build.md) designs, which no package uses yet:
-
-- **The source interface.** `Source` is a package's code that writes the CSS for the classes a project names, and `Config` what a configuration file exports: `sources` and, optionally, `content`. `css(file)` makes the source of a plain stylesheet: it claims the classes the stylesheet defines, compiled variants among them, and writes the rules that can match those found, with every rule that names no class.
-- **The command.** `gampi build -c <glob> -o <file>` reads its sources from `gampi.config.js` or `gampi.config.mjs` in the working directory, or the file `--config` names, reads the configuration's `content` and each `-c` entry, hands each source the words it claims, and writes one stylesheet: the head comment `/*! gampi */`, `LAYER_ORDER`, then each source's CSS in the configuration's order. It skips a file that starts with that head or that a source's `isCopy` claims, never reads its output, rewrites a plain stylesheet's relative `@import` and `url()` paths to reach the same files from the output, and replaces an output only when it starts with the head this command or `chs build` wrote, or holds only whitespace. `--no-minify` formats what the sources return; it does not minify what they return unminified. The command runs from `src/cli.ts` on Node.js 24 or newer, which strips the types.
-- **The Vite plugin.** `gampi(config)` from `gampi/vite` takes what a configuration file exports, reads every file under the Vite root and the files `content` names, and delivers each source's CSS as [CSS build → Delivery](../../docs/specs/css-build.md#delivery) settles. Each import a `{ replaces }` source names resolves, through `resolve.alias`, to a file under `<cacheDir>/gampi/` holding the CSS the source writes for that import; an import of the file a plain stylesheet's source reads is matched by its name and resolved from the importer, so `./vendor/widgets.css` reaches it from any folder, and each relative path its `@import` rules and `url()` values name is rewritten to reach the same file from the cache. A `{ module }` source's CSS is served as that virtual module, linked from every page: as the module in dev, and as an emitted asset in a build with pages. A module name without `.css`, such as `virtual:marks`, is served as `virtual:marks.css`, since Vite reads a module as CSS by its extension. Which files are read, live update, `vite build --watch`, the cache folder, a project's own alias, and `vite preview` follow [the `@codenhub/styles` Vite plugin](../styles/docs/internal/vite.md), whose code it generalizes, with a source whose classes did not change left unasked. `vite` is an optional peer, `>=5.0.0`, and `.github/workflows/vite.yml` runs the suite against that range.
-- **The PostCSS plugin.** `gampi(config)` from `gampi/postcss` takes the same configuration, goes before `postcss-import`, and reads every file under the working directory, by the Vite plugin's rules, and the files `content` names. Each `@import` a `{ replaces }` source names, a file's by the path it reaches from the importing stylesheet, becomes the CSS the source writes for it, a plain stylesheet's relative paths rewritten to reach the same files from the importer; it fails naming an `@import` that follows a replaced one, which would be ignored after its rules, and one with conditions, as [CSS build → PostCSS](../../docs/specs/css-build.md#postcss) records. A `{ module, after }` source's CSS is appended to each stylesheet that imports `after`. A stylesheet that imports neither is left alone. It reports the working directory and each `content` folder to the bundler as dependencies. `postcss` is an optional peer, `>=8.0.0`.
-
-The data stays with each package: which classes exist, their bodies, and their ranks, which `@codenhub/styles` reads from Tailwind at its build, failing when that Tailwind writes a variant otherwise than `VARIANTS` holds it. Each package writes its own classes' plain rules and wraps them in its own layer; this package gives it the variants, through `writeRule` or `writeCandidate`, and the layer statements, `LAYER_ORDER`, as [What a package gives `gampi`](../../docs/specs/css-packages.md#what-a-package-gives-gampi) settles.
-
-The syntax is erasable TypeScript only, because build scripts import the package as it is, such as `scripts/build-classes.mjs` in `@codenhub/styles`.
-
-## Development
+## Installation
 
 ```sh
-pnpm test gampi
-pnpm typecheck gampi
+pnpm add -D gampi
+npm install -D gampi
 ```
 
-The source runs as it is: `exports` names `src/index.ts`, `src/postcss.ts`, and `src/vite.ts`, and each package's bundler compiles it into that package's output.
+Install it in the project that builds, beside the packages it lists as sources.
+
+## Usage
+
+List the sources in `gampi.config.mjs` at the project root. A project's own stylesheet is a source through `css(file)`:
+
+```js
+// gampi.config.mjs
+import { css } from "gampi";
+
+export default {
+  sources: [css("./src/widgets.css")],
+};
+```
+
+Then build one stylesheet from the files that name the classes:
+
+```sh
+npx gampi build --content "templates/**/*.html" --output static/app.css
+```
+
+`static/app.css` holds the rules of `src/widgets.css` whose classes the templates name, and every rule that names no class. With a bundler, pass the same configuration to `gampi/vite` or `gampi/postcss` instead, which read every file in the project and replace the import of the stylesheet with its trimmed copy.
+
+The command refuses to overwrite a file it did not write, and every route fails on a `content` entry that matches no file, rather than ship a stylesheet missing its classes.
+
+## Documentation
+
+- [Documentation overview](docs/index.md): what `gampi` does and the reading path.
+- [Configuration](docs/configuration.md): the config file, `sources`, `content`, and `css(file)`.
+- [Finding classes](docs/finding-classes.md): how words become classes, and which files each route reads.
+- [The command](docs/command.md): `gampi build`, its options, and its errors.
+- [Vite plugin](docs/vite.md) and [PostCSS plugin](docs/postcss.md): setup, import rules, and live update.
+- [Writing a source](docs/writing-a-source.md): the `Source` interface and the helpers, for package authors.
+- [Troubleshooting](docs/troubleshooting.md): a missing rule, a rule that should be gone, and every error message.
+- [API reference](docs/reference/index.md): every export of `gampi`, `gampi/vite`, and `gampi/postcss`.
+
+## Requirements
+
+| Requirement | Details                                                                                              |
+| ----------- | ---------------------------------------------------------------------------------------------------- |
+| Node.js     | 24 or newer, for the command and both plugins.                                                       |
+| Vite        | `vite` >= 5.0.0, an optional peer, only for `gampi/vite`.                                            |
+| PostCSS     | `postcss` >= 8.0.0, an optional peer, only for `gampi/postcss`, which goes before `postcss-import`.  |
+| Config file | An ES module: `gampi.config.mjs`, or `gampi.config.js` where `package.json` sets `"type": "module"`. |
+
+## Notes
+
+- Classes are found as words in the text of each file, never by running it. A class name built at runtime, such as `"btn-" + kind`, is never found; write the whole name somewhere the project's files hold it.
+- A stylesheet passed to `css(file)` is trimmed, never extended: it writes no variant the stylesheet does not already compile, and keeps a nested rule only with its parent.
+- `gampi` finds no sources on its own. Installing a package does nothing until the configuration lists its source.
+
+## License
+
+This package is licensed under the [Apache-2.0](LICENSE) license.

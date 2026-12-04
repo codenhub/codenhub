@@ -1,0 +1,20 @@
+# gampi
+
+> Experimental build tool that reads a project's files, finds the classes they name, and writes only the CSS those classes need, from the sources a configuration lists, as the `gampi build` command, the `gampi/vite` plugin, or the `gampi/postcss` plugin. Node.js 24 or newer.
+
+A configuration (`gampi.config.js` or `gampi.config.mjs`, default export) lists `sources` and, optionally, `content` globs. A project's own stylesheet is a source through `css(file)` from `gampi`; `@codenhub/styles` and `@codenhub/icons` export theirs from `/gampi`. Classes are found as words in file text, never by running code, so a class name built at runtime is never found. The PostCSS plugin must come before `postcss-import`. The root export also holds the `Source` interface and the CSS helpers a package's source writes its rules with.
+
+## Documentation
+
+- [Documentation overview](docs/index.md): What gampi does, installation, a quick start, and the reading path.
+- [Configuration](docs/configuration.md): The config file, `sources`, `content`, and `css(file)`, with what it trims and what it does not do.
+- [Finding classes](docs/finding-classes.md): How files become words, which words count, which files each route reads, and how copies are skipped.
+- [The command](docs/command.md): `gampi build`, its options, its output, when it refuses to overwrite, and every error.
+- [Vite plugin](docs/vite.md): Setup, replaced imports, a source's own stylesheet, live update, and errors.
+- [PostCSS plugin](docs/postcss.md): Setup before `postcss-import`, import-order rules, what it reads per run, and errors.
+- [Writing a source](docs/writing-a-source.md): The `Source` interface and the helpers, for package authors.
+- [Troubleshooting](docs/troubleshooting.md): Missing rules, rules that should be gone, and failing content entries.
+
+## Optional
+
+- [API reference](docs/reference/index.md): Generated signatures of every export of `gampi`, `gampi/vite`, and `gampi/postcss`.

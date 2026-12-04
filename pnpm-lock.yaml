@@ -622,11 +622,10 @@ importers:
         version: 4.1.12(@types/node@26.6.11)(@vitest/coverage-v8@4.1.12)(jsdom@31.0.1)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.108.2)(yaml@2.9.1))
 
   packages/gampi:
-    dependencies:
+    devDependencies:
       '@codenhub/file-scanner':
         specifier: workspace:*
         version: link:../file-scanner
-    devDependencies:
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.11
@@ -636,6 +635,9 @@ importers:
       postcss:
         specifier: 'catalog:'
         version: 8.5.34
+      tsdown:
+        specifier: 'catalog:'
+        version: 0.23.7(@volar/typescript@2.4.28(typescript@6.0.3))(typescript@6.0.3)
       typescript:
         specifier: 'catalog:'
         version: 6.0.3

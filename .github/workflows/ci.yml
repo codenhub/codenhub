@@ -399,6 +399,12 @@ jobs:
       - name: Install browsers
         run: pnpm hub browsers styles -- chromium
 
+      # `@codenhub/styles` and `@codenhub/icons` take `gampi` from the workspace
+      # until 0.1.0 is on npm, so their references read its built declarations.
+      # Remove this step when both take it from the catalog.
+      - name: Build gampi
+        run: pnpm build gampi
+
       # Generated files are derived from READMEs, package docs, and manifests, so
       # a change that edits a source without regenerating leaves the repository
       # describing itself incorrectly. The dry run reports which files are stale
