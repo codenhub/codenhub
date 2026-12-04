@@ -17,6 +17,7 @@ Shared packages, apps, and project standards for and by [coden.agency](https://c
 - `packages/components`: Lightweight, native Web Components wrapper for fast-loading SPA UIs.
 - `packages/crypto`: Argon2id password hashing that gives the same bytes on Node.js, Bun, Deno, Cloudflare Workers and browsers.
 - `packages/error`: Typed error normalization, result helpers, and opt-in registry presets for TypeScript apps.
+- `packages/gampi`: Finds the classes a project's files name and writes only the CSS they need, from the packages and stylesheets it is given, as a command or a Vite or PostCSS plugin.
 - `packages/i18n`: Runtime-neutral translations with optional browser and locale-path integrations.
 - `packages/icons`: Zero-runtime CSS icons from Lucide, Phosphor, Material Symbols, and Simple Icons, for Tailwind v4, Vite, PostCSS, or plain CSS.
 - `packages/jwt`: JWS signing and verification, JWK import and export, key sets and key rotation on Web Crypto, for untrusted tokens.
@@ -34,7 +35,6 @@ Shared packages, apps, and project standards for and by [coden.agency](https://c
 
 - `packages/app-shell`: Shared chrome, theme handling, and SEO helpers for the CodenHub deploy surfaces.
 - `packages/file-scanner`: Finds, reads, and watches the files of a project that a build reads as text: globs, .gitignore rules, binaries, and encodings.
-- `packages/gampi`: Finds the classes a project's files name and writes their CSS, for @codenhub/styles and @codenhub/icons.
 - `packages/tools`: Workspace-aware repository tooling behind the root pnpm scripts.
 
 ### Plugins

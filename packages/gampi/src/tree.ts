@@ -6,12 +6,16 @@
    (`@layer`, `@media`, `@supports`), or an at-rule whose body is kept whole
    (`@property`, `@keyframes`). `@codenhub/styles` holds that on every
    stylesheet it ships, in `tests/integration/purge.test.ts`: parsing and
-   writing one back gives the same bytes.
+   writing one back gives the same bytes. */
 
-   The syntax here is erasable TypeScript only, because build scripts import
-   this package as it is, such as `scripts/build-classes.mjs` in
-   `@codenhub/styles`. */
-
+/**
+ * One piece of a stylesheet that {@link parse} reads: a `statement` such as an
+ * `@import`, a `@layer` statement, or a comment, kept as its text; a `group`, an
+ * at-rule that holds rules (`@media`, `@supports`, `@layer`, `@container`,
+ * `@scope`, `@starting-style`), with its prelude and the nodes inside; or a
+ * `block`, a style rule (`isRule`) or an at-rule whose body is kept whole, such
+ * as `@keyframes` or `@property`.
+ */
 export type Node =
   | { kind: "statement"; text: string }
   | { kind: "group"; prelude: string; children: Node[] }
@@ -95,6 +99,15 @@ export function splitTop(text: string, separator: string): string[] {
   return parts;
 }
 
+/**
+ * Reads minified CSS with no nesting, as Lightning CSS writes it, into a tree.
+ * {@link serialize} writes it back to the same bytes.
+ *
+ * @param css - The stylesheet.
+ * @param start - Where to start reading, `0` by default.
+ * @param end - Where to stop reading, the end of `css` by default.
+ * @returns The stylesheet's top-level nodes, in order.
+ */
 export function parse(css: string, start = 0, end = css.length): Node[] {
   const nodes: Node[] = [];
   let index = start;
@@ -142,6 +155,12 @@ export function parse(css: string, start = 0, end = css.length): Node[] {
   return nodes;
 }
 
+/**
+ * Writes a tree back to CSS, minified as {@link parse} read it.
+ *
+ * @param nodes - The nodes to write, in order.
+ * @returns The CSS.
+ */
 export function serialize(nodes: readonly Node[]): string {
   let css = "";
 

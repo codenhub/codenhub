@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { isInside } from "@codenhub/file-scanner";
-import type { AtRule, Plugin, PluginCreator, Root } from "postcss";
+import type { AtRule, Plugin, Root } from "postcss";
 
 import { Claims, cssOf } from "../claims.ts";
 import { pluginError } from "../plugins/errors.ts";
@@ -40,9 +40,13 @@ interface Import {
  *   stylesheet's processing fails instead for a replaced import followed by
  *   another `@import`, one with conditions, a `content` entry that matches no
  *   file, a file the plugin cannot read, or a source that fails.
+ *
+ * @param config - The sources to write and, optionally, `content`: what a
+ *   `gampi.config.js` exports.
+ * @returns The PostCSS plugin.
  */
-export const gampi: PluginCreator<Config> = (config) => {
-  const { sources, content } = readOptions(LABEL, config as Config);
+export const gampi = (config: Config): Plugin => {
+  const { sources, content } = readOptions(LABEL, config);
   const claims = new Claims(sources);
   const replaced: Replaced[] = sources.flatMap((source) =>
     "replaces" in source.delivery

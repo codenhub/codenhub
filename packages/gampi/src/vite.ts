@@ -1,6 +1,6 @@
 /**
- * The Vite plugin of `gampi`, as [CSS build](../../../docs/specs/css-build.md#vite)
- * defines it.
+ * The Vite plugin: writes the CSS of a project's sources for the classes its
+ * files use, live in dev and once in a build.
  *
  * @packageDocumentation
  */

@@ -10,8 +10,9 @@ import { classesOf, type Node, parse, purge, serialize } from "./tree.ts";
 export type Delivery = { readonly replaces: readonly string[] } | { readonly module: string; readonly after: string };
 
 /**
- * A package's code that writes the CSS for the classes a project names, as
- * [CSS build](../../../docs/specs/css-build.md#a-source) defines it.
+ * A package's code that writes the CSS for the classes a project names.
+ * `gampi` reads the project's files, hands each source the words it claims, and
+ * writes what the sources return; it knows nothing about any one package.
  */
 export interface Source {
   /** Named in messages, as `@codenhub/icons`. */
