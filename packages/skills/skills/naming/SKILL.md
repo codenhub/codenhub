@@ -98,7 +98,7 @@ Rank the survivors by these strengths, as judgments rather than added-up scores:
 
 ### 5. Present
 
-Lead with the recommendation, or with the statement that no candidate passed, then two to four alternatives that take meaningfully different directions, ideally from different lanes, not variations of the pick. Present only names you put through step 3. A candidate you didn't verify or check belongs under rejected names, or in a list for the next round, not among the alternatives; a name whose origin or pronunciation you would have to mark "not verified" is one you didn't verify. For each, give:
+Lead with the recommendation, or with the statement that no candidate passed, then two to four alternatives that take meaningfully different directions, ideally from different lanes, not variations of the pick. Present only names you put through step 3; the level sampler from step 1 is the one exception, since it illustrates levels and proposes nothing. A candidate you didn't verify or check belongs under rejected names, or in a list for the next round, not among the alternatives; a name whose origin or pronunciation you would have to mark "not verified" is one you didn't verify. For each, give:
 
 - the name and its pronunciation, sourced for an existing word and labeled as proposed for a coined one;
 - its origin, verified, in one line;
