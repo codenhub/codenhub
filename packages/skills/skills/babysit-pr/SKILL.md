@@ -34,10 +34,10 @@ A round is one push of fixes. Repeat until the pull request is done, for at most
    gh pr view <pr> --json headRefOid,reviews --jq '.headRefOid as $head | .reviews[] | select(.commit.oid == $head) | .author.login'
    ```
 
-   A reviewer that only posts conversation comments has caught up when it has commented after the head commit. This lists who has:
+   A reviewer that only posts conversation comments has caught up when it has commented after the later of your last push and the last request for its review. Note the time of each push and request, in UTC as `2026-01-31T12:00:00Z`, rather than taking it from the head commit: a fix committed locally while a review is still running is older than that review's comments. This lists who has commented since `<time>`:
 
    ```sh
-   gh pr view <pr> --json commits,comments --jq '.commits[-1].committedDate as $head | .comments[] | select(.createdAt > $head) | .author.login'
+   gh pr view <pr> --json comments --jq '.comments[] | select(.createdAt > "<time>") | .author.login'
    ```
 
    Stop waiting for one that has not caught up after about 15 minutes, and list it in the report.
