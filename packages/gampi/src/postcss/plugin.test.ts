@@ -219,6 +219,12 @@ describe("gampi/postcss: the configuration", () => {
     expect(() => gampi({} as Config)).toThrow(/^gampi\/postcss: /);
   });
 
+  it("fails naming the plugin and the source for a source with no delivery", () => {
+    expect(() => gampi({ sources: [{ ...kit(), delivery: undefined as never }] })).toThrow(
+      /^gampi\/postcss: the configuration: source 1, fixture-kit, has no delivery; /,
+    );
+  });
+
   it("fails naming the plugin and an example for a content that is not a list", () => {
     expect(() => gampi({ sources: [kit()], content: "src" as unknown as string[] })).toThrow(
       `gampi/postcss: content must be an array of paths or globs, as in content: ["../shared/**/*.html"].`,

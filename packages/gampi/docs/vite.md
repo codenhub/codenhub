@@ -102,6 +102,7 @@ Every error starts with `gampi/vite:`, so you can tell which plugin stopped the 
 - `gampi/vite: this plugin needs Node.js 24 or newer; this is Node.js 18.20.4.` — thrown when your Vite config calls `gampi()`. Upgrade Node.js.
 - `gampi/vite: the configuration lists no sources; pass gampi({ sources: [...] }), as in sources: [css("./app.css")].`
 - `gampi/vite: the configuration: source 1 is not a source; it needs a name, isClass, and css.` — usually a package's source function listed without calling it.
+- `gampi/vite: the configuration: source 1, @acme/badges, has no delivery; give it { replaces: ["…"] } or { module: "…", after: "…" }.` — a source written without a [`delivery`](writing-a-source.md#delivery).
 - `gampi/vite: content must be an array of paths or globs, as in content: ["../shared/**/*.html"].` and `gampi/vite: content holds an empty entry; remove it or name a path or glob.`
 - `gampi/vite: content "../shared/**/*.htm" matches no file in /home/me/app; check the path, which is read from the Vite root.` — or a likelier cause when it can tell: a folder, a wildcard into `node_modules`, or a `[` in a name. [Troubleshooting](troubleshooting.md#a-content-entry-matches-no-file) has the fixes.
 - `gampi/vite: cannot read "src/secret.txt" (EACCES); fix its permissions or add it to .gitignore.` — for a `content` file, the advice is to remove it from `content`; for an unreadable `.gitignore`, to remove it.

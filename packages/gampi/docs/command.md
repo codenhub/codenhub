@@ -91,6 +91,7 @@ Every failure prints one line to standard error, starting with `gampi:`, writes 
 - `gampi.config.mjs exports no default object; export default { sources: [...] }.`
 - `gampi.config.mjs lists no sources; export default { sources: [...] }, as in sources: [css("./app.css")].`
 - `gampi.config.mjs: source 2 is not a source; it needs a name, isClass, and css.` — usually a package's source function listed without calling it, as `styles` where `styles()` was meant.
+- `gampi.config.mjs: source 1, @acme/badges, has no delivery; give it { replaces: ["…"] } or { module: "…", after: "…" }.` — a source written without a [`delivery`](writing-a-source.md#delivery).
 - `gampi.config.mjs: content is not a list of paths or globs.`
 
 **The files**
