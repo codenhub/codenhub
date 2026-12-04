@@ -39,7 +39,7 @@ export default function badges() {
 
 A project with `<span class="badge-hot">` in a template and `@import "@acme/badges";` in its stylesheet now gets `.badge-hot{background:tomato}` there, and nothing for `new` or `sale`.
 
-`name`, `delivery`, `isClass`, and `css` are required. `gampi` checks that each source has a string `name` and functions `isClass` and `css`, and that `css` returns a string. Everything else is yours: `gampi` knows no option, class, or file of your package, and passes nothing to your function.
+`name`, `delivery`, `isClass`, and `css` are required. `gampi` checks that each source has a string `name`, a `delivery` of one of the two shapes below, and functions `isClass` and `css`, and that `css` returns a string. Everything else is yours: `gampi` knows no option, class, or file of your package, and passes nothing to your function.
 
 ## Each member, and when it is called
 

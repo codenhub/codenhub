@@ -104,6 +104,20 @@ function failureOf(source: Source, error: unknown): Error {
 /* What a configuration holds, checked, so a mistake in it reads as one rather
    than as a call to a missing method. `label` names it, and `shape` shows how
    to write one. */
+// Whether `delivery` is one of the two shapes a source's may take.
+function isDelivery(delivery: unknown): boolean {
+  if (typeof delivery !== "object" || delivery === null) {
+    return false;
+  }
+
+  const { replaces, module, after } = delivery as { replaces?: unknown; module?: unknown; after?: unknown };
+
+  return (
+    (Array.isArray(replaces) && replaces.every((entry) => typeof entry === "string")) ||
+    (typeof module === "string" && typeof after === "string")
+  );
+}
+
 export function checkConfig(config: unknown, label: string, shape: string): Config {
   if (typeof config !== "object" || config === null) {
     throw new Error(`${label} is no object; ${shape}.`);
@@ -119,6 +133,11 @@ export function checkConfig(config: unknown, label: string, shape: string): Conf
 
     if (typeof name !== "string" || typeof isClass !== "function" || typeof css !== "function") {
       throw new Error(`${label}: source ${index + 1} is not a source; it needs a name, isClass, and css.`);
+    }
+    if (!isDelivery((source as Source).delivery)) {
+      throw new Error(
+        `${label}: source ${index + 1}, ${name}, has no delivery; give it { replaces: ["…"] } or { module: "…", after: "…" }.`,
+      );
     }
   });
   if (content !== undefined && !(Array.isArray(content) && content.every((entry) => typeof entry === "string"))) {

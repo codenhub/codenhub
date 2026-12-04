@@ -428,6 +428,7 @@ Every failure prints one line to standard error, starting with `gampi:`, writes 
 - `gampi.config.mjs exports no default object; export default { sources: [...] }.`
 - `gampi.config.mjs lists no sources; export default { sources: [...] }, as in sources: [css("./app.css")].`
 - `gampi.config.mjs: source 2 is not a source; it needs a name, isClass, and css.` — usually a package's source function listed without calling it, as `styles` where `styles()` was meant.
+- `gampi.config.mjs: source 1, @acme/badges, has no delivery; give it { replaces: ["…"] } or { module: "…", after: "…" }.` — a source written without a [`delivery`](docs/writing-a-source.md#delivery).
 - `gampi.config.mjs: content is not a list of paths or globs.`
 
 **The files**
@@ -555,6 +556,7 @@ Every error starts with `gampi/vite:`, so you can tell which plugin stopped the 
 - `gampi/vite: this plugin needs Node.js 24 or newer; this is Node.js 18.20.4.` — thrown when your Vite config calls `gampi()`. Upgrade Node.js.
 - `gampi/vite: the configuration lists no sources; pass gampi({ sources: [...] }), as in sources: [css("./app.css")].`
 - `gampi/vite: the configuration: source 1 is not a source; it needs a name, isClass, and css.` — usually a package's source function listed without calling it.
+- `gampi/vite: the configuration: source 1, @acme/badges, has no delivery; give it { replaces: ["…"] } or { module: "…", after: "…" }.` — a source written without a [`delivery`](docs/writing-a-source.md#delivery).
 - `gampi/vite: content must be an array of paths or globs, as in content: ["../shared/**/*.html"].` and `gampi/vite: content holds an empty entry; remove it or name a path or glob.`
 - `gampi/vite: content "../shared/**/*.htm" matches no file in /home/me/app; check the path, which is read from the Vite root.` — or a likelier cause when it can tell: a folder, a wildcard into `node_modules`, or a `[` in a name. [Troubleshooting](docs/troubleshooting.md#a-content-entry-matches-no-file) has the fixes.
 - `gampi/vite: cannot read "src/secret.txt" (EACCES); fix its permissions or add it to .gitignore.` — for a `content` file, the advice is to remove it from `content`; for an unreadable `.gitignore`, to remove it.
@@ -667,7 +669,7 @@ A `css(file)` source reads its stylesheet once per process, so under a watching 
 
 ## Errors
 
-The configuration is checked when `gampi(config)` is called, with the same messages as the [Vite plugin](docs/vite.md#errors), starting with `gampi/postcss:`: a Node.js older than 24, no sources, an entry that is not a source, or a `content` that is not an array of non-empty strings.
+The configuration is checked when `gampi(config)` is called, with the same messages as the [Vite plugin](docs/vite.md#errors), starting with `gampi/postcss:`: a Node.js older than 24, no sources, an entry that is not a source, a source with no `delivery`, or a `content` that is not an array of non-empty strings.
 
 The rest stop the processing of the stylesheet:
 
@@ -717,7 +719,7 @@ export default function badges() {
 
 A project with `<span class="badge-hot">` in a template and `@import "@acme/badges";` in its stylesheet now gets `.badge-hot{background:tomato}` there, and nothing for `new` or `sale`.
 
-`name`, `delivery`, `isClass`, and `css` are required. `gampi` checks that each source has a string `name` and functions `isClass` and `css`, and that `css` returns a string. Everything else is yours: `gampi` knows no option, class, or file of your package, and passes nothing to your function.
+`name`, `delivery`, `isClass`, and `css` are required. `gampi` checks that each source has a string `name`, a `delivery` of one of the two shapes below, and functions `isClass` and `css`, and that `css` returns a string. Everything else is yours: `gampi` knows no option, class, or file of your package, and passes nothing to your function.
 
 ## Each member, and when it is called
 

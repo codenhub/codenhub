@@ -216,7 +216,7 @@ async function build(options: BuildOptions, io: CliIo): Promise<string> {
     // oxlint-disable-next-line no-await-in-loop -- one source at a time, so a failure names the first that failed
     const css = await cssOf(source, found.get(source)!);
     // A plain stylesheet's relative paths, rewritten to reach the same files from the output.
-    const { replaces } = (source.delivery ?? {}) as { replaces?: readonly string[] };
+    const { replaces } = source.delivery as { replaces?: readonly string[] };
     const from = replaces?.map(fileOf).find(Boolean);
 
     written.push(from === undefined ? css : rebase(css, from, resolved));
