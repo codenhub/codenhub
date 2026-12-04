@@ -17,9 +17,8 @@ The class is in your markup, the rule is in the source's stylesheet, and the out
 3. **Is the source in `sources`?** Installing a package does nothing until the configuration lists its source.
 4. **Is it a variant `css(file)` cannot write?** `md:card` gets a rule from a plain stylesheet only when that stylesheet compiles `.md\:card` itself. [Configuration](configuration.md#what-it-does-not-do) explains why.
 5. **Is it inside a nested rule?** A class that only a nested selector names, as `.title` in `.card { .title { … } }`, is not claimed by `css(file)`. Flatten the rule, or compile nesting away first.
-6. **Did you edit the stylesheet itself while Vite ran?** A `css(file)` source reads its stylesheet once. Restart the dev server.
-7. **Under PostCSS, is the import there when `gampi` runs?** If `postcss-import` runs first, it inlines the full stylesheet and `gampi` finds nothing to replace. Put `gampi(config)` first in `plugins`.
-8. **Under Vite, does your own alias map the import?** The plugin warns once at startup, `resolve.alias already maps …`, and leaves that import untrimmed. Remove the alias.
+6. **Under PostCSS, is the import there when `gampi` runs?** If `postcss-import` runs first, it inlines the full stylesheet and `gampi` finds nothing to replace. Put `gampi(config)` first in `plugins`.
+7. **Under Vite, does your own alias map the import?** The plugin warns once at startup, `resolve.alias already maps …`, and leaves that import untrimmed. Remove the alias.
 
 ## A rule ships that nothing uses
 

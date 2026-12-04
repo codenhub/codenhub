@@ -116,7 +116,7 @@ On every route, each relative path the stylesheet names in an `@import` or a `ur
 - **It writes no variant.** A class under a variant is claimed only when the stylesheet itself compiles it: `md:card` is found when the stylesheet holds a `.md\:card` rule, and never invented from `.card`. A selector does not say which class a rule belongs to, so renaming a class inside it would give the variant rules the plain class never had.
 - **It does not minify.** It writes the kept rules as the stylesheet wrote them, comments and spacing included. Minify the stylesheet first, or let your bundler minify the result.
 - **It does not understand nesting.** A nested rule, such as `.card { &:hover { … } .title { … } }`, stays or goes with its outer rule, and a class that only a nested selector names, `title` here, is not claimed: a template naming only `title` keeps nothing. Compile nesting away before `gampi` reads the stylesheet, or write the rule flat.
-- **It reads the file once.** The source reads the stylesheet the first time it is asked about a class, and keeps that text. Under `vite` or a watching PostCSS build, an edit to the stylesheet itself does not reach the trimmed copy until you restart; an edit to a template does. The command reads it on every run, so it is unaffected.
+- **It follows edits.** The source reads the stylesheet the first time it is asked about a class. The Vite plugin reads it again when it changes, and the PostCSS plugin on every run, so an edit to the stylesheet itself reaches the trimmed copy like an edit to a template. The command reads it on every run.
 
 ## Next
 

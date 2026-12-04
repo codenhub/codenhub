@@ -98,7 +98,7 @@ It has no build output folder to leave out, as Vite's plugin does. If your build
 
 So that a watching bundler runs the stylesheet again when a template changes, the plugin reports the working directory and each `content` entry's folder to it as directory dependencies, and each other file it read, such as a `.gitignore` above the project, as a file dependency. A bundler that honors PostCSS dependency messages, as webpack's `postcss-loader` and Vite do, rebuilds on its own.
 
-A `css(file)` source reads its stylesheet once per process, so under a watching bundler an edit to that stylesheet itself shows up after a restart. Edits to the files that name its classes show up on the next run.
+A `css(file)` source reads its stylesheet again on every run, so an edit to that stylesheet shows up on the next run, as an edit to the files that name its classes does.
 
 ## Errors
 

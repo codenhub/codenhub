@@ -1,7 +1,10 @@
+import fs from "node:fs";
+import path from "node:path";
+
 import { type Claims, cssOf } from "../claims.ts";
 import type { FileEvent, ProjectScan } from "../plugins/scan.ts";
 import { rebase } from "../rebase.ts";
-import type { Source } from "../source.ts";
+import { type Source, stylesheetOf } from "../source.ts";
 import { writeIfChanged } from "./output.ts";
 
 /**
@@ -65,7 +68,24 @@ export class Builder {
 
   // What the change rewrote: nothing when each source's classes are the ones it was written for.
   change(file: string, event: FileEvent): Promise<Written> {
-    return this.#enqueue(() => this.#options.scan.change(file, event));
+    const { claims, scan } = this.#options;
+    const changed = claims.sources.filter((source) => isStylesheetOf(source, file));
+
+    if (changed.length === 0) {
+      return this.#enqueue(() => scan.change(file, event));
+    }
+
+    /* A plain stylesheet changed: its rules, and the classes it claims, which
+       decide the classes read from every file. */
+    return this.#enqueue(() => {
+      for (const source of changed) {
+        stylesheetOf(source)!.forget();
+        this.#writtenFor.delete(source);
+      }
+      claims.forget();
+
+      return scan.scanAll({ isStartup: false });
+    });
   }
 
   // What reading every file again rewrote, which finds a file created where nothing watches.
@@ -147,4 +167,19 @@ export class Builder {
 
 function isSame(before: ReadonlySet<string> | undefined, after: ReadonlySet<string>): boolean {
   return before !== undefined && before.size === after.size && [...after].every((name) => before.has(name));
+}
+
+// Whether `file`, a path the scan names, is the stylesheet `source` reads, by the path the system resolves.
+function isStylesheetOf(source: Source, file: string): boolean {
+  const stylesheet = stylesheetOf(source)?.file;
+
+  return stylesheet !== undefined && realPathOf(stylesheet) === realPathOf(file);
+}
+
+function realPathOf(file: string): string {
+  try {
+    return fs.realpathSync.native(file);
+  } catch {
+    return path.resolve(file);
+  }
 }

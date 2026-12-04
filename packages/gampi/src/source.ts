@@ -44,8 +44,16 @@ export interface Config {
  * that names no class. It writes no variant: a class under one is claimed only when the stylesheet
  * compiles it, as `md:card` beside `card`.
  *
- * The file is read the first time it is needed, and read once.
+ * The file is read the first time it is needed, and again after the plugins see it change.
  */
+// Each `css()` source's stylesheet, and how to have it read the file again; the plugins use it.
+const stylesheets = new WeakMap<Source, { readonly file: string; forget(): void }>();
+
+/** The stylesheet a `css()` source reads, as an absolute path, and how to have it read the file again. */
+export function stylesheetOf(source: Source): { readonly file: string; forget(): void } | undefined {
+  return stylesheets.get(source);
+}
+
 export function css(file: string): Source {
   let tree: readonly Node[] | undefined;
   let text = "";
@@ -67,7 +75,7 @@ export function css(file: string): Source {
     return tree;
   };
 
-  return {
+  const source: Source = {
     name: file,
     delivery: { replaces: [file] },
     isClass(word) {
@@ -84,4 +92,13 @@ export function css(file: string): Source {
       return serialize(purge(read(), found));
     },
   };
+
+  stylesheets.set(source, {
+    file: path.resolve(file),
+    forget() {
+      tree = undefined;
+    },
+  });
+
+  return source;
 }

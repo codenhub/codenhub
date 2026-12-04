@@ -9,7 +9,7 @@ import { pluginError } from "../plugins/errors.ts";
 import { readOptions } from "../plugins/options.ts";
 import { globBase, ProjectScan } from "../plugins/scan.ts";
 import { fileOf, rebase } from "../rebase.ts";
-import type { Config, Source } from "../source.ts";
+import { type Config, type Source, stylesheetOf } from "../source.ts";
 
 const LABEL = "gampi/postcss";
 
@@ -73,6 +73,11 @@ export const gampi = (config: Config): Plugin => {
         return;
       }
       assertReplaceable(imports, new Set(matched.map(({ imported }) => imported)));
+      // A plain stylesheet may have changed since the run before, and with it the classes it claims.
+      for (const source of sources) {
+        stylesheetOf(source)?.forget();
+      }
+      claims.forget();
 
       const cwd = process.cwd();
       const scan = new ProjectScan({
