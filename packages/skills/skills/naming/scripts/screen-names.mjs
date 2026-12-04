@@ -63,8 +63,10 @@ for (const root of roots) {
   }
 }
 
-// Vowel groups approximate syllables; a final silent "e" after a consonant does not count ("make", not "maple").
-const syllables = (name) => Math.max(1, (name.replace(/(?<=[^aeiouy])e$/, "").match(/[aeiouy]+/g) ?? []).length);
+// Vowel groups approximate syllables; a final "e" after a consonant is silent ("make"), except in a
+// consonant + "le" ending, which is its own syllable ("maple").
+const syllables = (name) =>
+  Math.max(1, (name.replace(/(?<=[^aeiouy])(?<![^aeiouy]l)e$/, "").match(/[aeiouy]+/g) ?? []).length);
 
 const distance = (a, b) => {
   const row = Array.from({ length: b.length + 1 }, (_, index) => index);

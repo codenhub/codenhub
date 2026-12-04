@@ -11,8 +11,9 @@ const temp = fs.mkdtempSync(path.join(os.tmpdir(), "naming-scripts-"));
 afterAll(() => fs.rmSync(temp, { recursive: true, force: true }));
 
 // Replaces fetch with fixed answers keyed by URL, and counts requests per URL in a file the test reads back.
-// RDAP has a server for .com only; .io falls back to DNS. Unlisted URLs answer 404.
-const stub = (answers: Record<string, number | "throw" | "dns-ns" | "dns-none">) => {
+// RDAP has a server for .com only; .io falls back to DNS. An unlisted URL throws, so a wrong endpoint fails the
+// test instead of reading as a 404.
+const stub = (answers: Record<string, number | "throw" | "dns-ns" | "dns-none" | "dns-bad">) => {
   const file = path.join(temp, `stub-${Math.random().toString(36).slice(2)}.mjs`);
   const log = `${file}.log`;
   fs.writeFileSync(
@@ -25,7 +26,9 @@ globalThis.fetch = async (url) => {
   if (url === "https://data.iana.org/rdap/dns.json") {
     return Response.json({ services: [[["com"], ["https://rdap.example/com/v1/"]]] });
   }
-  const answer = answers[url] ?? 404;
+  const answer = answers[url];
+  if (answer === undefined) throw new Error("unexpected request " + url);
+  if (answer === "dns-bad") return new Response("{", { status: 200 });
   if (answer === "throw") throw Object.assign(new Error("timed out"), { name: "TimeoutError" });
   if (answer === "dns-ns") return Response.json({ Status: 0, Answer: [{ data: "ns1.example." }] });
   if (answer === "dns-none") return Response.json({ Status: 3 });
@@ -56,6 +59,8 @@ describe("check-availability", () => {
     const { result } = check({
       "https://rdap.example/com/v1/domain/acme.com": 200,
       "https://registry.npmjs.org/-/org/acme/package": 200,
+      "https://registry.npmjs.org/acme": 404,
+      "https://api.github.com/users/acme": 404,
     });
     expect(result.acme[".com"]).toEqual({ status: "taken" });
     expect(result.acme.npm).toEqual({ status: "free" });
@@ -80,6 +85,16 @@ describe("check-availability", () => {
     expect(taken.acme[".io"]).toEqual({ status: "taken", detail: "has name servers (DNS)" });
     const silent = check({ "https://dns.google/resolve?name=acme.io&type=NS": "dns-none" }).result;
     expect(silent.acme[".io"].status).toBe("unknown");
+    const garbled = check({ "https://dns.google/resolve?name=acme.io&type=NS": "dns-bad" }).result;
+    expect(garbled.acme[".io"]).toEqual({ status: "unknown", detail: "no RDAP server; DNS answer unreadable" });
+  });
+
+  it("should match domain endings case-insensitively", () => {
+    const { file } = stub({ "https://rdap.example/com/v1/domain/acme.com": 404 });
+    const result = JSON.parse(
+      run("check-availability.mjs", ["--json", "--tld", "COM", "--skip", "npm,scope,github", "acme"], file),
+    );
+    expect(result.acme).toEqual({ ".com": { status: "free" } });
   });
 
   it("should leave out the checks named in --skip", () => {
@@ -128,5 +143,6 @@ describe("screen-names", () => {
   it("should count syllables per part, ignoring a silent final e", () => {
     const rows = screen("--roots", "remote,desk");
     expect(rows.find((row) => row.name === "remotedesk")).toMatchObject({ letters: 10, syllables: 3, flags: [] });
+    expect(screen("maple").at(0)?.syllables).toBe(2);
   });
 });

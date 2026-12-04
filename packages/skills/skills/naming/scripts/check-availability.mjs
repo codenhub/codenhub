@@ -25,7 +25,7 @@ if (invalid.length > 0) {
 }
 const tlds = values.tld
   .split(",")
-  .map((tld) => tld.trim().replace(/^\./, ""))
+  .map((tld) => tld.trim().toLowerCase().replace(/^\./, ""))
   .filter(Boolean);
 const skip = new Set(values.skip.split(",").map((check) => check.trim()));
 
@@ -50,8 +50,10 @@ async function request(url, method = "HEAD") {
     if (response.status !== 429 || attempt === RETRY_LIMIT) {
       return response;
     }
-    const retryAfter = Number.parseInt(response.headers.get("retry-after") ?? "", 10); // seconds; NaN for a date
-    const wait = Math.min(Number.isNaN(retryAfter) ? 2 ** attempt : retryAfter, MAX_WAIT_S);
+    // Retry-After is either seconds or an HTTP date; without either, back off exponentially.
+    const header = response.headers.get("retry-after") ?? "";
+    const seconds = /^\d+$/.test(header.trim()) ? Number(header) : (Date.parse(header) - Date.now()) / 1000;
+    const wait = Math.min(Number.isNaN(seconds) ? 2 ** attempt : Math.max(0, seconds), MAX_WAIT_S);
     // oxlint-disable-next-line no-await-in-loop -- the wait is the point: the server asked for it
     await new Promise((resolve) => setTimeout(resolve, wait * 1000));
   }
@@ -95,7 +97,12 @@ async function dns(domain) {
   if (response.error || !response.ok) {
     return { status: "unknown", detail: "no RDAP server; DNS lookup failed" };
   }
-  const answer = await response.json();
+  let answer;
+  try {
+    answer = await response.json();
+  } catch {
+    return { status: "unknown", detail: "no RDAP server; DNS answer unreadable" };
+  }
   if (answer.Status === 0 && answer.Answer?.length) {
     return { status: "taken", detail: "has name servers (DNS)" };
   }
