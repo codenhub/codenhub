@@ -38,14 +38,6 @@ export interface Config {
   readonly content?: readonly string[];
 }
 
-/**
- * The source of a plain stylesheet, `file`, relative to the working directory. It claims the
- * classes the stylesheet defines and writes the rules that can match those found, with every rule
- * that names no class. It writes no variant: a class under one is claimed only when the stylesheet
- * compiles it, as `md:card` beside `card`.
- *
- * The file is read the first time it is needed, and again after the plugins see it change.
- */
 // Each `css()` source's stylesheet, and how to have it read the file again; the plugins use it.
 const stylesheets = new WeakMap<Source, { readonly file: string; forget(): void }>();
 
@@ -54,6 +46,14 @@ export function stylesheetOf(source: Source): { readonly file: string; forget():
   return stylesheets.get(source);
 }
 
+/**
+ * The source of a plain stylesheet, `file`, relative to the working directory. It claims the
+ * classes the stylesheet defines and writes the rules that can match those found, with every rule
+ * that names no class. It writes no variant: a class under one is claimed only when the stylesheet
+ * compiles it, as `md:card` beside `card`.
+ *
+ * The file is read the first time it is needed, and again after the plugins see it change.
+ */
 export function css(file: string): Source {
   let tree: readonly Node[] | undefined;
   let text = "";
