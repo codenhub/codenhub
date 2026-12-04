@@ -17,12 +17,12 @@ describe("Astro configuration", () => {
     ]);
   });
 
-  it("delivers icons in CSS mode so the shared shell's markup resolves", () => {
-    const iconsPlugin = (config.vite?.plugins as { name?: string }[] | undefined)?.find(
-      (plugin) => plugin?.name === "codenhub-icons",
+  it("builds its styles and icons through gampi", () => {
+    const gampiPlugin = (config.vite?.plugins as { name?: string }[] | undefined)?.find(
+      (plugin) => plugin?.name === "gampi",
     );
 
-    expect(iconsPlugin).toBeDefined();
+    expect(gampiPlugin).toBeDefined();
   });
 
   it("matches demos only at the depth supported by the aggregator", () => {

@@ -5,7 +5,9 @@ import logos from "@codenhub/icons/data/logos";
 import lucide from "@codenhub/icons/data/lucide";
 import simpleIcons from "@codenhub/icons/data/simple-icons";
 import { viteIcons } from "@codenhub/icons/vite";
+import { styles } from "@codenhub/styles/gampi";
 import { defineConfig } from "astro/config";
+import gampi from "gampi/vite";
 
 import { createReleaseSnapshotIntegration } from "./src/lib/release-snapshot-integration";
 import { siteConfig } from "./src/site-config";
@@ -24,6 +26,13 @@ export default defineConfig({
   ],
   vite: {
     plugins: [
+      // `@codenhub/styles/native` is replaced with the rules this app's
+      // classes use. The shared shell's markup resolves under node_modules,
+      // which the plugin does not read, so `content` names its sources.
+      gampi({
+        sources: [styles()],
+        content: ["../../packages/app-shell/src/**/*"],
+      }),
       // Inline SVG mode: every literal `<i class="ic-…">` tag in this app's
       // templates and the shared shell becomes an `<svg>` at build time. A
       // class built from data cannot be seen by the plugin and would render

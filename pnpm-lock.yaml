@@ -366,6 +366,9 @@ importers:
       astro:
         specifier: 'catalog:'
         version: 7.4.13(@astrojs/markdown-remark@7.3.10(supports-color@10.2.2))(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.108.2)(yaml@2.9.1)
+      gampi:
+        specifier: workspace:*
+        version: link:../../packages/gampi
       typescript:
         specifier: 'catalog:'
         version: 6.0.3
@@ -450,6 +453,9 @@ importers:
       astro:
         specifier: 'catalog:'
         version: 7.4.13(@astrojs/markdown-remark@7.3.10(supports-color@10.2.2))(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.108.2)(yaml@2.9.1)
+      gampi:
+        specifier: workspace:*
+        version: link:../../packages/gampi
       jsdom:
         specifier: 'catalog:'
         version: 31.0.1

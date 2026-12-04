@@ -25,6 +25,7 @@
     "@codenhub/tools": "workspace:*",
     "@types/node": "catalog:",
     "astro": "catalog:",
+    "gampi": "workspace:*",
     "typescript": "catalog:",
     "vitest": "catalog:",
     "wrangler": "catalog:"

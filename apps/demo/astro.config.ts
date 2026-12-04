@@ -3,8 +3,10 @@ import { fileURLToPath } from "node:url";
 
 import lucide from "@codenhub/icons/data/lucide";
 import simpleIcons from "@codenhub/icons/data/simple-icons";
-import { viteIcons } from "@codenhub/icons/vite";
+import { icons } from "@codenhub/icons/gampi";
+import { styles } from "@codenhub/styles/gampi";
 import { defineConfig } from "astro/config";
+import gampi from "gampi/vite";
 
 import { createDemoIntegration } from "./src/lib/demo-integration";
 import { createDemoDevProxyIntegration } from "./src/lib/dev-proxy-integration";
@@ -17,16 +19,15 @@ export default defineConfig({
   integrations: [createDemoIntegration({ packagesRoot }), createDemoDevProxyIntegration({ packagesRoot })],
   vite: {
     plugins: [
-      /* CSS mode: the shell's `<i class="ic-…">` markup resolves under
-         node_modules, which the plugin's own scan skips, so its classes reach
-         the generated stylesheet through the `content` glob instead. The
-         aggregated package demos bring their own icon handling and are
-         unaffected. */
-      viteIcons({
-        mode: "css",
-        families: [lucide, simpleIcons],
-        defaultPrefix: "lucide",
-        content: [path.join(packagesRoot, "app-shell/src/**/*.astro")],
+      /* `@codenhub/styles/native` is replaced with the rules this app's
+         classes use, and the icon rules arrive through `virtual:icons.css`,
+         which the shared base layout imports. The shell's markup resolves
+         under node_modules, which the plugin does not read, so `content`
+         names its sources. The aggregated package demos are built on their
+         own and are unaffected. */
+      gampi({
+        sources: [styles(), icons({ families: [lucide, simpleIcons], defaultPrefix: "lucide" })],
+        content: ["../../packages/app-shell/src/**/*"],
       }),
     ],
   },

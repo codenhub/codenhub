@@ -23,6 +23,7 @@
     "@codenhub/tools": "workspace:*",
     "@types/node": "catalog:",
     "astro": "catalog:",
+    "gampi": "workspace:*",
     "jsdom": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:",
