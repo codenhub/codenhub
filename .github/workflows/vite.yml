@@ -1,17 +1,16 @@
 name: Vite
 
-# `@codenhub/styles/vite` and `frisket/vite` run inside the consumer's Vite,
-# anywhere in the range their optional `vite` peers declare, while the
-# workspace builds and tests with the one version its catalog pins. This
-# workflow runs each plugin's integration suite against the floor of that range
-# and the newest 5.x, 6.x, and 7.x; the catalog's Vite runs in `ci.yml`.
+# `frisket/vite` runs inside the consumer's Vite, anywhere in the range its
+# optional `vite` peer declares, while the workspace builds and tests with the
+# one version its catalog pins. This workflow runs the plugin's integration
+# suite against the floor of that range and the newest 5.x, 6.x, and 7.x; the
+# catalog's Vite runs in `ci.yml`.
 #
 # It is a workflow of its own for its `paths` filter, as `tailwind.yml` is
 # (`docs/ci.md`).
 on:
   pull_request:
     paths:
-      - packages/styles/**
       - packages/frisket/**
       - packages/file-scanner/**
       - .github/**
@@ -49,23 +48,20 @@ jobs:
       # job too.
       - name: Install the consumer's Vite
         run: |
-          for package in styles frisket; do
-            cd "packages/$package"
-            if [ "${{ matrix.vite }}" = floor ]; then
-              version="$(node -p "/^>=(\d+\.\d+\.\d+)$/.exec(require('./package.json').peerDependencies.vite)?.[1] ?? ''")"
-              if [ -z "$version" ]; then
-                echo "::error::packages/$package/package.json no longer states the vite peer as >=x.y.z"
-                exit 1
-              fi
-            else
-              version="${{ matrix.vite }}"
+          cd packages/frisket
+          if [ "${{ matrix.vite }}" = floor ]; then
+            version="$(node -p "/^>=(\d+\.\d+\.\d+)$/.exec(require('./package.json').peerDependencies.vite)?.[1] ?? ''")"
+            if [ -z "$version" ]; then
+              echo "::error::packages/frisket/package.json no longer states the vite peer as >=x.y.z"
+              exit 1
             fi
-            pnpm add --save-dev "vite-under-test@npm:vite@$version"
-            node -p "'$package: vite ' + require('vite-under-test/package.json').version"
-            cd ../..
-          done
+          else
+            version="${{ matrix.vite }}"
+          fi
+          pnpm add --save-dev "vite-under-test@npm:vite@$version"
+          node -p "'vite ' + require('vite-under-test/package.json').version"
 
-      - name: Run the plugins' integration suites
+      - name: Run the plugin's integration suite
         env:
           VITE_UNDER_TEST: vite-under-test
-        run: pnpm test packages/styles/tests/integration/vite.test.ts packages/frisket/src/vite/plugin.test.ts
+        run: pnpm test packages/frisket/src/vite/plugin.test.ts
