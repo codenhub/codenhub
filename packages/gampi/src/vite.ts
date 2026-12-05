@@ -1,7 +1,0 @@
-/**
- * The Vite plugin: writes the CSS of a project's sources for the classes its
- * files use, live in dev and once in a build.
- *
- * @packageDocumentation
- */
-export { gampi, gampi as default } from "./vite/plugin.ts";

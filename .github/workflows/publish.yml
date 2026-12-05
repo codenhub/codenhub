@@ -13,7 +13,7 @@ on:
   push:
     tags:
       - "@codenhub/*@*"
-      - "gampi@*"
+      - "frisket@*"
 
 # Two runs would race for the same version, and the loser is a failed publish
 # rather than a duplicate. Nothing is cancelled: a publish half-way through is

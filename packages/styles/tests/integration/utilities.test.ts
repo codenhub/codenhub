@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { classSelector, VARIANTS } from "gampi";
+import { classSelector, VARIANTS } from "frisket";
 import postcss, { type AtRule } from "postcss";
 import { describe, expect, test } from "vitest";
 
@@ -15,7 +15,7 @@ import { compile, loadDesignSystem, optimize, pinned, POLYFILLS_NONE } from "./t
    tests hold it to the consumer's, loaded through `@tailwindcss/cli`
    (`./tailwind.ts`), so the Tailwind workflow fails when another release
    writes a utility, a variant, or the order differently; the variants are
-   `gampi`'s. Both
+   `frisket`'s. Both
    sides go through that release's minifier, so a value it only spells another
    way is not a difference. */
 

@@ -1,4 +1,4 @@
-import { VARIANTS } from "gampi";
+import { VARIANTS } from "frisket";
 
 import type { IconRegistry } from "./registry.js";
 import type { ResolvedIcon } from "./types.js";

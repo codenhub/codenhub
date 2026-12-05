@@ -4,7 +4,7 @@
  * package's own classes, second"):
  *
  * - `classes`: the class names a trim may drop, each axis and modifier class
- *   under each variant `gampi` holds included, such as `md:lg` and
+ *   under each variant `frisket` holds included, such as `md:lg` and
  *   `hover:primary`. Any other class in a stylesheet is one Tailwind always
  *   emits, such as `.theme-dark`, which a script adds at run time and no
  *   template names, so a trim keeps it.
@@ -25,7 +25,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { compile, optimize, Polyfills } from "@tailwindcss/node";
-import { classesOf, parse, serialize, VARIANTS } from "gampi";
+import { classesOf, parse, serialize, VARIANTS } from "frisket";
 
 import { withVariants } from "../src/trim/own.ts";
 import { STYLES_ENTRIES } from "./lib/entries.mjs";

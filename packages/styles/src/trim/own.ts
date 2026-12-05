@@ -6,7 +6,7 @@
 
    The syntax here is erasable TypeScript only, because the build scripts
    import this file as it is. */
-import { classesOf, type Node, parse, purge } from "gampi";
+import { classesOf, type Node, parse, purge } from "frisket";
 
 export const CLASSES_TABLE = "dist/classes.json";
 

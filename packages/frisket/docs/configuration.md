@@ -1,0 +1,123 @@
+---
+title: Configuration
+description: The config file, the sources and content it lists, and css(file) for a stylesheet of your own.
+order: 1
+---
+
+# Configuration
+
+Every route reads the same configuration: which sources take part, and, optionally, which extra files to read for classes. This page covers where it lives, what it holds, and how a stylesheet of your own becomes a source. Nothing takes part because it is installed; a build writes only for the sources you list.
+
+## The config file
+
+The command reads `frisket.config.js` or `frisket.config.mjs` from the folder you run it in, in that order, or the file `--config` names. The file is an ES module whose default export is the configuration:
+
+```js
+// frisket.config.mjs
+import { css } from "frisket";
+
+export default {
+  sources: [css("./src/widgets.css")],
+  content: ["../shared/templates/**/*.html"],
+};
+```
+
+Name it `.mjs` unless your `package.json` sets `"type": "module"`, in which case `.js` works too. Node.js loads it, so it may import anything your project can: a package's source, a family of icons, a helper of your own. A file that fails to load stops the build with `cannot load frisket.config.mjs:` and Node.js's own reason.
+
+The plugins take the same object as their argument. Keep it in the config file and import it, so the command and the plugin can never disagree:
+
+```js
+// vite.config.mjs
+import frisket from "frisket/vite";
+import { defineConfig } from "vite";
+
+import config from "./frisket.config.mjs";
+
+export default defineConfig({ plugins: [frisket(config)] });
+```
+
+Or write it inline, as `frisket({ sources: [css("./src/widgets.css")] })`. A project that uses only a plugin needs no config file at all.
+
+## `sources`
+
+`sources` lists the inputs, in the order their CSS is written. It is required and must hold at least one source.
+
+```js
+import icons from "@codenhub/icons/frisket";
+import lucide from "@codenhub/icons/data/lucide";
+import styles from "@codenhub/styles/frisket";
+import { css } from "frisket";
+
+export default {
+  sources: [styles(), icons({ defaultPrefix: "lucide", families: [lucide] }), css("./src/app.css")],
+};
+```
+
+Each package's source takes that package's own options: `styles()` takes `aesthetics`, and `icons()` takes `families`, `defaultPrefix`, `prefix`, `strokeWidth`, `injectBase`, and `attribution`. Those packages' docs explain each one; `frisket` passes nothing to them and knows none of their names.
+
+The order matters only where CSS lands in one file, as in the stylesheet the command writes. The packages of this repository write into cascade layers, so their order in the file changes no rule's weight. A stylesheet of your own that uses no layers wins over layered rules whatever its place, and among unlayered rules the later one wins, as anywhere in CSS.
+
+A word two sources both claim as a class goes to both, so each writes its rules for it.
+
+## `content`
+
+`content` lists extra files to read for classes, as paths or globs. It is optional, and what it adds depends on the route:
+
+- **The command** reads only the files `content` and its `--content` option name. It reads nothing else, so it needs at least one entry from either place.
+- **The plugins** read every file in the project already: under the Vite root, or under the working directory for PostCSS. `content` adds files outside it, such as a template folder shared by several apps in a monorepo, or a component library linked from another folder.
+
+```js
+export default {
+  sources: [css("./src/widgets.css")],
+  content: ["../shared/templates/**/*.html", "node_modules/@acme/ui/dist/**/*.js"],
+};
+```
+
+An entry is a literal path first: a file whose name looks like a glob, such as a route file named `[slug].astro`, is read as that file when it exists. Otherwise it is a glob, where `*` matches within a folder and `**` across folders. A wildcard never enters `node_modules` unless the entry names that folder, as the second entry above does, since a dependency's demo pages would keep classes your pages never use.
+
+An entry is read relative to the folder the command runs in, or, for the plugins, relative to the Vite root or the working directory. An entry that matches no file stops the build or the server's start, naming the entry, rather than ship a stylesheet without its classes. [Troubleshooting](troubleshooting.md#a-content-entry-matches-no-file) has each reason it gives and its fix.
+
+`content` must be an array of strings, and none may be empty; anything else fails naming the plugin, with an example of the right form.
+
+## A stylesheet of your own: `css(file)`
+
+`css(file)` makes the source of a plain stylesheet: your own, or a third party's you copied into the project. It claims every class the stylesheet's selectors name and, given the classes found, writes the rules that can match them, with every rule that names no class.
+
+```js
+import { css } from "frisket";
+
+export default {
+  sources: [css("./src/vendor/widgets.css")],
+};
+```
+
+How a rule is judged:
+
+- A rule stays when every class its selector requires is used. `.card .title` needs both `card` and `title`.
+- A class inside `:not()` is never required, and one of the selectors inside `:is()`, `:where()`, or `:has()` is enough.
+- A selector list keeps only its selectors that can match, so `.a, .b` becomes `.b` when only `b` is used.
+- A rule with no class at all, such as `body`, `:root`, `@font-face`, or `@keyframes`, always stays.
+- Inside `@media`, `@supports`, `@layer`, or `@container`, each rule is judged the same way. A `@layer` block left empty stays, because where a layer first appears fixes its place in the cascade.
+
+`file` is read relative to the working directory: where you run `frisket build`, `vite`, or the PostCSS build. Run them from the project root, or the path names another file. The source is named after `file` in every message, as in `./src/vendor/widgets.css: cannot read ./src/vendor/widgets.css: ENOENT: …`.
+
+### Where its CSS goes
+
+A stylesheet's source _replaces_ the stylesheet: wherever it would have shipped, the trimmed copy ships instead.
+
+- **The command** writes the trimmed copy into its one output file, at the source's place in `sources`.
+- **The Vite plugin** resolves each import of the file, from JavaScript or from CSS, to the trimmed copy. An import is matched by the file it reaches, so `./vendor/widgets.css` from one folder and `../vendor/widgets.css` from another both get it, while a different file that happens to be named `widgets.css` is left alone.
+- **The PostCSS plugin** replaces each `@import` of the file, by the path it reaches from the importing stylesheet, with the trimmed rules.
+
+On every route, each relative path the stylesheet names in an `@import` or a `url()` is rewritten so it still reaches the same file from where the copy lands. A `url(./badge.svg)` beside `widgets.css` keeps finding `badge.svg` from `static/app.css`. A `data:` URL, a path from the root such as `/fonts/a.woff2`, and a full URL such as `https://…` are left as written.
+
+### What it does not do
+
+- **It writes no variant.** A class under a variant is claimed only when the stylesheet itself compiles it: `md:card` is found when the stylesheet holds a `.md\:card` rule, and never invented from `.card`. A selector does not say which class a rule belongs to, so renaming a class inside it would give the variant rules the plain class never had.
+- **It does not minify.** It writes the kept rules as the stylesheet wrote them, comments and spacing included. Minify the stylesheet first, or let your bundler minify the result.
+- **It does not understand nesting.** A nested rule, such as `.card { &:hover { … } .title { … } }`, stays or goes with its outer rule, and a class that only a nested selector names, `title` here, is not claimed: a template naming only `title` keeps nothing. Compile nesting away before `frisket` reads the stylesheet, or write the rule flat.
+- **It follows edits.** The source reads the stylesheet the first time it is asked about a class. The Vite plugin reads it again when it changes, and the PostCSS plugin on every run, so an edit to the stylesheet itself reaches the trimmed copy like an edit to a template. The command reads it on every run.
+
+## Next
+
+[Finding classes](finding-classes.md) explains how `frisket` reads your files into words, which words count, and which files each route reads and skips.

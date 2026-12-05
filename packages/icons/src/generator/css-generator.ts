@@ -1,4 +1,4 @@
-import { classSelector, format, LAYER_ORDER, parse, VARIANTS, writeCandidate } from "gampi";
+import { classSelector, format, LAYER_ORDER, parse, VARIANTS, writeCandidate } from "frisket";
 
 import { carriesNotice, describeFamilyNotice } from "../catalog/attribution.js";
 import { isMotionName, parseIconClass, resolveIconClassName, splitIconCandidate } from "../core/class-names.js";

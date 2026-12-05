@@ -4,7 +4,7 @@ import { createRequire } from "node:module";
 import { tmpdir, userInfo } from "node:os";
 import path from "node:path";
 
-import { classesOf, parse, VARIANTS } from "gampi";
+import { classesOf, parse, VARIANTS } from "frisket";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { run } from "../../src/cli/run";

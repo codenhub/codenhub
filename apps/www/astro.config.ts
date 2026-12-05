@@ -5,9 +5,9 @@ import logos from "@codenhub/icons/data/logos";
 import lucide from "@codenhub/icons/data/lucide";
 import simpleIcons from "@codenhub/icons/data/simple-icons";
 import { viteIcons } from "@codenhub/icons/vite";
-import { styles } from "@codenhub/styles/gampi";
+import { styles } from "@codenhub/styles/frisket";
 import { defineConfig } from "astro/config";
-import gampi from "gampi/vite";
+import frisket from "frisket/vite";
 
 import { createReleaseSnapshotIntegration } from "./src/lib/release-snapshot-integration";
 import { siteConfig } from "./src/site-config";
@@ -29,7 +29,7 @@ export default defineConfig({
       // `@codenhub/styles/native` is replaced with the rules this app's
       // classes use. The shared shell's markup resolves under node_modules,
       // which the plugin does not read, so `content` names its sources.
-      gampi({
+      frisket({
         sources: [styles()],
         content: ["../../packages/app-shell/src/**/*"],
       }),

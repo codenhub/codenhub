@@ -1,0 +1,39 @@
+import { checkConfig, MIN_NODE_MAJOR } from "../claims.ts";
+import type { Config } from "../source.ts";
+import { pluginError } from "./errors.ts";
+
+/* What both plugins take, checked the same way: the content first, so a
+   mistake in it reads with an example of the right form, then the sources. */
+export function readOptions(label: string, config: Config): { sources: Config["sources"]; content: readonly string[] } {
+  assertNodeVersion(label, process.versions.node);
+
+  const content = readContentOption(label, (config ?? {}) as Config);
+
+  try {
+    return { sources: checkConfig(config, "the configuration", "pass frisket({ sources: [...] })").sources, content };
+  } catch (error) {
+    throw pluginError(label, (error as Error).message);
+  }
+}
+
+// The scan's `fs.globSync` needs Node.js 24, while Vite 5 runs on Node.js 18.
+export function assertNodeVersion(label: string, nodeVersion: string): void {
+  if (Number.parseInt(nodeVersion, 10) < MIN_NODE_MAJOR) {
+    throw pluginError(label, `this plugin needs Node.js ${MIN_NODE_MAJOR} or newer; this is Node.js ${nodeVersion}.`);
+  }
+}
+
+// A copy, so a configuration that changes its array later does not change what is read.
+function readContentOption(label: string, { content }: Config): readonly string[] {
+  if (content === undefined) {
+    return [];
+  }
+  if (!Array.isArray(content) || !content.every((entry) => typeof entry === "string")) {
+    throw pluginError(label, `content must be an array of paths or globs, as in content: ["../shared/**/*.html"].`);
+  }
+  if (content.some((entry) => entry.trim() === "")) {
+    throw pluginError(label, "content holds an empty entry; remove it or name a path or glob.");
+  }
+
+  return [...content];
+}

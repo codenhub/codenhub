@@ -1,7 +1,7 @@
 ---
 status: APPROVED
 last_updated: 2026-12-02
-scope: "`gampi`, the public package that builds a project's CSS without Tailwind: its inputs, its command and its Vite and PostCSS plugins, the source interface through which `@codenhub/styles` and `@codenhub/icons` take part, and how projects move to it."
+scope: "`frisket`, the public package that builds a project's CSS without Tailwind: its inputs, its command and its Vite and PostCSS plugins, the source interface through which `@codenhub/styles` and `@codenhub/icons` take part, and how projects move to it."
 ---
 
 # CSS build
@@ -13,7 +13,7 @@ A project that uses `@codenhub/styles` and `@codenhub/icons` without Tailwind ru
 The design follows four rules:
 
 - **One copy of each rule.** Reading files, finding classes, and writing and delivering a stylesheet exist once, in one package.
-- **The build tool knows no package.** `gampi` turns inputs into CSS. Which rules a class of `@codenhub/styles` or `@codenhub/icons` writes is that package's code, run through an interface any package can implement, so a release of either package never needs a release of `gampi`.
+- **The build tool knows no package.** `frisket` turns inputs into CSS. Which rules a class of `@codenhub/styles` or `@codenhub/icons` writes is that package's code, run through an interface any package can implement, so a release of either package never needs a release of `frisket`.
 - **Only what a project asked for.** Installing one package never installs another of this repository's packages, and a build writes only for the inputs a project names.
 - **Less code.** The design removes more code than it adds.
 
@@ -38,35 +38,36 @@ plugins: [viteStyles(), viteIcons({ content: ["./src/**/*.{html,ts,tsx}"], famil
 
 ## One package
 
-**`gampi`, made public, builds CSS from a project's files and the inputs it is given.** It holds reading the project's files, finding the classes they name, watching them, the command, the Vite plugin, the PostCSS plugin, the variants and the four-layer order every CSS package shares, and the CSS helpers an input uses to write its rules. It holds nothing about any one package: no data file, no class name, no option of theirs. It is named after gampi, the wild shrub whose inner bark makes the finest washi paper: a project's classes are the fiber, and the tool makes the sheet. The name is unscoped, so installing it and typing its command stay short.
+**`frisket`, made public, builds CSS from a project's files and the inputs it is given.** It holds reading the project's files, finding the classes they name, watching them, the command, the Vite plugin, the PostCSS plugin, the variants and the four-layer order every CSS package shares, and the CSS helpers an input uses to write its rules. It holds nothing about any one package: no data file, no class name, no option of theirs. It is named after the frisket of a printing press, the sheet cut open only where the page should print, so ink reaches only those parts as only the CSS a project's classes use reaches its stylesheet. The name is unscoped, so installing it and typing its command stay short.
 
-A project that builds installs `gampi` beside the packages it uses; a project that only links the CSS installs nothing more.
+A project that builds installs `frisket` beside the packages it uses; a project that only links the CSS installs nothing more.
 
 What changes in each package:
 
-| Package                  | Keeps                                                                                                | Gains                                          | Loses                                                                                                      |
-| ------------------------ | ---------------------------------------------------------------------------------------------------- | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `@codenhub/styles`       | Its stylesheets, `/tw`, and the data its source reads, `dist/classes.json` and `dist/utilities.json` | `/gampi`, its source; `gampi` as optional peer | `chs`, `/vite`, the optional `vite` peer, and `engines.node`                                               |
-| `@codenhub/icons`        | Family data, base CSS, the registry and its JavaScript API, the Tailwind plugin, svg mode in `/vite` | `/gampi`, its source; `gampi` as optional peer | `chi`, `/postcss`, the mask mode of `/vite`, and `scanFiles` and `scanIconClasses` from its JavaScript API |
-| `gampi`                  | Its tree, finder, variants, and writers                                                              | The command and the Vite and PostCSS plugins   | `private: true`                                                                                            |
-| `@codenhub/file-scanner` | Stays private, inlined into `gampi`, its only user                                                   | Nothing                                        | Nothing                                                                                                    |
+| Package                  | Keeps                                                                                                | Gains                                              | Loses                                                                                                      |
+| ------------------------ | ---------------------------------------------------------------------------------------------------- | -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `@codenhub/styles`       | Its stylesheets, `/tw`, and the data its source reads, `dist/classes.json` and `dist/utilities.json` | `/frisket`, its source; `frisket` as optional peer | `chs`, `/vite`, the optional `vite` peer, and `engines.node`                                               |
+| `@codenhub/icons`        | Family data, base CSS, the registry and its JavaScript API, the Tailwind plugin, svg mode in `/vite` | `/frisket`, its source; `frisket` as optional peer | `chi`, `/postcss`, the mask mode of `/vite`, and `scanFiles` and `scanIconClasses` from its JavaScript API |
+| `frisket`                | Its tree, finder, variants, and writers                                                              | The command and the Vite and PostCSS plugins       | `private: true`                                                                                            |
+| `@codenhub/file-scanner` | Stays private, inlined into `frisket`, its only user                                                 | Nothing                                            | Nothing                                                                                                    |
 
 Each package's data files stop being a contract: only its own source reads them, so their format changes with the package and needs no version of its own.
 
 Rejected:
 
-- **`gampi` reading both packages' data itself**, with `--styles` and `--icons` options and both packages as its optional peers. `gampi` would hold each package's rules, and every change to `dist/classes.json`, `dist/utilities.json`, or the icon export it reads would need a `gampi` release that the package's own release waits on, with a check that fails a build on a version pair it cannot read. That design treated the data formats as free; they are three contracts between packages that each change on their own schedule.
-- **Each package keeping its own command and plugins, thin over `gampi`.** A project that uses both then runs two commands or two plugins again, reading its files twice, which is the problem this design exists to remove.
+- **`frisket` reading both packages' data itself**, with `--styles` and `--icons` options and both packages as its optional peers. `frisket` would hold each package's rules, and every change to `dist/classes.json`, `dist/utilities.json`, or the icon export it reads would need a `frisket` release that the package's own release waits on, with a check that fails a build on a version pair it cannot read. That design treated the data formats as free; they are three contracts between packages that each change on their own schedule.
+- **Each package keeping its own command and plugins, thin over `frisket`.** A project that uses both then runs two commands or two plugins again, reading its files twice, which is the problem this design exists to remove.
 - **A public shell beside a private core.** It keeps two packages to maintain and two names, for a split that only paid while the core was inlined into each CSS package's own tools.
 - **`@codenhub/css-generator`, the working name.** It says what the package does, but a project types it at every install and every run, and the scope alone adds ten characters.
+- **`gampi`, the name 0.1.0 was first cut under.** npm refused to publish it as too similar to `hapi`, a rule it applies to new unscoped names near popular packages and checks only at publish time (#779). `frisket` was published first as a placeholder, `0.0.0`, to prove npm accepts it before the rename; that version is deprecated and has no release tag. Rejected with it: `@codenhub/gampi`, which npm accepts but which lengthens every install and import, the cost this name exists to avoid.
 
 ## Inputs
 
-`gampi` writes CSS from two kinds of input. CSS is the common one; a source covers rules that cannot be read from a stylesheet.
+`frisket` writes CSS from two kinds of input. CSS is the common one; a source covers rules that cannot be read from a stylesheet.
 
 ### A CSS file
 
-`gampi` trims a stylesheet to the classes the project's files name: a rule stays when its selector can match with those classes, and a rule that names no class stays always. It writes no variant from a CSS file. A stylesheet whose classes take variants ships those rules compiled, as `md:card` beside `card`, and they are trimmed like the others.
+`frisket` trims a stylesheet to the classes the project's files name: a rule stays when its selector can match with those classes, and a rule that names no class stays always. It writes no variant from a CSS file. A stylesheet whose classes take variants ships those rules compiled, as `md:card` beside `card`, and they are trimmed like the others.
 
 Rejected: **writing a class's variants from the rules that name it**, by renaming the class in each selector and wrapping the rule in the variant. A selector does not say which class a rule belongs to. `:where(.card:not(.flush))` is a rule of `card` that names `flush`, so `md:flush` would gain a rule `flush` does not have; and an intent such as `destructive`, listed in the `:not()` of every component's default, would rewrite those defaults. For the classes `@codenhub/styles` ships under variants, most come out unlike what Tailwind compiles from the same source. The rules of a utility, which name only their own class, are safe to write this way, which is what a source does for them.
 
@@ -92,13 +93,13 @@ interface Source {
 }
 ```
 
-A package exports a function that takes its options and returns its source, as `icons({ families: [lucide] })`. The source writes its rules into its own layer, states its own sublayers, and applies the variants through `writeCandidate`, which `gampi` exports with the rest of its helpers, so a variant means the same in every package. `gampi` calls it, and checks only what it returns.
+A package exports a function that takes its options and returns its source, as `icons({ families: [lucide] })`. The source writes its rules into its own layer, states its own sublayers, and applies the variants through `writeCandidate`, which `frisket` exports with the rest of its helpers, so a variant means the same in every package. `frisket` calls it, and checks only what it returns.
 
-**`gampi` finds classes by asking the sources.** It reads a file's text as words of the characters a class may hold, and keeps a word when a source's `isClass` claims it. A word no source claims is read again by its parts around each `:`, `.`, and `/`, as [Generator → Decimals and fractions](../../packages/styles/docs/internal/generator.md#decimals-and-fractions) records, so `class:primary` finds `primary` while `px-1.5` stays one class. Each source gets only the words it claimed. A CSS file's source claims the classes the file defines. Rejected: handing every source every word and every part of one, which needs no method but keeps the rule of `px-1` on a page that names only `px-1.5`, since the split cannot know which whole words are classes.
+**`frisket` finds classes by asking the sources.** It reads a file's text as words of the characters a class may hold, and keeps a word when a source's `isClass` claims it. A word no source claims is read again by its parts around each `:`, `.`, and `/`, as [Generator → Decimals and fractions](../../packages/styles/docs/internal/generator.md#decimals-and-fractions) records, so `class:primary` finds `primary` while `px-1.5` stays one class. Each source gets only the words it claimed. A CSS file's source claims the classes the file defines. Rejected: handing every source every word and every part of one, which needs no method but keeps the rule of `px-1` on a page that names only `px-1.5`, since the split cannot know which whole words are classes.
 
-**A copy of a file a source ships is not read.** It names every class it holds, so read as content it keeps them all: Django's `collectstatic` copies a package's `dist/` into a folder the command may be told to read. `gampi` skips a file that starts with its own head comment, which an earlier build wrote, and one that a source's `isCopy` claims, as `@codenhub/styles` claims its stylesheets and tables. Rejected: skipping only `gampi`'s own output, which leaves a project that reads such a folder with an untrimmed stylesheet and no message.
+**A copy of a file a source ships is not read.** It names every class it holds, so read as content it keeps them all: Django's `collectstatic` copies a package's `dist/` into a folder the command may be told to read. `frisket` skips a file that starts with its own head comment, which an earlier build wrote, and one that a source's `isCopy` claims, as `@codenhub/styles` claims its stylesheets and tables. Rejected: skipping only `frisket`'s own output, which leaves a project that reads such a folder with an untrimmed stylesheet and no message.
 
-Since a source imports `gampi`'s helpers, each package declares `gampi` as an optional peer. A package manager installs nothing for it, and reports a `gampi` outside the range a package names. A breaking release of `gampi`'s helpers or of this interface needs a release of each package that widens its range; one that keeps both needs none.
+Since a source imports `frisket`'s helpers, each package declares `frisket` as an optional peer. A package manager installs nothing for it, and reports a `frisket` outside the range a package names. A breaking release of `frisket`'s helpers or of this interface needs a release of each package that widens its range; one that keeps both needs none.
 
 Rejected: **sources only, with no CSS file input.** A project's own or a third party's stylesheet would need a source written for it, when trimming it needs none.
 
@@ -109,14 +110,14 @@ Rejected: **sources only, with no CSS file input.** A project's own or a third p
 Only the inputs the configuration names. Nothing is turned on because it is installed.
 
 ```js
-import styles from "@codenhub/styles/gampi";
-import icons from "@codenhub/icons/gampi";
+import styles from "@codenhub/styles/frisket";
+import icons from "@codenhub/icons/frisket";
 import lucide from "@codenhub/icons/data/lucide";
 
 const config = { sources: [styles(), icons({ defaultPrefix: "lucide", families: [lucide] })] };
 ```
 
-A project with one package names one. `gampi`'s own `css(file)` makes the source of a plain stylesheet, as `css("./src/vendor/widgets.css")`.
+A project with one package names one. `frisket`'s own `css(file)` makes the source of a plain stylesheet, as `css("./src/vendor/widgets.css")`.
 
 ### Which files are read
 
@@ -130,29 +131,29 @@ The root is read whole at startup and followed by the watcher, so the stylesheet
 ### The command
 
 ```sh
-gampi build -c "templates/**/*.html" -o static/app.css
+frisket build -c "templates/**/*.html" -o static/app.css
 ```
 
-Run as `npx gampi build …` outside a script. It reads its inputs from `gampi.config.js` or `gampi.config.mjs` in the working directory, or the file `--config` names, which exports what the plugins take: `sources` and, optionally, `content`. `-c` adds to that `content`. It writes one file: a head comment, the layer statement of [CSS packages](./css-packages.md#one-order-stated-first), then each input's CSS, in the order the configuration lists them, since the layers order them in the cascade. It writes each input's CSS as the input returns it, minified for both packages' sources and as written for a CSS file's, and `--no-minify` formats it one declaration to a line. Rejected: minifying the output, which needs Lightning CSS or another minifier in every install for the one input, a project's own stylesheet, that its own build can minify. It replaces an existing output only when that file starts with a head comment `chs` or this command wrote; `chi` wrote none, so its old output is replaced only once it is deleted or moved.
+Run as `npx frisket build …` outside a script. It reads its inputs from `frisket.config.js` or `frisket.config.mjs` in the working directory, or the file `--config` names, which exports what the plugins take: `sources` and, optionally, `content`. `-c` adds to that `content`. It writes one file: a head comment, the layer statement of [CSS packages](./css-packages.md#one-order-stated-first), then each input's CSS, in the order the configuration lists them, since the layers order them in the cascade. It writes each input's CSS as the input returns it, minified for both packages' sources and as written for a CSS file's, and `--no-minify` formats it one declaration to a line. Rejected: minifying the output, which needs Lightning CSS or another minifier in every install for the one input, a project's own stylesheet, that its own build can minify. It replaces an existing output only when that file starts with a head comment `chs` or this command wrote; `chi` wrote none, so its old output is replaced only once it is deleted or moved.
 
 The options of `chs` and `chi` become options of the sources: `aesthetic` as `aesthetics` of `styles()`, a list since the flag repeats, and `families`, `defaultPrefix`, `prefix`, `strokeWidth`, `injectBase`, and `attribution` of `icons()`, each meaning what it means today. A family is a JavaScript import, which is why the command reads a configuration file rather than flags.
 
-Rejected: **each source declaring command-line flags that `gampi` passes through**, such as `--family`. Every source would carry a second, string-typed form of its options to document and keep equal to the first, and a flag could not name a family a project built itself.
+Rejected: **each source declaring command-line flags that `frisket` passes through**, such as `--family`. Every source would carry a second, string-typed form of its options to document and keep equal to the first, and a flag could not name a family a project built itself.
 
 ### Vite
 
 ```js
-import gampi from "gampi/vite";
+import frisket from "frisket/vite";
 
-export default defineConfig({ plugins: [gampi(config)] });
+export default defineConfig({ plugins: [frisket(config)] });
 ```
 
 ### PostCSS
 
 ```js
-import gampi from "gampi/postcss";
+import frisket from "frisket/postcss";
 
-export default { plugins: [gampi(config)] };
+export default { plugins: [frisket(config)] };
 ```
 
 The options are the Vite plugin's. The plugin goes before `postcss-import`, so the imports it replaces are still there to replace.
@@ -172,33 +173,33 @@ Each package keeps the delivery its documents record; the plugins implement both
 
 **svg mode stays in `@codenhub/icons`.** `viteIcons({ mode: "svg" })` rewrites `<i>` tags into inline SVG and serves each icon as `virtual:@codenhub/icons/<name>`. It writes no CSS and reads no file list, so it is not a source; it stays the one thing `@codenhub/icons/vite` does, and keeps the optional `vite` peer.
 
-Rejected: **svg mode in `gampi`**, through Vite hooks a source could give. `gampi` would then hold a markup transform for one package, and the source interface would grow a Vite hook for every package to keep stable.
+Rejected: **svg mode in `frisket`**, through Vite hooks a source could give. `frisket` would then hold a markup transform for one package, and the source interface would grow a Vite hook for every package to keep stable.
 
 ## Migration and versions
 
-A project moves in two lines: install `gampi` and write its configuration, and replace `chs build`/`chi build` with one `gampi build`, or `viteStyles()`/`postcssIcons()` and the mask mode of `viteIcons()` with one `gampi()`.
+A project moves in two lines: install `frisket` and write its configuration, and replace `chs build`/`chi build` with one `frisket build`, or `viteStyles()`/`postcssIcons()` and the mask mode of `viteIcons()` with one `frisket()`.
 
-- **`gampi` 0.1.0** is published first and by hand, as [Who publishes](./packages-lifecycle.md#who-publishes) requires of a new name. Its Node.js floor is 24, the lowest line CI tests.
-- **`@codenhub/styles` 0.13.0**, breaking, the same day: removes `chs` and `/vite`, adds `/gampi`. Its stylesheets and `/tw` do not change.
-- **`@codenhub/icons` 0.6.0**, breaking, the same day: removes `chi`, `/postcss`, and the mask mode of `/vite`, adds `/gampi`, and removes `scanFiles` and `scanIconClasses` from its JavaScript API. A project that used the Vite plugin's mask mode also gets the new reading rule:
+- **`frisket` 0.1.0** is published first and by hand, as [Who publishes](./packages-lifecycle.md#who-publishes) requires of a new name. Its Node.js floor is 24, the lowest line CI tests.
+- **`@codenhub/styles` 0.13.0**, breaking, the same day: removes `chs` and `/vite`, adds `/frisket`. Its stylesheets and `/tw` do not change.
+- **`@codenhub/icons` 0.6.0**, breaking, the same day: removes `chi`, `/postcss`, and the mask mode of `/vite`, adds `/frisket`, and removes `scanFiles` and `scanIconClasses` from its JavaScript API. A project that used the Vite plugin's mask mode also gets the new reading rule:
   - an icon named only in a module loaded from outside the Vite root, such as a linked workspace package, is missing until `content` names that folder;
   - a `content` entry that names no file fails startup;
   - an icon named in a file under the root that no page imports, such as a test, ships;
   - an icon class written in a stylesheet no longer counts as a use.
 
-Each package's optional peer range names `gampi` 0.1.
+Each package's optional peer range names `frisket` 0.1.
 
 ## Out of scope
 
 - **The Tailwind route.** `/tw` and the icons Tailwind plugin are adapters to Tailwind's own build and read files by Tailwind's rules.
-- **One delivery for both packages.** One import bringing both packages' CSS would undo the icons import rule settled in 0.2.0 and the trimmed entrypoints of styles. `gampi` unifies the code, the reading, and the configuration, not what a project imports.
-- **`@compose` in a project's CSS and the final utility boundary.** Both are work for `@codenhub/styles`, in [its roadmap](../../packages/styles/docs/internal/roadmap.md#the-canonical-route-without-tailwind). A CSS file input is where a project's CSS reaches `gampi`, and nothing here closes that off.
+- **One delivery for both packages.** One import bringing both packages' CSS would undo the icons import rule settled in 0.2.0 and the trimmed entrypoints of styles. `frisket` unifies the code, the reading, and the configuration, not what a project imports.
+- **`@compose` in a project's CSS and the final utility boundary.** Both are work for `@codenhub/styles`, in [its roadmap](../../packages/styles/docs/internal/roadmap.md#the-canonical-route-without-tailwind). A CSS file input is where a project's CSS reaches `frisket`, and nothing here closes that off.
 - **A watch mode for the command, and other commands.** Both packages rejected them until a consumer needs them.
-- **Finding sources.** A project names its sources; `gampi` looks for none in `node_modules`.
+- **Finding sources.** A project names its sources; `frisket` looks for none in `node_modules`.
 - **Moving the repository's apps to the route**, which is step 4 of [the roadmap](../roadmap.md#current-focus).
 
 ## Implementation notes
 
 - **`@codenhub/file-scanner` stays a separate private package.** It holds nothing about CSS, so keeping it apart lets it serve another tool, or be published, without a rename, as its README records. With one user it is inlined once, so keeping it separate costs a folder, not a copy.
-- **No workspace cycle.** `@codenhub/styles` and `@codenhub/icons` depend on `gampi`, for their sources and for the styles build scripts; `gampi` depends on neither, and its tests use fixture sources. The tests that build a project with both packages live in the packages.
-- **Releases from CI take an unscoped tag.** The publish workflow lists `gampi@*` beside `@codenhub/*@*`. The first release is published by hand, like any package's, and `gampi` is registered as a trusted publisher on npm after it.
+- **No workspace cycle.** `@codenhub/styles` and `@codenhub/icons` depend on `frisket`, for their sources and for the styles build scripts; `frisket` depends on neither, and its tests use fixture sources. The tests that build a project with both packages live in the packages.
+- **Releases from CI take an unscoped tag.** The publish workflow lists `frisket@*` beside `@codenhub/*@*`. The placeholder put the name on npm, so `frisket` can be registered as a trusted publisher before 0.1.0, letting the workflow publish it from its tag like any later release.

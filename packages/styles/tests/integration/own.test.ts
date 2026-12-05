@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { classesOf, type Node, parse, serialize } from "gampi";
+import { classesOf, type Node, parse, serialize } from "frisket";
 import { describe, expect, it } from "vitest";
 
 import { COMPLETE, readOwnClasses, readSource } from "../../src/trim/index";
