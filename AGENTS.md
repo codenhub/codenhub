@@ -72,7 +72,7 @@ After:
 - Reuse what you already inspected; re-read only what changed or what a specific uncertainty requires.
 - Prefer canonical sources. Generated files, compilations, and references are alternate views, not additional contracts to read alongside their inputs.
 - Read test, build, and CI output, including a background task's output file, as a summary first: the failures or the tail. Open the full log only when the summary leaves a failure unexplained. Keep machine-readable and interactive output usable.
-- At a natural boundary, such as an audit finished before fixes start, record what the next phase needs in the repository or the pull request, and suggest continuing in a new session: every turn resends the whole context.
+- At a natural boundary, such as an audit finished before fixes start, record what the next phase needs in the repository or the pull request, and continue in the same session rather than suggesting a new one, which loses whatever was not recorded. Hand a phase that reads widely to a subagent, which keeps its tool output out of this session's context.
 
 ## Collaboration
 
