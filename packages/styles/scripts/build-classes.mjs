@@ -1,5 +1,5 @@
 /**
- * Writes `dist/classes.json`, the table `chs build` and the Vite plugin write
+ * Writes `dist/classes.json`, the table the package's `frisket` source writes
  * the package's own classes from (`docs/internal/generator.md`, "The
  * package's own classes, second"):
  *

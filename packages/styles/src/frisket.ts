@@ -29,7 +29,7 @@ import {
 
 /** Options for {@link styles}. */
 export interface StylesOptions {
-  /** Aesthetics the stylesheet the command writes adds after the package's own, as `["glass"]`. */
+  /** Aesthetics added after the package's own stylesheet when no entry is asked for, as `["glass"]`, each trimmed to the classes found. */
   aesthetics?: readonly string[];
 }
 
@@ -47,9 +47,10 @@ function importsOf(): Map<string, string> {
 }
 
 /**
- * The source of `@codenhub/styles`. Without an entry it writes what `chs build`
- * wrote: the complete stylesheet with the utilities the project names, then
- * each aesthetic in `aesthetics`, trimmed to the classes found.
+ * The source of `@codenhub/styles`. Without an entry, as `frisket build` asks,
+ * it writes the complete stylesheet with the utilities the project names, then
+ * each aesthetic in `aesthetics`, trimmed to the classes found. For an import
+ * it replaces, it writes that stylesheet trimmed.
  */
 export function styles({ aesthetics = [] }: StylesOptions = {}): Source {
   const imports = importsOf();

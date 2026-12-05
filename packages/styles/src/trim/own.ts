@@ -1,6 +1,6 @@
-/* The package's own classes under the variants `chs build` and the Vite
-   plugin offer, such as `md:primary` and `hover:soft`, written into the
-   compiled stylesheet they trim (docs/internal/generator.md, "The package's
+/* The package's own classes under the variants its `frisket` source offers,
+   such as `md:primary` and `hover:soft`, written into the compiled
+   stylesheet it trims (docs/internal/generator.md, "The package's
    own classes, second"). Everything is read from `dist/classes.json`, which
    `scripts/build-classes.mjs` reads from Tailwind when the package is built.
 

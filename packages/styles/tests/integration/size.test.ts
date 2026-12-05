@@ -61,7 +61,7 @@ const COMPILED_CEILINGS: Record<string, number> = {
      engine draws one, beside the polygon, on components and solo actions. */
   "dist/aesthetics/pixel.css": 5_620,
   "dist/aesthetics/sketch.css": 15_350,
-  /* Read by `chs build` and the Vite plugin, never served, but every consumer
+  /* Read by the `frisket` source, never served, but every consumer
      installs it: the variants of the package's classes. It replaced
      `dist/purge/`, 338,900 and 6,834 bytes before 0.12.0. */
   "dist/classes.json": 99_000,

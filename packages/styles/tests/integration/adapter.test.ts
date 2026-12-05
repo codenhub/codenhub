@@ -17,7 +17,7 @@ import { compile, optimize, POLYFILLS_NONE } from "./tailwind";
    Four differences are by design. Tailwind heads every build with its banner,
    and the compiled build only an entry that carries some of Tailwind's own
    CSS. A complete compiled stylesheet starts with the package's head comment,
-   which `chs build` reads (`scripts/head.mjs`), and `/tw` carries none.
+   which the `frisket` source reads (`scripts/head.mjs`), and `/tw` carries none.
    `/tw` ships all nine `--tw-*` registrations the package's bodies need, where the compiled build writes those its output uses: both are
    compared as sets, the compiled one inside the other. And Tailwind writes a
    `@theme` on `:root, :host`, where the compiled build writes its tokens on

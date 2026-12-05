@@ -41,10 +41,10 @@ const target = path.join(packageRoot, "tw");
 
 /* Sources no `/tw` export imports: `files` publishes all of `tw/`, so copied
    they would ship as bytes nobody can load. The palette reaches consumers as
-   `dist/palette.css`, and the build command in `cli/` as `dist/cli.js`.
+   `dist/palette.css`.
    `base/`, `adapter.css`, and `tokens.css` reach `tw/` rewritten, below. */
 const NOT_COPIED = new Set(["palette.css", "theme.compiled.css", "adapter.css", "tokens.css"]);
-const NOT_COPIED_DIRECTORIES = ["cli", "base"];
+const NOT_COPIED_DIRECTORIES = ["base"];
 
 const TAILWIND_IMPORTS = {
   "base/index.css": "tailwindcss",

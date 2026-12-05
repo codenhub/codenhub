@@ -9,10 +9,10 @@ import { COMPLETE, readOwnClasses, readSource } from "../../src/trim/index";
 import { withVariants } from "../../src/trim/own";
 import { pinned, POLYFILLS_NONE } from "./tailwind";
 
-/* `chs build` and the Vite plugin trim a compiled stylesheet with the
-   variants of its classes put in from `dist/classes.json`
+/* The `frisket` source trims a compiled stylesheet with the variants of
+   its classes put in from `dist/classes.json`
    (docs/internal/generator.md, "The package's own classes, second"). Until
-   0.12.0 they trimmed `dist/purge/index.css`, which was `dist/index.css`
+   0.12.0 the trim read `dist/purge/index.css`, which was `dist/index.css`
    outside its utilities layer and, inside it, the layer Tailwind compiles from
    `/tw` with every class a trim may drop. These tests hold each stylesheet to
    the same, so for the same classes the trim writes the bytes it wrote. Both
