@@ -18,6 +18,9 @@ import { EXIT_FAILURE, EXIT_SUCCESS, type CommandContext, type CommandDefinition
  */
 const VERIFY_STEPS: readonly string[] = ["format", "lint", "build", "typecheck", "test", "test:browser", "check"];
 
+/** The step that reports on documents outside every package. */
+const CHECK_STEP = "check";
+
 /** The step whose output every later step would otherwise rebuild for itself. */
 const BUILD_STEP = "build";
 
@@ -141,6 +144,13 @@ export function createVerifyCommand(resolver?: CommandResolver): CommandDefiniti
       context.reporter.step("verify");
       context.reporter.summarize([...outcomes.map(toSummaryRow), ...unreached, ...excluded]);
       return outcomes.some(({ exitCode }) => exitCode !== EXIT_SUCCESS) ? EXIT_FAILURE : EXIT_SUCCESS;
+    },
+    reportUnselected: async (context) => {
+      if (context.options.skippedSteps.includes(CHECK_STEP)) {
+        return;
+      }
+      const resolveCommand = resolver ?? (await import("./registry.ts")).resolveCommand;
+      await resolveCommand(CHECK_STEP).reportUnselected?.(context);
     },
     summary: "Run formatting, linting, building, type checking, tests, browser tests, and compliance checks.",
     usage: "hub verify [targets...] [--skip=<step>] [options]",

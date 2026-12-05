@@ -173,4 +173,49 @@ describe("hub verify", () => {
     expect(result.output).not.toMatch(/PASS\s+test\s/);
     expect(result.exitCode).toBe(EXIT_SUCCESS);
   });
+
+  it("passes the check step's report on documents outside every package to a selection that matched none", async () => {
+    const reported: string[] = [];
+    const resolver = (name: string): CommandDefinition => ({
+      name,
+      reportUnselected: async () => {
+        reported.push(name);
+      },
+      run: async () => EXIT_SUCCESS,
+      summary: name,
+      usage: name,
+    });
+
+    await createVerifyCommand(resolver).reportUnselected?.(createUnselectedContext());
+
+    expect(reported).toEqual(["check"]);
+  });
+
+  it("leaves out the check step's report on documents outside every package when --skip names check", async () => {
+    const reported: string[] = [];
+    const resolver = (name: string): CommandDefinition => ({
+      name,
+      reportUnselected: async () => {
+        reported.push(name);
+      },
+      run: async () => EXIT_SUCCESS,
+      summary: name,
+      usage: name,
+    });
+
+    await createVerifyCommand(resolver).reportUnselected?.(createUnselectedContext(["--skip=check"]));
+
+    expect(reported).toEqual([]);
+  });
 });
+
+function createUnselectedContext(argv: readonly string[] = []): CommandContext {
+  return {
+    options: parseArguments(["verify", ...argv]).options,
+    passthrough: [],
+    reporter: createReporter({ useColor: false, write: () => {}, writeError: () => {} }),
+    selection: { isImplicit: true, targets: [], unownedPaths: [] },
+    tokens: [],
+    workspace: { packages: [], root: "/repo" },
+  };
+}

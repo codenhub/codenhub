@@ -37,6 +37,14 @@ export interface CommandDefinition {
   selectsPackages?: boolean;
   /** Runs the command. Resolves to the process exit code. */
   run(context: CommandContext): Promise<number>;
+  /**
+   * Reports what the command checks outside every package when its selection matched none.
+   *
+   * The run still ends without running {@link CommandDefinition.run} and passes, so
+   * this only adds output: a docs-only change selects no package under `--changed`,
+   * and would otherwise show nothing a reviewer should see.
+   */
+  reportUnselected?(context: CommandContext): Promise<void>;
 }
 
 /** Exit code used when a command completes without failures. */

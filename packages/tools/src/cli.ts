@@ -63,19 +63,21 @@ async function main(): Promise<number> {
     : undefined;
   const selection = await selectPackages({ changedPaths, cwd: process.cwd(), tokens: parsed.tokens, workspace });
 
-  if (selection.targets.length === 0 && selection.unownedPaths.length === 0) {
-    reporter.warn("No packages matched the selection.");
-    return EXIT_SUCCESS;
-  }
-
-  return command.run({
+  const context = {
     options: parsed.options,
     passthrough: parsed.passthrough,
     reporter,
     selection,
     tokens: parsed.tokens,
     workspace,
-  });
+  };
+  if (selection.targets.length === 0 && selection.unownedPaths.length === 0) {
+    reporter.warn("No packages matched the selection.");
+    await command.reportUnselected?.(context);
+    return EXIT_SUCCESS;
+  }
+
+  return command.run(context);
 }
 
 try {

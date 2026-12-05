@@ -167,15 +167,15 @@ function formatKib(bytes: number): string {
  * They belong to no package, so they are measured on every run whatever it selects.
  * Growth is for review to notice, so this never changes the exit code.
  * @param context Command invocation.
- * @param report Inspection results for the whole run.
+ * @param documents Agent documents over their budget.
  */
-function reportOverBudgetDocuments(context: CommandContext, report: CheckReport): void {
-  if (report.overBudgetDocuments.length === 0) {
+function reportOverBudgetDocuments(context: CommandContext, documents: readonly OverBudgetDocument[]): void {
+  if (documents.length === 0) {
     return;
   }
   context.reporter.blank();
   context.reporter.step("Agent document budgets");
-  for (const { budget, path, size } of report.overBudgetDocuments) {
+  for (const { budget, path, size } of documents) {
     context.reporter.info(`  warn   ${path}`);
     context.reporter.detail(
       `         ${size} bytes (${formatKib(size)}), over its ${formatKib(budget)} budget (${budget} bytes)`,
@@ -188,7 +188,7 @@ function reportRun(context: CommandContext, report: CheckReport): void {
     reportFindings(context, packageReport);
   }
   reportDeadWaivers(context, report);
-  reportOverBudgetDocuments(context, report);
+  reportOverBudgetDocuments(context, report.overBudgetDocuments);
   const rows = report.packages.map(describeStatus);
   context.reporter.blank();
   // The findings above are the report; a table repeating that everything else
@@ -235,6 +235,15 @@ export function createCheckCommand(): CommandDefinition {
         findings.some(({ severity }) => severity === "error"),
       );
       return hasError ? EXIT_FAILURE : EXIT_SUCCESS;
+    },
+    // The budgeted documents belong to no package, so a change to nothing else
+    // selects no package and is exactly the change most likely to grow them.
+    reportUnselected: async (context) => {
+      if (context.options.wantsJson) {
+        return;
+      }
+      const { findOverBudgetAgentDocuments } = await import("../checks/agent-document-budgets.ts");
+      reportOverBudgetDocuments(context, await findOverBudgetAgentDocuments(context.workspace.root));
     },
     summary: "Check packages against the lifecycle and documentation specs.",
     usage: "hub check [targets...] [--pack] [--json]",
