@@ -34,7 +34,7 @@ export interface ExportSize {
   files?: SourceBreakdown;
 }
 
-/** One entrypoint's measured cost, as `docs/specs/packages-lifecycle.md` "Bundle size" defines it. */
+/** One entrypoint's measured cost, as `docs/specs/packages-bundle-size.md` defines it. */
 export interface EntrypointSize {
   /** Byte length of the minified bundle. */
   minified: number;

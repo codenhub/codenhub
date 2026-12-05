@@ -1,6 +1,6 @@
 ---
 status: IMPLEMENTED
-last_updated: 2026-11-22
+last_updated: 2026-12-05
 scope: Durable repository-level documentation under root `docs/`.
 ---
 
@@ -170,6 +170,12 @@ After:
 > …and so on for each case, with its fix.
 
 Error and limitation sections get the same care. A reader there is usually stuck, so give the cause and the way out, not just the condition.
+
+### Rewrite, don't append
+
+A change to a document rewrites the passage that stopped being true, instead of adding a sentence beside it that qualifies or extends it. The result reads as if written today, at the length today's content needs. A section that grew while what it describes did not was appended to, and a reader now has to reconcile its old sentences with its new ones.
+
+When the passage a change touches serves a different reader from the rest of its document, such as measurement internals in a spec read before every package change, it belongs in its own document, which the original then describes in a sentence. Propose that move rather than adding to the passage.
 
 ### Documents that teach
 

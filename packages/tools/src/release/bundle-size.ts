@@ -88,7 +88,7 @@ function sizeOf(chunk: OutputChunk): { code: Buffer; gzip: number; minified: num
 }
 
 /**
- * Measures one built entrypoint the way `docs/specs/packages-lifecycle.md` "Bundle size" defines.
+ * Measures one built entrypoint the way `docs/specs/packages-bundle-size.md` defines.
  *
  * The file is bundled as an entry, which keeps every export it has, with its
  * dependencies inlined, its peers and Node.js builtins external, and dynamic

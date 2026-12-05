@@ -41,6 +41,7 @@ Package-specific consumer and maintainer documentation lives with each workspace
 | [Workspace](workspace.md) | The root scripts and what each guarantees, the shared tool configurations, and dependency versions.              |
 | [Tooling](tooling.md)     | How the scripts are implemented, the TypeScript and Vitest configuration, narrowing a run, and adding a package. |
 | [CI](ci.md)               | The pinned toolchain, the verification jobs, and dependency updates.                                             |
+| [AI review](ai-review.md) | The AI reviewers a pull request can ask for, and which one fits a change.                                        |
 
 ## Specifications
 
@@ -52,6 +53,7 @@ Package-specific consumer and maintainer documentation lives with each workspace
 | Document                                                         | Contains                                                                                    |
 | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
 | [Package lifecycle](specs/packages-lifecycle.md)                 | Package metadata, scripts, exports, builds, publication, versioning, and release readiness. |
+| [Bundle size](specs/packages-bundle-size.md)                     | What a release's `size.json` measures and records, and when it is compared.                 |
 | [Package metadata](specs/packages-metadata.md)                   | Package identity and presentation metadata in package.json#codenhub.                        |
 | [Package documentation](specs/packages-documentation.md)         | Consumer and maintainer documentation surfaces, ownership, completeness, and publication.   |
 | [Package README](specs/packages-readme.md)                       | Public package README requirements.                                                         |
