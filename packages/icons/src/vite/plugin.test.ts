@@ -1,12 +1,8 @@
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
-
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import { IconRegistry } from "../core/registry.js";
 import type { IconAttribution, IconFamilyData } from "../core/types.js";
-import { viteIcons, viteIconsPlugin } from "./plugin.js";
+import { viteIcons, type ViteIconsOptions, viteIconsPlugin } from "./plugin.js";
 
 function createFamily(attribution: IconAttribution = "notice"): IconFamilyData {
   return {
@@ -33,19 +29,10 @@ function createFamily(attribution: IconAttribution = "notice"): IconFamilyData {
  * Builds the plugin as Vite resolves it beside the named plugins, React's by
  * default, since svg mode writes JSX for the runtime it finds.
  */
-function createPlugin(
-  options: Parameters<typeof viteIcons>[0] = {},
-  vitePlugins: string[] = ["vite:react-babel"],
-  root = process.cwd(),
-) {
-  const plugin = viteIcons({ defaultPrefix: "test", families: [createFamily()], ...options });
-  (plugin.configResolved as (config: object) => void)({
-    base: "/",
-    plugins: vitePlugins.map((name) => ({ name })),
-    root: root.replaceAll("\\", "/"),
-  });
+function createPlugin(options: Partial<ViteIconsOptions> = {}, vitePlugins: string[] = ["vite:react-babel"]) {
+  const plugin = viteIcons({ defaultPrefix: "test", families: [createFamily()], mode: "svg", ...options });
+  (plugin.configResolved as (config: object) => void)({ plugins: vitePlugins.map((name) => ({ name })) });
   return {
-    // A bundle with no HTML entry, as a library build has.
     generateBundle(this: unknown) {
       (plugin.generateBundle as (this: unknown, options: object, bundle: object) => void).call(this, {}, {});
     },
@@ -79,70 +66,11 @@ function createBundleContext() {
   };
 }
 
-describe("viteIcons content", () => {
-  const roots: string[] = [];
-  afterEach(() => {
-    for (const root of roots.splice(0)) {
-      fs.rmSync(root, { force: true, recursive: true });
-    }
-  });
-  function createProject(folder = "app"): string {
-    const parent = fs.mkdtempSync(path.join(os.tmpdir(), "icons-content-"));
-    roots.push(parent);
-    const root = path.join(parent, folder);
-    fs.mkdirSync(path.join(root, "src"), { recursive: true });
-    fs.writeFileSync(path.join(root, "src", "page.astro"), '<i class="ic-test-user"></i>');
-    return root;
-  }
-
-  it.each(["./src/*.astro", "src/page.astro"])(
-    "reads relative entry %s from the Vite root, not the working directory",
-    (entry) => {
-      const root = createProject();
-      const { load } = createPlugin({ content: [entry] }, [], root);
-
-      expect(load("\0virtual:icons.css")).toContain(".ic-test-user");
-    },
-  );
-
-  // The root is a folder, not a pattern, so a glob character in its name matches only itself.
-  it.each(["app [v2]", "{work}", "@(site)"])("reads a relative glob from a root named %s", (folder) => {
-    const root = createProject(folder);
-    const { load } = createPlugin({ content: ["./src/*.astro"] }, [], root);
-
-    expect(load("\0virtual:icons.css")).toContain(".ic-test-user");
-  });
-
-  it("reads an absolute entry as given", () => {
-    const root = createProject();
-    const { load } = createPlugin({ content: [path.join(root, "src", "page.astro")] }, [], process.cwd());
-
-    expect(load("\0virtual:icons.css")).toContain(".ic-test-user");
-  });
-});
-
 describe("viteIcons", () => {
-  it("serves motion utilities without looking them up as icon artwork", () => {
-    const { load, transform } = createPlugin({ prefix: "ux" });
-    transform('<i class="ux-xs ux-anim-spin ux-on-hover ux-trigger"></i>', "app.tsx");
-
-    const css = load("\0virtual:icons.css");
-
-    expect(css).toContain("@keyframes ux-anim-spin");
-    expect(css).toContain(".ux-on-hover:not(:hover)");
-    expect(css).not.toContain("--ux-uri: url(");
-    expect(css).not.toContain("Icon artwork in this build");
-  });
-
-  it("emits static masks for reduced motion in CSS mode, including stroke modifiers", () => {
-    const family = createFamily();
-    family.icons.user.staticBody = '<path stroke-width="2" d="static" />';
-    const { load, transform } = createPlugin({ families: [family] });
-    transform('<i class="ic-user/1.5"></i>', "page.html");
-    const css = load("\0virtual:icons.css");
-
-    expect(css).toContain("--ic-static-mask: url(");
-    expect(css).toContain("d=%22static%22");
+  it("refuses a mode other than svg, naming the route that writes mask rules", () => {
+    for (const options of [{}, { mode: "css" }] as never[]) {
+      expect(() => viteIcons(options)).toThrow(/mode: "svg".*@codenhub\/icons\/frisket/);
+    }
   });
 
   it("resolves the virtual stylesheet module", () => {
@@ -163,114 +91,31 @@ describe("viteIcons", () => {
     expect(load("\0virtual:astro:pages")).toBeNull();
   });
 
-  it("serves CSS for the classes it scanned during transform", () => {
-    const { load, transform } = createPlugin();
-
-    transform('export const App = () => <i className="ic-user ic-cancel" />;', "app.tsx");
-    const css = load("\0virtual:icons.css");
-
-    expect(css).toContain(".ic {");
-    expect(css).toContain(".ic-user {");
-    expect(css).toContain(".ic-cancel {");
-  });
-
-  it("resolves nothing when no family is declared", () => {
-    const { load, transform } = createPlugin({ families: [] });
-
-    transform('<i class="ic-user"></i>', "index.html");
-
-    expect(load("\0virtual:icons.css")).not.toContain(".ic-user {");
-  });
-
-  it("honors a custom class prefix", () => {
-    const { load, transform } = createPlugin({ prefix: "ux" });
-
-    transform('<div class="ux-user"></div>', "main.ts");
-    const css = load("\0virtual:icons.css");
-
-    expect(css).toContain(".ux {");
-    expect(css).toContain(".ux-user {");
-  });
-
   it("accepts a prepared registry instead of families", () => {
     const registry = new IconRegistry({ defaultPrefix: "test" });
     registry.registerFamily(createFamily());
-    const { load, transform } = createPlugin({ families: [], registry });
+    const { transformIndexHtml } = createPlugin({ families: [], registry });
 
-    transform('<div class="ic-user"></div>', "main.ts");
-
-    expect(load("\0virtual:icons.css")).toContain(".ic-user {");
+    expect(transformIndexHtml('<i class="ic-user"></i>', {})).toContain("<svg");
   });
 
-  it("leaves the package import in a stylesheet alone", () => {
-    const { transform } = createPlugin();
-
-    const result = transform('@import "@codenhub/icons";\n.button { color: red; }', "styles.css");
-
-    // The import resolves to the package's own base stylesheet through its
-    // exports, so it means the same thing with or without this plugin. The
-    // generated masks arrive through the virtual module instead.
-    expect(result).toBeNull();
-  });
-
-  it("prepends a preserved license banner by default", () => {
-    const { load, transform } = createPlugin();
-
-    transform('<i class="ic-user"></i>', "index.html");
-    const css = load("\0virtual:icons.css");
-
-    expect(css?.startsWith("/*!")).toBe(true);
-    expect(css).toContain("Test Family");
-  });
-
-  it("omits the banner for a family that owes nothing", () => {
-    const { load, transform } = createPlugin({ families: [createFamily("none")] });
-
-    transform('<i class="ic-user"></i>', "index.html");
-
-    expect(load("\0virtual:icons.css")?.startsWith("/*!")).toBe(false);
-  });
-
-  it("emits the notice as an asset in file mode", () => {
-    const { generateBundle, load, transform } = createPlugin({ attribution: "file" });
-    transform('<i class="ic-user"></i>', "index.html");
-    load("\0virtual:icons.css");
+  it("emits the notice as an asset in file mode too", () => {
+    const { generateBundle, transformIndexHtml } = createPlugin({ attribution: "file" });
+    transformIndexHtml('<i class="ic-user"></i>', {});
 
     const { context, files } = createBundleContext();
     generateBundle.call(context);
 
-    expect(load("\0virtual:icons.css")?.startsWith("/*!")).toBe(false);
     expect(files[0]?.fileName).toBe("icons-attribution.txt");
     expect(files[0]?.source).toContain("Test Family");
   });
 
-  it("warns instead of emitting when attribution is turned off", () => {
-    const { generateBundle, load, transform } = createPlugin({ attribution: "off" });
-    transform('<i class="ic-user"></i>', "index.html");
-    load("\0virtual:icons.css");
-
-    const { context, files, warnings } = createBundleContext();
-    generateBundle.call(context);
-
-    expect(files).toEqual([]);
-    expect(warnings[0]).toContain("Test Family");
-  });
-
   it("stays silent when the build owes no notice", () => {
-    const { generateBundle, load, transform } = createPlugin({ attribution: "off", families: [createFamily("none")] });
-    transform('<i class="ic-user"></i>', "index.html");
-    load("\0virtual:icons.css");
-
-    const { context, warnings } = createBundleContext();
-    generateBundle.call(context);
-
-    expect(warnings).toEqual([]);
-  });
-
-  it("emits nothing in the default css mode with auto attribution", () => {
-    const { generateBundle, load, transform } = createPlugin();
-    transform('<i class="ic-user"></i>', "index.html");
-    load("\0virtual:icons.css");
+    const { generateBundle, transformIndexHtml } = createPlugin({
+      attribution: "off",
+      families: [createFamily("none")],
+    });
+    transformIndexHtml('<i class="ic-user"></i>', {});
 
     const { context, files, warnings } = createBundleContext();
     generateBundle.call(context);
@@ -1146,163 +991,6 @@ describe("viteIcons in svg mode", () => {
 
     expect(files).toEqual([]);
     expect(warnings[0]).toContain("Test Family");
-  });
-});
-
-interface FakeModule {
-  url: string;
-}
-
-function createDevServer() {
-  const invalidated: string[] = [];
-  const sent: { type?: string }[] = [];
-  const watchers = new Map<string, (filePath: string) => void>();
-  const mod: FakeModule = { url: "/@id/virtual:icons.css" };
-  const server = {
-    moduleGraph: {
-      getModuleById: (id: string) => (id === "\0virtual:icons.css" ? mod : undefined),
-      invalidateModule: (target: FakeModule) => invalidated.push(target.url),
-    },
-    ws: { send: (payload: { type?: string }) => sent.push(payload) },
-    watcher: { on: (event: string, handler: (filePath: string) => void) => watchers.set(event, handler) },
-  };
-  // Fails loudly rather than no-opping when the plugin never registered the
-  // watcher, so a test cannot pass by skipping the path it means to cover.
-  const fire = (event: "change" | "add", filePath: string) => {
-    const handler = watchers.get(event);
-    if (!handler) {
-      throw new Error(`plugin registered no "${event}" watcher`);
-    }
-    handler(filePath);
-  };
-  return { fire, invalidated, sent, server };
-}
-
-describe("viteIcons dev invalidation", () => {
-  it("refreshes the stylesheet when a transform turns up a new class", () => {
-    const { plugin, transform } = createPlugin();
-    const { invalidated, sent, server } = createDevServer();
-    (plugin.configureServer as (server: unknown) => void)(server);
-
-    transform('export const App = () => <i className="ic-user" />;', "app.tsx");
-
-    expect(invalidated).toEqual(["/@id/virtual:icons.css"]);
-    expect(sent).toHaveLength(1);
-    expect(sent[0]).toMatchObject({ type: "update" });
-  });
-
-  it("does not refresh again for a class it has already seen", () => {
-    const { plugin, transform } = createPlugin();
-    const { invalidated, server } = createDevServer();
-    (plugin.configureServer as (server: unknown) => void)(server);
-
-    transform('<i class="ic-user"></i>', "page.tsx");
-    invalidated.length = 0;
-    transform('<i class="ic-user"></i>', "page.tsx");
-
-    expect(invalidated).toEqual([]);
-  });
-
-  it("refreshes when the file watcher reports a change to a source file", () => {
-    const { plugin } = createPlugin();
-    const { fire, invalidated, server } = createDevServer();
-    (plugin.configureServer as (server: unknown) => void)(server);
-
-    fire("change", "src/page.tsx");
-
-    expect(invalidated).toEqual(["/@id/virtual:icons.css"]);
-  });
-
-  it("refreshes when the file watcher reports a newly added source file", () => {
-    const { plugin } = createPlugin();
-    const { fire, invalidated, server } = createDevServer();
-    (plugin.configureServer as (server: unknown) => void)(server);
-
-    fire("add", "src/new-page.tsx");
-
-    expect(invalidated).toEqual(["/@id/virtual:icons.css"]);
-  });
-
-  it("ignores a watcher event for a file it would never scan", () => {
-    const { plugin } = createPlugin();
-    const { fire, invalidated, server } = createDevServer();
-    (plugin.configureServer as (server: unknown) => void)(server);
-
-    fire("change", "node_modules/pkg/index.js");
-    fire("add", "notes.md");
-
-    expect(invalidated).toEqual([]);
-  });
-});
-
-describe("viteIcons dev HTML injection", () => {
-  it("injects the stylesheet script at the site root by default", () => {
-    const { plugin, transformIndexHtml } = createPlugin();
-    (plugin.configResolved as (config: object) => void)({ base: "/", plugins: [] });
-
-    const result = transformIndexHtml("<html><head></head></html>", { server: {} }) as { attrs: { src: string } }[];
-
-    expect(result[0].attrs.src).toBe("/@id/virtual:icons.css");
-  });
-
-  it("prefixes the injected script with a configured base", () => {
-    // Regression test: a root-absolute `/@id/...` script `src` bypasses
-    // Vite's own base-prefixed serving, so under a non-root base (an app
-    // mounted at a subpath behind a reverse proxy, e.g. `packages/icons/demo`
-    // run with `--base /icons/` under `apps/demo`'s dev proxy) the browser
-    // requested the stylesheet at the wrong, un-prefixed URL -- which a
-    // path-based proxy never forwards to this dev server at all, so a
-    // different (or no) plugin instance silently answered instead.
-    const { plugin, transformIndexHtml } = createPlugin();
-    (plugin.configResolved as (config: object) => void)({ base: "/icons/", plugins: [] });
-
-    const result = transformIndexHtml("<html><head></head></html>", { server: {} }) as { attrs: { src: string } }[];
-
-    expect(result[0].attrs.src).toBe("/icons/@id/virtual:icons.css");
-  });
-
-  /** Runs a build's hooks in Vite's order: transform, generateBundle, transformIndexHtml. */
-  function build(sources: string[], bundle: Record<string, object> = HTML_BUNDLE) {
-    const { plugin, transform } = createPlugin();
-    const emitted: { name?: string; source: string; type: string }[] = [];
-    const context = { emitFile: (file: (typeof emitted)[number]) => (emitted.push(file), "ref0"), warn: () => {} };
-    sources.forEach((source, index) => transform(source, `/app/page${index}.html`));
-    (plugin.generateBundle as (this: unknown, options: object, bundle: object) => void).call(context, {}, bundle);
-    // Vite 5 and 6 call this hook without a plugin context.
-    const tags = (plugin.transformIndexHtml as (html: string, ctx: object) => unknown)("<html></html>", {});
-    return { emitted, tags };
-  }
-
-  const HTML_BUNDLE = { "index.js": { facadeModuleId: "/app/index.html", type: "chunk" } };
-
-  it("links an emitted stylesheet in a build, so a strict CSP allows it", () => {
-    // An inline <style> is refused by `style-src 'self'` without a nonce or
-    // hash, which left every icon blank in production with no warning.
-    const { emitted, tags } = build(['<i class="ic-user"></i>']);
-
-    expect(emitted).toHaveLength(1);
-    expect(emitted[0]).toMatchObject({ name: "codenhub-icons.css", type: "asset" });
-    expect(emitted[0].source).toContain(".ic-user {");
-    expect(tags).toEqual([
-      { attrs: { href: "__VITE_ASSET__ref0__", rel: "stylesheet" }, injectTo: "head", tag: "link" },
-    ]);
-  });
-
-  it("emits no stylesheet for a build without an HTML entry", () => {
-    const { emitted } = build(['<i class="ic-user"></i>'], {
-      "index.js": { facadeModuleId: "/app/src/index.ts", type: "chunk" },
-    });
-
-    expect(emitted).toEqual([]);
-  });
-
-  it("emits the same stylesheet whatever order the classes were found in", () => {
-    // The asset's file name hashes its content, and Vite processes pages in
-    // no fixed order, so an order-dependent stylesheet busted caches for nothing.
-    const first = build(['<i class="ic-x"></i>', '<i class="ic-user"></i>']).emitted[0].source;
-    const second = build(['<i class="ic-user"></i>', '<i class="ic-x"></i>']).emitted[0].source;
-
-    expect(first).toBe(second);
   });
 });
 

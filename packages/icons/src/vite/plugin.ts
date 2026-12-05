@@ -1,29 +1,17 @@
-import { readFiles } from "@codenhub/file-scanner";
-import type { Plugin, ViteDevServer } from "vite";
+import type { Plugin } from "vite";
 
-import {
-  renderAttributionBanner,
-  renderAttributionNotice,
-  renderSuppressedAttributionWarning,
-} from "../catalog/attribution.js";
+import { renderAttributionNotice, renderSuppressedAttributionWarning } from "../catalog/attribution.js";
 import type { AttributionMode } from "../catalog/attribution.js";
 import { parseIconClass, resolveIconClassName, splitIconCandidate } from "../core/class-names.js";
 import { IconRegistry } from "../core/registry.js";
 import { renderSvg } from "../core/render.js";
 import type { IconFamilyData, ResolvedIcon } from "../core/types.js";
-import { generateIconSetCss } from "../generator/css-generator.js";
-import { scanFiles, scanIconClasses } from "../scanner/class-scanner.js";
+import { scanIconClasses } from "../scanner/class-scanner.js";
 
 /**
  * Options for configuring the Vite icons plugin.
  */
 export interface ViteIconsOptions {
-  /**
-   * File paths or globs to scan for icon class names. A relative entry is read
-   * from Vite's `root`, not the working directory.
-   */
-  content?: string[];
-
   /**
    * Prefix for icon class names, as in `"ic"` for `.ic-close`. Defaults to `"ic"`.
    */
@@ -56,38 +44,32 @@ export interface ViteIconsOptions {
   strokeWidth?: number | string;
 
   /**
-   * Delivery mode.
-   *
-   * `"css"` serves generated mask rules through `virtual:icons.css`. `"svg"`
-   * replaces `<i class="ic-...">` tags with inline SVG at build time.
+   * Delivery mode. `"svg"` replaces `<i class="ic-...">` tags with inline SVG
+   * at build time, and is the only mode: mask rules come from the `frisket`
+   * source, `@codenhub/icons/frisket`.
    */
-  mode?: "css" | "svg";
+  mode: "svg";
 
   /**
    * How license notices for the families used reach the build output.
    *
-   * `"auto"` prepends a preserved CSS comment to the generated stylesheet, or,
-   * in svg mode, which has no stylesheet, emits `icons-attribution.txt` as an
-   * asset. `"file"` emits that asset in both modes, and `"off"` emits nothing
+   * Inline SVG has no stylesheet to carry a comment, so `"auto"` and `"file"`
+   * both emit `icons-attribution.txt` as an asset, and `"off"` emits nothing
    * and warns when a used family still requires a notice. Defaults to `"auto"`.
    */
   attribution?: AttributionMode;
 }
 
-const VIRTUAL_ID = "virtual:icons.css";
-const RESOLVED_VIRTUAL_ID = "\0" + VIRTUAL_ID;
+const RESOLVED_VIRTUAL_ID = "\0virtual:icons.css";
 const ATTRIBUTION_FILE = "icons-attribution.txt";
 // The trailing slash matters: without it this would also claim
 // `virtual:@codenhub/icons.css`, which is the stylesheet, not an icon.
 const ICON_MODULE_PREFIX = "virtual:@codenhub/icons/";
 const RESOLVED_ICON_MODULE_PREFIX = "\0" + ICON_MODULE_PREFIX;
-const SOURCE_FILE = /\.(html|jsx?|tsx?|vue|svelte|css|scss|sass|less)$/i;
 const MARKUP_FILE = /\.(html|jsx?|tsx?|vue|svelte|astro)$/i;
 const ASTRO_FILE = /\.astro$/i;
 // Markup with `<script>` blocks of JavaScript in it, rather than JavaScript with markup in it.
 const TEMPLATE_FILE = /\.(vue|svelte)$/i;
-// The key generated stylesheets record their families under, in place of a module id.
-const STYLESHEET_KEY = "\0stylesheet";
 
 function resolveIconModule(registry: IconRegistry, request: string): ResolvedIcon {
   // `lucide/heart` names a family and an icon; a single segment goes through
@@ -633,36 +615,32 @@ function replaceIconTagsInAstro(source: string, registry: IconRegistry, options:
 }
 
 /**
- * Vite plugin that turns icon utility classes into CSS mask rules, or into
- * inline SVG when `mode` is `"svg"`.
+ * Vite plugin that turns `<i class="ic-...">` tags into inline SVG at build
+ * time, and serves each icon as the module `virtual:@codenhub/icons/<name>`.
  *
- * In CSS mode it serves the generated stylesheet, base rules included, as
- * `virtual:icons.css` in dev and links it from every HTML entry point. A build
- * with HTML entries emits it as a hashed CSS asset and links that instead; a
- * build without HTML entries, such as a library build, emits no stylesheet.
- * Svg mode emits none either. It leaves
- * `@import "@codenhub/icons";` alone in both modes: that import is the base
- * stylesheet and means the same thing whether or not this plugin is in the
- * pipeline. The license notices for the families the build used travel as a
- * banner on the generated stylesheet, wherever that stylesheet goes, or as
- * `icons-attribution.txt` in svg mode and under `attribution: "file"`.
+ * It writes no mask rules: those come from the `frisket` source,
+ * `@codenhub/icons/frisket`, which `frisket/vite` runs. It serves
+ * `virtual:icons.css` as an empty module, so a layout that imports it builds
+ * with either route, and it leaves `@import "@codenhub/icons";` alone: that
+ * import is the base stylesheet and means the same thing whether or not this
+ * plugin is in the pipeline. The license notices for the families the build
+ * used travel as `icons-attribution.txt`.
  *
- * @param options - Families, scanning, class prefix, delivery mode, and attribution.
+ * @param options - Families, class prefix, delivery mode, and attribution.
  * @returns The Vite plugin.
+ * @throws When `mode` is not `"svg"`, as for a project that used the removed
+ *   mask mode, naming the route that replaces it.
  */
-export function viteIcons(options: ViteIconsOptions = {}): Plugin {
+export function viteIcons(options: ViteIconsOptions): Plugin {
+  if (options?.mode !== "svg") {
+    throw new Error(
+      `[@codenhub/icons] viteIcons() takes mode: "svg", the only mode it has. Mask rules come from the frisket source: frisket({ sources: [icons(...)] }), with frisket from "frisket/vite" and icons from "@codenhub/icons/frisket".`,
+    );
+  }
   const prefix = options.prefix ?? "ic";
   const registry = createRegistry(options);
-  const contentPaths = options.content ?? [];
-  // Relative entries are read from the Vite root, set by `configResolved`. It
-  // is passed as the folder they are read from rather than joined into them,
-  // so a glob character in its path, as in `app [v2]`, is not read as a pattern.
-  let contentRoot = process.cwd();
-  const mode = options.mode ?? "css";
   const attributionMode = options.attribution ?? "auto";
 
-  const scannedFiles = new Set<string>();
-  const inMemoryClasses = new Set<string>();
   const resolvedVirtualIds = new Set<string>();
   // Kept per module and replaced whenever the module is transformed again, so
   // a watch rebuild forgets what an edit removed.
@@ -670,43 +648,6 @@ export function viteIcons(options: ViteIconsOptions = {}): Plugin {
   const unreplacedByModule = new Map<string, Set<string>>();
   // Whether JSX is React's, which reads DOM property names and style objects.
   let isReactJsx = false;
-  let devServer: ViteDevServer | undefined;
-  // Reference to the stylesheet asset of the build in progress.
-  let stylesheetRef: string | undefined;
-  // Vite's own default; overwritten by `configResolved` before any hook that
-  // reads it can run. Used to make the dev stylesheet's injected `<script>`
-  // `src` respect a non-root `base` -- Vite does not rewrite a plugin's
-  // injected tag attributes for `base` itself, so an un-prefixed root-absolute
-  // `src` would resolve to the wrong origin path when this app is mounted
-  // under a subpath (e.g. behind a reverse proxy that only forwards that
-  // subpath), silently reaching a *different* dev server's plugin instance
-  // instead of erroring.
-  let base = "/";
-
-  /**
-   * Marks the generated stylesheet stale and asks the browser for it again.
-   *
-   * Dev discovers icon classes as it transforms modules, which happens after
-   * the HTML has been served. Without this, a class first seen during a
-   * transform would sit in memory with nothing to put it on the page until
-   * someone reloaded by hand.
-   */
-  function invalidateStylesheet(): void {
-    if (!devServer) {
-      return;
-    }
-    for (const targetId of new Set<string>([RESOLVED_VIRTUAL_ID, ...resolvedVirtualIds])) {
-      const mod = devServer.moduleGraph.getModuleById(targetId);
-      if (!mod) {
-        continue;
-      }
-      devServer.moduleGraph.invalidateModule(mod);
-      devServer.ws.send({
-        type: "update",
-        updates: [{ acceptedPath: mod.url, path: mod.url, timestamp: Date.now(), type: "js-update" }],
-      });
-    }
-  }
 
   function rememberFamilies(moduleId: string, families: Iterable<IconFamilyData>): void {
     familiesByModule.set(moduleId, new Map([...families].map((family) => [family.prefix, family])));
@@ -738,10 +679,10 @@ export function viteIcons(options: ViteIconsOptions = {}): Plugin {
   /**
    * Records icon classes that survived inline SVG replacement.
    *
-   * `svg` mode rewrites `<i class="ic-...">` tags and nothing else, so a class
+   * The plugin rewrites `<i class="ic-...">` tags and nothing else, so a class
    * left on a button or a form control renders nothing at all: there is no
-   * stylesheet in this mode to carry its mask. Silence is the worst outcome, so
-   * every such class is reported once.
+   * stylesheet to carry its mask. Silence is the worst outcome, so every such
+   * class is reported once.
    */
   function collectUnreplacedClasses(source: string, file: string): void {
     const classes = new Set<string>();
@@ -771,34 +712,8 @@ export function viteIcons(options: ViteIconsOptions = {}): Plugin {
     return [
       `Icon classes were found on elements that mode "svg" does not rewrite, so they render nothing:`,
       ...listed,
-      `Inline SVG replacement covers <i class="${prefix}-..."> tags only. Use that form, or switch to mode "css", which serves mask rules that work on any element.`,
+      `Inline SVG replacement covers <i class="${prefix}-..."> tags only. Use that form, or deliver mask rules, which work on any element, with the frisket source from @codenhub/icons/frisket.`,
     ].join("\n");
-  }
-
-  function generateCssFromContent(): string {
-    const foundClasses = new Set<string>(inMemoryClasses);
-    // An entry that names no file, or a file that cannot be read, contributes nothing.
-    for (const text of readFiles(contentPaths, { cwd: contentRoot })) {
-      for (const className of scanIconClasses(text, { prefix })) {
-        foundClasses.add(className);
-      }
-    }
-    scanFiles(scannedFiles, { prefix }, foundClasses);
-
-    // Sorted so the same classes always give the same bytes: a build names the
-    // emitted stylesheet after its content hash.
-    const { css, families } = generateIconSetCss([...foundClasses].toSorted(), registry, {
-      injectBase: true,
-      prefix,
-      strokeWidth: options.strokeWidth,
-    });
-    rememberFamilies(STYLESHEET_KEY, families);
-
-    if (attributionMode !== "auto") {
-      return css;
-    }
-    const banner = renderAttributionBanner(families);
-    return banner === undefined ? css : `${banner}\n${css}`;
   }
 
   return {
@@ -845,62 +760,24 @@ export function viteIcons(options: ViteIconsOptions = {}): Plugin {
         id === "\0virtual:@codenhub/icons.css" ||
         id.endsWith("virtual:icons.css")
       ) {
-        return mode === "svg" ? "" : generateCssFromContent();
+        // The SVG is inlined into markup, so the stylesheet holds nothing.
+        return "";
       }
       return null;
     },
 
     transformIndexHtml(html, ctx) {
-      if (mode === "svg") {
-        return inlineIcons(
-          ctx.filename ?? "index.html",
-          (onFamilyUsed) =>
-            replaceIconTagsWithSvg(html, registry, {
-              isJsContext: false,
-              onFamilyUsed,
-              prefix,
-              strokeWidth: options.strokeWidth,
-            }),
-          html,
-        );
-      }
-
-      const scanned = scanIconClasses(html, { prefix });
-      for (const cls of scanned) {
-        inMemoryClasses.add(cls);
-      }
-      if (ctx.filename) {
-        scannedFiles.add(ctx.filename);
-      }
-
-      // In dev the stylesheet is referenced rather than inlined, so it is a
-      // module the server can invalidate. An inlined <style> is a snapshot
-      // taken before Vite has transformed a single module, and nothing can
-      // refresh it: a class written in a file this plugin has not seen yet
-      // would stay missing until the page was reloaded by hand. A build can
-      // snapshot it, because there the modules are transformed before the HTML is.
-      if (ctx.server) {
-        return [
-          {
-            tag: "script",
-            // `base` already ends in "/" (Vite's own guarantee), so this
-            // does not need its own separator.
-            attrs: { type: "module", src: `${base}@id/${VIRTUAL_ID}` },
-            injectTo: "head",
-          },
-        ];
-      }
-
-      // A build links the asset `generateBundle` emitted rather than inlining a
-      // <style>, which a CSP without 'unsafe-inline', a nonce or a hash refuses.
-      // Vite swaps the placeholder for the asset's URL under `base`.
-      if (stylesheetRef) {
-        return [
-          { tag: "link", attrs: { href: `__VITE_ASSET__${stylesheetRef}__`, rel: "stylesheet" }, injectTo: "head" },
-        ];
-      }
-      // Called outside a Vite build, there is no asset to link.
-      return [{ tag: "style", attrs: { id: "codenhub-icons" }, children: generateCssFromContent(), injectTo: "head" }];
+      return inlineIcons(
+        ctx.filename ?? "index.html",
+        (onFamilyUsed) =>
+          replaceIconTagsWithSvg(html, registry, {
+            isJsContext: false,
+            onFamilyUsed,
+            prefix,
+            strokeWidth: options.strokeWidth,
+          }),
+        html,
+      );
     },
 
     // `order: "pre"` puts this handler ahead of every other plugin's ordinary
@@ -912,72 +789,40 @@ export function viteIcons(options: ViteIconsOptions = {}): Plugin {
     transform: {
       order: "pre",
       handler(code, id) {
-        if (mode === "svg") {
-          if (id && !id.includes("node_modules") && !id.startsWith("\0") && MARKUP_FILE.test(id)) {
-            // `.astro` arrives here as its own source rather than as compiled
-            // output, because this handler is `order: "pre"` and so runs ahead of
-            // Astro's compiler. It is the only markup file that is part JavaScript
-            // and part template, so it is the only one that cannot take a single
-            // escaping rule. Astro never calls `transformIndexHtml` for its pages,
-            // which is why this hook is the whole of svg mode's reach into them.
-            // `.vue` and `.svelte` are markup with script blocks, which the
-            // template rule splits the same way, minus the frontmatter.
-            const replaced = inlineIcons(
-              id,
-              (onFamilyUsed) => {
-                const replaceOptions = { isReactJsx, onFamilyUsed, prefix, strokeWidth: options.strokeWidth };
-                if (ASTRO_FILE.test(id)) {
-                  return replaceIconTagsInAstro(code, registry, replaceOptions);
-                }
-                if (TEMPLATE_FILE.test(id)) {
-                  return replaceIconTagsInTemplate(code, registry, replaceOptions);
-                }
-                return replaceIconTagsWithSvg(code, registry, {
-                  ...replaceOptions,
-                  isJsContext: true,
-                  isJsx: JSX_FILE.test(id),
-                });
-              },
-              code,
-            );
-            if (replaced !== code) {
-              return { code: replaced, map: null };
-            }
-          }
+        if (!id || id.includes("node_modules") || id.startsWith("\0") || !MARKUP_FILE.test(id)) {
           return null;
         }
-
-        const knownClasses = inMemoryClasses.size;
-        const knownFiles = scannedFiles.size;
-
-        for (const cls of scanIconClasses(code, { prefix })) {
-          inMemoryClasses.add(cls);
-        }
-
-        if (id && !id.includes("node_modules") && !id.startsWith("\0") && SOURCE_FILE.test(id)) {
-          scannedFiles.add(id);
-        }
-
-        if (inMemoryClasses.size !== knownClasses || scannedFiles.size !== knownFiles) {
-          invalidateStylesheet();
-        }
-
-        return null;
+        // `.astro` arrives here as its own source rather than as compiled
+        // output, because this handler is `order: "pre"` and so runs ahead of
+        // Astro's compiler. It is the only markup file that is part JavaScript
+        // and part template, so it is the only one that cannot take a single
+        // escaping rule. Astro never calls `transformIndexHtml` for its pages,
+        // which is why this hook is the whole of the plugin's reach into them.
+        // `.vue` and `.svelte` are markup with script blocks, which the
+        // template rule splits the same way, minus the frontmatter.
+        const replaced = inlineIcons(
+          id,
+          (onFamilyUsed) => {
+            const replaceOptions = { isReactJsx, onFamilyUsed, prefix, strokeWidth: options.strokeWidth };
+            if (ASTRO_FILE.test(id)) {
+              return replaceIconTagsInAstro(code, registry, replaceOptions);
+            }
+            if (TEMPLATE_FILE.test(id)) {
+              return replaceIconTagsInTemplate(code, registry, replaceOptions);
+            }
+            return replaceIconTagsWithSvg(code, registry, {
+              ...replaceOptions,
+              isJsContext: true,
+              isJsx: JSX_FILE.test(id),
+            });
+          },
+          code,
+        );
+        return replaced === code ? null : { code: replaced, map: null };
       },
     },
 
-    generateBundle(_outputOptions, bundle) {
-      // Emitted here rather than from `transformIndexHtml`, which Vite 5 and 6
-      // call without a plugin context. Vite runs that hook after this one, and
-      // every HTML entry is a chunk by then, so a library build gets no file.
-      stylesheetRef = undefined;
-      const hasHtmlEntry = Object.values(bundle).some(
-        (file) => file.type === "chunk" && file.facadeModuleId?.endsWith(".html"),
-      );
-      if (mode === "css" && hasHtmlEntry) {
-        stylesheetRef = this.emitFile({ name: "codenhub-icons.css", source: generateCssFromContent(), type: "asset" });
-      }
-
+    generateBundle() {
       const unreplaced = renderUnreplacedWarning();
       if (unreplaced) {
         this.warn(unreplaced);
@@ -992,10 +837,7 @@ export function viteIcons(options: ViteIconsOptions = {}): Plugin {
         return;
       }
       // Inline SVG output has no stylesheet to carry a banner, so the notice
-      // becomes an asset in both explicit "file" mode and svg mode.
-      if (attributionMode !== "file" && mode !== "svg") {
-        return;
-      }
+      // is an asset under both "auto" and "file".
       const notice = renderAttributionNotice(families);
       if (notice) {
         this.emitFile({ fileName: ATTRIBUTION_FILE, source: `${notice}\n`, type: "asset" });
@@ -1003,8 +845,6 @@ export function viteIcons(options: ViteIconsOptions = {}): Plugin {
     },
 
     configResolved(config) {
-      base = config.base;
-      contentRoot = config.root;
       // `@vitejs/plugin-react` and `@vitejs/plugin-react-swc` name every plugin they add this way.
       isReactJsx = config.plugins.some((plugin) => plugin.name.startsWith("vite:react"));
     },
@@ -1014,27 +854,6 @@ export function viteIcons(options: ViteIconsOptions = {}): Plugin {
         familiesByModule.delete(id);
         unreplacedByModule.delete(id);
       }
-    },
-
-    configureServer(server) {
-      devServer = server;
-
-      // The `transform` hook already invalidates when it scans a new class out
-      // of a module the bundler loaded. This watcher covers the rest: a file
-      // that is listed in `content` or scanned once but never enters the module
-      // graph -- a standalone HTML fragment, a template -- whose edit Vite would
-      // otherwise not connect to the stylesheet.
-      const handleFileChange = (filePath: string) => {
-        if (filePath.includes("node_modules") || !SOURCE_FILE.test(filePath)) {
-          return;
-        }
-
-        scannedFiles.add(filePath);
-        invalidateStylesheet();
-      };
-
-      server.watcher.on("change", handleFileChange);
-      server.watcher.on("add", handleFileChange);
     },
   };
 }
