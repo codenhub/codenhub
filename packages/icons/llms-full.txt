@@ -34,18 +34,23 @@ Import the base rules, then a stylesheet per family. Each family is complete, so
 @import "@codenhub/icons/lucide";
 ```
 
-### Vite or PostCSS
+### Vite, PostCSS, or no bundler
 
-The plugins scan your markup and generate only the rules it needs, which keeps the output small without Tailwind.
+The `/frisket` source lists the icons for [`frisket`](https://docs.codenhub.dev/frisket/), which reads your project's files and writes only the rules they use, from a Vite plugin, a PostCSS plugin, or a command for a site with no bundler. See [frisket](docs/delivery/frisket.md).
+
+```sh
+pnpm add -D frisket
+```
 
 ```ts
 // vite.config.ts
 import lucide from "@codenhub/icons/data/lucide";
-import viteIcons from "@codenhub/icons/vite";
+import icons from "@codenhub/icons/frisket";
+import frisket from "frisket/vite";
 import { defineConfig } from "vite";
 
 export default defineConfig({
-  plugins: [viteIcons({ content: ["./src/**/*.{html,ts,tsx}"], defaultPrefix: "lucide", families: [lucide] })],
+  plugins: [frisket({ sources: [icons({ defaultPrefix: "lucide", families: [lucide] })] })],
 });
 ```
 
@@ -53,13 +58,9 @@ export default defineConfig({
 @import "@codenhub/icons";
 ```
 
-### No build tool
+### Inline SVG
 
-The `chi build` command reads your files and writes a stylesheet holding the base rules and only the icons they use, for a project that runs neither Tailwind CSS, Vite, nor PostCSS. Run it from a `package.json` script, or as `npx @codenhub/icons build`, as in [Build command](docs/delivery/cli.md).
-
-```sh
-npx @codenhub/icons build --content "app/views/**/*.erb" --output public/icons.css
-```
+The Vite plugin, `viteIcons({ mode: "svg", … })` from `@codenhub/icons/vite`, rewrites `<i class="ic-...">` tags into inline `<svg>` elements at build time, and serves any single icon as a module of its own. See [Inline SVG](docs/delivery/vite.md).
 
 ### The markup
 
@@ -72,7 +73,7 @@ An icon is an element carrying an icon class — an `<i>`, or `.ic` on any eleme
 <!-- icon beside a label: a real element inside the control -->
 <button class="btn"><i class="ic-lucide-check" aria-hidden="true"></i>Submit</button>
 
-<!-- .ic, for a component that renders its own tag (CSS-based methods) -->
+<!-- .ic, for a component that renders its own tag (CSS masks only) -->
 <span class="ic ic-lucide-search" aria-hidden="true"></span>
 
 <!-- stroke width, for stroke-based families -->
@@ -90,34 +91,34 @@ Size and color follow custom properties: set `--ic-size` and `--ic-color` on the
 
 - [Documentation overview](docs/index.md): what the package is, installation, and the shortest working setup.
 - [Concepts](docs/concepts.md): families, finding icon names, name resolution, color, stroke width, size, and accessibility.
-- [Delivery methods](docs/delivery/index.md): plain CSS, Tailwind CSS v4, the Vite plugin, and the PostCSS plugin.
+- [Delivery methods](docs/delivery/index.md): plain CSS, Tailwind CSS v4, the `frisket` source, and inline SVG.
 - [Frameworks](docs/frameworks/index.md): setup for Astro, Next.js, and SvelteKit.
 - [JavaScript API](docs/javascript-api.md): the registry, renderers, and third-party set adapter.
 - [Licensing](docs/licensing.md): attribution modes and what each build owes.
 - [Troubleshooting](docs/troubleshooting.md): an icon that renders as nothing, as a solid square, or at the wrong width.
-- [API reference](docs/reference/index.md): every export of the root, `/vite`, `/postcss`, and `/play` entry points, generated from the source.
+- [API reference](docs/reference/index.md): every export of the root, `/frisket`, `/play`, and `/vite` entry points, generated from the source.
 
 ## Requirements
 
-| Requirement  | Details                                                                                                                                                      |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Node.js      | 26 or newer, for the build-time plugins, helpers, and `chi build`.                                                                                           |
-| CSS imports  | Consumer tooling must resolve package CSS imports.                                                                                                           |
-| Browsers     | Must support CSS `mask-image`, which every method uses except inline SVG mode. Animated masks have been tested in Chromium; Firefox and Safari are untested. |
-| Tailwind CSS | Version 4 or newer, and only for the `/tw` and `/tailwind` entry points.                                                                                     |
-| Optional     | `vite` >= 5.0.0 for the Vite plugin, `postcss` >= 8.0.0 for the PostCSS plugin.                                                                              |
+| Requirement  | Details                                                                                                                                                 |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Node.js      | 26 or newer, for the build-time plugins, the `frisket` source, and helpers.                                                                             |
+| CSS imports  | Consumer tooling must resolve package CSS imports.                                                                                                      |
+| Browsers     | Must support CSS `mask-image`, which every method uses except inline SVG. Animated masks have been tested in Chromium; Firefox and Safari are untested. |
+| Tailwind CSS | Version 4 or newer, and only for the `/tw` and `/tailwind` entry points.                                                                                |
+| Optional     | `frisket` ^0.1.0 for the `/frisket` source, `vite` >= 5.0.0 for the Vite plugin.                                                                        |
 
 ## Notes
 
 - An icon is named `prefix:name`, written `ic-prefix-name` in a class, as in `ic-material-symbols-rounded-home`.
-- The package names no default family, because nobody agrees on whether `close` is `x` or `times`. An unqualified `ic-heart` resolves only where you said what it means: through `defaultPrefix` in the Vite and PostCSS plugins, through `default:` in the Tailwind plugin, or, in the plugin-free path, through the last family stylesheet you imported that defines it. A family that has no icon by that name does not claim the bare selector, so an earlier family still answers to it, and the brand family stylesheets claim no bare names at all.
-- Stroke width is a modifier on the icon class, `ic-lucide-heart/1.5`, and applies only to families drawn with strokes. It needs one of the plugins: a plugin-free stylesheet has no way to know which widths you want, so families there render at their authored width.
-- An icon is an `<i>` (or `.ic` on any element, in the CSS-based methods). There is no `::before`, `::after`, or form-control form: an icon beside a label is a real `<i>` in the control, and a `background-image` icon comes from `getIconMaskUrl` / `getIconCssProps`.
+- The package names no default family, because nobody agrees on whether `close` is `x` or `times`. An unqualified `ic-heart` resolves only where you said what it means: through `defaultPrefix` in the `frisket` source and the Vite plugin, through `default:` in the Tailwind plugin, or, in the plugin-free path, through the last family stylesheet you imported that defines it. A family that has no icon by that name does not claim the bare selector, so an earlier family still answers to it, and the brand family stylesheets claim no bare names at all.
+- Stroke width is a modifier on the icon class, `ic-lucide-heart/1.5`, and applies only to families drawn with strokes. It needs a build step: Tailwind, `frisket`, or inline SVG. A plugin-free stylesheet has no way to know which widths you want, so families there render at their authored width.
+- An icon is an `<i>` (or `.ic` on any element, with CSS masks). There is no `::before`, `::after`, or form-control form: an icon beside a label is a real `<i>` in the control, and a `background-image` icon comes from `getIconMaskUrl` / `getIconCssProps`.
 - `anim` is reserved for [motion utilities](docs/concepts.md#motion); icon names cannot be `anim` or start with `anim-`, and the exact names `on-hover` and `trigger` are reserved too.
 - `xs`, `sm`, `md`, `lg`, and `xl` are reserved (`ic-xs`–`ic-xl` are the size axis): no family may use one as a prefix or ship an icon by that name.
-- Size follows `--ic-size`, default `1em`. The `ic-xs`–`ic-xl` classes each set it to a rem value (`0.75`, `0.875`, `1`, `1.25`, `1.5`) and nothing else, so they compose with a stroke modifier. An inlined `<svg>` from the renderer or `mode: "svg"` carries a `1em` box of its own and honours `--ic-size` through the base rules.
-- The `/lucide` and other family stylesheets are large by construction — a whole family, because nothing is narrowing it, and `dist/css` totals about 39 MB across all 17. Import only the families you use, or use Tailwind or a plugin, which emit only what your markup asked for.
-- `mode: "svg"` in the Vite plugin rewrites `<i class="ic-...">` tags into inline SVG and nothing else. A class on another element gets no icon in this mode; the plugin warns when it finds one.
+- Size follows `--ic-size`, default `1em`. The `ic-xs`–`ic-xl` classes each set it to a rem value (`0.75`, `0.875`, `1`, `1.25`, `1.5`) and nothing else, so they compose with a stroke modifier. An inlined `<svg>` from the renderer or the Vite plugin carries a `1em` box of its own and honours `--ic-size` through the base rules.
+- The `/lucide` and other family stylesheets are large by construction — a whole family, because nothing is narrowing it, and `dist/css` totals about 39 MB across all 17. Import only the families you use, or use Tailwind or `frisket`, which emit only what your markup asked for.
+- The Vite plugin, with `mode: "svg"`, rewrites `<i class="ic-...">` tags into inline SVG and nothing else. A class on another element gets no icon in this mode; the plugin warns when it finds one.
 - Animated artwork comes from `line-md` (1,222 icons) and `svg-spinners` (46 loading indicators). `ic-on-hover` shows static artwork at rest and plays it on hover with CSS alone. One-shot icons replay on every hover, rather than the first only, with the optional `@codenhub/icons/play` helper. Line MD masks stay static under reduced motion; inline SVG retains animation. See [Animated families](docs/concepts.md#animated-families) for setup and browser limits.
 - Icon names are the upstream family's own: Material Symbols names keep their underscores, as in `ic-material-symbols-rounded-check_circle`.
 
@@ -125,7 +126,7 @@ Size and color follow custom properties: set `--ic-size` and `--ic-color` on the
 
 This package is licensed under the [Apache-2.0](LICENSE) license.
 
-Its bundled, generated icon artwork comes from third parties, under ISC, MIT, Apache-2.0, and CC0 terms. See [NOTICE](NOTICE) for the full list. Each family stylesheet opens with its own notice, and the plugins emit the notices of the families a build actually used, so a consumer carries no separate obligation for them; see the documentation for the `attribution` options that control it. The brand families `simple-icons` and `logos` owe no license notice, but their marks are trademarks of their owners: using one is subject to that owner's brand guidelines, which no build setting satisfies. A third-party set adopted through `adoptIconifySet` is not covered — a consumer remains responsible for its license terms and attribution material.
+Its bundled, generated icon artwork comes from third parties, under ISC, MIT, Apache-2.0, and CC0 terms. See [NOTICE](NOTICE) for the full list. Each family stylesheet opens with its own notice, and the build steps emit the notices of the families a build actually used, so a consumer carries no separate obligation for them; see the documentation for the `attribution` options that control it. The brand families `simple-icons` and `logos` owe no license notice, but their marks are trademarks of their owners: using one is subject to that owner's brand guidelines, which no build setting satisfies. A third-party set adopted through `adoptIconifySet` is not covered — a consumer remains responsible for its license terms and attribution material.
 
 <!-- Source: docs/index.md -->
 
@@ -162,36 +163,36 @@ Icons reach a project through CSS. The shortest path with no build step is the b
 
 An icon is an `<i>` carrying an icon class (or `.ic` on any element, in the CSS-based methods). Size and color follow custom properties: set `--ic-size` and `--ic-color` on the icon or any ancestor, or use the `ic-xs`–`ic-xl` size classes. Icons follow the text color, except brand icons, which arrive in their brand color; see [Color](docs/concepts.md#color).
 
-Five delivery methods understand the same classes — plain CSS, Tailwind CSS v4, a Vite plugin, a PostCSS plugin, and the `chi build` command. The plugins and the command scan your markup and emit only the rules you used; the plain-CSS family stylesheets are complete and large by construction. See [Delivery methods](docs/delivery/index.md) to choose one, and [Frameworks](docs/frameworks/index.md) for framework-specific setup.
+Four delivery methods understand the same classes — plain CSS, Tailwind CSS v4, the `frisket` source, which runs from Vite, PostCSS, or a command, and a Vite plugin that inlines SVG. Tailwind and `frisket` read your markup and emit only the rules you used; the plain-CSS family stylesheets are complete and large by construction. See [Delivery methods](docs/delivery/index.md) to choose one, and [Frameworks](docs/frameworks/index.md) for framework-specific setup.
 
 ## Requirements
 
-| Requirement  | Details                                                                         |
-| ------------ | ------------------------------------------------------------------------------- |
-| Node.js      | 26 or newer, for the build-time plugins, helpers, and `chi build`.              |
-| CSS imports  | Consumer tooling must resolve package CSS imports.                              |
-| Browsers     | Must support CSS `mask-image`, which every method uses except inline SVG mode.  |
-| Tailwind CSS | Version 4 or newer, and only for the `/tw` and `/tailwind` entry points.        |
-| Optional     | `vite` >= 5.0.0 for the Vite plugin, `postcss` >= 8.0.0 for the PostCSS plugin. |
+| Requirement  | Details                                                                          |
+| ------------ | -------------------------------------------------------------------------------- |
+| Node.js      | 26 or newer, for the build-time plugins, the `frisket` source, and helpers.      |
+| CSS imports  | Consumer tooling must resolve package CSS imports.                               |
+| Browsers     | Must support CSS `mask-image`, which every method uses except inline SVG.        |
+| Tailwind CSS | Version 4 or newer, and only for the `/tw` and `/tailwind` entry points.         |
+| Optional     | `frisket` ^0.1.0 for the `/frisket` source, `vite` >= 5.0.0 for the Vite plugin. |
 
 ## Reading path
 
 Read these in order the first time. Each page builds on the last and points to the next one:
 
 1. [Concepts](docs/concepts.md): families, finding icon names, name resolution, color, stroke width, size, motion, and accessibility — the shared model every delivery method builds on.
-2. [Delivery methods](docs/delivery/index.md): the five ways icons reach your CSS and how to pick the one that fits your build.
+2. [Delivery methods](docs/delivery/index.md): the four ways icons reach your page and how to pick the one that fits your build.
 3. [Frameworks](docs/frameworks/index.md): setup and framework-specific quirks for Astro, Next.js, and SvelteKit.
 4. [JavaScript API](docs/javascript-api.md): the registry, renderers, runtime playback, and the third-party set adapter, for when you step outside a standard CSS build.
 5. [Licensing](docs/licensing.md): attribution modes, obligation levels, trademark notes, and what each build owes.
 6. [Troubleshooting](docs/troubleshooting.md): an icon that renders as nothing, as a solid square, or at the wrong width.
 
-When you need to look up a specific export or option, the [API reference](docs/reference/index.md) lists every export of `@codenhub/icons`, `/vite`, `/postcss`, and `/play`.
+When you need to look up a specific export or option, the [API reference](docs/reference/index.md) lists every export of `@codenhub/icons`, `/frisket`, `/play`, and `/vite`.
 
 <!-- Source: docs/concepts.md -->
 
 # How the icon system fits together
 
-Every delivery method reads the same classes and follows the same rules. This page teaches that shared model once — from family names and color inheritance down to stroke width, size, and motion — so you can switch between plain CSS, Tailwind, Vite, or PostCSS without relearning how icons behave.
+Every delivery method reads the same classes and follows the same rules. This page teaches that shared model once — from family names and color inheritance down to stroke width, size, and motion — so you can switch between plain CSS, Tailwind, `frisket`, or inline SVG without relearning how icons behave.
 
 ## Families
 
@@ -247,10 +248,10 @@ Add `ic-on-hover` to show the static artwork at rest and play the animation whil
 
 Looping icons play on every hover with CSS alone. A one-shot icon such as `ic-line-md-heart` plays on the first hover only with CSS alone, because browsers do not restart an animated image they have already painted once. To replay a one-shot icon on every hover, call [`bindIconPlayback`](docs/javascript-api.md#playing-icons-from-code) from `@codenhub/icons/play` once. Icons that have no static artwork keep their usual mask at rest.
 
-CSS mode and inline SVG mode handle reduced motion and hover rest differently:
+CSS masks and inline SVG handle reduced motion and hover rest differently:
 
-- **CSS-mask mode** (full family stylesheets, Tailwind, Vite CSS mode, and PostCSS, including stroke modifiers such as `/1.5`): under `prefers-reduced-motion: reduce`, Line MD masks always paint the upstream static artwork, even during hover. Each icon carries its optional static artwork in `--ic-static-mask`, and the base rules pick it for reduced motion and hover rest. SVG Spinners have no static fallback, so provide an accessible loading label independently of their motion.
-- **Inline SVG mode** (Vite's `mode: "svg"`, virtual modules, and `renderSvg`): keeps the animated `body`. Because CSS cannot stop a SMIL timeline, `ic-on-hover` cannot hold inline SVG artwork at rest, and those paths do not swap artwork for reduced motion. `playIcon` restarts an inline SVG, but skips the restart under reduced motion; it does not stop an already-running timeline. Choose CSS mode for the automatic swap, or read the resolved icon's `staticBody` before calling `renderSvg` when you need static inline artwork; `staticBody` shares the animated body's viewBox. `getIconMaskUrl` returns the animated artwork, while `getIconCssProps` also includes the static-mask property when available.
+- **CSS masks** (full family stylesheets, Tailwind, and `frisket`, including stroke modifiers such as `/1.5`): under `prefers-reduced-motion: reduce`, Line MD masks always paint the upstream static artwork, even during hover. Each icon carries its optional static artwork in `--ic-static-mask`, and the base rules pick it for reduced motion and hover rest. SVG Spinners have no static fallback, so provide an accessible loading label independently of their motion.
+- **Inline SVG** (the Vite plugin, virtual modules, and `renderSvg`): keeps the animated `body`. Because CSS cannot stop a SMIL timeline, `ic-on-hover` cannot hold inline SVG artwork at rest, and those paths do not swap artwork for reduced motion. `playIcon` restarts an inline SVG, but skips the restart under reduced motion; it does not stop an already-running timeline. Choose CSS masks for the automatic swap, or read the resolved icon's `staticBody` before calling `renderSvg` when you need static inline artwork; `staticBody` shares the animated body's viewBox. `getIconMaskUrl` returns the animated artwork, while `getIconCssProps` also includes the static-mask property when available.
 
 ## Names
 
@@ -270,11 +271,11 @@ An unqualified name such as `ic-heart` resolves against a configured default fam
 
 Where the default family comes from depends on the delivery method:
 
-| Method        | Default family                                                                                                                                |
-| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| Vite, PostCSS | The `defaultPrefix` option.                                                                                                                   |
-| Tailwind      | The `default:` plugin option.                                                                                                                 |
-| Plain CSS     | The last core family stylesheet imported. A brand family stylesheet claims no bare names, so importing one last leaves the default as it was. |
+| Method                | Default family                                                                                                                                |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `frisket`, inline SVG | The `defaultPrefix` option.                                                                                                                   |
+| Tailwind              | The `default:` plugin option.                                                                                                                 |
+| Plain CSS             | The last core family stylesheet imported. A brand family stylesheet claims no bare names, so importing one last leaves the default as it was. |
 
 ```ts
 import { IconRegistry } from "@codenhub/icons";
@@ -319,7 +320,7 @@ Because utility classes live in the same `ic-*` namespace as icon classes, a few
 
 ## Markup
 
-An icon is an HTML element carrying an icon class. Write an `<i>` — short, semantic-neutral, and the only element [inline SVG mode](docs/delivery/vite.md#inline-svg-mode) rewrites:
+An icon is an HTML element carrying an icon class. Write an `<i>` — short, semantic-neutral, and the only element [inline SVG](docs/delivery/vite.md) rewrites:
 
 ```html
 <i class="ic-lucide-search" aria-hidden="true"></i>
@@ -397,7 +398,7 @@ Some brand colors are near-black — GitHub, X, and Vercel among them — and va
 }
 ```
 
-With a custom class `prefix`, every custom property name matches: `--ux-color` under `prefix: "ux"`. Plain CSS `color` alone does not recolor a brand icon, because its own brand color sits ahead of `currentColor`; set `--ic-color` instead, or `--<prefix>-color` under a custom prefix. All of this works the same across every CSS delivery method and in [inline SVG mode](docs/delivery/vite.md#inline-svg-mode), where the brand colors travel inside the `<svg>` itself. One exception applies there: under a Content Security Policy that blocks `style` attributes, an inlined brand icon keeps its brand colors, but `--ic-color` (or `--<prefix>-color`) can no longer override them.
+With a custom class `prefix`, every custom property name matches: `--ux-color` under `prefix: "ux"`. Plain CSS `color` alone does not recolor a brand icon, because its own brand color sits ahead of `currentColor`; set `--ic-color` instead, or `--<prefix>-color` under a custom prefix. All of this works the same across every CSS delivery method and in [inline SVG](docs/delivery/vite.md), where the brand colors travel inside the `<svg>` itself. One exception applies there: under a Content Security Policy that blocks `style` attributes, an inlined brand icon keeps its brand colors, but `--ic-color` (or `--<prefix>-color`) can no longer override them.
 
 ## Accessibility
 
@@ -414,7 +415,7 @@ An icon element has no text content, so assistive technology announces nothing f
 <i class="ic-lucide-triangle-alert" role="img" aria-label="Warning"></i>
 ```
 
-In [inline SVG mode](docs/delivery/vite.md#inline-svg-mode), attributes you place on the `<i>` carry over to the `<svg>` that replaces it.
+In [inline SVG](docs/delivery/vite.md), attributes you place on the `<i>` carry over to the `<svg>` that replaces it.
 
 ## Stroke width
 
@@ -430,7 +431,7 @@ Stroke width is a modifier written right onto the icon class, and only families 
 
 The width is baked directly into the SVG artwork the rule carries, so it cannot be applied as a separate class on top. `ic-heart` and `ic-heart/1.5` are two distinct icons as far as CSS is concerned, not one icon with a toggle. Because one class produces one rule, your stylesheet only pays for the stroke widths you actually wrote.
 
-That is also why the modifier requires a build step: Vite, PostCSS, and Tailwind all scan your markup and generate the requested widths on demand, whereas the plugin-free family stylesheets render every icon at its authored width.
+That is also why the modifier requires a build step: `frisket`, the Vite plugin, and Tailwind all read your markup and generate the requested widths on demand, whereas the plugin-free family stylesheets render every icon at its authored width.
 
 ## Size
 
@@ -448,7 +449,7 @@ The default icon size is `1em`, matching the font size around it. Set `--ic-size
 <i class="ic-lucide-search ic-lg"></i>
 ```
 
-Each size class does one thing — set `--ic-size` to a rem value — so it composes cleanly with stroke modifiers and works regardless of which element it lands on. Unlike stroke width, size is not baked into the artwork, so the axis ships with the base rules and works in every delivery method, including [inline SVG mode](docs/delivery/vite.md#inline-svg-mode) as long as `@import "@codenhub/icons"` is present. Using `.ic` on a non-`<i>` element remains CSS-based methods only, as noted in [Markup](#markup).
+Each size class does one thing — set `--ic-size` to a rem value — so it composes cleanly with stroke modifiers and works regardless of which element it lands on. Unlike stroke width, size is not baked into the artwork, so the axis ships with the base rules and works in every delivery method, including [inline SVG](docs/delivery/vite.md) as long as `@import "@codenhub/icons"` is present. Using `.ic` on a non-`<i>` element remains CSS masks only, as noted in [Markup](#markup).
 
 Because these five classes are always emitted, `xs`, `sm`, `md`, `lg`, and `xl` are [reserved](#reserved-names): no family can ship an icon or take a prefix by those names.
 
@@ -498,7 +499,7 @@ Five whole-glyph motion classes ship with the base styles:
 
 **From code.** For feedback tied to an event — a copy icon flashing on success, or a like icon popping on click — call `playIcon(element)` from the opt-in [`@codenhub/icons/play`](docs/javascript-api.md#playing-icons-from-code) entry point. It restarts glyph motion and animated artwork alike.
 
-The base import, `@import "@codenhub/icons"`, includes the keyframes and motion classes, so they work with plain CSS family stylesheets, Vite, PostCSS, and inline SVG mode. Tailwind also registers them as utilities, keeping variants such as `group-hover:ic-anim-spin` available. With a custom class `prefix`, every class, custom property, and keyframe name shifts together: `ux-anim-spin`, `ux-on-hover`, `ux-trigger`, `--ux-anim-duration`, and `--ux-anim-iterations` under `prefix: "ux"`.
+The base import, `@import "@codenhub/icons"`, includes the keyframes and motion classes, so they work with plain CSS family stylesheets, `frisket`, and inline SVG. Tailwind also registers them as utilities, keeping variants such as `group-hover:ic-anim-spin` available. With a custom class `prefix`, every class, custom property, and keyframe name shifts together: `ux-anim-spin`, `ux-on-hover`, `ux-trigger`, `--ux-anim-duration`, and `--ux-anim-iterations` under `prefix: "ux"`.
 
 When the user's device requests reduced motion, motion classes stop, Line MD shows its static artwork even while hovered, and `playIcon` does nothing. SVG Spinners keep moving, because they have no static artwork. Keep loading or status information available in text; movement should never be the only way to understand a state.
 
@@ -526,7 +527,7 @@ nav i {
 }
 ```
 
-That holds for a reset too: `svg { display: block }` outside any layer reaches an icon in [inline SVG mode](docs/delivery/vite.md#inline-svg-mode). Write resets in `@layer base` to leave icons inline. The motion keyframes stay outside any layer, and the reduced-motion rules keep `!important`, so a request for reduced motion still wins everywhere.
+That holds for a reset too: `svg { display: block }` outside any layer reaches an icon in [inline SVG](docs/delivery/vite.md). Write resets in `@layer base` to leave icons inline. The motion keyframes stay outside any layer, and the reduced-motion rules keep `!important`, so a request for reduced motion still wins everywhere.
 
 ## Variants
 
@@ -547,45 +548,45 @@ Write a variant in front of an icon, size, or motion class to apply it only in a
 
 They are the variants `@codenhub/styles` takes, with the same meaning, one at a time: `md:hover:ic-anim-spin` writes nothing. A class under a variant is written after every plain class, so `ic-sm md:ic-lg` is large from `48rem` whatever their order in the attribute.
 
-Variants need a method that reads your markup: the [build command](docs/delivery/cli.md), the [Vite plugin](docs/delivery/vite.md) in CSS mode, the [PostCSS plugin](docs/delivery/postcss.md), or [Tailwind](docs/delivery/tailwind.md), where every Tailwind variant works, `group-hover:` and stacked ones included, with the meaning Tailwind gives it. The family stylesheets and the base stylesheet are written ahead of your markup, so they hold no rule for a class under a variant, and neither does inline SVG mode, which serves no stylesheet of its own.
+Variants need a method that reads your markup: [`frisket`](docs/delivery/frisket.md), from any of its routes, or [Tailwind](docs/delivery/tailwind.md), where every Tailwind variant works, `group-hover:` and stacked ones included, with the meaning Tailwind gives it. The family stylesheets and the base stylesheet are written ahead of your markup, so they hold no rule for a class under a variant, and neither does [inline SVG](docs/delivery/vite.md), which serves no stylesheet of its own.
 
 ## Next
 
-Read [Delivery methods](docs/delivery/index.md) to pick how icon classes become CSS in your build — plain CSS, Tailwind CSS v4, Vite, or PostCSS.
+Read [Delivery methods](docs/delivery/index.md) to pick how icon classes become CSS in your build — plain CSS, Tailwind CSS v4, `frisket`, or inline SVG.
 
 <!-- Source: docs/delivery/index.md -->
 
 # How icons reach your CSS
 
-Every delivery method understands the exact same icon classes, and every CSS method produces the same mask rules for them. The one exception is the Vite plugin's [inline SVG mode](docs/delivery/vite.md#inline-svg-mode), which rewrites `<i>` tags into `<svg>` elements and emits no mask rules at all. Among the CSS methods, what changes between them is where those per-icon rules come from: either a prebuilt stylesheet containing every icon in a family, or a plugin or command that scans your markup and generates only the icons you wrote. This page compares all five options so you can pick the one that fits your build.
+Every delivery method understands the exact same icon classes, and every CSS method produces the same mask rules for them. The one exception is the Vite plugin, which rewrites `<i>` tags into [inline SVG](docs/delivery/vite.md) and emits no mask rules at all. Among the CSS methods, what changes between them is where those per-icon rules come from: either a prebuilt stylesheet containing every icon in a family, or a build step that reads your markup and generates only the icons you wrote, through Tailwind CSS or [`frisket`](docs/delivery/frisket.md). This page compares the options so you can pick the one that fits your build.
 
 ## Entry points
 
-| Entry                      | For                         | What it delivers                                                                                                                                   |
-| -------------------------- | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@codenhub/icons`          | Every method                | The base `.ic` rules, about 2 KB. Never rewritten by a plugin.                                                                                     |
-| `@codenhub/icons/tw`       | Tailwind CSS v4             | Base rules plus the plugin. Every non-brand family resolvable, only used icons emitted. Brand families need `@plugin` with `families` naming them. |
-| `@codenhub/icons/tailwind` | Tailwind CSS v4, configured | The plugin on its own, so `@plugin` can carry options.                                                                                             |
-| `@codenhub/icons/<family>` | Plain CSS, no build step    | One complete family, every icon written out.                                                                                                       |
-| `@codenhub/icons/vite`     | Vite                        | Scans your markup and generates only the rules it needs.                                                                                           |
-| `@codenhub/icons/postcss`  | PostCSS                     | The same, for a PostCSS pipeline.                                                                                                                  |
-| `chi build`                | A build with none of these  | A command that reads your files and writes a stylesheet of the base rules and only the icons they use.                                             |
+| Entry                      | For                                           | What it delivers                                                                                                                                   |
+| -------------------------- | --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@codenhub/icons`          | Every method                                  | The base `.ic` rules, about 2 KB. Never rewritten by a plugin.                                                                                     |
+| `@codenhub/icons/tw`       | Tailwind CSS v4                               | Base rules plus the plugin. Every non-brand family resolvable, only used icons emitted. Brand families need `@plugin` with `families` naming them. |
+| `@codenhub/icons/tailwind` | Tailwind CSS v4, configured                   | The plugin on its own, so `@plugin` can carry options.                                                                                             |
+| `@codenhub/icons/<family>` | Plain CSS, no build step                      | One complete family, every icon written out.                                                                                                       |
+| `@codenhub/icons/frisket`  | `frisket`, from Vite, PostCSS, or its command | The source that writes the base rules and only the icons your files use.                                                                           |
+| `@codenhub/icons/vite`     | Vite, inline SVG                              | Rewrites icon tags into inline `<svg>` and serves one module per icon.                                                                             |
 
-`@import "@codenhub/icons"` means one thing everywhere: the base rules that icon classes build on. No plugin rewrites it, and no plugin strips it out. The only moving part is which mechanism generates the per-icon mask rules beside it.
+`@import "@codenhub/icons"` means one thing everywhere: the base rules that icon classes build on. Nothing rewrites it, and nothing strips it out. The only moving part is which mechanism generates the per-icon mask rules beside it.
 
 ## Choosing one
 
-| If your project…                                           | Use                          |
-| ---------------------------------------------------------- | ---------------------------- |
-| Already uses Tailwind CSS v4                               | [Tailwind](docs/delivery/tailwind.md)      |
-| Builds with Vite (or a Vite-based framework)               | [Vite plugin](docs/delivery/vite.md)       |
-| Runs a PostCSS pipeline but not Vite (Next.js, others)     | [PostCSS plugin](docs/delivery/postcss.md) |
-| Runs none of these, but can run a command before deploying | [Build command](docs/delivery/cli.md)      |
-| Has no build step, or you want the simplest possible setup | [Plain CSS](docs/delivery/plain-css.md)    |
+| If your project…                                           | Use                                              |
+| ---------------------------------------------------------- | ------------------------------------------------ |
+| Already uses Tailwind CSS v4                               | [Tailwind](docs/delivery/tailwind.md)                          |
+| Builds with Vite (or a Vite-based framework)               | [frisket](docs/delivery/frisket.md), through `frisket/vite`    |
+| Runs a PostCSS pipeline but not Vite (Next.js, others)     | [frisket](docs/delivery/frisket.md), through `frisket/postcss` |
+| Runs none of these, but can run a command before deploying | [frisket](docs/delivery/frisket.md), through `frisket build`   |
+| Builds with Vite and wants `<svg>` elements, not CSS masks | [Inline SVG](docs/delivery/vite.md)                            |
+| Has no build step, or you want the simplest possible setup | [Plain CSS](docs/delivery/plain-css.md)                        |
 
-The plugins and the build command keep CSS output small with no manual pruning: a project using three icons ships about 10 KB of CSS. Plain-CSS family stylesheets take the opposite trade — zero build setup in exchange for shipping every icon in the family, where Lucide alone is about 1.3 MB and all 17 families together reach about 39 MB.
+Tailwind CSS and `frisket` keep CSS output small with no manual pruning: a project using three icons ships about 10 KB of CSS. Plain-CSS family stylesheets take the opposite trade — zero build setup in exchange for shipping every icon in the family, where Lucide alone is about 1.3 MB and all 17 families together reach about 39 MB.
 
-One capability also depends on a build step: the `ic-lucide-heart/1.5` stroke-width modifier needs Tailwind, Vite, PostCSS, or the build command, because plain CSS stylesheets render stroke families at their authored width. See [Concepts](docs/concepts.md) for the shared model.
+One capability also depends on a build step: the `ic-lucide-heart/1.5` stroke-width modifier needs Tailwind CSS, `frisket`, or inline SVG, because plain CSS stylesheets render stroke families at their authored width. See [Concepts](docs/concepts.md) for the shared model.
 
 ## Next
 
@@ -609,7 +610,7 @@ The brand families are the polite exception. `@codenhub/icons/simple-icons` and 
 
 ## Cost
 
-Because nothing scans your markup to prune unused icons, family stylesheets ship every glyph up front: Lucide is about 1.3 MB, Material Symbols Rounded about 3.9 MB, the full-color `logos` about 6.5 MB, Line MD about 3.0 MB including its static reduced-motion artwork, and all 17 families together reach about 39 MB. You control the budget by importing only the families you actually use. If that still feels heavy for three buttons and a sidebar, switch to Tailwind, Vite, or PostCSS so only the icons you wrote land in the output.
+Because nothing scans your markup to prune unused icons, family stylesheets ship every glyph up front: Lucide is about 1.3 MB, Material Symbols Rounded about 3.9 MB, the full-color `logos` about 6.5 MB, Line MD about 3.0 MB including its static reduced-motion artwork, and all 17 families together reach about 39 MB. You control the budget by importing only the families you actually use. If that still feels heavy for three buttons and a sidebar, switch to Tailwind or [`frisket`](docs/delivery/frisket.md) so only the icons you wrote land in the output.
 
 Line MD carries static artwork for reduced motion and for `ic-on-hover` at rest. Add `ic-on-hover` to play the artwork on hover with CSS alone; replaying one-shot artwork on every hover, rather than only the first, needs the optional `@codenhub/icons/play` helper. SVG Spinners retain loading animation. See [Animated families](docs/concepts.md#animated-families) for one-shot timing and browser limits.
 
@@ -695,15 +696,124 @@ The icon classes, the size classes, and the motion classes are all Tailwind util
 ## See also
 
 - [Delivery methods](docs/delivery/index.md) — how the methods compare.
-- [Vite plugin](docs/delivery/vite.md) — the next delivery method, for Vite builds without Tailwind.
+- [frisket](docs/delivery/frisket.md) — the next delivery method, for Vite, PostCSS, or no bundler, without Tailwind.
 - [Frameworks](docs/frameworks/index.md) — framework-specific wiring once you have picked a delivery method.
 - [Concepts](docs/concepts.md) — name resolution and stroke width.
 
+<!-- Source: docs/delivery/frisket.md -->
+
+# frisket
+
+Without Tailwind CSS, the icons your markup uses reach a build through [`frisket`](https://docs.codenhub.dev/frisket/), a separate package that reads your project's files, finds the classes they name, and asks each package it lists, called a _source_, for the rules those classes need. `@codenhub/icons/frisket` is this package's source: given the icon classes found, it writes the base `.ic` rules and a mask rule for each icon, so a page with three icons gets about 10 KB of CSS rather than a whole family.
+
+`frisket` runs three ways, all from the same configuration:
+
+| If your project…                                           | Route                                                           |
+| ---------------------------------------------------------- | --------------------------------------------------------------- |
+| Builds with Vite (or a Vite-based framework)               | [`frisket/vite`](https://docs.codenhub.dev/frisket/vite/)       |
+| Runs a PostCSS pipeline but not Vite (Next.js, others)     | [`frisket/postcss`](https://docs.codenhub.dev/frisket/postcss/) |
+| Runs none of these, but can run a command before deploying | [`frisket build`](https://docs.codenhub.dev/frisket/command/)   |
+
+This page covers what is particular to icons: the source's options and where its CSS lands. How each route reads files, live updates, and its errors belong to `frisket`'s own documentation, linked above.
+
+## Setup
+
+Install `frisket` beside this package. It is a build tool, so it belongs in `devDependencies`:
+
+```sh
+pnpm add -D frisket
+```
+
+Then list the source in a config file, with the families it resolves against:
+
+```js
+// frisket.config.mjs
+import lucide from "@codenhub/icons/data/lucide";
+import icons from "@codenhub/icons/frisket";
+
+export default {
+  sources: [icons({ defaultPrefix: "lucide", families: [lucide] })],
+};
+```
+
+Each route takes that configuration. With Vite:
+
+```js
+// vite.config.mjs
+import frisket from "frisket/vite";
+import { defineConfig } from "vite";
+
+import config from "./frisket.config.mjs";
+
+export default defineConfig({ plugins: [frisket(config)] });
+```
+
+With PostCSS, before `postcss-import` when you use it:
+
+```js
+// postcss.config.mjs
+import frisket from "frisket/postcss";
+
+import config from "./frisket.config.mjs";
+
+export default { plugins: [frisket(config)] };
+```
+
+Or with the command, which reads only the files you name and writes one stylesheet:
+
+```sh
+npx frisket build --content "templates/**/*.html" --output static/app.css
+```
+
+[Configuration](https://docs.codenhub.dev/frisket/configuration/) covers the config file and its `content` option, which the command needs and the plugins use only for files outside the project.
+
+## Options
+
+| Option          | Purpose                                                                                                                                               |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `families`      | Families to resolve against, such as the default export of `@codenhub/icons/data/lucide`. Nothing is included by default, the brand families neither. |
+| `defaultPrefix` | Family an unqualified name, such as `ic-heart`, resolves against. There is no default.                                                                |
+| `prefix`        | Class prefix. Defaults to `ic`.                                                                                                                       |
+| `strokeWidth`   | Default for stroke-based families whose classes carry no modifier.                                                                                    |
+| `injectBase`    | Whether to write the base `.ic` rules. Defaults to `true`.                                                                                            |
+| `attribution`   | `auto` or `off`. See [Licensing](docs/licensing.md).                                                                                                    |
+
+A family is a JavaScript value, so a set adopted with [`adoptIconifySet`](docs/javascript-api.md#third-party-icon-sets) goes in `families` like a bundled one.
+
+## Where the CSS lands
+
+The source writes its rules as a stylesheet of its own, delivered beside the `@codenhub/icons` import rather than in place of it. That import keeps meaning one thing everywhere: the base rules.
+
+- **Vite** serves the rules as the module `virtual:icons.css` and links it from every HTML page it serves or builds. A build with no HTML page of its own, such as a framework that writes its own HTML, imports the module from its JavaScript entry instead: `import "virtual:icons.css";`. [Frameworks](docs/frameworks/index.md) shows where for each.
+- **PostCSS** appends the rules to the end of each stylesheet that has `@import "@codenhub/icons";`. Import it from one global stylesheet, and the rules arrive once.
+- **The command** writes the rules into its output file, after any source listed before this one. Link that file; it already holds the base rules, so nothing else is imported.
+
+```css
+/* With Vite or PostCSS */
+@import "@codenhub/icons";
+```
+
+That import carries the base rules, and the source writes them as well unless `injectBase` is `false`. With Vite or PostCSS, `injectBase: false` ships them once. Keep the default with the command, whose output is the only stylesheet you link.
+
+## Finding classes
+
+`frisket` claims every word shaped like an icon class, as `ic-heart`, `md:ic-lg`, or `ic-lucide-heart/1.5`, in the files it reads: the whole project for the plugins, and the files you name for the command. [Finding classes](https://docs.codenhub.dev/frisket/finding-classes/) says which files those are.
+
+Write every icon class out in full: a class assembled at runtime, such as `` `ic-${name}` ``, is not in any file, so its icon gets no rule. When the name comes from data, list each class it can take in full in a file `frisket` reads, or use [one module per icon](docs/delivery/vite.md#one-module-per-icon) with Vite.
+
+A class that resolves to no icon, such as a misspelled `ic-lucide-hart`, gets no rule and stops nothing: a word that only looks like a class, such as `ic-` text in a comment, would otherwise stop a build.
+
+## See also
+
+- [Delivery methods](docs/delivery/index.md) — how the methods compare.
+- [Inline SVG](docs/delivery/vite.md) — the next delivery method, for icons as `<svg>` elements with no stylesheet.
+- [`frisket`](https://docs.codenhub.dev/frisket/) — the routes, their configuration, and their errors.
+
 <!-- Source: docs/delivery/vite.md -->
 
-# Vite plugin
+# Inline SVG
 
-When your build runs on Vite without Tailwind, the Vite plugin scans your files and serves only the CSS mask rules your markup uses — or rewrites `<i class="ic-...">` tags straight into inline SVGs if you prefer no stylesheet per icon at all.
+When you would rather ship icons as `<svg>` elements than as CSS masks, the Vite plugin rewrites each `<i class="ic-...">` tag into an inline `<svg>` at build time, and serves any single icon as a module of its own. It writes no mask rules: for those, use the [frisket source](docs/delivery/frisket.md).
 
 ```ts
 // vite.config.ts
@@ -712,7 +822,7 @@ import viteIcons from "@codenhub/icons/vite";
 import { defineConfig } from "vite";
 
 export default defineConfig({
-  plugins: [viteIcons({ content: ["./src/**/*.{html,ts,tsx}"], defaultPrefix: "lucide", families: [lucide] })],
+  plugins: [viteIcons({ mode: "svg", defaultPrefix: "lucide", families: [lucide] })],
 });
 ```
 
@@ -720,48 +830,40 @@ export default defineConfig({
 @import "@codenhub/icons";
 ```
 
-| Option          | Purpose                                                                                     |
-| --------------- | ------------------------------------------------------------------------------------------- |
-| `families`      | Families to resolve against. Nothing is bundled by default.                                 |
-| `defaultPrefix` | Family an unqualified name resolves against. There is no default.                           |
-| `content`       | Files and globs to scan, beyond what the build transforms.                                  |
-| `prefix`        | Class prefix. Defaults to `ic`.                                                             |
-| `strokeWidth`   | Default for stroke-based families whose classes carry no modifier.                          |
-| `mode`          | `css` serves mask rules; `svg` replaces `<i class="ic-...">` with inline SVG at build time. |
-| `attribution`   | `auto`, `file`, or `off`. See [Licensing](docs/licensing.md).                                 |
-| `registry`      | A prepared `IconRegistry`, replacing `families`.                                            |
+| Option          | Purpose                                                                          |
+| --------------- | -------------------------------------------------------------------------------- |
+| `mode`          | `"svg"`, required. It is the only mode; any other value, or none, fails at once. |
+| `families`      | Families to resolve against. Nothing is bundled by default.                      |
+| `defaultPrefix` | Family an unqualified name resolves against. There is no default.                |
+| `prefix`        | Class prefix. Defaults to `ic`.                                                  |
+| `strokeWidth`   | Default for stroke-based families whose classes carry no modifier.               |
+| `attribution`   | `auto`, `file`, or `off`. See [Licensing](docs/licensing.md).                      |
+| `registry`      | A prepared `IconRegistry`, replacing `families`.                                 |
 
-The generated stylesheet is served as `virtual:icons.css` and injected into every HTML entry point. `@import "@codenhub/icons";` is left alone — it resolves through the package's `style` export condition to the base `.ic` rules and means the same thing whether or not a plugin is in the pipeline. Keep it in your stylesheet; the plugin adds the per-icon rules around it rather than in place of it.
+Keep `@import "@codenhub/icons";` in a stylesheet: the base rules size and color the inlined `<svg>` as they do an `<i>`.
 
-## Scanning
+The plugin serves `virtual:icons.css` as an empty module, so a layout that imports it for the [frisket source](docs/delivery/frisket.md#where-the-css-lands) still builds. Use the plugin instead of the frisket source, not beside it: both answer `virtual:icons.css`, and the plugin's empty module wins.
 
-`content` accepts literal paths and glob patterns such as `src/**/*.{html,tsx}`, expanded when the scan runs. Relative paths resolve from Vite's [`root`](https://vite.dev/config/shared-options.html#root), matching how Vite resolves its own paths, so the same config works no matter which directory you launch the build from. `content` is additive: the plugin also scans every source file Vite transforms, so you only need `content` for files the bundler never sees — and for clean first paints in dev.
+## What it rewrites
 
-The transform-time scan reads every module Vite transforms, whatever its extension. A file Vite never transforms is seen only through `content`, and so is a class in a module transformed after the stylesheet was generated, which can happen where a framework imports the stylesheet itself, as Astro and SvelteKit do. See [Frameworks](docs/frameworks/index.md). Note that this applies only to stylesheet generation; [inline SVG mode](#inline-svg-mode) rewrites a separate set of file types.
+The plugin rewrites `<i>` tags and nothing else: an icon class on another element — or `.ic` on a `<span>` — renders nothing, because there is no stylesheet to supply its mask. The plugin warns at build time when it finds an icon class on an element it will not rewrite, naming the class and the file.
 
-In dev, Vite serves the HTML shell before transforming a single JavaScript module, so an icon class written only inside a component module is still a mystery when the page first loads. To avoid leaving it blank, dev serves the stylesheet as a module rather than inlining it, and the plugin invalidates that module whenever a transform reveals a new class — the icon arrives without a page reload. Listing your sources in `content` skips that catch-up round trip altogether because the files are read from disk up front.
+Animated SVG artwork keeps its SMIL animation, including when reduced motion is requested: CSS cannot stop SMIL. The static Line MD fallback, and `ic-on-hover` holding artwork at rest, apply only to CSS masks; glyph motion classes work in both. The optional `@codenhub/icons/play` helper restarts an inline SVG with `setCurrentTime(0)`; it skips restarts under reduced motion but does not stop existing SMIL animation. See [Animated families](docs/concepts.md#animated-families) for timing and browser limits.
 
-In `css` mode, a production build with HTML entries writes the stylesheet as a CSS asset named after its content hash, `assets/codenhub-icons-[hash].css` by default, and links it from every HTML entry. Because a build transforms all modules before emitting HTML, that file already holds every class the build saw. A build without HTML entries, such as a library build, emits no stylesheet, and neither does [inline SVG mode](#inline-svg-mode). A linked stylesheet asset needs no nonce or hash in a Content Security Policy: `style-src 'self'` allows it when served from the page's origin. With a `base` on another origin, such as a CDN, the policy must allow that origin, as it already must for Vite's own CSS. Two alternatives were rejected:
-
-- **An inline `<style>`**. A policy without `'unsafe-inline'`, a nonce, or a hash refuses it, so every icon would render blank in production while dev, which uses a same-origin module script, still works.
-- **A `nonce` option on the plugin.** Vite's own [`html.cspNonce`](https://vite.dev/config/shared-options#html-cspnonce) already stamps a nonce on the tags in the built HTML, and a nonce needs a server that sends a fresh one per response, which a static host cannot do.
-
-## Inline SVG mode
-
-`mode: "svg"` skips stylesheet generation completely and rewrites `<i class="ic-...">` tags into inline `<svg>` elements at build time. It rewrites `<i>` tags and nothing else: an icon class on another element — or `.ic` on a `<span>` — renders nothing in this mode because there is no stylesheet to supply its mask. The plugin warns at build time when it finds an icon class on an element it will not rewrite, naming the class and the file.
-
-Animated SVG artwork keeps its SMIL animation in this mode, including when reduced motion is requested: CSS cannot stop SMIL. The static Line MD fallback, and `ic-on-hover` holding artwork at rest, apply only in CSS mode; glyph motion classes work in both. The optional `@codenhub/icons/play` helper restarts an inline SVG with `setCurrentTime(0)`; it skips restarts under reduced motion but does not stop existing SMIL animation. See [Animated families](docs/concepts.md#animated-families) for timing and browser limits.
-
-Switching an existing project from CSS mode takes more than flipping a config flag, because the element reaching the browser changes from `<i>` to `<svg>`. Check two details your old `<i>` handled quietly:
+Switching an existing project from CSS masks takes more than a config change, because the element reaching the browser changes from `<i>` to `<svg>`. Check two details your old `<i>` handled quietly:
 
 - **Size.** The rendered `<svg>` carries a `1em` box as a presentation attribute, so an icon renders at text size with no stylesheet at all. CSS still wins over that: keep `@import "@codenhub/icons"` in a stylesheet and the base rules size the inlined `<svg>` from `--ic-size` exactly as they size an `<i>`, so setting `--ic-size` on an ancestor and the `ic-xs`–`ic-xl` classes both work. Without that import an icon is fixed at `1em`.
 - **`hidden`.** `[hidden] { display: none }` is a user-agent rule for HTML elements, and an inlined icon is in the SVG namespace, so the attribute no longer hides it. Script that toggles an icon needs an explicit `[hidden] { display: none }` rule, and a guard written as `instanceof HTMLElement` stops matching — an SVG element is not one.
 
-One limitation is new to logos. About 400 `logos` icons draw with gradients, masks, or clip paths, which they reach by `id`. Each logo's ids are prefixed with its name, so two different logos never collide, but two copies of the same logo share them, and the browser draws both copies from the first. If that first copy is inside an element hidden with `display: none`, as in a collapsed mobile menu, every later copy renders blank (seen in Chromium). Keep a visible copy ahead of the hidden one, hide with `visibility: hidden` instead, or use CSS mode for a logo that appears more than once, since each mask image there is a document of its own. The same applies to `renderSvg` and [one module per icon](#one-module-per-icon).
+One limitation is new to logos. About 400 `logos` icons draw with gradients, masks, or clip paths, which they reach by `id`. Each logo's ids are prefixed with its name, so two different logos never collide, but two copies of the same logo share them, and the browser draws both copies from the first. If that first copy is inside an element hidden with `display: none`, as in a collapsed mobile menu, every later copy renders blank (seen in Chromium). Keep a visible copy ahead of the hidden one, hide with `visibility: hidden` instead, or use CSS masks for a logo that appears more than once, since each mask image there is a document of its own. The same applies to `renderSvg` and [one module per icon](#one-module-per-icon).
 
-Rewriting covers `.html`, `.js`, `.jsx`, `.ts`, `.tsx`, `.vue`, `.svelte`, and `.astro`. An `.astro` file is rewritten in both halves, its frontmatter escaped as JavaScript and its template left as markup; `.vue` and `.svelte` files split the same way, with the template read as markup and `<script>` as JavaScript. An icon written as a JSX element receives React's attribute names, such as `strokeWidth`, and a `style` object when the project uses `@vitejs/plugin-react` or `@vitejs/plugin-react-swc`; Solid, Preact, and Vue JSX receive the HTML names, which they pass straight to the DOM. `content` plays no part in `svg` mode because it feeds stylesheet generation, which this mode skips.
+Rewriting covers `.html`, `.js`, `.jsx`, `.ts`, `.tsx`, `.vue`, `.svelte`, and `.astro`. An `.astro` file is rewritten in both halves, its frontmatter escaped as JavaScript and its template left as markup; `.vue` and `.svelte` files split the same way, with the template read as markup and `<script>` as JavaScript. An icon written as a JSX element receives React's attribute names, such as `strokeWidth`, and a `style` object when the project uses `@vitejs/plugin-react` or `@vitejs/plugin-react-swc`; Solid, Preact, and Vue JSX receive the HTML names, which they pass straight to the DOM.
 
-Write every icon class out in full as a literal string so the plugin can spot it: a class assembled at runtime, such as `` `ic-${name}` ``, is invisible at build time. In CSS mode that element simply misses a rule; in `svg` mode there is no stylesheet at all to fall back on, so the element renders nothing. Whenever the icon name comes from state or data at runtime, use [one module per icon](#one-module-per-icon) — it is the supported pattern and works in both modes.
+Write every icon class out in full as a literal string so the plugin can spot it: a class assembled at runtime, such as `` `ic-${name}` ``, is invisible at build time, and with no stylesheet to fall back on, the element renders nothing. Whenever the icon name comes from state or data at runtime, use [one module per icon](#one-module-per-icon).
+
+## Attribution
+
+Inline SVG has no stylesheet to carry a license comment, so with `attribution: "auto"`, the default, or `"file"`, the build emits the notices of the families it used as the asset `icons-attribution.txt`. With `"off"` it emits nothing, and warns when a family it used requires a notice. [Licensing](docs/licensing.md) explains what each family requires.
 
 ## One module per icon
 
@@ -772,150 +874,14 @@ const { svg } = await import("virtual:@codenhub/icons/lucide/heart");
 element.innerHTML = svg;
 ```
 
-The module exports the rendered markup as both `svg` and its default export, alongside the resolved icon object as `icon`. The `<svg>` carries the icon's qualified class (such as `ic-lucide-heart` under the configured `prefix`) just like inline SVG mode, so the base rules size and color it via `--ic-size`, `--ic-color`, and the `ic-xs`–`ic-xl` classes. It carries no `aria-hidden` attribute: add it yourself for a decorative icon, or give a meaningful icon `role="img"` and a label. Each import becomes its own module, letting the bundler code-split and tree-shake down to single icons. An unqualified path such as `virtual:@codenhub/icons/close` resolves through your configured default prefix like any other bare name, and an unknown icon fails the build loudly rather than shipping a blank element.
+The module exports the rendered markup as both `svg` and its default export, alongside the resolved icon object as `icon`. The `<svg>` carries the icon's qualified class (such as `ic-lucide-heart` under the configured `prefix`) just like a rewritten tag, so the base rules size and color it via `--ic-size`, `--ic-color`, and the `ic-xs`–`ic-xl` classes. It carries no `aria-hidden` attribute: add it yourself for a decorative icon, or give a meaningful icon `role="img"` and a label. Each import becomes its own module, letting the bundler code-split and tree-shake down to single icons. An unqualified path such as `virtual:@codenhub/icons/close` resolves through your configured default prefix like any other bare name, and an unknown icon fails the build loudly rather than shipping a blank element.
 
 ## See also
 
 - [Delivery methods](docs/delivery/index.md) — how the methods compare.
-- [PostCSS plugin](docs/delivery/postcss.md) — the next delivery method, for non-Vite PostCSS builds.
-- [Frameworks](docs/frameworks/index.md) — Astro and SvelteKit build on this plugin.
-- [JavaScript API](docs/javascript-api.md) — preparing a `registry` by hand.
-
-<!-- Source: docs/delivery/postcss.md -->
-
-# PostCSS plugin
-
-For builds that run PostCSS without Vite or Tailwind — most often Next.js — the PostCSS plugin scans your stylesheets and `content` globs, then appends the base rules and just the mask rules your markup uses.
-
-```ts
-import lucide from "@codenhub/icons/data/lucide";
-import postcssIcons from "@codenhub/icons/postcss";
-
-postcssIcons({
-  content: ["./src/**/*.html"],
-  families: [lucide],
-  defaultPrefix: "lucide",
-  injectBase: true,
-  attribution: "auto",
-});
-```
-
-It shares the same `families`, `defaultPrefix`, `prefix`, and `strokeWidth` options as the [Vite plugin](docs/delivery/vite.md). Because PostCSS has no asset pipeline of its own, `attribution` accepts `auto` and `off` only, and there is no `mode: "svg"`.
-
-| Option          | Purpose                                                            |
-| --------------- | ------------------------------------------------------------------ |
-| `content`       | Files and globs to scan for icon classes.                          |
-| `families`      | Families to resolve against. Nothing is bundled by default.        |
-| `defaultPrefix` | Family an unqualified name resolves against.                       |
-| `injectBase`    | Whether to append the base `.ic` rules. Defaults to `true`.        |
-| `prefix`        | Class prefix. Defaults to `ic`.                                    |
-| `strokeWidth`   | Default for stroke-based families whose classes carry no modifier. |
-| `attribution`   | `auto` or `off`. See [Licensing](docs/licensing.md).                 |
-| `registry`      | A prepared `IconRegistry`, replacing `families`.                   |
-
-## Scanning
-
-Unlike the Vite plugin, this plugin has no visibility into the bundler's module graph. When it runs on a stylesheet, it sees only that stylesheet's own text and the files matched by `content` — nothing else. List globs covering everywhere your icon classes live (components, templates, HTML), or only classes written literally inside your CSS will resolve:
-
-```ts
-postcssIcons({
-  content: ["./app/**/*.{tsx,jsx,mdx}", "./components/**/*.{tsx,jsx}"],
-  families: [lucide],
-  defaultPrefix: "lucide",
-});
-```
-
-The plugin runs once for every stylesheet it processes, so attach it to a single global stylesheet rather than running it across every CSS module.
-
-## See also
-
-- [Delivery methods](docs/delivery/index.md) — how the methods compare.
-- [Frameworks](docs/frameworks/index.md) — next on the reading path, covering Astro, Next.js, and SvelteKit.
-- [Frameworks: Next.js](docs/frameworks/nextjs.md) — the main reason to reach for PostCSS over Vite.
-
-<!-- Source: docs/delivery/cli.md -->
-
-# Build command
-
-For a project with no Tailwind CSS, Vite, or PostCSS, such as a Rails, Laravel, or Django app, or a static site, the `build` command reads your files, finds the icon classes they use, and writes a stylesheet holding only those icons. A page with three icons gets about 10 KB of CSS rather than a complete family stylesheet, where Lucide alone is about 1.3 MB, and the `ic-lucide-heart/1.5` stroke-width modifier works as it does with the plugins.
-
-Run it from a `package.json` script, where the package's command is named `chi`:
-
-```json
-{
-  "scripts": {
-    "build:icons": "chi build --content \"app/views/**/*.erb\" --output public/icons.css"
-  }
-}
-```
-
-Or run it once without a script:
-
-```sh
-npx @codenhub/icons build --content "app/views/**/*.erb" --output public/icons.css
-```
-
-Use `npx @codenhub/icons`, not `npx chi`: an unrelated package named `chi` exists on npm, and `npx chi` runs it wherever this package is not installed.
-
-Then link the stylesheet it wrote. It already holds the base `.ic` rules, so nothing else is imported:
-
-```html
-<link rel="stylesheet" href="/icons.css" />
-```
-
-Run the command again whenever your files change which icons they use, before each deploy at the least. It writes the same rules the [PostCSS plugin](docs/delivery/postcss.md) appends for the same files and options, so a project can move between the two without its CSS changing.
-
-## Options
-
-| Flag                          | Purpose                                                                                     |
-| ----------------------------- | ------------------------------------------------------------------------------------------- |
-| `-c`, `--content <glob>`      | Files to read for icon classes. Required and repeatable.                                    |
-| `-o`, `--output <file>`       | Stylesheet to write. Required. Parent folders are created.                                  |
-| `--family <prefix>`           | A family to resolve icons from. Repeatable. Defaults to every family except the brand ones. |
-| `--default-prefix <prefix>`   | Family a bare name, such as `ic-heart`, resolves against. Without it, none resolves.        |
-| `--prefix <prefix>`           | Class prefix. Defaults to `ic`.                                                             |
-| `--stroke-width <width>`      | Default for stroke-based families whose classes carry no modifier.                          |
-| `--no-base`                   | Leave out the base `.ic` rules, for a page that loads them from `@codenhub/icons` already.  |
-| `--attribution <auto \| off>` | `auto` writes the license notices as a comment at the top; `off` writes none. See below.    |
-| `--help`, `--version`         | Print the usage or the package version.                                                     |
-
-Each option is the PostCSS plugin's, with the same default, except `--family`. The plugin resolves no family until you pass one, while the command resolves every family except `simple-icons` and `logos`, the brand families, whose marks carry their owners' trademark terms. Name a brand family to use it, along with every other family you use, since naming one replaces the default:
-
-```sh
-npx @codenhub/icons build --content "templates/**/*.html" --output static/icons.css --family lucide --family simple-icons
-```
-
-`--content` reads globs as the PostCSS plugin does: relative to the folder you run the command in, with `**` for any number of folders and `{html,erb}` for either extension. A path that names an existing file is read as that file, even when its name holds a bracket, such as Next.js's `app/[id]/page.tsx`. Quote each glob, with `\"` inside a `package.json` script, so your shell does not expand it first.
-
-Write every icon class out in full in a file the command reads: a class assembled at runtime, such as `` `ic-${name}` ``, is not in the files, so its icon gets no rule and no warning. When the name comes from data, list each class it can take in full in a file under `--content`.
-
-## Attribution
-
-With `--attribution auto`, the default, the stylesheet starts with a preserved comment carrying the license notice of each family it used. A minifier keeps it unless it is set to drop legal comments, as `legalComments: "none"` is, so keep legal comments in your minifier's configuration. With `off`, it carries none, and the command warns when a family it used requires a notice, so you can ship that notice another way. [Licensing](docs/licensing.md) explains what each family requires.
-
-## Failures and warnings
-
-The command stops, writes nothing, and prints one line starting `chi:` when the build would be wrong:
-
-- **`--content "<glob>" matches no file in <folder>`.** Usually a typo, or the command running from another folder than your project root. A build from missing files would write a stylesheet without some icons, and the site would lose them silently.
-- **A file it cannot read**, with Node.js's own message.
-- **`unexpected argument "<file>"`.** Almost always a `--content` glob without quotes, which your shell expanded. Quote the glob.
-- **`unknown family`, `unknown default prefix`**, listing the valid ones, and **an `--attribution` other than `auto` or `off`**, or **a `--stroke-width` that is not a positive number**.
-- **A Node.js older than 26**, naming both versions.
-
-A class that resolves to no icon, such as a misspelled `ic-lucide-hart`, is a warning, not a failure: the command lists every such class once and still writes the stylesheet. A word that only looks like a class, such as `ic-` text in a comment, would otherwise stop a build.
-
-## What it does not do
-
-- **Inline SVG and per-icon modules.** They change your source files or serve modules to a bundler. Use the [Vite plugin](docs/delivery/vite.md).
-- **A custom registry or an adopted icon set.** These take JavaScript values. Use a plugin.
-- **Watch mode, a configuration file, and minification.** Run the command from your own watcher or build script, and minify its output in your own pipeline if you minify CSS.
-
-## See also
-
-- [Delivery methods](docs/delivery/index.md) — how the methods compare.
-- [PostCSS plugin](docs/delivery/postcss.md) — the same rules, from a PostCSS pipeline.
+- [frisket](docs/delivery/frisket.md) — CSS masks for only the icons you use.
 - [Frameworks](docs/frameworks/index.md) — next on the reading path.
+- [JavaScript API](docs/javascript-api.md) — preparing a `registry` by hand.
 
 <!-- Source: docs/frameworks/index.md -->
 
@@ -923,15 +889,15 @@ A class that resolves to no icon, such as a misspelled `ic-lucide-hart`, is a wa
 
 Every framework consumes `@codenhub/icons` through one of the [delivery methods](docs/delivery/index.md). Most Vite-based frameworks work out of the box without a dedicated guide, while a few have build pipelines or template extensions with opinions of their own. This section covers the three worth calling out.
 
-| Framework                           | Recommended method                              | Notes                                                                                           |
-| ----------------------------------- | ----------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| [Astro](docs/frameworks/astro.md)                   | Plain CSS or Tailwind v4; Vite plugin with care | `.astro` is not auto-scanned by the Vite plugin — pass `content`.                               |
-| [Next.js](docs/frameworks/nextjs.md)                | Tailwind v4 or PostCSS plugin                   | No Vite pipeline, so the Vite plugin does not apply.                                            |
-| [SvelteKit](docs/frameworks/sveltekit.md)           | Vite plugin                                     | `.svelte` is auto-scanned; the cleanest plugin story.                                           |
-| Vue, SolidStart, Nuxt, Remix (Vite) | Vite plugin                                     | Follow [SvelteKit](docs/frameworks/sveltekit.md); `.vue` is auto-scanned like `.svelte`.                        |
-| Any framework                       | Plain CSS                                       | [Plain-CSS](docs/delivery/plain-css.md) family imports work everywhere that resolves package CSS. |
+| Framework                           | Recommended method                   | Notes                                                                                           |
+| ----------------------------------- | ------------------------------------ | ----------------------------------------------------------------------------------------------- |
+| [Astro](docs/frameworks/astro.md)                   | Plain CSS, Tailwind v4, or `frisket` | Import `virtual:icons.css` from a layout; inline SVG skips `.md` and `.mdx`.                    |
+| [Next.js](docs/frameworks/nextjs.md)                | Tailwind v4 or `frisket/postcss`     | No Vite pipeline, so the Vite plugin does not apply.                                            |
+| [SvelteKit](docs/frameworks/sveltekit.md)           | `frisket/vite`                       | Import `virtual:icons.css` from the root layout.                                                |
+| Vue, SolidStart, Nuxt, Remix (Vite) | `frisket/vite`                       | Follow [SvelteKit](docs/frameworks/sveltekit.md); `frisket` reads `.vue` files like `.svelte`.                  |
+| Any framework                       | Plain CSS                            | [Plain-CSS](docs/delivery/plain-css.md) family imports work everywhere that resolves package CSS. |
 
-If your framework is missing from the table and builds with Vite, follow the [SvelteKit](docs/frameworks/sveltekit.md) guide. If it builds with webpack or another PostCSS host, follow [Next.js](docs/frameworks/nextjs.md). And if you just want icons on screen with zero build plumbing, [plain CSS](docs/delivery/plain-css.md) works anywhere at the cost of larger stylesheets.
+If your framework is missing from the table and builds with Vite, follow the [SvelteKit](docs/frameworks/sveltekit.md) guide. If it builds with webpack or another PostCSS host, follow [Next.js](docs/frameworks/nextjs.md). If it builds with neither, as a Django, Rails, or Laravel site does, run [`frisket build`](docs/delivery/frisket.md) before you deploy. And if you just want icons on screen with zero build plumbing, [plain CSS](docs/delivery/plain-css.md) works anywhere at the cost of larger stylesheets.
 
 ## Next
 
@@ -941,7 +907,7 @@ Pick the framework guide above that matches your stack — starting with [Astro]
 
 # Astro
 
-Astro runs on Vite, so all four [delivery methods](docs/delivery/index.md) are on the table. Two of them work without any Astro-specific wiring at all; the Vite plugin takes two extra lines because Astro renders production HTML outside Vite's own HTML pipeline.
+Astro runs on Vite, so all four [delivery methods](docs/delivery/index.md) are on the table. Two of them work without any Astro-specific wiring at all; `frisket` takes one extra line because Astro renders its HTML outside Vite's own HTML pipeline.
 
 ## Plain CSS (no configuration)
 
@@ -973,24 +939,19 @@ With `@tailwindcss/vite` configured, add one import to your Tailwind entry:
 
 Only the icons your markup uses are emitted. See [Tailwind CSS](docs/delivery/tailwind.md).
 
-## Vite plugin
+## frisket
 
-Add the plugin in `astro.config.mjs`:
+Add [`frisket/vite`](https://docs.codenhub.dev/frisket/vite/) with the icons source in `astro.config.mjs`:
 
 ```js
 import lucide from "@codenhub/icons/data/lucide";
-import icons from "@codenhub/icons/vite";
+import icons from "@codenhub/icons/frisket";
 import { defineConfig } from "astro/config";
+import frisket from "frisket/vite";
 
 export default defineConfig({
   vite: {
-    plugins: [
-      icons({
-        families: [lucide],
-        defaultPrefix: "lucide",
-        content: ["./src/**/*.{astro,md,mdx,html}"],
-      }),
-    ],
+    plugins: [frisket({ sources: [icons({ families: [lucide], defaultPrefix: "lucide" })] })],
   },
 });
 ```
@@ -1004,28 +965,28 @@ import "virtual:icons.css";
 ---
 ```
 
-The first line is whatever stylesheet already carries `@import "@codenhub/icons";`; the base rules can live in any stylesheet the page loads. The second line is required, and Astro-specific. Everywhere else, the Vite plugin injects the generated stylesheet into the HTML through Vite's `transformIndexHtml` hook. A production `astro build` renders pages through Astro's own pipeline rather than as Vite HTML entries, so `transformIndexHtml` never runs on them and this explicit import is what puts the mask rules on the page. Without it, the build succeeds, `@import "@codenhub/icons"` still supplies the base rules, and every icon renders as a solid square in its color.
+The first line is whatever stylesheet already carries `@import "@codenhub/icons";`; the base rules can live in any stylesheet the page loads. The second line is required, and Astro-specific. `frisket/vite` links the stylesheet from the HTML pages Vite serves or builds, and Astro renders its pages through its own pipeline instead, so this explicit import is what puts the mask rules on the page. Without it, the build succeeds, `@import "@codenhub/icons"` still supplies the base rules, and every icon renders as a solid square in its color.
 
-Keep the `content` entry. The plugin also scans every module Vite transforms, `.astro` files included, but the stylesheet is generated when the layout imports it, and a build can reach that import before Vite has transformed every page and component. `content` is what guarantees each class written in `.astro`, `.md`, or `.mdx` is in it.
+`frisket` reads every file in the project from disk, `.astro`, `.md`, and `.mdx` included, before Vite transforms any of them, so no `content` entry is needed for files under the project root. See [frisket](docs/delivery/frisket.md).
 
-Check that every class you write resolves in a family you registered. An icon name the registry cannot find is left without a rule and renders as a solid square. CSS mode reports nothing when that happens — in any host, not only in Astro — so the build stays green and the gap is visible only on the page. Inline SVG mode does warn, naming the class and the file.
+Check that every class you write resolves in a family you registered. An icon name the source cannot resolve is left without a rule and renders as a solid square. Nothing reports it, in any host, not only in Astro, so the build stays green and the gap is visible only on the page. Inline SVG does warn, naming the class and the file.
 
-## Inline SVG mode
+## Inline SVG
 
-`mode: "svg"` works in Astro and rewrites `<i class="ic-...">` tags inside `.astro` files — in the template, in the frontmatter, and in `<script>` blocks, each escaped for its context. An icon tag written inside a _string_ in a template expression, such as `{cond ? '<i class="ic-x"></i>' : ''}`, is the one place it goes wrong: it is rewritten as markup, without escaping for the quotes around it, because telling it apart from markup such as `{cond && <i class="ic-x" />}` requires a parser. The inlined SVG can then end the string early. Move that tag to the frontmatter or a component instead. Everything above about delivering the mask stylesheet stops applying here: `svg` mode emits no per-icon rules, so neither `virtual:icons.css` nor `content` does anything, and a class on any element other than an `<i>` tag renders nothing because there is no stylesheet behind it.
+The [Vite plugin](docs/delivery/vite.md), with `mode: "svg"`, works in Astro and rewrites `<i class="ic-...">` tags inside `.astro` files — in the template, in the frontmatter, and in `<script>` blocks, each escaped for its context. An icon tag written inside a _string_ in a template expression, such as `{cond ? '<i class="ic-x"></i>' : ''}`, is the one place it goes wrong: it is rewritten as markup, without escaping for the quotes around it, because telling it apart from markup such as `{cond && <i class="ic-x" />}` requires a parser. The inlined SVG can then end the string early. Move that tag to the frontmatter or a component instead. Everything above about delivering the mask stylesheet stops applying here: the plugin emits no per-icon rules, its `virtual:icons.css` is empty, and a class on any element other than an `<i>` tag renders nothing because there is no stylesheet behind it.
 
-Keep `@import "@codenhub/icons"` even so. An inlined `<svg>` renders at `1em` on its own, but that base stylesheet is what lets `--ic-size` and the `ic-xs`–`ic-xl` size classes reach it. See [Vite plugin § Inline SVG mode](docs/delivery/vite.md#inline-svg-mode).
+Keep `@import "@codenhub/icons"` even so. An inlined `<svg>` renders at `1em` on its own, but that base stylesheet is what lets `--ic-size` and the `ic-xs`–`ic-xl` size classes reach it. See [Inline SVG](docs/delivery/vite.md).
 
-`.md` and `.mdx` are not rewritten. An icon class written in one of those reaches the page as a bare `<i>` element with no mask rule behind it, so it renders as a solid square with the base rules loaded, or as nothing without them. Nothing reports it, either: the unresolved-class warning only covers the files this mode rewrites, so such a page builds green and ships broken icons.
+`.md` and `.mdx` are not rewritten. An icon class written in one of those reaches the page as a bare `<i>` element with no mask rule behind it, so it renders as a solid square with the base rules loaded, or as nothing without them. Nothing reports it, either: the unresolved-class warning only covers the files the plugin rewrites, so such a page builds green and ships broken icons.
 
 There are two ways through this:
 
 - **In `.mdx`**, wrap the icon in a component and render that component from your markdown: the component lives in an `.astro`, `.jsx`, or `.tsx` file, all of which are rewritten.
-- **In plain `.md`**, which cannot import components, use CSS mode instead so `content` globs cover `.md` and `.mdx` files just like any other template.
+- **In plain `.md`**, which cannot import components, use `frisket` instead, which reads `.md` and `.mdx` files like any other template.
 
 ## See also
 
-- [Vite plugin](docs/delivery/vite.md) — full option reference and the scanning model.
+- [frisket](docs/delivery/frisket.md) and [Inline SVG](docs/delivery/vite.md) — the two build-step methods this guide wires up.
 - [Delivery methods](docs/delivery/index.md) — how the methods compare.
 - [Next.js](docs/frameworks/nextjs.md) and [SvelteKit](docs/frameworks/sveltekit.md) — the other framework guides.
 - [JavaScript API](docs/javascript-api.md) — next on the reading path, for programmatic CSS or SVG generation.
@@ -1034,7 +995,7 @@ There are two ways through this:
 
 # Next.js
 
-Next.js builds with webpack or Turbopack rather than Vite, so `@codenhub/icons/vite` sits this one out. The other three delivery methods all work as expected — and because all three produce plain CSS, the App Router, React Server Components, and streaming are completely unaffected.
+Next.js builds with webpack or Turbopack rather than Vite, so `@codenhub/icons/vite` and inline SVG sit this one out. The other three delivery methods all work as expected — and because all three produce plain CSS, the App Router, React Server Components, and streaming are completely unaffected.
 
 ## Tailwind CSS v4
 
@@ -1048,30 +1009,32 @@ If your Next.js app already runs Tailwind v4 through `@tailwindcss/postcss`, one
 
 Only the icons your markup uses are emitted. `/tw` never resolves the brand families `simple-icons` and `logos`; to use one, declare the plugin with `families` naming it, as in [Tailwind CSS § Configuring the plugin](docs/delivery/tailwind.md#configuring-the-plugin).
 
-## PostCSS plugin
+## frisket
 
-Without Tailwind, register the PostCSS plugin in `postcss.config.mjs` and pass `content` globs covering every directory where icon classes live — PostCSS inspects only the stylesheet text and `content`, with no visibility into the module graph:
+Without Tailwind, register [`frisket/postcss`](https://docs.codenhub.dev/frisket/postcss/) with the icons source in `postcss.config.mjs`:
 
 ```js
 import lucide from "@codenhub/icons/data/lucide";
-import icons from "@codenhub/icons/postcss";
+import icons from "@codenhub/icons/frisket";
+import frisket from "frisket/postcss";
 
 export default {
-  plugins: [
-    icons({
-      families: [lucide],
-      defaultPrefix: "lucide",
-      content: ["./app/**/*.{tsx,jsx,mdx}", "./components/**/*.{tsx,jsx}"],
-    }),
-  ],
+  plugins: [frisket({ sources: [icons({ families: [lucide], defaultPrefix: "lucide", injectBase: false })] })],
 };
 ```
 
-The plugin appends the base rules itself, since `injectBase` defaults to `true`, so `app/globals.css` needs no `@import "@codenhub/icons";` here; importing it too would ship the base rules twice. To import them yourself instead, set `injectBase: false`. See [PostCSS plugin](docs/delivery/postcss.md).
+Then import the base rules from your global stylesheet. The plugin appends the icon rules right after the stylesheet that holds this import:
+
+```css
+/* app/globals.css */
+@import "@codenhub/icons";
+```
+
+`frisket/postcss` reads every file under the folder the build runs in, so `app/`, `components/`, and `.mdx` pages need no `content` entry. `injectBase: false` leaves the base rules to that import, so they ship once. See [frisket](docs/delivery/frisket.md).
 
 ## Plain CSS
 
-Zero config and no PostCSS plugin, trading stylesheet size for simplicity:
+Zero config and no plugin, trading stylesheet size for simplicity:
 
 ```css
 /* app/globals.css */
@@ -1092,27 +1055,21 @@ See [Plain CSS](docs/delivery/plain-css.md).
 
 # SvelteKit
 
-SvelteKit builds on Vite, and the Vite plugin scans every `.svelte` module Vite transforms. The one extra step is the same one Astro needs: SvelteKit renders pages itself rather than as Vite HTML entries, so the generated stylesheet has to be imported by hand.
+SvelteKit builds on Vite, and `frisket/vite` reads every `.svelte` file in the project. The one extra step is the same one Astro needs: SvelteKit renders pages itself rather than as Vite HTML entries, so the generated stylesheet has to be imported by hand.
 
-## Vite plugin
+## frisket
 
-Add the plugin in `vite.config.ts` alongside `sveltekit()`:
+Add [`frisket/vite`](https://docs.codenhub.dev/frisket/vite/) with the icons source in `vite.config.ts`, alongside `sveltekit()`:
 
 ```ts
 import { sveltekit } from "@sveltejs/kit/vite";
 import lucide from "@codenhub/icons/data/lucide";
-import icons from "@codenhub/icons/vite";
+import icons from "@codenhub/icons/frisket";
+import frisket from "frisket/vite";
 import { defineConfig } from "vite";
 
 export default defineConfig({
-  plugins: [
-    sveltekit(),
-    icons({
-      families: [lucide],
-      defaultPrefix: "lucide",
-      content: ["./src/**/*.{svelte,html}"],
-    }),
-  ],
+  plugins: [sveltekit(), frisket({ sources: [icons({ families: [lucide], defaultPrefix: "lucide" })] })],
 });
 ```
 
@@ -1135,17 +1092,17 @@ Then import both stylesheets from the root layout, so every page loads them:
 {@render children()}
 ```
 
-The plugin injects its stylesheet through Vite's `transformIndexHtml` hook, which SvelteKit never runs on its pages, so the `virtual:icons.css` import is what puts the mask rules on the page. Without it, the base rules still apply and every icon renders as a solid square in its color.
+`frisket/vite` links its stylesheet from the HTML pages Vite serves or builds, and SvelteKit renders its pages itself, so the `virtual:icons.css` import is what puts the mask rules on the page. Without it, the base rules still apply and every icon renders as a solid square in its color.
 
-Keep the `content` entry. The stylesheet is generated when the layout imports it, and a build can reach that import before Vite has transformed every component, so `content` is what guarantees each class is in it. It also keeps the first paint right in dev. `mode: "svg"` also works directly on `.svelte` files.
+`frisket` reads every file in the project from disk before Vite transforms any of them, so no `content` entry is needed for files under the project root. [Inline SVG](docs/delivery/vite.md) also works directly on `.svelte` files.
 
 ## Other methods
 
-[Tailwind CSS v4](docs/delivery/tailwind.md) and [plain CSS](docs/delivery/plain-css.md) work in SvelteKit the same way they do everywhere else. A Vite single-page app with an `index.html`, such as one built with Vue or Solid, gets the stylesheet injected and needs no layout import; a framework that renders its own HTML, such as Nuxt or SolidStart, needs the import as SvelteKit does.
+[Tailwind CSS v4](docs/delivery/tailwind.md) and [plain CSS](docs/delivery/plain-css.md) work in SvelteKit the same way they do everywhere else. A Vite single-page app with an `index.html`, such as one built with Vue or Solid, gets the stylesheet linked and needs no layout import; a framework that renders its own HTML, such as Nuxt or SolidStart, needs the import as SvelteKit does.
 
 ## See also
 
-- [Vite plugin](docs/delivery/vite.md) — full option reference and the scanning model.
+- [frisket](docs/delivery/frisket.md) — the source's options and where its CSS lands.
 - [Delivery methods](docs/delivery/index.md) — how the methods compare.
 - [JavaScript API](docs/javascript-api.md) — next on the reading path, for programmatic CSS or SVG generation.
 
@@ -1153,7 +1110,7 @@ Keep the `content` entry. The stylesheet is generated when the layout imports it
 
 # JavaScript API
 
-The Tailwind, Vite, and PostCSS plugins are thin wrappers around a small set of exported helpers. Reach for these functions directly when you generate CSS or SVG outside a bundler, load icon families lazily at runtime, animate icons from application events, or wire up a pre-configured `IconRegistry` for a plugin to reuse.
+The Tailwind plugin, the Vite plugin, and the `frisket` source are thin wrappers around a small set of exported helpers. Reach for these functions directly when you generate CSS or SVG outside a bundler, load icon families lazily at runtime, animate icons from application events, or wire up a pre-configured `IconRegistry` for a plugin to reuse.
 
 ```ts
 import { generateIconSetCss, getIconCssProps, IconRegistry, renderSvg } from "@codenhub/icons";
@@ -1175,22 +1132,22 @@ getIconCssProps("lucide:x", registry);
 
 ## Generating CSS outside a bundler
 
-At bottom, every plugin just runs a scan followed by a CSS emit. You can run the exact same two-step pipeline yourself in a build script or static generator:
+At bottom, every build step finds the icon classes in your markup and emits CSS for them. When a build script or static generator already knows its classes, it can run the emit step itself:
 
 ```ts
-import { generateIconSetCss, IconRegistry, renderAttributionBanner, scanFiles } from "@codenhub/icons";
+import { generateIconSetCss, IconRegistry, renderAttributionBanner } from "@codenhub/icons";
 import lucide from "@codenhub/icons/data/lucide";
 
 const registry = new IconRegistry({ defaultPrefix: "lucide" });
 registry.registerFamily(lucide);
 
-const classes = scanFiles(["./src/**/*.html"]);
+const classes = ["ic-heart", "ic-lucide-search/1.5", "md:ic-lg"];
 const { css, families } = generateIconSetCss(classes, registry);
 const banner = renderAttributionBanner(families); // undefined when no family used has a notice line to print
 const stylesheet = banner ? `${banner}\n${css}` : css;
 ```
 
-`scanFiles` accepts literal file paths and glob patterns, and quietly skips any file it cannot read rather than blowing up your script over a stray permission error.
+`generateIconSetCss` writes no rule for a class it cannot resolve, so the list may hold words that only look like icon classes. To find the classes in your files instead of listing them, use [`frisket`](docs/delivery/frisket.md), which reads a project the same way from every route.
 
 If you want one full family stylesheet — the same format `@codenhub/icons/<family>` ships — call `generateFamilyCss`. For a brand family, pass `bareNames: false`, as its published stylesheet does, so a brand named like a core icon never claims that icon's bare class. Both CSS generators emit a `--ic-static-mask` property for the base stylesheet to swap in on hover rest and under reduced motion whenever an icon provides `staticBody`; the registry preserves that optional inner SVG markup on `ResolvedIcon`. It shares the animated body's geometry and accepts the same stroke width. `renderSvg`, by contrast, keeps the animated `body`. See [Animated families](docs/concepts.md#animated-families).
 
@@ -1273,23 +1230,23 @@ Every bundled, generated family ships the license text and attribution notice it
 
 The `attribution` option controls how license notices reach your build output:
 
-| Mode             | Behavior                                                                                                                                                                            |
-| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `auto` (default) | Prepends a `/*! … */` banner to the generated CSS, naming only the families the build used. Vite's inline SVG mode, which has no stylesheet, emits `icons-attribution.txt` instead. |
-| `file`           | Emits `icons-attribution.txt` as a build asset instead. Vite only.                                                                                                                  |
-| `off`            | Emits nothing, and warns when a family used still requires a notice.                                                                                                                |
+| Mode             | Behavior                                                                                                                                                                                     |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `auto` (default) | Prepends a `/*! … */` banner to the generated CSS, naming only the families the build used. The Vite plugin, which inlines SVG and has no stylesheet, emits `icons-attribution.txt` instead. |
+| `file`           | Emits `icons-attribution.txt` as a build asset. The Vite plugin only, where it does what `auto` does.                                                                                        |
+| `off`            | Emits nothing, and warns when a family used still requires a notice.                                                                                                                         |
 
 ## How the notice travels
 
 Each delivery method carries the notice through a mechanism that its pipeline supports:
 
-| Method             | How the notice travels                                                                                    |
-| ------------------ | --------------------------------------------------------------------------------------------------------- |
-| Vite               | A `/*! … */` banner on the generated CSS, or `icons-attribution.txt` under `file` and in inline SVG mode. |
-| PostCSS            | A `/*! … */` banner on the generated CSS.                                                                 |
-| Tailwind `/tw`     | A `/*! … */` banner opening `dist/tw/index.css`, naming every family it resolves.                         |
-| Tailwind `@plugin` | A `--ic-attribution-<family>` custom property on `:root`, one per family the build used.                  |
-| Plain CSS          | A `/*! … */` banner opening each family stylesheet you imported.                                          |
+| Method             | How the notice travels                                                                   |
+| ------------------ | ---------------------------------------------------------------------------------------- |
+| `frisket`          | A `/*! … */` banner on the generated CSS, from every route.                              |
+| Inline SVG         | `icons-attribution.txt`, a build asset.                                                  |
+| Tailwind `/tw`     | A `/*! … */` banner opening `dist/tw/index.css`, naming every family it resolves.        |
+| Tailwind `@plugin` | A `--ic-attribution-<family>` custom property on `:root`, one per family the build used. |
+| Plain CSS          | A `/*! … */` banner opening each family stylesheet you imported.                         |
 
 `@import "@codenhub/icons/tw"` inlines a static file, so it carries an ordinary `/*! … */` banner. Because that file makes every bundled family resolvable except brand families, the banner names all of those core families — a superset notice, which satisfies the license requirement safely. Declaring the plugin yourself with `@plugin "@codenhub/icons/tailwind"` narrows resolution, and there the notice is emitted as a `--ic-attribution-<family>` custom property instead: Tailwind's plugin API generates CSS declarations rather than comments, and the property is emitted the first time a family produces a utility, so the output carries notices only for the artwork it actually shipped.
 
@@ -1301,7 +1258,7 @@ Permissive licenses still carry different distribution requirements, grouped int
 - **`notice`** — MIT, ISC, and Apache-2.0. The copyright and license notice must accompany distributed output, which `auto` and `file` handle automatically.
 - **`credit`** — CC-BY and similar licenses. The author must be credited visibly.
 
-Every bundled family except `simple-icons` and `logos` belongs to the `core` tier, meaning its obligation level is `none` or `notice`, so a default build satisfies its license terms automatically. Note that a minifier configured with `legalComments: "none"` strips CSS comments, including `/*! … */` banners; use `attribution: "file"` in Vite, or preserve legal comments in your minifier config.
+Every bundled family except `simple-icons` and `logos` belongs to the `core` tier, meaning its obligation level is `none` or `notice`, so a default build satisfies its license terms automatically. Note that a minifier configured with `legalComments: "none"` strips CSS comments, including `/*! … */` banners; preserve legal comments in your minifier config.
 
 A set adopted through `adoptIconifySet` belongs to the `extended` tier — you remain responsible for complying with its license terms and providing its attribution material. See [JavaScript API](docs/javascript-api.md).
 
@@ -1309,7 +1266,7 @@ A set adopted through `adoptIconifySet` belongs to the `extended` tier — you r
 
 `simple-icons` and `logos` belong to the `brand` tier: one-color logos from [Simple Icons](https://simpleicons.org) and full-color logos from [gilbarbara/logos](https://github.com/gilbarbara/logos), both dedicated to the public domain under CC0. Neither family owes a license notice, but a logo is a trademark, and the trademark is separate from the copyright license: using a mark remains subject to its owner's brand guidelines, which no build option can satisfy or verify.
 
-- **Opt-in only.** Vite and PostCSS load only the families you pass. `@codenhub/icons/tw` never resolves brand families; a declared `@plugin "@codenhub/icons/tailwind"` resolves them only when its `families` option names them.
+- **Opt-in only.** The `frisket` source and the Vite plugin load only the families you pass. `@codenhub/icons/tw` never resolves brand families; a declared `@plugin "@codenhub/icons/tailwind"` resolves them only when its `families` option names them.
 - **Trademark notice line.** Each family's notice line, wherever the build emits one, states that the marks are trademarks of their owners. Setting `attribution: "off"` suppresses it without a warning because no license requires it.
 - **Excluded Simple Icons entries.** Simple Icons records a separate license for some icons. Icons whose own license adds any obligation are excluded, so no icon in the family carries a recorded license obligation: each is CC0, Unlicense, or has no license recorded upstream.
 - **Recoloring and guidelines.** Each brand icon renders in its brand colors by default, and `--ic-color` can recolor it; a full-color logo becomes a monochrome silhouette. Owners' guidelines commonly permit a mark in its official colors or plain monochrome and restrict arbitrary colors; check the owner's terms when recoloring a mark. See [Color](docs/concepts.md#color).
@@ -1328,34 +1285,33 @@ Most icon failures are silent: the build succeeds and the missing or broken icon
 
 ## The icon renders as nothing
 
-No base rule matched the element, so it has no size — or, in inline SVG mode, no SVG replaced it or an ID collision hid it.
+No base rule matched the element, so it has no size — or, with inline SVG, no SVG replaced it or an ID collision hid it.
 
-- **No base rules.** Plain CSS and a declared Tailwind `@plugin` need `@import "@codenhub/icons";` in a stylesheet. `@codenhub/icons/tw`, the Vite plugin's stylesheet, and the PostCSS plugin include the base rules already (for PostCSS, unless `injectBase` is `false`). Inline SVG mode renders without base rules, though adding `@import "@codenhub/icons"` supplies `--ic-size`, the size classes, and `--ic-color` for icons without a color of their own.
+- **No base rules.** Plain CSS and a declared Tailwind `@plugin` need `@import "@codenhub/icons";` in a stylesheet. `@codenhub/icons/tw`, the output of `frisket build`, and the `frisket` source's stylesheet include the base rules already, unless the source sets `injectBase: false`. Inline SVG renders without base rules, though adding `@import "@codenhub/icons"` supplies `--ic-size`, the size classes, and `--ic-color` for icons without a color of their own.
 - **The element is not an `<i>` and has no `.ic`.** The base rules match `<i class="ic-…">`, or any element that also carries `.ic`. A `<span class="ic-lucide-heart">` without `.ic` matches neither.
-- **An inlined logo whose first copy is hidden.** In inline SVG mode, two copies of the same `logos` icon share gradient, mask, and clip-path ids. If the first copy sits inside a `display: none` element, every later copy renders blank (seen in Chromium). Move a visible copy ahead of the hidden one, hide with `visibility: hidden`, or use CSS mode; see [Vite § Inline SVG mode](docs/delivery/vite.md#inline-svg-mode).
+- **An inlined logo whose first copy is hidden.** With inline SVG, two copies of the same `logos` icon share gradient, mask, and clip-path ids. If the first copy sits inside a `display: none` element, every later copy renders blank (seen in Chromium). Move a visible copy ahead of the hidden one, hide with `visibility: hidden`, or use CSS masks; see [Inline SVG](docs/delivery/vite.md#what-it-rewrites).
 
 ## The icon renders as a solid square
 
 The base rules sized and colored the element, so it appears as a box — but no mask rule matched it, leaving the entire box painted in the icon color.
 
 - **The name does not exist in the family.** Names are upstream names: Material Symbols writes `check_circle`, Lucide writes `circle-check`, and Lucide has no `close` (it is `x`). Check the exact name in the family; see [Finding an icon's name](docs/concepts.md#finding-an-icons-name).
-- **An unqualified name with no default family.** `ic-heart` resolves only where you set a default: `defaultPrefix` in the Vite and PostCSS plugins, `default:` in the Tailwind plugin, or the last core family stylesheet imported in plain CSS. Write the qualified `ic-lucide-heart`, or configure a default. See [Names](docs/concepts.md#names).
-- **The family is not loaded.** The Vite and PostCSS plugins resolve only the families listed in `families`, or registered in the `registry` passed in its place.
+- **An unqualified name with no default family.** `ic-heart` resolves only where you set a default: `defaultPrefix` in the `frisket` source and the Vite plugin, `default:` in the Tailwind plugin, or the last core family stylesheet imported in plain CSS. Write the qualified `ic-lucide-heart`, or configure a default. See [Names](docs/concepts.md#names).
+- **The family is not loaded.** The `frisket` source and the Vite plugin resolve only the families listed in `families`, or, for the Vite plugin, registered in the `registry` passed in its place.
 - **A brand icon through `@codenhub/icons/tw`.** `/tw` never resolves `simple-icons` or `logos`. Declare the plugin with `families` naming the brand family; see [Tailwind CSS](docs/delivery/tailwind.md#configuring-the-plugin).
-- **The class is assembled at runtime.** Build plugins find a class only when it is written out in full: `` `ic-${name}` `` is invisible at build time. Write each class literally, or load the icon as a [module](docs/delivery/vite.md#one-module-per-icon).
-- **The class is in a file the plugin does not scan.** The Vite plugin scans the modules Vite transforms; a file it never transforms needs a `content` glob, and so do Astro and SvelteKit builds, where the stylesheet can be generated before every module is transformed. The PostCSS plugin scans only the stylesheet itself and `content`. See [Vite § Scanning](docs/delivery/vite.md#scanning) and [PostCSS § Scanning](docs/delivery/postcss.md#scanning).
-- **Astro, production build only.** Production `astro build` skips Vite's HTML hook, so import `virtual:icons.css` explicitly from a shared layout. See [Astro § Vite plugin](docs/frameworks/astro.md#vite-plugin).
-- **Production only, with a Content Security Policy.** Versions up to 0.2.1 inlined the built stylesheet as a `<style>` tag, which a policy without `'unsafe-inline'` blocks. Upgrade past 0.2.1 so CSS-mode builds with HTML entries link a stylesheet asset instead; library builds and inline SVG mode emit no stylesheet at all; see [Vite § Scanning](docs/delivery/vite.md#scanning).
-- **Inline SVG mode, on an element it does not rewrite.** `mode: "svg"` replaces `<i class="ic-…">` tags and emits no mask rules, so `.ic` on any other element has no rule behind it. The build warns, naming the class and the file. Under Astro, `.md` and `.mdx` are not rewritten and nothing warns; wrap the icon in a component for `.mdx`, or use CSS mode for `.md`. See [Vite § Inline SVG mode](docs/delivery/vite.md#inline-svg-mode) and [Astro § Inline SVG mode](docs/frameworks/astro.md#inline-svg-mode).
+- **The class is assembled at runtime.** A build step finds a class only when it is written out in full: `` `ic-${name}` `` is invisible at build time. Write each class literally, or load the icon as a [module](docs/delivery/vite.md#one-module-per-icon).
+- **The class is in a file `frisket` does not read.** Its plugins read every file under the project root except what `.gitignore` excludes, `node_modules`, and stylesheets; `frisket build` reads only the files `--content` and `content` name. A file outside the root needs a `content` entry. See [Finding classes](https://docs.codenhub.dev/frisket/finding-classes/).
+- **Astro, SvelteKit, or another framework that writes its own HTML.** `frisket/vite` links `virtual:icons.css` only from the HTML pages Vite serves or builds, so import it explicitly from a shared layout. See [Frameworks](docs/frameworks/index.md).
+- **Inline SVG, on an element it does not rewrite.** The Vite plugin replaces `<i class="ic-…">` tags and emits no mask rules, so `.ic` on any other element has no rule behind it. The build warns, naming the class and the file. Under Astro, `.md` and `.mdx` are not rewritten and nothing warns; wrap the icon in a component for `.mdx`, or use CSS masks for `.md`. See [Inline SVG](docs/delivery/vite.md#what-it-rewrites) and [Astro § Inline SVG](docs/frameworks/astro.md#inline-svg).
 
 ## The stroke width does not change
 
-- **Plain CSS.** Family stylesheets carry each icon at its authored width; `ic-lucide-heart/1.5` needs Tailwind, Vite, or PostCSS. See [Stroke width](docs/concepts.md#stroke-width).
+- **Plain CSS.** Family stylesheets carry each icon at its authored width; `ic-lucide-heart/1.5` needs Tailwind, `frisket`, or inline SVG. See [Stroke width](docs/concepts.md#stroke-width).
 - **A family drawn with fills.** Only `lucide` and `line-md` are stroke-based. Every other bundled family ignores the modifier.
 
 ## The color does not change
 
-Set `--ic-color` on the icon or an ancestor, or `--<prefix>-color` under a custom class prefix. Plain `color` reaches only icons without a color of their own: a brand icon keeps its brand color until `--ic-color` overrides it. Setting `background-color` on the icon element itself replaces its paint, because CSS mask icons paint through their `background`. In inline SVG mode under a Content Security Policy that blocks `style` attributes, a brand icon keeps its brand color and ignores `--ic-color`. See [Color](docs/concepts.md#color).
+Set `--ic-color` on the icon or an ancestor, or `--<prefix>-color` under a custom class prefix. Plain `color` reaches only icons without a color of their own: a brand icon keeps its brand color until `--ic-color` overrides it. Setting `background-color` on the icon element itself replaces its paint, because CSS mask icons paint through their `background`. With inline SVG under a Content Security Policy that blocks `style` attributes, a brand icon keeps its brand color and ignores `--ic-color`. See [Color](docs/concepts.md#color).
 
 ## A brand icon is invisible in dark mode
 
@@ -1363,7 +1319,7 @@ Its brand color is near-black, as GitHub's, X's, and Vercel's are. Set `--ic-col
 
 ## The license notice is missing from the output
 
-A minifier configured with `legalComments: "none"` strips `/*! … */` comments. Use `attribution: "file"` with Vite to emit `icons-attribution.txt`, or configure your minifier to keep legal comments. See [Licensing](docs/licensing.md).
+A minifier configured with `legalComments: "none"` strips `/*! … */` comments. Configure your minifier to keep legal comments. See [Licensing](docs/licensing.md).
 
 ## Next
 

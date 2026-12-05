@@ -2,7 +2,7 @@
 title: Tailwind CSS
 description: Um único import torna resolvíveis todas as famílias que não são de marcas; o Tailwind emite apenas os ícones que o seu markup usou.
 order: 2
-source: 1c4547fadd09456cd67e3aed22424e7dc1186f7a
+source: 1b80d145c3e469e7084a39328f5aa7372c0405db
 ---
 
 # Tailwind CSS v4
@@ -74,6 +74,6 @@ As classes de ícone, as de tamanho e as de movimento são todas utilidades do T
 ## Veja também
 
 - [Métodos de entrega](index.md) — como os métodos se comparam.
-- [Plugin do Vite](vite.md) — o próximo método de entrega, para builds com Vite sem Tailwind.
+- [frisket](frisket.md) — o próximo método de entrega, para Vite, PostCSS ou sem bundler, sem Tailwind.
 - [Frameworks](../frameworks/index.md) — configuração específica de framework depois que você escolher um método de entrega.
 - [Conceitos](../concepts.md) — resolução de nomes e espessura do traço.

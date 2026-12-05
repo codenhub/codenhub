@@ -20,7 +20,7 @@ The brand families are the polite exception. `@codenhub/icons/simple-icons` and 
 
 ## Cost
 
-Because nothing scans your markup to prune unused icons, family stylesheets ship every glyph up front: Lucide is about 1.3 MB, Material Symbols Rounded about 3.9 MB, the full-color `logos` about 6.5 MB, Line MD about 3.0 MB including its static reduced-motion artwork, and all 17 families together reach about 39 MB. You control the budget by importing only the families you actually use. If that still feels heavy for three buttons and a sidebar, switch to Tailwind, Vite, or PostCSS so only the icons you wrote land in the output.
+Because nothing scans your markup to prune unused icons, family stylesheets ship every glyph up front: Lucide is about 1.3 MB, Material Symbols Rounded about 3.9 MB, the full-color `logos` about 6.5 MB, Line MD about 3.0 MB including its static reduced-motion artwork, and all 17 families together reach about 39 MB. You control the budget by importing only the families you actually use. If that still feels heavy for three buttons and a sidebar, switch to Tailwind or [`frisket`](frisket.md) so only the icons you wrote land in the output.
 
 Line MD carries static artwork for reduced motion and for `ic-on-hover` at rest. Add `ic-on-hover` to play the artwork on hover with CSS alone; replaying one-shot artwork on every hover, rather than only the first, needs the optional `@codenhub/icons/play` helper. SVG Spinners retain loading animation. See [Animated families](../concepts.md#animated-families) for one-shot timing and browser limits.
 

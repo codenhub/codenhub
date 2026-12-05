@@ -233,39 +233,6 @@ Resolves the icon part of a utility class, where a family prefix is written with
 
 **Returns** — The resolved icon, or `undefined` when no reading of the name resolves.
 
-### scanFiles
-
-```ts
-export declare function scanFiles(filePaths: Iterable<string>, options?: ScanIconClassesOptions, targetSet?: Set<string>): Set<string>;
-```
-
-Scans file paths and glob patterns on disk for icon class usages matching the given prefix.
-
-Patterns are expanded here rather than by the caller, because every integration takes the same `content` option and none of them should have to carry a matcher of its own. Non-existent and unreadable files are ignored.
-
-**Parameters**
-
-- `filePaths` — File paths or glob patterns, such as `src/**/*.{html,tsx}`.
-- `options` — Options specifying the icon class prefix.
-- `targetSet` — Optional existing `Set` to populate with extracted class names.
-
-**Returns** — `Set` containing unique extracted icon class names.
-
-### scanIconClasses
-
-```ts
-export declare function scanIconClasses(content: string, options?: ScanIconClassesOptions): Set<string>;
-```
-
-Scans a file or code content string and extracts all class names matching the icon prefix format (e.g. `ic-*`), each with the variant written in front of it, such as `md:ic-lg`, when it has one.
-
-**Parameters**
-
-- `content` — Source code or markup string to scan.
-- `options` — Options specifying the icon class prefix.
-
-**Returns** — Set containing unique extracted icon class names.
-
 ### setStrokeWidth
 
 ```ts
@@ -1261,24 +1228,6 @@ width: number;
 ```
 
 viewBox width to render the icon at.
-
-### ScanIconClassesOptions
-
-```ts
-export interface ScanIconClassesOptions {
-    prefix?: string;
-}
-```
-
-Options for scanning content for icon class names.
-
-#### ScanIconClassesOptions › prefix
-
-```ts
-prefix?: string;
-```
-
-The prefix used for icon class names. Defaults to `"ic"`.
 
 ## Type aliases
 

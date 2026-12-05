@@ -2,7 +2,7 @@
 title: CSS puro
 description: Importe as regras base e uma folha de estilos por família — sem etapa de build, sem varredura de markup.
 order: 1
-source: b0111dd4833c8706823684268e86feb7ad99a949
+source: d6a3414932778ece543ab193bed765ea80159879
 ---
 
 # CSS puro, sem etapa de build
@@ -21,7 +21,7 @@ As famílias de marcas são a exceção educada. `@codenhub/icons/simple-icons` 
 
 ## Custo
 
-Como nada varre o seu markup para podar ícones não usados, as folhas de estilos de família entregam todos os glifos de saída: Lucide tem cerca de 1,3 MB, Material Symbols Rounded cerca de 3,9 MB, a família colorida `logos` cerca de 6,5 MB, Line MD cerca de 3,0 MB incluindo sua arte estática para movimento reduzido, e todas as 17 famílias juntas chegam a cerca de 39 MB. Você controla o orçamento importando apenas as famílias que realmente usa. Se isso ainda parecer pesado para três botões e uma barra lateral, troque para Tailwind, Vite ou PostCSS para que só os ícones que você escreveu cheguem à saída.
+Como nada varre o seu markup para podar ícones não usados, as folhas de estilos de família entregam todos os glifos de saída: Lucide tem cerca de 1,3 MB, Material Symbols Rounded cerca de 3,9 MB, a família colorida `logos` cerca de 6,5 MB, Line MD cerca de 3,0 MB incluindo sua arte estática para movimento reduzido, e todas as 17 famílias juntas chegam a cerca de 39 MB. Você controla o orçamento importando apenas as famílias que realmente usa. Se isso ainda parecer pesado para três botões e uma barra lateral, troque para Tailwind ou [`frisket`](frisket.md) para que só os ícones que você escreveu cheguem à saída.
 
 O Line MD traz arte estática para movimento reduzido e para `ic-on-hover` em repouso. Adicione `ic-on-hover` para tocar a arte no hover só com CSS; repetir arte de execução única em todo hover, e não apenas no primeiro, precisa do helper opcional `@codenhub/icons/play`. O SVG Spinners mantém a animação de carregamento. Veja [Famílias animadas](../concepts.md#famílias-animadas) para temporização de execução única e limites nos navegadores.
 

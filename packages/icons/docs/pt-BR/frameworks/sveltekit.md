@@ -1,33 +1,27 @@
 ---
 title: SvelteKit
-description: O SvelteKit compila sobre o Vite e arquivos .svelte são varridos automaticamente, então o plugin do Vite quase não precisa de configuração.
+description: O SvelteKit compila sobre o Vite e o frisket lê arquivos .svelte, então a configuração é um plugin e um import no layout.
 order: 3
-source: 3de12bc69592d9d50c4fa15a6d9c70281001b947
+source: 8f2c4c01cfc4a8042ecc207ae69e25f7e791c401
 ---
 
 # SvelteKit
 
-O SvelteKit compila sobre o Vite, e o plugin do Vite varre todo módulo `.svelte` que o Vite transforma. O único passo extra é o mesmo de que o Astro precisa: o SvelteKit renderiza páginas por conta própria em vez de usá-las como entradas HTML do Vite, então a folha de estilos gerada precisa ser importada manualmente.
+O SvelteKit compila sobre o Vite, e o `frisket/vite` lê todo arquivo `.svelte` do projeto. O único passo extra é o mesmo de que o Astro precisa: o SvelteKit renderiza páginas por conta própria em vez de usá-las como entradas HTML do Vite, então a folha de estilos gerada precisa ser importada manualmente.
 
-## Plugin do Vite
+## frisket
 
-Adicione o plugin em `vite.config.ts` ao lado de `sveltekit()`:
+Adicione o [`frisket/vite`](https://docs.codenhub.dev/frisket/vite/) com a fonte de ícones em `vite.config.ts`, ao lado de `sveltekit()`:
 
 ```ts
 import { sveltekit } from "@sveltejs/kit/vite";
 import lucide from "@codenhub/icons/data/lucide";
-import icons from "@codenhub/icons/vite";
+import icons from "@codenhub/icons/frisket";
+import frisket from "frisket/vite";
 import { defineConfig } from "vite";
 
 export default defineConfig({
-  plugins: [
-    sveltekit(),
-    icons({
-      families: [lucide],
-      defaultPrefix: "lucide",
-      content: ["./src/**/*.{svelte,html}"],
-    }),
-  ],
+  plugins: [sveltekit(), frisket({ sources: [icons({ families: [lucide], defaultPrefix: "lucide" })] })],
 });
 ```
 
@@ -50,16 +44,16 @@ Depois importe as duas folhas de estilos no layout raiz, para que toda página a
 {@render children()}
 ```
 
-O plugin injeta a folha de estilos pelo hook `transformIndexHtml` do Vite, que o SvelteKit nunca roda nas suas páginas, então o import `virtual:icons.css` é o que coloca as regras de máscara na página. Sem ele, as regras base continuam valendo e todo ícone renderiza como um quadrado sólido na sua cor.
+O `frisket/vite` vincula a folha de estilos a partir das páginas HTML que o Vite serve ou compila, e o SvelteKit renderiza suas páginas por conta própria, então o import `virtual:icons.css` é o que coloca as regras de máscara na página. Sem ele, as regras base continuam valendo e todo ícone renderiza como um quadrado sólido na sua cor.
 
-Mantenha a entrada `content`. A folha de estilos é gerada quando o layout a importa, e um build pode chegar a esse import antes que o Vite tenha transformado todos os componentes, então `content` é o que garante que cada classe esteja nela. Ela também garante a primeira pintura correta em dev. `mode: "svg"` também funciona diretamente em arquivos `.svelte`.
+O `frisket` lê do disco todo arquivo do projeto antes que o Vite transforme qualquer um deles, então nenhuma entrada `content` é necessária para arquivos sob a raiz do projeto. O [SVG inline](../delivery/vite.md) também funciona diretamente em arquivos `.svelte`.
 
 ## Outros métodos
 
-[Tailwind CSS v4](../delivery/tailwind.md) e [CSS puro](../delivery/plain-css.md) funcionam no SvelteKit do mesmo jeito que em qualquer outro lugar. Uma single-page app no Vite com um `index.html`, como uma feita com Vue ou Solid, recebe a folha de estilos injetada e não precisa de import no layout; um framework que renderiza o próprio HTML, como Nuxt ou SolidStart, precisa do import assim como o SvelteKit.
+[Tailwind CSS v4](../delivery/tailwind.md) e [CSS puro](../delivery/plain-css.md) funcionam no SvelteKit do mesmo jeito que em qualquer outro lugar. Uma single-page app no Vite com um `index.html`, como uma feita com Vue ou Solid, recebe a folha de estilos vinculada e não precisa de import no layout; um framework que renderiza o próprio HTML, como Nuxt ou SolidStart, precisa do import assim como o SvelteKit.
 
 ## Veja também
 
-- [Plugin do Vite](../delivery/vite.md) — referência completa de opções e o modelo de varredura.
+- [frisket](../delivery/frisket.md) — as opções da fonte e onde o CSS dela chega.
 - [Métodos de entrega](../delivery/index.md) — como os métodos se comparam.
 - [API JavaScript](../javascript-api.md) — próximo passo na ordem de leitura, para geração programática de CSS ou SVG.

@@ -2,12 +2,12 @@
 title: Conceitos
 description: Famílias, resolução de nomes, nomes reservados, espessura do traço e as formas de markup — o modelo compartilhado por todo método de entrega.
 order: 1
-source: f015185c8e29e9834d936248c1c6d87495227b75
+source: 7d074c627f1f148ecab9a874f7b107cb530a4cdd
 ---
 
 # Como o sistema de ícones se encaixa
 
-Todo método de entrega lê as mesmas classes e segue as mesmas regras. Esta página ensina esse modelo compartilhado uma única vez — dos nomes das famílias e herança de cor até espessura do traço, tamanho e movimento — para que você possa trocar entre CSS puro, Tailwind, Vite ou PostCSS sem reaprender como os ícones se comportam.
+Todo método de entrega lê as mesmas classes e segue as mesmas regras. Esta página ensina esse modelo compartilhado uma única vez — dos nomes das famílias e herança de cor até espessura do traço, tamanho e movimento — para que você possa trocar entre CSS puro, Tailwind, `frisket` ou SVG inline sem reaprender como os ícones se comportam.
 
 ## Famílias
 
@@ -63,10 +63,10 @@ Adicione `ic-on-hover` para mostrar a arte estática em repouso e reproduzir a a
 
 Ícones em loop tocam em todo hover só com CSS. Um ícone de execução única como `ic-line-md-heart` toca apenas no primeiro hover só com CSS, porque os navegadores não reiniciam uma imagem animada que já pintaram uma vez. Para repetir um ícone de execução única em todo hover, chame [`bindIconPlayback`](javascript-api.md#reproduzindo-ícones-via-código) de `@codenhub/icons/play` uma única vez. Ícones que não têm arte estática mantêm sua máscara normal em repouso.
 
-O modo CSS e o modo SVG inline tratam movimento reduzido e repouso de hover de maneiras diferentes:
+Máscaras CSS e SVG inline tratam movimento reduzido e repouso de hover de maneiras diferentes:
 
-- **Modo máscara CSS** (folhas de estilos completas de família, Tailwind, modo CSS do Vite e PostCSS, incluindo modificadores de traço como `/1.5`): sob `prefers-reduced-motion: reduce`, as máscaras do Line MD sempre pintam a arte estática original, mesmo durante o hover. Cada ícone carrega sua arte estática opcional em `--ic-static-mask`, e as regras base a escolhem para movimento reduzido e repouso de hover. O SVG Spinners não tem fallback estático, então forneça um rótulo acessível de carregamento independentemente do movimento.
-- **Modo SVG inline** (`mode: "svg"` do Vite, módulos virtuais e `renderSvg`): mantém o `body` animado. Como o CSS não consegue parar uma linha do tempo SMIL, `ic-on-hover` não consegue segurar a arte SVG inline em repouso, e esses caminhos não trocam a arte para movimento reduzido. `playIcon` reinicia um SVG inline, mas pula o reinício sob movimento reduzido; ele não para uma linha do tempo que já esteja rodando. Escolha o modo CSS para a troca automática, ou leia `staticBody` do ícone resolvido antes de chamar `renderSvg` quando precisar de arte inline estática; `staticBody` compartilha o `viewBox` do corpo animado. `getIconMaskUrl` retorna a arte animada, enquanto `getIconCssProps` também inclui a propriedade da máscara estática quando disponível.
+- **Máscaras CSS** (folhas de estilos completas de família, Tailwind e `frisket`, incluindo modificadores de traço como `/1.5`): sob `prefers-reduced-motion: reduce`, as máscaras do Line MD sempre pintam a arte estática original, mesmo durante o hover. Cada ícone carrega sua arte estática opcional em `--ic-static-mask`, e as regras base a escolhem para movimento reduzido e repouso de hover. O SVG Spinners não tem fallback estático, então forneça um rótulo acessível de carregamento independentemente do movimento.
+- **SVG inline** (o plugin do Vite, módulos virtuais e `renderSvg`): mantém o `body` animado. Como o CSS não consegue parar uma linha do tempo SMIL, `ic-on-hover` não consegue segurar a arte SVG inline em repouso, e esses caminhos não trocam a arte para movimento reduzido. `playIcon` reinicia um SVG inline, mas pula o reinício sob movimento reduzido; ele não para uma linha do tempo que já esteja rodando. Escolha máscaras CSS para a troca automática, ou leia `staticBody` do ícone resolvido antes de chamar `renderSvg` quando precisar de arte inline estática; `staticBody` compartilha o `viewBox` do corpo animado. `getIconMaskUrl` retorna a arte animada, enquanto `getIconCssProps` também inclui a propriedade da máscara estática quando disponível.
 
 ## Nomes
 
@@ -86,11 +86,11 @@ Um nome sem qualificação como `ic-heart` é resolvido contra uma família padr
 
 De onde vem a família padrão depende do método de entrega:
 
-| Método        | Família padrão                                                                                                                                                                 |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Vite, PostCSS | A opção `defaultPrefix`.                                                                                                                                                       |
-| Tailwind      | A opção `default:` do plugin.                                                                                                                                                  |
-| CSS puro      | A última folha de estilos de família principal importada. Uma folha de família de marcas não reivindica nomes curtos, então importá-la por último mantém o padrão como estava. |
+| Método                | Família padrão                                                                                                                                                                 |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `frisket`, SVG inline | A opção `defaultPrefix`.                                                                                                                                                       |
+| Tailwind              | A opção `default:` do plugin.                                                                                                                                                  |
+| CSS puro              | A última folha de estilos de família principal importada. Uma folha de família de marcas não reivindica nomes curtos, então importá-la por último mantém o padrão como estava. |
 
 ```ts
 import { IconRegistry } from "@codenhub/icons";
@@ -135,7 +135,7 @@ Como as classes utilitárias vivem no mesmo namespace `ic-*` que as classes de �
 
 ## Markup
 
-Um ícone é um elemento HTML carregando uma classe de ícone. Escreva um `<i>` — curto, semanticamente neutro e o único elemento que o [modo SVG inline](delivery/vite.md#modo-svg-inline) reescreve:
+Um ícone é um elemento HTML carregando uma classe de ícone. Escreva um `<i>` — curto, semanticamente neutro e o único elemento que o [SVG inline](delivery/vite.md) reescreve:
 
 ```html
 <i class="ic-lucide-search" aria-hidden="true"></i>
@@ -213,7 +213,7 @@ Algumas cores de marca são quase pretas — GitHub, X e Vercel estão entre ela
 }
 ```
 
-Com um `prefix` de classe personalizado, todo nome de custom property acompanha: `--ux-color` sob `prefix: "ux"`. O `color` comum do CSS sozinho não recolore um ícone de marca, porque a própria cor da marca fica na frente de `currentColor`; defina `--ic-color` no lugar, ou `--<prefix>-color` com um prefixo personalizado. Tudo isso funciona igual em todos os métodos de entrega CSS e no [modo SVG inline](delivery/vite.md#modo-svg-inline), onde as cores da marca viajam dentro do próprio `<svg>`. Há uma exceção lá: sob uma Content Security Policy que bloqueia atributos `style`, um ícone de marca inline mantém suas cores de marca, mas `--ic-color` (ou `--<prefix>-color`) não consegue mais sobrescrevê-las.
+Com um `prefix` de classe personalizado, todo nome de custom property acompanha: `--ux-color` sob `prefix: "ux"`. O `color` comum do CSS sozinho não recolore um ícone de marca, porque a própria cor da marca fica na frente de `currentColor`; defina `--ic-color` no lugar, ou `--<prefix>-color` com um prefixo personalizado. Tudo isso funciona igual em todos os métodos de entrega CSS e no [SVG inline](delivery/vite.md), onde as cores da marca viajam dentro do próprio `<svg>`. Há uma exceção lá: sob uma Content Security Policy que bloqueia atributos `style`, um ícone de marca inline mantém suas cores de marca, mas `--ic-color` (ou `--<prefix>-color`) não consegue mais sobrescrevê-las.
 
 ## Acessibilidade
 
@@ -230,7 +230,7 @@ Um elemento de ícone não tem conteúdo de texto, então tecnologias assistivas
 <i class="ic-lucide-triangle-alert" role="img" aria-label="Warning"></i>
 ```
 
-No [modo SVG inline](delivery/vite.md#modo-svg-inline), os atributos que você coloca no `<i>` passam para o `<svg>` que o substitui.
+No [SVG inline](delivery/vite.md), os atributos que você coloca no `<i>` passam para o `<svg>` que o substitui.
 
 ## Espessura do traço
 
@@ -246,7 +246,7 @@ A espessura do traço é um modificador escrito direto na classe do ícone, e ap
 
 A espessura é gravada diretamente na arte SVG que a regra carrega, então não pode ser aplicada por cima como uma classe separada. `ic-heart` e `ic-heart/1.5` são dois ícones distintos para o CSS, e não um ícone com um seletor. Como uma classe produz uma regra, sua folha de estilos paga apenas pelas espessuras de traço que você realmente escreveu.
 
-É também por isso que o modificador exige uma etapa de build: Vite, PostCSS e Tailwind varrem o seu markup e geram as espessuras pedidas sob demanda, enquanto as folhas de estilos de família sem plugin renderizam cada ícone na espessura original.
+É também por isso que o modificador exige uma etapa de build: `frisket`, o plugin do Vite e o Tailwind leem o seu markup e geram as espessuras pedidas sob demanda, enquanto as folhas de estilos de família sem plugin renderizam cada ícone na espessura original.
 
 ## Tamanho
 
@@ -264,7 +264,7 @@ O tamanho padrão de um ícone é `1em`, acompanhando o tamanho da fonte ao redo
 <i class="ic-lucide-search ic-lg"></i>
 ```
 
-Cada classe de tamanho faz uma coisa só — define `--ic-size` para um valor em rem — então ela combina sem atrito com modificadores de traço e funciona independentemente do elemento em que cair. Diferente da espessura do traço, o tamanho não é gravado na arte, então a escala vem junto com as regras base e funciona em todo método de entrega, incluindo o [modo SVG inline](delivery/vite.md#modo-svg-inline), desde que `@import "@codenhub/icons"` esteja presente. Usar `.ic` em um elemento que não seja `<i>` continua valendo apenas nos métodos baseados em CSS, como observado em [Markup](#markup).
+Cada classe de tamanho faz uma coisa só — define `--ic-size` para um valor em rem — então ela combina sem atrito com modificadores de traço e funciona independentemente do elemento em que cair. Diferente da espessura do traço, o tamanho não é gravado na arte, então a escala vem junto com as regras base e funciona em todo método de entrega, incluindo o [SVG inline](delivery/vite.md), desde que `@import "@codenhub/icons"` esteja presente. Usar `.ic` em um elemento que não seja `<i>` continua valendo apenas com máscaras CSS, como observado em [Markup](#markup).
 
 Como essas cinco classes são sempre emitidas, `xs`, `sm`, `md`, `lg` e `xl` são [reservados](#nomes-reservados): nenhuma família pode entregar um ícone ou usar um prefixo com esses nomes.
 
@@ -314,7 +314,7 @@ Cinco classes de movimento do glifo inteiro vêm com os estilos base:
 
 **Via código.** Para feedback ligado a um evento — um ícone de copiar piscando ao dar certo, ou um ícone de curtir pulando no clique — chame `playIcon(element)` do entrypoint opt-in [`@codenhub/icons/play`](javascript-api.md#reproduzindo-ícones-via-código). Ele reinicia tanto o movimento do glifo quanto a arte animada.
 
-O import base, `@import "@codenhub/icons"`, inclui os keyframes e as classes de movimento, então eles funcionam com folhas de estilos de família em CSS puro, Vite, PostCSS e modo SVG inline. O Tailwind também os registra como utilitários, mantendo variantes como `group-hover:ic-anim-spin` disponíveis. Com um `prefix` de classe personalizado, cada nome de classe, custom property e keyframe muda junto: `ux-anim-spin`, `ux-on-hover`, `ux-trigger`, `--ux-anim-duration` e `--ux-anim-iterations` sob `prefix: "ux"`.
+O import base, `@import "@codenhub/icons"`, inclui os keyframes e as classes de movimento, então eles funcionam com folhas de estilos de família em CSS puro, `frisket` e SVG inline. O Tailwind também os registra como utilitários, mantendo variantes como `group-hover:ic-anim-spin` disponíveis. Com um `prefix` de classe personalizado, cada nome de classe, custom property e keyframe muda junto: `ux-anim-spin`, `ux-on-hover`, `ux-trigger`, `--ux-anim-duration` e `--ux-anim-iterations` sob `prefix: "ux"`.
 
 Quando o dispositivo do usuário pede movimento reduzido, as classes de movimento param, o Line MD mostra sua arte estática mesmo durante o hover e `playIcon` não faz nada. Os ícones do SVG Spinners continuam se movendo, porque não têm arte estática. Mantenha informações de carregamento ou status disponíveis em texto; movimento nunca deve ser a única forma de entender um estado.
 
@@ -342,7 +342,7 @@ nav i {
 }
 ```
 
-Isso vale para um reset também: `svg { display: block }` fora de qualquer camada alcança um ícone no [modo SVG inline](delivery/vite.md#modo-svg-inline). Escreva resets em `@layer base` para manter os ícones inline. Os keyframes de movimento ficam fora de qualquer camada, e as regras de movimento reduzido mantêm `!important`, então pedir movimento reduzido continua vencendo em todo lugar.
+Isso vale para um reset também: `svg { display: block }` fora de qualquer camada alcança um ícone no [SVG inline](delivery/vite.md). Escreva resets em `@layer base` para manter os ícones inline. Os keyframes de movimento ficam fora de qualquer camada, e as regras de movimento reduzido mantêm `!important`, então pedir movimento reduzido continua vencendo em todo lugar.
 
 ## Variantes
 
@@ -363,8 +363,8 @@ Escreva uma variante na frente de uma classe de ícone, de tamanho ou de movimen
 
 São as variantes que o `@codenhub/styles` aceita, com o mesmo significado, uma por vez: `md:hover:ic-anim-spin` não escreve nada. Uma classe com variante é escrita depois de todas as classes sem variante, então `ic-sm md:ic-lg` fica grande a partir de `48rem` seja qual for a ordem no atributo.
 
-Variantes precisam de um método que leia sua marcação: o [comando build](delivery/cli.md), o [plugin do Vite](delivery/vite.md) no modo CSS, o [plugin do PostCSS](delivery/postcss.md) ou o [Tailwind](delivery/tailwind.md), onde toda variante do Tailwind funciona, `group-hover:` e as empilhadas incluídas, com o significado que o Tailwind dá a ela. As folhas de estilos de família e a folha base são escritas antes da sua marcação, então não têm regra para uma classe com variante, e o modo SVG inline também não, já que não serve uma folha de estilos própria.
+Variantes precisam de um método que leia sua marcação: o [`frisket`](delivery/frisket.md), por qualquer uma das suas rotas, ou o [Tailwind](delivery/tailwind.md), onde toda variante do Tailwind funciona, `group-hover:` e as empilhadas incluídas, com o significado que o Tailwind dá a ela. As folhas de estilos de família e a folha base são escritas antes da sua marcação, então não têm regra para uma classe com variante, e o [SVG inline](delivery/vite.md) também não, já que não serve uma folha de estilos própria.
 
 ## A seguir
 
-Leia [Métodos de entrega](delivery/index.md) para escolher como as classes de ícone viram CSS no seu build — CSS puro, Tailwind CSS v4, Vite ou PostCSS.
+Leia [Métodos de entrega](delivery/index.md) para escolher como as classes de ícone viram CSS no seu build — CSS puro, Tailwind CSS v4, `frisket` ou SVG inline.

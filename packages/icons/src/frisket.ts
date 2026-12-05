@@ -1,7 +1,6 @@
 /**
  * The `frisket` source of `@codenhub/icons`: the rules of the icon classes a
- * project names, as [CSS build](../../../docs/specs/css-build.md#a-source)
- * defines a source.
+ * project names, for `frisket/vite`, `frisket/postcss`, and `frisket build`.
  *
  * @packageDocumentation
  */

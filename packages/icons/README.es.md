@@ -1,4 +1,4 @@
-<!-- source: 223c6a8151e70d94ef3c003a214c1aed4b2feb07 -->
+<!-- source: 5a320c668da24ab84bfe7e699605994d368cf2c7 -->
 
 # @codenhub/icons
 
@@ -34,18 +34,23 @@ Importa las reglas base y luego una hoja de estilos por familia. Cada familia es
 @import "@codenhub/icons/lucide";
 ```
 
-### Vite o PostCSS
+### Vite, PostCSS o sin bundler
 
-Los plugins escanean tu marcado y generan solo las reglas que necesita, lo que mantiene la salida ligera sin necesidad de Tailwind.
+La fuente `/frisket` lista los iconos para [`frisket`](https://docs.codenhub.dev/frisket/), que lee los archivos de tu proyecto y escribe solo las reglas que usan, desde un plugin de Vite, un plugin de PostCSS o un comando para un sitio sin bundler. Consulta [frisket](docs/es/delivery/frisket.md).
+
+```sh
+pnpm add -D frisket
+```
 
 ```ts
 // vite.config.ts
 import lucide from "@codenhub/icons/data/lucide";
-import viteIcons from "@codenhub/icons/vite";
+import icons from "@codenhub/icons/frisket";
+import frisket from "frisket/vite";
 import { defineConfig } from "vite";
 
 export default defineConfig({
-  plugins: [viteIcons({ content: ["./src/**/*.{html,ts,tsx}"], defaultPrefix: "lucide", families: [lucide] })],
+  plugins: [frisket({ sources: [icons({ defaultPrefix: "lucide", families: [lucide] })] })],
 });
 ```
 
@@ -53,13 +58,9 @@ export default defineConfig({
 @import "@codenhub/icons";
 ```
 
-### Sin herramienta de build
+### SVG en línea
 
-El comando `chi build` lee tus archivos y escribe una hoja de estilos con las reglas base y solo los iconos que usan, para un proyecto que no ejecuta Tailwind CSS, Vite ni PostCSS. Ejecútalo desde un script de `package.json`, o como `npx @codenhub/icons build`, como en [Comando de build](docs/es/delivery/cli.md).
-
-```sh
-npx @codenhub/icons build --content "app/views/**/*.erb" --output public/icons.css
-```
+El plugin de Vite, `viteIcons({ mode: "svg", … })` de `@codenhub/icons/vite`, reescribe las etiquetas `<i class="ic-...">` a elementos `<svg>` en línea en tiempo de build, y sirve cualquier icono suelto como un módulo propio. Consulta [SVG en línea](docs/es/delivery/vite.md).
 
 ### El marcado
 
@@ -72,7 +73,7 @@ Un icono es un elemento que lleva una clase de icono: un `<i>`, o `.ic` en cualq
 <!-- icono junto a una etiqueta: un elemento real dentro del control -->
 <button class="btn"><i class="ic-lucide-check" aria-hidden="true"></i>Submit</button>
 
-<!-- .ic, para un componente que renderiza su propia etiqueta (métodos basados en CSS) -->
+<!-- .ic, para un componente que renderiza su propia etiqueta (solo máscaras CSS) -->
 <span class="ic ic-lucide-search" aria-hidden="true"></span>
 
 <!-- grosor de trazo, para familias basadas en trazos -->
@@ -90,34 +91,34 @@ El tamaño y el color siguen custom properties: define `--ic-size` y `--ic-color
 
 - [Introducción a la documentación](docs/es/index.md): qué es el paquete, instalación y la configuración mínima que funciona.
 - [Conceptos](docs/es/concepts.md): familias, cómo encontrar nombres de iconos, resolución de nombres, color, grosor de trazo, tamaño y accesibilidad.
-- [Métodos de entrega](docs/es/delivery/index.md): CSS simple, Tailwind CSS v4, el plugin de Vite y el plugin de PostCSS.
+- [Métodos de entrega](docs/es/delivery/index.md): CSS simple, Tailwind CSS v4, la fuente de `frisket` y SVG en línea.
 - [Frameworks](docs/es/frameworks/index.md): configuración para Astro, Next.js y SvelteKit.
 - [API de JavaScript](docs/es/javascript-api.md): el registro, los renderizadores y el adaptador para conjuntos de terceros.
 - [Licencias](docs/es/licensing.md): modos de atribución y qué debe incluir cada build.
 - [Solución de problemas](docs/es/troubleshooting.md): cuando un icono no renderiza nada, sale como un cuadrado sólido o tiene el grosor incorrecto.
-- [Referencia de la API](docs/reference/index.md): cada exportación de la raíz y de los puntos de entrada `/vite`, `/postcss` y `/play`, generada a partir del código fuente.
+- [Referencia de la API](docs/reference/index.md): cada exportación de la raíz y de los puntos de entrada `/frisket`, `/play` y `/vite`, generada a partir del código fuente.
 
 ## Requisitos
 
-| Requisito    | Detalles                                                                                                                                                                      |
-| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Node.js      | 26 o posterior, para los plugins y helpers en tiempo de build, y `chi build`.                                                                                                 |
-| Imports CSS  | Las herramientas del proyecto deben resolver imports de CSS desde paquetes.                                                                                                   |
-| Navegadores  | Debe soportar `mask-image` en CSS, que usan todos los métodos excepto el modo SVG en línea. Las máscaras animadas se probaron en Chromium; Firefox y Safari están sin probar. |
-| Tailwind CSS | Versión 4 o posterior, y solo para los puntos de entrada `/tw` y `/tailwind`.                                                                                                 |
-| Opcional     | `vite` >= 5.0.0 para el plugin de Vite, `postcss` >= 8.0.0 para el plugin de PostCSS.                                                                                         |
+| Requisito    | Detalles                                                                                                                                                                 |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Node.js      | 26 o posterior, para los plugins en tiempo de build, la fuente de `frisket` y los helpers.                                                                               |
+| Imports CSS  | Las herramientas del proyecto deben resolver imports de CSS desde paquetes.                                                                                              |
+| Navegadores  | Debe soportar `mask-image` en CSS, que usan todos los métodos excepto el SVG en línea. Las máscaras animadas se probaron en Chromium; Firefox y Safari están sin probar. |
+| Tailwind CSS | Versión 4 o posterior, y solo para los puntos de entrada `/tw` y `/tailwind`.                                                                                            |
+| Opcional     | `frisket` ^0.1.0 para la fuente `/frisket`, `vite` >= 5.0.0 para el plugin de Vite.                                                                                      |
 
 ## Notas
 
 - Un icono se nombra `prefix:name`, escrito como `ic-prefix-name` en una clase, por ejemplo `ic-material-symbols-rounded-home`.
-- El paquete no define ninguna familia por defecto, porque nadie se pone de acuerdo en si `close` debería llamarse `x` o `times`. Un nombre sin calificar como `ic-heart` solo se resuelve donde tú hayas indicado qué significa: mediante `defaultPrefix` en los plugins de Vite y PostCSS, mediante `default:` en el plugin de Tailwind, o, en la vía sin plugins, mediante la última hoja de estilos de familia que importaste y que lo defina. Una familia que no tiene un icono con ese nombre no reclama el selector sin prefijo, así que una familia anterior sigue respondiendo por él, y las hojas de estilos de familias de marcas no reclaman ningún nombre sin prefijo.
-- El grosor de trazo es un modificador en la clase del icono, `ic-lucide-heart/1.5`, y aplica solo a familias dibujadas con trazos. Necesita uno de los plugins: una hoja de estilos sin plugin no tiene forma de saber qué grosores quieres, así que allí las familias se renderizan con su grosor original.
-- Un icono es un `<i>` (o `.ic` en cualquier elemento, en los métodos basados en CSS). No existe forma con `::before`, `::after` ni en controles de formulario: un icono junto a una etiqueta es un `<i>` real dentro del control, y un icono en `background-image` sale de `getIconMaskUrl` / `getIconCssProps`.
+- El paquete no define ninguna familia por defecto, porque nadie se pone de acuerdo en si `close` debería llamarse `x` o `times`. Un nombre sin calificar como `ic-heart` solo se resuelve donde tú hayas indicado qué significa: mediante `defaultPrefix` en la fuente de `frisket` y en el plugin de Vite, mediante `default:` en el plugin de Tailwind, o, en la vía sin plugins, mediante la última hoja de estilos de familia que importaste y que lo defina. Una familia que no tiene un icono con ese nombre no reclama el selector sin prefijo, así que una familia anterior sigue respondiendo por él, y las hojas de estilos de familias de marcas no reclaman ningún nombre sin prefijo.
+- El grosor de trazo es un modificador en la clase del icono, `ic-lucide-heart/1.5`, y aplica solo a familias dibujadas con trazos. Necesita un paso de build: Tailwind, `frisket` o SVG en línea. Una hoja de estilos sin plugin no tiene forma de saber qué grosores quieres, así que allí las familias se renderizan con su grosor original.
+- Un icono es un `<i>` (o `.ic` en cualquier elemento, con máscaras CSS). No existe forma con `::before`, `::after` ni en controles de formulario: un icono junto a una etiqueta es un `<i>` real dentro del control, y un icono en `background-image` sale de `getIconMaskUrl` / `getIconCssProps`.
 - `anim` está reservado para las [utilidades de movimiento](docs/es/concepts.md#movimiento); los nombres de icono no pueden ser `anim` ni empezar por `anim-`, y los nombres exactos `on-hover` y `trigger` también están reservados.
 - `xs`, `sm`, `md`, `lg` y `xl` están reservados (`ic-xs`–`ic-xl` son el eje de tamaños): ninguna familia puede usar uno como prefijo ni incluir un icono con ese nombre.
-- El tamaño sigue `--ic-size`, `1em` por defecto. Cada una de las clases `ic-xs`–`ic-xl` lo fija a un valor en rem (`0.75`, `0.875`, `1`, `1.25`, `1.5`) y nada más, así que se combinan con un modificador de trazo. Un `<svg>` en línea proveniente del renderizador o de `mode: "svg"` lleva una caja propia de `1em` y respeta `--ic-size` a través de las reglas base.
-- Las hojas de estilos `/lucide` y de las demás familias son grandes por diseño —una familia entera, porque nada la recorta—, y `dist/css` suma unos 39 MB entre las 17. Importa solo las familias que uses, o usa Tailwind o un plugin, que emiten únicamente lo que pidió tu marcado.
-- `mode: "svg"` en el plugin de Vite reescribe etiquetas `<i class="ic-...">` a SVG en línea y nada más. Una clase en otro elemento no recibe ningún icono en este modo; el plugin avisa cuando encuentra una.
+- El tamaño sigue `--ic-size`, `1em` por defecto. Cada una de las clases `ic-xs`–`ic-xl` lo fija a un valor en rem (`0.75`, `0.875`, `1`, `1.25`, `1.5`) y nada más, así que se combinan con un modificador de trazo. Un `<svg>` en línea proveniente del renderizador o del plugin de Vite lleva una caja propia de `1em` y respeta `--ic-size` a través de las reglas base.
+- Las hojas de estilos `/lucide` y de las demás familias son grandes por diseño —una familia entera, porque nada la recorta—, y `dist/css` suma unos 39 MB entre las 17. Importa solo las familias que uses, o usa Tailwind o `frisket`, que emiten únicamente lo que pidió tu marcado.
+- El plugin de Vite, con `mode: "svg"`, reescribe etiquetas `<i class="ic-...">` a SVG en línea y nada más. Una clase en otro elemento no recibe ningún icono en este modo; el plugin avisa cuando encuentra una.
 - El material gráfico animado proviene de `line-md` (1,222 iconos) y `svg-spinners` (46 indicadores de carga). `ic-on-hover` muestra el gráfico estático en reposo y lo reproduce al pasar el cursor usando solo CSS. Los iconos de una sola reproducción se vuelven a reproducir en cada hover, y no solo en el primero, con el helper opcional `@codenhub/icons/play`. Las máscaras de Line MD permanecen estáticas bajo movimiento reducido; el SVG en línea conserva la animación. Consulta [Familias animadas](docs/es/concepts.md#familias-animadas) para ver la configuración y los límites en navegadores.
 - Los nombres de los iconos son los de la familia original: los nombres de Material Symbols conservan sus guiones bajos, como en `ic-material-symbols-rounded-check_circle`.
 
@@ -125,4 +126,4 @@ El tamaño y el color siguen custom properties: define `--ic-size` y `--ic-color
 
 Este paquete tiene licencia [Apache-2.0](LICENSE).
 
-El material gráfico de iconos generado e incluido proviene de terceros, bajo términos ISC, MIT, Apache-2.0 y CC0. Consulta [NOTICE](NOTICE) para ver la lista completa. Cada hoja de estilos de familia abre con su propio aviso, y los plugins emiten los avisos de las familias que el build realmente usó, así que quien consume el paquete no carga con una obligación aparte por ellos; consulta la documentación de las opciones `attribution` que lo controlan. Las familias de marcas `simple-icons` y `logos` no deben ningún aviso de licencia, pero sus signos son marcas registradas de sus propietarios: usar cualquiera está sujeto a las guías de marca de su propietario, algo que ninguna opción de build satisface. Un conjunto de terceros adoptado mediante `adoptIconifySet` no queda cubierto; quien lo consume sigue siendo responsable de sus términos de licencia y de su material de atribución.
+El material gráfico de iconos generado e incluido proviene de terceros, bajo términos ISC, MIT, Apache-2.0 y CC0. Consulta [NOTICE](NOTICE) para ver la lista completa. Cada hoja de estilos de familia abre con su propio aviso, y los pasos de build emiten los avisos de las familias que el build realmente usó, así que quien consume el paquete no carga con una obligación aparte por ellos; consulta la documentación de las opciones `attribution` que lo controlan. Las familias de marcas `simple-icons` y `logos` no deben ningún aviso de licencia, pero sus signos son marcas registradas de sus propietarios: usar cualquiera está sujeto a las guías de marca de su propietario, algo que ninguna opción de build satisface. Un conjunto de terceros adoptado mediante `adoptIconifySet` no queda cubierto; quien lo consume sigue siendo responsable de sus términos de licencia y de su material de atribución.
