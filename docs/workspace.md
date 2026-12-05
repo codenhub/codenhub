@@ -1,6 +1,6 @@
 ---
 status: IMPLEMENTED
-last_updated: 2026-11-14
+last_updated: 2026-12-05
 scope: The root script names and what each guarantees, the shared tool configurations, the pinned toolchain, install rules, and how dependency versions are declared.
 ---
 
@@ -114,8 +114,18 @@ CI reads those same files rather than repeating a version: `pnpm/action-setup` t
 
 ## Git hooks
 
-[Contributing](../CONTRIBUTING.md#hooks) lists what each hook checks and why each does that much and no more. This section records what is particular to this stack.
+[Contributing](../CONTRIBUTING.md#hooks) lists what each hook checks. This section records what is particular to this stack and why each hook does that much and no more.
 
 `pre-commit` itself knows nothing of the stack: it finds the staged files, keeps partly staged ones out of the rewrite, and calls `profile_fix` and `profile_check` from `.githooks/profile.sh`, which run oxfmt, Prettier, and oxlint. oxfmt is handed every staged file and formats those it understands, so the hook covers the same files as `pnpm format:check`, YAML and the formats oxfmt gains later included, with no list of extensions to fall behind. A project with code in another language, such as Rust or Go, adds its formatter to both functions and to the `format:fix` and `format:check` scripts, so the hook and the gate run the same formatter. When oxfmt also understands those files, the project lists them in `ignorePatterns` in `.oxfmtrc.json`. Its linter, like the type checker, belongs to `pnpm verify`.
 
 The hooks are wired by `core.hooksPath`, which the root `prepare` script sets on every install with `git config`. That is a local git setting rather than a tracked one, so a fresh clone runs no hooks until something sets it; doing it from `prepare` keeps a hook manager out of the dependency list. The setup step never fails an install: a tree without git, or without permission to write its config, reports and carries on.
+
+### Why each hook does that much and no more
+
+`pre-commit` runs only the formatters and linters `.githooks/profile.sh` declares for the stack. Type checking and tests take minutes, and a hook that slow gets bypassed until it may as well not exist; they belong to `pnpm verify`. [Git hooks](#git-hooks) above says which tools the profile runs and how the hooks are set up.
+
+`pre-commit` reads files from the working tree, not the index. A partly staged file is never rewritten, because re-staging it would sweep in the parts deliberately left out of the commit, and it is checked as it sits on disk. So a commit whose staged content is clean can still fail, and a file formatted on disk after its changes were staged passes while its staged content is still unformatted, which `pnpm verify` in CI then fails. After formatting a partly staged file, stage the formatted parts again and review the staged content with `git diff --cached`. Skipping such files instead would let unformatted code through in every case rather than this one.
+
+`commit-msg` checks the subject line and nothing else: a body is optional, and no hook can tell whether a message describes the commit honestly, so the mechanical half is automated and the rest stays with review. Merges, reverts, and `fixup!`, `squash!`, and `amend!` markers pass unchecked, because git composes those subjects, and rejecting a message nobody wrote would train people to reach for `--no-verify` by habit, losing the checks that matter. The 72-character limit is where practice already sat, not a number from a style guide: a subject that does not fit is either merely long or joins two changes with "and", which is the split the convention asks for anyway.
+
+`pre-push` reads the destination ref, not the branch you are on, so its refusal to push to `main` holds for a push from `main`, for an explicit refspec that targets it from elsewhere, and for a `--delete`. It also refuses a branch not named `<type>/<slug>`. That check is a hook rather than wording alone because the name is often not a choice anyone made: an agent harness creates `claude/...` or `codex/...` before the agent has read a file, and a rule about naming a branch does not read as applying to one that already has a name. Deleting a remote branch passes whatever it is called, since removing a misnamed branch is the cleanup, and tags are not checked.
