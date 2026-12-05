@@ -234,6 +234,8 @@ A finding is weighed like any review comment: fix it, or answer why not, and res
 
 A pull request that builds on another unmerged one targets that one's branch and names it in its description. Merge them in order, the base first. GitHub then deletes the merged branch, with the setting [CI](docs/ci.md#branch-protection) recommends, and retargets the next pull request to `main`; merged out of order or before that retarget, it lands in the other branch instead of `main`.
 
+`main` takes changes only through its merge queue, which checks each pull request on top of `main` and every entry ahead of it, then lands the commit it checked. Enqueue every ready pull request at once rather than waiting for each to land: merging one at a time repeats that check by hand and adds a full queue run per pull request. Wait only for a stacked pull request's base, as above, or when a pull request must change after an earlier one lands, such as one that regenerates files or cuts a release.
+
 ## Releasing
 
 Releasing is a maintainer action, and it is separate from merging. Merging changes `main`; a release puts a version where people install or reach it, and a published version can be superseded but rarely taken back.
