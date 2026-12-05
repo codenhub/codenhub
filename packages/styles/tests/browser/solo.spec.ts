@@ -16,7 +16,7 @@ import {
    that may never have loaded the base stylesheet. So unlike the aesthetic
    suite, which reads the shared playground fixtures, these build a blank page
    and load only the built files a consumer in that position would: an aesthetic
-   entrypoint, and sometimes the theme. See docs/internal/model.md#solo-classes. */
+   entrypoint, and sometimes the theme. See docs/internal/model-adding-an-aesthetic.md#solo-classes. */
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const built = (file: string) => readFile(path.join(packageRoot, "dist", file), "utf8");
 
@@ -634,7 +634,7 @@ test.describe("solo utilities", () => {
   /* A solo class composes with what the element is asked to be, the way a
      component does: presentation from the element or a container, the intent
      on the element, the element's own elevation. See
-     docs/internal/model.md#solo-classes. */
+     docs/internal/model-adding-an-aesthetic.md#solo-classes. */
   test.describe("composition", () => {
     const SHEETS = ["index.css", "aesthetics/index.css"] as const;
     const HOST = ".host { background-color: rgb(1, 2, 3); color: rgb(4, 5, 6); }";

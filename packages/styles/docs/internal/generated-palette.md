@@ -14,7 +14,7 @@ This document contains no drop-in code: the source and the generator own the imp
 
 `box.css`'s composition only exists as a Tailwind `@utility`, built by `intent.css`, `presentation.css`, and `box.css` cascading together inside `@codenhub/styles`' own build. A package that takes `@codenhub/styles` as an _optional_ peer -- `@codenhub/toaster` is the concrete case (`peerDependenciesMeta.@codenhub/styles.optional: true`) -- cannot depend on that build existing. Without a published artifact stating what `.alert.success` renders as, its only option is to retype `box`'s formula under its own variable names, which loses terms silently: a hand-copied edge blend that mixes toward the plate double-paints a translucent fill, and a hand-picked fallback hue drifts from the theme it imitates.
 
-`./palette` is that artifact. It is computed by the real composition once, at generation time, so a consumer references a flat value instead of reimplementing `color-mix()` math, and the value is what the package renders by default. Under `prefers-contrast: more` the package draws each intent's line in its strong tone and the palette's `-edge` values do not follow; the file has no such block, since a consumer that uses it on its own decides its own contrast. See [Model](./model.md#fill-how-much-of-the-intent-color-fills-the-box) for the composition it follows.
+`./palette` is that artifact. It is computed by the real composition once, at generation time, so a consumer references a flat value instead of reimplementing `color-mix()` math, and the value is what the package renders by default. Under `prefers-contrast: more` the package draws each intent's line in its strong tone and the palette's `-edge` values do not follow; the file has no such block, since a consumer that uses it on its own decides its own contrast. See [Model](./model-presentation.md#fill-how-much-of-the-intent-color-fills-the-box) for the composition it follows.
 
 ## What is generated
 
@@ -24,7 +24,7 @@ Every `intent x presentation` cell (7 intents, `solid`/`soft`/`ghost`) gets its 
 
 Ground does not need its own free-standing dimension, because most of the cross collapses:
 
-- **`.solid` is ground-independent.** At 100% fill, the plate's `color-mix()` contributes 0% of the ground, so `bg`, `edge`, and their hover values are the same on every ground. Neutral's capped `.solid` included: its 20% rests on the page background rather than on the ground ([model](./model.md#a-capped-fill-rests-on-the-page)).
+- **`.solid` is ground-independent.** At 100% fill, the plate's `color-mix()` contributes 0% of the ground, so `bg`, `edge`, and their hover values are the same on every ground. Neutral's capped `.solid` included: its 20% rests on the page background rather than on the ground ([model](./model-presentation.md#a-capped-fill-rests-on-the-page)).
 - **`fg` is ground-independent** for every presentation.
 - **Only `.soft` and `.ghost`'s `bg` varies by ground.** The ground-qualified edge names are published for symmetry, and their values equal the unqualified edge because the edge fades toward `transparent` rather than toward the ground-mixed plate.
 

@@ -11,13 +11,13 @@
    aesthetic's token class sits in `components`, below every utility, so a
    consumer's own utility or unlayered CSS beats it; the solo class stays
    unlayered, because it has to beat a foreign component's unlayered CSS. See
-   docs/internal/model.md#cascade-layers. */
+   docs/internal/model-cascade.md#cascade-layers. */
 @layer theme, base, components, utilities;
 
 @layer components {
   .glass {
     /* Knobs read with a fallback so an ancestor can set them -- declared here they
-       outrank `:root` (R8; see model.md#rules-for-aesthetics). Glass is softer
+       outrank `:root` (R8; see model-aesthetic.md#rules-for-aesthetics). Glass is softer
        than the base geometry because a translucent tight corner reads as a
        cut-out; a control/surface pair rather than one value, because they do not
        scale together and 12/16 keeps a button looking at home inside a card. */
@@ -37,7 +37,7 @@
        theme's ink at 55% instead: translucent, so it tints whatever is behind
        the pane rather than drawing a flat grey, and 6.31:1 on a checkbox, 2.31:1
        on a field's 60% resting line, in light. See
-       docs/internal/model.md#presentation. */
+       docs/internal/model-presentation.md#presentation. */
     --ui-control-ink: light-dark(rgb(0 0 0 / 0.55), rgb(255 255 255 / 0.55));
     /* Buttons and badges keep the hairline, which needs a plate to be seen
        on. Unfilled they have none -- white at 65% on a light page is 1.01:1,
@@ -515,7 +515,7 @@
    In `utilities`, not with the layers: it has to beat `box`'s own
    `--_d-ground: transparent`, which it does there on specificity, and it
    writes only a private nothing a consumer sets. See
-   docs/internal/model.md#cascade-layers. */
+   docs/internal/model-cascade.md#cascade-layers. */
 @layer utilities {
   /* Every box clears the region's ground on its children, from `utilities`
      (`.card > *`, `.btn > *`, one rule per component), so the ground stops at
@@ -559,7 +559,7 @@
 /* Solo: the same look painted onto the one element carrying the class, for an
    element the package does not style -- a toast from another library, a plain
    `<div>` on a page that never loaded the base stylesheet. See
-   docs/internal/model.md#solo-classes.
+   docs/internal/model-adding-an-aesthetic.md#solo-classes.
 
    It composes with what the element is asked to be, the way a component does:
    the fill and edge a presentation class asks for, on the element or cascaded

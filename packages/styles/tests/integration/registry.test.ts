@@ -710,7 +710,7 @@ test("the root walk keeps a component's own declarations and drops its nested on
    bound is an unpublished clamp, a bound with no seam is a promise nothing
    keeps, and a bound whose `kind` or `value` disagrees with the seam is a
    record that has drifted from the code. See
-   model.md#the-bounds-that-survive-and-the-test-for-keeping-one. */
+   model-composition.md#the-bounds-that-survive-and-the-test-for-keeping-one. */
 test("every geometry-cap bound matches its min() seam, and every seam a bound", async () => {
   const utilities = await shippedUtilities();
   /* The declaration each geometry token is clamped through. */
@@ -925,7 +925,7 @@ test("an aesthetic writing onto components excludes every other aesthetic", asyn
    Presentation, intent, and elevation are not material, and a solo class
    composes with them the way a component does: `--ui-fill`, `--ui-border`,
    `--ui-fg-on-fill`, `--ui-elevation`, and the intent slots are the inputs it
-   may read. See docs/internal/model.md#solo-classes. */
+   may read. See docs/internal/model-adding-an-aesthetic.md#solo-classes. */
 const SOLO_INPUTS = new Set(["--ui-fill", "--ui-border", "--ui-fg-on-fill", "--ui-elevation"]);
 
 test("every aesthetic ships its solo class, and the solo class reads no material token", async () => {
@@ -1040,7 +1040,7 @@ test("every aesthetic declares a whole shadow geometry", async () => {
 /* The label weight and tracking are declared by chunky tile and cleared with
    `initial` by every other aesthetic, so an aesthetic nested inside chunky tile
    keeps the button's and the badge's own label rather than inheriting chunky
-   tile's heavier one. See docs/internal/model.md#cascade-layers. */
+   tile's heavier one. See docs/internal/model-cascade.md#cascade-layers. */
 test("every aesthetic declares or clears the label weight and tracking", async () => {
   const problems: string[] = [];
 
@@ -1075,7 +1075,7 @@ test("every aesthetic declares or clears the label weight and tracking", async (
    line of their own, and the ink aesthetics name the theme's control border,
    because their ink is the primary colour in both themes. Naming it rather
    than clearing it is also what keeps a region nested inside glass or chunky
-   tile from inheriting theirs. See docs/internal/model.md#presentation. */
+   tile from inheriting theirs. See docs/internal/model-presentation.md#presentation. */
 test("every aesthetic names or clears the control ink", async () => {
   const named = new Set(["glass", "chunky-tile", "neobrutalism", "pixel", "cyber", "sketch"]);
   const problems: string[] = [];
@@ -1140,7 +1140,7 @@ async function utilityBodies(): Promise<Map<string, string>> {
    stale name. So the list is held to the stylesheet's own answer: every
    utility whose body applies this one, directly or through another, the
    utility's own class, and every intent but `.neutral`, which takes the reset
-   on purpose. See docs/internal/model.md#what-apply-carries. */
+   on purpose. See docs/internal/model-registry.md#what-apply-carries. */
 test("the carried neutral resets exclude exactly the package classes that apply them", async () => {
   const bodies = await utilityBodies();
   const applied = (body: string): string[] =>

@@ -2,14 +2,14 @@
    utility, so `@apply` and Tailwind's variants reach it, and in a sublayer, so
    it still loses to every rule written straight into `utilities` -- a
    component's, or a consumer's own utility. See
-   docs/internal/model.md#cascade-layers.
+   docs/internal/model-cascade.md#cascade-layers.
 
    The corner pattern: which corners take the corner the aesthetic draws. `box`
    and `surface` multiply their computed corner by `--ui-corner-tl`, `-tr`,
    `-br`, and `-bl`, each 0 or 1, so a class that sets the four draws two
    corners and leaves two square under every aesthetic -- a two-corner leaf
    under the default look, two cuts under `.cyber`. An explicit `--ui-radius`
-   is taken as written and ignores the pattern. See docs/internal/model.md#material-tokens. */
+   is taken as written and ignores the pattern. See docs/internal/model-aesthetic.md#material-tokens. */
 
 /* Top-left and bottom-right. */
 @layer utilities {

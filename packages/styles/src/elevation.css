@@ -2,13 +2,13 @@
    utility, so `@apply` and Tailwind's variants reach it, and in a sublayer, so
    it still loses to every rule written straight into `utilities` -- a
    component's, or a consumer's own utility. See
-   docs/internal/model.md#cascade-layers. */
+   docs/internal/model-cascade.md#cascade-layers. */
 
 /* Elevation is a modifier, not an axis: depth is a per-element decision (raised
    tiles beside a flat panel in one aesthetic), so one unitless number
    multiplies the aesthetic's shadow geometry where the component composes it.
    `.flat` removes a part-based slab or blur without a conditional (complete
-   surface shadows like glass remain). See model.md#elevation.
+   surface shadows like glass remain). See model-elevation-size-modifiers.md#elevation.
 
    `--ui-elevation`, and the plain-page fallback geometry (`--_elevation-y`,
    `--_elevation-blur`) below, are registered non-inheriting: a class sets them

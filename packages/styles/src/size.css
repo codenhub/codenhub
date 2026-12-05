@@ -10,7 +10,7 @@
    Registered non-inheriting, as `--ui-elevation` is and for its reason: a
    size is a choice about one element, and inherited, a `.sm` form would
    shrink every control inside it. No `initial-value`, so an element that
-   does not set it computes guaranteed-invalid. See docs/internal/model.md#size. */
+   does not set it computes guaranteed-invalid. See docs/internal/model-elevation-size-modifiers.md#size. */
 @property --_size-sm {
   syntax: "*";
   inherits: false;

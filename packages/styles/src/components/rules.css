@@ -1,7 +1,7 @@
 /* Every component, with nothing they need to compile: the entry that imports
    this file brings the theme and Tailwind once. `index.css` beside it is that
    entry for `/components`; the complete stylesheet and `/native` are the
-   others. See docs/internal/model.md (One route to each utility). */
+   others. See docs/internal/model-composition.md (One route to each utility). */
 @import "../typography.rules.css";
 
 /* `hidden` hides. The user agent says so at user-agent origin, which loses to

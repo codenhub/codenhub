@@ -2,6 +2,6 @@
 
 /* The focused entry: Tailwind and the theme, which the rules need to compile
    on their own, then the rules. An aggregate entry imports the rules file and
-   brings the theme itself, once. See docs/internal/model.md (One route to each
+   brings the theme itself, once. See docs/internal/model-composition.md (One route to each
    utility). */
 @import "./typography.rules.css";

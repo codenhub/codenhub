@@ -591,7 +591,7 @@ for (const [exportName, contract] of Object.entries(compiledExportContracts)) {
   });
 }
 
-/* Cascade layers (docs/internal/model.md#cascade-layers). A browser orders layers by
+/* Cascade layers (docs/internal/model-cascade.md#cascade-layers). A browser orders layers by
    the first time it meets each name, so every compiled entrypoint has to name
    the four in the order `gampi` holds before it uses one -- a sheet that
    opened `components` first would rank it below `theme` and `base` when loaded

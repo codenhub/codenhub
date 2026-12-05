@@ -702,7 +702,7 @@ test.describe("aesthetics", () => {
          beneath `--ui-surface-ground` rather than as that public token -- so
          glass's ground still wins in its region. Written as the public token,
          each one's own declaration beat glass's inherited one and the three sat
-         opaque inside a glass region. See docs/internal/model.md#cascade-layers. */
+         opaque inside a glass region. See docs/internal/model-cascade.md#cascade-layers. */
       const panel = await readStyles(page, "panel-default-none", BACKDROP_PROPERTIES);
       const namedPanel = await readStyles(page, "panel-default-destructive", BACKDROP_PROPERTIES);
       const softCard = await readStyles(page, "card-soft-edged-none", BACKDROP_PROPERTIES);
