@@ -7,7 +7,7 @@
 @layer theme, base, components, utilities;
 
 /* The theme first, as `native.css` has it: Tailwind writes the theme's
-   variables at the first `@theme` it meets. See docs/internal/model.md
+   variables at the first `@theme` it meets. See docs/internal/model-composition.md
    (Which files import the theme). */
 @import "../theme.css";
 @import "../base/utilities.css" layer(utilities);

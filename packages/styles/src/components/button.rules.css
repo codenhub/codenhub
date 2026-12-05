@@ -11,7 +11,7 @@
        applied one inside a `.card.success` took the card's intent. In
        `families`, beside the intent classes, so one applied with it wins; never
        on `.btn` itself, which keeps the reset in `components`. See
-       docs/internal/model.md#what-apply-carries. */
+       docs/internal/model-registry.md#what-apply-carries. */
     @layer families {
       :where(&:not(.btn, .primary, .secondary, .success, .warning, .destructive, .info)) {
         --intent-color: var(--color-text);
@@ -106,7 +106,7 @@
        user agent already stops case and shadow inheriting into a button, and
        `/native` maps `<button>` and the button inputs here. The shadow is written
        without a colour, so it takes the label's own and cannot lower its
-       contrast. See docs/internal/model.md#cascade-layers. */
+       contrast. See docs/internal/model-cascade.md#cascade-layers. */
     font-weight: var(--ui-label-weight, var(--font-weight-semibold));
     /* An aesthetic's tracking is off in a joining script, as the text styles'
        is; see `typography.rules.css`. */

@@ -6,5 +6,5 @@
    that define the utilities it composes, which `scripts/build-tw.mjs` adds,
    and Tailwind stacks a `@utility` each time a file that defines it is
    imported or referenced: a second route to `box.css` doubles every
-   `@apply box`. See docs/internal/model.md (One route to each utility). */
+   `@apply box`. See docs/internal/model-composition.md (One route to each utility). */
 @import "./tooltip.rules.css";

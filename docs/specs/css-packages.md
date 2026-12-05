@@ -28,7 +28,7 @@ Both packages use Tailwind's four layers in Tailwind's order: `theme`, `base`, `
 @layer theme, base, components, utilities;
 ```
 
-A browser ranks layers in the order it first meets their names. An icons stylesheet loaded before the styles one, which opened with `@layer utilities` alone, would rank `utilities` lowest, below `theme`, `base`, and `components`, and every utility would lose to every component. Naming the four first makes the order the same whichever stylesheet loads first. A source states it; Lightning CSS drops the statement from a minified stylesheet whose blocks already meet the four in order, as `dist/index.css` in `@codenhub/styles` does, and the browser ranks the layers the same either way. [Cascade layers](../../packages/styles/docs/internal/model.md#cascade-layers) in `@codenhub/styles` records the same rule for its own entrypoints; it holds for both packages here.
+A browser ranks layers in the order it first meets their names. An icons stylesheet loaded before the styles one, which opened with `@layer utilities` alone, would rank `utilities` lowest, below `theme`, `base`, and `components`, and every utility would lose to every component. Naming the four first makes the order the same whichever stylesheet loads first. A source states it; Lightning CSS drops the statement from a minified stylesheet whose blocks already meet the four in order, as `dist/index.css` in `@codenhub/styles` does, and the browser ranks the layers the same either way. [Cascade layers](../../packages/styles/docs/internal/model-cascade.md#cascade-layers) in `@codenhub/styles` records the same rule for its own entrypoints; it holds for both packages here.
 
 ### What each package writes where
 

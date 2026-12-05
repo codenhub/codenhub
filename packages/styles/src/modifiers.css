@@ -20,7 +20,7 @@
    inherit instead, and each component that reads one restates it `initial`
    on itself at zero specificity -- see `--_m-` in the component files -- so a
    `.card.p-xs` does not shrink the padding of a card inside it. See
-   docs/internal/model.md#modifiers. */
+   docs/internal/model-elevation-size-modifiers.md#modifiers. */
 @layer utilities {
   .tight {
     @layer families {

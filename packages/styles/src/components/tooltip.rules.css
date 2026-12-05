@@ -114,7 +114,7 @@
   /* The bubble. It is a surface, so an aesthetic that blurs surfaces blurs it
      too, and it rests on a ground of its own, edged, and flat -- depth is opt-in
      through its own `.raised`/`.floating`, like any other component. See
-     model.md#elevation.
+     model-elevation-size-modifiers.md#elevation.
 
      On its own the class is the look and nothing else: the hidden resting
      state, the scale, and the position belong to `.tooltip` and are written

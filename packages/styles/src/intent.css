@@ -1,7 +1,7 @@
 /* The intent classes are utilities in `utilities.families`, so `@apply`
    and Tailwind's variants reach them while every rule written straight into
    `utilities` still beats them; the floor and the resets are plain rules in
-   `components`, below both. See docs/internal/model.md#cascade-layers. */
+   `components`, below both. See docs/internal/model-cascade.md#cascade-layers. */
 
 /* An intent maps one colour family onto seven shared slots and nothing else.
    It does not cascade: the reset at the bottom redeclares the neutral defaults
@@ -216,7 +216,7 @@
    consumer's `@apply surface` or `@apply text-control` is not on it; each
    utility carries its own copy for that element, excluding the classes here
    that apply it, and `registry.test.ts` fails when that exclusion list drifts
-   from the classes that do. See docs/internal/model.md#what-apply-carries. */
+   from the classes that do. See docs/internal/model-registry.md#what-apply-carries. */
 @layer components {
   :where(
     .btn,
@@ -273,7 +273,7 @@
    `--ui-ink`: the theme keeps a control border apart from a surface border, and
    an aesthetic whose neutral line suits a pane but not a control's boundary --
    `.glass`'s white hairline, `.chunky-tile`'s tile grey -- names a control line
-   of its own. See docs/internal/model.md#presentation.
+   of its own. See docs/internal/model-presentation.md#presentation.
 
    The second selector is the tooltip bubble's below, for the same reason:
    `.neutral` carries 0-1-0 and beat `:where()`, so a `.neutral` field under

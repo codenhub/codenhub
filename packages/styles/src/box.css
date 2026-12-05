@@ -11,7 +11,7 @@
        by `--intent-fill-max` -- neutral stops early because a full fill of the
        page's ink is a slab. The cap lands before the hover step, so a capped
        intent still deepens on hover instead of pinning rest and hover together.
-       See model.md#the-ink-is-gated-by-the-plate-not-tied-to-the-fill.
+       See model-presentation.md#the-ink-is-gated-by-the-plate-not-tied-to-the-fill.
 
        `--_fill-cap` is the matching slot for a component that reinterprets what a
        presentation means for itself rather than merely bounding it -- `.card.soft`
@@ -19,7 +19,7 @@
        separate term rather than a write of `--ui-fill`, for two reasons. A
        component writing `--ui-fill` from `utilities` would beat a consumer's own
        `[--ui-fill:...]` utility, which the layer map reserves for state
-       (docs/internal/model.md#cascade-layers); a private competes with nothing a
+       (docs/internal/model-cascade.md#cascade-layers); a private competes with nothing a
        consumer writes. And `--ui-fill` cascades by design, so a neutral panel
        writing `0%` would turn every badge and button inside it ghost, where a
        cap bounds the component and stops there (below). A state that means the
@@ -47,7 +47,7 @@
        the `var()` fallbacks: `--_d-*` inherit like any custom property, so a
        bare `box` inside a `.btn` rested as the button does -- a full fill and
        the button's line. A component writes its own after `@apply box`, where
-       the later declaration wins. See docs/internal/model.md#resting-defaults. */
+       the later declaration wins. See docs/internal/model-cascade.md#resting-defaults. */
     --_d-fill: 0%;
     --_d-fg-on-fill: 0%;
     --_d-border: 0%;
@@ -145,7 +145,7 @@
        it keeps its own colour, and so does a checked toggle, whose full plate
        is its own.
        A component that rests on a ground of its own restates all three after
-       `@apply box`. See docs/internal/model.md#the-ink-of-the-plate-beneath. */
+       `@apply box`. See docs/internal/model-presentation.md#the-ink-of-the-plate-beneath. */
     --_held-ink: var(--_holds-ink, var(--_d-holds-ink)) var(--_fg-own);
     /* The plate, as the page would show it: the capped fill over the page
        ground. Opaque, so the selected text it colours reads on the ink, where
@@ -173,7 +173,7 @@
        Blend first, amount after (`--_edge-amount` below): the other order lands
        `.edgeless` on the fill colour, which the border box paints as a second
        coat -- a ring around an element that asked for no edge. See
-       docs/internal/model.md#presentation. */
+       docs/internal/model-presentation.md#presentation. */
     /* The neutral line of a box with no fill, where an aesthetic's line cannot
        be seen without one: glass's hairline is a highlight on a plate, and on a
        `.ghost.edged` button there is no plate (1.01:1 on a light page). A
@@ -229,7 +229,7 @@
        Restated `initial` here, before any modifier, because a custom property
        inherits and a `.card.p-xs` would otherwise shrink every button inside it;
        the modifier rules outrank this one on specificity. `--ui-scale` is the
-       public override, undeclared by the package. See docs/internal/model.md#material-tokens. */
+       public override, undeclared by the package. See docs/internal/model-aesthetic.md#material-tokens. */
     --_scale-size: initial;
     --_scale-pad: initial;
     --_scale: var(--ui-scale, min(var(--_scale-size, var(--_scale-pad, 1)), var(--_scale-pad, var(--_scale-size, 1))));
@@ -371,7 +371,7 @@
        so with no aesthetic in scope this is a no-op, and an engine without
        `corner-shape` drops the line at parse time. A component that overrides the
        radius after `@apply box` keeps this, so it bevels by the same amount it
-       rounds. See model.md#material-tokens. */
+       rounds. See model-aesthetic.md#material-tokens. */
     corner-shape: var(--_notch-shape, var(--ui-corner-shape, round));
     box-shadow: var(--_shadow);
     clip-path: var(--ui-clip, none);
