@@ -689,9 +689,6 @@ importers:
 
   packages/icons:
     devDependencies:
-      '@codenhub/file-scanner':
-        specifier: workspace:*
-        version: link:../file-scanner
       '@codenhub/tools':
         specifier: workspace:*
         version: link:../tools

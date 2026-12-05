@@ -1,4 +1,3 @@
-import { readFiles } from "@codenhub/file-scanner";
 import { VARIANTS } from "frisket";
 
 /**
@@ -45,6 +44,9 @@ function getPatternForPrefix(prefix: string): RegExp {
  * Scans a file or code content string and extracts all class names matching the icon prefix format (e.g. `ic-*`),
  * each with the variant written in front of it, such as `md:ic-lg`, when it has one.
  *
+ * Internal: the Vite plugin uses it to find the icon classes inline SVG leaves
+ * unrendered, and `frisket` reads files for the other routes.
+ *
  * @param content - Source code or markup string to scan.
  * @param options - Options specifying the icon class prefix.
  * @returns Set containing unique extracted icon class names.
@@ -59,32 +61,4 @@ export function scanIconClasses(content: string, options?: ScanIconClassesOption
   }
 
   return new Set<string>(matches);
-}
-
-/**
- * Scans file paths and glob patterns on disk for icon class usages matching the
- * given prefix.
- *
- * Patterns are expanded here rather than by the caller, because every
- * integration takes the same `content` option and none of them should have to
- * carry a matcher of its own. Non-existent and unreadable files are ignored.
- *
- * @param filePaths - File paths or glob patterns, such as `src/**\/*.{html,tsx}`.
- * @param options - Options specifying the icon class prefix.
- * @param targetSet - Optional existing `Set` to populate with extracted class names.
- * @returns `Set` containing unique extracted icon class names.
- */
-export function scanFiles(
-  filePaths: Iterable<string>,
-  options?: ScanIconClassesOptions,
-  targetSet: Set<string> = new Set<string>(),
-): Set<string> {
-  // An entry that names no file, or a file that cannot be read, contributes nothing.
-  for (const content of readFiles(filePaths)) {
-    for (const cls of scanIconClasses(content, options)) {
-      targetSet.add(cls);
-    }
-  }
-
-  return targetSet;
 }
