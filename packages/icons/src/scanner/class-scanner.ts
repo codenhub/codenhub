@@ -1,5 +1,5 @@
 import { readFiles } from "@codenhub/file-scanner";
-import { VARIANTS } from "gampi";
+import { VARIANTS } from "frisket";
 
 /**
  * Options for scanning content for icon class names.

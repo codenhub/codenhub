@@ -399,11 +399,11 @@ jobs:
       - name: Install browsers
         run: pnpm hub browsers styles -- chromium
 
-      # `@codenhub/styles` and `@codenhub/icons` take `gampi` from the workspace
+      # `@codenhub/styles` and `@codenhub/icons` take `frisket` from the workspace
       # until 0.1.0 is on npm, so their references read its built declarations.
       # Remove this step when both take it from the catalog.
-      - name: Build gampi
-        run: pnpm build gampi
+      - name: Build frisket
+        run: pnpm build frisket
 
       # Generated files are derived from READMEs, package docs, and manifests, so
       # a change that edits a source without regenerating leaves the repository

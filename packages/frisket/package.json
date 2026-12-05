@@ -1,0 +1,110 @@
+{
+  "name": "frisket",
+  "version": "0.1.0",
+  "private": false,
+  "description": "Finds the classes a project's files name and writes only the CSS they need, from the packages and stylesheets it is given, as a command or a Vite or PostCSS plugin.",
+  "keywords": [
+    "css",
+    "postcss-plugin",
+    "purge",
+    "tree-shaking",
+    "unused-css",
+    "utility-classes",
+    "vite-plugin"
+  ],
+  "homepage": "https://codenhub.dev/packages/frisket/",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/codenhub/codenhub.git",
+    "directory": "packages/frisket"
+  },
+  "bin": {
+    "frisket": "./dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "docs",
+    "!docs/internal",
+    "llms.txt",
+    "llms-full.txt",
+    "README.md"
+  ],
+  "type": "module",
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./postcss": {
+      "types": "./dist/postcss.d.ts",
+      "import": "./dist/postcss.js",
+      "default": "./dist/postcss.js"
+    },
+    "./vite": {
+      "types": "./dist/vite.d.ts",
+      "import": "./dist/vite.js",
+      "default": "./dist/vite.js"
+    }
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsdown src/index.ts src/postcss.ts src/vite.ts --format esm --dts --clean --no-fixed-extension --deps.always-bundle @codenhub/file-scanner && pnpm build:cli",
+    "build:cli": "tsdown src/cli.ts --format esm --no-clean --no-fixed-extension --no-dts --deps.always-bundle @codenhub/file-scanner",
+    "prepublishOnly": "pnpm build && pnpm typecheck",
+    "status:npm": "npm view frisket version dist-tags time --json && npm dist-tag ls frisket && npm access get status frisket",
+    "status:pack": "npm pack --dry-run --ignore-scripts",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "test:watch": "vitest",
+    "typecheck": "tsc -b"
+  },
+  "devDependencies": {
+    "@codenhub/file-scanner": "workspace:*",
+    "@types/node": "catalog:",
+    "@vitest/coverage-v8": "catalog:",
+    "postcss": "catalog:",
+    "tsdown": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:"
+  },
+  "peerDependencies": {
+    "postcss": ">=8.0.0",
+    "vite": ">=5.0.0"
+  },
+  "peerDependenciesMeta": {
+    "postcss": {
+      "optional": true
+    },
+    "vite": {
+      "optional": true
+    }
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "codenhub": {
+    "bundled": [
+      "@codenhub/file-scanner"
+    ],
+    "label": "frisket",
+    "status": "experimental",
+    "docs": {
+      "reference": {
+        "entrypoints": [
+          ".",
+          "./postcss",
+          "./vite"
+        ],
+        "prose": true
+      }
+    }
+  }
+}

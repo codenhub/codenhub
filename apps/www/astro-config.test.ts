@@ -16,11 +16,11 @@ describe("Astro configuration", () => {
     expect(iconsPlugin).toBeDefined();
   });
 
-  it("builds its styles through gampi", () => {
-    const gampiPlugin = (config.vite?.plugins as { name?: string }[] | undefined)?.find(
-      (plugin) => plugin?.name === "gampi",
+  it("builds its styles through frisket", () => {
+    const frisketPlugin = (config.vite?.plugins as { name?: string }[] | undefined)?.find(
+      (plugin) => plugin?.name === "frisket",
     );
 
-    expect(gampiPlugin).toBeDefined();
+    expect(frisketPlugin).toBeDefined();
   });
 });

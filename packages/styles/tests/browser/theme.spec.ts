@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { parse, serialize } from "gampi";
+import { parse, serialize } from "frisket";
 
 import { CLASSES_TABLE, withVariants } from "../../src/trim/own";
 import { expect, test } from "./fixtures";

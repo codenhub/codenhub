@@ -205,7 +205,7 @@ The command writes nothing and publishes nothing. It is the report a maintainer 
 
 Publishing is irreversible in a way no other repository action is: a version can be deprecated but never replaced. A release is therefore authorized by a person and performed by CI, and the two halves MUST stay separate.
 
-A maintainer authorizes a release by pushing a tag named `<package name>@<version>`, such as `@codenhub/error@0.3.0`, or `gampi@0.2.0` for an unscoped package. That tag MUST name a version equal to the one in the package manifest at the tagged commit. `.github/workflows/publish.yml` runs on such a tag and publishes through `hub publish`, which refuses the run when the two disagree; `docs/ci.md` describes the workflow and `docs/tooling.md` the command.
+A maintainer authorizes a release by pushing a tag named `<package name>@<version>`, such as `@codenhub/error@0.3.0`, or `frisket@0.2.0` for an unscoped package. That tag MUST name a version equal to the one in the package manifest at the tagged commit. `.github/workflows/publish.yml` runs on such a tag and publishes through `hub publish`, which refuses the run when the two disagree; `docs/ci.md` describes the workflow and `docs/tooling.md` the command.
 
 Publishing MUST NOT happen on merge. A merge is a decision to change `main`, not a decision to release, and the two must be separately revocable — a version bump that lands in a pull request has to be reversible by a revert, which it is not once a merge publishes it.
 

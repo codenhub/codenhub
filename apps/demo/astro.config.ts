@@ -3,10 +3,10 @@ import { fileURLToPath } from "node:url";
 
 import lucide from "@codenhub/icons/data/lucide";
 import simpleIcons from "@codenhub/icons/data/simple-icons";
-import { icons } from "@codenhub/icons/gampi";
-import { styles } from "@codenhub/styles/gampi";
+import { icons } from "@codenhub/icons/frisket";
+import { styles } from "@codenhub/styles/frisket";
 import { defineConfig } from "astro/config";
-import gampi from "gampi/vite";
+import frisket from "frisket/vite";
 
 import { createDemoIntegration } from "./src/lib/demo-integration";
 import { createDemoDevProxyIntegration } from "./src/lib/dev-proxy-integration";
@@ -25,7 +25,7 @@ export default defineConfig({
          under node_modules, which the plugin does not read, so `content`
          names its sources. The aggregated package demos are built on their
          own and are unaffected. */
-      gampi({
+      frisket({
         sources: [styles(), icons({ families: [lucide, simpleIcons], defaultPrefix: "lucide" })],
         content: ["../../packages/app-shell/src/**/*"],
       }),

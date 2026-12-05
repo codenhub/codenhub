@@ -1,4 +1,4 @@
-import { type ClassSet, type Node, parse } from "gampi";
+import { type ClassSet, type Node, parse } from "frisket";
 
 import type { Utilities } from "./generate";
 import { type ClassTable, CLASSES_TABLE, withVariants } from "./own";
@@ -8,8 +8,8 @@ export { CLASSES_TABLE } from "./own";
    write the same bytes. */
 import { readPackageFile } from "./package";
 
-export { findClasses, format, parse, purge, serialize } from "gampi";
-export type { ClassSet, Node } from "gampi";
+export { findClasses, format, parse, purge, serialize } from "frisket";
+export type { ClassSet, Node } from "frisket";
 export { HEAD_BYTES, isPackageCopy, WRITTEN_HEAD } from "./classes";
 export {
   findPackageRoot,

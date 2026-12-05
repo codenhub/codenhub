@@ -1,0 +1,123 @@
+/**
+ * The `frisket` source of `@codenhub/styles`: the package's classes and the
+ * Tailwind utilities a project names, as [CSS build](../../../docs/specs/css-build.md#a-source)
+ * defines a source.
+ *
+ * @packageDocumentation
+ */
+import path from "node:path";
+
+import { purge, serialize, type Source } from "frisket";
+
+import {
+  CLASSES_TABLE,
+  COMPLETE,
+  generate,
+  isPackageCopy,
+  type OwnClasses,
+  ownClassesOf,
+  readAestheticNames,
+  readPackageFileSync,
+  readShippedSizes,
+  readSource,
+  resolveExport,
+  usedClasses,
+  type Utilities,
+  UTILITIES_TABLE,
+  utilitiesOf,
+} from "./trim";
+
+/** Options for {@link styles}. */
+export interface StylesOptions {
+  /** Aesthetics the stylesheet the command writes adds after the package's own, as `["glass"]`. */
+  aesthetics?: readonly string[];
+}
+
+const PACKAGE = "@codenhub/styles";
+
+// Each import the source replaces, and the export subpath it names.
+function importsOf(): Map<string, string> {
+  return new Map([
+    ...["", "/components", "/native", "/aesthetics"].map((subpath): [string, string] => [
+      `${PACKAGE}${subpath}`,
+      `.${subpath}`,
+    ]),
+    ...readAestheticNames().map((name): [string, string] => [`${PACKAGE}/aesthetics/${name}`, `./aesthetics/${name}`]),
+  ]);
+}
+
+/**
+ * The source of `@codenhub/styles`. Without an entry it writes what `chs build`
+ * wrote: the complete stylesheet with the utilities the project names, then
+ * each aesthetic in `aesthetics`, trimmed to the classes found.
+ */
+export function styles({ aesthetics = [] }: StylesOptions = {}): Source {
+  const imports = importsOf();
+  const valid = readAestheticNames();
+  const unknown = aesthetics.find((name) => !valid.includes(name));
+
+  if (unknown !== undefined) {
+    throw new Error(`unknown aesthetic "${unknown}"; choose from ${valid.join(", ")}.`);
+  }
+
+  // Read the first time a word is asked about, and read once.
+  let tables: { own: OwnClasses; utilities: Utilities } | undefined;
+  let shipped: Promise<Map<number, string[]>> | undefined;
+
+  const read = () => {
+    tables ??= {
+      own: ownClassesOf(readPackageFileSync(CLASSES_TABLE)),
+      utilities: utilitiesOf(readPackageFileSync(UTILITIES_TABLE)),
+    };
+
+    return tables;
+  };
+
+  return {
+    name: PACKAGE,
+    delivery: { replaces: [...imports.keys()] },
+    isClass(word) {
+      const { own, utilities } = read();
+
+      return own.droppable.has(word) || utilities.names.has(word);
+    },
+    async isCopy(text) {
+      shipped ??= readShippedSizes();
+
+      return isPackageCopy(text, read().own.droppable, await shipped);
+    },
+    async css(found, entry) {
+      const { own, utilities } = read();
+      let sources: string[];
+
+      if (entry === undefined) {
+        sources = [COMPLETE, ...aesthetics.map((name) => resolveExport(`./aesthetics/${name}`))];
+      } else {
+        const subpath = imports.get(entry);
+
+        if (subpath === undefined) {
+          throw new Error(`${PACKAGE} does not replace ${entry}.`);
+        }
+        // The tables key a stylesheet as `dist/native.css`, where the manifest names `./dist/native.css`.
+        sources = [path.posix.normalize(resolveExport(subpath))];
+      }
+
+      const used = usedClasses(found, own.droppable);
+      const trees = await Promise.all(sources.map((source) => readSource(source, own)));
+
+      // The utilities go into the package's complete stylesheets, never into an aesthetic.
+      return trees
+        .map((tree, index) => {
+          const source = sources[index]!;
+          const written = Object.hasOwn(utilities.table.rules, source)
+            ? generate(tree, source, found, utilities)
+            : tree;
+
+          return serialize(purge(written, used));
+        })
+        .join("");
+    },
+  };
+}
+
+export default styles;

@@ -17,12 +17,12 @@ describe("Astro configuration", () => {
     ]);
   });
 
-  it("builds its styles and icons through gampi", () => {
-    const gampiPlugin = (config.vite?.plugins as { name?: string }[] | undefined)?.find(
-      (plugin) => plugin?.name === "gampi",
+  it("builds its styles and icons through frisket", () => {
+    const frisketPlugin = (config.vite?.plugins as { name?: string }[] | undefined)?.find(
+      (plugin) => plugin?.name === "frisket",
     );
 
-    expect(gampiPlugin).toBeDefined();
+    expect(frisketPlugin).toBeDefined();
   });
 
   it("matches demos only at the depth supported by the aggregator", () => {

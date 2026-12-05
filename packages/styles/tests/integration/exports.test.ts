@@ -5,7 +5,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 
-import { LAYERS } from "gampi";
+import { LAYERS } from "frisket";
 import postcss, { type AtRule } from "postcss";
 import ts from "typescript";
 import { expect, test } from "vitest";
@@ -37,7 +37,7 @@ const manifest = JSON.parse(await readFile(packagePath, "utf8")) as PackageManif
 const isTailwindExport = (subpath: string) => subpath === "./tw" || subpath.endsWith("/tw");
 // Every export but the manifest and the Vite plugin, which is JavaScript.
 const stylesheetSubpaths = Object.keys(manifest.exports).filter(
-  (subpath) => !["./package.json", "./vite", "./gampi"].includes(subpath),
+  (subpath) => !["./package.json", "./vite", "./frisket"].includes(subpath),
 );
 const exportTargets = Object.entries(manifest.exports).flatMap(([subpath, target]) =>
   typeof target === "string"
@@ -224,11 +224,11 @@ const representativePublicRules = [".box{--_fill-cap:100%;--_cap-lift:0%;--_d-fi
    3, or on 4.x below the documented floor, failed `npm install` with ERESOLVE
    even when it only linked the compiled CSS. The floor is documented instead.
    Vite is a peer, accepted for the plugin (`docs/internal/vite.md`), and
-   `gampi` the other, for the source `/gampi` exports, whose range is meant to
+   `frisket` the other, for the source `/frisket` exports, whose range is meant to
    be reported (docs/specs/css-build.md, "A source"). */
-test("declares no peer but an optional Vite and gampi, so no consumer's Tailwind blocks the install", () => {
-  expect(manifest.peerDependencies).toEqual({ gampi: "^0.1.0", vite: ">=5.0.0" });
-  expect(manifest.peerDependenciesMeta).toEqual({ gampi: { optional: true }, vite: { optional: true } });
+test("declares no peer but an optional Vite and frisket, so no consumer's Tailwind blocks the install", () => {
+  expect(manifest.peerDependencies).toEqual({ frisket: "^0.1.0", vite: ">=5.0.0" });
+  expect(manifest.peerDependenciesMeta).toEqual({ frisket: { optional: true }, vite: { optional: true } });
 });
 
 test("every declared package export target exists after build", async () => {
@@ -593,7 +593,7 @@ for (const [exportName, contract] of Object.entries(compiledExportContracts)) {
 
 /* Cascade layers (docs/internal/model-cascade.md#cascade-layers). A browser orders layers by
    the first time it meets each name, so every compiled entrypoint has to name
-   the four in the order `gampi` holds before it uses one -- a sheet that
+   the four in the order `frisket` holds before it uses one -- a sheet that
    opened `components` first would rank it below `theme` and `base` when loaded
    on its own. `properties` is Tailwind's `@property` fallback layer and sits
    wherever Tailwind puts it. */

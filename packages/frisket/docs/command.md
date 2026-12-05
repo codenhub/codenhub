@@ -1,0 +1,120 @@
+---
+title: The command
+description: frisket build, every option, what the stylesheet it writes holds, when it refuses to write, and its errors.
+order: 3
+---
+
+# The command
+
+`frisket build` is for a project with no bundler to plug into: a Django, Rails, Laravel, or plain static site that serves a stylesheet from a folder. It reads the files you name, asks the sources in your [configuration](configuration.md) for their CSS, and writes one stylesheet. Run it before you deploy, or from a `package.json` script.
+
+```sh
+npx frisket build --content "templates/**/*.html" --output static/app.css
+```
+
+```json
+{
+  "scripts": {
+    "build:css": "frisket build --content \"templates/**/*.html\" --output static/app.css"
+  }
+}
+```
+
+Inside a script, `frisket` is on the path already; outside one, `npx frisket` runs the copy installed in the project. Run it from the project root: the config file, each `--content` entry, `--output`, and every `css(file)` path are read from the folder it runs in.
+
+On success it prints the output's full path and size on one line, `/home/me/site/static/app.css 4127 bytes`, and exits with `0`.
+
+## Options
+
+| Option                   | What it does                                                                                                                                 |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `-c`, `--content <glob>` | A file or glob to read for classes, added to the configuration's `content`. Repeat it for more: `-c "templates/**/*.html" -c "app/**/*.py"`. |
+| `-o`, `--output <file>`  | The stylesheet to write. Required, once. Missing parent folders are created.                                                                 |
+| `--config <file>`        | The config file to read. By default, `frisket.config.js` or else `frisket.config.mjs` in the current folder.                                 |
+| `--no-minify`            | Write one declaration to a line, for reading the output.                                                                                     |
+| `--help`                 | Print the usage and exit.                                                                                                                    |
+| `--version`              | Print the installed version of `frisket` and exit.                                                                                           |
+
+**Quote every glob.** Unquoted, your shell expands `templates/**/*.html` into a list of files before `frisket` sees it, and the command stops at the second one with `unexpected argument`. Quoted, `frisket` expands it itself, the same way on every shell and system.
+
+A value that starts with a dash needs `=`: `--output=-draft.css`. Without it, `frisket` reads `-draft.css` as an option and says the value is missing.
+
+There is one command, `build`, and no watch mode. Rerun it after your templates change, or let your framework's file watcher run the script.
+
+## What it writes
+
+The output holds, in order:
+
+1. **The head comment `/*! frisket */`.** It marks the file as one this command wrote, so a later build may replace it, and so no route reads it back for classes. The `!` keeps a minifier from removing it.
+2. **The layer order**: `@layer theme,base,components,utilities;@layer utilities.families,utilities.icons;`. It fixes the order of the four cascade layers the CSS packages of this repository write into, before any of their rules can.
+3. **Each source's CSS**, in the order `sources` lists them.
+
+The command writes each source's CSS as the source returns it: minified for `@codenhub/styles` and `@codenhub/icons`, and as written for a `css(file)` stylesheet, comments and spacing included. It does not minify anything itself; let your asset pipeline do that for a stylesheet of your own. `--no-minify` does the opposite: it lays out the whole file one declaration to a line, which helps when you want to see what was kept.
+
+A `css(file)` stylesheet's relative paths are rewritten to reach the same files from the output, as [Configuration](configuration.md#where-its-css-goes) explains.
+
+The file is written to a temporary file beside the output and then renamed over it, so a build that fails halfway, on a full disk say, leaves the previous stylesheet whole rather than a truncated one your deploy would ship. Outside Windows, the new file keeps the old one's permissions.
+
+## When it refuses to overwrite
+
+The output is replaced whole, so the command replaces only a file that holds nothing to lose:
+
+- a file it wrote, starting with `/*! frisket */`;
+- a file `chs build` of `@codenhub/styles` wrote, starting with that package's own head comment, so a project moving from `chs` keeps its output path;
+- an empty file, or one of whitespace alone.
+
+Anything else is refused with `--output static/app.css holds something this command did not write; move it or name another file.` That protects a template or a hand-written stylesheet named as the output by mistake. The old output of `chi build` from `@codenhub/icons` carries no head comment, so it is refused too: delete or move it once, and `frisket build` owns the path from then on.
+
+A folder, a pipe, a socket, or a device at the output path is refused as well, and so is an output that is also one of the `--content` files.
+
+## Errors
+
+Every failure prints one line to standard error, starting with `frisket:`, writes nothing, and exits with `1`. Each message says what to do; here is each one with its cause.
+
+**The command line**
+
+- `missing command; run "frisket build --content <glob> --output <file>".` — no `build` was given.
+- `unknown command "watch"; the only command is "build".`
+- `unexpected argument "templates/about.html"; quote each --content glob …` — an unquoted glob that your shell expanded. Quote it.
+- `unknown option "--minify"; run "frisket --help" for the options.`
+- `option "--output" is missing its value; run "frisket --help" for the options.` — the option is last, or followed by another option. When the value itself starts with a dash, the message says to write `--output=<value>`.
+- `--output is given more than once; name one stylesheet to write.` and the same for `--config`.
+- `missing --output; name the stylesheet to write, as in --output static/app.css.` — an `--output` of spaces counts as missing.
+- `--output - would write a file named -; …` — the command writes no standard output. Name a file.
+- `this command needs Node.js 24 or newer; this is Node.js 22.11.0.` — upgrade Node.js.
+
+**The configuration**
+
+- `no frisket.config.js or frisket.config.mjs in /home/me/site; write one that lists the sources, or name it with --config.` — you ran it from another folder, or have not written one yet.
+- `--config build/frisket.mjs names no file in /home/me/site.`
+- `cannot load frisket.config.mjs: …` — Node.js could not import it, followed by Node.js's reason: a syntax error, an import it cannot resolve, or ES module syntax in a `.js` file of a project without `"type": "module"`. Rename it `.mjs` for the last.
+- `frisket.config.mjs exports no default object; export default { sources: [...] }.`
+- `frisket.config.mjs lists no sources; export default { sources: [...] }, as in sources: [css("./app.css")].`
+- `frisket.config.mjs: source 2 is not a source; it needs a name, isClass, and css.` — usually a package's source function listed without calling it, as `styles` where `styles()` was meant.
+- `frisket.config.mjs: source 1, @acme/badges, has no delivery; give it { replaces: ["…"] } or { module: "…", after: "…" }.` — a source written without a [`delivery`](writing-a-source.md#delivery).
+- `frisket.config.mjs: content is not a list of paths or globs.`
+
+**The files**
+
+- `missing --content; name the files to read, …, or list them as content in the config.` — neither the configuration nor the command line names a file, or an entry is empty, as when `-c "$TEMPLATES"` expands an unset variable.
+- `--content "templates/**/*.htm" matches no file in /home/me/site; check the path, or run from the project root.` — and, when it can tell, a likelier cause instead: the entry is a folder (name the files in it, as `"templates/**/*"`), a wildcard that would match only inside `node_modules` (name that folder in the entry), or a `[` in a file name, which a glob reads as the start of a set (write `[[]` for it).
+- `--content "static/**/*" matches only --output static/app.css, which is never read for classes; name the files to read.`
+- A file the command cannot read fails with Node.js's reason, such as `EACCES: permission denied, open '…'`. Fix its permissions, or narrow the glob that reaches it.
+
+**The output**
+
+- `--output static/app.css holds something this command did not write; move it or name another file.` — see [When it refuses to overwrite](#when-it-refuses-to-overwrite).
+- `--output static is a folder, not a file; name a stylesheet to write.` — or a pipe, a socket, or a device.
+- `--output templates/home.html is also a --content file; name a stylesheet to write.`
+- `cannot read --output static/app.css to check it is a stylesheet this command wrote: …`
+- `cannot write --output static/app.css: permission denied (EACCES); check that you can write to it and to its folder, or name another file.` — or, for a full disk, `free some space, or name a file on another disk.`
+
+**A source**
+
+- A source that fails while it reads or writes is named first, as in `./src/widgets.css: cannot read ./src/widgets.css: ENOENT: …`. Fix the path or option the message names.
+- A package's source that rejects its options fails earlier, while the config loads, so its message follows `cannot load frisket.config.mjs:`, as in `cannot load frisket.config.mjs: unknown aesthetic "glas"; choose from …`.
+- `@acme/ui: its CSS is undefined, not a string.` — a source returned something other than CSS text, which is a bug in that source; report it to its package.
+
+## Next
+
+[Vite plugin](vite.md) covers the same build inside Vite, where the project is read for you and the stylesheet updates as you work. If you do not use Vite, skip to [PostCSS plugin](postcss.md) or [Writing a source](writing-a-source.md).

@@ -1,14 +1,14 @@
 ---
 status: APPROVED
 last_updated: 2026-12-02
-scope: The CSS that `@codenhub/styles` and `@codenhub/icons` write, wherever both can sit on one page, and what each gives `gampi`, which builds it.
+scope: The CSS that `@codenhub/styles` and `@codenhub/icons` write, wherever both can sit on one page, and what each gives `frisket`, which builds it.
 ---
 
 # CSS packages
 
 ## Purpose
 
-A project uses `@codenhub/styles`, `@codenhub/icons`, or both, with or without Tailwind, and gets the same result, as [the roadmap](../roadmap.md#current-focus) records. Each package was designed alone, so "both on one page" is not settled anywhere: where an icon's rule stands against a component's or a utility's, which variants each takes, and which names each may use. This document settles it. It is what `@codenhub/icons` is brought to, and what each package's `gampi` source writes.
+A project uses `@codenhub/styles`, `@codenhub/icons`, or both, with or without Tailwind, and gets the same result, as [the roadmap](../roadmap.md#current-focus) records. Each package was designed alone, so "both on one page" is not settled anywhere: where an icon's rule stands against a component's or a utility's, which variants each takes, and which names each may use. This document settles it. It is what `@codenhub/icons` is brought to, and what each package's `frisket` source writes.
 
 What each package draws, and how, stays in its own documentation: [the styles model](../../packages/styles/docs/internal/model.md) and [the icons registry](../../packages/icons/docs/internal/registry-architecture.md). This document holds only what the two must agree on.
 
@@ -22,7 +22,7 @@ What each package draws, and how, stays in its own documentation: [the styles mo
 
 ### One order, stated first
 
-Both packages use Tailwind's four layers in Tailwind's order: `theme`, `base`, `components`, `utilities`. Every stylesheet either package ships, and every stylesheet `gampi` writes, names the four in that order before it uses any other layer, with this statement or by first using them in that order:
+Both packages use Tailwind's four layers in Tailwind's order: `theme`, `base`, `components`, `utilities`. Every stylesheet either package ships, and every stylesheet `frisket` writes, names the four in that order before it uses any other layer, with this statement or by first using them in that order:
 
 ```css
 @layer theme, base, components, utilities;
@@ -46,7 +46,7 @@ A browser ranks layers in the order it first meets their names. An icons stylesh
 | `utilities`          | Every component, and every utility, such as `hidden` and `mt-4`.                      | Nothing.                                                                                        |
 | _unlayered_          | Forced-colours overrides, closed dialog and popover rules, solo classes, `@property`. | The motion keyframes.                                                                           |
 
-The two sublayers of `utilities` are stated in one order, families first, after the four layers, by every stylesheet `@codenhub/icons` ships and by its `gampi` source:
+The two sublayers of `utilities` are stated in one order, families first, after the four layers, by every stylesheet `@codenhub/icons` ships and by its `frisket` source:
 
 ```css
 @layer utilities.families, utilities.icons;
@@ -79,7 +79,7 @@ Rejected:
 
 Both packages take one list, the one `@codenhub/styles` already ships on every route: `sm`, `md`, `lg`, `xl`, `2xl`, `hover`, `focus`, `focus-visible`, `active`, and `dark`, one at a time. `md:ic-lg` and `hover:ic-anim-spin` then work on every route, as `md:flex` does, so the size classes become utilities the icons plugin registers too. `md:hover:ic-anim-spin` does not, as `md:hover:underline` does not. [Generator → Variants](../../packages/styles/docs/internal/generator.md#variants) records why the list is closed and why variants do not stack. Its reasons do not depend on which package's class a variant wraps.
 
-Each variant means the same in both packages. The breakpoints are Tailwind's, and `dark` matches what `@codenhub/styles` matches: `.dark` on the root, `.theme-dark` and `[data-theme="dark"]` on an ancestor, and the dark OS preference outside a `.theme-light` or `[data-theme="light"]` subtree. `gampi` holds the list and the selector or media query each variant writes, and each package's source applies them through it. A package adds no variant of its own.
+Each variant means the same in both packages. The breakpoints are Tailwind's, and `dark` matches what `@codenhub/styles` matches: `.dark` on the root, `.theme-dark` and `[data-theme="dark"]` on an ancestor, and the dark OS preference outside a `.theme-light` or `[data-theme="light"]` subtree. `frisket` holds the list and the selector or media query each variant writes, and each package's source applies them through it. A package adds no variant of its own.
 
 ## Names
 
@@ -105,8 +105,8 @@ A package may set another package's public property where that property is docum
 
 An icon at its default size, `1em`, follows the font size of the element around it. So an icon inside a `.sm` button follows the button's text, with no class on the icon. A component that wants its icons at a size other than its text sets that size itself, as the alert does.
 
-## What a package gives `gampi`
+## What a package gives `frisket`
 
-Each package exports a source, as [CSS build](./css-build.md#a-source) defines it: code that writes the CSS for the classes a project names. `gampi` reads the project's files, hands each source the words it found, and writes what the sources return; it knows neither package.
+Each package exports a source, as [CSS build](./css-build.md#a-source) defines it: code that writes the CSS for the classes a project names. `frisket` reads the project's files, hands each source the words it found, and writes what the sources return; it knows neither package.
 
-`gampi` holds what both must write the same way: the variants and what each writes, the four-layer statement above, and `writeCandidate`, which writes a class under a variant from its plain rules. Each package writes its rules into its own layer, since it is the one that knows which of its rules stay outside any layer, as the icons' keyframes do. `@codenhub/icons` gives `writeCandidate` an icon class's plain rules, wraps what it writes in `@layer utilities.icons`, and states the sublayer order itself. `@codenhub/styles` merges the utilities into its layers by Tailwind's sort keys, and ships its own classes already compiled under each variant, since their selectors do not say which class a rule belongs to ([CSS build → A CSS file](./css-build.md#a-css-file)). Classes from two packages never share a layer, so `gampi` never orders one package's rule against another's: the layers do.
+`frisket` holds what both must write the same way: the variants and what each writes, the four-layer statement above, and `writeCandidate`, which writes a class under a variant from its plain rules. Each package writes its rules into its own layer, since it is the one that knows which of its rules stay outside any layer, as the icons' keyframes do. `@codenhub/icons` gives `writeCandidate` an icon class's plain rules, wraps what it writes in `@layer utilities.icons`, and states the sublayer order itself. `@codenhub/styles` merges the utilities into its layers by Tailwind's sort keys, and ships its own classes already compiled under each variant, since their selectors do not say which class a rule belongs to ([CSS build → A CSS file](./css-build.md#a-css-file)). Classes from two packages never share a layer, so `frisket` never orders one package's rule against another's: the layers do.
