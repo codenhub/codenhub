@@ -1,22 +1,17 @@
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import frisket from "frisket/vite";
 import { defineConfig } from "vite";
 
 import lucide from "../dist/data/lucide.js";
-import { viteIcons } from "../dist/vite.js";
+import { icons } from "../dist/frisket.js";
 
 const __dirname = fileURLToPath(new URL(".", import.meta.url));
 
 export default defineConfig({
   root: resolve(__dirname, "../playground"),
-  plugins: [
-    viteIcons({
-      families: [lucide],
-      defaultPrefix: "lucide",
-      content: [resolve(__dirname, "../playground/index.html"), resolve(__dirname, "../playground/main.ts")],
-    }),
-  ],
+  plugins: [frisket({ sources: [icons({ families: [lucide], defaultPrefix: "lucide" })] })],
   resolve: {
     alias: {
       "@codenhub/styles/native": resolve(__dirname, "../../styles/dist/native.css"),

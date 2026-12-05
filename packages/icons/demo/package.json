@@ -12,6 +12,7 @@
     "@codenhub/app-shell": "workspace:*",
     "@codenhub/icons": "workspace:*",
     "@codenhub/styles": "workspace:*",
+    "frisket": "workspace:*",
     "vite": "catalog:"
   },
   "codenhub": {

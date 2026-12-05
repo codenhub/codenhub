@@ -1,6 +1,6 @@
 ---
 status: APPROVED
-last_updated: 2026-11-03
+last_updated: 2026-12-05
 scope: "@codenhub/app-shell: what it provides to the three deploy surfaces and the contract each host must satisfy."
 ---
 
@@ -52,9 +52,9 @@ The header and footer size their content to `--shell-max-width` (default `80rem`
 
 ## Icons
 
-Chrome icons are `@codenhub/icons` classes in **CSS mode**: `ic-lucide-*` for UI icons, and `ic-simple-icons-github` and `ic-simple-icons-npm` for the brand marks. The marks were inline `<svg>` until `@codenhub/icons` 0.3.0 shipped the `simple-icons` family; they set `--ic-color: currentcolor`, since GitHub's brand color is near-black and would vanish on the dark theme. The vanilla hosts still hand-author inline `<svg>` marks, and `.shell-action-brand` sizes both forms.
+Chrome icons are `@codenhub/icons` classes drawn as **CSS masks**: `ic-lucide-*` for UI icons, and `ic-simple-icons-github` and `ic-simple-icons-npm` for the brand marks. The marks were inline `<svg>` until `@codenhub/icons` 0.3.0 shipped the `simple-icons` family; they set `--ic-color: currentcolor`, since GitHub's brand color is near-black and would vanish on the dark theme. The vanilla hosts still hand-author inline `<svg>` marks, and `.shell-action-brand` sizes both forms.
 
-CSS mode is required because the icons Vite plugin skips `node_modules` in both its `transform` and its scan, and a pnpm workspace package resolves under `node_modules`. In CSS mode the plugin instead generates mask rules from a `content` glob, and those rules apply to any `<i class="ic-…">` element regardless of which file authored it. SVG mode would leave the shell's icons unrendered.
+Masks are required because the icons Vite plugin's inline SVG mode skips `node_modules` in its `transform`, and a pnpm workspace package resolves under `node_modules`. The `frisket` source of `@codenhub/icons` instead writes mask rules for the classes a `content` glob names, and those rules apply to any `<i class="ic-…">` element regardless of which file authored it. Inline SVG mode would leave the shell's icons unrendered.
 
 `packages/icons/demo` and `packages/styles/demo` also consume `./styles.css` directly, as non-Astro Vite hosts — the shell's markup is plain HTML/CSS, so nothing here requires Astro specifically. See the Host contract below for the build-time integration steps, and `docs/internal/vanilla-host-markup.md` for the literal markup those two hosts hand-author to match, since neither has a `base-layout.astro` to render it for them.
 
@@ -62,8 +62,8 @@ CSS mode is required because the icons Vite plugin skips `node_modules` in both 
 
 Any host consuming the shell — Astro or not — must:
 
-1. Register `@codenhub/icons/vite` in its Vite (or Astro) config with `mode: "css"`, the `lucide` and `simple-icons` families, and a `content` entry covering this package's components, e.g. `path.join(packagesRoot, "app-shell/src/**/*.astro")`.
-2. Import the generated `virtual:icons.css` module somewhere it actually loads. `base-layout.astro` does this itself, since Astro never runs `transformIndexHtml` for its own pages; a non-Astro host (`packages/icons/demo`, `packages/styles/demo`) has no such layout, so it imports `virtual:icons.css` from its own JS entry point instead. In CSS mode that stylesheet carries the base rules (the `1em` box, the `ic-xs`–`ic-xl` size classes) alongside the generated masks — skip it and every shell icon renders `0×0`. A host must **not** also `@import "@codenhub/icons"` — that only ships the base a second time, and the copy that loses the cascade is the one `styles.css` needs to win. A host that keeps its own `@codenhub/icons` mode (as `apps/docs` and `apps/demo` may) still adds the `content` entry so the shell's classes reach whichever stylesheet that mode generates.
+1. Register `frisket/vite` in its Vite (or Astro) config with the source from `@codenhub/icons/frisket`, given the `lucide` and `simple-icons` families, and a `content` entry covering this package's components, e.g. `"../../packages/app-shell/src/**/*"`, as `apps/demo` does.
+2. Import the generated `virtual:icons.css` module somewhere it actually loads. `base-layout.astro` does this itself, since Astro never runs `transformIndexHtml` for its own pages; a non-Astro host (`packages/icons/demo`, `packages/styles/demo`) has no such layout, so it imports `virtual:icons.css` from its own JS entry point instead. That stylesheet carries the base rules (the `1em` box, the `ic-xs`–`ic-xl` size classes) alongside the generated masks — skip it and every shell icon renders `0×0`. A host must **not** also `@import "@codenhub/icons"` — that only ships the base a second time, and the copy that loses the cascade is the one `styles.css` needs to win. A host that delivers its own icons another way (as `apps/docs` does) still adds the `content` entry so the shell's classes reach whichever stylesheet it generates.
 3. `@import "@codenhub/app-shell/styles.css";` in its global stylesheet, after its `@codenhub/styles` import.
 4. Import `@codenhub/styles` — either `/tw` or `/native` — so the tokens `styles.css` reads are defined.
 5. Give its `<main>` `id="main-content"` for the skip link, and wrap its content in `.shell-content` (or match `--shell-max-width` and `--shell-gutter` itself) so the page lines up with the header and footer.
