@@ -1,6 +1,6 @@
 ---
 status: IMPLEMENTED
-last_updated: 2026-12-01
+last_updated: 2026-12-05
 scope: Coding conventions for every package and app in the workspace.
 ---
 
@@ -40,7 +40,7 @@ A package ships only what its consumer asked for, in as little code as does the 
   2. Shipping code a consumer did not ask for. Every consumer pays for it, whether they use it or not.
   3. A tangle of dependencies, integrations, and required configuration. A consumer cannot take one part without the others, and a change to one part reaches all of them.
 - **Packages are general-purpose.** A package usually starts because one app or package needs it, but it is built for the other cases its job covers, and its name and API say what it does, not who needed it first. A package named or shaped after its first use is not found by, or does not fit, the next project that needs the same thing, which then writes a second one. General-purpose means not tied to the first use; it does not mean options no one has asked for, which the goal of less code rules out.
-- **Less setup, but not at every consumer's expense.** A package works with as little setup as it can: defaults that suit the common case and no required configuration. When less setup would mean installing something for every consumer, the consumer who needs it does the setup instead, since only what a consumer asked for comes first. `@codenhub/styles` rejected making `npx @codenhub/styles build` work in an empty folder through Tailwind CSS, which would have installed 19 MB for every consumer, including those who only link its CSS ([Build command](../../packages/styles/docs/internal/cli.md#the-command-tree-shakes-it-does-not-compile)).
+- **Less setup, but not at every consumer's expense.** A package works with as little setup as it can: defaults that suit the common case and no required configuration. When less setup would mean installing something for every consumer, the consumer who needs it does the setup instead, since only what a consumer asked for comes first. `@codenhub/styles` rejected making `npx @codenhub/styles build` work in an empty folder through Tailwind CSS, which would have installed 19 MB for every consumer, including those who only link its CSS ([frisket source](../../packages/styles/docs/internal/frisket.md#the-source-compiles-nothing)).
 
 ### Few dependencies
 
@@ -52,7 +52,7 @@ The principle is about what reaches a package's consumers: its `dependencies`, a
 - **A tool used to start faster is a step.** A dependency taken because it was quicker to build on stays until the package owns the part it covers, and the package's roadmap records that plan, as [the build styles owns](../../packages/styles/docs/internal/roadmap.md#a-build-the-package-owns-with-tailwind-as-an-adapter) does.
 - **Code two packages share starts private,** as [A private workspace package](../specs/packages-lifecycle.md#a-private-workspace-package) describes.
 
-Each dependency costs a consumer in three ways, as the `@codenhub/styles` [build command](../../packages/styles/docs/internal/cli.md#the-command-tree-shakes-it-does-not-compile) shows: an install they would not otherwise make, an output that varies with a version this repository can neither test nor pin, and behavior the package has to work around rather than decide. The cost accepted in exchange is code the project writes and maintains itself.
+Each dependency costs a consumer in three ways, as the `@codenhub/styles` [frisket source](../../packages/styles/docs/internal/frisket.md#the-source-compiles-nothing) shows: an install they would not otherwise make, an output that varies with a version this repository can neither test nor pin, and behavior the package has to work around rather than decide. The cost accepted in exchange is code the project writes and maintains itself.
 
 The principle does not remove a dependency by itself. An existing one stays until a change weighs it and finds owning the part worth that code.
 

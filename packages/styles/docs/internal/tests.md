@@ -1,6 +1,6 @@
 ---
 status: APPROVED
-last_updated: 2026-11-30
+last_updated: 2026-12-05
 scope: `@codenhub/styles` package test strategy.
 ---
 
@@ -70,9 +70,8 @@ packages/styles/
     integration/
       adapter.test.ts
       classes.test.ts
-      cli-write.test.ts
-      cli.test.ts
       exports.test.ts
+      frisket.test.ts
       generate.test.ts
       own.test.ts
       purge.test.ts
@@ -80,7 +79,7 @@ packages/styles/
       size.test.ts
       source.test.ts
       utilities.test.ts
-      vite.test.ts
+    frisket-build.ts
 ```
 
 ## `playground/`
@@ -115,7 +114,7 @@ Rendering contracts are asserted primarily through computed styles on the shared
 - `box.spec.ts` covers the `box` helper on elements no component names: the ink an aesthetic gives a box with no intent, a neutral box on and off a plate, a helper nested in a component, and the press and hover states.
 - `contrast.spec.ts` holds `prefers-contrast: more` to what `docs/accessibility.md` promises, on the built files: every line the package rests below 3:1 reaches it in both themes, and glass turns opaque.
 - `preferences.spec.ts` checks that `data-contrast` and `data-motion` on `<html>` draw what the media queries they stand for draw, and override the system when the two disagree, across components, aesthetics, solo classes, native elements, and the reset.
-- `icons.spec.ts` builds one page with `chs build` and `chi build` from `@codenhub/icons` and checks that a utility on an icon, such as `md:hidden` or `size-6`, beats the icon's own rules in either load order, which [CSS packages](../../../../docs/specs/css-packages.md) promises.
+- `icons.spec.ts` builds one page with `frisket build`, with this package's source, and `chi build` from `@codenhub/icons` and checks that a utility on an icon, such as `md:hidden` or `size-6`, beats the icon's own rules in either load order, which [CSS packages](../../../../docs/specs/css-packages.md) promises.
 - `tw-consumer.spec.ts` compiles a page through `/tw` from its own markup with the Tailwind CLI and holds it to the same page on the compiled `dist/index.css`, by class and through `@apply`, and checks the build is tree-shaken.
 - Elevation is asserted off the composited `box-shadow` rather than off `--ui-elevation`: the claim is that one unitless number scales the geometry an aesthetic supplies, which is only observable after the multiplication. Both the plain step and the neobrutalist slab are covered, along with the non-inheritance (an unclassed descendant of a raised container takes no depth) and the per-element opt-in (its own elevation class still reaches it regardless of the container around it).
 - Form checks retain direct and inherited fill coverage for unchecked checkbox and radio boundaries, along with focus, forced-color, and reduced-motion behavior.
@@ -140,13 +139,11 @@ Node-based Vitest checks validate every published target. Every compiled export 
 
 `adapter.test.ts` holds the two paths to each other: each compiled entry that has a `/tw` counterpart, every one but `dist/palette.css`, is compiled again from it with the Tailwind installed, naming every utility it ships, through the `@tailwindcss/node` that `@tailwindcss/cli` brings: the package's own `@tailwindcss/node` pins the catalog's `tailwindcss` exactly, so it would compile with that release whatever the Tailwind workflow installs. `size.test.ts` compiles its consumer builds the same way, through `tests/integration/tailwind.ts`. The two must emit the same rules in the same order. On the Tailwind release `src/base/` was copied from, that is byte for byte apart from Tailwind's banner and the `--tw-*` registrations, which are compared as sets. On another release, as the Tailwind workflow runs it, Tailwind's theme values and Preflight are that release's, so the package's components and utilities are compared alone, with the one value Lightning CSS 1.32 spells differently, `calc(infinity * 1px)`, read as 1.33 spells it; and a separate test fails when the lockfile moves the catalog's Tailwind off the release `src/base/` was copied from.
 
-`cli-write.test.ts` checks how `chs build` writes its temporary file, through a stubbed `fs.open`, since a test cannot plant a link at a name the build picks at random: the file is created exclusively under a name no one can guess, another name is taken when one is taken, and a failed write removes it and leaves the previous stylesheet whole, the hardening [Replacing the output](./cli.md#replacing-the-output) records.
-
-`purge.test.ts` holds the tree-shaking `chs build` runs to the stylesheets the command reads: with their variants put in, they parse and write back unchanged, purging each to its own classes gives the compiled stylesheet, every class a trim may drop is in the source, and each variant is offered on the axis classes. Which selectors a set of used classes can match, which rules and selectors a purge drops, and the readable output `--no-minify` writes are held by `src/tree.test.ts` in `frisket`.
+`purge.test.ts` holds the tree-shaking the source runs to the stylesheets it reads: with their variants put in, they parse and write back unchanged, purging each to its own classes gives the compiled stylesheet, every class a trim may drop is in the source, and each variant is offered on the axis classes. Which selectors a set of used classes can match, which rules and selectors a purge drops, and the readable output `--no-minify` writes are held by `src/tree.test.ts` in `frisket`.
 
 `own.test.ts` holds the variants `dist/classes.json` puts into `dist/index.css`, `dist/components.css`, and `dist/native.css` to the utilities layer Tailwind compiles from each one's `/tw` entry with every class a trim may drop, so for the same classes a trim writes what it wrote from `dist/purge/index.css` before 0.12.0. It compiles with the release `src/base/` was copied from, through the package's own `@tailwindcss/node`, with `tailwindcss` resolved to that release's, since it holds bytes the build wrote: 4.3.2 minifies the same rules differently, merging `.focus:interactive:focus` into `.focus:hoverable:focus`. `classes.test.ts` holds how words are read from content: a half step such as `px-1.5` is found, and the package's own docs give the same package classes as the scan before 0.12.0, whose words held no dot or slash.
 
-`vite.test.ts` runs the [Vite plugin](./vite.md) inside a real Vite: builds through JavaScript, CSS, Sass, and Lightning CSS imports, an SSR build, the dev server and its live updates over its WebSocket, `vite build --watch`, the files the scan leaves out, every failure it reports, and the byte equality with `chs build` that [The same stylesheet](./vite.md#the-same-stylesheet-as-chs-build) records. It runs against the catalog Vite and, in `.github/workflows/vite.yml`, against the other releases the peer range covers. The `.gitignore` matcher it runs on is held to `git ls-files --others --exclude-standard` on the same files by `src/walk.test.ts` in `@codenhub/file-scanner`, and the CSS tree and tree-shaker by `src/tree.test.ts` in `frisket`; `purge.test.ts` here holds them on the stylesheets the package ships.
+`frisket.test.ts` runs the [frisket source](./frisket.md) as frisket calls it, and `frisket build` from the built package over a temporary project through `tests/frisket-build.ts`, which the browser suites that need a trimmed stylesheet use too: the words `styles()` claims, the imports it replaces and the one it refuses, the complete stylesheet trimmed to the classes used with their variants and utilities and purged to every class back to `dist/index.css`, the aesthetics it adds, each copy of the package's files it claims, every failure it reports, and that the bundle imports nothing beyond Node.js built-ins and `frisket`. The Vite plugin that replaces an import is `frisket/vite`, run inside a real Vite by `src/vite/plugin.test.ts` in `frisket`, which `.github/workflows/vite.yml` runs against the releases its peer range covers. The `.gitignore` matcher frisket reads files with is held to `git ls-files --others --exclude-standard` on the same files by `src/walk.test.ts` in `@codenhub/file-scanner`, and the CSS tree and tree-shaker by `src/tree.test.ts` in `frisket`; `purge.test.ts` here holds them on the stylesheets the package ships.
 
 `utilities.test.ts` holds `dist/utilities.json`, the table the [generator](./generator.md) writes Tailwind utilities from, to the Tailwind installed, through the `@tailwindcss/node` that `@tailwindcss/cli` brings, as `adapter.test.ts` does: each utility, plain and under each of the ten variants, declares what Tailwind declares for it; the theme values the table ships are those of the release `src/base/` was copied from, compiled as `own.test.ts` compiles, since a project that does not run Tailwind has no release of its own and those values change between releases, as `--font-sans` did in 4.3.4; the utilities sort in the order Tailwind writes them; and the rules of the complete stylesheet's utilities layer, with its variants put in, that carry a key carry them in order.
 
@@ -178,7 +175,7 @@ Node-based Vitest checks validate every published target. Every compiled export 
 
 About 694 bytes of each of the three `/tw` rows are the nine `--tw-*` registrations `/tw` ships itself, with the fallbacks Tailwind's polyfills write for them, because Tailwind registers each only on a page that uses a utility setting it, and registers nothing a utility body sets by hand. `dist/aesthetics/index.css` carries no Tailwind banner, as it carries none of Tailwind's CSS.
 
-The `dist/classes.json` and `dist/utilities.json` rows are under a ceiling too: `chs build` and the Vite plugin read those files and no page serves them, but every consumer installs them, as [Build command](./cli.md) and [Generator](./generator.md) accept.
+The `dist/classes.json` and `dist/utilities.json` rows are under a ceiling too: the source reads those files and no page serves them, but every consumer installs them, as [The frisket source](./frisket.md#the-source-compiles-nothing) and [Generator](./generator.md) accept.
 
 The `/tw` rows are the package's cost over Tailwind alone on the same page, compiled with Tailwind's polyfills on as a consumer's CLI or Vite build compiles it, so a Tailwind release that changes Preflight moves no ceiling. The compiled files are also checked for Tailwind's fallbacks for browsers without `color-mix()` or `@property`, which the compiled build does not write, and a page that names no package class is checked for having no component rule.
 
@@ -211,4 +208,4 @@ pnpm test:browser:watch styles
 
 Vitest likewise reads the output built by root tooling. Its configuration must not invoke `pnpm build` through setup hooks; direct package-script runs that skip root prerequisites require an existing `dist` tree.
 
-`test:coverage` runs the same integration suite and writes a V8 coverage report over the package's TypeScript in `src/`: the `chs` build command, the Vite plugin, and the trimming engine they share. The CSS it ships is held by the browser suite instead, since V8 cannot instrument a stylesheet; `vitest.config.ts` limits the report to `src/**/*.ts` so the figure says something about the code it measures.
+`test:coverage` runs the same integration suite and writes a V8 coverage report over the package's TypeScript in `src/`: the `frisket` source and the trimming it runs. The CSS it ships is held by the browser suite instead, since V8 cannot instrument a stylesheet; `vitest.config.ts` limits the report to `src/**/*.ts` so the figure says something about the code it measures.

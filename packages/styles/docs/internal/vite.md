@@ -1,14 +1,16 @@
 ---
-status: IMPLEMENTED
-last_updated: 2026-11-30
-scope: Design decisions, limits, and failure modes of the Vite plugin that ships in `@codenhub/styles` as `@codenhub/styles/vite`.
+status: SUPERSEDED
+last_updated: 2026-12-05
+scope: Design decisions, limits, and failure modes of the Vite plugin `@codenhub/styles/vite` shipped until 0.12.0, which `frisket/vite` follows.
 ---
 
 # Vite plugin
 
+Superseded by `frisket/vite` with the package's [frisket source](./frisket.md). 0.13.0 removed `@codenhub/styles/vite` and its code; `frisket/vite` generalized it to any package's source and follows the decisions below, as frisket's [architecture](../../../frisket/docs/internal/architecture.md) says, and the source's own decisions moved to [The frisket source](./frisket.md). This file stays only until frisket's documentation records the plugin decisions it follows and the documents that link here point there; delete it in that change. Read every `viteStyles`, `src/vite/`, `chs build`, and `tests/integration/vite.test.ts` below as the removed code it was written for.
+
 ## Purpose
 
-`viteStyles()` gives a Vite project that does not run Tailwind the trimmed stylesheet [`chs build`](./cli.md) writes, with no command to run and no file to name. The project keeps the import it already has, `import "@codenhub/styles"` in JavaScript or `@import "@codenhub/styles";` in CSS, adds the plugin to `vite.config.js`, and the build ships only the StyleKit classes its files use. The dev server follows the files as they change. The plugin is the recommended path for a Vite project; `chs build` stays the path for every other project, with a bundler or without one, and a project that runs Tailwind CSS v4 trims through the [source entrypoint](../integrating/tailwind.md) instead.
+`viteStyles()` gives a Vite project that does not run Tailwind the trimmed stylesheet `chs build` wrote, with no command to run and no file to name. The project keeps the import it already has, `import "@codenhub/styles"` in JavaScript or `@import "@codenhub/styles";` in CSS, adds the plugin to `vite.config.js`, and the build ships only the StyleKit classes its files use. The dev server follows the files as they change. The plugin is the recommended path for a Vite project; `chs build` stays the path for every other project, with a bundler or without one, and a project that runs Tailwind CSS v4 trims through the [source entrypoint](../integrating/tailwind.md) instead.
 
 The source is `src/vite.ts` and `src/vite/`, bundled to `dist/vite.js` with its declarations by `pnpm build:vite`. The trimming engine both share is `src/trim/`, on the private `frisket`; which files are read, and the wait for a file still being written, are the private `@codenhub/file-scanner`'s. The tests are `tests/integration/vite.test.ts` here and `src/walk.test.ts` in `@codenhub/file-scanner`. Public usage is in [Vite](../integrating/vite.md).
 
@@ -34,7 +36,7 @@ Rejected, with a prototype of each on Vite 5.4.21 and 8.3.6 on 2026-11-25, on br
 
 The complete stylesheet, `@codenhub/styles`, `/components`, `/native`, and the aesthetics, `@codenhub/styles/aesthetics` and each `@codenhub/styles/aesthetics/<name>`, as `chs build` trims them with `--aesthetic`. The aesthetic names are read from the package's `exports`, as the command reads them, so a new aesthetic needs no change here. `/aesthetics` is trimmed from `dist/aesthetics/index.css`, the file it names, and each `/aesthetics/<name>` from its own.
 
-Each of the three is trimmed from its own compiled file, with the variants of the classes it defines put in from `dist/classes.json` ([Build command](./cli.md#the-command-tree-shakes-it-does-not-compile)), so a trimmed `/components` has no reset and a trimmed `/native` keeps its classless mappings. Until 0.12.0, `/components` and `/native` resolved to their compiled files, untrimmed: the command trimmed `dist/purge/index.css`, built from the complete stylesheet, which holds rules `/components` does not, and a second such file for `/components` measured 290,291 bytes more for every install. The [generator](./generator.md) writes Tailwind utilities into each of the three, from the keys `dist/utilities.json` holds for its utilities layer, and never into an aesthetic. `/theme` and `/palette` resolve to their compiled files, untrimmed; they hold tokens and axis classes every component reads. The public guide says which imports are trimmed.
+Each of the three is trimmed from its own compiled file, with the variants of the classes it defines put in from `dist/classes.json` ([The frisket source](./frisket.md#the-source-compiles-nothing)), so a trimmed `/components` has no reset and a trimmed `/native` keeps its classless mappings. Until 0.12.0, `/components` and `/native` resolved to their compiled files, untrimmed: the command trimmed `dist/purge/index.css`, built from the complete stylesheet, which holds rules `/components` does not, and a second such file for `/components` measured 290,291 bytes more for every install. The [generator](./generator.md) writes Tailwind utilities into each of the three, from the keys `dist/utilities.json` holds for its utilities layer, and never into an aesthetic. `/theme` and `/palette` resolve to their compiled files, untrimmed; they hold tokens and axis classes every component reads. The public guide says which imports are trimmed.
 
 ## Where the trimmed stylesheets are written
 
@@ -64,7 +66,7 @@ Everything under the Vite root is read, as Tailwind's automatic source detection
 - **Vite's cache folder and the plugin's own.**
 - **Stylesheets**, the extensions Vite processes as CSS: `.css`, `.less`, `.sass`, `.scss`, `.styl`, `.stylus`, `.pcss`, `.postcss`, and `.sss`. A property value is a word too, and `border: 1px solid` keeps `.solid`; Tailwind leaves them out for the same reason. The CSS inside a Vue or Svelte file is read with the rest of the file.
 - **Binary files**, by git's rule: a file with a NUL byte in its first 8,000 bytes, unless it starts with a UTF-16 byte order mark. Only those bytes are read from such a file, so a video in `public/` costs nothing. Rejected: a list of binary extensions, which is never complete.
-- **Copies of the package's own files**, by the command's rules in [How classes are found](./cli.md#how-classes-are-found).
+- **Copies of the package's own files**, by the rules in [Copies of the package's files](./frisket.md#copies-of-the-packages-files).
 
 A link to a file is read; a link to a folder is not followed, so a link cycle cannot hang the scan. A file or folder the scan cannot read fails startup naming it, as the command does, rather than build without its classes; the message says to fix its permissions or add it to `.gitignore`, or, for a `.gitignore` itself, which is read before any rule applies, to remove it. A `.gitignore` that is a link is not read, as git does not read one.
 
@@ -96,7 +98,7 @@ A stylesheet that imports the package needs one more step on Vite 5 to 7. Rollup
 
 ## Node.js and Vite versions
 
-The plugin needs Node.js 24 or newer, the package's floor, as [Node.js version](./cli.md#nodejs-version) records. Vite 5 runs on Node.js 18, so `viteStyles()` checks the version when the configuration calls it and fails naming both versions, before the scan uses `globSync`, which Node.js 22 added. The check reads the floor the command reads.
+The plugin needs Node.js 24 or newer, the package's floor, as [Node.js version](./frisket.md#nodejs-version) records. Vite 5 runs on Node.js 18, so `viteStyles()` checks the version when the configuration calls it and fails naming both versions, before the scan uses `globSync`, which Node.js 22 added. The check reads the floor the command reads.
 
 The integration suite runs against the catalog's Vite, and `.github/workflows/vite.yml` runs it against the floor of the peer range, 5.0.0, and the newest 5.x, 6.x, and 7.x, as `tailwind.yml` runs the Tailwind suite against other releases. Each job installs that Vite under the name `vite-under-test`, because Vitest 4 needs Vite 6 or newer as its own peer, and `tests/integration/vite.test.ts` loads `VITE_UNDER_TEST` when it is set.
 
@@ -113,6 +115,6 @@ The integration suite runs against the catalog's Vite, and `.github/workflows/vi
 
 ## Failure modes
 
-Every failure is thrown as an `Error` whose message starts with `@codenhub/styles/vite: ` and says what to do; Vite prints it and stops the build or the server's start. `tests/integration/vite.test.ts` runs each one. The reasons: a Node.js older than 24, naming both versions; a `content` that is not an array of strings, or that holds an empty one; a `content` entry that matches no file, naming the entry and the root, with the likelier causes the scanner names, as [Content globs that match nothing](./cli.md#content-globs-that-match-nothing) records; a file or folder the scan cannot read, with Node.js's code, naming it; and a trimmed file or its folder that cannot be written, with Node.js's reason and code and the advice to set `cacheDir` to a folder the build can write to. In the dev server, a write that fails after startup is shown on the page and in the terminal instead, as [Live update](#live-update) records.
+Every failure is thrown as an `Error` whose message starts with `@codenhub/styles/vite: ` and says what to do; Vite prints it and stops the build or the server's start. `tests/integration/vite.test.ts` runs each one. The reasons: a Node.js older than 24, naming both versions; a `content` that is not an array of strings, or that holds an empty one; a `content` entry that matches no file, naming the entry and the root, with the likelier causes the scanner names, as frisket's [Troubleshooting](../../../frisket/docs/troubleshooting.md#a-content-entry-matches-no-file) records; a file or folder the scan cannot read, with Node.js's code, naming it; and a trimmed file or its folder that cannot be written, with Node.js's reason and code and the advice to set `cacheDir` to a folder the build can write to. In the dev server, a write that fails after startup is shown on the page and in the terminal instead, as [Live update](#live-update) records.
 
 The warning for an alias the project set is the one message that does not stop anything.
