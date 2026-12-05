@@ -195,7 +195,7 @@
     "@phosphor-icons/core": "2.1.1",
     "@types/node": "catalog:",
     "@vitest/coverage-v8": "catalog:",
-    "frisket": "workspace:*",
+    "frisket": "catalog:",
     "gilbarbara-logos": "github:gilbarbara/logos#dafdf2df1334b2327497bfff40111aff0713c992",
     "line-md": "3.0.5",
     "lucide-static": "1.83.0",
