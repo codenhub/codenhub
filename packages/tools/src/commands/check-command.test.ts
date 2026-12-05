@@ -50,12 +50,16 @@ async function runCheck(
   packages: readonly WorkspacePackage[],
   register?: string,
   flags: readonly string[] = [],
+  files: Readonly<Record<string, string>> = {},
 ): Promise<RunResult> {
   const root = await mkdtemp(join(tmpdir(), "codenhub-check-"));
   if (register !== undefined) {
     await mkdir(join(root, REGISTER_DIRECTORY), { recursive: true });
     await writeFile(join(root, REGISTER_FILE), register, "utf8");
   }
+  await Promise.all(
+    Object.entries(files).map(async ([path, contents]) => writeFile(join(root, path), contents, "utf8")),
+  );
 
   const lines: string[] = [];
   const context: CommandContext = {
@@ -240,6 +244,27 @@ describe("hub check", () => {
     );
 
     expect(result.output).not.toContain("Exception register");
+  });
+
+  it("warns about an agent document over its budget without failing the run", async () => {
+    const result = await runCheck([createPackage("@codenhub/error")], undefined, [], {
+      "AGENTS.md": "a".repeat(12 * 1024 + 1),
+    });
+
+    expect(result.exitCode).toBe(EXIT_SUCCESS);
+    expect(result.output).toContain("Agent document budgets");
+    expect(result.output).toContain("AGENTS.md");
+    expect(result.output).toContain("12289 bytes (12 KiB), over its 12 KiB budget (12288 bytes)");
+  });
+
+  it("keeps an over-budget agent document out of the JSON report", async () => {
+    const result = await runCheck([createPackage("@codenhub/error")], undefined, ["--json"], {
+      "AGENTS.md": "a".repeat(12 * 1024 + 1),
+    });
+
+    expect(JSON.parse(result.output)).toEqual([
+      { findings: [], package: "@codenhub/error", unusedWaivers: [], waived: 0 },
+    ]);
   });
 
   it("emits findings and waivers as JSON on request", async () => {
