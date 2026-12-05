@@ -1,3 +1,4 @@
+import type { OverBudgetDocument } from "../checks/agent-document-budgets.ts";
 import type { CheckExceptions } from "../checks/exceptions.ts";
 import { runCheckRules, type Finding } from "../checks/rule.ts";
 import { mapConcurrent } from "../process/concurrency.ts";
@@ -19,6 +20,8 @@ interface CheckReport {
   packages: PackageReport[];
   /** Register entries naming a package that is not in the workspace. */
   unknownPackages: string[];
+  /** Agent documents larger than their size budget. */
+  overBudgetDocuments: OverBudgetDocument[];
 }
 
 function inspectPackage(
@@ -60,6 +63,7 @@ async function inspectPackages(context: CommandContext): Promise<CheckReport> {
   // The rules pull in a Markdown parser, which every other command can do without.
   const { loadCheckExceptions } = await import("../checks/exceptions.ts");
   const { createCheckRules } = await import("../checks/registry.ts");
+  const { findOverBudgetAgentDocuments } = await import("../checks/agent-document-budgets.ts");
   const [exceptions, rules] = [await loadCheckExceptions(context.workspace.root), createCheckRules(context.workspace)];
   const packages = context.selection.targets.map(({ package: workspacePackage }) => workspacePackage);
 
@@ -78,7 +82,11 @@ async function inspectPackages(context: CommandContext): Promise<CheckReport> {
     );
   });
 
-  return { packages: reports, unknownPackages: findUnknownRegisterPackages(context, exceptions) };
+  return {
+    overBudgetDocuments: await findOverBudgetAgentDocuments(context.workspace.root),
+    packages: reports,
+    unknownPackages: findUnknownRegisterPackages(context, exceptions),
+  };
 }
 
 function describeStatus(report: PackageReport): SummaryRow {
@@ -149,11 +157,38 @@ function reportDeadWaivers(context: CommandContext, report: CheckReport): void {
   }
 }
 
+function formatKib(bytes: number): string {
+  return `${Number((bytes / 1024).toFixed(1))} KiB`;
+}
+
+/**
+ * Reports the documents agents read that have grown past their size budget.
+ *
+ * They belong to no package, so they are measured on every run whatever it selects.
+ * Growth is for review to notice, so this never changes the exit code.
+ * @param context Command invocation.
+ * @param report Inspection results for the whole run.
+ */
+function reportOverBudgetDocuments(context: CommandContext, report: CheckReport): void {
+  if (report.overBudgetDocuments.length === 0) {
+    return;
+  }
+  context.reporter.blank();
+  context.reporter.step("Agent document budgets");
+  for (const { budget, path, size } of report.overBudgetDocuments) {
+    context.reporter.info(`  warn   ${path}`);
+    context.reporter.detail(
+      `         ${size} bytes (${formatKib(size)}), over its ${formatKib(budget)} budget (${budget} bytes)`,
+    );
+  }
+}
+
 function reportRun(context: CommandContext, report: CheckReport): void {
   for (const packageReport of report.packages) {
     reportFindings(context, packageReport);
   }
   reportDeadWaivers(context, report);
+  reportOverBudgetDocuments(context, report);
   const rows = report.packages.map(describeStatus);
   context.reporter.blank();
   // The findings above are the report; a table repeating that everything else
