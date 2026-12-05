@@ -154,6 +154,8 @@ Every document is listed in [`docs/README.md`](../README.md). Adding, moving, or
 
 ### Explain, don't compress
 
+This section holds for [documents that teach](#documents-that-teach), such as guides, READMEs, and public package docs, whose reader is new to what they describe. A specification, a guideline, `CONTRIBUTING.md`, or an `AGENTS.md` is read to check or follow a rule: it states each rule and its reason once, without the examples and restatement a newcomer needs, because every contributor and agent reads it again on unrelated work.
+
 The usual failure is a sentence that names five behaviors so each counts as mentioned. Unpack it. For each behavior, say what happens, why when the reason helps the reader predict related behavior, and what to do about it, with an example when it is not obvious.
 
 Before, compliant but unusable:
