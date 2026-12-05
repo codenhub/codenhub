@@ -44,13 +44,9 @@ Each issue carries one label from each group that applies:
 
 `status:upstream` means the issue waits on a change in a dependency you maintain, as [below](#a-defect-found-mid-task) describes. A defect found in this repository carries `found-in:repo`, as in `--label "type:bug,pkg:error,found-in:repo"`, and its workaround names it as `codenhub/codenhub#123`, which reads the same in an app outside this repository.
 
-`.github/labels.json` holds the fixed groups. The `pkg:` and `app:` labels are derived from the workspace rather than listed, so `pnpm hub labels` syncs them all to GitHub: it creates or updates each label in the list and one per package and app. Run it after adding a package or app or editing the list; [tooling](docs/tooling.md#issue-labels) describes the command. A project that lists its `pkg:` and `app:` labels instead adds an entry in the change that adds the package or app, and syncs the list through `gh`:
+`.github/labels.json` holds the fixed groups. The `pkg:` and `app:` labels are derived from the workspace rather than listed, so `pnpm hub labels` syncs them all to GitHub: it creates or updates each label in the list and one per package and app. Run it after adding a package or app or editing the list; [tooling](docs/tooling.md#issue-labels) describes the command.
 
-```sh
-node -e 'for (const l of require("./.github/labels.json")) require("node:child_process").execFileSync("gh", ["label", "create", l.name, "--color", l.color, "--description", l.description, "--force"], { stdio: "inherit" })'
-```
-
-Neither deletes a label, since deleting one strips it from every issue that carries it; remove a label that is no longer listed by hand. Renaming a label on GitHub, rather than creating it again, keeps it on its issues. The `type:` and `status:` labels do not depend on the project, so a GitHub organization can make them its default labels, and a new repository then starts with the labels the issue forms and Dependabot apply.
+It never deletes a label, since deleting one strips it from every issue that carries it; remove a label that is no longer listed by hand. Renaming a label on GitHub, rather than creating it again, keeps it on its issues. The `type:` and `status:` labels do not depend on the project, so a GitHub organization can make them its default labels, and a new repository then starts with the labels the issue forms and Dependabot apply.
 
 ### A defect found mid-task
 
@@ -211,26 +207,7 @@ pnpm hub publish kbd
 git push origin "@codenhub/kbd@0.1.0"
 ```
 
-[`docs/specs/packages-lifecycle.md`](docs/specs/packages-lifecycle.md) owns the rules and [CI](docs/ci.md) the workflow.
-
-### Trying a fix before its release
-
-A fix merged to `main` reaches an app that installs from npm only once the package is released. When the app that found the defect should confirm the fix first, there are two ways to put it in the app's hands before a stable release.
-
-To confirm one fix in one app, install a tarball, which leaves nothing behind on npm. The app installs the `.tgz` file by path, and goes back to a released version once one carries the fix:
-
-```sh
-pnpm hub build error
-cd packages/error && pnpm pack
-```
-
-To let more than one app, or more than one person, try it, cut a pre-release: an ordinary release with a SemVer suffix, cut and tagged as above:
-
-```sh
-pnpm hub release error --cut=0.3.1-beta.1
-```
-
-A pre-release publishes under the `next` dist-tag, so `npm install` without a version and the documentation site keep the current stable release. An app opts in with `pnpm add @codenhub/error@next` or the exact version. Each pre-release still uses up its version number on npm, and a package that keeps a changelog gets a page for it. The stable release that follows is cut with its explicit version, `--cut=0.3.1`.
+[`docs/specs/packages-lifecycle.md`](docs/specs/packages-lifecycle.md) owns the rules and [CI](docs/ci.md) the workflow. [Tooling](docs/tooling.md#trying-a-fix-before-its-release) describes how an app can try a merged fix before its release, from a tarball or a pre-release.
 
 ## Hooks
 
@@ -244,12 +221,4 @@ Three hooks run locally, all from `.githooks/`:
 
 `--no-verify` bypasses them: on `git commit` for the first two, on `git push` for the last. It is for the commit that genuinely has to land unfixed, and an agent that reaches for it MUST say so in the same breath rather than quietly route around a failing check: the point of a hook is that skipping one is visible.
 
-### Why each hook does that much and no more
-
-`pre-commit` runs only the formatters and linters `.githooks/profile.sh` declares for the stack. Type checking and tests take minutes, and a hook that slow gets bypassed until it may as well not exist; they belong to `pnpm verify`. [Workspace](docs/workspace.md#git-hooks) says which tools the profile runs and how the hooks are set up.
-
-`pre-commit` reads files from the working tree, not the index. A partly staged file is never rewritten, because re-staging it would sweep in the parts deliberately left out of the commit, and it is checked as it sits on disk. So a commit whose staged content is clean can still fail, and a file formatted on disk after its changes were staged passes while its staged content is still unformatted, which `pnpm verify` in CI then fails. After formatting a partly staged file, stage the formatted parts again and review the staged content with `git diff --cached`. Skipping such files instead would let unformatted code through in every case rather than this one.
-
-`commit-msg` checks the subject line and nothing else: a body is optional, and no hook can tell whether a message describes the commit honestly, so the mechanical half is automated and the rest stays with review. Merges, reverts, and `fixup!`, `squash!`, and `amend!` markers pass unchecked, because git composes those subjects, and rejecting a message nobody wrote would train people to reach for `--no-verify` by habit, losing the checks that matter. The 72-character limit is where practice already sat, not a number from a style guide: a subject that does not fit is either merely long or joins two changes with "and", which is the split the convention asks for anyway.
-
-`pre-push` reads the destination ref, not the branch you are on, so its refusal to push to `main` holds for a push from `main`, for an explicit refspec that targets it from elsewhere, and for a `--delete`. It also refuses a branch not named `<type>/<slug>`. That check is a hook rather than wording alone because the name is often not a choice anyone made: an agent harness creates `claude/...` or `codex/...` before the agent has read a file, and a rule about naming a branch does not read as applying to one that already has a name. Deleting a remote branch passes whatever it is called, since removing a misnamed branch is the cleanup, and tags are not checked.
+[Workspace](docs/workspace.md#why-each-hook-does-that-much-and-no-more) explains why each hook checks that much and no more: what is left to `pnpm verify`, how partly staged files are handled, and why the branch name is a hook rather than wording alone.

@@ -6,7 +6,7 @@ scope: How the validation package is built and why, for whoever changes it next.
 
 # Validation architecture
 
-This records the invariants of `@codenhub/validation` and the reasoning behind decisions that are not obvious from the code. Public behavior lives in the package docs; this is for changing the package without breaking what it relies on. What the package plans next is in [roadmap.md](roadmap.md). The core was rewritten after 0.5.1 as one pass over the input: [One pass](size-and-speed.md#one-pass) says what it replaced and what that cost, and the sections below describe the code as it is now.
+This records the invariants of `@codenhub/validation` and the reasoning behind decisions that are not obvious from the code. Public behavior lives in the package docs; this is for changing the package without breaking what it relies on. What the package plans next is in [roadmap.md](roadmap.md). The core was rewritten after 0.5.1 as one pass over the input: [One pass](size-and-speed.md#one-pass) says what it replaced and what that cost, and the files listed below describe the code as it is now.
 
 - [Purpose and threats](purpose-and-threats.md) covers what the package is for, the input it defends against, when a finding is a blocker, and the limit of issues.
 - [Validators](validators.md) covers validators as functions: factories, options, checks, builders, formats as allowlists made of parts, the two readers of an email address, format compatibility, and forms with files.
