@@ -5,6 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
+import { frisketBuild } from "../frisket-build";
 import { expect, test, type Page } from "./fixtures";
 import { settleAnimations } from "./test-utils";
 
@@ -16,13 +17,12 @@ import { settleAnimations } from "./test-utils";
    open with the same layer order, so the result does not depend on which one
    loads first. See docs/specs/css-packages.md.
 
-   Both are built the way a project without Tailwind builds them, `chs build`
-   and `chi build`, from one page. Icons is not a dependency of this package;
-   the debug app this suite serves depends on it, so its build is already in
-   place when the suite runs. */
+   Both are built the way a project without Tailwind builds them, `frisket
+   build` with this package's source and `chi build`, from one page. Icons is
+   not a dependency of this package; the debug app this suite serves depends
+   on it, so its build is already in place when the suite runs. */
 const executeFile = promisify(execFile);
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
-const chs = path.join(packageRoot, "dist", "cli.js");
 const chi = path.join(packageRoot, "debug", "node_modules", "@codenhub", "icons", "dist", "cli.js");
 
 const MARKUP = `
@@ -38,13 +38,12 @@ test.beforeAll(async () => {
   const project = await mkdtemp(path.join(tmpdir(), "styles-icons-"));
   try {
     await writeFile(path.join(project, "page.html"), MARKUP);
-    await executeFile(process.execPath, [chs, "build", "-c", "page.html", "-o", "styles.css"], { cwd: project });
     await executeFile(
       process.execPath,
       [chi, "build", "-c", "page.html", "-o", "icons.css", "--family", "lucide", "--default-prefix", "lucide"],
       { cwd: project },
     );
-    styles = await readFile(path.join(project, "styles.css"), "utf8");
+    styles = frisketBuild({ "page.html": MARKUP });
     icons = await readFile(path.join(project, "icons.css"), "utf8");
   } finally {
     await rm(project, { recursive: true, force: true });
