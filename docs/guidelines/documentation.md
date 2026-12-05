@@ -150,6 +150,8 @@ Every document is listed in [`docs/README.md`](../README.md). Adding, moving, or
 
 `AGENTS.md` files hold how to work (the root one) and the known traps of a directory (scoped ones). Rules and decisions do not go there; they belong in `docs/`, where they carry a status and a reason. The root `AGENTS.md` describes the trap format.
 
+The documents every agent reads have size budgets, owned by `hub check`, which warns when one grows past its budget ([tooling](../tooling.md#compliance-checks)); bring it back under by rewriting, not by raising the budget.
+
 ## Writing
 
 ### Explain, don't compress
