@@ -219,6 +219,8 @@ Three hooks run locally, all from `.githooks/`:
 | `commit-msg` | The subject line shape described above                       |
 | `pre-push`   | Refuses a direct push to `main`, and a misnamed branch       |
 
+`pre-commit` checks a partly staged file as it sits on disk and never rewrites it, so the parts left out of the commit stay out. After formatting one, stage the formatted parts again and review them with `git diff --cached`.
+
 `--no-verify` bypasses them: on `git commit` for the first two, on `git push` for the last. It is for the commit that genuinely has to land unfixed, and an agent that reaches for it MUST say so in the same breath rather than quietly route around a failing check: the point of a hook is that skipping one is visible.
 
 [Workspace](docs/workspace.md#why-each-hook-does-that-much-and-no-more) explains why each hook checks that much and no more: what is left to `pnpm verify`, how partly staged files are handled, and why the branch name is a hook rather than wording alone.
