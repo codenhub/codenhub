@@ -59,7 +59,7 @@ Rejected:
 - **Each package keeping its own command and plugins, thin over `frisket`.** A project that uses both then runs two commands or two plugins again, reading its files twice, which is the problem this design exists to remove.
 - **A public shell beside a private core.** It keeps two packages to maintain and two names, for a split that only paid while the core was inlined into each CSS package's own tools.
 - **`@codenhub/css-generator`, the working name.** It says what the package does, but a project types it at every install and every run, and the scope alone adds ten characters.
-- **`gampi`, the name 0.1.0 was first cut under.** npm refused to publish it as too similar to `hapi`, a rule it applies to new unscoped names near popular packages and checks only at publish time (#779). `frisket` was published first as a placeholder, `0.0.0`, to prove npm accepts it before the rename; that version is deprecated and has no release tag. Rejected with it: `@codenhub/gampi`, which npm accepts but which lengthens every install and import, the cost this name exists to avoid.
+- **`gampi`, the name 0.1.0 was first cut under.** npm refused to publish it as too similar to `hapi`, a rule it applies to new unscoped names near popular packages and checks only at publish time (#779). `frisket` was published first as placeholders, `0.0.0-stage` and `0.0.0`, to prove npm accepts it before the rename; both are deprecated and have no release tag. Rejected with it: `@codenhub/gampi`, which npm accepts but which lengthens every install and import, the cost this name exists to avoid.
 
 ## Inputs
 
