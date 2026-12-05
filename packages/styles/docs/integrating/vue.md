@@ -21,7 +21,7 @@ createApp(App).mount("#app");
 
 Running Tailwind CSS v4? Import `@codenhub/styles/tw` from a CSS entry file instead of `main.ts`, using the `@tailwindcss/vite` plugin — see [Tailwind CSS v4](./tailwind.md).
 
-Not running Tailwind? The import above ships every class. Add the package's [Vite plugin](./vite.md) to `vite.config.ts` and the same import ships only the classes your `.vue` files and the rest of the project use.
+Not running Tailwind? The import above ships every class. Add [frisket's Vite plugin](./vite.md), with the package's source, to `vite.config.ts` and the same import ships only the classes your `.vue` files and the rest of the project use.
 
 ## Force a theme
 
