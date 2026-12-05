@@ -22,19 +22,27 @@ A round is one push of fixes. Repeat until the pull request is done, for at most
 
 1. **Wait for the checks and the AI reviewers to finish.** Use the harness's pull request watcher when it has one. Otherwise run `gh pr checks <pr> --watch`.
 
-   AI reviewers often post minutes after the checks finish, so wait for each one you expect. Expect the bots that have reviewed or commented on this pull request before, and any AI reviewer the repository configures, such as one with a config file at its root. On the first push, none may have posted yet. Wait until each has reviewed the head commit. This lists who has:
+   AI reviewers often post minutes after the checks finish, so wait for each one you expect. Expect:
+
+   - each reviewer asked for in a comment since the last push, such as `@coderabbitai review` or `@codex review`, that has not answered it yet;
+   - each bot that reviews every push on its own, having reviewed earlier commits of this pull request without being asked for each one;
+   - any AI reviewer the repository configures to review automatically, such as one with a config file at its root. On the first push, none may have posted yet.
+
+   A reviewer that runs only when asked does not review again after a push, so do not wait for it on a later commit unless someone asks again. Wait until each one you expect has reviewed the head commit. This lists who has:
 
    ```sh
    gh pr view <pr> --json headRefOid,reviews --jq '.headRefOid as $head | .reviews[] | select(.commit.oid == $head) | .author.login'
    ```
 
-   A reviewer that only posts conversation comments has caught up when it has commented after the head commit. This lists who has:
+   A reviewer that only posts conversation comments has caught up when it has commented after the later of your last push and the last request for its review. Note the time of each push and request, in UTC as `2026-01-31T12:00:00Z`, rather than taking it from the head commit: a fix committed locally while a review is still running is older than that review's comments. This lists who has commented since `<time>`:
 
    ```sh
-   gh pr view <pr> --json commits,comments --jq '.commits[-1].committedDate as $head | .comments[] | select(.createdAt > $head) | .author.login'
+   gh pr view <pr> --json comments --jq '.comments[] | select(.createdAt > "<time>") | .author.login'
    ```
 
    Stop waiting for one that has not caught up after about 15 minutes, and list it in the report.
+
+   Do not push while a reviewer you expect is still reviewing the head commit, even when another has finished and you have fixes ready. Make and commit the fixes locally, and push them together once every expected reviewer has finished or you have stopped waiting for it. Each push reruns every check, and a review still running reads a commit you have already replaced, so pushing early costs a CI run and buys nothing.
 
 2. **Fix failing checks.** Read the failure before touching code:
 
