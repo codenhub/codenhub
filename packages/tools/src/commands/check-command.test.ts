@@ -83,6 +83,32 @@ function createWaiver(name: string, codes: readonly string[]): string {
   return [`## \`${name}\`: documented reason`, "", `- **Checks bypassed:** ${bypassed}.`].join("\n");
 }
 
+/**
+ * Runs the report a check prints when its selection matched no package.
+ * @param files Repository files to create, by repository-relative path.
+ * @param flags Extra arguments passed to the command line.
+ * @returns Captured output.
+ */
+async function reportUnselected(
+  files: Readonly<Record<string, string>>,
+  flags: readonly string[] = [],
+): Promise<string> {
+  const root = await mkdtemp(join(tmpdir(), "codenhub-check-"));
+  await Promise.all(
+    Object.entries(files).map(async ([path, contents]) => writeFile(join(root, path), contents, "utf8")),
+  );
+  const lines: string[] = [];
+  await createCheckCommand().reportUnselected?.({
+    options: parseArguments(["check", ...flags]).options,
+    passthrough: [],
+    reporter: createReporter({ useColor: false, write: (line) => lines.push(line), writeError: () => {} }),
+    selection: { isImplicit: true, targets: [], unownedPaths: [] },
+    tokens: [],
+    workspace: { packages: [], root },
+  });
+  return lines.join("\n");
+}
+
 describe("hub check", () => {
   it("passes a compliant package", async () => {
     const result = await runCheck([createPackage("@codenhub/tools")], undefined, ["--verbose"]);
@@ -265,6 +291,21 @@ describe("hub check", () => {
     expect(JSON.parse(result.output)).toEqual([
       { findings: [], package: "@codenhub/error", unusedWaivers: [], waived: 0 },
     ]);
+  });
+
+  it("warns about an agent document over its budget when the selection matched no package", async () => {
+    const result = await reportUnselected({ "AGENTS.md": "a".repeat(12 * 1024 + 1) });
+
+    expect(result).toContain("Agent document budgets");
+    expect(result).toContain("12289 bytes (12 KiB), over its 12 KiB budget (12288 bytes)");
+  });
+
+  it("prints nothing for a selection that matched no package when every agent document is within budget", async () => {
+    await expect(reportUnselected({ "AGENTS.md": "a".repeat(12 * 1024) })).resolves.toBe("");
+  });
+
+  it("keeps the budget warning out of JSON output when the selection matched no package", async () => {
+    await expect(reportUnselected({ "AGENTS.md": "a".repeat(12 * 1024 + 1) }, ["--json"])).resolves.toBe("");
   });
 
   it("emits findings and waivers as JSON on request", async () => {
