@@ -8,7 +8,7 @@ scope: How fast and how large the current release is, against the release before
 
 ## Purpose
 
-This answers two questions with numbers: "is it faster?", against the release before, and "is it fast enough?", against zod/mini, the library the package holds its size to ([The bar for size](architecture.md#the-bar-for-size)), with valibot beside it for reference. It is internal: [No comparison with other libraries](roadmap.md#no-comparison-with-other-libraries) still holds for what is published.
+This answers two questions with numbers: "is it faster?", against the release before, and "is it fast enough?", against zod/mini, the library the package holds its size to ([The bar for size](dependencies-and-adoption.md#the-bar-for-size)), with valibot beside it for reference. It is internal: [No comparison with other libraries](roadmap.md#no-comparison-with-other-libraries) still holds for what is published.
 
 It holds the current release only. Each minor release replaces the tables when it is cut, so the file stays one release long. The figures of an earlier release are in its changelog, which states what got faster or smaller, in its `size.json` at its release tag, and in this file's history in git. Rejected: a table per release, which grows with every release while only the latest is read; a reader comparing two old releases checks out their tags and runs the method below, which also gives numbers from one machine.
 
@@ -17,7 +17,7 @@ It holds the current release only. Each minor release replaces the tables when i
 - **Speed.** The scenarios of `bench/run.mjs`, one whole run per process, each build or library in its own process, alternated round by round, and the median of the rounds taken. A scenario run alone is faster than in a whole run, so only whole runs are compared. Absolute figures belong to one machine and one Node.js version; read the ratios. On the machine below, runs of the same build differ by up to a third, so a ratio between 0.8 and 1.25 is no change unless more rounds narrow it.
 - **The previous release.** Its tarball from npm, `npm pack @codenhub/validation@<version>`, against `dist/` of the cut, both run by the same copy of `bench/run.mjs` with the import pointed at each.
 - **Other libraries.** The same scenarios written for each, outside the repository, since this package installs neither. Each scenario keeps the whole result, as `bench/run.mjs` does, since a harness that kept only `ok` let the engine skip building the result and inflated every library's figures unevenly.
-- **Size.** What `size.json` records for this package. Against other libraries, the typical form of [The bar for size](architecture.md#the-bar-for-size), bundled with esbuild, minified and gzipped at level 9.
+- **Size.** What `size.json` records for this package. Against other libraries, the typical form of [The bar for size](dependencies-and-adoption.md#the-bar-for-size), bundled with esbuild, minified and gzipped at level 9.
 
 ## 0.7.0
 
@@ -81,7 +81,7 @@ zod 4.6.7 and valibot 1.5.0, the median of five rounds of each. The ratio is thi
 
 What to read from it:
 
-- **Under zod/mini beyond the noise:** `email()` and a `lazy` tree, at about half its speed. `email()` checks more than zod/mini's single pattern, such as that the domain is public, which is behavior, as its size is ([The bar for size](architecture.md#the-bar-for-size)). What holds the `lazy` tree back has not been measured.
+- **Under zod/mini beyond the noise:** `email()` and a `lazy` tree, at about half its speed. `email()` checks more than zod/mini's single pattern, such as that the domain is public, which is behavior, as its size is ([The bar for size](dependencies-and-adoption.md#the-bar-for-size)). What holds the `lazy` tree back has not been measured.
 - **Level with zod/mini, within the noise:** every `object` that passes, the signup form, `array` and `record`, from 0.74 to 1.01 of its speed. valibot is 1.2 to 1.9 times faster than this package on each `object` and 3.6 times on a `record`, and slower on an `array`.
 - **Faster than both:** a leaf alone, by 1.7 to 2.7 times, a `union` past its first option, by 1.8 to 2.3, and input that fails, by 2.4 to 11.
 
@@ -92,4 +92,4 @@ What to read from it:
 | With English messages and `flatten` | 8.18 kB | 7.59 kB  | 1.91 kB |
 | A lone `boolean()`                  | 1.49 kB | 3.06 kB  | 0.74 kB |
 
-The form stays under the bar. With English messages and `flatten` it is 0.59 kB over zod/mini's with its English locale, which is the English map ([The bar for size](architecture.md#the-bar-for-size)).
+The form stays under the bar. With English messages and `flatten` it is 0.59 kB over zod/mini's with its English locale, which is the English map ([The bar for size](dependencies-and-adoption.md#the-bar-for-size)).
