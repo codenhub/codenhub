@@ -44,8 +44,8 @@ function escapeRegExp(text: string): string {
 /**
  * The source of `@codenhub/icons`. It claims every word shaped like an icon
  * class, as `ic-heart`, `md:ic-lg`, or `ic-heart/1.5`, and writes the base
- * rules and the rules of the classes found, as the PostCSS plugin appends
- * them, into a stylesheet of its own beside the `@codenhub/icons` import.
+ * rules and the rules of the classes found into a stylesheet of its own
+ * beside the `@codenhub/icons` import.
  */
 export function icons(options: IconsOptions = {}): Source {
   const prefix = options.prefix ?? "ic";

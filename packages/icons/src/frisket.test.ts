@@ -3,7 +3,6 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { IconAttribution, IconFamilyData } from "./core/types.js";
 import { icons, type IconsOptions } from "./frisket.js";
-import { postcssIcons } from "./postcss/plugin.js";
 
 function createFamily(attribution: IconAttribution = "notice"): IconFamilyData {
   return {
@@ -31,18 +30,6 @@ function cssOf(options: Omit<IconsOptions, "families">, text: string): string {
   return source.css(new Set(findClasses(text, { has: (word: string) => source.isClass(word) }))) as string;
 }
 
-// What the PostCSS plugin appends for `text` and the same options.
-function postcssOf(options: Omit<IconsOptions, "families">, text: string): string {
-  const plugin = postcssIcons({ defaultPrefix: "test", families: [createFamily()], ...options });
-  let appended = "";
-
-  plugin.Once({ append: (value: unknown) => (appended += String(value)), toString: () => text }, {
-    parse: (value: string) => value,
-  } as never);
-
-  return appended;
-}
-
 describe("icons()", () => {
   it("claims the words shaped like an icon class, with one variant and a stroke width", () => {
     const source = icons();
@@ -65,12 +52,48 @@ describe("icons()", () => {
     expect(icons().delivery).toEqual({ module: "virtual:icons.css", after: "@codenhub/icons" });
   });
 
-  it("writes what the PostCSS plugin appends for the same classes", () => {
-    expect(cssOf({}, PAGE)).toBe(postcssOf({}, PAGE));
-    expect(cssOf({ injectBase: false, strokeWidth: 1 }, PAGE)).toBe(
-      postcssOf({ injectBase: false, strokeWidth: 1 }, PAGE),
-    );
-    expect(cssOf({}, PAGE)).toContain(".ic-search");
+  it("writes the base rules and a rule for each class it found", () => {
+    const css = cssOf({}, PAGE);
+
+    expect(css).toContain(".ic {");
+    expect(css).toContain(".ic-search {");
+    expect(css).toContain("--ic-uri: url(");
+  });
+
+  it("writes motion utilities without treating them as artwork or attributing a family", () => {
+    const css = cssOf({}, "ic-xs ic-anim-spin ic-on-hover ic-trigger");
+
+    expect(css).toContain("@keyframes ic-anim-spin");
+    expect(css).toContain(".ic-on-hover:not(:hover)");
+    expect(css).not.toContain("--ic-uri: url(");
+    expect(css).not.toContain("Icon artwork in this build");
+  });
+
+  it("writes static masks for reduced motion, including stroke modifiers", () => {
+    const family = createFamily();
+    family.icons.search.staticBody = '<path stroke-width="2" d="static" />';
+    const css = icons({ defaultPrefix: "test", families: [family] }).css(new Set(["ic-search/1.5"]));
+
+    expect(css).toContain("--ic-static-mask: url(");
+    expect(css).toContain("d=%22static%22");
+  });
+
+  it("writes the rules under a custom class prefix", () => {
+    expect(cssOf({ prefix: "ux" }, "<div class='ux-search'></div>")).toContain(".ux-search {");
+  });
+
+  it("writes the base rules alone when it found no class", () => {
+    expect(cssOf({}, "")).toContain(".ic {");
+  });
+
+  it("prepends a preserved license banner by default", () => {
+    expect(cssOf({}, "ic-search").startsWith("/*!")).toBe(true);
+  });
+
+  it("omits the banner for a family that owes nothing", () => {
+    const css = icons({ defaultPrefix: "test", families: [createFamily("none")] }).css(new Set(["ic-search"]));
+
+    expect((css as string).startsWith("/*!")).toBe(false);
   });
 
   it("writes nothing without classes when the base rules are left out", () => {
