@@ -57,6 +57,7 @@ After:
 - **The delivery gate is the branch selection.** `pnpm verify --changed` is the gate before delivering a change, not the whole workspace, which CI runs on every merge; [`CONTRIBUTING.md`](CONTRIBUTING.md#validation) says when the whole workspace is needed instead.
 - **Generated files are regenerated, not edited.** A file marked as generated is derived from package READMEs, `docs/`, and manifests. Change its source and run `pnpm generate <target>`; a change to package metadata also needs an unfiltered `pnpm generate`, since the root README package list is regenerated only for the whole workspace. CI fails on drift rather than fixing it. [Tooling](docs/tooling.md#generated-files) lists the generators.
 - **Root tooling selects packages.** Run scripts from the repository root through `hub`'s selectors rather than `pnpm --filter` or from a package directory; it owns the build order of workspace dependencies.
+- **`gh pr merge` cannot enqueue here.** It fails with "Auto merge is not allowed for this repository" when trying to merge into `main`, with or without a strategy flag, because the repository leaves auto-merge off and `main` requires the merge queue (gh 2.97.0, December 2026); an agent harness's pull request merge tool failed the same way. Prefer the `enqueuePullRequest` GraphQL mutation, with the pull request's node ID and `expectedHeadOid` set to its head commit, or the web interface's merge queue button.
 
 ## Knowledge
 
