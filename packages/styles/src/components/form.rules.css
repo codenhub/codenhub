@@ -7,7 +7,7 @@
    `.checkbox` and `.radio` have nothing outside their line and cannot.
 
    No derived hover: on something you type into, only the line responds to a
-   pointer. See model.md#the-bounds-that-survive-and-the-test-for-keeping-one. */
+   pointer. See model-composition.md#the-bounds-that-survive-and-the-test-for-keeping-one. */
 @layer utilities {
   .text-control {
     @compose box;
@@ -49,7 +49,7 @@
        does not inherit, so the 6% still answers a container's class. Raised
        here rather than written as a fill (P6), which is what keeps `.soft` <
        `.solid`. See
-       model.md#the-bounds-that-survive-and-the-test-for-keeping-one. */
+       model-composition.md#the-bounds-that-survive-and-the-test-for-keeping-one. */
     --_fill-cap: max(6%, min(var(--_own-fill), 20%));
     /* The resting line is a fraction of the intent rather than all of it, and the
        fraction is what makes the pointer visible. Drawn at full strength a control
@@ -267,7 +267,7 @@
     /* Everything below until `:checked` is keyed on the class, and lives inside
        the utility so `@apply text-control` carries it: `@apply` copies this body
        with the consumer's own selector, and a rule naming `.text-control` from
-       outside it never reaches their element. See model.md#the-composition-api.
+       outside it never reaches their element. See model-registry.md#the-composition-api.
 
        The neutral reset, for an element that carries none of the package's own
        text-control classes -- a consumer's `.my-control { @apply text-control }`.
@@ -326,7 +326,7 @@
        resets in `components`, and
        0-2-0 so it also outranks the control's own body and the reset above; a
        consumer's utility setting an intent slot on an invalid field loses to it
-       too, because state wins over every choice (model.md#precedence).
+       too, because state wins over every choice (model-cascade.md#precedence).
        `--intent-hover` is redirected with the others so the line does not go grey
        under the pointer, and `--intent-strong` so typed text is destructive too.
        `--intent-contrast` and `--intent-subtle` go with them, so an invalid
@@ -357,7 +357,7 @@
        renders
        one plate whatever presentation it or a container asks for, and a
        consumer's utility loses to it because state wins over every choice
-       (model.md#precedence). A toggle is a void `<input>`, so the inputs it
+       (model-cascade.md#precedence). A toggle is a void `<input>`, so the inputs it
        writes reach nothing but its own mark.
 
        The checked fill is 100% whatever the presentation, so a checkbox, a radio,
@@ -421,7 +421,7 @@
    Placed in `utilities` and winning there on specificity, like the seams inside
    the utility. They write only package privates or a state's intent slots, so
    nothing a consumer writes competes with them. See
-   docs/internal/model.md#cascade-layers. */
+   docs/internal/model-cascade.md#cascade-layers. */
 @layer utilities {
   /* A checked text-control fills with its own intent, so neutral has to drop its
      20% cap here. No toggle needs this arm any more (see below), but a text
@@ -539,7 +539,7 @@
        plate is at most a wash, and `--intent-color`, a fill colour, reads below
        4.5:1 there for several intents. On the three text inputs, not
        `text-control`, because a toggle's mark takes `box`'s composed `--_fg`
-       instead. See docs/internal/model.md#intent. */
+       instead. See docs/internal/model-intent.md#intent. */
     --_fg-own: var(--intent-strong);
 
     /* The button's size steps, so an `.ipt.sm` and a `.btn.sm` line up in a row:
@@ -628,7 +628,7 @@
        plate is at most a wash, and `--intent-color`, a fill colour, reads below
        4.5:1 there for several intents. On the three text inputs, not
        `text-control`, because a toggle's mark takes `box`'s composed `--_fg`
-       instead. See docs/internal/model.md#intent. */
+       instead. See docs/internal/model-intent.md#intent. */
     --_fg-own: var(--intent-strong);
 
     min-height: calc(var(--spacing) * 28);
@@ -672,7 +672,7 @@
        plate is at most a wash, and `--intent-color`, a fill colour, reads below
        4.5:1 there for several intents. On the three text inputs, not
        `text-control`, because a toggle's mark takes `box`'s composed `--_fg`
-       instead. See docs/internal/model.md#intent. */
+       instead. See docs/internal/model-intent.md#intent. */
     --_fg-own: var(--intent-strong);
 
     min-height: var(--control-height);
@@ -1077,7 +1077,7 @@
      at `.soft` rather than at the cap: `--_d-fill`/`--_d-fg-on-fill` below name
      the same pair `.soft` does, so a bare `<input class="checkbox">` reads as the
      quiet tint, and a consumer reaches the louder plate by writing `.solid`. See
-     model.md#the-bounds-that-survive-and-the-test-for-keeping-one. */
+     model-composition.md#the-bounds-that-survive-and-the-test-for-keeping-one. */
   .checkbox {
     @compose text-control;
     display: inline-grid;

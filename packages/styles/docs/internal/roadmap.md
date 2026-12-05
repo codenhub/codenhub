@@ -18,7 +18,7 @@ Finished work is not tracked here. The current token contract, component coverag
 
 ## Current Focus
 
-Nothing is committed to a version. The [Vite plugin](./vite.md) and the [generator](./generator.md) shipped in 0.12.0. The foundation was built for structure, not for a look: a new material part must pass [What enters the material contract](./model.md#what-enters-the-material-contract), independently of the aesthetic that would use it. An aesthetic the foundation cannot express without breaking that rule needs a separate decision before implementation.
+Nothing is committed to a version. The [Vite plugin](./vite.md) and the [generator](./generator.md) shipped in 0.12.0. The foundation was built for structure, not for a look: a new material part must pass [What enters the material contract](./model-aesthetic.md#what-enters-the-material-contract), independently of the aesthetic that would use it. An aesthetic the foundation cannot express without breaking that rule needs a separate decision before implementation.
 
 ## Planned
 
@@ -32,11 +32,11 @@ The build this package owns, `chs build` and the Vite plugin, is the canonical r
 
 ### Aesthetics
 
-The aesthetics below carry no release commitment. Each needs its solo class, compiled and `/tw` exports, a registry entry, public documentation, playground coverage, and cross-browser tests when it lands, and clears every token the other aesthetics declare ([Adding an aesthetic](./model.md#adding-an-aesthetic)).
+The aesthetics below carry no release commitment. Each needs its solo class, compiled and `/tw` exports, a registry entry, public documentation, playground coverage, and cross-browser tests when it lands, and clears every token the other aesthetics declare ([Adding an aesthetic](./model-adding-an-aesthetic.md#adding-an-aesthetic)).
 
 Aesthetics compose the foundation rather than justify new tokens. Exact appearance, knobs, and browser fallbacks are reviewed against real screens before claiming completion, and visual references are agreed before an aesthetic is built.
 
-- **Glitch.** Static color split without built-in motion or slicing; hues come from intent or consumer knobs, not a preset palette ([R1](./model.md#rules-for-aesthetics)). Its treatment needs visual references before implementation. Not started.
+- **Glitch.** Static color split without built-in motion or slicing; hues come from intent or consumer knobs, not a preset palette ([R1](./model-aesthetic.md#rules-for-aesthetics)). Its treatment needs visual references before implementation. Not started.
 - **Synthwave/retro.** Visual references are awaited before defining its appearance, tokens, or implementation. No look has been selected.
 - **Retro-OS bevel (`.retro-os`).** A raised two-tone edge with the standard press, not an inverted pressed bevel. A first attempt did not read as a retro OS, so the design starts over from references. A two-tone bevel needs two depth layers with separate base colours, which the foundation does not carry; whether the new design needs them is decided with it.
 
@@ -67,7 +67,7 @@ None at present.
 
 ## Notes
 
-Two measurements shaped the material tokens, so both live in [Model](./model.md) rather than here: a no-op `clip-path` or `backdrop-filter` costs nothing in any baseline engine ([The cost of a no-op](./model.md#the-cost-of-a-no-op)), and an indirect token resolves its `var()` references once, on the element that declares it, which is why a shape pair needs two token slots rather than one ([Indirect tokens resolve once](./model.md#indirect-tokens-resolve-once)).
+Two measurements shaped the material tokens, so both live in [Model](./model.md) rather than here: a no-op `clip-path` or `backdrop-filter` costs nothing in any baseline engine ([The cost of a no-op](./model-aesthetic.md#the-cost-of-a-no-op)), and an indirect token resolves its `var()` references once, on the element that declares it, which is why a shape pair needs two token slots rather than one ([Indirect tokens resolve once](./model-aesthetic.md#indirect-tokens-resolve-once)).
 
 ### A build the package owns, with Tailwind as an adapter
 
@@ -75,11 +75,11 @@ Shipped in 0.10.0, and kept here for the reasons and measurements later work bui
 
 - **The source is compiled by a build this package owns.** It is CSS with nesting, `@layer`, and custom properties, plus one directive of the package's own that gives a rule the body of a class and is resolved when the package is built. The palette ramps and the reset it reads from Tailwind become the package's own. The compiled entrypoints then need Tailwind neither when this package is built nor in the consumer's project. `chs build` needs none in the consumer's project, but what it reads for the variants is still compiled with Tailwind when this package is built, since it carries Tailwind's variants: the `dist/purge/` files until 0.12.0, and `dist/classes.json` since.
 - **`/tw` is generated from that source.** It becomes a thin wrapper that declares the package's classes to Tailwind as utilities, so a project that runs Tailwind keeps what `/tw` gives it today: one build, one theme, the variants on the axis classes, `@apply` of a component, and a stylesheet holding only the classes its files name.
-- **The class names and the layer order stay Tailwind's.** The four layers of [Cascade layers](./model.md#cascade-layers) and the rule of [Names that avoid a collision](./model.md#names-that-avoid-a-collision) are plain CSS and need no compiler. They are what lets the compiled stylesheet sit under a consumer's Tailwind utilities, and what keeps the same markup working on both paths.
+- **The class names and the layer order stay Tailwind's.** The four layers of [Cascade layers](./model-cascade.md#cascade-layers) and the rule of [Names that avoid a collision](./model-registry.md#names-that-avoid-a-collision) are plain CSS and need no compiler. They are what lets the compiled stylesheet sit under a consumer's Tailwind utilities, and what keeps the same markup working on both paths.
 
 Rejected: a source of plain CSS, with a shared body written once under a list of selectors. It does not weigh `/native`, where a bare `button` takes the body of `btn` in another layer and at the specificity of an element. One rule cannot sit in two layers, and a body nested under a list that mixes the two becomes `:is(.btn, button)`, which gives the element the specificity of a class. A step that copies a body is needed however the source is written, and the directive is that step, owned by this package and not by Tailwind.
 
-The reason is that the dependence that costs is on Tailwind's compiler, not on its utilities. Most of what the source applies is the package's own (`box`, `surface`, `text-control`), and the Tailwind utilities applied are single declarations such as `flex`, `items-center`, and `py-2`. What the package works around is how the compiler behaves: a referenced file that strips the theme's tokens ([Which files import the theme](./model.md#which-files-import-the-theme)), a utility that repeats its body once for each route that reaches it ([One route to each utility](./model.md#one-route-to-each-utility)), and a scan that ships a word of prose as a class, which a source Tailwind compiles has to hold back with `@source not` lines. The peer range, `>=4.3.2 <5`, also means the next Tailwind major is a port of the whole source; with an adapter it is a port of the adapter.
+The reason is that the dependence that costs is on Tailwind's compiler, not on its utilities. Most of what the source applies is the package's own (`box`, `surface`, `text-control`), and the Tailwind utilities applied are single declarations such as `flex`, `items-center`, and `py-2`. What the package works around is how the compiler behaves: a referenced file that strips the theme's tokens ([Which files import the theme](./model-composition.md#which-files-import-the-theme)), a utility that repeats its body once for each route that reaches it ([One route to each utility](./model-composition.md#one-route-to-each-utility)), and a scan that ships a word of prose as a class, which a source Tailwind compiles has to hold back with `@source not` lines. The peer range, `>=4.3.2 <5`, also means the next Tailwind major is a port of the whole source; with an adapter it is a port of the adapter.
 
 It is also what a larger aim needs. The package is meant to give a project most of what an interface needs and to make building one faster, and the [generator](./generator.md), shipped in 0.12.0, is the step that takes it. A package compiled by another project's compiler cannot decide what its own build does.
 
@@ -89,7 +89,7 @@ Rejected:
 - **Forking Tailwind.** [Build command](./cli.md#the-command-tree-shakes-it-does-not-compile) rejected a fork for the command, and the reason holds for the package: it would maintain a scanner and a compiler that track another project, and inherit a catalogue of utilities it did not design, to compete with the tool most of its consumers already run.
 - **Staying as it is.** Each new feature would be designed around the compiler's behavior, as the three workarounds above were.
 
-It rests on one question: whether a generated adapter can keep the overrides [Cascade layers](./model.md#cascade-layers) records, which are tuned to the order Tailwind emits rules in, such as the `utilities.families` sublayer and the defaults written at zero specificity. It can, as measured on the 0.9.0 source with Tailwind 4.3.4:
+It rests on one question: whether a generated adapter can keep the overrides [Cascade layers](./model-cascade.md#cascade-layers) records, which are tuned to the order Tailwind emits rules in, such as the `utilities.families` sublayer and the defaults written at zero specificity. It can, as measured on the 0.9.0 source with Tailwind 4.3.4:
 
 - **The compiled path.** Tailwind's output for `src/index.css`, taken before minification, holds no Tailwind syntax: no `@apply`, `@theme`, `@utility`, or `--spacing()`. Minified by the minifier the build already uses, it is `dist/index.css` byte for byte. What Tailwind adds to a compiled entrypoint is therefore one expansion step, and a source written as that expansion needs only the minifier.
 - **The adapter.** The test built a copy of `tw/` in which each of the 46 utilities that use `@apply` carries Tailwind's own expansion of its body instead. A consumer compiled it naming all 89 utilities, 22 axis classes under 16 variants, and 54 Tailwind utilities, with six rules of its own that `@apply` the package's classes. The output matched the `/tw` compiled from the unchanged source byte for byte through every layer, 312,137 bytes, and a page holding one button matched whole. Tailwind orders utilities by the properties their expanded bodies declare, so a body written out sorts where the applied one did, and the overrides hold without being worked out again.
@@ -125,7 +125,7 @@ Documentation status remains `active`: supported for normal consumer use, not fr
 ## References
 
 - [Model](./model.md)
-- [Cascade layers](./model.md#cascade-layers)
+- [Cascade layers](./model-cascade.md#cascade-layers)
 - [Accessibility](../accessibility.md)
 - [Overview](../index.md)
 - [Setup](../setup.md)

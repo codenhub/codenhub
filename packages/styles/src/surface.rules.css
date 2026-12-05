@@ -7,7 +7,7 @@
    A primitive beside `box`, and like `box` it imports neither the theme nor
    Tailwind: `feedback.css` and `tooltip.css` `@reference` it, and a referenced
    file that reaches the theme strips its tokens from every entry that pulls it
-   in. See docs/internal/model.md (Which files import the theme). */
+   in. See docs/internal/model-composition.md (Which files import the theme). */
 @layer utilities {
   .surface {
     @compose box;
@@ -75,7 +75,7 @@
        beat glass on the same element too (`.card.soft.glass` would go opaque).
        Restated `initial` here so a quiet ground cannot inherit into a surface
        nested inside one, the way `box` restates `--_d-ground`. See
-       docs/internal/model.md#cascade-layers. */
+       docs/internal/model-cascade.md#cascade-layers. */
     --_d-surface-ground: initial;
     /* A public ground over a plate is set opaque on the page background:
        glass's translucent pane showed the plate through it, and a ghost or
@@ -83,7 +83,7 @@
        `--_on-plate` is 100% wherever a filled box above hands down its ink.
        Unset, the public token makes the mix invalid, and the component's own
        default stands, as before. See
-       docs/internal/model.md#the-ink-of-the-plate-beneath. */
+       docs/internal/model-presentation.md#the-ink-of-the-plate-beneath. */
     --_plated-ground: color-mix(in oklab, var(--color-background) var(--_on-plate), var(--ui-surface-ground));
     --_d-ground: var(--_plated-ground, var(--_d-surface-ground, var(--color-background)));
 
@@ -163,7 +163,7 @@
        declarations compute to `unset`, which is what an undeclared one is. Both
        slots are spent where the flag is on, so a host there carries no
        `::before` or `::after` of its own. See
-       docs/internal/model.md#glass-liquid.
+       docs/internal/model-variants.md#glass-liquid.
 
        Not a `<dialog>` or a popover. The user agent places those in the top
        layer with `position: fixed`, or a non-modal dialog with `absolute`, at

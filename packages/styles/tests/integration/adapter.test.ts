@@ -10,7 +10,7 @@ import { compile, optimize, POLYFILLS_NONE } from "./tailwind";
 /* `dist/` is compiled by the package's own build and `/tw` by the consumer's
    Tailwind, from the same `src/`. They must agree: a class a `/tw` consumer
    compiles is the class the compiled stylesheet ships, rule for rule and in the
-   same order, which the overrides in docs/internal/model.md#cascade-layers are
+   same order, which the overrides in docs/internal/model-cascade.md#cascade-layers are
    tuned to. So each compiled entry is compiled again from its `/tw`
    counterpart, naming every utility it ships, and the two compared.
 

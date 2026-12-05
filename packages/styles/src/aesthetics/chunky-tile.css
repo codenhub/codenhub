@@ -9,13 +9,13 @@
    aesthetic's token class sits in `components`, below every utility, so a
    consumer's own utility or unlayered CSS beats it; the solo class stays
    unlayered, because it has to beat a foreign component's unlayered CSS. See
-   docs/internal/model.md#cascade-layers. */
+   docs/internal/model-cascade.md#cascade-layers. */
 @layer theme, base, components, utilities;
 
 @layer components {
   .chunky-tile {
     /* Two knobs, read with a fallback so an ancestor can set them -- declared here
-       they would outrank `:root` (R8; see model.md#rules-for-aesthetics). One lift
+       they would outrank `:root` (R8; see model-aesthetic.md#rules-for-aesthetics). One lift
        drives everything: the bar is this deep and a press travels exactly this
        far. 2px reads as a rendering seam, 8px as floating rather than seated.
        `box` scales depth down with the size step, so a `.p-xs` button sits on
@@ -30,7 +30,7 @@
        resting line: 600 in light, where the tile's 400 leaves a field at 1.65:1
        against the page (2.87:1 with 600, a checkbox 8.63:1), and 400 in dark,
        where the tile's 600 sits too close to the page (3.40:1 with 400,
-       8.62:1). See docs/internal/model.md#presentation. */
+       8.62:1). See docs/internal/model-presentation.md#presentation. */
     --ui-control-ink: light-dark(var(--color-neutral-600), var(--color-neutral-400));
     --ui-rule-ink: initial;
 
@@ -133,7 +133,7 @@
        Label tokens rather than a selector list naming `.btn`: a selector list
        either loses to `.btn`'s own weight or beats a consumer's `font-*`
        utility, depending on where it is layered, and a token does neither. See
-       docs/internal/model.md#cascade-layers.
+       docs/internal/model-cascade.md#cascade-layers.
 
        Casing is deliberately not here: how a label is *worded* is the
        application's decision, and recasing it silently breaks any acronym,
@@ -162,7 +162,7 @@
 }
 
 /* Solo: the same look painted onto the one element carrying the class, for an
-   element the package does not style. See docs/internal/model.md#solo-classes and
+   element the package does not style. See docs/internal/model-adding-an-aesthetic.md#solo-classes and
    the note on `.glass-solo`: it composes with the element's presentation,
    intent, and elevation, and reads its material from its own knobs and
    foundation tokens with literal fallbacks, never a shared material `--ui-*`

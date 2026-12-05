@@ -2,7 +2,7 @@
    utility, so `@apply` and Tailwind's variants reach it, and in a sublayer, so
    it still loses to every rule written straight into `utilities` -- a
    component's, or a consumer's own utility. See
-   docs/internal/model.md#cascade-layers. */
+   docs/internal/model-cascade.md#cascade-layers. */
 
 /* Presentation answers two independent questions, and each is its own closed
    set: how much of the intent color fills the box, and whether the box draws a
@@ -11,7 +11,7 @@
 
    A fill class never decides an edge and an edge class never decides a fill, so
    each half means only what it says. The line fades toward `transparent` as the
-   fill fills in (`box.css`; docs/internal/model.md#presentation), so
+   fill fills in (`box.css`; docs/internal/model-presentation.md#presentation), so
    `.solid.edged` and `.solid.edgeless` render one box without either class
    deciding the other's question.
 
@@ -36,7 +36,7 @@
    that is what lets the ink pass through a box with no plate of its own.
    `--_own-hold` does not inherit, so the same invalid declaration reads 0%
    and a box can tell an ink it was handed from one it holds. See
-   docs/internal/model.md#the-ink-of-the-plate-beneath. */
+   docs/internal/model-presentation.md#the-ink-of-the-plate-beneath. */
 @property --_held-ink {
   syntax: "<color>";
   inherits: true;
@@ -85,7 +85,7 @@
    `text-control`'s 6% wash, its edge floor, the tooltip bubble's -- lifts the
    bound by these. Written by the utilities, so `@apply ipt soft` carries the
    request as the class on the element does; a selector keyed on `.soft` saw
-   only the class. See docs/internal/model.md#what-apply-carries. */
+   only the class. See docs/internal/model-registry.md#what-apply-carries. */
 @property --_own-fill {
   syntax: "<percentage>";
   inherits: false;

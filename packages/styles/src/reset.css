@@ -4,6 +4,6 @@
 /* The focused entry: what the rules in `reset.rules.css` need to compile on
    their own, then the rules. `index.css` and `native.css` import the rules
    file directly, since they already hold the typography utilities it applies
-   and a second route would stack them. See docs/internal/model.md (One route
+   and a second route would stack them. See docs/internal/model-composition.md (One route
    to each utility). */
 @import "./reset.rules.css";

@@ -8,7 +8,7 @@
    a consumer's own utility -- so `@apply` and the variants reach them and an
    override still beats them. The intent floor and resets, and every
    aesthetic's token class, stay in `components`. Components are `@utility`
-   rules in `utilities`. See docs/internal/model.md#cascade-layers. */
+   rules in `utilities`. See docs/internal/model-cascade.md#cascade-layers. */
 @layer theme, base, components, utilities;
 
 @import "./base/theme.css" layer(theme);
@@ -185,7 +185,7 @@
    and nothing an aesthetic layers on top. Unlayered, so it beats every layered
    declaration of these tokens -- an aesthetic's and a consumer's utility alike --
    the way the other `forced-colors` blocks do. See
-   docs/internal/model.md#material-tokens.
+   docs/internal/model-aesthetic.md#material-tokens.
 
    The border comes back and the clip goes. Forced colours remove every box
    shadow, so an aesthetic that draws its edge as an inset ring and takes the

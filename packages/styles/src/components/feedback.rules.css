@@ -72,7 +72,7 @@
      overlap. Any icon element works, the same
      contract `.input-group` documents -- an inline `<svg>`, an `<img>`, or a
      class from an icon set such as `@codenhub/icons`. See
-     `docs/internal/model.md#input-group-owns-the-box-the-control-inside-gives-it-up`. */
+     `docs/internal/model-cascade.md#input-group-owns-the-box-the-control-inside-gives-it-up`. */
   .alert-icon {
     display: inline-flex;
     float: inline-start;
@@ -214,7 +214,7 @@
      same contract as `.skeleton`. `.progress` cannot `@apply box`
      (the fill is a `::after`, not the element's own background), so it hand-
      reimplements the formula the way `.quote` does -- see
-     docs/internal/model.md#components-that-do-not-take-the-whole-of-box for the
+     docs/internal/model-cascade.md#components-that-do-not-take-the-whole-of-box for the
      decision and why the other two indicators do not get the same treatment. */
   .progress {
     /* The indicator reset, carried so `@apply progress` gets it, as `btn` carries
@@ -286,7 +286,7 @@
     --_d-elevation: 0;
     /* `--progress-color`/`--progress-surface`/`--progress-edge` are the Tier 1
        override path an aesthetic or consumer reaches `.progress` through (see
-       model.md's pseudo-element budget section), so they stay undeclared here:
+       model-adding-an-aesthetic.md's pseudo-element budget section), so they stay undeclared here:
        redeclaring one on `.progress` itself would win over a value set on an
        ancestor regardless of specificity, the same reasoning `box.css` gives
        for `--_fill-cap`. Each is read with this formula as its fallback, in

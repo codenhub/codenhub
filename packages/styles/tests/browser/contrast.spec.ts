@@ -535,7 +535,7 @@ for (const theme of THEMES) {
   }
 }
 
-/* An intent keeps its own ink on a filled parent (docs/internal/model.md, "The
+/* An intent keeps its own ink on a filled parent (docs/internal/model-presentation.md, "The
    ink of the plate beneath"), so the tone it prints on the page has to hold on
    the one plate every intent lands on: a neutral `.solid` surface, 20% of the
    page's ink. A destructive soft button in a `.card.solid` read 3.72:1 there,
