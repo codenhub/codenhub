@@ -1,31 +1,38 @@
 ---
 title: Vite
-description: Incluir solo las clases que usan tus páginas desde un proyecto Vite que no usa Tailwind, con el plugin de Vite del paquete.
+description: Incluir solo las clases que usan tus páginas desde un proyecto Vite que no usa Tailwind, con el plugin de Vite de frisket y el source del paquete.
 order: 6
-source: 1ed409424c6469c505c4ea4d80f908b5fdca300c
+source: 4345a48aeac505187bc9ee5952bd69d2a8c212e3
 ---
 
 # Vite
 
-La hoja de estilos compilada contiene todas las clases del paquete, así que una página de ajustes que usa unos botones, una tarjeta y un formulario también se lleva las tablas, los tooltips y las alertas, por si cambia de idea. En un proyecto Vite que no usa Tailwind CSS, el plugin de Vite del paquete lo resuelve sin tocar tus imports. Cuando Vite arranca, lee los archivos de tu proyecto en busca de nombres de clase y cambia la hoja de estilos que importas por una con solo las clases de StyleKit que usan esos archivos, y las [utilidades de Tailwind](./without-a-bundler.md#utilidades-de-tailwind) que nombran, como `flex` y `mt-4`. No hay comando que ejecutar ni archivo de salida que nombrar: añades una línea a `vite.config.ts` y el resto del proyecto queda como estaba.
+La hoja de estilos compilada contiene todas las clases del paquete, así que una página de ajustes que usa unos botones, una tarjeta y un formulario también se lleva las tablas, los tooltips y las alertas, por si cambia de idea. En un proyecto Vite que no usa Tailwind CSS, el plugin de Vite de [frisket](https://docs.codenhub.dev/frisket/) lo resuelve sin tocar tus imports. frisket es un paquete aparte que escribe solo el CSS que usa un proyecto, y este paquete le da un _source_: `styles()` de `@codenhub/styles/frisket`, que le dice a frisket qué palabras son clases de StyleKit y escribe sus reglas. Cuando Vite arranca, el plugin lee los archivos de tu proyecto en busca de nombres de clase y cambia la hoja de estilos que importas por una con solo las clases de StyleKit que usan esos archivos, y las [utilidades de Tailwind](./without-a-bundler.md#utilidades-de-tailwind) que nombran, como `flex` y `mt-4`. No hay comando que ejecutar ni archivo de salida que nombrar: añades el plugin a `vite.config.ts` y el resto del proyecto queda como estaba.
 
-Un proyecto que ya usa Tailwind CSS v4 no necesita el plugin. Su propio build recorta el [punto de entrada de código fuente](./tailwind.md) de la misma manera. Un proyecto sin Vite, con otro bundler o sin ninguno, escribe la hoja de estilos recortada con el [comando `chs build`](./without-a-bundler.md#generar-solo-las-clases-que-usas) del paquete.
+Un proyecto que ya usa Tailwind CSS v4 no necesita el plugin. Su propio build recorta el [punto de entrada de código fuente](./tailwind.md) de la misma manera. Un proyecto sin Vite, con otro bundler o sin ninguno, escribe la hoja de estilos recortada con el [comando `frisket build`](./without-a-bundler.md#generar-solo-las-clases-que-usas).
 
 ## Añadir el plugin
 
-Con el paquete instalado como en [Configuración inicial](../setup.md#instalación), añade el plugin a tu configuración de Vite:
+Con el paquete instalado como en [Configuración inicial](../setup.md#instalación), instala frisket como dependencia de desarrollo:
+
+```sh
+npm install --save-dev frisket
+```
+
+Después añade su plugin a tu configuración de Vite, con el source de este paquete:
 
 ```ts
 // vite.config.ts
-import viteStyles from "@codenhub/styles/vite";
+import styles from "@codenhub/styles/frisket";
+import frisket from "frisket/vite";
 import { defineConfig } from "vite";
 
 export default defineConfig({
-  plugins: [viteStyles()],
+  plugins: [frisket({ sources: [styles()] })],
 });
 ```
 
-`viteStyles` también se exporta con ese nombre, como en `import { viteStyles } from "@codenhub/styles/vite"`.
+`styles` también se exporta con ese nombre, como en `import { styles } from "@codenhub/styles/frisket"`. Un proyecto que también genera con el comando `frisket build` guarda el objeto en un archivo `frisket.config.mjs` y lo importa aquí, para que los dos nunca discrepen; [la configuración de frisket](https://docs.codenhub.dev/frisket/configuration/) muestra cómo, y cómo añadir el source de otro paquete o una hoja de estilos tuya junto a este.
 
 Mantén el import que ya tienes, desde tu entrada de JavaScript o tu hoja de estilos global:
 
@@ -40,9 +47,7 @@ import "@codenhub/styles";
 @import "@codenhub/styles/aesthetics/neobrutalism";
 ```
 
-Esa es toda la configuración. `vite` y `vite build` sirven y publican ahora una hoja de estilos recortada a las clases que nombra la página de ajustes: `section`, `stack`, `text-title`, `btn` y las demás, y ninguno de los componentes que nunca usa.
-
-Medido con Vite 8.3.6 en una página con un botón `btn primary`, el build publica unos 38 KB de CSS (8 KB con gzip), donde la misma página sin el plugin publica unos 255 KB (21 KB). Las dos cifras incluyen lo que añade el propio minificador de CSS de Vite 8: para sus navegadores de destino por defecto, escribe una alternativa junto a cada color `light-dark()`, con el plugin o sin él. El archivo que el plugin le entrega a Vite es el que `chs build` escribe para la misma página, byte a byte.
+Esa es toda la configuración. `vite` y `vite build` sirven y publican ahora una hoja de estilos recortada a las clases que nombra la página de ajustes: `section`, `stack`, `text-title`, `btn` y las demás, y ninguno de los componentes que nunca usa. En una página con un botón `btn primary`, la hoja de estilos recortada ocupa unos 34 KB minificada (7 KB con gzip), donde la completa ocupa unos 249 KB (20 KB). El propio minificador de CSS de Vite puede añadir a las dos: para sus navegadores de destino por defecto, Vite 8 escribe una alternativa junto a cada color `light-dark()`.
 
 ## Qué imports se recortan
 
@@ -57,88 +62,47 @@ Se recortan la hoja de estilos completa, `/components`, `/native` y las estétic
 | `/theme` y `/palette`                     | Entera.                                       |
 | Las rutas `/tw`                           | Sin tocar; son código fuente de Tailwind.     |
 
-Cada una se recorta a partir de su propio archivo, así que `/components` recortada sigue sin reset ni helpers de layout, y `/native` recortada conserva sus mapeos sin clases. Antes de 0.12.0, `/components` y `/native` se cargaban enteras con el plugin.
+Cada una se recorta a partir de su propio archivo, así que `/components` recortada sigue sin reset ni helpers de layout, y `/native` recortada conserva sus mapeos sin clases.
 
-El import se recorta dondequiera que Vite lo resuelva: un `import` de JavaScript, un `@import` de CSS, un archivo CSS que otro archivo CSS importa, un `@use` o un `@import` de Sass, Lightning CSS como transformador de CSS de Vite, y las consultas `?inline`, `?url` y `?raw` de Vite. Una URL `pkg:` de Sass, como en `@use "pkg:@codenhub/styles"`, es la excepción: Sass la resuelve sin preguntar a Vite, así que se publica la hoja de estilos entera. Escribe `@use "@codenhub/styles"` en su lugar.
+La hoja de estilos recortada contiene lo que [`frisket build`](./without-a-bundler.md#lo-que-contiene-la-hoja-de-estilos) escribe para este paquete: el tema y sus tokens, el reset donde la hoja de estilos lo tiene, que `/components` no tiene, las reglas base de las que depende cada componente, las cuatro clases que se conservan las nombre o no un archivo (`.dark`, `.theme-dark`, `.theme-light` y `.disabled`), cada clase de StyleKit que usan tus archivos, y cada [utilidad de Tailwind](./without-a-bundler.md#utilidades-de-tailwind) que nombran, escrita en la que importes de `@codenhub/styles`, `/components` y `/native`, y nunca en una estética. Siempre va minificada. Una estética que importas se recorta igual, a sus reglas para las clases que usan tus archivos. El import ya dice qué estéticas quieres, así que aquí `styles()` no necesita la opción `aesthetics`; esa opción es para el comando, que no tiene import que leer.
 
-La hoja de estilos recortada contiene lo que escribe [`chs build`](./without-a-bundler.md#opciones): el tema y sus tokens, el reset donde la hoja de estilos lo tiene, que `/components` no tiene, las reglas base de las que depende cada componente, las cuatro clases que se conservan las nombre o no un archivo (`.dark`, `.theme-dark`, `.theme-light` y `.disabled`), cada clase de StyleKit que usan tus archivos, y cada [utilidad de Tailwind](./without-a-bundler.md#utilidades-de-tailwind) que nombran, escrita en la que importes de `@codenhub/styles`, `/components` y `/native`, y nunca en una estética. Siempre va minificada. Una estética que importas se recorta igual, a sus reglas para las clases que usan tus archivos; el import ya dice qué estéticas quieres, así que no hay nada que configurar.
+Cómo se reemplaza un import, dónde lo resuelve Vite y qué pasa cuando tu propio `resolve.alias` ya asocia `@codenhub/styles` son cosas del plugin, así que las explica [el plugin de Vite de frisket](https://docs.codenhub.dev/frisket/vite/). Un caso que conviene conocer: una URL `pkg:` de Sass, como en `@use "pkg:@codenhub/styles"`, la resuelve Sass sin preguntar a Vite, así que se publica la hoja de estilos entera. Escribe `@use "@codenhub/styles"` en su lugar.
 
 ## Qué archivos se leen
 
-Se lee todo lo que hay bajo la raíz de Vite: la carpeta en la que ejecutas Vite, salvo que el comando nombre otra, como en `vite build apps/web`, o que tu configuración defina [`root`](https://vite.dev/config/shared-options.html#root). La detección automática de fuentes de Tailwind lee un proyecto de la misma manera. Se dejan fuera unas pocas cosas, cada una porque leerla conservaría clases que tus páginas no usan:
+Se lee todo lo que hay bajo la raíz de Vite, como lee un proyecto la detección automática de fuentes de Tailwind, salvo lo que al leerlo solo añadiría clases que tus páginas no usan: lo que excluye tu `.gitignore`, `node_modules`, la salida del build de Vite, las hojas de estilos y los archivos binarios. La página [Finding classes](https://docs.codenhub.dev/frisket/finding-classes/) de frisket enumera cada regla. La opción `content` del plugin añade archivos fuera de la raíz, como una carpeta de componentes compartida en un monorepo, como en `frisket({ sources: [styles()], content: ["../../packages/ui/src/**/*.{vue,ts}"] })`.
 
-- **Lo que excluye tu `.gitignore`.** El `.gitignore` de la raíz, el de cada carpeta por debajo y el de cada carpeta por encima hasta la que contiene `.git`, con las reglas de git: gana la última línea que coincide, y un archivo más profundo prevalece sobre uno más alto. La raíz nunca se deja fuera, aunque el repositorio la ignore con una línea como `playground/`. Una línea que nombra los archivos bajo la raíz y no la carpeta, como `playground/**`, sí los deja fuera; nómbralos en [`content`](#archivos-fuera-de-la-raíz), como en `content: ["index.html", "src/**/*"]`, o cambia la línea al nombre de la propia carpeta. No se leen `.git/info/exclude` ni un archivo de exclusiones global, y la coincidencia distingue mayúsculas en todos los sistemas, así que todas las máquinas generan la misma hoja de estilos.
-- **`node_modules` y `.git`**, a cualquier profundidad. Los archivos de una dependencia nombran clases que ninguna de tus páginas usa.
-- **La salida del build de Vite.** `build.outDir` y, en Vite 6 y posteriores, la carpeta de salida de cada entorno, además de la carpeta de caché de Vite. La salida de un build nombra las clases que conservó el último build, así que releerla conservaría una clase que tus fuentes ya no usan. Una carpeta de salida que solo nombra otra configuración, como `dist/server` de un comando `vite build --ssr` aparte, se lee salvo que `.gitignore` la excluya; el `.gitignore` de cada plantilla de create-vite excluye `dist` y `dist-ssr`.
-- **Las hojas de estilos**: `.css`, `.scss`, `.sass`, `.less`, `.styl`, `.stylus`, `.pcss`, `.postcss` y `.sss`. El valor de una propiedad también es una palabra, y `border: 1px solid` conservaría `.solid`. El CSS dentro de un archivo `.vue` o `.svelte` se lee con el resto del archivo.
-- **Los archivos binarios**, con la regla de git: un archivo con un byte NUL en sus primeros 8000 bytes, salvo que empiece con una marca de orden de bytes UTF-16. Solo se leen esos bytes, así que un vídeo en `public/` no cuesta nada.
-- **Las copias de los propios archivos del paquete**, como una hoja de estilos que escribió `chs build` o una copia de la lista de clases del paquete, con las reglas de [Cómo se encuentran las clases](./without-a-bundler.md#cómo-se-encuentran-las-clases). Cada una nombra todas las clases del paquete y conservaría la hoja de estilos entera.
+El source de este paquete también omite cualquier copia de los propios archivos del paquete, como una hoja de estilos que escribió `chs build` o `frisket build`, una copia de su lista de clases o un archivo copiado de su `dist/`, con las reglas de [Cómo se encuentran las clases](./without-a-bundler.md#cómo-se-encuentran-las-clases). Cada una nombra todas las clases del paquete y conservaría la hoja de estilos entera.
 
-Un enlace a un archivo se lee; un enlace a una carpeta no se sigue, así que un enlace que vuelve sobre sí mismo no puede colgar el escaneo.
+Los nombres de clase se encuentran como palabras: cuenta una clase escrita completa en cualquier archivo, y una clase que tu código arma al renderizar, como en `` `btn ${tone}` ``, nunca se encuentra. [Cómo se encuentran las clases](./without-a-bundler.md#cómo-se-encuentran-las-clases) explica las reglas y las dos salidas. Una de ellas es más fácil aquí: una lista de clases permitidas es cualquier archivo de texto bajo la raíz, como `stylekit-classes.txt` con un nombre de clase por línea, y el plugin lo lee como el resto, sin opción que configurar. Los diez prefijos de variante, como `md:lg` y `hover:primary`, funcionan como describe [Variantes](./without-a-bundler.md#variantes).
 
-Los nombres de clase se encuentran como palabras, igual que los encuentra el comando `chs build`: cuenta una clase escrita completa en cualquier archivo, y una clase que tu código arma al renderizar, como en `` `btn ${tone}` ``, nunca se encuentra. [Cómo se encuentran las clases](./without-a-bundler.md#cómo-se-encuentran-las-clases) explica las reglas y las dos salidas. Una de ellas es más fácil aquí: una lista de clases permitidas es cualquier archivo de texto bajo la raíz, como `stylekit-classes.txt` con un nombre de clase por línea, y el plugin lo lee como el resto, sin opción que configurar. Los diez prefijos de variante, como `md:lg` y `hover:primary`, funcionan como describe [Variantes](./without-a-bundler.md#variantes).
-
-## Archivos fuera de la raíz
-
-La opción `content` añade archivos fuera de la raíz, como una carpeta de componentes compartida en un monorepo. Es la única opción del plugin:
-
-```ts
-// apps/web/vite.config.ts
-export default defineConfig({
-  plugins: [viteStyles({ content: ["../../packages/ui/src/**/*.{vue,ts}"] })],
-});
-```
-
-Cada entrada es una ruta o un glob, leído desde la raíz de Vite, con las reglas de glob del comando que recoge [Opciones](./without-a-bundler.md#opciones). Los archivos que nombra una entrada se leen aunque un `.gitignore` los excluya, y un `*` o un `**` no entra en una carpeta `node_modules`, así que una biblioteca de componentes que instalas añade sus clases solo cuando la nombras, como en `node_modules/some-ui/dist/**/*.js`. Cada entrada tiene que coincidir con al menos un archivo, o Vite no arranca y la nombra, así que una errata no puede dejar caer en silencio las clases de una carpeta.
-
-## Mientras trabajas
-
-El servidor de desarrollo sigue tus archivos a medida que cambian, sin recargar a mano:
-
-- **Guardar un archivo que nombra una clase nueva** actualiza la hoja de estilos en el sitio. Quitar el último uso de una clase elimina su regla.
-- **Crear o borrar un archivo** cuenta como un cambio en sus clases.
-- **Guardar un archivo HTML** recarga la página, como hace Vite con el HTML, y la página que recarga recibe la hoja de estilos nueva.
-- **Cambiar un `.gitignore`**, bajo la raíz o por encima de ella, vuelve a leer toda la raíz, porque cambia lo que se lee. Un `.gitignore` creado por encima de la raíz mientras Vite se ejecuta se lee en el siguiente arranque.
-- **Un archivo que nombra una entrada de `content`** también se sigue, y también un archivo creado en una carpeta en la que lee una entrada.
-
-La hoja de estilos que carga un renderizado en el servidor sigue los mismos cambios, y un build de renderizado en el servidor incrusta la hoja de estilos recortada donde incrusta CSS.
-
-`vite build --watch` sigue los archivos que ha leído. Guardar uno vuelve a generar el build con sus clases, aunque ningún módulo lo importe, como una plantilla HTML que renderiza tu servidor, y borrarlo las quita. Cada nuevo build vuelve a leer el proyecto, así que un archivo creado mientras se ejecuta cuenta desde el siguiente build, que empieza al guardar cualquier archivo que ya sigue. En Vite 8, un cambio que cambia la hoja de estilos genera el build dos veces seguidas, y el segundo build escribe los mismos archivos que el primero.
-
-## Dónde están los archivos recortados
-
-El plugin escribe las hojas de estilos recortadas en la carpeta de caché de Vite, `node_modules/.vite/codenhub-styles/` salvo que tu configuración defina [`cacheDir`](https://vite.dev/config/shared-options.html#cachedir). Es donde Vite guarda sus propios archivos generados, así que tu proyecto ya la deja fuera del control de versiones. Borrarla es seguro: el plugin la vuelve a escribir cuando Vite arranca y, si la borras mientras corre el servidor de desarrollo, cuando reinicias el servidor o guardas un cambio que añade o quita una clase. Las herramientas de desarrollo del navegador muestran la hoja de estilos en su ruta dentro de esa carpeta y no en el paquete.
-
-## Tu propio alias gana
-
-Si tu configuración u otro plugin ya asocia `@codenhub/styles` en `resolve.alias`, por ejemplo a un fork o a una copia propia, ese import conserva tu alias y no se recorta. Vite imprime un aviso al arrancar:
-
-```text
-@codenhub/styles/vite: resolve.alias already maps "@codenhub/styles", so that import keeps your alias and is not trimmed; remove the alias to trim it.
-```
-
-Quita el alias para recortar el import. Los imports que tu alias no asocia, como una estética, se siguen recortando.
+Mientras corre el servidor de desarrollo, guardar un archivo que nombra una clase nueva actualiza la hoja de estilos en el sitio, y quitar el último uso de una clase elimina su regla. [El plugin de Vite de frisket](https://docs.codenhub.dev/frisket/vite/#live-update) describe las actualizaciones en vivo, `vite build --watch`, la carpeta de caché en la que se escriben los archivos recortados y cada error con el que el plugin puede detener Vite.
 
 ## Requisitos
 
-- **Vite:** 5.0.0 o posterior. El paquete declara Vite como dependencia peer opcional, así que instalar el paquete nunca instala Vite. Un proyecto con Vite 4 o anterior no puede hacer `npm install @codenhub/styles`, aunque nunca cargue el plugin: npm se detiene con `ERESOLVE`, nombrando `peerOptional vite@">=5.0.0"`. Actualiza Vite, o instala con `npm install --legacy-peer-deps`, que desactiva la comprobación de peers de npm para toda esa instalación. pnpm solo avisa.
-- **Node.js:** 24 o posterior en la máquina que ejecuta Vite. Vite 5 funciona en Node.js 18, así que el plugin comprueba la versión y falla con un mensaje en lugar de funcionar a medias.
+- **frisket:** 0.1.x. El paquete declara frisket como dependencia peer opcional, `^0.1.0`, así que instalar el paquete nunca instala frisket. Por debajo de 1.0, un rango con caret solo acepta parches, así que npm rechaza un frisket 0.2 junto a esta versión con `ERESOLVE` hasta que una versión de este paquete lo acepte.
+- **Vite:** las versiones que soporta el plugin de frisket, 5.0.0 o posterior.
+- **Node.js:** 24 o posterior en la máquina que ejecuta Vite.
 - **Tailwind:** ninguno. Un proyecto que usa Tailwind CSS v4 recorta con el [punto de entrada de código fuente](./tailwind.md) y no necesita el plugin.
 
-## Cuando Vite no arranca
+`styles({ aesthetics: ["nope"] })` lanza `unknown aesthetic "nope"; choose from ...` cuando Vite carga la configuración, nombrando las estéticas que trae esta versión, así que una errata detiene Vite en lugar de publicar una hoja de estilos sin su estética.
 
-Cada mensaje que imprime el plugin empieza por `@codenhub/styles/vite:`, y un fallo mientras Vite arranca detiene el servidor o el build, así que una errata no puede publicar una hoja de estilos sin tus clases. El mensaje dice qué salió mal y qué hacer:
+## Migrar desde `viteStyles`
 
-- **`this plugin needs Node.js 24 or newer; this is Node.js <version>`.** Actualiza Node.js en la máquina que ejecuta Vite.
-- **`content must be an array of paths or globs`.** La opción recibió algo que no es una lista de cadenas, como `content: "../shared/**/*.html"`. Pon el glob en una lista, como en `content: ["../shared/**/*.html"]`.
-- **`content holds an empty entry`.** Una entrada está vacía o tiene solo espacios, como la que da una variable de entorno sin definir. Quítala, o nombra una ruta o un glob.
-- **`content "<entry>" matches no file in <root>`.** La entrada se lee desde la raíz de Vite que nombra el mensaje, que puede no ser la carpeta que contiene el archivo de configuración, así que comprueba la ruta desde ahí. Cuando se conoce una causa más probable, el mensaje la nombra en su lugar: un `*` o un `**` que solo coincidió con archivos dentro de `node_modules`, donde no entra, o un `[` leído como el inicio de un conjunto de caracteres, donde `[[]` coincidiría con el corchete.
-- **`content "<entry>" is a folder in <root>, not a file`.** Nombra los archivos que contiene, como en `../shared/**/*`.
-- **`cannot read "<path>" (<code>)`.** El plugin no pudo leer un archivo o listar una carpeta, normalmente por sus permisos, con el código de Node.js, como `EACCES`. Generar sin él quitaría sus clases, así que el plugin se detiene. Corrige sus permisos o, como dice el mensaje, añádelo a `.gitignore` cuando está bajo la raíz, o cambia `content` cuando lo nombra una entrada. Un `.gitignore` se lee antes de que se aplique ninguna regla, así que para uno el mensaje dice que lo elimines.
-- **`cannot write to "<path>": <reason> (<code>); fix that, or set cacheDir to a folder you can write to`.** El plugin no pudo escribir la hoja de estilos recortada en la carpeta de caché de Vite. `<reason>` y `<code>` son los de Node.js; `EACCES` o `EPERM` significa que no puedes escribir ahí, y `ENOSPC` que el disco está lleno.
-- **`a file changed before the plugin read the project; restart Vite`.** Reinicia Vite.
+Hasta 0.12.0, el paquete traía su propio plugin de Vite, `viteStyles` de `@codenhub/styles/vite`. 0.13.0 lo elimina: el plugin de frisket hace el mismo trabajo con el source de este paquete, y con los sources de otros paquetes a su lado. Instala frisket y después, en `vite.config.ts`, reemplaza el import de `viteStyles` y su plugin por el plugin de frisket y el source de este paquete, y pasa a él cualquier `content` que le dieras a `viteStyles`:
 
-Mientras corre el servidor de desarrollo, un error de un cambio, como una hoja de estilos que no puede escribir, se muestra en la página como Vite muestra sus propios errores, y en la terminal. La página conserva la última hoja de estilos escrita, y el siguiente cambio que guardes vuelve a intentar la escritura.
+```ts
+// vite.config.ts
+import styles from "@codenhub/styles/frisket";
+import frisket from "frisket/vite";
+import { defineConfig } from "vite";
+
+export default defineConfig({
+  plugins: [frisket({ sources: [styles()], content: ["../../packages/ui/src/**/*.{vue,ts}"] })],
+});
+```
+
+Tus imports, los imports que se recortan y la hoja de estilos a la que se recortan siguen igual. Los mensajes que imprime Vite empiezan por `frisket/vite:` en lugar de `@codenhub/styles/vite:`, y los archivos recortados pasan de `node_modules/.vite/codenhub-styles/` a la carpeta propia de frisket en la caché de Vite.
 
 ## Comprobar que funciona
 

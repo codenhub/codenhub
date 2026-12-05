@@ -1,4 +1,4 @@
-<!-- source: b08e3b78d98a5db21bf9375a03d89451b4864f45 -->
+<!-- source: ddbf0ec26fb08521a49809a6b0065e143bab9465 -->
 
 # @codenhub/styles
 
@@ -29,7 +29,7 @@ Importe a folha de estilos compilada, que contém tudo o que o pacote entrega:
 </form>
 ```
 
-Para usar os entrypoints de código-fonte do Tailwind CSS v4, ou para carregar só uma parte do pacote, veja [Configuração](./docs/pt-BR/setup.md). Num projeto Vite, o [plugin de Vite](./docs/pt-BR/integrating/vite.md) do pacote reduz esse mesmo import às classes que as suas páginas usam. A [demo](https://demo.codenhub.dev/styles/) mostra cada componente em cada intenção, apresentação e estética.
+Para usar os entrypoints de código-fonte do Tailwind CSS v4, ou para carregar só uma parte do pacote, veja [Configuração](./docs/pt-BR/setup.md). Num projeto Vite, o [plugin de Vite do frisket](./docs/pt-BR/integrating/vite.md), com o source do pacote, reduz esse mesmo import às classes que as suas páginas usam. A [demo](https://demo.codenhub.dev/styles/) mostra cada componente em cada intenção, apresentação e estética.
 
 ## Documentação
 
@@ -45,14 +45,14 @@ A documentação monta uma tela de configurações de conta do início ao fim, n
 
 ## Requisitos
 
-| Requisito      | Detalhes                                                                                                                                                                                                                                                               |
-| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Imports de CSS | O ferramental do projeto precisa resolver imports de CSS de pacotes.                                                                                                                                                                                                   |
-| Navegadores    | Chrome 123, Safari 17.5 ou Firefox 128 e mais recentes (`light-dark()` para temas; `:has()` para o estado de `.input-group`; `@property` para elevação sem herança).                                                                                                   |
-| Tailwind CSS   | 4.3.2 ou mais recente, abaixo da 5, apenas para os entrypoints de código-fonte `/tw`. Instale-o você mesmo; o pacote não o instala.                                                                                                                                    |
-| Vite           | 5.0.0 ou mais recente, só para o plugin de Vite. É um peer opcional, então o npm recusa a instalação no Vite 4 ou anterior, mesmo sem o plugin.                                                                                                                        |
-| Node.js        | 24 ou mais recente na máquina que roda o comando `chs build` ou o plugin de Vite. As folhas de estilos não precisam dele, mas o pacote o declara como sua engine, então o Yarn 1, e o npm ou o pnpm com `engine-strict`, recusam a instalação num Node.js mais antigo. |
-| Acessibilidade | Quem usa o pacote fornece HTML semântico, ARIA, comportamento de teclado e gerenciamento de foco.                                                                                                                                                                      |
+| Requisito      | Detalhes                                                                                                                                                                                                                                                                      |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Imports de CSS | O ferramental do projeto precisa resolver imports de CSS de pacotes.                                                                                                                                                                                                          |
+| Navegadores    | Chrome 123, Safari 17.5 ou Firefox 128 e mais recentes (`light-dark()` para temas; `:has()` para o estado de `.input-group`; `@property` para elevação sem herança).                                                                                                          |
+| Tailwind CSS   | 4.3.2 ou mais recente, abaixo da 5, apenas para os entrypoints de código-fonte `/tw`. Instale-o você mesmo; o pacote não o instala.                                                                                                                                           |
+| frisket        | 0.1.x, só para gerar só as classes que você usa. É um peer opcional, `^0.1.0`, então o npm recusa a instalação ao lado de outra versão minor do frisket, mesmo sem o source.                                                                                                  |
+| Node.js        | 24 ou mais recente na máquina que roda o `frisket build` ou o plugin de Vite do frisket. As folhas de estilos não precisam dele, mas o pacote o declara como sua engine, então o Yarn 1, e o npm ou o pnpm com `engine-strict`, recusam a instalação num Node.js mais antigo. |
+| Acessibilidade | Quem usa o pacote fornece HTML semântico, ARIA, comportamento de teclado e gerenciamento de foco.                                                                                                                                                                             |
 
 ## Observações
 

@@ -88,17 +88,17 @@ While the dev server runs, saving a file that names a new class updates the styl
 
 ## Moving from `viteStyles`
 
-Up to 0.12.0, the package carried its own Vite plugin, `viteStyles` from `@codenhub/styles/vite`. 0.13.0 removes it: frisket's plugin does the same work with this package's source, and with the sources of other packages beside it. Replace the import and the plugin:
+Up to 0.12.0, the package carried its own Vite plugin, `viteStyles` from `@codenhub/styles/vite`. 0.13.0 removes it: frisket's plugin does the same work with this package's source, and with the sources of other packages beside it. Install frisket, then, in `vite.config.ts`, replace the `viteStyles` import and its plugin with frisket's plugin and this package's source, and move any `content` you gave `viteStyles` to it:
 
-```diff
-- import viteStyles from "@codenhub/styles/vite";
-+ import styles from "@codenhub/styles/frisket";
-+ import frisket from "frisket/vite";
+```ts
+// vite.config.ts
+import styles from "@codenhub/styles/frisket";
+import frisket from "frisket/vite";
+import { defineConfig } from "vite";
 
-  export default defineConfig({
--   plugins: [viteStyles({ content: ["../../packages/ui/src/**/*.{vue,ts}"] })],
-+   plugins: [frisket({ sources: [styles()], content: ["../../packages/ui/src/**/*.{vue,ts}"] })],
-  });
+export default defineConfig({
+  plugins: [frisket({ sources: [styles()], content: ["../../packages/ui/src/**/*.{vue,ts}"] })],
+});
 ```
 
 Your imports, the imports that are trimmed, and the stylesheet they are trimmed to stay the same. The messages Vite prints start with `frisket/vite:` rather than `@codenhub/styles/vite:`, and the trimmed files move from `node_modules/.vite/codenhub-styles/` to frisket's own folder in Vite's cache.

@@ -1,4 +1,4 @@
-<!-- source: b08e3b78d98a5db21bf9375a03d89451b4864f45 -->
+<!-- source: ddbf0ec26fb08521a49809a6b0065e143bab9465 -->
 
 # @codenhub/styles
 
@@ -29,7 +29,7 @@ Importa la hoja de estilos compilada, que contiene todo lo que incluye el paquet
 </form>
 ```
 
-Para usar en su lugar los puntos de entrada de código fuente de Tailwind CSS v4, o para cargar solo una parte del paquete, consulta [Configuración inicial](./docs/es/setup.md). En un proyecto Vite, el [plugin de Vite](./docs/es/integrating/vite.md) del paquete recorta ese mismo import a las clases que usan tus páginas. La [demo](https://demo.codenhub.dev/styles/) muestra cada componente en cada intención, presentación y estética.
+Para usar en su lugar los puntos de entrada de código fuente de Tailwind CSS v4, o para cargar solo una parte del paquete, consulta [Configuración inicial](./docs/es/setup.md). En un proyecto Vite, el [plugin de Vite de frisket](./docs/es/integrating/vite.md), con el source del paquete, recorta ese mismo import a las clases que usan tus páginas. La [demo](https://demo.codenhub.dev/styles/) muestra cada componente en cada intención, presentación y estética.
 
 ## Documentación
 
@@ -45,14 +45,14 @@ La documentación construye una pantalla de ajustes de cuenta de principio a fin
 
 ## Requisitos
 
-| Requisito      | Detalles                                                                                                                                                                                                                                                                |
-| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Imports de CSS | Las herramientas del proyecto deben resolver los imports de CSS de paquetes.                                                                                                                                                                                            |
-| Navegadores    | Chrome 123, Safari 17.5 o Firefox 128 y posteriores (`light-dark()` para los temas; `:has()` para el estado de `.input-group`; `@property` para una elevación que no se hereda).                                                                                        |
-| Tailwind CSS   | 4.3.2 o posterior, por debajo de 5, solo para los puntos de entrada de código fuente `/tw`. Instálalo tú; el paquete no lo instala.                                                                                                                                     |
-| Vite           | 5.0.0 o posterior, solo para el plugin de Vite. Es un peer opcional, así que npm rechaza la instalación con Vite 4 o anterior, aunque no se use el plugin.                                                                                                              |
-| Node.js        | 24 o posterior en la máquina que ejecuta el comando `chs build` o el plugin de Vite. Las hojas de estilos no lo necesitan, pero el paquete lo declara como su engine, así que Yarn 1, y npm o pnpm con `engine-strict`, rechazan la instalación en un Node.js anterior. |
-| Accesibilidad  | Tu proyecto aporta el HTML semántico, ARIA, el comportamiento de teclado y la gestión del foco.                                                                                                                                                                         |
+| Requisito      | Detalles                                                                                                                                                                                                                                                                    |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Imports de CSS | Las herramientas del proyecto deben resolver los imports de CSS de paquetes.                                                                                                                                                                                                |
+| Navegadores    | Chrome 123, Safari 17.5 o Firefox 128 y posteriores (`light-dark()` para los temas; `:has()` para el estado de `.input-group`; `@property` para una elevación que no se hereda).                                                                                            |
+| Tailwind CSS   | 4.3.2 o posterior, por debajo de 5, solo para los puntos de entrada de código fuente `/tw`. Instálalo tú; el paquete no lo instala.                                                                                                                                         |
+| frisket        | 0.1.x, solo para generar solo las clases que usas. Es un peer opcional, `^0.1.0`, así que npm rechaza la instalación junto a otra versión menor de frisket, aunque no se use el source.                                                                                     |
+| Node.js        | 24 o posterior en la máquina que ejecuta `frisket build` o el plugin de Vite de frisket. Las hojas de estilos no lo necesitan, pero el paquete lo declara como su engine, así que Yarn 1, y npm o pnpm con `engine-strict`, rechazan la instalación en un Node.js anterior. |
+| Accesibilidad  | Tu proyecto aporta el HTML semántico, ARIA, el comportamiento de teclado y la gestión del foco.                                                                                                                                                                             |
 
 ## Notas
 

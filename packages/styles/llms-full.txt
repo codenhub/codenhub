@@ -45,14 +45,14 @@ The docs build one account settings screen from start to finish, in this order:
 
 ## Requirements
 
-| Requirement   | Details                                                                                                                                                                                                                                         |
-| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| CSS imports   | Consumer tooling must resolve package CSS imports.                                                                                                                                                                                              |
-| Browsers      | Chrome 123, Safari 17.5, or Firefox 128 and newer (`light-dark()` theming; `:has()` for `.input-group` state; `@property` for non-inheriting elevation).                                                                                        |
-| Tailwind CSS  | 4.3.2 or newer, below 5, only for the `/tw` source entrypoints. Install it yourself; the package does not.                                                                                                                                      |
-| frisket       | 0.1.x, only to build only the classes you use. An optional peer, `^0.1.0`, so npm refuses the install beside another minor version of frisket, even without the source.                                                                        |
+| Requirement   | Details                                                                                                                                                                                                                                       |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| CSS imports   | Consumer tooling must resolve package CSS imports.                                                                                                                                                                                            |
+| Browsers      | Chrome 123, Safari 17.5, or Firefox 128 and newer (`light-dark()` theming; `:has()` for `.input-group` state; `@property` for non-inheriting elevation).                                                                                      |
+| Tailwind CSS  | 4.3.2 or newer, below 5, only for the `/tw` source entrypoints. Install it yourself; the package does not.                                                                                                                                    |
+| frisket       | 0.1.x, only to build only the classes you use. An optional peer, `^0.1.0`, so npm refuses the install beside another minor version of frisket, even without the source.                                                                       |
 | Node.js       | 24 or newer on the machine that runs `frisket build` or frisket's Vite plugin. The stylesheets need none, but the package declares it as its engine, so Yarn 1, and npm or pnpm with `engine-strict`, refuse the install on an older Node.js. |
-| Accessibility | Consumers provide semantic HTML, ARIA, keyboard behavior, and focus management.                                                                                                                                                                 |
+| Accessibility | Consumers provide semantic HTML, ARIA, keyboard behavior, and focus management.                                                                                                                                                               |
 
 ## Notes
 
@@ -886,17 +886,17 @@ While the dev server runs, saving a file that names a new class updates the styl
 
 ## Moving from `viteStyles`
 
-Up to 0.12.0, the package carried its own Vite plugin, `viteStyles` from `@codenhub/styles/vite`. 0.13.0 removes it: frisket's plugin does the same work with this package's source, and with the sources of other packages beside it. Replace the import and the plugin:
+Up to 0.12.0, the package carried its own Vite plugin, `viteStyles` from `@codenhub/styles/vite`. 0.13.0 removes it: frisket's plugin does the same work with this package's source, and with the sources of other packages beside it. Install frisket, then, in `vite.config.ts`, replace the `viteStyles` import and its plugin with frisket's plugin and this package's source, and move any `content` you gave `viteStyles` to it:
 
-```diff
-- import viteStyles from "@codenhub/styles/vite";
-+ import styles from "@codenhub/styles/frisket";
-+ import frisket from "frisket/vite";
+```ts
+// vite.config.ts
+import styles from "@codenhub/styles/frisket";
+import frisket from "frisket/vite";
+import { defineConfig } from "vite";
 
-  export default defineConfig({
--   plugins: [viteStyles({ content: ["../../packages/ui/src/**/*.{vue,ts}"] })],
-+   plugins: [frisket({ sources: [styles()], content: ["../../packages/ui/src/**/*.{vue,ts}"] })],
-  });
+export default defineConfig({
+  plugins: [frisket({ sources: [styles()], content: ["../../packages/ui/src/**/*.{vue,ts}"] })],
+});
 ```
 
 Your imports, the imports that are trimmed, and the stylesheet they are trimmed to stay the same. The messages Vite prints start with `frisket/vite:` rather than `@codenhub/styles/vite:`, and the trimmed files move from `node_modules/.vite/codenhub-styles/` to frisket's own folder in Vite's cache.
@@ -1144,7 +1144,8 @@ A class name your code assembles while rendering never appears whole in any file
 - **Write class names whole.** Map each value to a complete class name in a file the build reads, such as `{ "urgent" => "destructive", "normal" => "neutral" }.fetch(@order.priority)` in a helper.
 - **List them in a safelist file.** A plain text file with one class name per line, added with its own `--content`, such as `--content config/stylekit-classes.txt`. Keep it next to the code that builds the class names, so whoever changes one sees the other.
 
-Some files a glob matches are not read for classes, because each names every class the package has and would keep the whole stylesheet: a file that starts with frisket's `/*! frisket */` comment, which every stylesheet the command writes does, so two builds over one folder never read each other, or with the package's `/*! @codenhub/styles` comment, which a stylesheet `chs build` wrote does; a list of class names copied from the package's `dist/purge/classes.json`, which 0.9.0 to 0.11.0 shipped; a copy of either of its tables, `dist/utilities.json` and `dist/classes.json`, from any version; and a file that is the same, byte for byte, as one the installed version ships in `dist/`, such as the copies `collectstatic` or Propshaft makes of it. A copy from another version of the package that does not start with that comment, such as an aesthetic or `theme.css` left in `STATIC_ROOT` by an earlier deploy, is still read, so keep your globs to your templates and scripts rather than the folder your static files are collected into.
+Some files a glob matches are not read for classes, because each names every class the package has and would keep the whole stylesheet: a file that starts with frisket's `/*! frisket */` comment, which every stylesheet the command writes does, so two builds over one folder never read each other, or with the package's `/*! @codenhub/styles` comment, which a stylesheet `chs build` wrote does; a list of class names copied from the package's `dist/purge/classes.json`, which 0.9.0 to 0.11.0 shipped; a copy of either of its tables, `dist/utilities.json` and `dist/classes.json`, from any version; and a file that is the same, byte for byte, as one the installed version ships in `dist/`, such as the copies `collectstatic` or Propshaft makes of it. A copy from another version of the package that starts with neither comment, such as an aesthetic or `theme.css` left in `STATIC_ROOT` by an earlier deploy, is still read, so keep your globs to your templates and scripts rather than the folder your static files are collected into.
+
 ### Variants
 
 An intent, presentation, or modifier class can take one of ten prefixes, written as in Tailwind: `sm:`, `md:`, `lg:`, `xl:`, and `2xl:` apply it from that breakpoint up, `hover:`, `focus:`, `focus-visible:`, and `active:` while the element is in that state, and `dark:` wherever the dark theme applies, as [Theming → The dark: variant](docs/usage/theming.md#the-dark-variant) describes. `md:lg` makes a button large from the `md` breakpoint, and `hover:primary` gives it the primary intent on hover:
@@ -1179,7 +1180,6 @@ A utility that reads a theme value the package does not declare, such as `--cont
 
 Anything else is not styled, and the element renders without it: color and border utilities, such as `text-red-500` and `border-2`, since the [intent and presentation classes](docs/concepts.md#intent-which-color) own color; a step off the list, such as `mt-13`; a negative step, such as `-mt-4`; an arbitrary value, such as `mt-[13px]`; another decimal, such as `mt-4.5`; another fraction, or one on spacing, such as `w-1/5` or `p-1/2`; and stacked prefixes, such as `md:hover:flex`.
 
-
 ### What it does not do
 
 - **Not all of Tailwind.** Only the [utilities above](#tailwind-utilities) are written. For layout, StyleKit's own [layout helpers](docs/usage/content-and-layout.md) are in the build like any other class. A project that wants the rest of Tailwind's utilities, its other variants, or prefixes stacked runs Tailwind itself and imports the [source entrypoint](docs/integrating/tailwind.md), which gives all three.
@@ -1208,7 +1208,6 @@ Up to 0.12.0, the package carried its own command, `chs build`. 0.13.0 removes i
 3. In each script, replace `chs build` with `frisket build`, and drop the `--aesthetic` flags. `--content`, `-c`, `--output`, `-o`, and `--no-minify` keep their meaning.
 
 The output path can stay: `frisket build` replaces a stylesheet `chs build` wrote. The new stylesheet starts with frisket's head and the layer order, then holds the same rules as before.
-
 
 ## Verifying it worked
 

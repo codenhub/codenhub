@@ -2,7 +2,7 @@
 title: Vue
 description: Cargar la hoja de estilos en una aplicación Vue / Vite.
 order: 3
-source: 7d4ebf5802e552d16b046796756c807ee9baa159
+source: a4c79beaecbcc6c1e6fb7359aca670955df81242
 ---
 
 # Vue
@@ -22,7 +22,7 @@ createApp(App).mount("#app");
 
 ¿Usas Tailwind CSS v4? Importa `@codenhub/styles/tw` desde un archivo CSS de entrada en lugar de `main.ts`, con el plugin `@tailwindcss/vite`; consulta [Tailwind CSS v4](./tailwind.md).
 
-¿No usas Tailwind? El import de arriba incluye todas las clases. Añade el [plugin de Vite](./vite.md) del paquete a `vite.config.ts` y el mismo import incluye solo las clases que usan tus archivos `.vue` y el resto del proyecto.
+¿No usas Tailwind? El import de arriba incluye todas las clases. Añade el [plugin de Vite de frisket](./vite.md), con el source del paquete, a `vite.config.ts` y el mismo import incluye solo las clases que usan tus archivos `.vue` y el resto del proyecto.
 
 ## Forzar un tema
 

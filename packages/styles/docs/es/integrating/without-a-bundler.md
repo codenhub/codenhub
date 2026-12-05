@@ -1,8 +1,8 @@
 ---
 title: Sin bundler
-description: Enlazar las hojas de estilos compiladas desde HTML simple, Rails, Laravel, Django o cualquier aplicación renderizada en el servidor, y el build por línea de comandos.
+description: Enlazar las hojas de estilos compiladas desde HTML simple, Rails, Laravel, Django o cualquier aplicación renderizada en el servidor, y generar solo las clases que usas con frisket.
 order: 7
-source: 7c5fc78fb27878e79efafbb0807ada582892fe54
+source: 04b1db86bfccee9fb0442d01d6ecaf2876f5ff38
 ---
 
 # Sin bundler
@@ -14,7 +14,7 @@ Lo que necesita una herramienta de build es el _nombre_ del import. `@import "@c
 Los puntos de entrada `/tw` son código fuente de Tailwind y necesitan un build de Tailwind. `/aesthetics/tw` es la excepción, CSS simple sin nada que Tailwind tenga que procesar, pero sin bundler enlaza en su lugar los archivos compilados de `dist/aesthetics/`, como se muestra abajo. Esta página es para una página que no tiene un build de CSS con Node.js: HTML simple, Rails, Laravel, Django o cualquier aplicación renderizada en el servidor. Hay dos caminos:
 
 1. **Enlazar la hoja de estilos compilada.** No necesita más que archivos estáticos. Envías todas las clases, las usen tus páginas o no.
-2. **Generar una hoja de estilos con el comando `chs build` del paquete.** Escanea tus plantillas y escribe una hoja de estilos con solo las clases que usan. Consulta [Generar solo las clases que usas](#generar-solo-las-clases-que-usas).
+2. **Generar una hoja de estilos con el comando `frisket build` y el source de este paquete.** Escanea tus plantillas y escribe una hoja de estilos con solo las clases que usan. Consulta [Generar solo las clases que usas](#generar-solo-las-clases-que-usas).
 
 ## Qué archivo enlazar
 
@@ -86,7 +86,7 @@ Después enlázala desde el layout, por su ruta dentro de esa carpeta:
 
 Apunta la ruta a `node_modules/@codenhub` y no directamente a `dist/`. Propshaft sirve los archivos por su ruta dentro de cada carpeta de assets, así que añadir `dist/` directamente publicaría un `index.css` suelto que choca con cualquier `index.css` tuyo.
 
-Los archivos que enlazas están en `dist/`, que contiene CSS terminado sin `@import` que resolver, más un `index.d.cts` vacío para TypeScript y el comando `chs build` con los archivos que lee. El código fuente de Tailwind vive en `tw/`, fuera de `dist/`, así que un pipeline estático que sirve `dist/` o le añade huellas no encuentra ningún `@import` que no pueda resolver.
+Los archivos que enlazas están en `dist/`, que contiene CSS terminado sin `@import` que resolver, más un `index.d.cts` vacío para TypeScript y el source de frisket del paquete con los archivos que lee. El código fuente de Tailwind vive en `tw/`, fuera de `dist/`, así que un pipeline estático que sirve `dist/` o le añade huellas no encuentra ningún `@import` que no pueda resolver.
 
 ### Django
 
@@ -104,7 +104,7 @@ STATICFILES_DIRS = [
 <link rel="stylesheet" href="{% static 'codenhub-styles/index.css' %}" />
 ```
 
-Apunta el prefijo a `dist`, no a la carpeta del paquete. `dist/` contiene CSS terminado sin `@import` que resolver, más un `index.d.cts` vacío para TypeScript y el comando `chs build` con los archivos que lee, que el almacenamiento copia tal cual, así que `collectstatic` también funciona con `ManifestStaticFilesStorage`, que añade una huella a cada archivo y reescribe las referencias que contiene. La carpeta del paquete también contiene el código fuente de Tailwind en `tw/`, cuyas líneas `@import "tailwindcss/..."` ese almacenamiento no puede resolver.
+Apunta el prefijo a `dist`, no a la carpeta del paquete. `dist/` contiene CSS terminado sin `@import` que resolver, más un `index.d.cts` vacío para TypeScript y el source de frisket del paquete con los archivos que lee, que el almacenamiento copia tal cual, así que `collectstatic` también funciona con `ManifestStaticFilesStorage`, que añade una huella a cada archivo y reescribe las referencias que contiene. La carpeta del paquete también contiene el código fuente de Tailwind en `tw/`, cuyas líneas `@import "tailwindcss/..."` ese almacenamiento no puede resolver.
 
 ### Laravel
 
@@ -112,41 +112,44 @@ Una aplicación Laravel usa Vite por defecto, así que tiene un bundler: importa
 
 ## Generar solo las clases que usas
 
-El paquete trae un comando, `chs`, que lee tus plantillas en busca de nombres de clase y escribe una sola hoja de estilos minificada con solo las clases de StyleKit que usan. Una página que usa un botón recibe alrededor de una séptima parte de la hoja de estilos completa; el tamaño exacto depende de las clases que uses, porque cada componente trae las reglas compartidas de las que depende.
+[frisket](https://docs.codenhub.dev/frisket/), un paquete aparte, lee tus plantillas en busca de nombres de clase y escribe una sola hoja de estilos con solo el CSS que usan. Este paquete le da un _source_, `styles()` de `@codenhub/styles/frisket`, que le dice a frisket qué palabras son clases de StyleKit y escribe sus reglas, minificadas. Una página que usa un botón recibe alrededor de una séptima parte de la hoja de estilos completa; el tamaño exacto depende de las clases que uses, porque cada componente trae las reglas compartidas de las que depende.
 
-El comando también sirve con un bundler. Un proyecto cuyo bundler no ejecuta Tailwind, como un build con webpack, puede escribir la hoja de estilos entre sus fuentes, `--output src/stylekit.css`, e importar ese archivo donde importaría `@codenhub/styles`. Un proyecto Vite obtiene la misma hoja de estilos con el [plugin de Vite](./vite.md) del paquete, sin comando que ejecutar ni archivo que importar, y un proyecto que usa Tailwind CSS v4 obtiene la misma reducción con el [punto de entrada de código fuente](./tailwind.md); ninguno de los dos necesita el comando.
+El comando también sirve con un bundler. Un proyecto cuyo bundler no ejecuta Tailwind, como un build con webpack, puede escribir la hoja de estilos entre sus fuentes, `--output src/stylekit.css`, e importar ese archivo donde importaría `@codenhub/styles`. Un proyecto Vite obtiene la misma hoja de estilos con el [plugin de Vite de frisket](./vite.md), sin comando que ejecutar ni archivo que importar, y un proyecto que usa Tailwind CSS v4 obtiene la misma reducción con el [punto de entrada de código fuente](./tailwind.md); ninguno de los dos necesita el comando.
 
-Necesita Node.js 24 o posterior en la máquina que genera el CSS, sea tu portátil, un job de CI o un paso del despliegue, y nada más: el paquete es toda la instalación, sin Tailwind y sin configuración. Instálalo como dependencia de desarrollo desde la raíz de tu proyecto; npm crea un `package.json` si no tienes uno:
+Necesita Node.js 24 o posterior en la máquina que genera el CSS, sea tu portátil, un job de CI o un paso del despliegue, y no necesita Tailwind. Instala los dos paquetes como dependencias de desarrollo desde la raíz de tu proyecto; npm crea un `package.json` si no tienes uno:
 
 ```sh
-npm install --save-dev @codenhub/styles
+npm install --save-dev @codenhub/styles frisket
 ```
 
-La hoja de estilos que escribe el comando es CSS simple, así que los servidores que sirven tu sitio no necesitan ni Node.js ni el paquete. Añade el build a los scripts de tu `package.json`, donde el comando instalado está en el path con su nombre:
+Después enumera el source de este paquete en un archivo `frisket.config.mjs` en la raíz de tu proyecto:
+
+```js
+// frisket.config.mjs
+import styles from "@codenhub/styles/frisket";
+
+export default {
+  sources: [styles()],
+};
+```
+
+La hoja de estilos que escribe el comando es CSS simple, así que los servidores que sirven tu sitio no necesitan ni Node.js ni los paquetes. Añade el build a los scripts de tu `package.json`, donde el comando instalado está en el path con su nombre:
 
 ```json
 {
   "scripts": {
-    "build:css": "chs build --content \"app/views/**/*.erb\" --output public/stylekit.css"
+    "build:css": "frisket build --content \"app/views/**/*.erb\" --output public/stylekit.css"
   }
 }
 ```
 
-Después ejecútalo desde la raíz de tu proyecto:
+Después ejecútalo desde la raíz de tu proyecto, donde encuentra `frisket.config.mjs`:
 
 ```sh
 npm run build:css
 ```
 
-Para ejecutarlo una sola vez sin un script, llámalo por el nombre del paquete:
-
-```sh
-npx @codenhub/styles build --content "app/views/**/*.erb" --output public/stylekit.css
-```
-
-No escribas `npx chs`. `chs` es el nombre del comando dentro de este paquete, pero npm también tiene un paquete sin relación llamado `chs`, y `npx chs` ejecuta ese en cualquier carpeta donde este paquete no esté instalado.
-
-Si todo va bien, el comando imprime una línea: la ruta absoluta que escribió y el tamaño del archivo en bytes:
+Para ejecutarlo una sola vez sin un script, usa `npx frisket build --content "app/views/**/*.erb" --output public/stylekit.css`. Si todo va bien, el comando imprime una línea: la ruta absoluta que escribió y el tamaño del archivo en bytes:
 
 ```text
 /home/you/shop/public/stylekit.css 24497 bytes
@@ -159,7 +162,7 @@ Cada ejemplo de abajo lee también los scripts que añaden clases en el navegado
 ### Vistas de Rails
 
 ```json
-"build:css": "chs build --content \"app/views/**/*.erb\" --content \"app/helpers/**/*.rb\" --content \"app/javascript/**/*.js\" --output public/stylekit.css"
+"build:css": "frisket build --content \"app/views/**/*.erb\" --content \"app/helpers/**/*.rb\" --content \"app/javascript/**/*.js\" --output public/stylekit.css"
 ```
 
 ```erb
@@ -170,7 +173,7 @@ Cada ejemplo de abajo lee también los scripts que añaden clases en el navegado
 ### Vistas Blade de Laravel
 
 ```json
-"build:css": "chs build --content \"resources/views/**/*.blade.php\" --content \"resources/js/**/*.js\" --output public/css/stylekit.css"
+"build:css": "frisket build --content \"resources/views/**/*.blade.php\" --content \"resources/js/**/*.js\" --output public/css/stylekit.css"
 ```
 
 ```blade
@@ -183,7 +186,7 @@ Cada ejemplo de abajo lee también los scripts que añaden clases en el navegado
 Un proyecto Django guarda las plantillas en una carpeta `templates/` del proyecto, en la carpeta `templates/` de cada app, o en ambas. Pasa un `--content` por cada lugar donde estén las tuyas, y deja fuera los que no uses, porque un glob que no coincide con nada hace fallar el build:
 
 ```json
-"build:css": "chs build --content \"templates/**/*.html\" --content \"shop/templates/**/*.html\" --content \"static/js/**/*.js\" --output static/stylekit.css"
+"build:css": "frisket build --content \"templates/**/*.html\" --content \"shop/templates/**/*.html\" --content \"static/js/**/*.js\" --output static/stylekit.css"
 ```
 
 ```django
@@ -195,14 +198,26 @@ Escribe la salida en una carpeta incluida en `STATICFILES_DIRS`, aquí `static/`
 
 ### Opciones
 
-- `--content <glob>`, o `-c <glob>`, indica los archivos en los que buscar nombres de clase. Es obligatorio y se puede repetir: pásalo una vez por glob, y el build lee todos los archivos que coincidan con alguno. Un glob relativo se resuelve respecto a la carpeta desde la que ejecutas el comando, así que ejecútalo desde la raíz de tu proyecto; un glob absoluto se usa tal cual. Una ruta que nombra un archivo existente se lee como ese archivo, aunque su nombre lleve un corchete, como el `app/[id]/page.tsx` de Next.js; solo una ruta que no nombra ningún archivo se lee como glob. En un glob, un `[` abre un conjunto de caracteres, así que `app/[locale]/**/*.tsx` coincide con una carpeta cuyo nombre es una de las letras `l`, `o`, `c`, `a` o `e`, no con `[locale]`: escribe el corchete como `[[]`, como en `app/[[]locale]/**/*.tsx`, que funciona en cualquier sistema, mientras que `\[` no funciona en Windows. Una carpeta no es un glob de los archivos que contiene: escribe `app/views/**/*`, no `app/views`. `**` coincide con cualquier número de carpetas, y `{rb,erb}` con cualquiera de las dos extensiones. Sirve cualquier archivo de texto, tenga la extensión que tenga, en UTF-8 o en UTF-16 con marca de orden de bytes, como lo escribe el `>` de Windows PowerShell 5.1. Cada glob tiene que coincidir con al menos un archivo, o el build falla y lo nombra, así que una errata no puede publicar una hoja de estilos vacía. Los archivos que excluye tu `.gitignore` se leen igualmente cuando un glob coincide con ellos, y no se lee nada fuera de tus globs. Un `*` o un `**` tampoco entra en una carpeta `node_modules`, así que las páginas de demostración de una dependencia nunca añaden clases: nómbrala para leer una, como en `node_modules/some-ui/**/*.html`. Un `*` o un `**` no coincide con un nombre que empieza por punto, así que `**/*.html` omite tanto `.hidden/page.html` como `.page.html`; escribe el punto para llegar a ellos, como en `.hidden/**/*.html`. El archivo de `--output` nunca se lee en busca de clases, aunque un glob coincida con él o con un enlace a él; un glob que no coincide con nada más falla.
-- Pon cada glob entre comillas, con `\"` dentro de un script de `package.json`. Sin comillas, tu shell puede expandir el glob a una lista de archivos antes de que el comando lo vea, y solo el primer archivo cuenta como valor de `--content`. Cuando eso deja nombres de archivo sobrantes, el build los rechaza en lugar de leer en silencio menos de lo que querías; cuando el glob coincidió con un solo archivo, el build lee solo ese archivo y nada de lo que tus plantillas añadan más adelante.
-- `--output <file>`, o `-o <file>`, es la hoja de estilos que se escribe. Es obligatorio, y se da una sola vez. Una ruta relativa se resuelve respecto a la carpeta desde la que ejecutas el comando, las carpetas padre que falten se crean, y una hoja de estilos que el comando escribió antes se reemplaza. Para que no pierdas un archivo por error, lee los primeros bytes de un archivo existente y rechaza el que no empiece con el comentario `/*! @codenhub/styles` del paquete, con el que empieza todo lo que escribe, tras el banner de Tailwind. Un archivo vacío o con solo espacios en blanco se reemplaza, y se rechazan un archivo que no puede leer, uno que nombre una entrada de `--content` y `-`, igual que una carpeta, un dispositivo como `/dev/null`, una tubería o un socket. Cuando `--output` es un enlace, la hoja de estilos reemplaza el enlace, y el archivo al que llevaba queda como estaba. En Linux y macOS, la hoja de estilos que reemplaza conserva sus permisos, como `0640`, y pasa a ser tuya, en tu grupo.
-- `--aesthetic <name>` añade una de las [estéticas](../usage/aesthetics.md): `neobrutalism`, `glass`, `pixel`, `chunky-tile`, `cyber` o `sketch`. Repítelo para más de una; nombrar una dos veces la incluye una sola vez. Las estéticas se piden explícitamente porque el build no puede saber por tus plantillas cuál quieres: cada una se añade cuando la pides, sin sus reglas para las clases que tus plantillas no usan, y no se incluye ninguna cuando no lo haces.
-- `--no-minify` escribe en su lugar CSS legible e indentado. Sirve para leer lo que generó el build; en producción sirve el archivo minificado.
-- `--help` imprime el uso, con las estéticas que trae esta versión. `--version` imprime la versión del paquete. Ninguno de los dos genera nada, y ambos terminan con estado 0.
+Las opciones del comando son las de frisket: `--content` (`-c`) indica los archivos que se leen, una vez por glob, `--output` (`-o`) la hoja de estilos que se escribe, `--config` otro archivo de configuración, y `--no-minify` escribe una declaración por línea, para leer la salida. Pon cada glob entre comillas, con `\"` dentro de un script de `package.json`, o tu shell lo expande a una lista de archivos antes de que el comando lo vea. [El comando de frisket](https://docs.codenhub.dev/frisket/command/) explica cada opción, cómo se lee un glob y cuándo el comando se niega a reemplazar un archivo existente. Una hoja de estilos que `chs build` escribió antes de 0.13.0 se reemplaza como una que escribió frisket, así que la ruta de salida puede quedarse igual.
 
-La salida siempre contiene el tema, sus design tokens como propiedades personalizadas de CSS, el reset, las reglas base de las que dependen todos los componentes y cuatro clases, las nombre o no un archivo: `.dark`, `.theme-dark` y `.theme-light`, que cambian el tema, y `.disabled`. Encima va cada clase de StyleKit que usan los archivos que lee el build, y cada [utilidad de Tailwind](#utilidades-de-tailwind) que nombran. Cualquier otra clase que un script añade en el navegador, como `.active` o `.indeterminate` en una barra de progreso, se conserva solo cuando la nombra un archivo que lee el build, así que pasa también tus scripts con un `--content`. La salida se construye a partir de la hoja de estilos completa, no de `/native`, así que no incluye los mapeos sin clases. Un build cuyas plantillas nombran todas las clases escribe la hoja de estilos completa, byte a byte.
+`content` en el archivo de configuración enumera globs que el comando lee siempre, junto a los que añade `--content`, como describe [la configuración de frisket](https://docs.codenhub.dev/frisket/configuration/#content).
+
+`styles()` acepta una opción, `aesthetics`, que añade [estéticas](../usage/aesthetics.md) después de las reglas propias del paquete: `neobrutalism`, `glass`, `pixel`, `chunky-tile`, `cyber` o `sketch`.
+
+```js
+// frisket.config.mjs
+import styles from "@codenhub/styles/frisket";
+
+export default {
+  sources: [styles({ aesthetics: ["glass", "pixel"] })],
+};
+```
+
+Las estéticas se piden explícitamente porque el build no puede saber por tus plantillas cuál quieres: cada una se añade cuando la pides, sin sus reglas para las clases que tus plantillas no usan, y no se incluye ninguna cuando no lo haces. Un nombre que el paquete no trae detiene el build con `cannot load frisket.config.mjs: unknown aesthetic "<name>"; choose from ...`, que nombra las que trae esta versión. Van en minúsculas y con guion, como `chunky-tile`.
+
+### Lo que contiene la hoja de estilos
+
+La salida empieza con el comentario de cabecera de frisket, `/*! frisket */`, y el orden de las capas de cascada. Después viene la parte de este paquete: el tema, sus design tokens como propiedades personalizadas de CSS, el reset, las reglas base de las que dependen todos los componentes y cuatro clases, las nombre o no un archivo: `.dark`, `.theme-dark` y `.theme-light`, que cambian el tema, y `.disabled`. Encima va cada clase de StyleKit que usan los archivos que lee el build, y cada [utilidad de Tailwind](#utilidades-de-tailwind) que nombran, y después cada estética que enumera `aesthetics`. Cualquier otra clase que un script añade en el navegador, como `.active` o `.indeterminate` en una barra de progreso, se conserva solo cuando la nombra un archivo que lee el build, así que pasa también tus scripts con un `--content`. La parte del paquete se construye a partir de la hoja de estilos completa, no de `/native`, así que no incluye los mapeos sin clases. Un build cuyas plantillas nombran todas las clases escribe la hoja de estilos completa, byte a byte, después de la cabecera de frisket y el orden de las capas.
 
 ### Cómo se encuentran las clases
 
@@ -217,9 +232,7 @@ Un nombre de clase que tu código arma al renderizar nunca aparece completo en n
 - **Escribe los nombres de clase completos.** Asigna cada valor a un nombre de clase completo en un archivo que el build lea, como `{ "urgent" => "destructive", "normal" => "neutral" }.fetch(@order.priority)` en un helper.
 - **Enuméralos en un archivo de safelist.** Un archivo de texto simple con un nombre de clase por línea, añadido con su propio `--content`, como `--content config/stylekit-classes.txt`. Guárdalo junto al código que arma los nombres de clase, para que quien cambie uno vea el otro.
 
-Algunos archivos con los que coincide un glob no se leen en busca de clases, porque cada uno nombra todas las clases del paquete y conservaría la hoja de estilos entera: un archivo que empieza con el comentario `/*! @codenhub/styles` del paquete, con el que empieza toda hoja de estilos que escribe el comando, así que dos builds sobre una misma carpeta nunca se leen entre sí; una lista de nombres de clase copiada de `dist/purge/classes.json` del paquete, que publicaron las versiones 0.9.0 a 0.11.0; una copia de cualquiera de sus tablas, `dist/utilities.json` y `dist/classes.json`, de cualquier versión; y un archivo idéntico, byte a byte, a uno que la versión instalada trae en `dist/`, como las copias que hacen `collectstatic` o Propshaft. Una copia de otra versión del paquete que no empieza con ese comentario, como una estética o `theme.css` que un despliegue anterior dejó en `STATIC_ROOT`, sí se lee, así que limita tus globs a tus plantillas y scripts en lugar de la carpeta donde se recogen tus archivos estáticos.
-
-Una carpeta en la que un glob tiene que buscar y que no tienes permiso para listar hace fallar el build, que la nombra, en lugar de dejar fuera sus archivos.
+Algunos archivos con los que coincide un glob no se leen en busca de clases, porque cada uno nombra todas las clases del paquete y conservaría la hoja de estilos entera: un archivo que empieza con el comentario `/*! frisket */` de frisket, con el que empieza toda hoja de estilos que escribe el comando, así que dos builds sobre una misma carpeta nunca se leen entre sí, o con el comentario `/*! @codenhub/styles` del paquete, con el que empieza una hoja de estilos que escribió `chs build`; una lista de nombres de clase copiada de `dist/purge/classes.json` del paquete, que publicaron las versiones 0.9.0 a 0.11.0; una copia de cualquiera de sus tablas, `dist/utilities.json` y `dist/classes.json`, de cualquier versión; y un archivo idéntico, byte a byte, a uno que la versión instalada trae en `dist/`, como las copias que hacen `collectstatic` o Propshaft. Una copia de otra versión del paquete que no empieza con ninguno de los dos comentarios, como una estética o `theme.css` que un despliegue anterior dejó en `STATIC_ROOT`, sí se lee, así que limita tus globs a tus plantillas y scripts en lugar de la carpeta donde se recogen tus archivos estáticos.
 
 ### Variantes
 
@@ -231,7 +244,7 @@ Una clase de intención, presentación o modificador puede llevar uno de diez pr
 
 Eso abarca las intenciones como `primary` y `destructive`, las clases de relleno y de borde como `soft` y `edged`, y los modificadores como `sm`, `lg`, `raised`, `pill`, `tight` y `ruled`. `disabled` no lleva ninguno: es un estado en el que está el elemento, así que escríbelo como atributo o como clase. Las clases de componente como `btn` y `card`, y los helpers de texto y de layout, no llevan prefijo. Las [utilidades de Tailwind](#utilidades-de-tailwind) llevan los diez, como en `md:flex`.
 
-Cada prefijo es una copia fija de esas clases, incluida en el paquete, así que la lista recoge los más comunes y no todos los de Tailwind. El comando no apila prefijos, como en `md:hover:primary`, ni ofrece otros, como `print:` o `group-hover:`. Una clase así no recibe estilo, y el elemento se renderiza sin ella.
+Cada prefijo es una copia fija de esas clases, incluida en el paquete, así que la lista recoge los más comunes y no todos los de Tailwind. El paquete no apila prefijos, como en `md:hover:primary`, ni ofrece otros, como `print:` o `group-hover:`. Una clase así no recibe estilo, y el elemento se renderiza sin ella.
 
 ### Utilidades de Tailwind
 
@@ -259,38 +272,30 @@ Lo demás no recibe estilo, y el elemento se renderiza sin ello: las utilidades 
 
 - **No incluye todo Tailwind.** Solo se escriben las [utilidades de arriba](#utilidades-de-tailwind). Para el layout, los propios [helpers de layout](../usage/content-and-layout.md) de StyleKit están en el build como cualquier otra clase. Un proyecto que quiere el resto de las utilidades de Tailwind, sus demás variantes o prefijos apilados ejecuta Tailwind por su cuenta e importa el [punto de entrada de código fuente](./tailwind.md), que da las tres cosas.
 - **No tiene modo watch.** Genera una vez y termina. Vuelve a ejecutarlo después de cambiar una plantilla, desde un script o desde un observador de archivos que ya tengan tu framework o tu editor. Una clase que la hoja de estilos todavía no tiene deja su elemento sin estilo hasta el siguiente build.
-- **No tiene archivo de configuración ni CSS propio.** No puedes añadir tus propios valores de `@theme`, definiciones de `@utility` ni plugins. Para cambiar el aspecto, sobrescribe las propiedades personalizadas en una hoja de estilos tuya cargada después de esta, como describe [Personalización](../usage/customizing.md).
-- **No tiene otros comandos.** `build` es el único; `--help` y `--version` son los únicos flags que funcionan sin él.
+- **No admite un tema propio.** No puedes añadir tus propios valores de `@theme`, definiciones de `@utility` ni plugins de Tailwind. Para cambiar el aspecto, sobrescribe las propiedades personalizadas en una hoja de estilos tuya cargada después de esta, como describe [Personalización](../usage/customizing.md). Esa hoja de estilos puede pasar por el mismo build, como un source `css(file)` junto a `styles()`, como describe [la configuración de frisket](https://docs.codenhub.dev/frisket/configuration/#a-stylesheet-of-your-own-cssfile).
 
 ### En un despliegue
 
 Genera la hoja de estilos antes del paso que recoge o añade huella a tus assets, como `rails assets:precompile`, `php artisan optimize` o `python manage.py collectstatic`. Puedes hacer commit de la salida, de modo que los servidores no necesitan Node.js en absoluto, a cambio de un archivo generado que alguien tiene que acordarse de regenerar; o generarla en el despliegue, de modo que la máquina de build necesita Node.js 24 o posterior.
 
-Fija la versión. Por debajo de 1.0 una versión menor puede renombrar o eliminar una clase, así que el mismo comando puede escribir otra hoja de estilos con una versión más nueva. La salida no depende de nada más que de la versión del paquete y de tus plantillas, así que haz commit de `package.json` y del lockfile que escribe npm, e instala con `npm ci` en la máquina de build, para que cada build use la versión que probaste.
+Fija las versiones. Por debajo de 1.0 una versión menor puede renombrar o eliminar una clase, así que el mismo comando puede escribir otra hoja de estilos con una versión más nueva. La salida no depende de nada más que de las versiones de los dos paquetes, de tu configuración y de tus plantillas, así que haz commit de `package.json` y del lockfile que escribe npm, e instala con `npm ci` en la máquina de build, para que cada build use las versiones que probaste.
 
 ### Cuando el build falla
 
-Cada fallo imprime una línea que empieza por `chs:` en la salida de error estándar y termina con estado 1, sin escribir el archivo de salida, así que un script de despliegue se detiene en lugar de publicar una hoja de estilos desactualizada o vacía. La línea dice qué salió mal y qué hacer:
+Cada fallo imprime una línea que empieza por `frisket:` en la salida de error estándar y termina con estado 1, sin escribir el archivo de salida, así que un script de despliegue se detiene en lugar de publicar una hoja de estilos desactualizada o vacía. La línea dice qué salió mal y qué hacer, y [el comando de frisket](https://docs.codenhub.dev/frisket/command/#errors) los enumera todos. Dos vienen de este paquete:
 
-- **`missing --content` o `missing --output`.** Añade la que nombra. Un `--content` o un `--output` vacío o con solo espacios cuenta como ausente, como el que da una variable sin definir en `--content "$TEMPLATES"`.
-- **`EACCES` o `EPERM`, nombrando una carpeta.** Un glob tiene que buscar en esa carpeta y no tienes permiso para listarla. Corrige sus permisos, o escribe el glob de modo que no entre en ella.
-- **`--content "<glob>" matches no file in <folder>`.** Suele ser una errata en la ruta, un comando ejecutado desde una carpeta distinta de la raíz de tu proyecto, o un glob de un lugar que tu proyecto no usa. Generar a partir de nada escribiría una hoja de estilos sin clases de componente, y el sitio perdería sus estilos sin avisar. Cuando se conoce una causa más probable, la línea la nombra en lugar de la ruta: un `*` o un `**` que solo coincidió con archivos dentro de `node_modules`, donde no entra, o un `[` leído como el inicio de un conjunto de caracteres, cuando escribirlo como `[[]`, que lee un corchete, coincidiría con un archivo.
-- **`--content "<path>" is a folder in <folder>, not a file`.** Nombra los archivos que contiene, como en `app/views/**/*`.
-- **`--content "<glob>" matches only --output <file>`.** El glob no coincidió con nada más que la hoja de estilos que escribe el build, que nunca se lee en busca de clases, como pasa con `public/*.css` una vez que el build escribió `public/stylekit.css`. Nombra las plantillas en su lugar.
-- **`unexpected argument "<file>"`.** Casi siempre es un glob de `--content` sin comillas, que tu shell expandió a una lista de archivos. Pon el glob entre comillas.
-- **`unknown option "<flag>"`.** Una errata, o una opción de otra herramienta, como `--watch` o `--config`. `--help` enumera las opciones.
-- **`option "<flag>" is missing its value or does not take one`.** Un flag que lleva valor fue lo último de la línea, o se le dio un valor a `--no-minify`, como en `--no-minify=true`. Un valor que empieza por guion se lee como otro flag, así que la línea indica escribirlo después de `=`, como en `--output=-app.css`, salvo que lo que sigue sea una de las opciones del propio comando, como en `-c -o public/stylekit.css`, donde faltó el valor.
-- **`--output is given more than once`.** Cada build escribe una sola hoja de estilos. Deja un solo `--output`, y vuelve a ejecutar el comando para otro archivo.
-- **`unknown aesthetic "<name>"; choose from ...`.** Elige uno de los nombres de la lista. Van en minúsculas y con guion, como `chunky-tile`.
-- **`missing command` o `unknown command "<name>"`.** La primera palabra después de `chs` tiene que ser `build`.
-- **`this command needs Node.js 24 or newer`.** Actualiza Node.js en la máquina que genera el CSS.
-- **`ExperimentalWarning: globSync is an experimental feature`.** Node.js 24.0.0 la imprime, y 24.1.0 o posterior no. La hoja de estilos se escribe igual; actualiza Node.js para quitar la línea.
-- **`cannot write --output <file>: <reason> (<code>); <what to do>`.** `<reason>` y `<code>` son los de Node.js. `EACCES` o `EPERM` significa que no puedes escribir ahí, y en Windows también que el archivo es de solo lectura; `ENOSPC` significa que el disco está lleno.
-- **`--output <file> is a folder, not a file`**, o un dispositivo, una tubería o un socket. Nombra un archivo de hoja de estilos, como uno dentro de la carpeta.
-- **`--output <file> holds something this command did not write`.** El archivo no es una hoja de estilos que escribió este comando, como una escrita a mano o la de un proveedor, así que reemplazarlo lo perdería. Nombra otro archivo o aparta este. Una copia de `@codenhub/styles`, `/components` o `/native` del paquete empieza con el mismo comentario, así que se reemplaza como una que escribió el comando; una copia de otro punto de entrada, como `/theme` o una estética, no, y se rechaza.
-- **`--output <file> is also a --content file`.** La salida nombra una plantilla, como en `--content index.html --output index.html`. Nombra una hoja de estilos para escribir.
-- **`cannot read --output <file> to check it is a stylesheet this command wrote`.** El archivo existe pero no puedes leerlo, así que el comando no puede saber si reemplazarlo perdería algo. Arregla sus permisos o nombra otro archivo.
-- **`--output - would write a file named -`.** El comando solo escribe un archivo, nunca la salida estándar. Nombra una hoja de estilos.
+- **`cannot load frisket.config.mjs: unknown aesthetic "<name>"; choose from ...`.** Elige uno de los nombres de la lista.
+- **`frisket.config.mjs: source 1 is not a source; it needs a name, isClass, and css.`** La configuración enumera `styles` donde se quería `styles()`. Llámalo.
+
+## Migrar desde `chs build`
+
+Hasta 0.12.0, el paquete traía su propio comando, `chs build`. 0.13.0 lo elimina: `frisket build` hace el mismo trabajo con el source de este paquete, y con los sources de otros paquetes a su lado. Para migrar un proyecto:
+
+1. Instala frisket: `npm install --save-dev frisket`.
+2. Escribe el `frisket.config.mjs` de arriba. Pasa cada `--aesthetic <name>` a `styles({ aesthetics: [...] })`.
+3. En cada script, reemplaza `chs build` por `frisket build` y quita los flags `--aesthetic`. `--content`, `-c`, `--output`, `-o` y `--no-minify` conservan su significado.
+
+La ruta de salida puede quedarse igual: `frisket build` reemplaza una hoja de estilos que escribió `chs build`. La hoja de estilos nueva empieza con la cabecera de frisket y el orden de las capas, y después contiene las mismas reglas que antes.
 
 ## Comprobar que funciona
 
