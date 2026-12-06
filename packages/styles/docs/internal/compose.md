@@ -59,11 +59,16 @@ Only the package's classes can be composed, and only the ones that are `@utility
 - **The layer split.** `btn`'s rules go in `utilities` and the axis classes' in `utilities.families`, as on the shipped classes, or the resets stop working against them.
 - **A way to read the project's stylesheet.** The `Source` interface hands a source the classes found and its import name, nothing else, and `frisket` does not scan stylesheets for classes. This is the one change outside this package; see the decisions below.
 
-## Open decisions
+## Decisions
 
-1. **How the source gets the stylesheet.** (a) An option on `styles()`, `compose: "src/app.css"`, read by the source itself: no change to `frisket`, but the Vite plugin does not know to rebuild when that file changes, so a watch hook is needed anyway. (b) A `frisket` hook, `Source.watch?(): string[]`, naming the files a source reads, which the plugins and the command use to rebuild: a minor `frisket` addition that `@codenhub/icons` could use too. (c) A general `@compose` in `frisket` for every source: the largest change, and no other source needs it. Leaning (a) with (b) for watching.
-2. **Composing a composed class**, as `@compose btn-save destructive`. Tailwind allows it. Leaning yes, expanded in the order written, with a cycle an error.
-3. **Where the composed rules go when the project imports more than one entry**, such as `/components` beside an aesthetic: into the stylesheet that defines the composed classes, the complete one or `/components`, as the utilities do.
+The maintainer decided on 2026-12-06:
+
+- **How the source gets the stylesheet:** an option on `styles()`, `compose: "src/app.css"`, read by the source itself, and a `frisket` hook, `Source.watch?(): string[]`, naming the files a source reads, which the plugins and the command use to rebuild. The hook is a minor `frisket` addition that `@codenhub/icons` could use too. Rejected: the option alone, since the Vite plugin would not rebuild when the project's stylesheet changes; and a general `@compose` in `frisket` for every source, the largest change, which no other source needs.
+- **Composing a composed class**, as `@compose btn-save destructive`, is allowed, as Tailwind allows it, and expanded in the order written; a cycle is an error.
+
+## Open
+
+- **Where the composed rules go when the project imports more than one entry**, such as `/components` beside an aesthetic: into the stylesheet that defines the composed classes, the complete one or `/components`, as the utilities do.
 
 ## Cost
 
