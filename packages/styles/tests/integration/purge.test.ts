@@ -56,6 +56,7 @@ describe("the stylesheets the source reads", () => {
     expect([...inSource].filter((name) => !droppable.has(name)).sort()).toEqual([
       "dark",
       "disabled",
+      "group",
       "theme-dark",
       "theme-light",
     ]);

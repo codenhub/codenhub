@@ -1,6 +1,6 @@
 ---
 status: IMPLEMENTED
-last_updated: 2026-12-05
+last_updated: 2026-12-06
 scope: Design decisions, limits, and failure modes of the package's `frisket` source, `styles()` from `@codenhub/styles/frisket`.
 ---
 
@@ -18,7 +18,7 @@ The source is `src/frisket.ts` and what it reads and trims, `src/trim/`, bundled
 
 The source compiles nothing. `scripts/build-classes.mjs` runs Tailwind at this package's build and writes `dist/classes.json`:
 
-- `classes`: the class names the source may drop, each intent, presentation, and modifier class under each of ten variants, such as `md:lg` and `hover:primary`, among them.
+- `classes`: the class names the source may drop, each intent, presentation, and modifier class under each of fourteen variants, such as `md:lg` and `hover:primary`, among them.
 - `families`, `rules`, and `at`: the rules of those variants, as Tailwind compiles them from `/tw`, and where each complete stylesheet's utilities layer takes them.
 
 `src/trim/own.ts` puts the variants into the compiled stylesheet asked for, and frisket's `purge` parses the result and drops each rule whose selectors cannot match the classes found. Any other class in the stylesheet is one Tailwind always emits, so the source keeps it: `.dark`, `.theme-dark`, and `.theme-light`, which switch the theme, and `.disabled`. Any other class a script adds at run time, such as `.active` or `.indeterminate` on a progress bar, is a candidate like the rest, kept only when a file the route reads names it, which is why the guide's examples read the project's scripts too. Before 0.11.0 the guide said the output kept "the classes a page gets at run time", which a reader took to cover those two, and the bar lost its state. Rejected: keeping every class the documentation tells a script to add, which would be a second list of classes to keep in step with the documentation, and would ship the rules of every one of them to a page that uses none. Purged to every class, the output is `dist/index.css` byte for byte, which `tests/integration/frisket.test.ts` holds. The stylesheet `src/trim/own.ts` puts together is the same bytes as Tailwind's compile of `/tw` with the variants, which `tests/integration/own.test.ts` holds.
@@ -29,11 +29,11 @@ The source imports nothing beyond Node.js built-ins and the project's `frisket`,
 
 Cost accepted: every consumer installs `dist/classes.json`, 97,046 bytes (7,120 gzipped), measured on 0.12.0 before its release, and `dist/utilities.json`, whether or not they trim.
 
-## Tailwind utilities and ten variants
+## Tailwind utilities and fourteen variants
 
 Until 0.12.0 the trimmed output held StyleKit classes only. The [generator](./generator.md), which writes a closed set of Tailwind utilities for the classes found, added them in 0.12.0, into the complete stylesheet, `/components`, and `/native`, never into an aesthetic.
 
-The variants are a fixed list, `VARIANTS` in `scripts/lib/utilities.mjs`: `sm`, `md`, `lg`, `xl`, `2xl`, `hover`, `focus`, `focus-visible`, `active`, and `dark`, on the intent, presentation (fill and edge), and modifier classes from `registry.json`, except `disabled`, which the documentation tells consumers to write as the attribute or the class. Each variant costs its copy of every class it applies to, about 3 KB minified for the axis classes alone, and a page pays only for the ones it uses, but every install carries them all.
+The variants are a fixed list, `VARIANTS` in `frisket` since 2026-12-01: `group-hover`, `focus-within`, `hover`, `focus`, `focus-visible`, `active`, `disabled`, `motion-reduce`, `sm`, `md`, `lg`, `xl`, `2xl`, and `dark`, `group-hover`, `focus-within`, `disabled`, and `motion-reduce` since 0.14.0, on the intent, presentation (fill and edge), and modifier classes from `registry.json`, except `disabled`, which the documentation tells consumers to write as the attribute or the class. `group-hover:` reads the `group` class, a marker Tailwind writes no CSS for, so the trim treats `group` as defined and keeps the rules that name it. Each variant costs its copy of every class it applies to, about 3 KB minified for the axis classes alone, and a page pays only for the ones it uses, but every install carries them all.
 
 Rejected: all of Tailwind's variants. 52 of them measured 197 KB in the source, and stacking the breakpoints on the states another 845 KB, for combinations few pages use. Rejected too: component classes, such as `btn` or `card`, under a variant; a component switched on at a breakpoint is better written as two elements or a layout helper, and doubling the components would double the source.
 
@@ -64,7 +64,7 @@ The package declares `engines.node` as `>=24`, the line `.node-floor` names, and
 ## Limits
 
 - **Classes are found as words.** A class assembled at render time, such as `class="btn <%= kind %>"`, is never found. The public page documents the two workarounds: write class names whole in a file the route reads, or list them in a safelist file.
-- **Only the generator's Tailwind utilities, under ten variants, none stacked.** Another utility, an arbitrary value such as `mt-[3px]`, another variant, or two stacked, as `md:hover:flex`, is not written. A consumer who needs them imports `@codenhub/styles/tw` from their own Tailwind input.
+- **Only the generator's Tailwind utilities, under fourteen variants, none stacked.** Another utility, an arbitrary value such as `mt-[3px]`, another variant, or two stacked, as `md:hover:flex`, is not written. A consumer who needs them imports `@codenhub/styles/tw` from their own Tailwind input.
 - **`/theme` and `/palette` are not trimmed**, as [Which imports it replaces](#which-imports-it-replaces) records.
 - **One option, `aesthetics`.** A project changes the look with tokens and container classes, and its own stylesheet goes through frisket as a `css(file)` source; [Roadmap → Not Planned](./roadmap.md#not-planned) records why a configuration of the package's own was dropped.
 

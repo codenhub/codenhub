@@ -42,8 +42,11 @@ export function withVariants(tree: readonly Node[], source: string, table: Class
   }
 
   const defined = classesOf(tree);
-  // `md:primary` is defined where `primary` is; a plain name is its own class.
-  const ofDefined = { has: (name: string) => defined.has(name.slice(name.indexOf(":") + 1)) };
+  // `md:primary` is defined where `primary` is; a plain name is its own class. `group` is the marker
+  // `group-hover:` reads, which no stylesheet defines, so a `group-hover:` rule naming it stays.
+  const ofDefined = {
+    has: (name: string) => name === "group" || defined.has(name.slice(name.indexOf(":") + 1)),
+  };
   const families = purge(parse(table.families), ofDefined);
   const rules = purge(parse(table.rules), ofDefined);
 
@@ -59,6 +62,9 @@ export function withVariants(tree: readonly Node[], source: string, table: Class
       isLayer(child, "families") ? { ...child, children: [...child.children, ...families] } : child,
     );
 
-    return { ...node, children: [...children.slice(0, at), ...rules, ...children.slice(at)] };
+    return {
+      ...node,
+      children: [...children.slice(0, at), ...rules, ...children.slice(at)],
+    };
   });
 }

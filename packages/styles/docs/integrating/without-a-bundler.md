@@ -235,15 +235,19 @@ Some files a glob matches are not read for classes, because each names every cla
 
 ### Variants
 
-An intent, presentation, or modifier class can take one of ten prefixes, written as in Tailwind: `sm:`, `md:`, `lg:`, `xl:`, and `2xl:` apply it from that breakpoint up, `hover:`, `focus:`, `focus-visible:`, and `active:` while the element is in that state, and `dark:` wherever the dark theme applies, as [Theming → The dark: variant](../usage/theming.md#the-dark-variant) describes. `md:lg` makes a button large from the `md` breakpoint, and `hover:primary` gives it the primary intent on hover:
+An intent, presentation, or modifier class can take one of fourteen prefixes, written as in Tailwind: `sm:`, `md:`, `lg:`, `xl:`, and `2xl:` apply it from that breakpoint up, `hover:`, `focus:`, `focus-visible:`, `focus-within:`, `active:`, and `disabled:` while the element is in that state, `group-hover:` while an ancestor with the class `group` is hovered, `motion-reduce:` when motion is reduced, as [Accessibility](../accessibility.md) describes for the `data-motion` attribute, and `dark:` wherever the dark theme applies, as [Theming → The dark: variant](../usage/theming.md#the-dark-variant) describes. `md:lg` makes a button large from the `md` breakpoint, and `hover:primary` gives it the primary intent on hover:
 
 ```html
 <button class="btn sm md:lg ghost hover:soft">Save</button>
 ```
 
-That covers intents such as `primary` and `destructive`, the fill and edge classes such as `soft` and `edged`, and modifiers such as `sm`, `lg`, `raised`, `pill`, `tight`, and `ruled`. `disabled` takes none: it is a state the element is in, so write it as the attribute or the class. Component classes such as `btn` and `card`, and the text and layout helpers, take no prefix. The [Tailwind utilities](#tailwind-utilities) take all ten, as in `md:flex`.
+That covers intents such as `primary` and `destructive`, the fill and edge classes such as `soft` and `edged`, and modifiers such as `sm`, `lg`, `raised`, `pill`, `tight`, and `ruled`. The `disabled` class takes none: it is a state the element is in, so write it as the attribute or the class. Component classes such as `btn` and `card`, and the text and layout helpers, take no prefix. The [Tailwind utilities](#tailwind-utilities) take all fourteen, as in `md:flex`. `group` itself writes nothing: it only marks the element `group-hover:` reads, as in Tailwind:
 
-Each prefix is a fixed copy of those classes, built into the package, so the list is the common ones rather than all of Tailwind's. The package does not stack prefixes, as in `md:hover:primary`, and offers no other ones, such as `print:` or `group-hover:`. Such a class is not styled, and the element renders without it.
+```html
+<a class="card group" href="/docs">Docs <span class="invisible group-hover:visible">→</span></a>
+```
+
+Each prefix is a fixed copy of those classes, built into the package, so the list is the common ones rather than all of Tailwind's. The package does not stack prefixes, as in `md:hover:primary`, and offers no other ones, such as `print:` or `peer-hover:`. Such a class is not styled, and the element renders without it.
 
 ### Tailwind utilities
 
@@ -261,11 +265,13 @@ They are a fixed list, not all of Tailwind:
 - **Alignment:** `items-*`, `justify-*`, `justify-items-*`, `justify-self-*`, `self-*`, `content-*`, and `place-*`, with Tailwind's keywords, the `-safe` forms included.
 - **Spacing and size:** padding (`p-*`, `px-*`, `pt-*`, and the other sides), margin (`m-*`, `mx-*`, `mt-*`, and the other sides), `gap-*`, `gap-x-*`, `gap-y-*`, the offsets `inset-*`, `top-*`, `right-*`, `bottom-*`, and `left-*`, `w-*`, `h-*`, `size-*`, `min-w-*`, `min-h-*`, `max-w-*`, and `max-h-*`, and `basis-*`. Each takes the steps 0 to 12, with the halves 0.5, 1.5, 2.5, and 3.5, as in `px-1.5`, then 14, 16, 20, 24, 28, 32, 36, 40, 44, 48, 52, 56, 60, 64, 72, 80, and 96, and `px`. The offsets, sizes, and `basis-*` also take the fractions 1/2, 1/3, 2/3, 1/4, and 3/4, as in `w-1/2` and `inset-x-1/4`. Margin, the offsets, and `basis-*` also take `auto`, as in `mx-auto`, and `basis-*` takes `full`. `w-*` and `h-*` also take `full`, `auto`, `screen`, `fit`, `min`, and `max`, as in `w-full` and `w-fit`, `size-*` takes `full`, `auto`, `fit`, `min`, and `max`, `h-dvh` and `min-h-dvh` take the dynamic viewport, `min-w-full`, `min-h-full`, and `min-h-screen` are there, and `max-w-full`, `max-w-none`, `max-w-prose`, `max-h-full`, and `max-h-screen`.
 - **Position and overflow:** `static`, `relative`, `absolute`, `fixed`, `sticky`, `z-0`, `z-10`, `z-20`, `z-30`, `z-40`, `z-50`, and `z-auto`, and `overflow-*`, `overflow-x-*`, and `overflow-y-*`.
-- **Type:** `text-left`, `text-center`, `text-right`, `text-justify`, `text-start`, `text-end`, the sizes `text-xs` to `text-9xl`, `font-sans`, `font-serif`, `font-mono`, the weights `font-thin` to `font-black`, `leading-*` and `tracking-*` by Tailwind's names, such as `leading-tight` and `leading-none`, `max-w-3xs` to `max-w-7xl`, `underline`, and `no-underline`.
+- **Type:** `text-left`, `text-center`, `text-right`, `text-justify`, `text-start`, `text-end`, the sizes `text-xs` to `text-9xl`, `font-sans`, `font-serif`, `font-mono`, the weights `font-thin` to `font-black`, `leading-*` and `tracking-*` by Tailwind's names, such as `leading-tight` and `leading-none`, `max-w-3xs` to `max-w-7xl`, `underline`, `no-underline`, `italic`, `not-italic`, `uppercase`, `lowercase`, `capitalize`, `normal-case`, `truncate`, and `whitespace-normal`, `whitespace-nowrap`, `whitespace-pre`, `whitespace-pre-line`, `whitespace-pre-wrap`, and `whitespace-break-spaces`.
+- **Negative margins and offsets:** each margin and offset step but 0 with a minus, as in `-mt-4` and `-mx-px`, and the offsets' fractions, as in `-top-1/2`.
+- **Aspect ratio and cursor:** `aspect-auto`, `aspect-square`, and `aspect-video`, and `cursor-*` with each of Tailwind's keywords, such as `cursor-pointer`, `cursor-not-allowed`, and `cursor-grab`.
 
 A utility that reads a theme value the package does not declare, such as `--container-md` for `max-w-md`, brings that value, and only the values your utilities read are written. The utilities sit in the `utilities` layer where Tailwind sorts them among the package's own rules, so `class="btn mt-4"` resolves as it does in a project that compiles the [source entrypoint](./tailwind.md).
 
-Anything else is not styled, and the element renders without it: color and border utilities, such as `text-red-500` and `border-2`, since the [intent and presentation classes](../concepts.md#intent-which-color) own color; a step off the list, such as `mt-13`; a negative step, such as `-mt-4`; an arbitrary value, such as `mt-[13px]`; another decimal, such as `mt-4.5`; another fraction, or one on spacing, such as `w-1/5` or `p-1/2`; and stacked prefixes, such as `md:hover:flex`.
+Anything else is not styled, and the element renders without it: color and border utilities, such as `text-red-500` and `border-2`, since the [intent and presentation classes](../concepts.md#intent-which-color) own color; a step off the list, such as `mt-13`; a negative step on anything but margin and the offsets, such as `-translate-x-4`; an arbitrary value, such as `mt-[13px]`; another decimal, such as `mt-4.5`; another fraction, or one on spacing, such as `w-1/5` or `p-1/2`; and stacked prefixes, such as `md:hover:flex`.
 
 ### What it does not do
 
