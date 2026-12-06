@@ -2,7 +2,7 @@
 title: Next.js
 description: O Next.js não tem pipeline Vite, então use Tailwind v4, o frisket via PostCSS ou imports de família em CSS puro.
 order: 2
-source: 81a8cb848966fffc603cfc5619a0f2cdc56e9aa8
+source: be26024c772b652c8b25a1926b16a232612766bf
 ---
 
 # Next.js
@@ -50,9 +50,11 @@ Zero configuração e nenhum plugin, trocando tamanho de folha de estilos por si
 
 ```css
 /* app/globals.css */
-@import "@codenhub/icons";
+@import "@codenhub/icons/style.css";
 @import "@codenhub/icons/lucide";
 ```
+
+Importe as regras base pelo arquivo, `@codenhub/icons/style.css`. O Turbopack, bundler padrão desde o Next.js 16, resolve o `@import "@codenhub/icons"` sem caminho para nada, então as regras da família chegariam sem as regras base e nenhum ícone seria renderizado.
 
 Veja [CSS puro](../delivery/plain-css.md).
 
