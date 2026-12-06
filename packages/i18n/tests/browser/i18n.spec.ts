@@ -108,14 +108,15 @@ test.describe("the static-site redirect script", () => {
   // A Portuguese visitor in Portugal, so the redirect goes through matching by language and script, not an exact tag.
   test.use({ locale: "pt-PT" });
 
+  const routing = createLocaleRouting({
+    defaultLocale: "en",
+    locales: ["en", "pt-BR", "es"],
+    localePrefix: "except-default",
+    pathnames: { "/about": { "pt-BR": "/sobre", es: "/acerca" } },
+  });
+
   // Served on its own origin under `script-src 'self'`, which blocks inline scripts, as a site with a strict policy is.
   test.beforeEach(async ({ page }) => {
-    const routing = createLocaleRouting({
-      defaultLocale: "en",
-      locales: ["en", "pt-BR", "es"],
-      localePrefix: "except-default",
-      pathnames: { "/about": { "pt-BR": "/sobre", es: "/acerca" } },
-    });
     const script = createRedirectScript(routing, { pages: ["/", "/about"] });
     await page.route("http://site.test/**", (route) => {
       const { pathname } = new URL(route.request().url());
@@ -139,5 +140,17 @@ test.describe("the static-site redirect script", () => {
     await page.goto("http://site.test/pt-BR");
     await page.getByRole("link").click();
     await expect(page.getByRole("heading")).toHaveText("/about");
+  });
+
+  test("with persistLocale, sends a visitor back to the language they last read", async ({ page }) => {
+    // Registered last, so it answers the script's request in place of the one above.
+    const script = createRedirectScript(routing, { pages: ["/", "/about"], persistLocale: true });
+    await page.route("http://site.test/redirect.js", (route) =>
+      route.fulfill({ contentType: "text/javascript", body: script }),
+    );
+    await page.goto("http://site.test/es/acerca");
+    await expect(page.getByRole("heading")).toHaveText("/es/acerca");
+    await page.goto("http://site.test/");
+    await expect(page).toHaveURL("http://site.test/es");
   });
 });

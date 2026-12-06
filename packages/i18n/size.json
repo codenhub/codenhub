@@ -592,12 +592,12 @@
         "createRedirectScript": {
           "files": {
             "(unattributed)": {
-              "bytes": 1297
+              "bytes": 1943
             },
             "dist/routing.js": {
-              "bytes": 1127,
+              "bytes": 1262,
               "declarations": {
-                "createRedirectScript": 1127
+                "createRedirectScript": 1262
               }
             },
             "dist/config-validators-tiUXkS3M.js": {
@@ -619,17 +619,17 @@
               }
             }
           },
-          "gzip": 1521,
-          "minified": 3465
+          "gzip": 1771,
+          "minified": 4246
         }
       },
       "files": {
         "dist/routing.js": {
-          "bytes": 12223,
+          "bytes": 12358,
           "declarations": {
             "createLocaleRouting": 3890,
             "compilePathnames": 1537,
-            "createRedirectScript": 1128,
+            "createRedirectScript": 1263,
             "PATHNAME_RULES": 768,
             "indexByShape": 715,
             "findOverlapped": 610,
@@ -706,7 +706,7 @@
           }
         },
         "(unattributed)": {
-          "bytes": 1324
+          "bytes": 1970
         },
         "dist/dictionary-ChWBGFxA.js": {
           "bytes": 570,
@@ -721,9 +721,9 @@
           }
         }
       },
-      "gzip": 6777,
-      "minified": 17976,
-      "sha256": "d1be22fe3a2d1a02181fbafa8cd2934b3556b70bb9c7ab86f306b810dd10a3f7"
+      "gzip": 7017,
+      "minified": 18757,
+      "sha256": "070af859df7450db0115bc6bdbf324efbaa4043d9de2c6d8ae96f73926d56bcb"
     }
   }
 }
