@@ -1325,23 +1325,30 @@ A minifier configured with `legalComments: "none"` strips `/*! … */` comments.
 
 Return to the [Overview](docs/index.md) for the full reading path, or look up individual exports and options in the [API reference](docs/reference/index.md).
 
-<!-- Source: docs/changelog/0.5.0.md -->
+<!-- Source: docs/changelog/0.6.0.md -->
 
-# 0.5.0
+# 0.6.0
+
+The package no longer writes mask rules from your files itself. [frisket](https://www.npmjs.com/package/frisket), a build tool of its own, does it instead, from the source the package exports as `@codenhub/icons/frisket`, and does the same for `@codenhub/styles` in the same run, so a project that uses both reads its files once and configures one tool. The Tailwind plugin, the stylesheets, the data modules, the generators, and inline SVG through the Vite plugin stay as they were.
+
+Moving takes two lines: install `frisket` and write its configuration, and replace `chi build` with `frisket build`, or `postcssIcons()` and the Vite plugin's CSS mode with `frisket()`. See the frisket delivery page.
 
 ## Added
 
-- Variants on every method that reads your markup. `md:ic-lg`, `hover:ic-anim-spin`, and `dark:ic-lucide-moon` now work with `chi build`, the Vite plugin in CSS mode, and the PostCSS plugin, as they did only under Tailwind before. The ten variants are the ones `@codenhub/styles` takes, with the same meaning: `hover`, `focus`, `focus-visible`, `active`, `sm`, `md`, `lg`, `xl`, `2xl`, and `dark`, one at a time. A rule under a variant is written after every plain rule. See Concepts, Variants.
-- Under Tailwind, the size classes `ic-xs`–`ic-xl` are utilities, so a variant reaches them too: `md:ic-lg` was ignored before, because only the base stylesheet held those classes.
+- The frisket delivery page, which sets up `icons()` for `frisket build`, `frisket/vite`, and `frisket/postcss`, and `@codenhub/icons/frisket` in the API reference.
 
 ## Changed
 
-- **Breaking.** Every icon rule now sits in the `utilities.icons` cascade layer, on every method, and each stylesheet opens with `@layer theme, base, components, utilities;` and `@layer utilities.families, utilities.icons;`. The motion keyframes stay outside any layer, and the reduced-motion rules keep `!important`. A utility on the same element now wins over the icon's own rules: `<i class="ic-lucide-x md:hidden">` hides on a wide screen, and `size-6` sizes the icon, where both lost before. Your own CSS outside a layer wins too, so a rule such as `nav i { width: 2rem }` that lost to the icon's selector now applies, and those icons change size; a reset such as `svg { display: block }` outside any layer now reaches an icon in inline SVG mode. Move such a reset into `@layer base`, or drop a rule that was only ever losing. See Concepts, Cascade layers.
-- **Breaking.** `generateBaseCss`, `generateIconSetCss`, and `generateFamilyCss` return that layered CSS, and `generateIconSetCss` writes the rules for a class under a variant. Code that concatenates their output into a stylesheet of its own gets the layer statements with it; code that parses or compares the output needs updating.
-- **Breaking.** `scanIconClasses` and `scanFiles` return a class with its variant, as `md:ic-lg`, where they returned `ic-lg`. A class under something that is not one of the ten, as `group-hover:ic-x`, is still returned without it.
-- **Breaking.** `crop_landscape` and `mode_standby` are gone from all six Material Symbols families, removed upstream in `@material-symbols/svg-400` 0.49.0. Material Symbols now has 3,945 icons per family, up from 3,940, Lucide 2,453, up from 2,317 (`lucide-static` 1.83.0), and Simple Icons 3,259, up from 3,255 (`simple-icons` 16.38.1).
+- **Breaking.** `viteIcons()` only inlines SVG, and requires `mode: "svg"`. Called without a mode, or with `mode: "css"`, it throws and points to `frisket({ sources: [icons(...)] })`, rather than switching your site from masks to inline SVG without a word. Its `content` option is gone, and `attribution: "file"` now does what `"auto"` does.
+- **Breaking, for a project that used the Vite plugin's CSS mode.** frisket reads your files under its own rule, the one `@codenhub/styles` uses: every file under the Vite root, following `.gitignore`, plus `content`, where the plugin read the modules Vite loaded plus `content`. So:
+  - an icon named only in a module loaded from outside the Vite root, such as a linked workspace package, is missing until `content` names that folder;
+  - a `content` entry that names no file stops startup;
+  - an icon named in a file under the root that no page imports, such as a test, ships;
+  - an icon class written in a stylesheet no longer counts as a use.
 
-## Fixed
+## Removed
 
-- `chi build` lost every class in a file written as UTF-16, such as a safelist from Windows PowerShell 5.1's `"ic-lucide-x" > safelist.txt`. A file with a UTF-16 byte order mark is now read as UTF-16, in the Vite and PostCSS `content` lists as well. ([#654](https://github.com/codenhub/codenhub/issues/654))
-- A `--content` entry for `chi build` that matches no file now says why: a folder gets the glob for the files in it, and a `[` in a name gets the `[[]` escape when the escaped entry matches a file, where the message only said to check the path. ([#654](https://github.com/codenhub/codenhub/issues/654))
+- **Breaking.** The `chi` command. Run `frisket build` with `icons()` in `frisket.config.mjs` instead. `chi` drew from every non-brand family; `icons()` draws only from the families you list in `families`. A file `chi` wrote does not start with frisket's `/*! frisket */` comment, so `frisket build` refuses to overwrite it: delete it once.
+- **Breaking.** `@codenhub/icons/postcss` (`postcssIcons`), and with it the `postcss` peer. Use `frisket/postcss`, and keep `@import "@codenhub/icons"`, which the icon rules are written after. Its `content` and `registry` options have no counterpart: frisket reads the whole project, and `icons()` takes `families`.
+- **Breaking.** The CSS mode of `@codenhub/icons/vite`. Use `frisket/vite`. A framework that writes its own HTML, such as Astro or SvelteKit, still imports `virtual:icons.css` from a layout, and needs no `content` list for files inside the project.
+- **Breaking.** `scanFiles` and `scanIconClasses`. Use `frisket`, or pass a class list of your own to `generateIconSetCss`.
