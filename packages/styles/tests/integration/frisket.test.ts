@@ -126,6 +126,22 @@ describe("the complete stylesheet it writes", () => {
     expect(css).not.toContain("--container-lg");
   });
 
+  it("writes the variants and utilities 0.14.0 added, group-hover under the group marker", async () => {
+    const css = await cssFor(
+      '<a class="card group"><span class="invisible group-hover:visible group-hover:primary">→</span>' +
+        '<button class="btn disabled:soft motion-reduce:flex focus-within:pill -mt-4 truncate cursor-pointer">Go</button></a>\n',
+    );
+
+    expect(css).toContain(String.raw`:is(:where(.group):hover .group-hover\:visible){visibility:visible}`);
+    expect(css).toContain(String.raw`:is(:where(.group):hover .group-hover\:primary){--intent-color:`);
+    expect(css).toContain(String.raw`.disabled\:soft:disabled{`);
+    expect(css).toContain(String.raw`.focus-within\:pill:focus-within{`);
+    expect(css).toContain(String.raw`@media (prefers-reduced-motion:reduce){.motion-reduce\:flex:not(`);
+    expect(css).toContain(".-mt-4{margin-top:calc(var(--spacing) * -4)}");
+    expect(css).toContain(".truncate{");
+    expect(css).toContain(".cursor-pointer{cursor:pointer}");
+  });
+
   it("writes no utility and no theme value the files do not use", async () => {
     const css = await cssFor(BUTTON);
 

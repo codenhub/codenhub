@@ -541,14 +541,18 @@ Write a variant in front of an icon, size, or motion class to apply it only in a
 
 | Variant                            | Applies                                                                                                                                                      |
 | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `group-hover`                      | While an ancestor with the class `group` is hovered, on a device that can hover                                                                              |
+| `focus-within`                     | While the element or one inside it has focus                                                                                                                 |
 | `hover`                            | While hovered, on a device that can hover                                                                                                                    |
 | `focus`, `focus-visible`, `active` | In that state                                                                                                                                                |
+| `disabled`                         | While the element is disabled                                                                                                                                |
+| `motion-reduce`                    | When `data-motion="reduce"` or `"none"` is on the root, or the device requests reduced motion and the root has no `data-motion="full"`                       |
 | `sm`, `md`, `lg`, `xl`, `2xl`      | From `40rem`, `48rem`, `64rem`, `80rem`, and `96rem` wide                                                                                                    |
 | `dark`                             | Under `.dark` on the root, `.theme-dark` or `[data-theme="dark"]` on an ancestor, or the dark OS preference outside `.theme-light` or `[data-theme="light"]` |
 
 They are the variants `@codenhub/styles` takes, with the same meaning, one at a time: `md:hover:ic-anim-spin` writes nothing. A class under a variant is written after every plain class, so `ic-sm md:ic-lg` is large from `48rem` whatever their order in the attribute.
 
-Variants need a method that reads your markup: [`frisket`](docs/delivery/frisket.md), from any of its routes, or [Tailwind](docs/delivery/tailwind.md), where every Tailwind variant works, `group-hover:` and stacked ones included, with the meaning Tailwind gives it. The family stylesheets and the base stylesheet are written ahead of your markup, so they hold no rule for a class under a variant, and neither does [inline SVG](docs/delivery/vite.md), which serves no stylesheet of its own.
+Variants need a method that reads your markup: [`frisket`](docs/delivery/frisket.md), from any of its routes, or [Tailwind](docs/delivery/tailwind.md), where every Tailwind variant works, `peer-hover:` and stacked ones included, with the meaning Tailwind gives it. The family stylesheets and the base stylesheet are written ahead of your markup, so they hold no rule for a class under a variant, and neither does [inline SVG](docs/delivery/vite.md), which serves no stylesheet of its own.
 
 ## Next
 

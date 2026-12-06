@@ -381,7 +381,7 @@ function paintOf(
  *
  * A class under a variant, as `md:ic-lg`, `hover:ic-anim-spin`, or
  * `dark:ic-lucide-moon`, gets its rules under that variant, after every plain
- * rule. The variants are `@codenhub/styles`'s ten, one at a time.
+ * rule. The variants are `@codenhub/styles`'s fourteen, one at a time.
  *
  * The stylesheet opens with the statements that fix the cascade layer order,
  * keeps the motion keyframes outside any layer, and writes every rule into

@@ -19,7 +19,7 @@ describe("class-scanner", () => {
   });
 
   it("reads a class without a variant the list does not hold, or under two", () => {
-    expect([...scanIconClasses('<i class="group-hover:ic-x md:hover:ic-y print:ic-z">')]).toEqual([
+    expect([...scanIconClasses('<i class="peer-hover:ic-x md:hover:ic-y print:ic-z">')]).toEqual([
       "ic-x",
       "ic-y",
       "ic-z",

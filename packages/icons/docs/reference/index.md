@@ -116,7 +116,7 @@ Icons sharing identical animated and static artwork are grouped into one rule, s
 
 A class carrying a stroke modifier, as in `ic-heart/1.5`, renders at that width. One class is one rule: the width is part of the artwork the rule carries, so only the widths the markup actually asked for are generated. Icons with static artwork include `--<prefix>-static-mask` at the same stroke width and for the same selectors; the base rules select it for reduced motion.
 
-A class under a variant, as `md:ic-lg`, `hover:ic-anim-spin`, or `dark:ic-lucide-moon`, gets its rules under that variant, after every plain rule. The variants are `@codenhub/styles`'s ten, one at a time.
+A class under a variant, as `md:ic-lg`, `hover:ic-anim-spin`, or `dark:ic-lucide-moon`, gets its rules under that variant, after every plain rule. The variants are `@codenhub/styles`'s fourteen, one at a time.
 
 The stylesheet opens with the statements that fix the cascade layer order, keeps the motion keyframes outside any layer, and writes every rule into the `utilities.icons` layer, so a utility such as `hidden` on the same element wins over an icon rule. It is empty when there is nothing to write.
 

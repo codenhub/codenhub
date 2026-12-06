@@ -2,7 +2,7 @@
 title: Sem bundler
 description: Como referenciar as folhas de estilos compiladas a partir de HTML puro, Rails, Laravel, Django ou qualquer aplicação renderizada no servidor, e como gerar só as classes que você usa com o frisket.
 order: 7
-source: 04b1db86bfccee9fb0442d01d6ecaf2876f5ff38
+source: 2028189b2c263954060b9eca20be2c5ba82096c5
 ---
 
 # Sem bundler
@@ -236,15 +236,19 @@ Alguns arquivos que correspondem a um glob não são lidos atrás de classes, po
 
 ### Variantes
 
-Uma classe de intenção, apresentação ou modificador pode receber um de dez prefixos, escritos como no Tailwind: `sm:`, `md:`, `lg:`, `xl:` e `2xl:` a aplicam a partir daquele breakpoint, `hover:`, `focus:`, `focus-visible:` e `active:` enquanto o elemento está naquele estado, e `dark:` onde quer que o tema escuro se aplique, como [Temas → A variante `dark:`](../usage/theming.md#a-variante-dark) descreve. `md:lg` deixa um botão grande a partir do breakpoint `md`, e `hover:primary` dá a ele a intenção primary no hover:
+Uma classe de intenção, apresentação ou modificador pode receber um de catorze prefixos, escritos como no Tailwind: `sm:`, `md:`, `lg:`, `xl:` e `2xl:` a aplicam a partir daquele breakpoint, `hover:`, `focus:`, `focus-visible:`, `focus-within:`, `active:` e `disabled:` enquanto o elemento está naquele estado, `group-hover:` enquanto um ancestral com a classe `group` está em hover, `motion-reduce:` quando o movimento está reduzido, como [Acessibilidade](../accessibility.md) descreve para o atributo `data-motion`, e `dark:` onde quer que o tema escuro se aplique, como [Temas → A variante `dark:`](../usage/theming.md#a-variante-dark) descreve. `md:lg` deixa um botão grande a partir do breakpoint `md`, e `hover:primary` dá a ele a intenção primary no hover:
 
 ```html
 <button class="btn sm md:lg ghost hover:soft">Save</button>
 ```
 
-Isso cobre intenções como `primary` e `destructive`, as classes de preenchimento e borda como `soft` e `edged`, e modificadores como `sm`, `lg`, `raised`, `pill`, `tight` e `ruled`. `disabled` não recebe nenhum: é um estado em que o elemento está, então escreva-o como atributo ou como classe. Classes de componente como `btn` e `card`, e os helpers de texto e de layout, não recebem prefixo. Os [utilitários do Tailwind](#utilitários-do-tailwind) recebem os dez, como em `md:flex`.
+Isso cobre intenções como `primary` e `destructive`, as classes de preenchimento e borda como `soft` e `edged`, e modificadores como `sm`, `lg`, `raised`, `pill`, `tight` e `ruled`. A classe `disabled` não recebe nenhum: é um estado em que o elemento está, então escreva-o como atributo ou como classe. Classes de componente como `btn` e `card`, e os helpers de texto e de layout, não recebem prefixo. Os [utilitários do Tailwind](#utilitários-do-tailwind) recebem os catorze, como em `md:flex`. O `group` em si não escreve nada: ele só marca o elemento que o `group-hover:` lê, como no Tailwind:
 
-Cada prefixo é uma cópia fixa dessas classes, embutida no pacote, então a lista traz os comuns, e não todos os do Tailwind. O pacote não empilha prefixos, como em `md:hover:primary`, e não oferece outros, como `print:` ou `group-hover:`. Uma classe assim não recebe estilo, e o elemento aparece sem ela.
+```html
+<a class="card group" href="/docs">Docs <span class="invisible group-hover:visible">→</span></a>
+```
+
+Cada prefixo é uma cópia fixa dessas classes, embutida no pacote, então a lista traz os comuns, e não todos os do Tailwind. O pacote não empilha prefixos, como em `md:hover:primary`, e não oferece outros, como `print:` ou `peer-hover:`. Uma classe assim não recebe estilo, e o elemento aparece sem ela.
 
 ### Utilitários do Tailwind
 
@@ -262,11 +266,13 @@ Eles são uma lista fixa, não o Tailwind inteiro:
 - **Alinhamento:** `items-*`, `justify-*`, `justify-items-*`, `justify-self-*`, `self-*`, `content-*` e `place-*`, com as palavras-chave do Tailwind, formas `-safe` incluídas.
 - **Espaçamento e tamanho:** padding (`p-*`, `px-*`, `pt-*` e os outros lados), margin (`m-*`, `mx-*`, `mt-*` e os outros lados), `gap-*`, `gap-x-*`, `gap-y-*`, os deslocamentos `inset-*`, `top-*`, `right-*`, `bottom-*` e `left-*`, `w-*`, `h-*`, `size-*`, `min-w-*`, `min-h-*`, `max-w-*` e `max-h-*`, e `basis-*`. Cada um recebe os passos de 0 a 12, com as metades 0.5, 1.5, 2.5 e 3.5, como em `px-1.5`, depois 14, 16, 20, 24, 28, 32, 36, 40, 44, 48, 52, 56, 60, 64, 72, 80 e 96, e `px`. Os deslocamentos, os tamanhos e `basis-*` também recebem as frações 1/2, 1/3, 2/3, 1/4 e 3/4, como em `w-1/2` e `inset-x-1/4`. Margin, os deslocamentos e `basis-*` também recebem `auto`, como em `mx-auto`, e `basis-*` recebe `full`. `w-*` e `h-*` também recebem `full`, `auto`, `screen`, `fit`, `min` e `max`, como em `w-full` e `w-fit`, `size-*` recebe `full`, `auto`, `fit`, `min` e `max`, `h-dvh` e `min-h-dvh` recebem o viewport dinâmico, estão lá `min-w-full`, `min-h-full` e `min-h-screen`, e `max-w-full`, `max-w-none`, `max-w-prose`, `max-h-full` e `max-h-screen`.
 - **Posição e overflow:** `static`, `relative`, `absolute`, `fixed`, `sticky`, `z-0`, `z-10`, `z-20`, `z-30`, `z-40`, `z-50` e `z-auto`, e `overflow-*`, `overflow-x-*` e `overflow-y-*`.
-- **Tipografia:** `text-left`, `text-center`, `text-right`, `text-justify`, `text-start`, `text-end`, os tamanhos de `text-xs` a `text-9xl`, `font-sans`, `font-serif`, `font-mono`, os pesos de `font-thin` a `font-black`, `leading-*` e `tracking-*` pelos nomes do Tailwind, como `leading-tight` e `leading-none`, de `max-w-3xs` a `max-w-7xl`, `underline` e `no-underline`.
+- **Tipografia:** `text-left`, `text-center`, `text-right`, `text-justify`, `text-start`, `text-end`, os tamanhos de `text-xs` a `text-9xl`, `font-sans`, `font-serif`, `font-mono`, os pesos de `font-thin` a `font-black`, `leading-*` e `tracking-*` pelos nomes do Tailwind, como `leading-tight` e `leading-none`, de `max-w-3xs` a `max-w-7xl`, `underline`, `no-underline`, `italic`, `not-italic`, `uppercase`, `lowercase`, `capitalize`, `normal-case`, `truncate`, e `whitespace-normal`, `whitespace-nowrap`, `whitespace-pre`, `whitespace-pre-line`, `whitespace-pre-wrap` e `whitespace-break-spaces`.
+- **Margens e deslocamentos negativos:** cada passo de margin e de deslocamento, menos o 0, com um sinal de menos, como em `-mt-4` e `-mx-px`, e as frações dos deslocamentos, como em `-top-1/2`.
+- **Proporção e cursor:** `aspect-auto`, `aspect-square` e `aspect-video`, e `cursor-*` com cada uma das palavras-chave do Tailwind, como `cursor-pointer`, `cursor-not-allowed` e `cursor-grab`.
 
 Um utilitário que lê um valor do tema que o pacote não declara, como `--container-md` para `max-w-md`, traz esse valor, e só os valores que os seus utilitários leem são escritos. Os utilitários ficam na camada `utilities` onde o Tailwind os ordena entre as regras do próprio pacote, então `class="btn mt-4"` se resolve como num projeto que compila o [entrypoint de código-fonte](./tailwind.md).
 
-O resto não recebe estilo, e o elemento aparece sem ele: os utilitários de cor e de borda, como `text-red-500` e `border-2`, já que a cor é das [classes de intenção e de apresentação](../concepts.md#intenção-qual-cor); um passo fora da lista, como `mt-13`; um passo negativo, como `-mt-4`; um valor arbitrário, como `mt-[13px]`; outro decimal, como `mt-4.5`; outra fração, ou uma no espaçamento, como `w-1/5` ou `p-1/2`; e prefixos empilhados, como `md:hover:flex`.
+O resto não recebe estilo, e o elemento aparece sem ele: os utilitários de cor e de borda, como `text-red-500` e `border-2`, já que a cor é das [classes de intenção e de apresentação](../concepts.md#intenção-qual-cor); um passo fora da lista, como `mt-13`; um passo negativo em qualquer coisa que não seja margin ou os deslocamentos, como `-translate-x-4`; um valor arbitrário, como `mt-[13px]`; outro decimal, como `mt-4.5`; outra fração, ou uma no espaçamento, como `w-1/5` ou `p-1/2`; e prefixos empilhados, como `md:hover:flex`.
 
 ### O que ele não faz
 

@@ -90,7 +90,16 @@ describe("dist/utilities.json", () => {
     withVariants.forEach((candidate, index) => {
       const css = expected[index];
       // A utility's `@property` registrations ship with the package's theme, not with the utility.
-      const theirs = css === null ? "(none)" : minified(css.replace(/@property [\w-]+\s*\{[^}]*\}/g, ""));
+      /* Tailwind 4.3.2, the floor the Tailwind guide documents, writes `group-hover:x` as
+         `.group-hover\:x:is(:where(.group):hover *)`, where 4.3.4, which `frisket` holds, writes
+         `:is(:where(.group):hover .group-hover\:x)`: the same elements at the same specificity. */
+      const theirs =
+        css === null
+          ? "(none)"
+          : minified(css.replace(/@property [\w-]+\s*\{[^}]*\}/g, "")).replace(
+              /(\.group-hover\\:[^{,]*?):is\(:where\(\.group\):hover \*\)/g,
+              ":is(:where(.group):hover $1)",
+            );
       const ours = minified(written(candidate));
 
       if (ours !== theirs) {
