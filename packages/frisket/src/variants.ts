@@ -14,15 +14,22 @@ export const LAYER_ORDER = `@layer ${LAYERS.join(",")};@layer utilities.families
 
 /**
  * The variants a class takes, one at a time, in the order Tailwind writes one class under each, and
- * the CSS each wraps a rule in: `$s` is the selector, `$b` the body. Each template is Tailwind
+ * the CSS each wraps a rule in: `$s` is the selector, `$b` the body. Text before `$s` in the same
+ * selector, as in `group-hover`, wraps each selector of a list on its own. Each template is Tailwind
  * 4.3.4's, minified by Lightning CSS; `@codenhub/styles` fails its build when the Tailwind it
  * compiles writes another.
  */
 export const VARIANTS: Readonly<Record<string, string>> = Object.freeze({
+  "group-hover": "@media (hover:hover){:is(:where(.group):hover $s){$b}}",
+  "focus-within": "$s:focus-within{$b}",
   hover: "@media (hover:hover){$s:hover{$b}}",
   focus: "$s:focus{$b}",
   "focus-visible": "$s:focus-visible{$b}",
   active: "$s:active{$b}",
+  disabled: "$s:disabled{$b}",
+  "motion-reduce":
+    "$s:where(:root:is([data-motion=reduce],[data-motion=none]),:root:is([data-motion=reduce],[data-motion=none]) *){$b}" +
+    "@media (prefers-reduced-motion:reduce){$s:not(:where(:root[data-motion=full],:root[data-motion=full] *)){$b}}",
   sm: "@media (min-width:40rem){$s{$b}}",
   md: "@media (min-width:48rem){$s{$b}}",
   lg: "@media (min-width:64rem){$s{$b}}",
