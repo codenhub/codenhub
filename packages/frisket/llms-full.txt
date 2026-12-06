@@ -906,14 +906,15 @@ Under Vite, an entry that matched at startup and later matches nothing, because 
 
 Build with `frisket build --no-minify` and read the output: it holds exactly what was kept, one declaration to a line, which shows whether a class was found. The [API reference](docs/reference/index.md) has the exact signature of every export.
 
-<!-- Source: docs/changelog/0.1.0.md -->
+<!-- Source: docs/changelog/0.2.0.md -->
 
-# 0.1.0
+# 0.2.0
 
 ## Added
 
-- `frisket build`, which reads the sources a `frisket.config.mjs` lists and the files `--content` names, and writes one stylesheet holding only the rules the classes in those files need.
-- `frisket/vite`, which reads every file under the Vite root, serves each source's CSS in place of its import, and updates it live as files change.
-- `frisket/postcss`, which goes before `postcss-import` and replaces each import a source names with that source's CSS.
-- `css(file)`, which makes a project's own stylesheet a source, so its unused rules are dropped the same way.
-- The `Source` interface and the helpers a package's source writes its rules with: the stylesheet tree and `purge`, the class finder, and the variants and layer order that `@codenhub/styles` and `@codenhub/icons` share.
+- The variants `group-hover`, `focus-within`, `disabled`, and `motion-reduce`, in `VARIANTS` beside the ten, in Tailwind's order. `group-hover:` matches while an ancestor with the class `group` is hovered, on a device that can hover. `motion-reduce:` matches under `data-motion="reduce"` or `"none"` on the root, or under the reduced-motion preference when the root has no `data-motion="full"`.
+
+## Changed
+
+- **Breaking.** `splitVariant` and `writeCandidate` accept the four new prefixes, as in `group-hover:primary`, where they threw a `RangeError`, and a source that reads classes by the keys of `VARIANTS`, as `@codenhub/icons` does, now reads `group-hover:ic-x` with its variant where it read `ic-x`. A source that installs `frisket` `^0.1.0` does not get 0.2.0; raise the range to `^0.2.0` and check which classes under the four it should write. `group-hover:` reads the class `group`, which no stylesheet defines, so a source that purges by the classes it defines has to keep rules that name it.
+- **Breaking.** `sortKey` gives each variant a new key, since the four new ones sort before and between the old ones: a key stored from 0.1.0 does not compare with one from 0.2.0.
