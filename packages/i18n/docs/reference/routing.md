@@ -34,20 +34,20 @@ The factory trims locale identifiers and snapshots the validated configuration, 
 export declare const createRedirectScript: <TLocale extends string>(routing: LocaleRouting<TLocale>, options: RedirectScriptOptions) => string;
 ```
 
-Builds the script that sends a visitor arriving at a default-locale page of a static site to the same page in their language. It picks the language the visitor last read on the site, as the browser binding saved it, then the first of `navigator.languages` that matches, as `matchLocale()` matches it, and stays when that is the default locale or none matches. It never redirects a visitor arriving from a page of the same origin, a path missing from `pages`, such as a prefixed URL, or when anything it reads throws. It keeps the query and fragment, and redirects with `location.replace()`, so Back doesn't return to the page that redirected.
+Builds the script that sends a visitor arriving at a default-locale page of a static site to the same page in their language. It picks the language the visitor last read on the site, as the browser binding saved it, then the first of `navigator.languages` that matches, as `matchLocale()` matches it, and stays when that is the default locale or none matches. It never redirects a visitor arriving from a page of the same origin, a path missing from `pages`, such as a prefixed URL, or when anything it reads throws. It keeps the query and fragment, and redirects with `location.replace()`, so Back doesn't return to the page that redirected. With `persistLocale`, it also saves the language of the page it runs on, for a site that doesn't run the binding.
 
 Load the result in `<head>` before anything renders: as a same-origin file without `defer` or `async`, which a content security policy of `script-src 'self'` allows, or inline, where `<` is escaped so no path can close the element.
 
 **Parameters**
 
 - `routing` — Routing whose default locale's paths are unprefixed: `localePrefix` `"except-default"` or `"when-ambiguous"`.
-- `options` — The pages to redirect from, and the binding's storage key.
+- `options` — The pages to redirect from, the binding's storage key, and whether to save the page's locale.
 
 **Returns** — The script's source.
 
 **Throws**
 
-- `TypeError` — When `options` is not an object, `pages` is not an array of strings, or `storageKey` is not a string, or as `localizeAll` throws for a page.
+- `TypeError` — When `options` is not an object, `pages` is not an array of strings, `storageKey` is not a string, or `persistLocale` is not a boolean, or as `localizeAll` throws for a page.
 - `RangeError` — When the default locale's paths are prefixed, when two locales share a language and likely script, such as `es-419` and `es-ES`, which the script can't choose between, or as `localizeAll` throws for a page.
 
 ## Interfaces
@@ -242,6 +242,7 @@ The canonical application pathname: the locale prefix removed and translated seg
 export interface RedirectScriptOptions {
     pages: readonly string[];
     storageKey?: string | undefined;
+    persistLocale?: boolean | undefined;
 }
 ```
 
@@ -254,6 +255,14 @@ pages: readonly string[];
 ```
 
 Every page the script may run on, as canonical application pathnames, such as the page list a static build renders. Each is written as the default locale's URL and as its URL in every other locale, with `localizeAll`.
+
+#### RedirectScriptOptions › persistLocale
+
+```ts
+persistLocale?: boolean | undefined;
+```
+
+Whether the script saves the language of the page it runs on under `storageKey`, as the binding does, for a site that doesn't run the binding. Load it on every page then, prefixed ones included. It saves the locale of a page in `pages` written in another locale, and the default locale only on an arrival from the same origin, so an arrival from elsewhere is still redirected. Defaults to `false`.
 
 #### RedirectScriptOptions › storageKey
 

@@ -10,19 +10,44 @@ export interface RedirectScriptOptions {
   pages: readonly string[];
   /** The key the browser binding saves the visitor's choice under, its `storageKey`. Defaults to `"i18n"`. */
   storageKey?: string | undefined;
+  /**
+   * Whether the script saves the language of the page it runs on under `storageKey`, as the binding does, for a site
+   * that doesn't run the binding. Load it on every page then, prefixed ones included. It saves the locale of a page in
+   * `pages` written in another locale, and the default locale only on an arrival from the same origin, so an arrival
+   * from elsewhere is still redirected. Defaults to `false`.
+   */
+  persistLocale?: boolean | undefined;
 }
 
 // The script the browser runs, given the build's data as `c`: `k` the storage key, `l` a table from a lowercased tag,
-// or a language and likely script such as `zh-hant`, to a locale, and `p` each default-locale URL's URLs in the other
-// locales. It matches as `matchLocale()` does for a site with one locale per language and script, which the build
-// checks. Written as text rather than a function, so neither the build nor a coverage tool can change what it runs.
+// or a language and likely script such as `zh-hant`, to a locale, `p` each default-locale URL's URLs in the other
+// locales, and, when it saves the page's locale, `d` the default locale. It matches as `matchLocale()` does for a site
+// with one locale per language and script, which the build checks. Written as text rather than a function, so neither
+// the build nor a coverage tool can change what it runs.
 const RUNTIME = `(c) => {
   try {
     const path = location.pathname;
-    if (!Object.hasOwn(c.p, path)) return;
+    let internal = false;
     try {
-      if (document.referrer !== "" && new URL(document.referrer).origin === location.origin) return;
+      internal = document.referrer !== "" && new URL(document.referrer).origin === location.origin;
     } catch {}
+    if (c.d !== undefined) {
+      // The default locale only from the same origin, so an arrival from elsewhere can still be redirected.
+      let current = internal ? c.d : undefined;
+      if (!Object.hasOwn(c.p, path)) {
+        current = undefined;
+        for (const targets of Object.values(c.p)) {
+          current = Object.keys(targets).find((locale) => targets[locale] === path);
+          if (current !== undefined) break;
+        }
+      }
+      if (current !== undefined) {
+        try {
+          localStorage.setItem(c.k, JSON.stringify({ locale: current }));
+        } catch {}
+      }
+    }
+    if (!Object.hasOwn(c.p, path) || internal) return;
     let saved;
     try {
       saved = JSON.parse(localStorage.getItem(c.k) ?? "null")?.locale;
@@ -55,17 +80,18 @@ const RUNTIME = `(c) => {
  * `navigator.languages` that matches, as `matchLocale()` matches it, and stays when that is the default locale or none
  * matches. It never redirects a visitor arriving from a page of the same origin, a path missing from `pages`, such as a
  * prefixed URL, or when anything it reads throws. It keeps the query and fragment, and redirects with
- * `location.replace()`, so Back doesn't return to the page that redirected.
+ * `location.replace()`, so Back doesn't return to the page that redirected. With `persistLocale`, it also saves the
+ * language of the page it runs on, for a site that doesn't run the binding.
  *
  * Load the result in `<head>` before anything renders: as a same-origin file without `defer` or `async`, which a content
  * security policy of `script-src 'self'` allows, or inline, where `<` is escaped so no path can close the element.
  *
  * @param routing - Routing whose default locale's paths are unprefixed: `localePrefix` `"except-default"` or
  * `"when-ambiguous"`.
- * @param options - The pages to redirect from, and the binding's storage key.
+ * @param options - The pages to redirect from, the binding's storage key, and whether to save the page's locale.
  * @returns The script's source.
- * @throws {TypeError} When `options` is not an object, `pages` is not an array of strings, or `storageKey` is not a
- * string, or as `localizeAll` throws for a page.
+ * @throws {TypeError} When `options` is not an object, `pages` is not an array of strings, `storageKey` is not a
+ * string, or `persistLocale` is not a boolean, or as `localizeAll` throws for a page.
  * @throws {RangeError} When the default locale's paths are prefixed, when two locales share a language and likely script,
  * such as `es-419` and `es-ES`, which the script can't choose between, or as `localizeAll` throws for a page.
  */
@@ -76,12 +102,15 @@ export const createRedirectScript = <TLocale extends string>(
   if (typeof options !== "object" || options === null) {
     throw new TypeError("[I18n] createRedirectScript options must be an object");
   }
-  const { pages, storageKey = "i18n" } = options;
+  const { pages, storageKey = "i18n", persistLocale = false } = options;
   if (!Array.isArray(pages) || !pages.every((page) => typeof page === "string")) {
     throw new TypeError("[I18n] createRedirectScript pages must be an array of strings");
   }
   if (typeof storageKey !== "string") {
     throw new TypeError("[I18n] createRedirectScript storageKey must be a string");
+  }
+  if (typeof persistLocale !== "boolean") {
+    throw new TypeError("[I18n] createRedirectScript persistLocale must be a boolean");
   }
 
   const defaultLocale = routing.parse("/")?.locale;
@@ -121,6 +150,11 @@ export const createRedirectScript = <TLocale extends string>(
   }
 
   // `<` written as `<`, so the script can be inlined without a path closing its element.
-  const data = JSON.stringify({ k: storageKey, l: languages, p: targets }).replaceAll("<", "\\u003c");
+  const data = JSON.stringify({
+    k: storageKey,
+    l: languages,
+    p: targets,
+    ...(persistLocale ? { d: defaultLocale } : {}),
+  }).replaceAll("<", "\\u003c");
   return `(${RUNTIME})(${data});\n`;
 };

@@ -16,8 +16,11 @@ interface Visit {
   storageThrows?: boolean;
 }
 
-/** Runs the script as a browser would on `https://example.com`, returning where it redirected, if anywhere. */
-const visit = (script: string, options: Visit = {}): string | undefined => {
+/**
+ * Runs the script as a browser would on `https://example.com`, returning where it redirected, if anywhere, and what
+ * `localStorage` holds afterwards.
+ */
+const run = (script: string, options: Visit = {}): { target: string | undefined; storage: Map<string, string> } => {
   const { pathname = "/", search = "", hash = "", referrer = "", languages = [], stored = null } = options;
   let target: string | undefined;
   const storedValues = new Map<string, string>(stored === null ? [] : [["i18n", stored]]);
@@ -41,10 +44,22 @@ const visit = (script: string, options: Visit = {}): string | undefined => {
         }
         return storedValues.get(key) ?? null;
       },
+      setItem: (key: string, value: string) => {
+        if (options.storageThrows === true) {
+          throw new Error("SecurityError");
+        }
+        storedValues.set(key, value);
+      },
     },
   });
-  return target;
+  return { target, storage: storedValues };
 };
+
+/** Runs the script as {@link run} does, returning where it redirected, if anywhere. */
+const visit = (script: string, options: Visit = {}): string | undefined => run(script, options).target;
+
+/** Runs the script as {@link run} does, returning the value saved under `"i18n"`, if any. */
+const saved = (script: string, options: Visit = {}): string | undefined => run(script, options).storage.get("i18n");
 
 const site = <const TLocale extends string>(
   config: Omit<LocaleRoutingConfig<TLocale>, "localePrefix"> &
@@ -188,6 +203,76 @@ describe("createRedirectScript", () => {
     expect(visit(sited, { languages: ["pt"] })).toBe("/pt/");
   });
 
+  it("saves nothing without persistLocale", () => {
+    expect(saved(script, { pathname: "/es/acerca", languages: ["pt-BR"] })).toBeUndefined();
+    expect(saved(script, { referrer: "https://example.com/es", languages: ["pt-BR"] })).toBeUndefined();
+  });
+
+  describe("with persistLocale", () => {
+    const persisting = createRedirectScript(routing, { pages: ["/", "/about", "/docs/"], persistLocale: true });
+
+    it("saves the locale of a page written in another locale, wherever the visitor came from", () => {
+      expect(saved(persisting, { pathname: "/es/acerca", languages: ["pt-BR"] })).toBe('{"locale":"es"}');
+      expect(saved(persisting, { pathname: "/pt-BR/docs/", referrer: "https://example.com/" })).toBe(
+        '{"locale":"pt-BR"}',
+      );
+      expect(saved(persisting, { pathname: "/es", stored: '{"locale":"pt-BR"}' })).toBe('{"locale":"es"}');
+    });
+
+    it("never redirects from the page it saves", () => {
+      expect(visit(persisting, { pathname: "/es/acerca", languages: ["pt-BR"] })).toBeUndefined();
+    });
+
+    it("then sends the visitor to the language they last read, before their browser's", () => {
+      const { storage } = run(persisting, { pathname: "/es/docs/", languages: ["pt-BR"] });
+      expect(visit(persisting, { stored: storage.get("i18n") ?? null, languages: ["pt-BR"] })).toBe("/es");
+    });
+
+    it("saves the default locale only on an arrival from the same origin", () => {
+      expect(saved(persisting, { pathname: "/about", referrer: "https://example.com/es/acerca" })).toBe(
+        '{"locale":"en"}',
+      );
+      expect(saved(persisting, { pathname: "/about", languages: ["en"] })).toBeUndefined();
+      expect(saved(persisting, { referrer: "https://other.example/", languages: ["en"] })).toBeUndefined();
+      expect(
+        saved(persisting, { referrer: "https://other.example/", stored: '{"locale":"es"}', languages: ["en"] }),
+      ).toBe('{"locale":"es"}');
+    });
+
+    it("still redirects an arrival from elsewhere", () => {
+      expect(visit(persisting, { pathname: "/about", languages: ["es"] })).toBe("/es/acerca");
+    });
+
+    it("saves nothing on a page it doesn't list", () => {
+      expect(saved(persisting, { pathname: "/es/missing" })).toBeUndefined();
+      expect(saved(persisting, { pathname: "/__proto__" })).toBeUndefined();
+      expect(saved(persisting, { pathname: "/about", referrer: "https://example.com/" })).toBeDefined();
+    });
+
+    it("saves under the binding's storageKey", () => {
+      const keyed = createRedirectScript(routing, { pages: ["/"], storageKey: "site-locale", persistLocale: true });
+      expect(run(keyed, { pathname: "/es" }).storage.get("site-locale")).toBe('{"locale":"es"}');
+    });
+
+    it("still redirects when storage is blocked", () => {
+      expect(visit(persisting, { pathname: "/es", storageThrows: true })).toBeUndefined();
+      expect(visit(persisting, { storageThrows: true, languages: ["es"] })).toBe("/es");
+    });
+
+    it("reads the locale of an unprefixed page in another locale, with when-ambiguous routing", () => {
+      const sited = createRedirectScript(
+        createLocaleRouting({
+          defaultLocale: "en",
+          locales: ["en", "pt"],
+          localePrefix: "when-ambiguous",
+          pathnames: { "/about": { pt: "/sobre" } },
+        }),
+        { pages: ["/", "/about"], persistLocale: true },
+      );
+      expect(saved(sited, { pathname: "/sobre" })).toBe('{"locale":"pt"}');
+    });
+  });
+
   it("throws when the default locale's paths are prefixed", () => {
     expect(() => site({ defaultLocale: "en", locales: ["en", "pt"], localePrefix: "always" })).toThrow(RangeError);
   });
@@ -204,6 +289,7 @@ describe("createRedirectScript", () => {
     expect(() => createRedirectScript(routing, { pages: "/" as never })).toThrow(TypeError);
     expect(() => createRedirectScript(routing, { pages: [1 as never] })).toThrow(TypeError);
     expect(() => createRedirectScript(routing, { pages: [], storageKey: 1 as never })).toThrow(TypeError);
+    expect(() => createRedirectScript(routing, { pages: [], persistLocale: "yes" as never })).toThrow(TypeError);
     expect(() => createRedirectScript(routing, { pages: ["about"] })).toThrow(TypeError);
   });
 });

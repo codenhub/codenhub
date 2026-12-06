@@ -1814,11 +1814,28 @@ Then load it at the top of `<head>` on the default locale's pages, without `defe
 A visitor who arrives at `/about` from a search engine, with a Portuguese browser, is sent to `/pt/sobre`. The script follows these rules, each one a way a hand-written redirect tends to go slightly wrong:
 
 - **It runs before first paint.** A deferred script redirects after the page has shown in the default language, so the visitor sees it flash. A script without `defer` or `async` in `<head>` runs first.
-- **The visitor's choice wins.** It reads the language the browser binding saved, set up as in [Read the locale on the client](#read-the-locale-on-the-client), before `navigator.languages`, so a Portuguese browser that picked English isn't sent straight back to Portuguese. The binding saves it on every page it starts on, so that is the language of the last page the visitor read. A saved language your site no longer lists, such as `pt-PT`, is matched like the browser's first language. The script reads `localStorage` only: with the binding's `storage` option, such as a cookie, it goes by the browser's languages.
+- **The visitor's choice wins.** It reads the language the browser binding saved, set up as in [Read the locale on the client](#read-the-locale-on-the-client), before `navigator.languages`, so a Portuguese browser that picked English isn't sent straight back to Portuguese. The binding saves it on every page it starts on, so that is the language of the last page the visitor read; a site without the binding can have the script save it, as in [Save the language without the browser binding](#save-the-language-without-the-browser-binding). A saved language your site no longer lists, such as `pt-PT`, is matched like the browser's first language. The script reads `localStorage` only: with the binding's `storage` option, such as a cookie, it goes by the browser's languages.
 - **A link on your own site never redirects.** Where storage is blocked, the choice can't be saved, so an arrival from your own site, a same-origin `document.referrer`, keeps the page it asked for. That needs the browser to send the referrer. A link with `rel="noreferrer"`, or a page served with `Referrer-Policy: no-referrer`, sends none, and its visit is redirected like one from elsewhere, so a switch to the default language can be sent straight back. Leave both off your own links, including the language switcher; `Referrer-Policy: same-origin` keeps other sites from learning anything.
 - **A prefixed URL never redirects.** The script redirects only from a URL in `pages`, as the default locale writes it, so a shared `/pt/about` link always opens in Portuguese, even where the script loads by mistake. It keeps the query and fragment, and uses `location.replace()`, so Back doesn't land on a page that redirects again.
 
 A URL is looked up as `localize()` writes it, so choose the `trailingSlash` your host serves: with a host that serves `/about/` for `/about` without redirecting, a visitor at the spelling routing doesn't write stays put.
+
+### Save the language without the browser binding
+
+The saved choice comes from the browser binding, which saves the language of every page it starts on. A static site that ships no JavaScript besides the redirect runs no binding, so nothing is saved: a visitor with a Portuguese browser who reads `/es/docs/`, then opens `/` from a bookmark, is sent to `/pt/`, not back to Spanish.
+
+Pass `persistLocale: true`, and load the script on every page, prefixed ones included:
+
+```ts
+const script = createRedirectScript(routing, {
+  pages: ["/", "/about", "/docs/"],
+  persistLocale: true,
+});
+```
+
+The script then saves the language of the page it runs on, where and as the binding does, before it decides whether to redirect. It saves a page in another locale wherever the visitor came from. It saves the default locale only when the visitor arrives from your own site, such as by picking it in your language switcher: saved on an arrival from elsewhere, it would keep the visitor from ever being redirected again, even after they change their browser's language. It finds the page in `pages`, so list every page there, and a page you leave out saves nothing.
+
+It is off by default. Leave it off when the binding runs with `persistLocale: false`, so only your language switcher saves, or with its `storage` option: the script saves to `localStorage` only.
 
 ### Load it under a strict content security policy
 

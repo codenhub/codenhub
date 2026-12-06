@@ -2,7 +2,7 @@
 title: URLs localizadas
 description: Pon el locale en la ruta, traduce la propia ruta, lee ambas de vuelta, enlaza a otros idiomas, genera cada página localizada y lleva a cada visitante a su propio idioma en un sitio estático.
 order: 4
-source: 24df78490134c2641d1ba7bd52e98a72bb2c0e4c
+source: d64c653dc4b9e1b6119d6c7749e9cb23b3bafbee
 ---
 
 # URLs localizadas
@@ -361,11 +361,28 @@ Luego cárgalo al principio de `<head>` en las páginas del locale por defecto, 
 Un visitante que llega a `/about` desde un buscador, con el navegador en portugués, va a `/pt/sobre`. El script sigue estas reglas, cada una una manera en que una redirección escrita a mano suele quedar casi bien:
 
 - **Se ejecuta antes del primer pintado.** Un script diferido redirige después de que la página se mostró en el idioma por defecto, así que el visitante la ve parpadear. Un script sin `defer` ni `async` en `<head>` se ejecuta antes.
-- **La elección del visitante gana.** Lee el idioma que guardó el binding del navegador, configurado como en [Lee el locale en el cliente](#lee-el-locale-en-el-cliente), antes que `navigator.languages`, así un navegador en portugués que eligió inglés no vuelve directamente al portugués. El binding lo guarda en cada página en la que arranca, así que es el idioma de la última página que leyó el visitante. Un idioma guardado que tu sitio ya no lista, como `pt-PT`, se compara como el primer idioma del navegador. El script lee solo `localStorage`: con la opción `storage` del binding, como una cookie, se guía por los idiomas del navegador.
+- **La elección del visitante gana.** Lee el idioma que guardó el binding del navegador, configurado como en [Lee el locale en el cliente](#lee-el-locale-en-el-cliente), antes que `navigator.languages`, así un navegador en portugués que eligió inglés no vuelve directamente al portugués. El binding lo guarda en cada página en la que arranca, así que es el idioma de la última página que leyó el visitante; un sitio sin el binding puede hacer que lo guarde el script, como en [Guarda el idioma sin el binding del navegador](#guarda-el-idioma-sin-el-binding-del-navegador). Un idioma guardado que tu sitio ya no lista, como `pt-PT`, se compara como el primer idioma del navegador. El script lee solo `localStorage`: con la opción `storage` del binding, como una cookie, se guía por los idiomas del navegador.
 - **Un enlace de tu propio sitio nunca redirige.** Donde el almacenamiento está bloqueado, la elección no se puede guardar, así que una llegada desde tu propio sitio, un `document.referrer` del mismo origen, conserva la página que pidió. Eso requiere que el navegador envíe el referrer. Un enlace con `rel="noreferrer"`, o una página servida con `Referrer-Policy: no-referrer`, no envía ninguno, y su visita se redirige como una que viene de otro lado, así que un cambio al idioma por defecto puede terminar devuelto al punto de partida. No uses ninguno de los dos en tus propios enlaces, incluido el selector de idioma; `Referrer-Policy: same-origin` evita que otros sitios se enteren de nada.
 - **Una URL con prefijo nunca redirige.** El script solo redirige desde una URL de `pages`, tal como la escribe el locale por defecto, así un enlace compartido a `/pt/about` siempre se abre en portugués, incluso donde el script se carga por error. Conserva la query y el fragmento, y usa `location.replace()`, así el botón Atrás no cae en una página que vuelve a redirigir.
 
 Una URL se busca tal como la escribe `localize()`, así que elige el `trailingSlash` que sirve tu host: con un host que sirve `/about/` para `/about` sin redirigir, un visitante en la grafía que el routing no escribe se queda donde está.
+
+### Guarda el idioma sin el binding del navegador
+
+La elección guardada viene del binding del navegador, que guarda el idioma de cada página en la que arranca. Un sitio estático que no envía más JavaScript que la redirección no ejecuta ningún binding, así que no se guarda nada: un visitante con el navegador en portugués que lee `/es/docs/` y luego abre `/` desde un marcador va a `/pt/`, no de vuelta al español.
+
+Pasa `persistLocale: true` y carga el script en todas las páginas, incluidas las que tienen prefijo:
+
+```ts
+const script = createRedirectScript(routing, {
+  pages: ["/", "/about", "/docs/"],
+  persistLocale: true,
+});
+```
+
+El script guarda entonces el idioma de la página en la que se ejecuta, donde y como lo hace el binding, antes de decidir si redirige. Guarda una página en otro locale venga de donde venga el visitante. Guarda el locale por defecto solo cuando el visitante llega desde tu propio sitio, por ejemplo al elegirlo en tu selector de idioma: guardado en una llegada desde otro lado, impediría que el visitante volviera a ser redirigido, incluso después de cambiar el idioma de su navegador. Encuentra la página en `pages`, así que lista ahí todas las páginas; una página que dejes fuera no guarda nada.
+
+Viene desactivado. Déjalo así cuando el binding se ejecuta con `persistLocale: false`, para que solo guarde tu selector de idioma, o con su opción `storage`: el script guarda solo en `localStorage`.
 
 ### Cárgalo con una content security policy estricta
 

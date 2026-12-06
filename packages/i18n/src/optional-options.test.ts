@@ -3,7 +3,7 @@ import { describe, expectTypeOf, it } from "vitest";
 
 import type { BrowserI18nOptions } from "./browser";
 import type { I18n, I18nConfig, I18nErrorOptions, I18nInitOptions, LocaleDictionaryLimits } from "./index";
-import type { LocaleRoutingConfig } from "./routing";
+import type { LocaleRoutingConfig, RedirectScriptOptions } from "./routing";
 
 // The package compiles with `exactOptionalPropertyTypes`, so these fail if an option stops accepting `undefined`,
 // as forwarding a value that may be absent, such as `locale: route?.locale`, does.
@@ -44,5 +44,10 @@ describe("optional options", () => {
       pathnames: undefined;
       trailingSlash: undefined;
     }>().toExtend<LocaleRoutingConfig<"en">>();
+    expectTypeOf<{
+      pages: readonly string[];
+      storageKey: undefined;
+      persistLocale: undefined;
+    }>().toExtend<RedirectScriptOptions>();
   });
 });
