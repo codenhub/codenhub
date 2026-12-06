@@ -48,6 +48,7 @@
       "import": "./dist/index.js",
       "default": "./dist/index.js"
     },
+    "./style.css": "./dist/style.css",
     "./tw": "./dist/tw/index.css",
     "./tailwind": {
       "types": "./dist/tw/plugin.d.ts",

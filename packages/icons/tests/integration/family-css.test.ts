@@ -39,6 +39,17 @@ describe.skipIf(!existsSync(cssDirectory))("dist/css family stylesheets", () => 
       });
     }
   });
+  // Turbopack's CSS `@import` ignores the `style` condition of the root export
+  // (#803), so the base rules also need a path that points at CSS directly.
+  it("exports the base stylesheet by a path that needs no condition", () => {
+    const manifest = JSON.parse(readFileSync(resolve(packageDirectory, "package.json"), "utf8")) as {
+      exports: Record<string, string | { style?: string }>;
+    };
+    const root = manifest.exports["."];
+    expect(typeof root === "object" && root.style).toBe("./dist/style.css");
+    expect(manifest.exports["./style.css"]).toBe("./dist/style.css");
+    expect(existsSync(resolve(packageDirectory, "dist", "style.css"))).toBe(true);
+  });
   const firstIcon = (family: IconFamilyData): string => Object.keys(family.icons)[0];
 
   it("gives a core family's icons their bare names", () => {

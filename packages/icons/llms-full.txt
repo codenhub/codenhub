@@ -1038,9 +1038,11 @@ Zero config and no plugin, trading stylesheet size for simplicity:
 
 ```css
 /* app/globals.css */
-@import "@codenhub/icons";
+@import "@codenhub/icons/style.css";
 @import "@codenhub/icons/lucide";
 ```
+
+Import the base rules by their file, `@codenhub/icons/style.css`. Turbopack, the default bundler since Next.js 16, resolves the bare `@import "@codenhub/icons"` to nothing, so the family's rules would ship without the base rules and no icon would render.
 
 See [Plain CSS](docs/delivery/plain-css.md).
 
