@@ -30,18 +30,18 @@ import icons from "@codenhub/icons/frisket";
 import frisket from "frisket/postcss";
 
 export default {
-  plugins: [frisket({ sources: [icons({ families: [lucide], defaultPrefix: "lucide", injectBase: false })] })],
+  plugins: [frisket({ sources: [icons({ families: [lucide], defaultPrefix: "lucide" })] })],
 };
 ```
 
-Then import the base rules from your global stylesheet. The plugin appends the icon rules right after the stylesheet that holds this import:
+Then add the package import to your global stylesheet. The plugin appends the icon rules, base rules included, to the stylesheet that holds this import:
 
 ```css
 /* app/globals.css */
 @import "@codenhub/icons";
 ```
 
-`frisket/postcss` reads every file under the folder the build runs in, so `app/`, `components/`, and `.mdx` pages need no `content` entry. `injectBase: false` leaves the base rules to that import, so they ship once. See [frisket](../delivery/frisket.md).
+`frisket/postcss` reads every file under the folder the build runs in, so `app/`, `components/`, and `.mdx` pages need no `content` entry. Turbopack, the default bundler since Next.js 16, does not load that import itself, so keep `injectBase` at its default: the plugin writes the base rules, and they ship once. This setup needs Turbopack, since `next build --webpack` refuses a PostCSS plugin given as a function. See [frisket](../delivery/frisket.md).
 
 ## Plain CSS
 

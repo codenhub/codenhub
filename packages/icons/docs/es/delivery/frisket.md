@@ -2,7 +2,7 @@
 title: frisket
 description: La fuente de iconos para frisket, que escribe solo los iconos que usan tus archivos, desde Vite, PostCSS o un comando.
 order: 3
-source: b231ac2140afedb5ed110ce43da133ea65634f64
+source: c297111a38add16c6606d73a502ac4dc3dd791b7
 ---
 
 # frisket
@@ -96,7 +96,7 @@ La fuente escribe sus reglas como una hoja de estilos propia, entregada junto al
 @import "@codenhub/icons";
 ```
 
-Ese import trae las reglas base, y la fuente también las escribe salvo que `injectBase` sea `false`. Con Vite o PostCSS, `injectBase: false` las distribuye una sola vez. Mantén el valor por defecto con el comando, cuya salida es la única hoja de estilos que enlazas.
+Ese import trae las reglas base, y la fuente también las escribe salvo que `injectBase` sea `false`. Con Vite o PostCSS, `injectBase: false` las distribuye una sola vez, salvo en Next.js con Turbopack, que descarta ese import: ahí mantén el valor por defecto, como muestra [Next.js](../frameworks/nextjs.md). Mantén el valor por defecto con el comando, cuya salida es la única hoja de estilos que enlazas.
 
 ## Cómo se encuentran las clases
 
