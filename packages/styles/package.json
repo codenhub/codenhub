@@ -276,7 +276,7 @@
     "@tailwindcss/node": "catalog:",
     "@types/node": "catalog:",
     "@vitest/coverage-v8": "catalog:",
-    "frisket": "workspace:*",
+    "frisket": "catalog:",
     "lightningcss": "catalog:",
     "postcss": "catalog:",
     "sass": "catalog:",
