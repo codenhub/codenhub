@@ -91,6 +91,9 @@
                 "(top level)": 6
               }
             },
+            "node_modules/frisket": {
+              "bytes": 1093
+            },
             "(unattributed)": {
               "bytes": 879
             },
@@ -101,13 +104,10 @@
                 "motionRestSelector": 157,
                 "(top level)": 6
               }
-            },
-            "node_modules/frisket": {
-              "bytes": 715
             }
           },
-          "gzip": 1294,
-          "minified": 3836
+          "gzip": 1383,
+          "minified": 4214
         },
         "generateFamilyCss": {
           "files": {
@@ -153,7 +153,7 @@
               }
             },
             "node_modules/frisket": {
-              "bytes": 715
+              "bytes": 1093
             },
             "dist/catalog/attribution.js": {
               "bytes": 391,
@@ -181,13 +181,13 @@
               "bytes": 56
             }
           },
-          "gzip": 2880,
-          "minified": 6743
+          "gzip": 2984,
+          "minified": 7121
         },
         "generateIconSetCss": {
           "files": {
             "node_modules/frisket": {
-              "bytes": 4309
+              "bytes": 4706
             },
             "dist/generator/css-generator.js": {
               "bytes": 3710,
@@ -259,8 +259,8 @@
               }
             }
           },
-          "gzip": 4710,
-          "minified": 12207
+          "gzip": 4816,
+          "minified": 12604
         },
         "getIconCssProps": {
           "files": {
@@ -284,6 +284,9 @@
                 "DEFAULT_FILL": 9
               }
             },
+            "node_modules/frisket": {
+              "bytes": 1041
+            },
             "dist/generator/css-generator.js": {
               "bytes": 683,
               "declarations": {
@@ -292,9 +295,6 @@
                 "renderMaskSvg": 92,
                 "renderBrandPaint": 67
               }
-            },
-            "node_modules/frisket": {
-              "bytes": 663
             },
             "dist/core/class-names.js": {
               "bytes": 325,
@@ -315,8 +315,8 @@
               "bytes": 29
             }
           },
-          "gzip": 1615,
-          "minified": 3532
+          "gzip": 1712,
+          "minified": 3910
         },
         "getIconMaskUrl": {
           "files": {
@@ -341,7 +341,7 @@
               }
             },
             "node_modules/frisket": {
-              "bytes": 663
+              "bytes": 1041
             },
             "dist/core/class-names.js": {
               "bytes": 325,
@@ -369,8 +369,8 @@
               "bytes": 28
             }
           },
-          "gzip": 1455,
-          "minified": 3077
+          "gzip": 1553,
+          "minified": 3455
         },
         "renderAttributionBanner": {
           "files": {
@@ -447,7 +447,7 @@
         "resolveIconClassName": {
           "files": {
             "node_modules/frisket": {
-              "bytes": 663
+              "bytes": 1041
             },
             "dist/core/class-names.js": {
               "bytes": 325,
@@ -462,8 +462,8 @@
               "bytes": 34
             }
           },
-          "gzip": 524,
-          "minified": 1022
+          "gzip": 621,
+          "minified": 1400
         },
         "setStrokeWidth": {
           "files": {
@@ -525,7 +525,7 @@
           }
         },
         "node_modules/frisket": {
-          "bytes": 4314
+          "bytes": 4711
         },
         "dist/core/registry.js": {
           "bytes": 2204,
@@ -610,9 +610,9 @@
           }
         }
       },
-      "gzip": 6499,
-      "minified": 17682,
-      "sha256": "c6a40b525d90ce43d2c4fdb517f2567d4ed4d920a6d37e7a8e840a1d4720d7ca"
+      "gzip": 6607,
+      "minified": 18079,
+      "sha256": "a46b235c63324d0ef1ae9b1561e99dc4646afdc6f44a4f74af0a31a91baf54f9"
     },
     "./tailwind": {
       "exports": {
@@ -760,6 +760,9 @@
                 "DEFAULT_FILL": 9
               }
             },
+            "node_modules/frisket": {
+              "bytes": 1041
+            },
             "dist/generator/motion.js": {
               "bytes": 843,
               "declarations": {
@@ -778,9 +781,6 @@
                 "SIZES": 66,
                 "(top level)": 6
               }
-            },
-            "node_modules/frisket": {
-              "bytes": 663
             },
             "dist/core/class-names.js": {
               "bytes": 494,
@@ -817,8 +817,8 @@
               "bytes": 55
             }
           },
-          "gzip": 8759283,
-          "minified": 29049074
+          "gzip": 8759406,
+          "minified": 29049452
         }
       },
       "files": {
@@ -964,6 +964,9 @@
             "DEFAULT_FILL": 9
           }
         },
+        "node_modules/frisket": {
+          "bytes": 1041
+        },
         "dist/generator/motion.js": {
           "bytes": 843,
           "declarations": {
@@ -982,9 +985,6 @@
             "SIZES": 66,
             "(top level)": 6
           }
-        },
-        "node_modules/frisket": {
-          "bytes": 663
         },
         "dist/core/class-names.js": {
           "bytes": 494,
@@ -1021,9 +1021,9 @@
           "bytes": 55
         }
       },
-      "gzip": 8759283,
-      "minified": 29049074,
-      "sha256": "12353493dd0570b7e868f056e18c7a452e3f66cc6dbada6110a8c1ca1002faed"
+      "gzip": 8759406,
+      "minified": 29049452,
+      "sha256": "aa695b75451fd41436d03c93d8550e6eca9f71f0d1d993e9a35798b37d4af413"
     },
     "./frisket": {
       "exports": {
@@ -1359,6 +1359,9 @@
                 "DEFAULT_FILL": 9
               }
             },
+            "node_modules/frisket": {
+              "bytes": 1041
+            },
             "dist/catalog/attribution.js": {
               "bytes": 962,
               "declarations": {
@@ -1371,9 +1374,6 @@
                 "OBLIGATION_ORDER": 29,
                 "(top level)": 6
               }
-            },
-            "node_modules/frisket": {
-              "bytes": 663
             },
             "dist/core/class-names.js": {
               "bytes": 606,
@@ -1402,8 +1402,8 @@
               "bytes": 96
             }
           },
-          "gzip": 5690,
-          "minified": 13964
+          "gzip": 5789,
+          "minified": 14342
         },
         "viteIcons": {
           "files": {
@@ -1474,6 +1474,9 @@
                 "DEFAULT_FILL": 9
               }
             },
+            "node_modules/frisket": {
+              "bytes": 1041
+            },
             "dist/catalog/attribution.js": {
               "bytes": 962,
               "declarations": {
@@ -1486,9 +1489,6 @@
                 "OBLIGATION_ORDER": 29,
                 "(top level)": 6
               }
-            },
-            "node_modules/frisket": {
-              "bytes": 663
             },
             "dist/core/class-names.js": {
               "bytes": 606,
@@ -1517,8 +1517,8 @@
               "bytes": 98
             }
           },
-          "gzip": 5689,
-          "minified": 13966
+          "gzip": 5789,
+          "minified": 14344
         },
         "viteIconsPlugin": {
           "files": {
@@ -1590,6 +1590,9 @@
                 "DEFAULT_FILL": 9
               }
             },
+            "node_modules/frisket": {
+              "bytes": 1041
+            },
             "dist/catalog/attribution.js": {
               "bytes": 962,
               "declarations": {
@@ -1602,9 +1605,6 @@
                 "OBLIGATION_ORDER": 29,
                 "(top level)": 6
               }
-            },
-            "node_modules/frisket": {
-              "bytes": 663
             },
             "dist/core/class-names.js": {
               "bytes": 606,
@@ -1633,8 +1633,8 @@
               "bytes": 104
             }
           },
-          "gzip": 5698,
-          "minified": 13984
+          "gzip": 5798,
+          "minified": 14362
         }
       },
       "files": {
@@ -1706,6 +1706,9 @@
             "DEFAULT_FILL": 9
           }
         },
+        "node_modules/frisket": {
+          "bytes": 1041
+        },
         "dist/catalog/attribution.js": {
           "bytes": 962,
           "declarations": {
@@ -1718,9 +1721,6 @@
             "OBLIGATION_ORDER": 29,
             "(top level)": 6
           }
-        },
-        "node_modules/frisket": {
-          "bytes": 663
         },
         "dist/core/class-names.js": {
           "bytes": 606,
@@ -1749,9 +1749,9 @@
           "bytes": 132
         }
       },
-      "gzip": 5708,
-      "minified": 14012,
-      "sha256": "c6510ac47e2b5aa860bf82ead4463a30dd327604589094f0ef4b3be8e24134c6"
+      "gzip": 5807,
+      "minified": 14390,
+      "sha256": "92c5fcbe1c4eca83297aea395bced22e11dd9e0b6d45aed75b6b7003b9f41aed"
     }
   }
 }
