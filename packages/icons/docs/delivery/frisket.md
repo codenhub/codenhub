@@ -95,7 +95,7 @@ The source writes its rules as a stylesheet of its own, delivered beside the `@c
 @import "@codenhub/icons";
 ```
 
-That import carries the base rules, and the source writes them as well unless `injectBase` is `false`. With Vite or PostCSS, `injectBase: false` ships them once. Keep the default with the command, whose output is the only stylesheet you link.
+That import carries the base rules, and the source writes them as well unless `injectBase` is `false`. With Vite or PostCSS, `injectBase: false` ships them once, except under Next.js with Turbopack, which drops that import: keep the default there, as [Next.js](../frameworks/nextjs.md) shows. Keep the default with the command, whose output is the only stylesheet you link.
 
 ## Finding classes
 

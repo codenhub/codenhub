@@ -793,7 +793,7 @@ The source writes its rules as a stylesheet of its own, delivered beside the `@c
 @import "@codenhub/icons";
 ```
 
-That import carries the base rules, and the source writes them as well unless `injectBase` is `false`. With Vite or PostCSS, `injectBase: false` ships them once. Keep the default with the command, whose output is the only stylesheet you link.
+That import carries the base rules, and the source writes them as well unless `injectBase` is `false`. With Vite or PostCSS, `injectBase: false` ships them once, except under Next.js with Turbopack, which drops that import: keep the default there, as [Next.js](docs/frameworks/nextjs.md) shows. Keep the default with the command, whose output is the only stylesheet you link.
 
 ## Finding classes
 
@@ -1019,18 +1019,18 @@ import icons from "@codenhub/icons/frisket";
 import frisket from "frisket/postcss";
 
 export default {
-  plugins: [frisket({ sources: [icons({ families: [lucide], defaultPrefix: "lucide", injectBase: false })] })],
+  plugins: [frisket({ sources: [icons({ families: [lucide], defaultPrefix: "lucide" })] })],
 };
 ```
 
-Then import the base rules from your global stylesheet. The plugin appends the icon rules right after the stylesheet that holds this import:
+Then add the package import to your global stylesheet. The plugin appends the icon rules, base rules included, to the stylesheet that holds this import:
 
 ```css
 /* app/globals.css */
 @import "@codenhub/icons";
 ```
 
-`frisket/postcss` reads every file under the folder the build runs in, so `app/`, `components/`, and `.mdx` pages need no `content` entry. `injectBase: false` leaves the base rules to that import, so they ship once. See [frisket](docs/delivery/frisket.md).
+`frisket/postcss` reads every file under the folder the build runs in, so `app/`, `components/`, and `.mdx` pages need no `content` entry. Turbopack, the default bundler since Next.js 16, does not load that import itself, so keep `injectBase` at its default: the plugin writes the base rules, and they ship once. This setup needs Turbopack, since `next build --webpack` refuses a PostCSS plugin given as a function. See [frisket](docs/delivery/frisket.md).
 
 ## Plain CSS
 

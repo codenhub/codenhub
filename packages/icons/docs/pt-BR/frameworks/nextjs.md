@@ -2,7 +2,7 @@
 title: Next.js
 description: O Next.js não tem pipeline Vite, então use Tailwind v4, o frisket via PostCSS ou imports de família em CSS puro.
 order: 2
-source: a2aae7cda12f9f402431f0e102efc1a18ae26734
+source: 81a8cb848966fffc603cfc5619a0f2cdc56e9aa8
 ---
 
 # Next.js
@@ -31,18 +31,18 @@ import icons from "@codenhub/icons/frisket";
 import frisket from "frisket/postcss";
 
 export default {
-  plugins: [frisket({ sources: [icons({ families: [lucide], defaultPrefix: "lucide", injectBase: false })] })],
+  plugins: [frisket({ sources: [icons({ families: [lucide], defaultPrefix: "lucide" })] })],
 };
 ```
 
-Depois importe as regras base a partir da sua folha de estilos global. O plugin adiciona as regras dos ícones logo depois da folha de estilos que contém esse import:
+Depois adicione o import do pacote à sua folha de estilos global. O plugin adiciona as regras dos ícones, regras base incluídas, à folha de estilos que contém esse import:
 
 ```css
 /* app/globals.css */
 @import "@codenhub/icons";
 ```
 
-O `frisket/postcss` lê todo arquivo sob a pasta em que o build roda, então `app/`, `components/` e páginas `.mdx` não precisam de entrada `content`. `injectBase: false` deixa as regras base para esse import, então elas são entregues uma vez só. Veja [frisket](../delivery/frisket.md).
+O `frisket/postcss` lê todo arquivo sob a pasta em que o build roda, então `app/`, `components/` e páginas `.mdx` não precisam de entrada `content`. O Turbopack, o bundler padrão desde o Next.js 16, não carrega esse import por conta própria, então mantenha `injectBase` no padrão: o plugin escreve as regras base, e elas são entregues uma vez só. Essa configuração precisa do Turbopack, já que `next build --webpack` recusa um plugin de PostCSS passado como função. Veja [frisket](../delivery/frisket.md).
 
 ## CSS puro
 
