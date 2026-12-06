@@ -3841,17 +3841,21 @@ Use ARIA or data attributes where the element or your component library has no n
 
 That completes the reading path. The [Introduction](docs/index.md) links every page, and [Composing](docs/usage/composing.md), [Customizing](docs/usage/customizing.md), and [Content and layout](docs/usage/content-and-layout.md) are the lookup pages for later.
 
-<!-- Source: docs/changelog/0.13.0.md -->
+<!-- Source: docs/changelog/0.14.0.md -->
 
-# 0.13.0
+# 0.14.0
 
-The package no longer builds anything itself. [frisket](https://www.npmjs.com/package/frisket), a build tool of its own, trims the stylesheet instead, from the source the package exports as `@codenhub/styles/frisket`, and does the same for `@codenhub/icons` in the same run, so a project that uses both reads its files once and configures one tool. Trimming writes the same rules it wrote with `chs build` and `viteStyles()`. The stylesheets and the `/tw` files are byte for byte those of 0.12.0, so a project that links or imports them, or compiles them with Tailwind, changes nothing.
+The trimmed stylesheet writes the utilities and variants a page most often still missed: `-mt-4`, `truncate`, `uppercase`, `aspect-video`, `cursor-pointer`, and `group-hover:visible` now work without Tailwind. Projects that compile `/tw` with Tailwind see no change.
 
-Moving takes two lines: install `frisket` and write its configuration, and replace `chs build` with `frisket build`, or `viteStyles()` with `frisket()`.
+## Added
+
+- Negative margins and offsets: each margin and offset step but 0 with a minus, as in `-mt-4` and `-mx-px`, and the offsets' fractions, as in `-top-1/2`.
+- `truncate`, `whitespace-normal`, `whitespace-nowrap`, `whitespace-pre`, `whitespace-pre-line`, `whitespace-pre-wrap`, `whitespace-break-spaces`, `italic`, `not-italic`, `uppercase`, `lowercase`, `capitalize`, and `normal-case`.
+- `aspect-auto`, `aspect-square`, and `aspect-video`, and `cursor-*` with each of Tailwind's keywords, such as `cursor-pointer` and `cursor-not-allowed`.
+- Four variants on the intent, presentation, and modifier classes and on the utilities: `group-hover:` while an ancestor with the class `group` is hovered, `focus-within:`, `disabled:`, and `motion-reduce:`, which follows the `data-motion` attribute and the reduced-motion preference. `group` itself writes no CSS. See Without a bundler, Variants.
 
 ## Changed
 
-- **Breaking.** The `chs` command is gone. Install `frisket`, write a `frisket.config.mjs` with `export default { sources: [styles()] }`, where `styles` comes from `@codenhub/styles/frisket`, and run `frisket build` where you ran `chs build`. Each `--aesthetic <name>` moves into `styles({ aesthetics: ["<name>"] })`; `--content`, `--output`, and `--no-minify` keep their meaning. `frisket build` replaces a file `chs build` wrote, so the output path can stay. The stylesheet now opens with frisket's comment and the layer order, then holds the same rules, and errors start with `frisket:`. See Without a bundler, Moving from `chs build`.
-- **Breaking.** `@codenhub/styles/vite` and `viteStyles` are gone. Replace the plugin with `frisket({ sources: [styles()] })` from `frisket/vite`, and move any `content` to it. Your imports, what is trimmed, and the trimmed stylesheet stay the same. Messages start with `frisket/vite:`, and the trimmed files move from `node_modules/.vite/codenhub-styles/` into frisket's folder in Vite's cache. See Vite, Moving from `viteStyles`.
-- `vite` is no longer a peer dependency, so npm installs the package into a project on Vite 4 or older again.
-- Every install is smaller: `dist/cli.js`, `dist/vite.js`, and their declarations no longer ship.
+- **Breaking.** A class of your own named like one of the new utilities, such as `.truncate` or `.italic`, now also gets Tailwind's rule for it on the `frisket` route. Rename yours or check that the two agree.
+- **Breaking.** The optional `frisket` peer moves to `^0.2.0`: a project on the `frisket` route raises its `frisket` to 0.2.0 when it upgrades. Projects that link the stylesheets or compile `/tw` do not install `frisket` and change nothing.
+- Every install is larger: `dist/utilities.json` grows from 98 KB to 133 KB and `dist/classes.json` from 97 KB to 150 KB. A page pays only for the classes it uses.
