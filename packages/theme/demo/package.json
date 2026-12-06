@@ -14,6 +14,7 @@
     "@codenhub/styles": "workspace:*",
     "@codenhub/theme": "workspace:*",
     "@tailwindcss/vite": "catalog:",
+    "frisket": "workspace:*",
     "tailwindcss": "catalog:",
     "vite": "catalog:"
   },

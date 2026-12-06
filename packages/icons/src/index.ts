@@ -47,6 +47,3 @@ export type {
   IconSetCssResult,
 } from "./generator/css-generator.js";
 export { svgToDataUri } from "./generator/svg-encoder.js";
-
-export { scanFiles, scanIconClasses } from "./scanner/class-scanner.js";
-export type { ScanIconClassesOptions } from "./scanner/class-scanner.js";

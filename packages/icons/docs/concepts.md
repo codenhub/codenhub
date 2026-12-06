@@ -6,7 +6,7 @@ order: 1
 
 # How the icon system fits together
 
-Every delivery method reads the same classes and follows the same rules. This page teaches that shared model once — from family names and color inheritance down to stroke width, size, and motion — so you can switch between plain CSS, Tailwind, Vite, or PostCSS without relearning how icons behave.
+Every delivery method reads the same classes and follows the same rules. This page teaches that shared model once — from family names and color inheritance down to stroke width, size, and motion — so you can switch between plain CSS, Tailwind, `frisket`, or inline SVG without relearning how icons behave.
 
 ## Families
 
@@ -62,10 +62,10 @@ Add `ic-on-hover` to show the static artwork at rest and play the animation whil
 
 Looping icons play on every hover with CSS alone. A one-shot icon such as `ic-line-md-heart` plays on the first hover only with CSS alone, because browsers do not restart an animated image they have already painted once. To replay a one-shot icon on every hover, call [`bindIconPlayback`](javascript-api.md#playing-icons-from-code) from `@codenhub/icons/play` once. Icons that have no static artwork keep their usual mask at rest.
 
-CSS mode and inline SVG mode handle reduced motion and hover rest differently:
+CSS masks and inline SVG handle reduced motion and hover rest differently:
 
-- **CSS-mask mode** (full family stylesheets, Tailwind, Vite CSS mode, and PostCSS, including stroke modifiers such as `/1.5`): under `prefers-reduced-motion: reduce`, Line MD masks always paint the upstream static artwork, even during hover. Each icon carries its optional static artwork in `--ic-static-mask`, and the base rules pick it for reduced motion and hover rest. SVG Spinners have no static fallback, so provide an accessible loading label independently of their motion.
-- **Inline SVG mode** (Vite's `mode: "svg"`, virtual modules, and `renderSvg`): keeps the animated `body`. Because CSS cannot stop a SMIL timeline, `ic-on-hover` cannot hold inline SVG artwork at rest, and those paths do not swap artwork for reduced motion. `playIcon` restarts an inline SVG, but skips the restart under reduced motion; it does not stop an already-running timeline. Choose CSS mode for the automatic swap, or read the resolved icon's `staticBody` before calling `renderSvg` when you need static inline artwork; `staticBody` shares the animated body's viewBox. `getIconMaskUrl` returns the animated artwork, while `getIconCssProps` also includes the static-mask property when available.
+- **CSS masks** (full family stylesheets, Tailwind, and `frisket`, including stroke modifiers such as `/1.5`): under `prefers-reduced-motion: reduce`, Line MD masks always paint the upstream static artwork, even during hover. Each icon carries its optional static artwork in `--ic-static-mask`, and the base rules pick it for reduced motion and hover rest. SVG Spinners have no static fallback, so provide an accessible loading label independently of their motion.
+- **Inline SVG** (the Vite plugin, virtual modules, and `renderSvg`): keeps the animated `body`. Because CSS cannot stop a SMIL timeline, `ic-on-hover` cannot hold inline SVG artwork at rest, and those paths do not swap artwork for reduced motion. `playIcon` restarts an inline SVG, but skips the restart under reduced motion; it does not stop an already-running timeline. Choose CSS masks for the automatic swap, or read the resolved icon's `staticBody` before calling `renderSvg` when you need static inline artwork; `staticBody` shares the animated body's viewBox. `getIconMaskUrl` returns the animated artwork, while `getIconCssProps` also includes the static-mask property when available.
 
 ## Names
 
@@ -85,11 +85,11 @@ An unqualified name such as `ic-heart` resolves against a configured default fam
 
 Where the default family comes from depends on the delivery method:
 
-| Method        | Default family                                                                                                                                |
-| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| Vite, PostCSS | The `defaultPrefix` option.                                                                                                                   |
-| Tailwind      | The `default:` plugin option.                                                                                                                 |
-| Plain CSS     | The last core family stylesheet imported. A brand family stylesheet claims no bare names, so importing one last leaves the default as it was. |
+| Method                | Default family                                                                                                                                |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `frisket`, inline SVG | The `defaultPrefix` option.                                                                                                                   |
+| Tailwind              | The `default:` plugin option.                                                                                                                 |
+| Plain CSS             | The last core family stylesheet imported. A brand family stylesheet claims no bare names, so importing one last leaves the default as it was. |
 
 ```ts
 import { IconRegistry } from "@codenhub/icons";
@@ -134,7 +134,7 @@ Because utility classes live in the same `ic-*` namespace as icon classes, a few
 
 ## Markup
 
-An icon is an HTML element carrying an icon class. Write an `<i>` — short, semantic-neutral, and the only element [inline SVG mode](delivery/vite.md#inline-svg-mode) rewrites:
+An icon is an HTML element carrying an icon class. Write an `<i>` — short, semantic-neutral, and the only element [inline SVG](delivery/vite.md) rewrites:
 
 ```html
 <i class="ic-lucide-search" aria-hidden="true"></i>
@@ -212,7 +212,7 @@ Some brand colors are near-black — GitHub, X, and Vercel among them — and va
 }
 ```
 
-With a custom class `prefix`, every custom property name matches: `--ux-color` under `prefix: "ux"`. Plain CSS `color` alone does not recolor a brand icon, because its own brand color sits ahead of `currentColor`; set `--ic-color` instead, or `--<prefix>-color` under a custom prefix. All of this works the same across every CSS delivery method and in [inline SVG mode](delivery/vite.md#inline-svg-mode), where the brand colors travel inside the `<svg>` itself. One exception applies there: under a Content Security Policy that blocks `style` attributes, an inlined brand icon keeps its brand colors, but `--ic-color` (or `--<prefix>-color`) can no longer override them.
+With a custom class `prefix`, every custom property name matches: `--ux-color` under `prefix: "ux"`. Plain CSS `color` alone does not recolor a brand icon, because its own brand color sits ahead of `currentColor`; set `--ic-color` instead, or `--<prefix>-color` under a custom prefix. All of this works the same across every CSS delivery method and in [inline SVG](delivery/vite.md), where the brand colors travel inside the `<svg>` itself. One exception applies there: under a Content Security Policy that blocks `style` attributes, an inlined brand icon keeps its brand colors, but `--ic-color` (or `--<prefix>-color`) can no longer override them.
 
 ## Accessibility
 
@@ -229,7 +229,7 @@ An icon element has no text content, so assistive technology announces nothing f
 <i class="ic-lucide-triangle-alert" role="img" aria-label="Warning"></i>
 ```
 
-In [inline SVG mode](delivery/vite.md#inline-svg-mode), attributes you place on the `<i>` carry over to the `<svg>` that replaces it.
+In [inline SVG](delivery/vite.md), attributes you place on the `<i>` carry over to the `<svg>` that replaces it.
 
 ## Stroke width
 
@@ -245,7 +245,7 @@ Stroke width is a modifier written right onto the icon class, and only families 
 
 The width is baked directly into the SVG artwork the rule carries, so it cannot be applied as a separate class on top. `ic-heart` and `ic-heart/1.5` are two distinct icons as far as CSS is concerned, not one icon with a toggle. Because one class produces one rule, your stylesheet only pays for the stroke widths you actually wrote.
 
-That is also why the modifier requires a build step: Vite, PostCSS, and Tailwind all scan your markup and generate the requested widths on demand, whereas the plugin-free family stylesheets render every icon at its authored width.
+That is also why the modifier requires a build step: `frisket`, the Vite plugin, and Tailwind all read your markup and generate the requested widths on demand, whereas the plugin-free family stylesheets render every icon at its authored width.
 
 ## Size
 
@@ -263,7 +263,7 @@ The default icon size is `1em`, matching the font size around it. Set `--ic-size
 <i class="ic-lucide-search ic-lg"></i>
 ```
 
-Each size class does one thing — set `--ic-size` to a rem value — so it composes cleanly with stroke modifiers and works regardless of which element it lands on. Unlike stroke width, size is not baked into the artwork, so the axis ships with the base rules and works in every delivery method, including [inline SVG mode](delivery/vite.md#inline-svg-mode) as long as `@import "@codenhub/icons"` is present. Using `.ic` on a non-`<i>` element remains CSS-based methods only, as noted in [Markup](#markup).
+Each size class does one thing — set `--ic-size` to a rem value — so it composes cleanly with stroke modifiers and works regardless of which element it lands on. Unlike stroke width, size is not baked into the artwork, so the axis ships with the base rules and works in every delivery method, including [inline SVG](delivery/vite.md) as long as `@import "@codenhub/icons"` is present. Using `.ic` on a non-`<i>` element remains CSS masks only, as noted in [Markup](#markup).
 
 Because these five classes are always emitted, `xs`, `sm`, `md`, `lg`, and `xl` are [reserved](#reserved-names): no family can ship an icon or take a prefix by those names.
 
@@ -313,7 +313,7 @@ Five whole-glyph motion classes ship with the base styles:
 
 **From code.** For feedback tied to an event — a copy icon flashing on success, or a like icon popping on click — call `playIcon(element)` from the opt-in [`@codenhub/icons/play`](javascript-api.md#playing-icons-from-code) entry point. It restarts glyph motion and animated artwork alike.
 
-The base import, `@import "@codenhub/icons"`, includes the keyframes and motion classes, so they work with plain CSS family stylesheets, Vite, PostCSS, and inline SVG mode. Tailwind also registers them as utilities, keeping variants such as `group-hover:ic-anim-spin` available. With a custom class `prefix`, every class, custom property, and keyframe name shifts together: `ux-anim-spin`, `ux-on-hover`, `ux-trigger`, `--ux-anim-duration`, and `--ux-anim-iterations` under `prefix: "ux"`.
+The base import, `@import "@codenhub/icons"`, includes the keyframes and motion classes, so they work with plain CSS family stylesheets, `frisket`, and inline SVG. Tailwind also registers them as utilities, keeping variants such as `group-hover:ic-anim-spin` available. With a custom class `prefix`, every class, custom property, and keyframe name shifts together: `ux-anim-spin`, `ux-on-hover`, `ux-trigger`, `--ux-anim-duration`, and `--ux-anim-iterations` under `prefix: "ux"`.
 
 When the user's device requests reduced motion, motion classes stop, Line MD shows its static artwork even while hovered, and `playIcon` does nothing. SVG Spinners keep moving, because they have no static artwork. Keep loading or status information available in text; movement should never be the only way to understand a state.
 
@@ -341,7 +341,7 @@ nav i {
 }
 ```
 
-That holds for a reset too: `svg { display: block }` outside any layer reaches an icon in [inline SVG mode](delivery/vite.md#inline-svg-mode). Write resets in `@layer base` to leave icons inline. The motion keyframes stay outside any layer, and the reduced-motion rules keep `!important`, so a request for reduced motion still wins everywhere.
+That holds for a reset too: `svg { display: block }` outside any layer reaches an icon in [inline SVG](delivery/vite.md). Write resets in `@layer base` to leave icons inline. The motion keyframes stay outside any layer, and the reduced-motion rules keep `!important`, so a request for reduced motion still wins everywhere.
 
 ## Variants
 
@@ -362,8 +362,8 @@ Write a variant in front of an icon, size, or motion class to apply it only in a
 
 They are the variants `@codenhub/styles` takes, with the same meaning, one at a time: `md:hover:ic-anim-spin` writes nothing. A class under a variant is written after every plain class, so `ic-sm md:ic-lg` is large from `48rem` whatever their order in the attribute.
 
-Variants need a method that reads your markup: the [build command](delivery/cli.md), the [Vite plugin](delivery/vite.md) in CSS mode, the [PostCSS plugin](delivery/postcss.md), or [Tailwind](delivery/tailwind.md), where every Tailwind variant works, `group-hover:` and stacked ones included, with the meaning Tailwind gives it. The family stylesheets and the base stylesheet are written ahead of your markup, so they hold no rule for a class under a variant, and neither does inline SVG mode, which serves no stylesheet of its own.
+Variants need a method that reads your markup: [`frisket`](delivery/frisket.md), from any of its routes, or [Tailwind](delivery/tailwind.md), where every Tailwind variant works, `group-hover:` and stacked ones included, with the meaning Tailwind gives it. The family stylesheets and the base stylesheet are written ahead of your markup, so they hold no rule for a class under a variant, and neither does [inline SVG](delivery/vite.md), which serves no stylesheet of its own.
 
 ## Next
 
-Read [Delivery methods](delivery/index.md) to pick how icon classes become CSS in your build — plain CSS, Tailwind CSS v4, Vite, or PostCSS.
+Read [Delivery methods](delivery/index.md) to pick how icon classes become CSS in your build — plain CSS, Tailwind CSS v4, `frisket`, or inline SVG.

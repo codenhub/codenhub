@@ -13,6 +13,7 @@
     "@codenhub/icons": "workspace:*",
     "@codenhub/styles": "workspace:*",
     "@tailwindcss/vite": "catalog:",
+    "frisket": "workspace:*",
     "tailwindcss": "catalog:",
     "vite": "catalog:"
   }

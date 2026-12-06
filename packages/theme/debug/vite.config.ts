@@ -2,8 +2,9 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import type { IconFamilyData } from "@codenhub/icons";
-import { viteIcons } from "@codenhub/icons/vite";
+import { icons } from "@codenhub/icons/frisket";
 import tailwindcss from "@tailwindcss/vite";
+import frisket from "frisket/vite";
 import { defineConfig } from "vite";
 
 import lucide from "../../icons/data/lucide/icons.json" with { type: "json" };
@@ -14,7 +15,7 @@ export default defineConfig({
   root: resolve(__dirname, "../playground"),
   plugins: [
     tailwindcss(),
-    viteIcons({ families: [lucide as IconFamilyData], defaultPrefix: "lucide", content: ["index.html", "*.ts"] }),
+    frisket({ sources: [icons({ families: [lucide as IconFamilyData], defaultPrefix: "lucide" })] }),
   ],
   resolve: {
     alias: {

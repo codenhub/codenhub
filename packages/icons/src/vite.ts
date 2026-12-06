@@ -1,5 +1,5 @@
 /**
- * Deliver the icons your Vite app uses as CSS masks or inline SVG.
+ * Deliver the icons your Vite app uses as inline SVG.
  *
  * @packageDocumentation
  */

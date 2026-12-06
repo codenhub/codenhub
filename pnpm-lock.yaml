@@ -689,9 +689,6 @@ importers:
 
   packages/icons:
     devDependencies:
-      '@codenhub/file-scanner':
-        specifier: workspace:*
-        version: link:../file-scanner
       '@codenhub/tools':
         specifier: workspace:*
         version: link:../tools
@@ -755,6 +752,9 @@ importers:
       '@codenhub/styles':
         specifier: workspace:*
         version: link:../../styles
+      frisket:
+        specifier: workspace:*
+        version: link:../../frisket
       vite:
         specifier: 'catalog:'
         version: 8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.108.2)(yaml@2.9.1)
@@ -770,6 +770,9 @@ importers:
       '@codenhub/styles':
         specifier: workspace:*
         version: link:../../styles
+      frisket:
+        specifier: workspace:*
+        version: link:../../frisket
       vite:
         specifier: 'catalog:'
         version: 8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.108.2)(yaml@2.9.1)
@@ -782,6 +785,9 @@ importers:
       '@codenhub/styles':
         specifier: workspace:*
         version: link:../../styles
+      frisket:
+        specifier: workspace:*
+        version: link:../../frisket
       vite:
         specifier: 'catalog:'
         version: 8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.108.2)(yaml@2.9.1)
@@ -1106,6 +1112,9 @@ importers:
       '@tailwindcss/vite':
         specifier: 'catalog:'
         version: 4.3.5(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.108.2)(yaml@2.9.1))
+      frisket:
+        specifier: workspace:*
+        version: link:../../frisket
       tailwindcss:
         specifier: 'catalog:'
         version: 4.3.5
@@ -1127,6 +1136,9 @@ importers:
       '@tailwindcss/vite':
         specifier: 'catalog:'
         version: 4.3.5(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.108.2)(yaml@2.9.1))
+      frisket:
+        specifier: workspace:*
+        version: link:../../frisket
       tailwindcss:
         specifier: 'catalog:'
         version: 4.3.5
@@ -1145,6 +1157,9 @@ importers:
       '@tailwindcss/vite':
         specifier: 'catalog:'
         version: 4.3.5(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.108.2)(yaml@2.9.1))
+      frisket:
+        specifier: workspace:*
+        version: link:../../frisket
       tailwindcss:
         specifier: 'catalog:'
         version: 4.3.5
@@ -1187,6 +1202,9 @@ importers:
       '@tailwindcss/vite':
         specifier: 'catalog:'
         version: 4.3.5(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.108.2)(yaml@2.9.1))
+      frisket:
+        specifier: workspace:*
+        version: link:../../frisket
       tailwindcss:
         specifier: 'catalog:'
         version: 4.3.5
@@ -1211,6 +1229,9 @@ importers:
       '@tailwindcss/vite':
         specifier: 'catalog:'
         version: 4.3.5(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.108.2)(yaml@2.9.1))
+      frisket:
+        specifier: workspace:*
+        version: link:../../frisket
       tailwindcss:
         specifier: 'catalog:'
         version: 4.3.5
@@ -1232,6 +1253,9 @@ importers:
       '@tailwindcss/vite':
         specifier: 'catalog:'
         version: 4.3.5(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.108.2)(yaml@2.9.1))
+      frisket:
+        specifier: workspace:*
+        version: link:../../frisket
       tailwindcss:
         specifier: 'catalog:'
         version: 4.3.5
@@ -1307,6 +1331,9 @@ importers:
       '@tailwindcss/vite':
         specifier: 'catalog:'
         version: 4.3.5(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.108.2)(yaml@2.9.1))
+      frisket:
+        specifier: workspace:*
+        version: link:../../frisket
       tailwindcss:
         specifier: 'catalog:'
         version: 4.3.5

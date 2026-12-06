@@ -73,6 +73,6 @@ The icon classes, the size classes, and the motion classes are all Tailwind util
 ## See also
 
 - [Delivery methods](index.md) — how the methods compare.
-- [Vite plugin](vite.md) — the next delivery method, for Vite builds without Tailwind.
+- [frisket](frisket.md) — the next delivery method, for Vite, PostCSS, or no bundler, without Tailwind.
 - [Frameworks](../frameworks/index.md) — framework-specific wiring once you have picked a delivery method.
 - [Concepts](../concepts.md) — name resolution and stroke width.

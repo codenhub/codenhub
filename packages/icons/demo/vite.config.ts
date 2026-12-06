@@ -2,7 +2,8 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import type { IconFamilyData } from "@codenhub/icons";
-import { viteIcons } from "@codenhub/icons/vite";
+import { icons } from "@codenhub/icons/frisket";
+import frisket from "frisket/vite";
 import { defineConfig } from "vite";
 
 import lucide from "../data/lucide/icons.json" with { type: "json" };
@@ -16,13 +17,7 @@ export default defineConfig({
      URLs and `import.meta.env.BASE_URL` agreeing in dev and in a build. */
   base: "/icons/",
   root: resolve(__dirname, "."),
-  plugins: [
-    viteIcons({
-      families: [lucide as IconFamilyData],
-      defaultPrefix: "lucide",
-      content: [resolve(__dirname, "index.html"), resolve(__dirname, "*.ts")],
-    }),
-  ],
+  plugins: [frisket({ sources: [icons({ families: [lucide as IconFamilyData], defaultPrefix: "lucide" })] })],
   resolve: {
     alias: {
       "@codenhub/styles/native": resolve(__dirname, "../../styles/dist/native.css"),

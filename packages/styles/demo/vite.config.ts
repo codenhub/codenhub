@@ -3,8 +3,9 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import lucide from "@codenhub/icons/data/lucide";
-import { viteIcons } from "@codenhub/icons/vite";
+import { icons } from "@codenhub/icons/frisket";
 import tailwindcss from "@tailwindcss/vite";
+import frisket from "frisket/vite";
 import { defineConfig, type Plugin } from "vite";
 
 /* `apps/demo` mounts this build at `/styles/`, the package directory name, per
@@ -118,14 +119,13 @@ export default defineConfig({
   root: playgroundRoot,
   publicDir: resolve(__dirname, "public"),
   plugins: [
-    /* Draws the `ic-*` glyphs the forms fixtures and the theme toggle use,
-       before `tailwindcss()`: both are `enforce: "pre"` and the icon `@import`
-       has to resolve before Tailwind compiles the sheet. Only Lucide is
-       registered. */
-    viteIcons({
-      families: [lucide],
-      defaultPrefix: "lucide",
-      content: [...pages, chromeEntry],
+    /* Draws the `ic-*` glyphs the forms fixtures and the theme toggle use as
+       the `virtual:icons.css` stylesheet `frisket/vite` links from every page.
+       It reads every file under the playground `root`; `chrome.ts` sits
+       outside it, so `content` adds it. Only Lucide is registered. */
+    frisket({
+      sources: [icons({ families: [lucide], defaultPrefix: "lucide" })],
+      content: [chromeEntry],
     }),
     tailwindcss(),
     demoChrome(),

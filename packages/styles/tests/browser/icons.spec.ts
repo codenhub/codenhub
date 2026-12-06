@@ -1,8 +1,9 @@
 import { execFile } from "node:child_process";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 
 import { frisketBuild } from "../frisket-build";
@@ -18,12 +19,21 @@ import { settleAnimations } from "./test-utils";
    loads first. See docs/specs/css-packages.md.
 
    Both are built the way a project without Tailwind builds them, `frisket
-   build` with this package's source and `chi build`, from one page. Icons is
-   not a dependency of this package; the debug app this suite serves depends
-   on it, so its build is already in place when the suite runs. */
+   build` from one page, once with this package's source and once with icons'
+   source, so each stays a stylesheet of its own and the load order can vary.
+   Icons is not a dependency of this package; the debug app this suite serves
+   depends on it, so its build is already in place when the suite runs. */
 const executeFile = promisify(execFile);
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
-const chi = path.join(packageRoot, "debug", "node_modules", "@codenhub", "icons", "dist", "cli.js");
+const iconsDist = path.join(packageRoot, "debug", "node_modules", "@codenhub", "icons", "dist");
+// The command `frisket` installs, beside the module its root export names.
+const FRISKET = path.join(path.dirname(createRequire(import.meta.url).resolve("frisket")), "cli.js");
+const ICONS_CONFIG = [
+  `import { icons } from ${JSON.stringify(pathToFileURL(path.join(iconsDist, "frisket.js")).href)};`,
+  `import lucide from ${JSON.stringify(pathToFileURL(path.join(iconsDist, "data", "lucide.js")).href)};`,
+  `export default { sources: [icons({ families: [lucide], defaultPrefix: "lucide" })] };`,
+  "",
+].join("\n");
 
 const MARKUP = `
 <i class="ic-x" data-testid="plain"></i>
@@ -38,11 +48,8 @@ test.beforeAll(async () => {
   const project = await mkdtemp(path.join(tmpdir(), "styles-icons-"));
   try {
     await writeFile(path.join(project, "page.html"), MARKUP);
-    await executeFile(
-      process.execPath,
-      [chi, "build", "-c", "page.html", "-o", "icons.css", "--family", "lucide", "--default-prefix", "lucide"],
-      { cwd: project },
-    );
+    await writeFile(path.join(project, "frisket.config.mjs"), ICONS_CONFIG);
+    await executeFile(process.execPath, [FRISKET, "build", "-c", "page.html", "-o", "icons.css"], { cwd: project });
     styles = frisketBuild({ "page.html": MARKUP });
     icons = await readFile(path.join(project, "icons.css"), "utf8");
   } finally {

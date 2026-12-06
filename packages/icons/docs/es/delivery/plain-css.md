@@ -2,7 +2,7 @@
 title: CSS simple
 description: Importa las reglas base y una hoja de estilos por familia — sin paso de build, sin escaneo de marcado.
 order: 1
-source: b0111dd4833c8706823684268e86feb7ad99a949
+source: d6a3414932778ece543ab193bed765ea80159879
 ---
 
 # CSS simple, sin paso de build
@@ -21,7 +21,7 @@ Las familias de marcas son la excepción educada. `@codenhub/icons/simple-icons`
 
 ## Coste
 
-Como nada escanea tu marcado para podar los iconos sin usar, las hojas de estilos de familia envían todos los glifos de entrada: Lucide pesa unos 1.3 MB, Material Symbols Rounded unos 3.9 MB, `logos` a todo color unos 6.5 MB, Line MD unos 3.0 MB incluyendo su gráfico estático para movimiento reducido, y las 17 familias juntas alcanzan unos 39 MB. Controlas el presupuesto importando solo las familias que realmente usas. Si eso te sigue pareciendo pesado para tres botones y una barra lateral, cambia a Tailwind, Vite o PostCSS para que solo aterricen en la salida los iconos que escribiste.
+Como nada escanea tu marcado para podar los iconos sin usar, las hojas de estilos de familia envían todos los glifos de entrada: Lucide pesa unos 1.3 MB, Material Symbols Rounded unos 3.9 MB, `logos` a todo color unos 6.5 MB, Line MD unos 3.0 MB incluyendo su gráfico estático para movimiento reducido, y las 17 familias juntas alcanzan unos 39 MB. Controlas el presupuesto importando solo las familias que realmente usas. Si eso te sigue pareciendo pesado para tres botones y una barra lateral, cambia a Tailwind o a [`frisket`](frisket.md) para que solo aterricen en la salida los iconos que escribiste.
 
 Line MD lleva gráfico estático para movimiento reducido y para `ic-on-hover` en reposo. Añade `ic-on-hover` para reproducir el gráfico en hover usando solo CSS; volver a reproducir el gráfico de una sola reproducción en cada hover, en lugar de solo el primero, necesita el helper opcional `@codenhub/icons/play`. Los SVG Spinners conservan la animación de carga. Consulta [Familias animadas](../concepts.md#familias-animadas) para ver los tiempos de reproducción única y los límites en navegadores.
 

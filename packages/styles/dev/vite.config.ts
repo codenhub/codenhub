@@ -1,11 +1,11 @@
 import { execFileSync } from "node:child_process";
-import { globSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import lucide from "@codenhub/icons/data/lucide";
-import { viteIcons } from "@codenhub/icons/vite";
+import { icons } from "@codenhub/icons/frisket";
 import tailwindcss from "@tailwindcss/vite";
+import frisket from "frisket/vite";
 import { defineConfig, type Plugin } from "vite";
 
 const __dirname = fileURLToPath(new URL(".", import.meta.url));
@@ -42,15 +42,10 @@ const liveTw: Plugin = {
 export default defineConfig({
   root: playgroundRoot,
   plugins: [
-    /* Draws the `ic-*` glyphs the forms fixtures use. It runs before
-       `tailwindcss()` because both are `enforce: "pre"` and the icon `@import`
-       has to be resolved before Tailwind compiles the sheet. Only Lucide is
-       registered; the fixtures need nothing else. */
-    viteIcons({
-      families: [lucide],
-      defaultPrefix: "lucide",
-      content: globSync("**/*.html", { cwd: playgroundRoot }).map((file) => resolve(playgroundRoot, file)),
-    }),
+    /* Draws the `ic-*` glyphs the forms fixtures use, as the
+       `virtual:icons.css` stylesheet `frisket/vite` links from every page.
+       Only Lucide is registered; the fixtures need nothing else. */
+    frisket({ sources: [icons({ families: [lucide], defaultPrefix: "lucide" })] }),
     liveTw,
     tailwindcss(),
   ],

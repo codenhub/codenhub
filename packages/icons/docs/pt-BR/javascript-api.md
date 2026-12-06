@@ -2,12 +2,12 @@
 title: API JavaScript
 description: O registro, os renderizadores, carregamento de famílias sob demanda e o adaptador para conjuntos de ícones de terceiros.
 order: 4
-source: c89d2972553157d08e4acb07d7edb7118f920a12
+source: f06e7f24f4fbf325c2caef1e130387021b8d0063
 ---
 
 # API JavaScript
 
-Os plugins do Tailwind, Vite e PostCSS são camadas finas em cima de um conjunto pequeno de helpers exportados. Recorra a essas funções diretamente quando você gerar CSS ou SVG fora de um bundler, carregar famílias de ícones sob demanda em runtime, animar ícones a partir de eventos da aplicação ou montar um `IconRegistry` pré-configurado para um plugin reutilizar.
+O plugin do Tailwind, o plugin do Vite e a fonte `frisket` são camadas finas em cima de um conjunto pequeno de helpers exportados. Recorra a essas funções diretamente quando você gerar CSS ou SVG fora de um bundler, carregar famílias de ícones sob demanda em runtime, animar ícones a partir de eventos da aplicação ou montar um `IconRegistry` pré-configurado para um plugin reutilizar.
 
 ```ts
 import { generateIconSetCss, getIconCssProps, IconRegistry, renderSvg } from "@codenhub/icons";
@@ -29,22 +29,22 @@ getIconCssProps("lucide:x", registry);
 
 ## Gerando CSS fora de um bundler
 
-No fundo, todo plugin só executa uma varredura seguida de uma emissão de CSS. Você pode rodar exatamente o mesmo pipeline em duas etapas num script de build ou gerador estático:
+No fundo, toda etapa de build encontra as classes de ícone no seu markup e emite CSS para elas. Quando um script de build ou gerador estático já conhece suas classes, ele mesmo pode rodar a etapa de emissão:
 
 ```ts
-import { generateIconSetCss, IconRegistry, renderAttributionBanner, scanFiles } from "@codenhub/icons";
+import { generateIconSetCss, IconRegistry, renderAttributionBanner } from "@codenhub/icons";
 import lucide from "@codenhub/icons/data/lucide";
 
 const registry = new IconRegistry({ defaultPrefix: "lucide" });
 registry.registerFamily(lucide);
 
-const classes = scanFiles(["./src/**/*.html"]);
+const classes = ["ic-heart", "ic-lucide-search/1.5", "md:ic-lg"];
 const { css, families } = generateIconSetCss(classes, registry);
 const banner = renderAttributionBanner(families); // undefined quando nenhuma família usada tem linha de aviso para imprimir
 const stylesheet = banner ? `${banner}\n${css}` : css;
 ```
 
-`scanFiles` aceita caminhos de arquivo literais e padrões glob, e pula em silêncio qualquer arquivo que não consiga ler em vez de derrubar o seu script por causa de um erro de permissão perdido.
+`generateIconSetCss` não escreve regra para uma classe que não consegue resolver, então a lista pode conter palavras que só parecem classes de ícone. Para encontrar as classes nos seus arquivos em vez de listá-las, use o [`frisket`](delivery/frisket.md), que lê um projeto do mesmo jeito em todas as rotas.
 
 Se você quiser uma folha de estilos completa de uma família — o mesmo formato que `@codenhub/icons/<family>` entrega — chame `generateFamilyCss`. Para uma família de marcas, passe `bareNames: false`, como faz a folha de estilos publicada dela, para que uma marca com o mesmo nome de um ícone principal nunca reivindique a classe curta desse ícone. Ambos os geradores de CSS emitem uma propriedade `--ic-static-mask` para que a folha de estilos base a troque no repouso de hover e sob movimento reduzido sempre que um ícone fornecer `staticBody`; o registro preserva esse markup SVG interno opcional em `ResolvedIcon`. Ele compartilha a geometria do corpo animado e aceita a mesma espessura de traço. `renderSvg`, em contraste, mantém o `body` animado. Veja [Famílias animadas](concepts.md#famílias-animadas).
 

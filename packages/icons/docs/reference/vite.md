@@ -1,6 +1,6 @@
 ---
 title: "/vite"
-description: "Deliver the icons your Vite app uses as CSS masks or inline SVG."
+description: "Deliver the icons your Vite app uses as inline SVG."
 order: 3
 ---
 
@@ -13,18 +13,20 @@ order: 3
 ### viteIcons
 
 ```ts
-export declare function viteIcons(options?: ViteIconsOptions): Plugin;
+export declare function viteIcons(options: ViteIconsOptions): Plugin;
 ```
 
-Vite plugin that turns icon utility classes into CSS mask rules, or into inline SVG when `mode` is `"svg"`.
+Vite plugin that turns `<i class="ic-...">` tags into inline SVG at build time, and serves each icon as the module `virtual:@codenhub/icons/<name>`.
 
-In CSS mode it serves the generated stylesheet, base rules included, as `virtual:icons.css` in dev and links it from every HTML entry point. A build with HTML entries emits it as a hashed CSS asset and links that instead; a build without HTML entries, such as a library build, emits no stylesheet. Svg mode emits none either. It leaves `@import "@codenhub/icons";` alone in both modes: that import is the base stylesheet and means the same thing whether or not this plugin is in the pipeline. The license notices for the families the build used travel as a banner on the generated stylesheet, wherever that stylesheet goes, or as `icons-attribution.txt` in svg mode and under `attribution: "file"`.
+It writes no mask rules: those come from the `frisket` source, `@codenhub/icons/frisket`, which `frisket/vite` runs. It serves `virtual:icons.css` as an empty module, so a layout that imports it builds with either route, and it leaves `@import "@codenhub/icons";` alone: that import is the base stylesheet and means the same thing whether or not this plugin is in the pipeline. The license notices for the families the build used travel as `icons-attribution.txt`.
 
 **Parameters**
 
-- `options` — Families, scanning, class prefix, delivery mode, and attribution.
+- `options` — Families, class prefix, delivery mode, and attribution.
 
 **Returns** — The Vite plugin.
+
+**Throws** — When `mode` is not `"svg"`, as for a project that used the removed mask mode, naming the route that replaces it.
 
 Also exported as `default`.
 
@@ -34,13 +36,12 @@ Also exported as `default`.
 
 ```ts
 export interface ViteIconsOptions {
-    content?: string[];
     prefix?: string;
     families?: IconFamilyData[];
     defaultPrefix?: string;
     registry?: IconRegistry;
     strokeWidth?: number | string;
-    mode?: "css" | "svg";
+    mode: "svg";
     attribution?: AttributionMode;
 }
 ```
@@ -55,15 +56,7 @@ attribution?: AttributionMode;
 
 How license notices for the families used reach the build output.
 
-`"auto"` prepends a preserved CSS comment to the generated stylesheet, or, in svg mode, which has no stylesheet, emits `icons-attribution.txt` as an asset. `"file"` emits that asset in both modes, and `"off"` emits nothing and warns when a used family still requires a notice. Defaults to `"auto"`.
-
-#### ViteIconsOptions › content
-
-```ts
-content?: string[];
-```
-
-File paths or globs to scan for icon class names. A relative entry is read from Vite's `root`, not the working directory.
+Inline SVG has no stylesheet to carry a comment, so `"auto"` and `"file"` both emit `icons-attribution.txt` as an asset, and `"off"` emits nothing and warns when a used family still requires a notice. Defaults to `"auto"`.
 
 #### ViteIconsOptions › defaultPrefix
 
@@ -86,12 +79,10 @@ No family is bundled by default: a project declares the families it wants, so no
 #### ViteIconsOptions › mode
 
 ```ts
-mode?: "css" | "svg";
+mode: "svg";
 ```
 
-Delivery mode.
-
-`"css"` serves generated mask rules through `virtual:icons.css`. `"svg"` replaces `<i class="ic-...">` tags with inline SVG at build time.
+Delivery mode. `"svg"` replaces `<i class="ic-...">` tags with inline SVG at build time, and is the only mode: mask rules come from the `frisket` source, `@codenhub/icons/frisket`.
 
 #### ViteIconsOptions › prefix
 

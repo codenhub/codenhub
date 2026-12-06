@@ -1,7 +1,7 @@
 ---
 title: Visão geral
 description: Sistema de ícones zero-runtime para a web — classes de ícone no seu markup viram regras de máscara CSS em tempo de build.
-source: 87336853531703f5bd8c0de265204188a574b9f8
+source: 7318929b0edfe32b6250c6a406d24449e8f57ac2
 ---
 
 # Ícones via CSS, sem runtime
@@ -37,27 +37,27 @@ Os ícones chegam ao projeto via CSS. O caminho mais curto sem etapa de build s�
 
 Um ícone é um `<i>` carregando uma classe de ícone (ou `.ic` em qualquer elemento, nos métodos baseados em CSS). Tamanho e cor seguem custom properties: defina `--ic-size` e `--ic-color` no ícone ou em qualquer ancestral, ou use as classes de tamanho `ic-xs`–`ic-xl`. Os ícones seguem a cor do texto, exceto os ícones de marca, que chegam na cor da própria marca; veja [Cor](concepts.md#cor).
 
-Cinco métodos de entrega entendem as mesmas classes — CSS puro, Tailwind CSS v4, um plugin do Vite, um plugin do PostCSS e o comando `chi build`. Os plugins e o comando varrem o seu markup e emitem apenas as regras que você usou; as folhas de estilos de família em CSS puro vêm completas e são grandes por construção. Veja [Métodos de entrega](delivery/index.md) para escolher um, e [Frameworks](frameworks/index.md) para a configuração específica de cada framework.
+Quatro métodos de entrega entendem as mesmas classes — CSS puro, Tailwind CSS v4, a fonte `frisket`, que roda a partir do Vite, do PostCSS ou de um comando, e um plugin do Vite que insere SVG inline. O Tailwind e o `frisket` leem o seu markup e emitem apenas as regras que você usou; as folhas de estilos de família em CSS puro vêm completas e são grandes por construção. Veja [Métodos de entrega](delivery/index.md) para escolher um, e [Frameworks](frameworks/index.md) para a configuração específica de cada framework.
 
 ## Requisitos
 
-| Requisito      | Detalhes                                                                                |
-| -------------- | --------------------------------------------------------------------------------------- |
-| Node.js        | 26 ou mais recente, para os plugins, helpers e `chi build` em tempo de build.           |
-| Imports de CSS | O ferramental do projeto precisa resolver imports de CSS de pacotes.                    |
-| Navegadores    | Precisa suportar CSS `mask-image`, usado por todos os métodos exceto o modo SVG inline. |
-| Tailwind CSS   | Versão 4 ou mais recente, e apenas para os entrypoints `/tw` e `/tailwind`.             |
-| Opcional       | `vite` >= 5.0.0 para o plugin do Vite, `postcss` >= 8.0.0 para o plugin do PostCSS.     |
+| Requisito      | Detalhes                                                                           |
+| -------------- | ---------------------------------------------------------------------------------- |
+| Node.js        | 26 ou mais recente, para os plugins de build, a fonte `frisket` e os helpers.      |
+| Imports de CSS | O ferramental do projeto precisa resolver imports de CSS de pacotes.               |
+| Navegadores    | Precisa suportar CSS `mask-image`, usado por todos os métodos exceto o SVG inline. |
+| Tailwind CSS   | Versão 4 ou mais recente, e apenas para os entrypoints `/tw` e `/tailwind`.        |
+| Opcional       | `frisket` ^0.1.0 para a fonte `/frisket`, `vite` >= 5.0.0 para o plugin do Vite.   |
 
 ## Ordem de leitura
 
 Leia nesta ordem na primeira vez. Cada página se apoia na anterior e aponta para a próxima:
 
 1. [Conceitos](concepts.md): famílias, como encontrar nomes de ícones, resolução de nomes, cor, espessura do traço, tamanho, movimento e acessibilidade — o modelo compartilhado em que todo método de entrega se apoia.
-2. [Métodos de entrega](delivery/index.md): as cinco formas como os ícones chegam ao seu CSS e como escolher a que combina com o seu build.
+2. [Métodos de entrega](delivery/index.md): as quatro formas como os ícones chegam à sua página e como escolher a que combina com o seu build.
 3. [Frameworks](frameworks/index.md): configuração e particularidades específicas de framework para Astro, Next.js e SvelteKit.
 4. [API JavaScript](javascript-api.md): o registro, renderizadores, reprodução em runtime e o adaptador para conjuntos de terceiros, para quando você sai de um build CSS padrão.
 5. [Licenciamento](licensing.md): modos de atribuição, níveis de obrigação, notas sobre marcas registradas e o que cada build deve incluir.
 6. [Solução de problemas](troubleshooting.md): quando o ícone não renderiza nada, vira um quadrado sólido ou sai na largura errada.
 
-Quando precisar consultar um export ou uma opção específica, a [referência da API](../reference/index.md) (em inglês) lista cada export de `@codenhub/icons`, `/vite`, `/postcss` e `/play`.
+Quando precisar consultar um export ou uma opção específica, a [referência da API](../reference/index.md) (em inglês) lista cada export de `@codenhub/icons`, `/frisket`, `/play` e `/vite`.

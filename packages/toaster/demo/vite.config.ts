@@ -2,8 +2,9 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import type { IconFamilyData } from "@codenhub/icons";
-import { viteIcons } from "@codenhub/icons/vite";
+import { icons } from "@codenhub/icons/frisket";
 import tailwindcss from "@tailwindcss/vite";
+import frisket from "frisket/vite";
 import { defineConfig, type Plugin } from "vite";
 
 import lucide from "../../icons/data/lucide/icons.json" with { type: "json" };
@@ -69,10 +70,11 @@ export default defineConfig({
   root: playgroundRoot,
   publicDir: resolve(__dirname, "public"),
   plugins: [
-    /* Draws the chrome's `ic-lucide-*` glyphs (nav arrow, theme-switch sun/moon). */
-    viteIcons({
-      families: [lucide as IconFamilyData],
-      defaultPrefix: "lucide",
+    /* Draws the chrome's `ic-lucide-*` glyphs (nav arrow, theme-switch sun/moon).
+       `chrome.ts` sits outside the playground `root`, the folder the plugin
+       reads, so `content` names it. */
+    frisket({
+      sources: [icons({ families: [lucide as IconFamilyData], defaultPrefix: "lucide" })],
       content: [chromeEntry],
     }),
     tailwindcss(),

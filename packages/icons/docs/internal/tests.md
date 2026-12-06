@@ -1,6 +1,6 @@
 ---
 status: APPROVED
-last_updated: 2026-12-01
+last_updated: 2026-12-05
 scope: `@codenhub/icons` package test strategy.
 ---
 
@@ -10,8 +10,8 @@ scope: `@codenhub/icons` package test strategy.
 
 Validate `@codenhub/icons` before publishing changes on every route a project reaches it by:
 
-- `chi build`, the build command.
-- The Vite plugin, in CSS mode and in inline SVG mode, and the PostCSS plugin.
+- The `frisket` source, `/frisket`, which `frisket`'s command and its Vite and PostCSS plugins call.
+- The Vite plugin, which inlines SVG.
 - The Tailwind CSS plugin and the `/tw` entry.
 - The JavaScript API: the registry, rendering, the CSS generator, and on-demand playback.
 
@@ -32,17 +32,16 @@ packages/icons/
 
 ## Unit tests
 
-Each `src/**/*.test.ts` file sits beside the module it covers: the registry and rendering in `src/core/`, the CSS generator and its static fallback in `src/generator/`, the class scanner, the Iconify adapter, the attribution catalog, and each plugin in `src/vite/`, `src/postcss/`, and `src/tailwind/`.
+Each `src/**/*.test.ts` file sits beside the module it covers: the registry and rendering in `src/core/`, the CSS generator and its static fallback in `src/generator/`, the class scanner, the Iconify adapter, the attribution catalog, the `frisket` source in `src/frisket.ts`, and each plugin in `src/vite/` and `src/tailwind/`.
 
 - Core resolution, aliasing, tiering, and loader behavior are tested with small hand-written fixtures, never against a real family.
 - Source adapters are tested against a few checked-in SVG fixtures per family, so a layout change upstream fails loudly.
-- The CSS generator's tests hold the icon rules to the `utilities.icons` layer, a variant class such as `md:ic-lg` to the rule it writes, and the variants to their order. The Tailwind plugin's tests compile with Tailwind and hold its output to the same layer.
+- The `frisket` source's tests hand it the classes `findClasses` from `frisket` finds in a page and hold what it writes: the base rules, a rule per class, motion utilities, static masks, and the license banner. The CSS generator's tests hold the icon rules to the `utilities.icons` layer, a variant class such as `md:ic-lg` to the rule it writes, and the variants to their order. The Tailwind plugin's tests compile with Tailwind and hold its output to the same layer.
 
 ## `tests/integration/`
 
 These run against the built package, as a consumer installs it.
 
-- `cli.test.ts` runs `chi build` as a process: what it writes, how it fails, and its help and version.
 - `family-css.test.ts` and `tw-entry.test.ts` read the stylesheets and the `/tw` entry the build writes. They are skipped rather than failed when the build output is absent, since `pnpm verify` builds before it tests and a bare `pnpm test` need not.
 - `family-data.test.ts` checks the generated family data as a whole.
 - `vite-plugin-order.test.ts` builds with the Vite plugin behind a compiler listed ahead of it, as Astro registers its own.
@@ -51,16 +50,16 @@ Generated data is validated by the generator itself, not by tests asserting the 
 
 ## Browser coverage
 
-The package has no browser suite of its own. What only a browser answers, that a utility on an icon beats the icon's own rules in either load order, is checked where both packages meet: `tests/browser/icons.spec.ts` in `@codenhub/styles` builds one page with `chs build` and `chi build` and reads the computed styles in Chromium, Firefox, and WebKit.
+The package has no browser suite of its own. What only a browser answers, that a utility on an icon beats the icon's own rules in either load order, is checked where both packages meet: `tests/browser/icons.spec.ts` in `@codenhub/styles` builds one page with both packages' CSS and reads the computed styles in Chromium, Firefox, and WebKit.
 
 Rejected: a Playwright suite in this package. It would add a configuration, a server, and a browser job in CI for a check that needs `@codenhub/styles`'s utilities anyway, on a browser run the styles suite already makes long.
 
 ## `playground/`, `dev/`, `debug/`, and `demo/`
 
 - `playground/` is one page of fixtures for manual review.
-- `dev/` serves it from `src/` through the Vite plugin, on port 5185.
+- `dev/` serves it from `src/` through `frisket/vite` and the `/frisket` source, on port 5185.
 - `debug/` serves it from the built `dist/`, beside the built `@codenhub/styles`, on port 5186.
-- `demo/` is the package's demo app, built on the Vite plugin.
+- `demo/` is the package's demo app, built on `frisket/vite` and the `/frisket` source.
 
 ## Scripts
 

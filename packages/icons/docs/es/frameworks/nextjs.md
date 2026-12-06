@@ -1,13 +1,13 @@
 ---
 title: Next.js
-description: Next.js no tiene pipeline de Vite, así que usa Tailwind v4, el plugin de PostCSS o imports de familias en CSS simple.
+description: Next.js no tiene pipeline de Vite, así que usa Tailwind v4, frisket mediante PostCSS o imports de familias en CSS simple.
 order: 2
-source: 771f62cd7d2eb4b392e187507523c80a3cbbb730
+source: a2aae7cda12f9f402431f0e102efc1a18ae26734
 ---
 
 # Next.js
 
-Next.js compila con webpack o Turbopack en lugar de Vite, así que `@codenhub/icons/vite` se toma el día libre aquí. Los otros tres métodos de entrega funcionan tal como cabría esperar — y como los tres producen CSS plano, el App Router, los React Server Components y el streaming no se ven afectados en absoluto.
+Next.js compila con webpack o Turbopack en lugar de Vite, así que `@codenhub/icons/vite` y el SVG en línea se toman el día libre aquí. Los otros tres métodos de entrega funcionan tal como cabría esperar — y como los tres producen CSS plano, el App Router, los React Server Components y el streaming no se ven afectados en absoluto.
 
 ## Tailwind CSS v4
 
@@ -21,30 +21,32 @@ Si tu aplicación Next.js ya usa Tailwind v4 a través de `@tailwindcss/postcss`
 
 Se emiten únicamente los iconos que usa tu marcado. `/tw` nunca resuelve las familias de marcas `simple-icons` y `logos`; para usar una, declara el plugin con `families` nombrándola, como se indica en [Tailwind CSS § Configurar el plugin](../delivery/tailwind.md#configurar-el-plugin).
 
-## Plugin de PostCSS
+## frisket
 
-Sin Tailwind, registra el plugin de PostCSS en `postcss.config.mjs` y pasa globs en `content` que cubran cada directorio donde vivan clases de icono — PostCSS inspecciona solo el texto de la hoja de estilos y `content`, sin visibilidad sobre el grafo de módulos:
+Sin Tailwind, registra [`frisket/postcss`](https://docs.codenhub.dev/frisket/postcss/) con la fuente de iconos en `postcss.config.mjs`:
 
 ```js
 import lucide from "@codenhub/icons/data/lucide";
-import icons from "@codenhub/icons/postcss";
+import icons from "@codenhub/icons/frisket";
+import frisket from "frisket/postcss";
 
 export default {
-  plugins: [
-    icons({
-      families: [lucide],
-      defaultPrefix: "lucide",
-      content: ["./app/**/*.{tsx,jsx,mdx}", "./components/**/*.{tsx,jsx}"],
-    }),
-  ],
+  plugins: [frisket({ sources: [icons({ families: [lucide], defaultPrefix: "lucide", injectBase: false })] })],
 };
 ```
 
-El plugin añade las reglas base por sí mismo, ya que `injectBase` es `true` por defecto, así que `app/globals.css` no necesita ningún `@import "@codenhub/icons";` aquí; importarlo también distribuiría las reglas base dos veces. Para importarlas tú mismo en su lugar, fija `injectBase: false`. Consulta [Plugin de PostCSS](../delivery/postcss.md).
+Después importa las reglas base desde tu hoja de estilos global. El plugin añade las reglas de los iconos justo después de la hoja de estilos que contiene este import:
+
+```css
+/* app/globals.css */
+@import "@codenhub/icons";
+```
+
+`frisket/postcss` lee cada archivo dentro de la carpeta en la que corre el build, así que `app/`, `components/` y las páginas `.mdx` no necesitan ninguna entrada en `content`. `injectBase: false` deja las reglas base a cargo de ese import, así que se distribuyen una sola vez. Consulta [frisket](../delivery/frisket.md).
 
 ## CSS simple
 
-Cero configuración y sin plugin de PostCSS, intercambiando tamaño de hoja de estilos por simplicidad:
+Cero configuración y sin plugin, intercambiando tamaño de hoja de estilos por simplicidad:
 
 ```css
 /* app/globals.css */
