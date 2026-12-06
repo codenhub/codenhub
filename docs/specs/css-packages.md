@@ -1,6 +1,6 @@
 ---
 status: APPROVED
-last_updated: 2026-12-02
+last_updated: 2026-12-06
 scope: The CSS that `@codenhub/styles` and `@codenhub/icons` write, wherever both can sit on one page, and what each gives `frisket`, which builds it.
 ---
 
@@ -77,9 +77,9 @@ Rejected:
 
 ## Variants
 
-Both packages take one list, the one `@codenhub/styles` already ships on every route: `sm`, `md`, `lg`, `xl`, `2xl`, `hover`, `focus`, `focus-visible`, `active`, and `dark`, one at a time. `md:ic-lg` and `hover:ic-anim-spin` then work on every route, as `md:flex` does, so the size classes become utilities the icons plugin registers too. `md:hover:ic-anim-spin` does not, as `md:hover:underline` does not. [Generator → Variants](../../packages/styles/docs/internal/generator.md#variants) records why the list is closed and why variants do not stack. Its reasons do not depend on which package's class a variant wraps.
+Both packages take one list, the one `@codenhub/styles` ships on every route: `sm`, `md`, `lg`, `xl`, `2xl`, `hover`, `focus`, `focus-visible`, `active`, `dark`, `disabled`, `group-hover`, `focus-within`, and `motion-reduce`, one at a time. The last four joined on 2026-12-06, with the final utility list of `@codenhub/styles`, in one breaking release of each package and of `frisket`, so the list grows once rather than a variant at a time. `md:ic-lg` and `hover:ic-anim-spin` then work on every route, as `md:flex` does, so the size classes become utilities the icons plugin registers too. `md:hover:ic-anim-spin` does not, as `md:hover:underline` does not. [Generator → Variants](../../packages/styles/docs/internal/generator.md#variants) records why the list is closed and why variants do not stack. Its reasons do not depend on which package's class a variant wraps.
 
-Each variant means the same in both packages. The breakpoints are Tailwind's, and `dark` matches what `@codenhub/styles` matches: `.dark` on the root, `.theme-dark` and `[data-theme="dark"]` on an ancestor, and the dark OS preference outside a `.theme-light` or `[data-theme="light"]` subtree. `frisket` holds the list and the selector or media query each variant writes, and each package's source applies them through it. A package adds no variant of its own.
+Each variant means the same in both packages. The breakpoints are Tailwind's, and `dark` matches what `@codenhub/styles` matches: `.dark` on the root, `.theme-dark` and `[data-theme="dark"]` on an ancestor, and the dark OS preference outside a `.theme-light` or `[data-theme="light"]` subtree. `motion-reduce` likewise matches the package's two motion levels: `data-motion="reduce"` or `data-motion="none"` on the root, and the reduced-motion OS preference unless the root has `data-motion="full"`. `group-hover` applies while an ancestor with the class `group` is hovered. `group` is a marker, as in Tailwind: neither package writes a rule for it, so a project's own `.group` gains none, and only its descendants' `group-hover:` classes read it. `frisket` holds the list and the selector or media query each variant writes, and each package's source applies them through it. A package adds no variant of its own.
 
 ## Names
 
