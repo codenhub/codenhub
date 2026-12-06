@@ -2068,11 +2068,10 @@ The browser warnings are silenced along with the rest when the manager has `isSi
 
 The [reference](docs/reference/index.md) documents every export, option, and the errors each one throws. If the behavior changed after an upgrade, the [changelog](docs/changelog/index.md) says what changed and how to move to it.
 
-<!-- Source: docs/changelog/0.6.0.md -->
+<!-- Source: docs/changelog/0.7.0.md -->
 
-# 0.6.0
+# 0.7.0
 
 ## Added
 
-- **`createRedirectScript()`** in `@codenhub/i18n/routing` builds the script that sends a visitor arriving at a default-locale page of a static site to the same page in their language, where you copied it from the guide. Give it your routing and the pages you render: `createRedirectScript(routing, { pages: ["/", "/about"] })`. It follows the guide's rules: the saved choice first, then `navigator.languages`, matched as `matchLocale()` matches them; no redirect for a link from your own site or a prefixed URL; the query and fragment kept. It throws a `RangeError` when two of your locales share a language and script, such as `es-419` and `es-ES`, which it can't choose between, or when your default locale's paths are prefixed. See [Detect the language on a static site](docs/localized-urls.md#detect-the-language-on-a-static-site).
-- **The guide covers a strict content security policy**, such as `script-src 'self'`, which blocks the inline script the guide used to give: load the redirect as a same-origin file, or inline it with its hash in the policy. If you copied the guide's script, you can replace it with `createRedirectScript()`.
+- **`createRedirectScript()` takes `persistLocale: true`**, which makes the script save the language of the page it runs on, as the browser binding does. A static site that ships no JavaScript besides the redirect saved nothing before, so a visitor who read `/es/docs/` and then opened `/` from a bookmark went to their browser's language instead of back to Spanish. Load the script on every page, prefixed ones included, and list every page in `pages`. It saves the default locale only when the visitor arrives from your own site, so a visitor from elsewhere is still redirected. It is off by default: a site that runs the binding with `persistLocale: false`, so only its language switcher saves, keeps working unchanged. See [Save the language without the browser binding](docs/localized-urls.md#save-the-language-without-the-browser-binding).
