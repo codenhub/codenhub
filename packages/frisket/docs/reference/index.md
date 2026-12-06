@@ -331,4 +331,4 @@ Tailwind's four layers, in the order a browser must first meet them.
 export declare const VARIANTS: Readonly<Record<string, string>>;
 ```
 
-The variants a class takes, one at a time, in the order Tailwind writes one class under each, and the CSS each wraps a rule in: `$s` is the selector, `$b` the body. Each template is Tailwind 4.3.4's, minified by Lightning CSS; `@codenhub/styles` fails its build when the Tailwind it compiles writes another.
+The variants a class takes, one at a time, in the order Tailwind writes one class under each, and the CSS each wraps a rule in: `$s` is the selector, `$b` the body. Text before `$s` in the same selector, as in `group-hover`, wraps each selector of a list on its own. Each template is Tailwind 4.3.4's, minified by Lightning CSS; `@codenhub/styles` fails its build when the Tailwind it compiles writes another.

@@ -138,7 +138,26 @@ describe("writeCandidate", () => {
     expect(() => writeCandidate("md:x", "@keyframes x{to{opacity:0}}")).toThrow(RangeError);
   });
 
+  it("puts a variant's text before the selector around each selector of a list", () => {
+    expect(writeCandidate("group-hover:x", "i.x,.a.x{color:red}")).toBe(
+      String.raw`@media (hover:hover){:is(:where(.group):hover i.group-hover\:x),:is(:where(.group):hover .a.group-hover\:x){color:red}}`,
+    );
+  });
+
+  it("keeps a pseudo-element outside a variant that wraps the selector", () => {
+    expect(writeCandidate("group-hover:x", ".x::before{color:red}")).toBe(
+      String.raw`@media (hover:hover){:is(:where(.group):hover .group-hover\:x)::before{color:red}}`,
+    );
+  });
+
+  it("writes motion-reduce under the root's motion level and the OS preference", () => {
+    const css = writeCandidate("motion-reduce:x", ".x{color:red}");
+
+    expect(css).toContain(String.raw`.motion-reduce\:x:where(:root:is([data-motion=reduce],[data-motion=none])`);
+    expect(css).toContain(String.raw`@media (prefers-reduced-motion:reduce){.motion-reduce\:x:not(`);
+  });
+
   it("fails on a variant that is not in the list", () => {
-    expect(() => writeCandidate("group-hover:x", ".x{color:red}")).toThrow(RangeError);
+    expect(() => writeCandidate("peer-hover:x", ".x{color:red}")).toThrow(RangeError);
   });
 });

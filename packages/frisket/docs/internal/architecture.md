@@ -28,7 +28,7 @@ A hand-written stylesheet without nesting parses too, which is what `css(file)` 
 
 ## The layers and the variants
 
-`LAYERS` holds Tailwind's four layers in their order, `LAYER_ORDER` the statements that fix them and the two sublayers of `utilities` whichever stylesheet loads first, and `VARIANTS` the ten variants both CSS packages take, in the order Tailwind writes one class under each, with the CSS each wraps a rule in, as [CSS packages](../../../../docs/specs/css-packages.md#variants) settles. `splitVariant` reads a candidate such as `md:flex` into its variant and class, and `sortKey` places it within its layer from its class's rank.
+`LAYERS` holds Tailwind's four layers in their order, `LAYER_ORDER` the statements that fix them and the two sublayers of `utilities` whichever stylesheet loads first, and `VARIANTS` the fourteen variants both CSS packages take, in the order Tailwind writes one class under each, with the CSS each wraps a rule in, as [CSS packages](../../../../docs/specs/css-packages.md#variants) settles. `splitVariant` reads a candidate such as `md:flex` into its variant and class, and `sortKey` places it within its layer from its class's rank.
 
 ## Writing rules into a layer
 

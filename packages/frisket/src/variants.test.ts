@@ -10,10 +10,23 @@ describe("LAYER_ORDER", () => {
 });
 
 describe("VARIANTS", () => {
-  it("holds the ten variants of the specification", () => {
-    expect(Object.keys(VARIANTS).toSorted()).toEqual(
-      ["sm", "md", "lg", "xl", "2xl", "hover", "focus", "focus-visible", "active", "dark"].toSorted(),
-    );
+  it("holds the fourteen variants of the specification, in Tailwind's order", () => {
+    expect(Object.keys(VARIANTS)).toEqual([
+      "group-hover",
+      "focus-within",
+      "hover",
+      "focus",
+      "focus-visible",
+      "active",
+      "disabled",
+      "motion-reduce",
+      "sm",
+      "md",
+      "lg",
+      "xl",
+      "2xl",
+      "dark",
+    ]);
   });
 
   it("gives each a template that writes the selector and the body", () => {
@@ -34,7 +47,7 @@ describe("splitVariant", () => {
   });
 
   it("fails on a variant that is not in the list", () => {
-    expect(() => splitVariant("group-hover:flex")).toThrow(RangeError);
+    expect(() => splitVariant("peer-hover:flex")).toThrow(RangeError);
   });
 });
 
@@ -44,8 +57,9 @@ describe("sortKey", () => {
   });
 
   it("keys a class under a variant past every plain one, by the variant's place", () => {
-    expect(sortKey("hover:mt-4", 7, 100)).toBe(107);
-    expect(sortKey("dark:mt-4", 7, 100)).toBe(1007);
+    expect(sortKey("group-hover:mt-4", 7, 100)).toBe(107);
+    expect(sortKey("hover:mt-4", 7, 100)).toBe(307);
+    expect(sortKey("dark:mt-4", 7, 100)).toBe(1407);
     expect(sortKey("hover:mt-4", 99, 100)).toBeLessThan(sortKey("focus:mt-4", 0, 100));
   });
 });

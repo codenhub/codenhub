@@ -106,9 +106,14 @@ function writeUnder(nodes: readonly Node[], under: Under): string {
 
       const selectors = splitTop(node.prelude, ",").map((selector) => renameClass(selector.trim(), under));
 
-      // One pass, so a `$s` or `$b` in a selector or the body is written as text.
-      return under.template.replace(/\$s([^{]*)|\$b/g, (_match, suffix: string | undefined) =>
-        suffix === undefined ? node.body : selectors.map((selector) => withSuffix(selector, suffix)).join(","),
+      // One pass, so a `$s` or `$b` in a selector or the body is written as text. Text around `$s`
+      // wraps each selector, so `:is(.group:hover $s)` never joins a list inside one `:is()`.
+      return under.template.replace(
+        /([^{}]*)\$s([^{]*)|\$b/g,
+        (_match, prefix: string | undefined, suffix: string | undefined) =>
+          suffix === undefined
+            ? node.body
+            : selectors.map((selector) => `${prefix}${withSuffix(selector, suffix)}`).join(","),
       );
     })
     .join("");
