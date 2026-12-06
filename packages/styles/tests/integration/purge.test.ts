@@ -12,7 +12,7 @@ const own = await readOwnClasses();
 // The complete stylesheets a trim reads, with the variants of their classes put in.
 const SOURCES = ["dist/index.css", "dist/components.css", "dist/native.css"];
 
-describe("the stylesheets the command reads", () => {
+describe("the stylesheets the source reads", () => {
   it.each([
     ...SOURCES,
     "dist/aesthetics/neobrutalism.css",
@@ -48,7 +48,7 @@ describe("the stylesheets the command reads", () => {
     expect(serialize(purge(await readSource(file, own), classesOf(parse(compiled))))).toBe(compiled);
   });
 
-  it("every class the command may drop is in the source, and every other class is one a page gets at run time", async () => {
+  it("every class a trim may drop is in the source, and every other class is one a page gets at run time", async () => {
     const { droppable } = own;
     const inSource = classesOf(await readSource(COMPLETE, own));
 

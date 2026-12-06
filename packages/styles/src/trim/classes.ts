@@ -1,14 +1,15 @@
 import * as fs from "node:fs/promises";
 
-/* How much of a file is read to tell whether this package or its command wrote it. */
+/* How much of a file is read to tell whether this package or its source wrote it. */
 export const HEAD_BYTES = 1024;
-/* What every stylesheet the command has written starts with: the package's
-   head comment, after Tailwind's banner (`scripts/head.mjs`). The complete
-   compiled stylesheets carry it too. From 0.9.0 to 0.11.0 the comment went on
-   with the checkbox marks' licences, so an output written then matches. */
+/* What the complete stylesheet the source writes starts with, as every
+   stylesheet `chs build` wrote until 0.13.0 did: the package's head comment,
+   after Tailwind's banner (`scripts/head.mjs`). The complete compiled
+   stylesheets carry it too. From 0.9.0 to 0.11.0 the comment went on with the
+   checkbox marks' licences, so an output written then matches. */
 export const WRITTEN_HEAD = /^\s*(?:\/\*! tailwindcss [^*]*\*\/\s*)?\/\*! @codenhub\/styles\b/;
 
-/* A copy of what this package ships, or of what the command wrote, names
+/* A copy of what this package ships, or of what its source wrote, names
    every class it holds, so read as content it kept them all: Django's
    `collectstatic` copies the package's `dist/` into `staticfiles/`, and two
    builds over one folder read each other. A file that starts with the

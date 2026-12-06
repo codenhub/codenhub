@@ -13,7 +13,6 @@ import { expect, test } from "vitest";
 interface PackageManifest {
   types?: string;
   exports: Record<string, string | Record<string, string>>;
-  bin?: Record<string, string>;
   peerDependencies?: Record<string, string>;
   peerDependenciesMeta?: Record<string, unknown>;
 }
@@ -35,9 +34,9 @@ const manifest = JSON.parse(await readFile(packagePath, "utf8")) as PackageManif
 /* A Tailwind source export is the compiled one with `/tw` added: `./tw` for
    the root, `./button/tw` for a subpath. */
 const isTailwindExport = (subpath: string) => subpath === "./tw" || subpath.endsWith("/tw");
-// Every export but the manifest and the Vite plugin, which is JavaScript.
+// Every export but the manifest and the `frisket` source, which is JavaScript.
 const stylesheetSubpaths = Object.keys(manifest.exports).filter(
-  (subpath) => !["./package.json", "./vite", "./frisket"].includes(subpath),
+  (subpath) => !["./package.json", "./frisket"].includes(subpath),
 );
 const exportTargets = Object.entries(manifest.exports).flatMap(([subpath, target]) =>
   typeof target === "string"
@@ -223,12 +222,11 @@ const representativePublicRules = [".box{--_fill-cap:100%;--_cap-lift:0%;--_d-fi
 /* An optional peer still takes part in npm's resolution: a project on Tailwind
    3, or on 4.x below the documented floor, failed `npm install` with ERESOLVE
    even when it only linked the compiled CSS. The floor is documented instead.
-   Vite is a peer, accepted for the plugin (`docs/internal/vite.md`), and
-   `frisket` the other, for the source `/frisket` exports, whose range is meant to
-   be reported (docs/specs/css-build.md, "A source"). */
-test("declares no peer but an optional Vite and frisket, so no consumer's Tailwind blocks the install", () => {
-  expect(manifest.peerDependencies).toEqual({ frisket: "^0.1.0", vite: ">=5.0.0" });
-  expect(manifest.peerDependenciesMeta).toEqual({ frisket: { optional: true }, vite: { optional: true } });
+   `frisket` is the one peer, for the source `/frisket` exports, whose range is
+   meant to be reported (docs/specs/css-build.md, "A source"). */
+test("declares no peer but an optional frisket, so no consumer's Tailwind blocks the install", () => {
+  expect(manifest.peerDependencies).toEqual({ frisket: "^0.1.0" });
+  expect(manifest.peerDependenciesMeta).toEqual({ frisket: { optional: true } });
 });
 
 test("every declared package export target exists after build", async () => {
@@ -244,11 +242,11 @@ test("every declared package export target exists after build", async () => {
 
 /* What npm would publish, which `files` decides, as the publish workflow packs
    it. An export target that exists after a build but sits outside `files`
-   ships as a broken path, and the command's bundle and the tables it reads are
-   no export at all, so they are named too. Run through a shell on Windows,
+   ships as a broken path, and the tables the `frisket` source reads are no
+   export at all, so they are named too. Run through a shell on Windows,
    where npm is a `.cmd` script. */
 test(
-  "the package npm would publish holds every export target, the command, and its sources",
+  "the package npm would publish holds every export target and the tables the source reads",
   { timeout: 60_000 },
   async () => {
     const { stdout } = await executeFile("npm", ["pack", "--dry-run", "--json", "--ignore-scripts"], {
@@ -259,14 +257,12 @@ test(
     const files = new Set(packed.files.map((file) => file.path));
     const expected = [
       ...new Set(exportTargets.map(({ target }) => target.replace(/^\.\//, ""))),
-      ...Object.values(manifest.bin ?? {}).map((target) => target.replace(/^\.\//, "")),
       "dist/classes.json",
       "dist/utilities.json",
       "package.json",
       "NOTICE",
     ];
 
-    expect(expected).toContain("dist/cli.js");
     expect(expected.filter((file) => !files.has(file))).toEqual([]);
   },
 );
@@ -291,10 +287,11 @@ test("no shipped stylesheet contains a sequence that ends an inline style elemen
   expect(unsafe).toEqual([]);
 });
 
-/* `chs build` tells a stylesheet it wrote, or a copy of a complete one, by
-   the package's head comment after Tailwind's banner (`scripts/head.mjs`).
-   Exactly the complete stylesheets carry it: the theme, the palette, and the
-   aesthetics are told by their bytes, and `/tw` is never the command's. */
+/* The `frisket` source tells a stylesheet it wrote, or a copy of a complete
+   one, by the package's head comment after Tailwind's banner
+   (`scripts/head.mjs`). Exactly the complete stylesheets carry it: the theme,
+   the palette, and the aesthetics are told by their bytes, and `/tw` is never
+   the source's. */
 const HEADED = /^\/\*! tailwindcss [^*]*\*\/\n\/\*! @codenhub\/styles \| Apache-2\.0 \*\/\n/;
 
 test("exactly the complete compiled stylesheets start with the package's head", async () => {
@@ -375,8 +372,8 @@ test("every stylesheet under tw/ is reachable from a /tw export", async () => {
   expect(unreachable).toEqual([]);
 });
 
-/* `tw/` is a copy of `src/`, and the build command's TypeScript lives in
-   `src/cli/`: copied whole, it shipped as source no export reaches. */
+/* `tw/` is a copy of `src/`, which holds the `frisket` source's TypeScript
+   too: copied whole, it shipped as source no export reaches. */
 test("tw/ holds stylesheets and their declaration file, nothing else", async () => {
   const entries = await readdir(path.resolve(packageRoot, "tw"), { recursive: true, withFileTypes: true });
   const strays = entries
@@ -464,9 +461,9 @@ test.each(
   },
 );
 
-/* `vite.config.ts` imports the plugin as an ES module, through the resolution
-   its tsconfig sets: Vite's templates set `bundler`, and Node.js's own is
-   `nodenext` from an `.mts` file. */
+/* A `frisket` configuration imports the source as an ES module, typed through
+   the resolution its tsconfig sets: Vite's templates set `bundler`, and
+   Node.js's own is `nodenext` from an `.mts` file. */
 test.each([
   {
     name: "Bundler",
@@ -481,8 +478,7 @@ test.each([
     extension: ".mts",
   },
 ])(
-  "the Vite plugin's declarations typecheck as a $name config imports them",
-  // It reads every declaration Vite ships, which took over 15 seconds on a busy CI runner.
+  "the frisket source's declarations typecheck as a $name config imports them",
   { timeout: 60_000 },
   ({ module, moduleResolution, extension }) => {
     const options: ts.CompilerOptions = {
@@ -493,15 +489,15 @@ test.each([
       target: ts.ScriptTarget.ESNext,
       types: [],
     };
-    const entry = path.join(packageRoot, `vite.config${extension}`).replaceAll("\\", "/");
-    // The last line names an option the plugin does not have, so the check fails if the options type stops being checked.
+    const entry = path.join(packageRoot, `frisket.config${extension}`).replaceAll("\\", "/");
+    // The last line names an option the source does not have, so the check fails if the options type stops being checked.
     const source = [
-      `import type { Plugin } from "vite";`,
-      `import viteStyles, { viteStyles as named, type ViteStylesOptions } from "@codenhub/styles/vite";`,
-      `const options: ViteStylesOptions = { content: ["../shared/**/*.html"] };`,
-      `export const plugins: Plugin[] = [viteStyles(options), named()];`,
+      `import type { Source } from "frisket";`,
+      `import styles, { styles as named, type StylesOptions } from "@codenhub/styles/frisket";`,
+      `const options: StylesOptions = { aesthetics: ["glass"] };`,
+      `export const sources: Source[] = [styles(options), named()];`,
       `// @ts-expect-error`,
-      `viteStyles({ output: "dist/app.css" });`,
+      `styles({ content: ["templates/**/*.html"] });`,
     ].join("\n");
     const host = ts.createCompilerHost(options);
     const { fileExists, getSourceFile, readFile: readHostFile } = host;

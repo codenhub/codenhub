@@ -68,8 +68,8 @@ if (duplicates.length > 0) {
 const entrySource = (tw) => `@import ${JSON.stringify(pathToFileURL(path.join(packageRoot, "tw", tw)).href)};`;
 const source = entrySource("index.css");
 /* The complete stylesheets, the ones that start with the package's head, each
-   with the variants of the package's classes put in, as `chs build` and the
-   Vite plugin read them before they write any utility. */
+   with the variants of the package's classes put in, as the `frisket` source
+   reads them before it writes any utility. */
 const classTable = JSON.parse(readFileSync(path.join(packageRoot, "dist/classes.json"), "utf8"));
 const SOURCES = STYLES_ENTRIES.filter(({ head }) => head).map(({ output, tw }) => ({
   source: output,

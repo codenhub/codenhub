@@ -4,29 +4,17 @@ import type { Utilities } from "./generate";
 import { type ClassTable, CLASSES_TABLE, withVariants } from "./own";
 
 export { CLASSES_TABLE } from "./own";
-/* What `chs build` and the Vite plugin share, so for the same classes both
-   write the same bytes. */
+/* What the package's `frisket` source reads and trims: its compiled
+   stylesheets, the tables its build writes, and the classes a project names. */
 import { readPackageFile } from "./package";
 
-export { findClasses, format, parse, purge, serialize } from "frisket";
-export type { ClassSet, Node } from "frisket";
-export { HEAD_BYTES, isPackageCopy, WRITTEN_HEAD } from "./classes";
-export {
-  findPackageRoot,
-  readAestheticNames,
-  readManifest,
-  readPackageFile,
-  readPackageFileSync,
-  readShippedSizes,
-  resolveExport,
-} from "./package";
-export { generate, readUtilities, UTILITIES_TABLE, utilitiesOf } from "./generate";
+export { findClasses } from "frisket";
+export { isPackageCopy } from "./classes";
+export { findPackageRoot, readAestheticNames, readPackageFileSync, readShippedSizes, resolveExport } from "./package";
+export { generate, UTILITIES_TABLE, utilitiesOf } from "./generate";
 export type { Utilities } from "./generate";
-export { createTemporary, replaceFile, systemReason } from "./write";
 
-// The package's `engines` floor, checked at run time because an older Node.js installs the package without complaint.
-export const MIN_NODE_MAJOR = 24;
-// The complete stylesheet: what `chs build` trims and writes the utilities into.
+// The complete stylesheet: what the source trims, with no entry, and writes the utilities into.
 export const COMPLETE = "dist/index.css";
 
 export interface OwnClasses {

@@ -1,12 +1,11 @@
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { parse, serialize } from "frisket";
 
 import { CLASSES_TABLE, withVariants } from "../../src/trim/own";
+import { frisketBuild } from "../frisket-build";
 import { expect, test } from "./fixtures";
 import { getColorDistance, getContrastRatio, ORIGIN, settleAnimations } from "./test-utils";
 
@@ -366,42 +365,21 @@ test("prints a dark page in the light theme, and a filled box with its plate", a
 
 const packageRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 
-/* `chs build` output for a page with one button, compiled once per worker. */
-const chsBuild = (() => {
+/* `frisket build` output for a page with one button, compiled once per worker. */
+const frisketPage = (() => {
   let css: string | undefined;
 
-  return () => {
-    if (css === undefined) {
-      const folder = mkdtempSync(path.join(tmpdir(), "chs-print-"));
-
-      try {
-        writeFileSync(path.join(folder, "index.html"), '<button class="btn solid primary">Save</button>');
-        execFileSync(
-          process.execPath,
-          [path.join(packageRoot, "dist", "cli.js"), "build", "-c", "index.html", "-o", "app.css"],
-          {
-            cwd: folder,
-            stdio: "pipe",
-          },
-        );
-        css = readFileSync(path.join(folder, "app.css"), "utf8");
-      } finally {
-        rmSync(folder, { force: true, recursive: true });
-      }
-    }
-
-    return css;
-  };
+  return () => (css ??= frisketBuild({ "index.html": '<button class="btn solid primary">Save</button>' }));
 })();
 
 /* Every path a page takes the theme through: the compiled files, the
-   Tailwind builds the dev server compiles, and `chs build`. */
+   Tailwind builds the dev server compiles, and `frisket build`. */
 const THEME_PATHS: { name: string; style: () => { content: string } | { url: string } }[] = [
   ...["index.css", "theme.css", "native.css", "components.css"].map((file) => ({
     name: `dist/${file}`,
     style: () => ({ content: readFileSync(path.join(packageRoot, "dist", file), "utf8") }),
   })),
-  // What `chs build` and the Vite plugin trim: the complete stylesheet with the variants of its classes.
+  // What the package's `frisket` source trims: the complete stylesheet with the variants of its classes.
   {
     name: "dist/index.css with its variants",
     style: () => ({
@@ -416,7 +394,7 @@ const THEME_PATHS: { name: string; style: () => { content: string } | { url: str
   },
   { name: "/tw", style: () => ({ url: `${ORIGIN}/shared/entry-tw.css` }) },
   { name: "/native/tw", style: () => ({ url: `${ORIGIN}/native/entry-tw.css` }) },
-  { name: "chs build", style: () => ({ content: chsBuild() }) },
+  { name: "frisket build", style: () => ({ content: frisketPage() }) },
 ];
 
 /* Every way a page asks for dark: the package's own selectors, an inline
@@ -570,7 +548,7 @@ const PREFLIGHT_HOST_VALUES: Record<string, string> = {
 };
 
 const SHADOW_PATHS = THEME_PATHS.filter(({ name }) =>
-  ["dist/index.css", "dist/index.css with its variants", "/tw", "chs build"].includes(name),
+  ["dist/index.css", "dist/index.css with its variants", "/tw", "frisket build"].includes(name),
 );
 
 test("Preflight's html, :host rule sets only properties this suite gives a value", async ({ page }) => {

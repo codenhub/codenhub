@@ -24,8 +24,8 @@ export function findPackageRoot(from: string): string {
   }
 }
 
-/* This file runs as `src/trim/package.ts` in tests and bundled into `dist/cli.js`
-   and `dist/vite.js` when installed, so the package root is found from it
+/* This file runs as `src/trim/package.ts` in tests and bundled into
+   `dist/frisket.js` when installed, so the package root is found from it
    rather than by package name. */
 const packageRoot = findPackageRoot(path.dirname(fileURLToPath(import.meta.url)));
 

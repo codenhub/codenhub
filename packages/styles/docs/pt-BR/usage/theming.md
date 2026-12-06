@@ -2,7 +2,7 @@
 title: Temas
 description: Modo claro e escuro, como trocar a paleta pelas cores da marca, como definir uma intenção própria, e cada token de cor, de intenção, fundamental e de fonte com o seu padrão.
 order: 5
-source: cf32857748722c263b1083cee4d87cb186b52719
+source: be1f5cd6fc0778b9d7b0cce7491a0e930b189107
 ---
 
 # Temas
@@ -75,7 +75,7 @@ Com os entrypoints de código-fonte do Tailwind (`/tw`), o pacote substitui a va
 
 Ela difere dos tokens em um caso: um tema explícito aninhado dentro do tema oposto. Um elemento `.theme-light` dentro de um `.theme-dark` tem tokens claros, porque o `color-scheme` mais próximo vence. Mas `dark:` casa por seletor, e `.theme-dark *` casa com todo elemento dentro de `.theme-dark`, então um utilitário `dark:` dentro daquele elemento `.theme-light` ainda se aplica. Se uma página usa tanto tokens quanto utilitários `dark:`, não aninhe temas opostos.
 
-Os entrypoints compilados não definem uma variante `dark:`; eles não têm um build do Tailwind em que defini-la. O [comando `chs build`](../integrating/without-a-bundler.md#variantes) e o [plugin de Vite](../integrating/vite.md) oferecem `dark:`, sim, com os mesmos seletores, só nas classes de intenção, apresentação e modificador.
+Os entrypoints compilados não definem uma variante `dark:`; eles não têm um build do Tailwind em que defini-la. O source do pacote para o frisket, pelo [`frisket build`](../integrating/without-a-bundler.md#variantes) ou pelo [plugin de Vite do frisket](../integrating/vite.md), oferece `dark:`, sim, com os mesmos seletores, só nas classes de intenção, apresentação e modificador.
 
 ## Mude a cor da marca
 

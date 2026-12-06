@@ -17,7 +17,7 @@ is what the public docs describe and the demo at https://demo.codenhub.dev/style
   - [Vue](./docs/integrating/vue.md): Importing the stylesheet in a Vue or Vite app.
   - [Svelte](./docs/integrating/svelte.md): Importing the stylesheet in a Svelte or SvelteKit app.
   - [Astro](./docs/integrating/astro.md): Importing the stylesheet in an Astro app.
-  - [Without a bundler](./docs/integrating/without-a-bundler.md): Linking the compiled files from plain HTML, Rails, Django, or a CDN, and the `chs build` command that writes a stylesheet with only the classes your templates use.
+  - [Without a bundler](./docs/integrating/without-a-bundler.md): Linking the compiled files from plain HTML, Rails, Django, or a CDN, and the `frisket build` command that writes a stylesheet with only the classes your templates use.
 - [Building a screen](./docs/concepts.md): Layout, type, cards, and buttons, and the model behind them: intent, fill, edge, aesthetic, and what passes down to children.
 - [Usage overview](./docs/usage/index.md): The task guides in order, then the lookup pages.
   - [Buttons](./docs/usage/buttons.md): Destructive and secondary actions, icon buttons, sizes, link buttons, disabled states, and loading icons.
