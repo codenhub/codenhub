@@ -29,7 +29,7 @@ function getPatternForPrefix(prefix: string): RegExp {
     // matched here rather than left for a second pass: `ic-heart/1.5` is one
     // token addressing one icon at one width. A variant is part of it too, as
     // in `md:ic-lg`, when nothing a class holds comes before it: in
-    // `group-hover:ic-x` or `md:hover:ic-x`, which take no variant, the class
+    // `peer-hover:ic-x` or `md:hover:ic-x`, which take no variant, the class
     // is read without one, as before variants were read.
     pattern = new RegExp(
       `(?:(?<![\\w:-])(?:${VARIANT_PATTERN}):)?\\b${escapeRegExp(prefix)}-[a-zA-Z0-9_-]+(?:/[0-9]+(?:\\.[0-9]+)?)?`,

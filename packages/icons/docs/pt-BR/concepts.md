@@ -2,7 +2,7 @@
 title: Conceitos
 description: Famílias, resolução de nomes, nomes reservados, espessura do traço e as formas de markup — o modelo compartilhado por todo método de entrega.
 order: 1
-source: 7d074c627f1f148ecab9a874f7b107cb530a4cdd
+source: 6cddf139048c338f49798ef91f1cecafddc5bed9
 ---
 
 # Como o sistema de ícones se encaixa
@@ -356,14 +356,18 @@ Escreva uma variante na frente de uma classe de ícone, de tamanho ou de movimen
 
 | Variante                           | Aplica                                                                                                                                                               |
 | ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `group-hover`                      | Com o ponteiro em cima de um ancestral com a classe `group`, em um dispositivo que permite isso                                                                      |
+| `focus-within`                     | Enquanto o elemento ou um dentro dele tem o foco                                                                                                                     |
 | `hover`                            | Com o ponteiro em cima, em um dispositivo que permite isso                                                                                                           |
 | `focus`, `focus-visible`, `active` | Nesse estado                                                                                                                                                         |
+| `disabled`                         | Enquanto o elemento está desabilitado                                                                                                                                |
+| `motion-reduce`                    | Quando `data-motion="reduce"` ou `"none"` está na raiz, ou o dispositivo pede movimento reduzido e a raiz não tem `data-motion="full"`                               |
 | `sm`, `md`, `lg`, `xl`, `2xl`      | A partir de `40rem`, `48rem`, `64rem`, `80rem` e `96rem` de largura                                                                                                  |
 | `dark`                             | Sob `.dark` na raiz, `.theme-dark` ou `[data-theme="dark"]` em um ancestral, ou com a preferência escura do sistema fora de `.theme-light` ou `[data-theme="light"]` |
 
 São as variantes que o `@codenhub/styles` aceita, com o mesmo significado, uma por vez: `md:hover:ic-anim-spin` não escreve nada. Uma classe com variante é escrita depois de todas as classes sem variante, então `ic-sm md:ic-lg` fica grande a partir de `48rem` seja qual for a ordem no atributo.
 
-Variantes precisam de um método que leia sua marcação: o [`frisket`](delivery/frisket.md), por qualquer uma das suas rotas, ou o [Tailwind](delivery/tailwind.md), onde toda variante do Tailwind funciona, `group-hover:` e as empilhadas incluídas, com o significado que o Tailwind dá a ela. As folhas de estilos de família e a folha base são escritas antes da sua marcação, então não têm regra para uma classe com variante, e o [SVG inline](delivery/vite.md) também não, já que não serve uma folha de estilos própria.
+Variantes precisam de um método que leia sua marcação: o [`frisket`](delivery/frisket.md), por qualquer uma das suas rotas, ou o [Tailwind](delivery/tailwind.md), onde toda variante do Tailwind funciona, `peer-hover:` e as empilhadas incluídas, com o significado que o Tailwind dá a ela. As folhas de estilos de família e a folha base são escritas antes da sua marcação, então não têm regra para uma classe com variante, e o [SVG inline](delivery/vite.md) também não, já que não serve uma folha de estilos própria.
 
 ## A seguir
 
