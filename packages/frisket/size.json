@@ -6,9 +6,9 @@
         "LAYERS": {
           "files": {
             "dist/index.js": {
-              "bytes": 673,
+              "bytes": 1051,
               "declarations": {
-                "VARIANTS": 570,
+                "VARIANTS": 948,
                 "LAYERS": 59,
                 "LAYER_ORDER": 17,
                 "ORDER": 15,
@@ -19,15 +19,15 @@
               "bytes": 54
             }
           },
-          "gzip": 357,
-          "minified": 727
+          "gzip": 456,
+          "minified": 1105
         },
         "LAYER_ORDER": {
           "files": {
             "dist/index.js": {
-              "bytes": 715,
+              "bytes": 1093,
               "declarations": {
-                "VARIANTS": 570,
+                "VARIANTS": 948,
                 "LAYER_ORDER": 69,
                 "LAYERS": 55,
                 "ORDER": 15,
@@ -38,15 +38,15 @@
               "bytes": 59
             }
           },
-          "gzip": 380,
-          "minified": 774
+          "gzip": 482,
+          "minified": 1152
         },
         "VARIANTS": {
           "files": {
             "dist/index.js": {
-              "bytes": 663,
+              "bytes": 1041,
               "declarations": {
-                "VARIANTS": 570,
+                "VARIANTS": 948,
                 "LAYERS": 55,
                 "LAYER_ORDER": 17,
                 "ORDER": 15,
@@ -57,8 +57,8 @@
               "bytes": 56
             }
           },
-          "gzip": 355,
-          "minified": 719
+          "gzip": 456,
+          "minified": 1097
         },
         "canMatch": {
           "files": {
@@ -76,9 +76,9 @@
               }
             },
             "dist/index.js": {
-              "bytes": 663,
+              "bytes": 1041,
               "declarations": {
-                "VARIANTS": 570,
+                "VARIANTS": 948,
                 "LAYERS": 55,
                 "LAYER_ORDER": 17,
                 "ORDER": 15,
@@ -89,15 +89,15 @@
               "bytes": 56
             }
           },
-          "gzip": 1075,
-          "minified": 2138
+          "gzip": 1175,
+          "minified": 2516
         },
         "classSelector": {
           "files": {
             "dist/index.js": {
-              "bytes": 663,
+              "bytes": 1041,
               "declarations": {
-                "VARIANTS": 570,
+                "VARIANTS": 948,
                 "LAYERS": 55,
                 "LAYER_ORDER": 17,
                 "ORDER": 15,
@@ -114,8 +114,8 @@
               "bytes": 61
             }
           },
-          "gzip": 500,
-          "minified": 928
+          "gzip": 599,
+          "minified": 1306
         },
         "classesOf": {
           "files": {
@@ -134,9 +134,9 @@
               }
             },
             "dist/index.js": {
-              "bytes": 663,
+              "bytes": 1041,
               "declarations": {
-                "VARIANTS": 570,
+                "VARIANTS": 948,
                 "LAYERS": 55,
                 "LAYER_ORDER": 17,
                 "ORDER": 15,
@@ -147,8 +147,8 @@
               "bytes": 57
             }
           },
-          "gzip": 1147,
-          "minified": 2291
+          "gzip": 1245,
+          "minified": 2669
         },
         "css": {
           "files": {
@@ -176,9 +176,9 @@
               }
             },
             "dist/index.js": {
-              "bytes": 663,
+              "bytes": 1041,
               "declarations": {
-                "VARIANTS": 570,
+                "VARIANTS": 948,
                 "LAYERS": 55,
                 "LAYER_ORDER": 17,
                 "ORDER": 15,
@@ -189,11 +189,21 @@
               "bytes": 81
             }
           },
-          "gzip": 1835,
-          "minified": 4058
+          "gzip": 1935,
+          "minified": 4436
         },
         "findClasses": {
           "files": {
+            "dist/index.js": {
+              "bytes": 1041,
+              "declarations": {
+                "VARIANTS": 948,
+                "LAYERS": 55,
+                "LAYER_ORDER": 17,
+                "ORDER": 15,
+                "(top level)": 6
+              }
+            },
             "dist/source-PVuWSCo-.js": {
               "bytes": 683,
               "declarations": {
@@ -205,22 +215,12 @@
                 "(top level)": 6
               }
             },
-            "dist/index.js": {
-              "bytes": 663,
-              "declarations": {
-                "VARIANTS": 570,
-                "LAYERS": 55,
-                "LAYER_ORDER": 17,
-                "ORDER": 15,
-                "(top level)": 6
-              }
-            },
             "(unattributed)": {
               "bytes": 59
             }
           },
-          "gzip": 714,
-          "minified": 1405
+          "gzip": 813,
+          "minified": 1783
         },
         "format": {
           "files": {
@@ -235,9 +235,9 @@
               }
             },
             "dist/index.js": {
-              "bytes": 663,
+              "bytes": 1041,
               "declarations": {
-                "VARIANTS": 570,
+                "VARIANTS": 948,
                 "LAYERS": 55,
                 "LAYER_ORDER": 17,
                 "ORDER": 15,
@@ -248,11 +248,22 @@
               "bytes": 54
             }
           },
-          "gzip": 849,
-          "minified": 1806
+          "gzip": 947,
+          "minified": 2184
         },
         "insertByKey": {
           "files": {
+            "dist/index.js": {
+              "bytes": 1351,
+              "declarations": {
+                "VARIANTS": 948,
+                "insertByKey": 310,
+                "LAYERS": 55,
+                "LAYER_ORDER": 17,
+                "ORDER": 15,
+                "(top level)": 6
+              }
+            },
             "dist/source-PVuWSCo-.js": {
               "bytes": 1092,
               "declarations": {
@@ -263,23 +274,12 @@
                 "(top level)": 6
               }
             },
-            "dist/index.js": {
-              "bytes": 973,
-              "declarations": {
-                "VARIANTS": 570,
-                "insertByKey": 310,
-                "LAYERS": 55,
-                "LAYER_ORDER": 17,
-                "ORDER": 15,
-                "(top level)": 6
-              }
-            },
             "(unattributed)": {
               "bytes": 59
             }
           },
-          "gzip": 1066,
-          "minified": 2124
+          "gzip": 1164,
+          "minified": 2502
         },
         "parse": {
           "files": {
@@ -294,9 +294,9 @@
               }
             },
             "dist/index.js": {
-              "bytes": 663,
+              "bytes": 1041,
               "declarations": {
-                "VARIANTS": 570,
+                "VARIANTS": 948,
                 "LAYERS": 55,
                 "LAYER_ORDER": 17,
                 "ORDER": 15,
@@ -307,8 +307,8 @@
               "bytes": 53
             }
           },
-          "gzip": 908,
-          "minified": 1808
+          "gzip": 1006,
+          "minified": 2186
         },
         "purge": {
           "files": {
@@ -330,9 +330,9 @@
               }
             },
             "dist/index.js": {
-              "bytes": 663,
+              "bytes": 1041,
               "declarations": {
-                "VARIANTS": 570,
+                "VARIANTS": 948,
                 "LAYERS": 55,
                 "LAYER_ORDER": 17,
                 "ORDER": 15,
@@ -343,15 +343,15 @@
               "bytes": 53
             }
           },
-          "gzip": 1283,
-          "minified": 2654
+          "gzip": 1382,
+          "minified": 3032
         },
         "serialize": {
           "files": {
             "dist/index.js": {
-              "bytes": 663,
+              "bytes": 1041,
               "declarations": {
-                "VARIANTS": 570,
+                "VARIANTS": 948,
                 "LAYERS": 55,
                 "LAYER_ORDER": 17,
                 "ORDER": 15,
@@ -368,15 +368,15 @@
               "bytes": 57
             }
           },
-          "gzip": 439,
-          "minified": 880
+          "gzip": 536,
+          "minified": 1258
         },
         "sortKey": {
           "files": {
             "dist/index.js": {
-              "bytes": 938,
+              "bytes": 1316,
               "declarations": {
-                "VARIANTS": 570,
+                "VARIANTS": 948,
                 "splitVariant": 202,
                 "sortKey": 71,
                 "LAYERS": 55,
@@ -389,15 +389,15 @@
               "bytes": 55
             }
           },
-          "gzip": 513,
-          "minified": 993
+          "gzip": 612,
+          "minified": 1371
         },
         "splitTop": {
           "files": {
             "dist/index.js": {
-              "bytes": 663,
+              "bytes": 1041,
               "declarations": {
-                "VARIANTS": 570,
+                "VARIANTS": 948,
                 "LAYERS": 55,
                 "LAYER_ORDER": 17,
                 "ORDER": 15,
@@ -416,15 +416,15 @@
               "bytes": 56
             }
           },
-          "gzip": 629,
-          "minified": 1284
+          "gzip": 728,
+          "minified": 1662
         },
         "splitVariant": {
           "files": {
             "dist/index.js": {
-              "bytes": 867,
+              "bytes": 1245,
               "declarations": {
-                "VARIANTS": 570,
+                "VARIANTS": 948,
                 "splitVariant": 202,
                 "LAYERS": 55,
                 "LAYER_ORDER": 17,
@@ -436,16 +436,16 @@
               "bytes": 60
             }
           },
-          "gzip": 478,
-          "minified": 927
+          "gzip": 578,
+          "minified": 1305
         },
         "writeCandidate": {
           "files": {
             "dist/index.js": {
-              "bytes": 2329,
+              "bytes": 2726,
               "declarations": {
-                "VARIANTS": 570,
-                "writeUnder": 505,
+                "VARIANTS": 948,
+                "writeUnder": 524,
                 "renameClass": 308,
                 "scanSelector": 225,
                 "splitVariant": 202,
@@ -475,15 +475,15 @@
               "bytes": 62
             }
           },
-          "gzip": 1731,
-          "minified": 3795
+          "gzip": 1844,
+          "minified": 4192
         },
         "writeRule": {
           "files": {
             "dist/index.js": {
-              "bytes": 760,
+              "bytes": 1138,
               "declarations": {
-                "VARIANTS": 570,
+                "VARIANTS": 948,
                 "writeRule": 97,
                 "LAYERS": 55,
                 "LAYER_ORDER": 17,
@@ -495,8 +495,8 @@
               "bytes": 57
             }
           },
-          "gzip": 409,
-          "minified": 817
+          "gzip": 507,
+          "minified": 1195
         }
       },
       "files": {
@@ -532,10 +532,10 @@
           }
         },
         "dist/index.js": {
-          "bytes": 2863,
+          "bytes": 3260,
           "declarations": {
-            "VARIANTS": 570,
-            "writeUnder": 505,
+            "VARIANTS": 948,
+            "writeUnder": 524,
             "insertByKey": 310,
             "renameClass": 308,
             "scanSelector": 225,
@@ -556,9 +556,9 @@
           "bytes": 335
         }
       },
-      "gzip": 3340,
-      "minified": 7923,
-      "sha256": "0340d20f241c16d5779d5494d4cf6f6e719a0fabd6c1f3d8aad55ccfad3cb3f0"
+      "gzip": 3459,
+      "minified": 8320,
+      "sha256": "2a979a81c3771a1af334a123499cf126dd9770e5312ec6cd41b2d7d5984c5717"
     },
     "./postcss": {
       "exports": {
