@@ -1,6 +1,6 @@
 ---
 status: IMPLEMENTED
-last_updated: 2026-12-02
+last_updated: 2026-12-05
 scope: Approved exceptions for workspace packages.
 ---
 
@@ -33,9 +33,9 @@ An exception to a rule that `hub check` enforces MUST also declare a `Checks byp
 
 - **Rules bypassed:** `docs/specs/packages-lifecycle.md`, "A private workspace package" (a package listed in `codenhub.bundled` is inlined, so no built file names it).
 - **Checks bypassed:** `dependencies/bundled-leaked`.
-- **Where it applies:** `packages/icons/dist/frisket.js` and `packages/icons/dist/frisket.d.ts`, which the `/frisket` export names. `chi`, the PostCSS plugin, and the Vite plugin still inline `frisket`.
-- **Why acceptable:** `/frisket` is the package's source for `frisket build` and the `frisket` plugins, which a project installs and runs itself, so the source uses that project's `frisket` through the optional peer [CSS build → A source](./css-build.md#a-source) settles. Inlining a second copy would let the two disagree on a variant or the layer order. The command and plugins, which run without `frisket` installed, keep inlining it.
-- **Temporary or permanent:** Temporary. Remove this entry in the change that removes `chi`, `/postcss`, and the mask mode of `/vite`, which also takes `frisket` out of `codenhub.bundled`.
+- **Where it applies:** `packages/icons/dist/frisket.js` and `packages/icons/dist/frisket.d.ts`, which the `/frisket` export names. The root export's `generateIconSetCss`, the Tailwind plugin, and the Vite plugin inline the parts of `frisket` they use, its variants, layer order, and CSS writer, which is why `frisket` stays in `codenhub.bundled`.
+- **Why acceptable:** `/frisket` is the package's source for `frisket build` and the `frisket` plugins, which a project installs and runs itself, so the source uses that project's `frisket` through the optional peer [CSS build → A source](./css-build.md#a-source) settles. Inlining a second copy would let the two disagree on a variant or the layer order. The root export and the two plugins run in projects that have no `frisket` installed, so they keep inlining it.
+- **Temporary or permanent:** Permanent while the root export, the Tailwind plugin, or the Vite plugin inlines part of `frisket`. Remove this entry, and `frisket` from `codenhub.bundled`, in the change that ends the last of them.
 
 ## `@codenhub/styles`: no visual regression baselines
 
