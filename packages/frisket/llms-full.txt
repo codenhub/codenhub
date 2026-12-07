@@ -1029,15 +1029,15 @@ Under Vite, an entry that matched at startup and later matches nothing, because 
 
 Build with `frisket build --no-minify` and read the output: it holds exactly what was kept, one declaration to a line, which shows whether a class was found. The [API reference](docs/reference/index.md) has the exact signature of every export.
 
-<!-- Source: docs/changelog/0.3.0.md -->
+<!-- Source: docs/changelog/0.4.0.md -->
 
-# 0.3.0
+# 0.4.0
 
 ## Added
 
-- **`@compose`.** `.btn-save { @compose btn primary soft sm; }` in your own stylesheet gets the rules of the four classes, in that order, with `.btn-save` in place of each and every rule in the `@layer` its source put it in. It works on the command, for a stylesheet listed as a `css(file)` source, and on `frisket/vite` and `frisket/postcss`, for every stylesheet they build, with no option to set. Declarations beside it come after the composed ones, and a class composed in the same stylesheet can be composed again. [Composing classes](docs/composing.md) has the rules and the errors.
-- **`Source.compose(name)`**, optional: a source returns the CSS of one of its classes, with `&` for the class that composes it, or `undefined` for a class it does not offer. A source without it keeps working and composes nothing. [Writing a source](docs/writing-a-source.md#composename-optional) describes it.
+- **`output` in the config.** It names the stylesheet `frisket build` writes when no `--output` is given, so a config that lists `content` and `output` runs as `frisket build` with no option. `--output` still takes its place. The plugins write no file and ignore it. An `output` that is not a string, is empty, or is `-` fails naming the config file. [Configuration](docs/configuration.md#output) describes it.
+- **Linking the stylesheet.** [The command](docs/command.md#linking-the-stylesheet) shows where to write the output, and the link that loads it, for plain HTML, Django, Rails, and Laravel.
 
 ## Changed
 
-- A `css(file)` source whose stylesheet holds `@compose`, read outside the command and the plugins, as in a script of your own, fails naming the file, where it kept the directive as it was written. No stylesheet could use it before, since `@compose` is not CSS.
+- **Breaking.** `LAYER_ORDER` is `@layer theme,base,components,utilities;`, and `frisket build` writes only that at the top of its output. It used to add `@layer utilities.families,utilities.icons;`, the sublayers of `@codenhub/styles` and `@codenhub/icons`, so every build named them even for a project that used neither. A source that writes into a sublayer now states that sublayer's place in its own CSS, as `@codenhub/icons` does from 0.7.2. A source that read the sublayers from `LAYER_ORDER` has to write them itself before it accepts `^0.4.0`. A page that uses both packages, with `@codenhub/icons` 0.7.2 or newer, gets the same cascade as before.
