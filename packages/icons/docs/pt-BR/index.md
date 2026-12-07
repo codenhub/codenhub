@@ -1,7 +1,7 @@
 ---
 title: Visão geral
 description: Sistema de ícones zero-runtime para a web — classes de ícone no seu markup viram regras de máscara CSS em tempo de build.
-source: 61c3f9f000a050bc7f3ad29c4f16aceb7b153949
+source: a4e5f46fa918d780c4b6e388e934ab71c7809c9d
 ---
 
 # Ícones via CSS, sem runtime
@@ -41,13 +41,13 @@ Quatro métodos de entrega entendem as mesmas classes — CSS puro, Tailwind CSS
 
 ## Requisitos
 
-| Requisito      | Detalhes                                                                                   |
-| -------------- | ------------------------------------------------------------------------------------------ |
-| Node.js        | 26 ou mais recente, para os plugins de build, a fonte `frisket` e os helpers.              |
-| Imports de CSS | O ferramental do projeto precisa resolver imports de CSS de pacotes.                       |
-| Navegadores    | Precisa suportar CSS `mask-image`, usado por todos os métodos exceto o SVG inline.         |
-| Tailwind CSS   | Versão 4 ou mais recente, e apenas para os entrypoints `/tw` e `/tailwind`.                |
-| Opcional       | `frisket` ^0.2.0 ou ^0.3.0 para a fonte `/frisket`, `vite` >= 5.0.0 para o plugin do Vite. |
+| Requisito      | Detalhes                                                                                           |
+| -------------- | -------------------------------------------------------------------------------------------------- |
+| Node.js        | 26 ou mais recente, para os plugins de build, a fonte `frisket` e os helpers.                      |
+| Imports de CSS | O ferramental do projeto precisa resolver imports de CSS de pacotes.                               |
+| Navegadores    | Precisa suportar CSS `mask-image`, usado por todos os métodos exceto o SVG inline.                 |
+| Tailwind CSS   | Versão 4 ou mais recente, e apenas para os entrypoints `/tw` e `/tailwind`.                        |
+| Opcional       | `frisket` ^0.2.0, ^0.3.0 ou ^0.4.0 para a fonte `/frisket`, `vite` >= 5.0.0 para o plugin do Vite. |
 
 ## Ordem de leitura
 
