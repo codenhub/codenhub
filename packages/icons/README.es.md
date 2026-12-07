@@ -1,4 +1,4 @@
-<!-- source: a51d8c42b186a33b4f6905f6cbcedccff3697381 -->
+<!-- source: 33667e7ceecbc78fdbb0dec953d32e65867dc849 -->
 
 # @codenhub/icons
 

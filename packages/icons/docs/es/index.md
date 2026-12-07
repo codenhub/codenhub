@@ -1,7 +1,7 @@
 ---
 title: Introducción
 description: Sistema de iconos sin runtime para la web — las clases de icono en tu marcado se convierten en reglas de máscara CSS en tiempo de build.
-source: a4e5f46fa918d780c4b6e388e934ab71c7809c9d
+source: 4f044eeca907e980deabedf5036401e30ae297a2
 ---
 
 # Iconos mediante CSS, sin runtime
