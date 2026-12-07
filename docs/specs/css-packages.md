@@ -56,6 +56,8 @@ A family class and an icon class rarely set the same property on one element, so
 
 A stylesheet of `@codenhub/styles` alone does not state it, and the order holds either way: it names `utilities.families` before it could meet `utilities.icons`, so an icons stylesheet loaded after it adds `utilities.icons` after the families, and one loaded before it states the order itself. Stated in every styles stylesheet, it would change their bytes in a release and no page's cascade.
 
+The statement `frisket build` writes first names the four layers and no sublayer. `frisket` knows no package, and a sublayer it named would be placed before any a source states, so a third package writing into `utilities.acme` could not put its sublayer before ours. Each package that writes into a sublayer states that sublayer's place itself.
+
 An icon's reduced-motion rules keep their `!important`. An important declaration beats every normal one, in any layer, so moving them into the layer changes nothing for a reader who asked for reduced motion.
 
 ### Why a sublayer of `utilities`
