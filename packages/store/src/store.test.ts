@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, expectTypeOf, it, vi } from "vitest";
 
 import { memoryDriver } from "./drivers/memory";
 import { StoreError } from "./errors";
@@ -608,6 +608,36 @@ describe("createStore", () => {
         expect((error as StoreError).message).not.toContain("secret-text");
       },
     );
+
+    it("writes the schema's input and reads its output", async () => {
+      interface Input {
+        title: string;
+        edits?: number;
+      }
+      interface Output {
+        title: string;
+        edits: number;
+      }
+      const withDefaults: StandardSchemaV1<Input, Output> = {
+        "~standard": {
+          version: 1,
+          vendor: "test",
+          validate: (value) => {
+            const input = value as Input;
+            return { value: { title: input.title, edits: input.edits ?? 0 } };
+          },
+        },
+      };
+      const drafts = createStore({ driver: memoryDriver(), schema: withDefaults });
+
+      expectTypeOf(drafts.set).parameter(1).toEqualTypeOf<Input>();
+      expectTypeOf(drafts.get).returns.resolves.toEqualTypeOf<Output | undefined>();
+      expectTypeOf(drafts.update).parameter(1).parameter(0).toEqualTypeOf<Output | undefined>();
+      expectTypeOf(drafts.update).returns.resolves.toEqualTypeOf<Input | undefined>();
+
+      await drafts.set("1", { title: "Hello" });
+      await expect(drafts.get("1")).resolves.toEqual({ title: "Hello", edits: 0 });
+    });
 
     it.each(["throws", "rejects"] as const)(
       "rejects with store.invalid_value and no cause when validate %s",

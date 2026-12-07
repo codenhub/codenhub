@@ -44,12 +44,12 @@ export default {
 ### createStore
 
 ```ts
-export declare function createStore<TSchema extends StandardSchemaV1>(options: StoreSchemaOptions<TSchema>): Store<StandardSchemaV1.InferOutput<TSchema>>;
+export declare function createStore<TSchema extends StandardSchemaV1>(options: StoreSchemaOptions<TSchema>): Store<StandardSchemaV1.InferOutput<TSchema>, StandardSchemaV1.InferInput<TSchema>>;
 ```
 
 Creates a store: typed, validated access to the keys under one prefix of a driver.
 
-Creating a store does no I/O. Values are stored as JSON text, so every driver reads back exactly what was stored, and `set` refuses anything JSON would change. With a `schema`, every value read is validated and the schema's output is returned.
+Creating a store does no I/O. Values are stored as JSON text, so every driver reads back exactly what was stored, and `set` refuses anything JSON would change. With a `schema`, every value read is validated and the schema's output is returned, while `set` and `update` take the schema's input.
 
 **Parameters**
 
@@ -643,12 +643,12 @@ Result produced by Standard Schema validation.
 ### Store
 
 ```ts
-export interface Store<TValue> {
+export interface Store<TValue, TInput = TValue> {
     get(key: string): Promise<TValue | undefined>;
-    set(key: string, value: TValue): Promise<void>;
+    set(key: string, value: TInput): Promise<void>;
     has(key: string): Promise<boolean>;
     delete(key: string): Promise<void>;
-    update(key: string, updater: StoreUpdater<TValue>): Promise<TValue | undefined>;
+    update(key: string, updater: StoreUpdater<TValue, TInput>): Promise<TInput | undefined>;
     keys(): Promise<string[]>;
     clear(): Promise<void>;
 }
@@ -662,7 +662,8 @@ Failures reject: a key that is empty, too long or not well-formed Unicode, and a
 
 **Type parameters**
 
-- `TValue` — What every key holds. With a schema it is the schema's output.
+- `TValue` — What every key holds, as read. With a schema it is the schema's output.
+- `TInput` — What `set` and `update` write. With a schema it is the schema's input, so a field the schema fills in with a default may be left out; without one it is `TValue`.
 
 #### Store › clear
 
@@ -719,7 +720,7 @@ Lists the keys of this store, without its prefix, sorted by UTF-16 code unit.
 #### Store › set
 
 ```ts
-set(key: string, value: TValue): Promise<void>;
+set(key: string, value: TInput): Promise<void>;
 ```
 
 Stores `value` under `key`. The value is copied when the call is made, so changing it afterwards changes nothing stored.
@@ -732,7 +733,7 @@ Stores `value` under `key`. The value is copied when the call is made, so changi
 #### Store › update
 
 ```ts
-update(key: string, updater: StoreUpdater<TValue>): Promise<TValue | undefined>;
+update(key: string, updater: StoreUpdater<TValue, TInput>): Promise<TInput | undefined>;
 ```
 
 Reads the value under `key`, passes it to `updater`, and stores what it returns, with no other call on that key through the same driver object in between. While `updater` runs, the key is held, so `updater` must not await another call on that key, or `keys()` or `clear()` of a store covering it, through the same driver object: that call waits for the update, and neither finishes.
@@ -938,10 +939,15 @@ Why a store call failed, as `StoreError.code` names it.
 ### StoreUpdater
 
 ```ts
-export type StoreUpdater<TValue> = (current: TValue | undefined) => MaybePromise<TValue | undefined>;
+export type StoreUpdater<TValue, TInput = TValue> = (current: TValue | undefined) => MaybePromise<TInput | undefined>;
 ```
 
 Called by `Store.update` with the value stored now.
+
+**Type parameters**
+
+- `TValue` — What the store reads.
+- `TInput` — What the store writes; with a schema, the schema's input.
 
 ## Variables
 

@@ -360,16 +360,16 @@ const Draft = z.object({
 const drafts = createStore({ driver: indexedDbDriver(), prefix: "draft:", schema: Draft });
 ```
 
-The store's type now comes from the schema's output, so no type argument is needed. Any library implementing [Standard Schema](https://standardschema.dev) works, such as zod, valibot, ArkType or `@codenhub/validation`, and its `validate` may be synchronous or asynchronous.
+The store's types now come from the schema, so no type argument is needed: `get` returns the schema's output, and `set` and `update` take its input, so `drafts.set("42", { title, body })` may leave out `edits`, which the schema fills in on the next read. Any library implementing [Standard Schema](https://standardschema.dev) works, such as zod, valibot, ArkType or `@codenhub/validation`, and its `validate` may be synchronous or asynchronous.
 
 What the schema checks, and what it does not:
 
 - **`get` and `update` validate** the value they read: `get` returns the schema's output, and `update` passes it to the updater. A schema that fills in defaults, like `edits` above, therefore upgrades a draft saved before the field existed: it reads back with `edits: 0`.
 - **A value that fails** rejects the call with a `StoreError` whose code is `store.invalid_value`. In `update`, `updater` is not called and nothing is written. The error holds no `cause` and no issues, because a schema's messages can quote the stored data; [Errors](docs/errors.md#storeinvalid_value) shows how to recover.
 - **`has` does not validate.** It reports whether anything is stored.
-- **`set`, and what `update` writes and returns, are not validated.** They are checked as JSON only, since TypeScript already holds them to the schema's output type. The schema runs on the next read.
+- **`set`, and what `update` writes and returns, are not validated.** They are checked as JSON only, since TypeScript already holds them to the schema's input type. The schema runs on the next read.
 
-Because a value is written as the schema's output and read back through the schema's input, use a schema whose output it accepts as input, and whose output is JSON. A schema that turns a string into a `Date`, such as `z.coerce.date()`, produces values `set` refuses, since a `Date` is not JSON; keep the string in the schema and convert it where you use it.
+Because an `update` usually writes back what it read, the schema's output goes back in as its input, so use a schema whose output it accepts as input, and whose output is JSON. A schema that turns a string into a `Date`, such as `z.coerce.date()`, produces values `set` refuses, since a `Date` is not JSON; keep the string in the schema and convert it where you use it.
 
 Here is the drafts store with the schema, saving an edit:
 
@@ -926,7 +926,7 @@ The package is rebuilt from a store of one typed object in `localStorage` into a
 
 - **`createStore({ driver, prefix, schema })`** with `get`, `set`, `has`, `delete`, `update`, `keys` and `clear`, each returning a promise. Calls on one key run in the order they were made, so concurrent `update` calls lose nothing. See [Stores](docs/stores.md).
 - **Drivers**: `memoryDriver`, `webStorageDriver` (`localStorage` or `sessionStorage`), `indexedDbDriver`, `cloudflareKvDriver` and `durableObjectDriver` from `@codenhub/store`, and `fileSystemDriver` from `@codenhub/store/node`, which writes each key to its own file through a flushed temporary file. A driver is a five-method interface, so you can write your own. See [Drivers](docs/drivers.md).
-- **Validation with any Standard Schema**, such as `@codenhub/validation`, zod or valibot, through the `schema` option. Every value read is validated, and the schema's output is returned.
+- **Validation with any Standard Schema**, such as `@codenhub/validation`, zod or valibot, through the `schema` option. Every value read is validated and the schema's output is returned; `set` and `update` take the schema's input.
 - **`StoreError`** with a `code`: `store.read_failed`, `store.write_failed`, `store.quota_exceeded` or `store.invalid_value`, and **`storeErrors`**, end-user messages for each code, ready to register in an `@codenhub/error` registry. See [Errors](docs/errors.md).
 
 ## Changed

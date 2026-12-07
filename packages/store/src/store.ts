@@ -15,7 +15,7 @@ const DRIVER_METHODS = ["get", "set", "delete", "keys", "clear"] as const;
  * @remarks
  * Creating a store does no I/O. Values are stored as JSON text, so every driver reads back exactly
  * what was stored, and `set` refuses anything JSON would change. With a `schema`, every value read is
- * validated and the schema's output is returned.
+ * validated and the schema's output is returned, while `set` and `update` take the schema's input.
  *
  * @example
  * ```ts
@@ -39,7 +39,7 @@ const DRIVER_METHODS = ["get", "set", "delete", "keys", "clear"] as const;
  */
 export function createStore<TSchema extends StandardSchemaV1>(
   options: StoreSchemaOptions<TSchema>,
-): Store<StandardSchemaV1.InferOutput<TSchema>>;
+): Store<StandardSchemaV1.InferOutput<TSchema>, StandardSchemaV1.InferInput<TSchema>>;
 /**
  * Creates a store whose values are typed but not validated: a value read is trusted to be a `TValue`.
  *

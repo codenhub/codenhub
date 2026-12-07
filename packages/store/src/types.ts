@@ -62,10 +62,12 @@ export interface StoreSchemaOptions<TSchema extends StandardSchemaV1> extends St
 /**
  * Called by {@link Store.update} with the value stored now.
  *
+ * @typeParam TValue - What the store reads.
+ * @typeParam TInput - What the store writes; with a schema, the schema's input.
  * @param current - The stored value, or `undefined` when there is none.
  * @returns The value to store, or `undefined` to remove the key.
  */
-export type StoreUpdater<TValue> = (current: TValue | undefined) => MaybePromise<TValue | undefined>;
+export type StoreUpdater<TValue, TInput = TValue> = (current: TValue | undefined) => MaybePromise<TInput | undefined>;
 
 /**
  * Typed, validated access to the keys under one prefix of a {@link StoreDriver}.
@@ -79,9 +81,11 @@ export type StoreUpdater<TValue> = (current: TValue | undefined) => MaybePromise
  * JSON, with a `TypeError`; a failing backend or a stored value that does not parse or validate, with a
  * {@link StoreError}.
  *
- * @typeParam TValue - What every key holds. With a schema it is the schema's output.
+ * @typeParam TValue - What every key holds, as read. With a schema it is the schema's output.
+ * @typeParam TInput - What `set` and `update` write. With a schema it is the schema's input, so a
+ *   field the schema fills in with a default may be left out; without one it is `TValue`.
  */
-export interface Store<TValue> {
+export interface Store<TValue, TInput = TValue> {
   /**
    * Reads the value stored under `key`.
    *
@@ -97,7 +101,7 @@ export interface Store<TValue> {
    * @throws TypeError when `value` is not JSON: see {@link JsonValue}.
    * @throws {@link StoreError} `store.write_failed`, or `store.quota_exceeded` when the backend is full.
    */
-  set(key: string, value: TValue): Promise<void>;
+  set(key: string, value: TInput): Promise<void>;
   /**
    * Reports whether anything is stored under `key`, without parsing or validating it.
    *
@@ -122,7 +126,7 @@ export interface Store<TValue> {
    * @throws {@link StoreError} as {@link Store.get} does, in which case `updater` is not called and nothing
    *   is written, and as {@link Store.set} does. An error `updater` throws rejects the call unchanged.
    */
-  update(key: string, updater: StoreUpdater<TValue>): Promise<TValue | undefined>;
+  update(key: string, updater: StoreUpdater<TValue, TInput>): Promise<TInput | undefined>;
   /**
    * Lists the keys of this store, without its prefix, sorted by UTF-16 code unit.
    *
