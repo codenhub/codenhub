@@ -3,7 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { expect, test } from "./fixtures";
-import { getColorDistance, ORIGIN } from "./test-utils";
+import { getColorDistance, ORIGIN, pointAt } from "./test-utils";
 
 /* `docs/internal/generated-palette.md`'s whole premise is that `./palette`'s
    values are provably identical to what the package's components render,
@@ -135,49 +135,60 @@ test.describe("generated palette", () => {
       /* oxlint-disable no-await-in-loop -- one page, hovered in turn: a real
          :hover, one element at a time, as a person's cursor triggers it. */
       for (const probe of probes.filter((entry) => entry.readsBg)) {
-        const element = page.locator(`[data-key="${probe.key}"]`);
+        const selector = `[data-key="${probe.key}"]`;
 
-        await element.hover();
+        await pointAt(page, selector);
         // With no transition, the value is final once the element matches `:hover`.
-        const hovered = await element.evaluate((node) => {
+        const hovered = await page.evaluate((query) => {
+          const node = document.querySelector(query)!;
           if (!node.matches(":hover")) {
             throw new Error(`${(node as HTMLElement).dataset.key} is not hovered after hover().`);
           }
           const styles = getComputedStyle(node);
           return { bg: styles.backgroundColor, edge: styles.borderTopColor };
-        });
+        }, selector);
 
         rest[probe.key].bgHover = hovered.bg;
         rest[probe.key].edgeHover = hovered.edge;
       }
 
+      /* Every token's span is added before any is read. Adding one and reading
+         it in turn made the browser restyle the whole page for each of the 735
+         reads, which in Firefox was most of this test's 64s. A span resolves
+         one `var()` and nothing selects it, so its neighbours cannot change it. */
       const generated = await page.evaluate(
         (probeList) => {
-          const read = (token: string) => {
-            const probe = document.createElement("span");
-            probe.style.color = `var(${token})`;
-            document.body.append(probe);
-            const value = getComputedStyle(probe).color;
-            probe.remove();
-            return value;
+          const spans: HTMLSpanElement[] = [];
+          const add = (token: string) => {
+            const span = document.createElement("span");
+            span.style.color = `var(${token})`;
+            spans.push(span);
+            return span;
           };
-          const values: Record<
-            string,
-            { bg?: string; bgHover?: string; edge?: string; edgeHover?: string; fg?: string }
-          > = {};
+          const added = probeList.map((probe) => ({
+            key: probe.key,
+            slots: {
+              ...(probe.readsBg
+                ? {
+                    bg: add(`--palette-${probe.name}-bg`),
+                    edge: add(`--palette-${probe.name}-edge`),
+                    bgHover: add(`--palette-${probe.name}-bg-hover`),
+                    edgeHover: add(`--palette-${probe.name}-edge-hover`),
+                  }
+                : {}),
+              ...(probe.readsFg ? { fg: add(`--palette-${probe.fgName}-fg`) } : {}),
+            },
+          }));
 
-          for (const probe of probeList) {
-            const bgSlots = probe.readsBg
-              ? {
-                  bg: read(`--palette-${probe.name}-bg`),
-                  edge: read(`--palette-${probe.name}-edge`),
-                  bgHover: read(`--palette-${probe.name}-bg-hover`),
-                  edgeHover: read(`--palette-${probe.name}-edge-hover`),
-                }
-              : {};
-            const fgSlots = probe.readsFg ? { fg: read(`--palette-${probe.fgName}-fg`) } : {};
-
-            values[probe.key] = { ...bgSlots, ...fgSlots };
+          document.body.append(...spans);
+          const values = Object.fromEntries(
+            added.map(({ key, slots }) => [
+              key,
+              Object.fromEntries(Object.entries(slots).map(([slot, span]) => [slot, getComputedStyle(span).color])),
+            ]),
+          ) as Record<string, { bg?: string; bgHover?: string; edge?: string; edgeHover?: string; fg?: string }>;
+          for (const span of spans) {
+            span.remove();
           }
 
           return values;
