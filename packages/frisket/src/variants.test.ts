@@ -3,9 +3,9 @@ import { describe, expect, it } from "vitest";
 import { LAYER_ORDER, LAYERS, sortKey, splitVariant, VARIANTS } from "./variants.ts";
 
 describe("LAYER_ORDER", () => {
-  it("names the four layers, then the two sublayers of utilities, families first", () => {
-    expect(LAYER_ORDER).toBe("@layer theme,base,components,utilities;@layer utilities.families,utilities.icons;");
-    expect(LAYER_ORDER.startsWith(`@layer ${LAYERS.join(",")};`)).toBe(true);
+  it("names the four layers in their order and no sublayer", () => {
+    expect(LAYER_ORDER).toBe("@layer theme,base,components,utilities;");
+    expect(LAYER_ORDER).toBe(`@layer ${LAYERS.join(",")};`);
   });
 });
 
