@@ -776,7 +776,7 @@ These throw synchronously, so they fail when your module loads:
 - **An option that does not exist**, such as `createStore({ driver, prefx: "draft:" })`. Every function that takes options refuses names it does not know, so a typo cannot silently fall back to a default. Fix the name.
 - **An options argument that is not an object.**
 - **`createStore`: a `driver` that is not an object, or lacks one of `get`, `set`, `delete`, `keys` and `clear`.** The message names the missing method. Pass a driver, such as `indexedDbDriver()`; note the call parentheses.
-- **`createStore`: a `prefix` that is not a string, or is not well-formed Unicode.**
+- **`createStore`: a `prefix` that is not a string, is not well-formed Unicode, or is 512 UTF-8 bytes or longer.** A prefix that long leaves no room for a key under the 512-byte limit. Shorten it.
 - **`createStore`: a `schema` that is not a Standard Schema.** Pass the schema object itself, such as `z.object({ ... })`, not its type or its `parse` function.
 - **`indexedDbDriver`: a `database` that is not a non-empty string.**
 - **`fileSystemDriver`: a `directory` that is not a non-empty string.**
