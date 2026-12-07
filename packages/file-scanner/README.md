@@ -4,7 +4,7 @@ Finds, reads, and watches the files of a project that a build reads as text: glo
 
 This package is private and repository-local. It is not published: each package that uses it, today `@codenhub/styles` and `frisket`, declares it as a `workspace:*` dependency, and each public one lists it in `codenhub.bundled` and inlines it into its own build, as [A private workspace package](../../docs/specs/packages-lifecycle.md#a-private-workspace-package) describes. A change here reaches consumers only through those packages' releases, so it passes the gate for each of them, `pnpm verify file-scanner frisket styles`, and is named in their changelogs.
 
-Nothing in it is about CSS: which words in a file count, and what is written from them, stays with each caller. Its name says what it does rather than who uses it, so that it can serve another tool, or be published, without a rename, as the [repository roadmap](../../docs/roadmap.md#current-focus) records.
+Nothing in it is about CSS: which words in a file count, and what is written from them, stays with each caller. Its name says what it does rather than who uses it, so that it can serve another tool, or be published, without a rename, as the [repository roadmap](../../docs/roadmap.md#notes) records.
 
 It holds:
 

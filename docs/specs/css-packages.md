@@ -8,7 +8,7 @@ scope: The CSS that `@codenhub/styles` and `@codenhub/icons` write, wherever bot
 
 ## Purpose
 
-A project uses `@codenhub/styles`, `@codenhub/icons`, or both, with or without Tailwind, and gets the same result, as [the roadmap](../roadmap.md#current-focus) records. Each package was designed alone, so "both on one page" is not settled anywhere: where an icon's rule stands against a component's or a utility's, which variants each takes, and which names each may use. This document settles it. It is what `@codenhub/icons` is brought to, and what each package's `frisket` source writes.
+A project uses `@codenhub/styles`, `@codenhub/icons`, or both, with or without Tailwind, and gets the same result, as [the roadmap](../roadmap.md#notes) records. Each package was designed alone, so "both on one page" is not settled anywhere: where an icon's rule stands against a component's or a utility's, which variants each takes, and which names each may use. This document settles it. It is what `@codenhub/icons` is brought to, and what each package's `frisket` source writes.
 
 What each package draws, and how, stays in its own documentation: [the styles model](../../packages/styles/docs/internal/model.md) and [the icons registry](../../packages/icons/docs/internal/registry-architecture.md). This document holds only what the two must agree on.
 
