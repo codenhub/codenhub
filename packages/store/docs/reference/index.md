@@ -57,7 +57,7 @@ Creating a store does no I/O. Values are stored as JSON text, so every driver re
 
 **Returns** — The store.
 
-**Throws** — TypeError when an option is unknown, the driver lacks a method, the prefix is not a well-formed string, or the schema is not a Standard Schema.
+**Throws** — TypeError when an option is unknown, the driver lacks a method, the prefix is not a well-formed string shorter than 512 UTF-8 bytes, or the schema is not a Standard Schema.
 
 **Example**
 
@@ -93,7 +93,7 @@ Creates a store whose values are typed but not validated: a value read is truste
 
 **Returns** — The store.
 
-**Throws** — TypeError when an option is unknown, the driver lacks a method, or the prefix is not a well-formed string.
+**Throws** — TypeError when an option is unknown, the driver lacks a method, or the prefix is not a well-formed string shorter than 512 UTF-8 bytes.
 
 ### durableObjectDriver
 
@@ -954,7 +954,24 @@ Called by `Store.update` with the value stored now.
 ### storeErrors
 
 ```ts
-export declare const storeErrors: Readonly<Record<StoreErrorCode, ErrorFeedback>>;
+export declare const storeErrors: {
+    readonly "store.read_failed": {
+        readonly message: "We couldn't load your saved data. Try again in a moment.";
+        readonly source: "store";
+    };
+    readonly "store.write_failed": {
+        readonly message: "We couldn't save your changes. Try again in a moment.";
+        readonly source: "store";
+    };
+    readonly "store.quota_exceeded": {
+        readonly message: "We couldn't save your changes because storage is full. Free up some space and try again.";
+        readonly source: "store";
+    };
+    readonly "store.invalid_value": {
+        readonly message: "We couldn't read your saved data because it is damaged or out of date.";
+        readonly source: "store";
+    };
+};
 ```
 
 End-user feedback for every [`StoreErrorCode`](#storeerrorcode), for registering in an `@codenhub/error` registry.

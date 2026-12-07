@@ -20,6 +20,21 @@ export function checkKeyText(text: unknown, name: string, functionName: string):
 }
 
 /**
+ * Checks a store's prefix: well-formed text that leaves room for at least a one-byte key, so a store
+ * whose every call would be refused fails when it is created instead.
+ *
+ * @throws TypeError naming the rule, never the prefix.
+ */
+export function checkPrefix(prefix: unknown, functionName: string): asserts prefix is string {
+  checkKeyText(prefix, "options.prefix", functionName);
+  if (prefix.length >= ALWAYS_SHORT_ENOUGH && utf8Length(prefix) >= MAX_KEY_BYTES) {
+    throw new TypeError(
+      `${functionName}: options.prefix must be shorter than ${MAX_KEY_BYTES} UTF-8 bytes, leaving room for a key.`,
+    );
+  }
+}
+
+/**
  * Joins a store's prefix and a key into the key its driver sees.
  *
  * @throws TypeError when the key is not a non-empty well-formed string, the joined key is `.` or `..`,

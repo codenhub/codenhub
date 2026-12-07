@@ -9,6 +9,7 @@ interface ScenarioWindow {
   fillLocalStorage(): Promise<string>;
   openUpgraded(version: number, withEntries: boolean): Promise<unknown>;
   openHeld(): Promise<string>;
+  yieldToOthers(): Promise<string>;
 }
 
 const DRIVERS = ["memory", "localStorage", "sessionStorage", "indexedDb"];
@@ -68,6 +69,15 @@ test("indexedDb rejects calls while other code holds the database open, and work
   await load(page);
   expect(await page.evaluate(() => (globalThis as unknown as ScenarioWindow).openHeld())).toBe(
     "store.write_failed,store.read_failed,1",
+  );
+});
+
+test("indexedDb closes its connection when other code deletes or upgrades the database, then reopens it", async ({
+  page,
+}) => {
+  await load(page);
+  expect(await page.evaluate(() => (globalThis as unknown as ScenarioWindow).yieldToOthers())).toBe(
+    "deleted,undefined,upgraded,2",
   );
 });
 

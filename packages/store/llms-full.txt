@@ -131,7 +131,7 @@ It also means the store accepts only values JSON represents exactly: strings, fi
 
 ### Reads can be validated
 
-A type argument such as `createStore<Draft>` tells TypeScript what the store holds; it checks nothing at run time. Stored data can be wrong anyway: written by an older version of your app, edited by a user in the browser's developer tools, or left by other code under the same key. Give the store a `schema` and every value it reads passes through it:
+A type argument such as `createStore<Draft>` tells TypeScript what the store holds; it checks nothing at run time. Stored data can be wrong anyway, because storage outlives the code that wrote it: written by an older version of your app, edited by a user in the browser's developer tools, or left by other code under the same key. Give the store a `schema` and every value it reads passes through it:
 
 ```ts
 import { createStore, indexedDbDriver } from "@codenhub/store";
@@ -146,7 +146,7 @@ Any Standard Schema works: zod, valibot, ArkType, `@codenhub/validation`, and ot
 
 ### Calls on one key run in order
 
-Every method is asynchronous, and calls naming the same key through one driver object run one after another, in the order you made them. `update(key, fn)` builds on that: it reads the value, passes it to your function, and writes the result, with no other call on that key slipping in between. Across driver objects, browser tabs, processes or Cloudflare locations nothing is coordinated, and the last write wins. [Ordering and concurrency](docs/stores.md#ordering-and-concurrency) has the details.
+Every method is asynchronous, and calls naming the same key through one driver object run one after another, in the order you made them. `update(key, fn)` builds on that: it reads the value, passes it to your function, and writes the result, with no other call on that key slipping in between. Across driver objects, browser tabs, processes or Cloudflare locations nothing is coordinated, and the last write wins; nobody tells the one that lost. [Ordering and concurrency](docs/stores.md#ordering-and-concurrency) has the details.
 
 ### Failures say what failed, not what you stored
 
@@ -167,7 +167,7 @@ Knowing where the edges are saves a rewrite later, so here they are:
 - **No expiry.** A value stays until you delete it. Store a timestamp in the value and check it on read, or use a backend's own expiry, such as Workers KV's `expirationTtl`, through its own API.
 - **No change notifications.** A store does not tell you when another tab, process or Worker changed a value. In a browser, listen for the `storage` event yourself, or use a `BroadcastChannel`.
 - **No binary values.** Values are JSON text, so a `Blob`, an `ArrayBuffer` or a file has to be encoded, such as to base64, or kept elsewhere, such as in IndexedDB directly or Cloudflare R2.
-- **No synchronous reads.** Every method returns a promise, even on a driver whose backend answers at once. A value needed before the first render has to be awaited, or read from the backend directly.
+- **No synchronous reads.** Every method returns a promise, even on a driver whose backend answers at once; a promise is a promise. A value needed before the first render has to be awaited, or read from the backend directly.
 
 ## Reading path
 
@@ -210,7 +210,7 @@ Creating a store does no I/O, so it is safe at module load, even on a server whe
 
 - **An unknown option.** `createStore({ driver, prefx: "draft:" })` throws, naming `options.prefx`, instead of quietly creating a store with no prefix.
 - **A driver without one of its methods.** The driver must have `get`, `set`, `delete`, `keys` and `clear`; the message names the one that is missing.
-- **A prefix that is not a string, or holds a lone surrogate.** Prefixes follow the same Unicode rule as keys, described under [Keys and prefixes](#keys-and-prefixes).
+- **A prefix that is not a string, holds a lone surrogate, or is 512 UTF-8 bytes or longer.** Prefixes follow the same Unicode rule as keys, described under [Keys and prefixes](#keys-and-prefixes), and must leave room for a key under the 512-byte limit, since a store with no room would refuse every call.
 - **A schema that is not a Standard Schema**, meaning an object without a `~standard.validate` function.
 
 The store it returns is frozen, and holds no state of its own beyond its options: every call goes to the driver, nothing is cached.
@@ -266,7 +266,7 @@ What `updater` returns decides what happens:
 - **A value** is stored, after the same JSON check as `set`.
 - **`undefined`** removes the key. `(current) => current && { ...current, title: "Hello" }` therefore changes a draft that exists and leaves a missing one missing.
 
-`updater` receives `undefined` when nothing is stored, and may be `async`. While it runs, other calls on the same key through the same driver object wait, so keep it short and avoid awaiting anything slow in it.
+`updater` receives `undefined` when nothing is stored, and may be `async`. While it runs, other calls on the same key through the same driver object wait, so keep it short and avoid awaiting anything slow in it: everything else on that key is standing in line behind it.
 
 When something fails, nothing half-happens:
 
@@ -285,7 +285,7 @@ Lists the keys of this store, without its prefix, sorted by UTF-16 code unit, wh
 await drafts.keys(); // ["17", "42", "Z", "a"]
 ```
 
-The sort compares code units, not human alphabetical order, so `"Z"` comes before `"a"` and `"10"` before `"9"`. Sort again with `Intl.Collator` for display.
+The sort compares code units, not human alphabetical order, so `"Z"` comes before `"a"` and `"10"` before `"9"`. It is the same on every runtime and convincing to no human, so sort again with `Intl.Collator` for display.
 
 How much a listing costs depends on the driver: some read every key they hold to find the ones under a prefix. [Drivers](docs/drivers.md#choosing-a-driver) compares them.
 
@@ -392,7 +392,7 @@ await Promise.all([drafts.update("42", (current) => current && { ...current, edi
 // edits went up by 2: the second update read what the first one wrote
 ```
 
-Two `get`-then-`set` pairs in the same situation would both read the old value and one edit would be lost; use `update` whenever the new value depends on the old one.
+Two `get`-then-`set` pairs in the same situation would both read the old value and one edit would be lost, with no error to show for it; use `update` whenever the new value depends on the old one.
 
 While an updater runs, its key is held. An updater that awaits another call on the same key, or `keys()` or `clear()` of a store covering it, through the same driver, never finishes: that call waits for the update, which waits for the updater. Read what the updater needs before calling `update`.
 
@@ -445,7 +445,7 @@ The drafts live in IndexedDB, which works only in a browser. [Drivers](docs/driv
 
 <!-- Source: docs/drivers.md -->
 
-# Drivers
+# Where the values live
 
 A driver is where a store's values actually live. This page helps you pick one, then goes through each driver: its options and defaults, how long it keeps data, how big a value can be, what it costs to list or clear keys, and how it fails. It ends with writing a driver for a backend the package does not cover. The store's API is the same on all of them, so the writing app's drafts store from [Using a store](docs/stores.md) moves between them by changing one line.
 
@@ -502,7 +502,7 @@ const driver = typeof indexedDB === "undefined" ? memoryDriver() : indexedDbDriv
 
 A memory driver on a server is shared by every request the process serves. Do not keep one user's data in a module-level memory store on a server unless every key includes something that identifies the user.
 
-The memory driver never fails, beyond running out of memory.
+The memory driver never fails, beyond running out of memory, at which point the store is the least of your process's problems.
 
 ## Web Storage
 
@@ -597,7 +597,7 @@ File names encode the key, so that keys differing only in case get files of thei
 - Every other character is written as `%` and two hex digits for each of its UTF-8 bytes: `:` becomes `%3a`, three bytes, `é` becomes `%c3%a9`, six, and most emoji take twelve.
 - The name ends in `.json`. A name Windows reserves for a device, such as `con` or `lpt1`, has its first letter encoded too.
 
-The draft with key `"42"` in a store with prefix `draft:` is stored in `draft%3a42.json`.
+The draft with key `"42"` in a store with prefix `draft:` is stored in `draft%3a42.json`. Not pretty, but no file system argues with it.
 
 File systems allow file names of up to 255 bytes, so the encoded full key, prefix included, can take at most 250 bytes before `.json`. That is 250 lowercase letters or digits, 125 uppercase letters, 83 ASCII punctuation characters such as `:`, or 41 accented letters such as `é`, far below the 512-byte key limit of the other drivers. A key over that limit cannot be stored: `set` and `delete` reject with `store.write_failed`, and `get`, `has` and `update` with `store.read_failed`, each with a `RangeError` as its `cause`. Keep keys on this driver short and lowercase, or hash long ones.
 
@@ -673,7 +673,7 @@ The package describes the part of the storage it uses as the `DurableObjectStora
 
 ## Writing a driver
 
-When your data lives somewhere the package does not cover, such as SQLite, Redis or a browser extension's storage, write a driver: an object with five methods that move text. The store does everything else. It checks keys, adds its prefix, turns values into JSON and back, validates, orders calls on each key, sorts listed keys, and wraps every error your driver throws in a `StoreError`.
+When your data lives somewhere the package does not cover, such as SQLite, Redis or a browser extension's storage, write a driver: an object with five methods that move text. The store does everything else, and everything else is most of the work. It checks keys, adds its prefix, turns values into JSON and back, validates, orders calls on each key, sorts listed keys, and wraps every error your driver throws in a `StoreError`.
 
 The `StoreDriver` type describes the contract:
 
@@ -687,7 +687,7 @@ The `StoreDriver` type describes the contract:
 
 Each method may return its result directly or as a promise, so a synchronous backend needs no `async`. The store never passes an empty key, and every key it passes is well-formed Unicode of at most 512 UTF-8 bytes.
 
-A driver throws whatever its backend throws, and never catches an error to hide it. The store turns the error into a `StoreError` with the backend's error as `cause`, using `store.read_failed` for `get` and `keys`, `store.write_failed` for `set`, `delete` and `clear`, and, for those three only, `store.quota_exceeded` for any error named `QuotaExceededError` or `NS_ERROR_DOM_QUOTA_REACHED` or with the code `ENOSPC` or `EDQUOT`. Throw an error your backend can be recognized by, and the store reports a full backend correctly.
+A driver throws whatever its backend throws, and never catches an error to hide it: a swallowed error only comes back later, as a mystery. The store turns the error into a `StoreError` with the backend's error as `cause`, using `store.read_failed` for `get` and `keys`, `store.write_failed` for `set`, `delete` and `clear`, and, for those three only, `store.quota_exceeded` for any error named `QuotaExceededError` or `NS_ERROR_DOM_QUOTA_REACHED` or with the code `ENOSPC` or `EDQUOT`. Throw an error your backend can be recognized by, and the store reports a full backend correctly.
 
 Here is a driver over SQLite, using Node.js's built-in `node:sqlite`:
 
@@ -739,7 +739,7 @@ Every driver fails in its own way, and the store sorts all of those failures int
 
 <!-- Source: docs/errors.md -->
 
-# Errors
+# When storage says no
 
 This page covers everything a store or driver can throw or reject with, and what to do about each. Storage fails more often than people expect: disks fill up, browsers block storage in private windows, users edit `localStorage` by hand. The package sorts all of it into two kinds of error, so your code can tell a bug from bad luck.
 
@@ -776,7 +776,7 @@ These throw synchronously, so they fail when your module loads:
 - **An option that does not exist**, such as `createStore({ driver, prefx: "draft:" })`. Every function that takes options refuses names it does not know, so a typo cannot silently fall back to a default. Fix the name.
 - **An options argument that is not an object.**
 - **`createStore`: a `driver` that is not an object, or lacks one of `get`, `set`, `delete`, `keys` and `clear`.** The message names the missing method. Pass a driver, such as `indexedDbDriver()`; note the call parentheses.
-- **`createStore`: a `prefix` that is not a string, or is not well-formed Unicode.**
+- **`createStore`: a `prefix` that is not a string, is not well-formed Unicode, or is 512 UTF-8 bytes or longer.** A prefix that long leaves no room for a key under the 512-byte limit. Shorten it.
 - **`createStore`: a `schema` that is not a Standard Schema.** Pass the schema object itself, such as `z.object({ ... })`, not its type or its `parse` function.
 - **`indexedDbDriver`: a `database` that is not a non-empty string.**
 - **`fileSystemDriver`: a `directory` that is not a non-empty string.**

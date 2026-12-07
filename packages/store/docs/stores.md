@@ -35,7 +35,7 @@ Creating a store does no I/O, so it is safe at module load, even on a server whe
 
 - **An unknown option.** `createStore({ driver, prefx: "draft:" })` throws, naming `options.prefx`, instead of quietly creating a store with no prefix.
 - **A driver without one of its methods.** The driver must have `get`, `set`, `delete`, `keys` and `clear`; the message names the one that is missing.
-- **A prefix that is not a string, or holds a lone surrogate.** Prefixes follow the same Unicode rule as keys, described under [Keys and prefixes](#keys-and-prefixes).
+- **A prefix that is not a string, holds a lone surrogate, or is 512 UTF-8 bytes or longer.** Prefixes follow the same Unicode rule as keys, described under [Keys and prefixes](#keys-and-prefixes), and must leave room for a key under the 512-byte limit, since a store with no room would refuse every call.
 - **A schema that is not a Standard Schema**, meaning an object without a `~standard.validate` function.
 
 The store it returns is frozen, and holds no state of its own beyond its options: every call goes to the driver, nothing is cached.
@@ -91,7 +91,7 @@ What `updater` returns decides what happens:
 - **A value** is stored, after the same JSON check as `set`.
 - **`undefined`** removes the key. `(current) => current && { ...current, title: "Hello" }` therefore changes a draft that exists and leaves a missing one missing.
 
-`updater` receives `undefined` when nothing is stored, and may be `async`. While it runs, other calls on the same key through the same driver object wait, so keep it short and avoid awaiting anything slow in it.
+`updater` receives `undefined` when nothing is stored, and may be `async`. While it runs, other calls on the same key through the same driver object wait, so keep it short and avoid awaiting anything slow in it: everything else on that key is standing in line behind it.
 
 When something fails, nothing half-happens:
 
@@ -110,7 +110,7 @@ Lists the keys of this store, without its prefix, sorted by UTF-16 code unit, wh
 await drafts.keys(); // ["17", "42", "Z", "a"]
 ```
 
-The sort compares code units, not human alphabetical order, so `"Z"` comes before `"a"` and `"10"` before `"9"`. Sort again with `Intl.Collator` for display.
+The sort compares code units, not human alphabetical order, so `"Z"` comes before `"a"` and `"10"` before `"9"`. It is the same on every runtime and convincing to no human, so sort again with `Intl.Collator` for display.
 
 How much a listing costs depends on the driver: some read every key they hold to find the ones under a prefix. [Drivers](drivers.md#choosing-a-driver) compares them.
 
@@ -217,7 +217,7 @@ await Promise.all([drafts.update("42", (current) => current && { ...current, edi
 // edits went up by 2: the second update read what the first one wrote
 ```
 
-Two `get`-then-`set` pairs in the same situation would both read the old value and one edit would be lost; use `update` whenever the new value depends on the old one.
+Two `get`-then-`set` pairs in the same situation would both read the old value and one edit would be lost, with no error to show for it; use `update` whenever the new value depends on the old one.
 
 While an updater runs, its key is held. An updater that awaits another call on the same key, or `keys()` or `clear()` of a store covering it, through the same driver, never finishes: that call waits for the update, which waits for the updater. Read what the updater needs before calling `update`.
 

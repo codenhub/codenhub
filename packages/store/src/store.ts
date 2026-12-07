@@ -1,6 +1,6 @@
 import { StoreError, type StoreErrorCode } from "./errors";
 import { encodeJson } from "./json";
-import { checkKeyText, fullKey, isAddressable } from "./keys";
+import { checkPrefix, fullKey, isAddressable } from "./keys";
 import { readOptions } from "./options";
 import { onKey, onPrefix } from "./queue";
 import type { StandardSchemaV1 } from "./standard-schema";
@@ -35,7 +35,7 @@ const DRIVER_METHODS = ["get", "set", "delete", "keys", "clear"] as const;
  * @param options - The driver, an optional prefix, and an optional schema.
  * @returns The store.
  * @throws TypeError when an option is unknown, the driver lacks a method, the prefix is not a well-formed
- *   string, or the schema is not a Standard Schema.
+ *   string shorter than 512 UTF-8 bytes, or the schema is not a Standard Schema.
  */
 export function createStore<TSchema extends StandardSchemaV1>(
   options: StoreSchemaOptions<TSchema>,
@@ -47,7 +47,7 @@ export function createStore<TSchema extends StandardSchemaV1>(
  * @param options - The driver and an optional prefix.
  * @returns The store.
  * @throws TypeError when an option is unknown, the driver lacks a method, or the prefix is not a
- *   well-formed string.
+ *   well-formed string shorter than 512 UTF-8 bytes.
  */
 export function createStore<TValue = unknown>(options: StoreOptions & { readonly schema?: undefined }): Store<TValue>;
 export function createStore(options: StoreOptions & { readonly schema?: StandardSchemaV1 }): Store<unknown> {
@@ -63,7 +63,7 @@ export function createStore(options: StoreOptions & { readonly schema?: Standard
   }
   // Only a missing prefix means none: a `null` from JavaScript is refused rather than widening the store to the whole backend.
   const prefix = read.prefix === undefined ? "" : read.prefix;
-  checkKeyText(prefix, "options.prefix", "createStore");
+  checkPrefix(prefix, "createStore");
   const schema = read.schema as StandardSchemaV1 | undefined;
   const standard = schema === undefined ? undefined : readSchema(schema);
 
