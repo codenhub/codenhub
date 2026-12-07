@@ -83,7 +83,10 @@ describe("dist/utilities.json", () => {
     expect(names).toEqual(UTILITIES);
   });
 
-  test("writes each utility as Tailwind does, plain and under each variant", () => {
+  /* About 35,000 candidates, each rendered and minified twice: 2.5 s alone on a 20-core,
+     16 GB Windows 11 machine, up to 8 s in a full suite run, and 13 s alone on a loaded one
+     (#823), close to the 15 s default. A hang still fails, only later. */
+  test("writes each utility as Tailwind does, plain and under each variant", { timeout: 60_000 }, () => {
     const expected = design.candidatesToCss(withVariants);
     const mismatches: string[] = [];
 
