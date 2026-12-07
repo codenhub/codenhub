@@ -352,11 +352,13 @@
         "fileSystemDriver": {
           "files": {
             "src/drivers/file-system.ts": {
-              "bytes": 1755,
+              "bytes": 1977,
               "declarations": {
                 "fileSystemDriver": 730,
                 "keyOf": 507,
                 "fileName": 351,
+                "replace": 148,
+                "isBusy": 74,
                 "RESERVED_NAME": 44,
                 "isMissing": 40,
                 "HEX_BYTE": 18,
@@ -376,20 +378,22 @@
               }
             },
             "(unattributed)": {
-              "bytes": 207
+              "bytes": 257
             }
           },
-          "gzip": 1173,
-          "minified": 2224
+          "gzip": 1299,
+          "minified": 2496
         }
       },
       "files": {
         "src/drivers/file-system.ts": {
-          "bytes": 1755,
+          "bytes": 1977,
           "declarations": {
             "fileSystemDriver": 730,
             "keyOf": 507,
             "fileName": 351,
+            "replace": 148,
+            "isBusy": 74,
             "RESERVED_NAME": 44,
             "isMissing": 40,
             "HEX_BYTE": 18,
@@ -409,12 +413,12 @@
           }
         },
         "(unattributed)": {
-          "bytes": 207
+          "bytes": 257
         }
       },
-      "gzip": 1173,
-      "minified": 2224,
-      "sha256": "0246c9253082ea1807aecfe7fbd825aaf5add91d3b981c3074aa9d2bbfbff5aa"
+      "gzip": 1299,
+      "minified": 2496,
+      "sha256": "834ec60d80412d2f4208f566e1d2fa900880605199b5ed0c70340988e4e6a836"
     }
   }
 }
