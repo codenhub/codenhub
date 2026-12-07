@@ -148,7 +148,7 @@ Accepted:
 - strings, booleans and `null`;
 - finite numbers;
 - arrays of accepted values;
-- plain objects whose members are accepted values: objects made by a literal such as `{ title: "Hello" }`, by `JSON.parse`, or by `Object.create(null)`.
+- plain objects whose members are accepted values: objects made by a literal such as `{ title: "Hello" }`, by `JSON.parse`, or by `Object.create(null)`, in this realm or another, such as an iframe.
 
 Refused, with the fix for each:
 

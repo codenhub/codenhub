@@ -1,3 +1,5 @@
+import { runInNewContext } from "node:vm";
+
 import { describe, expect, it } from "vitest";
 
 import { encodeJson } from "./json";
@@ -40,6 +42,14 @@ describe("encodeJson", () => {
       expect(encodeJson(value, "set")).toBe('{"a":1}');
     });
 
+    it("encodes a plain object and an array made in another realm, such as an iframe", () => {
+      const value = runInNewContext(
+        '({ a: 1, nested: { list: [1, { b: "x" }] }, bare: Object.create(null) })',
+      ) as unknown;
+
+      expect(encodeJson(value, "set")).toBe('{"a":1,"nested":{"list":[1,{"b":"x"}]},"bare":{}}');
+    });
+
     it("leaves out an object member whose value is undefined", () => {
       expect(encodeJson({ a: 1, b: undefined }, "set")).toBe('{"a":1}');
     });
@@ -72,6 +82,21 @@ describe("encodeJson", () => {
       ["a Map", new Map(), "set: value must be a plain object, an array or a primitive."],
       ["a boxed string", Object("text"), "set: value must be a plain object, an array or a primitive."],
       ["a class instance", new (class Point {})(), "set: value must be a plain object, an array or a primitive."],
+      [
+        "a class instance from another realm",
+        runInNewContext("new (class Point {})()") as unknown,
+        "set: value must be a plain object, an array or a primitive.",
+      ],
+      [
+        "a Date from another realm",
+        runInNewContext("new Date(0)") as unknown,
+        "set: value must be a plain object, an array or a primitive.",
+      ],
+      [
+        "an object inheriting from a null-prototype object",
+        Object.create(Object.create(null) as object) as unknown,
+        "set: value must be a plain object, an array or a primitive.",
+      ],
       ["an object with its own toJSON", { toJSON: () => 1 }, "set: value must not have a toJSON method."],
       [
         "an array with its own toJSON",

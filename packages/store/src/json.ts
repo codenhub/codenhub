@@ -49,7 +49,7 @@ function findProblem(value: unknown, path: (string | number)[]): string | undefi
         return undefined;
       }
       const prototype: unknown = Object.getPrototypeOf(value);
-      if (prototype !== OBJECT_PROTOTYPE && prototype !== null) {
+      if (!isPlainPrototype(prototype)) {
         return "must be a plain object, an array or a primitive";
       }
       if (hasToJson(value)) {
@@ -71,6 +71,26 @@ function findProblem(value: unknown, path: (string | number)[]): string | undefi
     default:
       return `must be JSON, not ${value === undefined ? "undefined" : `a ${typeof value}`}`;
   }
+}
+
+/**
+ * Whether an object with this prototype is plain: made by a literal, `JSON.parse` or `Object.create(null)`.
+ * An object from another realm, such as an iframe, has that realm's `Object.prototype`, which is a
+ * prototype-less object whose `constructor` points back at it, so it counts too.
+ */
+function isPlainPrototype(prototype: unknown): boolean {
+  if (prototype === null || prototype === OBJECT_PROTOTYPE) {
+    return true;
+  }
+  if (
+    typeof prototype !== "object" ||
+    Object.getPrototypeOf(prototype) !== null ||
+    !Object.hasOwn(prototype, "constructor")
+  ) {
+    return false;
+  }
+  const { constructor } = prototype as { constructor: unknown };
+  return typeof constructor === "function" && constructor.prototype === prototype;
 }
 
 /**

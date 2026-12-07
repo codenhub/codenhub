@@ -323,7 +323,7 @@ Accepted:
 - strings, booleans and `null`;
 - finite numbers;
 - arrays of accepted values;
-- plain objects whose members are accepted values: objects made by a literal such as `{ title: "Hello" }`, by `JSON.parse`, or by `Object.create(null)`.
+- plain objects whose members are accepted values: objects made by a literal such as `{ title: "Hello" }`, by `JSON.parse`, or by `Object.create(null)`, in this realm or another, such as an iframe.
 
 Refused, with the fix for each:
 
@@ -556,6 +556,7 @@ How it behaves:
 
 - **The database opens on the first call** and stays open. Create the driver once and share it between stores, as [Sharing a driver](docs/stores.md#sharing-a-driver) shows, so the app keeps one connection.
 - **Another tab can upgrade or delete the database.** The driver then closes its connection, so the other tab is not blocked, and opens a new one on its next call. A failed open is not remembered either: the next call tries again.
+- **Other code holding the database open can stall the open that adds the object store.** When the object store is missing and another connection ignores the request to close, every call rejects with `store.read_failed` or `store.write_failed` until that connection closes, instead of waiting for it; once it closes, calls work again.
 - **Each call is one transaction**, and a write resolves only once the browser has committed it.
 - **`clear()` removes the whole prefix in one transaction**, so it removes all of the store's keys or none of them. `keys()` reads only the keys in the prefix's range.
 - **A full origin** rejects writes with `store.quota_exceeded`. How much room an origin gets depends on the browser and the free disk space; `navigator.storage.estimate()` tells you.
