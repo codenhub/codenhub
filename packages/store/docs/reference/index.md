@@ -103,7 +103,7 @@ export declare function durableObjectDriver(options: DurableObjectDriverOptions)
 
 Creates a driver over a Cloudflare Durable Object's storage.
 
-Use it inside the Durable Object, with `ctx.storage`. A Durable Object runs one request at a time around each storage call, so its storage is strongly consistent, which makes it the place for values that several requests change. `keys()` and `clear()` read every entry of the store, values included, into memory, so keep a store well within the object's memory. `clear()` deletes 128 keys per call and waits for every call; when one fails, it rejects with the keys of the other calls deleted, in no particular order.
+Use it inside the Durable Object, with `ctx.storage`. A Durable Object runs one request at a time around each storage call, so its storage is strongly consistent, which makes it the place for values that several requests change. `keys()` and `clear()` read every entry of the store, values included, into memory, so keep a store well within the object's memory. `clear()` deletes 128 keys per call and waits for every call; when one fails, it rejects once all have finished, with the keys of the calls that succeeded deleted, in no particular order.
 
 **Parameters**
 
@@ -670,7 +670,7 @@ Failures reject: a key that is empty, too long or not well-formed Unicode, and a
 clear(): Promise<void>;
 ```
 
-Removes every key of this store, and only those: keys outside its prefix stay.
+Removes every key of this store: keys outside its prefix stay. A key equal to the prefix itself, which only a store with a shorter prefix can write, is removed too.
 
 **Throws** — [`StoreError`](#storeerror) `store.write_failed`, or `store.quota_exceeded` when the backend reports itself full; either may leave some keys removed.
 

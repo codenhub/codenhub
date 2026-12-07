@@ -134,9 +134,9 @@
         "durableObjectDriver": {
           "files": {
             "src/drivers/durable-object.ts": {
-              "bytes": 615,
+              "bytes": 631,
               "declarations": {
-                "durableObjectDriver": 595,
+                "durableObjectDriver": 611,
                 "OPTIONS": 14,
                 "(top level)": 6
               }
@@ -159,8 +159,8 @@
               "bytes": 33
             }
           },
-          "gzip": 536,
-          "minified": 1011
+          "gzip": 543,
+          "minified": 1027
         },
         "indexedDbDriver": {
           "files": {
@@ -320,9 +320,9 @@
           }
         },
         "src/drivers/durable-object.ts": {
-          "bytes": 615,
+          "bytes": 631,
           "declarations": {
-            "durableObjectDriver": 595,
+            "durableObjectDriver": 611,
             "OPTIONS": 14,
             "(top level)": 6
           }
@@ -367,9 +367,9 @@
           }
         }
       },
-      "gzip": 3552,
-      "minified": 9965,
-      "sha256": "dd8f15dff86f79db63c859ae66609978d9bcac47dda02f977b40c4019c762bc5"
+      "gzip": 3557,
+      "minified": 9981,
+      "sha256": "733d009b680579d035d686d84d3096a650ca56dca287036a9f9f12e77e9e6512"
     },
     "./node": {
       "exports": {

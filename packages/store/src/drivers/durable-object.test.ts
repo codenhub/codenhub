@@ -109,6 +109,30 @@ describe("durableObjectDriver", () => {
     expect(storage.delete.mock.calls.map(([keys]) => keys.length)).toEqual([128, 128, 44]);
   });
 
+  it("rejects on clear only after the started batches finish, when a later delete throws at once", async () => {
+    const storage = fakeStorage();
+    for (let index = 0; index < 200; index++) {
+      storage.entries.set(`k${String(index).padStart(3, "0")}`, "1");
+    }
+    const failure = new Error("delete failed");
+    storage.delete
+      .mockImplementationOnce(async (keys: string[]) => {
+        await new Promise((resolve) => {
+          setTimeout(resolve, 10);
+        });
+        for (const key of keys) {
+          storage.entries.delete(key);
+        }
+        return keys.length;
+      })
+      .mockImplementationOnce(() => {
+        throw failure;
+      });
+
+    await expect(durableObjectDriver({ storage }).clear("")).rejects.toBe(failure);
+    expect(storage.entries.size).toBe(72);
+  });
+
   it("makes no delete call on clear when nothing is stored", async () => {
     const storage = fakeStorage();
 

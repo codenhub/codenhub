@@ -135,7 +135,7 @@ The file system driver adds a tighter limit of its own, since a file name is sho
 
 ### Choosing prefixes
 
-A prefix is plain text, matched at the start of the full key, so end it with a separator such as `:` or `/`. Prefixes `draft` and `drafts` overlap: the key `"s:1"` in a store with prefix `draft` is the full key `drafts:1`, the same as `"1"` in a store with prefix `drafts:`. Worse, the `draft` store's `keys()` lists every key of the `drafts:` store and its `clear()` removes them. With `draft:` and `drafts:`, neither prefix starts the other, and the stores stay apart. A store with no prefix overlaps every other store on its driver the same way.
+A prefix is plain text, matched at the start of the full key, so end it with a separator such as `:` or `/`. Prefixes `draft` and `drafts` overlap: the key `"s:1"` in a store with prefix `draft` is the full key `drafts:1`, the same as `"1"` in a store with prefix `drafts:`. Worse, the `draft` store's `keys()` lists every key of the `drafts:` store and its `clear()` removes them. With `draft:` and `drafts:`, neither prefix starts the other, and the stores stay apart. A store with no prefix overlaps every other store on its driver the same way, and a key equal to another store's prefix, such as `"draft:"` in a store with no prefix, is removed by that store's `clear()` although its `keys()` never lists it.
 
 Prefixes can nest on purpose. A store with prefix `draft:` sees the keys of a store with prefix `draft:archived:` as keys starting with `archived:`, which is useful for an admin view and a surprise anywhere else.
 
@@ -189,7 +189,7 @@ The store's type now comes from the schema's output, so no type argument is need
 
 What the schema checks, and what it does not:
 
-- **`get` and `update` validate** the value they read and return the schema's output. A schema that fills in defaults, like `edits` above, therefore upgrades a draft saved before the field existed: it reads back with `edits: 0`.
+- **`get` and `update` validate** the value they read: `get` returns the schema's output, and `update` passes it to the updater. A schema that fills in defaults, like `edits` above, therefore upgrades a draft saved before the field existed: it reads back with `edits: 0`.
 - **A value that fails** rejects the call with a `StoreError` whose code is `store.invalid_value`. In `update`, `updater` is not called and nothing is written. The error holds no `cause` and no issues, because a schema's messages can quote the stored data; [Errors](errors.md#storeinvalid_value) shows how to recover.
 - **`has` does not validate.** It reports whether anything is stored.
 - **`set`, and what `update` writes and returns, are not validated.** They are checked as JSON only, since TypeScript already holds them to the schema's output type. The schema runs on the next read.
@@ -232,7 +232,7 @@ The order is kept per driver object, in the memory of one JavaScript realm. Noth
 - **Two driver objects over one backend.** `webStorageDriver()` called twice gives two objects, and calls through one do not wait for calls through the other, although both write the same `localStorage`. Create each driver once and share it between your stores, as the next section shows.
 - **Browser tabs, workers and iframes.** Each has its own memory. Two tabs updating one key can each read the old value, and the last write wins.
 - **Processes.** Two Node.js processes using one directory, or one server process and a deploy that overlaps it, are as independent as two tabs.
-- **Cloudflare Worker invocations and KV locations.** Every invocation can create its own driver, and Workers KV itself takes time to show a write in other locations. Keep values that several requests change in a Durable Object, which runs requests on one object one at a time; [Drivers](drivers.md#durable-objects) explains.
+- **Cloudflare Worker invocations and KV locations.** Every invocation can create its own driver, and Workers KV itself takes time to show a write in other locations. Keep values that several requests change in a Durable Object, which runs one object's storage calls one at a time; [Drivers](drivers.md#durable-objects) explains.
 
 When two writers can touch one key, design for the last write winning: give each writer its own key, such as one key per device, or move the data to a backend with transactions.
 

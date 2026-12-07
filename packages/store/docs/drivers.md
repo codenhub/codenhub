@@ -17,7 +17,7 @@ A driver is where a store's values actually live. This page helps you pick one, 
 | `indexedDbDriver`     | `@codenhub/store`      | Browsers                             | Until cleared by the user or the browser                             | The origin's quota, set by the browser, usually far above 5 MiB      | Immediate; shared by the origin's tabs         | One transaction over the prefix's key range                          |
 | `fileSystemDriver`    | `@codenhub/store/node` | Node.js, and runtimes with `node:fs` | Files on disk                                                        | The disk; keys limited by file name length                           | Immediate on one machine                       | Reads the directory; `clear()` removes one file per key              |
 | `cloudflareKvDriver`  | `@codenhub/store`      | Cloudflare Workers                   | Until deleted, replicated worldwide                                  | 25 MiB per value                                                     | Eventual: 60 seconds or more between locations | One list request per page of keys; `clear()` adds one delete per key |
-| `durableObjectDriver` | `@codenhub/store`      | Inside a Cloudflare Durable Object   | Until deleted, in the object's storage                               | 128 KiB per value on KV-backed objects, about 2 MiB on SQLite-backed | Strong: one request at a time per object       | Reads every entry, values included, into memory                      |
+| `durableObjectDriver` | `@codenhub/store`      | Inside a Cloudflare Durable Object   | Until deleted, in the object's storage                               | 128 KiB per value on KV-backed objects, about 2 MiB on SQLite-backed | Strong, within one object                      | Reads every entry, values included, into memory                      |
 
 A write over a backend's size limit rejects with a `StoreError`: `store.quota_exceeded` when the backend reports it as a full quota, such as a full `localStorage` or a full disk, and `store.write_failed` otherwise, such as a value over Workers KV's or a Durable Object's per-value limit. [Errors](errors.md) covers both.
 
@@ -159,7 +159,7 @@ The draft with key `"42"` in a store with prefix `draft:` is stored in `draft%3a
 
 File systems allow file names of up to 255 bytes, so the encoded full key, prefix included, can take at most 250 bytes before `.json`. That is 250 lowercase letters or digits, 125 uppercase letters, 83 ASCII punctuation characters such as `:`, or 41 accented letters such as `é`, far below the 512-byte key limit of the other drivers. A key over that limit cannot be stored: `set` and `delete` reject with `store.write_failed`, and `get`, `has` and `update` with `store.read_failed`, each with a `RangeError` as its `cause`. Keep keys on this driver short and lowercase, or hash long ones.
 
-`keys()` lists only the files whose names are what the driver writes for some key, and ignores every other file in the directory. `clear()` removes those files all at once and waits for every removal; when one fails, it rejects with the others removed.
+`keys()` lists only the files whose names are what the driver writes for some key, and ignores every other file in the directory. `clear()` removes those files all at once and waits for every removal; when one fails, it rejects once all have finished, with the files whose removal succeeded removed.
 
 Failures carry the file system's error as `cause`, such as `EACCES` for a permission problem; its message includes the file's path, which contains the key. A full disk rejects with `store.quota_exceeded`.
 
@@ -195,7 +195,7 @@ KV is built for data read far more often than it is written, and its limits foll
 - **A key takes about one write per second.** Writing one key faster than that makes KV refuse writes, which reject with `store.write_failed`.
 - **`update` cannot protect a value from other Workers.** Calls on one key through one driver object still run in order, but another invocation, in this location or another, can write between `update`'s read and its write, and one of the two changes is lost. Keep values that several requests change in a [Durable Object](#durable-objects).
 - **A value is at most 25 MiB.** A larger one rejects with `store.write_failed`.
-- **`keys()` reads every page of the listing**, one request after another; a page holds up to 1,000 keys. **`clear()` lists the keys, then deletes each one** with its own request, all at once, and waits for every request; when one fails, it rejects with the others' keys deleted. Every request counts toward the limit Cloudflare sets on KV operations per Worker invocation, and toward your bill, so clearing a store of thousands of keys from one request can fail; clear large stores in batches, from a scheduled job.
+- **`keys()` reads every page of the listing**, one request after another; a page holds up to 1,000 keys. **`clear()` lists the keys, then deletes each one** with its own request, all at once, and waits for every request; when one fails, it rejects once all have finished, with the keys of the requests that succeeded deleted. Every request counts toward the limit Cloudflare sets on KV operations per Worker invocation, and toward your bill, so clearing a store of thousands of keys from one request can fail; clear large stores in batches, from a scheduled job.
 
 ## Durable Objects
 
@@ -224,7 +224,7 @@ Things to know:
 
 - **Values have a size limit**: 128 KiB per value on a KV-backed Durable Object, and about 2 MiB on a SQLite-backed one. A larger value rejects with `store.write_failed`.
 - **`keys()` and `clear()` read every entry of the store, values included, into memory**, because that is how the storage lists keys. A Durable Object has 128 MB of memory, so keep each store well within it, or split it by prefix.
-- **`clear()` deletes 128 keys per storage call**, the most one call takes, runs the calls together, and waits for all of them. When one fails, it rejects with the other calls' keys deleted, in no particular order.
+- **`clear()` deletes 128 keys per storage call**, the most one call takes, runs the calls together, and waits for all of them. When one fails, it rejects once all have finished; the keys of the calls that succeeded are deleted, in no particular order.
 - **Keep other code from writing the store's keys.** The driver stores text; a value of any other type under one of its keys, written by other code in the object, makes `get` reject with `store.read_failed`, whose `cause` is a `TypeError`.
 
 The package describes the part of the storage it uses as the `DurableObjectStorageLike` type, which `ctx.storage` fits as it is.
@@ -235,13 +235,13 @@ When your data lives somewhere the package does not cover, such as SQLite, Redis
 
 The `StoreDriver` type describes the contract:
 
-| Method            | Receives                    | Must                                                                                                                           |
-| ----------------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `get(key)`        | A full key, prefix included | Return the stored text, or `undefined` when nothing is stored. Never `null`: the store would read it as the JSON value `null`. |
-| `set(key, value)` | A full key and JSON text    | Store the text, replacing what was there, and finish only once the backend accepted it.                                        |
-| `delete(key)`     | A full key                  | Remove the key. Removing a key that is not there succeeds.                                                                     |
-| `keys(prefix)`    | A prefix, possibly empty    | Return every stored key that starts with `prefix`, in any order. An empty prefix means every key.                              |
-| `clear(prefix)`   | A prefix, possibly empty    | Remove every key that starts with `prefix`. An empty prefix means every key the driver holds.                                  |
+| Method            | Receives                    | Must                                                                                                                                                                            |
+| ----------------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `get(key)`        | A full key, prefix included | Return the stored text, or `undefined` when nothing is stored. Never `null`: the store would read it as the JSON value `null`.                                                  |
+| `set(key, value)` | A full key and JSON text    | Store the text, replacing what was there, and finish only once the backend accepted it.                                                                                         |
+| `delete(key)`     | A full key                  | Remove the key. Removing a key that is not there succeeds.                                                                                                                      |
+| `keys(prefix)`    | A prefix, possibly empty    | Return every stored key that starts with `prefix`, in any order. An empty prefix means every key.                                                                               |
+| `clear(prefix)`   | A prefix, possibly empty    | Remove every key that starts with `prefix`, and finish only once every removal it started has finished, even when one failed. An empty prefix means every key the driver holds. |
 
 Each method may return its result directly or as a promise, so a synchronous backend needs no `async`. The store never passes an empty key, and every key it passes is well-formed Unicode of at most 512 UTF-8 bytes.
 

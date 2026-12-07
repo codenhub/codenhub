@@ -35,8 +35,8 @@ const DELETE_BATCH = 128;
  * around each storage call, so its storage is strongly consistent, which makes it the place for values
  * that several requests change. `keys()` and `clear()` read every entry of the store, values included,
  * into memory, so keep a store well within the object's memory. `clear()` deletes 128 keys per call and
- * waits for every call; when one fails, it rejects with the keys of the other calls deleted, in no
- * particular order.
+ * waits for every call; when one fails, it rejects once all have finished, with the keys of the calls
+ * that succeeded deleted, in no particular order.
  *
  * @example
  * ```ts
@@ -79,10 +79,12 @@ export function durableObjectDriver(options: DurableObjectDriverOptions): StoreD
     },
     keys: list,
     clear: async (prefix) => {
+      const deleteBatch = async (batch: string[]): Promise<unknown> => storage.delete(batch);
       const keys = await list(prefix);
       const batches: Promise<unknown>[] = [];
       for (let start = 0; start < keys.length; start += DELETE_BATCH) {
-        batches.push(storage.delete(keys.slice(start, start + DELETE_BATCH)));
+        // In an async function, so a storage call that throws at once still lets the started ones finish.
+        batches.push(deleteBatch(keys.slice(start, start + DELETE_BATCH)));
       }
       await settleAll(batches);
     },

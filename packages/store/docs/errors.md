@@ -133,7 +133,7 @@ Delete only on `store.invalid_value`. On `store.read_failed` the value may be pe
 
 ## Logging
 
-A `StoreError` or `TypeError` message never holds a key or a value, so logging `error.name`, `error.code` and `error.message` is safe whatever your users store. One thing from a value can appear: a `TypeError` about a value names where the problem is, such as `value.createdAt`, with member names that look like identifiers of up to 64 characters. Any other member name, such as an email address used as an object key, is written `[member]`.
+A `StoreError` message never holds a key or a value, so logging a `StoreError`'s `name`, `code` and `message` is safe. A `TypeError` message never holds a key or a value either, but one about a value names where the problem is, such as `value.createdAt`, and keeps member names that look like identifiers of up to 64 characters; any other member name, such as an email address, is written `[member]`. If your values use user data as member names, such as a map from user names to scores, a `TypeError` message can hold it: log it only where that data may go.
 
 `cause` is different. It is the backend's own error, and the package does not control what its message says. A file system error's message includes the file's path, which encodes the key, and other backends may quote the key too. Treat `cause` as you would the key: log it where keys may go, and leave it out where they may not, such as an error tracker that must not hold email addresses.
 

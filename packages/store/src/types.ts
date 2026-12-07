@@ -130,7 +130,8 @@ export interface Store<TValue> {
    */
   keys(): Promise<string[]>;
   /**
-   * Removes every key of this store, and only those: keys outside its prefix stay.
+   * Removes every key of this store: keys outside its prefix stay. A key equal to the prefix itself,
+   * which only a store with a shorter prefix can write, is removed too.
    *
    * @throws {@link StoreError} `store.write_failed`, or `store.quota_exceeded` when the backend reports
    *   itself full; either may leave some keys removed.
