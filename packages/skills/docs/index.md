@@ -31,6 +31,25 @@ pnpm dlx @codenhub/skills@latest --local --skills=brainstorming,test-driven-deve
 
 Any argument except `--include-drafts` switches off the wizard. Without arguments outside an interactive terminal, the installer selects all bundled skills and detected local harnesses. The [CLI guide](cli.md#modes) explains detection and how to choose destinations explicitly.
 
+## Install as a Claude plugin
+
+Claude can also load skills from a plugin, and the Coden Skills plugin carries every bundled skill. It needs neither Node.js nor the installer, and it works in claude.ai chat on the web, desktop, and mobile apps, in Cowork, and in Claude Code. The installer remains the way to reach Codex and the other harnesses, or to pick individual skills: the plugin is all or nothing.
+
+In Claude Code, add our marketplace once, then install the plugin:
+
+```sh
+claude plugin marketplace add codenhub/codenhub
+claude plugin install coden-skills@codenhub
+```
+
+On claude.ai, open your plugins page, add the `codenhub/codenhub` marketplace, and install Coden Skills. A plugin added to your claude.ai account also loads in Claude Code sessions signed in with that account.
+
+A plugin's skills carry its name, so `brainstorming` becomes `coden-skills:brainstorming`. Install the collection one way per tool: with both the plugin and a copy from the installer, Claude loads two of each skill and gets to choose between twins.
+
+The plugin follows releases, never unreleased work. Claude Code doesn't update plugins from other people's marketplaces on its own: run `claude plugin update coden-skills@codenhub` after a release, or turn on auto-update for the `codenhub` marketplace under `/plugin`.
+
+In claude.ai chat, a skill can do only what the chat's sandbox allows. `naming` checks whether a name is taken only when the sandbox can reach the registries, and `babysit-pr` and `project-template` need a checkout of the repository and the GitHub CLI, which chat doesn't have. Those steps work in Claude Code.
+
 ## Before installing
 
 You need filesystem permission to read the bundled skills and write to every selected destination. Review the skills you install: they contain instructions an agent may follow and may include scripts. The installer copies files; your harness determines how to load and use them. There are no supported programmatic library imports.
