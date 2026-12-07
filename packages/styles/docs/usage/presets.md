@@ -6,7 +6,7 @@ order: 11
 
 # Presets
 
-By now the settings screen says `btn primary soft sm` in a dozen places, and changing your mind means changing a dozen places. This page covers the three ways to set a look once: axis classes on a container, theme and material tokens, and your own component classes built with `@apply`. Each fits a different kind of "once".
+By now the settings screen says `btn primary soft sm` in a dozen places, and changing your mind means changing a dozen places. This page covers the three ways to set a look once: axis classes on a container, theme and material tokens, and your own component classes built with `@apply` or `@compose`. Each fits a different kind of "once".
 
 ## Which one to use
 
@@ -82,7 +82,19 @@ With the Tailwind source entrypoints, every component, helper, and axis class is
 
 `btn-save` behaves like `btn primary soft sm` written out, aesthetics and hover included, and changing the recipe changes every save button. Modifiers that belong to one component, such as `.tight` on `.stack` or `.icon` on `.btn`, are utilities too, so `@apply btn icon` gives you an icon button of your own. [Tailwind CSS v4 → Build your own components with `@apply`](../integrating/tailwind.md#build-your-own-components-with-apply) has the rules, including why `@utility` beats a plain rule.
 
-With the compiled CSS there is no `@apply`. Keep the recipe in one place on the other side instead: a template partial, a component in your framework, or a constant such as `const saveButton = "btn primary soft sm"`.
+Without Tailwind, [frisket](https://docs.codenhub.dev/frisket/) builds the same class from your own stylesheet, with `@compose` and the package's source listed, through its Vite plugin, its PostCSS plugin, or the `frisket build` command:
+
+```css
+@import "@codenhub/styles";
+
+.btn-save {
+  @compose btn primary soft sm;
+}
+```
+
+frisket writes the rules of the four classes, in that order, with `.btn-save` in place of each, in the package's own layers, so `btn-save` gets what `@apply` gives it under Tailwind. Every class `@apply` takes from the package can be composed: each component, helper, axis class, and modifier. Tailwind utilities, such as `mt-4`, cannot, even where frisket writes them for your markup, and neither can a variant, such as `md:btn`; write those in your markup. [frisket → Composing classes](https://docs.codenhub.dev/frisket/composing/) has the rules and the errors.
+
+With a compiled stylesheet you link as it is, with no build step, there is neither. Keep the recipe in one place on the other side instead: a template partial, a component in your framework, or a constant such as `const saveButton = "btn primary soft sm"`.
 
 Use your own class when the same combination names one thing in your design, such as the save button or the plan card.
 

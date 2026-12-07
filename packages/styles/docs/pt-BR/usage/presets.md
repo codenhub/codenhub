@@ -2,12 +2,12 @@
 title: Predefinições
 description: Três formas de definir um visual uma única vez em vez de em cada elemento, e quando usar cada uma.
 order: 11
-source: 308b21076223635a3323bcfecb70abe3a9e6d1c7
+source: 2ec841549ca9ab51fb9fc5e47723808629eef378
 ---
 
 # Predefinições
 
-A esta altura, a tela de configurações diz `btn primary soft sm` em uma dúzia de lugares, e mudar de ideia significa mudar uma dúzia de lugares. Esta página trata das três formas de definir um visual uma única vez: classes de eixo em um contêiner, tokens de tema e de material, e as suas próprias classes de componente feitas com `@apply`. Cada uma serve para um tipo diferente de "uma única vez".
+A esta altura, a tela de configurações diz `btn primary soft sm` em uma dúzia de lugares, e mudar de ideia significa mudar uma dúzia de lugares. Esta página trata das três formas de definir um visual uma única vez: classes de eixo em um contêiner, tokens de tema e de material, e as suas próprias classes de componente feitas com `@apply` ou `@compose`. Cada uma serve para um tipo diferente de "uma única vez".
 
 ## Qual usar
 
@@ -83,7 +83,19 @@ Com os entrypoints de código-fonte do Tailwind, todo componente, helper e class
 
 `btn-save` se comporta como `btn primary soft sm` escrito por extenso, com estéticas e hover incluídos, e mudar a receita muda todos os botões de salvar. Modificadores que pertencem a um componente, como `.tight` no `.stack` ou `.icon` no `.btn`, também são utilitários, então `@apply btn icon` dá a você um botão de ícone próprio. [Tailwind CSS v4 → Construa seus próprios componentes com `@apply`](../integrating/tailwind.md#construa-seus-próprios-componentes-com-apply) tem as regras, inclusive por que `@utility` é melhor que uma regra simples.
 
-Com o CSS compilado não existe `@apply`. Mantenha a receita num único lugar do outro lado: um partial de template, um componente do seu framework ou uma constante como `const saveButton = "btn primary soft sm"`.
+Sem Tailwind, o [frisket](https://docs.codenhub.dev/frisket/) constrói a mesma classe a partir da sua própria folha de estilos, com `@compose` e a fonte do pacote na lista, pelo plugin de Vite dele, pelo plugin de PostCSS ou pelo comando `frisket build`:
+
+```css
+@import "@codenhub/styles";
+
+.btn-save {
+  @compose btn primary soft sm;
+}
+```
+
+O frisket escreve as regras das quatro classes, nessa ordem, com `.btn-save` no lugar de cada uma, nas próprias camadas do pacote, então `btn-save` recebe o que o `@apply` dá a ela com Tailwind. Toda classe do pacote que o `@apply` aceita pode ser composta: cada componente, helper, classe de eixo e modificador. Os utilitários do Tailwind, como `mt-4`, não, mesmo quando o frisket os escreve para o seu markup, nem uma variante, como `md:btn`; escreva essas no seu markup. [Composing classes, do frisket,](https://docs.codenhub.dev/frisket/composing/) traz as regras e os erros.
+
+Com uma folha compilada que você vincula como está, sem etapa de build, não existe nenhum dos dois. Mantenha a receita num único lugar do outro lado: um partial de template, um componente do seu framework ou uma constante como `const saveButton = "btn primary soft sm"`.
 
 Use a sua própria classe quando a mesma combinação nomeia uma única coisa no seu design, como o botão de salvar ou o card de plano.
 
