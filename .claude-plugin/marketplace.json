@@ -18,7 +18,7 @@
         "source": "git-subdir",
         "url": "https://github.com/codenhub/codenhub.git",
         "path": "packages/skills",
-        "ref": "@codenhub/skills@0.3.0"
+        "ref": "@codenhub/skills@0.4.0"
       }
     }
   ]
