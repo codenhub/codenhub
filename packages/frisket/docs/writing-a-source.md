@@ -1,7 +1,7 @@
 ---
 title: Writing a source
 description: The Source interface, how frisket calls each member, how delivery works, and the CSS helpers a package's source writes its rules with.
-order: 6
+order: 7
 ---
 
 # Writing a source
@@ -79,6 +79,22 @@ The CSS for `found`, the set of classes your source claimed in the project. It m
 - `found` may be empty. Return what an empty project needs, which may be your base rules, or `""`.
 
 The Vite plugin calls it again only when the classes your source claimed change, so return the same CSS for the same set: no timestamps or random ids. Throw an `Error` with a message that says what to fix; `frisket` adds your `name` in front.
+
+### `compose(name)` (optional)
+
+The rules of `name`, one of your classes, for a project that writes `@compose name` in its stylesheet, as [Composing classes](composing.md) describes. Return a string or a promise of one, or `undefined` for a class you do not offer, and `frisket` asks the next source.
+
+Write each rule of the class with `&` where the class is the subject, inside the `@layer` it belongs in if your rules use layers, and `frisket` puts the project's class in its place. For the badges above:
+
+```js
+compose(name) {
+  return this.isClass(name) ? `&{background:${COLORS[name.slice(6)]}}` : undefined;
+},
+```
+
+With `.hot-deal { @compose badge-hot; }` in a project's stylesheet, the project gets `.hot-deal{background:tomato}`. `frisket` replaces `&` in selectors only, and checks only that the answer is a string. Return every rule the class has, its states and media queries among them, and nothing of another class's: you know which rules are the class's own, which a selector alone does not say. A project's composed classes are written with no variant, so `name` never holds one.
+
+It is called once for each class a stylesheet composes, each time the stylesheet is built. Leave it out, and a project's `@compose` of your classes fails, naming the class.
 
 ## Packaging a source
 

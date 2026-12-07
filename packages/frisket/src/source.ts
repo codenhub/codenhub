@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
+import { expandCompose, hasCompose } from "./compose.ts";
 import { classesOf, type Node, parse, purge, serialize } from "./tree.ts";
 
 /**
@@ -28,6 +29,12 @@ export interface Source {
    * imports, `entry` is the one to write, and without it the stylesheet the command writes.
    */
   css(found: ReadonlySet<string>, entry?: string): string | Promise<string>;
+  /**
+   * The rules of `name`, one of its classes, for `@compose` in a project's stylesheet: written
+   * with `&` for the class wherever it is the subject, each inside the `@layer` it belongs in.
+   * `undefined` when `name` is not a class it composes, so the next source is asked.
+   */
+  compose?(name: string): string | undefined | Promise<string | undefined>;
 }
 
 /** What a configuration file exports, and the plugins take. */
@@ -38,12 +45,23 @@ export interface Config {
   readonly content?: readonly string[];
 }
 
-// Each `css()` source's stylesheet, and how to have it read the file again; the plugins use it.
-const stylesheets = new WeakMap<Source, { readonly file: string; forget(): void }>();
+interface Stylesheet {
+  readonly file: string;
+  /** Reads the file again, with each `@compose` in it expanded from `sources`. */
+  load(sources: readonly Source[]): Promise<void>;
+}
+
+// Each `css()` source's stylesheet, and how to have it read the file again; the command and the plugins use it.
+const stylesheets = new WeakMap<Source, Stylesheet>();
 
 /** The stylesheet a `css()` source reads, as an absolute path, and how to have it read the file again. */
-export function stylesheetOf(source: Source): { readonly file: string; forget(): void } | undefined {
+export function stylesheetOf(source: Source): Stylesheet | undefined {
   return stylesheets.get(source);
+}
+
+/** Reads each `css()` source's file again, with each `@compose` in it expanded from `sources`. */
+export async function loadStylesheets(sources: readonly Source[]): Promise<void> {
+  await Promise.all(sources.map((source) => stylesheetOf(source)?.load(sources)));
 }
 
 /**
@@ -52,27 +70,41 @@ export function stylesheetOf(source: Source): { readonly file: string; forget():
  * that names no class. It writes no variant: a class under one is claimed only when the stylesheet
  * compiles it, as `md:card` beside `card`.
  *
- * The file is read the first time it is needed, and again after the plugins see it change.
+ * The file is read the first time it is needed, and again after the plugins see it change. The
+ * command and the plugins expand each `@compose` in it from the configuration's sources; read
+ * directly, a stylesheet that holds one fails.
  */
 export function css(file: string): Source {
   let tree: readonly Node[] | undefined;
+  // The file as read, which a copy of it matches, and as expanded.
   let text = "";
   let classes = new Set<string>();
 
+  const readText = (): string => {
+    try {
+      return readFileSync(path.resolve(file), "utf8");
+    } catch (error) {
+      throw new Error(`cannot read ${file}: ${error instanceof Error ? error.message : String(error)}`, {
+        cause: error,
+      });
+    }
+  };
+  const use = (read: string, expanded: string): void => {
+    text = read;
+    tree = parse(expanded);
+    classes = classesOf(tree);
+  };
   const read = (): readonly Node[] => {
     if (tree === undefined) {
-      try {
-        text = readFileSync(path.resolve(file), "utf8");
-      } catch (error) {
-        throw new Error(`cannot read ${file}: ${error instanceof Error ? error.message : String(error)}`, {
-          cause: error,
-        });
+      const read = readText();
+
+      if (hasCompose(read)) {
+        throw new Error(`${file} uses @compose, which only the frisket command and plugins expand.`);
       }
-      tree = parse(text);
-      classes = classesOf(tree);
+      use(read, read);
     }
 
-    return tree;
+    return tree!;
   };
 
   const source: Source = {
@@ -95,8 +127,10 @@ export function css(file: string): Source {
 
   stylesheets.set(source, {
     file: path.resolve(file),
-    forget() {
-      tree = undefined;
+    async load(sources) {
+      const read = readText();
+
+      use(read, await expandCompose(read, { file, sources }));
     },
   });
 

@@ -5,11 +5,12 @@ import { isInside } from "@codenhub/file-scanner";
 import type { AtRule, Plugin, Root } from "postcss";
 
 import { Claims, cssOf } from "../claims.ts";
+import { expandCompose, hasCompose } from "../compose.ts";
 import { pluginError } from "../plugins/errors.ts";
 import { readOptions } from "../plugins/options.ts";
 import { globBase, ProjectScan } from "../plugins/scan.ts";
 import { fileOf, rebase } from "../rebase.ts";
-import { type Config, type Source, stylesheetOf } from "../source.ts";
+import { type Config, loadStylesheets, type Source } from "../source.ts";
 
 const LABEL = "frisket/postcss";
 
@@ -32,14 +33,17 @@ interface Import {
  * classes the files under the working directory, and the files `content`
  * names, use. Each `@import` a source replaces becomes the CSS the source
  * writes for it, and a source with a stylesheet of its own has it appended to
- * each stylesheet that imports the import it follows. It goes before
+ * each stylesheet that imports the import it follows. Each `@compose` in a
+ * stylesheet becomes the rules of the classes it names, after every plugin's
+ * `Once`, so the files `postcss-import` inlines are expanded too. It goes before
  * `postcss-import`, which reads the imports left.
  *
  * @throws Error when Node.js is older than 24, or when `config` lists no
  *   sources or a `content` that is not an array of non-empty strings. The
  *   stylesheet's processing fails instead for a replaced import followed by
  *   another `@import`, one with conditions, a `content` entry that matches no
- *   file, a file the plugin cannot read, or a source that fails.
+ *   file, a file the plugin cannot read, a source that fails, or a `@compose`
+ *   it cannot expand.
  *
  * @param config - The sources to write and, optionally, `content`: what a
  *   `frisket.config.js` exports.
@@ -74,9 +78,7 @@ export const frisket = (config: Config): Plugin => {
       }
       assertReplaceable(imports, new Set(matched.map(({ imported }) => imported)));
       // A plain stylesheet may have changed since the run before, and with it the classes it claims.
-      for (const source of sources) {
-        stylesheetOf(source)?.forget();
-      }
+      await loadStylesheets(sources);
       claims.forget();
 
       const cwd = process.cwd();
@@ -118,6 +120,29 @@ export const frisket = (config: Config): Plugin => {
           result.messages.push({ type: "dependency", plugin: "frisket", file, parent: from });
         }
       }
+    },
+    /* After every plugin's `Once`, so a rule `postcss-import` brings in from
+       another file is expanded too. */
+    async OnceExit(root, { postcss }) {
+      const css = root.toString();
+
+      if (!hasCompose(css)) {
+        return;
+      }
+
+      const from = root.source?.input.file;
+      let expanded: string;
+
+      try {
+        expanded = await expandCompose(css, {
+          file: from === undefined ? "the stylesheet" : path.relative(process.cwd(), from),
+          sources,
+        });
+      } catch (error) {
+        throw pluginError(LABEL, error instanceof Error ? error.message : String(error), error);
+      }
+      root.removeAll();
+      root.append(postcss.parse(expanded, { from }).nodes);
     },
   } satisfies Plugin;
 };

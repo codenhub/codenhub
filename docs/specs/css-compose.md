@@ -29,17 +29,17 @@ A project on `frisket` has no equivalent: it writes `class="btn primary soft sm"
 
 Nothing else: no option names the file, and the configuration does not change. `frisket` replaces the rule with the rules of each class after `@compose`, in the order written, with `.btn-save` in place of that class wherever it is the subject. Declarations written beside `@compose` stay in the project's rule, after the composed ones, so a project can override what it composed.
 
-- **Only a rule whose selector is one class** holds `@compose`, as Tailwind's `@utility` takes a name and nothing else. `.toolbar .btn-save` or `.a, .b` fails, naming the file and the rule. Rejected: any selector, which needs `&` nesting, and nesting gives the selector `:is()`'s specificity, so the composed rules would weigh differently from the ones they copy.
-- **A composed class can compose another** defined in the same stylesheet, in any order, as `@compose btn-save destructive`; a cycle fails, naming the classes in it. A composed class from another stylesheet cannot be composed, since each stylesheet is expanded on its own.
+- **Only a rule at the top level of the stylesheet whose selector is one class** holds `@compose`, as Tailwind's `@utility` takes a name and nothing else. `.toolbar .btn-save`, `.a, .b`, or a rule inside `@media` or another rule fails, naming the file and the line. Rejected: any selector, which needs `&` nesting, and nesting gives the selector `:is()`'s specificity, so the composed rules would weigh differently from the ones they copy.
+- **A composed class can compose another** defined in the same stylesheet, in any order, as `@compose btn-save destructive`; a cycle fails, naming the classes in it and the line of the rule that closes it. A class composed by two rules of the same stylesheet fails too. A composed class from another stylesheet cannot be composed, since each stylesheet is expanded on its own.
 - **A class no source composes fails**, naming it and the file, as does a class written with a variant, as `@compose md:btn`. Variants inside `@compose` are left for later, as [Not in the first version](#not-in-the-first-version) records.
 
 ## Where `frisket` finds it
 
 Every route already passes the project's own CSS through `frisket`, so the directive needs no option and no new watching:
 
-- **Vite:** the plugin transforms each CSS module that holds `@compose`, before Vite's own CSS handling. Vite transforms a stylesheet again when it changes, so editing a recipe updates the page as any CSS edit does.
-- **PostCSS:** the plugin expands `@compose` in each stylesheet it runs on. A stylesheet that holds `@compose` and imports nothing a source replaces is no longer left alone.
-- **The command:** a project's stylesheet reaches `frisket build` as a `css(file)` input, and `frisket` expands it before trimming it, so a composed class no page names is trimmed like the file's other classes.
+- **Vite:** the plugin transforms each CSS module that holds `@compose`, after Vite's own CSS handling has compiled it and inlined its `@import` rules, so a file a stylesheet imports is expanded too. Vite transforms a stylesheet again when it changes, so editing a recipe updates the page as any CSS edit does.
+- **PostCSS:** the plugin expands `@compose` in each stylesheet it runs on, once every plugin has run on it, so the files `postcss-import` inlines are expanded too, whichever order the two run in. A stylesheet that holds `@compose` and imports nothing a source replaces is no longer left alone.
+- **The command:** a project's stylesheet reaches `frisket build` as a `css(file)` input, and `frisket` expands it before trimming it, so a composed class no page names is trimmed like the file's other classes. The plugins expand a `css(file)` input the same way. Read on its own, outside the command and the plugins, a `css(file)` source whose file holds `@compose` fails, naming the file, since it has no other sources to ask.
 
 Rejected: an option of a package's source naming the files that compose, as `styles({ compose: "src/app.css" })`, with a source hook naming the files the plugins should watch. The project would keep that list by hand beside the files themselves, and only that package's classes could be composed. It was the first design, decided on 2026-12-06 and reversed the same day, as [Decisions](#decisions) records.
 

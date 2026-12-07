@@ -19,7 +19,7 @@ export declare const frisket: {
 };
 ```
 
-Returns a PostCSS plugin that writes the CSS of `config`'s sources for the classes the files under the working directory, and the files `content` names, use. Each `@import` a source replaces becomes the CSS the source writes for it, and a source with a stylesheet of its own has it appended to each stylesheet that imports the import it follows. It goes before `postcss-import`, which reads the imports left.
+Returns a PostCSS plugin that writes the CSS of `config`'s sources for the classes the files under the working directory, and the files `content` names, use. Each `@import` a source replaces becomes the CSS the source writes for it, and a source with a stylesheet of its own has it appended to each stylesheet that imports the import it follows. Each `@compose` in a stylesheet becomes the rules of the classes it names, after every plugin's `Once`, so the files `postcss-import` inlines are expanded too. It goes before `postcss-import`, which reads the imports left.
 
 **Parameters**
 
@@ -27,6 +27,6 @@ Returns a PostCSS plugin that writes the CSS of `config`'s sources for the class
 
 **Returns** — The PostCSS plugin.
 
-**Throws** — Error when Node.js is older than 24, or when `config` lists no sources or a `content` that is not an array of non-empty strings. The stylesheet's processing fails instead for a replaced import followed by another `@import`, one with conditions, a `content` entry that matches no file, a file the plugin cannot read, or a source that fails.
+**Throws** — Error when Node.js is older than 24, or when `config` lists no sources or a `content` that is not an array of non-empty strings. The stylesheet's processing fails instead for a replaced import followed by another `@import`, one with conditions, a `content` entry that matches no file, a file the plugin cannot read, a source that fails, or a `@compose` it cannot expand.
 
 Also exported as `default`.

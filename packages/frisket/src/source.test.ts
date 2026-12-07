@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { css } from "./source.ts";
+import { css, loadStylesheets, type Source } from "./source.ts";
 
 const STYLESHEET = String.raw`/*! widgets | MIT */
 .card { color: red; }
@@ -88,5 +88,32 @@ describe("css", () => {
     const missing = path.join(folder, "missing.css");
 
     expect(() => css(missing).isClass("card")).toThrow(`cannot read ${missing}`);
+  });
+
+  it("fails naming the file when read directly with a @compose in it", async () => {
+    await writeFile(file, ".btn-save{@compose btn}");
+
+    expect(() => css(file).isClass("btn-save")).toThrow(
+      `${file} uses @compose, which only the frisket command and plugins expand.`,
+    );
+  });
+
+  it("claims and trims a composed class once loaded with the sources that compose it", async () => {
+    await writeFile(file, ".btn-save{@compose btn}.btn-unused{@compose btn}");
+
+    const kit: Source = {
+      name: "fixture-kit",
+      delivery: { replaces: ["fixture-kit"] },
+      isClass: () => false,
+      css: () => "",
+      compose: (name) => (name === "btn" ? "&{padding:1rem}" : undefined),
+    };
+    const source = css(file);
+
+    await loadStylesheets([kit, source]);
+
+    expect(source.isClass("btn-save")).toBe(true);
+    expect(source.isClass("btn")).toBe(false);
+    expect(await source.css(new Set(["btn-save"]))).toBe(".btn-save{padding:1rem}");
   });
 });

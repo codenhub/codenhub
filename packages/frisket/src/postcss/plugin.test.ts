@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import postcss from "postcss";
+import postcss, { type AcceptedPlugin } from "postcss";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { parse, purge, serialize } from "../index.ts";
@@ -225,6 +225,52 @@ describe("frisket/postcss: which files are read", () => {
       { type: "dir-dependency", plugin: "frisket", dir: project, glob: "**/*", parent: from },
       { type: "dir-dependency", plugin: "frisket", dir: path.join(project, "templates"), glob: "**/*", parent: from },
     ]);
+  });
+});
+
+describe("frisket/postcss: @compose", () => {
+  const composing = (): Source => ({
+    ...kit(),
+    compose: (name) => ({ btn: "@layer components{&{padding:1rem}}", card: "&:hover{color:blue}" })[name],
+  });
+
+  it("becomes the rules of the classes it names, with the rule's class for &", async () => {
+    const { css } = await run(`.btn-save{@compose btn card;margin:0}`, { sources: [composing()] });
+
+    expect(css).toBe(`@layer components{.btn-save{padding:1rem}}.btn-save:hover{color:blue}.btn-save{margin:0}`);
+  });
+
+  it("is expanded in rules another plugin adds after frisket reads the stylesheet, as postcss-import inlines them", async () => {
+    const inline: AcceptedPlugin = {
+      postcssPlugin: "fixture-inline",
+      Once(root, { postcss }) {
+        root.append(postcss.parse(`.btn-save{@compose btn}`).nodes);
+      },
+    };
+    const { css } = await postcss([frisket({ sources: [composing()] }), inline]).process(`a{}`, {
+      from: path.join(project, "src", "app.css"),
+    });
+
+    expect(css).toBe(`a{}@layer components{.btn-save{padding:1rem}}`);
+  });
+
+  it("is expanded in a plain stylesheet a stylesheet imports, which is trimmed after", async () => {
+    await writeFiles({
+      "index.html": `<p class="btn-save">Hi</p>`,
+      "src/vendor/widgets.css": `.btn-save{@compose btn}.btn-unused{@compose btn}`,
+    });
+
+    const { css } = await run(`@import "./vendor/widgets.css";`, {
+      sources: [composing(), cssFile("src/vendor/widgets.css")],
+    });
+
+    expect(css).toBe(`@layer components{.btn-save{padding:1rem}}@layer components{}`);
+  });
+
+  it("fails naming the plugin, the stylesheet, and the line", async () => {
+    await expect(run(`a{}\n.x{@compose nope}`, { sources: [composing()] })).rejects.toThrow(
+      `frisket/postcss: ${path.join("src", "app.css")}:2: no source composes "nope"`,
+    );
   });
 });
 

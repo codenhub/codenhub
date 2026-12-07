@@ -4,7 +4,7 @@ import path from "node:path";
 import { type Claims, cssOf } from "../claims.ts";
 import type { FileEvent, ProjectScan } from "../plugins/scan.ts";
 import { rebase } from "../rebase.ts";
-import { type Source, stylesheetOf } from "../source.ts";
+import { loadStylesheets, type Source, stylesheetOf } from "../source.ts";
 import { writeIfChanged } from "./output.ts";
 
 /**
@@ -60,6 +60,7 @@ export class Builder {
   static async start(options: BuilderOptions): Promise<Builder> {
     const builder = new Builder(options);
 
+    await loadStylesheets(options.claims.sources);
     await options.scan.scanAll({ isStartup: true });
     await builder.#write();
 
@@ -77,9 +78,10 @@ export class Builder {
 
     /* A plain stylesheet changed: its rules, and the classes it claims, which
        decide the classes read from every file. */
-    return this.#enqueue(() => {
+    return this.#enqueue(async () => {
       for (const source of changed) {
-        stylesheetOf(source)!.forget();
+        // oxlint-disable-next-line no-await-in-loop -- one stylesheet at a time, so a failure names the first that failed
+        await stylesheetOf(source)!.load(claims.sources);
         this.#writtenFor.delete(source);
       }
       claims.forget();

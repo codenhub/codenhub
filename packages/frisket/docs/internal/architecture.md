@@ -38,7 +38,15 @@ The data stays with each package: which classes exist, their bodies, and their r
 
 ## The source interface
 
-`Source` in `src/source.ts` is a package's code that writes the CSS for the classes a project names, and `Config` what a configuration file exports: `sources` and, optionally, `content`. `css(file)` makes the source of a plain stylesheet: it claims the classes the stylesheet defines, compiled variants among them, and writes the rules that can match those found, with every rule that names no class. It reads the file once, the first time a word is asked about, so a dev server keeps the first version it read until it restarts.
+`Source` in `src/source.ts` is a package's code that writes the CSS for the classes a project names, and `Config` what a configuration file exports: `sources` and, optionally, `content`. `css(file)` makes the source of a plain stylesheet: it claims the classes the stylesheet defines, compiled variants among them, and writes the rules that can match those found, with every rule that names no class. Read on its own, it reads the file the first time a word is asked about. The command and the plugins load it first instead, through `loadStylesheets`, which reads it and expands its `@compose` rules with the configuration's sources; the Vite plugin loads it again when it changes, and the PostCSS plugin on every run.
+
+## `@compose`
+
+`expandCompose` in `src/compose.ts` replaces each top-level rule whose selector is one class and whose body holds `@compose` with the rules each named class gives, `&` replaced by that selector outside strings and escapes, and the rule's other declarations after them. A class composed in the same stylesheet is expanded from its own rule, memoized, with a cycle reported at the rule that closes it; any other class is asked of the sources' `compose` in order. A stylesheet without the directive comes back as it is, byte for byte. [Composing classes](../../../../docs/specs/css-compose.md) records the design.
+
+- The command expands only `css(file)` sources, before trimming them.
+- The Vite plugin expands in a `transform` without `enforce`, so it sees each stylesheet after `vite:css` has inlined its `@import` rules, and before `vite:css-post` makes it a module.
+- The PostCSS plugin expands in `OnceExit`, after every plugin's `Once`, so the files `postcss-import` inlines are expanded whichever plugin runs first.
 
 ## The command
 

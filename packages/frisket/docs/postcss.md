@@ -109,8 +109,9 @@ The rest stop the processing of the stylesheet:
 - the two import-order errors above;
 - `frisket/postcss: content "../shared/**/*.htm" matches no file in /home/me/app; check the path, which is read from the working directory.`, or a likelier cause, as in [Troubleshooting](troubleshooting.md#a-content-entry-matches-no-file);
 - `frisket/postcss: cannot read "src/secret.txt" (EACCES); fix its permissions or add it to .gitignore.`;
+- a `@compose` that cannot be expanded, as `frisket/postcss: src/app.css:4: no source composes "btn"`, which [Composing classes](composing.md#errors) lists;
 - a source that fails, named in the message.
 
 ## Next
 
-[Writing a source](writing-a-source.md) is for an author whose package should take part in a build. If you only use sources, skip to [Troubleshooting](troubleshooting.md).
+[Composing classes](composing.md) builds a class of your own from your sources' classes. [Writing a source](writing-a-source.md) is for an author whose package should take part in a build.
