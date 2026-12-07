@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-plugin-manifest.json",
+  "name": "coden-skills",
+  "displayName": "Coden Skills",
+  "version": "0.4.0",
+  "description": "A curated collection of agent skills for planning, coding, review, design, branding, naming, writing, and maintaining agent guidance.",
+  "author": {
+    "name": "CodenHub",
+    "url": "https://coden.agency"
+  },
+  "homepage": "https://codenhub.dev/packages/skills/",
+  "repository": "https://github.com/codenhub/codenhub",
+  "license": "Apache-2.0",
+  "keywords": ["agent-skills", "coding", "design", "branding", "naming", "code-review", "skills"],
+  "documentationUrl": "https://codenhub.dev/packages/skills/",
+  "supportUrl": "https://github.com/codenhub/codenhub/issues"
+}

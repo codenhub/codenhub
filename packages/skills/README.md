@@ -16,6 +16,15 @@ Or use npm:
 npx @codenhub/skills@latest
 ```
 
+In Claude, you can install the whole collection as the Coden Skills plugin instead, without Node.js. In Claude Code:
+
+```sh
+claude plugin marketplace add codenhub/codenhub
+claude plugin install coden-skills@codenhub
+```
+
+On claude.ai, add the `codenhub/codenhub` marketplace from your plugins page. The [overview](docs/index.md#install-as-a-claude-plugin) covers both.
+
 ## Usage
 
 Run the command from your project directory. In an interactive terminal, the wizard asks where to install, whether to include all skills or choose a subset, which agent harnesses to target, and whether to clean their skills folders first. Cleanup is off by default.
