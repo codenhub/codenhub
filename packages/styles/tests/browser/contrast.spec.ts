@@ -41,6 +41,17 @@ const STILL = `*, *::before, *::after {
   backdrop-filter: none !important;
 }`;
 
+/* What a test that moves the pointer injects as well: no box shadow. Glass
+   draws its rim as layered shadows over every pane and control, and each
+   hover repaints them, which the pointer move waits for. With 42 controls on
+   a solid card under liquid glass, a move took 104 ms in Chromium and 168 ms
+   in WebKit, and 16 and 40 ms without the shadows (2026-12-06). The tests
+   that inject this read text and fills alone; rings and lines, which can be
+   shadows, are read by tests that never move the pointer. */
+const UNSHADOWED = `*, *::before, *::after {
+  box-shadow: none !important;
+}`;
+
 const style = (page: Page, testId: string, property: string) =>
   page.getByTestId(testId).evaluate((element, name) => getComputedStyle(element).getPropertyValue(name), property);
 
@@ -282,6 +293,7 @@ for (const theme of THEMES) {
       ).join(""),
     );
     await page.addStyleTag({ content: STILL });
+    await page.addStyleTag({ content: UNSHADOWED });
 
     const ground = await pageColor(page);
     const ratio = async (testId: string) => {
@@ -517,6 +529,9 @@ for (const theme of THEMES) {
         }
 
         const hovered = contrast === "standard" ? PRESENTATIONS.filter((presentation) => presentation !== "solid") : [];
+        if (hovered.length > 0) {
+          await page.addStyleTag({ content: UNSHADOWED });
+        }
         for (const intent of INTENTS) {
           for (const presentation of hovered) {
             for (const [component] of TEXT_COMPONENTS.filter(([, , hovers]) => hovers)) {
@@ -588,6 +603,7 @@ for (const theme of THEMES) {
       const hovering = PLATE_TEXT.filter(([, , hovers]) => hovers);
       const presentations = PRESENTATIONS.filter((presentation) => presentation !== "solid");
       await loadIn(page, theme, "standard", onPlates(region, NEUTRAL_PLATES.slice(0, 1), hovering, presentations));
+      await page.addStyleTag({ content: UNSHADOWED });
 
       for (const intent of INTENTS) {
         for (const presentation of presentations) {
@@ -1120,6 +1136,7 @@ for (const theme of THEMES) {
           ),
         ).join("")}</div>`,
       );
+      await page.addStyleTag({ content: UNSHADOWED });
 
       for (const intent of INTENTS) {
         for (const presentation of PRESENTATIONS) {
