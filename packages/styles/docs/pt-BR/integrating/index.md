@@ -3,7 +3,7 @@ title: Visão geral
 description: Como a folha de estilos é carregada no build de um framework e qual guia seguir.
 group: Integração
 order: 2
-source: 595d7b9e1f77dfe104b39742e634652412467886
+source: 094ccda653e577982ef04cc48308d2e3ab4f19f6
 ---
 
 # Integração
@@ -79,6 +79,23 @@ module.exports = {
 // styleMock.js
 module.exports = {};
 ```
+
+### Webviews de desktop
+
+O reset dá à página uma barra de rolagem fina nas cores da marca, definindo `scrollbar-width` e `scrollbar-color` em todo elemento. Com qualquer uma das duas propriedades, o Chromium desenha a barra da própria plataforma. O Edge e o Chrome no Windows 11 desenham a barra fina moderna, mas o WebView2, que hosts como o Tauri usam no Windows, mantém a barra clássica do Windows com botões de seta, então a versão desktop de um app fica diferente da versão web.
+
+Para desenhar a mesma barra ali, redefina as duas propriedades na sua própria folha de estilos, fora de camadas ou numa camada depois das do pacote. O Chromium e o Safari passam a desenhá-la com as partes `::-webkit-scrollbar` que o reset também define, e o Firefox, que não tem essas partes, mantém a barra fina:
+
+```css
+@supports selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: auto;
+    scrollbar-color: auto;
+  }
+}
+```
+
+A regra vale onde quer que a folha de estilos carregue, então uma versão web que a compartilhe também desenha a mesma barra no Chrome e no Edge. Coloque-a numa folha de estilos que só a versão desktop carrega para manter a da web.
 
 ## Conferindo se funcionou
 

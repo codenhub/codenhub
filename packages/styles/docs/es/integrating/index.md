@@ -3,7 +3,7 @@ title: Visión general
 description: Cómo se carga la hoja de estilos en el build de un framework, y qué guía seguir.
 group: Integración
 order: 2
-source: 595d7b9e1f77dfe104b39742e634652412467886
+source: 094ccda653e577982ef04cc48308d2e3ab4f19f6
 ---
 
 # Integración
@@ -79,6 +79,23 @@ module.exports = {
 // styleMock.js
 module.exports = {};
 ```
+
+### Webviews de escritorio
+
+El reset le da a la página una barra de desplazamiento fina con los colores de la marca, al poner `scrollbar-width` y `scrollbar-color` en cada elemento. Con cualquiera de las dos propiedades, Chromium dibuja la barra propia de la plataforma. Edge y Chrome en Windows 11 dibujan la barra fina moderna, pero WebView2, que usan hosts como Tauri en Windows, mantiene la barra clásica de Windows con botones de flecha, así que la versión de escritorio de una app se ve distinta de la versión web.
+
+Para dibujar la misma barra ahí, restablece las dos propiedades en tu propia hoja de estilos, sin capa o en una capa posterior a las del paquete. Chromium y Safari la dibujan entonces con las partes `::-webkit-scrollbar` que el reset también define, y Firefox, que no tiene esas partes, mantiene la barra fina:
+
+```css
+@supports selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: auto;
+    scrollbar-color: auto;
+  }
+}
+```
+
+La regla se aplica dondequiera que se cargue la hoja de estilos, así que una versión web que la comparta también dibuja la misma barra en Chrome y Edge. Ponla en una hoja de estilos que solo cargue la versión de escritorio para mantener la de la web.
 
 ## Comprobar que funciona
 
