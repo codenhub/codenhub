@@ -1,4 +1,4 @@
-import { classSelector, format, LAYER_ORDER, parse, VARIANTS, writeCandidate } from "frisket";
+import { classSelector, format, LAYERS, parse, VARIANTS, writeCandidate } from "frisket";
 
 import { carriesNotice, describeFamilyNotice } from "../catalog/attribution.js";
 import { isMotionName, parseIconClass, resolveIconClassName, splitIconCandidate } from "../core/class-names.js";
@@ -189,6 +189,12 @@ export function generateBaseCss(options?: BaseCssOptions): string {
 // The layer every icon rule is written into (docs/specs/css-packages.md, "Cascade layers").
 const ICONS_LAYER = "utilities.icons";
 
+/* The four layers, then the sublayers of `utilities`, families first, so the
+   order does not depend on which stylesheet or source a page meets first.
+   The sublayers are stated here: frisket's `LAYER_ORDER` names them up to
+   0.3 and not from 0.4, and this source runs on whichever a project has. */
+const LAYER_STATEMENTS = `@layer ${LAYERS.join(",")};\n@layer utilities.families,${ICONS_LAYER};`;
+
 /**
  * Rem sizes of the size axis, `ic-xs` to `ic-xl`, which the Tailwind plugin registers too.
  * @internal
@@ -209,9 +215,8 @@ export const SIZES: Readonly<Record<string, string>> = {
  * same element.
  */
 function inIconsLayer(rules: string, unlayered = ""): string {
-  const statements = LAYER_ORDER.replaceAll(";@", ";\n@");
   const before = unlayered === "" ? "" : `${unlayered}\n\n`;
-  return `${statements}\n\n${before}@layer ${ICONS_LAYER} {\n${rules}\n}`;
+  return `${LAYER_STATEMENTS}\n\n${before}@layer ${ICONS_LAYER} {\n${rules}\n}`;
 }
 
 function keyframes(p: string): string {
