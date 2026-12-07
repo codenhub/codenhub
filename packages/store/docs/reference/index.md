@@ -136,7 +136,7 @@ export declare function indexedDbDriver(options?: IndexedDbDriverOptions): Store
 
 Creates a driver over IndexedDB, the browser's large, asynchronous storage.
 
-The database opens on the first call and stays open. When another tab upgrades or deletes it, the driver closes its connection and opens a new one on the next call. Each call is one transaction, and `clear()` removes a whole prefix in one transaction, so it removes all of the keys or none of them. A full origin rejects writes with `store.quota_exceeded`. Where IndexedDB is unavailable, such as on a server, every call rejects with `store.read_failed` or `store.write_failed`.
+The database opens on the first call and stays open. When another tab upgrades or deletes it, the driver closes its connection and opens a new one on the next call. While other code keeps the database open and stops the driver from adding its object store, every call rejects. Each call is one transaction, and `clear()` removes a whole prefix in one transaction, so it removes all of the keys or none of them. A full origin rejects writes with `store.quota_exceeded`. Where IndexedDB is unavailable, such as on a server, every call rejects with `store.read_failed` or `store.write_failed`.
 
 **Parameters**
 

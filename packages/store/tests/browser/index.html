@@ -70,6 +70,37 @@
           return error instanceof store.StoreError ? error.code : String(error);
         }
       };
+      // Other code creates the database without the driver's object store and keeps its connection open,
+      // ignoring requests to close it. Calls reject while it does, and work once it closes.
+      window.openHeld = async () => {
+        const database = `held-${crypto.randomUUID()}`;
+        const foreign = await new Promise((resolve, reject) => {
+          const request = indexedDB.open(database, 1);
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = () => reject(request.error);
+        });
+        foreign.onversionchange = () => {};
+        const values = store.createStore({ driver: store.indexedDbDriver({ database }) });
+        const outcome = async (call) => {
+          try {
+            return String(await call());
+          } catch (error) {
+            return error instanceof store.StoreError ? error.code : String(error);
+          }
+        };
+        const results = [await outcome(() => values.set("k", 1)), await outcome(() => values.get("k"))];
+        foreign.close();
+        // The held open goes on once the connection closes; calls reject until it has finished.
+        for (let attempt = 0; attempt < 100; attempt++) {
+          const written = await outcome(() => values.set("k", 1));
+          if (written === "undefined") {
+            break;
+          }
+          await new Promise((resolve) => setTimeout(resolve, 20));
+        }
+        results.push(await outcome(() => values.get("k")));
+        return results.join(",");
+      };
       document.documentElement.dataset.ready = "true";
     </script>
   </body>

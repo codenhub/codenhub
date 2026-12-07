@@ -21,7 +21,8 @@ const OBJECT_STORE = "entries";
  *
  * @remarks
  * The database opens on the first call and stays open. When another tab upgrades or deletes it, the
- * driver closes its connection and opens a new one on the next call. Each call is one transaction, and
+ * driver closes its connection and opens a new one on the next call. While other code keeps the database
+ * open and stops the driver from adding its object store, every call rejects. Each call is one transaction, and
  * `clear()` removes a whole prefix in one transaction, so it removes all of the keys or none of them.
  * A full origin rejects writes with `store.quota_exceeded`. Where IndexedDB is unavailable, such as on a
  * server, every call rejects with `store.read_failed` or `store.write_failed`.
@@ -43,6 +44,10 @@ export function indexedDbDriver(options: IndexedDbDriverOptions = {}): StoreDriv
     throw new TypeError("indexedDbDriver: options.database must be a non-empty string.");
   }
   let opening: Promise<IDBDatabase> | undefined;
+  // Set while an open that adds the object store waits for another connection to the database to close.
+  // The browser runs opens of one database one after another, so an open started meanwhile would wait
+  // as well; every call rejects at once instead, until that open ends.
+  let blocked: Error | undefined;
 
   // A failed open is not kept, so the next call tries again.
   const forgetFailure = async (attempt: Promise<IDBDatabase>): Promise<void> => {
@@ -55,9 +60,25 @@ export function indexedDbDriver(options: IndexedDbDriverOptions = {}): StoreDriv
     }
   };
 
+  // Another tab upgrading or deleting the database waits for this connection; closing it lets that tab
+  // go on, and the next call here opens a fresh one.
+  const keep = (database: IDBDatabase, held: Promise<IDBDatabase>): void => {
+    const forget = (): void => {
+      database.close();
+      if (opening === held) {
+        opening = undefined;
+      }
+    };
+    database.onversionchange = forget;
+    database.onclose = forget;
+  };
+
   const open = (): Promise<IDBDatabase> => {
     if (opening !== undefined) {
       return opening;
+    }
+    if (blocked !== undefined) {
+      return Promise.reject(blocked);
     }
     // Opened at whatever version it has, so a database another context upgraded still opens; only one
     // that lacks the object store is opened a version higher, to add it.
@@ -65,11 +86,19 @@ export function indexedDbDriver(options: IndexedDbDriverOptions = {}): StoreDriv
       new Promise<IDBDatabase>((resolve, reject) => {
         const request =
           version === undefined ? globalThis.indexedDB.open(name) : globalThis.indexedDB.open(name, version);
+        let waited = false;
         request.onupgradeneeded = () => {
           const database = request.result;
           if (!database.objectStoreNames.contains(OBJECT_STORE)) {
             database.createObjectStore(OBJECT_STORE);
           }
+        };
+        request.onblocked = () => {
+          // Other code holds a connection open and ignores the request to close it, so this open waits
+          // for as long as that code runs: the calls waiting on it fail rather than never settling.
+          waited = true;
+          blocked = new Error("IndexedDB is waiting for another connection to the database to close.");
+          reject(blocked);
         };
         request.onsuccess = () => {
           const database = request.result;
@@ -78,19 +107,21 @@ export function indexedDbDriver(options: IndexedDbDriverOptions = {}): StoreDriv
             resolve(connect(database.version + 1));
             return;
           }
-          // Another tab upgrading or deleting the database waits for this connection; closing it lets
-          // that tab go on, and the next call here opens a fresh one.
-          const forget = (): void => {
-            database.close();
-            if (opening === current) {
-              opening = undefined;
-            }
-          };
-          database.onversionchange = forget;
-          database.onclose = forget;
+          if (waited) {
+            // The calls that waited were rejected; the connection this open finally made serves the next ones.
+            blocked = undefined;
+            const held = Promise.resolve(database);
+            opening = held;
+            keep(database, held);
+            return;
+          }
+          keep(database, current);
           resolve(database);
         };
         request.onerror = () => {
+          if (waited) {
+            blocked = undefined;
+          }
           reject(request.error ?? new Error("IndexedDB failed to open the database."));
         };
       });

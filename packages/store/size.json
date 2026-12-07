@@ -68,9 +68,10 @@
               }
             },
             "src/json.ts": {
-              "bytes": 1123,
+              "bytes": 1309,
               "declarations": {
-                "findProblem": 791,
+                "findProblem": 772,
+                "isPlainPrototype": 205,
                 "encodeJson": 112,
                 "formatPath": 112,
                 "hasToJson": 49,
@@ -128,8 +129,8 @@
               "bytes": 25
             }
           },
-          "gzip": 2085,
-          "minified": 5461
+          "gzip": 2139,
+          "minified": 5647
         },
         "durableObjectDriver": {
           "files": {
@@ -165,9 +166,9 @@
         "indexedDbDriver": {
           "files": {
             "src/drivers/indexed-db.ts": {
-              "bytes": 1811,
+              "bytes": 2067,
               "declarations": {
-                "indexedDbDriver": 1564,
+                "indexedDbDriver": 1820,
                 "prefixRange": 214,
                 "OPTIONS": 15,
                 "OBJECT_STORE": 12,
@@ -186,8 +187,8 @@
               "bytes": 29
             }
           },
-          "gzip": 984,
-          "minified": 2102
+          "gzip": 1086,
+          "minified": 2358
         },
         "memoryDriver": {
           "files": {
@@ -260,9 +261,9 @@
           }
         },
         "src/drivers/indexed-db.ts": {
-          "bytes": 1811,
+          "bytes": 2067,
           "declarations": {
-            "indexedDbDriver": 1564,
+            "indexedDbDriver": 1820,
             "prefixRange": 214,
             "OPTIONS": 15,
             "OBJECT_STORE": 12,
@@ -270,9 +271,10 @@
           }
         },
         "src/json.ts": {
-          "bytes": 1117,
+          "bytes": 1303,
           "declarations": {
-            "findProblem": 791,
+            "findProblem": 772,
+            "isPlainPrototype": 205,
             "encodeJson": 112,
             "formatPath": 112,
             "hasToJson": 49,
@@ -367,9 +369,9 @@
           }
         }
       },
-      "gzip": 3557,
-      "minified": 9981,
-      "sha256": "733d009b680579d035d686d84d3096a650ca56dca287036a9f9f12e77e9e6512"
+      "gzip": 3711,
+      "minified": 10423,
+      "sha256": "c416812bc583b83409cdd8a427aded6d35ed7231d1a6661c5bd4296f5f6fae10"
     },
     "./node": {
       "exports": {

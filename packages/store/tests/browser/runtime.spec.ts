@@ -8,6 +8,7 @@ interface ScenarioWindow {
   runScenario(driverName: string, name: string): Promise<string>;
   fillLocalStorage(): Promise<string>;
   openUpgraded(version: number, withEntries: boolean): Promise<unknown>;
+  openHeld(): Promise<string>;
 }
 
 const DRIVERS = ["memory", "localStorage", "sessionStorage", "indexedDb"];
@@ -62,6 +63,13 @@ for (const [label, withEntries] of [
     ).toBe(1);
   });
 }
+
+test("indexedDb rejects calls while other code holds the database open, and works once it closes", async ({ page }) => {
+  await load(page);
+  expect(await page.evaluate(() => (globalThis as unknown as ScenarioWindow).openHeld())).toBe(
+    "store.write_failed,store.read_failed,1",
+  );
+});
 
 for (const driver of DRIVERS) {
   for (const name of Object.keys(scenarios)) {
