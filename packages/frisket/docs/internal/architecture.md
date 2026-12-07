@@ -81,7 +81,7 @@ The data stays with each package: which classes exist, their bodies, and their r
 
 ## Node.js
 
-The command and both plugins need Node.js 24 or newer, `MIN_NODE_MAJOR` in `src/claims.ts`, as `engines.node` states: the scan uses `fs.globSync`, and Vite 5 runs on Node.js 18. Each checks the version first and fails naming both versions.
+The command and both plugins need Node.js 24 or newer, `MIN_NODE_MAJOR` in `src/claims.ts`, as `engines.node` states: the scan uses `fs.globSync`, and Vite 5 runs on Node.js 18. It stays on the `.node-floor` line while `@codenhub/styles` and `@codenhub/icons` do, since their `/frisket` routes run inside the command and the plugins (`docs/specs/packages-lifecycle.md`, "Node.js support"). Each checks the version first and fails naming both versions.
 
 ## Build and development
 
