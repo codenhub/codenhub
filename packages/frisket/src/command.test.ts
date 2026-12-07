@@ -252,6 +252,37 @@ export default { sources: [css(${JSON.stringify(path.join(project, "app.src.css"
     expect(await readOutput("both.css")).toContain("@layer components{.btn{--styles:1}.data-table{--styles:1}}");
   });
 
+  it("writes the config's output when no --output is given, and --output over it", async () => {
+    await writeFile(
+      path.join(project, "output.config.mjs"),
+      'import { fixture } from "./fixtures.mjs";\nexport default { sources: [fixture("styles", ["btn"], "components")], content: ["app/views/**/*.html"], output: "static/app.css" };\n',
+    );
+
+    expect(await build("build", "--config", "output.config.mjs")).toBe(0);
+    expect(await readOutput("static/app.css")).toContain(".btn{--styles:1}");
+
+    expect(await build("build", "--config", "output.config.mjs", "-o", "given.css")).toBe(0);
+    expect(await readOutput("given.css")).toContain(".btn{--styles:1}");
+  });
+
+  it.each([
+    ["a number", "number", "42"],
+    ["only spaces", "spaces", '"  "'],
+    ["-", "dash", '"-"'],
+  ])("rejects a config output that is %s", async (_, key, value) => {
+    const name = `output-${key}.config.mjs`;
+
+    await writeFile(
+      path.join(project, name),
+      `import { fixture } from "./fixtures.mjs";\nexport default { sources: [fixture("styles", ["btn"], "components")], output: ${value} };\n`,
+    );
+
+    expect(await build("build", "--config", name, "-c", "app/views/**/*.html")).toBe(1);
+    expect(stderr[0]).toBe(
+      `frisket: --config ${name}: output is not a file to write; name a stylesheet, as in output: "static/app.css".`,
+    );
+  });
+
   it.each(["frisket.config.js", "frisket.config.mjs"])("reads %s from the working directory", async (name) => {
     await rm(path.join(project, "frisket.config.mjs"));
     await writeFile(path.join(project, "package.json"), '{ "type": "module" }\n');
@@ -417,7 +448,7 @@ describe("failures", () => {
 
   it("rejects a build without --output", async () => {
     expect(await failureOf("build", "-c", "app/views/**/*.html")).toBe(
-      "frisket: missing --output; name the stylesheet to write, as in --output static/app.css.",
+      "frisket: missing --output; name the stylesheet to write, as in --output static/app.css, or set output in the config.",
     );
   });
 

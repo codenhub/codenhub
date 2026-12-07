@@ -1,6 +1,6 @@
 ---
 title: Configuration
-description: The config file, the sources and content it lists, and css(file) for a stylesheet of your own.
+description: The config file, the sources, content, and output it lists, and css(file) for a stylesheet of your own.
 order: 1
 ---
 
@@ -78,6 +78,24 @@ An entry is a literal path first: a file whose name looks like a glob, such as a
 An entry is read relative to the folder the command runs in, or, for the plugins, relative to the Vite root or the working directory. An entry that matches no file stops the build or the server's start, naming the entry, rather than ship a stylesheet without its classes. [Troubleshooting](troubleshooting.md#a-content-entry-matches-no-file) has each reason it gives and its fix.
 
 `content` must be an array of strings, and none may be empty; anything else fails naming the plugin, with an example of the right form.
+
+## `output`
+
+`output` names the stylesheet `frisket build` writes, relative to the folder it runs in. It is optional: the command's `--output` takes its place when given, and one of the two is required. With `content` and `output` both in the file, the command needs no option at all:
+
+```js
+export default {
+  sources: [css("./src/widgets.css")],
+  content: ["templates/**/*.html"],
+  output: "static/app.css",
+};
+```
+
+```sh
+npx frisket build
+```
+
+The plugins write no file of their own, so they ignore `output`, and one config file serves every route. `output` must be a path: anything else, an empty string, or `-` fails naming the config file.
 
 ## A stylesheet of your own: `css(file)`
 

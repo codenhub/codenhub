@@ -19,7 +19,7 @@ Install it in the project that builds, beside the packages it lists as sources.
 
 ## Usage
 
-List the sources in `frisket.config.mjs` at the project root. A project's own stylesheet is a source through `css(file)`:
+List the sources in `frisket.config.mjs` at the project root, with the files that name the classes and the stylesheet to write. A project's own stylesheet is a source through `css(file)`:
 
 ```js
 // frisket.config.mjs
@@ -27,13 +27,15 @@ import { css } from "frisket";
 
 export default {
   sources: [css("./src/widgets.css")],
+  content: ["templates/**/*.html"],
+  output: "static/app.css",
 };
 ```
 
-Then build one stylesheet from the files that name the classes:
+Then build, and link `static/app.css` from your layout once:
 
 ```sh
-npx frisket build --content "templates/**/*.html" --output static/app.css
+npx frisket build
 ```
 
 `static/app.css` holds the rules of `src/widgets.css` whose classes the templates name, and every rule that names no class. With a bundler, pass the same configuration to `frisket/vite` or `frisket/postcss` instead, which read every file in the project and replace the import of the stylesheet with its trimmed copy.
@@ -134,7 +136,7 @@ Then build:
 npx frisket build --content "templates/**/*.html" --output static/app.css
 ```
 
-`static/app.css` now holds `.widget` and `body`, and not `.gadget`, which no template names. The `body` rule stays because it names no class: `frisket` removes only a rule whose classes are all missing. The file starts with a comment and a `@layer` statement, which [The command](docs/command.md#what-it-writes) explains.
+`static/app.css` now holds `.widget` and `body`, and not `.gadget`, which no template names. The `body` rule stays because it names no class: `frisket` removes only a rule whose classes are all missing. The file starts with a comment and a `@layer` statement, which [The command](docs/command.md#what-it-writes) explains. Link it from your layout once, as [Linking the stylesheet](docs/command.md#linking-the-stylesheet) shows for each kind of project, and move `content` and `output` into the [configuration](docs/configuration.md#output) to run the command with no option.
 
 ## Requirements
 
@@ -235,6 +237,24 @@ An entry is a literal path first: a file whose name looks like a glob, such as a
 An entry is read relative to the folder the command runs in, or, for the plugins, relative to the Vite root or the working directory. An entry that matches no file stops the build or the server's start, naming the entry, rather than ship a stylesheet without its classes. [Troubleshooting](docs/troubleshooting.md#a-content-entry-matches-no-file) has each reason it gives and its fix.
 
 `content` must be an array of strings, and none may be empty; anything else fails naming the plugin, with an example of the right form.
+
+## `output`
+
+`output` names the stylesheet `frisket build` writes, relative to the folder it runs in. It is optional: the command's `--output` takes its place when given, and one of the two is required. With `content` and `output` both in the file, the command needs no option at all:
+
+```js
+export default {
+  sources: [css("./src/widgets.css")],
+  content: ["templates/**/*.html"],
+  output: "static/app.css",
+};
+```
+
+```sh
+npx frisket build
+```
+
+The plugins write no file of their own, so they ignore `output`, and one config file serves every route. `output` must be a path: anything else, an empty string, or `-` fails naming the config file.
 
 ## A stylesheet of your own: `css(file)`
 
@@ -351,10 +371,12 @@ A copy that a source does not recognize, such as a stylesheet you edited after c
 npx frisket build --content "templates/**/*.html" --output static/app.css
 ```
 
+Both options can live in the [configuration](docs/configuration.md#output) instead, as `content` and `output`, which leaves the command bare:
+
 ```json
 {
   "scripts": {
-    "build:css": "frisket build --content \"templates/**/*.html\" --output static/app.css"
+    "build:css": "frisket build"
   }
 }
 ```
@@ -368,7 +390,7 @@ On success it prints the output's full path and size on one line, `/home/me/site
 | Option                   | What it does                                                                                                                                 |
 | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | `-c`, `--content <glob>` | A file or glob to read for classes, added to the configuration's `content`. Repeat it for more: `-c "templates/**/*.html" -c "app/**/*.py"`. |
-| `-o`, `--output <file>`  | The stylesheet to write. Required, once. Missing parent folders are created.                                                                 |
+| `-o`, `--output <file>`  | The stylesheet to write, in place of the configuration's `output`. One of the two is required. Missing parent folders are created.           |
 | `--config <file>`        | The config file to read. By default, `frisket.config.js` or else `frisket.config.mjs` in the current folder.                                 |
 | `--no-minify`            | Write one declaration to a line, for reading the output.                                                                                     |
 | `--help`                 | Print the usage and exit.                                                                                                                    |
@@ -394,6 +416,21 @@ A `css(file)` stylesheet's relative paths are rewritten to reach the same files 
 
 The file is written to a temporary file beside the output and then renamed over it, so a build that fails halfway, on a full disk say, leaves the previous stylesheet whole rather than a truncated one your deploy would ship. Outside Windows, the new file keeps the old one's permissions.
 
+## Linking the stylesheet
+
+The command writes the stylesheet and leaves your pages alone: link it once, from the layout every page extends, by the path your server serves it at. Write it where your framework already serves static files, so the framework's own tag finds it and adds its cache-busting fingerprint:
+
+| Project                       | `output`                    | The link                                                    |
+| ----------------------------- | --------------------------- | ----------------------------------------------------------- |
+| Plain HTML                    | `static/app.css`            | `<link rel="stylesheet" href="/static/app.css">`            |
+| Django                        | `static/app.css`            | `<link rel="stylesheet" href="{% static 'app.css' %}">`     |
+| Rails, Propshaft or Sprockets | `app/assets/builds/app.css` | `<%= stylesheet_link_tag "app" %>`                          |
+| Laravel                       | `public/css/app.css`        | `<link rel="stylesheet" href="{{ asset('css/app.css') }}">` |
+
+Django finds `static/app.css` when `static` is in `STATICFILES_DIRS` or is an app's own `static` folder, and the template needs `{% load static %}`. The layout that holds the link is a template like any other, so list it in `content` too.
+
+The command does not write the link into your pages itself. It cannot know the tag a framework's template wants, and it never changes a file it did not write.
+
 ## When it refuses to overwrite
 
 The output is replaced whole, so the command replaces only a file that holds nothing to lose:
@@ -418,7 +455,7 @@ Every failure prints one line to standard error, starting with `frisket:`, write
 - `unknown option "--minify"; run "frisket --help" for the options.`
 - `option "--output" is missing its value; run "frisket --help" for the options.` — the option is last, or followed by another option. When the value itself starts with a dash, the message says to write `--output=<value>`.
 - `--output is given more than once; name one stylesheet to write.` and the same for `--config`.
-- `missing --output; name the stylesheet to write, as in --output static/app.css.` — an `--output` of spaces counts as missing.
+- `missing --output; name the stylesheet to write, as in --output static/app.css, or set output in the config.` — neither the command line nor the configuration names one. An `--output` of spaces counts as missing.
 - `--output - would write a file named -; …` — the command writes no standard output. Name a file.
 - `this command needs Node.js 24 or newer; this is Node.js 22.11.0.` — upgrade Node.js.
 
@@ -432,6 +469,7 @@ Every failure prints one line to standard error, starting with `frisket:`, write
 - `frisket.config.mjs: source 2 is not a source; it needs a name, isClass, and css.` — usually a package's source function listed without calling it, as `styles` where `styles()` was meant.
 - `frisket.config.mjs: source 1, @acme/badges, has no delivery; give it { replaces: ["…"] } or { module: "…", after: "…" }.` — a source written without a [`delivery`](docs/writing-a-source.md#delivery).
 - `frisket.config.mjs: content is not a list of paths or globs.`
+- `frisket.config.mjs: output is not a file to write; name a stylesheet, as in output: "static/app.css".` — `output` is not a string, is empty, or is `-`.
 
 **The files**
 

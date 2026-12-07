@@ -128,7 +128,7 @@ export function checkConfig(config: unknown, label: string, shape: string): Conf
     throw new Error(`${label} is no object; ${shape}.`);
   }
 
-  const { sources, content } = config as { sources?: unknown; content?: unknown };
+  const { sources, content, output } = config as { sources?: unknown; content?: unknown; output?: unknown };
 
   if (!Array.isArray(sources) || sources.length === 0) {
     throw new Error(`${label} lists no sources; ${shape}, as in sources: [css("./app.css")].`);
@@ -147,6 +147,10 @@ export function checkConfig(config: unknown, label: string, shape: string): Conf
   });
   if (content !== undefined && !(Array.isArray(content) && content.every((entry) => typeof entry === "string"))) {
     throw new Error(`${label}: content is not a list of paths or globs.`);
+  }
+  // `-` would name a file `-`, as `--output -` would, so it is refused the same way.
+  if (output !== undefined && (typeof output !== "string" || output.trim() === "" || output.trim() === "-")) {
+    throw new Error(`${label}: output is not a file to write; name a stylesheet, as in output: "static/app.css".`);
   }
 
   return config as Config;

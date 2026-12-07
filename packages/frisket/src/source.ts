@@ -43,6 +43,11 @@ export interface Config {
   readonly sources: readonly Source[];
   /** Files to read for classes, as paths or globs. */
   readonly content?: readonly string[];
+  /**
+   * The stylesheet `frisket build` writes, relative to the folder it runs in, when no `--output` is given.
+   * The plugins write no file, so they ignore it.
+   */
+  readonly output?: string;
 }
 
 interface Stylesheet {

@@ -2,7 +2,7 @@
 
 > Experimental build tool that reads a project's files, finds the classes they name, and writes only the CSS those classes need, from the sources a configuration lists, as the `frisket build` command, the `frisket/vite` plugin, or the `frisket/postcss` plugin. Node.js 24 or newer.
 
-A configuration (`frisket.config.js` or `frisket.config.mjs`, default export) lists `sources` and, optionally, `content` globs. A project's own stylesheet is a source through `css(file)` from `frisket`; `@codenhub/styles` and `@codenhub/icons` export theirs from `/frisket`. Classes are found as words in file text, never by running code, so a class name built at runtime is never found. The PostCSS plugin must come before `postcss-import`. The root export also holds the `Source` interface and the CSS helpers a package's source writes its rules with.
+A configuration (`frisket.config.js` or `frisket.config.mjs`, default export) lists `sources` and, optionally, `content` globs and the `output` stylesheet `frisket build` writes. A project's own stylesheet is a source through `css(file)` from `frisket`; `@codenhub/styles` and `@codenhub/icons` export theirs from `/frisket`. Classes are found as words in file text, never by running code, so a class name built at runtime is never found. The PostCSS plugin must come before `postcss-import`. The root export also holds the `Source` interface and the CSS helpers a package's source writes its rules with.
 
 ## Documentation
 
