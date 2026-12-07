@@ -193,7 +193,8 @@ Each package's optional peer range names `frisket` 0.1.
 
 - **The Tailwind route.** `/tw` and the icons Tailwind plugin are adapters to Tailwind's own build and read files by Tailwind's rules.
 - **One delivery for both packages.** One import bringing both packages' CSS would undo the icons import rule settled in 0.2.0 and the trimmed entrypoints of styles. `frisket` unifies the code, the reading, and the configuration, not what a project imports.
-- **`@compose` in a project's CSS and the final utility boundary.** Both are work for `@codenhub/styles`, in [its roadmap](../../packages/styles/docs/internal/roadmap.md#the-canonical-route-without-tailwind). A CSS file input is where a project's CSS reaches `frisket`, and nothing here closes that off.
+- **`@compose` in a project's CSS**, which [Composing classes](./css-compose.md) designs as a later addition to `frisket` and to the source interface.
+- **The final utility boundary**, work for `@codenhub/styles` that shipped in its 0.14.0.
 - **A watch mode for the command, and other commands.** Both packages rejected them until a consumer needs them.
 - **Finding sources.** A project names its sources; `frisket` looks for none in `node_modules`.
 - **Moving the repository's apps to the route**, which is step 4 of [the roadmap](../roadmap.md#current-focus).

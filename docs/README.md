@@ -69,4 +69,5 @@ Package-specific consumer and maintainer documentation lives with each workspace
 | [Errors](specs/errors.md)                                        | Consumer-facing error conventions and documentation.                                        |
 | [CSS packages](specs/css-packages.md)                            | Cascade layers, variants, and names that `@codenhub/styles` and `@codenhub/icons` share.    |
 | [CSS build](specs/css-build.md)                                  | The one public build tool for both CSS packages, approved.                                  |
+| [Composing classes](specs/css-compose.md)                        | `@compose` in `frisket`: a project's own classes from its sources' classes, approved.       |
 | [Roadmaps](specs/roadmaps.md)                                    | Durable roadmap structure and content.                                                      |
