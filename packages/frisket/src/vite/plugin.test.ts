@@ -889,6 +889,8 @@ interface DevServer {
   waitFor: (test: (message: HotMessage) => boolean, from: number, what?: string) => Promise<HotMessage>;
   // Waits until the server's watcher reports a file written in the folder, so a change made next is not missed.
   watching: (folder: string) => Promise<void>;
+  // Waits until the server's watcher reports the file at `name` in the project written again with its own text.
+  watchingFile: (name: string) => Promise<void>;
 }
 
 const WAIT = { timeout: 10_000, interval: 50 };
@@ -980,9 +982,31 @@ async function withDevServer(
       }
     };
 
+    // For a file watched on its own, outside any folder the watcher reads: a probe beside it goes unreported.
+    const watchingFile = async (name: string): Promise<void> => {
+      const file = path.join(project, name);
+      const text = await readFile(file, "utf8");
+      let isSeen = false;
+      const onEvent = (changed: string): void => {
+        isSeen ||= path.resolve(changed) === file;
+      };
+
+      server.watcher.on("change", onEvent);
+      try {
+        await vi.waitFor(async () => {
+          if (!isSeen) {
+            await writeFiles({ [name]: text });
+            throw new Error(`the watcher never reported ${file}`);
+          }
+        }, WAIT);
+      } finally {
+        server.watcher.off("change", onEvent);
+      }
+    };
+
     await waitFor((message) => message.type === "connected", 0);
     await watching(server.config.root);
-    await use({ server, messages, fetch: fetchText, load, waitFor, watching });
+    await use({ server, messages, fetch: fetchText, load, waitFor, watching, watchingFile });
   } finally {
     socket?.close();
     await server.close();
@@ -1081,9 +1105,17 @@ import "./view.js";
         await writeFiles({ "vendor/widgets.css": ".widget{color:green}.gadget{color:blue}.badge{color:teal}" });
         await dev.waitFor((message) => updates(message, stylesheet), from);
 
-        const css = await dev.fetch(stylesheet, "text/css");
+        /* `writeFile` empties the file before it writes, so a watcher can
+           report the emptied file first: that update carries a copy with no
+           rules, and a second one follows with the new rules. */
+        const css = await vi.waitFor(async () => {
+          const text = await dev.fetch(stylesheet, "text/css");
 
-        expect(hasRuleFor(css, "badge")).toBe(true);
+          expect(hasRuleFor(text, "badge")).toBe(true);
+
+          return text;
+        }, WAIT);
+
         expect(css).toContain("color:green");
         expect(hasRuleFor(css, "gadget")).toBe(false);
       },
@@ -1365,6 +1397,8 @@ import "./view.js";
         const stylesheet = await loadPage(dev);
 
         expect(hasRuleFor(await dev.fetch(stylesheet, "text/css"), "btn")).toBe(true);
+        // The plugin adds the file to the watcher as the server starts, which can still be setting up.
+        await dev.watchingFile(".gitignore");
 
         const from = dev.messages.length;
 
