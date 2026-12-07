@@ -15,12 +15,18 @@
                 "(top level)": 12
               }
             },
+            "dist/source-B_sj7rVU.js": {
+              "bytes": 91,
+              "declarations": {
+                "ONE_CLASS": 91
+              }
+            },
             "(unattributed)": {
               "bytes": 54
             }
           },
-          "gzip": 456,
-          "minified": 1105
+          "gzip": 534,
+          "minified": 1196
         },
         "LAYER_ORDER": {
           "files": {
@@ -34,12 +40,18 @@
                 "(top level)": 6
               }
             },
+            "dist/source-B_sj7rVU.js": {
+              "bytes": 91,
+              "declarations": {
+                "ONE_CLASS": 91
+              }
+            },
             "(unattributed)": {
               "bytes": 59
             }
           },
-          "gzip": 482,
-          "minified": 1152
+          "gzip": 560,
+          "minified": 1243
         },
         "VARIANTS": {
           "files": {
@@ -53,17 +65,23 @@
                 "(top level)": 6
               }
             },
+            "dist/source-B_sj7rVU.js": {
+              "bytes": 91,
+              "declarations": {
+                "ONE_CLASS": 91
+              }
+            },
             "(unattributed)": {
               "bytes": 56
             }
           },
-          "gzip": 456,
-          "minified": 1097
+          "gzip": 533,
+          "minified": 1188
         },
         "canMatch": {
           "files": {
-            "dist/source-PVuWSCo-.js": {
-              "bytes": 1419,
+            "dist/source-B_sj7rVU.js": {
+              "bytes": 1461,
               "declarations": {
                 "canMatch": 546,
                 "findTop": 229,
@@ -72,6 +90,7 @@
                 "splitTop": 108,
                 "IDENT": 53,
                 "ANY_OF": 48,
+                "ONE_CLASS": 42,
                 "(top level)": 6
               }
             },
@@ -89,8 +108,8 @@
               "bytes": 56
             }
           },
-          "gzip": 1175,
-          "minified": 2516
+          "gzip": 1204,
+          "minified": 2558
         },
         "classSelector": {
           "files": {
@@ -104,23 +123,26 @@
                 "(top level)": 6
               }
             },
-            "dist/source-PVuWSCo-.js": {
-              "bytes": 204,
+            "dist/source-B_sj7rVU.js": {
+              "bytes": 305,
               "declarations": {
-                "classSelector": 204
+                "classSelector": 204,
+                "IDENT": 53,
+                "ONE_CLASS": 42,
+                "(top level)": 6
               }
             },
             "(unattributed)": {
               "bytes": 61
             }
           },
-          "gzip": 599,
-          "minified": 1306
+          "gzip": 675,
+          "minified": 1407
         },
         "classesOf": {
           "files": {
-            "dist/source-PVuWSCo-.js": {
-              "bytes": 1571,
+            "dist/source-B_sj7rVU.js": {
+              "bytes": 1613,
               "declarations": {
                 "canMatch": 546,
                 "findTop": 229,
@@ -130,6 +152,7 @@
                 "splitTop": 108,
                 "IDENT": 53,
                 "ANY_OF": 48,
+                "ONE_CLASS": 42,
                 "(top level)": 6
               }
             },
@@ -147,32 +170,42 @@
               "bytes": 57
             }
           },
-          "gzip": 1245,
-          "minified": 2669
+          "gzip": 1274,
+          "minified": 2711
         },
         "css": {
           "files": {
-            "dist/source-PVuWSCo-.js": {
-              "bytes": 3314,
+            "dist/source-B_sj7rVU.js": {
+              "bytes": 6294,
               "declarations": {
+                "expandCompose": 1845,
+                "css": 580,
                 "canMatch": 546,
                 "parse": 530,
-                "css": 399,
                 "purge": 283,
+                "fromSources": 250,
                 "findTop": 229,
                 "skipInert": 228,
                 "unescapeIdent": 201,
                 "serialize": 160,
+                "withSubject": 159,
                 "classesOf": 152,
+                "blankInert": 133,
+                "replaceAmpersand": 125,
                 "splitTop": 108,
                 "isHollow": 101,
                 "GROUPS": 99,
+                "failureOf": 95,
                 "isLayer": 70,
+                "askAsync": 66,
                 "isEmptyLayer": 65,
                 "IDENT": 53,
+                "hasCompose": 53,
                 "ANY_OF": 48,
+                "ONE_CLASS": 44,
                 "stylesheets": 30,
-                "(top level)": 12
+                "DIRECTIVE": 23,
+                "(top level)": 18
               }
             },
             "dist/index.js": {
@@ -186,11 +219,11 @@
               }
             },
             "(unattributed)": {
-              "bytes": 81
+              "bytes": 83
             }
           },
-          "gzip": 1935,
-          "minified": 4436
+          "gzip": 3123,
+          "minified": 7418
         },
         "findClasses": {
           "files": {
@@ -204,12 +237,13 @@
                 "(top level)": 6
               }
             },
-            "dist/source-PVuWSCo-.js": {
-              "bytes": 683,
+            "dist/source-B_sj7rVU.js": {
+              "bytes": 774,
               "declarations": {
                 "findClasses": 280,
                 "splitWords": 143,
                 "trimDotsAndSlashes": 137,
+                "ONE_CLASS": 91,
                 "findInWord": 91,
                 "matchers": 26,
                 "(top level)": 6
@@ -219,19 +253,22 @@
               "bytes": 59
             }
           },
-          "gzip": 813,
-          "minified": 1783
+          "gzip": 881,
+          "minified": 1874
         },
         "format": {
           "files": {
-            "dist/source-PVuWSCo-.js": {
-              "bytes": 1089,
+            "dist/source-B_sj7rVU.js": {
+              "bytes": 1190,
               "declarations": {
                 "format": 431,
                 "findTop": 229,
                 "skipInert": 228,
                 "splitTop": 108,
-                "trimDeclaration": 93
+                "trimDeclaration": 93,
+                "IDENT": 53,
+                "ONE_CLASS": 42,
+                "(top level)": 6
               }
             },
             "dist/index.js": {
@@ -248,8 +285,8 @@
               "bytes": 54
             }
           },
-          "gzip": 947,
-          "minified": 2184
+          "gzip": 1022,
+          "minified": 2285
         },
         "insertByKey": {
           "files": {
@@ -264,13 +301,15 @@
                 "(top level)": 6
               }
             },
-            "dist/source-PVuWSCo-.js": {
-              "bytes": 1092,
+            "dist/source-B_sj7rVU.js": {
+              "bytes": 1187,
               "declarations": {
                 "parse": 530,
                 "findTop": 229,
                 "skipInert": 228,
                 "GROUPS": 99,
+                "IDENT": 53,
+                "ONE_CLASS": 42,
                 "(top level)": 6
               }
             },
@@ -278,18 +317,20 @@
               "bytes": 59
             }
           },
-          "gzip": 1164,
-          "minified": 2502
+          "gzip": 1239,
+          "minified": 2597
         },
         "parse": {
           "files": {
-            "dist/source-PVuWSCo-.js": {
-              "bytes": 1092,
+            "dist/source-B_sj7rVU.js": {
+              "bytes": 1187,
               "declarations": {
                 "parse": 530,
                 "findTop": 229,
                 "skipInert": 228,
                 "GROUPS": 99,
+                "IDENT": 53,
+                "ONE_CLASS": 42,
                 "(top level)": 6
               }
             },
@@ -307,13 +348,13 @@
               "bytes": 53
             }
           },
-          "gzip": 1006,
-          "minified": 2186
+          "gzip": 1082,
+          "minified": 2281
         },
         "purge": {
           "files": {
-            "dist/source-PVuWSCo-.js": {
-              "bytes": 1938,
+            "dist/source-B_sj7rVU.js": {
+              "bytes": 1980,
               "declarations": {
                 "canMatch": 546,
                 "purge": 283,
@@ -326,6 +367,7 @@
                 "isEmptyLayer": 65,
                 "IDENT": 53,
                 "ANY_OF": 48,
+                "ONE_CLASS": 42,
                 "(top level)": 6
               }
             },
@@ -343,8 +385,8 @@
               "bytes": 53
             }
           },
-          "gzip": 1382,
-          "minified": 3032
+          "gzip": 1409,
+          "minified": 3074
         },
         "serialize": {
           "files": {
@@ -358,18 +400,21 @@
                 "(top level)": 6
               }
             },
-            "dist/source-PVuWSCo-.js": {
-              "bytes": 160,
+            "dist/source-B_sj7rVU.js": {
+              "bytes": 261,
               "declarations": {
-                "serialize": 160
+                "serialize": 160,
+                "IDENT": 53,
+                "ONE_CLASS": 42,
+                "(top level)": 6
               }
             },
             "(unattributed)": {
               "bytes": 57
             }
           },
-          "gzip": 536,
-          "minified": 1258
+          "gzip": 622,
+          "minified": 1359
         },
         "sortKey": {
           "files": {
@@ -385,12 +430,18 @@
                 "(top level)": 6
               }
             },
+            "dist/source-B_sj7rVU.js": {
+              "bytes": 91,
+              "declarations": {
+                "ONE_CLASS": 91
+              }
+            },
             "(unattributed)": {
               "bytes": 55
             }
           },
-          "gzip": 612,
-          "minified": 1371
+          "gzip": 689,
+          "minified": 1462
         },
         "splitTop": {
           "files": {
@@ -404,20 +455,23 @@
                 "(top level)": 6
               }
             },
-            "dist/source-PVuWSCo-.js": {
-              "bytes": 565,
+            "dist/source-B_sj7rVU.js": {
+              "bytes": 666,
               "declarations": {
                 "findTop": 229,
                 "skipInert": 228,
-                "splitTop": 108
+                "splitTop": 108,
+                "IDENT": 53,
+                "ONE_CLASS": 42,
+                "(top level)": 6
               }
             },
             "(unattributed)": {
               "bytes": 56
             }
           },
-          "gzip": 728,
-          "minified": 1662
+          "gzip": 808,
+          "minified": 1763
         },
         "splitVariant": {
           "files": {
@@ -432,12 +486,18 @@
                 "(top level)": 6
               }
             },
+            "dist/source-B_sj7rVU.js": {
+              "bytes": 91,
+              "declarations": {
+                "ONE_CLASS": 91
+              }
+            },
             "(unattributed)": {
               "bytes": 60
             }
           },
-          "gzip": 578,
-          "minified": 1305
+          "gzip": 654,
+          "minified": 1396
         },
         "writeCandidate": {
           "files": {
@@ -459,8 +519,8 @@
                 "(top level)": 12
               }
             },
-            "dist/source-PVuWSCo-.js": {
-              "bytes": 1404,
+            "dist/source-B_sj7rVU.js": {
+              "bytes": 1499,
               "declarations": {
                 "parse": 530,
                 "findTop": 229,
@@ -468,6 +528,8 @@
                 "classSelector": 204,
                 "splitTop": 108,
                 "GROUPS": 99,
+                "IDENT": 53,
+                "ONE_CLASS": 42,
                 "(top level)": 6
               }
             },
@@ -475,8 +537,8 @@
               "bytes": 62
             }
           },
-          "gzip": 1844,
-          "minified": 4192
+          "gzip": 1916,
+          "minified": 4287
         },
         "writeRule": {
           "files": {
@@ -491,44 +553,60 @@
                 "(top level)": 6
               }
             },
+            "dist/source-B_sj7rVU.js": {
+              "bytes": 91,
+              "declarations": {
+                "ONE_CLASS": 91
+              }
+            },
             "(unattributed)": {
               "bytes": 57
             }
           },
-          "gzip": 507,
-          "minified": 1195
+          "gzip": 587,
+          "minified": 1286
         }
       },
       "files": {
-        "dist/source-PVuWSCo-.js": {
-          "bytes": 4725,
+        "dist/source-B_sj7rVU.js": {
+          "bytes": 7705,
           "declarations": {
+            "expandCompose": 1845,
+            "css": 580,
             "canMatch": 546,
             "parse": 530,
             "format": 431,
-            "css": 399,
             "purge": 283,
             "findClasses": 280,
+            "fromSources": 250,
             "findTop": 229,
             "skipInert": 228,
             "classSelector": 204,
             "unescapeIdent": 201,
             "serialize": 160,
+            "withSubject": 159,
             "classesOf": 152,
             "splitWords": 143,
             "trimDotsAndSlashes": 137,
+            "blankInert": 133,
+            "replaceAmpersand": 125,
             "splitTop": 108,
             "isHollow": 101,
             "GROUPS": 99,
+            "failureOf": 95,
             "trimDeclaration": 93,
             "findInWord": 91,
             "isLayer": 70,
+            "askAsync": 66,
             "isEmptyLayer": 65,
             "IDENT": 53,
+            "hasCompose": 53,
             "ANY_OF": 48,
+            "ONE_CLASS": 44,
             "stylesheets": 30,
             "matchers": 26,
-            "(top level)": 18
+            "(top level)": 24,
+            "DIRECTIVE": 23
           }
         },
         "dist/index.js": {
@@ -553,54 +631,49 @@
           }
         },
         "(unattributed)": {
-          "bytes": 335
+          "bytes": 337
         }
       },
-      "gzip": 3459,
-      "minified": 8320,
-      "sha256": "2a979a81c3771a1af334a123499cf126dd9770e5312ec6cd41b2d7d5984c5717"
+      "gzip": 4601,
+      "minified": 11302,
+      "sha256": "e30c774adfa85d01ce163aa84e6afff4a65d5d1c182bf6f0612911548f024a6a"
     },
     "./postcss": {
       "exports": {
         "default": {
           "files": {
-            "dist/rebase-B36KWtaI.js": {
-              "bytes": 12312,
+            "dist/rebase-lTKijB21.js": {
+              "bytes": 10389,
               "declarations": {
-                "ProjectScan": 1672,
+                "ProjectScan": 1679,
                 "matchFrom": 908,
-                "checkConfig": 715,
                 "IgnoreRules": 678,
                 "matchBracket": 673,
-                "Claims": 633,
-                "findNamed": 469,
-                "rebase": 448,
+                "findNamed": 470,
+                "rebase": 452,
                 "readPatterns": 407,
                 "readContentOption": 319,
-                "CHARACTER_CLASSES": 299,
+                "CHARACTER_CLASSES": 301,
                 "isWalked": 259,
                 "walkFolder": 228,
-                "isBinary": 197,
+                "isBinary": 195,
                 "readOptions": 193,
                 "trimTrailingSpaces": 182,
-                "isDelivery": 181,
                 "parsePattern": 175,
-                "cssOf": 167,
                 "UnreadablePathError": 163,
                 "cannotRead": 159,
-                "readNamed": 154,
-                "readWalked": 148,
+                "readNamed": 155,
+                "readWalked": 149,
                 "globBase": 143,
                 "fileOf": 139,
-                "fromWalk": 136,
+                "fromWalk": 137,
                 "matchPathName": 135,
                 "waitUntilWritten": 121,
                 "assertNodeVersion": 119,
                 "findRepository": 114,
                 "isInside": 109,
                 "ignoreFilesAbove": 96,
-                "failureOf": 95,
-                "toWalkedPath": 95,
+                "toWalkedPath": 96,
                 "readFolder": 91,
                 "REFERENCE": 85,
                 "unreadable": 84,
@@ -609,23 +682,20 @@
                 "isFile": 70,
                 "walkProject": 69,
                 "wildmatch": 68,
-                "askAsync": 66,
-                "quote": 66,
+                "quote": 67,
                 "toBytes": 63,
-                "isWalkedOrFail": 61,
-                "unquote": 61,
-                "STYLESHEET": 60,
-                "(top level)": 58,
-                "walk": 56,
-                "ask": 55,
+                "isWalkedOrFail": 62,
+                "unquote": 62,
+                "STYLESHEET": 61,
+                "walk": 57,
+                "(top level)": 54,
                 "SKIPPED_FOLDERS": 51,
                 "STRING": 50,
                 "GLOB_SPECIAL": 47,
                 "matchBaseName": 39,
                 "NOT_RELATIVE": 36,
-                "OWN_HEAD": 28,
                 "NONE": 26,
-                "isGraph": 19,
+                "isGraph": 20,
                 "isLower": 19,
                 "isDigit": 18,
                 "isUpper": 18,
@@ -633,96 +703,116 @@
                 "isAlnum": 16,
                 "isAlpha": 16,
                 "IGNORE_FILE": 15,
-                "BINARY_PROBE": 7
+                "BINARY_PROBE": 6
               }
             },
-            "dist/source-PVuWSCo-.js": {
-              "bytes": 3995,
+            "dist/source-B_sj7rVU.js": {
+              "bytes": 10280,
               "declarations": {
+                "expandCompose": 1849,
+                "checkConfig": 715,
+                "Claims": 633,
                 "assertListable": 560,
+                "parse": 531,
                 "describeUnmatched": 509,
                 "findFiles": 328,
                 "resolveEntry": 307,
                 "reasonUnmatched": 290,
                 "findClasses": 282,
+                "fromSources": 251,
+                "findTop": 229,
+                "skipInert": 228,
                 "decode": 225,
                 "splitSegments": 213,
+                "unescapeIdent": 201,
+                "isDelivery": 181,
+                "cssOf": 168,
+                "withSubject": 161,
+                "serialize": 160,
                 "UnmatchedEntryError": 146,
                 "splitWords": 143,
                 "trimDotsAndSlashes": 138,
+                "blankInert": 133,
+                "replaceAmpersand": 126,
                 "readEach": 110,
+                "splitTop": 109,
                 "namingFile": 107,
+                "GROUPS": 100,
+                "failureOf": 96,
                 "trimSeparators": 94,
                 "findInWord": 91,
                 "isFileOrUnknown": 90,
                 "isNodeModules": 79,
+                "askAsync": 67,
+                "loadStylesheets": 65,
                 "readFiles": 60,
+                "ask": 56,
+                "IDENT": 54,
                 "escapeBrackets": 54,
+                "hasCompose": 54,
+                "ONE_CLASS": 45,
+                "(top level)": 44,
                 "NODE_MODULES_SEGMENT": 43,
                 "stylesheetOf": 32,
                 "stylesheets": 31,
+                "OWN_HEAD": 28,
                 "matchers": 26,
-                "(top level)": 22,
+                "DIRECTIVE": 23,
                 "GLOB_CHARACTERS": 15
               }
             },
             "dist/postcss.js": {
-              "bytes": 2422,
+              "bytes": 2701,
               "declarations": {
-                "frisket": 1328,
+                "frisket": 1608,
                 "assertReplaceable": 565,
                 "importsOf": 264,
                 "isImportOf": 225,
-                "(top level)": 20,
-                "LABEL": 20
+                "LABEL": 20,
+                "(top level)": 19
               }
             },
             "(unattributed)": {
-              "bytes": 122
+              "bytes": 123
             }
           },
-          "gzip": 7308,
-          "minified": 18851
+          "gzip": 9069,
+          "minified": 23493
         },
         "frisket": {
           "files": {
-            "dist/rebase-B36KWtaI.js": {
-              "bytes": 12312,
+            "dist/rebase-lTKijB21.js": {
+              "bytes": 10389,
               "declarations": {
-                "ProjectScan": 1672,
+                "ProjectScan": 1679,
                 "matchFrom": 908,
-                "checkConfig": 715,
                 "IgnoreRules": 678,
                 "matchBracket": 673,
-                "Claims": 633,
-                "findNamed": 469,
-                "rebase": 448,
+                "findNamed": 470,
+                "rebase": 452,
                 "readPatterns": 407,
                 "readContentOption": 319,
-                "CHARACTER_CLASSES": 299,
+                "CHARACTER_CLASSES": 301,
                 "isWalked": 259,
                 "walkFolder": 228,
-                "isBinary": 197,
+                "isBinary": 195,
                 "readOptions": 193,
                 "trimTrailingSpaces": 182,
-                "isDelivery": 181,
                 "parsePattern": 175,
-                "cssOf": 167,
                 "UnreadablePathError": 163,
                 "cannotRead": 159,
-                "readNamed": 154,
-                "readWalked": 148,
+                "readNamed": 155,
+                "readWalked": 149,
                 "globBase": 143,
                 "fileOf": 139,
-                "fromWalk": 136,
+                "fromWalk": 137,
                 "matchPathName": 135,
                 "waitUntilWritten": 121,
                 "assertNodeVersion": 119,
                 "findRepository": 114,
                 "isInside": 109,
                 "ignoreFilesAbove": 96,
-                "failureOf": 95,
-                "toWalkedPath": 95,
+                "toWalkedPath": 96,
                 "readFolder": 91,
                 "REFERENCE": 85,
                 "unreadable": 84,
@@ -731,23 +821,20 @@
                 "isFile": 70,
                 "walkProject": 69,
                 "wildmatch": 68,
-                "askAsync": 66,
-                "quote": 66,
+                "quote": 67,
                 "toBytes": 63,
-                "isWalkedOrFail": 61,
-                "unquote": 61,
-                "STYLESHEET": 60,
-                "(top level)": 58,
-                "walk": 56,
-                "ask": 55,
+                "isWalkedOrFail": 62,
+                "unquote": 62,
+                "STYLESHEET": 61,
+                "walk": 57,
+                "(top level)": 54,
                 "SKIPPED_FOLDERS": 51,
                 "STRING": 50,
                 "GLOB_SPECIAL": 47,
                 "matchBaseName": 39,
                 "NOT_RELATIVE": 36,
-                "OWN_HEAD": 28,
                 "NONE": 26,
-                "isGraph": 19,
+                "isGraph": 20,
                 "isLower": 19,
                 "isDigit": 18,
                 "isUpper": 18,
@@ -755,96 +842,116 @@
                 "isAlnum": 16,
                 "isAlpha": 16,
                 "IGNORE_FILE": 15,
-                "BINARY_PROBE": 7
+                "BINARY_PROBE": 6
               }
             },
-            "dist/source-PVuWSCo-.js": {
-              "bytes": 3995,
+            "dist/source-B_sj7rVU.js": {
+              "bytes": 10280,
               "declarations": {
+                "expandCompose": 1849,
+                "checkConfig": 715,
+                "Claims": 633,
                 "assertListable": 560,
+                "parse": 531,
                 "describeUnmatched": 509,
                 "findFiles": 328,
                 "resolveEntry": 307,
                 "reasonUnmatched": 290,
                 "findClasses": 282,
+                "fromSources": 251,
+                "findTop": 229,
+                "skipInert": 228,
                 "decode": 225,
                 "splitSegments": 213,
+                "unescapeIdent": 201,
+                "isDelivery": 181,
+                "cssOf": 168,
+                "withSubject": 161,
+                "serialize": 160,
                 "UnmatchedEntryError": 146,
                 "splitWords": 143,
                 "trimDotsAndSlashes": 138,
+                "blankInert": 133,
+                "replaceAmpersand": 126,
                 "readEach": 110,
+                "splitTop": 109,
                 "namingFile": 107,
+                "GROUPS": 100,
+                "failureOf": 96,
                 "trimSeparators": 94,
                 "findInWord": 91,
                 "isFileOrUnknown": 90,
                 "isNodeModules": 79,
+                "askAsync": 67,
+                "loadStylesheets": 65,
                 "readFiles": 60,
+                "ask": 56,
+                "IDENT": 54,
                 "escapeBrackets": 54,
+                "hasCompose": 54,
+                "ONE_CLASS": 45,
+                "(top level)": 44,
                 "NODE_MODULES_SEGMENT": 43,
                 "stylesheetOf": 32,
                 "stylesheets": 31,
+                "OWN_HEAD": 28,
                 "matchers": 26,
-                "(top level)": 22,
+                "DIRECTIVE": 23,
                 "GLOB_CHARACTERS": 15
               }
             },
             "dist/postcss.js": {
-              "bytes": 2422,
+              "bytes": 2701,
               "declarations": {
-                "frisket": 1328,
+                "frisket": 1608,
                 "assertReplaceable": 565,
                 "importsOf": 264,
                 "isImportOf": 225,
-                "(top level)": 20,
-                "LABEL": 20
+                "LABEL": 20,
+                "(top level)": 19
               }
             },
             "(unattributed)": {
-              "bytes": 122
+              "bytes": 123
             }
           },
-          "gzip": 7307,
-          "minified": 18851
+          "gzip": 9068,
+          "minified": 23493
         }
       },
       "files": {
-        "dist/rebase-B36KWtaI.js": {
-          "bytes": 12315,
+        "dist/rebase-lTKijB21.js": {
+          "bytes": 10386,
           "declarations": {
-            "ProjectScan": 1672,
+            "ProjectScan": 1679,
             "matchFrom": 908,
-            "checkConfig": 715,
             "IgnoreRules": 678,
             "matchBracket": 673,
-            "Claims": 633,
-            "findNamed": 469,
-            "rebase": 450,
+            "findNamed": 470,
+            "rebase": 452,
             "readPatterns": 407,
             "readContentOption": 319,
             "CHARACTER_CLASSES": 299,
             "isWalked": 259,
             "walkFolder": 228,
-            "isBinary": 197,
+            "isBinary": 195,
             "readOptions": 193,
             "trimTrailingSpaces": 182,
-            "isDelivery": 181,
             "parsePattern": 175,
-            "cssOf": 167,
             "UnreadablePathError": 163,
             "cannotRead": 159,
-            "readNamed": 154,
-            "readWalked": 148,
+            "readNamed": 155,
+            "readWalked": 149,
             "globBase": 143,
             "fileOf": 139,
-            "fromWalk": 136,
+            "fromWalk": 137,
             "matchPathName": 135,
             "waitUntilWritten": 121,
             "assertNodeVersion": 119,
             "findRepository": 114,
             "isInside": 109,
             "ignoreFilesAbove": 96,
-            "failureOf": 95,
-            "toWalkedPath": 95,
+            "toWalkedPath": 96,
             "readFolder": 91,
             "REFERENCE": 85,
             "unreadable": 84,
@@ -854,20 +961,17 @@
             "walkProject": 69,
             "wildmatch": 68,
             "quote": 67,
-            "askAsync": 66,
             "toBytes": 63,
-            "isWalkedOrFail": 61,
-            "unquote": 61,
-            "STYLESHEET": 60,
-            "(top level)": 58,
-            "walk": 56,
-            "ask": 55,
+            "isWalkedOrFail": 62,
+            "unquote": 62,
+            "STYLESHEET": 61,
+            "walk": 57,
+            "(top level)": 54,
             "SKIPPED_FOLDERS": 51,
             "STRING": 50,
             "GLOB_SPECIAL": 47,
             "matchBaseName": 39,
             "NOT_RELATIVE": 36,
-            "OWN_HEAD": 28,
             "NONE": 26,
             "isGraph": 19,
             "isLower": 19,
@@ -877,43 +981,68 @@
             "isAlnum": 16,
             "isAlpha": 16,
             "IGNORE_FILE": 15,
-            "BINARY_PROBE": 7
+            "BINARY_PROBE": 6
           }
         },
-        "dist/source-PVuWSCo-.js": {
-          "bytes": 3995,
+        "dist/source-B_sj7rVU.js": {
+          "bytes": 10283,
           "declarations": {
-            "assertListable": 560,
+            "expandCompose": 1849,
+            "checkConfig": 715,
+            "Claims": 633,
+            "assertListable": 561,
+            "parse": 531,
             "describeUnmatched": 509,
             "findFiles": 328,
-            "resolveEntry": 307,
+            "resolveEntry": 308,
             "reasonUnmatched": 290,
             "findClasses": 282,
+            "fromSources": 251,
+            "findTop": 229,
+            "skipInert": 228,
             "decode": 225,
             "splitSegments": 213,
+            "unescapeIdent": 201,
+            "isDelivery": 181,
+            "cssOf": 168,
+            "withSubject": 161,
+            "serialize": 160,
             "UnmatchedEntryError": 146,
             "splitWords": 143,
             "trimDotsAndSlashes": 138,
+            "blankInert": 133,
+            "replaceAmpersand": 126,
             "readEach": 110,
+            "splitTop": 109,
             "namingFile": 107,
+            "GROUPS": 100,
+            "failureOf": 96,
             "trimSeparators": 94,
             "findInWord": 91,
             "isFileOrUnknown": 90,
-            "isNodeModules": 79,
+            "isNodeModules": 80,
+            "askAsync": 67,
+            "loadStylesheets": 65,
             "readFiles": 60,
+            "ask": 56,
+            "IDENT": 54,
             "escapeBrackets": 54,
+            "hasCompose": 54,
+            "ONE_CLASS": 45,
+            "(top level)": 44,
             "NODE_MODULES_SEGMENT": 43,
             "stylesheetOf": 32,
             "stylesheets": 31,
+            "OWN_HEAD": 28,
             "matchers": 26,
-            "(top level)": 22,
+            "DIRECTIVE": 23,
             "GLOB_CHARACTERS": 15
           }
         },
         "dist/postcss.js": {
-          "bytes": 2420,
+          "bytes": 2701,
           "declarations": {
-            "frisket": 1327,
+            "frisket": 1608,
             "assertReplaceable": 565,
             "importsOf": 264,
             "isImportOf": 225,
@@ -922,42 +1051,38 @@
           }
         },
         "(unattributed)": {
-          "bytes": 134
+          "bytes": 136
         }
       },
-      "gzip": 7311,
-      "minified": 18864,
-      "sha256": "9e3490b895ab8342df60259b435ccb6575f4226894945d632551d0f8e368847f"
+      "gzip": 9073,
+      "minified": 23506,
+      "sha256": "3679b4f722f61f03846547576016bdde077d9e84784c13b4b7099ed5d3599760"
     },
     "./vite": {
       "exports": {
         "default": {
           "files": {
-            "dist/rebase-B36KWtaI.js": {
-              "bytes": 12337,
+            "dist/rebase-lTKijB21.js": {
+              "bytes": 10409,
               "declarations": {
-                "ProjectScan": 1674,
+                "ProjectScan": 1679,
                 "matchFrom": 908,
-                "checkConfig": 715,
                 "IgnoreRules": 680,
                 "matchBracket": 673,
-                "Claims": 632,
-                "findNamed": 469,
+                "findNamed": 470,
                 "rebase": 452,
                 "readPatterns": 407,
                 "readContentOption": 319,
-                "CHARACTER_CLASSES": 299,
+                "CHARACTER_CLASSES": 306,
                 "isWalked": 260,
-                "walkFolder": 231,
-                "isBinary": 197,
+                "walkFolder": 228,
+                "isBinary": 195,
                 "readOptions": 193,
                 "trimTrailingSpaces": 182,
-                "isDelivery": 181,
                 "parsePattern": 175,
-                "cssOf": 167,
                 "UnreadablePathError": 163,
                 "cannotRead": 159,
-                "readNamed": 154,
+                "readNamed": 155,
                 "readWalked": 149,
                 "globBase": 143,
                 "fileOf": 138,
@@ -968,54 +1093,105 @@
                 "findRepository": 115,
                 "isInside": 109,
                 "ignoreFilesAbove": 97,
-                "failureOf": 95,
-                "toWalkedPath": 95,
-                "readFolder": 92,
+                "toWalkedPath": 96,
+                "readFolder": 91,
                 "REFERENCE": 85,
                 "unreadable": 84,
                 "isFolder": 76,
                 "pluginError": 73,
-                "walkProject": 72,
                 "isFile": 70,
+                "walkProject": 70,
                 "wildmatch": 69,
                 "quote": 67,
-                "askAsync": 66,
                 "toBytes": 63,
                 "isWalkedOrFail": 62,
                 "unquote": 62,
-                "STYLESHEET": 60,
-                "(top level)": 58,
+                "STYLESHEET": 61,
                 "walk": 57,
-                "ask": 55,
+                "(top level)": 54,
                 "SKIPPED_FOLDERS": 51,
                 "STRING": 50,
                 "GLOB_SPECIAL": 47,
                 "matchBaseName": 40,
                 "NOT_RELATIVE": 36,
-                "OWN_HEAD": 28,
                 "NONE": 26,
-                "isGraph": 19,
-                "isLower": 19,
+                "isGraph": 20,
+                "isLower": 20,
+                "isAlpha": 19,
+                "isUpper": 19,
+                "isAlnum": 18,
                 "isDigit": 18,
-                "isUpper": 18,
                 "GLOB_CHARACTERS": 16,
-                "isAlnum": 16,
-                "isAlpha": 16,
                 "IGNORE_FILE": 15,
-                "BINARY_PROBE": 7
+                "BINARY_PROBE": 6
+              }
+            },
+            "dist/source-B_sj7rVU.js": {
+              "bytes": 10283,
+              "declarations": {
+                "expandCompose": 1854,
+                "checkConfig": 715,
+                "Claims": 632,
+                "assertListable": 559,
+                "parse": 532,
+                "describeUnmatched": 509,
+                "findFiles": 327,
+                "resolveEntry": 307,
+                "reasonUnmatched": 289,
+                "findClasses": 283,
+                "fromSources": 251,
+                "findTop": 230,
+                "skipInert": 229,
+                "decode": 225,
+                "splitSegments": 212,
+                "unescapeIdent": 202,
+                "isDelivery": 181,
+                "cssOf": 167,
+                "withSubject": 161,
+                "serialize": 160,
+                "UnmatchedEntryError": 146,
+                "splitWords": 143,
+                "trimDotsAndSlashes": 138,
+                "blankInert": 133,
+                "replaceAmpersand": 126,
+                "readEach": 110,
+                "splitTop": 109,
+                "namingFile": 107,
+                "GROUPS": 100,
+                "failureOf": 95,
+                "trimSeparators": 94,
+                "findInWord": 92,
+                "isFileOrUnknown": 90,
+                "isNodeModules": 79,
+                "askAsync": 66,
+                "loadStylesheets": 64,
+                "readFiles": 60,
+                "ask": 55,
+                "hasCompose": 55,
+                "IDENT": 54,
+                "escapeBrackets": 54,
+                "ONE_CLASS": 46,
+                "(top level)": 44,
+                "NODE_MODULES_SEGMENT": 43,
+                "stylesheetOf": 31,
+                "stylesheets": 31,
+                "OWN_HEAD": 28,
+                "matchers": 26,
+                "DIRECTIVE": 24,
+                "GLOB_CHARACTERS": 15
               }
             },
             "dist/vite.js": {
-              "bytes": 9897,
+              "bytes": 10170,
               "declarations": {
-                "frisket": 4205,
-                "Builder": 1392,
+                "frisket": 4435,
+                "Builder": 1436,
                 "aliasesOf": 668,
                 "findCacheDir": 321,
                 "writeIfChanged": 300,
                 "replaceFile": 247,
                 "reloadWritten": 232,
-                "updateWritten": 225,
+                "updateWritten": 226,
                 "realPathOrSelf": 216,
                 "cannotWrite": 212,
                 "systemReason": 179,
@@ -1025,13 +1201,13 @@
                 "createOutputFolder": 105,
                 "isAtLeast": 105,
                 "readOrNothing": 105,
-                "isAliasedBy": 95,
+                "isAliasedBy": 94,
                 "findsOf": 89,
                 "isSame": 79,
                 "realPathOf": 78,
                 "escapeRegExp": 75,
-                "isStylesheetOf": 68,
                 "CSS_REQUEST": 67,
+                "isStylesheetOf": 67,
                 "assetNameOf": 66,
                 "isWritten": 63,
                 "slugOf": 63,
@@ -1043,70 +1219,36 @@
                 "LABEL": 17
               }
             },
-            "dist/source-PVuWSCo-.js": {
-              "bytes": 3993,
-              "declarations": {
-                "assertListable": 559,
-                "describeUnmatched": 509,
-                "findFiles": 327,
-                "resolveEntry": 307,
-                "reasonUnmatched": 289,
-                "findClasses": 283,
-                "decode": 225,
-                "splitSegments": 212,
-                "UnmatchedEntryError": 146,
-                "splitWords": 143,
-                "trimDotsAndSlashes": 138,
-                "readEach": 110,
-                "namingFile": 107,
-                "trimSeparators": 94,
-                "findInWord": 92,
-                "isFileOrUnknown": 90,
-                "isNodeModules": 79,
-                "readFiles": 60,
-                "escapeBrackets": 54,
-                "NODE_MODULES_SEGMENT": 43,
-                "stylesheetOf": 32,
-                "stylesheets": 31,
-                "matchers": 26,
-                "(top level)": 22,
-                "GLOB_CHARACTERS": 15
-              }
-            },
             "(unattributed)": {
-              "bytes": 215
+              "bytes": 217
             }
           },
-          "gzip": 9938,
-          "minified": 26442
+          "gzip": 11697,
+          "minified": 31079
         },
         "frisket": {
           "files": {
-            "dist/rebase-B36KWtaI.js": {
-              "bytes": 12337,
+            "dist/rebase-lTKijB21.js": {
+              "bytes": 10409,
               "declarations": {
-                "ProjectScan": 1674,
+                "ProjectScan": 1679,
                 "matchFrom": 908,
-                "checkConfig": 715,
                 "IgnoreRules": 680,
                 "matchBracket": 673,
-                "Claims": 632,
-                "findNamed": 469,
+                "findNamed": 470,
                 "rebase": 452,
                 "readPatterns": 407,
                 "readContentOption": 319,
-                "CHARACTER_CLASSES": 299,
+                "CHARACTER_CLASSES": 306,
                 "isWalked": 260,
-                "walkFolder": 231,
-                "isBinary": 197,
+                "walkFolder": 228,
+                "isBinary": 195,
                 "readOptions": 193,
                 "trimTrailingSpaces": 182,
-                "isDelivery": 181,
                 "parsePattern": 175,
-                "cssOf": 167,
                 "UnreadablePathError": 163,
                 "cannotRead": 159,
-                "readNamed": 154,
+                "readNamed": 155,
                 "readWalked": 149,
                 "globBase": 143,
                 "fileOf": 138,
@@ -1117,54 +1259,105 @@
                 "findRepository": 115,
                 "isInside": 109,
                 "ignoreFilesAbove": 97,
-                "failureOf": 95,
-                "toWalkedPath": 95,
-                "readFolder": 92,
+                "toWalkedPath": 96,
+                "readFolder": 91,
                 "REFERENCE": 85,
                 "unreadable": 84,
                 "isFolder": 76,
                 "pluginError": 73,
-                "walkProject": 72,
                 "isFile": 70,
+                "walkProject": 70,
                 "wildmatch": 69,
                 "quote": 67,
-                "askAsync": 66,
                 "toBytes": 63,
                 "isWalkedOrFail": 62,
                 "unquote": 62,
-                "STYLESHEET": 60,
-                "(top level)": 58,
+                "STYLESHEET": 61,
                 "walk": 57,
-                "ask": 55,
+                "(top level)": 54,
                 "SKIPPED_FOLDERS": 51,
                 "STRING": 50,
                 "GLOB_SPECIAL": 47,
                 "matchBaseName": 40,
                 "NOT_RELATIVE": 36,
-                "OWN_HEAD": 28,
                 "NONE": 26,
-                "isGraph": 19,
-                "isLower": 19,
+                "isGraph": 20,
+                "isLower": 20,
+                "isAlpha": 19,
+                "isUpper": 19,
+                "isAlnum": 18,
                 "isDigit": 18,
-                "isUpper": 18,
                 "GLOB_CHARACTERS": 16,
-                "isAlnum": 16,
-                "isAlpha": 16,
                 "IGNORE_FILE": 15,
-                "BINARY_PROBE": 7
+                "BINARY_PROBE": 6
+              }
+            },
+            "dist/source-B_sj7rVU.js": {
+              "bytes": 10283,
+              "declarations": {
+                "expandCompose": 1854,
+                "checkConfig": 715,
+                "Claims": 632,
+                "assertListable": 559,
+                "parse": 532,
+                "describeUnmatched": 509,
+                "findFiles": 327,
+                "resolveEntry": 307,
+                "reasonUnmatched": 289,
+                "findClasses": 283,
+                "fromSources": 251,
+                "findTop": 230,
+                "skipInert": 229,
+                "decode": 225,
+                "splitSegments": 212,
+                "unescapeIdent": 202,
+                "isDelivery": 181,
+                "cssOf": 167,
+                "withSubject": 161,
+                "serialize": 160,
+                "UnmatchedEntryError": 146,
+                "splitWords": 143,
+                "trimDotsAndSlashes": 138,
+                "blankInert": 133,
+                "replaceAmpersand": 126,
+                "readEach": 110,
+                "splitTop": 109,
+                "namingFile": 107,
+                "GROUPS": 100,
+                "failureOf": 95,
+                "trimSeparators": 94,
+                "findInWord": 92,
+                "isFileOrUnknown": 90,
+                "isNodeModules": 79,
+                "askAsync": 66,
+                "loadStylesheets": 64,
+                "readFiles": 60,
+                "ask": 55,
+                "hasCompose": 55,
+                "IDENT": 54,
+                "escapeBrackets": 54,
+                "ONE_CLASS": 46,
+                "(top level)": 44,
+                "NODE_MODULES_SEGMENT": 43,
+                "stylesheetOf": 31,
+                "stylesheets": 31,
+                "OWN_HEAD": 28,
+                "matchers": 26,
+                "DIRECTIVE": 24,
+                "GLOB_CHARACTERS": 15
               }
             },
             "dist/vite.js": {
-              "bytes": 9897,
+              "bytes": 10170,
               "declarations": {
-                "frisket": 4205,
-                "Builder": 1392,
+                "frisket": 4435,
+                "Builder": 1436,
                 "aliasesOf": 668,
                 "findCacheDir": 321,
                 "writeIfChanged": 300,
                 "replaceFile": 247,
                 "reloadWritten": 232,
-                "updateWritten": 225,
+                "updateWritten": 226,
                 "realPathOrSelf": 216,
                 "cannotWrite": 212,
                 "systemReason": 179,
@@ -1174,13 +1367,13 @@
                 "createOutputFolder": 105,
                 "isAtLeast": 105,
                 "readOrNothing": 105,
-                "isAliasedBy": 95,
+                "isAliasedBy": 94,
                 "findsOf": 89,
                 "isSame": 79,
                 "realPathOf": 78,
                 "escapeRegExp": 75,
-                "isStylesheetOf": 68,
                 "CSS_REQUEST": 67,
+                "isStylesheetOf": 67,
                 "assetNameOf": 66,
                 "isWritten": 63,
                 "slugOf": 63,
@@ -1192,70 +1385,36 @@
                 "LABEL": 17
               }
             },
-            "dist/source-PVuWSCo-.js": {
-              "bytes": 3993,
-              "declarations": {
-                "assertListable": 559,
-                "describeUnmatched": 509,
-                "findFiles": 327,
-                "resolveEntry": 307,
-                "reasonUnmatched": 289,
-                "findClasses": 283,
-                "decode": 225,
-                "splitSegments": 212,
-                "UnmatchedEntryError": 146,
-                "splitWords": 143,
-                "trimDotsAndSlashes": 138,
-                "readEach": 110,
-                "namingFile": 107,
-                "trimSeparators": 94,
-                "findInWord": 92,
-                "isFileOrUnknown": 90,
-                "isNodeModules": 79,
-                "readFiles": 60,
-                "escapeBrackets": 54,
-                "NODE_MODULES_SEGMENT": 43,
-                "stylesheetOf": 32,
-                "stylesheets": 31,
-                "matchers": 26,
-                "(top level)": 22,
-                "GLOB_CHARACTERS": 15
-              }
-            },
             "(unattributed)": {
-              "bytes": 215
+              "bytes": 217
             }
           },
-          "gzip": 9938,
-          "minified": 26442
+          "gzip": 11697,
+          "minified": 31079
         }
       },
       "files": {
-        "dist/rebase-B36KWtaI.js": {
-          "bytes": 12337,
+        "dist/rebase-lTKijB21.js": {
+          "bytes": 10409,
           "declarations": {
-            "ProjectScan": 1674,
+            "ProjectScan": 1679,
             "matchFrom": 908,
-            "checkConfig": 715,
             "IgnoreRules": 680,
             "matchBracket": 673,
-            "Claims": 632,
-            "findNamed": 469,
+            "findNamed": 470,
             "rebase": 452,
             "readPatterns": 407,
             "readContentOption": 319,
-            "CHARACTER_CLASSES": 299,
+            "CHARACTER_CLASSES": 306,
             "isWalked": 260,
-            "walkFolder": 231,
-            "isBinary": 197,
+            "walkFolder": 228,
+            "isBinary": 195,
             "readOptions": 193,
             "trimTrailingSpaces": 182,
-            "isDelivery": 181,
             "parsePattern": 175,
-            "cssOf": 167,
             "UnreadablePathError": 163,
             "cannotRead": 159,
-            "readNamed": 154,
+            "readNamed": 155,
             "readWalked": 149,
             "globBase": 143,
             "fileOf": 138,
@@ -1266,70 +1425,121 @@
             "findRepository": 115,
             "isInside": 109,
             "ignoreFilesAbove": 97,
-            "failureOf": 95,
-            "toWalkedPath": 95,
-            "readFolder": 92,
+            "toWalkedPath": 96,
+            "readFolder": 91,
             "REFERENCE": 85,
             "unreadable": 84,
             "isFolder": 76,
             "pluginError": 73,
-            "walkProject": 72,
             "isFile": 70,
+            "walkProject": 70,
             "wildmatch": 69,
             "quote": 67,
-            "askAsync": 66,
             "toBytes": 63,
             "isWalkedOrFail": 62,
             "unquote": 62,
-            "STYLESHEET": 60,
-            "(top level)": 58,
+            "STYLESHEET": 61,
             "walk": 57,
-            "ask": 55,
+            "(top level)": 54,
             "SKIPPED_FOLDERS": 51,
             "STRING": 50,
             "GLOB_SPECIAL": 47,
             "matchBaseName": 40,
             "NOT_RELATIVE": 36,
-            "OWN_HEAD": 28,
             "NONE": 26,
-            "isGraph": 19,
-            "isLower": 19,
+            "isGraph": 20,
+            "isLower": 20,
+            "isAlpha": 19,
+            "isUpper": 19,
+            "isAlnum": 18,
             "isDigit": 18,
-            "isUpper": 18,
             "GLOB_CHARACTERS": 16,
-            "isAlnum": 16,
-            "isAlpha": 16,
             "IGNORE_FILE": 15,
-            "BINARY_PROBE": 7
+            "BINARY_PROBE": 6
+          }
+        },
+        "dist/source-B_sj7rVU.js": {
+          "bytes": 10283,
+          "declarations": {
+            "expandCompose": 1854,
+            "checkConfig": 715,
+            "Claims": 632,
+            "assertListable": 559,
+            "parse": 532,
+            "describeUnmatched": 509,
+            "findFiles": 327,
+            "resolveEntry": 307,
+            "reasonUnmatched": 289,
+            "findClasses": 283,
+            "fromSources": 251,
+            "findTop": 230,
+            "skipInert": 229,
+            "decode": 225,
+            "splitSegments": 212,
+            "unescapeIdent": 202,
+            "isDelivery": 181,
+            "cssOf": 167,
+            "withSubject": 161,
+            "serialize": 160,
+            "UnmatchedEntryError": 146,
+            "splitWords": 143,
+            "trimDotsAndSlashes": 138,
+            "blankInert": 133,
+            "replaceAmpersand": 126,
+            "readEach": 110,
+            "splitTop": 109,
+            "namingFile": 107,
+            "GROUPS": 100,
+            "failureOf": 95,
+            "trimSeparators": 94,
+            "findInWord": 92,
+            "isFileOrUnknown": 90,
+            "isNodeModules": 79,
+            "askAsync": 66,
+            "loadStylesheets": 64,
+            "readFiles": 60,
+            "ask": 55,
+            "hasCompose": 55,
+            "IDENT": 54,
+            "escapeBrackets": 54,
+            "ONE_CLASS": 46,
+            "(top level)": 44,
+            "NODE_MODULES_SEGMENT": 43,
+            "stylesheetOf": 31,
+            "stylesheets": 31,
+            "OWN_HEAD": 28,
+            "matchers": 26,
+            "DIRECTIVE": 24,
+            "GLOB_CHARACTERS": 15
           }
         },
         "dist/vite.js": {
-          "bytes": 9897,
+          "bytes": 10170,
           "declarations": {
-            "frisket": 4207,
-            "Builder": 1392,
+            "frisket": 4435,
+            "Builder": 1436,
             "aliasesOf": 668,
             "findCacheDir": 321,
             "writeIfChanged": 300,
             "replaceFile": 247,
-            "reloadWritten": 231,
-            "updateWritten": 225,
+            "reloadWritten": 232,
+            "updateWritten": 226,
             "realPathOrSelf": 216,
             "cannotWrite": 212,
             "systemReason": 179,
             "createTemporary": 175,
-            "modulesOf": 140,
+            "modulesOf": 141,
             "keyOf": 130,
             "createOutputFolder": 105,
             "isAtLeast": 105,
             "readOrNothing": 105,
-            "isAliasedBy": 95,
+            "isAliasedBy": 94,
             "findsOf": 89,
             "isSame": 79,
             "realPathOf": 78,
             "escapeRegExp": 75,
-            "isStylesheetOf": 68,
             "CSS_REQUEST": 67,
+            "isStylesheetOf": 67,
             "assetNameOf": 66,
             "isWritten": 63,
             "slugOf": 63,
@@ -1341,43 +1551,13 @@
             "LABEL": 17
           }
         },
-        "dist/source-PVuWSCo-.js": {
-          "bytes": 3993,
-          "declarations": {
-            "assertListable": 559,
-            "describeUnmatched": 509,
-            "findFiles": 327,
-            "resolveEntry": 307,
-            "reasonUnmatched": 289,
-            "findClasses": 283,
-            "decode": 225,
-            "splitSegments": 212,
-            "UnmatchedEntryError": 146,
-            "splitWords": 143,
-            "trimDotsAndSlashes": 138,
-            "readEach": 110,
-            "namingFile": 107,
-            "trimSeparators": 94,
-            "findInWord": 92,
-            "isFileOrUnknown": 90,
-            "isNodeModules": 79,
-            "readFiles": 60,
-            "escapeBrackets": 54,
-            "NODE_MODULES_SEGMENT": 43,
-            "stylesheetOf": 32,
-            "stylesheets": 31,
-            "matchers": 26,
-            "(top level)": 22,
-            "GLOB_CHARACTERS": 15
-          }
-        },
         "(unattributed)": {
-          "bytes": 229
+          "bytes": 231
         }
       },
-      "gzip": 9943,
-      "minified": 26456,
-      "sha256": "f089b39cae593f1ce6f4054ba3971cbf9883b5551e5db9f1392f4196712dcae8"
+      "gzip": 11702,
+      "minified": 31093,
+      "sha256": "29c450470996bf55c9e497be5fa4edaa9954db518745dec2ec10f9ba024de216"
     }
   }
 }

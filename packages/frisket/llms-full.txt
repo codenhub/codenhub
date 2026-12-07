@@ -991,15 +991,15 @@ Under Vite, an entry that matched at startup and later matches nothing, because 
 
 Build with `frisket build --no-minify` and read the output: it holds exactly what was kept, one declaration to a line, which shows whether a class was found. The [API reference](docs/reference/index.md) has the exact signature of every export.
 
-<!-- Source: docs/changelog/0.2.0.md -->
+<!-- Source: docs/changelog/0.3.0.md -->
 
-# 0.2.0
+# 0.3.0
 
 ## Added
 
-- The variants `group-hover`, `focus-within`, `disabled`, and `motion-reduce`, in `VARIANTS` beside the ten, in Tailwind's order. `group-hover:` matches while an ancestor with the class `group` is hovered, on a device that can hover. `motion-reduce:` matches under `data-motion="reduce"` or `"none"` on the root, or under the reduced-motion preference when the root has no `data-motion="full"`.
+- **`@compose`.** `.btn-save { @compose btn primary soft sm; }` in your own stylesheet gets the rules of the four classes, in that order, with `.btn-save` in place of each and every rule in the `@layer` its source put it in. It works on the command, for a stylesheet listed as a `css(file)` source, and on `frisket/vite` and `frisket/postcss`, for every stylesheet they build, with no option to set. Declarations beside it come after the composed ones, and a class composed in the same stylesheet can be composed again. [Composing classes](docs/composing.md) has the rules and the errors.
+- **`Source.compose(name)`**, optional: a source returns the CSS of one of its classes, with `&` for the class that composes it, or `undefined` for a class it does not offer. A source without it keeps working and composes nothing. [Writing a source](docs/writing-a-source.md#composename-optional) describes it.
 
 ## Changed
 
-- **Breaking.** `splitVariant` and `writeCandidate` accept the four new prefixes, as in `group-hover:primary`, where they threw a `RangeError`, and a source that reads classes by the keys of `VARIANTS`, as `@codenhub/icons` does, now reads `group-hover:ic-x` with its variant where it read `ic-x`. A source that installs `frisket` `^0.1.0` does not get 0.2.0; raise the range to `^0.2.0` and check which classes under the four it should write. `group-hover:` reads the class `group`, which no stylesheet defines, so a source that purges by the classes it defines has to keep rules that name it.
-- **Breaking.** `sortKey` gives each variant a new key, since the four new ones sort before and between the old ones: a key stored from 0.1.0 does not compare with one from 0.2.0.
+- A `css(file)` source whose stylesheet holds `@compose`, read outside the command and the plugins, as in a script of your own, fails naming the file, where it kept the directive as it was written. No stylesheet could use it before, since `@compose` is not CSS.
