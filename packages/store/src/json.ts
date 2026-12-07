@@ -34,6 +34,9 @@ function findProblem(value: unknown, path: (string | number)[]): string | undefi
         return `is nested more than ${MAX_VALUE_DEPTH} levels deep, or is circular`;
       }
       if (Array.isArray(value)) {
+        if (hasToJson(value)) {
+          return "must not have a toJSON method";
+        }
         for (let index = 0; index < value.length; index++) {
           path.push(index);
           const item: unknown = value[index];
@@ -49,7 +52,7 @@ function findProblem(value: unknown, path: (string | number)[]): string | undefi
       if (prototype !== OBJECT_PROTOTYPE && prototype !== null) {
         return "must be a plain object, an array or a primitive";
       }
-      if ("toJSON" in value) {
+      if (hasToJson(value)) {
         return "must not have a toJSON method";
       }
       for (const key in value) {
@@ -68,6 +71,14 @@ function findProblem(value: unknown, path: (string | number)[]): string | undefi
     default:
       return `must be JSON, not ${value === undefined ? "undefined" : `a ${typeof value}`}`;
   }
+}
+
+/**
+ * Whether `JSON.stringify` would store what a `toJSON` method returns instead of `value` itself. A
+ * member named `toJSON` that is not a function is plain data.
+ */
+function hasToJson(value: object): boolean {
+  return typeof (value as { toJSON?: unknown }).toJSON === "function";
 }
 
 /** Member names quoted in a message: identifiers a caller wrote, never something that looks like data. */

@@ -41,7 +41,9 @@ export interface StoreOptions {
   readonly driver: StoreDriver;
   /**
    * Text the store puts before every key it gives the driver, so several stores share one driver
-   * without seeing each other's keys. `keys()` and `clear()` cover only this prefix.
+   * without seeing each other's keys. `keys()` and `clear()` cover only this prefix. Give stores on one
+   * driver prefixes where neither starts the other, such as `draft:` and `drafts:`: a store with prefix
+   * `draft` would list and clear the keys of one with prefix `drafts:`.
    *
    * @defaultValue `""`, which makes the store see every key the driver holds.
    */
@@ -105,14 +107,18 @@ export interface Store<TValue> {
   /**
    * Removes `key`. Removing a key that is not there succeeds.
    *
-   * @throws {@link StoreError} `store.write_failed` when the backend fails.
+   * @throws {@link StoreError} `store.write_failed`, or `store.quota_exceeded` when the backend reports
+   *   itself full.
    */
   delete(key: string): Promise<void>;
   /**
    * Reads the value under `key`, passes it to `updater`, and stores what it returns, with no other call
-   * on that key through the same driver object in between.
+   * on that key through the same driver object in between. While `updater` runs, the key is held, so
+   * `updater` must not await another call on that key, or `keys()` or `clear()` of a store covering it,
+   * through the same driver object: that call waits for the update, and neither finishes.
    *
    * @returns What `updater` returned, which is what is now stored, or `undefined` when it removed the key.
+   *   The schema does not run on it.
    * @throws {@link StoreError} as {@link Store.get} does, in which case `updater` is not called and nothing
    *   is written, and as {@link Store.set} does. An error `updater` throws rejects the call unchanged.
    */
@@ -126,7 +132,8 @@ export interface Store<TValue> {
   /**
    * Removes every key of this store, and only those: keys outside its prefix stay.
    *
-   * @throws {@link StoreError} `store.write_failed` when the backend fails, which may leave some keys removed.
+   * @throws {@link StoreError} `store.write_failed`, or `store.quota_exceeded` when the backend reports
+   *   itself full; either may leave some keys removed.
    */
   clear(): Promise<void>;
 }

@@ -36,6 +36,24 @@ function asyncDriver(): StoreDriver {
   };
 }
 
+/** A spy driver whose `method` waits, once called, until the test calls `release`. */
+function gatedDriver(method: "keys" | "clear"): {
+  driver: ReturnType<typeof spyDriver>;
+  release: () => void;
+} {
+  const driver = spyDriver();
+  const inner = driver[method].getMockImplementation() as (prefix: string) => unknown;
+  let release = (): void => {};
+  const opened = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  driver[method].mockImplementation(async (prefix: string) => {
+    await opened;
+    return inner(prefix);
+  });
+  return { driver, release: () => release() };
+}
+
 /** A Standard Schema that accepts numbers and doubles them, answering synchronously or with a promise. */
 function doublingSchema(mode: "sync" | "async"): StandardSchemaV1<number> {
   const validate = (value: unknown): StandardSchemaV1.Result<number> =>
@@ -237,6 +255,12 @@ describe("createStore", () => {
       await expect(users.keys()).resolves.toEqual(["2"]);
     });
 
+    it("leaves out listed keys no store can name", async () => {
+      const driver = { ...memoryDriver(), keys: () => [".", "..", "a.", "\uD800", "k".repeat(513), "ok"] };
+
+      await expect(createStore({ driver }).keys()).resolves.toEqual(["a.", "ok"]);
+    });
+
     it("clears only the keys under its own prefix", async () => {
       const driver = memoryDriver();
       const users = createStore<string>({ driver, prefix: "user:" });
@@ -347,30 +371,60 @@ describe("createStore", () => {
       await expect(store.keys()).resolves.toEqual([]);
     });
 
-    it("runs a write made after clear after the clear", async () => {
-      const store = createStore<number>({ driver: asyncDriver() });
+    it("holds a write made after clear until the clear has finished", async () => {
+      const gate = gatedDriver("clear");
+      const store = createStore<number>({ driver: gate.driver });
 
-      await Promise.all([store.clear(), store.set("a", 1)]);
+      const cleared = store.clear();
+      const written = store.set("a", 1);
+      await Promise.resolve();
+      expect(gate.driver.set).not.toHaveBeenCalled();
 
+      gate.release();
+      await Promise.all([cleared, written]);
       await expect(store.get("a")).resolves.toBe(1);
     });
 
-    it("lists keys before a write made after keys", async () => {
-      const store = createStore<number>({ driver: asyncDriver() });
+    it("holds a write made after keys until the listing has finished", async () => {
+      const gate = gatedDriver("keys");
+      const store = createStore<number>({ driver: gate.driver });
 
-      const [keys] = await Promise.all([store.keys(), store.set("a", 1)]);
+      const listed = store.keys();
+      const written = store.set("a", 1);
+      await Promise.resolve();
+      expect(gate.driver.set).not.toHaveBeenCalled();
 
-      expect(keys).toEqual([]);
+      gate.release();
+      await expect(listed).resolves.toEqual([]);
+      await written;
     });
 
-    it("runs a write under a cleared prefix after a clear through another store on the same driver", async () => {
-      const driver = asyncDriver();
-      const all = createStore<number>({ driver });
-      const users = createStore<number>({ driver, prefix: "user:" });
+    it("holds a write under a cleared prefix until a clear through another store has finished", async () => {
+      const gate = gatedDriver("clear");
+      const all = createStore<number>({ driver: gate.driver });
+      const users = createStore<number>({ driver: gate.driver, prefix: "user:" });
 
-      await Promise.all([all.clear(), users.set("a", 1)]);
+      const cleared = all.clear();
+      const written = users.set("a", 1);
+      await Promise.resolve();
+      expect(gate.driver.set).not.toHaveBeenCalled();
 
+      gate.release();
+      await Promise.all([cleared, written]);
       await expect(users.get("a")).resolves.toBe(1);
+    });
+
+    it("does not hold a write outside the cleared prefix", async () => {
+      const gate = gatedDriver("clear");
+      const drafts = createStore<number>({ driver: gate.driver, prefix: "draft:" });
+      const settings = createStore<number>({ driver: gate.driver, prefix: "settings:" });
+
+      const cleared = drafts.clear();
+      await settings.set("theme", 1);
+      expect(gate.driver.set).toHaveBeenCalledOnce();
+
+      gate.release();
+      await cleared;
     });
   });
 
@@ -552,6 +606,27 @@ describe("createStore", () => {
         expect(error).toMatchObject({ code: "store.invalid_value" });
         expect((error as StoreError).cause).toBeUndefined();
         expect((error as StoreError).message).not.toContain("secret-text");
+      },
+    );
+
+    it.each(["throws", "rejects"] as const)(
+      "rejects with store.invalid_value and no cause when validate %s",
+      async (mode) => {
+        const driver = memoryDriver();
+        driver.set("k", '"secret-text"');
+        const failure = new Error("secret-text is not allowed");
+        const fail = (): never => {
+          throw failure;
+        };
+        const schema: StandardSchemaV1<unknown> = {
+          "~standard": { version: 1, vendor: "test", validate: mode === "throws" ? fail : async () => fail() },
+        };
+
+        const error = await rejection(createStore({ driver, schema }).get("k"));
+
+        expect(error).toBeInstanceOf(StoreError);
+        expect(error).toMatchObject({ code: "store.invalid_value" });
+        expect((error as StoreError).cause).toBeUndefined();
       },
     );
 
@@ -748,6 +823,12 @@ describe("createStore", () => {
 
     it("throws a TypeError when the prefix is not a string", () => {
       expect(() => createStore({ driver: memoryDriver(), prefix: 1 as never })).toThrow(
+        new TypeError("createStore: options.prefix must be a string."),
+      );
+    });
+
+    it("throws a TypeError when the prefix is null, rather than covering the whole backend", () => {
+      expect(() => createStore({ driver: memoryDriver(), prefix: null as never })).toThrow(
         new TypeError("createStore: options.prefix must be a string."),
       );
     });

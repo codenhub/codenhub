@@ -14,7 +14,6 @@ export interface IndexedDbDriverOptions {
 
 const OPTIONS = ["database"];
 const DEFAULT_DATABASE = "codenhub-store";
-const VERSION = 1;
 const OBJECT_STORE = "entries";
 
 /**
@@ -60,32 +59,42 @@ export function indexedDbDriver(options: IndexedDbDriverOptions = {}): StoreDriv
     if (opening !== undefined) {
       return opening;
     }
-    const current = new Promise<IDBDatabase>((resolve, reject) => {
-      const request = globalThis.indexedDB.open(name, VERSION);
-      request.onupgradeneeded = () => {
-        const database = request.result;
-        if (!database.objectStoreNames.contains(OBJECT_STORE)) {
-          database.createObjectStore(OBJECT_STORE);
-        }
-      };
-      request.onsuccess = () => {
-        const database = request.result;
-        // Another tab upgrading or deleting the database waits for this connection; closing it lets
-        // that tab go on, and the next call here opens a fresh one.
-        const forget = (): void => {
-          database.close();
-          if (opening === current) {
-            opening = undefined;
+    // Opened at whatever version it has, so a database another context upgraded still opens; only one
+    // that lacks the object store is opened a version higher, to add it.
+    const connect = (version?: number): Promise<IDBDatabase> =>
+      new Promise<IDBDatabase>((resolve, reject) => {
+        const request =
+          version === undefined ? globalThis.indexedDB.open(name) : globalThis.indexedDB.open(name, version);
+        request.onupgradeneeded = () => {
+          const database = request.result;
+          if (!database.objectStoreNames.contains(OBJECT_STORE)) {
+            database.createObjectStore(OBJECT_STORE);
           }
         };
-        database.onversionchange = forget;
-        database.onclose = forget;
-        resolve(database);
-      };
-      request.onerror = () => {
-        reject(request.error ?? new Error("IndexedDB failed to open the database."));
-      };
-    });
+        request.onsuccess = () => {
+          const database = request.result;
+          if (!database.objectStoreNames.contains(OBJECT_STORE)) {
+            database.close();
+            resolve(connect(database.version + 1));
+            return;
+          }
+          // Another tab upgrading or deleting the database waits for this connection; closing it lets
+          // that tab go on, and the next call here opens a fresh one.
+          const forget = (): void => {
+            database.close();
+            if (opening === current) {
+              opening = undefined;
+            }
+          };
+          database.onversionchange = forget;
+          database.onclose = forget;
+          resolve(database);
+        };
+        request.onerror = () => {
+          reject(request.error ?? new Error("IndexedDB failed to open the database."));
+        };
+      });
+    const current = connect();
     opening = current;
     void forgetFailure(current);
     return current;

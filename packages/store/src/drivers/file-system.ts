@@ -5,6 +5,7 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import { readOptions } from "../options";
 import type { StoreDriver } from "../types";
+import { settleAll } from "./settle";
 
 /** What {@link fileSystemDriver} takes. */
 export interface FileSystemDriverOptions {
@@ -108,7 +109,7 @@ export function fileSystemDriver(options: FileSystemDriverOptions): StoreDriver 
     },
     keys: list,
     clear: async (prefix) => {
-      await Promise.all((await list(prefix)).map((key) => rm(pathOf(key), { force: true })));
+      await settleAll((await list(prefix)).map(async (key) => rm(pathOf(key), { force: true })));
     },
   };
 }

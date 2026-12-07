@@ -94,6 +94,25 @@ describe("cloudflareKvDriver", () => {
     expect(namespace.delete).toHaveBeenCalledTimes(3);
   });
 
+  it("rejects on clear only after every other delete has finished", async () => {
+    const namespace = fakeNamespace();
+    namespace.entries.set("a", "1");
+    namespace.entries.set("b", "1");
+    const failure = new Error("delete failed");
+    namespace.delete.mockImplementation(async (key: string) => {
+      if (key === "a") {
+        throw failure;
+      }
+      await new Promise((resolve) => {
+        setTimeout(resolve, 10);
+      });
+      namespace.entries.delete(key);
+    });
+
+    await expect(cloudflareKvDriver({ namespace }).clear("")).rejects.toBe(failure);
+    expect([...namespace.entries.keys()]).toEqual(["a"]);
+  });
+
   it("throws a TypeError when the namespace is missing", () => {
     expect(() => cloudflareKvDriver({} as never)).toThrow(
       new TypeError("cloudflareKvDriver: options.namespace must be a KV binding."),

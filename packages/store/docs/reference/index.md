@@ -18,7 +18,7 @@ export declare function cloudflareKvDriver(options: CloudflareKvDriverOptions): 
 
 Creates a driver over a Cloudflare Workers KV namespace.
 
-KV is eventually consistent: a write can take 60 seconds or more to be seen in other locations, and a key takes about one write per second. Calls on one key through one driver object still run in order, but `update` cannot stop a write from another Worker or location in between; keep values that several writers change in a Durable Object instead. `keys()` and `clear()` make one list request per 1,000 keys, and `clear()` then one delete request per key, so clearing a large store can reach the Worker's limit on operations per request.
+KV is eventually consistent: a write can take 60 seconds or more to be seen in other locations, and a key takes about one write per second. Calls on one key through one driver object still run in order, but `update` cannot stop a write from another Worker or location in between; keep values that several writers change in a Durable Object instead. `keys()` and `clear()` make one list request per 1,000 keys, and `clear()` then one delete request per key, all at once, rejecting only after every one has finished, so clearing a large store can reach the Worker's limit on operations per request.
 
 **Parameters**
 
@@ -103,7 +103,7 @@ export declare function durableObjectDriver(options: DurableObjectDriverOptions)
 
 Creates a driver over a Cloudflare Durable Object's storage.
 
-Use it inside the Durable Object, with `ctx.storage`. A Durable Object runs one request at a time around each storage call, so its storage is strongly consistent, which makes it the place for values that several requests change. `keys()` and `clear()` read every entry of the store, values included, into memory, so keep a store well within the object's memory. `clear()` deletes 128 keys per call; a failure part of the way leaves the earlier batches deleted.
+Use it inside the Durable Object, with `ctx.storage`. A Durable Object runs one request at a time around each storage call, so its storage is strongly consistent, which makes it the place for values that several requests change. `keys()` and `clear()` read every entry of the store, values included, into memory, so keep a store well within the object's memory. `clear()` deletes 128 keys per call and waits for every call; when one fails, it rejects with the keys of the other calls deleted, in no particular order.
 
 **Parameters**
 
@@ -672,7 +672,7 @@ clear(): Promise<void>;
 
 Removes every key of this store, and only those: keys outside its prefix stay.
 
-**Throws** — [`StoreError`](#storeerror) `store.write_failed` when the backend fails, which may leave some keys removed.
+**Throws** — [`StoreError`](#storeerror) `store.write_failed`, or `store.quota_exceeded` when the backend reports itself full; either may leave some keys removed.
 
 #### Store › delete
 
@@ -682,7 +682,7 @@ delete(key: string): Promise<void>;
 
 Removes `key`. Removing a key that is not there succeeds.
 
-**Throws** — [`StoreError`](#storeerror) `store.write_failed` when the backend fails.
+**Throws** — [`StoreError`](#storeerror) `store.write_failed`, or `store.quota_exceeded` when the backend reports itself full.
 
 #### Store › get
 
@@ -735,9 +735,9 @@ Stores `value` under `key`. The value is copied when the call is made, so changi
 update(key: string, updater: StoreUpdater<TValue>): Promise<TValue | undefined>;
 ```
 
-Reads the value under `key`, passes it to `updater`, and stores what it returns, with no other call on that key through the same driver object in between.
+Reads the value under `key`, passes it to `updater`, and stores what it returns, with no other call on that key through the same driver object in between. While `updater` runs, the key is held, so `updater` must not await another call on that key, or `keys()` or `clear()` of a store covering it, through the same driver object: that call waits for the update, and neither finishes.
 
-**Returns** — What `updater` returned, which is what is now stored, or `undefined` when it removed the key.
+**Returns** — What `updater` returned, which is what is now stored, or `undefined` when it removed the key. The schema does not run on it.
 
 **Throws** — [`StoreError`](#storeerror) as `Store.get` does, in which case `updater` is not called and nothing is written, and as `Store.set` does. An error `updater` throws rejects the call unchanged.
 
@@ -828,7 +828,7 @@ Where values live, such as [`memoryDriver`](#memorydriver) or [`indexedDbDriver`
 readonly prefix?: string;
 ```
 
-Text the store puts before every key it gives the driver, so several stores share one driver without seeing each other's keys. `keys()` and `clear()` cover only this prefix.
+Text the store puts before every key it gives the driver, so several stores share one driver without seeing each other's keys. `keys()` and `clear()` cover only this prefix. Give stores on one driver prefixes where neither starts the other, such as `draft:` and `drafts:`: a store with prefix `draft` would list and clear the keys of one with prefix `drafts:`.
 
 **Default** — `""`, which makes the store see every key the driver holds.
 

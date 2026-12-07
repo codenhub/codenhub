@@ -128,14 +128,14 @@ The rules, and what to do when you hit one:
 
 - **A key is a non-empty string.** `drafts.get("")` rejects. A prefix may be empty; a key may not.
 - **Keys and prefixes are well-formed Unicode.** A string holding half of a surrogate pair, such as `"\uD83D"`, the first half of an emoji, is refused, because backends store keys as UTF-8, which has no way to write it. Such strings usually come from slicing text in the middle of an emoji; slice by code points (`[...text]`) instead.
-- **The full key is at most 512 bytes of UTF-8, prefix included.** That is Cloudflare Workers KV's limit, the smallest of the backends, so a key that works on one driver works on all of them. ASCII characters take one byte, most accented letters two, and most emoji four, so a 512-character ASCII key fits and a 200-emoji key does not. Hash long natural keys, such as URLs, with SHA-256 and store under the hash.
+- **The full key is at most 512 bytes of UTF-8, prefix included.** That is Cloudflare Workers KV's limit, the smallest of the backends, so a key that works on one driver works on all of them, except the file system driver, described below. ASCII characters take one byte, most accented letters two, and most emoji four, so a 512-character ASCII key fits and a 200-emoji key does not. Hash long natural keys, such as URLs, with SHA-256 and store under the hash.
 - **The full key is not `.` or `..`.** Workers KV refuses those two keys, so every driver does. With a prefix such as `draft:` this can never happen.
 
 The file system driver adds a tighter limit of its own, since a file name is shorter than 512 bytes; [Drivers](drivers.md#file-system) describes it.
 
 ### Choosing prefixes
 
-A prefix is plain text, matched at the start of the full key, so end it with a separator such as `:` or `/`. Prefixes `draft` and `drafts` overlap: the key `"s:1"` in a store with prefix `draft` is the full key `drafts:1`, the same as `"1"` in a store with prefix `drafts:`. Worse, the `draft` store's `keys()` lists every key of the `drafts:` store and its `clear()` removes them. With `draft:` and `drafts:`, neither prefix starts the other, and the stores stay apart.
+A prefix is plain text, matched at the start of the full key, so end it with a separator such as `:` or `/`. Prefixes `draft` and `drafts` overlap: the key `"s:1"` in a store with prefix `draft` is the full key `drafts:1`, the same as `"1"` in a store with prefix `drafts:`. Worse, the `draft` store's `keys()` lists every key of the `drafts:` store and its `clear()` removes them. With `draft:` and `drafts:`, neither prefix starts the other, and the stores stay apart. A store with no prefix overlaps every other store on its driver the same way.
 
 Prefixes can nest on purpose. A store with prefix `draft:` sees the keys of a store with prefix `draft:archived:` as keys starting with `archived:`, which is useful for an admin view and a surprise anywhere else.
 
@@ -192,7 +192,7 @@ What the schema checks, and what it does not:
 - **`get` and `update` validate** the value they read and return the schema's output. A schema that fills in defaults, like `edits` above, therefore upgrades a draft saved before the field existed: it reads back with `edits: 0`.
 - **A value that fails** rejects the call with a `StoreError` whose code is `store.invalid_value`. In `update`, `updater` is not called and nothing is written. The error holds no `cause` and no issues, because a schema's messages can quote the stored data; [Errors](errors.md#storeinvalid_value) shows how to recover.
 - **`has` does not validate.** It reports whether anything is stored.
-- **`set`, and what `update` writes, are not validated.** They are checked as JSON only, since TypeScript already holds them to the schema's output type. The schema runs on the next read.
+- **`set`, and what `update` writes and returns, are not validated.** They are checked as JSON only, since TypeScript already holds them to the schema's output type. The schema runs on the next read.
 
 Because a value is written as the schema's output and read back through the schema's input, use a schema whose output it accepts as input, and whose output is JSON. A schema that turns a string into a `Date`, such as `z.coerce.date()`, produces values `set` refuses, since a `Date` is not JSON; keep the string in the schema and convert it where you use it.
 
@@ -218,6 +218,8 @@ await Promise.all([drafts.update("42", (current) => current && { ...current, edi
 ```
 
 Two `get`-then-`set` pairs in the same situation would both read the old value and one edit would be lost; use `update` whenever the new value depends on the old one.
+
+While an updater runs, its key is held. An updater that awaits another call on the same key, or `keys()` or `clear()` of a store covering it, through the same driver, never finishes: that call waits for the update, which waits for the updater. Read what the updater needs before calling `update`.
 
 Calls on different keys do not wait for each other.
 

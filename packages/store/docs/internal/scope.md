@@ -34,7 +34,7 @@ Up to 0.0.2 the package held one typed object per storage key, read and written 
 
 ## 3. Invariants
 
-1. **A key and a value that work on one driver work on every driver, and read back unchanged.** Keys follow the strictest backend (decision 8), values are JSON text everywhere (decision 4), and the driver scenarios in `tests/scenarios.ts` run on every driver in every runtime.
+1. **A key and a value that work on one driver work on every driver, and read back unchanged.** Keys follow the strictest backend (decision 8), with one exception: the file system driver's file names hold fewer bytes than the 512-byte key limit, so it refuses long keys the others take, values are JSON text everywhere (decision 4), and the driver scenarios in `tests/scenarios.ts` run on every driver in every runtime.
 2. **A failure reaches the caller.** Every call rejects when its work did not happen; nothing falls back silently, and no failed read leads to a write (decision 3).
 3. **Errors carry no stored data and no keys.** Messages name the check that failed; stored text and schema issues never become a `cause` (`tests/integration/leaks.test.ts`). A backend's own error is the `cause` of a backend failure, and may name the key, which the public docs say.
 4. **No runtime dependencies, and nothing a consumer does not import.** Each driver is its own module, the main entry imports no runtime module, and `sideEffects` is `false`, so a bundle holds only the drivers it uses.

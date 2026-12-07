@@ -80,7 +80,7 @@ Every method is asynchronous, and calls naming the same key through one driver o
 
 ### Failures say what failed, not what you stored
 
-A mistake in your own code, such as an empty key, a value JSON cannot hold, or an unknown option, throws or rejects with a `TypeError`. Everything that goes wrong outside your code, such as a backend failing, a disk filling up, or stored data that does not parse or validate, rejects with a `StoreError` carrying one of four codes. Neither kind of message contains the key or the value, so an error can be logged without leaking what the user stored. [Errors](errors.md) lists every case.
+A mistake in your own code, such as an empty key, a value JSON cannot hold, or an unknown option, throws or rejects with a `TypeError`. Everything that goes wrong outside your code, such as a backend failing, a disk filling up, or stored data that does not parse or validate, rejects with a `StoreError` carrying one of four codes. Neither kind of message contains the key or the value, so an error's message can be logged without leaking what the user stored. A backend failure keeps the backend's own error as `cause`, which may name the key; [Errors](errors.md#logging) says how to log it. [Errors](errors.md) lists every case.
 
 ## Requirements
 

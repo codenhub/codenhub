@@ -7,6 +7,7 @@ interface ScenarioWindow {
   scenarioNames: string[];
   runScenario(driverName: string, name: string): Promise<string>;
   fillLocalStorage(): Promise<string>;
+  openUpgraded(version: number, withEntries: boolean): Promise<unknown>;
 }
 
 const DRIVERS = ["memory", "localStorage", "sessionStorage", "indexedDb"];
@@ -47,6 +48,20 @@ test("a write larger than localStorage's quota rejects with store.quota_exceeded
     "store.quota_exceeded",
   );
 });
+
+for (const [label, withEntries] of [
+  ["with its object store", true],
+  ["without its object store", false],
+] as const) {
+  test(`indexedDb opens a database another context upgraded to version 3 ${label}`, async ({ page }) => {
+    await load(page);
+    expect(
+      await page.evaluate(([entries]) => (globalThis as unknown as ScenarioWindow).openUpgraded(3, entries), [
+        withEntries,
+      ] as const),
+    ).toBe(1);
+  });
+}
 
 for (const driver of DRIVERS) {
   for (const name of Object.keys(scenarios)) {

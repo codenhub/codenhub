@@ -1,5 +1,6 @@
 import { readOptions } from "../options";
 import type { StoreDriver } from "../types";
+import { settleAll } from "./settle";
 
 /**
  * The part of a Workers KV binding the driver uses. A binding such as `env.CACHE` fits as it is; the
@@ -37,7 +38,7 @@ const OPTIONS = ["namespace"];
  * a key takes about one write per second. Calls on one key through one driver object still run in
  * order, but `update` cannot stop a write from another Worker or location in between; keep values
  * that several writers change in a Durable Object instead. `keys()` and `clear()` make one list
- * request per 1,000 keys, and `clear()` then one delete request per key, so clearing a large store
+ * request per 1,000 keys, and `clear()` then one delete request per key, all at once, rejecting only after every one has finished, so clearing a large store
  * can reach the Worker's limit on operations per request.
  *
  * @example
@@ -85,7 +86,7 @@ export function cloudflareKvDriver(options: CloudflareKvDriverOptions): StoreDri
     },
     keys: list,
     clear: async (prefix) => {
-      await Promise.all((await list(prefix)).map((key) => namespace.delete(key)));
+      await settleAll((await list(prefix)).map(async (key) => namespace.delete(key)));
     },
   };
 }

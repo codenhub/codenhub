@@ -31,13 +31,29 @@ export function fullKey(prefix: string, key: unknown, functionName: string): str
     throw new TypeError(`${functionName}: key must not be empty.`);
   }
   const joined = prefix + key;
-  if (joined === "." || joined === "..") {
-    throw new TypeError(`${functionName}: key must not be "." or ".." with the store's prefix.`);
-  }
-  if (joined.length > ALWAYS_SHORT_ENOUGH && utf8Length(joined) > MAX_KEY_BYTES) {
-    throw new TypeError(`${functionName}: key is longer than ${MAX_KEY_BYTES} UTF-8 bytes with the store's prefix.`);
+  const problem = joinedKeyProblem(joined);
+  if (problem !== undefined) {
+    throw new TypeError(`${functionName}: key ${problem} with the store's prefix.`);
   }
   return joined;
+}
+
+/**
+ * Whether a store could name `joined`, a full key a driver listed: one written by other code, such as
+ * `.` in `localStorage`, may not be, and listing it would give a key that every other method refuses.
+ */
+export function isAddressable(joined: string): boolean {
+  return joined.isWellFormed() && joinedKeyProblem(joined) === undefined;
+}
+
+function joinedKeyProblem(joined: string): string | undefined {
+  if (joined === "." || joined === "..") {
+    return 'must not be "." or ".."';
+  }
+  if (joined.length > ALWAYS_SHORT_ENOUGH && utf8Length(joined) > MAX_KEY_BYTES) {
+    return `is longer than ${MAX_KEY_BYTES} UTF-8 bytes`;
+  }
+  return undefined;
 }
 
 function utf8Length(text: string): number {

@@ -1,6 +1,6 @@
 import { StoreError, type StoreErrorCode } from "./errors";
 import { encodeJson } from "./json";
-import { checkKeyText, fullKey } from "./keys";
+import { checkKeyText, fullKey, isAddressable } from "./keys";
 import { readOptions } from "./options";
 import { onKey, onPrefix } from "./queue";
 import type { StandardSchemaV1 } from "./standard-schema";
@@ -61,7 +61,8 @@ export function createStore(options: StoreOptions & { readonly schema?: Standard
       throw new TypeError(`createStore: options.driver.${method} must be a function.`);
     }
   }
-  const prefix = read.prefix ?? "";
+  // Only a missing prefix means none: a `null` from JavaScript is refused rather than widening the store to the whole backend.
+  const prefix = read.prefix === undefined ? "" : read.prefix;
   checkKeyText(prefix, "options.prefix", "createStore");
   const schema = read.schema as StandardSchemaV1 | undefined;
   const standard = schema === undefined ? undefined : readSchema(schema);
@@ -80,8 +81,14 @@ export function createStore(options: StoreOptions & { readonly schema?: Standard
     if (standard === undefined) {
       return value;
     }
-    // Called on its object: a library may read `this` inside `validate`.
-    const result = await standard.validate(value);
+    let result: StandardSchemaV1.Result<unknown>;
+    try {
+      // Called on its object: a library may read `this` inside `validate`.
+      result = await standard.validate(value);
+    } catch {
+      // A validator that throws instead of reporting issues may quote the value too.
+      throw new StoreError("store.invalid_value");
+    }
     if (result.issues !== undefined) {
       // Issue messages may quote the value, so they are not kept either.
       throw new StoreError("store.invalid_value");
@@ -130,8 +137,9 @@ export function createStore(options: StoreOptions & { readonly schema?: Standard
       const found = await onPrefix(driver, prefix, () => drive(() => driver.keys(prefix), "store.read_failed"));
       const keys: string[] = [];
       for (const key of found) {
-        // A driver may list a key outside the prefix, or the bare prefix; neither is a key of this store.
-        if (key.length > prefix.length && key.startsWith(prefix)) {
+        // A driver may list a key outside the prefix, the bare prefix, or one other code wrote that no
+        // store can name; none is a key of this store.
+        if (key.length > prefix.length && key.startsWith(prefix) && isAddressable(key)) {
           keys.push(key.slice(prefix.length));
         }
       }

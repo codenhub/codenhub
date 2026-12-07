@@ -53,7 +53,7 @@ These throw synchronously, so they fail when your module loads:
 These reject the call's promise, and nothing is read or written:
 
 - **A key that is not a string, is empty, holds a lone surrogate, is longer than 512 UTF-8 bytes with the store's prefix, or is `.` or `..` with the prefix.** [Keys and prefixes](stores.md#keys-and-prefixes) explains each rule and its fix.
-- **A value JSON cannot hold**, in `set` or returned by an `update` updater. The message names the path of the first problem, such as `set: value.createdAt must be a plain object, an array or a primitive.` for a `Date`. [Values](stores.md#values) lists what is accepted and what to store instead.
+- **A value JSON cannot hold**, in `set` or returned by an `update` updater; the updater's result is checked after the read, so that `update` reads but writes nothing. The message names the path of the first problem, such as `set: value.createdAt must be a plain object, an array or a primitive.` for a `Date`. [Values](stores.md#values) lists what is accepted and what to store instead.
 - **An `update` updater that is not a function.**
 
 ## `StoreError`
@@ -133,7 +133,7 @@ Delete only on `store.invalid_value`. On `store.read_failed` the value may be pe
 
 ## Logging
 
-A `StoreError` or `TypeError` message never holds a key or a value, so logging `error.name`, `error.code` and `error.message` is safe whatever your users store.
+A `StoreError` or `TypeError` message never holds a key or a value, so logging `error.name`, `error.code` and `error.message` is safe whatever your users store. One thing from a value can appear: a `TypeError` about a value names where the problem is, such as `value.createdAt`, with member names that look like identifiers of up to 64 characters. Any other member name, such as an email address used as an object key, is written `[member]`.
 
 `cause` is different. It is the backend's own error, and the package does not control what its message says. A file system error's message includes the file's path, which encodes the key, and other backends may quote the key too. Treat `cause` as you would the key: log it where keys may go, and leave it out where they may not, such as an error tracker that must not hold email addresses.
 

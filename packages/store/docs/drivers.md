@@ -28,7 +28,7 @@ The short version:
 - **In a Cloudflare Worker**, use `cloudflareKvDriver` for data read often and written rarely, such as configuration or cached pages, and `durableObjectDriver` for data that several requests change, such as counters or a user's cart.
 - **In tests, and for server-side rendering**, use `memoryDriver`.
 
-Every driver stores the same JSON text, so data moves between them unchanged. Reading every key of one store and writing it into another copies a store from one backend to another:
+Every driver stores the same JSON text, so data moves between them unchanged. Reading every key of one store and writing it into another copies a store from one backend to another. With a `schema` on the old store, the copy holds the schema's output, such as defaults filled in, rather than the stored text; give the old store no schema to copy the data exactly:
 
 ```ts
 for (const key of await oldStore.keys()) {
@@ -109,7 +109,7 @@ const drafts = createStore<{ title: string; body: string }>({
 });
 ```
 
-The driver owns its database: it creates it at version 1 with one object store, and keeps text in it. Give it a name no other code on your origin opens, since other code changing that database's structure or writing other kinds of values into it breaks the driver. A value that is not text under one of the store's keys makes `get` reject with `store.read_failed`, whose `cause` is a `TypeError`.
+The driver owns its database: it creates it with one object store and keeps text in it. It opens the database at whatever version it has, so a database another context upgraded still opens, and when the object store is missing it opens the database one version higher to add it. Give it a name no other code on your origin opens, since other code changing that database's structure or writing other kinds of values into it breaks the driver. A value that is not text under one of the store's keys makes `get` reject with `store.read_failed`, whose `cause` is a `TypeError`.
 
 How it behaves:
 
@@ -142,7 +142,7 @@ const drafts = createStore<{ title: string; body: string }>({
 
 The directory is created, with its parents, on the first write. Until then, `get` finds nothing and `keys()` lists nothing. Give each driver a directory of its own: a store with no prefix lists, and clears, every value file in it.
 
-**Writes survive crashes.** A write goes to a temporary file in the same directory, is flushed to disk, and is then renamed over the key's file. A crash or a full disk leaves the old value or the new one, never part of either. Temporary files are named `.<random id>.tmp` and are removed when the write ends; one left behind by a crash is ignored by the driver and safe to delete.
+**A crash never leaves half a write.** A write goes to a temporary file in the same directory, is flushed to disk, and is then renamed over the key's file. A crash or a full disk leaves the old value or the new one, never part of either. The directory itself is not flushed, so after a power loss a write that had already resolved can come back as the old value. Temporary files are named `.<random id>.tmp` and are removed when the write ends; one left behind by a crash is ignored by the driver and safe to delete.
 
 **Only one process should write a directory.** Calls on one key through one driver object run in order, but nothing coordinates two driver objects, two processes, or two machines sharing a network drive: each write replaces the file, and the last one wins.
 
@@ -157,9 +157,9 @@ File names encode the key, so that keys differing only in case get files of thei
 
 The draft with key `"42"` in a store with prefix `draft:` is stored in `draft%3a42.json`.
 
-File systems allow file names of up to 255 bytes, so the encoded full key, prefix included, can take at most 250 bytes before `.json`. That is 250 lowercase letters or digits, 125 uppercase letters, or about 83 characters of punctuation or accented letters, far below the 512-byte key limit of the other drivers. A key over that limit cannot be stored: `set` and `delete` reject with `store.write_failed`, and `get`, `has` and `update` with `store.read_failed`, each with a `RangeError` as its `cause`. Keep keys on this driver short and lowercase, or hash long ones.
+File systems allow file names of up to 255 bytes, so the encoded full key, prefix included, can take at most 250 bytes before `.json`. That is 250 lowercase letters or digits, 125 uppercase letters, 83 ASCII punctuation characters such as `:`, or 41 accented letters such as `é`, far below the 512-byte key limit of the other drivers. A key over that limit cannot be stored: `set` and `delete` reject with `store.write_failed`, and `get`, `has` and `update` with `store.read_failed`, each with a `RangeError` as its `cause`. Keep keys on this driver short and lowercase, or hash long ones.
 
-`keys()` lists only the files whose names are what the driver writes for some key, and ignores every other file in the directory. `clear()` removes those files one at a time, all at once; a failure part of the way leaves some removed.
+`keys()` lists only the files whose names are what the driver writes for some key, and ignores every other file in the directory. `clear()` removes those files all at once and waits for every removal; when one fails, it rejects with the others removed.
 
 Failures carry the file system's error as `cause`, such as `EACCES` for a permission problem; its message includes the file's path, which contains the key. A full disk rejects with `store.quota_exceeded`.
 
@@ -195,7 +195,7 @@ KV is built for data read far more often than it is written, and its limits foll
 - **A key takes about one write per second.** Writing one key faster than that makes KV refuse writes, which reject with `store.write_failed`.
 - **`update` cannot protect a value from other Workers.** Calls on one key through one driver object still run in order, but another invocation, in this location or another, can write between `update`'s read and its write, and one of the two changes is lost. Keep values that several requests change in a [Durable Object](#durable-objects).
 - **A value is at most 25 MiB.** A larger one rejects with `store.write_failed`.
-- **`keys()` reads every page of the listing**, one request after another; a page holds up to 1,000 keys. **`clear()` lists the keys, then deletes each one** with its own request, all at once, and a failure part of the way leaves some deleted. Every request counts toward the limit Cloudflare sets on KV operations per Worker invocation, and toward your bill, so clearing a store of thousands of keys from one request can fail; clear large stores in batches, from a scheduled job.
+- **`keys()` reads every page of the listing**, one request after another; a page holds up to 1,000 keys. **`clear()` lists the keys, then deletes each one** with its own request, all at once, and waits for every request; when one fails, it rejects with the others' keys deleted. Every request counts toward the limit Cloudflare sets on KV operations per Worker invocation, and toward your bill, so clearing a store of thousands of keys from one request can fail; clear large stores in batches, from a scheduled job.
 
 ## Durable Objects
 
@@ -218,13 +218,13 @@ export class DraftEdits extends DurableObject {
 }
 ```
 
-A Durable Object is a single instance that handles the requests addressed to it one at a time around each storage call, so its storage is strongly consistent: every read sees every write before it. That makes it the place for values several requests change, such as edit counters, carts or rate limits, where `update` on KV could lose changes.
+A Durable Object is a single instance, and its storage is strongly consistent: every read sees every write before it. Requests addressed to it run one at a time around each storage call, but another request may run while one awaits something outside the storage, such as a `fetch`. Create the store once on the object, as above, so every request shares one driver object and `update` keeps each read and its write together. That makes it the place for values several requests change, such as edit counters, carts or rate limits, where `update` on KV could lose changes.
 
 Things to know:
 
 - **Values have a size limit**: 128 KiB per value on a KV-backed Durable Object, and about 2 MiB on a SQLite-backed one. A larger value rejects with `store.write_failed`.
 - **`keys()` and `clear()` read every entry of the store, values included, into memory**, because that is how the storage lists keys. A Durable Object has 128 MB of memory, so keep each store well within it, or split it by prefix.
-- **`clear()` deletes 128 keys per storage call**, the most one call takes, and runs the calls together. A failure part of the way leaves the earlier batches deleted.
+- **`clear()` deletes 128 keys per storage call**, the most one call takes, runs the calls together, and waits for all of them. When one fails, it rejects with the other calls' keys deleted, in no particular order.
 - **Keep other code from writing the store's keys.** The driver stores text; a value of any other type under one of its keys, written by other code in the object, makes `get` reject with `store.read_failed`, whose `cause` is a `TypeError`.
 
 The package describes the part of the storage it uses as the `DurableObjectStorageLike` type, which `ctx.storage` fits as it is.
@@ -245,7 +245,7 @@ The `StoreDriver` type describes the contract:
 
 Each method may return its result directly or as a promise, so a synchronous backend needs no `async`. The store never passes an empty key, and every key it passes is well-formed Unicode of at most 512 UTF-8 bytes.
 
-A driver throws whatever its backend throws, and never catches an error to hide it. The store turns the error into a `StoreError` with the backend's error as `cause`, using `store.read_failed` for `get` and `keys`, `store.write_failed` for `set`, `delete` and `clear`, and `store.quota_exceeded` for any error named `QuotaExceededError` or `NS_ERROR_DOM_QUOTA_REACHED` or with the code `ENOSPC` or `EDQUOT`. Throw an error your backend can be recognized by, and the store reports a full backend correctly.
+A driver throws whatever its backend throws, and never catches an error to hide it. The store turns the error into a `StoreError` with the backend's error as `cause`, using `store.read_failed` for `get` and `keys`, `store.write_failed` for `set`, `delete` and `clear`, and, for those three only, `store.quota_exceeded` for any error named `QuotaExceededError` or `NS_ERROR_DOM_QUOTA_REACHED` or with the code `ENOSPC` or `EDQUOT`. Throw an error your backend can be recognized by, and the store reports a full backend correctly.
 
 Here is a driver over SQLite, using Node.js's built-in `node:sqlite`:
 

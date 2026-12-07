@@ -45,6 +45,31 @@
           localStorage.clear();
         }
       };
+      // Opens a database at `version`, with the driver's object store or without any, then stores and reads
+      // a value through the driver.
+      window.openUpgraded = async (version, withEntries) => {
+        const database = `upgraded-${crypto.randomUUID()}`;
+        await new Promise((resolve, reject) => {
+          const request = indexedDB.open(database, version);
+          request.onupgradeneeded = () => {
+            if (withEntries) {
+              request.result.createObjectStore("entries");
+            }
+          };
+          request.onsuccess = () => {
+            request.result.close();
+            resolve();
+          };
+          request.onerror = () => reject(request.error);
+        });
+        const values = store.createStore({ driver: store.indexedDbDriver({ database }) });
+        try {
+          await values.set("k", 1);
+          return await values.get("k");
+        } catch (error) {
+          return error instanceof store.StoreError ? error.code : String(error);
+        }
+      };
       document.documentElement.dataset.ready = "true";
     </script>
   </body>

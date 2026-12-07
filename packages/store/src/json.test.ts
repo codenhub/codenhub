@@ -44,6 +44,10 @@ describe("encodeJson", () => {
       expect(encodeJson({ a: 1, b: undefined }, "set")).toBe('{"a":1}');
     });
 
+    it("stores a member named toJSON that is not a function as data", () => {
+      expect(encodeJson({ toJSON: "metadata" }, "set")).toBe('{"toJSON":"metadata"}');
+    });
+
     it(`accepts a value nested exactly ${MAX_VALUE_DEPTH} levels deep`, () => {
       expect(() => encodeJson(nestedArrays(MAX_VALUE_DEPTH), "set")).not.toThrow();
     });
@@ -69,6 +73,11 @@ describe("encodeJson", () => {
       ["a boxed string", Object("text"), "set: value must be a plain object, an array or a primitive."],
       ["a class instance", new (class Point {})(), "set: value must be a plain object, an array or a primitive."],
       ["an object with its own toJSON", { toJSON: () => 1 }, "set: value must not have a toJSON method."],
+      [
+        "an array with its own toJSON",
+        Object.assign([1, 2], { toJSON: () => undefined }),
+        "set: value must not have a toJSON method.",
+      ],
     ])("refuses %s at the top level", (_, value, message) => {
       expect(() => encodeJson(value, "set")).toThrow(new TypeError(message));
     });

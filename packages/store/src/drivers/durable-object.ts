@@ -1,5 +1,6 @@
 import { readOptions } from "../options";
 import type { StoreDriver } from "../types";
+import { settleAll } from "./settle";
 
 /**
  * The part of a Durable Object's `ctx.storage` the driver uses. The storage fits as it is; the type is
@@ -33,8 +34,9 @@ const DELETE_BATCH = 128;
  * Use it inside the Durable Object, with `ctx.storage`. A Durable Object runs one request at a time
  * around each storage call, so its storage is strongly consistent, which makes it the place for values
  * that several requests change. `keys()` and `clear()` read every entry of the store, values included,
- * into memory, so keep a store well within the object's memory. `clear()` deletes 128 keys per call; a failure
- * part of the way leaves the earlier batches deleted.
+ * into memory, so keep a store well within the object's memory. `clear()` deletes 128 keys per call and
+ * waits for every call; when one fails, it rejects with the keys of the other calls deleted, in no
+ * particular order.
  *
  * @example
  * ```ts
@@ -82,7 +84,7 @@ export function durableObjectDriver(options: DurableObjectDriverOptions): StoreD
       for (let start = 0; start < keys.length; start += DELETE_BATCH) {
         batches.push(storage.delete(keys.slice(start, start + DELETE_BATCH)));
       }
-      await Promise.all(batches);
+      await settleAll(batches);
     },
   };
 }
