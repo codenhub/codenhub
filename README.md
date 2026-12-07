@@ -25,7 +25,7 @@ Shared packages, apps, and project standards for and by [coden.agency](https://c
 - `packages/oidc`: OpenID Connect for both sides: a relying-party client and an OpenID Provider on the Fetch API, built on @codenhub/jwt.
 - `packages/router`: Small browser router for TypeScript apps.
 - `packages/skills`: Installer CLI for a curated collection of AI agent skills, for every major agent harness.
-- `packages/store`: Small typed records persisted to key-value backends.
+- `packages/store`: Typed, validated key-value storage with one API over memory, Web Storage, IndexedDB, the file system, Cloudflare KV and Durable Objects.
 - `packages/styles`: Build a consistent, themeable interface by writing class names on plain HTML, with one stylesheet of tokens, a reset, layout and type helpers, and component classes, and no JavaScript.
 - `packages/theme`: Zero-dependency browser theme preference helper for TypeScript apps.
 - `packages/toaster`: Instance-based browser toast and native dialog manager with accessible semantic, loading, and custom notifications.

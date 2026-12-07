@@ -2,8 +2,18 @@
   "name": "@codenhub/store",
   "version": "0.1.0",
   "private": false,
-  "description": "Small typed records persisted to key-value backends.",
-  "homepage": "https://github.com/codenhub/codenhub/tree/main/packages/store",
+  "description": "Typed, validated key-value storage with one API over memory, Web Storage, IndexedDB, the file system, Cloudflare KV and Durable Objects.",
+  "keywords": [
+    "cloudflare-kv",
+    "durable-objects",
+    "indexeddb",
+    "key-value",
+    "localstorage",
+    "standard-schema",
+    "storage",
+    "store"
+  ],
+  "homepage": "https://codenhub.dev/packages/store/",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -12,8 +22,8 @@
   },
   "files": [
     "dist",
+    "!dist/**/*.map",
     "docs",
-    "!docs/internal",
     "llms.txt",
     "llms-full.txt"
   ],
@@ -25,22 +35,21 @@
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
     },
     "./node": {
       "types": "./dist/node.d.ts",
-      "import": "./dist/node.js"
+      "import": "./dist/node.js",
+      "default": "./dist/node.js"
     },
-    "./cf": {
-      "types": "./dist/cloudflare.d.ts",
-      "import": "./dist/cloudflare.js"
-    }
+    "./package.json": "./package.json"
   },
   "publishConfig": {
     "access": "public"
   },
   "scripts": {
-    "build": "tsdown src/index.ts src/node.ts src/cloudflare.ts --format esm --dts --clean --no-fixed-extension",
+    "build": "tsdown",
     "prepublishOnly": "pnpm build && pnpm typecheck",
     "status:npm": "npm view @codenhub/store version dist-tags time --json && npm dist-tag ls @codenhub/store && npm access get status @codenhub/store",
     "status:pack": "npm pack --dry-run --ignore-scripts",
@@ -57,7 +66,6 @@
     "@playwright/test": "catalog:",
     "@types/node": "catalog:",
     "@vitest/coverage-v8": "catalog:",
-    "jsdom": "catalog:",
     "miniflare": "catalog:",
     "tsdown": "catalog:",
     "typescript": "catalog:",
@@ -65,11 +73,13 @@
     "vitest": "catalog:"
   },
   "engines": {
-    "node": ">=24"
+    "node": ">=26"
   },
   "codenhub": {
     "label": "StoreSystem",
     "status": "experimental",
-    "docs": {}
+    "docs": {
+      "reference": {}
+    }
   }
 }

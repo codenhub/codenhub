@@ -2,20 +2,49 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <title>Store browser tests</title>
+    <title>store browser tests</title>
   </head>
   <body>
     <script type="module">
-      import { createStore, localStorageDriver } from "/dist/index.js";
+      import * as store from "/dist/index.js";
+      import { runScenario, scenarios } from "/tests/scenarios.ts";
 
-      const errors = [];
-      const store = createStore({
-        storageKey: "settings",
-        initialState: { theme: "light", count: 0 },
-        driver: localStorageDriver(),
-        onError: (event) => errors.push(event),
-      });
-      window.storeTest = { store, errors };
+      // Each run starts from empty storage: Web Storage is cleared, and IndexedDB gets a database of its own.
+      const drivers = {
+        memory: async () => {
+          const backend = store.memoryDriver();
+          return { open: () => ({ ...backend }), longestKey: 512 };
+        },
+        localStorage: async () => {
+          localStorage.clear();
+          return { open: () => store.webStorageDriver(), longestKey: 512 };
+        },
+        sessionStorage: async () => {
+          sessionStorage.clear();
+          return { open: () => store.webStorageDriver({ storage: sessionStorage }), longestKey: 512 };
+        },
+        indexedDb: async () => {
+          const database = `scenario-${crypto.randomUUID()}`;
+          return { open: () => store.indexedDbDriver({ database }), longestKey: 512 };
+        },
+      };
+
+      window.driverNames = Object.keys(drivers);
+      window.scenarioNames = Object.keys(scenarios);
+      window.runScenario = async (driverName, name) => runScenario(store, await drivers[driverName](), name);
+      window.fillLocalStorage = async () => {
+        localStorage.clear();
+        const values = store.createStore({ driver: store.webStorageDriver() });
+        try {
+          // Larger than any engine's quota for one origin.
+          await values.set("huge", "x".repeat(16 * 1024 * 1024));
+          return "fulfilled";
+        } catch (error) {
+          return error instanceof store.StoreError ? error.code : String(error);
+        } finally {
+          localStorage.clear();
+        }
+      };
       document.documentElement.dataset.ready = "true";
     </script>
   </body>
