@@ -174,6 +174,7 @@ has(name: string): boolean;
 export interface Config {
     readonly sources: readonly Source[];
     readonly content?: readonly string[];
+    readonly output?: string;
 }
 ```
 
@@ -186,6 +187,14 @@ readonly content?: readonly string[];
 ```
 
 Files to read for classes, as paths or globs.
+
+#### Config › output
+
+```ts
+readonly output?: string;
+```
+
+The stylesheet `frisket build` writes, relative to the folder it runs in, when no `--output` is given. The plugins write no file, so they ignore it.
 
 #### Config › sources
 

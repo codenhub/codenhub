@@ -27,7 +27,7 @@ const CONFIG_FILES = ["frisket.config.js", "frisket.config.mjs"];
    place: the package's head, after Tailwind's banner. */
 const CHS_HEAD = /^\s*(?:\/\*! tailwindcss [^*]*\*\/\s*)?\/\*! @codenhub\/styles\b/;
 
-const USAGE = `Usage: ${BIN} build [--content <glob> ...] --output <file> [options]
+const USAGE = `Usage: ${BIN} build [--content <glob> ...] [--output <file>] [options]
 
 Builds one stylesheet from the sources a config file lists, holding only the
 classes the project's files name.
@@ -36,7 +36,8 @@ Options:
   -c, --content <glob>   Files to read for classes, relative to the current
                          directory, added to the config's content. Repeat for
                          more globs. Quote each glob.
-  -o, --output <file>    Stylesheet to write. Parent directories are created.
+  -o, --output <file>    Stylesheet to write, in place of the config's output.
+                         Parent directories are created.
   --config <file>        Config file to read. Defaults to ${CONFIG_FILES.join(" or ")}
                          in the current directory.
   --no-minify            Write readable CSS instead of minified CSS.
@@ -45,7 +46,8 @@ Options:
 
 interface BuildOptions {
   content: string[];
-  output: string;
+  /** `--output`, which takes the place of the config's `output`. */
+  output: string | undefined;
   config: string | undefined;
   shouldMinify: boolean;
 }
@@ -113,8 +115,8 @@ function parseCommandLine(argv: readonly string[]): BuildOptions | "help" | "ver
 
   const output = values.output?.trim();
 
-  if (!output) {
-    throw new Error("missing --output; name the stylesheet to write, as in --output static/app.css.");
+  if (output === "") {
+    throw new Error(MISSING_OUTPUT);
   }
   if (output === "-") {
     throw new Error(
@@ -129,6 +131,9 @@ function parseCommandLine(argv: readonly string[]): BuildOptions | "help" | "ver
     shouldMinify: !values["no-minify"],
   };
 }
+
+const MISSING_OUTPUT =
+  "missing --output; name the stylesheet to write, as in --output static/app.css, or set output in the config.";
 
 const OPTIONS = {
   content: { type: "string", short: "c", multiple: true },
@@ -201,16 +206,22 @@ async function build(options: BuildOptions, io: CliIo): Promise<string> {
     );
   }
 
-  const output = path.resolve(io.cwd, options.output);
+  const given = options.output ?? config.output?.trim();
 
-  await assertReplaceable(entries, options.output, io.cwd, output);
+  if (given === undefined) {
+    throw new Error(MISSING_OUTPUT);
+  }
+
+  const output = path.resolve(io.cwd, given);
+
+  await assertReplaceable(entries, given, io.cwd, output);
 
   /* The output's folder as the system resolves it, as each content file is, so
      a glob that reaches the output by another spelling, such as a Windows 8.3
      short name, still leaves it out. The output itself is not followed: a link
      there is replaced, as other build tools replace one. */
   const resolved = path.join(await realPathOf(path.dirname(output)), path.basename(output));
-  const found = await findUsed(config.sources, readContent(entries, io.cwd, resolved, options.output));
+  const found = await findUsed(config.sources, readContent(entries, io.cwd, resolved, given));
 
   const written: string[] = [];
 
@@ -226,7 +237,7 @@ async function build(options: BuildOptions, io: CliIo): Promise<string> {
 
   const body = `${LAYER_ORDER}${written.join("")}`;
 
-  await writeOutput(`${HEAD}\n${options.shouldMinify ? body : format(parse(body))}`, output, options.output);
+  await writeOutput(`${HEAD}\n${options.shouldMinify ? body : format(parse(body))}`, output, given);
 
   return output;
 }
