@@ -3,12 +3,182 @@
   "entrypoints": {
     ".": {
       "exports": {
-        "SET_STORAGE_KEY": {
+        "StoreError": {
           "files": {
-            "dist/types-Crb35r9e.js": {
-              "bytes": 44,
+            "src/errors.ts": {
+              "bytes": 367,
               "declarations": {
-                "SET_STORAGE_KEY": 38,
+                "MESSAGES": 236,
+                "StoreError.constructor": 92,
+                "StoreError": 28,
+                "(top level)": 6,
+                "StoreError.code": 5
+              }
+            },
+            "(unattributed)": {
+              "bytes": 24
+            }
+          },
+          "gzip": 234,
+          "minified": 391
+        },
+        "cloudflareKvDriver": {
+          "files": {
+            "src/drivers/cloudflare-kv.ts": {
+              "bytes": 568,
+              "declarations": {
+                "cloudflareKvDriver": 546,
+                "OPTIONS": 16,
+                "(top level)": 6
+              }
+            },
+            "src/options.ts": {
+              "bytes": 262,
+              "declarations": {
+                "readOptions": 228,
+                "OPTION_NAME": 28,
+                "(top level)": 6
+              }
+            },
+            "src/drivers/settle.ts": {
+              "bytes": 101,
+              "declarations": {
+                "settleAll": 101
+              }
+            },
+            "(unattributed)": {
+              "bytes": 32
+            }
+          },
+          "gzip": 522,
+          "minified": 963
+        },
+        "createStore": {
+          "files": {
+            "src/store.ts": {
+              "bytes": 2177,
+              "declarations": {
+                "createStore": 1635,
+                "readSchema": 177,
+                "isQuotaError": 164,
+                "drive": 124,
+                "DRIVER_METHODS": 40,
+                "OPTIONS": 31,
+                "(top level)": 6
+              }
+            },
+            "src/json.ts": {
+              "bytes": 1123,
+              "declarations": {
+                "findProblem": 791,
+                "encodeJson": 112,
+                "formatPath": 112,
+                "hasToJson": 49,
+                "IDENTIFIER": 28,
+                "OBJECT_PROTOTYPE": 19,
+                "(top level)": 12
+              }
+            },
+            "src/queue.ts": {
+              "bytes": 875,
+              "declarations": {
+                "onPrefix": 251,
+                "onKey": 194,
+                "pendingOf": 129,
+                "after": 73,
+                "forgetKey": 58,
+                "forgetPrefix": 47,
+                "start": 47,
+                "quietly": 40,
+                "pendingByDriver": 30,
+                "(top level)": 6
+              }
+            },
+            "src/keys.ts": {
+              "bytes": 632,
+              "declarations": {
+                "checkKeyText": 193,
+                "fullKey": 188,
+                "joinedKeyProblem": 132,
+                "utf8Length": 60,
+                "isAddressable": 53,
+                "(top level)": 4,
+                "encoder": 2
+              }
+            },
+            "src/errors.ts": {
+              "bytes": 367,
+              "declarations": {
+                "MESSAGES": 236,
+                "StoreError.constructor": 92,
+                "StoreError": 28,
+                "(top level)": 6,
+                "StoreError.code": 5
+              }
+            },
+            "src/options.ts": {
+              "bytes": 262,
+              "declarations": {
+                "readOptions": 228,
+                "OPTION_NAME": 28,
+                "(top level)": 6
+              }
+            },
+            "(unattributed)": {
+              "bytes": 25
+            }
+          },
+          "gzip": 2085,
+          "minified": 5461
+        },
+        "durableObjectDriver": {
+          "files": {
+            "src/drivers/durable-object.ts": {
+              "bytes": 631,
+              "declarations": {
+                "durableObjectDriver": 611,
+                "OPTIONS": 14,
+                "(top level)": 6
+              }
+            },
+            "src/options.ts": {
+              "bytes": 262,
+              "declarations": {
+                "readOptions": 228,
+                "OPTION_NAME": 28,
+                "(top level)": 6
+              }
+            },
+            "src/drivers/settle.ts": {
+              "bytes": 101,
+              "declarations": {
+                "settleAll": 101
+              }
+            },
+            "(unattributed)": {
+              "bytes": 33
+            }
+          },
+          "gzip": 543,
+          "minified": 1027
+        },
+        "indexedDbDriver": {
+          "files": {
+            "src/drivers/indexed-db.ts": {
+              "bytes": 1811,
+              "declarations": {
+                "indexedDbDriver": 1564,
+                "prefixRange": 214,
+                "OPTIONS": 15,
+                "OBJECT_STORE": 12,
+                "(top level)": 6
+              }
+            },
+            "src/options.ts": {
+              "bytes": 262,
+              "declarations": {
+                "readOptions": 228,
+                "OPTION_NAME": 28,
                 "(top level)": 6
               }
             },
@@ -16,51 +186,55 @@
               "bytes": 29
             }
           },
-          "gzip": 90,
-          "minified": 73
+          "gzip": 984,
+          "minified": 2102
         },
-        "asyncMemoryDriver": {
+        "memoryDriver": {
           "files": {
-            "dist/index.js": {
-              "bytes": 321,
+            "src/drivers/memory.ts": {
+              "bytes": 279,
               "declarations": {
-                "asyncMemoryDriver": 321
+                "memoryDriver": 279
               }
             },
-            "dist/types-Crb35r9e.js": {
-              "bytes": 44,
+            "(unattributed)": {
+              "bytes": 26
+            }
+          },
+          "gzip": 224,
+          "minified": 305
+        },
+        "storeErrors": {
+          "files": {
+            "src/errors.ts": {
+              "bytes": 475,
               "declarations": {
-                "SET_STORAGE_KEY": 38,
+                "storeErrors": 469,
                 "(top level)": 6
               }
             },
             "(unattributed)": {
-              "bytes": 31
+              "bytes": 25
             }
           },
-          "gzip": 276,
-          "minified": 396
+          "gzip": 239,
+          "minified": 500
         },
-        "createAsyncStore": {
+        "webStorageDriver": {
           "files": {
-            "dist/index.js": {
-              "bytes": 2575,
+            "src/drivers/web-storage.ts": {
+              "bytes": 518,
               "declarations": {
-                "createAsyncStore": 1570,
-                "failureEvent": 468,
-                "AsyncQueue": 130,
-                "snapshotThen": 93,
-                "applyPatch": 92,
-                "captureAsync": 86,
-                "isPlainObject": 78,
-                "withDefaults": 48,
-                "(top level)": 10
+                "webStorageDriver": 498,
+                "OPTIONS": 14,
+                "(top level)": 6
               }
             },
-            "dist/types-Crb35r9e.js": {
-              "bytes": 44,
+            "src/options.ts": {
+              "bytes": 262,
               "declarations": {
-                "SET_STORAGE_KEY": 38,
+                "readOptions": 228,
+                "OPTION_NAME": 28,
                 "(top level)": 6
               }
             },
@@ -68,290 +242,219 @@
               "bytes": 30
             }
           },
-          "gzip": 1023,
-          "minified": 2649
-        },
-        "createStore": {
-          "files": {
-            "dist/index.js": {
-              "bytes": 2780,
-              "declarations": {
-                "createStore": 1300,
-                "localStorageDriver": 550,
-                "failureEvent": 468,
-                "isStorageAvailable": 142,
-                "applyPatch": 92,
-                "isPlainObject": 78,
-                "capture": 74,
-                "withDefaults": 48,
-                "(top level)": 16,
-                "cachedLocalStorage": 7,
-                "cachedAvailable": 5
-              }
-            },
-            "dist/types-Crb35r9e.js": {
-              "bytes": 44,
-              "declarations": {
-                "SET_STORAGE_KEY": 38,
-                "(top level)": 6
-              }
-            },
-            "(unattributed)": {
-              "bytes": 25
-            }
-          },
-          "gzip": 1174,
-          "minified": 2849
-        },
-        "localStorageDriver": {
-          "files": {
-            "dist/index.js": {
-              "bytes": 714,
-              "declarations": {
-                "localStorageDriver": 550,
-                "isStorageAvailable": 142,
-                "(top level)": 10,
-                "cachedLocalStorage": 7,
-                "cachedAvailable": 5
-              }
-            },
-            "dist/types-Crb35r9e.js": {
-              "bytes": 44,
-              "declarations": {
-                "SET_STORAGE_KEY": 38,
-                "(top level)": 6
-              }
-            },
-            "(unattributed)": {
-              "bytes": 32
-            }
-          },
-          "gzip": 457,
-          "minified": 790
-        },
-        "memoryDriver": {
-          "files": {
-            "dist/index.js": {
-              "bytes": 303,
-              "declarations": {
-                "memoryDriver": 303
-              }
-            },
-            "dist/types-Crb35r9e.js": {
-              "bytes": 44,
-              "declarations": {
-                "SET_STORAGE_KEY": 38,
-                "(top level)": 6
-              }
-            },
-            "(unattributed)": {
-              "bytes": 26
-            }
-          },
-          "gzip": 268,
-          "minified": 373
-        },
-        "storeErrors": {
-          "files": {
-            "dist/index.js": {
-              "bytes": 781,
-              "declarations": {
-                "storeErrors": 775,
-                "(top level)": 6
-              }
-            },
-            "(unattributed)": {
-              "bytes": 25
-            }
-          },
-          "gzip": 288,
-          "minified": 806
+          "gzip": 483,
+          "minified": 810
         }
       },
       "files": {
-        "dist/index.js": {
-          "bytes": 6068,
+        "src/store.ts": {
+          "bytes": 2177,
           "declarations": {
-            "createAsyncStore": 1570,
-            "createStore": 1300,
-            "storeErrors": 775,
-            "localStorageDriver": 550,
-            "failureEvent": 468,
-            "asyncMemoryDriver": 321,
-            "memoryDriver": 303,
-            "isStorageAvailable": 142,
-            "AsyncQueue": 130,
-            "snapshotThen": 93,
-            "applyPatch": 92,
-            "captureAsync": 86,
-            "isPlainObject": 78,
-            "capture": 74,
-            "withDefaults": 48,
-            "(top level)": 26,
-            "cachedLocalStorage": 7,
-            "cachedAvailable": 5
+            "createStore": 1635,
+            "readSchema": 177,
+            "isQuotaError": 164,
+            "drive": 124,
+            "DRIVER_METHODS": 40,
+            "OPTIONS": 31,
+            "(top level)": 6
+          }
+        },
+        "src/drivers/indexed-db.ts": {
+          "bytes": 1811,
+          "declarations": {
+            "indexedDbDriver": 1564,
+            "prefixRange": 214,
+            "OPTIONS": 15,
+            "OBJECT_STORE": 12,
+            "(top level)": 6
+          }
+        },
+        "src/json.ts": {
+          "bytes": 1117,
+          "declarations": {
+            "findProblem": 791,
+            "encodeJson": 112,
+            "formatPath": 112,
+            "hasToJson": 49,
+            "IDENTIFIER": 28,
+            "OBJECT_PROTOTYPE": 19,
+            "(top level)": 6
+          }
+        },
+        "src/queue.ts": {
+          "bytes": 875,
+          "declarations": {
+            "onPrefix": 251,
+            "onKey": 194,
+            "pendingOf": 129,
+            "after": 73,
+            "forgetKey": 58,
+            "forgetPrefix": 47,
+            "start": 47,
+            "quietly": 40,
+            "pendingByDriver": 30,
+            "(top level)": 6
+          }
+        },
+        "src/errors.ts": {
+          "bytes": 842,
+          "declarations": {
+            "storeErrors": 469,
+            "MESSAGES": 236,
+            "StoreError.constructor": 92,
+            "StoreError": 28,
+            "(top level)": 12,
+            "StoreError.code": 5
+          }
+        },
+        "src/keys.ts": {
+          "bytes": 632,
+          "declarations": {
+            "checkKeyText": 193,
+            "fullKey": 188,
+            "joinedKeyProblem": 132,
+            "utf8Length": 60,
+            "isAddressable": 53,
+            "(top level)": 4,
+            "encoder": 2
+          }
+        },
+        "src/drivers/durable-object.ts": {
+          "bytes": 631,
+          "declarations": {
+            "durableObjectDriver": 611,
+            "OPTIONS": 14,
+            "(top level)": 6
+          }
+        },
+        "src/drivers/cloudflare-kv.ts": {
+          "bytes": 568,
+          "declarations": {
+            "cloudflareKvDriver": 546,
+            "OPTIONS": 16,
+            "(top level)": 6
+          }
+        },
+        "src/drivers/web-storage.ts": {
+          "bytes": 518,
+          "declarations": {
+            "webStorageDriver": 498,
+            "OPTIONS": 14,
+            "(top level)": 6
+          }
+        },
+        "src/drivers/memory.ts": {
+          "bytes": 279,
+          "declarations": {
+            "memoryDriver": 279
+          }
+        },
+        "src/options.ts": {
+          "bytes": 262,
+          "declarations": {
+            "readOptions": 228,
+            "OPTION_NAME": 28,
+            "(top level)": 6
           }
         },
         "(unattributed)": {
-          "bytes": 150
+          "bytes": 168
         },
-        "dist/types-Crb35r9e.js": {
-          "bytes": 44,
+        "src/drivers/settle.ts": {
+          "bytes": 101,
           "declarations": {
-            "SET_STORAGE_KEY": 38,
-            "(top level)": 6
+            "settleAll": 101
           }
         }
       },
-      "gzip": 1861,
-      "minified": 6262,
-      "sha256": "d051e7a35f6a84f867703511db164a44605fb93de3d5341b6f696722960c810f"
+      "gzip": 3557,
+      "minified": 9981,
+      "sha256": "733d009b680579d035d686d84d3096a650ca56dca287036a9f9f12e77e9e6512"
     },
     "./node": {
       "exports": {
-        "nodeAsyncJsonFileDriver": {
+        "fileSystemDriver": {
           "files": {
-            "dist/node.js": {
-              "bytes": 1010,
+            "src/drivers/file-system.ts": {
+              "bytes": 1973,
               "declarations": {
-                "nodeAsyncJsonFileDriver": 781,
-                "bindFile": 203,
-                "fileKeys": 26
+                "fileSystemDriver": 726,
+                "keyOf": 507,
+                "fileName": 351,
+                "replace": 148,
+                "isBusy": 74,
+                "RESERVED_NAME": 44,
+                "isMissing": 40,
+                "HEX_BYTE": 18,
+                "encoder": 18,
+                "OPTIONS": 16,
+                "SAFE_CHARACTER": 15,
+                "EXTENSION": 10,
+                "(top level)": 6
+              }
+            },
+            "src/options.ts": {
+              "bytes": 262,
+              "declarations": {
+                "readOptions": 228,
+                "OPTION_NAME": 28,
+                "(top level)": 6
               }
             },
             "(unattributed)": {
-              "bytes": 132
+              "bytes": 257
             },
-            "dist/types-Crb35r9e.js": {
-              "bytes": 44,
+            "src/drivers/settle.ts": {
+              "bytes": 101,
               "declarations": {
-                "SET_STORAGE_KEY": 38,
-                "(top level)": 6
+                "settleAll": 101
               }
             }
           },
-          "gzip": 661,
-          "minified": 1186
-        },
-        "nodeJsonFileDriver": {
-          "files": {
-            "dist/node.js": {
-              "bytes": 933,
-              "declarations": {
-                "nodeJsonFileDriver": 704,
-                "bindFile": 203,
-                "fileKeys": 26
-              }
-            },
-            "(unattributed)": {
-              "bytes": 127
-            },
-            "dist/types-Crb35r9e.js": {
-              "bytes": 44,
-              "declarations": {
-                "SET_STORAGE_KEY": 38,
-                "(top level)": 6
-              }
-            }
-          },
-          "gzip": 638,
-          "minified": 1104
+          "gzip": 1339,
+          "minified": 2593
         }
       },
       "files": {
-        "dist/node.js": {
-          "bytes": 1714,
+        "src/drivers/file-system.ts": {
+          "bytes": 1973,
           "declarations": {
-            "nodeAsyncJsonFileDriver": 781,
-            "nodeJsonFileDriver": 704,
-            "bindFile": 203,
-            "fileKeys": 26
+            "fileSystemDriver": 726,
+            "keyOf": 507,
+            "fileName": 351,
+            "replace": 148,
+            "isBusy": 74,
+            "RESERVED_NAME": 44,
+            "isMissing": 40,
+            "HEX_BYTE": 18,
+            "encoder": 18,
+            "OPTIONS": 16,
+            "SAFE_CHARACTER": 15,
+            "EXTENSION": 10,
+            "(top level)": 6
+          }
+        },
+        "src/options.ts": {
+          "bytes": 262,
+          "declarations": {
+            "readOptions": 228,
+            "OPTION_NAME": 28,
+            "(top level)": 6
           }
         },
         "(unattributed)": {
-          "bytes": 156
+          "bytes": 257
         },
-        "dist/types-Crb35r9e.js": {
-          "bytes": 44,
+        "src/drivers/settle.ts": {
+          "bytes": 101,
           "declarations": {
-            "SET_STORAGE_KEY": 38,
-            "(top level)": 6
+            "settleAll": 101
           }
         }
       },
-      "gzip": 731,
-      "minified": 1914,
-      "sha256": "7f268350812b64f31c2b10620b4f96bccf7acb229620dc4215e1d4ddee4aa8cc"
-    },
-    "./cf": {
-      "exports": {
-        "cloudflareDoDriver": {
-          "files": {
-            "dist/cloudflare.js": {
-              "bytes": 505,
-              "declarations": {
-                "cloudflareDoDriver": 505
-              }
-            },
-            "dist/types-Crb35r9e.js": {
-              "bytes": 44,
-              "declarations": {
-                "SET_STORAGE_KEY": 38,
-                "(top level)": 6
-              }
-            },
-            "(unattributed)": {
-              "bytes": 32
-            }
-          },
-          "gzip": 361,
-          "minified": 581
-        },
-        "cloudflareKvDriver": {
-          "files": {
-            "dist/cloudflare.js": {
-              "bytes": 534,
-              "declarations": {
-                "cloudflareKvDriver": 534
-              }
-            },
-            "dist/types-Crb35r9e.js": {
-              "bytes": 44,
-              "declarations": {
-                "SET_STORAGE_KEY": 38,
-                "(top level)": 6
-              }
-            },
-            "(unattributed)": {
-              "bytes": 32
-            }
-          },
-          "gzip": 391,
-          "minified": 610
-        }
-      },
-      "files": {
-        "dist/cloudflare.js": {
-          "bytes": 1039,
-          "declarations": {
-            "cloudflareKvDriver": 534,
-            "cloudflareDoDriver": 505
-          }
-        },
-        "(unattributed)": {
-          "bytes": 56
-        },
-        "dist/types-Crb35r9e.js": {
-          "bytes": 44,
-          "declarations": {
-            "SET_STORAGE_KEY": 38,
-            "(top level)": 6
-          }
-        }
-      },
-      "gzip": 423,
-      "minified": 1139,
-      "sha256": "d89529c89103822bfc589418bd08de8d723959d2c894cc03db11383ba17b1b62"
+      "gzip": 1339,
+      "minified": 2593,
+      "sha256": "1669560f78cc00f2648ff4978d3bd718867b935d72cae6680166c0f3b00ed95d"
     }
   }
 }

@@ -1,13 +1,23 @@
 # @codenhub/store
 
-> Small typed records persisted to key-value backends. One typed object per storage key, with whole-object reads and writes. The package and driver contracts are experimental.
+> StoreSystem: typed, validated key-value storage with one asynchronous API over memory, Web Storage, IndexedDB, the file system, Cloudflare Workers KV and Durable Objects. Values are JSON, stored as JSON text on every driver. No runtime dependencies; ESM only; Node.js 26 or newer when running on Node.js. The package is experimental.
 
-Use for small records with last-write-wins semantics. Queries, transactions, and cross-process coordination belong in a database. Stores clone state; failed driver reads skip read-modify-write writes, while parse and validation failures can be overwritten with fallback plus changes. Recoverable failures use `store.*` events reported only through the store's `onError`; callback exceptions propagate. `storeErrors` provides optional user-facing registry feedback for every `StoreErrorCode`.
+`createStore({ driver, prefix, schema })` returns a frozen `Store<T>` with `get(key)`, `set(key, value)`, `has(key)`, `delete(key)`, `update(key, updater)`, `keys()` and `clear()`, all returning promises. `prefix` (default `""`) is put before every key the driver sees; `keys()` returns keys without it, sorted by UTF-16 code unit, and `clear()` removes only keys under it, so end prefixes with a separator such as `:`. Keys are non-empty, well-formed Unicode, at most 512 UTF-8 bytes with the prefix, and never `.` or `..` with the prefix; `fileSystemDriver` also limits the encoded file name to 255 bytes. Values must be JSON: finite numbers, plain objects, arrays without `undefined` or holes, no `Date`, `Map`, class instance, `bigint` or `toJSON`; `set` and `update` reject others with a `TypeError` naming the path. Object members that are `undefined` are dropped. `schema` is any Standard Schema (zod, valibot, `@codenhub/validation`); `get` and `update` validate what they read and return its output; `has`, `set` and the value `update` writes are not validated.
 
-Node.js requires version 24 or newer. Portable values must survive a JSON round-trip. Only sync stores have a default (localStorage) driver. Cloudflare KV can return stale reads even after writes and permits about one write per key per second; prefer Durable Objects for read-modify-write.
+`update(key, updater)` passes the current value or `undefined`, stores what the updater returns, removes the key when it returns `undefined`, and resolves to that value. Calls on the same key through stores sharing one driver object run in call order, so `update` loses no change made through that object; across driver objects, tabs, processes or KV locations the last write wins. `keys()` and `clear()` wait for calls already made under the store's prefix.
+
+Mistakes in calling code throw or reject with `TypeError`; createStore and driver factories refuse unknown options. Backend and data failures reject with `StoreError`, `code` one of `store.read_failed`, `store.write_failed`, `store.quota_exceeded`, `store.invalid_value`; `cause` is the backend's error, absent for `store.invalid_value`. Messages never hold the key or value; `cause` may. `storeErrors` maps each code to user-facing feedback for an `@codenhub/error` registry.
+
+Drivers: `memoryDriver()`, `webStorageDriver({ storage })` (default `localStorage`), `indexedDbDriver({ database })` (default `"codenhub-store"`), `cloudflareKvDriver({ namespace })`, `durableObjectDriver({ storage })` from `@codenhub/store`; `fileSystemDriver({ directory })` from `@codenhub/store/node`. Custom drivers implement `StoreDriver`: `get`, `set`, `delete`, `keys(prefix)`, `clear(prefix)` over text, returning values or promises, `undefined` for a missing key, and throwing backend errors unchanged. No queries, transactions, expiry, change notifications, binary values or synchronous reads.
 
 ## Documentation
 
-- [Documentation overview](docs/index.md): Scope, requirements, guarantees boundary, and reading path.
-- [Core stores](docs/core-stores.md): Sync and async methods, snapshots, validation, every error code, and failure handling.
-- [Storage drivers](docs/storage-drivers.md): JSON portability, browser, memory, atomic single-process Node files, Cloudflare limits, and custom drivers.
+- [Documentation overview](docs/index.md): What the package is for, a first store, drivers and prefixes, JSON values, schemas, ordering, failures, requirements, and what it does not do.
+- [Using a store](docs/stores.md): Every method and its failures, key and prefix rules, the JSON value rules, validating with a schema, ordering and concurrency, and sharing a driver.
+- [Drivers](docs/drivers.md): Comparison of every driver's runtime, persistence, size limits, consistency and listing cost; each driver's options and failure modes; file name encoding; KV and Durable Object limits; writing a custom driver.
+- [Errors](docs/errors.md): `TypeError` versus `StoreError`, every error code with its causes and fixes, logging `cause` safely, and registering `storeErrors` with `@codenhub/error`.
+
+## Optional
+
+- [API reference](docs/reference/index.md): Every export with its signature, generated from the TSDoc.
+- [Changelog](docs/changelog/index.md): Changes in each release.

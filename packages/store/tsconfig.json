@@ -1,13 +1,5 @@
 {
-  "compilerOptions": {
-    "composite": true,
-    "lib": ["DOM", "DOM.Iterable", "ES2022"],
-    "module": "Preserve",
-    "moduleResolution": "bundler",
-    "noEmit": true,
-    "skipLibCheck": true,
-    "types": ["node"]
-  },
-  "extends": "../../tsconfig.json",
-  "include": ["vitest*.config.ts", "playwright.config.ts", "src/**/*", "tests/**/*.ts"]
+  "compilerOptions": { "composite": true, "noEmit": true },
+  "files": [],
+  "references": [{ "path": "./tsconfig.src.json" }, { "path": "./tsconfig.test.json" }]
 }

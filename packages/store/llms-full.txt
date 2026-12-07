@@ -2,9 +2,16 @@
 
 # @codenhub/store
 
-Small typed records persisted to key-value backends: one typed object per storage key, with whole-object reads and writes in browsers, Node.js, and Cloudflare Workers.
+StoreSystem gives you one small key-value API, `get`, `set`, `has`, `delete`, `update`, `keys` and `clear`, over memory, `localStorage` and `sessionStorage`, IndexedDB, the file system, Cloudflare Workers KV and Durable Objects. Swap the driver and the rest of your code stays the same:
 
-> **Experimental:** Store APIs, driver contracts, and persistence behavior may change before a stable release.
+- **Values are JSON, checked when you write them.** A `Date`, a `Map` or a `NaN` is refused with a `TypeError` that names where it sits, instead of coming back as something else. Every driver stores the same JSON text, so data moves between drivers unchanged.
+- **Reads can be validated.** Give the store a Standard Schema, from zod, valibot or `@codenhub/validation`, and every value it reads is checked and typed before you see it.
+- **Calls on one key run in order.** Through one driver object, an `update` never loses a change made by another call on the same key.
+- **Failures are typed and quiet about your data.** A failing backend rejects with a `StoreError` whose `code` you can branch on, and whose message never contains the key or the value.
+
+It has no runtime dependencies.
+
+> **Experimental:** version 0.1 is a rewrite, and no application has run on it in production yet. The store methods, the driver options and the `StoreDriver` contract for custom drivers may still change in a minor release; the [changelog](docs/changelog/index.md) lists each change with its migration.
 
 ## Installation
 
@@ -14,385 +21,938 @@ pnpm add @codenhub/store
 
 ## Usage
 
-`createStore()` uses browser `localStorage` by default and falls back to the initial state when storage is empty or unavailable.
+A store reads and writes the keys under one prefix of a driver. Here, a writing app keeps its drafts in IndexedDB:
 
 ```ts
-import { createStore } from "@codenhub/store";
+import { createStore, indexedDbDriver } from "@codenhub/store";
 
-const preferences = createStore({
-  storageKey: "app:preferences",
-  initialState: { theme: "light" as "light" | "dark" },
-  onError: (error) => console.warn(error.code, error.cause),
-});
+interface Draft {
+  title: string;
+  body: string;
+}
 
-preferences.patch({ theme: "dark" });
+const drafts = createStore<Draft>({ driver: indexedDbDriver(), prefix: "draft:" });
+
+await drafts.set("42", { title: "Hello", body: "" });
+
+const draft = await drafts.get("42"); // { title: "Hello", body: "" }, or undefined when nothing is stored
+
+await drafts.update("42", (current) => current && { ...current, body: "Once upon a time" });
+
+await drafts.keys(); // ["42"], without the prefix
 ```
 
-Recoverable failures use initial-state fallbacks or return `false` and report through the store's `onError`, including with `localStorageDriver(storageKey?)`. The `storeErrors` dictionary supplies optional user-facing feedback for `@codenhub/error`. A failed driver read skips a read-modify-write operation so it cannot overwrite unrelated fields. See [failure handling](docs/core-stores.md#validation-and-failures) for every error code.
+Every method returns a promise. A mistake in your code, such as an empty key or a value JSON cannot hold, rejects with a `TypeError`; a failing backend, or a stored value that is not JSON or fails the schema, rejects with a `StoreError`. Neither message contains the key or the value. A type argument such as `<Draft>` is a promise you make, not a check: pass a `schema` when the stored data could be wrong, such as anything a user can edit in `localStorage`.
 
 ## Documentation
 
 - [Documentation overview](docs/index.md)
-- [Core stores](docs/core-stores.md)
-- [Storage drivers](docs/storage-drivers.md)
+- [Using a store](docs/stores.md)
+- [Drivers](docs/drivers.md)
+- [Errors](docs/errors.md)
+- [API reference](docs/reference/index.md)
 - [Changelog](docs/changelog/index.md)
 
 ## Requirements
 
-- Node.js 24 or newer when running on Node.js.
-- `structuredClone` is required.
-- The default driver requires browser `localStorage`; other runtimes must choose an appropriate driver.
-- Stored values must be structured-cloneable. Portable values must also survive a JSON round-trip; see [value portability](docs/storage-drivers.md#value-portability).
-
-## When not to use it
-
-Use a database when records need queries, transactions, or coordination between processes or writers. This package reads and writes whole small records with last-write-wins semantics; it does not provide those guarantees.
+- Node.js 26 or newer, when running on Node.js. Browsers need `String.prototype.isWellFormed`: Chrome 111, Firefox 119 or Safari 16.4 and later.
+- ESM-aware package resolution. The package is ESM only and marked `sideEffects: false`.
+- The file system driver is imported from `@codenhub/store/node` and needs `node:fs`. Every other driver comes from `@codenhub/store`, which imports no Node.js module.
 
 ## Notes
 
-- Store instances do not synchronize browser tabs.
-- Do not share one driver instance between stores with different keys.
-- Avoid unencrypted credentials or sensitive personal data in storage.
+- **A key-value store, not a database.** There are no queries, indexes, or transactions across keys, and no expiry. Use IndexedDB directly, SQLite, D1, or a database server when you need them.
+- **Last write wins across processes.** Ordering holds for calls through one driver object. Two tabs, two processes on one directory, or two Workers writing one KV key can overwrite each other; [Using a store](docs/stores.md#ordering-and-concurrency) explains.
+- **Stores do not notify each other.** A change made in one tab is not announced to another.
+- **Values are JSON text only.** There is no binary or `Blob` support, and every call is asynchronous.
+- **Keep secrets out of browser storage.** Any script running on your origin can read `localStorage` and IndexedDB, so do not store unencrypted tokens, passwords or personal data there.
 
 ## License
 
-Licensed under Apache-2.0.
+Licensed under [Apache-2.0](LICENSE).
 
 <!-- Source: docs/index.md -->
 
-# Persist Small Typed Records
+# Keep small data in any key-value backend
 
-`@codenhub/store` persists small typed records to key-value backends. It saves the repeated work of reading a settings object, merging a change, and handling an empty or damaged value. Each storage key holds one typed object, read and written as a whole, using browser storage, memory, a Node.js JSON file, or Cloudflare storage.
+`@codenhub/store` (StoreSystem) reads and writes JSON values by key, with the same API in a browser, on a Node.js server, and in a Cloudflare Worker. You pick where the values live, called the **driver**, and the store takes care of what every app otherwise writes by hand around `localStorage.getItem` and its cousins: turning values into text and back, refusing values that would not survive the trip, checking what comes back, keeping two writes to one key from trampling each other, and telling a full disk apart from a bug.
 
-## Setup
+It fits data that is naturally looked up by a name: user settings, unsent drafts, a shopping cart, a cached page, a per-user counter. It is not a database, and the end of this page says what to use when you need one.
 
-### Installation
+## Installation
 
 ```sh
 pnpm add @codenhub/store
 ```
 
-### Quick start
+The package is ESM only and has no runtime dependencies. Everything is imported by name from `@codenhub/store`, except the file system driver, which comes from `@codenhub/store/node` so that browser and Worker bundles never see a Node.js import. The only other export is `@codenhub/store/package.json`, for tools that read the version.
 
-`createStore()` uses browser `localStorage` by default:
+## Quick start
+
+The pages of this documentation follow one app: a small writing app that keeps its users' unsent drafts. Its first version stores them in the browser's IndexedDB:
 
 ```ts
-import { createStore } from "@codenhub/store";
+import { createStore, indexedDbDriver } from "@codenhub/store";
 
-const preferences = createStore({
-  storageKey: "app:preferences",
-  initialState: { theme: "light" as "light" | "dark" },
-  onError: (error) => console.warn(error.code, error.cause),
-});
+interface Draft {
+  title: string;
+  body: string;
+}
 
-preferences.patch({ theme: "dark" });
+const drafts = createStore<Draft>({ driver: indexedDbDriver(), prefix: "draft:" });
+
+await drafts.set("42", { title: "Hello", body: "" });
+
+const draft = await drafts.get("42");
 ```
 
-Stores snapshot `initialState`, clone returned state, and convert recoverable storage failures into fallback values plus optional `onError` events. A generic state type does not validate persisted data at runtime; provide `validate` when stored values are not already trusted.
+`draft` is `{ title: "Hello", body: "" }`. Had nothing been stored under `"42"`, it would be `undefined`, not an error: a missing key is an ordinary answer. Creating the store does no I/O; the database opens on the first call.
+
+## The ideas
+
+### A store is a prefix of a driver
+
+A **driver** is the backend: a flat map from text keys to text values, such as one IndexedDB database or one directory of files. A **store** is a typed view of the keys under one **prefix** of a driver. The drafts store above puts `draft:` in front of every key it gives the driver, so it stores `"42"` as `draft:42`, and its `keys()` and `clear()` see only keys that start with `draft:`. Several stores with different prefixes can share one driver without seeing each other's keys:
+
+```ts
+const driver = indexedDbDriver();
+
+const drafts = createStore<Draft>({ driver, prefix: "draft:" });
+const settings = createStore<{ fontSize: number }>({ driver, prefix: "settings:" });
+```
+
+[Using a store](docs/stores.md#keys-and-prefixes) covers prefixes and the rules every key follows.
+
+### Values are JSON, everywhere
+
+Every value is stored as JSON text, on every driver. That is why a draft saved in IndexedDB reads back the same from a file or from Workers KV, and why you can move data from one driver to another by reading from one store and writing to another.
+
+It also means the store accepts only values JSON represents exactly: strings, finite numbers, booleans, `null`, plain objects and arrays of those. A `Date`, a `Map`, a class instance or a `NaN` would come back as something else, so `set` refuses it up front with a `TypeError` naming where it sits in the value. [Values](docs/stores.md#values) lists the rules.
+
+### Reads can be validated
+
+A type argument such as `createStore<Draft>` tells TypeScript what the store holds; it checks nothing at run time. Stored data can be wrong anyway: written by an older version of your app, edited by a user in the browser's developer tools, or left by other code under the same key. Give the store a `schema` and every value it reads passes through it:
+
+```ts
+import { createStore, indexedDbDriver } from "@codenhub/store";
+import * as z from "zod";
+
+const Draft = z.object({ title: z.string(), body: z.string() });
+
+const drafts = createStore({ driver: indexedDbDriver(), prefix: "draft:", schema: Draft });
+```
+
+Any Standard Schema works: zod, valibot, ArkType, `@codenhub/validation`, and others. [Schemas](docs/stores.md#validating-with-a-schema) covers what is validated and when.
+
+### Calls on one key run in order
+
+Every method is asynchronous, and calls naming the same key through one driver object run one after another, in the order you made them. `update(key, fn)` builds on that: it reads the value, passes it to your function, and writes the result, with no other call on that key slipping in between. Across driver objects, browser tabs, processes or Cloudflare locations nothing is coordinated, and the last write wins. [Ordering and concurrency](docs/stores.md#ordering-and-concurrency) has the details.
+
+### Failures say what failed, not what you stored
+
+A mistake in your own code, such as an empty key, a value JSON cannot hold, or an unknown option, throws or rejects with a `TypeError`. Everything that goes wrong outside your code, such as a backend failing, a disk filling up, or stored data that does not parse or validate, rejects with a `StoreError` carrying one of four codes. Neither kind of message contains the key or the value, though a `TypeError` about a value names its path, member names included. A backend failure keeps the backend's own error as `cause`, which may name the key; [Errors](docs/errors.md#logging) says how to log it. [Errors](docs/errors.md) lists every case.
 
 ## Requirements
 
-- Node.js 24 or newer when running on Node.js.
-- `structuredClone` is required.
-- The default driver requires browser `localStorage`; other runtimes must choose an appropriate driver.
-- Node.js drivers require `node:fs`, and Cloudflare drivers require compatible bindings.
-- Stored values must be structured-cloneable. For portable persistence, use values that survive a JSON round-trip; [value portability](docs/storage-drivers.md#value-portability) explains the differences between drivers.
+- **Node.js 26 or newer** when running on Node.js. Other runtimes have no version floor of their own beyond what the driver you choose needs.
+- **`String.prototype.isWellFormed`**, which the store uses to check keys: Chrome 111, Firefox 119, Safari 16.4 and later, and every Node.js the package supports.
+- **ESM-aware package resolution.** The package is ESM only and marked `sideEffects: false`.
+- **A backend for your driver**: Web Storage or IndexedDB in a browser, `node:fs` for the file system driver, or a KV namespace binding or Durable Object for the Cloudflare drivers. [Drivers](docs/drivers.md) lists what each needs.
 
-The default browser driver does not make SSR storage persistent when `localStorage` is unavailable. Store instances do not synchronize browser tabs, and drivers should not be shared between stores that use different keys. Do not place unencrypted credentials or sensitive personal data in storage.
+## What it does not do
 
-## When not to use it
+Knowing where the edges are saves a rewrite later, so here they are:
 
-The package uses last-write-wins whole-object access. It has no queries, transactions, or cross-process coordination, and separate stores can overwrite each other. Use a database when your data needs those guarantees. Small preferences records fit; a record that needs coordinated updates from several writers needs more than this store provides.
+- **No queries, indexes or transactions across keys.** You read a value by its key, or list the keys. There is no "every draft edited this week", and no way to change two keys so that either both changes happen or neither does. Use IndexedDB directly, SQLite (`node:sqlite`), Cloudflare D1, or a database server when you need them.
+- **No expiry.** A value stays until you delete it. Store a timestamp in the value and check it on read, or use a backend's own expiry, such as Workers KV's `expirationTtl`, through its own API.
+- **No change notifications.** A store does not tell you when another tab, process or Worker changed a value. In a browser, listen for the `storage` event yourself, or use a `BroadcastChannel`.
+- **No binary values.** Values are JSON text, so a `Blob`, an `ArrayBuffer` or a file has to be encoded, such as to base64, or kept elsewhere, such as in IndexedDB directly or Cloudflare R2.
+- **No synchronous reads.** Every method returns a promise, even on a driver whose backend answers at once. A value needed before the first render has to be awaited, or read from the backend directly.
 
-## Next steps
+## Reading path
 
-1. [Core stores](docs/core-stores.md) covers sync and async creation, methods, runtime validation, concurrency, defaults, and failure behavior.
-2. [Storage drivers](docs/storage-drivers.md) helps choose and configure memory, browser, Node.js, Cloudflare KV, or Durable Object persistence.
+1. [Using a store](docs/stores.md): every method, keys and prefixes, which values are accepted, validating with a schema, and how calls are ordered. It grows the drafts store into a realistic one.
+2. [Drivers](docs/drivers.md): choosing where values live, each driver's options, limits and failure modes, and writing a driver of your own.
+3. [Errors](docs/errors.md): `TypeError` versus `StoreError`, every error code with what triggers it and how to fix it, logging, and user-facing messages with `@codenhub/error`.
 
-<!-- Source: docs/core-stores.md -->
+The [API reference](docs/reference/index.md) lists every export with its signature, generated from the source, for looking things up once you know your way around.
 
-# Core Stores
+<!-- Source: docs/stores.md -->
 
-This guide builds a small preferences store, then covers validation, queued updates, and recovery. Start here to understand what each call returns and when a failed operation leaves the persisted record alone.
+# Using a store
 
-## Synchronous stores
+This page covers everything you do with a store once you have one: creating it, each of its seven methods, the rules keys and values follow, validating what you read, and what happens when several calls touch one key at once. It keeps building the drafts store of the writing app from the [overview](docs/index.md), so by the end it validates its data and saves edits without losing any.
 
-`createStore<TSchema>(options)` creates a `Store<TSchema>`. `TSchema` must be an object type. The initial state is cloned immediately; an unavailable `structuredClone` or an uncloneable initial value throws during creation.
+## Creating a store
+
+`createStore` takes an options object with three members:
+
+| Option   | Default  | What it does                                                                                                                |
+| -------- | -------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `driver` | required | Where values live, such as `indexedDbDriver()`. [Drivers](docs/drivers.md) lists them all.                                       |
+| `prefix` | `""`     | Text put before every key the store gives the driver. `keys()` and `clear()` cover only keys that start with it.            |
+| `schema` | none     | A Standard Schema every value read is validated with. Without one, values are typed by the type argument and trusted as is. |
+
+```ts
+import { createStore, indexedDbDriver } from "@codenhub/store";
+
+interface Draft {
+  title: string;
+  body: string;
+}
+
+const drafts = createStore<Draft>({ driver: indexedDbDriver(), prefix: "draft:" });
+```
+
+Creating a store does no I/O, so it is safe at module load, even on a server where the backend is missing: a browser-only driver fails on its first call, not when the store is created.
+
+`createStore` checks its options and throws a `TypeError` right away when one is wrong, so a misconfiguration fails at startup instead of on some unlucky save:
+
+- **An unknown option.** `createStore({ driver, prefx: "draft:" })` throws, naming `options.prefx`, instead of quietly creating a store with no prefix.
+- **A driver without one of its methods.** The driver must have `get`, `set`, `delete`, `keys` and `clear`; the message names the one that is missing.
+- **A prefix that is not a string, or holds a lone surrogate.** Prefixes follow the same Unicode rule as keys, described under [Keys and prefixes](#keys-and-prefixes).
+- **A schema that is not a Standard Schema**, meaning an object without a `~standard.validate` function.
+
+The store it returns is frozen, and holds no state of its own beyond its options: every call goes to the driver, nothing is cached.
+
+## The methods
+
+Every method returns a promise. Every key is a string, described under [Keys and prefixes](#keys-and-prefixes).
+
+### `get(key)`
+
+Reads the value stored under `key`, or `undefined` when nothing is stored there.
+
+```ts
+const draft = await drafts.get("42"); // Draft | undefined
+```
+
+### `set(key, value)`
+
+Stores `value` under `key`, replacing whatever was there. The value is checked and turned into JSON text when you call `set`, before anything is written, so changing the object afterwards changes nothing stored:
+
+```ts
+const draft = { title: "Hello", body: "" };
+const saving = drafts.set("42", draft);
+draft.title = "Changed my mind"; // too late: "Hello" is what gets stored
+await saving;
+```
+
+`set` does not run the schema; it only checks that the value is JSON, as [Values](#values) describes. Storing `undefined` is refused too: call `delete` to remove a key.
+
+### `has(key)`
+
+Resolves to `true` when anything is stored under `key`. It does not parse or validate the stored text, so it is `true` for a value that `get` would reject as invalid. Use it to tell "never saved" from "saved", and `get` to read the value.
+
+### `delete(key)`
+
+Removes `key`. Removing a key that is not there succeeds, so you never need to check first.
+
+### `update(key, updater)`
+
+Reads the value under `key`, passes it to `updater`, and stores what `updater` returns, with no other call on that key, through the same driver object, in between. It resolves to what `updater` returned.
+
+```ts
+await drafts.update("42", (current) => {
+  if (current === undefined) {
+    return { title: "Untitled", body: "Once upon a time" };
+  }
+  return { ...current, body: current.body + " Once upon a time" };
+});
+```
+
+What `updater` returns decides what happens:
+
+- **A value** is stored, after the same JSON check as `set`.
+- **`undefined`** removes the key. `(current) => current && { ...current, title: "Hello" }` therefore changes a draft that exists and leaves a missing one missing.
+
+`updater` receives `undefined` when nothing is stored, and may be `async`. While it runs, other calls on the same key through the same driver object wait, so keep it short and avoid awaiting anything slow in it.
+
+When something fails, nothing half-happens:
+
+- **The read fails** (a `StoreError`, as for `get`): `updater` is not called and nothing is written.
+- **`updater` throws or rejects**: nothing is written, and `update` rejects with that same error, unchanged.
+- **`updater` returns a value JSON cannot hold**: nothing is written, and `update` rejects with a `TypeError`.
+- **The write fails**: `update` rejects with a `StoreError`, as `set` does.
+
+The value `update` resolves to is the one `updater` returned. It is not run through the schema; the next `get` is.
+
+### `keys()`
+
+Lists the keys of this store, without its prefix, sorted by UTF-16 code unit, which is the default order of `Array.prototype.sort` and the same on every runtime:
+
+```ts
+await drafts.keys(); // ["17", "42", "Z", "a"]
+```
+
+The sort compares code units, not human alphabetical order, so `"Z"` comes before `"a"` and `"10"` before `"9"`. Sort again with `Intl.Collator` for display.
+
+How much a listing costs depends on the driver: some read every key they hold to find the ones under a prefix. [Drivers](docs/drivers.md#choosing-a-driver) compares them.
+
+### `clear()`
+
+Removes every key of this store, and only those: keys outside its prefix stay. On a driver that removes keys one at a time, a failure part of the way leaves some keys removed and others not; [Drivers](docs/drivers.md) says which drivers clear all at once.
+
+A store with no prefix sees every key its driver holds, so its `clear()` removes all of them. On `localStorage` that includes keys other scripts on your site wrote. Give every store a prefix unless it truly owns the whole backend.
+
+## Keys and prefixes
+
+A key is the name a value is stored under. The store joins its prefix and your key into the **full key** the driver sees, and checks both. A key that breaks a rule rejects the call with a `TypeError` naming the rule, never the key, since keys often hold an identifier such as an email address.
+
+The rules, and what to do when you hit one:
+
+- **A key is a non-empty string.** `drafts.get("")` rejects. A prefix may be empty; a key may not.
+- **Keys and prefixes are well-formed Unicode.** A string holding half of a surrogate pair, such as `"\uD83D"`, the first half of an emoji, is refused, because backends store keys as UTF-8, which has no way to write it. Such strings usually come from slicing text in the middle of an emoji; slice by code points (`[...text]`) instead.
+- **The full key is at most 512 bytes of UTF-8, prefix included.** That is Cloudflare Workers KV's limit, the smallest of the backends, so a key that works on one driver works on all of them, except the file system driver, described below. ASCII characters take one byte, most accented letters two, and most emoji four, so a 512-character ASCII key fits and a 200-emoji key does not. Hash long natural keys, such as URLs, with SHA-256 and store under the hash.
+- **The full key is not `.` or `..`.** Workers KV refuses those two keys, so every driver does. With a prefix such as `draft:` this can never happen.
+
+The file system driver adds a tighter limit of its own, since a file name is shorter than 512 bytes; [Drivers](docs/drivers.md#file-system) describes it.
+
+### Choosing prefixes
+
+A prefix is plain text, matched at the start of the full key, so end it with a separator such as `:` or `/`. Prefixes `draft` and `drafts` overlap: the key `"s:1"` in a store with prefix `draft` is the full key `drafts:1`, the same as `"1"` in a store with prefix `drafts:`. Worse, the `draft` store's `keys()` lists every key of the `drafts:` store and its `clear()` removes them. With `draft:` and `drafts:`, neither prefix starts the other, and the stores stay apart. A store with no prefix overlaps every other store on its driver the same way, and a key equal to another store's prefix, such as `"draft:"` in a store with no prefix, is removed by that store's `clear()` although its `keys()` never lists it.
+
+Prefixes can nest on purpose. A store with prefix `draft:` sees the keys of a store with prefix `draft:archived:` as keys starting with `archived:`, which is useful for an admin view and a surprise anywhere else.
+
+## Values
+
+A store holds JSON: what `JSON.stringify` writes and `JSON.parse` reads back as the same value. `set` and `update` check the value before writing and reject with a `TypeError` that names where the first problem sits, such as `set: value.tags[2] must be a finite number.` The message holds the path, never the value; a member name that is not a plain identifier shows as `[member]`.
+
+Accepted:
+
+- strings, booleans and `null`;
+- finite numbers;
+- arrays of accepted values;
+- plain objects whose members are accepted values: objects made by a literal such as `{ title: "Hello" }`, by `JSON.parse`, or by `Object.create(null)`.
+
+Refused, with the fix for each:
+
+| Value                                               | Why                                                                | Store instead                                                    |
+| --------------------------------------------------- | ------------------------------------------------------------------ | ---------------------------------------------------------------- |
+| `NaN`, `Infinity`, `-Infinity`                      | JSON writes them as `null`.                                        | `null`, or a string such as `"Infinity"`.                        |
+| A `Date`                                            | It has a `toJSON` method, so it would come back as a string.       | `date.toISOString()`, and `new Date(text)` after reading.        |
+| Any object with a `toJSON` method                   | JSON would store what `toJSON` returns, not the object.            | Call `toJSON()` yourself and store its result.                   |
+| A `Map`, a `Set`, a class instance                  | JSON writes them as `{}` or as their fields, losing their type.    | `Object.fromEntries(map)`, `[...set]`, or the instance's fields. |
+| A `bigint`, a function, a symbol, `undefined`       | JSON throws for a `bigint` and drops or nulls the others.          | A `bigint` as a string; leave the rest out.                      |
+| `undefined` or a hole in an array, as in `[1, , 3]` | JSON writes it as `null`, so the array would read back different.  | `null`.                                                          |
+| Nesting deeper than 128 levels, or a circular value | Nothing real nests that deep; a circular value would never finish. | A flatter shape, or ids that point to other keys.                |
+
+One case is accepted on purpose: an object member whose value is `undefined` is left out, as `JSON.stringify` does. `{ title: "Hello", folder: undefined }` stores as `{"title":"Hello"}`, and reading `folder` from it gives `undefined` again, so optional fields work as you expect.
+
+A few things change on the way through JSON without being refused, because the value you read back behaves the same: `-0` reads back as `0`, and members keyed by a symbol or not enumerable are left out, as `JSON.stringify` does.
+
+The store sets no size limit on a value; each backend has its own, from about 5 MiB for all of `localStorage` to 25 MiB per value on Workers KV. A write over a backend's limit rejects with a `StoreError`. [Drivers](docs/drivers.md#choosing-a-driver) lists the limits.
+
+## Validating with a schema
+
+The type argument in `createStore<Draft>` is a promise you make to TypeScript; nothing checks it at run time. That is fine for data only your current code ever wrote. It is not fine for data that can be wrong: values saved by an older version of your app, a `localStorage` entry a user edited in the browser's developer tools, or a file someone opened in an editor. Treat such data as untrusted input and give the store a `schema`.
+
+```ts
+import { createStore, indexedDbDriver } from "@codenhub/store";
+import * as z from "zod";
+
+const Draft = z.object({
+  title: z.string(),
+  body: z.string(),
+  edits: z.number().int().default(0),
+});
+
+const drafts = createStore({ driver: indexedDbDriver(), prefix: "draft:", schema: Draft });
+```
+
+The store's types now come from the schema, so no type argument is needed: `get` returns the schema's output, and `set` and `update` take its input, so `drafts.set("42", { title, body })` may leave out `edits`, which the schema fills in on the next read. Any library implementing [Standard Schema](https://standardschema.dev) works, such as zod, valibot, ArkType or `@codenhub/validation`, and its `validate` may be synchronous or asynchronous.
+
+What the schema checks, and what it does not:
+
+- **`get` and `update` validate** the value they read: `get` returns the schema's output, and `update` passes it to the updater. A schema that fills in defaults, like `edits` above, therefore upgrades a draft saved before the field existed: it reads back with `edits: 0`.
+- **A value that fails** rejects the call with a `StoreError` whose code is `store.invalid_value`. In `update`, `updater` is not called and nothing is written. The error holds no `cause` and no issues, because a schema's messages can quote the stored data; [Errors](docs/errors.md#storeinvalid_value) shows how to recover.
+- **`has` does not validate.** It reports whether anything is stored.
+- **`set`, and what `update` writes and returns, are not validated.** They are checked as JSON only, since TypeScript already holds them to the schema's input type. The schema runs on the next read.
+
+Because an `update` usually writes back what it read, the schema's output goes back in as its input, so use a schema whose output it accepts as input, and whose output is JSON. A schema that turns a string into a `Date`, such as `z.coerce.date()`, produces values `set` refuses, since a `Date` is not JSON; keep the string in the schema and convert it where you use it.
+
+Here is the drafts store with the schema, saving an edit:
+
+```ts
+await drafts.update("42", (current) => (current === undefined ? { title: "Untitled", body: "Once upon a time", edits: 1 } : { ...current, body: current.body + " Once upon a time", edits: current.edits + 1 }));
+```
+
+## Ordering and concurrency
+
+Every call is asynchronous, so a click handler that saves a draft can start before the previous save finished. The store orders those calls for you, within limits worth knowing.
+
+### What is ordered
+
+Calls that name the same full key through **one driver object** run one after another, in the order you made them, whichever store they went through. Each waits until the previous call on that key has settled, and a call that fails does not stop the ones after it.
+
+That is what makes `update` safe. Two edits arriving at once are both kept:
+
+```ts
+await Promise.all([drafts.update("42", (current) => current && { ...current, edits: current.edits + 1 }), drafts.update("42", (current) => current && { ...current, edits: current.edits + 1 })]);
+// edits went up by 2: the second update read what the first one wrote
+```
+
+Two `get`-then-`set` pairs in the same situation would both read the old value and one edit would be lost; use `update` whenever the new value depends on the old one.
+
+While an updater runs, its key is held. An updater that awaits another call on the same key, or `keys()` or `clear()` of a store covering it, through the same driver, never finishes: that call waits for the update, which waits for the updater. Read what the updater needs before calling `update`.
+
+Calls on different keys do not wait for each other.
+
+`keys()` and `clear()` take their place in that order for every key under the store's prefix. They wait for every call already made on such a key, so a `set` you started before `keys()` shows up in its list, and calls made after them on such a key wait in turn: `drafts.clear()` followed by `drafts.set("42", draft)`, without awaiting the `clear()`, always ends with `"42"` stored.
+
+### What is not ordered
+
+The order is kept per driver object, in the memory of one JavaScript realm. Nothing coordinates:
+
+- **Two driver objects over one backend.** `webStorageDriver()` called twice gives two objects, and calls through one do not wait for calls through the other, although both write the same `localStorage`. Create each driver once and share it between your stores, as the next section shows.
+- **Browser tabs, workers and iframes.** Each has its own memory. Two tabs updating one key can each read the old value, and the last write wins.
+- **Processes.** Two Node.js processes using one directory, or one server process and a deploy that overlaps it, are as independent as two tabs.
+- **Cloudflare Worker invocations and KV locations.** Every invocation can create its own driver, and Workers KV itself takes time to show a write in other locations. Keep values that several requests change in a Durable Object, which runs one object's storage calls one at a time; [Drivers](docs/drivers.md#durable-objects) explains.
+
+When two writers can touch one key, design for the last write winning: give each writer its own key, such as one key per device, or move the data to a backend with transactions.
+
+## Sharing a driver
+
+One driver object can serve several stores, each with its own prefix and type. Sharing is what keeps calls ordered across stores, and for IndexedDB it also means one open database connection instead of several. The writing app now keeps drafts and settings side by side:
+
+```ts
+// storage.ts: create each driver once and import the stores everywhere else
+import { createStore, indexedDbDriver } from "@codenhub/store";
+import * as z from "zod";
+
+const Draft = z.object({
+  title: z.string(),
+  body: z.string(),
+  edits: z.number().int().default(0),
+});
+
+const Settings = z.object({
+  fontSize: z.number().default(16),
+  spellcheck: z.boolean().default(true),
+});
+
+const driver = indexedDbDriver({ database: "writing-app" });
+
+export const drafts = createStore({ driver, prefix: "draft:", schema: Draft });
+export const settings = createStore({ driver, prefix: "settings:", schema: Settings });
+```
+
+`drafts.clear()` now removes every draft and leaves the settings alone.
+
+## Next
+
+The drafts live in IndexedDB, which works only in a browser. [Drivers](docs/drivers.md) compares every backend the package supports, from `localStorage` to Durable Objects, with their limits, costs and failure modes, and shows how to write a driver for one it does not.
+
+<!-- Source: docs/drivers.md -->
+
+# Drivers
+
+A driver is where a store's values actually live. This page helps you pick one, then goes through each driver: its options and defaults, how long it keeps data, how big a value can be, what it costs to list or clear keys, and how it fails. It ends with writing a driver for a backend the package does not cover. The store's API is the same on all of them, so the writing app's drafts store from [Using a store](docs/stores.md) moves between them by changing one line.
+
+## Choosing a driver
+
+| Driver                | Import from            | Runs in                              | Keeps data                                                           | Size limit                                                           | Consistency                                    | Cost of `keys()` and `clear()`                                       |
+| --------------------- | ---------------------- | ------------------------------------ | -------------------------------------------------------------------- | -------------------------------------------------------------------- | ---------------------------------------------- | -------------------------------------------------------------------- |
+| `memoryDriver`        | `@codenhub/store`      | Anywhere                             | Until the page or process ends                                       | Available memory                                                     | Immediate, one realm only                      | Scans every key in memory                                            |
+| `webStorageDriver`    | `@codenhub/store`      | Browsers                             | `localStorage` until cleared; `sessionStorage` for the tab's session | About 5 MiB per origin, for all keys together                        | Immediate; shared by the origin's tabs         | Reads every key in the storage area                                  |
+| `indexedDbDriver`     | `@codenhub/store`      | Browsers                             | Until cleared by the user or the browser                             | The origin's quota, set by the browser, usually far above 5 MiB      | Immediate; shared by the origin's tabs         | One transaction over the prefix's key range                          |
+| `fileSystemDriver`    | `@codenhub/store/node` | Node.js, and runtimes with `node:fs` | Files on disk                                                        | The disk; keys limited by file name length                           | Immediate on one machine                       | Reads the directory; `clear()` removes one file per key              |
+| `cloudflareKvDriver`  | `@codenhub/store`      | Cloudflare Workers                   | Until deleted, replicated worldwide                                  | 25 MiB per value                                                     | Eventual: 60 seconds or more between locations | One list request per page of keys; `clear()` adds one delete per key |
+| `durableObjectDriver` | `@codenhub/store`      | Inside a Cloudflare Durable Object   | Until deleted, in the object's storage                               | 128 KiB per value on KV-backed objects, about 2 MiB on SQLite-backed | Strong, within one object                      | Reads every entry, values included, into memory                      |
+
+A write over a backend's size limit rejects with a `StoreError`: `store.quota_exceeded` when the backend reports it as a full quota, such as a full `localStorage` or a full disk, and `store.write_failed` otherwise, such as a value over Workers KV's or a Durable Object's per-value limit. [Errors](docs/errors.md) covers both.
+
+The short version:
+
+- **In a browser**, use `indexedDbDriver` for anything that grows, such as drafts or a cache, and `webStorageDriver` for a handful of small settings. IndexedDB does not block the page while it works and has far more room.
+- **On a Node.js server or a CLI**, use `fileSystemDriver` for data one process owns. Several processes or machines writing the same data need a database instead.
+- **In a Cloudflare Worker**, use `cloudflareKvDriver` for data read often and written rarely, such as configuration or cached pages, and `durableObjectDriver` for data that several requests change, such as counters or a user's cart.
+- **In tests, and for server-side rendering**, use `memoryDriver`.
+
+Every driver stores the same JSON text, so data moves between them unchanged. Reading every key of one store and writing it into another copies a store from one backend to another. With a `schema` on the old store, the copy holds the schema's output, such as defaults filled in, rather than the stored text; give the old store no schema to copy the data exactly:
+
+```ts
+for (const key of await oldStore.keys()) {
+  const value = await oldStore.get(key);
+  if (value !== undefined) {
+    await newStore.set(key, value);
+  }
+}
+```
+
+## Memory
+
+`memoryDriver()` keeps values in a `Map` in memory. It takes no options.
 
 ```ts
 import { createStore, memoryDriver } from "@codenhub/store";
 
-interface Settings {
-  theme: "light" | "dark";
-  nickname?: string;
-}
-
-const settings = createStore<Settings>({
-  storageKey: "settings",
-  initialState: { theme: "light" },
-  driver: memoryDriver(),
-});
-
-settings.patch({ theme: "dark", nickname: "Ada" });
-settings.removeItem("nickname");
+const drafts = createStore<{ title: string; body: string }>({ driver: memoryDriver(), prefix: "draft:" });
 ```
 
-`CreateStoreOptions` requires `storageKey` and `initialState`. The `driver` defaults to `localStorageDriver`; the example uses memory so it can run without browser storage. The fallback is a snapshot taken at creation, so changing your original `initialState` later does not change it. Reads and state returned from updates are deep clones.
+Each call to `memoryDriver()` makes a new, empty map, and stores sharing one memory driver share its values. Everything is lost when the page is closed or the process ends, which is what you want in a test: each test creates a fresh driver and starts empty.
 
-| Method                | What the caller receives                                                                                                                                                      |
-| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `get()`               | A clone of the stored record with missing fields filled from initial state, or initial state for an empty, unreadable, or invalid value.                                      |
-| `set(state)`          | `true` after a successful whole-record replacement, otherwise `false`. It does not read first.                                                                                |
-| `patch(partial)`      | A clone of the shallow merge of the current record and the supplied fields, skipping `undefined` values.                                                                      |
-| `getItem(key)`        | One property from a full-record read, or `undefined` if absent.                                                                                                               |
-| `setItem(key, value)` | A clone of the record with one property replaced.                                                                                                                             |
-| `removeItem(key)`     | A clone of the record with an optional property reset to its initial value, or absent when initial state has none; `RemovableStoreKey<TSchema>` excludes required properties. |
-| `clear()`             | No value; asks the driver to remove the persisted record.                                                                                                                     |
-
-`patch` skips fields whose value is `undefined`, so `patch({ token: maybeToken })` cannot drop a required field when `maybeToken` is missing; use `removeItem` to delete an optional field. `patch`, `setItem`, and `removeItem` read before writing. A driver read failure reports `store.read_failed`, skips the write, and returns a clone of initial state without applying the requested change. This prevents a transient read failure from wiping unrelated fields. Parse and validation failures still permit replacing a corrupt value with fallback plus the requested change. A failed write returns the computed record from these methods, but it has not been persisted. A later read uses whatever remains in the backend.
-
-Reads fill fields missing from a stored object with their initial values, one level deep. A record saved before your application added `fontSize` to `initialState` reads with the initial `fontSize`, and keeps every field it had. Fields you removed from the schema stay in the record until it is replaced with `set`. Arrays and other non-plain objects are not filled. Because of this, `removeItem` resets an optional field that has an initial value: the stored record omits it, and the returned and later read records carry the initial value. Leave a field out of `initialState` when its absence matters.
-
-Every field read parses (on a JSON driver) and clones the whole record. This is suitable for small records; read once when you need several fields, and batch several changes in one `patch`. There is no per-field storage or cache. A small settings drawer is welcome; an entire warehouse is going to be cramped.
-
-Successful `clear` makes later reads use initial state. A failed or unsupported clear leaves data in place. Sync stores do not lock operations, synchronize browser tabs, or coordinate other instances; the last whole-record write wins.
-
-## Asynchronous stores
-
-`createAsyncStore<TSchema>(options)` creates an `AsyncStore<TSchema>`. `CreateAsyncStoreOptions` requires an `AsyncStorageDriver`; there is no default async driver. The other options and recovery rules match sync stores.
+It also fits server-side rendering, where code that uses a browser driver runs on a server with no browser storage. Pick the driver by where the code runs:
 
 ```ts
-import { asyncMemoryDriver, createAsyncStore } from "@codenhub/store";
+import { createStore, indexedDbDriver, memoryDriver } from "@codenhub/store";
 
-const settings = createAsyncStore({
-  storageKey: "settings",
-  initialState: { theme: "light", nickname: "" },
-  driver: asyncMemoryDriver<{ theme: string; nickname: string }>(),
-});
-
-await settings.patch({ theme: "dark", nickname: "Ada" });
-const current = await settings.get();
+const driver = typeof indexedDB === "undefined" ? memoryDriver() : indexedDbDriver();
 ```
 
-Every method returns a promise. Each instance serializes reads and writes, including read-modify-write operations, through its own queue. A rejected operation does not block later operations. `set`, `patch`, and `setItem` clone their inputs at call time, before queueing, so later caller mutations do not change queued writes. A value that cannot be cloned rejects the returned promise without reaching the driver or `onError`.
+A memory driver on a server is shared by every request the process serves. Do not keep one user's data in a module-level memory store on a server unless every key includes something that identifies the user.
 
-The queue coordinates one instance only. Separate stores and external writers can still overwrite each other. It cannot make an eventually consistent backend return a fresh read; see the [Cloudflare KV limits](docs/storage-drivers.md#cloudflare-workers).
+The memory driver never fails, beyond running out of memory.
 
-## Validation and failures
+## Web Storage
 
-TypeScript does not validate persisted values. A stored value that is not an object, such as a string another script wrote under the same key, always reports `store.validation_failed`. Without `validate`, any other non-null driver value is trusted as `TSchema` after cloning. `validate` receives the record after missing fields are filled from initial state, so a record from an older version passes when the initial values complete it. Supply a predicate when old versions, user edits, or another writer may have stored a different shape:
+`webStorageDriver()` stores values in the browser's Web Storage: `localStorage` by default.
 
-```ts
-import { createStore, type StoreErrorEvent } from "@codenhub/store";
-
-interface Settings {
-  theme: "light" | "dark";
-  nickname?: string;
-}
-
-function isSettings(raw: unknown): raw is Settings {
-  if (typeof raw !== "object" || raw === null || !("theme" in raw)) return false;
-  return (raw.theme === "light" || raw.theme === "dark") && (!("nickname" in raw) || raw.nickname === undefined || typeof raw.nickname === "string");
-}
-
-function reportFailure(event: StoreErrorEvent): void {
-  console.warn(event.code, event.storageKey, event.message, event.cause);
-}
-
-const settings = createStore<Settings>({
-  storageKey: "settings",
-  initialState: { theme: "light" },
-  validate: isSettings,
-  onError: reportFailure,
-});
-
-settings.patch({ theme: "dark" });
-```
-
-A predicate returning `false` reports a validation failure. The store does not validate new inputs before writing; your typed code supplies them. `StoreErrorEvent` carries a stable `code`, a diagnostic `message`, the `storageKey`, and the original `cause` when a driver threw. Use the code to decide what to show or record, rather than matching message text.
-
-| Code                      | What the store does                                                                                               | What your application can do                                        |
-| ------------------------- | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| `store.read_failed`       | Returns cloned initial state; read-modify-write calls skip writing.                                               | Keep the current UI and offer a retry when access recovers.         |
-| `store.parse_failed`      | Returns cloned initial state; read-modify-write calls may overwrite the damaged JSON with fallback plus change.   | Investigate or back up malformed persisted data before changing it. |
-| `store.validation_failed` | Returns cloned initial state; read-modify-write calls may overwrite the rejected value with fallback plus change. | Check whether a schema migration is needed.                         |
-| `store.write_failed`      | `set` returns `false`; read-modify-write calls return the computed clone even though persistence failed.          | Tell the user the change was not saved.                             |
-| `store.clear_failed`      | Returns or resolves normally; existing data may still be present.                                                 | Offer a retry instead of claiming the data was removed.             |
-| `store.clear_unsupported` | Returns or resolves normally without removing data.                                                               | Use a driver that implements `clear` if deletion is required.       |
-
-Drivers signal malformed JSON with `SyntaxError`, which the store classifies as `store.parse_failed`. Missing records fall back silently. Unavailable localStorage reads also fall back silently; its writes return `false`, which a store reports as `store.write_failed`. An unavailable localStorage clear returns normally without an event and may leave data in place. With no `onError`, recoverable failures remain silent.
-
-Each recoverable failure is reported once. The store's `onError` callback is the only reporting path, including with an explicitly supplied localStorage driver. Errors are never marked or modified. Exceptions thrown by `onError` propagate directly, once, without being caught and reported as storage failures. Exceptions from `validate`, store cloning, or driver key binding also propagate; async queued operations reject. A driver may itself fail while cloning, which is handled as a driver read or write failure.
-
-### Register user-facing feedback
-
-`StoreErrorCode` is the union of the six codes above. `storeErrors` maps every code to user-facing feedback for `@codenhub/error`; its messages omit storage keys and raw causes. The event's `message` remains diagnostic. Register the dictionary once, then normalize events in your store's callback:
+| Option    | Default                   | What it does                                       |
+| --------- | ------------------------- | -------------------------------------------------- |
+| `storage` | `globalThis.localStorage` | The storage area to use, such as `sessionStorage`. |
 
 ```ts
-import { createAppError, getErrorRegistry } from "@codenhub/error";
-import { createStore, storeErrors } from "@codenhub/store";
+import { createStore, webStorageDriver } from "@codenhub/store";
 
-getErrorRegistry().codes.addList(Object.entries(storeErrors));
-
-const preferences = createStore({
-  storageKey: "preferences",
-  initialState: { theme: "light" },
-  onError(event) {
-    const error = createAppError(event);
-    console.warn(error.message); // Safe user-facing feedback; event.cause is diagnostic.
-  },
+const settings = createStore<{ theme: "light" | "dark" }>({
+  driver: webStorageDriver(),
+  prefix: "writing-app:settings:",
 });
 ```
 
-Install `@codenhub/error` in your application to use its registry. The store imports its feedback type only and has no runtime dependency on it. Registration is opt-in; you can replace messages in your own registry for your application's recovery flow.
+`localStorage` keeps data until the user or the browser clears it, and is shared by every tab of your origin. `sessionStorage`, passed as `webStorageDriver({ storage: sessionStorage })`, keeps data only for one tab's session and is not shared between tabs.
 
-Next, choose a backend and learn its portability and consistency limits in [Storage drivers](docs/storage-drivers.md).
+Things to know before choosing it:
 
-<!-- Source: docs/storage-drivers.md -->
+- **It is small.** Browsers allow about 5 MiB per origin, for all keys and values together, counted for every script on your origin. A write that does not fit rejects with `store.quota_exceeded`.
+- **It is shared with every other script on the origin**, including analytics and third-party widgets. Always give the store a `prefix`. A store without one lists every script's keys, and its `clear()` calls `Storage.clear()`, which removes them all.
+- **It is synchronous.** The browser reads and writes it on the page's main thread, so a large value makes the page stall while it is written. Use IndexedDB for anything bigger than a few kilobytes.
+- **`keys()` and `clear()` read every key in the storage area** to find the ones under the prefix, the other scripts' keys included.
+- **Users can edit it.** Anyone can change `localStorage` in the browser's developer tools, and a browser extension can too, so treat what you read as untrusted and give the store a [schema](docs/stores.md#validating-with-a-schema).
 
-# Storage Drivers
+The storage area is looked up on every call, not when the driver is created. Where Web Storage is missing or blocked, such as on a server, in a sandboxed iframe, or in a browser set to block site data, creating the driver and the store still works, and every call rejects with `store.read_failed` or `store.write_failed`, whose `cause` is the browser's error, or a `TypeError` saying the runtime has no `localStorage`. On Node.js, `localStorage` exists only when the process starts with `--localstorage-file`; use `fileSystemDriver` there instead.
 
-This guide helps you choose a backend for your preferences record and write a custom driver when needed. Each backend has its own portability and consistency limits; knowing them prevents a successful write from becoming a surprise on the next read.
+## IndexedDB
 
-Drivers are stateful and should not be shared between stores using different keys. `StorageDriver<TSchema>` supplies sync `get`, `set`, and optional `clear`; `AsyncStorageDriver<TSchema>` supplies their promise-based equivalents.
+`indexedDbDriver()` stores values in IndexedDB, the browser's large, asynchronous storage.
 
-## Value portability
-
-Every store requires values that `structuredClone` can copy. For portable drivers (localStorage, Node JSON files, and Cloudflare KV), values must also survive a JSON round-trip. A `Date` comes back as a string, `Map` and `Set` become `{}`, and `BigInt` throws during JSON serialization. Use strings, numbers, booleans, null, arrays, and plain objects whose contents follow the same rule. Convert dates to ISO strings yourself if your schema expects strings.
-
-Memory drivers use `structuredClone` and preserve more types, including `Date`, `Map`, `Set`, and `BigInt`. Durable Object storage persists native values supported by that binding. A record that works in memory may therefore fail or change shape after switching drivers: portability needs JSON-safe values. The store documents this contract without enforcing it or supplying codecs.
-
-## Core Drivers
-
-`localStorageDriver<TSchema>(storageKey?)` reads and writes JSON in browser `localStorage`. `createStore` creates and binds this driver when no driver is supplied. If `localStorage` is absent or inaccessible, reads return `null`, writes return `false`, and clears return normally without an error event. Availability probing is cached for the current localStorage object. Per-key access and JSON parsing failures throw the original cause; the store reports them through its own `onError` callback. When used by a store, driver failures become the [store recovery behavior](docs/core-stores.md#validation-and-failures). A store reports a false write as `store.write_failed`, even when the driver has no availability error event.
-
-`memoryDriver<TSchema>()` and `asyncMemoryDriver<TSchema>()` keep one cloned value in process memory and return `null` before a value is set or after clear. They are useful for tests and non-persistent workflows. Cloning can still throw for unsupported values.
-
-## Node.js JSON Files
-
-Node.js 24 or newer is required.
-
-Import `nodeJsonFileDriver` and `nodeAsyncJsonFileDriver` from `@codenhub/store/node`. Both accept `NodeJsonFileDriverOptions` with `filePath`.
+| Option     | Default            | What it does                                                    |
+| ---------- | ------------------ | --------------------------------------------------------------- |
+| `database` | `"codenhub-store"` | The name of the IndexedDB database the driver creates and uses. |
 
 ```ts
-import { createAsyncStore } from "@codenhub/store";
-import { nodeAsyncJsonFileDriver } from "@codenhub/store/node";
+import { createStore, indexedDbDriver } from "@codenhub/store";
 
-const config = createAsyncStore({
-  storageKey: "config",
-  initialState: { port: 3000 },
-  driver: nodeAsyncJsonFileDriver<{ port: number }>({ filePath: "./data/config.json" }),
+const drafts = createStore<{ title: string; body: string }>({
+  driver: indexedDbDriver({ database: "writing-app" }),
+  prefix: "draft:",
 });
 ```
 
-Missing files and empty files read as no value. Writes create parent directories and serialize indented JSON to a unique temporary file in the same directory, then rename it over the destination. A failed write or rename leaves the previous file intact and cleans up the temporary file. These drivers are single-process: they provide no cross-process locking or coordination. A file holds one record and the drivers do not use the storage key inside it, so binding a second storage key to the same resolved path throws during store creation. The binding lasts for the life of the process, including in test suites; use one file per storage key. Atomic replacement prevents a partial file from replacing a good one; it does not make a read-modify-write sequence transactional or promise crash durability. Clear removes the file and ignores a missing file. Invalid JSON and other filesystem errors throw or reject from the driver and become recoverable when called through a store.
+The driver owns its database: it creates it with one object store and keeps text in it. It opens the database at whatever version it has, so a database another context upgraded still opens, and when the object store is missing it opens the database one version higher to add it. Give it a name no other code on your origin opens, since other code changing that database's structure or writing other kinds of values into it breaks the driver. A value that is not text under one of the store's keys makes `get` reject with `store.read_failed`, whose `cause` is a `TypeError`.
 
-## Cloudflare Workers
+How it behaves:
 
-Import from `@codenhub/store/cf`:
+- **The database opens on the first call** and stays open. Create the driver once and share it between stores, as [Sharing a driver](docs/stores.md#sharing-a-driver) shows, so the app keeps one connection.
+- **Another tab can upgrade or delete the database.** The driver then closes its connection, so the other tab is not blocked, and opens a new one on its next call. A failed open is not remembered either: the next call tries again.
+- **Each call is one transaction**, and a write resolves only once the browser has committed it.
+- **`clear()` removes the whole prefix in one transaction**, so it removes all of the store's keys or none of them. `keys()` reads only the keys in the prefix's range.
+- **A full origin** rejects writes with `store.quota_exceeded`. How much room an origin gets depends on the browser and the free disk space; `navigator.storage.estimate()` tells you.
+- **Where IndexedDB is unavailable**, such as on a server, every call rejects with `store.read_failed` or `store.write_failed`.
 
-- `cloudflareKvDriver<TSchema>(options)` uses a `CloudflareKvNamespace` with promise-based `get`, `put`, and `delete`. It serializes JSON; malformed stored JSON rejects during reads.
-- `cloudflareDoDriver<TSchema>(options)` uses `CloudflareDurableObjectStorage` with promise-based `get`, `put`, and `delete`. It stores values natively without JSON serialization.
+Browsers may evict an origin's IndexedDB data when the disk runs low, unless the page asked for persistent storage with `navigator.storage.persist()`. Unsaved drafts are exactly the kind of data worth asking for.
 
-`CloudflareKvDriverOptions` requires `kvNamespace` and optionally accepts `storageKey`. `CloudflareDoDriverOptions` requires `storage` and optionally accepts `storageKey`. The store binds its `storageKey`; supplying a different key in driver options causes store creation to throw.
+## File system
+
+`fileSystemDriver()` keeps each key in its own JSON file in a directory. It is the one driver imported from `@codenhub/store/node`, since it uses `node:fs`, and runs on Node.js and other runtimes with `node:fs`.
+
+| Option      | Default  | What it does                                                                                          |
+| ----------- | -------- | ----------------------------------------------------------------------------------------------------- |
+| `directory` | required | The directory holding the files. A relative path is resolved against the process's working directory. |
 
 ```ts
-import { createAsyncStore } from "@codenhub/store";
-import { cloudflareKvDriver, type CloudflareKvNamespace } from "@codenhub/store/cf";
+import { createStore } from "@codenhub/store";
+import { fileSystemDriver } from "@codenhub/store/node";
 
-declare const SETTINGS: CloudflareKvNamespace;
-
-const settings = createAsyncStore({
-  storageKey: "tenant:settings",
-  initialState: { enabled: false },
-  driver: cloudflareKvDriver<{ enabled: boolean }>({ kvNamespace: SETTINGS }),
+const drafts = createStore<{ title: string; body: string }>({
+  driver: fileSystemDriver({ directory: "./data/drafts" }),
+  prefix: "draft:",
 });
 ```
 
-Cloudflare KV is eventually consistent. A read can return a stale value even at the location that just wrote it, so rapid or concurrent `patch` and `setItem` calls can lose changes. For example, writing `{ theme: "dark", enabled: false }` and then setting `enabled` using an old `{ theme: "light", enabled: false }` read can persist `{ theme: "light", enabled: true }`. The theme change is lost even when the calls were awaited in order on one store. KV is also limited to about one write per key per second; avoid rapid updates to the same preferences record.
+The directory is created, with its parents, on the first write. Until then, `get` finds nothing and `keys()` lists nothing. Give each driver a directory of its own: a store with no prefix lists, and clears, every value file in it.
 
-Prefer `cloudflareDoDriver` for read-modify-write in a Durable Object. Its `delete` binding may resolve to a boolean (the driver ignores the result). Coordinate other instances and external writers in your Durable Object: the store itself does not expose transactions or cross-process coordination.
+**A crash never leaves half a write.** A write goes to a temporary file in the same directory, is flushed to disk, and is then renamed over the key's file. A crash or a full disk leaves the old value or the new one, never part of either. The directory itself is not flushed, so after a power loss a write that had already resolved can come back as the old value. Temporary files are named `.<random id>.tmp` and are removed when the write ends; one left behind by a crash is ignored by the driver and safe to delete.
 
-`createAsyncStore` runs the driver's binding hook synchronously during creation, outside operation recovery. Key conflicts and other binding failures throw from `createAsyncStore`; they do not produce store error events or fallback behavior.
+**Only one process should write a directory.** Calls on one key through one driver object run in order, but nothing coordinates two driver objects, two processes, or two machines sharing a network drive: each write replaces the file, and the last one wins.
 
-## Custom drivers
+### File names and the key limit
 
-A driver reads one whole record or returns `null`/`undefined` for a missing record. `set` returns `true` when it saves and `false` when it cannot write; other access failures should throw or reject so the store can report them. Use `SyntaxError` for malformed JSON. Leave error reporting to the store to keep callback failures separate from driver failures.
+File names encode the key, so that keys differing only in case get files of their own on file systems that ignore case, such as the defaults on macOS and Windows, and so that characters a file system refuses, such as `:` or `/`, can be used in keys:
 
-The optional `SET_STORAGE_KEY` hook receives the store key during creation, even when no operation has run yet. Reject attempts to bind one driver to a different key. This synchronous hook is shared by sync and async drivers.
+- Lowercase ASCII letters, digits, `_` and `-` are written as they are, one byte each.
+- An uppercase ASCII letter is written as `^` and the lowercase letter, two bytes: `A` becomes `^a`.
+- Every other character is written as `%` and two hex digits for each of its UTF-8 bytes: `:` becomes `%3a`, three bytes, `é` becomes `%c3%a9`, six, and most emoji take twelve.
+- The name ends in `.json`. A name Windows reserves for a device, such as `con` or `lpt1`, has its first letter encoded too.
+
+The draft with key `"42"` in a store with prefix `draft:` is stored in `draft%3a42.json`.
+
+File systems allow file names of up to 255 bytes, so the encoded full key, prefix included, can take at most 250 bytes before `.json`. That is 250 lowercase letters or digits, 125 uppercase letters, 83 ASCII punctuation characters such as `:`, or 41 accented letters such as `é`, far below the 512-byte key limit of the other drivers. A key over that limit cannot be stored: `set` and `delete` reject with `store.write_failed`, and `get`, `has` and `update` with `store.read_failed`, each with a `RangeError` as its `cause`. Keep keys on this driver short and lowercase, or hash long ones.
+
+`keys()` lists only the files whose names are what the driver writes for some key, and ignores every other file in the directory. `clear()` removes those files all at once and waits for every removal; when one fails, it rejects once all have finished, with the files whose removal succeeded removed.
+
+Failures carry the file system's error as `cause`, such as `EACCES` for a permission problem; its message includes the file's path, which contains the key. A full disk rejects with `store.quota_exceeded`.
+
+## Cloudflare Workers KV
+
+`cloudflareKvDriver()` stores values in a Workers KV namespace, Cloudflare's globally replicated key-value store.
+
+| Option      | Default  | What it does                         |
+| ----------- | -------- | ------------------------------------ |
+| `namespace` | required | The KV binding, such as `env.PAGES`. |
 
 ```ts
-import { createStore, SET_STORAGE_KEY, type StorageDriver } from "@codenhub/store";
+import { cloudflareKvDriver, createStore } from "@codenhub/store";
 
-interface Settings {
-  theme: "light" | "dark";
+interface Env {
+  PAGES: KVNamespace;
 }
 
-const records = new Map<string, string>();
-let boundKey: string | undefined;
-
-function getKey(): string {
-  if (boundKey === undefined) throw new Error("Driver is not bound");
-  return boundKey;
-}
-
-const driver: StorageDriver<Settings> = {
-  get() {
-    const raw = records.get(getKey());
-    return raw === undefined ? null : JSON.parse(raw);
-  },
-  set(value) {
-    records.set(getKey(), JSON.stringify(value));
-    return true;
-  },
-  clear() {
-    records.delete(getKey());
-  },
-  [SET_STORAGE_KEY](key) {
-    if (boundKey !== undefined && boundKey !== key) throw new Error("Driver is already bound");
-    boundKey = key;
+export default {
+  async fetch(request: Request, env: Env): Promise<Response> {
+    const pages = createStore<string>({ driver: cloudflareKvDriver({ namespace: env.PAGES }), prefix: "page:" });
+    const page = await pages.get(new URL(request.url).pathname);
+    return page === undefined ? new Response("Not found", { status: 404 }) : new Response(page);
   },
 };
-
-const settings = createStore<Settings>({
-  storageKey: "settings",
-  initialState: { theme: "light" },
-  driver,
-});
-
-settings.setItem("theme", "dark");
 ```
 
-`clear` is optional: omit it for a backend without deletion. Calling the store's `clear()` then reports `store.clear_unsupported` and leaves the record intact. A driver with a fixed key may omit `SET_STORAGE_KEY`, but then it is responsible for selecting the same key the store identifies in error events. An async custom driver follows the same contract with promise-returning `get`, `set`, and `clear` methods.
+The `KVNamespace` type comes from `@cloudflare/workers-types` or `wrangler types`; the package itself depends on no Cloudflare types. It describes the part of a binding it uses as `CloudflareKvNamespace`, with `CloudflareKvListPage` for one page of a listing, which helps when you write a fake namespace for tests.
 
-Return to [Core stores](docs/core-stores.md#validation-and-failures) for validation and the failure-handling example when connecting your backend.
+KV is built for data read far more often than it is written, and its limits follow from that:
+
+- **It is eventually consistent.** A write is visible at once in the location that made it, but can take 60 seconds or more to reach other locations, and a read elsewhere returns the old value until then. Listings lag the same way, so `keys()` can miss a key written moments ago, and `clear()` can leave one behind.
+- **A key takes about one write per second.** Writing one key faster than that makes KV refuse writes, which reject with `store.write_failed`.
+- **`update` cannot protect a value from other Workers.** Calls on one key through one driver object still run in order, but another invocation, in this location or another, can write between `update`'s read and its write, and one of the two changes is lost. Keep values that several requests change in a [Durable Object](#durable-objects).
+- **A value is at most 25 MiB.** A larger one rejects with `store.write_failed`.
+- **`keys()` reads every page of the listing**, one request after another; a page holds up to 1,000 keys. **`clear()` lists the keys, then deletes each one** with its own request, all at once, and waits for every request; when one fails, it rejects once all have finished, with the keys of the requests that succeeded deleted. Every request counts toward the limit Cloudflare sets on KV operations per Worker invocation, and toward your bill, so clearing a store of thousands of keys from one request can fail; clear large stores in batches, from a scheduled job.
+
+## Durable Objects
+
+`durableObjectDriver()` stores values in a Cloudflare Durable Object's own storage. Use it inside the Durable Object class, with `this.ctx.storage`.
+
+| Option    | Default  | What it does                                 |
+| --------- | -------- | -------------------------------------------- |
+| `storage` | required | The Durable Object's storage, `ctx.storage`. |
+
+```ts
+import { DurableObject } from "cloudflare:workers";
+import { createStore, durableObjectDriver } from "@codenhub/store";
+
+export class DraftEdits extends DurableObject {
+  counts = createStore<number>({ driver: durableObjectDriver({ storage: this.ctx.storage }) });
+
+  async recordEdit(draftId: string): Promise<number | undefined> {
+    return this.counts.update(draftId, (count = 0) => count + 1);
+  }
+}
+```
+
+A Durable Object is a single instance, and its storage is strongly consistent: every read sees every write before it. Requests addressed to it run one at a time around each storage call, but another request may run while one awaits something outside the storage, such as a `fetch`. Create the store once on the object, as above, so every request shares one driver object and `update` keeps each read and its write together. That makes it the place for values several requests change, such as edit counters, carts or rate limits, where `update` on KV could lose changes.
+
+Things to know:
+
+- **Values have a size limit**: 128 KiB per value on a KV-backed Durable Object, and about 2 MiB on a SQLite-backed one. A larger value rejects with `store.write_failed`.
+- **`keys()` and `clear()` read every entry of the store, values included, into memory**, because that is how the storage lists keys. A Durable Object has 128 MB of memory, so keep each store well within it, or split it by prefix.
+- **`clear()` deletes 128 keys per storage call**, the most one call takes, runs the calls together, and waits for all of them. When one fails, it rejects once all have finished; the keys of the calls that succeeded are deleted, in no particular order.
+- **Keep other code from writing the store's keys.** The driver stores text; a value of any other type under one of its keys, written by other code in the object, makes `get` reject with `store.read_failed`, whose `cause` is a `TypeError`.
+
+The package describes the part of the storage it uses as the `DurableObjectStorageLike` type, which `ctx.storage` fits as it is.
+
+## Writing a driver
+
+When your data lives somewhere the package does not cover, such as SQLite, Redis or a browser extension's storage, write a driver: an object with five methods that move text. The store does everything else. It checks keys, adds its prefix, turns values into JSON and back, validates, orders calls on each key, sorts listed keys, and wraps every error your driver throws in a `StoreError`.
+
+The `StoreDriver` type describes the contract:
+
+| Method            | Receives                    | Must                                                                                                                                                                            |
+| ----------------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `get(key)`        | A full key, prefix included | Return the stored text, or `undefined` when nothing is stored. Never `null`: the store would read it as the JSON value `null`.                                                  |
+| `set(key, value)` | A full key and JSON text    | Store the text, replacing what was there, and finish only once the backend accepted it.                                                                                         |
+| `delete(key)`     | A full key                  | Remove the key. Removing a key that is not there succeeds.                                                                                                                      |
+| `keys(prefix)`    | A prefix, possibly empty    | Return every stored key that starts with `prefix`, in any order. An empty prefix means every key.                                                                               |
+| `clear(prefix)`   | A prefix, possibly empty    | Remove every key that starts with `prefix`, and finish only once every removal it started has finished, even when one failed. An empty prefix means every key the driver holds. |
+
+Each method may return its result directly or as a promise, so a synchronous backend needs no `async`. The store never passes an empty key, and every key it passes is well-formed Unicode of at most 512 UTF-8 bytes.
+
+A driver throws whatever its backend throws, and never catches an error to hide it. The store turns the error into a `StoreError` with the backend's error as `cause`, using `store.read_failed` for `get` and `keys`, `store.write_failed` for `set`, `delete` and `clear`, and, for those three only, `store.quota_exceeded` for any error named `QuotaExceededError` or `NS_ERROR_DOM_QUOTA_REACHED` or with the code `ENOSPC` or `EDQUOT`. Throw an error your backend can be recognized by, and the store reports a full backend correctly.
+
+Here is a driver over SQLite, using Node.js's built-in `node:sqlite`:
+
+```ts
+import { DatabaseSync } from "node:sqlite";
+
+import type { StoreDriver } from "@codenhub/store";
+
+export function sqliteDriver(path: string): StoreDriver {
+  const database = new DatabaseSync(path);
+  database.exec("CREATE TABLE IF NOT EXISTS entries (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT");
+
+  const select = database.prepare("SELECT value FROM entries WHERE key = ?");
+  const upsert = database.prepare("INSERT INTO entries (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value");
+  const remove = database.prepare("DELETE FROM entries WHERE key = ?");
+  const listAll = database.prepare("SELECT key FROM entries");
+
+  const keys = (prefix: string): string[] =>
+    listAll
+      .all()
+      .map((row) => row.key as string)
+      .filter((key) => key.startsWith(prefix));
+
+  return {
+    get: (key) => select.get(key)?.value as string | undefined,
+    set: (key, value) => {
+      upsert.run(key, value);
+    },
+    delete: (key) => {
+      remove.run(key);
+    },
+    keys,
+    clear: (prefix) => {
+      for (const key of keys(prefix)) {
+        remove.run(key);
+      }
+    },
+  };
+}
+```
+
+The prefix is matched in JavaScript with `startsWith`, which compares exactly; SQL's `LIKE` would treat `%` and `_` in a prefix as wildcards. A driver with many keys would match the prefix in the query instead, as a key range.
+
+Create a custom driver once and share it, like the built-in ones, so calls on each key stay ordered.
+
+## Next
+
+Every driver fails in its own way, and the store sorts all of those failures into a few codes. [Errors](docs/errors.md) lists them, with what triggers each, how to fix it, what is safe to log, and how to show a person a useful message.
+
+<!-- Source: docs/errors.md -->
+
+# Errors
+
+This page covers everything a store or driver can throw or reject with, and what to do about each. Storage fails more often than people expect: disks fill up, browsers block storage in private windows, users edit `localStorage` by hand. The package sorts all of it into two kinds of error, so your code can tell a bug from bad luck.
+
+## Two kinds of error
+
+- **A `TypeError` means a mistake in the calling code**: an unknown option, an empty key, a value JSON cannot hold. Retrying cannot help; the code has to change. `createStore` and the driver functions throw it at once; the store's methods reject with it, before anything is read or written.
+- **A `StoreError` means something outside your code failed**: the backend, or the data it holds. Its `code` says which of four things happened.
+
+```ts
+import { StoreError } from "@codenhub/store";
+
+// `drafts` is the store from "Using a store"; `showMessage` is your app's own UI.
+try {
+  await drafts.set("42", draft);
+} catch (error) {
+  if (error instanceof StoreError && error.code === "store.quota_exceeded") {
+    showMessage("Storage is full. Delete some old drafts and try again.");
+  } else {
+    throw error;
+  }
+}
+```
+
+`instanceof StoreError` works when your app loads one copy of the package, which is the usual case. Comparing `error.name === "StoreError"` and reading `code` works across copies too.
+
+## `TypeError`
+
+Every `TypeError` message starts with the function that threw it and names the option, the key rule or the place in the value that is wrong, never the key or the value itself.
+
+### When creating a store or a driver
+
+These throw synchronously, so they fail when your module loads:
+
+- **An option that does not exist**, such as `createStore({ driver, prefx: "draft:" })`. Every function that takes options refuses names it does not know, so a typo cannot silently fall back to a default. Fix the name.
+- **An options argument that is not an object.**
+- **`createStore`: a `driver` that is not an object, or lacks one of `get`, `set`, `delete`, `keys` and `clear`.** The message names the missing method. Pass a driver, such as `indexedDbDriver()`; note the call parentheses.
+- **`createStore`: a `prefix` that is not a string, or is not well-formed Unicode.**
+- **`createStore`: a `schema` that is not a Standard Schema.** Pass the schema object itself, such as `z.object({ ... })`, not its type or its `parse` function.
+- **`indexedDbDriver`: a `database` that is not a non-empty string.**
+- **`fileSystemDriver`: a `directory` that is not a non-empty string.**
+- **`cloudflareKvDriver`: a `namespace` that is missing.** Usually the binding's name differs between your code and your Wrangler configuration.
+- **`durableObjectDriver`: a `storage` that is missing.** Pass `this.ctx.storage` from inside the Durable Object.
+
+### When calling a store's method
+
+These reject the call's promise, and nothing is read or written:
+
+- **A key that is not a string, is empty, holds a lone surrogate, is longer than 512 UTF-8 bytes with the store's prefix, or is `.` or `..` with the prefix.** [Keys and prefixes](docs/stores.md#keys-and-prefixes) explains each rule and its fix.
+- **A value JSON cannot hold**, in `set` or returned by an `update` updater; the updater's result is checked after the read, so that `update` reads but writes nothing. The message names the path of the first problem, such as `set: value.createdAt must be a plain object, an array or a primitive.` for a `Date`. [Values](docs/stores.md#values) lists what is accepted and what to store instead.
+- **An `update` updater that is not a function.**
+
+## `StoreError`
+
+A `StoreError` has:
+
+| Property  | What it holds                                                                                                     |
+| --------- | ----------------------------------------------------------------------------------------------------------------- |
+| `name`    | `"StoreError"`.                                                                                                   |
+| `code`    | One of the four codes below, typed as `StoreErrorCode`.                                                           |
+| `message` | A fixed sentence for the code, such as `The store's driver failed to write.`, which never holds the key or value. |
+| `cause`   | The backend's own error, for every code except `store.invalid_value`.                                             |
+
+### `store.read_failed`
+
+**What happened:** the backend failed while reading a value or listing keys, in `get`, `has`, `keys()`, or the read at the start of `update`. When it happens in `update`, the updater is not called and nothing is written.
+
+**Common causes, and fixes:**
+
+- Browser storage is unavailable: the code runs on a server, in a sandboxed iframe, or in a browser that blocks site data. `cause` is the browser's error, or a `TypeError` saying the runtime has no `localStorage`. Use a `memoryDriver` where browser storage cannot exist, as [Memory](docs/drivers.md#memory) shows, and treat a blocked browser as a session without saved data.
+- The file system refused the read, such as `EACCES` for a permission problem. Fix the directory's permissions.
+- The key is too long for a file name on the file system driver; `cause` is a `RangeError`. [File names and the key limit](docs/drivers.md#file-names-and-the-key-limit) explains.
+- IndexedDB or a Durable Object holds a value that is not text under one of the store's keys, written by other code; `cause` is a `TypeError`. Give the driver a database or keys no other code writes.
+- A network or service failure on Cloudflare.
+
+Reads change nothing, so retrying one is safe; a retry helps only when the cause was temporary.
+
+### `store.write_failed`
+
+**What happened:** the backend failed while writing or removing, in `set`, `delete`, `clear()`, or the write at the end of `update`.
+
+**Common causes, and fixes:**
+
+- The same causes as `store.read_failed`: unavailable storage, permissions, a key too long for a file name.
+- A value over the backend's per-value limit: 25 MiB on Workers KV, 128 KiB on a KV-backed Durable Object, about 2 MiB on a SQLite-backed one. Split the value across several keys.
+- Workers KV refused a write because one key was written more than about once per second. Write that key less often, or keep it in a Durable Object.
+
+Whether the write took effect is not always known. A `set` or `delete` that failed may or may not have reached the backend, so read the value back before relying on either. A failed `clear()` may have removed some of the store's keys and not others, except on IndexedDB, which removes all or none.
+
+### `store.quota_exceeded`
+
+**What happened:** the backend refused a write because its storage is full. It replaces `store.write_failed` whenever the backend's error says so: an error named `QuotaExceededError`, as browsers throw for a full `localStorage` or IndexedDB, or `NS_ERROR_DOM_QUOTA_REACHED`, as older Firefox versions do; or a file system error with the code `ENOSPC` (disk full) or `EDQUOT` (disk quota exceeded).
+
+**Fix:** free space, then try again. In a browser, `localStorage` holds about 5 MiB for your whole origin, so delete old entries or move large values to IndexedDB, which has far more room. On a server, free disk space. Retrying without freeing anything fails the same way.
+
+### `store.invalid_value`
+
+**What happened:** a value was found, but it cannot be returned: the stored text is not JSON, or the store's schema rejected it. Only `get` and `update` raise it, since they are the methods that read values; in `update`, the updater is not called and nothing is written.
+
+**Common causes:**
+
+- Data written by an older version of your app, in a shape the current schema refuses.
+- A user edited the value, in `localStorage` through the browser's developer tools or in a file on disk.
+- Other code wrote the key without JSON. A `localStorage.setItem("writing-app:settings:theme", "dark")` stores the text `dark`, which is not JSON, while the store writes `"dark"`, with quotes.
+
+This error has no `cause`. A JSON parser's message quotes the text it failed on, and a schema's issues can quote the value, so keeping either would put the stored data into your logs.
+
+**Fix:** decide what the data is worth. To make old data readable, change the schema to accept the old shape, such as with a default for a field added since. To start over, remove the value and fall back to a default:
+
+```ts
+import { StoreError } from "@codenhub/store";
+
+async function loadSettings(): Promise<Settings> {
+  try {
+    return (await settings.get("current")) ?? defaultSettings;
+  } catch (error) {
+    if (error instanceof StoreError && error.code === "store.invalid_value") {
+      await settings.delete("current");
+      return defaultSettings;
+    }
+    throw error;
+  }
+}
+```
+
+Delete only on `store.invalid_value`. On `store.read_failed` the value may be perfectly fine, and the backend just failed to read it.
+
+## Logging
+
+A `StoreError` message never holds a key or a value, so logging a `StoreError`'s `name`, `code` and `message` is safe. A `TypeError` message never holds a key or a value either, but one about a value names where the problem is, such as `value.createdAt`, and keeps member names that look like identifiers of up to 64 characters; any other member name, such as an email address, is written `[member]`. If your values use user data as member names, such as a map from user names to scores, a `TypeError` message can hold it: log it only where that data may go.
+
+`cause` is different. It is the backend's own error, and the package does not control what its message says. A file system error's message includes the file's path, which encodes the key, and other backends may quote the key too. Treat `cause` as you would the key: log it where keys may go, and leave it out where they may not, such as an error tracker that must not hold email addresses.
+
+## Messages for people
+
+A `StoreError` message is written for developers. To show a person something useful, the package exports `storeErrors`: a dictionary from each code to a message written for the person using your app, ready for an `@codenhub/error` registry.
+
+| Code                   | Message                                                                                  |
+| ---------------------- | ---------------------------------------------------------------------------------------- |
+| `store.read_failed`    | We couldn't load your saved data. Try again in a moment.                                 |
+| `store.write_failed`   | We couldn't save your changes. Try again in a moment.                                    |
+| `store.quota_exceeded` | We couldn't save your changes because storage is full. Free up some space and try again. |
+| `store.invalid_value`  | We couldn't read your saved data because it is damaged or out of date.                   |
+
+Each entry's `source` is `"store"`. None sets `messageKey` or `isRetryable`; register your own message for a code when your app can say more, such as naming its "delete old drafts" button.
+
+Register the dictionary once, where your app sets up its errors:
+
+```ts
+import { getErrorRegistry } from "@codenhub/error";
+import { storeErrors } from "@codenhub/store";
+
+for (const [code, feedback] of Object.entries(storeErrors)) {
+  getErrorRegistry().codes.add(code, feedback);
+}
+```
+
+Then normalize a failure where you show it:
+
+```ts
+import { createAppError } from "@codenhub/error";
+
+try {
+  await drafts.set("42", draft);
+} catch (caught) {
+  const error = createAppError(caught);
+  showToast(error.message); // "We couldn't save your changes. Try again in a moment."
+}
+```
+
+`@codenhub/store` does not depend on `@codenhub/error`; `storeErrors` is plain data, and `@codenhub/error` is needed only in an app that registers it.
+
+## What passes through unchanged
+
+One error is not wrapped: whatever an `update` updater throws rejects the `update` call as it was thrown, and nothing is written. Your updater's errors stay yours.
+
+This is the end of the reading path. The [API reference](docs/reference/index.md) lists every export with its signature, and [Using a store](docs/stores.md) is the page to return to for the rules on keys and values.
 
 <!-- Source: docs/changelog/0.1.0.md -->
 
 # 0.1.0
 
+The package is rebuilt from a store of one typed object in `localStorage` into an asynchronous key-value store that works the same over every backend. Every API from 0.0.2 changes; [Stores](docs/stores.md) describes the new one.
+
 ## Added
 
-- **`storeErrors`**, end-user messages for every `store.*` code, ready to register in an `@codenhub/error` registry, and the `StoreErrorCode` type. See [Validation and failures](docs/core-stores.md#validation-and-failures).
-- **`store.clear_unsupported`.** `clear()` on a driver without a `clear` method reports this code and leaves the stored value in place, instead of doing nothing silently.
-- Guides for when the package fits and when a database does, which values survive each driver, Cloudflare KV limits, validation, custom drivers, and every failure the store reports.
+- **`createStore({ driver, prefix, schema })`** with `get`, `set`, `has`, `delete`, `update`, `keys` and `clear`, each returning a promise. Calls on one key run in the order they were made, so concurrent `update` calls lose nothing. See [Stores](docs/stores.md).
+- **Drivers**: `memoryDriver`, `webStorageDriver` (`localStorage` or `sessionStorage`), `indexedDbDriver`, `cloudflareKvDriver` and `durableObjectDriver` from `@codenhub/store`, and `fileSystemDriver` from `@codenhub/store/node`, which writes each key to its own file through a flushed temporary file. A driver is a five-method interface, so you can write your own. See [Drivers](docs/drivers.md).
+- **Validation with any Standard Schema**, such as `@codenhub/validation`, zod or valibot, through the `schema` option. Every value read is validated and the schema's output is returned; `set` and `update` take the schema's input.
+- **`StoreError`** with a `code`: `store.read_failed`, `store.write_failed`, `store.quota_exceeded` or `store.invalid_value`, and **`storeErrors`**, end-user messages for each code, ready to register in an `@codenhub/error` registry. See [Errors](docs/errors.md).
 
 ## Changed
 
-- **Breaking.** Error codes are namespaced: `storage-read-failed` is now `store.read_failed`, and likewise `store.write_failed`, `store.clear_failed`, `store.parse_failed`, and `store.validation_failed`. Update any code that compares `error.code`.
-- **Breaking.** `localStorageDriver(storageKey, onError)` no longer takes `onError`. Pass `onError` to `createStore` instead; it is now the only place failures are reported.
-- **Breaking.** When the driver fails to read, `patch`, `setItem`, and `removeItem` report `store.read_failed`, write nothing, and return the initial state. They used to write the initial state plus the change, which erased every other stored field. Unparsable or invalid stored values are still replaced.
-- **Breaking.** Node.js 24 or newer is required.
-- An exception thrown by `onError` now reaches the caller, and the callback is called once. It used to be caught, and could be called twice.
-- **Breaking.** Reads fill fields missing from a stored object with their initial values, before `validate` runs. A record saved before a field was added now has that field, and passes a validator that requires it. It used to fail validation, and the next `patch` replaced the whole record with the initial state plus the change, losing every saved field. `removeItem` on an optional field that has an initial value now returns that value, as later reads do. See [Core stores](docs/core-stores.md#synchronous-stores).
-- **Breaking.** `patch` skips fields whose value is `undefined`, so a missing value can no longer drop a required field. Use `removeItem` to delete an optional field.
-- **Breaking.** The Node JSON file drivers throw during store creation when a second storage key binds to a file already bound to another key in the process. The file holds one record, so the two stores used to overwrite each other.
-- A stored value that is not an object reports `store.validation_failed` and falls back, even without `validate`. It used to be returned as the record, and `patch` spread a string's characters into it.
-- `createAsyncStore` copies the value given to `set`, `patch`, or `setItem` when called, so changing the object afterwards no longer changes what is written. A value that cannot be copied rejects the returned promise.
+- **Breaking.** A store holds many keys instead of one object. Replace `createStore({ storageKey, initialState, validate })` with a store and a key, and fill defaults when you read:
 
-## Fixed
+  ```ts
+  const settings = createStore<Settings>({ driver: webStorageDriver(), prefix: "app:" });
+  const current = { ...defaults, ...(await settings.get("settings")) };
+  ```
 
-- The Node JSON file drivers write to a temporary file and rename it into place, so a crash or a full disk no longer leaves a half-written file in place of the previous value.
-- An empty `storageKey` works with the localStorage and Cloudflare drivers. It used to fail every operation as if no key had been bound.
-- `cloudflareDoDriver` accepts a Durable Object's `state.storage` as it is, whose `delete` resolves to a boolean.
-- An error object the store reports is no longer changed, so a frozen error no longer causes a `TypeError`, and two stores that see the same error both report it.
+  What 0.0.2 saved is still there: it stored the object as JSON under `storageKey` in `localStorage`, which a store without a prefix reads as the key `storageKey`, so `createStore({ driver: webStorageDriver() }).get(storageKey)` returns it. To move it to the new key once:
+
+  ```ts
+  const legacy = createStore<Settings>({ driver: webStorageDriver() });
+  const saved = await legacy.get(storageKey);
+  if (saved !== undefined) {
+    await settings.set("settings", saved);
+    await legacy.delete(storageKey);
+  }
+  ```
+
+  `patch(fields)` becomes `settings.update("settings", (stored) => ({ ...defaults, ...stored, ...fields }))`, and field reads and writes work on the value you get back.
+
+- **Breaking.** Every method returns a promise. Await reads and writes.
+- **Breaking.** Failures reject instead of falling back to the initial state and calling `onError`. Catch `StoreError` where you used `onError`, and show `storeErrors[error.code]` or your own message.
+- **Breaking.** Values must be JSON: a `Date`, `Map`, class instance or non-finite number throws a `TypeError` naming where it is, instead of being stored differently on each backend. Store a date as its ISO string.
+- **Breaking.** `validate` is replaced by `schema`, which takes a Standard Schema instead of a type guard. A value the schema rejects rejects the read with `store.invalid_value`; nothing replaces it.
+- **Breaking.** Node.js 26 or newer is required.

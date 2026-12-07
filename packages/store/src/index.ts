@@ -1,17 +1,32 @@
-export { createStore } from "./core/store";
-export { createAsyncStore } from "./core/async-store";
-export { localStorageDriver } from "./core/local-storage-driver";
-export { memoryDriver, asyncMemoryDriver } from "./core/memory-drivers";
-export { storeErrors } from "./core/store-errors";
-export { SET_STORAGE_KEY } from "./core/types";
+/**
+ * Typed, validated key-value storage with one API over memory, Web Storage, IndexedDB, Cloudflare KV,
+ * Durable Objects and, from `@codenhub/store/node`, the file system.
+ *
+ * @packageDocumentation
+ */
+export { createStore } from "./store";
+export { StoreError, storeErrors, type StoreErrorCode } from "./errors";
+export { memoryDriver } from "./drivers/memory";
+export { webStorageDriver, type WebStorageDriverOptions } from "./drivers/web-storage";
+export { indexedDbDriver, type IndexedDbDriverOptions } from "./drivers/indexed-db";
+export {
+  cloudflareKvDriver,
+  type CloudflareKvDriverOptions,
+  type CloudflareKvListPage,
+  type CloudflareKvNamespace,
+} from "./drivers/cloudflare-kv";
+export {
+  durableObjectDriver,
+  type DurableObjectDriverOptions,
+  type DurableObjectStorageLike,
+} from "./drivers/durable-object";
+export type { StandardSchemaV1 } from "./standard-schema";
 export type {
-  StoreErrorCode,
-  StoreErrorEvent,
-  RemovableStoreKey,
-  StorageDriver,
+  JsonValue,
+  MaybePromise,
   Store,
-  CreateStoreOptions,
-  AsyncStorageDriver,
-  AsyncStore,
-  CreateAsyncStoreOptions,
-} from "./core/types";
+  StoreDriver,
+  StoreOptions,
+  StoreSchemaOptions,
+  StoreUpdater,
+} from "./types";

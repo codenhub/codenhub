@@ -1,0 +1,161 @@
+import { readOptions } from "../options";
+import type { StoreDriver } from "../types";
+
+/** What {@link indexedDbDriver} takes. */
+export interface IndexedDbDriverOptions {
+  /**
+   * The database's name. The driver creates it, owns it, and keeps one object store in it, so give it
+   * a name no other code on the origin opens.
+   *
+   * @defaultValue `"codenhub-store"`
+   */
+  readonly database?: string;
+}
+
+const OPTIONS = ["database"];
+const DEFAULT_DATABASE = "codenhub-store";
+const OBJECT_STORE = "entries";
+
+/**
+ * Creates a driver over IndexedDB, the browser's large, asynchronous storage.
+ *
+ * @remarks
+ * The database opens on the first call and stays open. When another tab upgrades or deletes it, the
+ * driver closes its connection and opens a new one on the next call. Each call is one transaction, and
+ * `clear()` removes a whole prefix in one transaction, so it removes all of the keys or none of them.
+ * A full origin rejects writes with `store.quota_exceeded`. Where IndexedDB is unavailable, such as on a
+ * server, every call rejects with `store.read_failed` or `store.write_failed`.
+ *
+ * @example
+ * ```ts
+ * import { createStore, indexedDbDriver } from "@codenhub/store";
+ *
+ * const drafts = createStore<{ title: string }>({ driver: indexedDbDriver({ database: "editor" }) });
+ * ```
+ *
+ * @param options - The database's name.
+ * @returns The driver.
+ * @throws TypeError when an option is unknown or the database's name is not a non-empty string.
+ */
+export function indexedDbDriver(options: IndexedDbDriverOptions = {}): StoreDriver {
+  const name = readOptions(options, OPTIONS, "indexedDbDriver").database ?? DEFAULT_DATABASE;
+  if (typeof name !== "string" || name === "") {
+    throw new TypeError("indexedDbDriver: options.database must be a non-empty string.");
+  }
+  let opening: Promise<IDBDatabase> | undefined;
+
+  // A failed open is not kept, so the next call tries again.
+  const forgetFailure = async (attempt: Promise<IDBDatabase>): Promise<void> => {
+    try {
+      await attempt;
+    } catch {
+      if (opening === attempt) {
+        opening = undefined;
+      }
+    }
+  };
+
+  const open = (): Promise<IDBDatabase> => {
+    if (opening !== undefined) {
+      return opening;
+    }
+    // Opened at whatever version it has, so a database another context upgraded still opens; only one
+    // that lacks the object store is opened a version higher, to add it.
+    const connect = (version?: number): Promise<IDBDatabase> =>
+      new Promise<IDBDatabase>((resolve, reject) => {
+        const request =
+          version === undefined ? globalThis.indexedDB.open(name) : globalThis.indexedDB.open(name, version);
+        request.onupgradeneeded = () => {
+          const database = request.result;
+          if (!database.objectStoreNames.contains(OBJECT_STORE)) {
+            database.createObjectStore(OBJECT_STORE);
+          }
+        };
+        request.onsuccess = () => {
+          const database = request.result;
+          if (!database.objectStoreNames.contains(OBJECT_STORE)) {
+            database.close();
+            resolve(connect(database.version + 1));
+            return;
+          }
+          // Another tab upgrading or deleting the database waits for this connection; closing it lets
+          // that tab go on, and the next call here opens a fresh one.
+          const forget = (): void => {
+            database.close();
+            if (opening === current) {
+              opening = undefined;
+            }
+          };
+          database.onversionchange = forget;
+          database.onclose = forget;
+          resolve(database);
+        };
+        request.onerror = () => {
+          reject(request.error ?? new Error("IndexedDB failed to open the database."));
+        };
+      });
+    const current = connect();
+    opening = current;
+    void forgetFailure(current);
+    return current;
+  };
+
+  const run = async <T>(mode: IDBTransactionMode, work: (objects: IDBObjectStore) => IDBRequest<T>): Promise<T> => {
+    const database = await open();
+    return new Promise<T>((resolve, reject) => {
+      const transaction = database.transaction(OBJECT_STORE, mode);
+      const request = work(transaction.objectStore(OBJECT_STORE));
+      // Settles on the transaction, not the request, so a write resolves only once it is committed.
+      transaction.oncomplete = () => {
+        resolve(request.result);
+      };
+      transaction.onerror = () => {
+        reject(transaction.error ?? request.error ?? new Error("The IndexedDB transaction failed."));
+      };
+      transaction.onabort = () => {
+        reject(transaction.error ?? new Error("The IndexedDB transaction was aborted."));
+      };
+    });
+  };
+
+  return {
+    get: async (key) => {
+      const value: unknown = await run("readonly", (objects) => objects.get(key));
+      if (value === undefined || typeof value === "string") {
+        return value;
+      }
+      // Only this driver writes the database, and it writes text; anything else was put there by other code.
+      throw new TypeError("indexedDbDriver: the database holds a value that is not text.");
+    },
+    set: async (key, value) => {
+      await run("readwrite", (objects) => objects.put(value, key));
+    },
+    delete: async (key) => {
+      await run("readwrite", (objects) => objects.delete(key));
+    },
+    keys: async (prefix) => {
+      const keys = await run("readonly", (objects) => objects.getAllKeys(prefixRange(prefix)));
+      return keys.filter((key): key is string => typeof key === "string");
+    },
+    clear: async (prefix) => {
+      const range = prefixRange(prefix);
+      await run("readwrite", (objects) => (range === undefined ? objects.clear() : objects.delete(range)));
+    },
+  };
+}
+
+/**
+ * The range of every string key that starts with `prefix`: from the prefix itself up to, but not
+ * including, the prefix with its last code unit raised by one. `undefined` covers every key.
+ */
+function prefixRange(prefix: string): IDBKeyRange | undefined {
+  let end = prefix;
+  while (end !== "") {
+    const last = end.charCodeAt(end.length - 1);
+    if (last < 0xffff) {
+      return IDBKeyRange.bound(prefix, end.slice(0, -1) + String.fromCharCode(last + 1), false, true);
+    }
+    end = end.slice(0, -1);
+  }
+  return prefix === "" ? undefined : IDBKeyRange.lowerBound(prefix);
+}
