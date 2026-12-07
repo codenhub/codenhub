@@ -259,8 +259,7 @@ test("leaves a text control's resting line quiet without the preference", async 
 /* docs/accessibility.md promises every intent's `.solid` label 4.5:1 in both
    themes. Hover swaps the plate for `--intent-hover`, a tone baked per theme,
    so the promise has to hold there too: dark success's hover once lightened
-   its plate to 3.98:1 under the neutral-50 label, and so does the press,
-   read here since no other test presses a `.solid`. Every aesthetic is read,
+   its plate to 3.98:1 under the neutral-50 label. Every aesthetic is read,
    since one may restate the fill or the ink, and a solid interactive card
    takes the same hover tone as the button. */
 const SOLID_REGIONS = [
@@ -279,7 +278,7 @@ const SOLID_COMPONENTS = [
 ] as const;
 
 for (const theme of THEMES) {
-  test(`prints every intent's solid label at 4.5:1 at rest, on hover, and when pressed, ${theme}`, async ({ page }) => {
+  test(`prints every intent's solid label at 4.5:1 at rest and on hover, ${theme}`, async ({ page }) => {
     await load(
       page,
       theme,
@@ -305,10 +304,11 @@ for (const theme of THEMES) {
         for (const [component] of SOLID_COMPONENTS) {
           const testId = `${name}-${component}-${intent}`;
           // oxlint-disable-next-line no-await-in-loop -- one pointer, moved in turn.
-          const { hovered, pressed } = await hoverAndPress(page, testId);
+          await pointAtTestId(page, testId);
+          // oxlint-disable-next-line no-await-in-loop -- one pointer, moved in turn.
+          const { [testId]: hovered } = await paint(page, [testId]);
 
-          expect.soft(textRatio(hovered), `${testId} on hover`).toBeGreaterThanOrEqual(4.5);
-          expect.soft(textRatio(pressed), `${testId} pressed`).toBeGreaterThanOrEqual(4.5);
+          expect.soft(textRatio(hovered!), `${testId} on hover`).toBeGreaterThanOrEqual(4.5);
         }
       }
     }
@@ -481,10 +481,11 @@ const caseId = (name: string, component: string, intent: string, presentation: s
    regions on one page ran past the test timeout in Firefox and WebKit.
    Hover and press are read with the standard contrast only, since increased
    contrast changes lines and leaves text and fills alone
-   (docs/accessibility.md, "Increased contrast"), and not on `.solid`, whose
-   hover and press the test above reads in every aesthetic. Both are read in
-   one pointer move per element: a test per state moved to each element
-   twice and loaded each page twice. */
+   (docs/accessibility.md, "Increased contrast"), and in every presentation:
+   `.solid`'s hover is also read above, on a button-rendered card, and here
+   on the `div` card an app writes. Both are read in one pointer move per
+   element: a test per state moved to each element twice and loaded each page
+   twice. */
 for (const theme of THEMES) {
   for (const contrast of CONTRASTS) {
     for (const [name, region] of SOLID_REGIONS) {
@@ -512,7 +513,7 @@ for (const theme of THEMES) {
           expect.soft(textRatio(painted), `${testId} at rest`).toBeGreaterThanOrEqual(4.5);
         }
 
-        const hovered = contrast === "standard" ? PRESENTATIONS.filter((presentation) => presentation !== "solid") : [];
+        const hovered = contrast === "standard" ? PRESENTATIONS : [];
         if (hovered.length > 0) {
           await page.addStyleTag({ content: UNSHADOWED });
         }
