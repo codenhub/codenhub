@@ -23,6 +23,11 @@ export interface WorkerPool {
   /** Environment variable the runner reads its worker count from. */
   variable: string;
   /**
+   * Whether the run gives the whole pool to one package at a time instead of sharing
+   * it among packages started together.
+   */
+  isExclusive?: boolean;
+  /**
    * Workers the whole run may hold at once.
    * @param machine Machine the run is on.
    * @returns A positive worker count.
@@ -37,7 +42,7 @@ export const TEST_WORKER_POOL: WorkerPool = {
 };
 
 /**
- * Playwright's pool: a browser per 4 GiB of memory.
+ * Playwright's pool: a browser per 4 GiB of memory, held by one package at a time.
  *
  * Each worker is a whole browser. At one per 8 GiB, a 16 GB machine ran the three
  * engines of `styles` on two workers and passed its 1800-second limit (#664). On a
@@ -46,9 +51,17 @@ export const TEST_WORKER_POOL: WorkerPool = {
  * three workers when the budget was set, passed three of three runs at four.
  * Half a GiB of slack absorbs what a 16 GB machine under-reports, which is a few
  * hundred MiB, without rounding an 11 GiB machine up to three browsers.
+ *
+ * Shared evenly, a whole-workspace run started four packages on one browser each, and
+ * Playwright cannot hand a browser to another run once its own suite ends: `styles`, with
+ * over 2,300 of the workspace's 2,850 browser tests, kept one browser after the others had
+ * finished, and needed about 95 minutes of its 30-minute limit (#668, #804). One package
+ * at a time with every browser runs `styles` as fast as it runs alone, about 25 minutes on
+ * a 16 GB Windows 11 machine on 2026-12-06, and the small suites after it in minutes.
  */
 export const BROWSER_WORKER_POOL: WorkerPool = {
   capacity: ({ memoryBytes }) => Math.max(1, Math.floor((memoryBytes + BYTES_PER_GIB / 2) / (4 * BYTES_PER_GIB))),
+  isExclusive: true,
   variable: "PLAYWRIGHT_WORKERS",
 };
 
@@ -72,7 +85,8 @@ export function currentMachine(): Machine {
  * Shares a worker pool out among the packages a run starts at once.
  *
  * No more packages start than the pool has workers, so a pool of two browsers runs two
- * packages at one worker each rather than six at one each. A worker count already set
+ * packages at one worker each rather than six at one each. An exclusive pool runs one
+ * package at a time with every worker. A worker count already set
  * in the environment is left alone, along with the requested concurrency: whoever set
  * it has taken charge of the budget.
  * @param pool Runner pool to share.
@@ -92,6 +106,6 @@ export function shareWorkers(
     return { concurrency };
   }
   const capacity = pool.capacity(machine);
-  const packages = Math.max(1, Math.min(concurrency, capacity));
+  const packages = pool.isExclusive === true ? 1 : Math.max(1, Math.min(concurrency, capacity));
   return { concurrency: packages, workersPerPackage: Math.max(1, Math.floor(capacity / packages)) };
 }
