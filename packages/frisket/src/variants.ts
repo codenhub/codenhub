@@ -5,12 +5,10 @@
 export const LAYERS: readonly string[] = Object.freeze(["theme", "base", "components", "utilities"]);
 
 /**
- * The statements that fix the layer order whichever stylesheet loads first: the four layers, then
- * the sublayers of `utilities` the two packages write into, `families` before `icons`. Every
- * stylesheet of `@codenhub/icons` states it, as does every one the generator writes for both
- * packages.
+ * The statement that fixes the order of the four layers whichever stylesheet loads first. A source
+ * that writes into a sublayer, such as `utilities.icons`, states that sublayer's place itself.
  */
-export const LAYER_ORDER = `@layer ${LAYERS.join(",")};@layer utilities.families,utilities.icons;`;
+export const LAYER_ORDER = `@layer ${LAYERS.join(",")};`;
 
 /**
  * The variants a class takes, one at a time, in the order Tailwind writes one class under each, and
