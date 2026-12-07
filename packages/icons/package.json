@@ -1,6 +1,6 @@
 {
   "name": "@codenhub/icons",
-  "version": "0.7.1",
+  "version": "0.7.2",
   "private": false,
   "description": "Zero-runtime CSS icons from Lucide, Phosphor, Material Symbols, and Simple Icons, for Tailwind v4, Vite, PostCSS, or plain CSS.",
   "keywords": [
