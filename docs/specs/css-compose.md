@@ -1,5 +1,5 @@
 ---
-status: DRAFT
+status: APPROVED
 last_updated: 2026-12-06
 scope: "`@compose` in `frisket`: a project's own classes built from the classes its sources write, on the command and the Vite and PostCSS plugins, and the optional source method that makes a class composable."
 ---
@@ -75,13 +75,11 @@ The maintainer decided on 2026-12-06:
 
 - **`@compose` belongs to `frisket`**, with the optional `compose` method on a source. This reverses the decision of the same day to make it an option of `@codenhub/styles`' source with a `Source.watch?()` hook, which rejected a general directive as the largest change and one no other source needs. That decision did not weigh three things: that the project would keep a list of files by hand; that every route already passes the project's CSS through `frisket`, so the general directive needs neither the option nor the hook; and that `frisket` is meant to be a CSS generator on its own, with serving this repository's packages a consequence of its design, not its purpose.
 - **Composing a composed class is allowed**, carried over from the first design.
+- **A composed class is written on the plugins whether or not a page names it**, in the first version, as [Not in the first version](#not-in-the-first-version) records: trimming it needs the stylesheet rebuilt whenever the scan first finds one of its classes, for a few KB on a page that composes.
+- **`@codenhub/styles` ships its table expanded**, 219.2 KB as JSON and 13.0 KB gzipped in the tarball, as measured in [its design](../../packages/styles/docs/internal/compose.md#cost). Rejected for now: keeping shared bodies unexpanded to shrink it, which adds an expansion step to the source; it can come later without breaking anything.
 
 ## Releases
 
 - **`frisket` 0.3.0** adds the directive and the method. It breaks nothing a project writes today: `@compose` is not CSS, so no working stylesheet holds it.
 - **`@codenhub/styles`** implements `compose` in its source, as [its design](../../packages/styles/docs/internal/compose.md) records, in a minor release that raises its `frisket` peer to `^0.3.0`.
 - **`@codenhub/icons`** may implement it later; nothing here asks it to.
-
-## Open
-
-- **Whether `@codenhub/styles`' table of owned rules is small enough to ship in every install**: 219.2 KB as JSON, 13.0 KB gzipped in the tarball, measured in [its design](../../packages/styles/docs/internal/compose.md#cost).

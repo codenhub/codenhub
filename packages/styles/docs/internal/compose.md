@@ -1,5 +1,5 @@
 ---
-status: DRAFT
+status: APPROVED
 last_updated: 2026-12-06
 scope: How `@codenhub/styles`' frisket source makes the package's classes composable with `frisket`'s `@compose`.
 ---
@@ -43,4 +43,4 @@ The table ships in every install. Measured on 2026-12-06 with a prototype that c
 | For scale: `dist/classes.json`           | 146.2 KB |
 | For scale: `dist/index.css`              | 243.6 KB |
 
-The last of the four agrees with the 11.2 KB Tailwind writes for the recipe, so the prototype finds the same rules. Most of the table is `box`, `surface`, and `text-control` written out again under every component that composes them; the largest entries are `input-group` (13.7 KB), `data-table`, `switch`, and `checkbox`. Kept unexpanded, as `@compose box` is in `src/`, and expanded when `compose` is called, the table would be smaller, at the cost of an expansion step in the source; it is not measured.
+The last of the four agrees with the 11.2 KB Tailwind writes for the recipe, so the prototype finds the same rules. Most of the table is `box`, `surface`, and `text-control` written out again under every component that composes them; the largest entries are `input-group` (13.7 KB), `data-table`, `switch`, and `checkbox`. Kept unexpanded, as `@compose box` is in `src/`, and expanded when `compose` is called, the table would be smaller, at the cost of an expansion step in the source; it is not measured. The maintainer chose on 2026-12-06 to ship the table expanded, as measured, since the smaller form can come later without breaking anything.
