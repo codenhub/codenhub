@@ -1,6 +1,6 @@
 ---
 status: APPROVED
-last_updated: 2026-12-05
+last_updated: 2026-12-07
 scope: `@codenhub/icons` package direction.
 ---
 
@@ -25,6 +25,8 @@ Nothing is committed to a version after 0.6.0, which finishes [CSS build → Mig
 ### A first-party icon family
 
 A family of the package's own that owns the semantic names.
+
+Not started, and waiting on purpose. What it would add is the semantic names, one drawing style, and a license with no conditions at all, such as CC0 or 0BSD, which no upstream family gives. What it would not add is relief from license work: the core families are MIT or ISC, whose one condition is keeping the license text with copies, and the build already ships it ([Registry architecture](./registry-architecture.md#purpose)), so a consumer of the core catalog does nothing today. The cost is drawing a core set of about 200 to 300 icons by hand on one grid, since a drawing derived from an MIT family cannot be relicensed without its authors, and generated drawings do not hold one style across a set. Worth starting when a need the upstream families cannot meet names it, such as a consumer who cannot ship a notice at all.
 
 ## Possible
 
