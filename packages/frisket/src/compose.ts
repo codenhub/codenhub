@@ -1,0 +1,246 @@
+/* `@compose` in a project's stylesheet: a rule whose selector is one class
+   takes the rules of the classes it names, which the sources give through
+   `compose`, with that class for `&` (docs/specs/css-compose.md). */
+import { askAsync } from "./claims.ts";
+import type { Source } from "./source.ts";
+import { IDENT, type Node, parse, serialize, splitTop, unescapeIdent } from "./tree.ts";
+
+const DIRECTIVE = /@compose(?![\w-])/g;
+// One class and nothing else, its name escaped or not, as `.btn-save` or `.btn\:save`.
+const ONE_CLASS = new RegExp(`^\\.(${IDENT.source.slice(1)})$`, "u");
+
+interface ComposeOptions {
+  /** Named in messages, as the project wrote it. */
+  file: string;
+  sources: readonly Source[];
+}
+
+interface Composed {
+  selector: string;
+  names: string[];
+  // The rule's declarations other than `@compose`, kept in the project's rule.
+  rest: string;
+  // Where its first `@compose` is, for messages.
+  at: number;
+}
+
+/** Whether `css` holds `@compose` outside its comments and strings. */
+export function hasCompose(css: string): boolean {
+  return new RegExp(DIRECTIVE.source).test(blankInert(css));
+}
+
+/**
+ * `css` with each `@compose` replaced by the rules of the classes it names. A
+ * stylesheet without one comes back as it is.
+ *
+ * @throws Error naming `file` and the line for a `@compose` outside a top-level
+ *   rule whose selector is one class, one that names no class, a variant, or a
+ *   class no source composes, a class composed twice, or a cycle.
+ */
+export async function expandCompose(css: string, { file, sources }: ComposeOptions): Promise<string> {
+  const inert = blankInert(css);
+  const directives = [...inert.matchAll(DIRECTIVE)].map((match) => match.index);
+
+  if (directives.length === 0) {
+    return css;
+  }
+
+  const lineAt = (index: number) => css.slice(0, index).split("\n").length;
+  const fail = (index: number, message: string): never => {
+    throw new Error(`${file}:${lineAt(index)}: ${message}`);
+  };
+  const nodes = parse(css);
+  const composed = new Map<string, Composed>();
+  const handled = new Set<number>();
+  const byNode = new Map<Node, Composed>();
+  let offset = 0;
+
+  for (const node of nodes) {
+    const start = offset;
+
+    offset += serialize([node]).length;
+    if (node.kind !== "block" || !node.isRule) {
+      continue;
+    }
+
+    const bodyStart = start + node.prelude.length + 1;
+    const parts = splitTop(node.body, ";");
+    const names: string[] = [];
+    let first: number | undefined;
+    let at = bodyStart;
+    const rest = parts.filter((part) => {
+      const partStart = at;
+
+      at += part.length + 1;
+      if (!/^\s*@compose(?![\w-])/.test(part)) {
+        return true;
+      }
+
+      const index = partStart + part.indexOf("@compose");
+
+      first ??= index;
+      handled.add(index);
+      names.push(...part.trim().slice("@compose".length).trim().split(/\s+/).filter(Boolean));
+
+      return false;
+    });
+
+    if (first === undefined) {
+      continue;
+    }
+
+    const selector = node.prelude.trim();
+    const name = ONE_CLASS.exec(selector)?.[1];
+
+    if (name === undefined) {
+      fail(first, `@compose is only allowed in a rule whose selector is one class, not "${selector}"`);
+    }
+    if (names.length === 0) {
+      fail(first, "@compose names no class");
+    }
+
+    const variant = names.find((candidate) => candidate.includes(":"));
+
+    if (variant !== undefined) {
+      fail(first, `@compose takes no variant, as in "${variant}"`);
+    }
+
+    const unescaped = unescapeIdent(name!);
+
+    if (composed.has(unescaped)) {
+      fail(first, `${selector} is composed twice in this stylesheet`);
+    }
+
+    const entry = { selector, names, rest: rest.join(";"), at: first };
+
+    composed.set(unescaped, entry);
+    byNode.set(node, entry);
+  }
+
+  const stray = directives.find((index) => !handled.has(index));
+
+  if (stray !== undefined) {
+    fail(stray, "@compose is only allowed in a rule at the top level of the stylesheet whose selector is one class");
+  }
+
+  const expanded = new Map<string, Promise<string>>();
+
+  // A class's rules with `&` for it: a composed class's own, or the first a source gives.
+  const rulesOf = (name: string, chain: readonly string[], at: number): Promise<string> => {
+    const own = composed.get(name);
+
+    if (own !== undefined && chain.includes(name)) {
+      fail(at, `@compose forms a cycle: ${[...chain, name].join(", ")}`);
+    }
+
+    let rules = expanded.get(name);
+
+    if (rules === undefined) {
+      rules =
+        own === undefined
+          ? fromSources(name, sources, () => fail(at, `no source composes "${name}"`))
+          : composedRules(own, [...chain, name]);
+      expanded.set(name, rules);
+    }
+
+    return rules;
+  };
+  const composedRules = async (own: Composed, chain: readonly string[]): Promise<string> => {
+    let rules = "";
+
+    for (const name of own.names) {
+      // oxlint-disable-next-line no-await-in-loop -- in the order written, so a failure names the first class that failed
+      rules += await rulesOf(name, chain, own.at);
+    }
+
+    return own.rest.trim() === "" ? rules : `${rules}&{${own.rest}}`;
+  };
+
+  let written = "";
+
+  for (const node of nodes) {
+    const own = byNode.get(node);
+
+    if (own === undefined) {
+      written += serialize([node]);
+      continue;
+    }
+
+    const prelude = (node as { prelude: string }).prelude;
+    const whitespace = /^\s*/.exec(prelude)![0];
+    let rules = "";
+
+    for (const name of own.names) {
+      // oxlint-disable-next-line no-await-in-loop -- as above
+      rules += await rulesOf(name, [unescapeIdent(ONE_CLASS.exec(own.selector)![1]!)], own.at);
+    }
+
+    written += `${whitespace}${withSubject(rules, own.selector)}`;
+    if (own.rest.trim() !== "") {
+      written += `${prelude.slice(whitespace.length)}{${own.rest}}`;
+    }
+  }
+
+  return written;
+}
+
+async function fromSources(name: string, sources: readonly Source[], none: () => never): Promise<string> {
+  for (const source of sources) {
+    if (source.compose === undefined) {
+      continue;
+    }
+
+    // oxlint-disable-next-line no-await-in-loop -- the first source that composes the class is enough
+    const rules: unknown = await askAsync(source, () => source.compose!(name));
+
+    if (typeof rules === "string") {
+      return rules;
+    }
+    if (rules !== undefined) {
+      throw new Error(
+        `${source.name}: compose("${name}") returned ${rules === null ? "null" : typeof rules}, not CSS.`,
+      );
+    }
+  }
+
+  return none();
+}
+
+// `css` with `&` in each rule's selector, outside strings and escapes, written as `selector`.
+function withSubject(css: string, selector: string): string {
+  const rewrite = (nodes: readonly Node[]): Node[] =>
+    nodes.map((node) => {
+      if (node.kind === "group") {
+        return { ...node, children: rewrite(node.children) };
+      }
+
+      return node.kind === "block" && node.isRule
+        ? { ...node, prelude: replaceAmpersand(node.prelude, selector) }
+        : node;
+    });
+
+  return serialize(rewrite(parse(css)));
+}
+
+function replaceAmpersand(prelude: string, selector: string): string {
+  const inert = blankInert(prelude);
+  let written = "";
+
+  for (let i = 0; i < prelude.length; i++) {
+    if (prelude[i] === "\\") {
+      written += prelude.slice(i, i + 2);
+      i++;
+    } else {
+      written += inert[i] === "&" ? selector : prelude[i];
+    }
+  }
+
+  return written;
+}
+
+// `css` with its comments and strings blanked, the same length, so an index in one is an index in the other.
+function blankInert(css: string): string {
+  return css.replace(/\/\*[\s\S]*?(?:\*\/|$)|"(?:\\[\s\S]|[^"\\])*"?|'(?:\\[\s\S]|[^'\\])*'?/g, (inert) =>
+    inert.replace(/[^\n]/g, " "),
+  );
+}

@@ -47,6 +47,7 @@ The command refuses to overwrite a file it did not write, and every route fails 
 - [Finding classes](docs/finding-classes.md): how words become classes, and which files each route reads.
 - [The command](docs/command.md): `frisket build`, its options, and its errors.
 - [Vite plugin](docs/vite.md) and [PostCSS plugin](docs/postcss.md): setup, import rules, and live update.
+- [Composing classes](docs/composing.md): `@compose`, for a class of your own built from your sources' classes.
 - [Writing a source](docs/writing-a-source.md): the `Source` interface and the helpers, for package authors.
 - [Troubleshooting](docs/troubleshooting.md): a missing rule, a rule that should be gone, and every error message.
 - [API reference](docs/reference/index.md): every export of `frisket`, `frisket/vite`, and `frisket/postcss`.
@@ -152,8 +153,9 @@ Read these in order the first time. Each page builds on the one before it:
 3. [The command](docs/command.md): `frisket build`, every option, what it writes, and when it refuses to write.
 4. [Vite plugin](docs/vite.md): setup, how imports are replaced, a source's own stylesheet, live update, and `vite build --watch`.
 5. [PostCSS plugin](docs/postcss.md): setup, its place before `postcss-import`, and the import-order rules it enforces.
-6. [Writing a source](docs/writing-a-source.md): the `Source` interface and the helpers, for an author whose package takes part in a build.
-7. [Troubleshooting](docs/troubleshooting.md): a rule that is missing, a rule that should be gone, and every error message with its fix.
+6. [Composing classes](docs/composing.md): `@compose`, for a class of your own built from the classes your sources write.
+7. [Writing a source](docs/writing-a-source.md): the `Source` interface and the helpers, for an author whose package takes part in a build.
+8. [Troubleshooting](docs/troubleshooting.md): a rule that is missing, a rule that should be gone, and every error message with its fix.
 
 When you need the exact signature of an export, the [API reference](docs/reference/index.md) lists every export of `frisket`, `frisket/vite`, and `frisket/postcss`.
 
@@ -451,6 +453,7 @@ Every failure prints one line to standard error, starting with `frisket:`, write
 - A source that fails while it reads or writes is named first, as in `./src/widgets.css: cannot read ./src/widgets.css: ENOENT: …`. Fix the path or option the message names.
 - A package's source that rejects its options fails earlier, while the config loads, so its message follows `cannot load frisket.config.mjs:`, as in `cannot load frisket.config.mjs: unknown aesthetic "glas"; choose from …`.
 - `@acme/ui: its CSS is undefined, not a string.` — a source returned something other than CSS text, which is a bug in that source; report it to its package.
+- `./src/app.css:4: no source composes "btn"` — a `@compose` in a `css(file)` stylesheet the command cannot expand. [Composing classes](docs/composing.md#errors) lists each message.
 
 ## Next
 
@@ -562,6 +565,7 @@ Every error starts with `frisket/vite:`, so you can tell which plugin stopped th
 - `frisket/vite: cannot read "src/secret.txt" (EACCES); fix its permissions or add it to .gitignore.` — for a `content` file, the advice is to remove it from `content`; for an unreadable `.gitignore`, to remove it.
 - `frisket/vite: cannot write to "/home/me/app/node_modules/.vite/frisket/…": permission denied (EACCES); fix that, or set cacheDir to a folder you can write to.`
 - `frisket/vite: a file changed before the plugin read the project; restart Vite.` — a change arrived before startup finished. Restart.
+- `frisket/vite: src/app.css:4: no source composes "btn"` — a `@compose` the plugin cannot expand. [Composing classes](docs/composing.md#errors) lists each message.
 
 A source that fails is named in the message, as described in [The command](docs/command.md#errors).
 
@@ -676,11 +680,76 @@ The rest stop the processing of the stylesheet:
 - the two import-order errors above;
 - `frisket/postcss: content "../shared/**/*.htm" matches no file in /home/me/app; check the path, which is read from the working directory.`, or a likelier cause, as in [Troubleshooting](docs/troubleshooting.md#a-content-entry-matches-no-file);
 - `frisket/postcss: cannot read "src/secret.txt" (EACCES); fix its permissions or add it to .gitignore.`;
+- a `@compose` that cannot be expanded, as `frisket/postcss: src/app.css:4: no source composes "btn"`, which [Composing classes](docs/composing.md#errors) lists;
 - a source that fails, named in the message.
 
 ## Next
 
-[Writing a source](docs/writing-a-source.md) is for an author whose package should take part in a build. If you only use sources, skip to [Troubleshooting](docs/troubleshooting.md).
+[Composing classes](docs/composing.md) builds a class of your own from your sources' classes. [Writing a source](docs/writing-a-source.md) is for an author whose package should take part in a build.
+
+<!-- Source: docs/composing.md -->
+
+# Composing classes
+
+A design system's classes are meant to be combined: a save button is `btn primary soft sm` wherever it appears. Writing those four words in every template works until the save button changes, and then every template changes with it. `@compose` names the combination once, in your own stylesheet:
+
+```css
+/* src/app.css */
+@import "@codenhub/styles";
+
+.btn-save {
+  @compose btn primary soft sm;
+}
+```
+
+```html
+<button class="btn-save">Save</button>
+```
+
+`frisket` replaces the rule with the rules of `btn`, `primary`, `soft`, and `sm`, in that order, with `.btn-save` wherever they had their own class. The page gets the same styles as `class="btn primary soft sm"`, and every rule stays in the `@layer` its source put it in, so `.btn-save` weighs what the four classes weigh together.
+
+The classes come from your sources: a source that offers them gives `frisket` their rules, as [Writing a source](docs/writing-a-source.md#composename-optional) describes. `css(file)` offers none, since a stylesheet alone does not say which of its rules belong to which class. Check a package's own documentation for whether its source composes.
+
+## What a rule may hold
+
+- **One class as its selector, at the top level of the stylesheet.** `.toolbar .btn-save`, `.a, .b`, and a rule inside `@media` or inside another rule fail. Put the condition in your markup instead, or write the rule for it by hand.
+- **Declarations of your own beside `@compose`**, which stay in your rule and come after the composed ones, so they override them:
+
+  ```css
+  .btn-save {
+    @compose btn primary;
+    min-width: 8rem;
+  }
+  ```
+
+- **A class you composed in the same stylesheet**, in any order: `.btn-danger { @compose btn-save destructive; }` takes `.btn-save`'s rules and its declarations. A class composed in another stylesheet cannot be composed, since each stylesheet is expanded on its own.
+- **No variant.** `@compose md:btn` fails. A composed class under a variant in your markup, as `md:btn-save`, gets no rule either, for now: write the variant classes themselves, as `md:btn md:primary`, where you need one.
+
+## Where it works
+
+The same stylesheet works on every route, with no option to set:
+
+- **[Vite](docs/vite.md):** every `.css` stylesheet Vite builds, including a file one `@import`s. An edit updates the page as any CSS edit does.
+- **[PostCSS](docs/postcss.md):** every stylesheet the plugin runs on, including the files `postcss-import` inlines, whichever runs first.
+- **[The command](docs/command.md):** list your stylesheet as a `css(file)` source, as you would to trim it, and the command expands it before trimming it.
+
+On the command, a composed class no file names is trimmed with the rest of the stylesheet. On the plugins it is always written, as every rule of your own stylesheet is.
+
+## Errors
+
+Each names the stylesheet and the line, after the route's own prefix, as `frisket/vite: src/app.css:4: …`:
+
+- `no source composes "btn"` — no source in the configuration offers that class. Check the spelling, and that the package's source is listed and composes classes.
+- `@compose is only allowed in a rule whose selector is one class, not ".toolbar .btn-save"`, and `@compose is only allowed in a rule at the top level of the stylesheet whose selector is one class` for one inside `@media` or another rule.
+- `@compose names no class`, and `@compose takes no variant, as in "md:btn"`.
+- `.btn-save is composed twice in this stylesheet` — merge the two rules.
+- `@compose forms a cycle: btn-save, btn-danger, btn-save` — each class composes the next; remove one of the links.
+
+A `css(file)` source whose stylesheet holds `@compose`, read outside the command and the plugins, as in a script of your own, fails with `src/app.css uses @compose, which only the frisket command and plugins expand.`
+
+## Next
+
+[Writing a source](docs/writing-a-source.md) shows how a package offers its classes to `@compose`, with the rest of the source interface.
 
 <!-- Source: docs/writing-a-source.md -->
 
@@ -759,6 +828,22 @@ The CSS for `found`, the set of classes your source claimed in the project. It m
 - `found` may be empty. Return what an empty project needs, which may be your base rules, or `""`.
 
 The Vite plugin calls it again only when the classes your source claimed change, so return the same CSS for the same set: no timestamps or random ids. Throw an `Error` with a message that says what to fix; `frisket` adds your `name` in front.
+
+### `compose(name)` (optional)
+
+The rules of `name`, one of your classes, for a project that writes `@compose name` in its stylesheet, as [Composing classes](docs/composing.md) describes. Return a string or a promise of one, or `undefined` for a class you do not offer, and `frisket` asks the next source.
+
+Write each rule of the class with `&` where the class is the subject, inside the `@layer` it belongs in if your rules use layers, and `frisket` puts the project's class in its place. For the badges above:
+
+```js
+compose(name) {
+  return this.isClass(name) ? `&{background:${COLORS[name.slice(6)]}}` : undefined;
+},
+```
+
+With `.hot-deal { @compose badge-hot; }` in a project's stylesheet, the project gets `.hot-deal{background:tomato}`. `frisket` replaces `&` in selectors only, and checks only that the answer is a string. Return every rule the class has, its states and media queries among them, and nothing of another class's: you know which rules are the class's own, which a selector alone does not say. A project's composed classes are written with no variant, so `name` never holds one.
+
+It is called once for each class a stylesheet composes, each time the stylesheet is built. Leave it out, and a project's `@compose` of your classes fails, naming the class.
 
 ## Packaging a source
 

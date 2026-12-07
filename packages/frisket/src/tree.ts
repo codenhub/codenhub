@@ -22,7 +22,7 @@ export type Node =
   | { kind: "block"; prelude: string; body: string; isRule: boolean };
 
 const GROUPS = new Set(["@media", "@supports", "@layer", "@container", "@scope", "@starting-style"]);
-const IDENT = /^(?:\\[0-9a-fA-F]{1,6}\s?|\\.|[\w-]|\P{ASCII})+/u;
+export const IDENT = /^(?:\\[0-9a-fA-F]{1,6}\s?|\\.|[\w-]|\P{ASCII})+/u;
 /** The classes a project uses: anything that answers whether a class name is one of them. */
 export interface ClassSet {
   has(name: string): boolean;
@@ -220,7 +220,7 @@ export function classSelector(name: string): string {
   return `.${head}${name.slice(lead.length).replace(/[^\w\-\u0080-\u{10ffff}]/gu, (char) => `\\${char}`)}`;
 }
 
-function unescapeIdent(raw: string): string {
+export function unescapeIdent(raw: string): string {
   return raw.replace(/\\([0-9a-fA-F]{1,6})\s?|\\(.)/g, (_, hex: string | undefined, char: string) => {
     if (hex === undefined) {
       return char;

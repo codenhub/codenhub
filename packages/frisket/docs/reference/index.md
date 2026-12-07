@@ -42,7 +42,7 @@ export declare function css(file: string): Source;
 
 The source of a plain stylesheet, `file`, relative to the working directory. It claims the classes the stylesheet defines and writes the rules that can match those found, with every rule that names no class. It writes no variant: a class under one is claimed only when the stylesheet compiles it, as `md:card` beside `card`.
 
-The file is read the first time it is needed, and again after the plugins see it change.
+The file is read the first time it is needed, and again after the plugins see it change. The command and the plugins expand each `@compose` in it from the configuration's sources; read directly, a stylesheet that holds one fails.
 
 ### findClasses
 
@@ -227,6 +227,7 @@ export interface Source {
     isClass(word: string): boolean;
     isCopy?(text: string): boolean | Promise<boolean>;
     css(found: ReadonlySet<string>, entry?: string): string | Promise<string>;
+    compose?(name: string): string | undefined | Promise<string | undefined>;
 }
 ```
 
@@ -247,6 +248,14 @@ readonly name: string;
 ```
 
 Named in messages, as `@codenhub/icons`.
+
+#### Source › compose
+
+```ts
+compose?(name: string): string | undefined | Promise<string | undefined>;
+```
+
+The rules of `name`, one of its classes, for `@compose` in a project's stylesheet: written with `&` for the class wherever it is the subject, each inside the `@layer` it belongs in. `undefined` when `name` is not a class it composes, so the next source is asked.
 
 #### Source › css
 

@@ -90,6 +90,8 @@ interface Source {
    * imports, `entry` is the one to write, and without it the stylesheet the command writes.
    */
   css(found: ReadonlySet<string>, entry?: string): string | Promise<string>;
+  /** The rules of `name`, for `@compose`; see [Composing classes](./css-compose.md#what-a-source-gives). */
+  compose?(name: string): string | undefined | Promise<string | undefined>;
 }
 ```
 
@@ -193,7 +195,6 @@ Each package's optional peer range names `frisket` 0.1.
 
 - **The Tailwind route.** `/tw` and the icons Tailwind plugin are adapters to Tailwind's own build and read files by Tailwind's rules.
 - **One delivery for both packages.** One import bringing both packages' CSS would undo the icons import rule settled in 0.2.0 and the trimmed entrypoints of styles. `frisket` unifies the code, the reading, and the configuration, not what a project imports.
-- **`@compose` in a project's CSS**, which [Composing classes](./css-compose.md) designs as a later addition to `frisket` and to the source interface.
 - **The final utility boundary**, work for `@codenhub/styles` that shipped in its 0.14.0.
 - **A watch mode for the command, and other commands.** Both packages rejected them until a consumer needs them.
 - **Finding sources.** A project names its sources; `frisket` looks for none in `node_modules`.

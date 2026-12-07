@@ -83,7 +83,8 @@ Read these in order the first time. Each page builds on the one before it:
 3. [The command](command.md): `frisket build`, every option, what it writes, and when it refuses to write.
 4. [Vite plugin](vite.md): setup, how imports are replaced, a source's own stylesheet, live update, and `vite build --watch`.
 5. [PostCSS plugin](postcss.md): setup, its place before `postcss-import`, and the import-order rules it enforces.
-6. [Writing a source](writing-a-source.md): the `Source` interface and the helpers, for an author whose package takes part in a build.
-7. [Troubleshooting](troubleshooting.md): a rule that is missing, a rule that should be gone, and every error message with its fix.
+6. [Composing classes](composing.md): `@compose`, for a class of your own built from the classes your sources write.
+7. [Writing a source](writing-a-source.md): the `Source` interface and the helpers, for an author whose package takes part in a build.
+8. [Troubleshooting](troubleshooting.md): a rule that is missing, a rule that should be gone, and every error message with its fix.
 
 When you need the exact signature of an export, the [API reference](reference/index.md) lists every export of `frisket`, `frisket/vite`, and `frisket/postcss`.

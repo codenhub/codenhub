@@ -2,6 +2,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { chmod, lstat, mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -133,6 +134,45 @@ describe("build", () => {
       `/*! frisket */
 ${LAYER_ORDER}@import "./vendor/reset.css";.btn{background:url(./vendor/badge.svg)}`,
     );
+  });
+
+  it("expands each @compose in a plain stylesheet, and trims a composed class no file names", async () => {
+    await writeFile(
+      path.join(project, "app.src.css"),
+      ".btn-save{@compose btn primary;margin:0}\n.btn-unused{@compose btn}\n.card{color:red}",
+    );
+    await writeFile(
+      path.join(project, "compose.config.mjs"),
+      `import { css } from ${JSON.stringify(pathToFileURL(path.resolve("src/index.ts")).href)};
+import { fixture } from "./fixtures.mjs";
+const rules = { btn: "@layer components{&{padding:1rem}}", primary: "&:hover{color:blue}" };
+export default { sources: [fixture("kit", [], "components", { compose: (name) => rules[name] }), css(${JSON.stringify(path.join(project, "app.src.css"))})] };
+`,
+    );
+    await writeFile(path.join(project, "app", "views", "show.html"), '<button class="btn-save">Save</button>\n');
+
+    expect(await build("build", "--config", "compose.config.mjs", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(
+      0,
+    );
+
+    expect(await readOutput()).toBe(
+      `/*! frisket */
+${LAYER_ORDER}@layer components{}@layer components{.btn-save{padding:1rem}}.btn-save:hover{color:blue}.btn-save{margin:0}
+@layer components{}`,
+    );
+  });
+
+  it("fails naming the stylesheet and line of a @compose it cannot expand", async () => {
+    await writeFile(path.join(project, "app.src.css"), ".card{color:red}\n.x{@compose nope}");
+    await writeFile(
+      path.join(project, "broken.config.mjs"),
+      `import { css } from ${JSON.stringify(pathToFileURL(path.resolve("src/index.ts")).href)};
+export default { sources: [css(${JSON.stringify(path.join(project, "app.src.css"))})] };
+`,
+    );
+
+    expect(await build("build", "--config", "broken.config.mjs", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(1);
+    expect(stderr).toEqual([`frisket: ${path.join(project, "app.src.css")}:2: no source composes "nope"`]);
   });
 
   it("reports the output path and its size in bytes", async () => {

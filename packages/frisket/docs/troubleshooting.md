@@ -1,7 +1,7 @@
 ---
 title: Troubleshooting
 description: A rule that is missing, a rule that should be gone, a content entry that matches nothing, and where each error is explained.
-order: 7
+order: 8
 ---
 
 # Troubleshooting

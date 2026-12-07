@@ -6,6 +6,7 @@ import { ignoreFilesAbove, isInside } from "@codenhub/file-scanner";
 import type { Alias, AliasOptions, HtmlTagDescriptor, Logger, Plugin, ViteDevServer } from "vite";
 
 import { Claims } from "../claims.ts";
+import { expandCompose, hasCompose } from "../compose.ts";
 import { readOptions } from "../plugins/options.ts";
 import { type FileEvent, globBase, ProjectScan } from "../plugins/scan.ts";
 import { fileOf } from "../rebase.ts";
@@ -36,12 +37,13 @@ interface ModuleGraphOf<Module> {
  * names, use. A source that replaces imports has each import it names resolve
  * to the CSS it writes for it; a source with a stylesheet of its own has it
  * served as the virtual module it names and linked from every HTML entry.
+ * Each `@compose` in a stylesheet becomes the rules of the classes it names.
  *
  * @throws Error when Node.js is older than 24, or when `config` lists no
  *   sources or a `content` that is not an array of non-empty strings. Vite's
  *   start or build fails instead for a `content` entry that matches no file, a
  *   file the plugin cannot read, a source that fails, or a stylesheet it cannot
- *   write.
+ *   write; a stylesheet fails to load for a `@compose` it cannot expand.
  */
 export function frisket(config: Config): Plugin {
   const { sources, content } = readOptions(LABEL, config);
@@ -245,6 +247,25 @@ export function frisket(config: Config): Plugin {
       return id.startsWith("\0") && modules.some((own) => own.id === id.slice(1))
         ? started().moduleCss(id.slice(1))
         : undefined;
+    },
+    /* Without `enforce`, after Vite's own CSS handling has compiled the
+       stylesheet and inlined its `@import` rules and before it becomes a
+       JavaScript module, so a file a stylesheet imports is expanded too. */
+    async transform(code, id) {
+      if (!CSS_REQUEST.test(id) || !hasCompose(code)) {
+        return undefined;
+      }
+
+      const file = id.replace(/\?.*$/, "");
+
+      try {
+        return {
+          code: await expandCompose(code, { file: root.vite === "" ? file : path.relative(root.vite, file), sources }),
+          map: null,
+        };
+      } catch (error) {
+        throw pluginError(error instanceof Error ? error.message : String(error), error);
+      }
     },
     /* Each own module is linked from every page: in dev as the module, which
        the server updates in place, and in a build as the asset emitted for it,

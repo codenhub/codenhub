@@ -16,8 +16,8 @@ order: 2
 export declare function frisket(config: Config): Plugin;
 ```
 
-Returns a Vite plugin that writes the CSS of `config`'s sources for the classes the project's files under Vite's `root`, and the files `content` names, use. A source that replaces imports has each import it names resolve to the CSS it writes for it; a source with a stylesheet of its own has it served as the virtual module it names and linked from every HTML entry.
+Returns a Vite plugin that writes the CSS of `config`'s sources for the classes the project's files under Vite's `root`, and the files `content` names, use. A source that replaces imports has each import it names resolve to the CSS it writes for it; a source with a stylesheet of its own has it served as the virtual module it names and linked from every HTML entry. Each `@compose` in a stylesheet becomes the rules of the classes it names.
 
-**Throws** — Error when Node.js is older than 24, or when `config` lists no sources or a `content` that is not an array of non-empty strings. Vite's start or build fails instead for a `content` entry that matches no file, a file the plugin cannot read, a source that fails, or a stylesheet it cannot write.
+**Throws** — Error when Node.js is older than 24, or when `config` lists no sources or a `content` that is not an array of non-empty strings. Vite's start or build fails instead for a `content` entry that matches no file, a file the plugin cannot read, a source that fails, or a stylesheet it cannot write; a stylesheet fails to load for a `@compose` it cannot expand.
 
 Also exported as `default`.

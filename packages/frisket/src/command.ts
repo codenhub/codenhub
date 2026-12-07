@@ -9,7 +9,7 @@ import { findFiles, readFiles, UnmatchedEntryError } from "@codenhub/file-scanne
 import { checkConfig, Claims, cssOf, HEAD, HEAD_BYTES, MIN_NODE_MAJOR, OWN_HEAD } from "./claims.ts";
 import { createTemporary, replaceFile, systemReason } from "./output.ts";
 import { fileOf, rebase } from "./rebase.ts";
-import type { Config, Source } from "./source.ts";
+import { type Config, loadStylesheets, type Source } from "./source.ts";
 import { format, parse } from "./tree.ts";
 import { LAYER_ORDER } from "./variants.ts";
 
@@ -190,6 +190,8 @@ async function build(options: BuildOptions, io: CliIo): Promise<string> {
   assertNodeVersion(io.nodeVersion);
 
   const config = await loadConfig(options.config, io.cwd);
+
+  await loadStylesheets(config.sources);
   const entries = [...(config.content ?? []), ...options.content];
 
   // A quoted variable left empty, as in `-c "$TEMPLATES"`, would name the working directory.

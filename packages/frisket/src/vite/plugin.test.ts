@@ -644,6 +644,56 @@ describe("frisket/vite: content", () => {
   });
 });
 
+describe("frisket/vite: @compose", () => {
+  const composing = (): Source => ({
+    ...kit(),
+    compose: (name) => ({ btn: "@layer components{&{padding:1rem}}", card: "&:hover{color:blue}" })[name],
+  });
+
+  it.each([
+    ["a script imports", { "src/main.js": `import "./app.css";\n`, "src/app.css": `.btn-save{@compose btn card}\n` }],
+    [
+      "another stylesheet imports",
+      {
+        "src/main.js": `import "./app.css";\n`,
+        "src/app.css": `@import "./parts/buttons.css";\n`,
+        "src/parts/buttons.css": `.btn-save{@compose btn card}\n`,
+      },
+    ],
+  ])("becomes the rules of the classes it names, in a stylesheet %s", async (_route, files) => {
+    await writeFiles({ "index.html": PAGE(`<button class="btn-save">Save</button>`, "/src/main.js"), ...files });
+
+    const { css } = await build([composing()]);
+
+    expect(css).toContain(".btn-save{padding:1rem}");
+    expect(css).toContain(".btn-save:hover{color:#00f}");
+    expect(css).not.toContain("@compose");
+  });
+
+  it("is expanded in a plain stylesheet, which is trimmed after", async () => {
+    await writeFiles({
+      "index.html": PAGE(`<button class="btn-save">Save</button>`, "/src/main.js"),
+      "src/main.js": `import "./vendor/widgets.css";\n`,
+      "src/vendor/widgets.css": `.btn-save{@compose btn}.btn-unused{@compose card}\n`,
+    });
+
+    const { css } = await build([composing(), cssFile("src/vendor/widgets.css")]);
+
+    expect(css).toContain(".btn-save{padding:1rem}");
+    expect(css).not.toContain("btn-unused");
+  });
+
+  it("fails naming the stylesheet and the line", async () => {
+    await writeFiles({
+      "index.html": PAGE("", "/src/main.js"),
+      "src/main.js": `import "./app.css";\n`,
+      "src/app.css": `a{color:red}\n.x{@compose nope}\n`,
+    });
+
+    await expect(build([composing()])).rejects.toThrow(`${path.join("src", "app.css")}:2: no source composes "nope"`);
+  });
+});
+
 describe("frisket/vite: the written files", () => {
   const folder = () => path.join(project, "node_modules", ".vite", "frisket");
 
