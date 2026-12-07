@@ -106,7 +106,7 @@ Size and color follow custom properties: set `--ic-size` and `--ic-color` on the
 | CSS imports  | Consumer tooling must resolve package CSS imports.                                                                                                      |
 | Browsers     | Must support CSS `mask-image`, which every method uses except inline SVG. Animated masks have been tested in Chromium; Firefox and Safari are untested. |
 | Tailwind CSS | Version 4 or newer, and only for the `/tw` and `/tailwind` entry points.                                                                                |
-| Optional     | `frisket` ^0.1.0 for the `/frisket` source, `vite` >= 5.0.0 for the Vite plugin.                                                                        |
+| Optional     | `frisket` ^0.2.0 or ^0.3.0 for the `/frisket` source, `vite` >= 5.0.0 for the Vite plugin.                                                              |
 
 ## Notes
 
@@ -167,13 +167,13 @@ Four delivery methods understand the same classes — plain CSS, Tailwind CSS v4
 
 ## Requirements
 
-| Requirement  | Details                                                                          |
-| ------------ | -------------------------------------------------------------------------------- |
-| Node.js      | 26 or newer, for the build-time plugins, the `frisket` source, and helpers.      |
-| CSS imports  | Consumer tooling must resolve package CSS imports.                               |
-| Browsers     | Must support CSS `mask-image`, which every method uses except inline SVG.        |
-| Tailwind CSS | Version 4 or newer, and only for the `/tw` and `/tailwind` entry points.         |
-| Optional     | `frisket` ^0.1.0 for the `/frisket` source, `vite` >= 5.0.0 for the Vite plugin. |
+| Requirement  | Details                                                                                    |
+| ------------ | ------------------------------------------------------------------------------------------ |
+| Node.js      | 26 or newer, for the build-time plugins, the `frisket` source, and helpers.                |
+| CSS imports  | Consumer tooling must resolve package CSS imports.                                         |
+| Browsers     | Must support CSS `mask-image`, which every method uses except inline SVG.                  |
+| Tailwind CSS | Version 4 or newer, and only for the `/tw` and `/tailwind` entry points.                   |
+| Optional     | `frisket` ^0.2.0 or ^0.3.0 for the `/frisket` source, `vite` >= 5.0.0 for the Vite plugin. |
 
 ## Reading path
 
@@ -1331,15 +1331,12 @@ A minifier configured with `legalComments: "none"` strips `/*! … */` comments.
 
 Return to the [Overview](docs/index.md) for the full reading path, or look up individual exports and options in the [API reference](docs/reference/index.md).
 
-<!-- Source: docs/changelog/0.7.0.md -->
+<!-- Source: docs/changelog/0.7.1.md -->
 
-# 0.7.0
+# 0.7.1
 
-## Added
+## Fixed
 
-- Four more variants on the `frisket` route: `group-hover:` while an ancestor with the class `group` is hovered, `focus-within:`, `disabled:`, and `motion-reduce:`, so `group-hover:ic-anim-spin` now works without Tailwind. See Concepts, Variants.
-- `@codenhub/icons/style.css`, the base stylesheet by a path that needs no export condition. Next.js with Turbopack resolves the bare `@import "@codenhub/icons"` in a CSS file to nothing; import `@codenhub/icons/style.css` there instead. See Next.js.
-
-## Changed
-
-- **Breaking.** The optional `frisket` peer moves to `^0.2.0`: a project on the `frisket` route raises its `frisket` to 0.2.0 when it upgrades. Projects that use the stylesheets, Tailwind, or inline SVG do not install `frisket` and change nothing.
+- The optional `frisket` peer accepts `^0.2.0 || ^0.3.0`, where it accepted only `^0.2.0`. npm checks an optional peer that is installed, so a project with `frisket` 0.3.0, which `@codenhub/styles` 0.15.0 asks for, failed to install with `ERESOLVE`. Nothing changes for a project on `frisket` 0.2.
+- The README and the docs overview listed the peer as `^0.1.0`, stale since 0.7.0 raised it; they now give the range above.
+- The `frisket` code the package bundles comes from `frisket` 0.3.0, about 0.1 KB larger minified.

@@ -1,7 +1,7 @@
 ---
 title: Introducción
 description: Sistema de iconos sin runtime para la web — las clases de icono en tu marcado se convierten en reglas de máscara CSS en tiempo de build.
-source: 7318929b0edfe32b6250c6a406d24449e8f57ac2
+source: 61c3f9f000a050bc7f3ad29c4f16aceb7b153949
 ---
 
 # Iconos mediante CSS, sin runtime
@@ -41,13 +41,13 @@ Cuatro métodos de entrega entienden las mismas clases: CSS simple, Tailwind CSS
 
 ## Requisitos
 
-| Requisito    | Detalles                                                                                   |
-| ------------ | ------------------------------------------------------------------------------------------ |
-| Node.js      | 26 o posterior, para los plugins en tiempo de build, la fuente de `frisket` y los helpers. |
-| Imports CSS  | Las herramientas del proyecto deben resolver imports de CSS desde paquetes.                |
-| Navegadores  | Debe soportar `mask-image` en CSS, que usan todos los métodos salvo el SVG en línea.       |
-| Tailwind CSS | Versión 4 o posterior, y solo para los puntos de entrada `/tw` y `/tailwind`.              |
-| Opcional     | `frisket` ^0.1.0 para la fuente `/frisket`, `vite` >= 5.0.0 para el plugin de Vite.        |
+| Requisito    | Detalles                                                                                     |
+| ------------ | -------------------------------------------------------------------------------------------- |
+| Node.js      | 26 o posterior, para los plugins en tiempo de build, la fuente de `frisket` y los helpers.   |
+| Imports CSS  | Las herramientas del proyecto deben resolver imports de CSS desde paquetes.                  |
+| Navegadores  | Debe soportar `mask-image` en CSS, que usan todos los métodos salvo el SVG en línea.         |
+| Tailwind CSS | Versión 4 o posterior, y solo para los puntos de entrada `/tw` y `/tailwind`.                |
+| Opcional     | `frisket` ^0.2.0 o ^0.3.0 para la fuente `/frisket`, `vite` >= 5.0.0 para el plugin de Vite. |
 
 ## Orden de lectura
 
