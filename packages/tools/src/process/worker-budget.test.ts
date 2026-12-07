@@ -21,8 +21,14 @@ describe("shareWorkers", () => {
     expect(shareWorkers(TEST_WORKER_POOL, 1, {}, machine)).toEqual({ concurrency: 1, workersPerPackage: 4 });
   });
 
-  it("shouldStartNoMorePackagesThanThePoolHasBrowsers", () => {
-    expect(shareWorkers(BROWSER_WORKER_POOL, 6, {}, LAPTOP)).toEqual({ concurrency: 4, workersPerPackage: 1 });
+  it("shouldRunOneBrowserPackageAtATimeWithEveryBrowser", () => {
+    expect(shareWorkers(BROWSER_WORKER_POOL, 6, {}, LAPTOP)).toEqual({ concurrency: 1, workersPerPackage: 4 });
+  });
+
+  it("shouldStartNoMorePackagesThanASharedPoolHasWorkers", () => {
+    const pool = { capacity: () => 2, variable: "HUB_TEST_WORKERS" };
+
+    expect(shareWorkers(pool, 6, {}, LAPTOP)).toEqual({ concurrency: 2, workersPerPackage: 1 });
   });
 
   it("shouldGiveOneBrowserPackageEveryBrowser", () => {
