@@ -1,3 +1,4 @@
+import { createErrorRegistry } from "@codenhub/error";
 import { describe, expect, it } from "vitest";
 
 import { StoreError, storeErrors, type StoreErrorCode } from "./errors";
@@ -47,5 +48,14 @@ describe("storeErrors", () => {
 
   it.each(CODES)("gives %s a message without implementation terms", (code) => {
     expect(storeErrors[code].message).not.toMatch(/driver|backend|store\.|json|schema|quota/i);
+  });
+
+  it("registers in an @codenhub/error registry as its README shows", () => {
+    const registry = createErrorRegistry();
+    for (const [code, feedback] of Object.entries(storeErrors)) {
+      registry.codes.add(code, feedback);
+    }
+
+    expect(registry.codes.get("store.quota_exceeded")).toEqual(storeErrors["store.quota_exceeded"]);
   });
 });

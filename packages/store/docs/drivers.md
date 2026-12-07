@@ -4,7 +4,7 @@ description: Choosing where values live, and each driver's options, defaults, li
 order: 2
 ---
 
-# Drivers
+# Where the values live
 
 A driver is where a store's values actually live. This page helps you pick one, then goes through each driver: its options and defaults, how long it keeps data, how big a value can be, what it costs to list or clear keys, and how it fails. It ends with writing a driver for a backend the package does not cover. The store's API is the same on all of them, so the writing app's drafts store from [Using a store](stores.md) moves between them by changing one line.
 
@@ -61,7 +61,7 @@ const driver = typeof indexedDB === "undefined" ? memoryDriver() : indexedDbDriv
 
 A memory driver on a server is shared by every request the process serves. Do not keep one user's data in a module-level memory store on a server unless every key includes something that identifies the user.
 
-The memory driver never fails, beyond running out of memory.
+The memory driver never fails, beyond running out of memory, at which point the store is the least of your process's problems.
 
 ## Web Storage
 
@@ -156,7 +156,7 @@ File names encode the key, so that keys differing only in case get files of thei
 - Every other character is written as `%` and two hex digits for each of its UTF-8 bytes: `:` becomes `%3a`, three bytes, `é` becomes `%c3%a9`, six, and most emoji take twelve.
 - The name ends in `.json`. A name Windows reserves for a device, such as `con` or `lpt1`, has its first letter encoded too.
 
-The draft with key `"42"` in a store with prefix `draft:` is stored in `draft%3a42.json`.
+The draft with key `"42"` in a store with prefix `draft:` is stored in `draft%3a42.json`. Not pretty, but no file system argues with it.
 
 File systems allow file names of up to 255 bytes, so the encoded full key, prefix included, can take at most 250 bytes before `.json`. That is 250 lowercase letters or digits, 125 uppercase letters, 83 ASCII punctuation characters such as `:`, or 41 accented letters such as `é`, far below the 512-byte key limit of the other drivers. A key over that limit cannot be stored: `set` and `delete` reject with `store.write_failed`, and `get`, `has` and `update` with `store.read_failed`, each with a `RangeError` as its `cause`. Keep keys on this driver short and lowercase, or hash long ones.
 
@@ -232,7 +232,7 @@ The package describes the part of the storage it uses as the `DurableObjectStora
 
 ## Writing a driver
 
-When your data lives somewhere the package does not cover, such as SQLite, Redis or a browser extension's storage, write a driver: an object with five methods that move text. The store does everything else. It checks keys, adds its prefix, turns values into JSON and back, validates, orders calls on each key, sorts listed keys, and wraps every error your driver throws in a `StoreError`.
+When your data lives somewhere the package does not cover, such as SQLite, Redis or a browser extension's storage, write a driver: an object with five methods that move text. The store does everything else, and everything else is most of the work. It checks keys, adds its prefix, turns values into JSON and back, validates, orders calls on each key, sorts listed keys, and wraps every error your driver throws in a `StoreError`.
 
 The `StoreDriver` type describes the contract:
 
@@ -246,7 +246,7 @@ The `StoreDriver` type describes the contract:
 
 Each method may return its result directly or as a promise, so a synchronous backend needs no `async`. The store never passes an empty key, and every key it passes is well-formed Unicode of at most 512 UTF-8 bytes.
 
-A driver throws whatever its backend throws, and never catches an error to hide it. The store turns the error into a `StoreError` with the backend's error as `cause`, using `store.read_failed` for `get` and `keys`, `store.write_failed` for `set`, `delete` and `clear`, and, for those three only, `store.quota_exceeded` for any error named `QuotaExceededError` or `NS_ERROR_DOM_QUOTA_REACHED` or with the code `ENOSPC` or `EDQUOT`. Throw an error your backend can be recognized by, and the store reports a full backend correctly.
+A driver throws whatever its backend throws, and never catches an error to hide it: a swallowed error only comes back later, as a mystery. The store turns the error into a `StoreError` with the backend's error as `cause`, using `store.read_failed` for `get` and `keys`, `store.write_failed` for `set`, `delete` and `clear`, and, for those three only, `store.quota_exceeded` for any error named `QuotaExceededError` or `NS_ERROR_DOM_QUOTA_REACHED` or with the code `ENOSPC` or `EDQUOT`. Throw an error your backend can be recognized by, and the store reports a full backend correctly.
 
 Here is a driver over SQLite, using Node.js's built-in `node:sqlite`:
 

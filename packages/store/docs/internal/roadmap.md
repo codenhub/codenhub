@@ -12,7 +12,7 @@ What the package intends after its 0.1.0 rebuild into a key-value store. [scope.
 
 ## Current Focus
 
-- **The 0.1.0 release.** An audit of the rebuilt package, then its speed and bundle size, before the release is cut.
+- **Publishing 0.1.0.** The rebuilt package is audited and its bundle size is in `size.json`. No separate speed pass: a call adds one JSON check and one queue entry to the backend's own I/O, and no consumer has reported a slow call.
 
 ## Planned
 

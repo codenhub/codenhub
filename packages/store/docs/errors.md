@@ -4,7 +4,7 @@ description: TypeError for mistakes in your code, StoreError for everything else
 order: 9
 ---
 
-# Errors
+# When storage says no
 
 This page covers everything a store or driver can throw or reject with, and what to do about each. Storage fails more often than people expect: disks fill up, browsers block storage in private windows, users edit `localStorage` by hand. The package sorts all of it into two kinds of error, so your code can tell a bug from bad luck.
 

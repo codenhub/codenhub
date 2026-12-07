@@ -56,9 +56,9 @@
         "createStore": {
           "files": {
             "src/store.ts": {
-              "bytes": 2177,
+              "bytes": 2160,
               "declarations": {
-                "createStore": 1635,
+                "createStore": 1618,
                 "readSchema": 177,
                 "isQuotaError": 164,
                 "drive": 124,
@@ -96,10 +96,11 @@
               }
             },
             "src/keys.ts": {
-              "bytes": 632,
+              "bytes": 802,
               "declarations": {
                 "checkKeyText": 193,
                 "fullKey": 188,
+                "checkPrefix": 170,
                 "joinedKeyProblem": 132,
                 "utf8Length": 60,
                 "isAddressable": 53,
@@ -129,8 +130,8 @@
               "bytes": 25
             }
           },
-          "gzip": 2139,
-          "minified": 5647
+          "gzip": 2188,
+          "minified": 5800
         },
         "durableObjectDriver": {
           "files": {
@@ -249,9 +250,9 @@
       },
       "files": {
         "src/store.ts": {
-          "bytes": 2177,
+          "bytes": 2160,
           "declarations": {
-            "createStore": 1635,
+            "createStore": 1618,
             "readSchema": 177,
             "isQuotaError": 164,
             "drive": 124,
@@ -310,10 +311,11 @@
           }
         },
         "src/keys.ts": {
-          "bytes": 632,
+          "bytes": 802,
           "declarations": {
             "checkKeyText": 193,
             "fullKey": 188,
+            "checkPrefix": 170,
             "joinedKeyProblem": 132,
             "utf8Length": 60,
             "isAddressable": 53,
@@ -369,9 +371,9 @@
           }
         }
       },
-      "gzip": 3711,
-      "minified": 10423,
-      "sha256": "c416812bc583b83409cdd8a427aded6d35ed7231d1a6661c5bd4296f5f6fae10"
+      "gzip": 3760,
+      "minified": 10576,
+      "sha256": "a9c0a49754c075c96f510ffcdf8b363e4cb446431ad21f247b3288d31f369775"
     },
     "./node": {
       "exports": {

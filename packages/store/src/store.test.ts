@@ -863,6 +863,27 @@ describe("createStore", () => {
       );
     });
 
+    it.each([
+      ["512 ASCII bytes", "a".repeat(512)],
+      ["512 bytes of 2-byte characters", "é".repeat(256)],
+      ["more than 512 bytes", "a".repeat(600)],
+    ])("throws a TypeError when the prefix leaves no room for a key: %s", (_, prefix) => {
+      expect(() => createStore({ driver: memoryDriver(), prefix })).toThrow(
+        new TypeError("createStore: options.prefix must be shorter than 512 UTF-8 bytes, leaving room for a key."),
+      );
+    });
+
+    it.each([
+      ["511 ASCII bytes", "a".repeat(511)],
+      ["510 bytes of 2-byte characters", "é".repeat(255)],
+    ])("accepts a prefix of %s, which leaves room for a one-byte key", async (_, prefix) => {
+      const prefixed = createStore<number>({ driver: memoryDriver(), prefix });
+
+      await prefixed.set("a", 1);
+
+      await expect(prefixed.get("a")).resolves.toBe(1);
+    });
+
     it("throws a TypeError when the prefix has a lone surrogate", () => {
       expect(() => createStore({ driver: memoryDriver(), prefix: "\uDC00:" })).toThrow(
         new TypeError("createStore: options.prefix must be well-formed Unicode, without lone surrogates."),

@@ -52,7 +52,9 @@ export class StoreError extends Error {
  * }
  * ```
  */
-export const storeErrors: Readonly<Record<StoreErrorCode, ErrorFeedback>> = {
+// `satisfies` rather than a type annotation, so the published declarations do not import
+// `@codenhub/error`, which is only a dev dependency.
+export const storeErrors = {
   "store.read_failed": {
     message: "We couldn't load your saved data. Try again in a moment.",
     source: "store",
@@ -69,4 +71,4 @@ export const storeErrors: Readonly<Record<StoreErrorCode, ErrorFeedback>> = {
     message: "We couldn't read your saved data because it is damaged or out of date.",
     source: "store",
   },
-};
+} as const satisfies Readonly<Record<StoreErrorCode, ErrorFeedback>>;

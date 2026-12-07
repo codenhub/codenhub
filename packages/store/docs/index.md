@@ -61,7 +61,7 @@ It also means the store accepts only values JSON represents exactly: strings, fi
 
 ### Reads can be validated
 
-A type argument such as `createStore<Draft>` tells TypeScript what the store holds; it checks nothing at run time. Stored data can be wrong anyway: written by an older version of your app, edited by a user in the browser's developer tools, or left by other code under the same key. Give the store a `schema` and every value it reads passes through it:
+A type argument such as `createStore<Draft>` tells TypeScript what the store holds; it checks nothing at run time. Stored data can be wrong anyway, because storage outlives the code that wrote it: written by an older version of your app, edited by a user in the browser's developer tools, or left by other code under the same key. Give the store a `schema` and every value it reads passes through it:
 
 ```ts
 import { createStore, indexedDbDriver } from "@codenhub/store";
@@ -76,7 +76,7 @@ Any Standard Schema works: zod, valibot, ArkType, `@codenhub/validation`, and ot
 
 ### Calls on one key run in order
 
-Every method is asynchronous, and calls naming the same key through one driver object run one after another, in the order you made them. `update(key, fn)` builds on that: it reads the value, passes it to your function, and writes the result, with no other call on that key slipping in between. Across driver objects, browser tabs, processes or Cloudflare locations nothing is coordinated, and the last write wins. [Ordering and concurrency](stores.md#ordering-and-concurrency) has the details.
+Every method is asynchronous, and calls naming the same key through one driver object run one after another, in the order you made them. `update(key, fn)` builds on that: it reads the value, passes it to your function, and writes the result, with no other call on that key slipping in between. Across driver objects, browser tabs, processes or Cloudflare locations nothing is coordinated, and the last write wins; nobody tells the one that lost. [Ordering and concurrency](stores.md#ordering-and-concurrency) has the details.
 
 ### Failures say what failed, not what you stored
 
@@ -97,7 +97,7 @@ Knowing where the edges are saves a rewrite later, so here they are:
 - **No expiry.** A value stays until you delete it. Store a timestamp in the value and check it on read, or use a backend's own expiry, such as Workers KV's `expirationTtl`, through its own API.
 - **No change notifications.** A store does not tell you when another tab, process or Worker changed a value. In a browser, listen for the `storage` event yourself, or use a `BroadcastChannel`.
 - **No binary values.** Values are JSON text, so a `Blob`, an `ArrayBuffer` or a file has to be encoded, such as to base64, or kept elsewhere, such as in IndexedDB directly or Cloudflare R2.
-- **No synchronous reads.** Every method returns a promise, even on a driver whose backend answers at once. A value needed before the first render has to be awaited, or read from the backend directly.
+- **No synchronous reads.** Every method returns a promise, even on a driver whose backend answers at once; a promise is a promise. A value needed before the first render has to be awaited, or read from the backend directly.
 
 ## Reading path
 

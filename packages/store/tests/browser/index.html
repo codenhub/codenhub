@@ -101,6 +101,38 @@
         results.push(await outcome(() => values.get("k")));
         return results.join(",");
       };
+      // While the driver holds the database open, other code, such as another tab, deletes it and then
+      // upgrades it. Neither waits on the driver, which opens a new connection on its next call. "blocked"
+      // or "timeout" means the driver kept its connection.
+      window.yieldToOthers = async () => {
+        const database = `yielding-${crypto.randomUUID()}`;
+        const values = store.createStore({ driver: store.indexedDbDriver({ database }) });
+        const settle = (request, onSuccess) =>
+          new Promise((resolve) => {
+            const timer = setTimeout(() => resolve("timeout"), 3000);
+            const finish = (result) => {
+              clearTimeout(timer);
+              resolve(result);
+            };
+            request.onsuccess = () => finish(onSuccess(request));
+            request.onblocked = () => finish("blocked");
+            request.onerror = () => finish(String(request.error));
+          });
+        await values.set("k", 1);
+        const results = [await settle(indexedDB.deleteDatabase(database), () => "deleted")];
+        results.push(String(await values.get("k")));
+        await values.set("k", 2);
+        const upgrade = indexedDB.open(database, 10);
+        upgrade.onupgradeneeded = () => upgrade.result.createObjectStore("other");
+        results.push(
+          await settle(upgrade, (request) => {
+            request.result.close();
+            return "upgraded";
+          }),
+        );
+        results.push(String(await values.get("k")));
+        return results.join(",");
+      };
       document.documentElement.dataset.ready = "true";
     </script>
   </body>
