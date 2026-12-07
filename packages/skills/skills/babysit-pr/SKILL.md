@@ -7,7 +7,7 @@ description: Sees a GitHub pull request through CI and code review until it is r
 
 A pull request is not done when it is opened. Most repositories block merging until every check passes and every review thread is resolved, so keep working on it until it reaches that state, or until you need the user.
 
-This covers pull requests on GitHub, through the `gh` CLI. When the harness or the user's instructions say how to wait for checks or watch a pull request, such as a built-in pull request watcher or a rule against polling, follow them; they win over the commands here.
+This covers pull requests on GitHub, through the `gh` CLI. When the harness or the user's instructions say how to wait for checks or watch a pull request, such as a built-in pull request watcher or a rule against polling, follow them; they win over the commands here. Without a checkout of the repository and a signed-in `gh`, as in a chat with no terminal, say the pull request needs a session that has them, and stop.
 
 ## Limits
 
