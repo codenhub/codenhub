@@ -18,7 +18,9 @@ Under Tailwind, with `/tw`, `@apply btn primary soft sm` in `.btn-save` compiles
 
 It does not hold rules written outside a utility that name the class, such as `:where(.btn,.ipt,…)` in `components`, `.hint:is(.primary,…)`, or the forced-colours block. A `.btn-save` without `.btn` on the element does not get them under Tailwind either ([Registry](./model-registry.md)).
 
-`compose` returns the same rules, with `&` for the subject, so that moving a project between the two routes changes nothing on the page. `tests/integration/` can hold that the way `own.test.ts` holds the trimmed stylesheet to Tailwind's compile.
+`compose` returns the same rules, with `&` for the subject, so that moving a project between the two routes changes nothing on the page. `tests/integration/compose.test.ts` holds that against the Tailwind release the package is built with: each composable class alone writes the bytes `@apply` writes, and so does `btn primary soft sm`. A recipe can differ in bytes and not on the page: Tailwind writes every class `@apply` names into one rule, and its minifier drops a declaration the rule repeats, as `ipt`'s `width: 100%`, which `field` sets again, where `@compose` keeps each class's rules apart. The test holds such recipes to the value each property ends with, for each selector.
+
+The order differs too. `@apply` writes the classes in the order Tailwind sorts them, whatever order they are named in; `@compose` writes them in the order named, as [Composing classes](../../../../docs/specs/css-compose.md) defines. The two give the same page whenever no two of the classes set one property on one selector in one layer, which holds for `btn primary soft sm` written in the two other orders checked, `sm soft primary btn` and `btn soft primary sm`.
 
 Only the classes that are `@utility` in `/tw` are composable: the components, the intent, presentation, and modifier classes, and the text and layout helpers. `compose` returns `undefined` for any other name.
 
@@ -27,12 +29,13 @@ Only the classes that are `@utility` in `/tw` are composable: the components, th
 - **A table of each utility's owned rules**, built when the package is built from `tw/`, as `dist/classes.json` is. The expansion reads the body of each `@utility`, never `dist/index.css`, where rules owned by other classes name it too. Finding a class's rules by searching the selectors that name it would copy `.input-group>…:not(.btn)` and the forced-colours block, which are not `btn`'s.
 - **The subject written as `&`.** `frisket`'s `renameClass`, which `writeCandidate` uses for variants, replaces every occurrence of a class, inside `:not()` and `:is()` too, so `:where(.btn:not(.btn,.primary,…))` would become `:where(&:not(&,…))`, which matches nothing once `frisket` substitutes it. The table writes only the subject as `&`.
 - **The layer split.** `btn`'s rules go in `utilities` and the axis classes' in `utilities.families`, as on the shipped classes, or the resets stop working against them. `compose` returns each rule inside its `@layer`.
+- **No theme of its own.** `@apply` also writes the theme variables a class reads into `@layer theme`. The table leaves them to the stylesheet the project imports, so `scripts/build-compose.mjs`, which writes `dist/compose.json`, fails on a variable `dist/index.css` does not define, on any CSS `@apply` adds outside the `utilities` and `theme` layers, and on a selector list that names anything beside the class.
 
 ## Cost
 
 Each composed class costs what Tailwind's `@apply` writes, about 11 KB minified for a button recipe, paid only by a project that writes one.
 
-The table ships in every install. Measured on 2026-12-06 with a prototype that compiled `@utility probe { @apply <name>; }` against `tw/index.css` for each of the 88 utilities in `tw/` outside the aesthetics, and kept the rules that name the probe, with `&` for its class (Tailwind 4.3.4, the 0.14.0 source):
+The table ships in every install. Measured on 2026-12-06 with a prototype of `scripts/build-compose.mjs`, which compiles `@utility probe { @apply <name>; }` against `tw/index.css` for each of the 88 utilities in `tw/` outside the aesthetics and keeps the rules that name the probe, with `&` for its class (Tailwind 4.3.4, the 0.14.0 source):
 
 | What                                     | Size     |
 | ---------------------------------------- | -------- |

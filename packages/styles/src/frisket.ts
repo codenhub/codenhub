@@ -34,6 +34,8 @@ export interface StylesOptions {
 }
 
 const PACKAGE = "@codenhub/styles";
+// Each composable class's rules, with `&` for the class that composes it (`scripts/build-compose.mjs`).
+const COMPOSE_TABLE = "dist/compose.json";
 
 // Each import the source replaces, and the export subpath it names.
 function importsOf(): Map<string, string> {
@@ -50,7 +52,9 @@ function importsOf(): Map<string, string> {
  * The source of `@codenhub/styles`. Without an entry, as `frisket build` asks,
  * it writes the complete stylesheet with the utilities the project names, then
  * each aesthetic in `aesthetics`, trimmed to the classes found. For an import
- * it replaces, it writes that stylesheet trimmed.
+ * it replaces, it writes that stylesheet trimmed. Each `@utility` of `/tw`
+ * outside the aesthetics can be composed with `@compose`, as Tailwind's
+ * `@apply` takes it.
  */
 export function styles({ aesthetics = [] }: StylesOptions = {}): Source {
   const imports = importsOf();
@@ -64,6 +68,7 @@ export function styles({ aesthetics = [] }: StylesOptions = {}): Source {
   // Read the first time a word is asked about, and read once.
   let tables: { own: OwnClasses; utilities: Utilities } | undefined;
   let shipped: Promise<Map<number, string[]>> | undefined;
+  let composable: Record<string, string> | undefined;
 
   const read = () => {
     tables ??= {
@@ -86,6 +91,11 @@ export function styles({ aesthetics = [] }: StylesOptions = {}): Source {
       shipped ??= readShippedSizes();
 
       return isPackageCopy(text, read().own.droppable, await shipped);
+    },
+    compose(name) {
+      composable ??= JSON.parse(readPackageFileSync(COMPOSE_TABLE)) as Record<string, string>;
+
+      return Object.hasOwn(composable, name) ? composable[name] : undefined;
     },
     async css(found, entry) {
       const { own, utilities } = read();

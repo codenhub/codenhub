@@ -241,12 +241,13 @@
     "debug": "pnpm build && pnpm --filter=@codenhub/styles-debug dev",
     "demo": "pnpm build && pnpm --filter=@codenhub/styles-demo dev",
     "generate": "node scripts/generate-palette.mjs",
-    "build": "pnpm clean && node scripts/build-styles.mjs && pnpm build:tw && pnpm build:classes && pnpm build:utilities && pnpm build:frisket",
+    "build": "pnpm clean && node scripts/build-styles.mjs && pnpm build:tw && pnpm build:classes && pnpm build:utilities && pnpm build:compose && pnpm build:frisket",
     "build:styles": "node scripts/build-styles.mjs --styles",
     "build:aesthetics": "node scripts/build-styles.mjs --aesthetics",
     "build:tw": "node scripts/build-tw.mjs",
     "build:classes": "node scripts/build-classes.mjs",
     "build:utilities": "node scripts/build-utilities.mjs",
+    "build:compose": "node scripts/build-compose.mjs",
     "build:frisket": "tsdown src/frisket.ts --format esm --no-clean --no-fixed-extension --dts --deps.never-bundle frisket",
     "prepublishOnly": "pnpm --filter=@codenhub/icons build && pnpm build && pnpm typecheck && pnpm test",
     "status:npm": "npm view @codenhub/styles version dist-tags time --json && npm dist-tag ls @codenhub/styles && npm access get status @codenhub/styles",
@@ -276,7 +277,7 @@
     "vitest": "catalog:"
   },
   "peerDependencies": {
-    "frisket": "^0.2.0"
+    "frisket": "^0.3.0"
   },
   "peerDependenciesMeta": {
     "frisket": {

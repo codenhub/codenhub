@@ -45,6 +45,8 @@ A class may be dropped when it is a Tailwind candidate: naming it adds CSS to th
 
 The source's `delivery.replaces` lists `@codenhub/styles`, `/components`, `/native`, `/aesthetics`, and each `/aesthetics/<name>`. Each is trimmed from its own compiled file, with the variants of the classes it defines put in from `dist/classes.json`, so a trimmed `/components` has no reset and a trimmed `/native` keeps its classless mappings; the generator writes utilities into the first three. `/theme` and `/palette` are not replaced: they hold tokens and axis classes every component reads. An entry the source does not list fails, which `tests/integration/frisket.test.ts` holds.
 
+The source's `compose` answers `frisket`'s `@compose` from `dist/compose.json`, the rules `@apply` writes for each `@utility` of `tw/` outside the aesthetics, with `&` for the class that composes it, read the first time a class is composed. Any other name gives `undefined`, an inherited property such as `constructor` among them. [Composing the package's classes](./compose.md) has the design and its cost.
+
 Without an entry, as `frisket build` asks, the source writes the complete stylesheet, then each aesthetic its `aesthetics` option names. An aesthetic is added only when asked for, since no template names which one a project wants, and is purged against the same classes: its solo class is not in `classes.json`, so it is kept, and its rules for unused components are dropped. Through a plugin the project's imports already say which aesthetics it wants, so the option is the command's.
 
 ## Finding the package root
