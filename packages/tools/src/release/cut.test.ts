@@ -143,6 +143,33 @@ describe("cutRelease", () => {
     expect(result.written).toContain("size.json");
   });
 
+  it("raises a Claude plugin manifest's version with the package's", async () => {
+    const workspacePackage = await createPackageOnDisk("0.3.0");
+    await mkdir(join(workspacePackage.directory, ".claude-plugin"));
+    await writeFile(
+      join(workspacePackage.directory, ".claude-plugin/plugin.json"),
+      '{\n  "name": "fixture",\n  "version": "0.3.0"\n}\n',
+    );
+
+    const result = await cutRelease(workspacePackage, "minor", "2026-09-07", { measure: measured });
+
+    expect(await readFile(join(workspacePackage.directory, ".claude-plugin/plugin.json"), "utf8")).toBe(
+      '{\n  "name": "fixture",\n  "version": "0.4.0"\n}\n',
+    );
+    expect(result.written).toContain(".claude-plugin/plugin.json");
+  });
+
+  it("leaves a package without a Claude plugin manifest without one", async () => {
+    const workspacePackage = await createPackageOnDisk("0.3.0");
+
+    const result = await cutRelease(workspacePackage, "minor", "2026-09-07", { measure: measured });
+
+    expect(result.written).not.toContain(".claude-plugin/plugin.json");
+    await expect(readFile(join(workspacePackage.directory, ".claude-plugin/plugin.json"), "utf8")).rejects.toThrow(
+      "ENOENT",
+    );
+  });
+
   it("writes nothing when the package cannot be measured", async () => {
     const workspacePackage = await createPackageOnDisk("1.0.0");
     const failing = async (): Promise<SizeReport> => {
