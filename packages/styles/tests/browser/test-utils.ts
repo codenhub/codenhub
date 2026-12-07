@@ -248,3 +248,25 @@ export const settleAnimations = (page: Page) =>
       await Promise.allSettled(running.map((animation) => animation.finished));
     }
   });
+
+/* Moves the pointer onto the center of the element `selector` names.
+   `locator.hover()` first waits for the element to hold still across
+   animation frames. In WebKit that wait took the hover test on a solid card
+   under liquid glass from 27s to 38s, and the pressed test from 14s to 37s.
+   A page that holds still once its styles are in needs one call instead: it
+   scrolls the element into view, reads its center, and checks that the
+   element is what the pointer lands on, the one check of Playwright's these
+   tests need: a hover that landed on something else would read the element
+   at rest and pass. */
+export const pointAt = async (page: Page, selector: string) => {
+  const { x, y, hit } = await page.evaluate((query) => {
+    const element = document.querySelector(query)!;
+    element.scrollIntoView({ block: "center", inline: "center" });
+    const box = element.getBoundingClientRect();
+    const center = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+
+    return { ...center, hit: element.contains(document.elementFromPoint(center.x, center.y)) };
+  }, selector);
+  expect(hit, `${selector} is under the pointer`).toBe(true);
+  await page.mouse.move(x, y);
+};

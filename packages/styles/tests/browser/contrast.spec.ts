@@ -3,7 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { expect, test, type Page } from "./fixtures";
-import { flattenColor, getContrastRatio, readSrgb, settleAnimations } from "./test-utils";
+import { flattenColor, getContrastRatio, pointAt, readSrgb, settleAnimations } from "./test-utils";
 
 /* What `prefers-contrast: more` promises, in docs/accessibility.md: every line
    the package rests below 3:1 by choice reaches it, and glass turns opaque.
@@ -39,6 +39,17 @@ const STILL = `*, *::before, *::after {
   transition: none !important;
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
+}`;
+
+/* What a test that moves the pointer injects as well: no box shadow. Glass
+   draws its rim as layered shadows over every pane and control, and each
+   hover repaints them, which the pointer move waits for. With 42 controls on
+   a solid card under liquid glass, a move took 104 ms in Chromium and 168 ms
+   in WebKit, and 16 and 40 ms without the shadows (2026-12-06). The tests
+   that inject this read text and fills alone; rings and lines, which can be
+   shadows, are read by tests that never move the pointer. */
+const UNSHADOWED = `*, *::before, *::after {
+  box-shadow: none !important;
 }`;
 
 const style = (page: Page, testId: string, property: string) =>
@@ -282,25 +293,22 @@ for (const theme of THEMES) {
       ).join(""),
     );
     await page.addStyleTag({ content: STILL });
+    await page.addStyleTag({ content: UNSHADOWED });
 
-    const ground = await pageColor(page);
-    const ratio = async (testId: string) => {
-      const plate = flattenColor(await style(page, testId, "background-color"), ground);
-
-      return getContrastRatio(flattenColor(await style(page, testId, "color"), plate), plate);
-    };
+    for (const [testId, painted] of Object.entries(await paint(page))) {
+      expect.soft(textRatio(painted), `${testId} at rest`).toBeGreaterThanOrEqual(4.5);
+    }
 
     for (const [name] of SOLID_REGIONS) {
       for (const intent of INTENTS) {
         for (const [component] of SOLID_COMPONENTS) {
           const testId = `${name}-${component}-${intent}`;
+          // oxlint-disable-next-line no-await-in-loop -- one pointer, moved in turn.
+          await pointAtTestId(page, testId);
+          // oxlint-disable-next-line no-await-in-loop -- one pointer, moved in turn.
+          const { [testId]: hovered } = await paint(page, [testId]);
 
-          // oxlint-disable-next-line no-await-in-loop -- one pointer, moved in turn.
-          expect.soft(await ratio(testId), `${testId} at rest`).toBeGreaterThanOrEqual(4.5);
-          // oxlint-disable-next-line no-await-in-loop -- one pointer, moved in turn.
-          await pointAt(page, testId);
-          // oxlint-disable-next-line no-await-in-loop -- one pointer, moved in turn.
-          expect.soft(await ratio(testId), `${testId} on hover`).toBeGreaterThanOrEqual(4.5);
+          expect.soft(textRatio(hovered!), `${testId} on hover`).toBeGreaterThanOrEqual(4.5);
         }
       }
     }
@@ -334,21 +342,14 @@ for (const theme of THEMES) {
         ).join("")}</div>`,
       );
 
-      const ground = await pageColor(page);
+      const painted = await paint(page);
 
       for (const plate of PLATES) {
-        // oxlint-disable-next-line no-await-in-loop -- one page, read in turn.
-        const under = flattenColor(await style(page, `plate-${plate}`, "background-color"), ground);
-
         for (const intent of INTENTS) {
           for (const [index, pane] of PANES.entries()) {
-            const testId = `${plate}-${intent}-${index}`;
-            // oxlint-disable-next-line no-await-in-loop -- one page, read in turn.
-            const fill = flattenColor(await style(page, testId, "background-color"), under);
-            // oxlint-disable-next-line no-await-in-loop -- one page, read in turn.
-            const ink = flattenColor(await style(page, testId, "color"), fill);
-
-            expect.soft(getContrastRatio(ink, fill), `${pane} ${intent} on ${plate}`).toBeGreaterThanOrEqual(4.5);
+            expect
+              .soft(textRatio(painted[`${plate}-${intent}-${index}`]!), `${pane} ${intent} on ${plate}`)
+              .toBeGreaterThanOrEqual(4.5);
           }
         }
       }
@@ -434,26 +435,19 @@ const paint = (page: Page, testIds?: string[]) =>
     ) as Record<string, Painted>;
   }, testIds);
 
-/* Moves the pointer onto the center of the element named `testId`.
-   `locator.hover()` first waits for the element to hold still across
-   animation frames. In WebKit that wait took the hover test on a solid card
-   under liquid glass from 27s to 38s, and the pressed test from 14s to 37s.
-   These pages hold still once their styles are in, so one call scrolls the
-   element into view, reads its center, and checks that the element is what
-   the pointer lands on, the one check of Playwright's these tests need: a
-   hover that landed on something else would read the element at rest and
-   pass. */
-const pointAt = async (page: Page, testId: string) => {
-  const { x, y, hit } = await page.evaluate((id) => {
-    const element = document.querySelector(`[data-testid="${id}"]`)!;
-    element.scrollIntoView({ block: "center", inline: "center" });
-    const box = element.getBoundingClientRect();
-    const center = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+/* Moves the pointer onto the element named `testId`. */
+const pointAtTestId = (page: Page, testId: string) => pointAt(page, `[data-testid="${testId}"]`);
 
-    return { ...center, hit: element.contains(document.elementFromPoint(center.x, center.y)) };
-  }, testId);
-  expect(hit, `${testId} is under the pointer`).toBe(true);
-  await page.mouse.move(x, y);
+/* What the element named `testId` is painted with under the pointer, then
+   with the pointer pressed on it: hover and press read in one move. */
+const hoverAndPress = async (page: Page, testId: string) => {
+  await pointAtTestId(page, testId);
+  const { [testId]: hovered } = await paint(page, [testId]);
+  await page.mouse.down();
+  const { [testId]: pressed } = await paint(page, [testId]);
+  await page.mouse.up();
+
+  return { hovered: hovered!, pressed: pressed! };
 };
 
 /* The ground under an element, its stack laid over the page in turn, and its
@@ -485,14 +479,17 @@ const caseId = (name: string, component: string, intent: string, presentation: s
 
 /* One test per aesthetic: every hover is a pointer move, and the eight
    regions on one page ran past the test timeout in Firefox and WebKit.
-   Hover is read with the standard contrast only, since increased contrast
-   changes lines and leaves text and fills alone (docs/accessibility.md,
-   "Increased contrast"), and not on `.solid`, whose hover the test above
-   reads in every aesthetic. */
+   Hover and press are read with the standard contrast only, since increased
+   contrast changes lines and leaves text and fills alone
+   (docs/accessibility.md, "Increased contrast"), and in every presentation:
+   `.solid`'s hover is also read above, on a button-rendered card, and here
+   on the `div` card an app writes. Both are read in one pointer move per
+   element: a test per state moved to each element twice and loaded each page
+   twice. */
 for (const theme of THEMES) {
   for (const contrast of CONTRASTS) {
     for (const [name, region] of SOLID_REGIONS) {
-      test(`prints every component's text at 4.5:1 ${contrast === "standard" ? "at rest and on hover" : "at rest"}, ${name}, ${theme}, ${contrast} contrast`, async ({
+      test(`prints every component's text at 4.5:1 ${contrast === "standard" ? "at rest, on hover, and when pressed" : "at rest"}, ${name}, ${theme}, ${contrast} contrast`, async ({
         page,
       }) => {
         await loadIn(
@@ -516,17 +513,19 @@ for (const theme of THEMES) {
           expect.soft(textRatio(painted), `${testId} at rest`).toBeGreaterThanOrEqual(4.5);
         }
 
-        const hovered = contrast === "standard" ? PRESENTATIONS.filter((presentation) => presentation !== "solid") : [];
+        const hovered = contrast === "standard" ? PRESENTATIONS : [];
+        if (hovered.length > 0) {
+          await page.addStyleTag({ content: UNSHADOWED });
+        }
         for (const intent of INTENTS) {
           for (const presentation of hovered) {
             for (const [component] of TEXT_COMPONENTS.filter(([, , hovers]) => hovers)) {
               const testId = caseId(name, component, intent, presentation);
               // oxlint-disable-next-line no-await-in-loop -- one pointer, moved in turn.
-              await pointAt(page, testId);
-              // oxlint-disable-next-line no-await-in-loop -- one pointer, moved in turn.
-              const { [testId]: painted } = await paint(page, [testId]);
+              const { hovered: onHover, pressed } = await hoverAndPress(page, testId);
 
-              expect.soft(textRatio(painted!), `${testId} on hover`).toBeGreaterThanOrEqual(4.5);
+              expect.soft(textRatio(onHover), `${testId} on hover`).toBeGreaterThanOrEqual(4.5);
+              expect.soft(textRatio(pressed), `${testId} pressed`).toBeGreaterThanOrEqual(4.5);
             }
           }
         }
@@ -588,13 +587,14 @@ for (const theme of THEMES) {
       const hovering = PLATE_TEXT.filter(([, , hovers]) => hovers);
       const presentations = PRESENTATIONS.filter((presentation) => presentation !== "solid");
       await loadIn(page, theme, "standard", onPlates(region, NEUTRAL_PLATES.slice(0, 1), hovering, presentations));
+      await page.addStyleTag({ content: UNSHADOWED });
 
       for (const intent of INTENTS) {
         for (const presentation of presentations) {
           for (const [component] of hovering) {
             const testId = caseId("plate0", component, intent, presentation);
             // oxlint-disable-next-line no-await-in-loop -- one pointer, moved in turn.
-            await pointAt(page, testId);
+            await pointAtTestId(page, testId);
             // oxlint-disable-next-line no-await-in-loop -- one pointer, moved in turn.
             const { [testId]: painted } = await paint(page, [testId]);
 
@@ -1094,52 +1094,6 @@ for (const theme of THEMES) {
       expect.soft(alpha(testId), `${testId} lays no pane`).toBe(0);
     }
   });
-}
-
-/* Pressed is the third state the text rule holds in. Read with the standard
-   contrast only, for the reason hover is above, and in every presentation,
-   `.solid` included, since no other test presses one. One test per aesthetic
-   and theme, for the pointer moves. */
-const PRESSABLE = TEXT_COMPONENTS.filter(([, , hovers]) => hovers);
-
-for (const theme of THEMES) {
-  for (const [name, region] of SOLID_REGIONS) {
-    test(`prints every pressable component's text at 4.5:1 when pressed, ${name}, ${theme}`, async ({ page }) => {
-      await loadIn(
-        page,
-        theme,
-        "standard",
-        `<div class="${region}" style="padding: 1rem">${INTENTS.flatMap((intent) =>
-          PRESENTATIONS.flatMap((presentation) =>
-            PRESSABLE.map(([component, markup]) =>
-              markup(`${presentation} ${intent}`).replace(
-                /^<(\w+)/,
-                `<$1 data-testid="${caseId(name, component, intent, presentation)}"`,
-              ),
-            ),
-          ),
-        ).join("")}</div>`,
-      );
-
-      for (const intent of INTENTS) {
-        for (const presentation of PRESENTATIONS) {
-          for (const [component] of PRESSABLE) {
-            const testId = caseId(name, component, intent, presentation);
-            // oxlint-disable-next-line no-await-in-loop -- one pointer, moved in turn.
-            await pointAt(page, testId);
-            // oxlint-disable-next-line no-await-in-loop -- one pointer, pressed in turn.
-            await page.mouse.down();
-            // oxlint-disable-next-line no-await-in-loop -- read while the pointer is down.
-            const { [testId]: painted } = await paint(page, [testId]);
-            // oxlint-disable-next-line no-await-in-loop -- released before the next press.
-            await page.mouse.up();
-
-            expect.soft(textRatio(painted!), `${testId} pressed`).toBeGreaterThanOrEqual(4.5);
-          }
-        }
-      }
-    });
-  }
 }
 
 /* A state mark -- a checkbox's tick or dash, a radio's dot, a switch's knob,

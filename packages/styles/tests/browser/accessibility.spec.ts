@@ -3,6 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { expect, test } from "./fixtures";
+import { decodePng, type Pixels } from "./png";
 import { flattenColor, getContrastRatio, ORIGIN, settleAnimations, stopTransitions } from "./test-utils";
 
 const FEEDBACK_URL = `${ORIGIN}/feedback/?env=vanilla`;
@@ -1098,13 +1099,13 @@ for (const scheme of ["light", "dark"] as const) {
       await page.locator("#before").focus();
       await page.keyboard.press("Shift");
 
-      /* Every control at rest is one screenshot of the whole plate, decoded
-         once and kept in the page; each focused control is a screenshot of its
-         own clip, compared with the same pixels of the resting plate. A
-         resting screenshot per control doubled the screenshots, and decoding
-         both images per control doubled the decoding, which made this the
-         slowest test in the WebKit run. Clips are whole CSS pixels, so a
-         control's clip lines up with the plate's pixels. */
+      /* Every control at rest is one screenshot of the whole plate; each
+         focused control is a screenshot of its own clip, compared with the
+         same pixels of the resting plate. A resting screenshot per control
+         doubled the screenshots. Both are decoded in Node: decoded in the page,
+         each one crossed the protocol again as base64, which in WebKit cost as
+         much as taking it. Clips are whole CSS pixels, so a control's clip
+         lines up with the plate's pixels. */
       type Clip = { x: number; y: number; width: number; height: number };
       const { plateClip, controls } = await page.evaluate(() => {
         const snap = (node: Element): Clip => {
@@ -1127,68 +1128,35 @@ for (const scheme of ["light", "dark"] as const) {
       /* A clip of the page rather than an element screenshot, which waits for
          the element to be stable and scrolled into view: over a second a
          control in WebKit. */
-      const shoot = (clip: Clip) => page.screenshot({ caret: "hide", clip, scale: "css" });
+      const shoot = async (clip: Clip) => decodePng(await page.screenshot({ caret: "hide", clip, scale: "css" }));
+      const resting = await shoot(plateClip);
+      const channel = (value: number) => {
+        const unit = value / 255;
 
-      await page.evaluate(
-        async (base64) => {
-          const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${base64}`)).blob());
-          const canvas = document.createElement("canvas");
-
-          canvas.width = bitmap.width;
-          canvas.height = bitmap.height;
-          const context = canvas.getContext("2d")!;
-
-          context.drawImage(bitmap, 0, 0);
-          (window as unknown as { resting: ImageData }).resting = context.getImageData(
-            0,
-            0,
-            bitmap.width,
-            bitmap.height,
-          );
-        },
-        (await shoot(plateClip)).toString("base64"),
-      );
+        return unit <= 0.040_45 ? unit / 12.92 : ((unit + 0.055) / 1.055) ** 2.4;
+      };
+      const luminance = (data: Uint8Array, index: number) =>
+        0.2126 * channel(data[index]!) + 0.7152 * channel(data[index + 1]!) + 0.0722 * channel(data[index + 2]!);
 
       /* Pixels of a focused clip that differ by 3:1 from the resting plate at
          the clip's offset in it. */
-      const changedPixels = (focused: Buffer, offset: { x: number; y: number }) =>
-        page.evaluate(
-          async ([base64, at]) => {
-            const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${base64}`)).blob());
-            const canvas = document.createElement("canvas");
+      const changedPixels = (focused: Pixels, at: { x: number; y: number }) => {
+        let count = 0;
 
-            canvas.width = bitmap.width;
-            canvas.height = bitmap.height;
-            const context = canvas.getContext("2d")!;
+        for (let row = 0; row < focused.height; row += 1) {
+          for (let column = 0; column < focused.width; column += 1) {
+            const before = luminance(resting.data, ((at.y + row) * resting.width + at.x + column) * 4);
+            const now = luminance(focused.data, (row * focused.width + column) * 4);
+            const [lighter, darker] = before > now ? [before, now] : [now, before];
 
-            context.drawImage(bitmap, 0, 0);
-            const after = context.getImageData(0, 0, bitmap.width, bitmap.height).data;
-            const resting = (window as unknown as { resting: ImageData }).resting;
-            const channel = (value: number) => {
-              const unit = value / 255;
-
-              return unit <= 0.040_45 ? unit / 12.92 : ((unit + 0.055) / 1.055) ** 2.4;
-            };
-            const luminance = (data: Uint8ClampedArray, index: number) =>
-              0.2126 * channel(data[index]!) + 0.7152 * channel(data[index + 1]!) + 0.0722 * channel(data[index + 2]!);
-            let count = 0;
-
-            for (let row = 0; row < bitmap.height; row += 1) {
-              for (let column = 0; column < bitmap.width; column += 1) {
-                const before = luminance(resting.data, ((at.y + row) * resting.width + at.x + column) * 4);
-                const now = luminance(after, (row * bitmap.width + column) * 4);
-                const [lighter, darker] = before > now ? [before, now] : [now, before];
-
-                if ((lighter + 0.05) / (darker + 0.05) >= 3) {
-                  count += 1;
-                }
-              }
+            if ((lighter + 0.05) / (darker + 0.05) >= 3) {
+              count += 1;
             }
+          }
+        }
 
-            return count;
-          },
-          [focused.toString("base64"), offset] as const,
-        );
+        return count;
+      };
 
       const failures: string[] = [];
 
@@ -1196,20 +1164,21 @@ for (const scheme of ["light", "dark"] as const) {
         const { box, clip } = controls[index]!;
 
         /* Focus moved by a script after a key press, with no pointer input
-           since, is keyboard focus in every engine. */
+           since, is keyboard focus in every engine. Found in the page rather
+           than through a locator, which costs several times the round trip. */
         // oxlint-disable-next-line no-await-in-loop -- one control holds focus at a time.
-        const visible = await page
-          .locator(`[data-index="${index}"]`)
-          .locator(":is(input, select, textarea, button)")
-          .evaluate((element: HTMLElement) => {
-            element.focus();
+        const visible = await page.evaluate((at) => {
+          const element = document.querySelector<HTMLElement>(
+            `[data-index="${at}"] :is(input, select, textarea, button)`,
+          )!;
 
-            return element.matches(":focus-visible");
-          });
+          element.focus();
+
+          return element.matches(":focus-visible");
+        }, index);
         // oxlint-disable-next-line no-await-in-loop -- one control holds focus at a time.
         const focused = await shoot(clip);
-        // oxlint-disable-next-line no-await-in-loop -- one control holds focus at a time.
-        const changed = await changedPixels(focused, { x: clip.x - plateClip.x, y: clip.y - plateClip.y });
+        const changed = changedPixels(focused, { x: clip.x - plateClip.x, y: clip.y - plateClip.y });
         const perimeter = Math.round(2 * (box.width + box.height));
 
         if (!visible) {
