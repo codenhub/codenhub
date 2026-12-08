@@ -9,7 +9,6 @@ import { serializeSizeReport, SIZE_FILE, type SizeReport } from "./size-report.t
 const CHANGELOG_DIR = "docs/changelog";
 const INDEX = `${CHANGELOG_DIR}/index.md`;
 const MANIFEST = "package.json";
-const PLUGIN_MANIFEST = ".claude-plugin/plugin.json";
 const VERSION_FIELD = /(?<prefix>"version"\s*:\s*")(?<version>[^"]*)(?<suffix>")/u;
 const LINK_LINE = /^-\s+\[(?<label>[^\]]+)\]\((?<target>[^)]+)\)\s*$/u;
 // The semver.org grammar, except that a numeric pre-release identifier may carry
@@ -266,15 +265,6 @@ export async function cutRelease(
     throw error;
   }
   const written: string[] = [MANIFEST];
-
-  // A Claude plugin manifest's version is what Claude Code compares to offer an
-  // update, so it moves with the package's (packages/skills/docs/internal/claude-plugin.md).
-  const pluginPath = join(workspacePackage.directory, PLUGIN_MANIFEST);
-  const plugin = await readFile(pluginPath, "utf8").catch(() => undefined);
-  if (plugin !== undefined) {
-    await writeFile(pluginPath, replaceManifestVersion(plugin, version));
-    written.push(PLUGIN_MANIFEST);
-  }
 
   const changelogRoot = join(workspacePackage.directory, CHANGELOG_DIR);
   await mkdir(changelogRoot, { recursive: true });

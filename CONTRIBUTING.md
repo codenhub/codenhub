@@ -199,8 +199,6 @@ The tag must name the version already in the package manifest on `main`; `.githu
 
 Once npm has the version, if other packages install it from the `pnpm-workspace.yaml` catalog, raise its entry there in another ordinary pull request. `hub check` warns about an entry that trails the latest release; [`docs/specs/packages-lifecycle.md`](docs/specs/packages-lifecycle.md) explains why public packages install each other from releases.
 
-After a release of `@codenhub/skills`, the Claude plugin follows the new tag in two steps: the same follow-up pull request raises the `ref` in `.claude-plugin/marketplace.json` to the tag, and a maintainer moves the plugin's tracked tag to it in Anthropic's developer portal and publishes the version there. [`packages/skills/docs/internal/claude-plugin.md`](packages/skills/docs/internal/claude-plugin.md) explains why the plugin follows tags rather than `main`.
-
 A package's first release is published from a maintainer's machine, because npm cannot configure a trusted publisher for a name that does not exist yet. It is still tagged, and tagged first, since `hub publish` refuses to run without the tag on the commit it publishes; the tag is pushed once npm has the version:
 
 ```sh
