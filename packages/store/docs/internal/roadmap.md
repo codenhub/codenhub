@@ -1,6 +1,6 @@
 ---
 status: APPROVED
-last_updated: 2026-12-07
+last_updated: 2026-12-08
 scope: Where `@codenhub/store` goes after 0.1.0.
 ---
 
@@ -25,6 +25,7 @@ What the package intends after its 0.1.0 rebuild into a key-value store. [scope.
 - **Expiry (TTL).** Waits on a consumer; it changes the stored format on most drivers (scope.md decision 7).
 - **Rich values** such as `Blob` on drivers that hold them, as an opt-in (scope.md decision 4).
 - **A driver conformance export**, so a custom driver runs the same scenarios as the built-in ones.
+- **Reading many keys at once**, such as `getMany(keys)`, with an optional driver method and a fallback to one `get` per key. On IndexedDB each `get` is its own transaction: reading 5,000 small values with `Promise.all` took 300 to 535 ms in Playwright's Chromium and Firefox on Windows, and one `getAll` transaction 21 to 49 ms (2026-12-08). 500 values took 25 to 41 ms with `Promise.all`, which `stores.md` recommends. Waits on a consumer that loads thousands of records at once.
 
 ## Not Planned
 
