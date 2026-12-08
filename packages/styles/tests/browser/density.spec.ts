@@ -219,6 +219,18 @@ test.describe("density", () => {
     }
   });
 
+  /* At a 1.5 line height the spacing padding a button falls back to lands
+     under its height, so the heights above pass either way. A taller line
+     tells them apart: without the padding the line leaves, a compact `.btn`
+     would be 40.8px and a `.btn.lg` 45.75px. */
+  test("fills a compact button's height under a taller line", async ({ page }) => {
+    const sizes = await measure(page, 'class="compact" style="line-height:2"');
+
+    expectClose(sizes.btn.height, 32, "btn");
+    expectClose(sizes["btn-sm"].height, 25.6, "btn-sm");
+    expectClose(sizes["btn-lg"].height, 38.4, "btn-lg");
+  });
+
   /* A project's own density is the three tokens, with no class. */
   test("follows the tokens a project sets itself", async ({ page }) => {
     const sizes = await measure(page, 'style="--spacing:0.3rem;--control-height:3rem;--control-text:1.125rem"');
