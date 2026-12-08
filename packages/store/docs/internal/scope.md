@@ -1,6 +1,6 @@
 ---
 status: APPROVED
-last_updated: 2026-12-07
+last_updated: 2026-12-08
 scope: What `@codenhub/store` 0.1 covers, the invariants it keeps, and the decisions taken when it became a key-value store, for whoever changes it next.
 ---
 
@@ -52,7 +52,7 @@ Up to 0.0.2 the package held one typed object per storage key, read and written 
 6. **One main entry, and `./node` for the file system.** Only the file system driver imports a runtime module (`node:fs`), so it alone has a subpath; the Cloudflare drivers take their bindings as arguments and live in the main entry, and `./cf` is removed. This reverses "Keep the `./cf` entrypoint", which rejected a rename because it broke consumer imports; 0.1.0 breaks every import, so keeping the subpath no longer saves anyone a change.
 7. **No expiry in 0.1.** Expiry would change the stored format on every driver but KV, and no consumer needs it yet.
 8. **Keys follow the strictest backend.** A full key (prefix and key) is a non-empty, well-formed string of at most 512 UTF-8 bytes, and not `.` or `..`, which is what Cloudflare KV accepts. The file system driver holds shorter keys, since a file name holds 255 bytes, and refuses a longer one as a backend failure (`store.read_failed` or `store.write_failed`). Rejected: per-driver key rules checked by the store, because a key that works in development on memory would then fail in production on KV.
-9. **Calls on one key run in order per driver object.** The queue is keyed by the driver object, so every store sharing it, with any prefix, waits for the others; `keys()` and `clear()` take their place in that order for every key under their prefix, waiting for earlier calls on those keys and making later ones wait. Rejected: a queue per store, which let two stores on one key lose updates; and coordination across driver objects or processes, which needs the backend's own transactions.
+9. **Calls on one key run in order per driver object.** The queue is keyed by the driver object, so every store sharing it, with any prefix, waits for the others; `keys()` and `clear()` take their place in that order for every key under their prefix, waiting for earlier calls on those keys and making later ones wait. Rejected: a queue per store, which let two stores on one key lose updates; and coordination across driver objects or processes, which needs the backend's own transactions. Browser tabs are the exception that stays open: the Web Locks API can hold a key across every tab of an origin (roadmap, Later / Possible). Workers KV never gets it, since KV has no conditional write that a driver could build on.
 10. **A driver moves text.** `StoreDriver` has `get`, `set`, `delete`, `keys(prefix)` and `clear(prefix)`, and any of them may answer synchronously. The store owns encoding, parsing, validation, ordering and error wrapping, so a driver is small and a custom one cannot get them wrong.
 11. **Node.js 26 or newer.** The package's floor moves to the pinned major at this breaking release, as `docs/specs/packages-lifecycle.md` asks.
 12. **The package stays experimental for 0.1.0.** No translations until it leaves experimental; the README notice names what is unproven.
