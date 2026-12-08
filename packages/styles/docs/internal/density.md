@@ -1,6 +1,6 @@
 ---
 status: DRAFT
-last_updated: 2026-12-07
+last_updated: 2026-12-08
 scope: "A density preset for `@codenhub/styles`: the few inherited tokens every component size derives from, how `.sm` and `.lg` become ratios of them, and the compact values a dense app interface sets."
 ---
 
@@ -72,11 +72,15 @@ A project that wants its own density sets the three tokens itself; the preset is
 
 Versioning: a minor. It adds a token and a class, and changes what renders for a project that set `--spacing`, which [the roadmap](./roadmap.md#versioning) counts as a minor below 1.0.
 
-## Open questions
+## Decisions
 
-1. **One spacing token or two.** The design uses `--spacing`, the unit a project's utilities read too, so a compact region tightens the project's own layout with the components. The alternative is a component-only unit, `--ui-spacing` defaulting to `0.25rem`, which leaves a project's utilities alone, at the cost of a second unit to explain, and of badges and checkboxes no longer following a project's `--spacing`, which they do today. Recommended: `--spacing`, one knob and the simpler model.
-2. **The preset's name.** `.compact` reads naturally. It was an alias of `.p-sm` until 0.5.0 removed it, so a project still on 0.4 that upgrades gets a different meaning from the same class; nobody is known to be on 0.4. `data-density="compact"` avoids the reuse but is the only attribute API in the package. Recommended: `.compact`.
-3. **Whether the package ships the preset at all**, or only the three tokens with the compact values documented. Shipping it is what keeps a family of apps at the same density, the reason #759 gives. Recommended: ship it.
+The maintainer decided on 2026-12-08:
+
+- **One spacing token, `--spacing`**, the unit a project's utilities read too, so a compact region tightens the project's own layout with the components. Rejected: a component-only unit, `--ui-spacing` defaulting to `0.25rem`, which would leave a project's utilities alone at the cost of a second unit to explain, and of badges and checkboxes no longer following a project's `--spacing`, as they do today.
+- **The preset is named `.compact`.** It was an alias of `.p-sm` until 0.5.0 removed it, so a project still on 0.4 that upgrades gets a different meaning from the same class; nobody is known to be on 0.4. Rejected: `data-density="compact"`, which avoids the reuse but would be the only attribute API in the package.
+- **The package ships the preset**, rather than documenting the three values: shipping it is what keeps a family of apps at the same density, the reason #759 gives.
+
+Still open: the compact values themselves, reviewed against real screens before the preset ships.
 
 ## What #759 asked for besides density
 
