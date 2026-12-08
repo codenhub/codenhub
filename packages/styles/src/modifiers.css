@@ -139,4 +139,16 @@
       --control-text: 0.875rem;
     }
   }
+
+  /* The package's own density, for a region of a compact page that should be
+     full size, such as a form in a dense app. The literal defaults, not the
+     page's: a custom property cannot read what an ancestor had before a region
+     overrode it, so a project that set its own `--spacing` restates it here. */
+  .density-default {
+    @layer families {
+      --spacing: 0.25rem;
+      --control-height: 2.5rem;
+      --control-text: initial;
+    }
+  }
 }

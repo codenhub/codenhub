@@ -64,8 +64,9 @@ const COMPILED_CEILINGS: Record<string, number> = {
   /* Read by the `frisket` source, never served, but every consumer
      installs it: the variants of the package's classes. It replaced
      `dist/purge/`, 338,900 and 6,834 bytes before 0.12.0. 99,000 until
-     0.14.0 took four more variants, from ten to fourteen. */
-  "dist/classes.json": 152_700,
+     0.14.0 took four more variants, from ten to fourteen; 152,700 until
+     `.density-default` took its fourteen. */
+  "dist/classes.json": 154_400,
   /* Read by the generator, never served (docs/internal/generator.md). 72,000
      until the spacing steps took their halves, such as `px-1.5`, and 89,500
      until 0.12.0 took `size-*`, `basis-*`, the grid lines, `order-*`, `z-*`,

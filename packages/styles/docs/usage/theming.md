@@ -316,6 +316,44 @@ For a density of your own, set the tokens yourself:
 - **A button fills its height exactly.** With `--control-text` set, a button's vertical padding is what its height leaves after the label's line, so it lines up with a field beside it at any text size and line height.
 - **An input group sets its own text.** The control and buttons inside it follow the group's size step, not `--control-text`.
 
+### Full size inside a compact page
+
+`.density-default` puts the package's default sizes back on a region, such as a form in a dense app or a dialog people use on a phone:
+
+```html
+<html class="compact">
+  …
+  <form class="density-default">…</form>
+</html>
+```
+
+It sets the tokens to the defaults in the table above, `0.25rem`, `2.5rem`, and no `--control-text`, not to the values your page had before `.compact`: CSS cannot read back what a region overrode. If you set your own `--spacing` or `--control-height`, write your own class with those values instead.
+
+### Density on some components only
+
+Each component reads the three tokens on its own element, so one rule on a component's class sets its density everywhere, with nothing to add to the markup. Compact buttons in a full-size page:
+
+```css
+.btn:not(.input-group > .btn) {
+  --spacing: 0.2rem;
+  --control-height: 2rem;
+  --control-text: 0.875rem;
+}
+```
+
+A compact page with full-size form controls:
+
+```css
+:is(.ipt, .textarea, .select, .input-group, .input-group > .btn, .checkbox, .radio, .switch, .label, .hint) {
+  --spacing: 0.25rem;
+  --control-height: 2.5rem;
+  --control-text: initial;
+}
+```
+
+- **Leave the buttons inside an input group to the group.** A button in a group follows the group's height and text, so the first rule leaves them out and the second includes them; otherwise a full-size group holds a compact button, or the other way around.
+- **Write `initial` for the default text.** `--control-text` has no default value: unset, a control's text follows the page's. `1rem` would stop following it.
+
 ## Fonts
 
 The package ships no font files and makes no network requests. Every font token names fonts already installed on the reader's device until you supply your own.

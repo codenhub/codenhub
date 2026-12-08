@@ -210,8 +210,9 @@
        adds nothing; it makes the line invalid, and the padding fall back to
        the steps below, while the token is unset, so a page with no density
        token renders as before. A padding step and an icon button keep their
-       own padding, ahead of it. */
-    --_ct-py: calc(var(--control-text) * 0 + (var(--_floor) - 1lh) / 2 - var(--_width));
+       own padding, ahead of it. Inside an `.input-group`, which resets the
+       token on what it holds, the group's says whether one is set. */
+    --_ct-py: calc(var(--control-text, var(--_group-ct)) * 0 + (var(--_floor) - 1lh) / 2 - var(--_width));
     padding-block: var(
       --_plg-py,
       var(

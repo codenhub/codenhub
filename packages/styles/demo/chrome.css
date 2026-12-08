@@ -39,6 +39,17 @@ body > main.sect {
   min-width: 9rem;
 }
 
+/* Below app-shell's 40rem step the actions take a row of their own that does
+   not wrap, and the two selects at 9rem each, beside three icon actions,
+   overflow a 375px phone by about 90px, past the row's start where nothing can
+   reach them. There they share what the icons leave. */
+@media (max-width: 40rem) {
+  .demo-aesthetic {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+}
+
 /* Route row: sits below the header, so it aligns itself to the same measure
    rather than inheriting it from `.shell-header-content`. */
 .demo-routes {

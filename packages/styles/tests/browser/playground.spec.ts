@@ -40,6 +40,21 @@ test("puts the chosen aesthetic on the preview root and leaves the chrome alone"
   await expect(root).not.toHaveClass(/neobrutalism/);
 });
 
+test("puts the chosen density on the preview root and leaves the chrome alone", async ({ page }) => {
+  await page.goto(`${BUTTONS_URL}&density=compact`);
+
+  const root = page.getByTestId("preview-root");
+
+  await expect(root).toHaveClass(/(^| )compact( |$)/);
+  await expect(page.locator(".playground-nav")).not.toHaveClass(/compact/);
+  /* The preset reaches the components inside the root, not only the class. */
+  await expect(root.locator(".btn:not(.sm, .lg)").first()).toHaveCSS("height", "32px");
+
+  await page.getByTestId("density-select").selectOption("");
+
+  await expect(root).not.toHaveClass(/(^| )compact( |$)/);
+});
+
 test("aligns narrow sections with the left edge every other section shares", async ({ page }) => {
   await page.goto(`${ORIGIN}/forms/?env=vanilla`);
 

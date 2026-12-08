@@ -465,7 +465,7 @@ const DISTINCT_THEME = `:root, [data-theme] { ${Object.entries(HUES)
 
 const boxStates = registry.boxStates ?? [];
 const elevation = Object.keys(registry.modifiers.elevation as Record<string, unknown>);
-/* `.compact` resizes every component through the density tokens, so no
+/* `.compact` and `.density-default` resize every component through the density tokens, so no
    component lists it; `density.spec.ts` holds what it does. */
 const density = registry.modifiers.density as string[];
 const modifierCandidates = Object.values(registry.modifiers)
