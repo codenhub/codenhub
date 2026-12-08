@@ -32,11 +32,11 @@ So lowering `--spacing` alone, the first thought, shrinks a badge and a checkbox
 
 Three inherited tokens carry density. Every component size derives from one of them, at every size step, so setting them on an element resizes every component inside it.
 
-| Token              | Default   | What derives from it                                                                                                                                                                               |
-| ------------------ | --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--spacing`        | `0.25rem` | Padding, gaps, and the size of marks: checkbox, radio, switch, badge, progress, skeleton. Already the package's spacing unit; its fixed paddings are rewritten as multiples of it.                 |
-| `--control-height` | `2.5rem`  | The height of `.btn`, `.ipt`, `.select`, `.input-group`, and an icon button's side. Already public.                                                                                                |
-| `--control-text`   | new       | The text of a control and of the parts that label it: a button's label, a field's value and placeholder, `.label`, and `.hint` and a badge as steps below it. Unset, a control inherits, as today. |
+| Token              | Default   | What derives from it                                                                                                                                                                                                                                                                  |
+| ------------------ | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--spacing`        | `0.25rem` | Padding, gaps, and the size of marks: checkbox, radio, switch, badge, progress, skeleton. Already the package's spacing unit; its fixed paddings are rewritten as multiples of it.                                                                                                    |
+| `--control-height` | `2.5rem`  | The height of `.btn`, `.ipt`, `.select`, `.input-group`, and an icon button's side. Already public.                                                                                                                                                                                   |
+| `--control-text`   | new       | The text of a control and of the parts that label it: a button's label, a field's value and placeholder, `.label`, and `.hint` and a badge as steps below it. Unset, the default step inherits, as today, and the other steps take their ratio of `1rem`, so `.sm` stays `--text-sm`. |
 
 A size step is a ratio of the token, not a value of its own. The ratios are today's values divided by today's defaults, so nothing renders differently:
 
@@ -62,7 +62,11 @@ One class sets the three tokens to the compact values. Tokens inherit, so it app
 
 Compact values, from what Symbolon chose ([#759](https://github.com/codenhub/codenhub/issues/759)): `--spacing: 0.2rem`, `--control-height: 2rem`, `--control-text: 0.875rem`. A default button is then 2rem tall with 0.875rem text and 0.8rem of inline padding, and a `.sm` one 1.6rem with about 0.766rem text. These are a starting point to review against real screens, as every look in this package is, before the preset ships.
 
-A project that wants its own density sets the three tokens itself; the preset is only one set of values.
+`.compact` is a modifier, a utility in `utilities.families` (`modifiers.css`) like `.ruled`, which writes the public `--ui-rule` the same way: it raises no flag and sets the three tokens directly. `registry.json` lists it under its own modifier group, `density`. That makes it one class on both routes: `@compose compact` and `md:compact` through `frisket`, which writes its variants as it does every registered modifier's, and `@apply compact` and `md:compact` through Tailwind. A breakpoint chooses density by screen, such as dense on a desktop and full-size touch targets on a phone.
+
+Its layer decides what it beats. `utilities.families` comes after `theme`, so on the same element `.compact` wins over a project's `--spacing` set in its Tailwind `@theme` or in a layered rule. A project's own unlayered rule beats it there, as an unlayered rule beats every layered one: `<html class="compact">` with an unlayered `:root { --spacing: 0.3rem }` keeps that spacing and takes only the compact height and text. The public documentation says so.
+
+The three tokens are the density contract, documented with the other public tokens in `docs/usage/customizing.md`; the preset is one set of values for them. A project that wants its own density sets the three tokens itself, and a later preset is one more class that sets them, with no new mechanism.
 
 ### What changes for a project
 
@@ -77,8 +81,11 @@ Versioning: a minor. It adds a token and a class, and changes what renders for a
 The maintainer decided on 2026-12-08:
 
 - **One spacing token, `--spacing`**, the unit a project's utilities read too, so a compact region tightens the project's own layout with the components. Rejected: a component-only unit, `--ui-spacing` defaulting to `0.25rem`, which would leave a project's utilities alone at the cost of a second unit to explain, and of badges and checkboxes no longer following a project's `--spacing`, as they do today.
-- **The preset is named `.compact`.** It was an alias of `.p-sm` until 0.5.0 removed it, so a project still on 0.4 that upgrades gets a different meaning from the same class; nobody is known to be on 0.4. Rejected: `data-density="compact"`, which avoids the reuse but would be the only attribute API in the package.
+- **The preset is named `.compact`.** It was an alias of `.p-sm` until 0.5.0 removed it, so a project still on 0.4 that upgrades gets a different meaning from the same class; nobody is known to be on 0.4. Rejected: `data-density="compact"`, which avoids the reuse. The package's attributes, `data-contrast` and `data-motion`, carry a reader's preference and work only on `<html>`; density scopes a region, as a class does, and an attribute is neither a utility nor composable.
 - **The package ships the preset**, rather than documenting the three values: shipping it is what keeps a family of apps at the same density, the reason #759 gives.
+- **The preset is a modifier utility**, composable through `frisket` and through Tailwind, and takes the variants, as [The preset](#the-preset) describes. Rejected: a plain class, as the aesthetics are, which `@compose` and `md:` would not reach.
+- **The text token is `--control-text`**, beside `--control-height`, and [CSS packages](../../../../docs/specs/css-packages.md#custom-properties) lists `--control-*` among the package's namespaces. Rejected: `--ui-control-text`, which fits the listed namespaces but not its sibling.
+- **The tokens are the concept, and one preset ships.** Rejected: a scale shipped now, `.compact`, `.comfortable`, and `.spacious`, which nobody has asked for beyond compact, against a default that is already the roomy end, and which is the alias family 0.5.0 removed. Rejected too: one multiplier, `--density: 0.8`, since compact is not one ratio: Symbolon's spacing and height are 0.8 of today's and its text 0.875, so one number either shrinks text to 0.8rem or needs a ratio per token, which is three tokens again.
 
 Still open: the compact values themselves, reviewed against real screens before the preset ships.
 
