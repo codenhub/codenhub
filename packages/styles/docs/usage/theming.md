@@ -295,7 +295,7 @@ A dense interface, such as a settings screen, an admin table, or a sidebar, uses
 
 | Token              | Default   | `.compact` | What follows it                                                                                                                                                                                                               |
 | ------------------ | --------- | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--spacing`        | `0.25rem` | `0.2rem`   | The padding and gaps of every component, the size of checkboxes, radios, switches, and badges, and your own spacing utilities, such as `p-4` and `gap-2`.                                                                     |
+| `--spacing`        | `0.25rem` | `0.2rem`   | The padding of every component and most of its gaps, the size of checkboxes, radios, switches, and badges, and every utility on your spacing scale, such as `p-4`, `gap-2`, `w-64`, and `size-4`.                             |
 | `--control-height` | `2.5rem`  | `2rem`     | The height of buttons, fields, selects, and input groups. `.sm` is 0.8 of it and `.lg` 1.2.                                                                                                                                   |
 | `--control-text`   | Not set   | `0.875rem` | The text of buttons, fields, and labels. `.sm` is 0.875 of it and `.lg` 1.0625, and hints and badges are smaller steps. When unset, a control's text follows the page's, and `.sm` and `.lg` keep `0.875rem` and `1.0625rem`. |
 
@@ -311,7 +311,7 @@ For a density of your own, set the tokens yourself:
 
 `.compact` is a modifier class, so it takes the breakpoint variants and composes into a class of your own: `class="md:compact"` keeps full-size touch targets on a phone and turns dense from the `md` breakpoint up.
 
-- **Your own spacing utilities follow it.** A `gap-4` inside `.compact` is `0.8rem`. To keep one, write a fixed value, or set `--spacing` back on an element inside the region.
+- **Every utility on your spacing scale follows it.** A `gap-4` inside `.compact` is `0.8rem`, and a `w-64` sidebar is `12.8rem` rather than `16rem`. To keep one, write a fixed value, such as `w-[16rem]`, or set `--spacing` back on an element inside the region.
 - **An unlayered `--spacing` of yours beats it on the same element.** `.compact` sets the tokens in the package's cascade layer, so it wins over a `--spacing` in your Tailwind `@theme`, but a plain `:root { --spacing: 0.3rem }` beats `.compact` on `<html>`. Put the class on `<body>` or on a wrapper instead.
 - **A button fills its height exactly.** With `--control-text` set, a button's vertical padding is what its height leaves after the label's line, so it lines up with a field beside it at any text size and line height.
 - **An input group sets its own text.** The control and buttons inside it follow the group's size step, not `--control-text`.

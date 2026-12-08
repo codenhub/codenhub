@@ -2,7 +2,7 @@
 title: Botones
 description: Acciones destructivas y secundarias, botones de icono, tamaños, enlaces con aspecto de botón, estados deshabilitados e iconos de carga.
 order: 1
-source: c4127c479567dd763b978f6e2b78f486206ad700
+source: 6c3e4764b193adb8dc12ed9619cbf619d2c618c8
 ---
 
 # Botones
@@ -58,6 +58,8 @@ Cuando un botón con relleno tiene el foco del teclado, una línea de 2px del co
 | `.p-xs`   | El relleno más ajustado (0.5rem en los lados, 0.125rem arriba y abajo). También quita la altura mínima, para que un botón quepa en una celda de tabla o en una barra de herramientas densa. |
 | `.p-sm`   | Relleno compacto (0.625rem en los lados, 0.25rem arriba y abajo).                                                                                                                           |
 | `.p-lg`   | Relleno amplio (1.5rem en los lados, 0.75rem arriba y abajo).                                                                                                                               |
+
+Los tamaños de arriba son los predeterminados. Bajo `.compact`, o con los tokens de densidad definidos, siguen `--control-height`, `--control-text` y `--spacing`; ver [Densidad](./theming.md#densidad).
 
 Una clase de tamaño y una de relleno se pueden combinar. Solo `.p-xs` quita la altura mínima de un botón con texto; cualquier otra combinación la conserva. En un botón de icono, cualquier clase `.p-*` quita el tamaño mínimo y el botón toma el tamaño de su icono más ese relleno: 0.125rem, 0.25rem o 0.75rem alrededor.
 

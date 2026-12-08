@@ -39,6 +39,8 @@ A text control is at least 2.5rem tall (`--control-height`), the same height as 
 
 The corners scale with the size, as a button's do. A `.textarea` keeps its 7rem minimum height at every size; the class changes its text, padding, and corners. Size an `.input-group` on the group, not on the control inside it: the control and its adornments take the group's text size.
 
+The sizes above are the defaults. Under `.compact`, or with the density tokens set, they follow `--control-height`, `--control-text`, and `--spacing` instead; see [Density](./theming.md#density).
+
 ```html
 <div class="cluster tight">
   <input class="ipt sm" aria-label="Coupon code" style="flex: 1 1 0" />

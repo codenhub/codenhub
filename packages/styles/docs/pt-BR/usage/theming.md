@@ -2,7 +2,7 @@
 title: Temas
 description: Modo claro e escuro, como trocar a paleta pelas cores da marca, como definir uma intenção própria, como deixar uma interface de aplicativo mais densa, e cada token de cor, de intenção, fundamental e de fonte com o seu padrão.
 order: 5
-source: 64228ef9b2f44bc45cb910b9e96e1e33d85293f8
+source: 8cdb747f68d87cc6ad028d2eadb2d928064b9f28
 ---
 
 # Temas
@@ -294,11 +294,11 @@ Uma interface densa, como uma tela de configurações, uma tabela administrativa
 <aside class="compact">…</aside>
 ```
 
-| Token              | Padrão       | `.compact` | O que o segue                                                                                                                                                                                                   |
-| ------------------ | ------------ | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--spacing`        | `0.25rem`    | `0.2rem`   | O preenchimento e os espaços de cada componente, o tamanho de caixas de seleção, botões de opção, interruptores e selos, e os seus próprios utilitários de espaçamento, como `p-4` e `gap-2`.                   |
-| `--control-height` | `2.5rem`     | `2rem`     | A altura de botões, campos, seletores e grupos de entrada. `.sm` é 0,8 dela e `.lg` 1,2.                                                                                                                        |
-| `--control-text`   | Não definido | `0.875rem` | O texto de botões, campos e rótulos. `.sm` é 0,875 dele e `.lg` 1,0625, e dicas e selos são passos menores. Sem ele, o texto de um controle segue o da página, e `.sm` e `.lg` mantêm `0.875rem` e `1.0625rem`. |
+| Token              | Padrão       | `.compact` | O que o segue                                                                                                                                                                                                                    |
+| ------------------ | ------------ | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--spacing`        | `0.25rem`    | `0.2rem`   | O preenchimento de cada componente e a maioria dos seus espaços, o tamanho de caixas de seleção, botões de opção, interruptores e selos, e cada utilitário da sua escala de espaçamento, como `p-4`, `gap-2`, `w-64` e `size-4`. |
+| `--control-height` | `2.5rem`     | `2rem`     | A altura de botões, campos, seletores e grupos de entrada. `.sm` é 0,8 dela e `.lg` 1,2.                                                                                                                                         |
+| `--control-text`   | Não definido | `0.875rem` | O texto de botões, campos e rótulos. `.sm` é 0,875 dele e `.lg` 1,0625, e dicas e selos são passos menores. Sem ele, o texto de um controle segue o da página, e `.sm` e `.lg` mantêm `0.875rem` e `1.0625rem`.                  |
 
 Para uma densidade própria, defina você os tokens:
 
@@ -312,7 +312,7 @@ Para uma densidade própria, defina você os tokens:
 
 `.compact` é uma classe modificadora, então aceita as variantes de breakpoint e se compõe em uma classe sua: `class="md:compact"` mantém alvos de toque em tamanho cheio no celular e fica densa a partir do breakpoint `md`.
 
-- **Os seus utilitários de espaçamento o seguem.** Um `gap-4` dentro de `.compact` mede `0.8rem`. Para manter um, escreva um valor fixo, ou defina `--spacing` de novo em um elemento dentro da região.
+- **Cada utilitário da sua escala de espaçamento o segue.** Um `gap-4` dentro de `.compact` mede `0.8rem`, e uma barra lateral `w-64` mede `12.8rem` em vez de `16rem`. Para manter um, escreva um valor fixo, como `w-[16rem]`, ou defina `--spacing` de novo em um elemento dentro da região.
 - **Um `--spacing` seu fora de camadas vence no mesmo elemento.** `.compact` define os tokens na camada de cascata do pacote, então vence um `--spacing` no seu `@theme` do Tailwind, mas um `:root { --spacing: 0.3rem }` simples vence `.compact` no `<html>`. Coloque a classe no `<body>` ou em um contêiner.
 - **Um botão preenche a sua altura exatamente.** Com `--control-text` definido, o preenchimento vertical de um botão é o que a altura deixa depois da linha do rótulo, então ele se alinha com um campo ao lado em qualquer tamanho de texto e altura de linha.
 - **Um grupo de entrada define o próprio texto.** O controle e os botões dentro dele seguem o passo de tamanho do grupo, não `--control-text`.

@@ -2,7 +2,7 @@
 title: Botões
 description: Ações destrutivas e secundárias, botões de ícone, tamanhos, links com cara de botão, estados desabilitados e como carregar ícones.
 order: 1
-source: c4127c479567dd763b978f6e2b78f486206ad700
+source: 6c3e4764b193adb8dc12ed9619cbf619d2c618c8
 ---
 
 # Botões
@@ -58,6 +58,8 @@ Quando um botão preenchido tem o foco do teclado, uma linha de 2px da cor da p�
 | `.p-xs`   | O padding mais justo (0.5rem nas laterais, 0.125rem em cima e embaixo). Também remove a altura mínima, para que o botão caiba numa célula de tabela ou numa toolbar densa. |
 | `.p-sm`   | Padding compacto (0.625rem nas laterais, 0.25rem em cima e embaixo).                                                                                                       |
 | `.p-lg`   | Padding espaçoso (1.5rem nas laterais, 0.75rem em cima e embaixo).                                                                                                         |
+
+Os tamanhos acima são os padrões. Sob `.compact`, ou com os tokens de densidade definidos, eles seguem `--control-height`, `--control-text` e `--spacing`; veja [Densidade](./theming.md#densidade).
 
 Uma classe de tamanho e uma de padding podem ser combinadas. Só o `.p-xs` remove a altura mínima de um botão com rótulo; todas as outras combinações a mantêm. Num botão de ícone, qualquer classe `.p-*` remove o tamanho mínimo, e o botão passa a ter o tamanho do ícone mais esse padding: 0.125rem, 0.25rem ou 0.75rem ao redor.
 
