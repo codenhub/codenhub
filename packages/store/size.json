@@ -68,9 +68,9 @@
               }
             },
             "src/json.ts": {
-              "bytes": 1309,
+              "bytes": 1402,
               "declarations": {
-                "findProblem": 772,
+                "findProblem": 865,
                 "isPlainPrototype": 205,
                 "encodeJson": 112,
                 "formatPath": 112,
@@ -130,8 +130,8 @@
               "bytes": 25
             }
           },
-          "gzip": 2188,
-          "minified": 5800
+          "gzip": 2217,
+          "minified": 5893
         },
         "durableObjectDriver": {
           "files": {
@@ -272,9 +272,9 @@
           }
         },
         "src/json.ts": {
-          "bytes": 1303,
+          "bytes": 1396,
           "declarations": {
-            "findProblem": 772,
+            "findProblem": 865,
             "isPlainPrototype": 205,
             "encodeJson": 112,
             "formatPath": 112,
@@ -371,9 +371,9 @@
           }
         }
       },
-      "gzip": 3760,
-      "minified": 10576,
-      "sha256": "a9c0a49754c075c96f510ffcdf8b363e4cb446431ad21f247b3288d31f369775"
+      "gzip": 3788,
+      "minified": 10669,
+      "sha256": "401231e18eaa32c06b16e84fdef8dc59ff7e866997606b0463eccb78d5d5a3d6"
     },
     "./node": {
       "exports": {

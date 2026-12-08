@@ -120,6 +120,16 @@ describe("encodeJson", () => {
       );
     });
 
+    it.each([
+      ["a regular expression match, which carries index, input and groups", "abc".match(/b/u), "value"],
+      ["an array given a member", { list: Object.assign([1, 2], { total: 3 }) }, "value.list"],
+      ["an empty array given a member", Object.assign([], { note: "x" }), "value"],
+    ])("refuses %s, which JSON would drop", (_, value, path) => {
+      expect(() => encodeJson(value, "set")).toThrow(
+        new TypeError(`set: ${path} must be an array with no members besides its items.`),
+      );
+    });
+
     it("names the path of a refused value inside objects and arrays", () => {
       expect(() => encodeJson({ items: [{ at: new Date(0) }] }, "update")).toThrow(
         new TypeError("update: value.items[0].at must be a plain object, an array or a primitive."),

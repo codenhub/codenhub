@@ -149,7 +149,8 @@ export interface Store<TValue, TInput = TValue> {
  * @remarks
  * Numbers must be finite. Objects must be plain: created by a literal, `JSON.parse` or
  * `Object.create(null)`. A `Date`, `Map`, class instance, `bigint`, function or `undefined` inside an
- * array is refused, since JSON would change or drop it. An object member whose value is `undefined` is
+ * array is refused, since JSON would change or drop it, and so is an array with members besides its
+ * items, such as a regular expression match. An object member whose value is `undefined` is
  * left out, as `JSON.stringify` does, so it still reads back as `undefined`.
  */
 export type JsonValue =

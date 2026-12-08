@@ -46,6 +46,11 @@ function findProblem(value: unknown, path: (string | number)[]): string | undefi
           }
           path.pop();
         }
+        // Every index holds a value by now, so any other enumerable key is a member, such as a regular
+        // expression match's `index`, that JSON would drop.
+        if (Object.keys(value).length !== value.length) {
+          return "must be an array with no members besides its items";
+        }
         return undefined;
       }
       const prototype: unknown = Object.getPrototypeOf(value);

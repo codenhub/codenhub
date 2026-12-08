@@ -7,10 +7,22 @@ export interface WebStorageDriverOptions {
    * The storage area, such as `sessionStorage`. It is read on every call, so a page where storage is
    * blocked fails each call instead of failing to create the driver.
    *
+   * Typed as the members the driver uses rather than as the DOM's `Storage`, which any storage area fits,
+   * so a project without the DOM library, such as a Cloudflare Worker, can check these declarations.
+   *
    * @defaultValue `globalThis.localStorage`
    */
-  readonly storage?: Storage;
+  readonly storage?: {
+    readonly length: number;
+    key(index: number): string | null;
+    getItem(key: string): string | null;
+    setItem(key: string, value: string): void;
+    removeItem(key: string): void;
+    clear(): void;
+  };
 }
+
+type StorageArea = NonNullable<WebStorageDriverOptions["storage"]>;
 
 const OPTIONS = ["storage"];
 
@@ -39,15 +51,15 @@ const OPTIONS = ["storage"];
  * @throws TypeError when an option is unknown.
  */
 export function webStorageDriver(options: WebStorageDriverOptions = {}): StoreDriver {
-  const given = readOptions(options, OPTIONS, "webStorageDriver").storage as Storage | undefined;
-  const area = (): Storage => {
+  const given = readOptions(options, OPTIONS, "webStorageDriver").storage as StorageArea | undefined;
+  const area = (): StorageArea => {
     const storage = given ?? globalThis.localStorage;
     if (storage === undefined) {
       throw new TypeError("webStorageDriver: this runtime has no localStorage.");
     }
     return storage;
   };
-  const list = (storage: Storage, prefix: string): string[] => {
+  const list = (storage: StorageArea, prefix: string): string[] => {
     const keys: string[] = [];
     for (let index = 0; index < storage.length; index++) {
       const key = storage.key(index);

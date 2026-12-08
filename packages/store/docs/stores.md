@@ -152,15 +152,16 @@ Accepted:
 
 Refused, with the fix for each:
 
-| Value                                               | Why                                                                | Store instead                                                    |
-| --------------------------------------------------- | ------------------------------------------------------------------ | ---------------------------------------------------------------- |
-| `NaN`, `Infinity`, `-Infinity`                      | JSON writes them as `null`.                                        | `null`, or a string such as `"Infinity"`.                        |
-| A `Date`                                            | It has a `toJSON` method, so it would come back as a string.       | `date.toISOString()`, and `new Date(text)` after reading.        |
-| Any object with a `toJSON` method                   | JSON would store what `toJSON` returns, not the object.            | Call `toJSON()` yourself and store its result.                   |
-| A `Map`, a `Set`, a class instance                  | JSON writes them as `{}` or as their fields, losing their type.    | `Object.fromEntries(map)`, `[...set]`, or the instance's fields. |
-| A `bigint`, a function, a symbol, `undefined`       | JSON throws for a `bigint` and drops or nulls the others.          | A `bigint` as a string; leave the rest out.                      |
-| `undefined` or a hole in an array, as in `[1, , 3]` | JSON writes it as `null`, so the array would read back different.  | `null`.                                                          |
-| Nesting deeper than 128 levels, or a circular value | Nothing real nests that deep; a circular value would never finish. | A flatter shape, or ids that point to other keys.                |
+| Value                                                                                                | Why                                                                | Store instead                                                    |
+| ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ | ---------------------------------------------------------------- |
+| `NaN`, `Infinity`, `-Infinity`                                                                       | JSON writes them as `null`.                                        | `null`, or a string such as `"Infinity"`.                        |
+| A `Date`                                                                                             | It has a `toJSON` method, so it would come back as a string.       | `date.toISOString()`, and `new Date(text)` after reading.        |
+| Any object with a `toJSON` method                                                                    | JSON would store what `toJSON` returns, not the object.            | Call `toJSON()` yourself and store its result.                   |
+| A `Map`, a `Set`, a class instance                                                                   | JSON writes them as `{}` or as their fields, losing their type.    | `Object.fromEntries(map)`, `[...set]`, or the instance's fields. |
+| A `bigint`, a function, a symbol, `undefined`                                                        | JSON throws for a `bigint` and drops or nulls the others.          | A `bigint` as a string; leave the rest out.                      |
+| `undefined` or a hole in an array, as in `[1, , 3]`                                                  | JSON writes it as `null`, so the array would read back different.  | `null`.                                                          |
+| An array with members besides its items, such as a regular expression match with `index` and `input` | JSON writes only the items, so the other members would be lost.    | `[...match]`, or an object holding the items and the members.    |
+| Nesting deeper than 128 levels, or a circular value                                                  | Nothing real nests that deep; a circular value would never finish. | A flatter shape, or ids that point to other keys.                |
 
 One case is accepted on purpose: an object member whose value is `undefined` is left out, as `JSON.stringify` does. `{ title: "Hello", folder: undefined }` stores as `{"title":"Hello"}`, and reading `folder` from it gives `undefined` again, so optional fields work as you expect.
 
