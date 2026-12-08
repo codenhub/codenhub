@@ -863,7 +863,14 @@ A Standard Schema validator, such as one from `@codenhub/validation`, zod or val
 
 ```ts
 export interface WebStorageDriverOptions {
-    readonly storage?: Storage;
+    readonly storage?: {
+        readonly length: number;
+        key(index: number): string | null;
+        getItem(key: string): string | null;
+        setItem(key: string, value: string): void;
+        removeItem(key: string): void;
+        clear(): void;
+    };
 }
 ```
 
@@ -872,10 +879,19 @@ What [`webStorageDriver`](#webstoragedriver) takes.
 #### WebStorageDriverOptions › storage
 
 ```ts
-readonly storage?: Storage;
+readonly storage?: {
+    readonly length: number;
+    key(index: number): string | null;
+    getItem(key: string): string | null;
+    setItem(key: string, value: string): void;
+    removeItem(key: string): void;
+    clear(): void;
+};
 ```
 
 The storage area, such as `sessionStorage`. It is read on every call, so a page where storage is blocked fails each call instead of failing to create the driver.
+
+Typed as the members the driver uses rather than as the DOM's `Storage`, which any storage area fits, so a project without the DOM library, such as a Cloudflare Worker, can check these declarations.
 
 **Default** — `globalThis.localStorage`
 
@@ -910,7 +926,7 @@ export type JsonValue = null | boolean | number | string | readonly JsonValue[] 
 
 A value JSON represents exactly, which is what every driver stores and reads back unchanged.
 
-Numbers must be finite. Objects must be plain: created by a literal, `JSON.parse` or `Object.create(null)`. A `Date`, `Map`, class instance, `bigint`, function or `undefined` inside an array is refused, since JSON would change or drop it. An object member whose value is `undefined` is left out, as `JSON.stringify` does, so it still reads back as `undefined`.
+Numbers must be finite. Objects must be plain: created by a literal, `JSON.parse` or `Object.create(null)`. A `Date`, `Map`, class instance, `bigint`, function or `undefined` inside an array is refused, since JSON would change or drop it, and so is an array with members besides its items, such as a regular expression match. An object member whose value is `undefined` is left out, as `JSON.stringify` does, so it still reads back as `undefined`.
 
 ### MaybePromise
 

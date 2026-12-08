@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
+import ts from "typescript";
 import { beforeAll, describe, expect, it } from "vitest";
 
 const dist = new URL("../../dist/", import.meta.url);
@@ -34,5 +35,18 @@ describe("published declarations", () => {
       }
     }
     expect(outside).toEqual([]);
+  });
+
+  // A Cloudflare Worker project has neither the DOM library nor Node.js types, and checks declarations
+  // when `skipLibCheck` is off, so a browser type such as `Storage` in them fails its build.
+  it("compile without the DOM library or Node.js types", () => {
+    const program = ts.createProgram(
+      ["index.d.ts", "node.d.ts"].map((file) => fileURLToPath(new URL(file, dist))),
+      { lib: ["lib.es2024.d.ts"], types: [], noEmit: true, skipLibCheck: false, strict: true },
+    );
+    const problems = ts
+      .getPreEmitDiagnostics(program)
+      .map((diagnostic) => ts.flattenDiagnosticMessageText(diagnostic.messageText, " "));
+    expect(problems).toEqual([]);
   });
 });
