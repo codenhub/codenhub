@@ -1,6 +1,6 @@
 ---
 status: DRAFT
-last_updated: 2026-11-25
+last_updated: 2026-12-08
 scope: What `@codenhub/jwt` needs before its 0.1.0 release.
 ---
 
@@ -32,7 +32,7 @@ The changelog starts at 0.1.0 ([docs/changelog](../changelog/index.md)); there i
 
 ## Later / Possible
 
-Nothing yet.
+- **ML-DSA signatures (RFC 9964): `ML-DSA-44`, `ML-DSA-65`, `ML-DSA-87` and the `AKP` key type.** Added once an issuer that Symbolon or a consumer verifies signs with ML-DSA, or once Symbolon wants to issue post-quantum tokens. It was recorded after the December 2026 NSA, CISA, OpenAI and Anthropic statements on weaknesses found in classical public-key cryptography. Those statements named no algorithm and call none of them an immediate threat. Status as of 2026-12-08: RFC 9964 was published in May 2026. Web Crypto supports ML-DSA in Node.js 24.7 and later, Chrome, and Cloudflare Workers behind the `webcrypto_modern_algorithms` flag. Firefox and Safari support is unconfirmed, so browsers would need a fallback or the feature would be server-only. Among libraries, `jose` ships it; among identity providers, Keycloak and Duende IdentityServer are working on it, and no large hosted provider has announced it. Until it lands, an `AKP` entry in a JWKS is skipped like any other entry whose `alg` is not allowed (decision 12), so an issuer that adds one does not break verification. The cost to weigh when it is added: a signature of 2,420 to 4,627 bytes, which makes an ML-DSA-65 token about 4.6 KB, more than many cookie and header limits allow.
 
 ## Not Planned
 
