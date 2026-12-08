@@ -45,6 +45,25 @@ if (aestheticParam !== null && isKnownAesthetic(aestheticParam)) {
   currentAesthetic = storedAesthetic;
 }
 
+/* Density is a class on the preview root for the same reason: the nav keeps its
+   size, so what shrank is the page under review. `.compact` is the one preset the
+   package ships ([Theming → Density](../../docs/usage/theming.md#density)). */
+const DENSITIES = [
+  { label: "Default density", value: "" },
+  { label: "Compact", value: "compact" },
+];
+
+const densityParam = params.get("density");
+const storedDensity = localStorage.getItem("density");
+const isKnownDensity = (value) => DENSITIES.some((density) => density.value === value);
+let currentDensity = "";
+
+if (densityParam !== null && isKnownDensity(densityParam)) {
+  currentDensity = densityParam;
+} else if (storedDensity !== null && isKnownDensity(storedDensity)) {
+  currentDensity = storedDensity;
+}
+
 /* The native page names its root `native-root` because its tests address it by
    that id, so both names are accepted rather than renaming a fixture other specs
    depend on. */
@@ -65,6 +84,20 @@ const applyAesthetic = (value) => {
   root.classList.add(...classesOf(value));
 
   root.dataset.aesthetic = value || "default";
+};
+
+const applyDensity = (value) => {
+  const root = document.querySelector(PREVIEW_ROOT_SELECTOR);
+
+  if (!root) {
+    return;
+  }
+
+  root.classList.remove(...DENSITIES.map((density) => density.value).filter(Boolean));
+
+  if (value) {
+    root.classList.add(value);
+  }
 };
 
 document.addEventListener("DOMContentLoaded", () => {
@@ -116,6 +149,12 @@ document.addEventListener("DOMContentLoaded", () => {
                   `<option value="${aesthetic.value}"${aesthetic.value === currentAesthetic ? " selected" : ""}>${aesthetic.label}</option>`,
               ).join("")}
             </select>
+            <select id="density-select" class="select playground-aesthetic" data-testid="density-select" aria-label="Density">
+              ${DENSITIES.map(
+                (density) =>
+                  `<option value="${density.value}"${density.value === currentDensity ? " selected" : ""}>${density.label}</option>`,
+              ).join("")}
+            </select>
             <button id="environment-toggle" class="tooltip playground-control" data-testid="environment-toggle" data-tooltip-position="bottom">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M22 7.7c0-.6-.4-1.2-.8-1.5l-6.3-3.9a1.72 1.72 0 0 0-1.7 0l-10.3 6c-.5.2-.9.8-.9 1.4v6.6c0 .5.4 1.2.8 1.5l6.3 3.9a1.72 1.72 0 0 0 1.7 0l10.3-6c.5-.3.9-1 .9-1.5Z" />
@@ -153,6 +192,7 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   const aestheticSelect = document.getElementById("aesthetic-select");
+  const densitySelect = document.getElementById("density-select");
 
   /* The class lands after the first paint, so every component would animate from
      the default material to the aesthetic's on load. Suppressing transitions for
@@ -160,6 +200,7 @@ document.addEventListener("DOMContentLoaded", () => {
      animates, which is the part worth seeing. */
   documentRoot.dataset.booting = "true";
   applyAesthetic(currentAesthetic);
+  applyDensity(currentDensity);
   requestAnimationFrame(() => {
     requestAnimationFrame(() => {
       delete documentRoot.dataset.booting;
@@ -170,6 +211,12 @@ document.addEventListener("DOMContentLoaded", () => {
     currentAesthetic = aestheticSelect.value;
     localStorage.setItem("aesthetic", currentAesthetic);
     applyAesthetic(currentAesthetic);
+  });
+
+  densitySelect.addEventListener("change", () => {
+    currentDensity = densitySelect.value;
+    localStorage.setItem("density", currentDensity);
+    applyDensity(currentDensity);
   });
 
   themeToggle.setAttribute("aria-label", "Toggle theme");
@@ -188,6 +235,7 @@ document.addEventListener("DOMContentLoaded", () => {
     new CustomEvent("playground:nav-ready", {
       detail: {
         aestheticSelect,
+        densitySelect,
         environmentToggle,
         nav,
         routeLinks: [...nav.querySelectorAll(".playground-nav-links a")],

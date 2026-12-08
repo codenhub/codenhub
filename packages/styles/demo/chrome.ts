@@ -34,6 +34,7 @@ const NPM_ICON = `<svg aria-hidden="true" viewBox="0 0 24 24">
 /** The `playground:nav-ready` `CustomEvent` detail `playground.js` dispatches. */
 interface PlaygroundNavReadyDetail {
   aestheticSelect: HTMLSelectElement;
+  densitySelect: HTMLSelectElement;
   environmentToggle: HTMLButtonElement;
   nav: HTMLElement;
   routeLinks: HTMLAnchorElement[];
@@ -89,7 +90,9 @@ function syncPill(): void {
 
 /**
  * `environmentToggle` is deliberately unused: the vanilla/build switch is a
- * development affordance, and a deployed reference runs one build. Not
+ * development affordance, and a deployed reference runs one build.
+ * `densitySelect` is unused too: it exists to review the compact values,
+ * which are not settled for a public reference yet. Not
  * appending it anywhere is what drops it -- `nav`, which still holds it, is
  * replaced wholesale rather than edited in place.
  */
