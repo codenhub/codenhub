@@ -90,13 +90,16 @@ function syncPill(): void {
 
 /**
  * `environmentToggle` is deliberately unused: the vanilla/build switch is a
- * development affordance, and a deployed reference runs one build.
- * `densitySelect` is unused too: it exists to review the compact values,
- * which are not settled for a public reference yet. Not
+ * development affordance, and a deployed reference runs one build. Not
  * appending it anywhere is what drops it -- `nav`, which still holds it, is
  * replaced wholesale rather than edited in place.
  */
-function buildHeader({ aestheticSelect, routeLinks, themeToggle }: PlaygroundNavReadyDetail): HTMLElement {
+function buildHeader({
+  aestheticSelect,
+  densitySelect,
+  routeLinks,
+  themeToggle,
+}: PlaygroundNavReadyDetail): HTMLElement {
   for (const link of routeLinks) {
     link.setAttribute("href", rebase(link.getAttribute("href") ?? "/"));
   }
@@ -112,6 +115,7 @@ function buildHeader({ aestheticSelect, routeLinks, themeToggle }: PlaygroundNav
 
   toPill(themeToggle);
   aestheticSelect.classList.add("demo-aesthetic");
+  densitySelect.classList.add("demo-aesthetic");
 
   const navLinks = resolveNavLinks({
     docsUrl: packageDocsUrl("https://docs.codenhub.dev", "styles"),
@@ -141,6 +145,7 @@ function buildHeader({ aestheticSelect, routeLinks, themeToggle }: PlaygroundNav
   `;
 
   const actions = header.querySelector<HTMLElement>(".shell-actions");
+  actions?.insertBefore(densitySelect, actions.firstChild);
   actions?.insertBefore(aestheticSelect, actions.firstChild);
   actions?.append(themeToggle);
   header.querySelector<HTMLElement>(".demo-routes")?.append(...routeLinks);
