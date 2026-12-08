@@ -429,6 +429,23 @@ module.exports = {
 module.exports = {};
 ```
 
+### Desktop webviews
+
+The reset gives the page a thin scrollbar in the brand colors by setting `scrollbar-width` and `scrollbar-color` on every element. Given either property, Chromium draws the platform's own scrollbar. Edge and Chrome on Windows 11 draw the thin modern one, but WebView2, which hosts such as Tauri use on Windows, keeps the classic Windows scrollbar with arrow buttons, so the desktop build of an app looks different from its web build.
+
+To draw the same scrollbar there, reset both properties in your own stylesheet, unlayered or in a layer after the package's. Chromium and Safari then draw it from the `::-webkit-scrollbar` parts the reset also sets, and Firefox, which has no such parts, keeps the thin scrollbar:
+
+```css
+@supports selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: auto;
+    scrollbar-color: auto;
+  }
+}
+```
+
+The rule applies wherever the stylesheet loads, so a web build that shares it draws the same scrollbar in Chrome and Edge too. Put it in a stylesheet only the desktop build loads to keep the web's.
+
 ## Verifying it worked
 
 After the import, render one styled element and confirm it picked up the package's tokens rather than the browser default:
