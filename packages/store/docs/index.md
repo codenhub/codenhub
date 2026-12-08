@@ -7,7 +7,7 @@ description: What StoreSystem is for, a first store, the ideas behind it, requir
 
 `@codenhub/store` (StoreSystem) reads and writes JSON values by key, with the same API in a browser, on a Node.js server, and in a Cloudflare Worker. You pick where the values live, called the **driver**, and the store takes care of what every app otherwise writes by hand around `localStorage.getItem` and its cousins: turning values into text and back, refusing values that would not survive the trip, checking what comes back, keeping two writes to one key from trampling each other, and telling a full disk apart from a bug.
 
-It fits data that is naturally looked up by a name: user settings, unsent drafts, a shopping cart, a cached page, a per-user counter. It is not a database, and the end of this page says what to use when you need one.
+It fits data that is naturally looked up by a name: user settings, unsent drafts, a shopping cart, a cached page, a per-user counter. On a driver that keeps data, such as IndexedDB or the file system, it can also hold everything a small app owns, such as a task manager's tasks or a chat app's messages, kept one record per key; [Keeping an app's data](stores.md#keeping-an-apps-data) shows how. It is not a database, and the end of this page says what to use when you need one.
 
 ## Installation
 
@@ -101,7 +101,7 @@ Knowing where the edges are saves a rewrite later, so here they are:
 
 ## Reading path
 
-1. [Using a store](stores.md): every method, keys and prefixes, which values are accepted, validating with a schema, and how calls are ordered. It grows the drafts store into a realistic one.
+1. [Using a store](stores.md): every method, keys and prefixes, which values are accepted, validating with a schema, how calls are ordered, and keeping an app's data in stores. It grows the drafts store into a realistic one.
 2. [Drivers](drivers.md): choosing where values live, each driver's options, limits and failure modes, and writing a driver of your own.
 3. [Errors](errors.md): `TypeError` versus `StoreError`, every error code with what triggers it and how to fix it, logging, and user-facing messages with `@codenhub/error`.
 
