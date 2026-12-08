@@ -1250,6 +1250,9 @@ const UNDECLARED_DOCUMENTED_TOKENS = new Set([
   // Computed on the focused element, never declared -- see `theme.css`.
   "--focus-ring",
   "--focus-ring-offset",
+  // Unset by default, so a control's text follows the page's; only `.compact`
+  // or a project sets it -- see docs/internal/density.md.
+  "--control-text",
   // A Tailwind breakpoint: it exists only in a `/tw` consumer's build.
   "--breakpoint-xs",
 ]);

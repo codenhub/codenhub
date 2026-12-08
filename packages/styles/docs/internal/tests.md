@@ -1,6 +1,6 @@
 ---
 status: APPROVED
-last_updated: 2026-12-06
+last_updated: 2026-12-08
 scope: `@codenhub/styles` package test strategy.
 ---
 
@@ -50,6 +50,7 @@ packages/styles/
       buttons.spec.ts
       components.spec.ts
       contrast.spec.ts
+      density.spec.ts
       environment.spec.ts
       feedback.spec.ts
       fixtures.ts
@@ -169,7 +170,7 @@ Node-based Vitest checks validate every published target. Every compiled export 
 | `dist/aesthetics/sketch.css`               | 14,905   | 2,092  | 15,350  |
 | `dist/classes.json`                        | 97,046   | 7,045  | 99,000  |
 | `dist/utilities.json`                      | 98,190   | 16,003 | 101,700 |
-| `/button/tw`, a page with `btn primary`    | 22,947   |        | 23,500  |
+| `/button/tw`, a page with `btn primary`    | 23,567   |        | 24,250  |
 | `/button/tw`, a page with no package class | 10,025   |        | 10,350  |
 | `/tw`, a page with `btn primary`           | 35,298   |        | 36,400  |
 

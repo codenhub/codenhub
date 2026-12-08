@@ -126,7 +126,7 @@
     @compose surface;
     z-index: var(--z-popover);
     width: max-content;
-    max-width: calc(var(--spacing) * 72);
+    max-width: 18rem;
     padding-inline: calc(var(--spacing) * 2.5);
     padding-block: calc(var(--spacing) * 2);
     font-size: var(--text-sm);

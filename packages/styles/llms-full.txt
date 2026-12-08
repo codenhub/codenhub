@@ -1538,6 +1538,8 @@ When a filled button has keyboard focus, a 2px line of the page color runs insid
 | `.p-sm` | Compact padding (0.625rem sides, 0.25rem top and bottom).                                                                                    |
 | `.p-lg` | Roomy padding (1.5rem sides, 0.75rem top and bottom).                                                                                        |
 
+The sizes above are the defaults. Under `.compact`, or with the density tokens set, they follow `--control-height`, `--control-text`, and `--spacing` instead; see [Density](docs/usage/theming.md#density).
+
 A size class and a padding class can be combined. Only `.p-xs` removes the minimum height of a labeled button; every other combination keeps it. On an icon button, any `.p-*` class removes the minimum size and the button sizes to its icon plus that padding: 0.125rem, 0.25rem, or 0.75rem around it.
 
 A label stays on one line while it fits. When the button's container is narrower than the label, the label wraps inside the button, balanced across its lines, and the button grows taller, so a long label does not make a narrow screen scroll sideways. A label wraps only between words: a single word wider than the container, such as a long German compound, still runs past the button's edge. To break that word too, add `overflow-wrap: anywhere` to the button; in a row it then also lets the button shrink below its longest word, so a short label can break mid-word when the row is tight. A button in a row with other items, such as a toolbar, shrinks like any flex item when the row runs out of room, so its label may wrap onto two lines rather than push its neighbors out of the row and make it scroll sideways. An icon button has no label to wrap, so it keeps its square and does not shrink. To keep a label on one line anyway, add `white-space: nowrap` to the button: it then shrinks no narrower than its label.
@@ -1651,6 +1653,8 @@ A text control is at least 2.5rem tall (`--control-height`), the same height as 
 | `.lg`   | 3rem   | 1rem         | 1.0625rem |
 
 The corners scale with the size, as a button's do. A `.textarea` keeps its 7rem minimum height at every size; the class changes its text, padding, and corners. Size an `.input-group` on the group, not on the control inside it: the control and its adornments take the group's text size.
+
+The sizes above are the defaults. Under `.compact`, or with the density tokens set, they follow `--control-height`, `--control-text`, and `--spacing` instead; see [Density](docs/usage/theming.md#density).
 
 ```html
 <div class="cluster tight">
@@ -2423,7 +2427,8 @@ The four `--elevation-*` shadows are for elements you style yourself. They are s
 | `--radius-small`           | `0.25rem`                                              | Corner of small chips: `.kbd` and `.code`.                                                                      |
 | `--radius-control`         | `0.5rem`                                               | Corner of buttons, fields, and tooltip bubbles.                                                                 |
 | `--radius-surface`         | `0.875rem`                                             | Corner of cards, panels, and alerts.                                                                            |
-| `--control-height`         | `2.5rem`                                               | Minimum height of a default button and a text control.                                                          |
+| `--control-height`         | `2.5rem`                                               | Height of a default button and a text control; `.sm` and `.lg` are 0.8 and 1.2 of it. See [Density](#density).  |
+| `--control-text`           | Not set                                                | Text of buttons, fields, and labels. When unset, a control's text follows the page's. See [Density](#density).  |
 | `--border-width`           | `1px`                                                  | Border width.                                                                                                   |
 | `--elevation-color`        | `rgb(15 23 42 / 0.08)` light, `rgb(0 0 0 / 0.55)` dark | The shadow color the four elevations use. Heavier on a dark page, where a light shadow would not show.          |
 | `--elevation-none`         | `none`                                                 | No shadow.                                                                                                      |
@@ -2441,6 +2446,41 @@ The four `--elevation-*` shadows are for elements you style yourself. They are s
 | `--breakpoint-xs`          | `30rem`                                                | The `xs:` responsive breakpoint. Only in a `/tw` build; the compiled entrypoints do not declare it.             |
 
 Each `--elevation-*` shadow is made of the listed parts, each in `--elevation-color`. The four shadows are composed once, on the root, so an `--elevation-color` you set on a container does not reach them: set it on `:root`, or set the `--elevation-*` token itself on the container. The elevation classes, such as `.card.raised`, read `--elevation-color` on the element and follow a container's value, with one exception: every aesthetic class sets its own `--elevation-color` on its region. A value set above a `.glass` or `.pixel` region does not reach inside it. Set it on the aesthetic's element itself, where your utility or unlayered CSS beats the class, or on an element inside the region. Under glass, a surface's shadow is built on the `.glass` element, so only a value set there changes it. Under `.neobrutalism` the shadow is drawn in the intent or the ink, and `.cyber` draws no depth, so neither reads the token. The hover step that deepens a fill under the pointer is a presentation token, `--hover-step`; see [Customizing](docs/usage/customizing.md#presentation-tokens).
+
+## Density
+
+A dense interface, such as a settings screen, an admin table, or a sidebar, uses the same components at smaller sizes. Three tokens size every component at every size step, and `.compact` sets them to compact values, on the whole page or on one region:
+
+```html
+<html class="compact">
+  …
+</html>
+
+<aside class="compact">…</aside>
+```
+
+| Token              | Default   | `.compact` | What follows it                                                                                                                                                                                                               |
+| ------------------ | --------- | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--spacing`        | `0.25rem` | `0.2rem`   | The padding of every component and most of its gaps, the size of checkboxes, radios, switches, and badges, and every utility on your spacing scale, such as `p-4`, `gap-2`, `w-64`, and `size-4`.                             |
+| `--control-height` | `2.5rem`  | `2rem`     | The height of buttons, fields, selects, and input groups. `.sm` is 0.8 of it and `.lg` 1.2.                                                                                                                                   |
+| `--control-text`   | Not set   | `0.875rem` | The text of buttons, fields, and labels. `.sm` is 0.875 of it and `.lg` 1.0625, and hints and badges are smaller steps. When unset, a control's text follows the page's, and `.sm` and `.lg` keep `0.875rem` and `1.0625rem`. |
+
+For a density of your own, set the tokens yourself:
+
+```css
+.roomy {
+  --spacing: 0.3rem;
+  --control-height: 3rem;
+  --control-text: 1.125rem;
+}
+```
+
+`.compact` is a modifier class, so it takes the breakpoint variants and composes into a class of your own: `class="md:compact"` keeps full-size touch targets on a phone and turns dense from the `md` breakpoint up.
+
+- **Every utility on your spacing scale follows it.** A `gap-4` inside `.compact` is `0.8rem`, and a `w-64` sidebar is `12.8rem` rather than `16rem`. To keep one, write a fixed value, such as `w-[16rem]`, or set `--spacing` back on an element inside the region.
+- **An unlayered `--spacing` of yours beats it on the same element.** `.compact` sets the tokens in the package's cascade layer, so it wins over a `--spacing` in your Tailwind `@theme`, but a plain `:root { --spacing: 0.3rem }` beats `.compact` on `<html>`. Put the class on `<body>` or on a wrapper instead.
+- **A button fills its height exactly.** With `--control-text` set, a button's vertical padding is what its height leaves after the label's line, so it lines up with a field beside it at any text size and line height.
+- **An input group sets its own text.** The control and buttons inside it follow the group's size step, not `--control-text`.
 
 ## Fonts
 

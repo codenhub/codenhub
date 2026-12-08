@@ -523,9 +523,6 @@
 @layer utilities {
   .ipt {
     @compose text-control;
-    height: var(--control-height, 2.5rem);
-    padding-inline: calc(var(--spacing) * 3);
-    padding-block: calc(var(--spacing) * 2);
 
     /* After the `@apply`, not before: it inlines `text-control`'s own resting
        geometry at that point, so a component's defaults written above it lose to
@@ -546,14 +543,16 @@
        the same 2rem and 3rem heights, the same text sizes, and the same
        `--_scale-size` step `box` scales the corner by. Flags, read here, for the
        reason `btn` gives. */
-    --_sm-h: var(--_size-sm) 2rem;
-    --_lg-h: var(--_size-lg) 3rem;
-    --_sm-px: var(--_size-sm) 0.625rem;
-    --_lg-px: var(--_size-lg) 1rem;
-    --_sm-py: var(--_size-sm) 0.25rem;
-    --_lg-py: var(--_size-lg) 0.625rem;
-    --_sm-text: var(--_size-sm) var(--text-sm);
-    --_lg-text: var(--_size-lg) 1.0625rem;
+    --_sm-h: var(--_size-sm) calc(var(--control-height, 2.5rem) * 0.8);
+    --_lg-h: var(--_size-lg) calc(var(--control-height, 2.5rem) * 1.2);
+    --_sm-px: var(--_size-sm) calc(var(--spacing) * 2.5);
+    --_lg-px: var(--_size-lg) calc(var(--spacing) * 4);
+    --_sm-py: var(--_size-sm) var(--spacing);
+    --_lg-py: var(--_size-lg) calc(var(--spacing) * 2.5);
+    --_ct-sm: calc(var(--control-text) * 0.875);
+    --_sm-text: var(--_size-sm) var(--_ct-sm, var(--text-sm));
+    --_ct-lg: calc(var(--control-text) * 1.0625);
+    --_lg-text: var(--_size-lg) var(--_ct-lg, 1.0625rem);
     --_sm-leading: var(--_size-sm) var(--text-sm--line-height);
     --_sm-scale: var(--_size-sm) 0.75;
     --_lg-scale: var(--_size-lg) 1.25;
@@ -561,9 +560,9 @@
 
     height: var(--_sm-h, var(--_lg-h, var(--control-height, 2.5rem)));
     min-height: var(--_sm-h, var(--_lg-h, var(--control-height)));
-    padding-inline: var(--_sm-px, var(--_lg-px, 0.75rem));
-    padding-block: var(--_sm-py, var(--_lg-py, 0.5rem));
-    font-size: var(--_sm-text, var(--_lg-text, inherit));
+    padding-inline: var(--_sm-px, var(--_lg-px, calc(var(--spacing) * 3)));
+    padding-block: var(--_sm-py, var(--_lg-py, calc(var(--spacing) * 2)));
+    font-size: var(--_sm-text, var(--_lg-text, var(--control-text, inherit)));
     line-height: var(--_sm-leading, inherit);
   }
 
@@ -582,7 +581,7 @@
        The tracking reads `--_script-tracking` first, as the text styles do, so
        it is off in a script that joins its letters; see `typography.rules.css`. */
     :where(&) {
-      font-size: 1rem;
+      font-size: var(--control-text, 1rem);
       font-weight: 500;
       letter-spacing: var(--_script-tracking, 0.025em);
     }
@@ -591,7 +590,8 @@
   /* A hint wraps, so it takes `text-sm`'s leading like the package's other 14px
      text rather than a line height equal to its size, where wrapped lines touch. */
   .hint {
-    font-size: var(--text-sm);
+    --_ct-sm: calc(var(--control-text) * 0.875);
+    font-size: var(--_ct-sm, var(--text-sm));
     line-height: var(--tw-leading, var(--text-sm--line-height));
 
     /* The page's secondary ink, or a plate's ink on a solid surface, as a
@@ -616,8 +616,6 @@
   /* A ghost, edged, unelevated multi-line text control. */
   .textarea {
     @compose text-control;
-    padding-inline: calc(var(--spacing) * 3);
-    padding-block: calc(var(--spacing) * 2);
 
     --_d-fill: 0%;
     --_d-fg-on-fill: 0%;
@@ -631,25 +629,27 @@
        instead. See docs/internal/model-intent.md#intent. */
     --_fg-own: var(--intent-strong);
 
-    min-height: calc(var(--spacing) * 28);
+    min-height: 7rem;
     resize: vertical;
 
     /* The size steps `ipt` takes, for its text, padding, and corner. Its
        height is its rows, so it keeps its own floor. */
-    --_sm-px: var(--_size-sm) 0.625rem;
-    --_lg-px: var(--_size-lg) 1rem;
-    --_sm-py: var(--_size-sm) 0.25rem;
-    --_lg-py: var(--_size-lg) 0.625rem;
-    --_sm-text: var(--_size-sm) var(--text-sm);
-    --_lg-text: var(--_size-lg) 1.0625rem;
+    --_sm-px: var(--_size-sm) calc(var(--spacing) * 2.5);
+    --_lg-px: var(--_size-lg) calc(var(--spacing) * 4);
+    --_sm-py: var(--_size-sm) var(--spacing);
+    --_lg-py: var(--_size-lg) calc(var(--spacing) * 2.5);
+    --_ct-sm: calc(var(--control-text) * 0.875);
+    --_sm-text: var(--_size-sm) var(--_ct-sm, var(--text-sm));
+    --_ct-lg: calc(var(--control-text) * 1.0625);
+    --_lg-text: var(--_size-lg) var(--_ct-lg, 1.0625rem);
     --_sm-leading: var(--_size-sm) var(--text-sm--line-height);
     --_sm-scale: var(--_size-sm) 0.75;
     --_lg-scale: var(--_size-lg) 1.25;
     --_scale-size: var(--_sm-scale, var(--_lg-scale));
 
-    padding-inline: var(--_sm-px, var(--_lg-px, 0.75rem));
-    padding-block: var(--_sm-py, var(--_lg-py, 0.5rem));
-    font-size: var(--_sm-text, var(--_lg-text, inherit));
+    padding-inline: var(--_sm-px, var(--_lg-px, calc(var(--spacing) * 3)));
+    padding-block: var(--_sm-py, var(--_lg-py, calc(var(--spacing) * 2)));
+    font-size: var(--_sm-text, var(--_lg-text, var(--control-text, inherit)));
     line-height: var(--_sm-leading, inherit);
   }
 
@@ -658,9 +658,6 @@
      arrow and a background image is the only thing a replaced element can paint. */
   .select {
     @compose text-control;
-    height: var(--control-height, 2.5rem);
-    padding-block: calc(var(--spacing) * 2);
-    padding-inline-start: calc(var(--spacing) * 3);
     padding-inline-end: calc(var(--spacing) * 10);
 
     --_d-fill: 0%;
@@ -686,14 +683,16 @@
     background-size: 0.3125rem 0.3125rem;
 
     /* The size steps `ipt` takes. The inline end keeps the chevron's room. */
-    --_sm-h: var(--_size-sm) 2rem;
-    --_lg-h: var(--_size-lg) 3rem;
-    --_sm-px: var(--_size-sm) 0.625rem;
-    --_lg-px: var(--_size-lg) 1rem;
-    --_sm-py: var(--_size-sm) 0.25rem;
-    --_lg-py: var(--_size-lg) 0.625rem;
-    --_sm-text: var(--_size-sm) var(--text-sm);
-    --_lg-text: var(--_size-lg) 1.0625rem;
+    --_sm-h: var(--_size-sm) calc(var(--control-height, 2.5rem) * 0.8);
+    --_lg-h: var(--_size-lg) calc(var(--control-height, 2.5rem) * 1.2);
+    --_sm-px: var(--_size-sm) calc(var(--spacing) * 2.5);
+    --_lg-px: var(--_size-lg) calc(var(--spacing) * 4);
+    --_sm-py: var(--_size-sm) var(--spacing);
+    --_lg-py: var(--_size-lg) calc(var(--spacing) * 2.5);
+    --_ct-sm: calc(var(--control-text) * 0.875);
+    --_sm-text: var(--_size-sm) var(--_ct-sm, var(--text-sm));
+    --_ct-lg: calc(var(--control-text) * 1.0625);
+    --_lg-text: var(--_size-lg) var(--_ct-lg, 1.0625rem);
     --_sm-leading: var(--_size-sm) var(--text-sm--line-height);
     --_sm-scale: var(--_size-sm) 0.75;
     --_lg-scale: var(--_size-lg) 1.25;
@@ -701,9 +700,9 @@
 
     height: var(--_sm-h, var(--_lg-h, var(--control-height, 2.5rem)));
     min-height: var(--_sm-h, var(--_lg-h, var(--control-height)));
-    padding-inline-start: var(--_sm-px, var(--_lg-px, 0.75rem));
-    padding-block: var(--_sm-py, var(--_lg-py, 0.5rem));
-    font-size: var(--_sm-text, var(--_lg-text, inherit));
+    padding-inline-start: var(--_sm-px, var(--_lg-px, calc(var(--spacing) * 3)));
+    padding-block: var(--_sm-py, var(--_lg-py, calc(var(--spacing) * 2)));
+    font-size: var(--_sm-text, var(--_lg-text, var(--control-text, inherit)));
     line-height: var(--_sm-leading, inherit);
 
     /* The chevron sits at the inline end, like the padding kept for it, so a
@@ -731,7 +730,7 @@
        the floor. */
     &:is([multiple], [size]:not([size="1"])) {
       height: auto;
-      padding-inline: var(--_sm-px, var(--_lg-px, 0.75rem));
+      padding-inline: var(--_sm-px, var(--_lg-px, calc(var(--spacing) * 3)));
       background-image: none;
     }
 
@@ -783,12 +782,14 @@
        the group is the field, and the control and its adornments inherit the
        text size. The control's height is the group's (below), so the group's
        floor is its height. */
-    --_sm-h: var(--_size-sm) 2rem;
-    --_lg-h: var(--_size-lg) 3rem;
-    --_sm-px: var(--_size-sm) 0.625rem;
-    --_lg-px: var(--_size-lg) 1rem;
-    --_sm-text: var(--_size-sm) var(--text-sm);
-    --_lg-text: var(--_size-lg) 1.0625rem;
+    --_sm-h: var(--_size-sm) calc(var(--control-height, 2.5rem) * 0.8);
+    --_lg-h: var(--_size-lg) calc(var(--control-height, 2.5rem) * 1.2);
+    --_sm-px: var(--_size-sm) calc(var(--spacing) * 2.5);
+    --_lg-px: var(--_size-lg) calc(var(--spacing) * 4);
+    --_ct-sm: calc(var(--control-text) * 0.875);
+    --_sm-text: var(--_size-sm) var(--_ct-sm, var(--text-sm));
+    --_ct-lg: calc(var(--control-text) * 1.0625);
+    --_lg-text: var(--_size-lg) var(--_ct-lg, 1.0625rem);
     --_sm-leading: var(--_size-sm) var(--text-sm--line-height);
     --_sm-scale: var(--_size-sm) 0.75;
     --_lg-scale: var(--_size-lg) 1.25;
@@ -798,8 +799,8 @@
     /* Public, read with their defaults, so a value set on any ancestor reaches
        the group. */
     gap: var(--input-group-gap, 0.5rem);
-    padding-inline: var(--input-group-padding, var(--_sm-px, var(--_lg-px, 0.75rem)));
-    font-size: var(--_sm-text, var(--_lg-text, inherit));
+    padding-inline: var(--input-group-padding, var(--_sm-px, var(--_lg-px, calc(var(--spacing) * 3))));
+    font-size: var(--_sm-text, var(--_lg-text, var(--control-text, inherit)));
     line-height: var(--_sm-leading, inherit);
 
     /* The focus ring the wrapper cannot get from `:focus-visible` -- a `<div>` is
@@ -1033,6 +1034,15 @@
       align-items: center;
 
       color: color-mix(in oklab, var(--_held-ink) var(--_held-on), var(--color-text-secondary));
+    }
+
+    /* The group is the field and sets the text size, its step included, so what
+       sits in it -- the control, an in-field button, a badge -- sizes its text
+       as it does with no density token set. Read inside, `--control-text` would
+       give an `.input-group.sm` full-size text. Zero specificity, so a value set
+       on the child itself still wins. */
+    :where(& > *) {
+      --control-text: initial;
     }
 
     /* The group is destructive when its control is invalid. Carried here for an
@@ -1429,8 +1439,8 @@
 
     /* The track's size is public, read with its default, so a value set on any
        ancestor reaches the switch; the knob is derived from it. */
-    --_switch-height: var(--switch-height, 1.25rem);
-    --_switch-width: var(--switch-width, 2.5rem);
+    --_switch-height: var(--switch-height, calc(var(--spacing) * 5));
+    --_switch-width: var(--switch-width, calc(var(--spacing) * 10));
     --_switch-gap: 1px;
     /* The edge an aesthetic draws as an inset ring rather than as a border
        (`.pixel`), present only while `--ui-shadow-edge` is declared -- the idiom

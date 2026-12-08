@@ -2,7 +2,7 @@
 title: Formularios
 description: Campos con etiqueta, pistas y errores, iconos y prefijos fijos, selects y toggles de checkbox, radio y switch.
 order: 2
-source: ee3488b3d60936482c5bd1f9f5c4d7835c12db89
+source: 42a5cbd33ea17412ebd1885bb029d05633a98a93
 ---
 
 # Formularios
@@ -39,6 +39,8 @@ Un control de texto mide al menos 2.5rem de alto (`--control-height`), la misma 
 | `.lg`       | 3rem   | 1rem            | 1.0625rem |
 
 Las esquinas escalan con el tamaño, como las de un botón. Un `.textarea` conserva su altura mínima de 7rem en todos los tamaños; la clase cambia su texto, su relleno y sus esquinas. Define el tamaño de un `.input-group` en el grupo, no en el control de dentro: el control y sus adornos toman el tamaño de texto del grupo.
+
+Los tamaños de arriba son los predeterminados. Bajo `.compact`, o con los tokens de densidad definidos, siguen `--control-height`, `--control-text` y `--spacing`; ver [Densidad](./theming.md#densidad).
 
 ```html
 <div class="cluster tight">

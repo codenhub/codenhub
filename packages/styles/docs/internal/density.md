@@ -40,14 +40,18 @@ Three inherited tokens carry density. Every component size derives from one of t
 
 A size step is a ratio of the token, not a value of its own. The ratios are today's values divided by today's defaults, so nothing renders differently:
 
-| Step  | Height                          | Padding                            | Text                                   |
-| ----- | ------------------------------- | ---------------------------------- | -------------------------------------- |
-| `.sm` | `--control-height` × 0.8 (2rem) | the default × 0.75 (`--_sm-scale`) | `--control-text` × 0.875 (`--text-sm`) |
-| `.lg` | `--control-height` × 1.2 (3rem) | the default × 1.25 (`--_lg-scale`) | `--control-text` × 1.0625 (1.0625rem)  |
+| Step  | Height                          | Text                                   |
+| ----- | ------------------------------- | -------------------------------------- |
+| `.sm` | `--control-height` × 0.8 (2rem) | `--control-text` × 0.875 (`--text-sm`) |
+| `.lg` | `--control-height` × 1.2 (3rem) | `--control-text` × 1.0625 (1.0625rem)  |
 
-The padding ratios are the ones `box` already scales corners and depth by, so a step now scales a control's whole box by one number.
+Padding is a multiple of `--spacing` at every step and padding class, at today's values: a button's inline padding is 4 units, 3 at `.sm`, and 5 at `.lg`; a card's is 5, and 2, 3, and 8 at `.p-xs`, `.p-sm`, and `.p-lg`. The block padding of `.sm` is not 0.75 of the default's: 1 unit against 2, less the line, so the floor and not the content sets the height of a `.btn.sm`, as it did.
 
-What stays fixed on purpose: line width, radius, and depth; layout widths such as the tooltip's 18rem and the `--layout-*` tokens; the scrollbar. Those that read `--spacing` today and are layout or chrome rather than a control's size, the tooltip's maximum width and the scrollbar's width, take a value of their own, at today's size.
+A button's height is its content's, with `--control-height` as a floor, and at the default step the content fills the floor exactly only for 16px text at a 1.5 leading. At the compact values a label's line is 21px and the spacing-based padding 2 × (0.4rem − 1px), so a compact button measured 33.8px beside a 32px field. With `--control-text` set, a button's block padding at each size step is what its height leaves after the label's line and the line `box` draws, `(height − 1lh) / 2 − line`, so the label fills the step at any text size and leading. While the token is unset the button keeps the spacing-based padding, so nothing renders differently. A padding class and an icon button keep their own padding ahead of it. `lh` is below the browser floor ([Browser support](./browser-support.md)).
+
+Inside an `.input-group` the group is the field and sets the text size, its step included. Every child of the group restates `--control-text` as `initial` at zero specificity, so the control and an in-field button inherit the group's text, as they do with the token unset, and an `.input-group.sm` in a compact region does not hold full-size text.
+
+What stays fixed on purpose: line width, radius, and depth; layout widths such as the tooltip's 18rem and the `--layout-*` tokens; the scrollbar. Those that read `--spacing` today and are layout or chrome rather than a control's size, the tooltip's maximum width and the scrollbar's width, take a value of their own, at today's size, as does a textarea's 7rem minimum height. The layout helpers' gaps follow `--layout-gap` and their `.tight` and `.loose` steps stay fixed: layout belongs to the page, not to a control's size.
 
 ### The preset
 
@@ -66,11 +70,11 @@ Compact values, from what Symbolon chose ([#759](https://github.com/codenhub/cod
 
 Its layer decides what it beats. `utilities.families` comes after `theme`, so on the same element `.compact` wins over a project's `--spacing` set in its Tailwind `@theme` or in a layered rule. A project's own unlayered rule beats it there, as an unlayered rule beats every layered one: `<html class="compact">` with an unlayered `:root { --spacing: 0.3rem }` keeps that spacing and takes only the compact height and text. The public documentation says so.
 
-The three tokens are the density contract, documented with the other public tokens in `docs/usage/customizing.md`; the preset is one set of values for them. A project that wants its own density sets the three tokens itself, and a later preset is one more class that sets them, with no new mechanism.
+The three tokens are the density contract, documented with the other public tokens in [Theming → Density](../usage/theming.md#density); the preset is one set of values for them. A project that wants its own density sets the three tokens itself, and a later preset is one more class that sets them, with no new mechanism.
 
 ### What changes for a project
 
-- **No class, no change.** With none of the tokens set, every computed size is today's. The browser suite holds the sizes it already measures, and a new test compares the computed height, padding, and text of each component at each step with the values before the change.
+- **No class, no change.** With none of the tokens set, every computed size is today's. The browser suite holds the sizes it already measures, and `tests/browser/density.spec.ts` compares the computed height, padding, and text of each component at each step with the values before the change, which the same test passed against the source before it.
 - **A project that changed `--spacing`**, such as a Tailwind project with `--spacing: 0.3rem` in its `@theme`, sees its buttons, fields, cards, and panels follow it, where today only badges, checkboxes, and the like do. That is the inconsistency this removes, but it is a visible change for that project, so the changelog says so.
 - **A project's own spacing utilities shrink inside `.compact`**, because they read `--spacing` too: a `gap-4` in a compact sidebar is 0.8rem. In a dense region that is usually wanted; a utility with a fixed value, or `--spacing` set back on an inner element, opts out.
 

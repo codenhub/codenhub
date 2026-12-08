@@ -74,7 +74,8 @@
     "aesthetic": ["glass-liquid"],
     "state": ["disabled", "interactive", "hoverable", "pressable", "active", "indeterminate"],
     "layout": ["vertical", "horizontal", "between", "tight", "loose", "narrow", "wide"],
-    "rule": ["ruled", "ruleless"]
+    "rule": ["ruled", "ruleless"],
+    "density": ["compact"]
   },
   "material": {
     "--ui-corner": {

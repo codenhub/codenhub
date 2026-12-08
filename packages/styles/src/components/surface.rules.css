@@ -40,16 +40,16 @@
        the lines below compute only while theirs is up, so `@apply card p-xs`
        carries the step. `--_scale-pad` is the step `box` scales the corner
        and the depth by; `flush` leaves it alone. */
-    --_xs-pad: var(--_m-p-xs) 0.5rem;
-    --_sm-pad: var(--_m-p-sm) 0.75rem;
-    --_lg-pad: var(--_m-p-lg) 2rem;
+    --_xs-pad: var(--_m-p-xs) calc(var(--spacing) * 2);
+    --_sm-pad: var(--_m-p-sm) calc(var(--spacing) * 3);
+    --_lg-pad: var(--_m-p-lg) calc(var(--spacing) * 8);
     --_flush-pad: var(--_m-flush) 0px;
     --_xs-scale: var(--_m-p-xs) 0.5;
     --_sm-scale: var(--_m-p-sm) 0.75;
     --_lg-scale: var(--_m-p-lg) 1.25;
     --_scale-pad: var(--_lg-scale, var(--_sm-scale, var(--_xs-scale)));
 
-    padding: var(--_flush-pad, var(--_lg-pad, var(--_sm-pad, var(--_xs-pad, 1.25rem))));
+    padding: var(--_flush-pad, var(--_lg-pad, var(--_sm-pad, var(--_xs-pad, calc(var(--spacing) * 5)))));
 
     /* A quiet neutral tint -- `.soft`, on the card or on a container -- rests
        untinted instead of mixing its 12%: 12% of `--color-text` onto any of
@@ -171,16 +171,16 @@
        the lines below compute only while theirs is up, so `@apply card p-xs`
        carries the step. `--_scale-pad` is the step `box` scales the corner
        and the depth by; `flush` leaves it alone. */
-    --_xs-pad: var(--_m-p-xs) 0.25rem;
-    --_sm-pad: var(--_m-p-sm) 0.5rem;
-    --_lg-pad: var(--_m-p-lg) 1.5rem;
+    --_xs-pad: var(--_m-p-xs) var(--spacing);
+    --_sm-pad: var(--_m-p-sm) calc(var(--spacing) * 2);
+    --_lg-pad: var(--_m-p-lg) calc(var(--spacing) * 6);
     --_flush-pad: var(--_m-flush) 0px;
     --_xs-scale: var(--_m-p-xs) 0.5;
     --_sm-scale: var(--_m-p-sm) 0.75;
     --_lg-scale: var(--_m-p-lg) 1.25;
     --_scale-pad: var(--_lg-scale, var(--_sm-scale, var(--_xs-scale)));
 
-    padding: var(--_flush-pad, var(--_lg-pad, var(--_sm-pad, var(--_xs-pad, 1rem))));
+    padding: var(--_flush-pad, var(--_lg-pad, var(--_sm-pad, var(--_xs-pad, calc(var(--spacing) * 4)))));
 
     /* Neutral panels are the common case -- layout wells, sidebars, toolbars with
        no named intent -- and 12% of `--color-text` (near-black) mixed onto the

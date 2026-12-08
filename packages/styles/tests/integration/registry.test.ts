@@ -536,6 +536,7 @@ const families = new Set([
   ...(registry.modifiers.padding as string[]),
   ...(registry.modifiers.layout as string[]),
   ...(registry.modifiers.rule as string[]),
+  ...(registry.modifiers.density as string[]),
   ...(registry.modifiers.state as string[]).filter((name) => name !== "disabled"),
   "icon",
   "pill",

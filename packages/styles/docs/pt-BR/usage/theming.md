@@ -1,8 +1,8 @@
 ---
 title: Temas
-description: Modo claro e escuro, como trocar a paleta pelas cores da marca, como definir uma intenção própria, e cada token de cor, de intenção, fundamental e de fonte com o seu padrão.
+description: Modo claro e escuro, como trocar a paleta pelas cores da marca, como definir uma intenção própria, como deixar uma interface de aplicativo mais densa, e cada token de cor, de intenção, fundamental e de fonte com o seu padrão.
 order: 5
-source: be1f5cd6fc0778b9d7b0cce7491a0e930b189107
+source: 8cdb747f68d87cc6ad028d2eadb2d928064b9f28
 ---
 
 # Temas
@@ -262,7 +262,8 @@ As quatro sombras `--elevation-*` são para elementos que você mesmo estiliza. 
 | `--radius-small`           | `0.25rem`                                                      | Canto de chips pequenos: `.kbd` e `.code`.                                                                                 |
 | `--radius-control`         | `0.5rem`                                                       | Canto de botões, campos e balões de tooltip.                                                                               |
 | `--radius-surface`         | `0.875rem`                                                     | Canto de cards, painéis e alertas.                                                                                         |
-| `--control-height`         | `2.5rem`                                                       | Altura mínima de um botão padrão e de um controle de texto.                                                                |
+| `--control-height`         | `2.5rem`                                                       | Altura de um botão padrão e de um controle de texto; `.sm` e `.lg` são 0,8 e 1,2 dela. Veja [Densidade](#densidade).       |
+| `--control-text`           | Não definido                                                   | Texto de botões, campos e rótulos. Sem ele, o texto de um controle segue o da página. Veja [Densidade](#densidade).        |
 | `--border-width`           | `1px`                                                          | Espessura da borda.                                                                                                        |
 | `--elevation-color`        | `rgb(15 23 42 / 0.08)` no claro, `rgb(0 0 0 / 0.55)` no escuro | A cor de sombra que as quatro elevações usam. Mais forte numa página escura, onde uma sombra leve não apareceria.          |
 | `--elevation-none`         | `none`                                                         | Sem sombra.                                                                                                                |
@@ -280,6 +281,41 @@ As quatro sombras `--elevation-*` são para elementos que você mesmo estiliza. 
 | `--breakpoint-xs`          | `30rem`                                                        | O breakpoint responsivo `xs:`. Só num build `/tw`; os entrypoints compilados não o declaram.                               |
 
 Cada sombra `--elevation-*` é composta das partes listadas, cada uma em `--elevation-color`. As quatro sombras são compostas uma única vez, na raiz, então um `--elevation-color` que você define num contêiner não chega até elas: defina-o em `:root`, ou defina o próprio token `--elevation-*` no contêiner. As classes de elevação, como `.card.raised`, leem `--elevation-color` no elemento e seguem o valor de um contêiner, com uma exceção: toda classe de estética define o seu próprio `--elevation-color` na sua região. Um valor definido acima de uma região `.glass` ou `.pixel` não chega dentro dela. Defina-o no próprio elemento da estética, onde o seu utilitário ou CSS sem camada vence a classe, ou num elemento dentro da região. No glass, a sombra de uma superfície é montada no elemento `.glass`, então só um valor definido ali a muda. No `.neobrutalism` a sombra é desenhada na intenção ou na tinta, e o `.cyber` não desenha profundidade, então nenhum dos dois lê o token. O passo de hover que intensifica um preenchimento sob o ponteiro é um token de apresentação, `--hover-step`; veja [Personalização](./customizing.md#tokens-de-apresentação).
+
+## Densidade
+
+Uma interface densa, como uma tela de configurações, uma tabela administrativa ou uma barra lateral, usa os mesmos componentes em tamanhos menores. Três tokens dão o tamanho de cada componente em cada passo de tamanho, e `.compact` dá a eles valores compactos, na página inteira ou em uma região:
+
+```html
+<html class="compact">
+  …
+</html>
+
+<aside class="compact">…</aside>
+```
+
+| Token              | Padrão       | `.compact` | O que o segue                                                                                                                                                                                                                    |
+| ------------------ | ------------ | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--spacing`        | `0.25rem`    | `0.2rem`   | O preenchimento de cada componente e a maioria dos seus espaços, o tamanho de caixas de seleção, botões de opção, interruptores e selos, e cada utilitário da sua escala de espaçamento, como `p-4`, `gap-2`, `w-64` e `size-4`. |
+| `--control-height` | `2.5rem`     | `2rem`     | A altura de botões, campos, seletores e grupos de entrada. `.sm` é 0,8 dela e `.lg` 1,2.                                                                                                                                         |
+| `--control-text`   | Não definido | `0.875rem` | O texto de botões, campos e rótulos. `.sm` é 0,875 dele e `.lg` 1,0625, e dicas e selos são passos menores. Sem ele, o texto de um controle segue o da página, e `.sm` e `.lg` mantêm `0.875rem` e `1.0625rem`.                  |
+
+Para uma densidade própria, defina você os tokens:
+
+```css
+.roomy {
+  --spacing: 0.3rem;
+  --control-height: 3rem;
+  --control-text: 1.125rem;
+}
+```
+
+`.compact` é uma classe modificadora, então aceita as variantes de breakpoint e se compõe em uma classe sua: `class="md:compact"` mantém alvos de toque em tamanho cheio no celular e fica densa a partir do breakpoint `md`.
+
+- **Cada utilitário da sua escala de espaçamento o segue.** Um `gap-4` dentro de `.compact` mede `0.8rem`, e uma barra lateral `w-64` mede `12.8rem` em vez de `16rem`. Para manter um, escreva um valor fixo, como `w-[16rem]`, ou defina `--spacing` de novo em um elemento dentro da região.
+- **Um `--spacing` seu fora de camadas vence no mesmo elemento.** `.compact` define os tokens na camada de cascata do pacote, então vence um `--spacing` no seu `@theme` do Tailwind, mas um `:root { --spacing: 0.3rem }` simples vence `.compact` no `<html>`. Coloque a classe no `<body>` ou em um contêiner.
+- **Um botão preenche a sua altura exatamente.** Com `--control-text` definido, o preenchimento vertical de um botão é o que a altura deixa depois da linha do rótulo, então ele se alinha com um campo ao lado em qualquer tamanho de texto e altura de linha.
+- **Um grupo de entrada define o próprio texto.** O controle e os botões dentro dele seguem o passo de tamanho do grupo, não `--control-text`.
 
 ## Fontes
 

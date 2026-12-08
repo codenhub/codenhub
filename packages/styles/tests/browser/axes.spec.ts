@@ -465,9 +465,12 @@ const DISTINCT_THEME = `:root, [data-theme] { ${Object.entries(HUES)
 
 const boxStates = registry.boxStates ?? [];
 const elevation = Object.keys(registry.modifiers.elevation as Record<string, unknown>);
+/* `.compact` resizes every component through the density tokens, so no
+   component lists it; `density.spec.ts` holds what it does. */
+const density = registry.modifiers.density as string[];
 const modifierCandidates = Object.values(registry.modifiers)
   .flatMap((group) => (Array.isArray(group) ? group : Object.keys(group)))
-  .filter((name) => !boxStates.includes(name));
+  .filter((name) => !boxStates.includes(name) && !density.includes(name));
 const intentCandidates = Object.keys(registry.intents);
 const elevationBases = Object.fromEntries(elevation.map((name) => [name, elevation.filter((other) => other !== name)]));
 
