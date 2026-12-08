@@ -1,7 +1,7 @@
 ---
 title: Visão geral
 description: Sistema de ícones zero-runtime para a web — classes de ícone no seu markup viram regras de máscara CSS em tempo de build.
-source: a4e5f46fa918d780c4b6e388e934ab71c7809c9d
+source: 4f044eeca907e980deabedf5036401e30ae297a2
 ---
 
 # Ícones via CSS, sem runtime
