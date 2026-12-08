@@ -175,7 +175,7 @@ A description says, in plain words, what the change does for someone using the p
 
 A pull request that builds on another unmerged one targets that one's branch and names it in its description. Merge them in order, the base first: GitHub then deletes the merged branch, with the setting [CI](docs/ci.md#branch-protection) recommends, and retargets the next pull request to `main`. Merged out of order or before that retarget, it lands in the other branch instead of `main`.
 
-`main` takes changes only through its merge queue, which checks each pull request on top of `main` and every entry ahead of it, then lands the commit it checked. Enqueue every ready pull request at once: merging one at a time repeats that check by hand and adds a full queue run per pull request. Wait only for a stacked pull request's base, or when a pull request must change after an earlier one lands, such as one that regenerates files or cuts a release.
+`main` takes changes only through its merge queue, which checks each pull request on top of `main` and every entry ahead of it, then lands the commit it checked. Enqueue every ready pull request at once: merging one at a time repeats that check by hand and adds a full queue run per pull request. Wait only for a stacked pull request's base, or when a pull request must change after an earlier one lands, such as one that regenerates files or cuts a release. Retargeting a stack to `main` does not get around the wait: the queue dropped [#851](https://github.com/codenhub/codenhub/pull/851) and [#854](https://github.com/codenhub/codenhub/pull/854), each carrying the commits of an entry ahead of it, with `invalid_merge_commit` within seconds (December 2026).
 
 ### AI review
 
