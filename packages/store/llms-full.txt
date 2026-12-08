@@ -399,7 +399,7 @@ While an updater runs, its key is held. An updater that awaits another call on t
 
 Calls on different keys do not wait for each other.
 
-`keys()` and `clear()` take their place in that order for every key under the store's prefix. They wait for every call already made on such a key, so a `set` you started before `keys()` shows up in its list, and calls made after them on such a key wait in turn: `drafts.clear()` followed by `drafts.set("42", draft)`, without awaiting the `clear()`, always ends with `"42"` stored.
+`keys()` and `clear()` take their place in that order for every key under the store's prefix. They wait for every call already made on such a key, so a `set` you started before `keys()` shows up in its list, except on [Cloudflare KV](docs/drivers.md#cloudflare-workers-kv), whose listings lag behind writes, and calls made after them on such a key wait in turn: `drafts.clear()` followed by `drafts.set("42", draft)`, without awaiting the `clear()`, always ends with `"42"` stored.
 
 ### What is not ordered
 
