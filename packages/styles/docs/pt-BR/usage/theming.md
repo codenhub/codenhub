@@ -2,7 +2,7 @@
 title: Temas
 description: Modo claro e escuro, como trocar a paleta pelas cores da marca, como definir uma intenção própria, como deixar uma interface de aplicativo mais densa, e cada token de cor, de intenção, fundamental e de fonte com o seu padrão.
 order: 5
-source: 8cdb747f68d87cc6ad028d2eadb2d928064b9f28
+source: 7c49075a24130f613ce848ce08a3d7b9d92b139b
 ---
 
 # Temas
@@ -316,6 +316,44 @@ Para uma densidade própria, defina você os tokens:
 - **Um `--spacing` seu fora de camadas vence no mesmo elemento.** `.compact` define os tokens na camada de cascata do pacote, então vence um `--spacing` no seu `@theme` do Tailwind, mas um `:root { --spacing: 0.3rem }` simples vence `.compact` no `<html>`. Coloque a classe no `<body>` ou em um contêiner.
 - **Um botão preenche a sua altura exatamente.** Com `--control-text` definido, o preenchimento vertical de um botão é o que a altura deixa depois da linha do rótulo, então ele se alinha com um campo ao lado em qualquer tamanho de texto e altura de linha.
 - **Um grupo de entrada define o próprio texto.** O controle e os botões dentro dele seguem o passo de tamanho do grupo, não `--control-text`.
+
+### Tamanho completo dentro de uma página compacta
+
+`.density-default` devolve a uma região os tamanhos padrão do pacote, como um formulário em um app denso ou um diálogo usado no celular:
+
+```html
+<html class="compact">
+  …
+  <form class="density-default">…</form>
+</html>
+```
+
+Ela define os tokens com os valores padrão da tabela acima, `0.25rem`, `2.5rem` e sem `--control-text`, e não com os que sua página tinha antes de `.compact`: o CSS não consegue recuperar o que uma região sobrescreveu. Se você definiu seu próprio `--spacing` ou `--control-height`, escreva uma classe sua com esses valores.
+
+### Densidade só em alguns componentes
+
+Cada componente lê os três tokens no próprio elemento, então uma regra na classe de um componente define a densidade dele em todo lugar, sem acrescentar nada ao markup. Botões compactos em uma página de tamanho completo:
+
+```css
+.btn:not(.input-group > .btn) {
+  --spacing: 0.2rem;
+  --control-height: 2rem;
+  --control-text: 0.875rem;
+}
+```
+
+Uma página compacta com controles de formulário de tamanho completo:
+
+```css
+:is(.ipt, .textarea, .select, .input-group, .input-group > .btn, .checkbox, .radio, .switch, .label, .hint) {
+  --spacing: 0.25rem;
+  --control-height: 2.5rem;
+  --control-text: initial;
+}
+```
+
+- **Deixe para o grupo os botões dentro de um grupo de entrada.** Um botão em um grupo segue a altura e o texto do grupo, então a primeira regra os deixa de fora e a segunda os inclui; senão, um grupo de tamanho completo contém um botão compacto, ou o contrário.
+- **Escreva `initial` para o texto padrão.** `--control-text` não tem valor padrão: sem ele, o texto de um controle segue o da página. `1rem` deixaria de segui-lo.
 
 ## Fontes
 

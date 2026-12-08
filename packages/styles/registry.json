@@ -75,7 +75,7 @@
     "state": ["disabled", "interactive", "hoverable", "pressable", "active", "indeterminate"],
     "layout": ["vertical", "horizontal", "between", "tight", "loose", "narrow", "wide"],
     "rule": ["ruled", "ruleless"],
-    "density": ["compact"]
+    "density": ["compact", "density-default"]
   },
   "material": {
     "--ui-corner": {

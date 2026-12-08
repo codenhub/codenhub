@@ -49,7 +49,7 @@ Padding is a multiple of `--spacing` at every step and padding class, at today's
 
 A button's height is its content's, with `--control-height` as a floor, and at the default step the content fills the floor exactly only for 16px text at a 1.5 leading. At the compact values a label's line is 21px and the spacing-based padding 2 × (0.4rem − 1px), so a compact button measured 33.8px beside a 32px field. With `--control-text` set, a button's block padding at each size step is what its height leaves after the label's line and the line `box` draws, `(height − 1lh) / 2 − line`, so the label fills the step at any text size and leading. While the token is unset the button keeps the spacing-based padding, so nothing renders differently. A padding class and an icon button keep their own padding ahead of it. `lh` is below the browser floor ([Browser support](./browser-support.md)).
 
-Inside an `.input-group` the group is the field and sets the text size, its step included. Every child of the group restates `--control-text` as `initial` at zero specificity, so the control and an in-field button inherit the group's text, as they do with the token unset, and an `.input-group.sm` in a compact region does not hold full-size text.
+Inside an `.input-group` the group is the field and sets the text size, its step included. Every child of the group restates `--control-text` as `initial` at zero specificity, so the control and an in-field button inherit the group's text, as they do with the token unset, and an `.input-group.sm` in a compact region does not hold full-size text. That restatement also hid from an in-field button whether a density is set, so it fell back to the spacing padding and stood 33.8px tall in a compact group around a 32px field, the group 35.8px against 34. The group carries the token's value on a private property, `--_group-ct`, which the button reads when its own is unset.
 
 What stays fixed on purpose: line width, radius, and depth; layout widths such as the tooltip's 18rem and the `--layout-*` tokens; the scrollbar. Those that read `--spacing` today and are layout or chrome rather than a control's size, the tooltip's maximum width and the scrollbar's width, take a value of their own, at today's size, as does a textarea's 7rem minimum height. The layout helpers' gaps follow `--layout-gap` and their `.tight` and `.loose` steps stay fixed: layout belongs to the page, not to a control's size.
 
@@ -64,13 +64,19 @@ One class sets the three tokens to the compact values. Tokens inherit, so it app
 </html>
 ```
 
-Compact values, from what Symbolon chose ([#759](https://github.com/codenhub/codenhub/issues/759)): `--spacing: 0.2rem`, `--control-height: 2rem`, `--control-text: 0.875rem`. A default button is then 2rem tall with 0.875rem text and 0.8rem of inline padding, and a `.sm` one 1.6rem with about 0.766rem text. These are a starting point to review against real screens, as every look in this package is, before the preset ships.
+Compact values, from what Symbolon chose ([#759](https://github.com/codenhub/codenhub/issues/759)): `--spacing: 0.2rem`, `--control-height: 2rem`, `--control-text: 0.875rem`. A default button is then 2rem tall with 0.875rem text and 0.8rem of inline padding, and a `.sm` one 1.6rem with about 0.766rem text. The maintainer reviewed them against the playground's screens on 2026-12-08 and kept them.
 
 `.compact` is a modifier, a utility in `utilities.families` (`modifiers.css`) like `.ruled`, which writes the public `--ui-rule` the same way: it raises no flag and sets the three tokens directly. `registry.json` lists it under its own modifier group, `density`. That makes it one class on both routes: `@compose compact` and `md:compact` through `frisket`, which writes its variants as it does every registered modifier's, and `@apply compact` and `md:compact` through Tailwind. A breakpoint chooses density by screen, such as dense on a desktop and full-size touch targets on a phone.
 
 Its layer decides what it beats. `utilities.families` comes after `theme`, so on the same element `.compact` wins over a project's `--spacing` set in its Tailwind `@theme` or in a layered rule. A project's own unlayered rule beats it there, as an unlayered rule beats every layered one: `<html class="compact">` with an unlayered `:root { --spacing: 0.3rem }` keeps that spacing and takes only the compact height and text. The public documentation says so.
 
 The three tokens are the density contract, documented with the other public tokens in [Theming → Density](../usage/theming.md#density); the preset is one set of values for them. A project that wants its own density sets the three tokens itself, and a later preset is one more class that sets them, with no new mechanism.
+
+### Back to the default, and density per component
+
+The cascade sets density by region, and a region inside a compact one may need full size again, such as a form in a dense app. `.density-default` sets the three tokens to the package's defaults, `0.25rem`, `2.5rem`, and `initial`, through the same modifier group as `.compact`. It restores the package's values, not the page's: a custom property cannot read what an ancestor held before a region overrode it, so a project that set its own `--spacing` writes its own class with its values, and the public documentation says so.
+
+Density by kind of component, such as compact buttons beside full-size fields, needs no mechanism of its own. Each component reads the tokens on its own element, so one rule on a component selector sets its density wherever it is, as a `--color-*` set on `.btn` recolors every button. [Theming → Density](../usage/theming.md#density-on-some-components-only) documents it as the route, with two recipes `density.spec.ts` holds, and the two things a project gets wrong otherwise: a button inside an `.input-group` follows the group, and the default text is `initial`, not a length.
 
 ### What changes for a project
 
@@ -89,9 +95,11 @@ The maintainer decided on 2026-12-08:
 - **The package ships the preset**, rather than documenting the three values: shipping it is what keeps a family of apps at the same density, the reason #759 gives.
 - **The preset is a modifier utility**, composable through `frisket` and through Tailwind, and takes the variants, as [The preset](#the-preset) describes. Rejected: a plain class, as the aesthetics are, which `@compose` and `md:` would not reach.
 - **The text token is `--control-text`**, beside `--control-height`, and [CSS packages](../../../../docs/specs/css-packages.md#custom-properties) lists `--control-*` among the package's namespaces. Rejected: `--ui-control-text`, which fits the listed namespaces but not its sibling.
+- **An opt-out ships, as `.density-default`** (2026-12-08), so a region of a compact page can be full size without restating the defaults. Rejected: `.regular`, a generic name the package may want for something broader.
+- **Density per component is a rule on the component's selector**, documented rather than built (2026-12-08). Rejected: classes or tokens per component, such as `.compact-controls` or `--btn-height`, a pairing of component and density to keep for each, which nobody has asked for; and a configuration file, which the roadmap rejects for look.
 - **The tokens are the concept, and one preset ships.** Rejected: a scale shipped now, `.compact`, `.comfortable`, and `.spacious`, which nobody has asked for beyond compact, against a default that is already the roomy end, and which is the alias family 0.5.0 removed. Rejected too: one multiplier, `--density: 0.8`, since compact is not one ratio: Symbolon's spacing and height are 0.8 of today's and its text 0.875, so one number either shrinks text to 0.8rem or needs a ratio per token, which is three tokens again.
 
-Still open: the compact values themselves, reviewed against real screens before the preset ships.
+The compact values were reviewed and kept on 2026-12-08; nothing is open.
 
 ## What #759 asked for besides density
 

@@ -21,6 +21,7 @@ const MARKUP = `
   <div class="input-group" data-k="group"><input data-k="group-ipt"></div>
   <div class="input-group sm" data-k="group-sm"><input class="ipt" data-k="group-sm-ipt"><button class="btn" data-k="group-sm-btn">Go</button></div>
   <div class="input-group lg" data-k="group-lg"><input data-k="group-lg-ipt"></div>
+  <div class="input-group" data-k="group-btn"><input data-k="group-btn-ipt"><button class="btn" data-k="group-btn-btn">Go</button></div>
   <div class="card" data-k="card"></div>
   <div class="card p-xs" data-k="card-xs"></div>
   <div class="card p-sm" data-k="card-sm"></div>
@@ -44,11 +45,14 @@ interface Measure {
   fontSize: number;
 }
 
-const measure = async (page: Page, region: string, fontSize = 16) => {
+const measure = async (page: Page, region: string, fontSize = 16, bodyClass = "", css = "") => {
   await page.setContent(
-    `<!doctype html><html><body style="font-size:${fontSize}px;line-height:1.5"><div ${region}>${MARKUP}</div><button class="btn" data-k="outside">Save</button></body></html>`,
+    `<!doctype html><html><body class="${bodyClass}" style="font-size:${fontSize}px;line-height:1.5"><div ${region}>${MARKUP}</div><button class="btn" data-k="outside">Save</button></body></html>`,
   );
   await page.addStyleTag({ url: COMPONENT_STYLES_URL });
+  if (css) {
+    await page.addStyleTag({ content: css });
+  }
 
   return page.evaluate(() => {
     const read = (element: Element): Measure => {
@@ -75,103 +79,112 @@ const expectClose = (actual: number, expected: number, label: string) => {
   expect(Math.abs(actual - expected), `${label}: ${actual} against ${expected}`).toBeLessThanOrEqual(0.05);
 };
 
+/* The values each size step had when they were written as fixed lengths, so
+   moving them onto the tokens changed nothing on a page that sets none. */
+const DEFAULTS: Record<string, Partial<Measure>> = {
+  btn: {
+    height: 40,
+    minHeight: 40,
+    paddingInline: 16,
+    paddingBlock: 7,
+    fontSize: 16,
+  },
+  "btn-sm": {
+    height: 32,
+    minHeight: 32,
+    paddingInline: 12,
+    paddingBlock: 4,
+    fontSize: 14,
+  },
+  "btn-lg": {
+    height: 48,
+    minHeight: 48,
+    paddingInline: 20,
+    paddingBlock: 9,
+    fontSize: 17,
+  },
+  ipt: { height: 40, paddingInline: 12, paddingBlock: 8, fontSize: 16 },
+  "ipt-sm": {
+    height: 32,
+    paddingInline: 10,
+    paddingBlock: 4,
+    fontSize: 14,
+  },
+  "ipt-lg": {
+    height: 48,
+    paddingInline: 16,
+    paddingBlock: 10,
+    fontSize: 17,
+  },
+  textarea: {
+    minHeight: 112,
+    paddingInline: 12,
+    paddingBlock: 8,
+    fontSize: 16,
+  },
+  "textarea-sm": {
+    minHeight: 112,
+    paddingInline: 10,
+    paddingBlock: 4,
+    fontSize: 14,
+  },
+  select: {
+    height: 40,
+    paddingInline: 12,
+    paddingInlineEnd: 40,
+    paddingBlock: 8,
+    fontSize: 16,
+  },
+  "select-sm": {
+    height: 32,
+    paddingInline: 10,
+    paddingInlineEnd: 40,
+    paddingBlock: 4,
+    fontSize: 14,
+  },
+  "select-lg": {
+    height: 48,
+    paddingInline: 16,
+    paddingInlineEnd: 40,
+    paddingBlock: 10,
+    fontSize: 17,
+  },
+  group: { minHeight: 40, paddingInline: 12, fontSize: 16 },
+  "group-sm": { minHeight: 32, paddingInline: 10, fontSize: 14 },
+  "group-sm-ipt": { fontSize: 14 },
+  "group-sm-btn": { fontSize: 14 },
+  "group-lg": { minHeight: 48, paddingInline: 16, fontSize: 17 },
+  /* An in-field button stands at its own height inside the group's border. */
+  "group-btn": { height: 42 },
+  "group-btn-btn": { height: 40 },
+  card: { padding: 20 },
+  "card-xs": { padding: 8 },
+  "card-sm": { padding: 12 },
+  "card-lg": { padding: 32 },
+  panel: { padding: 16 },
+  "panel-xs": { padding: 4 },
+  "panel-sm": { padding: 8 },
+  "panel-lg": { padding: 24 },
+  label: { fontSize: 16 },
+  hint: { fontSize: 14 },
+  badge: { fontSize: 12 },
+};
+
+const expectEvery = (sizes: Record<string, Measure>, expected: Record<string, Partial<Measure>>) => {
+  for (const [key, values] of Object.entries(expected)) {
+    for (const [property, value] of Object.entries(values)) {
+      expectClose(sizes[key][property as keyof Measure], value, `${key} ${property}`);
+    }
+  }
+};
+
 test.describe("density", () => {
   /* The values each size step had when they were written as fixed lengths, so
      moving them onto the tokens changed nothing on a page that sets none. */
   test("renders every size step as before with no density token set", async ({ page }) => {
     const sizes = await measure(page, "");
 
-    const expected: Record<string, Partial<Measure>> = {
-      btn: {
-        height: 40,
-        minHeight: 40,
-        paddingInline: 16,
-        paddingBlock: 7,
-        fontSize: 16,
-      },
-      "btn-sm": {
-        height: 32,
-        minHeight: 32,
-        paddingInline: 12,
-        paddingBlock: 4,
-        fontSize: 14,
-      },
-      "btn-lg": {
-        height: 48,
-        minHeight: 48,
-        paddingInline: 20,
-        paddingBlock: 9,
-        fontSize: 17,
-      },
-      ipt: { height: 40, paddingInline: 12, paddingBlock: 8, fontSize: 16 },
-      "ipt-sm": {
-        height: 32,
-        paddingInline: 10,
-        paddingBlock: 4,
-        fontSize: 14,
-      },
-      "ipt-lg": {
-        height: 48,
-        paddingInline: 16,
-        paddingBlock: 10,
-        fontSize: 17,
-      },
-      textarea: {
-        minHeight: 112,
-        paddingInline: 12,
-        paddingBlock: 8,
-        fontSize: 16,
-      },
-      "textarea-sm": {
-        minHeight: 112,
-        paddingInline: 10,
-        paddingBlock: 4,
-        fontSize: 14,
-      },
-      select: {
-        height: 40,
-        paddingInline: 12,
-        paddingInlineEnd: 40,
-        paddingBlock: 8,
-        fontSize: 16,
-      },
-      "select-sm": {
-        height: 32,
-        paddingInline: 10,
-        paddingInlineEnd: 40,
-        paddingBlock: 4,
-        fontSize: 14,
-      },
-      "select-lg": {
-        height: 48,
-        paddingInline: 16,
-        paddingInlineEnd: 40,
-        paddingBlock: 10,
-        fontSize: 17,
-      },
-      group: { minHeight: 40, paddingInline: 12, fontSize: 16 },
-      "group-sm": { minHeight: 32, paddingInline: 10, fontSize: 14 },
-      "group-sm-ipt": { fontSize: 14 },
-      "group-sm-btn": { fontSize: 14 },
-      "group-lg": { minHeight: 48, paddingInline: 16, fontSize: 17 },
-      card: { padding: 20 },
-      "card-xs": { padding: 8 },
-      "card-sm": { padding: 12 },
-      "card-lg": { padding: 32 },
-      panel: { padding: 16 },
-      "panel-xs": { padding: 4 },
-      "panel-sm": { padding: 8 },
-      "panel-lg": { padding: 24 },
-      label: { fontSize: 16 },
-      hint: { fontSize: 14 },
-      badge: { fontSize: 12 },
-    };
-
-    for (const [key, values] of Object.entries(expected)) {
-      for (const [property, value] of Object.entries(values)) {
-        expectClose(sizes[key][property as keyof Measure], value, `${key} ${property}`);
-      }
-    }
+    expectEvery(sizes, DEFAULTS);
   });
 
   /* With no `--control-text`, a control's text follows the page's at the
@@ -203,6 +216,10 @@ test.describe("density", () => {
       "group-sm": { minHeight: 25.6, fontSize: 12.25 },
       "group-sm-ipt": { fontSize: 12.25 },
       "group-sm-btn": { fontSize: 12.25 },
+      /* The button fills the compact height inside the group, as it does on
+         its own: falling back to the spacing padding, it stood 33.8px tall. */
+      "group-btn": { height: 34 },
+      "group-btn-btn": { height: 32, fontSize: 14 },
       card: { padding: 16 },
       "card-sm": { padding: 9.6 },
       panel: { padding: 12.8 },
@@ -212,11 +229,53 @@ test.describe("density", () => {
       outside: { height: 40, fontSize: 16 },
     };
 
-    for (const [key, values] of Object.entries(expected)) {
-      for (const [property, value] of Object.entries(values)) {
-        expectClose(sizes[key][property as keyof Measure], value, `${key} ${property}`);
-      }
-    }
+    expectEvery(sizes, expected);
+  });
+
+  /* `.density-default` puts back the package's own values inside a compact
+     page, so a region of a dense app renders as a page with no density set. */
+  test("renders every size step as before inside .density-default in a compact page", async ({ page }) => {
+    const sizes = await measure(page, 'class="density-default"', 16, "compact");
+
+    expectEvery(sizes, DEFAULTS);
+  });
+
+  /* The two recipes Theming → Density gives for density on some components
+     only: one rule on a component selector, since each component reads the
+     tokens on its own element. */
+  test("scopes density to some components with one rule", async ({ page }) => {
+    const buttonsOnly = await measure(
+      page,
+      "",
+      16,
+      "",
+      ".btn:not(.input-group > .btn) { --spacing: 0.2rem; --control-height: 2rem; --control-text: 0.875rem; }",
+    );
+
+    expectClose(buttonsOnly.btn.height, 32, "buttons only: btn");
+    expectClose(buttonsOnly.btn.fontSize, 14, "buttons only: btn text");
+    expectClose(buttonsOnly.ipt.height, 40, "buttons only: ipt");
+    expectClose(buttonsOnly.label.fontSize, 16, "buttons only: label");
+    expectClose(buttonsOnly["group-btn"].height, 42, "buttons only: group");
+    expectClose(buttonsOnly["group-btn-btn"].height, 40, "buttons only: button in a group");
+
+    const exceptFields = await measure(
+      page,
+      "",
+      16,
+      "compact",
+      ":is(.ipt, .textarea, .select, .input-group, .input-group > .btn, .checkbox, .radio, .switch, .label, .hint) { --spacing: 0.25rem; --control-height: 2.5rem; --control-text: initial; }",
+    );
+
+    expectClose(exceptFields.btn.height, 32, "except fields: btn");
+    expectClose(exceptFields.ipt.height, 40, "except fields: ipt");
+    expectClose(exceptFields.ipt.fontSize, 16, "except fields: ipt text");
+    expectClose(exceptFields.select.height, 40, "except fields: select");
+    expectClose(exceptFields.label.fontSize, 16, "except fields: label");
+    expectClose(exceptFields.hint.fontSize, 14, "except fields: hint");
+    expectClose(exceptFields["group-btn"].height, 42, "except fields: group");
+    expectClose(exceptFields["group-btn-btn"].height, 40, "except fields: button in a group");
+    expectClose(exceptFields.card.padding, 16, "except fields: card stays compact");
   });
 
   /* At a 1.5 line height the spacing padding a button falls back to lands
