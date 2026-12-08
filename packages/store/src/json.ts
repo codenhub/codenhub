@@ -46,9 +46,10 @@ function findProblem(value: unknown, path: (string | number)[]): string | undefi
           }
           path.pop();
         }
-        // Every index holds a value by now, so any other enumerable key is a member, such as a regular
-        // expression match's `index`, that JSON would drop.
-        if (Object.keys(value).length !== value.length) {
+        // An array lists its indexes first, in order, and its other keys after them, so another enumerable
+        // member, such as a regular expression match's `index`, which JSON would drop, comes last.
+        const last = Object.keys(value).at(-1);
+        if (last !== undefined && !isArrayIndex(last)) {
           return "must be an array with no members besides its items";
         }
         return undefined;
@@ -96,6 +97,15 @@ function isPlainPrototype(prototype: unknown): boolean {
   }
   const { constructor } = prototype as { constructor: unknown };
   return typeof constructor === "function" && constructor.prototype === prototype;
+}
+
+const INDEX = /^(?:0|[1-9]\d*)$/;
+/** One more than the largest array index. */
+const MAX_LENGTH = 2 ** 32 - 1;
+
+/** Whether `key` names an array item: a canonical integer below 2³² − 1, as JSON writes items. */
+function isArrayIndex(key: string): boolean {
+  return INDEX.test(key) && Number(key) < MAX_LENGTH;
 }
 
 /**

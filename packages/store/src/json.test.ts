@@ -36,6 +36,11 @@ describe("encodeJson", () => {
       expect(JSON.parse(encodeJson(value, "set"))).toEqual(value);
     });
 
+    it("encodes an array whose item is not enumerable, as JSON.stringify does", () => {
+      const value = Object.defineProperty([1, 2], "0", { enumerable: false });
+      expect(encodeJson(value, "set")).toBe("[1,2]");
+    });
+
     it("encodes an object with a null prototype", () => {
       const value = Object.assign(Object.create(null) as Record<string, unknown>, { a: 1 });
 
@@ -124,6 +129,16 @@ describe("encodeJson", () => {
       ["a regular expression match, which carries index, input and groups", "abc".match(/b/u), "value"],
       ["an array given a member", { list: Object.assign([1, 2], { total: 3 }) }, "value.list"],
       ["an empty array given a member", Object.assign([], { note: "x" }), "value"],
+      [
+        "an array given a member alongside a non-enumerable item, which keeps the key count equal to the length",
+        Object.defineProperty(Object.assign([1], { note: "x" }), "0", { enumerable: false }),
+        "value",
+      ],
+      [
+        "an array given a member named like an index past the largest one",
+        Object.assign([], { "4294967295": 1 }),
+        "value",
+      ],
     ])("refuses %s, which JSON would drop", (_, value, path) => {
       expect(() => encodeJson(value, "set")).toThrow(
         new TypeError(`set: ${path} must be an array with no members besides its items.`),
