@@ -11,7 +11,9 @@ import { createErrorRegistry, isAppError, type AppError } from "./index";
 import { createAppErrorBoundary } from "./svelte";
 
 // The real Svelte runtime, with components compiled from source. Under Node.js conditions `svelte`
-// resolves to its server build, where `mount` throws, so the client entry is loaded by path.
+// resolves to its server build, where `mount` throws, so the client entry is loaded by path. So is
+// the DOM setup a compiled component imports, `svelte/internal/init-operations`, which resolves to
+// a server stub that sets up nothing.
 const svelteRoot = path.dirname(createRequire(import.meta.url).resolve("svelte/package.json"));
 const outputDirectory = path.join(path.dirname(fileURLToPath(import.meta.url)), "../.svelte-test");
 
@@ -36,6 +38,7 @@ beforeAll(async () => {
   svelte = (await import(
     /* @vite-ignore */ pathToFileURL(path.join(svelteRoot, "src/index-client.js")).href
   )) as SvelteClient;
+  await import(/* @vite-ignore */ pathToFileURL(path.join(svelteRoot, "src/internal/init-operations.js")).href);
   await compileComponent(
     "Child",
     `<script>

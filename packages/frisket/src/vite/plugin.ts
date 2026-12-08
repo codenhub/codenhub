@@ -256,7 +256,7 @@ export function frisket(config: Config): Plugin {
         return undefined;
       }
 
-      const file = id.replace(/\?.*$/, "");
+      const file = id.split("?")[0]!;
 
       try {
         return {
