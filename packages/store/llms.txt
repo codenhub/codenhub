@@ -13,7 +13,7 @@ Drivers: `memoryDriver()`, `webStorageDriver({ storage })` (default `localStorag
 ## Documentation
 
 - [Documentation overview](docs/index.md): What the package is for, a first store, drivers and prefixes, JSON values, schemas, ordering, failures, requirements, and what it does not do.
-- [Using a store](docs/stores.md): Every method and its failures, key and prefix rules, the JSON value rules, validating with a schema, ordering and concurrency, and sharing a driver.
+- [Using a store](docs/stores.md): Every method and its failures, key and prefix rules, the JSON value rules, validating with a schema, ordering and concurrency, sharing a driver, and keeping an app's data: durability per driver, one record per key, loading a collection with `Promise.all`, and when to move to a database.
 - [Drivers](docs/drivers.md): Comparison of every driver's runtime, persistence, size limits, consistency and listing cost; each driver's options and failure modes; file name encoding; KV and Durable Object limits; writing a custom driver.
 - [Errors](docs/errors.md): `TypeError` versus `StoreError`, every error code with its causes and fixes, logging `cause` safely, and registering `storeErrors` with `@codenhub/error`.
 
