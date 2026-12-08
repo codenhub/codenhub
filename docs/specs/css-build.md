@@ -8,7 +8,7 @@ scope: "`frisket`, the public package that builds a project's CSS without Tailwi
 
 ## Purpose
 
-A project that uses `@codenhub/styles` and `@codenhub/icons` without Tailwind runs two builds today, each reading the project's files under its own rules, and the reading, watching, and writing code behind them is copied into five tools: `chs`, `viteStyles`, `chi`, `viteIcons`, and `postcssIcons`. [The roadmap](../roadmap.md#current-focus) plans one public package for both. This document designs it.
+A project that uses `@codenhub/styles` and `@codenhub/icons` without Tailwind runs two builds today, each reading the project's files under its own rules, and the reading, watching, and writing code behind them is copied into five tools: `chs`, `viteStyles`, `chi`, `viteIcons`, and `postcssIcons`. [The roadmap](../roadmap.md#notes) records one public package for both. This document designs it.
 
 The design follows four rules:
 
@@ -198,7 +198,7 @@ Each package's optional peer range names `frisket` 0.1.
 - **The final utility boundary**, work for `@codenhub/styles` that shipped in its 0.14.0.
 - **A watch mode for the command, and other commands.** Both packages rejected them until a consumer needs them.
 - **Finding sources.** A project names its sources; `frisket` looks for none in `node_modules`.
-- **Moving the repository's apps to the route**, which is step 4 of [the roadmap](../roadmap.md#current-focus).
+- **Moving the repository's apps to the route**, done since, as [the roadmap](../roadmap.md#notes) records.
 
 ## Implementation notes
 
