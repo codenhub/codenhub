@@ -288,16 +288,16 @@ Say the writing app adds comments to its drafts. Keeping every comment of a draf
 ```ts
 const comments = createStore<{ author: string; text: string }>({ driver, prefix: "comment:42:" });
 
-// A key that sorts by time: keys() returns keys sorted, so the comments come back in order.
+// A key that sorts by time: keys() returns keys sorted, so the comments come back in the order they were written.
 const id = `${Date.now().toString().padStart(15, "0")}-${crypto.randomUUID()}`;
 await comments.set(id, { author: "Ana", text: "Love the opening." });
 ```
 
-A prefix per draft gives each draft its own store over the same driver, so `comments.keys()` lists only that draft's comments and `comments.clear()` removes them when the draft is deleted. Clear the comments before deleting the draft: a failure in between then leaves a draft with no comments, rather than comments no draft leads to. The padding keeps the timestamps the same length, since keys sort as text and `"9"` would otherwise come after `"10"`.
+A prefix per draft gives each draft its own store over the same driver, so `comments.keys()` lists only that draft's comments and `comments.clear()` removes them when the draft is deleted. Clear the comments before deleting the draft: a failure in between then leaves a draft with no comments, rather than comments no draft leads to. The padding keeps the timestamps the same length, since keys sort as text and `"9"` would otherwise come after `"10"`. The order holds to the millisecond: two comments written in the same millisecond sort by their random ids, which may not be the order they were written in. When that matters, such as for a chat's messages, put a counter after the timestamp, padded the same way, that grows with each message the app writes.
 
 One value for a whole collection is the right call when the collection stays small and changes together, such as the twenty tasks of one checklist: one read loads it, and `update` changes it with nothing lost. Pick the layout by how a change happens. If the user edits one record at a time, give each record its own key.
 
-Avoid layouts where two keys must agree, such as a list of draft ids kept beside the drafts themselves. A failure between the two writes, or a tab closing, leaves them disagreeing. List the store's keys instead; that list is always right.
+Avoid layouts where two keys must agree, such as a list of draft ids kept beside the drafts themselves. A failure between the two writes, or a tab closing, leaves them disagreeing. List the store's keys instead; that list always matches what is stored, except on [Cloudflare KV](drivers.md#cloudflare-workers-kv), where a listing can miss a key written moments before.
 
 ### Loading a collection
 
