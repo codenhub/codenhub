@@ -11,7 +11,7 @@ packages:
 catalog:
   "@astrojs/check": ^0.9.12
   "@astrojs/markdown-remark": 7.3.10
-  "@cloudflare/workers-types": ^5.20261128.1
+  "@cloudflare/workers-types": ^5.20261203.1
   "@codenhub/error": ^0.4.0
   "@codenhub/jwt": ^0.1.0
   "@codenhub/styles": ^0.13.0
@@ -25,31 +25,31 @@ catalog:
   "@types/react": ^19.3.3
   "@types/react-dom": ^19.0.0
   "@vitest/coverage-v8": ^4.1.10
-  astro: ^7.4.13
+  astro: ^7.4.14
   esbuild: ^0.28.1
   frisket: ^0.4.0
   jose: ^6.2.18
-  oidc-provider: ^9.15.1
+  oidc-provider: ^9.16.0
   openid-client: ^6.9.1
   jsdom: ^31.0.1
   # Exact: `@codenhub/styles` ships its output byte for byte, and a Lightning CSS release can change how it
   # minifies. A bump is a change of its own, checked by that package's equivalence test.
   lightningcss: 1.33.0
   miniflare: ^5.20261023.3-beta
-  oxfmt: ^0.80.0
+  oxfmt: ^0.81.0
   oxlint: ^1.95.0
   postcss: ^8.5.34
-  prettier: ^3.10.1
+  prettier: ^3.10.2
   react: ^19.0.0
   react-dom: ^19.0.0
   sass: ^1.108.2
   tailwindcss: ^4.3.5
-  tsdown: ^0.23.7
+  tsdown: ^0.23.8
   typedoc: ^0.28.20
   typescript: ^6.0.3
-  vite: ^8.4.0
+  vite: ^8.4.1
   vitest: ^4.1.10
-  wrangler: ^4.169.0
+  wrangler: ^4.171.0
 
 # TypeDoc still requires minimatch 10, which is affected by GHSA-g3hv-75wg-m249. The floor of 11.0.8 keeps out
 # the 11.0.x releases affected by the later minimatch advisories.
