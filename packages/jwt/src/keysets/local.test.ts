@@ -190,6 +190,18 @@ describe("importKeySet", () => {
     ]).toEqual([["unknown_kid"], { kind: "public", alg: "ES256", kid: "e" }]);
   });
 
+  it("should skip an ML-DSA (AKP) JWK and keep the usable ones", async () => {
+    const keys = valueOf(
+      await importKeySet({
+        keys: [
+          { kty: "AKP", alg: "ML-DSA-65", kid: "pq", pub: "AAAA" },
+          { ...EC_P256_PUBLIC_JWK, kid: "e" },
+        ],
+      }),
+    );
+    expect(await selection(keys, { alg: "ES256", kid: "e" })).toEqual({ kind: "public", alg: "ES256", kid: "e" });
+  });
+
   it("should skip entries that are not objects", async () => {
     const keys = valueOf(await importKeySet({ keys: [null, "x", 1, { ...EC_P256_PUBLIC_JWK, kid: "e" }] }));
     expect(await selection(keys, { alg: "ES256", kid: "e" })).toEqual({ kind: "public", alg: "ES256", kid: "e" });
