@@ -129,8 +129,10 @@ describe("a /tw consumer build", { timeout: 60_000 }, () => {
       candidates: ["btn", "primary"],
       /* 21,800 until 0.11.0 capped a held neutral box's fill, 18 bytes more;
          22,600 since its held boxes and toggles drew a surface's ink;
-         22,950 until the reduced-motion reset and the selection grew. */
-      ceiling: 23_500,
+         22,950 until the reduced-motion reset and the selection grew;
+         23,500 until density moved each size step onto the tokens it is a
+         ratio of, with the text it falls back to when they are unset. */
+      ceiling: 24_250,
     },
     {
       name: "a page that names no package class, through /button/tw",

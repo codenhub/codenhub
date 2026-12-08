@@ -17,13 +17,13 @@
   }
 
   ::-webkit-scrollbar {
-    width: calc(var(--spacing) * 4);
+    width: 1rem;
   }
 
   ::-webkit-scrollbar-thumb {
     background: var(--color-primary);
-    border: var(--spacing) solid var(--color-background);
-    border-radius: calc(var(--spacing) * 2);
+    border: 0.25rem solid var(--color-background);
+    border-radius: 0.5rem;
   }
 
   html,

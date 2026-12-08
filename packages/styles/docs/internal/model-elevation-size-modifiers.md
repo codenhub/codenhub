@@ -1,6 +1,6 @@
 ---
 status: IMPLEMENTED
-last_updated: 2026-11-25
+last_updated: 2026-12-08
 scope: `@codenhub/styles` styling model: elevation, size, and modifiers.
 ---
 
@@ -58,11 +58,11 @@ An aesthetic setting `--ui-surface-shadow` as a complete multi-layer value opts 
 }
 
 /* btn */
---_sm-h: var(--_size-sm) 2rem;
+--_sm-h: var(--_size-sm) calc(var(--control-height, 2.5rem) * 0.8);
 min-height: var(--_sm-h, var(--_lg-h, var(--control-height)));
 ```
 
-The flag is a space toggle. Unset, it is guaranteed-invalid, so `--_sm-h` is invalid too and the reader takes its fallback, the next step and then the default; set, it is empty, and the same line computes to `2rem`. `--_size-sm` and `--_size-lg` are registered non-inheriting with no initial value, as `--ui-elevation` is and for its reason: a size is a choice about one element, and inherited, a `.sm` form would shrink every control inside it. Where both are set, `sm` wins, because each reader names it first.
+The flag is a space toggle. Unset, it is guaranteed-invalid, so `--_sm-h` is invalid too and the reader takes its fallback, the next step and then the default; set, it is empty, and the same line computes to 0.8 of `--control-height`, `2rem` by default ([Density](./density.md)). `--_size-sm` and `--_size-lg` are registered non-inheriting with no initial value, as `--ui-elevation` is and for its reason: a size is a choice about one element, and inherited, a `.sm` form would shrink every control inside it. Where both are set, `sm` wins, because each reader names it first.
 
 `.btn`, `.ipt`, `.textarea`, `.select`, and `.input-group` read the flags, each in its own body. A component that reads neither ignores the class. The step `box` scales corners and depth by, `--_scale-size`, is read from the same flags.
 

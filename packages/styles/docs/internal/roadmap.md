@@ -1,6 +1,6 @@
 ---
 status: APPROVED
-last_updated: 2026-12-07
+last_updated: 2026-12-08
 scope: `@codenhub/styles` package direction.
 ---
 
@@ -30,7 +30,7 @@ Nothing is committed to a version. The [generator](./generator.md) shipped in 0.
 
 ### Density
 
-A dense app interface, such as a settings screen or an admin table, from the same components at smaller sizes, through a few inherited tokens every component size derives from and a preset that sets them on a page or a region. [#759](https://github.com/codenhub/codenhub/issues/759) asks for it. [Density](./density.md) is the design, in draft.
+A dense app interface, such as a settings screen or an admin table, from the same components at smaller sizes, through a few inherited tokens every component size derives from and a preset that sets them on a page or a region. [#759](https://github.com/codenhub/codenhub/issues/759) asks for it. [Density](./density.md) is the design. The tokens and `.compact` are built for the next minor; the compact values are reviewed against real screens before it is released.
 
 ### Aesthetics
 

@@ -1,6 +1,6 @@
 ---
 status: APPROVED
-last_updated: 2026-11-21
+last_updated: 2026-12-08
 scope: The browser floor `@codenhub/styles` states, and the feature behind each part of it.
 ---
 
@@ -29,6 +29,7 @@ The rest of what the compiled output relies on is older than the floor in every 
 | `:where()`, `:is()`                                       | 88     | 14     | 78      |
 | `:has()`                                                  | 105    | 15.4   | 121     |
 | `:dir()`                                                  | 120    | 16.4   | 49      |
+| `lh`, for a button's block padding under a density token  | 109    | 16.4   | 120     |
 | `:popover-open`, `::backdrop` of a popover                | 114    | 17     | 125     |
 | `::file-selector-button`                                  | 89     | 14.1   | 82      |
 | `translate`, `scale`                                      | 104    | 14.1   | 72      |

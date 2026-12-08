@@ -126,4 +126,17 @@
       --ui-rule: 0%;
     }
   }
+
+  /* A dense interface: the three tokens every component size derives from, set
+     to compact values. They cascade, as `--ui-rule` does, so the class on
+     `<html>` or on a region resizes every component inside it, and a project's
+     own spacing utilities with them. The values are a starting point, reviewed
+     against real screens before they ship. See docs/internal/density.md. */
+  .compact {
+    @layer families {
+      --spacing: 0.2rem;
+      --control-height: 2rem;
+      --control-text: 0.875rem;
+    }
+  }
 }
