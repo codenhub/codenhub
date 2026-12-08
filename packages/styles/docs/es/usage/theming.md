@@ -1,8 +1,8 @@
 ---
 title: Temas
-description: Modo claro y oscuro, reemplazar la paleta con los colores de marca, definir una intención propia, y cada token de color, intención, base y fuente con su valor por defecto.
+description: Modo claro y oscuro, reemplazar la paleta con los colores de marca, definir una intención propia, fijar un tamaño más denso para una interfaz de aplicación, y cada token de color, intención, base y fuente con su valor por defecto.
 order: 5
-source: be1f5cd6fc0778b9d7b0cce7491a0e930b189107
+source: 64228ef9b2f44bc45cb910b9e96e1e33d85293f8
 ---
 
 # Temas
@@ -249,37 +249,73 @@ Los tokens base definen el layout, la forma, el movimiento, el foco, la profundi
 
 Las cuatro sombras `--elevation-*` son para elementos a los que das estilo tú. Son independientes de las clases `.flat`, `.raised` y `.floating`, que escalan la sombra propia de un componente y no dibujan nada hasta que una estética o una de esas clases pide profundidad; consulta [Composición → Elevación](./composing.md#elevación). Las dos usan los pesos ninguno, pequeño, mediano y grande, pero una es un valor fijo y la otra escala partes de la sombra, así que no siempre se ven igual.
 
-| Token                      | Valor por defecto                                              | Propósito                                                                                                                  |
-| -------------------------- | -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `--font-default`           | `"Segoe UI", system-ui, sans-serif`                            | Fuente de la página. Consulta [Fuentes](#fuentes).                                                                         |
-| `--container-narrow`       | `48rem`                                                        | Ancho de `.section-content.narrow`.                                                                                        |
-| `--container-max`          | `80rem`                                                        | Ancho de `.section-content`.                                                                                               |
-| `--container-wide`         | `90rem`                                                        | Ancho de `.section-content.wide`.                                                                                          |
-| `--layout-gutter`          | `clamp(1rem, 4vw, 2rem)`                                       | Relleno lateral de `.section`, que crece con la ventana.                                                                   |
-| `--layout-section-block`   | `clamp(4rem, 9vw, 7rem)`                                       | Relleno superior e inferior de `.section`, que crece con la ventana.                                                       |
-| `--layout-gap`             | `1rem`                                                         | Separación de `.view`, `.stack`, `.cluster` y `.auto-grid`.                                                                |
-| `--layout-grid-min`        | `16rem`                                                        | Columna más estrecha de `.auto-grid`.                                                                                      |
-| `--radius-small`           | `0.25rem`                                                      | Esquina de los chips pequeños: `.kbd` y `.code`.                                                                           |
-| `--radius-control`         | `0.5rem`                                                       | Esquina de botones, campos y burbujas de tooltip.                                                                          |
-| `--radius-surface`         | `0.875rem`                                                     | Esquina de tarjetas, paneles y alertas.                                                                                    |
-| `--control-height`         | `2.5rem`                                                       | Altura mínima de un botón por defecto y de un control de texto.                                                            |
-| `--border-width`           | `1px`                                                          | Grosor del borde.                                                                                                          |
-| `--elevation-color`        | `rgb(15 23 42 / 0.08)` en claro, `rgb(0 0 0 / 0.55)` en oscuro | El color de sombra que usan las cuatro elevaciones. Más intenso en una página oscura, donde una sombra ligera no se vería. |
-| `--elevation-none`         | `none`                                                         | Sin sombra.                                                                                                                |
-| `--elevation-sm`           | `0 1px 2px`, `0 1px 3px`                                       | Una sombra ligera para tus propias superficies, como una tarjeta.                                                          |
-| `--elevation-md`           | `0 4px 6px -1px`, `0 2px 4px -2px`                             | Una sombra para tus propios elementos elevados, como un menú desplegable.                                                  |
-| `--elevation-lg`           | `0 20px 25px -5px`, `0 8px 10px -6px`                          | Una sombra para tus propias capas superpuestas, como un diálogo modal.                                                     |
-| `--focus-ring`             | Sin definir                                                    | Color del anillo de foco del teclado. Sin definir, `--color-primary` con un 64% de opacidad, en el elemento con foco.      |
-| `--focus-ring-offset`      | Sin definir                                                    | Distancia del anillo al elemento. Sin definir, el anillo queda sobre el borde del elemento con cualquier estética.         |
-| `--focus-ring-width`       | `3px`                                                          | Grosor del anillo de foco del teclado.                                                                                     |
-| `--motion-duration-fast`   | `120ms`                                                        | El hover de una fila de tabla.                                                                                             |
-| `--motion-duration-normal` | `200ms`                                                        | Transiciones de color, borde, sombra y pulsación, marcas de los toggles y la burbuja del tooltip.                          |
-| `--motion-duration-slow`   | `400ms`                                                        | Cambios de valor del progreso, y la base del ciclo de brillo del skeleton y del progreso.                                  |
-| `--motion-ease`            | `cubic-bezier(0.2, 0, 0, 1)`                                   | Curva de aceleración de todas las transiciones.                                                                            |
-| `--z-popover`              | `40`                                                           | Orden de apilamiento de las burbujas de tooltip. Úsalo para tus propios popovers, para que se apilen igual.                |
-| `--breakpoint-xs`          | `30rem`                                                        | El breakpoint adaptable `xs:`. Solo en un build `/tw`; los puntos de entrada compilados no lo declaran.                    |
+| Token                      | Valor por defecto                                              | Propósito                                                                                                                   |
+| -------------------------- | -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `--font-default`           | `"Segoe UI", system-ui, sans-serif`                            | Fuente de la página. Consulta [Fuentes](#fuentes).                                                                          |
+| `--container-narrow`       | `48rem`                                                        | Ancho de `.section-content.narrow`.                                                                                         |
+| `--container-max`          | `80rem`                                                        | Ancho de `.section-content`.                                                                                                |
+| `--container-wide`         | `90rem`                                                        | Ancho de `.section-content.wide`.                                                                                           |
+| `--layout-gutter`          | `clamp(1rem, 4vw, 2rem)`                                       | Relleno lateral de `.section`, que crece con la ventana.                                                                    |
+| `--layout-section-block`   | `clamp(4rem, 9vw, 7rem)`                                       | Relleno superior e inferior de `.section`, que crece con la ventana.                                                        |
+| `--layout-gap`             | `1rem`                                                         | Separación de `.view`, `.stack`, `.cluster` y `.auto-grid`.                                                                 |
+| `--layout-grid-min`        | `16rem`                                                        | Columna más estrecha de `.auto-grid`.                                                                                       |
+| `--radius-small`           | `0.25rem`                                                      | Esquina de los chips pequeños: `.kbd` y `.code`.                                                                            |
+| `--radius-control`         | `0.5rem`                                                       | Esquina de botones, campos y burbujas de tooltip.                                                                           |
+| `--radius-surface`         | `0.875rem`                                                     | Esquina de tarjetas, paneles y alertas.                                                                                     |
+| `--control-height`         | `2.5rem`                                                       | Altura de un botón por defecto y de un control de texto; `.sm` y `.lg` son 0,8 y 1,2 de ella. Ver [Densidad](#densidad).    |
+| `--control-text`           | Sin definir                                                    | Texto de botones, campos y etiquetas. Sin definir, el texto de un control sigue el de la página. Ver [Densidad](#densidad). |
+| `--border-width`           | `1px`                                                          | Grosor del borde.                                                                                                           |
+| `--elevation-color`        | `rgb(15 23 42 / 0.08)` en claro, `rgb(0 0 0 / 0.55)` en oscuro | El color de sombra que usan las cuatro elevaciones. Más intenso en una página oscura, donde una sombra ligera no se vería.  |
+| `--elevation-none`         | `none`                                                         | Sin sombra.                                                                                                                 |
+| `--elevation-sm`           | `0 1px 2px`, `0 1px 3px`                                       | Una sombra ligera para tus propias superficies, como una tarjeta.                                                           |
+| `--elevation-md`           | `0 4px 6px -1px`, `0 2px 4px -2px`                             | Una sombra para tus propios elementos elevados, como un menú desplegable.                                                   |
+| `--elevation-lg`           | `0 20px 25px -5px`, `0 8px 10px -6px`                          | Una sombra para tus propias capas superpuestas, como un diálogo modal.                                                      |
+| `--focus-ring`             | Sin definir                                                    | Color del anillo de foco del teclado. Sin definir, `--color-primary` con un 64% de opacidad, en el elemento con foco.       |
+| `--focus-ring-offset`      | Sin definir                                                    | Distancia del anillo al elemento. Sin definir, el anillo queda sobre el borde del elemento con cualquier estética.          |
+| `--focus-ring-width`       | `3px`                                                          | Grosor del anillo de foco del teclado.                                                                                      |
+| `--motion-duration-fast`   | `120ms`                                                        | El hover de una fila de tabla.                                                                                              |
+| `--motion-duration-normal` | `200ms`                                                        | Transiciones de color, borde, sombra y pulsación, marcas de los toggles y la burbuja del tooltip.                           |
+| `--motion-duration-slow`   | `400ms`                                                        | Cambios de valor del progreso, y la base del ciclo de brillo del skeleton y del progreso.                                   |
+| `--motion-ease`            | `cubic-bezier(0.2, 0, 0, 1)`                                   | Curva de aceleración de todas las transiciones.                                                                             |
+| `--z-popover`              | `40`                                                           | Orden de apilamiento de las burbujas de tooltip. Úsalo para tus propios popovers, para que se apilen igual.                 |
+| `--breakpoint-xs`          | `30rem`                                                        | El breakpoint adaptable `xs:`. Solo en un build `/tw`; los puntos de entrada compilados no lo declaran.                     |
 
 Cada sombra `--elevation-*` está formada por las partes indicadas, cada una en `--elevation-color`. Las cuatro sombras se componen una sola vez, en la raíz, así que un `--elevation-color` que definas en un contenedor no les llega: defínelo en `:root`, o define el propio token `--elevation-*` en el contenedor. Las clases de elevación, como `.card.raised`, leen `--elevation-color` en el elemento y siguen el valor de un contenedor, con una excepción: cada clase de estética define su propio `--elevation-color` en su región. Un valor definido por encima de una región `.glass` o `.pixel` no llega a su interior. Defínelo en el propio elemento de la estética, donde tu utilidad o tu CSS sin capa supera a la clase, o en un elemento dentro de la región. Con glass, la sombra de una superficie se construye en el elemento `.glass`, así que solo la cambia un valor definido ahí. Con `.neobrutalism` la sombra se dibuja en la intención o en la tinta, y `.cyber` no dibuja profundidad, así que ninguna de las dos lee el token. El paso de hover que intensifica un relleno bajo el puntero es un token de presentación, `--hover-step`; consulta [Personalización](./customizing.md#tokens-de-presentación).
+
+## Densidad
+
+Una interfaz densa, como una pantalla de ajustes, una tabla de administración o una barra lateral, usa los mismos componentes en tamaños más pequeños. Tres tokens dan el tamaño de cada componente en cada paso de tamaño, y `.compact` les da valores compactos, en toda la página o en una región:
+
+```html
+<html class="compact">
+  …
+</html>
+
+<aside class="compact">…</aside>
+```
+
+| Token              | Por defecto | `.compact` | Qué lo sigue                                                                                                                                                                                                                                      |
+| ------------------ | ----------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--spacing`        | `0.25rem`   | `0.2rem`   | El relleno y los espacios de cada componente, el tamaño de casillas, botones de opción, interruptores e insignias, y tus propias utilidades de espaciado, como `p-4` y `gap-2`.                                                                   |
+| `--control-height` | `2.5rem`    | `2rem`     | La altura de botones, campos, selectores y grupos de entrada. `.sm` es 0,8 de ella y `.lg` 1,2.                                                                                                                                                   |
+| `--control-text`   | Sin definir | `0.875rem` | El texto de botones, campos y etiquetas. `.sm` es 0,875 de él y `.lg` 1,0625, y las pistas y las insignias son pasos más pequeños. Sin definir, el texto de un control sigue el de la página, y `.sm` y `.lg` mantienen `0.875rem` y `1.0625rem`. |
+
+Para una densidad propia, define tú los tokens:
+
+```css
+.roomy {
+  --spacing: 0.3rem;
+  --control-height: 3rem;
+  --control-text: 1.125rem;
+}
+```
+
+`.compact` es una clase modificadora, así que acepta las variantes de punto de corte y se compone en una clase tuya: `class="md:compact"` mantiene objetivos táctiles de tamaño completo en un teléfono y pasa a denso desde el punto de corte `md`.
+
+- **Tus propias utilidades de espaciado lo siguen.** Un `gap-4` dentro de `.compact` mide `0.8rem`. Para conservar uno, escribe un valor fijo, o vuelve a definir `--spacing` en un elemento dentro de la región.
+- **Un `--spacing` tuyo fuera de capas le gana en el mismo elemento.** `.compact` define los tokens en la capa de cascada del paquete, así que gana a un `--spacing` en tu `@theme` de Tailwind, pero un `:root { --spacing: 0.3rem }` simple gana a `.compact` en `<html>`. Pon la clase en `<body>` o en un contenedor.
+- **Un botón llena su altura exactamente.** Con `--control-text` definido, el relleno vertical de un botón es lo que su altura deja tras la línea de la etiqueta, así que se alinea con un campo a su lado con cualquier tamaño de texto e interlineado.
+- **Un grupo de entrada define su propio texto.** El control y los botones dentro de él siguen el paso de tamaño del grupo, no `--control-text`.
 
 ## Fuentes
 
