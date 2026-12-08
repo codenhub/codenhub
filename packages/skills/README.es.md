@@ -1,4 +1,4 @@
-<!-- source: de960a417b53232d73ecad196f272db10d318b17 -->
+<!-- source: 489e6e135cee1d983d708ce8da474fe9b3bc1756 -->
 
 # @codenhub/skills
 
@@ -17,15 +17,6 @@ O usa npm:
 ```sh
 npx @codenhub/skills@latest
 ```
-
-En Claude, puedes instalar toda la colección como el plugin Coden Skills, sin Node.js. En Claude Code:
-
-```sh
-claude plugin marketplace add codenhub/codenhub
-claude plugin install coden-skills@codenhub
-```
-
-En claude.ai, añade el marketplace `codenhub/codenhub` desde tu página de plugins. La [introducción](docs/es/index.md#instalar-como-plugin-de-claude) cubre ambos casos.
 
 ## Uso
 

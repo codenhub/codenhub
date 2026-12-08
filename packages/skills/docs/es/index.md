@@ -1,7 +1,7 @@
 ---
 title: Introducción
 description: Elige skills para agentes e instálalas en las carpetas que usan tus herramientas.
-source: 74c25630bbd2b49153799a81f640132c2c97a43c
+source: 903d5e5e04d4a9994c033b7ee0c7eac3f877bf4b
 ---
 
 # Instala y administra skills para agentes
@@ -31,25 +31,6 @@ pnpm dlx @codenhub/skills@latest --local --skills=brainstorming,test-driven-deve
 ```
 
 Cualquier argumento salvo `--include-drafts` desactiva el asistente. Sin argumentos y fuera de una terminal interactiva, el instalador selecciona todas las skills incluidas y los harnesses locales detectados. La [guía de la CLI](cli.md#modos) explica la detección y cómo elegir los destinos explícitamente.
-
-## Instalar como plugin de Claude
-
-Claude también puede cargar skills desde un plugin, y el plugin Coden Skills trae todas las skills incluidas. No necesita Node.js ni el instalador, y funciona en el chat de claude.ai en la web y en las apps de escritorio y móvil, en Cowork y en Claude Code. El instalador sigue siendo la forma de llegar a Codex y a los demás harnesses, o de elegir skills sueltas: el plugin es todo o nada.
-
-En Claude Code, añade nuestro marketplace una vez y luego instala el plugin:
-
-```sh
-claude plugin marketplace add codenhub/codenhub
-claude plugin install coden-skills@codenhub
-```
-
-En claude.ai, abre tu página de plugins, añade el marketplace `codenhub/codenhub` e instala Coden Skills. Un plugin añadido a tu cuenta de claude.ai también se carga en las sesiones de Claude Code iniciadas con esa cuenta.
-
-Las skills de un plugin llevan su nombre, así que `brainstorming` pasa a ser `coden-skills:brainstorming`. Instala la colección de una sola forma en cada herramienta: con el plugin y además una copia del instalador, Claude carga dos de cada skill y le toca elegir entre gemelas.
-
-El plugin sigue las versiones publicadas, nunca el trabajo sin publicar. Claude Code no actualiza por su cuenta los plugins de marketplaces ajenos: ejecuta `claude plugin update coden-skills@codenhub` tras una versión nueva, o activa la actualización automática del marketplace `codenhub` en `/plugin`.
-
-En el chat de claude.ai, una skill solo puede hacer lo que permite el entorno aislado del chat. `naming` comprueba si un nombre está ocupado solo cuando ese entorno llega a los registros, y `babysit-pr` y `project-template` necesitan una copia del repositorio y la CLI de GitHub, que el chat no tiene. Esos pasos funcionan en Claude Code.
 
 ## Antes de instalar
 
