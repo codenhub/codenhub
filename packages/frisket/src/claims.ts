@@ -100,9 +100,14 @@ export async function askAsync<T>(source: Source, call: () => T | Promise<T>): P
   }
 }
 
-/** What the project's `words` show as elements, ids, and attribute names. */
+/**
+ * What the project's `words` show as elements, ids, and attribute names, the elements and attributes in
+ * lowercase, as HTML matches them: JSX's `readOnly` is the attribute `readonly`.
+ */
 export function foundIn(words: ReadonlySet<string>): Found {
-  return { elements: new Set([...words].map((word) => word.toLowerCase())), ids: words, attributes: words };
+  const lowered = new Set([...words].map((word) => word.toLowerCase()));
+
+  return { elements: lowered, ids: words, attributes: lowered };
 }
 
 /**

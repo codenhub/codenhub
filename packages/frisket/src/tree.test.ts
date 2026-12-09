@@ -190,13 +190,13 @@ describe("purge", () => {
 });
 
 describe("trimFound", () => {
-  // `words` are what the files show; element names are compared as written in lowercase.
+  // `words` are what the files show; element and attribute names are compared as written in lowercase.
   const trimmed = (css: string, ...words: string[]) =>
     serialize(
       trimFound(parse(css), {
         elements: new Set(words.map((word) => word.toLowerCase())),
         ids: new Set(words),
-        attributes: new Set(words),
+        attributes: new Set(words.map((word) => word.toLowerCase())),
       }),
     );
   const isKept = (selector: string, ...words: string[]) => trimmed(`${selector}{color:red}`, ...words) !== "";
@@ -212,6 +212,9 @@ describe("trimFound", () => {
     ["#main", ["main"], true],
     ["#main", [], false],
     ["[data-state=open]", ["data-state"], true],
+    // JSX's `readOnly` is the attribute `readonly`, and HTML matches attribute names without regard to case.
+    ["input[readonly]", ["input", "readOnly"], true],
+    ["[READONLY]", ["readonly"], true],
     ['[data-state="open" i]', [], false],
     ["[ data-state ]", ["data-state"], true],
     // The browser sets `open` on a `<details>` or `<dialog>` itself.

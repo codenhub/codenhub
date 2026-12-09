@@ -36,8 +36,8 @@ const ALWAYS = new Set(["html", "body"]);
 const SET_BY_BROWSER = new Set(["open"]);
 
 /**
- * What a project's files show, in the roles other than a class's: element names
- * in lowercase, ids, and attribute names.
+ * What a project's files show, in the roles other than a class's: element and
+ * attribute names in lowercase, as HTML matches them, and ids.
  */
 export interface Found {
   readonly elements: ClassSet;
@@ -58,7 +58,7 @@ const byClasses = (used: ClassSet): Judge => ({ class: (name) => used.has(name) 
 const byFound = (found: Found): Judge => ({
   element: (name) => ALWAYS.has(name.toLowerCase()) || found.elements.has(name.toLowerCase()),
   id: (name) => found.ids.has(name),
-  attribute: (name) => SET_BY_BROWSER.has(name.toLowerCase()) || found.attributes.has(name),
+  attribute: (name) => SET_BY_BROWSER.has(name.toLowerCase()) || found.attributes.has(name.toLowerCase()),
 });
 
 // An attribute selector's name, as `data-state` in `[data-state=open]`, after any namespace prefix, as `xlink|` or `*|`.
