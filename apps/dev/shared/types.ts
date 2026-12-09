@@ -101,11 +101,43 @@ export interface GitHubState {
   isReading: boolean;
 }
 
+/** A development server, as `hub servers --json` reports it. */
+export interface Server {
+  /** Process `hub stop` takes: the root `hub` started, or the process found listening. */
+  pid: number;
+  /** Whether `hub` recorded it, rather than it being found listening. */
+  isRegistered: boolean;
+  /** Worktree path, with forward slashes, or `null` when it cannot be told. */
+  worktree: string | null;
+  /** Known only for a registered server. */
+  package: string | null;
+  /** Package script, known only for a registered server. */
+  script: string | null;
+  command: string;
+  /** ISO timestamp, known only for a registered server. */
+  startedAt: string | null;
+  /** Ports it listens on, ascending; empty while it starts. */
+  ports: number[];
+}
+
+/** Development servers on this machine, as `hub servers` last listed them. */
+export interface ServersState {
+  servers: Server[];
+  /** When they were last listed, as an ISO timestamp; `null` before the first listing. */
+  readAt: string | null;
+  /** Why the last listing failed; the list keeps what was last read. */
+  error: string | null;
+  /** Why servers cannot be listed at all, such as a `hub` without `hub servers`. Expected, not a fault. */
+  unavailable: string | null;
+  isReading: boolean;
+}
+
 /** Everything the page shows. */
 export interface AppState {
   worktrees: Worktree[];
   attention: AttentionItem[];
   github: GitHubState;
+  servers: ServersState;
   /** When the worktree list was last read, as an ISO timestamp. */
   updatedAt: string;
 }

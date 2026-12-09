@@ -3,7 +3,8 @@ export type View =
   | { name: "overview" }
   | { name: "packages" }
   | { name: "package"; package: string }
-  | { name: "github" };
+  | { name: "github" }
+  | { name: "servers" };
 
 /** What the address names: a view, seen from one worktree; `null` is the main checkout. */
 export interface Route {
@@ -28,8 +29,8 @@ export function parseRoute(hash: string): Route {
     } catch {
       view = { name: "packages" };
     }
-  } else if (segments[0] === "github" && segments.length === 1) {
-    view = { name: "github" };
+  } else if ((segments[0] === "github" || segments[0] === "servers") && segments.length === 1) {
+    view = { name: segments[0] };
   }
   return { view, worktree: worktree === "" ? null : worktree };
 }

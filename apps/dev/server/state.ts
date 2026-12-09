@@ -1,8 +1,8 @@
-import type { AppState, GitHubState, PackageInfo, Worktree } from "../shared/types.ts";
+import type { AppState, GitHubState, PackageInfo, Server, ServersState, Worktree } from "../shared/types.ts";
 import { findAttention } from "./attention.ts";
 import { listWorktrees, readChangedFiles, readWorktreeStatus, touchedPackages } from "./git.ts";
 import { readGitHub, type GitHubResult } from "./github.ts";
-import { readPackages, type PackagesResult } from "./hub.ts";
+import { readPackages, readServers, stopServer, type EnvelopeResult, type PackagesResult } from "./hub.ts";
 import type { Runner } from "./run.ts";
 
 /** What the tracker reads, replaceable in tests. */
@@ -11,11 +11,21 @@ export interface TrackerSources {
   run: Runner;
   readPackages?: (worktree: string, run: Runner) => Promise<PackagesResult>;
   readGitHub?: (root: string, run: Runner) => Promise<GitHubResult>;
+  readServers?: (root: string, run: Runner) => Promise<EnvelopeResult<Server>>;
+  stopServer?: (root: string, pid: number, run: Runner) => Promise<string | null>;
+  /** The app's own port, whose server is left out so the list never offers to stop the app. */
+  ownPort?: number;
   now?: () => Date;
 }
 
 /** How long issues and pull requests are kept before a refresh reads them again; a forced refresh always does. */
 export const GITHUB_MAX_AGE_MS = 3 * 60_000;
+
+/**
+ * How long the server list is kept before a refresh lists servers again. Listing takes a second or two
+ * on Windows, so it does not run on every refresh; a forced refresh and a stop always list again.
+ */
+export const SERVERS_MAX_AGE_MS = 15_000;
 
 /**
  * Which packages each worktree's changes touch, by the folders packages live in. A worktree's own
@@ -43,6 +53,11 @@ export interface Tracker {
   current(): AppState;
   /** Reads git state for every worktree, and queues a package read where it changed. */
   refresh(options?: { force?: boolean }): Promise<void>;
+  /**
+   * Stops a server the list shows, then lists servers again.
+   * @returns `null` once stopped, or why it was not.
+   */
+  stopServer(pid: number): Promise<string | null>;
   /** Calls `listener` after every change; returns a function that stops it. */
   subscribe(listener: (state: AppState) => void): () => void;
   /** Resolves once no package read is queued or running. Used by tests. */
@@ -60,11 +75,14 @@ export interface Tracker {
 export function createTracker(sources: TrackerSources): Tracker {
   const read = sources.readPackages ?? readPackages;
   const readIssues = sources.readGitHub ?? readGitHub;
+  const listServers = sources.readServers ?? readServers;
+  const stop = sources.stopServer ?? stopServer;
   const now = sources.now ?? (() => new Date());
   const worktrees = new Map<string, Worktree>();
   /** Files each worktree changed, read again only when its fingerprint moves. */
   const changedFiles = new Map<string, string[] | null>();
   let github: GitHubState = { error: null, isReading: false, issues: [], pullRequests: [], readAt: null };
+  let servers: ServersState = { error: null, isReading: false, readAt: null, servers: [], unavailable: null };
   /** What each worktree looked like when its packages were last read. */
   const fingerprints = new Map<string, string>();
   const listeners = new Set<(state: AppState) => void>();
@@ -74,7 +92,7 @@ export function createTracker(sources: TrackerSources): Tracker {
 
   const current = (): AppState => {
     const list = withTouched([...worktrees.values()], changedFiles);
-    return { attention: findAttention(list), github, updatedAt, worktrees: list };
+    return { attention: findAttention(list), github, servers, updatedAt, worktrees: list };
   };
   const emit = (): void => {
     const state = current();
@@ -126,6 +144,33 @@ export function createTracker(sources: TrackerSources): Tracker {
     }
   };
 
+  let readingServers: Promise<void> | undefined;
+  const refreshServers = async (): Promise<void> => {
+    servers = { ...servers, isReading: true };
+    emit();
+    try {
+      const result = await listServers(sources.root, sources.run);
+      const readAt = now().toISOString();
+      servers =
+        "results" in result
+          ? {
+              error: null,
+              isReading: false,
+              readAt,
+              servers: result.results.filter(
+                ({ ports }) => sources.ownPort === undefined || !ports.includes(sources.ownPort),
+              ),
+              unavailable: null,
+            }
+          : "unavailable" in result
+            ? { error: null, isReading: false, readAt, servers: [], unavailable: result.unavailable }
+            : { ...servers, error: result.error, isReading: false, readAt };
+      emit();
+    } finally {
+      readingServers = undefined;
+    }
+  };
+
   const enqueue = (path: string): void => {
     if (!queue.includes(path)) {
       queue.push(path);
@@ -141,11 +186,16 @@ export function createTracker(sources: TrackerSources): Tracker {
         await draining;
       }
       await readingGitHub;
+      await readingServers;
     },
     refresh: async ({ force = false } = {}) => {
       const githubAge = github.readAt === null ? Infinity : now().getTime() - Date.parse(github.readAt);
       if (readingGitHub === undefined && (force || githubAge >= GITHUB_MAX_AGE_MS)) {
         readingGitHub = refreshGitHub();
+      }
+      const serversAge = servers.readAt === null ? Infinity : now().getTime() - Date.parse(servers.readAt);
+      if (readingServers === undefined && (force || serversAge >= SERVERS_MAX_AGE_MS)) {
+        readingServers = refreshServers();
       }
       const listed = await listWorktrees(sources.root, sources.run);
       const statuses = await Promise.all(listed.map(({ path }) => readWorktreeStatus(path, sources.run)));
@@ -199,6 +249,16 @@ export function createTracker(sources: TrackerSources): Tracker {
       if (changed) {
         emit();
       }
+    },
+    stopServer: async (pid) => {
+      if (!servers.servers.some((server) => server.pid === pid)) {
+        return `No server listed here has process ID ${pid}.`;
+      }
+      const failure = await stop(sources.root, pid, sources.run);
+      await readingServers;
+      readingServers = refreshServers();
+      await readingServers;
+      return failure;
     },
     subscribe: (listener) => {
       listeners.add(listener);
