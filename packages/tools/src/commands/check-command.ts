@@ -2,6 +2,7 @@ import type { OverBudgetDocument } from "../checks/agent-document-budgets.ts";
 import type { CheckExceptions } from "../checks/exceptions.ts";
 import { runCheckRules, type Finding } from "../checks/rule.ts";
 import { mapConcurrent } from "../process/concurrency.ts";
+import { writeMachineResult } from "../reporting/machine-output.ts";
 import type { SummaryRow } from "../reporting/reporter.ts";
 import type { WorkspacePackage } from "../workspace/discover.ts";
 import { EXIT_FAILURE, EXIT_SUCCESS, type CommandContext, type CommandDefinition } from "./definition.ts";
@@ -215,25 +216,24 @@ export function createCheckCommand(): CommandDefinition {
     name: "check",
     run: async (context) => {
       const checkReport = await inspectPackages(context);
-      if (context.options.wantsJson) {
-        context.reporter.info(
-          JSON.stringify(
-            checkReport.packages.map(({ findings, unusedWaivers, waivedCodes, workspacePackage }) => ({
-              findings,
-              package: workspacePackage.name,
-              unusedWaivers,
-              waived: waivedCodes.length,
-            })),
-            undefined,
-            2,
-          ),
-        );
-      } else {
-        reportRun(context, checkReport);
-      }
       const hasError = checkReport.packages.some(({ findings }) =>
         findings.some(({ severity }) => severity === "error"),
       );
+      if (context.options.wantsJson) {
+        writeMachineResult(context.reporter, {
+          command: "check",
+          outcome: hasError ? "failed" : "passed",
+          results: checkReport.packages.map(({ findings, unusedWaivers, waivedCodes, workspacePackage }) => ({
+            findings,
+            package: workspacePackage.name,
+            unusedWaivers,
+            waived: waivedCodes.length,
+          })),
+          selection: checkReport.packages.map(({ workspacePackage }) => workspacePackage.name),
+        });
+      } else {
+        reportRun(context, checkReport);
+      }
       return hasError ? EXIT_FAILURE : EXIT_SUCCESS;
     },
     // The budgeted documents belong to no package, so a change to nothing else

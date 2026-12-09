@@ -199,11 +199,11 @@ describe("hub check", () => {
     );
     const before = await runCheck([pkg], undefined, ["--json"]);
     expect(before.exitCode).toBe(EXIT_FAILURE);
-    expect(JSON.parse(before.output)[0].findings).toEqual([
+    expect(JSON.parse(before.output).results[0].findings).toEqual([
       expect.objectContaining({ code: "undocumented-export/missing-jsdoc", severity: "error" }),
     ]);
     const after = await runCheck([pkg], createWaiver(pkg.name, ["undocumented-export/missing-jsdoc"]), ["--json"]);
-    const report = JSON.parse(after.output)[0];
+    const report = JSON.parse(after.output).results[0];
     expect(after.exitCode).toBe(EXIT_SUCCESS);
     expect(
       report.findings.some((finding: { code: string }) => finding.code === "undocumented-export/missing-jsdoc"),
@@ -216,7 +216,7 @@ describe("hub check", () => {
     );
     const documented = await runCheck([pkg], undefined, ["--json"]);
     expect(documented.exitCode).toBe(EXIT_SUCCESS);
-    expect(JSON.parse(documented.output)[0].findings).toEqual([]);
+    expect(JSON.parse(documented.output).results[0].findings).toEqual([]);
   });
 
   it("reports a waived code that suppresses nothing", async () => {
@@ -288,7 +288,7 @@ describe("hub check", () => {
       "AGENTS.md": "a".repeat(12 * 1024 + 1),
     });
 
-    expect(JSON.parse(result.output)).toEqual([
+    expect(JSON.parse(result.output).results).toEqual([
       { findings: [], package: "@codenhub/error", unusedWaivers: [], waived: 0 },
     ]);
   });
@@ -327,7 +327,7 @@ describe("hub check", () => {
 
     await createCheckCommand().run(context);
 
-    expect(JSON.parse(lines.join("\n"))).toEqual([
+    expect(JSON.parse(lines.join("\n")).results).toEqual([
       {
         findings: [
           {

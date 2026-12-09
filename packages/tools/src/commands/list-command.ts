@@ -1,3 +1,4 @@
+import { writeMachineResult } from "../reporting/machine-output.ts";
 import { EXIT_SUCCESS, type CommandContext, type CommandDefinition } from "./definition.ts";
 
 interface ListedPackage {
@@ -28,7 +29,12 @@ export function createListCommand(): CommandDefinition {
     run: async (context) => {
       const packages = describe(context);
       if (context.options.wantsJson) {
-        context.reporter.info(JSON.stringify(packages, undefined, 2));
+        writeMachineResult(context.reporter, {
+          command: "list",
+          outcome: "passed",
+          results: packages,
+          selection: packages.map(({ name }) => name),
+        });
         return EXIT_SUCCESS;
       }
 
