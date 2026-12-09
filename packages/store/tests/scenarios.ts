@@ -48,6 +48,30 @@ async function expectStoreError(module: StoreModule, promise: Promise<unknown>, 
   check(error instanceof module.StoreError && error.code === code, `rejects with ${code}`, String(error));
 }
 
+/** Resolves after `ms` milliseconds of real time, for values that expire. */
+async function pause(ms: number): Promise<void> {
+  await new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+}
+
+/**
+ * A lifetime short enough to wait out. A scenario that needs a value alive must not count on it
+ * outlasting more than a write and a read: on a busy machine, a few IndexedDB transactions in one
+ * browser took longer.
+ */
+const SHORT_TTL = 300;
+
+/** A lifetime no scenario outlasts. */
+const HOUR = 60 * 60 * 1000;
+
+/** The expiry in the header of stored text, which fails the scenario when there is none. */
+function expiryOf(text: string | undefined): number {
+  const header = /^!e:(\d+);/.exec(text ?? "");
+  check(header !== null, "stored text has an expiry header", text);
+  return Number(header![1]);
+}
+
 const VALUES: readonly unknown[] = [
   null,
   true,
@@ -245,6 +269,150 @@ export const scenarios: Readonly<Record<string, Scenario>> = {
     await dotted.set(".", 1);
     await dotted.set("..", 2);
     same(await dotted.keys(), [".", ".."], "dots after a prefix");
+  },
+
+  "reads an expired value as absent, and removeExpired deletes only expired values": async (module, driver) => {
+    const shared = driver.open();
+    const values = module.createStore<number>({ driver: shared, prefix: "ttl:" });
+    const other = module.createStore<number>({ driver: shared, prefix: "other:" });
+    await values.set("long", 2, { ttl: HOUR });
+    await values.set("forever", 3);
+    // Written last, right before the reads that need them alive.
+    await other.set("short", 4, { ttl: SHORT_TTL });
+    await values.set("short", 1, { ttl: SHORT_TTL });
+    same(await values.get("short"), 1, "get before it expires");
+    same(await values.keys(), ["forever", "long", "short"], "keys before it expires");
+    await pause(SHORT_TTL + 50);
+    check((await values.get("short")) === undefined, "get after it expires");
+    check(!(await values.has("short")), "has after it expires");
+    same(await values.keys(), ["forever", "long"], "keys after it expires");
+    same(await values.get("long"), 2, "a value that has not expired");
+    await values.removeExpired();
+    same([...(await shared.keys("ttl:"))].sort(), ["ttl:forever", "ttl:long"], "stored keys");
+    check((await shared.get("other:short")) !== undefined, "another prefix's expired value stays");
+    same(await values.get("forever"), 3, "a value without expiry");
+  },
+
+  "writing a value without a ttl drops the expiry of the one it replaces": async (module, driver) => {
+    const values = module.createStore<number>({ driver: driver.open() });
+    await values.set("k", 1, { ttl: SHORT_TTL });
+    await values.set("k", 2);
+    await pause(SHORT_TTL + 50);
+    same(await values.get("k"), 2, "get");
+    same(await values.keys(), ["k"], "keys");
+    await values.removeExpired();
+    same(await values.get("k"), 2, "get after removeExpired");
+  },
+
+  "keeps the current expiry through an update without a ttl, and replaces it with one": async (module, driver) => {
+    // Compared through the stored headers, with lifetimes no run outlasts, so a slow backend cannot let a
+    // value expire between its write and its update.
+    const shared = driver.open();
+    const values = module.createStore<number>({ driver: shared });
+    await values.set("fixed", 1, { ttl: HOUR });
+    await values.set("sliding", 1, { ttl: HOUR });
+    const fixed = expiryOf(await shared.get("fixed"));
+    const sliding = expiryOf(await shared.get("sliding"));
+    same(await values.update("fixed", (count = 0) => count + 1), 2, "update without ttl");
+    same(await values.update("sliding", (count = 0) => count + 1, { ttl: 2 * HOUR }), 2, "update with ttl");
+    same(expiryOf(await shared.get("fixed")), fixed, "an update without ttl keeps the expiry");
+    check(expiryOf(await shared.get("sliding")) > sliding, "an update with ttl replaces the expiry");
+    // One write, then the wait: the value has expired however long the write took.
+    await values.set("expired", 1, { ttl: SHORT_TTL });
+    await pause(SHORT_TTL + 50);
+    same(
+      await values.update("expired", (count = 0) => count + 1),
+      1,
+      "an expired value reaches the updater as undefined",
+    );
+    same(await values.keys(), ["expired", "fixed", "sliding"], "keys");
+  },
+
+  "stores a value whose ttl is the largest number": async (module, driver) => {
+    const values = module.createStore<number>({ driver: driver.open() });
+    await values.set("k", 1, { ttl: Number.MAX_VALUE });
+    same(await values.get("k"), 1, "get");
+    same(await values.keys(), ["k"], "keys");
+  },
+
+  "rejects stored text with a header it does not read with store.invalid_value": async (module, driver) => {
+    const raw = driver.open();
+    await raw.set("future", "!z:1;{}");
+    const values = module.createStore({ driver: raw });
+    await expectStoreError(module, values.get("future"), "store.invalid_value");
+    check(await values.has("future"), "has still sees it");
+    same(await values.keys(), ["future"], "keys still lists it");
+  },
+
+  "reads many keys at once, in the order asked, with undefined for each missing one": async (module, driver) => {
+    const values = module.createStore<unknown>({ driver: driver.open(), prefix: "app:" });
+    const outside = module.createStore<unknown>({ driver: driver.open() });
+    await outside.set("loose", "not in the prefix");
+    const keys = SPECIAL_KEYS.slice(0, 8);
+    await Promise.all(keys.map((key, index) => values.set(key, VALUES[index])));
+    same(await values.getMany([]), [], "no keys");
+    same(await values.getMany(keys), VALUES.slice(0, 8), "every key");
+    same(
+      await values.getMany([keys[2], "missing", keys[0], keys[2]]),
+      [VALUES[2], undefined, VALUES[0], VALUES[2]],
+      "missing and repeated keys",
+    );
+    // 120 keys cross the 100 keys Workers KV reads per request.
+    const many = Array.from({ length: 120 }, (_, index) => `n${String(index)}`);
+    await Promise.all(many.map((key) => values.set(key, key)));
+    same(await values.getMany(many), many, "120 keys");
+  },
+
+  "reads every entry under the prefix, sorted by key, without expired ones": async (module, driver) => {
+    const values = module.createStore<number>({ driver: driver.open(), prefix: "app:" });
+    const outside = module.createStore<number>({ driver: driver.open() });
+    await outside.set("loose", 0);
+    same(await values.entries(), [], "empty");
+    await values.set("b", 2);
+    await values.set("a", 1);
+    await values.set("c", 3);
+    await values.set("short", 4, { ttl: SHORT_TTL });
+    same(
+      await values.entries(),
+      [
+        ["a", 1],
+        ["b", 2],
+        ["c", 3],
+        ["short", 4],
+      ],
+      "entries",
+    );
+    await pause(SHORT_TTL + 50);
+    same(
+      await values.entries(),
+      [
+        ["a", 1],
+        ["b", 2],
+        ["c", 3],
+      ],
+      "entries after the expiry",
+    );
+    same(await values.getMany(["short", "a"]), [undefined, 1], "getMany after the expiry");
+  },
+
+  "rejects a bulk read when one stored value is not JSON, or skips it when asked": async (module, driver) => {
+    const raw = driver.open();
+    await raw.set("good", "1");
+    await raw.set("bad", "{not json");
+    const values = module.createStore({ driver: raw });
+    await expectStoreError(module, values.getMany(["good", "bad"]), "store.invalid_value");
+    await expectStoreError(module, values.entries(), "store.invalid_value");
+    same(await values.getMany(["good"]), [1], "the good one alone");
+    same(
+      await values.getMany(["good", "bad"], { skipInvalid: true }),
+      { values: [1, undefined], invalid: [{ key: "bad", reason: "not_json" }] },
+      "getMany skipping",
+    );
+    same(
+      await values.entries({ skipInvalid: true }),
+      { entries: [["good", 1]], invalid: [{ key: "bad", reason: "not_json" }] },
+      "entries skipping",
+    );
   },
 };
 

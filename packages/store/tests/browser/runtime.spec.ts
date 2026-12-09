@@ -51,9 +51,9 @@ test("a write larger than localStorage's quota rejects with store.quota_exceeded
   );
 });
 
-for (const [label, withEntries] of [
-  ["with its object store", true],
-  ["without its object store", false],
+for (const [label, withEntries, earlier] of [
+  ["with the object store 0.1.0 created", true, 7],
+  ["without its object stores", false, null],
 ] as const) {
   test(`indexedDb opens a database another context upgraded to version 3 ${label}`, async ({ page }) => {
     await load(page);
@@ -61,7 +61,7 @@ for (const [label, withEntries] of [
       await page.evaluate(([entries]) => (globalThis as unknown as ScenarioWindow).openUpgraded(3, entries), [
         withEntries,
       ] as const),
-    ).toBe(1);
+    ).toEqual([1, earlier]);
   });
 }
 
