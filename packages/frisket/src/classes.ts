@@ -40,14 +40,18 @@ export function* findClasses(content: string, known: ClassSet): Generator<string
 
 /**
  * The attribute a script sets through a DOM property of an element, as `el.hidden`, `el.inert`,
- * `el.className` and `el.classList`, which set `class`, and `el.ariaValueNow`, which sets
- * `aria-valuenow`, or `undefined` for any other property. A property that takes elements names the
+ * `el.popover`, `el.readOnly`, which sets `readonly`, `el.className` and `el.classList`, which set
+ * `class`, and `el.ariaValueNow`, which sets `aria-valuenow`, or `undefined` for any other property. A property that takes elements names the
  * attribute without its `Element` or `Elements` suffix, as `el.ariaActiveDescendantElement` sets
  * `aria-activedescendant`.
  */
 export function reflectedAttribute(property: string): string | undefined {
-  if (property === "hidden" || property === "inert") {
+  if (property === "hidden" || property === "inert" || property === "popover") {
     return property;
+  }
+
+  if (property === "readOnly") {
+    return "readonly";
   }
 
   if (property === "className" || property === "classList") {

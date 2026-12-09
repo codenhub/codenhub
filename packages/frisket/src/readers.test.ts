@@ -127,6 +127,14 @@ describe("script", () => {
   });
 
   it.each([
+    [`root.dataset["theme"] = "dark";`, "data-theme"],
+    [`root.dataset['motionLevel'] = "reduce";`, "data-motion-level"],
+    ["root.dataset[ `theme` ] = mode;", "data-theme"],
+  ])("shows the attribute a dataset property in brackets sets in %s", (code, attribute) => {
+    expect(shown("app.js", code).attributes.has(attribute)).toBe(true);
+  });
+
+  it.each([
     ["el.hidden = true;", "hidden"],
     ["dialog.inert = false;", "inert"],
     ['button.ariaDisabled = "true";', "aria-disabled"],
@@ -135,6 +143,8 @@ describe("script", () => {
     ["tab.ariaControlsElements = [panel];", "aria-controls"],
     ['icon.className = "ic-home";', "class"],
     ['icon.classList.add("ic-home");', "class"],
+    ["input.readOnly = locked;", "readonly"],
+    ['toast.popover = "manual";', "popover"],
   ])("shows the attribute a property sets in %s", (code, attribute) => {
     expect(shown("app.js", code).attributes.has(attribute)).toBe(true);
   });

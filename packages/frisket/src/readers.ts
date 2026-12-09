@@ -317,7 +317,9 @@ function readScript(text: string, reading: Reading): void {
       const after = text.slice(i + word.length);
 
       if (word === "dataset") {
-        const property = /^\s*\.\s*([\w$]+)/.exec(after)?.[1];
+        // `dataset.state`, or `dataset["state"]` with the name quoted in brackets.
+        const match = /^\s*(?:\.\s*([\w$]+)|\[\s*(["'`])([\w$]+)\2\s*\])/.exec(after);
+        const property = match?.[1] ?? match?.[3];
 
         if (property !== undefined) {
           reading.attributes.add(`data-${property.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`);

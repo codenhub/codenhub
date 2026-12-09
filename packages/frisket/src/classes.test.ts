@@ -45,6 +45,7 @@ describe("findWords", () => {
       "el.ariaValueNow = 1",
       ["el.ariaValueNow", "el", "ariaValueNow", "aria-valuenow", "1"],
     ],
+    ["the attribute readOnly sets", "input.readOnly = 1", ["input.readOnly", "input", "readOnly", "readonly", "1"]],
     ["a word without a full stop that ends a sentence", "a table.", ["a", "table"]],
   ])("reads %s", (_case, content, words) => {
     expect([...findWords(content)]).toEqual(words);
