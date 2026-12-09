@@ -25,7 +25,10 @@ describe("parseInfoOutput", () => {
   it("explains a hub that predates the info command", () => {
     const result = parseInfoOutput("", 'error: unknown command "info"\n');
 
-    expect(result).toEqual({ error: "This branch's hub has no info command; it predates the app." });
+    expect(result).toEqual({
+      unavailable:
+        "This worktree's hub predates hub info, so its packages cannot be read. They show once its hub has the command.",
+    });
   });
 
   it("names the last line of stderr when nothing parses", () => {
@@ -34,7 +37,7 @@ describe("parseInfoOutput", () => {
 
   it("refuses a newer schema and output that is not an envelope", () => {
     expect(parseInfoOutput(envelope({ schemaVersion: 2 }), "")).toEqual({
-      error: "This branch's hub prints schema 2; the app reads 1.",
+      unavailable: "This branch's hub prints schema 2, newer than the 1 this app reads.",
     });
     expect(parseInfoOutput("[]", "")).toEqual({ error: "This branch's hub prints an output this app does not read." });
   });

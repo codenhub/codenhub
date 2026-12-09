@@ -41,6 +41,12 @@ describe("findAttention", () => {
     ]);
   });
 
+  it("leaves out a worktree whose packages cannot be read as it stands", () => {
+    const old = worktree({ isMain: false, packages: null, packagesUnavailable: "predates hub info", path: "/wt" });
+
+    expect(findAttention([old])).toEqual([]);
+  });
+
   it("warns about translations behind their English", () => {
     const behind = packageInfo({ translations: { count: 2, stale: ["README.es.md"], unsourced: [] } });
 

@@ -10,8 +10,13 @@ const HUB_ENTRY = join("packages", "tools", "src", "cli.ts");
 /** The envelope version this app reads. A newer `hub` adds fields; a higher version removed or changed one. */
 const SUPPORTED_SCHEMA = 1;
 
-/** What reading a worktree's packages produced. */
-export type PackagesResult = { packages: PackageInfo[] } | { error: string };
+/**
+ * What reading a worktree's packages produced: the packages; why they cannot be
+ * read in this worktree as it stands (`unavailable`, expected and nothing to
+ * fix here, such as a branch older than `hub info`); or why reading them failed
+ * (`error`, something to look at).
+ */
+export type PackagesResult = { packages: PackageInfo[] } | { unavailable: string } | { error: string };
 
 function lastLine(text: string): string {
   const lines = text
@@ -38,7 +43,10 @@ export function parseInfoOutput(stdout: string, stderr: string): PackagesResult 
     const reason = lastLine(stderr) || lastLine(stdout);
     // An older hub runs an unknown name as a package script, and fails with this when none defines it.
     if (/unknown command "info"/i.test(reason)) {
-      return { error: "This branch's hub has no info command; it predates the app." };
+      return {
+        unavailable:
+          "This worktree's hub predates hub info, so its packages cannot be read. They show once its hub has the command.",
+      };
     }
     return { error: reason === "" ? "hub info printed nothing." : `hub info failed: ${reason}` };
   }
@@ -47,7 +55,9 @@ export function parseInfoOutput(stdout: string, stderr: string): PackagesResult 
     return { error: "This branch's hub prints an output this app does not read." };
   }
   if (envelope.schemaVersion > SUPPORTED_SCHEMA) {
-    return { error: `This branch's hub prints schema ${envelope.schemaVersion}; the app reads ${SUPPORTED_SCHEMA}.` };
+    return {
+      unavailable: `This branch's hub prints schema ${envelope.schemaVersion}, newer than the ${SUPPORTED_SCHEMA} this app reads.`,
+    };
   }
   if (typeof envelope.error === "string") {
     return { error: envelope.error };
@@ -66,12 +76,12 @@ export async function readPackages(worktree: string, run: Runner): Promise<Packa
   try {
     await access(entry);
   } catch {
-    return { error: "This worktree has no hub." };
+    return { unavailable: "This worktree has no hub." };
   }
   try {
     await access(join(worktree, "node_modules"));
   } catch {
-    return { error: "Dependencies are not installed here; run pnpm install in this worktree." };
+    return { unavailable: "Dependencies are not installed. Run pnpm install in this worktree." };
   }
   const result = await run(process.execPath, [entry, "info", "--json"], worktree, 120_000);
   return parseInfoOutput(result.stdout, result.stderr);

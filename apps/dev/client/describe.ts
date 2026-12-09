@@ -1,36 +1,35 @@
 import type { PackageInfo, Worktree } from "../shared/types.ts";
 
-/** Says how a worktree stands against `main`, in words. */
+const plural = (count: number, word: string): string => `${count} ${word}${count === 1 ? "" : "s"}`;
+
+/** Says how a worktree stands against `main`, for a column headed "Against main". */
 export function describeDivergence(worktree: Pick<Worktree, "ahead" | "behind">): string {
   const { ahead, behind } = worktree;
   if (ahead === null || behind === null) {
-    return "not compared with main";
+    return "Not compared";
   }
   if (ahead === 0 && behind === 0) {
-    return "same as main";
+    return "Up to date";
   }
   const parts: string[] = [];
   if (ahead > 0) {
-    parts.push(`${ahead} commit${ahead === 1 ? "" : "s"} ahead`);
+    parts.push(`${ahead} ahead`);
   }
   if (behind > 0) {
     parts.push(`${behind} behind`);
   }
-  return `${parts.join(", ")} of main`;
+  return parts.join(", ");
 }
 
-/** Says how many uncommitted changes a worktree has. */
+/** Says how many files a worktree has uncommitted, for a column headed "Uncommitted". */
 export function describeChanges(changes: number): string {
-  if (changes === 0) {
-    return "nothing uncommitted";
-  }
-  return `${changes} uncommitted file${changes === 1 ? "" : "s"}`;
+  return changes === 0 ? "None" : plural(changes, "file");
 }
 
 /** Says how long ago an ISO timestamp was, coarsely: the page only needs to show whether a value is fresh. */
 export function describeAge(iso: string | null, now: Date): string {
   if (iso === null) {
-    return "not read yet";
+    return "Not read yet";
   }
   const seconds = Math.max(0, Math.round((now.getTime() - Date.parse(iso)) / 1000));
   if (seconds < 10) {
@@ -46,46 +45,59 @@ export function describeAge(iso: string | null, now: Date): string {
   return `${Math.floor(minutes / 60)} h ago`;
 }
 
-/** Says what a package has waiting for release. */
-export function describeRelease(info: Pick<PackageInfo, "isPrivate" | "release">): string {
-  if (info.isPrivate) {
-    return "not published";
-  }
-  const { release } = info;
-  if (release === null) {
-    return "unknown";
-  }
-  if (release.tag === null) {
-    return "never released";
-  }
-  if (release.commitsSince === 0) {
-    return `nothing since ${release.tag}`;
-  }
-  const commits = `${release.commitsSince} commit${release.commitsSince === 1 ? "" : "s"} since ${release.tag}`;
-  return release.isVersionRaised ? `${commits}, version raised` : `${commits}, version not raised`;
+/** A package's release position: what to show, and whether it has changes its version does not yet carry. */
+export interface ReleaseDescription {
+  text: string;
+  isPending: boolean;
 }
 
-/** Says how a package's translations stand. */
+/** Says what a package has waiting for release, for a column headed "Since release". */
+export function describeRelease(info: Pick<PackageInfo, "isPrivate" | "release">): ReleaseDescription {
+  const { release } = info;
+  if (info.isPrivate) {
+    return { isPending: false, text: "Not published" };
+  }
+  if (release === null) {
+    return { isPending: false, text: "Unknown" };
+  }
+  if (release.tag === null) {
+    return { isPending: false, text: "Never released" };
+  }
+  if (release.commitsSince === 0) {
+    return { isPending: false, text: "Nothing new" };
+  }
+  const version = release.tag.slice(release.tag.lastIndexOf("@") + 1);
+  const commits = `${plural(release.commitsSince, "commit")} since ${version}`;
+  return release.isVersionRaised
+    ? { isPending: false, text: `${commits}, version raised` }
+    : { isPending: true, text: `${commits}, version not raised` };
+}
+
+/** Says how a package's translations stand, for a column headed "Translations". */
 export function describeTranslations(info: Pick<PackageInfo, "translations">): string {
   const { translations } = info;
   if (translations === null || translations.count === 0) {
-    return "none";
+    return "None";
   }
-  const problems: string[] = [];
-  if (translations.stale.length > 0) {
-    problems.push(`${translations.stale.length} out of date`);
-  }
-  if (translations.unsourced.length > 0) {
-    problems.push(`${translations.unsourced.length} without a source`);
-  }
-  return problems.length === 0 ? `${translations.count}, current` : `${translations.count}: ${problems.join(", ")}`;
+  const behind = translations.stale.length + translations.unsourced.length;
+  return behind === 0 ? String(translations.count) : `${behind} of ${translations.count} behind`;
 }
 
-/** Says the compressed size of a package's entry points, summed, as `size.json` records it. */
-export function describeSize(info: Pick<PackageInfo, "size">): string {
-  if (info.size === null) {
-    return "not measured";
+/** Formats a byte count the way size reports do. */
+export function formatBytes(bytes: number): string {
+  if (bytes < 1024) {
+    return `${bytes} B`;
   }
-  const gzip = Object.values(info.size.entrypoints).reduce((total, entry) => total + entry.gzip, 0);
-  return gzip < 1024 ? `${gzip} B gzipped` : `${(gzip / 1024).toFixed(1)} kB gzipped`;
+  if (bytes < 1024 * 1024) {
+    return `${(bytes / 1024).toFixed(1)} kB`;
+  }
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
+/** Says the gzipped size of a package's entry points, summed, as `size.json` records it; `null` when not measured. */
+export function describeSize(info: Pick<PackageInfo, "size">): string | null {
+  if (info.size === null) {
+    return null;
+  }
+  return formatBytes(Object.values(info.size.entrypoints).reduce((total, entry) => total + entry.gzip, 0));
 }

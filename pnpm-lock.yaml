@@ -384,6 +384,9 @@ importers:
 
   apps/dev:
     devDependencies:
+      '@codenhub/icons':
+        specifier: workspace:*
+        version: link:../../packages/icons
       '@codenhub/styles':
         specifier: workspace:*
         version: link:../../packages/styles
@@ -393,6 +396,9 @@ importers:
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.11
+      frisket:
+        specifier: workspace:*
+        version: link:../../packages/frisket
       typescript:
         specifier: 'catalog:'
         version: 6.0.3

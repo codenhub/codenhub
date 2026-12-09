@@ -71,8 +71,10 @@ export function createTracker(sources: TrackerSources): Tracker {
       worktrees.set(path, {
         ...latest,
         isReading: false,
-        packages: "packages" in result ? result.packages : latest.packages,
+        // A failed read keeps the last packages it had; a worktree that cannot be read at all has none.
+        packages: "packages" in result ? result.packages : "unavailable" in result ? null : latest.packages,
         packagesError: "error" in result ? result.error : null,
+        packagesUnavailable: "unavailable" in result ? result.unavailable : null,
         packagesReadAt: now().toISOString(),
       });
       emit();
@@ -113,6 +115,7 @@ export function createTracker(sources: TrackerSources): Tracker {
           isReading: previous?.isReading ?? false,
           packages: previous?.packages ?? null,
           packagesError: previous?.packagesError ?? null,
+          packagesUnavailable: previous?.packagesUnavailable ?? null,
           packagesReadAt: previous?.packagesReadAt ?? null,
           path: entry.path,
         };

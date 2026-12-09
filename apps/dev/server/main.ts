@@ -46,7 +46,7 @@ async function serveFile(response: ServerResponse, urlPath: string): Promise<voi
   try {
     const body = await readFile(path);
     response.writeHead(200, {
-      "content-security-policy": "default-src 'self'; style-src 'self' 'unsafe-inline'",
+      "content-security-policy": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'",
       "content-type": TYPES[extname(path)] ?? "application/octet-stream",
       "x-content-type-options": "nosniff",
     });

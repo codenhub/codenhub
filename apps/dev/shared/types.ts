@@ -36,8 +36,10 @@ export interface Worktree {
   changes: number;
   /** Packages as this worktree's `hub` reports them; `null` until read, or when they could not be. */
   packages: PackageInfo[] | null;
-  /** Why `packages` could not be read. */
+  /** Why reading `packages` failed: something to look at. */
   packagesError: string | null;
+  /** Why `packages` cannot be read in this worktree as it stands, such as a branch older than `hub info`. Expected, not a fault. */
+  packagesUnavailable: string | null;
   /** When `packages` was last read, as an ISO timestamp. */
   packagesReadAt: string | null;
   /** Whether `packages` is being read again right now. */

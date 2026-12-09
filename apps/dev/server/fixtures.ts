@@ -30,6 +30,7 @@ export function worktree(fields: Partial<Worktree> = {}): Worktree {
     isReading: false,
     packages: [],
     packagesError: null,
+    packagesUnavailable: null,
     packagesReadAt: null,
     path: "/repo",
     ...fields,

@@ -94,6 +94,24 @@ describe("createTracker", () => {
     expect(tracker.current().attention[0]).toMatchObject({ severity: "error" });
   });
 
+  it("clears the packages of a worktree that can no longer be read, without an error", async () => {
+    const { git, readPackages, tracker } = setup();
+    await tracker.refresh();
+    await tracker.idle();
+
+    readPackages.mockResolvedValueOnce({ unavailable: "no hub" });
+    git.heads.set("/repo", "bbb");
+    await tracker.refresh();
+    await tracker.idle();
+
+    expect(tracker.current().worktrees[0]).toMatchObject({
+      packages: null,
+      packagesError: null,
+      packagesUnavailable: "no hub",
+    });
+    expect(tracker.current().attention).toEqual([]);
+  });
+
   it("drops a worktree that was removed, and tells listeners", async () => {
     const { git, states, tracker } = setup();
     git.heads.set("/wt", "ccc");

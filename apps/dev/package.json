@@ -12,9 +12,11 @@
     "typecheck": "tsc -b"
   },
   "devDependencies": {
+    "@codenhub/icons": "workspace:*",
     "@codenhub/styles": "workspace:*",
     "@codenhub/theme": "workspace:*",
     "@types/node": "catalog:",
+    "frisket": "workspace:*",
     "typescript": "catalog:",
     "vite": "catalog:",
     "vitest": "catalog:"
