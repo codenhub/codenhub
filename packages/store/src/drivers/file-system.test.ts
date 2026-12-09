@@ -67,14 +67,15 @@ describe("fileSystemDriver", () => {
     const first = fileSystemDriver({ directory: root });
     const second = fileSystemDriver({ directory: root });
 
-    // On Windows a rename onto a file another rename holds fails with EPERM, about 1 time in 20.
+    // On Windows a rename onto a file another rename holds fails with EPERM, about 1 time in 20. Each refusal retries for up to a second,
+    // which took a busy machine past Vitest's 5-second limit once (#870), hence the longer timeout.
     const rounds = Array.from({ length: 40 }, (_, index) =>
       Promise.all([first.set("k", String(index)), second.set("k", String(index))]),
     );
 
     await expect(Promise.all(rounds)).resolves.toBeDefined();
     expect(await readdir(root)).toEqual(["k.json"]);
-  });
+  }, 20_000);
 
   it("rejects a write that fails and leaves no temporary file", async () => {
     await mkdir(join(root, "k.json", "inside"), { recursive: true });
