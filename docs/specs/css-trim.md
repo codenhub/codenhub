@@ -8,10 +8,7 @@ scope: "How `frisket` decides which rules of a stylesheet a project needs: what 
 
 `frisket` trims a stylesheet to what a project uses: a rule stays when its selector can match something the project's files show. When `frisket` cannot tell, it keeps the rule, since shipping a rule nothing uses costs bytes, while dropping one a page uses breaks the page.
 
-Rejected: **trimming classes only**, where a rule stays when every class its selector names is a word somewhere in the project's files, and a rule that names no class always stays. It gets realistic projects wrong both ways ([#869](https://github.com/codenhub/codenhub/issues/869)):
-
-- **It keeps rules nothing uses.** `<table>` keeps a `.table` class, the JavaScript keyword `switch` keeps `.switch`, the word "surface" in a blog post keeps `.surface`, and `table { … }`, `code { … }`, and `h6 { … }` stay on a site with no table, no code, and no sixth-level heading.
-- **It drops a rule a page needs.** In `.card { .title { … } }`, the nested `.title` is never claimed, so a template that names only `title` loses its rule.
+Rejected: **trimming classes only**, where a rule stays when every class its selector names is a word somewhere in the project's files, and a rule that names no class always stays. `<table>` keeps a `.table` class, the JavaScript keyword `switch` keeps `.switch`, the word "surface" in a blog post keeps `.surface`, `table { … }`, `code { … }`, and `h6 { … }` stay on a site with no table, no code, and no sixth-level heading, and in `.card { .title { … } }` the nested rule stays with `.card` though no file names `title` ([#869](https://github.com/codenhub/codenhub/issues/869)).
 
 ## What a selector needs
 
@@ -128,7 +125,7 @@ This changes what a stylesheet holds, so it ships in a minor release while `fris
 
 - **Each reader**, against fixtures of each file type, including what it must not miss: `clsx({ switch: on })`, `createElement("table")`, `dataset.state`, Svelte's `class:active`, Vue's `:class`, Astro's `class:list`, a Django template, a Markdown table, and Pug.
 - **The judging**, with selectors of every kind, nesting, and never-matching selectors.
-- **The reproduction in [#869](https://github.com/codenhub/codenhub/issues/869)**, as a build test: the outputs it lists shrink, and the nested `.used-child` rule stays.
+- **The reproduction in [#869](https://github.com/codenhub/codenhub/issues/869)**, as a build test: the outputs it lists shrink, and a nested rule goes when its own class is not found, even while its parent stays.
 
 ## Out of scope
 
