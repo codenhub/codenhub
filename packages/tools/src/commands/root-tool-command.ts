@@ -1,5 +1,6 @@
 import { execute, formatCommand, type CommandSpec } from "../process/execute.ts";
 import { prepareCapturedOutput } from "../reporting/captured-output.ts";
+import { childOutput } from "../reporting/events.ts";
 import { EXIT_FAILURE, EXIT_SUCCESS, type CommandContext, type CommandDefinition } from "./definition.ts";
 
 /** How a repository-wide tool is exposed as a command. */
@@ -75,9 +76,10 @@ export function createRootToolCommand(options: RootToolCommandOptions): CommandD
 
       // A repository-wide tool is one process, so holding its output loses no
       // ordering. `--fix` streams instead: what it rewrote is why it was run.
-      const streams = context.options.isVerbose || context.options.shouldFix;
+      // An `--events` run sends the tool's output as it comes.
+      const streams = context.events !== undefined || context.options.isVerbose || context.options.shouldFix;
       const outcome = await execute(spec, {
-        stdio: streams ? "inherit" : "pipe",
+        ...childOutput(context, streams),
         timeoutMs: context.options.timeoutMs,
       });
       // Captured output is reported even when the tool passed. A linter
@@ -90,6 +92,7 @@ export function createRootToolCommand(options: RootToolCommandOptions): CommandD
       return outcome.isSuccess ? EXIT_SUCCESS : EXIT_FAILURE;
     },
     summary: options.summary,
+    supportsEvents: true,
     usage: `hub ${options.name} [targets...] [--fix] [-- tool arguments]`,
   };
 }

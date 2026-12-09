@@ -48,6 +48,8 @@ export interface ExecuteOptions {
   timeoutMs?: number;
   /** Called once the child has started, with its process ID. */
   onSpawn?: (processId: number) => void;
+  /** Called with each chunk the child prints, as it prints it, when `stdio` is `pipe`. */
+  onOutput?: (stream: "stdout" | "stderr", text: string) => void;
 }
 
 /** Observed result of a finished child process. */
@@ -309,8 +311,12 @@ export async function execute(spec: CommandSpec, options: ExecuteOptions): Promi
     child.stdout?.setEncoding("utf8").on("data", (chunk: string) => {
       chunks.push(chunk);
       stdoutChunks.push(chunk);
+      options.onOutput?.("stdout", chunk);
     });
-    child.stderr?.setEncoding("utf8").on("data", (chunk: string) => chunks.push(chunk));
+    child.stderr?.setEncoding("utf8").on("data", (chunk: string) => {
+      chunks.push(chunk);
+      options.onOutput?.("stderr", chunk);
+    });
 
     // Set once the script itself has exited. `close` can wait longer on a process
     // the script left behind that still holds its output pipes.

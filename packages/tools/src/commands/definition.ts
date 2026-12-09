@@ -1,4 +1,5 @@
 import type { CliOptions } from "../cli/parse-arguments.ts";
+import type { EventSink } from "../reporting/events.ts";
 import type { Reporter } from "../reporting/reporter.ts";
 import type { Workspace } from "../workspace/discover.ts";
 import type { Selection } from "../workspace/select-packages.ts";
@@ -17,6 +18,8 @@ export interface CommandContext {
   passthrough: readonly string[];
   /** Terminal output surface. */
   reporter: Reporter;
+  /** Where an `--events` run sends what only the command can tell; absent otherwise. */
+  events?: EventSink;
 }
 
 /** A command exposed by the `hub` executable. */
@@ -35,6 +38,11 @@ export interface CommandDefinition {
    * because resolution fails on a name it cannot find.
    */
   selectsPackages?: boolean;
+  /**
+   * Whether the command can report with `--events`: none of its children write to the
+   * terminal, which is the event stream in that mode. Defaults to `false`.
+   */
+  supportsEvents?: boolean;
   /** Runs the command. Resolves to the process exit code. */
   run(context: CommandContext): Promise<number>;
   /**

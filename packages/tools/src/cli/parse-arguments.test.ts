@@ -10,6 +10,11 @@ describe("parseArguments", () => {
     expect(parsed.tokens).toEqual(["error", "packages/kbd"]);
   });
 
+  it("shouldReadTheEventsFlag", () => {
+    expect(parseArguments(["test"]).options.wantsEvents).toBe(false);
+    expect(parseArguments(["test", "--events"]).options.wantsEvents).toBe(true);
+  });
+
   it("shouldDefaultToWholeWorkspaceSelection", () => {
     expect(parseArguments(["build"]).tokens).toEqual([]);
   });

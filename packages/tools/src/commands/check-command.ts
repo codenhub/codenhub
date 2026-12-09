@@ -246,6 +246,7 @@ export function createCheckCommand(): CommandDefinition {
       reportOverBudgetDocuments(context, await findOverBudgetAgentDocuments(context.workspace.root));
     },
     summary: "Check packages against the lifecycle and documentation specs.",
+    supportsEvents: true,
     usage: "hub check [targets...] [--pack] [--json]",
   };
 }

@@ -71,6 +71,21 @@ describe("execute", () => {
     expect(outcome.output).toContain("hello");
   });
 
+  it("shouldHandEachChunkToTheCallerAsTheChildPrintsIt", async () => {
+    const chunks: string[] = [];
+    const outcome = await execute(
+      {
+        args: ["-e", "process.stdout.write('out'); process.stderr.write('err')"],
+        command: process.execPath,
+        cwd: process.cwd(),
+      },
+      { onOutput: (stream, text) => chunks.push(`${stream}:${text}`), stdio: "pipe" },
+    );
+
+    expect(chunks.toSorted()).toEqual(["stderr:err", "stdout:out"]);
+    expect(outcome.output).toContain("out");
+  });
+
   it("shouldReportTheProcessItStartedBeforeItEnds", async () => {
     // The root of the tree, which on Windows is the shell that runs the command.
     const pids: number[] = [];

@@ -3,6 +3,7 @@ import { formatCommand, type CommandSpec, execute } from "../process/execute.ts"
 import { buildScriptSpec } from "../process/script-runner.ts";
 import { shareWorkers, type WorkerPool } from "../process/worker-budget.ts";
 import { prepareCapturedOutput } from "../reporting/captured-output.ts";
+import { childOutput } from "../reporting/events.ts";
 import { formatDuration, type SummaryRow } from "../reporting/reporter.ts";
 import {
   findServersDirectory,
@@ -184,8 +185,10 @@ export async function runPackageBatch(
         label: workspacePackage.name,
         status: "skipped",
       });
+      context.events?.packageEnd({ durationMs: 0, package: workspacePackage.name, script, status: "skipped" });
       return;
     }
+    context.events?.packageStart({ package: workspacePackage.name, script });
     if (settings.streams) {
       reporter.blank();
       reporter.step(`${workspacePackage.name} › ${script}`);
@@ -206,7 +209,7 @@ export async function runPackageBatch(
                 worktree: context.workspace.root.replaceAll("\\", "/"),
               });
             },
-      stdio: settings.streams ? "inherit" : "pipe",
+      ...childOutput(context, settings.streams, workspacePackage.name),
       timeoutMs: timeouts.get(workspacePackage.name),
     });
     if (entryFile !== undefined) {
@@ -221,7 +224,14 @@ export async function runPackageBatch(
       reporter.step(`${workspacePackage.name} › ${script}`);
       reporter.info(output);
     }
-    rows.set(workspacePackage.name, toSummaryRow(workspacePackage, outcome));
+    const row = toSummaryRow(workspacePackage, outcome);
+    rows.set(workspacePackage.name, row);
+    context.events?.packageEnd({
+      durationMs: Math.round(outcome.durationMs),
+      package: workspacePackage.name,
+      script,
+      status: row.status,
+    });
   };
 
   if (settings.respectsDependencies) {
@@ -338,6 +348,7 @@ export function createScriptCommand(options: ScriptCommandOptions): CommandDefin
     name: options.name,
     run: async (context) => runScriptCommand(context, options, script),
     summary: options.summary,
+    supportsEvents: true,
     usage: `hub ${options.name} [targets...] [options] [-- tool arguments]`,
   };
 }
@@ -435,7 +446,8 @@ async function runScriptCommand(
     // Streaming interleaves two packages into one unreadable transcript, so it is
     // only ever done when a single package holds the terminal.
     showsPassing: isInteractive || isVerbose,
-    streams: isInteractive || (isVerbose && concurrency === 1),
+    // An `--events` run sends every package's output as it comes, each line naming its package.
+    streams: context.events !== undefined || isInteractive || (isVerbose && concurrency === 1),
     timeoutMs,
     registersServers: isInteractive && SERVER_SCRIPTS.has(script),
   };
@@ -500,7 +512,7 @@ async function runSupportingCommands(
       return;
     }
     const outcome = await execute(spec, {
-      stdio: settings.streams ? "inherit" : "pipe",
+      ...childOutput(context, settings.streams),
       timeoutMs: settings.timeoutMs,
     });
     // A supporting step is reported on the same terms as the packages it runs
