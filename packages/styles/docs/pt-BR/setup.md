@@ -2,7 +2,7 @@
 title: Configuração
 description: Instale o pacote, escolha entre CSS compilado ou código-fonte do Tailwind e renderize a estrutura da página de configurações.
 order: 1
-source: 2a430b5c8233f60c8b81a97f6c89467a04d66c64
+source: 8083ac9c90d9f63c3c0b69df399720787923b7db
 ---
 
 # Configuração
@@ -76,7 +76,7 @@ A ordem dos dois imports não importa, porque todo entrypoint declara as [camada
 - **Navegadores:** Chrome 123, Safari 17.5 ou Firefox 128 e mais recentes. As cores usam `light-dark()` e `color-scheme` (Firefox 120). O `.input-group` lê o estado inválido e desabilitado de um controle aninhado com `:has()` (Firefox 121). As classes de elevação registram uma propriedade sem herança com `@property` (Firefox 128); sem isso, uma classe de elevação também atingiria os elementos sem classe dentro dela. Alguns recursos mais recentes são usados onde o navegador os tem e ignorados onde não tem, sem quebrar nada no mínimo: `corner-shape`, sem o qual os cantos chanfrados de `.cyber` ficam retos, `scrollbar-color` e `scrollbar-width`, sem os quais o Safari 17.5 desenha a própria barra de rolagem, e as partes que a configuração de movimento reduzido interrompe, como uma animação guiada pela rolagem, que um navegador sem elas nunca anima.
 - **Ferramental:** um `@import` com nome de pacote precisa de uma ferramenta que resolva imports de CSS de pacotes pelo mapa `exports` deles. Sem ela, referencie o arquivo compilado pelo caminho ou a partir de uma CDN; veja [Sem bundler](./integrating/without-a-bundler.md). Duas ferramentas comuns precisam de um ajuste, descrito em [Integração → Bundlers que precisam de um empurrão](./integrating/index.md#bundlers-que-precisam-de-um-empurrão): o Parcel e o PostCSS com `postcss-import`.
 - **Tailwind:** 4.3.2 ou mais recente, abaixo da 5, só para os entrypoints de código-fonte `/tw`. O pacote não depende dele, então os entrypoints compilados e o source para o frisket funcionam num projeto com qualquer Tailwind ou sem nenhum, e nada confere a versão por você.
-- **frisket:** 0.3.x, 0.4.x ou 0.5.x, só para [gerar só as classes que você usa](./integrating/vite.md#requisitos). O pacote o declara como dependência peer opcional, `^0.3.0 || ^0.4.0 || ^0.5.0`, então instalar o pacote nunca instala o frisket, e o npm recusa a instalação num projeto com outra versão minor do frisket, como a 0.2.0, mesmo num que nunca carrega o source.
+- **frisket:** 0.3.x, 0.4.x ou 0.5.x a partir do 0.5.1, só para [gerar só as classes que você usa](./integrating/vite.md#requisitos). O pacote o declara como dependência peer opcional, `^0.3.0 || ^0.4.0 || ^0.5.1`, então instalar o pacote nunca instala o frisket, e o npm recusa a instalação num projeto com outra versão minor do frisket, como a 0.2.0, mesmo num que nunca carrega o source.
 - **Node.js:** 24 ou mais recente na máquina que roda o `frisket build` ou o plugin de Vite do frisket. As folhas de estilos não precisam dele, mas o pacote o declara como sua engine, então o Yarn 1, e o npm ou o pnpm com `engine-strict`, recusam a instalação num Node.js mais antigo.
 - **Sua aplicação:** o pacote não tem JavaScript. HTML semântico, ARIA, comportamento de teclado, gerenciamento de foco, validação e anúncios ficam com você; veja [Acessibilidade](./accessibility.md).
 

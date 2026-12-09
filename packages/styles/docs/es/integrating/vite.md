@@ -2,7 +2,7 @@
 title: Vite
 description: Incluir solo las clases que usan tus páginas desde un proyecto Vite que no usa Tailwind, con el plugin de Vite de frisket y el source del paquete.
 order: 6
-source: 8f59dec3d14b1a29dc5fc014a0a61cc1b69b1f9d
+source: b68060002f849dac551ed681f9c4970a7b6017a0
 ---
 
 # Vite
@@ -82,7 +82,7 @@ Mientras corre el servidor de desarrollo, guardar un archivo que nombra una clas
 
 ## Requisitos
 
-- **frisket:** 0.3.x, 0.4.x o 0.5.x. El paquete declara frisket como dependencia peer opcional, `^0.3.0 || ^0.4.0 || ^0.5.0`, así que instalar el paquete nunca instala frisket. Por debajo de 1.0, un rango con caret solo acepta parches, así que npm rechaza un frisket 0.6 junto a esta versión con `ERESOLVE` hasta que una versión de este paquete lo acepte.
+- **frisket:** 0.3.x, 0.4.x o 0.5.x desde 0.5.1. El paquete declara frisket como dependencia peer opcional, `^0.3.0 || ^0.4.0 || ^0.5.1`, así que instalar el paquete nunca instala frisket. Por debajo de 1.0, un rango con caret solo acepta parches, así que npm rechaza un frisket 0.6 junto a esta versión con `ERESOLVE` hasta que una versión de este paquete lo acepte.
 - **Vite:** las versiones que soporta el plugin de frisket, 5.0.0 o posterior.
 - **Node.js:** 24 o posterior en la máquina que ejecuta Vite.
 - **Tailwind:** ninguno. Un proyecto que usa Tailwind CSS v4 recorta con el [punto de entrada de código fuente](./tailwind.md) y no necesita el plugin.

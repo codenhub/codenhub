@@ -106,7 +106,7 @@ Size and color follow custom properties: set `--ic-size` and `--ic-color` on the
 | CSS imports  | Consumer tooling must resolve package CSS imports.                                                                                                      |
 | Browsers     | Must support CSS `mask-image`, which every method uses except inline SVG. Animated masks have been tested in Chromium; Firefox and Safari are untested. |
 | Tailwind CSS | Version 4 or newer, and only for the `/tw` and `/tailwind` entry points.                                                                                |
-| Optional     | `frisket` ^0.2.0, ^0.3.0, ^0.4.0, or ^0.5.0 for the `/frisket` source, `vite` >= 5.0.0 for the Vite plugin.                                             |
+| Optional     | `frisket` ^0.2.0, ^0.3.0, ^0.4.0, or ^0.5.1 for the `/frisket` source, `vite` >= 5.0.0 for the Vite plugin.                                             |
 
 ## Notes
 
@@ -173,7 +173,7 @@ Four delivery methods understand the same classes — plain CSS, Tailwind CSS v4
 | CSS imports  | Consumer tooling must resolve package CSS imports.                                                          |
 | Browsers     | Must support CSS `mask-image`, which every method uses except inline SVG.                                   |
 | Tailwind CSS | Version 4 or newer, and only for the `/tw` and `/tailwind` entry points.                                    |
-| Optional     | `frisket` ^0.2.0, ^0.3.0, ^0.4.0, or ^0.5.0 for the `/frisket` source, `vite` >= 5.0.0 for the Vite plugin. |
+| Optional     | `frisket` ^0.2.0, ^0.3.0, ^0.4.0, or ^0.5.1 for the `/frisket` source, `vite` >= 5.0.0 for the Vite plugin. |
 
 ## Reading path
 
@@ -1340,4 +1340,4 @@ Return to the [Overview](docs/index.md) for the full reading path, or look up in
 ## Changed
 
 - **Breaking.** The `/frisket` source writes only the size, motion, and hover classes of the base rules that your files name, as `ic-lg`, `ic-anim-spin`, and `ic-on-hover`, where it wrote all of them whatever the project used. A page that uses none of them gets a smaller stylesheet. A project that builds one of these classes from pieces in a script, as `"ic-" + size`, writes each one whole instead, as it already does for an icon class. The element rules every icon needs and the motion keyframes still ship, since a stylesheet of your own may name a keyframe. The stylesheets in `dist/` and `generateIconSetCss` are unchanged.
-- The optional `frisket` peer accepts `^0.2.0 || ^0.3.0 || ^0.4.0 || ^0.5.0`, where 0.7.2 accepted `^0.2.0 || ^0.3.0`. npm checks an optional peer that is installed, so a project with `frisket` 0.4 or 0.5 failed to install with `ERESOLVE`. The icons stylesheets state their own sublayer order, so the cascade is the same on each.
+- The optional `frisket` peer accepts `^0.2.0 || ^0.3.0 || ^0.4.0 || ^0.5.1`, where 0.7.2 accepted `^0.2.0 || ^0.3.0`. npm checks an optional peer that is installed, so a project with `frisket` 0.4 or 0.5 failed to install with `ERESOLVE`. The icons stylesheets state their own sublayer order, so the cascade is the same on each. The floor is 0.5.1, not 0.5.0: frisket 0.5.0 trims `i[class^="ic-"]` when only a script sets an icon's class, as `el.className = "ic-lucide-home"`, and the icon shows nothing.

@@ -46,7 +46,7 @@ Four delivery methods understand the same classes — plain CSS, Tailwind CSS v4
 | CSS imports  | Consumer tooling must resolve package CSS imports.                                                          |
 | Browsers     | Must support CSS `mask-image`, which every method uses except inline SVG.                                   |
 | Tailwind CSS | Version 4 or newer, and only for the `/tw` and `/tailwind` entry points.                                    |
-| Optional     | `frisket` ^0.2.0, ^0.3.0, ^0.4.0, or ^0.5.0 for the `/frisket` source, `vite` >= 5.0.0 for the Vite plugin. |
+| Optional     | `frisket` ^0.2.0, ^0.3.0, ^0.4.0, or ^0.5.1 for the `/frisket` source, `vite` >= 5.0.0 for the Vite plugin. |
 
 ## Reading path
 

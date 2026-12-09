@@ -1,4 +1,4 @@
-<!-- source: 549eb685a7cab6e798b768d20c3adcb825a2ec2e -->
+<!-- source: 85208330b807cc4a2dac67276e48221baf26ba75 -->
 
 # @codenhub/styles
 
@@ -50,7 +50,7 @@ La documentación construye una pantalla de ajustes de cuenta de principio a fin
 | Imports de CSS | Las herramientas del proyecto deben resolver los imports de CSS de paquetes.                                                                                                                                                                                                |
 | Navegadores    | Chrome 123, Safari 17.5 o Firefox 128 y posteriores (`light-dark()` para los temas; `:has()` para el estado de `.input-group`; `@property` para una elevación que no se hereda).                                                                                            |
 | Tailwind CSS   | 4.3.2 o posterior, por debajo de 5, solo para los puntos de entrada de código fuente `/tw`. Instálalo tú; el paquete no lo instala.                                                                                                                                         |
-| frisket        | 0.3.x, 0.4.x o 0.5.x, solo para generar solo las clases que usas. Es un peer opcional, `^0.3.0 \|\| ^0.4.0 \|\| ^0.5.0`, así que npm rechaza la instalación junto a otra versión menor de frisket, aunque no se use el source.                                              |
+| frisket        | 0.3.x, 0.4.x o 0.5.x desde 0.5.1, solo para generar solo las clases que usas. Es un peer opcional, `^0.3.0 \|\| ^0.4.0 \|\| ^0.5.1`, así que npm rechaza la instalación junto a otra versión menor de frisket, aunque no se use el source.                                  |
 | Node.js        | 24 o posterior en la máquina que ejecuta `frisket build` o el plugin de Vite de frisket. Las hojas de estilos no lo necesitan, pero el paquete lo declara como su engine, así que Yarn 1, y npm o pnpm con `engine-strict`, rechazan la instalación en un Node.js anterior. |
 | Accesibilidad  | Tu proyecto aporta el HTML semántico, ARIA, el comportamiento de teclado y la gestión del foco.                                                                                                                                                                             |
 
