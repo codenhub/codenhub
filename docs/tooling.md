@@ -49,7 +49,7 @@ Root scripts map directly onto it:
 
 `pnpm format` duplicates `pnpm format:check` on purpose. When a name matches no script, pnpm runs the executable of that name from `PATH` instead, and on Windows `format` is the system disk formatter; the alias keeps the obvious name pointed at the repository's formatter.
 
-`hub browsers`, `hub assets`, `hub new`, `hub info`, `hub release`, `hub publish`, `hub preview:deploy`, and `hub labels` have no root script of their own. They are occasional commands rather than part of a change loop, and they read as what they are through `pnpm hub <command>`. `hub deploy:affected` has none either: `.github/workflows/deploy.yml` runs it, not a contributor.
+`hub browsers`, `hub assets`, `hub new`, `hub info`, `hub servers`, `hub stop`, `hub release`, `hub publish`, `hub preview:deploy`, and `hub labels` have no root script of their own. They are occasional commands rather than part of a change loop, and they read as what they are through `pnpm hub <command>`. `hub deploy:affected` has none either: `.github/workflows/deploy.yml` runs it, not a contributor.
 
 A command name without its own definition runs the package script of that name, so package-specific scripts such as `dev` and `debug` work without registration. A name that no workspace package defines fails rather than succeeding; see "How a package script is run". Package scripts also accept the package-first form, such as `hub styles dev`, when the first token identifies one package and the second names one of its scripts. `dev`, `debug`, and `preview` keep that package attached to the terminal, stream output as it arrives, and run without the default timeout.
 
@@ -170,11 +170,11 @@ Captured diagnostic output is limited to 12,000 JavaScript string characters per
 
 A package whose scripts legitimately outlast the default declares its own limit as `codenhub.tools.timeout`, a positive number of seconds, up to about 24 days. It replaces the default for that package's script runs, so one slow package does not lengthen the wait on a hung run in every other. It never overrides the command line: `--timeout` and `--no-timeout` apply to every package as typed. `hub check` reports a malformed value as `scripts/timeout`. `@codenhub/styles` declares one, because its local browser step runs three engines in one run, where CI runs one engine per job, and `@codenhub/docs` declares one, because its browser run builds the whole site before its first test. Rejected: raising the default, which lengthens the wait on a hung run everywhere; and a flag-only workaround, which the documented gate, `pnpm verify`, would still fail without.
 
-A package run whose script is still running when it exceeds its limit is killed, together with every process it started: a script runs under a shell, and it is the shell's children that hold the output open, so killing the shell alone would leave the run waiting on them. When the script has already exited but a process it left behind still holds its output pipes, the run is reported with the script's own result once the limit elapses, and that leftover process is not stopped, because it can no longer be found through the script that started it. Reporting it as timed out would misreport a script that finished well inside the limit; waiting for the leftover process would leave the call without an upper bound, which is what the limit is for; and a grace period after exit would be a new timing constant that either truncates slow output or waits needlessly. On Windows `taskkill` ends the tree; elsewhere the tree is read from one `ps` snapshot taken just before the kill, so a process started after that instant is not in it and can outlive the run. This is what keeps one hanging browser-test worker from blocking a whole workspace run. Interactive `dev`, `debug`, `preview`, and watch commands stream through one attached terminal and have no timeout or output cap. Native machine-readable results such as `check --json` and `list --json` are not shortened; a captured run requested with `--json` also preserves its complete output. Valid JSON emitted by an underlying tool remains complete even without a hub flag.
+A package run whose script is still running when it exceeds its limit is killed, together with every process it started: a script runs under a shell, and it is the shell's children that hold the output open, so killing the shell alone would leave the run waiting on them. When the script has already exited but a process it left behind still holds its output pipes, the run is reported with the script's own result once the limit elapses, and that leftover process is not stopped, because it can no longer be found through the script that started it. Reporting it as timed out would misreport a script that finished well inside the limit; waiting for the leftover process would leave the call without an upper bound, which is what the limit is for; and a grace period after exit would be a new timing constant that either truncates slow output or waits needlessly. On Windows `taskkill` ends the tree; elsewhere the tree is read from one `ps` snapshot taken just before the kill, so a process started after that instant is not in it and can outlive the run. This is what keeps one hanging browser-test worker from blocking a whole workspace run. Interactive `dev`, `debug`, `demo`, `preview`, and watch commands stream through one attached terminal and have no timeout or output cap. Native machine-readable results such as `check --json` and `list --json` are not shortened; a captured run requested with `--json` also preserves its complete output. Valid JSON emitted by an underlying tool remains complete even without a hub flag.
 
 ## Machine-readable output
 
-`hub list`, `hub info`, `hub check`, and `hub deploy:affected` print one JSON object with `--json`, the same shape for every command, so a script, an agent, or `apps/dev` reads any of them the same way:
+`hub list`, `hub info`, `hub servers`, `hub stop`, `hub check`, and `hub deploy:affected` print one JSON object with `--json`, the same shape for every command, so a script, an agent, or `apps/dev` reads any of them the same way:
 
 ```json
 {
@@ -209,6 +209,20 @@ For each package it reports the manifest version, whether it is public, its `cod
 It reads local release tags without fetching them, so it is quick enough to run whenever a view opens; `hub release --unreleased` fetches first and is the answer to trust before a release. It asks npm which version `latest` serves only with `--registry`, because the registry is slow, rate-limits requests, and is unreachable offline.
 
 A fact that cannot be read is reported as unavailable, with the reason in the package's `errors`, and the others are still reported. The run then fails, so a script notices. The entries are `PackageInfo` in `packages/tools/src/workspace/package-info.ts`.
+
+## Servers
+
+`hub servers` lists the development servers running on this machine, in every worktree, and `hub stop` stops one of them with every process it started:
+
+```sh
+pnpm hub servers
+pnpm hub servers --json
+pnpm hub stop 28848
+```
+
+A server started with `hub dev`, `hub debug`, `hub demo`, or `hub preview` is recorded while it runs, under the repository's shared Git directory, so every worktree sees it. The list adds every Node process listening on a port, which catches servers started any other way, and names the worktree whose path its command line contains. Its ports are the ones it listens on now, not the ones its configuration asks for, since a server whose port is taken moves to the next free one. Processes other than Node, such as a database, are never listed, and `hub stop` refuses a process ID the list does not show. On Windows the list takes a second or two, since its process list comes from PowerShell.
+
+The entries are `Server` in `packages/tools/src/servers/list.ts`; [the development app's architecture](../apps/dev/docs/internal/architecture.md#servers) records why the list works this way.
 
 ## Development app
 
