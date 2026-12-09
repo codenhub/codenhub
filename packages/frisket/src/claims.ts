@@ -1,5 +1,6 @@
-import { findClasses } from "./classes.ts";
+import { findClasses, findWords } from "./classes.ts";
 import type { Config, Source } from "./source.ts";
+import { type Found, parse, serialize, trimFound } from "./tree.ts";
 
 /** What every stylesheet the command writes starts with. */
 export const HEAD = "/*! frisket */";
@@ -7,6 +8,14 @@ export const HEAD = "/*! frisket */";
 export const HEAD_BYTES = 1024;
 /** A file the command wrote, which names every class an earlier build kept. */
 export const OWN_HEAD = /^\s*\/\*! frisket[\s*]/;
+
+/** What a project file shows: the classes sources claimed in it, and every word, for the elements, ids, and attributes it may name. */
+export interface Shown {
+  readonly classes: ReadonlySet<string>;
+  readonly words: ReadonlySet<string>;
+}
+
+export const NOTHING: Shown = { classes: new Set(), words: new Set() };
 /** The lowest Node.js line the command and the plugins run on, as `engines.node` states it. */
 export const MIN_NODE_MAJOR = 24;
 
@@ -40,13 +49,13 @@ export class Claims {
     return claimed;
   }
 
-  /** The classes `text` names, or none for a file this package wrote or a source takes for a copy of its own. */
-  async classesIn(text: string): Promise<Set<string>> {
+  /** What `text` shows, or nothing for a file this package wrote or a source takes for a copy of its own. */
+  async read(text: string): Promise<Shown> {
     if (OWN_HEAD.test(text.slice(0, HEAD_BYTES)) || (await this.#isCopy(text))) {
-      return new Set();
+      return NOTHING;
     }
 
-    return new Set(findClasses(text, this.known));
+    return { classes: new Set(findClasses(text, this.known)), words: new Set(findWords(text)) };
   }
 
   /** The classes each source claimed among `words`. */
@@ -91,15 +100,33 @@ export async function askAsync<T>(source: Source, call: () => T | Promise<T>): P
   }
 }
 
-/** A source's CSS, checked to be a string. */
-export async function cssOf(source: Source, found: ReadonlySet<string>, entry?: string): Promise<string> {
-  const css = await askAsync(source, () => source.css(found, entry));
+/**
+ * What the project's `words` show as elements, ids, and attribute names, the elements and attributes in
+ * lowercase, as HTML matches them: JSX's `readOnly` is the attribute `readonly`.
+ */
+export function foundIn(words: ReadonlySet<string>): Found {
+  const lowered = new Set([...words].map((word) => word.toLowerCase()));
+
+  return { elements: lowered, ids: words, attributes: lowered };
+}
+
+/**
+ * A source's CSS for the classes it claimed, checked to be a string, without the rules whose
+ * elements, ids, or attributes the project does not show.
+ */
+export async function cssOf(
+  source: Source,
+  classes: ReadonlySet<string>,
+  found: Found,
+  entry?: string,
+): Promise<string> {
+  const css = await askAsync(source, () => source.css(classes, entry));
 
   if (typeof css !== "string") {
     throw new Error(`${source.name}: its CSS is ${css === null ? "null" : typeof css}, not a string.`);
   }
 
-  return css;
+  return serialize(trimFound(parse(css), found));
 }
 
 function failureOf(source: Source, error: unknown): Error {

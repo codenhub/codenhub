@@ -20,11 +20,13 @@ A hand-written stylesheet parses too, which is what `css(file)` relies on. A nes
 
 `purge` keeps the rules whose selectors can match a set of used classes, and `canMatch` and `classesOf` read the classes a selector requires or names. A `@layer` block that purging empties stays, since where it first stands fixes the layer's place in the cascade, unless it is all that is left of a `@media` or `@supports` block.
 
+`trimFound` judges the rest of a selector the same way: its elements, ids, and attribute names against what the project's files show, leaving classes alone. `cssOf` in `src/claims.ts` runs it on every source's CSS, on every route, as [Trimming CSS](../../../../docs/specs/css-trim.md#where-the-judging-runs) settles. It is not exported, so the `Source` contract is unchanged.
+
 ## Finding classes
 
-`findClasses` in `src/classes.ts` reads text as words of the characters a class may hold, `:`, `.`, and `/` among them, and yields those a set of known classes holds, or anything that answers `has`, with the second readings around a colon, a dot, or a slash that [Generator](../../../styles/docs/internal/generator.md#decimals-and-fractions) in `@codenhub/styles` records.
+`findClasses` in `src/classes.ts` reads text as words of the characters a class may hold, `:`, `.`, and `/` among them, and yields those a set of known classes holds, or anything that answers `has`, with the second readings around a colon, a dot, or a slash that [Generator](../../../styles/docs/internal/generator.md#decimals-and-fractions) in `@codenhub/styles` records. `findWords` yields every word and its parts, the words an element, id, or attribute name is looked up in, with `data-motion` for `dataset.motion`.
 
-`Claims` in `src/claims.ts` asks each source's `isClass` once per word, hands each source only the words it claimed, and gives a word two sources claim to both. It skips a file that starts with the head `/*! frisket */`, within its first 1,024 bytes, and one that a source's `isCopy` claims. It also checks a configuration (`checkConfig`) and wraps a source's failure in an error that names the source.
+`Claims` in `src/claims.ts` asks each source's `isClass` once per word, hands each source only the words it claimed, and gives a word two sources claim to both. `read` returns both for a file, the classes and the words. It skips a file that starts with the head `/*! frisket */`, within its first 1,024 bytes, and one that a source's `isCopy` claims. It also checks a configuration (`checkConfig`) and wraps a source's failure in an error that names the source.
 
 ## The layers and the variants
 

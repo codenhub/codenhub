@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { findClasses } from "./classes.ts";
+import { findClasses, findWords } from "./classes.ts";
 
 const known = new Set(["btn", "primary", "md:flex", "px-1", "px-1.5", "w-1/2"]);
 const found = (content: string) => [...findClasses(content, known)];
@@ -28,5 +28,20 @@ describe("findClasses", () => {
 
     expect(found(`${".".repeat(100_000)}x btn`)).toEqual(["btn"]);
     expect(performance.now() - start).toBeLessThan(1000);
+  });
+});
+
+describe("findWords", () => {
+  it.each([
+    ["a tag and its attributes", `<table id="main" data-state="open">`, ["table", "id", "main", "data-state", "open"]],
+    ["each part of a word around a dot, a colon, or a slash", "table.data", ["table.data", "table", "data"]],
+    [
+      "the attribute a dataset property sets",
+      "root.dataset.motionLevel = 1",
+      ["root.dataset.motionLevel", "root", "dataset", "motionLevel", "data-motion-level", "1"],
+    ],
+    ["a word without a full stop that ends a sentence", "a table.", ["a", "table"]],
+  ])("reads %s", (_case, content, words) => {
+    expect([...findWords(content)]).toEqual(words);
   });
 });

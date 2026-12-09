@@ -38,7 +38,7 @@ Then build, and link `static/app.css` from your layout once:
 npx frisket build
 ```
 
-`static/app.css` holds the rules of `src/widgets.css` whose classes the templates name, and every rule that names no class. With a bundler, pass the same configuration to `frisket/vite` or `frisket/postcss` instead, which read every file in the project and replace the import of the stylesheet with its trimmed copy.
+`static/app.css` holds the rules of `src/widgets.css` whose classes, elements, ids, and attributes the templates show. With a bundler, pass the same configuration to `frisket/vite` or `frisket/postcss` instead, which read every file in the project and replace the import of the stylesheet with its trimmed copy.
 
 The command refuses to overwrite a file it did not write, and every route fails on a `content` entry that matches no file, rather than ship a stylesheet missing its classes.
 
@@ -136,7 +136,7 @@ Then build:
 npx frisket build --content "templates/**/*.html" --output static/app.css
 ```
 
-`static/app.css` now holds `.widget` and `body`, and not `.gadget`, which no template names. The `body` rule stays because it names no class: `frisket` removes only a rule whose classes are all missing. The file starts with a comment and a `@layer` statement, which [The command](docs/command.md#what-it-writes) explains. Link it from your layout once, as [Linking the stylesheet](docs/command.md#linking-the-stylesheet) shows for each kind of project, and move `content` and `output` into the [configuration](docs/configuration.md#output) to run the command with no option.
+`static/app.css` now holds `.widget` and `body`, and not `.gadget`, which no template names. The `body` rule stays because every page has a body: `frisket` removes a rule only when a class, element, id, or attribute it requires is missing from the project's files. The file starts with a comment and a `@layer` statement, which [The command](docs/command.md#what-it-writes) explains. Link it from your layout once, as [Linking the stylesheet](docs/command.md#linking-the-stylesheet) shows for each kind of project, and move `content` and `output` into the [configuration](docs/configuration.md#output) to run the command with no option.
 
 ## Requirements
 
@@ -258,7 +258,7 @@ The plugins write no file of their own, so they ignore `output`, and one config 
 
 ## A stylesheet of your own: `css(file)`
 
-`css(file)` makes the source of a plain stylesheet: your own, or a third party's you copied into the project. It claims every class the stylesheet's selectors name and, given the classes found, writes the rules that can match them, with every rule that names no class.
+`css(file)` makes the source of a plain stylesheet: your own, or a third party's you copied into the project. It claims every class the stylesheet's selectors name and, given the classes found, writes the rules that can match what the project's files show.
 
 ```js
 import { css } from "frisket";
@@ -275,10 +275,13 @@ How a rule is judged:
 - A selector that excludes what it requires, as `.btn:not(.btn, .primary)`, matches no element and goes, whatever is used.
 - A selector list keeps only its selectors that can match, so `.a, .b` becomes `.b` when only `b` is used. A list whose rule keeps a nested rule stays whole, since `&` takes the specificity of the whole list.
 - A nested rule is judged with its outer rule's selector in place of `&`, or in front of it when it has no `&`, as the browser reads it. In `.card { color: red; .title { … } &:hover { … } }`, the `.title` rule needs both `card` and `title`, and goes when `title` is not used while the rest of `.card` stays. An outer rule left with no declaration and no nested rule goes too. The copy keeps the nesting as written.
-- A rule with no class at all, such as `body`, `:root`, `@font-face`, or `@keyframes`, always stays.
+- An element, id, or attribute name in a selector has to be a word in the project's files too: `table td` needs `table` and `td`, `#main` needs `main`, and `[data-state=open]` needs `data-state`, never its value. Elements and attributes match without regard to case, so JSX's `readOnly` shows `[readonly]`. `el.dataset.state` shows `data-state`, as the browser names it.
+- `*`, `html`, `body`, `:root`, a pseudo-class or pseudo-element such as `:hover` or `::before`, and `[open]`, which the browser sets itself on an opened `<details>` or `<dialog>`, need nothing. So a rule such as `body { … }` or `:root { … }` always stays, and so do `@font-face`, `@keyframes`, and `@property`.
 - Inside `@media`, `@supports`, `@layer`, or `@container`, each rule is judged the same way. A `@layer` block left empty stays, because where a layer first appears fixes its place in the cascade.
 
 `file` is read relative to the working directory: where you run `frisket build`, `vite`, or the PostCSS build. Run them from the project root, or the path names another file. The source is named after `file` in every message, as in `./src/vendor/widgets.css: cannot read ./src/vendor/widgets.css: ENOENT: …`.
+
+Elements, ids, and attributes are judged the same way in every source's CSS, a package's too, after the source writes it. Classes stay each source's to judge, since a package knows which of its classes a script outside the project sets.
 
 ### Where its CSS goes
 
@@ -988,14 +991,18 @@ The class is in your markup, the rule is in the source's stylesheet, and the out
 6. **Under PostCSS, is the import there when `frisket` runs?** If `postcss-import` runs first, it inlines the full stylesheet and `frisket` finds nothing to replace. Put `frisket(config)` first in `plugins`.
 7. **Under Vite, does your own alias map the import?** The plugin warns once at startup, `resolve.alias already maps …`, and leaves that import untrimmed. Remove the alias.
 
+## An element's, id's, or attribute's rule is missing
+
+A rule such as `table { … }`, `#main { … }`, or `[data-state] { … }` ships only when a file `frisket` reads holds the word: `table`, `main`, or `data-state`. HTML that only reaches the page at runtime, from a CMS, a database, or a component inside `node_modules`, is never read, and neither is an attribute set through `setAttribute` with a name built at runtime. Write the word in a file that is read, as in a comment beside the code that renders it.
+
 ## A rule ships that nothing uses
 
 `frisket` keeps a rule whenever it cannot prove the rule unused. The usual reasons:
 
-- **The word appears somewhere.** A comment, a test fixture, a Markdown post, or a string that happens to be `card` keeps `.card`. That is the price of reading text: an extra rule, never a missing one. Exclude the file through `.gitignore`, or narrow your `--content` globs.
+- **The word appears somewhere.** A comment, a test fixture, a Markdown post, or a string that happens to be `card` keeps `.card`, and the word `table` anywhere keeps `table { … }`. That is the price of reading text: an extra rule, never a missing one. Exclude the file through `.gitignore`, or narrow your `--content` globs.
 - **Build output is read back.** Under PostCSS, a build folder that `.gitignore` does not exclude is read like any other, and it names every class your last build kept. Ignore it. The command never reads its own output, and skips any file that starts with `/*! frisket */`.
 - **A copy of a package's stylesheet is read.** A copy the source does not recognize, such as one you edited, names every class it holds. Leave that folder out of `--content`, or ignore it.
-- **The rule names no class.** `body`, `:root`, `@font-face`, `@keyframes`, and `@property` always stay, since no class tells `frisket` they are unused.
+- **The rule needs nothing `frisket` checks.** `body`, `:root`, `[open]`, `@font-face`, `@keyframes`, and `@property` always stay, since every page has a body and a root, and the browser sets `open` itself.
 - **A class inside `:not()` or `:where()`.** `.card:not(.flush)` needs only `card`. A rule is dropped only when a class it requires is missing.
 - **The stylesheet is not imported the way the source replaces.** Under Vite and PostCSS, a stylesheet ships trimmed only through an import the source lists: `@codenhub/styles` but not a path into its `dist/` folder, and a `css(file)` file by an import that reaches that same file. Import it by the name the source replaces, or, for a Sass `pkg:` URL, as a plain `@use "@codenhub/styles"`.
 

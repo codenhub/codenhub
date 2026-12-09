@@ -30,6 +30,44 @@ export interface ClassSet {
 
 // The pseudo-classes whose argument is a list of selectors, any one of which may match.
 const ANY_OF = new Set(["is", "where", "has"]);
+// The elements every page holds, which a selector never requires.
+const ALWAYS = new Set(["html", "body"]);
+// The attributes the browser sets itself, as `open` on a `<details>` the reader opens, which no file need write.
+const SET_BY_BROWSER = new Set(["open"]);
+
+/**
+ * What a project's files show, in the roles other than a class's: element and
+ * attribute names in lowercase, as HTML matches them, and ids.
+ */
+export interface Found {
+  readonly elements: ClassSet;
+  readonly ids: ClassSet;
+  readonly attributes: ClassSet;
+}
+
+// Whether a selector's class, element, id, or attribute name is found. A role a judge leaves out requires nothing.
+interface Judge {
+  readonly class?: (name: string) => boolean;
+  readonly element?: (name: string) => boolean;
+  readonly id?: (name: string) => boolean;
+  readonly attribute?: (name: string) => boolean;
+}
+
+const byClasses = (used: ClassSet): Judge => ({ class: (name) => used.has(name) });
+
+const byFound = (found: Found): Judge => ({
+  element: (name) => ALWAYS.has(name.toLowerCase()) || found.elements.has(name.toLowerCase()),
+  id: (name) => found.ids.has(name),
+  attribute: (name) => SET_BY_BROWSER.has(name.toLowerCase()) || found.attributes.has(name.toLowerCase()),
+});
+
+// An attribute selector's name, as `data-state` in `[data-state=open]`, after any namespace prefix, as `xlink|` or `*|`.
+function attributeName(inside: string): string | undefined {
+  const name = inside.trimStart().replace(/^(?:\*|[\w-]+)?\|(?!=)/, "");
+  const raw = IDENT.exec(name)?.[0];
+
+  return raw === undefined ? undefined : unescapeIdent(raw);
+}
 
 /** Returns the index just past the string or comment that starts at `index`, or `index` when none does. */
 function skipInert(css: string, index: number): number {
@@ -240,6 +278,10 @@ export function unescapeIdent(raw: string): string {
  * one is enough. `onClass`, when given, is told every class name it reads.
  */
 export function canMatch(selector: string, used: ClassSet, onClass?: (name: string) => void): boolean {
+  return matches(selector, byClasses(used), onClass);
+}
+
+function matches(selector: string, judge: Judge, onClass?: (name: string) => void): boolean {
   let isMatch = !excludesItself(selector);
 
   if (!isMatch && onClass === undefined) {
@@ -259,37 +301,62 @@ export function canMatch(selector: string, used: ClassSet, onClass?: (name: stri
     if (char === "\\") {
       i++;
     } else if (char === "[") {
-      i = findTop(selector, i + 1, selector.length, "]");
-    } else if (char === ".") {
+      const close = findTop(selector, i + 1, selector.length, "]");
+      const name = attributeName(selector.slice(i + 1, close));
+
+      if (name !== undefined && judge.attribute !== undefined) {
+        isMatch &&= judge.attribute(name);
+      }
+      i = close;
+    } else if (char === "." || char === "#") {
       const raw = IDENT.exec(selector.slice(i + 1))?.[0];
 
       if (raw !== undefined) {
         const name = unescapeIdent(raw);
+        const isFound = char === "." ? judge.class : judge.id;
 
-        onClass?.(name);
-        isMatch &&= used.has(name);
+        if (char === ".") {
+          onClass?.(name);
+        }
+        if (isFound !== undefined) {
+          isMatch &&= isFound(name);
+        }
         i += raw.length;
       }
     } else if (char === ":") {
-      const pseudo = /^::?([\w-]+)\(/.exec(selector.slice(i));
+      const pseudo = /^::?([\w-]+)(\()?/.exec(selector.slice(i));
 
-      if (pseudo !== null) {
+      if (pseudo?.[2] !== undefined) {
         const open = i + pseudo[0].length;
         const close = findTop(selector, open, selector.length, ")");
         const branches = splitTop(selector.slice(open, close), ",");
 
         if (ANY_OF.has(pseudo[1]!)) {
           // Every branch is read even after one matches, so `onClass` sees them all.
-          const results = branches.map((branch) => canMatch(branch, used, onClass));
+          const results = branches.map((branch) => matches(branch, judge, onClass));
 
           isMatch &&= results.includes(true);
         } else if (onClass !== undefined) {
           for (const branch of branches) {
-            canMatch(branch, used, onClass);
+            matches(branch, judge, onClass);
           }
         }
 
         i = close;
+      } else if (pseudo !== null) {
+        // A pseudo-class or pseudo-element's name, which is not an element's.
+        i += pseudo[0].length - 1;
+      }
+    } else {
+      const raw = IDENT.exec(selector.slice(i))?.[0];
+
+      if (raw !== undefined) {
+        i += raw.length - 1;
+
+        // A namespace prefix, as `svg` in `svg|circle`, names no element.
+        if (selector[i + 1] !== "|" && judge.element !== undefined) {
+          isMatch &&= judge.element(unescapeIdent(raw));
+        }
       }
     }
 
@@ -422,22 +489,31 @@ function isHollow(node: Node): boolean {
  * a parent left with neither a declaration nor a nested rule goes.
  */
 export function purge(nodes: readonly Node[], used: ClassSet): Node[] {
-  return purgeIn(nodes, used, undefined);
+  return purgeIn(nodes, byClasses(used), undefined);
+}
+
+/**
+ * Returns the tree without the rules whose elements, ids, or attribute names
+ * `found` lacks, judged as {@link purge} judges classes. Classes are left to
+ * each source, which knows which of its own a script outside the project sets.
+ */
+export function trimFound(nodes: readonly Node[], found: Found): Node[] {
+  return purgeIn(nodes, byFound(found), undefined);
 }
 
 // `parent` is the selector of the style rule the nodes are nested in, as `:is(…)`, and none at the top level.
-function purgeIn(nodes: readonly Node[], used: ClassSet, parent: string | undefined): Node[] {
+function purgeIn(nodes: readonly Node[], judge: Judge, parent: string | undefined): Node[] {
   const kept: Node[] = [];
 
   for (const node of nodes) {
     if (node.kind === "group") {
-      const children = purgeIn(node.children, used, parent);
+      const children = purgeIn(node.children, judge, parent);
 
       if (isLayer(node) ? true : children.some((child) => !isHollow(child))) {
         kept.push({ ...node, children });
       }
     } else if (node.kind === "block" && node.isRule) {
-      const rule = purgeRule(node, used, parent);
+      const rule = purgeRule(node, judge, parent);
 
       if (rule !== undefined) {
         kept.push(rule);
@@ -450,10 +526,10 @@ function purgeIn(nodes: readonly Node[], used: ClassSet, parent: string | undefi
   return kept;
 }
 
-function purgeRule(node: Node & { kind: "block" }, used: ClassSet, parent: string | undefined): Node | undefined {
+function purgeRule(node: Node & { kind: "block" }, judge: Judge, parent: string | undefined): Node | undefined {
   const selectors = splitTop(node.prelude, ",");
   const resolved = parent === undefined ? selectors : selectors.map((selector) => resolveNesting(selector, parent));
-  const matching = selectors.filter((_, index) => canMatch(resolved[index]!, used));
+  const matching = selectors.filter((_, index) => matches(resolved[index]!, judge));
 
   if (!hasNested(node.body)) {
     return matching.length > 0 ? { ...node, prelude: matching.join(",") } : undefined;
@@ -461,7 +537,7 @@ function purgeRule(node: Node & { kind: "block" }, used: ClassSet, parent: strin
 
   /* Nested rules are judged by the whole selector, not only the selectors that
      can match: `:not(&)` matches where the parent's classes are missing. */
-  const children = purgeIn(parse(node.body), used, `:is(${resolved.join(",")})`);
+  const children = purgeIn(parse(node.body), judge, `:is(${resolved.join(",")})`);
   const hasNestedKept = children.some((child) => child.kind !== "statement");
 
   if (matching.length === 0 ? !hasNestedKept : children.every(isHollow)) {

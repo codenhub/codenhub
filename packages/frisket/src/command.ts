@@ -6,7 +6,7 @@ import { parseArgs } from "node:util";
 
 import { findFiles, readFiles, UnmatchedEntryError } from "@codenhub/file-scanner";
 
-import { checkConfig, Claims, cssOf, HEAD, HEAD_BYTES, MIN_NODE_MAJOR, OWN_HEAD } from "./claims.ts";
+import { checkConfig, Claims, cssOf, foundIn, HEAD, HEAD_BYTES, MIN_NODE_MAJOR, OWN_HEAD } from "./claims.ts";
 import { createTemporary, replaceFile, systemReason } from "./output.ts";
 import { fileOf, rebase } from "./rebase.ts";
 import { type Config, loadStylesheets, type Source } from "./source.ts";
@@ -221,13 +221,14 @@ async function build(options: BuildOptions, io: CliIo): Promise<string> {
      short name, still leaves it out. The output itself is not followed: a link
      there is replaced, as other build tools replace one. */
   const resolved = path.join(await realPathOf(path.dirname(output)), path.basename(output));
-  const found = await findUsed(config.sources, readContent(entries, io.cwd, resolved, given));
+  const { classes, words } = await findUsed(config.sources, readContent(entries, io.cwd, resolved, given));
+  const found = foundIn(words);
 
   const written: string[] = [];
 
   for (const source of config.sources) {
     // oxlint-disable-next-line no-await-in-loop -- one source at a time, so a failure names the first that failed
-    const css = await cssOf(source, found.get(source)!);
+    const css = await cssOf(source, classes.get(source)!, found);
     // A plain stylesheet's relative paths, rewritten to reach the same files from the output.
     const { replaces } = source.delivery as { replaces?: readonly string[] };
     const from = replaces?.map(fileOf).find(Boolean);
@@ -242,22 +243,32 @@ async function build(options: BuildOptions, io: CliIo): Promise<string> {
   return output;
 }
 
-/* The classes each source claimed in the files. A file that starts with this
-   command's head, which an earlier build wrote, or that a source takes for a
-   copy of its own, names every class it holds, so it is not read. */
-async function findUsed(sources: readonly Source[], contents: Iterable<string>): Promise<Map<Source, Set<string>>> {
+/* The classes each source claimed in the files, and every word they hold. A
+   file that starts with this command's head, which an earlier build wrote, or
+   that a source takes for a copy of its own, names every class it holds, so it
+   is not read. */
+async function findUsed(
+  sources: readonly Source[],
+  contents: Iterable<string>,
+): Promise<{ classes: Map<Source, Set<string>>; words: Set<string> }> {
   const claims = new Claims(sources);
+  const classes = new Set<string>();
   const words = new Set<string>();
 
-  // One file at a time, so a broad glob holds only the file being read and the classes found so far.
+  // One file at a time, so a broad glob holds only the file being read and what was found so far.
   for (const content of contents) {
     // oxlint-disable-next-line no-await-in-loop -- one file at a time, as the loop reads them
-    for (const word of await claims.classesIn(content)) {
+    const shown = await claims.read(content);
+
+    for (const name of shown.classes) {
+      classes.add(name);
+    }
+    for (const word of shown.words) {
       words.add(word);
     }
   }
 
-  return claims.split(words);
+  return { classes: claims.split(classes), words };
 }
 
 /* The config `--config` names, or the first of `CONFIG_FILES` in the working

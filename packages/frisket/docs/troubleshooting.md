@@ -20,14 +20,18 @@ The class is in your markup, the rule is in the source's stylesheet, and the out
 6. **Under PostCSS, is the import there when `frisket` runs?** If `postcss-import` runs first, it inlines the full stylesheet and `frisket` finds nothing to replace. Put `frisket(config)` first in `plugins`.
 7. **Under Vite, does your own alias map the import?** The plugin warns once at startup, `resolve.alias already maps …`, and leaves that import untrimmed. Remove the alias.
 
+## An element's, id's, or attribute's rule is missing
+
+A rule such as `table { … }`, `#main { … }`, or `[data-state] { … }` ships only when a file `frisket` reads holds the word: `table`, `main`, or `data-state`. HTML that only reaches the page at runtime, from a CMS, a database, or a component inside `node_modules`, is never read, and neither is an attribute set through `setAttribute` with a name built at runtime. Write the word in a file that is read, as in a comment beside the code that renders it.
+
 ## A rule ships that nothing uses
 
 `frisket` keeps a rule whenever it cannot prove the rule unused. The usual reasons:
 
-- **The word appears somewhere.** A comment, a test fixture, a Markdown post, or a string that happens to be `card` keeps `.card`. That is the price of reading text: an extra rule, never a missing one. Exclude the file through `.gitignore`, or narrow your `--content` globs.
+- **The word appears somewhere.** A comment, a test fixture, a Markdown post, or a string that happens to be `card` keeps `.card`, and the word `table` anywhere keeps `table { … }`. That is the price of reading text: an extra rule, never a missing one. Exclude the file through `.gitignore`, or narrow your `--content` globs.
 - **Build output is read back.** Under PostCSS, a build folder that `.gitignore` does not exclude is read like any other, and it names every class your last build kept. Ignore it. The command never reads its own output, and skips any file that starts with `/*! frisket */`.
 - **A copy of a package's stylesheet is read.** A copy the source does not recognize, such as one you edited, names every class it holds. Leave that folder out of `--content`, or ignore it.
-- **The rule names no class.** `body`, `:root`, `@font-face`, `@keyframes`, and `@property` always stay, since no class tells `frisket` they are unused.
+- **The rule needs nothing `frisket` checks.** `body`, `:root`, `[open]`, `@font-face`, `@keyframes`, and `@property` always stay, since every page has a body and a root, and the browser sets `open` itself.
 - **A class inside `:not()` or `:where()`.** `.card:not(.flush)` needs only `card`. A rule is dropped only when a class it requires is missing.
 - **The stylesheet is not imported the way the source replaces.** Under Vite and PostCSS, a stylesheet ships trimmed only through an import the source lists: `@codenhub/styles` but not a path into its `dist/` folder, and a `css(file)` file by an import that reaches that same file. Import it by the name the source replaces, or, for a Sass `pkg:` URL, as a plain `@use "@codenhub/styles"`.
 

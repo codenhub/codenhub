@@ -38,6 +38,31 @@ export function* findClasses(content: string, known: ClassSet): Generator<string
   }
 }
 
+/**
+ * Yields each word the content holds, and each part of one around a colon, dot, or slash, as an
+ * element, id, or attribute name may be: `table.data` shows `table`, and `#main` shows `main`.
+ * `dataset.motionLevel` also shows the attribute it sets, `data-motion-level`, as the DOM names it.
+ *
+ * @yields Each word and part, as often as the content holds it.
+ */
+export function* findWords(content: string): Generator<string, void, undefined> {
+  for (const raw of splitWords(content, String.raw`\w:\-./`)) {
+    const word = trimDotsAndSlashes(raw);
+
+    yield word;
+    if (/[:./]/.test(word)) {
+      const parts = word.split(/[:./]/);
+
+      yield* parts.filter(Boolean);
+      for (const [index, part] of parts.entries()) {
+        if (part === "dataset" && parts[index + 1]) {
+          yield `data-${parts[index + 1]!.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`;
+        }
+      }
+    }
+  }
+}
+
 // A loop rather than `/[./]+$/`, which backtracks from every dot and takes quadratic time on a long run of them.
 function trimDotsAndSlashes(word: string): string {
   let start = 0;
