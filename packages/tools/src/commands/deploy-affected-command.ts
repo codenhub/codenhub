@@ -1,5 +1,6 @@
 import { findAffectedSites } from "../deploy/affected-sites.ts";
 import { execute } from "../process/execute.ts";
+import { writeMachineResult } from "../reporting/machine-output.ts";
 import { findChangedPaths } from "../workspace/changed-packages.ts";
 import { EXIT_FAILURE, EXIT_SUCCESS, type CommandDefinition } from "./definition.ts";
 
@@ -19,6 +20,8 @@ async function refExists(root: string, ref: string): Promise<boolean> {
   return outcome.isSuccess;
 }
 
+const NAME = "deploy:affected";
+
 const DEFAULT_DEPENDENCIES: DeployAffectedDependencies = { findChangedPaths, refExists };
 
 /**
@@ -33,23 +36,35 @@ export function createDeployAffectedCommand(
   dependencies: DeployAffectedDependencies = DEFAULT_DEPENDENCIES,
 ): CommandDefinition {
   return {
-    name: "deploy:affected",
+    name: NAME,
     run: async (context) => {
       const { root } = context.workspace;
       const { baseRef, useChangedFilter, wantsJson } = context.options;
-      if (!useChangedFilter) {
-        context.reporter.error("deploy:affected needs --changed=<ref>, the commit to compare with.");
+      const fail = (message: string): number => {
+        if (wantsJson) {
+          writeMachineResult(context.reporter, {
+            command: NAME,
+            error: message,
+            outcome: "failed",
+            results: [],
+            selection: [],
+          });
+        } else {
+          context.reporter.error(message);
+        }
         return EXIT_FAILURE;
+      };
+      if (!useChangedFilter) {
+        return fail("deploy:affected needs --changed=<ref>, the commit to compare with.");
       }
       // `findChangedPaths` reads an unknown ref as no committed change, which would print no
       // site and read as nothing to deploy.
       if (!(await dependencies.refExists(root, baseRef))) {
-        context.reporter.error(`${baseRef} does not name a commit here; fetch it before comparing.`);
-        return EXIT_FAILURE;
+        return fail(`${baseRef} does not name a commit here; fetch it before comparing.`);
       }
       const sites = findAffectedSites(context.workspace, await dependencies.findChangedPaths(root, baseRef));
       if (wantsJson) {
-        context.reporter.info(JSON.stringify(sites));
+        writeMachineResult(context.reporter, { command: NAME, outcome: "passed", results: sites, selection: [] });
         return EXIT_SUCCESS;
       }
       for (const site of sites) {

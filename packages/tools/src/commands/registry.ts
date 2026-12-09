@@ -9,6 +9,7 @@ import { EXIT_FAILURE, type CommandDefinition } from "./definition.ts";
 import { createDeployAffectedCommand } from "./deploy-affected-command.ts";
 import { createFormatCommand } from "./format-command.ts";
 import { createGenerateCommand } from "./generate-command.ts";
+import { createInfoCommand } from "./info-command.ts";
 import { createLabelsCommand } from "./labels-command.ts";
 import { createListCommand } from "./list-command.ts";
 import { createNewCommand } from "./new-command.ts";
@@ -111,6 +112,7 @@ const COMMANDS: readonly CommandDefinition[] = [
   createNewCommand(),
   createLabelsCommand(),
   createListCommand(),
+  createInfoCommand(),
 ];
 
 /**

@@ -40,6 +40,11 @@ describe("findWords", () => {
       "root.dataset.motionLevel = 1",
       ["root.dataset.motionLevel", "root", "dataset", "motionLevel", "data-motion-level", "1"],
     ],
+    [
+      "the attribute an ARIA property sets",
+      "el.ariaValueNow = 1",
+      ["el.ariaValueNow", "el", "ariaValueNow", "aria-valuenow", "1"],
+    ],
     ["a word without a full stop that ends a sentence", "a table.", ["a", "table"]],
   ])("reads %s", (_case, content, words) => {
     expect([...findWords(content)]).toEqual(words);

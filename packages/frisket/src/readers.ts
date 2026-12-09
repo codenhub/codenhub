@@ -5,7 +5,7 @@
    in every role. [Trimming CSS](../../../docs/specs/css-trim.md#what-a-file-shows)
    settles what each reads. */
 
-import { findWords } from "./classes.ts";
+import { findWords, reflectedAttribute } from "./classes.ts";
 
 /** What a file shows: the text holding its class-role words, and the elements (in lowercase), ids, and attributes it names. */
 export interface Reading {
@@ -322,6 +322,10 @@ function readScript(text: string, reading: Reading): void {
         if (property !== undefined) {
           reading.attributes.add(`data-${property.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`);
         }
+      } else if (previous === "." && reflectedAttribute(word) !== undefined) {
+        // A property that sets an attribute, as `el.hidden` sets `hidden`.
+        reading.attributes.add(reflectedAttribute(word)!);
+        reading.classText.push(word);
       } else if (previous === "." || ((previous === "{" || previous === ",") && /^\s*:(?!:)/.test(after))) {
         // A property, as a CSS module's `styles.card`, or an object key, as `switch` in `clsx({ switch: isOn })`.
         reading.classText.push(word);

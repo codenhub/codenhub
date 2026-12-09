@@ -5,6 +5,7 @@ import { resolveCommandLine } from "./cli/resolve-command-line.ts";
 import { readToolVersion } from "./cli/version.ts";
 import { EXIT_FAILURE, EXIT_SUCCESS } from "./commands/definition.ts";
 import { listCommands, resolveCommand } from "./commands/registry.ts";
+import { writeMachineResult } from "./reporting/machine-output.ts";
 import { createReporter } from "./reporting/reporter.ts";
 import { findChangedPaths } from "./workspace/changed-packages.ts";
 import { discoverWorkspace } from "./workspace/discover.ts";
@@ -73,6 +74,11 @@ async function main(): Promise<number> {
   };
   if (selection.targets.length === 0 && selection.unownedPaths.length === 0) {
     reporter.warn("No packages matched the selection.");
+    if (parsed.options.wantsJson) {
+      // An empty result rather than no output, so a consumer parses every run the same way.
+      writeMachineResult(reporter, { command: command.name, outcome: "passed", results: [], selection: [] });
+      return EXIT_SUCCESS;
+    }
     await command.reportUnselected?.(context);
     return EXIT_SUCCESS;
   }

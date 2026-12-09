@@ -66,9 +66,21 @@ describe("hub deploy:affected", () => {
     expect(result).toMatchObject({ comparedWith: ["abc123"], exitCode: EXIT_SUCCESS, output: ["docs"] });
   });
 
-  it("prints a JSON array with --json", async () => {
+  it("lists the sites as results with --json", async () => {
     const result = await run(["--changed=abc123", "--json"]);
-    expect(JSON.parse(result.output.join("\n"))).toEqual(["docs"]);
+    expect(JSON.parse(result.output.join("\n"))).toMatchObject({
+      command: "deploy:affected",
+      outcome: "passed",
+      results: ["docs"],
+      selection: [],
+    });
+  });
+
+  it("reports a failure as JSON with --json, so a consumer reads why instead of an empty output", async () => {
+    const result = await run(["--changed=missing", "--json"], { refExists: async () => false });
+    expect(result.exitCode).toBe(EXIT_FAILURE);
+    expect(JSON.parse(result.output.join("\n"))).toMatchObject({ outcome: "failed", results: [] });
+    expect(JSON.parse(result.output.join("\n")).error).toContain("missing");
   });
 
   it("prints nothing when no site is affected", async () => {
