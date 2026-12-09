@@ -49,7 +49,7 @@ Root scripts map directly onto it:
 
 `pnpm format` duplicates `pnpm format:check` on purpose. When a name matches no script, pnpm runs the executable of that name from `PATH` instead, and on Windows `format` is the system disk formatter; the alias keeps the obvious name pointed at the repository's formatter.
 
-`hub browsers`, `hub assets`, `hub new`, `hub release`, `hub publish`, `hub preview:deploy`, and `hub labels` have no root script of their own. They are occasional commands rather than part of a change loop, and they read as what they are through `pnpm hub <command>`. `hub deploy:affected` has none either: `.github/workflows/deploy.yml` runs it, not a contributor.
+`hub browsers`, `hub assets`, `hub new`, `hub info`, `hub release`, `hub publish`, `hub preview:deploy`, and `hub labels` have no root script of their own. They are occasional commands rather than part of a change loop, and they read as what they are through `pnpm hub <command>`. `hub deploy:affected` has none either: `.github/workflows/deploy.yml` runs it, not a contributor.
 
 A command name without its own definition runs the package script of that name, so package-specific scripts such as `dev` and `debug` work without registration. A name that no workspace package defines fails rather than succeeding; see "How a package script is run". Package scripts also accept the package-first form, such as `hub styles dev`, when the first token identifies one package and the second names one of its scripts. `dev`, `debug`, and `preview` keep that package attached to the terminal, stream output as it arrives, and run without the default timeout.
 
@@ -136,7 +136,7 @@ Diagnostics name the file they came from, so a batch that fails is reported agai
 | `--dry-run`           | Print the commands that would run.                                                     |
 | `--fix`               | Apply fixes instead of only reporting.                                                 |
 | `--pack`              | Let `check` run `npm pack --dry-run` to inspect publishable contents.                  |
-| `--json`              | Emit machine-readable output where supported.                                          |
+| `--json`              | Print the [machine-readable result](#machine-readable-output) where supported.         |
 | `--verbose`           | Report every command's output, not only the output of what failed.                     |
 | `-h`, `--help`        | Show usage.                                                                            |
 | `--version`           | Print the tooling version.                                                             |
@@ -171,6 +171,44 @@ Captured diagnostic output is limited to 12,000 JavaScript string characters per
 A package whose scripts legitimately outlast the default declares its own limit as `codenhub.tools.timeout`, a positive number of seconds, up to about 24 days. It replaces the default for that package's script runs, so one slow package does not lengthen the wait on a hung run in every other. It never overrides the command line: `--timeout` and `--no-timeout` apply to every package as typed. `hub check` reports a malformed value as `scripts/timeout`. `@codenhub/styles` declares one, because its local browser step runs three engines in one run, where CI runs one engine per job, and `@codenhub/docs` declares one, because its browser run builds the whole site before its first test. Rejected: raising the default, which lengthens the wait on a hung run everywhere; and a flag-only workaround, which the documented gate, `pnpm verify`, would still fail without.
 
 A package run whose script is still running when it exceeds its limit is killed, together with every process it started: a script runs under a shell, and it is the shell's children that hold the output open, so killing the shell alone would leave the run waiting on them. When the script has already exited but a process it left behind still holds its output pipes, the run is reported with the script's own result once the limit elapses, and that leftover process is not stopped, because it can no longer be found through the script that started it. Reporting it as timed out would misreport a script that finished well inside the limit; waiting for the leftover process would leave the call without an upper bound, which is what the limit is for; and a grace period after exit would be a new timing constant that either truncates slow output or waits needlessly. On Windows `taskkill` ends the tree; elsewhere the tree is read from one `ps` snapshot taken just before the kill, so a process started after that instant is not in it and can outlive the run. This is what keeps one hanging browser-test worker from blocking a whole workspace run. Interactive `dev`, `debug`, `preview`, and watch commands stream through one attached terminal and have no timeout or output cap. Native machine-readable results such as `check --json` and `list --json` are not shortened; a captured run requested with `--json` also preserves its complete output. Valid JSON emitted by an underlying tool remains complete even without a hub flag.
+
+## Machine-readable output
+
+`hub list`, `hub info`, `hub check`, and `hub deploy:affected` print one JSON object with `--json`, the same shape for every command, so a script, an agent, or `apps/dev` reads any of them the same way:
+
+```json
+{
+  "command": "info",
+  "outcome": "passed",
+  "results": [{ "package": "@codenhub/error" }],
+  "schemaVersion": 1,
+  "selection": ["@codenhub/error"]
+}
+```
+
+- `schemaVersion` is raised when a field is removed or changes meaning, never when one is added. A consumer reading the `hub` of another branch tells from it which fields to expect.
+- `command` is the command as typed.
+- `selection` names the packages the selectors resolved to, in the order the command used them; a command that selects no package, such as `deploy:affected`, leaves it empty.
+- `outcome` is `passed` or `failed`, the same answer as the exit code.
+- `results` holds one entry per package, or per item for a command that selects none. Each command defines its entries.
+- `error` is present only when the command failed before producing results, and says why.
+
+A selection that matches no package prints the object with empty `results` and `passed`, rather than nothing. The shape is `MachineResult` in `packages/tools/src/reporting/machine-output.ts`. Every other command still prints its own output, or the underlying tool's, with `--json`, until it moves to this shape.
+
+## Package info
+
+`hub info` reports what each selected package is, in one place, by the rules this branch's `hub` applies elsewhere:
+
+```sh
+pnpm hub info error
+pnpm hub info --json --registry
+```
+
+For each package it reports the manifest version, whether it is public, its `codenhub.status`, and whether it is on the documentation site. It also reports the development environments it can start (`dev`, `debug`, and `demo`, as `docs/specs/packages-development.md` names them), its translated documents and which have fallen behind their English, and the sizes `size.json` records. For a public package, it adds the release position: the newest release tag, how many commits touched the package's directory since, as `hub release --unreleased` counts them, and whether the version was raised past that tag.
+
+It reads local release tags without fetching them, so it is quick enough to run whenever a view opens; `hub release --unreleased` fetches first and is the answer to trust before a release. It asks npm which version `latest` serves only with `--registry`, because the registry is slow, rate-limits requests, and is unreachable offline.
+
+A fact that cannot be read is reported as unavailable, with the reason in the package's `errors`, and the others are still reported. The run then fails, so a script notices. The entries are `PackageInfo` in `packages/tools/src/workspace/package-info.ts`.
 
 ## Repository-wide tools
 
@@ -285,7 +323,7 @@ pnpm hub deploy:affected --changed=origin/main
 pnpm hub deploy:affected --changed=HEAD~3 --json
 ```
 
-`--changed` is required; bare, it compares with `main`, as it does for every command. A ref that names no commit fails the command: elsewhere `--changed` falls back to working-tree changes alone when its ref is missing, and here that would leave out every committed change, so a clean checkout would print no site, which reads as nothing to deploy. `--json` prints an array instead. `.github/workflows/deploy.yml` runs it on each push to `main` with the commit the push started from; [CI](ci.md), "Deployments", owns which paths affect which site and why.
+`--changed` is required; bare, it compares with `main`, as it does for every command. A ref that names no commit fails the command: elsewhere `--changed` falls back to working-tree changes alone when its ref is missing, and here that would leave out every committed change, so a clean checkout would print no site, which reads as nothing to deploy. `--json` lists the sites as the `results` of the [machine-readable result](#machine-readable-output). `.github/workflows/deploy.yml` runs it on each push to `main` with the commit the push started from; [CI](ci.md), "Deployments", owns which paths affect which site and why.
 
 ## Release preflight
 

@@ -1,0 +1,84 @@
+---
+status: APPROVED
+last_updated: 2026-12-09
+scope: How apps/dev implements docs/specs/dev-app.md, and what it needs from hub.
+---
+
+# Architecture
+
+`docs/specs/dev-app.md` says what the development app is for, what it shows, and what it does. This document records how `apps/dev` does it: where its information comes from, how it runs and stops processes, how it keeps the maintainer the only one able to use it, and what it is built with.
+
+## One instance for the machine
+
+One instance serves every worktree. It lists them with `git worktree list --porcelain`, which reports worktrees wherever they live, including those created outside the main checkout's folder.
+
+It listens on `127.0.0.1:4300`, a port nothing else in the workspace uses: Astro defaults to 4321, wrangler to 8787, and the package dev environments use the 5180s and 5190s. A second instance that finds the port held by a healthy instance prints that instance's address and exits, rather than choosing another port, so there is never more than one to look at.
+
+Rejected: one instance per worktree. Instances would compete for ports, each would see only its own worktree's servers, and the app exists to be the one place to look.
+
+## Information comes from hub
+
+Every fact about a package comes from running `hub` in the worktree it describes, as a child process, and reading its machine-readable output. Facts `hub` does not own, such as a worktree's branch and how far it is from `main`, come from `git`.
+
+Each worktree runs its own `hub` because each branch can carry a different version of it, with different rules. A branch that changes how readiness or size is judged must be shown by that judgment, or the app reports something the branch's own checks would contradict.
+
+Rejected: importing `@codenhub/tools` into the app. That would run the app's own copy of the rules against every worktree. Rejected: computing facts in the app. Every rule would exist twice, and the copy in the app would drift without any check noticing. Rejected: parsing `hub`'s human-readable output. Its wording is free to change, and every rewording would break the app.
+
+Since worktrees run different versions of `hub`, the app must expect one that lacks a command or a field it knows. It shows that information as unavailable on that branch rather than failing.
+
+## What hub gains
+
+The app makes `hub` a program that other programs, not only people, drive. That is useful well beyond this app: agents, CI, and scripts read the same output. So `hub` gains a machine interface designed as a whole rather than one `--json` flag at a time. Each addition below is documented in `docs/tooling.md` when it lands; until then this list is the intent.
+
+- **Machine-readable output on every command.** One shape across commands: a schema version, the command, the resolved selection, a result per package, and the overall outcome. A consumer can then handle any command the same way, and tell from the version which fields to expect.
+- **Streamed events for long runs.** A run of `build`, `test`, or `verify` reports, one JSON object per line, when each package starts, the output it writes, and how it ends. A consumer can then show per-package progress and output live, instead of waiting for the run to finish.
+- **One command for what a package is.** The facts a package carries: whether it is public, its version, what npm serves, its documentation and how complete it is, its translations and whether they have drifted, its size against its last release, its environments and their ports, and its release position. Today these are spread across `list`, `status:npm`, `release`, and `check`, or only implied by files. Gathering them in `hub` keeps each judgment in the one place that already owns the rule behind it.
+- **Release readiness without verification.** `hub release` runs `verify` before its preconditions. Showing whether a package is ready to release must not start a full verification each time the view opens, so `hub` reports the preconditions alone and leaves `verify` to an explicit run.
+- **Servers as a hub concern.** Starting a package's or a site's server through `hub`, listing what runs, and stopping it. The registry described in [Servers](#servers) then lives in `hub`, so a server started from a terminal through `hub` is known to the app too, and an agent can list and stop servers without the app open.
+
+## Servers
+
+A server started through `hub` is recorded under the repository's shared Git directory, the path `git rev-parse --git-common-dir` prints, at `codenhub/servers/<pid>.json`, with its worktree, package, environment, port, command, and start time. Every worktree shares that directory, so a server started from one worktree is visible from all of them, and nothing is written into a working tree. One file per server means two writers never edit the same file. An entry whose process has exited is removed the next time it is read.
+
+A server started without `hub`, such as `astro dev` run by hand, has no entry. The app finds those by listing the processes listening on local ports: `netstat -ano` with the process's command line on Windows, `lsof -iTCP -sTCP:LISTEN -P -n` on macOS, and `ss -ltnp` on Linux. A process belongs to a worktree when the worktree's path appears in its command line or working directory, and is shown as unattributed otherwise. Only Node processes are listed, so a database or another application listening locally is never offered for stopping.
+
+Rejected: the registry alone, which misses servers started by hand, the leftovers the list exists to find. Rejected: the port scan alone, which cannot always tell which worktree a process belongs to and costs a process listing on every refresh.
+
+## Running and stopping processes
+
+Commands run as child processes of the app, in the chosen worktree. Their output reaches the page through server-sent events, which carry a one-way stream over plain HTTP and reconnect on their own.
+
+Stopping a run or a server stops its whole process tree: `taskkill /t /f` on Windows and the process group elsewhere. Stopping only the shell that started it leaves its children running and holding the port, which is how leftovers happen. `hub` already stops a timed-out package run this way, in `packages/tools/src/process/execute.ts`, and the app reuses that behavior through `hub` rather than writing its own.
+
+## Information that is slow to fetch
+
+What npm serves is fetched from the registry, which is slow and limits request rates. It is cached for a few minutes, shown with its age, and refreshed on request. Everything read from the working tree is read when shown and refreshed when the worktree's files change.
+
+## Keeping it to the maintainer
+
+Any web page open in a browser can send requests to `localhost`, so listening locally is not enough. The app:
+
+- listens on `127.0.0.1` only, never on all interfaces;
+- rejects a request whose `Host` header is not `127.0.0.1:4300` or `localhost:4300`, which defeats DNS rebinding;
+- rejects a state-changing request whose `Origin` header is not its own;
+- requires a token generated at startup, given in the address it prints, on every request that starts or stops something;
+- runs only `hub` commands from a fixed list, with targets `hub` resolves, never a command string from a request;
+- stops only processes it lists as servers or runs.
+
+## Stack
+
+The server is plain Node, with `node:http` and `node:child_process`. It serves a handful of endpoints and an event stream, which do not need a framework.
+
+The page is TypeScript built with Vite, as the package dev environments are. It uses the repository's own packages where they fit a real need of the app and are reliable today: `@codenhub/styles` for the interface, `@codenhub/theme` for light and dark themes, and `@codenhub/store` for live state where it fits. It does not use `@codenhub/router` or `@codenhub/components`: the app has too few views to need a router, and neither package has been maintained recently enough to depend on.
+
+Rejected: Astro with a server adapter. Astro suits content sites such as `apps/docs`; this app is almost entirely live state and streamed output.
+
+## Order of delivery
+
+Each step is useful without the next:
+
+1. What the app shows, read only, with the `hub` output it needs.
+2. The server list, with stopping.
+3. Starting servers.
+4. Running checks with streamed output.
+5. Preparing a release.

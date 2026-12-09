@@ -116,7 +116,7 @@ jobs:
         run: |
           packages="$(pnpm --silent hub list --json | node -e '
             const { readFileSync } = require("node:fs");
-            const listed = JSON.parse(readFileSync(0, "utf8"));
+            const { results: listed } = JSON.parse(readFileSync(0, "utf8"));
             // Parsed as hub check parses it (engines-rules.ts): a "v" prefix and surrounding space are allowed.
             const floor = Number(/^v?(\d+)/.exec(readFileSync(".node-floor", "utf8").trim())?.[1]);
             if (!Number.isInteger(floor)) {
@@ -181,7 +181,7 @@ jobs:
         shell: bash
         run: |
           packages="$(pnpm --silent hub list --json $SELECTOR | node -e '
-            const listed = JSON.parse(require("node:fs").readFileSync(0, "utf8") || "[]");
+            const { results: listed } = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
             const pick = (script) => listed.filter((entry) => !entry.isPrivate && entry.scripts.includes(script)).map((entry) => entry.location).join(" ");
             console.log(`bun=${pick("test:bun")}\ndeno=${pick("test:deno")}\nwasm=${pick("wasm:check")}`);
           ')"
