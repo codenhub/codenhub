@@ -1,14 +1,14 @@
 {
-  "bundler": "rolldown@1.3.4",
+  "bundler": "rolldown@1.4.0",
   "entrypoints": {
     "./frisket": {
       "exports": {
         "default": {
           "files": {
             "dist/frisket.js": {
-              "bytes": 4745,
+              "bytes": 4741,
               "declarations": {
-                "styles": 884,
+                "styles": 880,
                 "generate": 653,
                 "withVariants": 524,
                 "isPackageCopy": 331,
@@ -43,15 +43,15 @@
               "bytes": 346
             }
           },
-          "gzip": 2274,
-          "minified": 5091
+          "gzip": 2272,
+          "minified": 5087
         },
         "styles": {
           "files": {
             "dist/frisket.js": {
-              "bytes": 4745,
+              "bytes": 4741,
               "declarations": {
-                "styles": 884,
+                "styles": 880,
                 "generate": 653,
                 "withVariants": 524,
                 "isPackageCopy": 331,
@@ -86,15 +86,15 @@
               "bytes": 345
             }
           },
-          "gzip": 2272,
-          "minified": 5090
+          "gzip": 2270,
+          "minified": 5086
         }
       },
       "files": {
         "dist/frisket.js": {
-          "bytes": 4745,
+          "bytes": 4741,
           "declarations": {
-            "styles": 884,
+            "styles": 880,
             "generate": 653,
             "withVariants": 524,
             "isPackageCopy": 331,
@@ -129,9 +129,9 @@
           "bytes": 358
         }
       },
-      "gzip": 2278,
-      "minified": 5103,
-      "sha256": "d3837c75ee0b7364c8e91ea8d573d536aa53f7a7442cc8d636674970d42a1b77"
+      "gzip": 2276,
+      "minified": 5099,
+      "sha256": "c19797a1410ccec02b2d81033f1f4a612e3aa58ace6b0402d4ff8fd15747b0ac"
     }
   }
 }

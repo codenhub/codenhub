@@ -104,7 +104,7 @@ Size and color follow custom properties: set `--ic-size` and `--ic-color` on the
 | CSS imports  | Consumer tooling must resolve package CSS imports.                                                                                                      |
 | Browsers     | Must support CSS `mask-image`, which every method uses except inline SVG. Animated masks have been tested in Chromium; Firefox and Safari are untested. |
 | Tailwind CSS | Version 4 or newer, and only for the `/tw` and `/tailwind` entry points.                                                                                |
-| Optional     | `frisket` ^0.2.0, ^0.3.0, or ^0.4.0 for the `/frisket` source, `vite` >= 5.0.0 for the Vite plugin.                                                     |
+| Optional     | `frisket` ^0.2.0, ^0.3.0, ^0.4.0, or ^0.5.1 for the `/frisket` source, `vite` >= 5.0.0 for the Vite plugin.                                             |
 
 ## Notes
 

@@ -245,16 +245,36 @@ describe("a copy of the package's files", () => {
   });
 });
 
+/* frisket 0.5.0 judges elements, ids, and attribute names itself after the
+   source writes, so the command's output is the source's, less the rules for
+   what the page does not show, such as `[data-theme=dark]` and `table`. The
+   classes stay the source's to judge. */
 describe("frisket build", () => {
-  it("writes its head, the layer order, then what the source writes", async () => {
-    expect(frisketBuild({ "views/show.html": PAGE })).toBe(`/*! frisket */\n${LAYER_ORDER}${await cssFor(PAGE)}`);
+  it("writes its head, the layer order, then the classes the source writes", async () => {
+    const built = frisketBuild({ "views/show.html": PAGE });
+    const written = await cssFor(PAGE);
+
+    expect(built.startsWith(`/*! frisket */\n${LAYER_ORDER}`)).toBe(true);
+    expect(built.slice(`/*! frisket */\n${LAYER_ORDER}`.length)).toMatch(HEADED);
+    expect(classesOf(parse(built))).toEqual(classesOf(parse(written)));
+  });
+
+  it("drops the rules for elements and attributes no file shows", async () => {
+    const built = frisketBuild({ "views/show.html": PAGE });
+    const written = await cssFor(PAGE);
+
+    expect(written).toContain("[data-theme=dark]");
+    expect(written).toMatch(/(?:^|[{}])table\{/);
+    expect(built).not.toContain("[data-theme=dark]");
+    expect(built).not.toMatch(/(?:^|[{}])table\{/);
+    expect(built).toMatch(/(?:^|[{}])button\{/);
   });
 
   it("adds the aesthetics the configuration asks for", async () => {
     const aesthetics = readAestheticNames().slice(0, 1);
 
-    expect(frisketBuild({ "views/show.html": PAGE }, aesthetics)).toBe(
-      `/*! frisket */\n${LAYER_ORDER}${await cssFor(PAGE, aesthetics)}`,
+    expect(classesOf(parse(frisketBuild({ "views/show.html": PAGE }, aesthetics)))).toEqual(
+      classesOf(parse(await cssFor(PAGE, aesthetics))),
     );
   });
 

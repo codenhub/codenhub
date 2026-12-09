@@ -225,7 +225,7 @@ const representativePublicRules = [".box{--_fill-cap:100%;--_cap-lift:0%;--_d-fi
    `frisket` is the one peer, for the source `/frisket` exports, whose range is
    meant to be reported (docs/specs/css-build.md, "A source"). */
 test("declares no peer but an optional frisket, so no consumer's Tailwind blocks the install", () => {
-  expect(manifest.peerDependencies).toEqual({ frisket: "^0.3.0 || ^0.4.0" });
+  expect(manifest.peerDependencies).toEqual({ frisket: "^0.3.0 || ^0.4.0 || ^0.5.1" });
   expect(manifest.peerDependenciesMeta).toEqual({ frisket: { optional: true } });
 });
 
