@@ -378,10 +378,15 @@ function hasNested(body: string): boolean {
   return findTop(body, 0, body.length, "{") < body.length;
 }
 
+// A `&` that is not escaped, as the one in the class `.a\&b` is.
+const NESTING = /(?<!\\)((?:\\\\)*)&/g;
+
 /* A nested selector as it matches: `&` is the parent's selector, and a
    selector with no `&` is read as a descendant of it, as CSS Nesting reads it. */
 function resolveNesting(selector: string, parent: string): string {
-  return selector.includes("&") ? selector.replaceAll("&", parent) : `${parent} ${selector}`;
+  const resolved = selector.replace(NESTING, (_, backslashes: string) => `${backslashes}${parent}`);
+
+  return resolved === selector ? `${parent} ${selector}` : resolved;
 }
 
 function isLayer(node: Node): boolean {
@@ -403,8 +408,9 @@ function isHollow(node: Node): boolean {
  * because where it first stands fixes the layer's place in the cascade, unless
  * it is all that is left of a `@media` or `@supports` block: those hold a
  * variant's rules, which come after the layer's first block. A nested rule is
- * judged with its parent's selector in place of `&`, and a parent left with
- * neither a declaration nor a nested rule goes.
+ * judged with its parent's selector in place of `&`, a parent that keeps a
+ * nested rule keeps its whole selector list, whose specificity `&` takes, and
+ * a parent left with neither a declaration nor a nested rule goes.
  */
 export function purge(nodes: readonly Node[], used: ClassSet): Node[] {
   return purgeIn(nodes, used, undefined);
@@ -453,6 +459,8 @@ function purgeRule(node: Node & { kind: "block" }, used: ClassSet, parent: strin
     return undefined;
   }
 
-  // A nested rule that matches without its parent keeps the parent's whole selector, which its `&` names.
-  return { ...node, prelude: matching.length > 0 ? matching.join(",") : node.prelude, body: serialize(children) };
+  /* A parent with a nested rule left keeps its whole selector list, which `&`
+     names: `&` takes the highest specificity in the list, so dropping an
+     unused `#id` selector from it would let another rule win over the nested one. */
+  return { ...node, prelude: hasNestedKept ? node.prelude : matching.join(","), body: serialize(children) };
 }

@@ -116,7 +116,23 @@ describe("purge", () => {
     });
 
     it("judges a nested rule by the parent's selectors that can match", () => {
-      expect(purged(".card,.panel{& .title{color:red}}", "panel", "title")).toBe(".panel{& .title{color:red}}");
+      expect(purged(".card,.panel{& .title{color:red}}", "card", "title")).toBe(".card,.panel{& .title{color:red}}");
+      expect(purged(".card,.panel{& .title{color:red}}", "panel")).toBe("");
+    });
+
+    // `&` takes the highest specificity in the list, so dropping `#unused.foo` would let `.card .title .label` win.
+    it("keeps a parent's whole selector list while a nested rule stays, and trims it once none does", () => {
+      const css = ".card{.title,#unused.foo{& .label{color:red}}}";
+
+      expect(purged(css, "card", "title", "label")).toBe(css);
+      expect(purged(".card,.panel{color:red;& .title{color:blue}}", "panel")).toBe(".panel{color:red;}");
+    });
+
+    it("reads an escaped ampersand as part of a class, not as the parent", () => {
+      expect(purged(String.raw`.card{.foo\&bar{color:red}}`, "card", "foo&bar")).toBe(
+        String.raw`.card{.foo\&bar{color:red}}`,
+      );
+      expect(purged(String.raw`.card{.foo\&bar{color:red}}`, "foo&bar")).toBe("");
     });
 
     it("judges a rule nested two deep by both rules around it", () => {
