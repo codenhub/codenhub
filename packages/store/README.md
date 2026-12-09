@@ -1,6 +1,6 @@
 # @codenhub/store
 
-StoreSystem gives you one small key-value API, `get`, `set`, `has`, `delete`, `update`, `keys` and `clear`, over memory, `localStorage` and `sessionStorage`, IndexedDB, the file system, Cloudflare Workers KV and Durable Objects. Swap the driver and the rest of your code stays the same:
+StoreSystem gives you one small key-value API, `get`, `getMany`, `set`, `has`, `delete`, `update`, `keys`, `entries`, `clear` and `removeExpired`, over memory, `localStorage` and `sessionStorage`, IndexedDB, the file system, Cloudflare Workers KV and Durable Objects. Swap the driver and the rest of your code stays the same:
 
 - **Values are JSON, checked when you write them.** A `Date`, a `Map` or a `NaN` is refused with a `TypeError` that names where it sits, instead of coming back as something else. Every driver stores the same JSON text, so data moves between drivers unchanged.
 - **Reads can be validated.** Give the store a Standard Schema, from zod, valibot or `@codenhub/validation`, and every value it reads is checked and typed before you see it.
@@ -9,7 +9,7 @@ StoreSystem gives you one small key-value API, `get`, `set`, `has`, `delete`, `u
 
 It has no runtime dependencies.
 
-> **Experimental:** version 0.1 is a rewrite, and no application has run on it in production yet. The store methods, the driver options and the `StoreDriver` contract for custom drivers may still change in a minor release; the [changelog](docs/changelog/index.md) lists each change with its migration.
+> **Experimental:** no application has run on it in production yet. The store methods, the driver options and the `StoreDriver` contract for custom drivers may still change in a minor release; the [changelog](docs/changelog/index.md) lists each change with its migration.
 
 ## Installation
 
