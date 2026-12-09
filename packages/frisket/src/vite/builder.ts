@@ -1,6 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 
+import { waitUntilWritten } from "@codenhub/file-scanner";
+
 import { type Claims, cssOf, foundIn } from "../claims.ts";
 import type { FileEvent, ProjectScan } from "../plugins/scan.ts";
 import { rebase } from "../rebase.ts";
@@ -82,6 +84,7 @@ export class Builder {
     /* A plain stylesheet changed: its rules, and the classes it claims, which
        decide the classes read from every file. */
     return this.#enqueue(async () => {
+      await waitUntilWritten(file);
       for (const source of changed) {
         // oxlint-disable-next-line no-await-in-loop -- one stylesheet at a time, so a failure names the first that failed
         await stylesheetOf(source)!.load(claims.sources);

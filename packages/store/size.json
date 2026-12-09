@@ -1,5 +1,5 @@
 {
-  "bundler": "rolldown@1.3.4",
+  "bundler": "rolldown@1.4.0",
   "entrypoints": {
     ".": {
       "exports": {
@@ -25,9 +25,9 @@
         "cloudflareKvDriver": {
           "files": {
             "src/drivers/cloudflare-kv.ts": {
-              "bytes": 568,
+              "bytes": 1277,
               "declarations": {
-                "cloudflareKvDriver": 546,
+                "cloudflareKvDriver": 1255,
                 "OPTIONS": 16,
                 "(top level)": 6
               }
@@ -50,20 +50,27 @@
               "bytes": 32
             }
           },
-          "gzip": 522,
-          "minified": 963
+          "gzip": 818,
+          "minified": 1672
         },
         "createStore": {
           "files": {
             "src/store.ts": {
-              "bytes": 2160,
+              "bytes": 5095,
               "declarations": {
-                "createStore": 1618,
+                "createStore": 4037,
+                "skipInvalid": 180,
                 "readSchema": 177,
                 "isQuotaError": 164,
+                "readStored": 126,
                 "drive": 124,
+                "valueOf": 94,
+                "isExpired": 47,
                 "DRIVER_METHODS": 40,
-                "OPTIONS": 31,
+                "OPTIONS": 37,
+                "OPTIONAL_DRIVER_METHODS": 35,
+                "READ_OPTIONS": 18,
+                "WRITE_OPTIONS": 10,
                 "(top level)": 6
               }
             },
@@ -84,8 +91,9 @@
               }
             },
             "src/queue.ts": {
-              "bytes": 875,
+              "bytes": 1157,
               "declarations": {
+                "onKeys": 282,
                 "onPrefix": 251,
                 "onKey": 194,
                 "pendingOf": 129,
@@ -111,6 +119,18 @@
                 "encoder": 2
               }
             },
+            "src/expiry.ts": {
+              "bytes": 488,
+              "declarations": {
+                "splitExpiry": 158,
+                "checkTtl": 153,
+                "expiresAfter": 63,
+                "withExpiry": 51,
+                "expiryOf": 37,
+                "HEADER": 20,
+                "(top level)": 6
+              }
+            },
             "src/errors.ts": {
               "bytes": 367,
               "declarations": {
@@ -129,19 +149,25 @@
                 "(top level)": 6
               }
             },
+            "src/drivers/settle.ts": {
+              "bytes": 101,
+              "declarations": {
+                "settleAll": 101
+              }
+            },
             "(unattributed)": {
               "bytes": 25
             }
           },
-          "gzip": 2281,
-          "minified": 5987
+          "gzip": 3538,
+          "minified": 9793
         },
         "durableObjectDriver": {
           "files": {
             "src/drivers/durable-object.ts": {
-              "bytes": 631,
+              "bytes": 989,
               "declarations": {
-                "durableObjectDriver": 611,
+                "durableObjectDriver": 969,
                 "OPTIONS": 14,
                 "(top level)": 6
               }
@@ -151,6 +177,15 @@
               "declarations": {
                 "readOptions": 228,
                 "OPTION_NAME": 28,
+                "(top level)": 6
+              }
+            },
+            "src/expiry.ts": {
+              "bytes": 221,
+              "declarations": {
+                "splitExpiry": 158,
+                "expiryOf": 37,
+                "HEADER": 20,
                 "(top level)": 6
               }
             },
@@ -164,18 +199,21 @@
               "bytes": 33
             }
           },
-          "gzip": 543,
-          "minified": 1027
+          "gzip": 752,
+          "minified": 1606
         },
         "indexedDbDriver": {
           "files": {
             "src/drivers/indexed-db.ts": {
-              "bytes": 2067,
+              "bytes": 2814,
               "declarations": {
-                "indexedDbDriver": 1820,
+                "indexedDbDriver": 2408,
                 "prefixRange": 214,
+                "text": 138,
                 "OPTIONS": 15,
-                "OBJECT_STORE": 12,
+                "EXPIRIES": 13,
+                "ENTRIES": 12,
+                "OBJECT_STORES": 8,
                 "(top level)": 6
               }
             },
@@ -191,8 +229,8 @@
               "bytes": 29
             }
           },
-          "gzip": 1086,
-          "minified": 2358
+          "gzip": 1372,
+          "minified": 3105
         },
         "memoryDriver": {
           "files": {
@@ -253,29 +291,39 @@
       },
       "files": {
         "src/store.ts": {
-          "bytes": 2160,
+          "bytes": 5097,
           "declarations": {
-            "createStore": 1618,
+            "createStore": 4039,
+            "skipInvalid": 180,
             "readSchema": 177,
             "isQuotaError": 164,
+            "readStored": 126,
             "drive": 124,
+            "valueOf": 94,
+            "isExpired": 47,
             "DRIVER_METHODS": 40,
-            "OPTIONS": 31,
+            "OPTIONS": 37,
+            "OPTIONAL_DRIVER_METHODS": 35,
+            "READ_OPTIONS": 18,
+            "WRITE_OPTIONS": 10,
             "(top level)": 6
           }
         },
         "src/drivers/indexed-db.ts": {
-          "bytes": 2067,
+          "bytes": 2817,
           "declarations": {
-            "indexedDbDriver": 1820,
+            "indexedDbDriver": 2410,
             "prefixRange": 214,
-            "OPTIONS": 15,
-            "OBJECT_STORE": 12,
+            "text": 138,
+            "OPTIONS": 16,
+            "EXPIRIES": 13,
+            "ENTRIES": 12,
+            "OBJECT_STORES": 8,
             "(top level)": 6
           }
         },
         "src/json.ts": {
-          "bytes": 1490,
+          "bytes": 1496,
           "declarations": {
             "findProblem": 878,
             "isPlainPrototype": 205,
@@ -286,22 +334,39 @@
             "IDENTIFIER": 28,
             "INDEX": 21,
             "OBJECT_PROTOTYPE": 19,
-            "(top level)": 12,
+            "(top level)": 18,
             "MAX_LENGTH": 10
           }
         },
-        "src/queue.ts": {
-          "bytes": 875,
+        "src/drivers/cloudflare-kv.ts": {
+          "bytes": 1280,
           "declarations": {
-            "onPrefix": 251,
+            "cloudflareKvDriver": 1257,
+            "OPTIONS": 17,
+            "(top level)": 6
+          }
+        },
+        "src/queue.ts": {
+          "bytes": 1162,
+          "declarations": {
+            "onKeys": 283,
+            "onPrefix": 252,
             "onKey": 194,
             "pendingOf": 129,
-            "after": 73,
+            "after": 74,
             "forgetKey": 58,
-            "forgetPrefix": 47,
-            "start": 47,
+            "forgetPrefix": 48,
+            "start": 48,
             "quietly": 40,
             "pendingByDriver": 30,
+            "(top level)": 6
+          }
+        },
+        "src/drivers/durable-object.ts": {
+          "bytes": 992,
+          "declarations": {
+            "durableObjectDriver": 971,
+            "OPTIONS": 15,
             "(top level)": 6
           }
         },
@@ -317,11 +382,11 @@
           }
         },
         "src/keys.ts": {
-          "bytes": 802,
+          "bytes": 803,
           "declarations": {
             "checkKeyText": 193,
             "fullKey": 188,
-            "checkPrefix": 170,
+            "checkPrefix": 171,
             "joinedKeyProblem": 132,
             "utf8Length": 60,
             "isAddressable": 53,
@@ -329,28 +394,23 @@
             "encoder": 2
           }
         },
-        "src/drivers/durable-object.ts": {
-          "bytes": 631,
-          "declarations": {
-            "durableObjectDriver": 611,
-            "OPTIONS": 14,
-            "(top level)": 6
-          }
-        },
-        "src/drivers/cloudflare-kv.ts": {
-          "bytes": 568,
-          "declarations": {
-            "cloudflareKvDriver": 546,
-            "OPTIONS": 16,
-            "(top level)": 6
-          }
-        },
         "src/drivers/web-storage.ts": {
-          "bytes": 518,
+          "bytes": 521,
           "declarations": {
-            "webStorageDriver": 498,
-            "OPTIONS": 14,
+            "webStorageDriver": 500,
+            "OPTIONS": 15,
             "(top level)": 6
+          }
+        },
+        "src/expiry.ts": {
+          "bytes": 482,
+          "declarations": {
+            "splitExpiry": 158,
+            "checkTtl": 153,
+            "expiresAfter": 63,
+            "withExpiry": 51,
+            "expiryOf": 37,
+            "HEADER": 20
           }
         },
         "src/drivers/memory.ts": {
@@ -368,7 +428,7 @@
           }
         },
         "(unattributed)": {
-          "bytes": 168
+          "bytes": 172
         },
         "src/drivers/settle.ts": {
           "bytes": 101,
@@ -377,9 +437,9 @@
           }
         }
       },
-      "gzip": 3856,
-      "minified": 10763,
-      "sha256": "22ca4d31c550ba93c712ac3400a6346fe80d7032fa0f81a8bdadb2bef3042428"
+      "gzip": 5570,
+      "minified": 16306,
+      "sha256": "4b94501036ef090eb2cc25c54e9e69fd03b3f9f2af3523aee128a6feba1a6b9e"
     },
     "./node": {
       "exports": {
