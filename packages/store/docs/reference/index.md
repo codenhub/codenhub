@@ -20,6 +20,10 @@ Creates a driver over a Cloudflare Workers KV namespace.
 
 KV is eventually consistent: a write can take 60 seconds or more to be seen in other locations, and a key takes about one write per second. Calls on one key through one driver object still run in order, but `update` cannot stop a write from another Worker or location in between; keep values that several writers change in a Durable Object instead. `keys()` and `clear()` make one list request per 1,000 keys, and `clear()` then one delete request per key, all at once, rejecting only after every one has finished, so clearing a large store can reach the Worker's limit on operations per request.
 
+A value that expires is written with KV's own expiration, so KV deletes it itself, at the earliest 60 seconds after the write, as KV requires; until then the store reads it as absent. A value that expires after early 2038, past the latest expiration KV takes, is left for `removeExpired()`. Its expiry is also kept as the key's metadata, which the listing returns, so `keys()` and `removeExpired()` read no values.
+
+`getMany()` and `entries()` read 100 keys per request, all at once, and KV counts each such request as one operation toward the Worker's limit, so they read far more keys per invocation than `get` can.
+
 **Parameters**
 
 - `options` — The KV binding.
@@ -53,11 +57,11 @@ Creating a store does no I/O. Values are stored as JSON text, so every driver re
 
 **Parameters**
 
-- `options` — The driver, an optional prefix, and an optional schema.
+- `options` — The driver, an optional prefix, an optional schema, and an optional lifetime for values.
 
 **Returns** — The store.
 
-**Throws** — TypeError when an option is unknown, the driver lacks a method, the prefix is not a well-formed string shorter than 512 UTF-8 bytes, or the schema is not a Standard Schema.
+**Throws** — TypeError when an option is unknown, the driver lacks a method, the prefix is not a well-formed string shorter than 512 UTF-8 bytes, the schema is not a Standard Schema, or `ttl` is not a positive finite number.
 
 **Example**
 
@@ -85,7 +89,7 @@ Creates a store whose values are typed but not validated: a value read is truste
 
 **Parameters**
 
-- `options` — The driver and an optional prefix.
+- `options` — The driver, an optional prefix, and an optional lifetime for values.
 
 **Type parameters**
 
@@ -93,7 +97,7 @@ Creates a store whose values are typed but not validated: a value read is truste
 
 **Returns** — The store.
 
-**Throws** — TypeError when an option is unknown, the driver lacks a method, or the prefix is not a well-formed string shorter than 512 UTF-8 bytes.
+**Throws** — TypeError when an option is unknown, the driver lacks a method, the prefix is not a well-formed string shorter than 512 UTF-8 bytes, or `ttl` is not a positive finite number.
 
 ### durableObjectDriver
 
@@ -103,7 +107,7 @@ export declare function durableObjectDriver(options: DurableObjectDriverOptions)
 
 Creates a driver over a Cloudflare Durable Object's storage.
 
-Use it inside the Durable Object, with `ctx.storage`. A Durable Object runs one request at a time around each storage call, so its storage is strongly consistent, which makes it the place for values that several requests change. `keys()` and `clear()` read every entry of the store, values included, into memory, so keep a store well within the object's memory. `clear()` deletes 128 keys per call and waits for every call; when one fails, it rejects once all have finished, with the keys of the calls that succeeded deleted, in no particular order.
+Use it inside the Durable Object, with `ctx.storage`. A Durable Object runs one request at a time around each storage call, so its storage is strongly consistent, which makes it the place for values that several requests change. `keys()` and `clear()` read every entry of the store, values included, into memory, so keep a store well within the object's memory. `clear()` deletes 128 keys per call and waits for every call; when one fails, it rejects once all have finished, with the keys of the calls that succeeded deleted, in no particular order. `removeExpired()` reads the store's values the same way, to find their expiries, and `entries()` reads them in that one listing.
 
 **Parameters**
 
@@ -136,7 +140,7 @@ export declare function indexedDbDriver(options?: IndexedDbDriverOptions): Store
 
 Creates a driver over IndexedDB, the browser's large, asynchronous storage.
 
-The database opens on the first call and stays open. When another tab upgrades or deletes it, the driver closes its connection and opens a new one on the next call. While other code keeps the database open and stops the driver from adding its object store, every call rejects. Each call is one transaction, and `clear()` removes a whole prefix in one transaction, so it removes all of the keys or none of them. A full origin rejects writes with `store.quota_exceeded`. Where IndexedDB is unavailable, such as on a server, every call rejects with `store.read_failed` or `store.write_failed`.
+The database opens on the first call and stays open. When another tab upgrades or deletes it, the driver closes its connection and opens a new one on the next call. While other code keeps the database open and stops the driver from adding its object stores, every call rejects. Each call is one transaction, and `clear()` removes a whole prefix in one transaction, so it removes all of the keys or none of them. A full origin rejects writes with `store.quota_exceeded`. Where IndexedDB is unavailable, such as on a server, every call rejects with `store.read_failed` or `store.write_failed`.
 
 **Parameters**
 
@@ -254,12 +258,55 @@ readonly namespace: CloudflareKvNamespace;
 
 The KV binding, such as `env.CACHE`.
 
+### CloudflareKvListKey
+
+```ts
+export interface CloudflareKvListKey {
+    readonly name: string;
+    readonly metadata?: unknown;
+}
+```
+
+One key of a Workers KV listing, with the metadata it was written with, if any.
+
+#### CloudflareKvListKey › metadata
+
+```ts
+readonly metadata?: unknown;
+```
+
+#### CloudflareKvListKey › name
+
+```ts
+readonly name: string;
+```
+
+### CloudflareKvMetadata
+
+```ts
+export interface CloudflareKvMetadata {
+    readonly expiresAt: number;
+}
+```
+
+The metadata the driver keeps with a value that expires: its expiry in milliseconds since the epoch.
+
+#### CloudflareKvMetadata › expiresAt
+
+```ts
+readonly expiresAt: number;
+```
+
 ### CloudflareKvNamespace
 
 ```ts
 export interface CloudflareKvNamespace {
     get(key: string, type: "text"): Promise<string | null>;
-    put(key: string, value: string): Promise<unknown>;
+    get(keys: string[], type: "text"): Promise<Map<string, string | null>>;
+    put(key: string, value: string, options?: {
+        expiration?: number;
+        metadata: CloudflareKvMetadata;
+    }): Promise<unknown>;
     delete(key: string): Promise<unknown>;
     list(options: {
         prefix: string;
@@ -282,6 +329,7 @@ Removes a key.
 
 ```ts
 get(key: string, type: "text"): Promise<string | null>;
+get(keys: string[], type: "text"): Promise<Map<string, string | null>>;
 ```
 
 Reads a value as text, or `null` when the key is missing.
@@ -300,10 +348,13 @@ Lists keys, one page at a time.
 #### CloudflareKvNamespace › put
 
 ```ts
-put(key: string, value: string): Promise<unknown>;
+put(key: string, value: string, options?: {
+    expiration?: number;
+    metadata: CloudflareKvMetadata;
+}): Promise<unknown>;
 ```
 
-Writes a value.
+Writes a value. The driver passes `metadata`, and `expiration` in seconds since the epoch, for a value that expires, and no options for one that does not.
 
 ### DurableObjectDriverOptions
 
@@ -388,7 +439,7 @@ What [`indexedDbDriver`](#indexeddbdriver) takes.
 readonly database?: string;
 ```
 
-The database's name. The driver creates it, owns it, and keeps one object store in it, so give it a name no other code on the origin opens.
+The database's name. The driver creates it, owns it, and keeps two object stores in it, so give it a name no other code on the origin opens.
 
 **Default** — `"codenhub-store"`
 
@@ -645,18 +696,35 @@ Result produced by Standard Schema validation.
 ```ts
 export interface Store<TValue, TInput = TValue> {
     get(key: string): Promise<TValue | undefined>;
-    set(key: string, value: TInput): Promise<void>;
+    getMany(keys: readonly string[], options?: StoreReadOptions & {
+        readonly skipInvalid?: false;
+    }): Promise<(TValue | undefined)[]>;
+    getMany(keys: readonly string[], options: StoreReadOptions & {
+        readonly skipInvalid: true;
+    }): Promise<StoreGetManyResult<TValue>>;
+    getMany(keys: readonly string[], options?: StoreReadOptions): Promise<(TValue | undefined)[] | StoreGetManyResult<TValue>>;
+    set(key: string, value: TInput, options?: StoreWriteOptions): Promise<void>;
     has(key: string): Promise<boolean>;
     delete(key: string): Promise<void>;
-    update(key: string, updater: StoreUpdater<TValue, TInput>): Promise<TInput | undefined>;
+    update(key: string, updater: StoreUpdater<TValue, TInput>, options?: StoreWriteOptions): Promise<TInput | undefined>;
     keys(): Promise<string[]>;
+    entries(options?: StoreReadOptions & {
+        readonly skipInvalid?: false;
+    }): Promise<[key: string, value: TValue][]>;
+    entries(options: StoreReadOptions & {
+        readonly skipInvalid: true;
+    }): Promise<StoreEntriesResult<TValue>>;
+    entries(options?: StoreReadOptions): Promise<[key: string, value: TValue][] | StoreEntriesResult<TValue>>;
     clear(): Promise<void>;
+    removeExpired(): Promise<void>;
 }
 ```
 
 Typed, validated access to the keys under one prefix of a [`StoreDriver`](#storedriver).
 
 Every method returns a promise. Calls that name the same key through stores sharing one driver object run one after another in call order, so an `Store.update` never loses a change made through that driver object.
+
+A value whose lifetime (`ttl`) has passed reads as absent: `get` gives `undefined`, `has` gives `false`, and `keys` leaves it out. Reads never delete it; `Store.removeExpired` does.
 
 Failures reject: a key that is empty, too long or not well-formed Unicode, and a value that is not JSON, with a `TypeError`; a failing backend or a stored value that does not parse or validate, with a [`StoreError`](#storeerror).
 
@@ -685,6 +753,31 @@ Removes `key`. Removing a key that is not there succeeds.
 
 **Throws** — [`StoreError`](#storeerror) `store.write_failed`, or `store.quota_exceeded` when the backend reports itself full.
 
+#### Store › entries
+
+```ts
+entries(options?: StoreReadOptions & {
+    readonly skipInvalid?: false;
+}): Promise<[key: string, value: TValue][]>;
+entries(options: StoreReadOptions & {
+    readonly skipInvalid: true;
+}): Promise<StoreEntriesResult<TValue>>;
+entries(options?: StoreReadOptions): Promise<[key: string, value: TValue][] | StoreEntriesResult<TValue>>;
+```
+
+Reads every key of this store with its value, leaving out expired values: in one request or transaction on drivers that can, such as IndexedDB, and otherwise as `keys()` followed by `Store.getMany`.
+
+**Parameters**
+
+- `options` — `skipInvalid: true` resolves with the entries that could be read and the keys that could not, as a [`StoreEntriesResult`](#storeentriesresult), instead of rejecting on an invalid value.
+
+**Returns** — Each key, without the prefix, and its value, sorted by key as `keys()` sorts.
+
+**Throws**
+
+- TypeError when an option is unknown or of the wrong type.
+- [`StoreError`](#storeerror) `store.read_failed` when the backend fails, or, without `skipInvalid`, `store.invalid_value` when any value is not JSON or the schema rejects it; no entries are returned then.
+
 #### Store › get
 
 ```ts
@@ -693,9 +786,35 @@ get(key: string): Promise<TValue | undefined>;
 
 Reads the value stored under `key`.
 
-**Returns** — The value, or `undefined` when nothing is stored.
+**Returns** — The value, or `undefined` when nothing is stored or the value has expired.
 
 **Throws** — [`StoreError`](#storeerror) `store.read_failed` when the backend fails, or `store.invalid_value` when the stored text is not JSON or the schema rejects it.
+
+#### Store › getMany
+
+```ts
+getMany(keys: readonly string[], options?: StoreReadOptions & {
+    readonly skipInvalid?: false;
+}): Promise<(TValue | undefined)[]>;
+getMany(keys: readonly string[], options: StoreReadOptions & {
+    readonly skipInvalid: true;
+}): Promise<StoreGetManyResult<TValue>>;
+getMany(keys: readonly string[], options?: StoreReadOptions): Promise<(TValue | undefined)[] | StoreGetManyResult<TValue>>;
+```
+
+Reads the values stored under several keys at once: in one request or transaction on drivers that can, such as IndexedDB and Workers KV, and otherwise one read per key, all started together. The calls on those keys made before it finish first, and those made after it wait for it.
+
+**Parameters**
+
+- `keys` — The keys to read; a key may appear more than once.
+- `options` — `skipInvalid: true` resolves with the values that could be read and the keys that could not, as a [`StoreGetManyResult`](#storegetmanyresult), instead of rejecting on an invalid value.
+
+**Returns** — The value of each key, in the order of `keys`, with `undefined` for a key with nothing stored or whose value has expired.
+
+**Throws**
+
+- TypeError when `keys` is not an array, one of them is not a valid key, or an option is unknown or of the wrong type.
+- [`StoreError`](#storeerror) as `Store.get` does, when the read of any key fails or, without `skipInvalid`, any value is invalid; no values are returned then.
 
 #### Store › has
 
@@ -703,7 +822,7 @@ Reads the value stored under `key`.
 has(key: string): Promise<boolean>;
 ```
 
-Reports whether anything is stored under `key`, without parsing or validating it.
+Reports whether a value that has not expired is stored under `key`, without parsing or validating it.
 
 **Throws** — [`StoreError`](#storeerror) `store.read_failed` when the backend fails.
 
@@ -713,44 +832,70 @@ Reports whether anything is stored under `key`, without parsing or validating it
 keys(): Promise<string[]>;
 ```
 
-Lists the keys of this store, without its prefix, sorted by UTF-16 code unit.
+Lists the keys of this store whose values have not expired, without its prefix, sorted by UTF-16 code unit. On a driver that does not implement `StoreDriver.expiries`, such as the file system, this reads every value.
 
 **Throws** — [`StoreError`](#storeerror) `store.read_failed` when the backend fails.
+
+#### Store › removeExpired
+
+```ts
+removeExpired(): Promise<void>;
+```
+
+Deletes every value of this store that has expired. Nothing deletes them otherwise: call it from a timer, at startup, from a Durable Object's `alarm()` or from a Cron Trigger. A key written again before its turn is never deleted.
+
+**Throws** — [`StoreError`](#storeerror) `store.read_failed` when listing fails, or `store.write_failed` when any deletion fails, once every deletion has finished; calling it again finishes the work.
 
 #### Store › set
 
 ```ts
-set(key: string, value: TInput): Promise<void>;
+set(key: string, value: TInput, options?: StoreWriteOptions): Promise<void>;
 ```
 
 Stores `value` under `key`. The value is copied when the call is made, so changing it afterwards changes nothing stored.
 
+**Parameters**
+
+- `options` — A `ttl` for this value, which replaces the store's. Its lifetime counts from the call.
+
 **Throws**
 
-- TypeError when `value` is not JSON: see [`JsonValue`](#jsonvalue).
+- TypeError when `value` is not JSON (see [`JsonValue`](#jsonvalue)), or `options.ttl` is not a positive finite number.
 - [`StoreError`](#storeerror) `store.write_failed`, or `store.quota_exceeded` when the backend is full.
 
 #### Store › update
 
 ```ts
-update(key: string, updater: StoreUpdater<TValue, TInput>): Promise<TInput | undefined>;
+update(key: string, updater: StoreUpdater<TValue, TInput>, options?: StoreWriteOptions): Promise<TInput | undefined>;
 ```
 
 Reads the value under `key`, passes it to `updater`, and stores what it returns, with no other call on that key through the same driver object in between. While `updater` runs, the key is held, so `updater` must not await another call on that key, or `keys()` or `clear()` of a store covering it, through the same driver object: that call waits for the update, and neither finishes.
 
+An expired value reaches `updater` as `undefined`. Without `options.ttl`, the new value keeps the current value's expiry, so a window that started with the first write still ends when it would have; pass `ttl` to restart the lifetime, as a session that slides with each request does. When there is no current value, the new one takes `options.ttl` or the store's `ttl`.
+
+**Parameters**
+
+- `options` — A `ttl` for the new value, counted from when it is written.
+
 **Returns** — What `updater` returned, which is what is now stored, or `undefined` when it removed the key. The schema does not run on it.
 
-**Throws** — [`StoreError`](#storeerror) as `Store.get` does, in which case `updater` is not called and nothing is written, and as `Store.set` does. An error `updater` throws rejects the call unchanged.
+**Throws**
+
+- TypeError when `options.ttl` is not a positive finite number.
+- [`StoreError`](#storeerror) as `Store.get` does, in which case `updater` is not called and nothing is written, and as `Store.set` does. An error `updater` throws rejects the call unchanged.
 
 ### StoreDriver
 
 ```ts
 export interface StoreDriver {
     get(key: string): MaybePromise<string | undefined>;
-    set(key: string, value: string): MaybePromise<void>;
+    set(key: string, value: string, expiresAt?: number): MaybePromise<void>;
     delete(key: string): MaybePromise<void>;
     keys(prefix: string): MaybePromise<readonly string[]>;
     clear(prefix: string): MaybePromise<void>;
+    expiries?(prefix: string): MaybePromise<ReadonlyMap<string, number>>;
+    getMany?(keys: readonly string[]): MaybePromise<readonly (string | undefined)[]>;
+    entries?(prefix: string): MaybePromise<readonly (readonly [key: string, value: string])[]>;
 }
 ```
 
@@ -776,6 +921,26 @@ delete(key: string): MaybePromise<void>;
 
 Removes `key`. Removing a key that is not there succeeds.
 
+#### StoreDriver › entries
+
+```ts
+entries?(prefix: string): MaybePromise<readonly (readonly [key: string, value: string])[]>;
+```
+
+Optional. Reads every key that starts with `prefix` together with its text, as one listing. Without it, the store lists the keys, then reads them as `StoreDriver.getMany` does.
+
+**Returns** — Each key and its text, in any order; the store sorts them.
+
+#### StoreDriver › expiries
+
+```ts
+expiries?(prefix: string): MaybePromise<ReadonlyMap<string, number>>;
+```
+
+Optional. Gives the expiry of every key under `prefix` that has one, so `keys()` and `removeExpired()` need not read every value. Without it, the store reads them.
+
+**Returns** — Each key with an expiry, mapped to it in milliseconds since the epoch; a key that never expires is left out.
+
 #### StoreDriver › get
 
 ```ts
@@ -785,6 +950,16 @@ get(key: string): MaybePromise<string | undefined>;
 Reads the text stored under `key`.
 
 **Returns** — The text, or `undefined` when nothing is stored under `key`.
+
+#### StoreDriver › getMany
+
+```ts
+getMany?(keys: readonly string[]): MaybePromise<readonly (string | undefined)[]>;
+```
+
+Optional. Reads the text stored under each of `keys` at once, so a backend that reads several keys in one request or transaction can. Without it, the store calls `StoreDriver.get` once per key.
+
+**Returns** — The text for each key, in the order of `keys`, or `undefined` for a key with nothing stored.
 
 #### StoreDriver › keys
 
@@ -799,10 +974,93 @@ Lists every stored key that starts with `prefix`; an empty prefix lists every ke
 #### StoreDriver › set
 
 ```ts
-set(key: string, value: string): MaybePromise<void>;
+set(key: string, value: string, expiresAt?: number): MaybePromise<void>;
 ```
 
 Stores `value` under `key`, replacing what was there. It resolves once the backend has accepted it.
+
+**Parameters**
+
+- `expiresAt` — When the value expires, in milliseconds since the epoch, or `undefined` when it never does. A hint only: the expiry is also in `value`, which stays the truth, so a driver may ignore it. A driver that implements `StoreDriver.expiries` from its own record of expiries keeps that record with it, and drops a key's expiry when it is `undefined`.
+
+### StoreEntriesResult
+
+```ts
+export interface StoreEntriesResult<TValue> {
+    entries: [key: string, value: TValue][];
+    invalid: StoreInvalidValue[];
+}
+```
+
+What `Store.entries` resolves to with `skipInvalid: true`.
+
+#### StoreEntriesResult › entries
+
+```ts
+entries: [key: string, value: TValue][];
+```
+
+Each key whose value could be read, and its value, sorted by key.
+
+#### StoreEntriesResult › invalid
+
+```ts
+invalid: StoreInvalidValue[];
+```
+
+Each key whose value could not be read, sorted by key.
+
+### StoreGetManyResult
+
+```ts
+export interface StoreGetManyResult<TValue> {
+    values: (TValue | undefined)[];
+    invalid: StoreInvalidValue[];
+}
+```
+
+What `Store.getMany` resolves to with `skipInvalid: true`.
+
+#### StoreGetManyResult › invalid
+
+```ts
+invalid: StoreInvalidValue[];
+```
+
+Each key whose value could not be read, once, in the order asked.
+
+#### StoreGetManyResult › values
+
+```ts
+values: (TValue | undefined)[];
+```
+
+The value of each key, in the order asked, with `undefined` for a missing, expired or invalid one.
+
+### StoreInvalidValue
+
+```ts
+export interface StoreInvalidValue {
+    readonly key: string;
+    readonly reason: StoreInvalidReason;
+}
+```
+
+A key whose value could not be read, as `skipInvalid` reports it. It never holds the value.
+
+#### StoreInvalidValue › key
+
+```ts
+readonly key: string;
+```
+
+The key, without the store's prefix.
+
+#### StoreInvalidValue › reason
+
+```ts
+readonly reason: StoreInvalidReason;
+```
 
 ### StoreOptions
 
@@ -810,6 +1068,7 @@ Stores `value` under `key`, replacing what was there. It resolves once the backe
 export interface StoreOptions {
     readonly driver: StoreDriver;
     readonly prefix?: string;
+    readonly ttl?: number;
 }
 ```
 
@@ -832,6 +1091,34 @@ readonly prefix?: string;
 Text the store puts before every key it gives the driver, so several stores share one driver without seeing each other's keys. `keys()` and `clear()` cover only this prefix. Give stores on one driver prefixes where neither starts the other, such as `draft:` and `drafts:`: a store with prefix `draft` would list and clear the keys of one with prefix `drafts:`.
 
 **Default** — `""`, which makes the store see every key the driver holds.
+
+#### StoreOptions › ttl
+
+```ts
+readonly ttl?: number;
+```
+
+How long a value lives, in milliseconds, when `set` or `update` gives no `ttl` of its own. Past it, the value reads as absent, until `Store.removeExpired` deletes it.
+
+**Default** — None: values never expire.
+
+### StoreReadOptions
+
+```ts
+export interface StoreReadOptions {
+    readonly skipInvalid?: boolean;
+}
+```
+
+What `Store.getMany` and `Store.entries` take.
+
+#### StoreReadOptions › skipInvalid
+
+```ts
+readonly skipInvalid?: boolean;
+```
+
+When `true`, a value that is not JSON or that the schema rejects is left out and its key reported in the result's `invalid`, instead of rejecting the whole read with `store.invalid_value`. A failing backend still rejects.
 
 ### StoreSchemaOptions
 
@@ -858,6 +1145,28 @@ readonly schema: TSchema;
 ```
 
 A Standard Schema validator, such as one from `@codenhub/validation`, zod or valibot. Every value read is passed through it, and the store returns the schema's output.
+
+#### StoreSchemaOptions › ttl
+
+Inherited from [`StoreOptions`](#storeoptions--ttl).
+
+### StoreWriteOptions
+
+```ts
+export interface StoreWriteOptions {
+    readonly ttl?: number;
+}
+```
+
+What `Store.set` and `Store.update` take.
+
+#### StoreWriteOptions › ttl
+
+```ts
+readonly ttl?: number;
+```
+
+How long the value lives, in milliseconds from the call: a positive finite number. It replaces the store's `ttl` for this write.
 
 ### WebStorageDriverOptions
 
@@ -901,14 +1210,10 @@ Typed as the members the driver uses rather than as the DOM's `Storage`, which a
 
 ```ts
 export type CloudflareKvListPage = {
-    readonly keys: readonly {
-        readonly name: string;
-    }[];
+    readonly keys: readonly CloudflareKvListKey[];
     readonly list_complete: true;
 } | {
-    readonly keys: readonly {
-        readonly name: string;
-    }[];
+    readonly keys: readonly CloudflareKvListKey[];
     readonly list_complete: false;
     readonly cursor: string;
 };
@@ -951,6 +1256,14 @@ export type StoreErrorCode =
 ```
 
 Why a store call failed, as `StoreError.code` names it.
+
+### StoreInvalidReason
+
+```ts
+export type StoreInvalidReason = "not_json" | "schema";
+```
+
+Why a value could not be read: `not_json` when the stored text is not JSON, or starts with an expiry header this version does not read, and `schema` when the store's schema rejected it.
 
 ### StoreUpdater
 

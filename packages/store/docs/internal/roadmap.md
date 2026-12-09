@@ -1,6 +1,6 @@
 ---
 status: APPROVED
-last_updated: 2026-12-08
+last_updated: 2026-12-09
 scope: Where `@codenhub/store` goes after 0.1.0.
 ---
 
@@ -12,7 +12,7 @@ What the package intends after its 0.1.0 rebuild into a key-value store. [scope.
 
 ## Current Focus
 
-- **Expiry (TTL)**, for the next minor release: a lifetime per store and per write, expired values hidden from reads, and `removeExpired()` to delete them, on every driver. [scope.md](scope.md) decision 7 holds the design.
+Nothing beyond 0.2.0, which shipped expiry (TTL, [scope.md](scope.md) decision 7) and reading many values at once (decision 13).
 
 ## Planned
 
@@ -21,11 +21,10 @@ What the package intends after its 0.1.0 rebuild into a key-value store. [scope.
 ## Later / Possible
 
 - **A synchronous store** for synchronous drivers (memory and Web Storage), so a page can read saved settings before its first render. Waits on a consumer that needs it; scope.md decision 2 kept 0.1 asynchronous only.
-- **A SQLite driver for Node.js** on `node:sqlite`, for servers that need many keys and several processes on one store.
-- **Rich values** such as `Blob` on drivers that hold them, as an opt-in (scope.md decision 4).
-- **A driver conformance export**, so a custom driver runs the same scenarios as the built-in ones.
+- **A SQLite driver for Node.js** on `node:sqlite`, for servers that need many keys and several processes on one store. Waits on a server whose data outgrows the file system driver or is shared by several processes.
+- **Rich values** such as `Blob` on drivers that hold them, as an opt-in (scope.md decision 4). Waits on an application that keeps files or `Blob`s in a store.
+- **A driver conformance export**, so a custom driver runs the same scenarios as the built-in ones. Waits on someone writing a custom driver, since the export makes the test scenarios a public contract.
 - **Holding a key across browser tabs** for the IndexedDB and Web Storage drivers, through the Web Locks API (`navigator.locks`), as an opt-in driver option, so `update` keeps a change made in every tab instead of only the last write. Waits on a consumer whose users change one record from two tabs. Workers KV cannot get it: KV has no conditional write, so no driver can keep another Worker's write out from between a read and a write, and values that several requests change belong in a Durable Object, which needs nothing more. The file system would need lock files, which a crashed process leaves behind; the SQLite driver above covers several processes instead.
-- **Reading many keys at once**, such as `getMany(keys)`, with an optional driver method and a fallback to one `get` per key. On IndexedDB each `get` is its own transaction: reading 5,000 small values with `Promise.all` took 300 to 535 ms in Playwright's Chromium and Firefox on Windows, and one `getAll` transaction 21 to 49 ms (2026-12-08). 500 values took 25 to 41 ms with `Promise.all`, which `stores.md` recommends. Waits on a consumer that loads thousands of records at once.
 
 ## Not Planned
 
