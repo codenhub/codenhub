@@ -92,7 +92,7 @@ Reads minified CSS with no nesting, as Lightning CSS writes it, into a tree. [`s
 export declare function purge(nodes: readonly Node[], used: ClassSet): Node[];
 ```
 
-Returns the tree without the rules that cannot match `used`. A selector list keeps only its selectors that can. A `@layer` block emptied this way stays, because where it first stands fixes the layer's place in the cascade, unless it is all that is left of a `@media` or `@supports` block: those hold a variant's rules, which come after the layer's first block.
+Returns the tree without the rules that cannot match `used`. A selector list keeps only its selectors that can. A `@layer` block emptied this way stays, because where it first stands fixes the layer's place in the cascade, unless it is all that is left of a `@media` or `@supports` block: those hold a variant's rules, which come after the layer's first block. A nested rule is judged with its parent's selector in place of `&`, and a parent left with neither a declaration nor a nested rule goes.
 
 ### serialize
 
