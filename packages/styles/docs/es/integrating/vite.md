@@ -2,7 +2,7 @@
 title: Vite
 description: Incluir solo las clases que usan tus páginas desde un proyecto Vite que no usa Tailwind, con el plugin de Vite de frisket y el source del paquete.
 order: 6
-source: 99e1373ea258de3127d807ed263eacfc0db9ade3
+source: 8f59dec3d14b1a29dc5fc014a0a61cc1b69b1f9d
 ---
 
 # Vite
@@ -74,7 +74,7 @@ Se lee todo lo que hay bajo la raíz de Vite, como lee un proyecto la detección
 
 El source de este paquete también omite cualquier copia de los propios archivos del paquete, como una hoja de estilos que escribió `chs build` o `frisket build`, una copia de su lista de clases o un archivo copiado de su `dist/`, con las reglas de [Cómo se encuentran las clases](./without-a-bundler.md#cómo-se-encuentran-las-clases). Cada una nombra todas las clases del paquete y conservaría la hoja de estilos entera.
 
-Los nombres de clase se encuentran como palabras: cuenta una clase escrita completa en cualquier archivo, y una clase que tu código arma al renderizar, como en `` `btn ${tone}` ``, nunca se encuentra. [Cómo se encuentran las clases](./without-a-bundler.md#cómo-se-encuentran-las-clases) explica las reglas y las dos salidas. Una de ellas es más fácil aquí: una lista de clases permitidas es cualquier archivo de texto bajo la raíz, como `stylekit-classes.txt` con un nombre de clase por línea, y el plugin lo lee como el resto, sin opción que configurar. Los diez prefijos de variante, como `md:lg` y `hover:primary`, funcionan como describe [Variantes](./without-a-bundler.md#variantes).
+Los nombres de clase se encuentran como palabras: cuenta una clase escrita completa en cualquier archivo, fuera de un comentario o de la prosa de una página con frisket 0.5, y una clase que tu código arma al renderizar, como en `` `btn ${tone}` ``, nunca se encuentra. [Cómo se encuentran las clases](./without-a-bundler.md#cómo-se-encuentran-las-clases) explica las reglas y las dos salidas. Una de ellas es más fácil aquí: una lista de clases permitidas es cualquier archivo de texto bajo la raíz, como `stylekit-classes.txt` con un nombre de clase por línea, y el plugin lo lee como el resto, sin opción que configurar. Los diez prefijos de variante, como `md:lg` y `hover:primary`, funcionan como describe [Variantes](./without-a-bundler.md#variantes).
 
 frisket 0.5 y posteriores también eliminan las reglas de elementos y atributos que tus archivos nunca muestran, así que `[data-theme=dark]` desaparece cuando nada en tus archivos escribe `data-theme`, mientras `.theme-dark` se queda. Cuando un script fuera de tus archivos pone uno de esos atributos, como un selector de tema de otro paquete que pone `data-theme`, `data-contrast` o `data-motion` en `<html>`, nómbralo en el [`keep`](https://docs.codenhub.dev/frisket/configuration/#keep) de frisket, como en `frisket({ sources: [styles()], keep: ["[data-theme]"] })`.
 
