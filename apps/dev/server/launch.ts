@@ -5,7 +5,9 @@ export const MAX_LINES = 5_000;
 
 /** A process the app started: what it prints, and when it ends. */
 export interface Child {
-  onText(listener: (text: string) => void): void;
+  /** Process ID, or `undefined` when it could not start. */
+  pid: number | undefined;
+  onText(listener: (text: string, stream: "stdout" | "stderr") => void): void;
   onExit(listener: (code: number | null) => void): void;
 }
 
@@ -28,13 +30,14 @@ export const spawnChild: Spawner = (command, args, cwd) => {
   child.stdout.setEncoding("utf8");
   child.stderr.setEncoding("utf8");
   return {
+    pid: child.pid,
     onExit: (listener) => {
       child.on("error", () => listener(null));
       child.on("close", (code) => listener(code));
     },
     onText: (listener) => {
-      child.stdout.on("data", listener);
-      child.stderr.on("data", listener);
+      child.stdout.on("data", (text: string) => listener(text, "stdout"));
+      child.stderr.on("data", (text: string) => listener(text, "stderr"));
     },
   };
 };

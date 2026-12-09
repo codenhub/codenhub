@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { packageInfo } from "../server/fixtures.ts";
 import {
+  describeDuration,
   describeAge,
   describeChanges,
   describeDivergence,
@@ -85,5 +86,13 @@ describe("describeSize", () => {
   it("formats bytes in the largest unit under 1024", () => {
     expect(formatBytes(512)).toBe("512 B");
     expect(formatBytes(8_777_638)).toBe("8.4 MB");
+  });
+});
+
+describe("describeDuration", () => {
+  it("reads in the largest unit that keeps it short", () => {
+    expect(describeDuration(850)).toBe("850 ms");
+    expect(describeDuration(2_140)).toBe("2.1 s");
+    expect(describeDuration(185_000)).toBe("3 min 5 s");
   });
 });

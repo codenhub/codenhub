@@ -59,20 +59,26 @@ function setup() {
   const children: {
     args: readonly string[];
     cwd: string;
-    print: (text: string) => void;
+    print: (text: string, stream?: "stdout" | "stderr") => void;
     exit: (code: number) => void;
   }[] = [];
   const spawn = vi.fn((_command: string, args: readonly string[], cwd: string): Child => {
-    const printers: ((text: string) => void)[] = [];
+    const printers: ((text: string, stream: "stdout" | "stderr") => void)[] = [];
     const exits: ((code: number | null) => void)[] = [];
     children.push({
       args,
       cwd,
       exit: (code) => exits.forEach((listener) => listener(code)),
-      print: (text) => printers.forEach((listener) => listener(text)),
+      print: (text, stream = "stdout") => printers.forEach((listener) => listener(text, stream)),
     });
-    return { onExit: (listener) => exits.push(listener), onText: (listener) => printers.push(listener) };
+    return {
+      onExit: (listener) => exits.push(listener),
+      onText: (listener) => printers.push(listener),
+      pid: 500 + children.length,
+    };
   });
+  const readsEvents = vi.fn(async () => true);
+  const stopTree = vi.fn(async () => {});
   const clock = { now: new Date("2026-12-09T12:00:00Z") };
   const tracker = createTracker({
     now: () => clock.now,
@@ -81,14 +87,106 @@ function setup() {
     readPackages,
     readServers,
     root: "/repo",
+    readsEvents,
     run,
     spawn,
     stopServer,
+    stopTree,
   });
   const states: AppState[] = [];
   tracker.subscribe((state) => states.push(state));
-  return { children, clock, git, listed, readGitHub, readPackages, readServers, spawn, states, stopServer, tracker };
+  return {
+    children,
+    clock,
+    git,
+    listed,
+    readGitHub,
+    readPackages,
+    readServers,
+    readsEvents,
+    spawn,
+    states,
+    stopServer,
+    stopTree,
+    tracker,
+  };
 }
+
+describe("createTracker running checks", () => {
+  async function ready() {
+    const context = setup();
+    await context.tracker.refresh();
+    await context.tracker.idle();
+    return context;
+  }
+  const event = (fields: Record<string, unknown>): string => `${JSON.stringify({ schemaVersion: 1, ...fields })}\n`;
+
+  it("runs a check through the worktree's own hub, and follows each package and its output", async () => {
+    const { children, tracker } = await ready();
+    expect(await tracker.startRun({ command: "test", package: "@codenhub/error", worktree: "/repo" })).toBeNull();
+
+    expect(children[0]!.args.slice(1)).toEqual(["test", "@codenhub/error", "--events"]);
+    children[0]!.print(event({ event: "package-start", package: "@codenhub/error", script: "test" }));
+    children[0]!.print(event({ event: "output", package: "@codenhub/error", stream: "stdout", text: "ok 1\nok" }));
+    children[0]!.print(event({ event: "output", package: "@codenhub/kbd", stream: "stdout", text: "built\n" }));
+    children[0]!.print(event({ event: "output", package: "@codenhub/error", stream: "stdout", text: " 2\n" }));
+    children[0]!.print(
+      event({ durationMs: 120, event: "package-end", package: "@codenhub/error", script: "test", status: "passed" }),
+    );
+    children[0]!.print("(node) a warning\n", "stderr");
+    children[0]!.exit(0);
+
+    const [run] = tracker.current().runs;
+    expect(run).toEqual(
+      expect.objectContaining({
+        exitCode: 0,
+        hasSteps: true,
+        steps: [{ durationMs: 120, package: "@codenhub/error", script: "test", status: "passed" }],
+      }),
+    );
+    expect(tracker.output(run!.id)?.lines()).toEqual(["ok 1", "@codenhub/kbd │ built", "ok 2", "(node) a warning"]);
+  });
+
+  it("runs plainly, as output alone, in a worktree whose hub predates --events", async () => {
+    const { children, readsEvents, tracker } = await ready();
+    readsEvents.mockResolvedValue(false);
+    await tracker.startRun({ command: "lint", package: null, worktree: "/repo" });
+
+    expect(children[0]!.args.slice(1)).toEqual(["lint"]);
+    children[0]!.print('{"not":"an event"}\n');
+    children[0]!.exit(1);
+    const [run] = tracker.current().runs;
+    expect(run).toEqual(expect.objectContaining({ exitCode: 1, hasSteps: false, steps: [] }));
+    expect(tracker.output(run!.id)?.lines()).toEqual(['{"not":"an event"}']);
+  });
+
+  it("refuses a command off its list, an unknown package or worktree, and a second run in a worktree", async () => {
+    const { children, tracker } = await ready();
+
+    expect(await tracker.startRun({ command: "publish", package: null, worktree: "/repo" })).toMatch(/does not run/);
+    expect(await tracker.startRun({ command: "test", package: "@codenhub/nope", worktree: "/repo" })).toMatch(
+      /does not report/,
+    );
+    expect(await tracker.startRun({ command: "test", package: null, worktree: "/elsewhere" })).toMatch(/No worktree/);
+    expect(await tracker.startRun({ command: "test", package: null, worktree: "/repo" })).toBeNull();
+    expect(await tracker.startRun({ command: "lint", package: null, worktree: "/repo" })).toMatch(/still running/);
+    children[0]!.exit(0);
+    expect(await tracker.startRun({ command: "lint", package: null, worktree: "/repo" })).toBeNull();
+  });
+
+  it("stops a run's whole process tree and marks it stopped", async () => {
+    const { children, stopTree, tracker } = await ready();
+    await tracker.startRun({ command: "test", package: null, worktree: "/repo" });
+    const [run] = tracker.current().runs;
+
+    expect(await tracker.stopRun(run!.id)).toBeNull();
+    expect(stopTree).toHaveBeenCalledWith(501);
+    children[0]!.exit(1);
+    expect(tracker.current().runs[0]).toEqual(expect.objectContaining({ exitCode: 1, isStopped: true }));
+    expect(await tracker.stopRun(run!.id)).toMatch(/already ended/);
+    expect(await tracker.stopRun("nope")).toMatch(/no run/);
+  });
+});
 
 describe("createTracker starting servers", () => {
   async function ready() {

@@ -151,6 +151,61 @@ export interface StartedServer {
   isStopped: boolean;
 }
 
+/**
+ * The checks the app runs, as `hub` commands. Report only: a fix rewrites files in a worktree an
+ * agent may be working in, so it is not one click away.
+ */
+export const RUN_COMMANDS = [
+  "format",
+  "lint",
+  "build",
+  "typecheck",
+  "test",
+  "test:browser",
+  "check",
+  "verify",
+] as const;
+
+/** A check the app runs. */
+export type RunCommand = (typeof RUN_COMMANDS)[number];
+
+/** One package's script within a run, as `hub --events` reports it. */
+export interface RunStep {
+  package: string;
+  /** Script it runs, which is `build` for the builds a run of `test` starts with. */
+  script: string;
+  /** `running` until it ends, then as `hub` reports it. */
+  status: "running" | "passed" | "failed" | "warned" | "skipped" | "timed-out";
+  /** Milliseconds it took; `null` while it runs. */
+  durationMs: number | null;
+}
+
+/** A check the app ran, through the worktree's own `hub`, whose output it keeps. */
+export interface Run {
+  /** Names it and its output, at `/api/runs/output?id=`. */
+  id: string;
+  /** Worktree path, as git prints it. */
+  worktree: string;
+  command: RunCommand;
+  /** Package it runs for, or `null` for the whole worktree. */
+  package: string | null;
+  /** ISO timestamp. */
+  startedAt: string;
+  /** ISO timestamp, or `null` while it runs. */
+  exitedAt: string | null;
+  /** Exit code, or `null` while it runs or when it ended without one. */
+  exitCode: number | null;
+  /** Whether it ended because it was stopped from the app, so its exit code reports no fault. */
+  isStopped: boolean;
+  /**
+   * Whether the worktree's `hub` reports each package as it runs; `null` until known. Without it,
+   * a run shows only its output.
+   */
+  hasSteps: boolean | null;
+  /** Each package's script, in the order they started. */
+  steps: RunStep[];
+}
+
 /** Everything the page shows. */
 export interface AppState {
   worktrees: Worktree[];
@@ -159,6 +214,8 @@ export interface AppState {
   servers: ServersState;
   /** Servers the app started, running or ended; the last start of each environment in each worktree. */
   started: StartedServer[];
+  /** Checks the app ran since it started, oldest first. */
+  runs: Run[];
   /** When the worktree list was last read, as an ISO timestamp. */
   updatedAt: string;
 }

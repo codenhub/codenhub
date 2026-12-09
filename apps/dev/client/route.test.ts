@@ -32,6 +32,8 @@ describe("routeHref", () => {
       { name: "github" },
       { name: "servers" },
       { name: "output", id: "12" },
+      { name: "runs" },
+      { name: "run", id: "3" },
     ];
     for (const view of views) {
       for (const worktree of [null, "C:/Users/me/repo & co/wt?x=1"]) {

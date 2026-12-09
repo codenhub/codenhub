@@ -15,6 +15,7 @@
     "@codenhub/icons": "workspace:*",
     "@codenhub/styles": "workspace:*",
     "@codenhub/theme": "workspace:*",
+    "@codenhub/tools": "workspace:*",
     "@fontsource-variable/inter": "catalog:",
     "@types/node": "catalog:",
     "frisket": "workspace:*",

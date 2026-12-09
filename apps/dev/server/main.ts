@@ -98,7 +98,7 @@ function streamEvents(request: IncomingMessage, response: ServerResponse): void 
   request.on("close", stop);
 }
 
-/** Streams a started server's output: the lines kept so far, then each new batch. */
+/** Streams the output of a server or run the app started: the lines kept so far, then each new batch. */
 function streamOutput(request: IncomingMessage, response: ServerResponse, id: string): void {
   const log = tracker.output(id);
   if (log === undefined) {
@@ -128,7 +128,11 @@ function mayAct(request: IncomingMessage, response: ServerResponse): boolean {
     return false;
   }
   if (!isValidToken(request.headers[TOKEN_HEADER], token)) {
-    send(response, 401, "Open the app from the address it printed, which carries its token, to start or stop servers.");
+    send(
+      response,
+      401,
+      "Open the app from the address it printed, which carries its token, to start or stop servers and checks.",
+    );
     return false;
   }
   return true;
@@ -153,7 +157,10 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
     }
     await tracker.refresh({ force: true });
     send(response, 202, "");
-  } else if (request.method === "GET" && url.pathname === "/api/servers/output") {
+  } else if (
+    request.method === "GET" &&
+    (url.pathname === "/api/servers/output" || url.pathname === "/api/runs/output")
+  ) {
     streamOutput(request, response, url.searchParams.get("id") ?? "");
   } else if (request.method === "POST" && url.pathname === "/api/servers") {
     if (!mayAct(request, response)) {
@@ -188,6 +195,39 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
       return;
     }
     const failure = await tracker.stopServer(pid);
+    send(response, failure === null ? 200 : 409, failure ?? "");
+  } else if (request.method === "POST" && url.pathname === "/api/runs") {
+    if (!mayAct(request, response)) {
+      return;
+    }
+    let body: { worktree?: unknown; command?: unknown; package?: unknown } | null;
+    try {
+      body = (await readJson(request)) as typeof body;
+    } catch {
+      body = null;
+    }
+    const { command, package: name = null, worktree } = body ?? {};
+    if (typeof worktree !== "string" || typeof command !== "string" || (name !== null && typeof name !== "string")) {
+      send(response, 400, "Send a JSON body with the worktree, the command, and the package or null for all of them.");
+      return;
+    }
+    const failure = await tracker.startRun({ command, package: name, worktree });
+    send(response, failure === null ? 202 : 409, failure ?? "");
+  } else if (request.method === "POST" && url.pathname === "/api/runs/stop") {
+    if (!mayAct(request, response)) {
+      return;
+    }
+    let id: unknown;
+    try {
+      id = ((await readJson(request)) as { id?: unknown } | null)?.id;
+    } catch {
+      id = undefined;
+    }
+    if (typeof id !== "string") {
+      send(response, 400, "Send a JSON body with the ID of the run to stop.");
+      return;
+    }
+    const failure = await tracker.stopRun(id);
     send(response, failure === null ? 200 : 409, failure ?? "");
   } else if (request.method === "GET" && !url.pathname.startsWith("/api/")) {
     await serveFile(response, url.pathname);
