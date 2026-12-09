@@ -1,6 +1,6 @@
 ---
 status: APPROVED
-last_updated: 2026-12-08
+last_updated: 2026-12-09
 scope: The CSS that `@codenhub/styles` and `@codenhub/icons` write, wherever both can sit on one page, and what each gives `frisket`, which builds it.
 ---
 
@@ -94,9 +94,9 @@ Each variant means the same in both packages. The breakpoints are Tailwind's, an
 
 ### Custom properties
 
-Each package declares custom properties only in its own namespaces:
+Each package declares or reads custom properties only in its own namespaces:
 
-- `@codenhub/styles`: `--ui-*`, `--intent-*`, `--palette-*`, `--color-*`, `--elevation-*`, `--text-*`, `--motion-*`, `--control-*`, the Tailwind theme names its utilities read, such as `--spacing` and `--container-*`, the nine `--tw-*` properties `tw/theme.css` registers, and private names starting with `--_`.
+- `@codenhub/styles`: `--ui-*`, `--intent-*`, `--palette-*`, `--color-*`, `--elevation-*`, `--text-*`, `--motion-*`, `--control-*`, `--radius-*`, `--layout-*`, `--border-width`, `--focus-ring`, `--focus-ring-width`, `--focus-ring-offset`, `--hover-step`, `--z-popover`, the public component variables [Model registry](../../packages/styles/docs/internal/model-registry.md#public-component-variables) lists, such as `--switch-width` and `--table-cell-padding`, which it reads with a default rather than declares, the Tailwind theme names its utilities read, such as `--spacing` and `--container-*`, the nine `--tw-*` properties `tw/theme.css` registers, and private names starting with `--_`.
 - `@codenhub/icons`: `--ic-*`, or the chosen prefix's.
 
 A package may set another package's public property where that property is documented as a knob for consumers, as an alert sets `--ic-size`. The setting package says so where it does it, and accepts that it reaches only the default prefix. A project that picks another icon prefix owns that choice, including a prefix that falls into a styles namespace, such as `ui`.
