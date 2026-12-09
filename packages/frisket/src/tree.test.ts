@@ -38,6 +38,9 @@ describe("canMatch", () => {
     [".btn :not(.btn)", true],
     [".btn:not(.primary)", true],
     [".btn:not(.primary),.primary", true],
+    // A comment holds no exclusion, and a namespace prefix names no element.
+    [".btn/*:not(.btn)*/", true],
+    ["svg|*:not(svg)", true],
   ])("%s -> %s", (selector, expected) => {
     expect(canMatch(selector, used)).toBe(expected);
   });

@@ -312,7 +312,13 @@ function excludesItself(selector: string): boolean {
 
   for (let i = 0; i < selector.length; i++) {
     const char = selector[i]!;
+    const after = skipInert(selector, i);
 
+    if (after !== i) {
+      // A comment holds no selector, as `/*:not(.btn)*/` does not.
+      i = after - 1;
+      continue;
+    }
     if (/[\s>+~,]/.test(char)) {
       // A combinator ends the compound, and a comma the selector.
       if (isDead()) {
@@ -350,7 +356,10 @@ function excludesItself(selector: string): boolean {
         continue;
       }
       i += raw.length - (char === "." || char === "#" ? 0 : 1);
-      required.add(selector.slice(start, i + 1));
+      // A namespace prefix, as `svg` in `svg|*`, names no element.
+      if (!(selector[i + 1] === "|" && selector[i + 2] !== "=")) {
+        required.add(selector.slice(start, i + 1));
+      }
     }
   }
 
