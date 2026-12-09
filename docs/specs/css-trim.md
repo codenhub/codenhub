@@ -35,7 +35,7 @@ Rejected: **flattening nesting first**, with Lightning CSS or code of our own. L
 
 ### At-rules
 
-- **`@keyframes`** stays when its name appears in a declaration of a rule that stays, or anywhere in the project's files, where an inline `style` or a script's `animate()` may name it.
+- **`@keyframes`** stays. Rejected: **dropping one whose name no kept rule or project file names**, since `frisket` reads neither the project's own stylesheets nor a component's `<style>` block, and trims each source's CSS on its own: a project's `.loader { animation: anim-skeleton 1s }` would lose `@codenhub/styles`' `@keyframes anim-skeleton` and stop animating, with no error. Reading stylesheets for animation names would fix that, but `@codenhub/styles` ships three `@keyframes`, 296 bytes, which is not worth a new reading on every route.
 - **`@font-face`, `@property`, and custom properties** stay. A custom property nothing reads through `var()` could go, but project stylesheets, framework `<style>` blocks, and scripts read tokens `frisket` never sees.
 - **`@layer`, `@media`, `@supports`, `@container`**: unchanged. Each rule inside is judged on its own, and an emptied `@layer` block stays where it first stands.
 
