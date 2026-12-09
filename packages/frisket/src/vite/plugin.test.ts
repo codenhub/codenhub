@@ -1105,17 +1105,9 @@ import "./view.js";
         await writeFiles({ "vendor/widgets.css": ".widget{color:green}.gadget{color:blue}.badge{color:teal}" });
         await dev.waitFor((message) => updates(message, stylesheet), from);
 
-        /* `writeFile` empties the file before it writes, so a watcher can
-           report the emptied file first: that update carries a copy with no
-           rules, and a second one follows with the new rules. */
-        const css = await vi.waitFor(async () => {
-          const text = await dev.fetch(stylesheet, "text/css");
+        const css = await dev.fetch(stylesheet, "text/css");
 
-          expect(hasRuleFor(text, "badge")).toBe(true);
-
-          return text;
-        }, WAIT);
-
+        expect(hasRuleFor(css, "badge")).toBe(true);
         expect(css).toContain("color:green");
         expect(hasRuleFor(css, "gadget")).toBe(false);
       },
@@ -1177,6 +1169,57 @@ import "./view.js";
       },
       undefined,
       { server: { host: "127.0.0.1", port: 0, watch: { ignored: [view] } } },
+    );
+  });
+
+  it("reads a plain stylesheet reported while it was still empty, once its text lands", async () => {
+    await writeFiles({
+      "index.html": PAGE(`<p>Hello</p>`),
+      "main.js": `import "./vendor/widgets.css";\n`,
+      "view.js": VIEW(`<p class="widget badge">Hi</p>`),
+      "vendor/widgets.css": ".widget{color:red}",
+    });
+
+    const widgets = path.join(project, "vendor/widgets.css");
+
+    await withDevServer(
+      async (dev) => {
+        const stylesheet = await loadPage(dev);
+        const from = dev.messages.length;
+
+        await writeFile(widgets, "");
+        dev.server.watcher.emit("change", widgets);
+        await delay(30);
+        await writeFile(widgets, ".widget{color:red}.badge{color:teal}");
+        await dev.waitFor((message) => updates(message, stylesheet), from);
+
+        expect(hasRuleFor(await dev.fetch(stylesheet, "text/css"), "badge")).toBe(true);
+      },
+      { sources: [cssFile("vendor/widgets.css")] },
+      { server: { host: "127.0.0.1", port: 0, watch: { ignored: [widgets] } } },
+    );
+  });
+
+  it("reads a .gitignore reported while it was still empty, once its text lands", async () => {
+    await writeFiles({ ...SCRIPT_PAGE, "drafts/card.txt": BUTTON, ".gitignore": "*.log\n" });
+
+    const ignore = path.join(project, ".gitignore");
+
+    await withDevServer(
+      async (dev) => {
+        const stylesheet = await loadPage(dev);
+        const from = dev.messages.length;
+
+        await writeFile(ignore, "");
+        dev.server.watcher.emit("change", ignore);
+        await delay(30);
+        await writeFile(ignore, "*.log\ndrafts/\n");
+        await dev.waitFor((message) => updates(message, stylesheet), from);
+
+        expect(hasRuleFor(await dev.fetch(stylesheet, "text/css"), "btn")).toBe(false);
+      },
+      undefined,
+      { server: { host: "127.0.0.1", port: 0, watch: { ignored: [ignore] } } },
     );
   });
 
