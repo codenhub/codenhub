@@ -68,6 +68,7 @@ Each reader is a tolerant tokenizer, not a parser. It never fails on a file it d
 - **An object key shows a class**, as `switch` in `clsx({ switch: isOn })`.
 - **A property after a dot shows a class**, as `card` in a CSS module's `styles.card`. It also counts `log` in `console.log`, which keeps a rule only when a source claims `log`.
 - **`dataset.state` shows the attribute `data-state`**, with camel case turned into dashes as the DOM does.
+- **A property that sets an attribute shows it**: `el.hidden` shows `hidden`, `el.inert` shows `inert`, and an ARIA property such as `el.ariaValueNow` shows `aria-valuenow`, as the DOM names it. A script hides an element with `el.hidden = true` as often as with `setAttribute`, and a reset's `[hidden] { display: none !important }` is what keeps it hidden under a class that sets `display` ([#892](https://github.com/codenhub/codenhub/issues/892)). Other reflected properties, such as `disabled` and `checked`, are left out: a stylesheet matches those states with `:disabled` and `:checked`, which need nothing.
 - **A tag is read by the markup reader**: a `<` where an expression starts, as after `return`, `(`, `=`, or `,`, and every `</`. This holds in every script file, not only `.jsx` and `.tsx`, since a React project may write JSX in `.js`. A comparison read as a tag keeps more, never less. An opening tag's children, to the tag that closes it, are JSX text: they show nothing, and the code in each `{…}` is read as script, so the apostrophe in `<p>Don't</p>` opens no string. An opening tag never closed, as TypeScript's `<T,>(x: T) => x`, is read alone.
 - **A regular expression shows nothing**: a `/` where an expression starts opens one, so the quote in `/["']/` opens no string.
 - **Comments and other identifiers show nothing**, so the keyword `switch` and a variable named `progress` keep no rule.
@@ -80,7 +81,7 @@ Each reader is a tolerant tokenizer, not a parser. It never fails on a file it d
 
 ### Words
 
-A file of any other type is read as words: every word, read again by its parts around `:`, `.`, and `/`, counts in every role, and `dataset.state` shows `data-state`, as in a script. A CMS export or a site's YAML may hold the classes a template prints, unquoted as often as quoted, so data files are read this way too. Pug's `table.data` and Haml's `%table.data` write elements and classes without markup, and a Python or Ruby view may build HTML in its own syntax, so a reader that guessed would drop what they use. Rejected: **reading them as plain text with no roles**, which would keep no element they write.
+A file of any other type is read as words: every word, read again by its parts around `:`, `.`, and `/`, counts in every role, and `dataset.state` shows `data-state` and `el.ariaDisabled` shows `aria-disabled`, as in a script. A CMS export or a site's YAML may hold the classes a template prints, unquoted as often as quoted, so data files are read this way too. Pug's `table.data` and Haml's `%table.data` write elements and classes without markup, and a Python or Ruby view may build HTML in its own syntax, so a reader that guessed would drop what they use. Rejected: **reading them as plain text with no roles**, which would keep no element they write.
 
 ### What claims a class
 

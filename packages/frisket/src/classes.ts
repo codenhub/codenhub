@@ -39,9 +39,22 @@ export function* findClasses(content: string, known: ClassSet): Generator<string
 }
 
 /**
+ * The attribute a script sets through a DOM property of an element, as `el.hidden`, `el.inert`, and
+ * `el.ariaValueNow`, which sets `aria-valuenow`, or `undefined` for any other property.
+ */
+export function reflectedAttribute(property: string): string | undefined {
+  if (property === "hidden" || property === "inert") {
+    return property;
+  }
+
+  return /^aria[A-Z][A-Za-z]*$/.test(property) ? `aria-${property.slice(4).toLowerCase()}` : undefined;
+}
+
+/**
  * Yields each word the content holds, and each part of one around a colon, dot, or slash, as an
  * element, id, or attribute name may be: `table.data` shows `table`, and `#main` shows `main`.
- * `dataset.motionLevel` also shows the attribute it sets, `data-motion-level`, as the DOM names it.
+ * `dataset.motionLevel` also shows the attribute it sets, `data-motion-level`, as the DOM names it,
+ * and `el.ariaValueNow` shows `aria-valuenow`.
  *
  * @yields Each word and part, as often as the content holds it.
  */
@@ -57,6 +70,11 @@ export function* findWords(content: string): Generator<string, void, undefined> 
       for (const [index, part] of parts.entries()) {
         if (part === "dataset" && parts[index + 1]) {
           yield `data-${parts[index + 1]!.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`;
+        }
+        const reflected = index > 0 ? reflectedAttribute(part) : undefined;
+
+        if (reflected !== undefined && reflected !== part) {
+          yield reflected;
         }
       }
     }
