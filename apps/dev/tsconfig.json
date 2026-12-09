@@ -1,0 +1,12 @@
+{
+  "compilerOptions": {
+    "allowImportingTsExtensions": true,
+    "composite": true,
+    "lib": ["DOM", "ESNext"],
+    "noEmit": true,
+    "skipLibCheck": true,
+    "types": ["node", "vite/client"]
+  },
+  "extends": "../../tsconfig.json",
+  "include": ["client/**/*", "server/**/*", "shared/**/*", "vite.config.ts", "vitest.config.ts"]
+}

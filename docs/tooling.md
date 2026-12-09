@@ -210,6 +210,16 @@ It reads local release tags without fetching them, so it is quick enough to run 
 
 A fact that cannot be read is reported as unavailable, with the reason in the package's `errors`, and the others are still reported. The run then fails, so a script notices. The entries are `PackageInfo` in `packages/tools/src/workspace/package-info.ts`.
 
+## Development app
+
+`apps/dev` is a local page that shows every worktree of the repository, what needs attention in it, and where its packages stand, as [its specification](specs/dev-app.md) describes:
+
+```sh
+pnpm hub dev apps/dev
+```
+
+It opens at `http://127.0.0.1:4300`, one instance for the machine: starting it again from another worktree prints the address of the one already running. Every worktree's packages are read with that worktree's own `hub info --json`, so a worktree needs its dependencies installed, and one whose branch predates `hub info` shows why its packages are missing. [Its architecture](../apps/dev/docs/internal/architecture.md) records how it is built and kept to the maintainer.
+
 ## Repository-wide tools
 
 `lint`, `format`, and `cloc` run from the repository root over resolved paths rather than once per package. Selecting nothing falls back to the whole repository, which is why `pnpm cloc` needs no argument.
