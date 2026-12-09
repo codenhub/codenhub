@@ -2,7 +2,7 @@
 title: Astro
 description: CSS puro e Tailwind v4 funcionam sem configuração; o frisket precisa de um import num layout, e o SVG inline pula Markdown.
 order: 1
-source: 59659c717e8f9175381afbf71fc00ae9aad54357
+source: 97ffdabbd3cd8e099c1726b7e7d531915d393d84
 ---
 
 # Astro
@@ -27,6 +27,8 @@ import "../styles/icons.css";
 ```
 
 O Astro resolve os exports CSS do pacote diretamente. Esse é o caminho de menor esforço — um import CSS e zero configuração — ao custo do tamanho da folha de estilos e sem modificador de espessura do traço. Veja [CSS puro](../delivery/plain-css.md).
+
+Carregue as regras base com um `@import` de CSS, como acima, ou pelo próprio caminho a partir do frontmatter: `import "@codenhub/icons/style.css";`. Um `import "@codenhub/icons";` no frontmatter não carrega CSS nenhum, embora `import "@codenhub/styles";` carregue para aquele pacote: em JavaScript, o nome puro deste pacote é a sua [API JavaScript](../javascript-api.md). Nada avisa: o build passa enquanto `ic-lg` e `--ic-size` não fazem nada.
 
 ## Tailwind CSS v4 (sem configuração)
 
