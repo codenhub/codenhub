@@ -3,7 +3,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { extname, join, normalize, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { HOST, isAllowedHost, isAllowedOrigin, PORT } from "./guard.ts";
+import { contentSecurityPolicy, HOST, isAllowedHost, isAllowedOrigin, PORT } from "./guard.ts";
 import { run } from "./run.ts";
 import { createTracker } from "./state.ts";
 
@@ -45,8 +45,10 @@ async function serveFile(response: ServerResponse, urlPath: string): Promise<voi
   }
   try {
     const body = await readFile(path);
+    // Read with each page, so a rebuild while the app runs keeps its own pre-paint script allowed.
+    const policy = contentSecurityPolicy(extname(path) === ".html" ? body.toString("utf8") : "");
     response.writeHead(200, {
-      "content-security-policy": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'",
+      "content-security-policy": policy,
       "content-type": TYPES[extname(path)] ?? "application/octet-stream",
       "x-content-type-options": "nosniff",
     });

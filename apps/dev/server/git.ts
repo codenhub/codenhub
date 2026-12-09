@@ -91,3 +91,60 @@ export async function readWorktreeStatus(path: string, run: Runner): Promise<Wor
     status: text,
   };
 }
+
+/**
+ * Reads the paths `git status --porcelain` lists, the new path for a rename.
+ * @param status Output of `git status --porcelain`.
+ * @returns Paths from the worktree's root, with forward slashes.
+ */
+export function parseStatusPaths(status: string): string[] {
+  return status
+    .replace(/\r\n/g, "\n")
+    .split("\n")
+    .filter((line) => line.length > 3)
+    .map((line) => {
+      const entry = line.slice(3);
+      const path = entry.includes(" -> ") ? entry.slice(entry.lastIndexOf(" -> ") + 4) : entry;
+      return path.replace(/^"(.*)"$/, "$1");
+    });
+}
+
+/**
+ * Lists the files a worktree's branch changed since it left `main`, from the merge base so that
+ * commits landing on `main` afterwards do not count, plus its uncommitted files.
+ * @param status The worktree's `git status --porcelain` output, already read.
+ * @returns The paths, or `null` when the branch could not be compared with `main`.
+ */
+export async function readChangedFiles(path: string, status: string, run: Runner): Promise<string[] | null> {
+  let diff = await run("git", ["diff", "--name-only", "origin/main...HEAD"], path);
+  if (!diff.isSuccess) {
+    diff = await run("git", ["diff", "--name-only", "main...HEAD"], path);
+  }
+  if (!diff.isSuccess) {
+    return null;
+  }
+  const committed = diff.stdout.split("\n").map((line) => line.trim());
+  return [...new Set([...committed, ...parseStatusPaths(status)])].filter((line) => line !== "");
+}
+
+/**
+ * Assigns changed files to the packages whose folders hold them. A file in a nested package
+ * belongs to the innermost one, and a file outside every package to none.
+ * @param files Paths from the worktree's root.
+ * @param packages Each package's name and folder, as `hub info` reports them.
+ * @returns Names of the packages touched, in the order `packages` lists them.
+ */
+export function touchedPackages(
+  files: readonly string[],
+  packages: readonly { package: string; location: string }[],
+): string[] {
+  const byDepth = [...packages].sort((a, b) => b.location.length - a.location.length);
+  const touched = new Set<string>();
+  for (const file of files) {
+    const owner = byDepth.find(({ location }) => file === location || file.startsWith(`${location}/`));
+    if (owner !== undefined) {
+      touched.add(owner.package);
+    }
+  }
+  return packages.map(({ package: name }) => name).filter((name) => touched.has(name));
+}

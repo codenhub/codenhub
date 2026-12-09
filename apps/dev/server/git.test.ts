@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { parseAheadBehind, parseWorktreeList } from "./git.ts";
+import { parseAheadBehind, parseStatusPaths, parseWorktreeList, readChangedFiles, touchedPackages } from "./git.ts";
+import type { Runner } from "./run.ts";
 
 describe("parseWorktreeList", () => {
   it("lists the main checkout first and strips refs/heads/", () => {
@@ -55,5 +56,77 @@ describe("parseAheadBehind", () => {
   it("returns null for anything else", () => {
     expect(parseAheadBehind("")).toBeNull();
     expect(parseAheadBehind("fatal: bad revision")).toBeNull();
+  });
+});
+
+describe("parseStatusPaths", () => {
+  it("reads plain, renamed, quoted, and untracked entries", () => {
+    const status = [
+      " M packages/a/x.ts",
+      "R  old.ts -> packages/b/y.ts",
+      '?? "packages/c/with space.ts"',
+      "?? packages/d/",
+      "",
+    ].join("\n");
+
+    expect(parseStatusPaths(status)).toEqual([
+      "packages/a/x.ts",
+      "packages/b/y.ts",
+      "packages/c/with space.ts",
+      "packages/d/",
+    ]);
+  });
+});
+
+describe("readChangedFiles", () => {
+  it("joins the branch's committed files with its uncommitted ones, once each", async () => {
+    const run: Runner = async (_command, args) => ({
+      isSuccess: true,
+      stderr: "",
+      stdout: args.includes("origin/main...HEAD") ? "packages/a/x.ts\npackages/b/y.ts\n" : "",
+    });
+
+    expect(await readChangedFiles("/wt", " M packages/a/x.ts\n?? notes.md\n", run)).toEqual([
+      "packages/a/x.ts",
+      "packages/b/y.ts",
+      "notes.md",
+    ]);
+  });
+
+  it("falls back to the local main, and gives up when neither compares", async () => {
+    const calls: string[] = [];
+    const run: Runner = async (_command, args) => {
+      calls.push(args.at(-1)!);
+      return { isSuccess: false, stderr: "unknown revision", stdout: "" };
+    };
+
+    expect(await readChangedFiles("/wt", "", run)).toBeNull();
+    expect(calls).toEqual(["origin/main...HEAD", "main...HEAD"]);
+  });
+});
+
+describe("touchedPackages", () => {
+  const packages = [
+    { location: "packages/plugins", package: "plugins" },
+    { location: "packages/plugins/vite/add-loader", package: "add-loader" },
+    { location: "packages/styles", package: "styles" },
+    { location: "packages/style", package: "style" },
+  ];
+
+  it("gives a file to the innermost package whose folder holds it", () => {
+    expect(touchedPackages(["packages/plugins/vite/add-loader/src/a.ts"], packages)).toEqual(["add-loader"]);
+  });
+
+  it("does not take a folder for a prefix of another's name", () => {
+    expect(touchedPackages(["packages/styles/a.css"], packages)).toEqual(["styles"]);
+  });
+
+  it("ignores files outside every package, and lists each package once in their order", () => {
+    expect(
+      touchedPackages(
+        ["README.md", "packages/styles/b.css", "packages/plugins/x.ts", "packages/styles/a.css"],
+        packages,
+      ),
+    ).toEqual(["plugins", "styles"]);
   });
 });

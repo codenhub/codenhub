@@ -1,6 +1,8 @@
+import { createHash } from "node:crypto";
+
 import { describe, expect, it } from "vitest";
 
-import { isAllowedHost, isAllowedOrigin } from "./guard.ts";
+import { contentSecurityPolicy, isAllowedHost, isAllowedOrigin } from "./guard.ts";
 
 describe("isAllowedHost", () => {
   it("accepts the app's own address under either name", () => {
@@ -27,5 +29,20 @@ describe("isAllowedOrigin", () => {
     expect(isAllowedOrigin("http://127.0.0.1:5173")).toBe(false);
     expect(isAllowedOrigin("null")).toBe(false);
     expect(isAllowedOrigin(undefined)).toBe(false);
+  });
+});
+
+describe("contentSecurityPolicy", () => {
+  it("allows the page's inline scripts by hash and nothing else inline", () => {
+    const html =
+      '<head><script>document.documentElement.dataset.theme="dark"</script><script type="module" src="/a.js"></script></head>';
+    const hash = createHash("sha256").update('document.documentElement.dataset.theme="dark"').digest("base64");
+    expect(contentSecurityPolicy(html)).toBe(
+      `default-src 'self'; script-src 'self' 'sha256-${hash}'; img-src 'self' data:; style-src 'self' 'unsafe-inline'`,
+    );
+  });
+
+  it("allows only the app's own files when the page has no inline script", () => {
+    expect(contentSecurityPolicy("<head></head>")).toContain("script-src 'self';");
   });
 });

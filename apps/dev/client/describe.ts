@@ -26,7 +26,7 @@ export function describeChanges(changes: number): string {
   return changes === 0 ? "None" : plural(changes, "file");
 }
 
-/** Says how long ago an ISO timestamp was, coarsely: the page only needs to show whether a value is fresh. */
+/** Says how long ago an ISO timestamp was, coarsely: the page only needs to show whether a value is fresh or an issue is old. */
 export function describeAge(iso: string | null, now: Date): string {
   if (iso === null) {
     return "Not read yet";
@@ -42,7 +42,11 @@ export function describeAge(iso: string | null, now: Date): string {
   if (minutes < 60) {
     return `${minutes} min ago`;
   }
-  return `${Math.floor(minutes / 60)} h ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 48) {
+    return `${hours} h ago`;
+  }
+  return `${Math.floor(hours / 24)} d ago`;
 }
 
 /** A package's release position: what to show, and whether it has changes its version does not yet carry. */

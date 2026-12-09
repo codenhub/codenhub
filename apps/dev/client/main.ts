@@ -1,7 +1,8 @@
 import "./style.css";
 import { createTheme } from "@codenhub/theme";
 
-import type { AppState, AttentionItem, PackageInfo, Worktree } from "../shared/types.ts";
+import { themeOptions } from "../shared/theme-options.ts";
+import type { AppState, AttentionItem, Issue, PackageInfo, PullRequest, Worktree } from "../shared/types.ts";
 import {
   describeAge,
   describeChanges,
@@ -10,20 +11,34 @@ import {
   describeSize,
   describeTranslations,
 } from "./describe.ts";
+import {
+  knownPackageNames,
+  packagesOfIssue,
+  packagesChangedBy,
+  type PackageWork,
+  pullRequestOf,
+  shortName,
+  workByPackage,
+} from "./model.ts";
+import { parseRoute, type Route, routeHref, type View } from "./route.ts";
 
-const theme = createTheme({ storageKey: "codenhub-dev-theme" }).init();
+const theme = createTheme(themeOptions).init();
 document.querySelector("#theme-toggle")?.addEventListener("click", theme.toggle);
 
 const main = document.querySelector<HTMLElement>("#main")!;
-const worktreeNav = document.querySelector<HTMLElement>("#worktree-nav")!;
-const attentionCount = document.querySelector<HTMLElement>("#attention-count")!;
-const overviewLink = document.querySelector<HTMLAnchorElement>('[data-view="overview"]')!;
+const worktreeButton = document.querySelector<HTMLButtonElement>("#worktree-button")!;
+const worktreeIcon = document.querySelector<HTMLElement>("#worktree-icon")!;
+const worktreeName = document.querySelector<HTMLElement>("#worktree-name")!;
+const worktreeMenu = document.querySelector<HTMLElement>("#worktree-menu")!;
+const tabs = [...document.querySelectorAll<HTMLAnchorElement>(".tabs [data-view]")];
 const connection = document.querySelector<HTMLElement>("#connection")!;
 const refresh = document.querySelector<HTMLButtonElement>("#refresh")!;
 
 let latest: AppState | undefined;
 
-/** Builds an element with text. Never parses HTML: branch names and messages come from the repository. */
+/* Building blocks */
+
+/** Builds an element with text. Never parses HTML: branch names, titles, and messages come from outside. */
 function element<K extends keyof HTMLElementTagNameMap>(
   tag: K,
   className?: string,
@@ -49,12 +64,12 @@ function link(href: string, className: string, ...children: (Node | string)[]): 
   return node;
 }
 
-function worktreeName(worktree: Worktree): string {
-  return worktree.branch ?? `Detached at ${worktree.head.slice(0, 7)}`;
-}
-
-function worktreeHref(worktree: Worktree): string {
-  return `#/worktree/${encodeURIComponent(worktree.path)}`;
+/** A link to GitHub, in a new tab, which cannot reach back into this page. */
+function external(href: string, className: string, ...children: (Node | string)[]): HTMLAnchorElement {
+  const node = link(href, className, ...children);
+  node.target = "_blank";
+  node.rel = "noopener noreferrer";
+  return node;
 }
 
 function path(text: string): HTMLElement {
@@ -63,180 +78,15 @@ function path(text: string): HTMLElement {
   return node;
 }
 
-/** The view the address names: the overview, or one worktree by its path. */
-function route(): { view: "overview" } | { view: "worktree"; path: string } {
-  const match = /^#\/worktree\/(.+)$/.exec(location.hash);
-  return match === null ? { view: "overview" } : { path: decodeURIComponent(match[1]!), view: "worktree" };
+function nameOf(worktree: Worktree): string {
+  return worktree.branch ?? `Detached at ${worktree.head.slice(0, 7)}`;
 }
 
-/** Main checkout first, then by branch name, so the list holds still as worktrees come and go. */
-function sorted(worktrees: readonly Worktree[]): Worktree[] {
-  return [...worktrees].sort(
-    (a, b) => Number(b.isMain) - Number(a.isMain) || worktreeName(a).localeCompare(worktreeName(b)),
-  );
-}
-
-function packagesSummary(worktree: Worktree): Node {
-  if (worktree.isReading && worktree.packages === null) {
-    return element("span", "status-text muted", icon("ic-loader-circle", "spin"), "Reading");
-  }
-  if (worktree.packagesError !== null) {
-    return element("span", "status-text danger", icon("ic-circle-alert"), "Could not read");
-  }
-  if (worktree.packagesUnavailable !== null) {
-    return element("span", "faint", "Not available");
-  }
-  return document.createTextNode(worktree.packages === null ? "" : String(worktree.packages.length));
-}
-
-/* Sidebar */
-
-function renderSidebar(state: AppState, current: ReturnType<typeof route>): void {
-  const errors = state.attention.filter(({ severity }) => severity === "error").length;
-  attentionCount.hidden = state.attention.length === 0;
-  attentionCount.textContent = String(state.attention.length);
-  attentionCount.className = `count ${errors > 0 ? "danger" : "warning"}`;
-  attentionCount.title = `${state.attention.length} item(s) need attention`;
-  if (current.view === "overview") {
-    overviewLink.setAttribute("aria-current", "page");
-  } else {
-    overviewLink.removeAttribute("aria-current");
-  }
-
-  const flagged = new Set(state.attention.map(({ worktree }) => worktree));
-  worktreeNav.replaceChildren(
-    ...sorted(state.worktrees).map((worktree) => {
-      const item = link(
-        worktreeHref(worktree),
-        "nav-item",
-        icon(flagged.has(worktree.path) ? "ic-circle-alert" : worktree.isMain ? "ic-house" : "ic-git-branch"),
-        element("span", "nav-label", worktreeName(worktree)),
-      );
-      item.title = worktree.path;
-      if (worktree.changes > 0) {
-        const count = element("span", "count", String(worktree.changes));
-        count.title = `${describeChanges(worktree.changes)} uncommitted`;
-        item.append(count);
-      }
-      if (current.view === "worktree" && current.path === worktree.path) {
-        item.setAttribute("aria-current", "page");
-      }
-      return item;
-    }),
-  );
-}
-
-/* Overview */
-
-function renderAttentionItem(item: AttentionItem, worktrees: Map<string, Worktree>): HTMLElement {
-  const worktree = worktrees.get(item.worktree);
-  const label = element("span", "visually-hidden", item.severity === "error" ? "Error: " : "Warning: ");
-  const row = element(
-    "li",
-    `attention-item ${item.severity}`,
-    icon(item.severity === "error" ? "ic-circle-alert" : "ic-triangle-alert"),
-    element(
-      "div",
-      "attention-text",
-      element("strong", undefined, label, item.title),
-      element("p", undefined, item.detail),
-    ),
-  );
-  if (worktree !== undefined) {
-    row.append(link(worktreeHref(worktree), "attention-where", worktreeName(worktree)));
-  }
-  return row;
-}
-
-function renderOverview(state: AppState): HTMLElement {
-  const worktrees = new Map(state.worktrees.map((worktree) => [worktree.path, worktree]));
-  const ordered = sorted(state.worktrees);
-
-  const attention = element(
-    "section",
-    "group",
-    element(
-      "h2",
-      "section-title",
-      "Needs attention",
-      element("span", "section-count", state.attention.length === 0 ? "" : String(state.attention.length)),
-    ),
-    state.attention.length === 0
-      ? element("p", "empty", "Nothing needs attention.")
-      : element(
-          "div",
-          "sheet",
-          element("ul", "list", ...state.attention.map((item) => renderAttentionItem(item, worktrees))),
-        ),
-  );
-
-  const header = element("tr");
-  for (const [name, className] of [
-    ["Worktree", ""],
-    ["Against main", ""],
-    ["Uncommitted", ""],
-    ["Packages", "number"],
-    ["Read", ""],
-  ] as const) {
-    const cell = element("th", className, name);
-    cell.scope = "col";
-    header.append(cell);
-  }
-  const now = new Date();
-  const rows = ordered.map((worktree) => {
-    const name = element(
-      "th",
-      undefined,
-      element("div", "cell-main", link(worktreeHref(worktree), "cover", worktreeName(worktree)), path(worktree.path)),
-    );
-    name.scope = "row";
-    return element(
-      "tr",
-      "row-link",
-      name,
-      element("td", worktree.ahead === null ? "faint" : "", describeDivergence(worktree)),
-      element("td", worktree.changes === 0 ? "faint" : "", describeChanges(worktree.changes)),
-      element("td", "number", packagesSummary(worktree)),
-      element("td", "faint", describeAge(worktree.packagesReadAt, now)),
-    );
-  });
-  const list = element(
-    "section",
-    "group",
-    element("h2", "section-title", "Worktrees", element("span", "section-count", String(ordered.length))),
-    element(
-      "div",
-      "sheet",
-      element("table", "table", element("thead", undefined, header), element("tbody", undefined, ...rows)),
-    ),
-  );
-
-  return element(
-    "div",
-    "page",
-    element(
-      "header",
-      "page-header",
-      element("h1", "page-title", "Overview"),
-      element("p", "lede", "Every worktree of this repository, read with its own hub."),
-    ),
-    attention,
-    list,
-  );
-}
-
-/* One worktree */
-
-function packageName(info: PackageInfo): HTMLElement {
-  const slash = info.package.indexOf("/");
+function packageName(name: string): HTMLElement {
+  const slash = name.indexOf("/");
   return slash === -1
-    ? element("span", undefined, info.package)
-    : element(
-        "span",
-        undefined,
-        element("span", "scope", info.package.slice(0, slash + 1)),
-        info.package.slice(slash + 1),
-      );
+    ? element("span", undefined, name)
+    : element("span", undefined, element("span", "scope", name.slice(0, slash + 1)), name.slice(slash + 1));
 }
 
 function table(columns: readonly (readonly [string, string])[], rows: HTMLTableRowElement[]): HTMLElement {
@@ -253,61 +103,271 @@ function table(columns: readonly (readonly [string, string])[], rows: HTMLTableR
   );
 }
 
-function publishedRow(info: PackageInfo, isMain: boolean): HTMLTableRowElement {
-  const name = element("th", undefined, element("div", "cell-main", packageName(info), path(info.location)));
-  name.scope = "row";
-  const release = describeRelease(info);
-  // Every branch carries commits since the last release by design; only on main is that something to act on.
-  const releaseCell =
-    release.isPending && isMain
-      ? element("span", "status-text warning", icon("ic-triangle-alert"), release.text)
-      : element("span", release.text === "Nothing new" ? "faint" : "", release.text);
-  const translations = describeTranslations(info);
-  const isBehind = translations.includes("behind");
-  const size = describeSize(info);
-  const status = info.errors.length === 0 ? (info.status ?? "") : "";
-  const statusCell = element("td", "muted", status.charAt(0).toUpperCase() + status.slice(1));
-  if (info.errors.length > 0) {
-    const problem = element("span", "status-text danger", icon("ic-circle-alert"), "Fact unreadable");
-    problem.title = info.errors.join("\n");
-    statusCell.replaceChildren(problem);
+function rowHeader(...children: (Node | string)[]): HTMLTableCellElement {
+  const cell = element("th", undefined, ...children);
+  cell.scope = "row";
+  return cell;
+}
+
+function group(title: string, count: number | null, ...content: Node[]): HTMLElement {
+  return element(
+    "section",
+    "group",
+    element("h2", "section-title", title, element("span", "section-count", count === null ? "" : String(count))),
+    ...content,
+  );
+}
+
+function header(title: (Node | string)[], ...rest: Node[]): HTMLElement {
+  return element("header", "page-header", element("h1", "page-title", ...title), ...rest);
+}
+
+function page(...children: Node[]): HTMLElement {
+  return element("div", "page", ...children);
+}
+
+function facts(entries: readonly (readonly [string, Node | string])[]): HTMLElement {
+  const list = element("dl", "facts");
+  for (const [term, value] of entries) {
+    list.append(element("div", undefined, element("dt", undefined, term), element("dd", undefined, value)));
   }
-  return element(
-    "tr",
-    undefined,
-    name,
-    element("td", undefined, info.version ?? ""),
-    element("td", undefined, releaseCell),
-    element(
-      "td",
-      translations === "None" ? "number faint" : "number",
-      isBehind ? element("span", "status-text warning", icon("ic-triangle-alert"), translations) : translations,
-    ),
-    element("td", size === null ? "number faint" : "number", size ?? "Not measured"),
-    statusCell,
-  );
+  return list;
 }
 
-function internalRow(info: PackageInfo): HTMLTableRowElement {
-  const name = element("th", undefined, element("div", "cell-main", packageName(info), path(info.location)));
-  name.scope = "row";
-  const environments = info.environments.length === 0 ? "None" : info.environments.join(", ");
-  return element(
-    "tr",
-    undefined,
-    name,
-    element("td", undefined, info.version ?? ""),
-    element("td", info.environments.length === 0 ? "faint" : "", environments),
-  );
+/** A number cell that fades when there is nothing to count. */
+function countCell(count: number): HTMLTableCellElement {
+  return element("td", count === 0 ? "number faint" : "number", String(count));
 }
 
-function renderPackages(worktree: Worktree): HTMLElement[] {
+/** Sorted the way the list should hold still: main checkout first, then by branch name. */
+function sorted(worktrees: readonly Worktree[]): Worktree[] {
+  return [...worktrees].sort((a, b) => Number(b.isMain) - Number(a.isMain) || nameOf(a).localeCompare(nameOf(b)));
+}
+
+/* What one render needs */
+
+interface Context {
+  state: AppState;
+  route: Route;
+  /** The worktree the hub is seen from. */
+  worktree: Worktree;
+  /** Package names to match branches, pull requests, and issues against. */
+  names: string[];
+  work: Map<string, PackageWork>;
+  now: Date;
+}
+
+/** The address of a view, seen from the worktree already selected. */
+function at(context: Context, view: View): string {
+  return routeHref(view, context.route.worktree);
+}
+
+/** The address of the current view, seen from another worktree. */
+function from(worktree: Worktree, view: View): string {
+  return routeHref(view, worktree.isMain ? null : worktree.path);
+}
+
+function packageLink(context: Context, name: string, className = ""): HTMLAnchorElement {
+  return link(at(context, { name: "package", package: name }), className, packageName(name));
+}
+
+function branchLink(worktree: Worktree, view: View): HTMLAnchorElement {
+  const node = link(
+    from(worktree, view),
+    "chip",
+    icon(worktree.isMain ? "ic-house" : "ic-git-branch"),
+    nameOf(worktree),
+  );
+  node.title = `See the hub from ${nameOf(worktree)}`;
+  return node;
+}
+
+function pullLink(pull: PullRequest): HTMLAnchorElement {
+  const node = external(
+    pull.url,
+    "chip",
+    icon(pull.isDraft ? "ic-git-pull-request-draft" : "ic-git-pull-request"),
+    `#${pull.number}`,
+  );
+  node.title = pull.title;
+  return node;
+}
+
+function chips(...items: Node[]): HTMLElement {
+  return element("span", "chips", ...items);
+}
+
+/** The packages an issue or pull request concerns, as links, by short name. */
+function packageChips(context: Context, names: readonly string[]): Node {
+  return names.length === 0
+    ? element("span", "faint", "None named")
+    : chips(...names.map((name) => link(at(context, { name: "package", package: name }), "chip", shortName(name))));
+}
+
+function review(pull: PullRequest): HTMLElement {
+  if (pull.isDraft) {
+    return element("span", "muted", "Draft");
+  }
+  switch (pull.reviewDecision) {
+    case "APPROVED":
+      return element("span", "status-text success", icon("ic-circle-check"), "Approved");
+    case "CHANGES_REQUESTED":
+      return element("span", "status-text warning", icon("ic-triangle-alert"), "Changes requested");
+    case "REVIEW_REQUIRED":
+      return element("span", "muted", "Review required");
+    default:
+      return element("span", "faint", "No review required");
+  }
+}
+
+/* Sidebar */
+
+function renderSidebar(context: Context | null, route: Route): void {
+  const { view } = route;
+  const tabOf = view.name === "package" ? "packages" : view.name;
+  for (const tab of tabs) {
+    const target = tab.dataset.view as "overview" | "packages" | "github";
+    tab.href = routeHref({ name: target }, route.worktree);
+    if (target === tabOf) {
+      tab.setAttribute("aria-current", "page");
+    } else {
+      tab.removeAttribute("aria-current");
+    }
+  }
+  if (context === null) {
+    worktreeName.textContent = "Not found";
+    worktreeIcon.className = "ic-circle-alert";
+    return;
+  }
+  const { state, worktree } = context;
+  worktreeName.textContent = nameOf(worktree);
+  worktreeButton.title = worktree.path;
+  worktreeIcon.className = worktree.isMain ? "ic-house" : "ic-git-branch";
+
+  const setCount = (id: string, count: number, title: string, tone = ""): void => {
+    const node = document.querySelector<HTMLElement>(`#count-${id}`)!;
+    node.hidden = count === 0;
+    node.textContent = String(count);
+    node.title = title;
+    node.className = `count ${tone}`.trim();
+  };
+  const errors = state.attention.filter(({ severity }) => severity === "error").length;
+  setCount(
+    "overview",
+    state.attention.length,
+    `${state.attention.length} item(s) need attention`,
+    errors > 0 ? "danger" : "warning",
+  );
+  setCount("packages", worktree.packages?.length ?? 0, "Packages this worktree's hub reports");
+  const open = state.github.pullRequests.length + state.github.issues.length;
+  setCount(
+    "github",
+    open,
+    `${state.github.pullRequests.length} pull requests and ${state.github.issues.length} issues open`,
+  );
+
+  renderMenu(context);
+}
+
+function renderMenu(context: Context): void {
+  const flagged = new Set(context.state.attention.map(({ worktree }) => worktree));
+  const items = sorted(context.state.worktrees).map((worktree) => {
+    const meta = [worktree.isMain ? "Main checkout" : describeDivergence(worktree)];
+    if (worktree.changes > 0) {
+      meta.push(`${describeChanges(worktree.changes)} uncommitted`);
+    }
+    const pull = pullRequestOf(worktree, context.state.github.pullRequests);
+    if (pull !== undefined) {
+      meta.push(`#${pull.number}`);
+    }
+    const isSelected = worktree.path === context.worktree.path;
+    const item = link(
+      from(worktree, context.route.view),
+      "menu-item",
+      icon(flagged.has(worktree.path) ? "ic-circle-alert" : worktree.isMain ? "ic-house" : "ic-git-branch"),
+      element(
+        "span",
+        "menu-text",
+        element("span", "menu-name", nameOf(worktree)),
+        element("span", "menu-meta", meta.join(" · ")),
+      ),
+      icon(isSelected ? "ic-check" : "", "menu-check"),
+    );
+    item.title = worktree.path;
+    if (isSelected) {
+      item.setAttribute("aria-current", "true");
+    }
+    if (flagged.has(worktree.path)) {
+      item.classList.add("flagged");
+    }
+    return item;
+  });
+  const focused = worktreeMenu.contains(document.activeElement) ? document.activeElement?.getAttribute("href") : null;
+  worktreeMenu.replaceChildren(element("div", "menu-heading", "Worktrees"), ...items);
+  if (focused !== null && focused !== undefined) {
+    worktreeMenu.querySelector<HTMLElement>(`a[href="${CSS.escape(focused)}"]`)?.focus();
+  }
+}
+
+/** Opens the list under its button; anchor positioning is not in every browser yet, so it is placed by hand. */
+worktreeMenu.addEventListener("toggle", (event) => {
+  if ((event as ToggleEvent).newState !== "open") {
+    worktreeButton.setAttribute("aria-expanded", "false");
+    return;
+  }
+  worktreeButton.setAttribute("aria-expanded", "true");
+  const box = worktreeButton.getBoundingClientRect();
+  worktreeMenu.style.top = `${box.bottom + 4}px`;
+  worktreeMenu.style.left = `${box.left}px`;
+  worktreeMenu.style.minWidth = `${box.width}px`;
+  (worktreeMenu.querySelector<HTMLElement>('[aria-current="true"]') ?? worktreeMenu.querySelector("a"))?.focus();
+});
+
+worktreeMenu.addEventListener("keydown", (event) => {
+  const items = [...worktreeMenu.querySelectorAll<HTMLElement>("a")];
+  const index = items.indexOf(document.activeElement as HTMLElement);
+  const next =
+    event.key === "ArrowDown"
+      ? items[(index + 1) % items.length]
+      : event.key === "ArrowUp"
+        ? items[(index - 1 + items.length) % items.length]
+        : event.key === "Home"
+          ? items[0]
+          : event.key === "End"
+            ? items.at(-1)
+            : undefined;
+  if (next !== undefined) {
+    event.preventDefault();
+    next.focus();
+  }
+});
+
+worktreeMenu.addEventListener("click", (event) => {
+  if ((event.target as Element).closest("a") !== null) {
+    worktreeMenu.hidePopover();
+  }
+});
+
+/* Notices */
+
+/** Why this worktree shows no packages, or that it shows old ones; empty when they read fine. */
+function packageNotices(context: Context): HTMLElement[] {
+  const { worktree } = context;
   if (worktree.packagesUnavailable !== null) {
-    return [element("p", "notice", icon("ic-package"), worktree.packagesUnavailable)];
+    const notice = element(
+      "div",
+      "notice",
+      icon("ic-package"),
+      element("div", undefined, worktree.packagesUnavailable),
+    );
+    const main = context.state.worktrees.find(({ isMain }) => isMain);
+    if (main !== undefined && main !== worktree) {
+      notice.lastElementChild!.append(" ", link(from(main, context.route.view), "", "See the main checkout"));
+    }
+    return [notice];
   }
-  const sections: HTMLElement[] = [];
   if (worktree.packagesError !== null) {
-    sections.push(
+    return [
       element(
         "div",
         "notice danger",
@@ -317,100 +377,550 @@ function renderPackages(worktree: Worktree): HTMLElement[] {
           undefined,
           element("strong", undefined, "Packages could not be read. "),
           worktree.packagesError,
-          worktree.packages === null ? "" : " The tables show the last packages read.",
+          worktree.packages === null ? "" : " What shows is what was last read.",
+        ),
+      ),
+    ];
+  }
+  if (worktree.packages === null && worktree.isReading) {
+    return [element("p", "empty status-text", icon("ic-loader-circle", "spin"), "Reading packages")];
+  }
+  return [];
+}
+
+function gitHubNotice(context: Context): HTMLElement[] {
+  const { github } = context.state;
+  if (github.error !== null) {
+    return [
+      element(
+        "div",
+        "notice danger",
+        icon("ic-circle-alert"),
+        element(
+          "div",
+          undefined,
+          element("strong", undefined, "GitHub could not be read. "),
+          github.error,
+          github.pullRequests.length + github.issues.length === 0 ? "" : " What shows is what was last read.",
+        ),
+      ),
+    ];
+  }
+  if (github.readAt === null) {
+    return [element("p", "empty status-text", icon("ic-loader-circle", "spin"), "Reading GitHub")];
+  }
+  return [];
+}
+
+/* Overview */
+
+function renderAttentionItem(item: AttentionItem, context: Context): HTMLElement {
+  const worktree = context.state.worktrees.find(({ path: candidate }) => candidate === item.worktree);
+  const row = element(
+    "li",
+    `attention-item ${item.severity}`,
+    icon(item.severity === "error" ? "ic-circle-alert" : "ic-triangle-alert"),
+    element(
+      "div",
+      "attention-text",
+      element(
+        "strong",
+        undefined,
+        element("span", "visually-hidden", item.severity === "error" ? "Error: " : "Warning: "),
+        item.title,
+      ),
+      element("p", undefined, item.detail),
+    ),
+  );
+  if (worktree !== undefined) {
+    row.append(branchLink(worktree, { name: "overview" }));
+  }
+  return row;
+}
+
+function tile(href: string, label: string, value: string, detail: string, tone = ""): HTMLElement {
+  return link(
+    href,
+    `tile ${tone}`.trim(),
+    element("span", "tile-label", label),
+    element("span", "tile-value", value),
+    element("span", "tile-detail", detail),
+  );
+}
+
+function renderTiles(context: Context): HTMLElement {
+  const { worktree, work, state } = context;
+  const packages = worktree.packages;
+  const published = packages?.filter(({ isPrivate }) => !isPrivate) ?? [];
+  const unreleased = published.filter((info) => describeRelease(info).isPending).length;
+  const active = [...work.values()].filter(({ branches }) => branches.length > 0);
+  const branches = new Set(active.flatMap(({ branches: list }) => list.map(({ path: where }) => where)));
+  const github = state.github.readAt === null ? null : state.github;
+  const packagesView = at(context, { name: "packages" });
+  const githubView = at(context, { name: "github" });
+  return element(
+    "div",
+    "tiles",
+    tile(
+      packagesView,
+      "Packages",
+      packages === null ? "–" : String(packages.length),
+      packages === null
+        ? "Not read here"
+        : `${published.length} published, ${packages.length - published.length} internal`,
+    ),
+    tile(
+      packagesView,
+      "Changed since release",
+      packages === null ? "–" : String(unreleased),
+      unreleased === 0 ? "Every version carries its changes" : "Commits the version does not carry yet",
+      unreleased > 0 && worktree.isMain ? "warning" : "",
+    ),
+    tile(
+      packagesView,
+      "Being worked on",
+      String(active.length),
+      active.length === 0
+        ? "No branch changes a package"
+        : `By ${branches.size} branch${branches.size === 1 ? "" : "es"}`,
+    ),
+    tile(
+      githubView,
+      "Pull requests",
+      github === null ? "–" : String(github.pullRequests.length),
+      github === null ? "Not read yet" : `${github.pullRequests.filter(({ isDraft }) => isDraft).length} drafts`,
+    ),
+    tile(
+      githubView,
+      "Issues",
+      github === null ? "–" : String(github.issues.length),
+      github === null ? "Not read yet" : "Open on GitHub",
+    ),
+  );
+}
+
+function renderInProgress(context: Context): HTMLElement {
+  const versions = new Map(context.worktree.packages?.map((info) => [info.package, info.version]) ?? []);
+  const rows = [...context.work]
+    .filter(([, { branches, pullRequests }]) => branches.length > 0 || pullRequests.length > 0)
+    .map(([name, { branches, pullRequests, issues }]) =>
+      element(
+        "tr",
+        "row-link",
+        rowHeader(packageLink(context, name, "cover")),
+        element("td", undefined, versions.get(name) ?? ""),
+        element(
+          "td",
+          undefined,
+          branches.length === 0
+            ? element("span", "faint", "None here")
+            : chips(...branches.map((worktree) => branchLink(worktree, context.route.view))),
+        ),
+        element(
+          "td",
+          undefined,
+          pullRequests.length === 0 ? element("span", "faint", "None") : chips(...pullRequests.map(pullLink)),
+        ),
+        countCell(issues.length),
+      ),
+    );
+  return group(
+    "In progress",
+    rows.length,
+    rows.length === 0
+      ? element("p", "empty", "No branch or pull request changes a package.")
+      : table(
+          [
+            ["Package", ""],
+            ["Version", ""],
+            ["Branches", ""],
+            ["Pull requests", ""],
+            ["Issues", "number"],
+          ],
+          rows,
+        ),
+  );
+}
+
+function renderOverview(context: Context): HTMLElement {
+  const { worktree, state } = context;
+  const pull = pullRequestOf(worktree, state.github.pullRequests);
+  const read = worktree.isReading
+    ? element("span", "status-text", icon("ic-loader-circle", "spin"), "Reading now")
+    : describeAge(worktree.packagesReadAt, context.now);
+  const entries: [string, Node | string][] = [
+    ["Against main", describeDivergence(worktree)],
+    ["Uncommitted", describeChanges(worktree.changes)],
+    ["Packages read", read],
+  ];
+  if (!worktree.isMain) {
+    entries.push([
+      "Changes",
+      worktree.touched === null
+        ? "Not read yet"
+        : worktree.touched.length === 0
+          ? "No package"
+          : chips(
+              ...worktree.touched.map((name) =>
+                link(at(context, { name: "package", package: name }), "chip", shortName(name)),
+              ),
+            ),
+    ]);
+  }
+  if (pull !== undefined) {
+    entries.push(["Pull request", chips(pullLink(pull), review(pull))]);
+  }
+  return page(
+    header(
+      ["Overview", element("span", "page-tag", worktree.isMain ? "Main checkout" : nameOf(worktree))],
+      element(
+        "p",
+        "lede",
+        worktree.isMain
+          ? "The hub as the main checkout has it, and what every branch and pull request is doing to it."
+          : "The hub as this branch has it. Versions and release state are this branch's own.",
+      ),
+      path(worktree.path),
+      facts(entries),
+    ),
+    ...packageNotices(context),
+    renderTiles(context),
+    renderInProgress(context),
+    group(
+      "Needs attention",
+      state.attention.length === 0 ? null : state.attention.length,
+      state.attention.length === 0
+        ? element("p", "empty", "Nothing needs attention.")
+        : element(
+            "div",
+            "sheet",
+            element("ul", "list", ...state.attention.map((item) => renderAttentionItem(item, context))),
+          ),
+    ),
+  );
+}
+
+/* Packages */
+
+function statusCell(info: PackageInfo): HTMLTableCellElement {
+  if (info.errors.length > 0) {
+    const problem = element("span", "status-text danger", icon("ic-circle-alert"), "Fact unreadable");
+    problem.title = info.errors.join("\n");
+    return element("td", undefined, problem);
+  }
+  const status = info.status ?? "";
+  return element("td", "muted", status.charAt(0).toUpperCase() + status.slice(1));
+}
+
+function releaseText(info: PackageInfo, isMain: boolean): HTMLElement {
+  const release = describeRelease(info);
+  // Every branch carries commits since the last release by design; only on main is that something to act on.
+  return release.isPending && isMain
+    ? element("span", "status-text warning", icon("ic-triangle-alert"), release.text)
+    : element("span", release.text === "Nothing new" ? "faint" : "", release.text);
+}
+
+/** Branches, pull requests, and issues on a package, as icon counts; only what there is. */
+function workCell(work: PackageWork | undefined): HTMLTableCellElement {
+  const counts = [
+    ["ic-git-branch", work?.branches.length ?? 0, "branch", "branches"],
+    ["ic-git-pull-request", work?.pullRequests.length ?? 0, "pull request", "pull requests"],
+    ["ic-circle-dot", work?.issues.length ?? 0, "issue", "issues"],
+  ] as const;
+  const shown = counts.filter(([, count]) => count > 0);
+  if (shown.length === 0) {
+    return element("td", "faint", "None");
+  }
+  return element(
+    "td",
+    undefined,
+    element(
+      "span",
+      "work",
+      ...shown.map(([name, count, one, many]) => {
+        const item = element("span", undefined, icon(name), String(count));
+        item.title = `${count} ${count === 1 ? one : many}`;
+        return item;
+      }),
+    ),
+  );
+}
+
+function nameCell(context: Context, info: PackageInfo): HTMLTableCellElement {
+  return rowHeader(element("div", "cell-main", packageLink(context, info.package, "cover"), path(info.location)));
+}
+
+function renderPackages(context: Context): HTMLElement {
+  const { worktree } = context;
+  const sections: HTMLElement[] = [];
+  if (worktree.packages !== null) {
+    const published = worktree.packages.filter(({ isPrivate }) => !isPrivate);
+    const internal = worktree.packages.filter(({ isPrivate }) => isPrivate);
+    sections.push(
+      group(
+        "Published",
+        published.length,
+        table(
+          [
+            ["Package", ""],
+            ["Version", ""],
+            ["Since release", ""],
+            ["Work", ""],
+            ["Size, gzipped", "number"],
+            ["Status", ""],
+          ],
+          published.map((info) => {
+            const size = describeSize(info);
+            return element(
+              "tr",
+              "row-link",
+              nameCell(context, info),
+              element("td", undefined, info.version ?? ""),
+              element("td", undefined, releaseText(info, worktree.isMain)),
+              workCell(context.work.get(info.package)),
+              element("td", size === null ? "number faint" : "number", size ?? "Not measured"),
+              statusCell(info),
+            );
+          }),
+        ),
+      ),
+      group(
+        "Internal",
+        internal.length,
+        table(
+          [
+            ["Package", ""],
+            ["Version", ""],
+            ["Environments", ""],
+            ["Work", ""],
+          ],
+          internal.map((info) =>
+            element(
+              "tr",
+              "row-link",
+              nameCell(context, info),
+              element("td", undefined, info.version ?? ""),
+              element("td", info.environments.length === 0 ? "faint" : "", info.environments.join(", ") || "None"),
+              workCell(context.work.get(info.package)),
+            ),
+          ),
         ),
       ),
     );
   }
-  if (worktree.packages === null) {
-    if (worktree.isReading) {
-      sections.push(element("p", "empty status-text", icon("ic-loader-circle", "spin"), "Reading packages"));
-    }
-    return sections;
-  }
-  const published = worktree.packages.filter((info) => !info.isPrivate);
-  const internal = worktree.packages.filter((info) => info.isPrivate);
-  sections.push(
-    element(
-      "section",
-      "group",
-      element("h2", "section-title", "Published", element("span", "section-count", String(published.length))),
-      table(
-        [
-          ["Package", ""],
-          ["Version", ""],
-          ["Since release", ""],
-          ["Translations", "number"],
-          ["Size, gzipped", "number"],
-          ["Status", ""],
-        ],
-        published.map((info) => publishedRow(info, worktree.isMain)),
-      ),
+  return page(
+    header(
+      ["Packages", element("span", "page-tag", worktree.isMain ? "Main checkout" : nameOf(worktree))],
+      element("p", "lede", "Versions and release state as this worktree's hub reports them, with the work on each."),
     ),
-    element(
-      "section",
-      "group",
-      element("h2", "section-title", "Internal", element("span", "section-count", String(internal.length))),
-      table(
+    ...packageNotices(context),
+    ...sections,
+  );
+}
+
+/* One package */
+
+function branchRows(context: Context, branches: readonly Worktree[]): HTMLElement {
+  return branches.length === 0
+    ? element("p", "empty", "No branch changes it.")
+    : table(
         [
-          ["Package", ""],
-          ["Version", ""],
-          ["Environments", ""],
+          ["Branch", ""],
+          ["Against main", ""],
+          ["Uncommitted", ""],
+          ["Pull request", ""],
         ],
-        internal.map(internalRow),
+        branches.map((worktree) => {
+          const pull = pullRequestOf(worktree, context.state.github.pullRequests);
+          return element(
+            "tr",
+            undefined,
+            rowHeader(branchLink(worktree, context.route.view)),
+            element("td", undefined, describeDivergence(worktree)),
+            element("td", worktree.changes === 0 ? "faint" : "", describeChanges(worktree.changes)),
+            element(
+              "td",
+              undefined,
+              pull === undefined ? element("span", "faint", "None") : chips(pullLink(pull), review(pull)),
+            ),
+          );
+        }),
+      );
+}
+
+function pullRows(context: Context, pulls: readonly PullRequest[], withPackages: boolean): HTMLElement {
+  if (pulls.length === 0) {
+    return element("p", "empty", "No open pull request.");
+  }
+  const branches = new Map(
+    context.state.worktrees.flatMap((worktree) => (worktree.branch === null ? [] : [[worktree.branch, worktree]])),
+  );
+  const columns: [string, string][] = [
+    ["Pull request", ""],
+    ...(withPackages ? [["Packages", ""] as [string, string]] : []),
+    ["Branch", ""],
+    ["Review", ""],
+    ["Updated", ""],
+  ];
+  return table(
+    columns,
+    pulls.map((pull) => {
+      const local = branches.get(pull.branch);
+      const title = rowHeader(
+        element(
+          "div",
+          "cell-main cell-title",
+          external(
+            pull.url,
+            "title-link",
+            element("span", "faint", `#${pull.number} `),
+            pull.title,
+            icon("ic-arrow-up-right", "out"),
+          ),
+        ),
+      );
+      return element(
+        "tr",
+        undefined,
+        title,
+        ...(withPackages
+          ? [
+              element(
+                "td",
+                undefined,
+                packageChips(context, packagesChangedBy(pull, context.state.worktrees, context.names)),
+              ),
+            ]
+          : []),
+        element(
+          "td",
+          undefined,
+          local === undefined ? element("span", "muted", pull.branch) : branchLink(local, context.route.view),
+        ),
+        element("td", undefined, review(pull)),
+        element("td", "faint", describeAge(pull.updatedAt, context.now)),
+      );
+    }),
+  );
+}
+
+function issueRows(context: Context, issues: readonly Issue[], withPackages: boolean): HTMLElement {
+  if (issues.length === 0) {
+    return element("p", "empty", "No open issue.");
+  }
+  const columns: [string, string][] = [
+    ["Issue", ""],
+    ...(withPackages ? [["Packages", ""] as [string, string]] : []),
+    ["Updated", ""],
+  ];
+  return table(
+    columns,
+    issues.map((issue) =>
+      element(
+        "tr",
+        undefined,
+        rowHeader(
+          element(
+            "div",
+            "cell-main cell-title",
+            external(
+              issue.url,
+              "title-link",
+              element("span", "faint", `#${issue.number} `),
+              issue.title,
+              icon("ic-arrow-up-right", "out"),
+            ),
+          ),
+        ),
+        ...(withPackages
+          ? [element("td", undefined, packageChips(context, packagesOfIssue(issue, context.names)))]
+          : []),
+        element("td", "faint", describeAge(issue.updatedAt, context.now)),
       ),
     ),
   );
-  return sections;
 }
 
-function renderWorktree(worktree: Worktree): HTMLElement {
-  const now = new Date();
-  const read = worktree.isReading
+function renderPackage(context: Context, name: string): HTMLElement {
+  const info = context.worktree.packages?.find(({ package: candidate }) => candidate === name);
+  const work = context.work.get(name);
+  const crumb = link(at(context, { name: "packages" }), "crumb", icon("ic-arrow-left"), "Packages");
+  if (work === undefined) {
+    const missing = header(
+      ["Package not found"],
+      element("p", "lede", "This worktree's hub does not report a package by that name."),
+    );
+    missing.prepend(crumb);
+    return page(missing);
+  }
+  const title = header([packageName(name), element("span", "page-tag", info?.version ?? "")]);
+  title.prepend(crumb);
+  if (info !== undefined) {
+    const size = describeSize(info);
+    title.append(
+      path(info.location),
+      facts([
+        ["Since release", releaseText(info, context.worktree.isMain)],
+        ...(info.isPrivate
+          ? [["Environments", info.environments.join(", ") || "None"] as const]
+          : [
+              ["Translations", describeTranslations(info)] as const,
+              ["Size, gzipped", size ?? "Not measured"] as const,
+            ]),
+        ["Status", statusCell(info).textContent || "Unknown"],
+        ["Seen from", context.worktree.isMain ? "Main checkout" : nameOf(context.worktree)],
+      ]),
+    );
+  }
+  return page(
+    title,
+    ...(info === undefined ? packageNotices(context) : []),
+    ...(info !== undefined && info.errors.length > 0
+      ? [element("div", "notice danger", icon("ic-circle-alert"), element("div", undefined, info.errors.join(" ")))]
+      : []),
+    group("Branches changing it", work.branches.length, branchRows(context, work.branches)),
+    group("Pull requests", work.pullRequests.length, pullRows(context, work.pullRequests, false)),
+    group("Issues", work.issues.length, issueRows(context, work.issues, false)),
+  );
+}
+
+/* Issues and pull requests */
+
+function renderGitHub(context: Context): HTMLElement {
+  const { github } = context.state;
+  const read = github.isReading
     ? element("span", "status-text", icon("ic-loader-circle", "spin"), "Reading now")
-    : describeAge(worktree.packagesReadAt, now);
-  const facts = element("dl", "facts");
-  for (const [term, value] of [
-    ["Against main", describeDivergence(worktree)],
-    ["Uncommitted", describeChanges(worktree.changes)],
-    ["Packages read", read],
-  ] as const) {
-    facts.append(element("div", undefined, element("dt", undefined, term), element("dd", undefined, value)));
-  }
-  const title = element("h1", "page-title", worktreeName(worktree));
-  if (worktree.isMain) {
-    title.append(element("span", "page-tag", "Main checkout"));
-  }
-  return element(
-    "div",
-    "page",
-    element(
-      "header",
-      "page-header",
-      link("#/", "crumb", icon("ic-arrow-left"), "Overview"),
-      title,
-      path(worktree.path),
-      facts,
+    : describeAge(github.readAt, context.now);
+  return page(
+    header(
+      ["Issues & pull requests"],
+      element("p", "lede", "Open on GitHub, matched to packages by their pkg: labels and titles. Read only."),
+      facts([["Read", read]]),
     ),
-    ...renderPackages(worktree),
+    ...gitHubNotice(context),
+    group("Pull requests", github.pullRequests.length, pullRows(context, github.pullRequests, true)),
+    group("Issues", github.issues.length, issueRows(context, github.issues, true)),
   );
 }
 
-function renderMissing(): HTMLElement {
-  return element(
-    "div",
-    "page",
-    element(
-      "header",
-      "page-header",
-      link("#/", "crumb", icon("ic-arrow-left"), "Overview"),
-      element("h1", "page-title", "Worktree not found"),
-      element("p", "lede", "It was removed, or its folder moved. The overview lists the worktrees git knows now."),
+function renderMissing(state: AppState, route: Route): HTMLElement {
+  const main = state.worktrees.find(({ isMain }) => isMain);
+  return page(
+    header(
+      ["Worktree not found"],
+      element(
+        "p",
+        "lede",
+        "It was removed, or its folder moved. ",
+        ...(main === undefined ? [] : [link(from(main, route.view), "", "See the main checkout")]),
+      ),
     ),
   );
 }
 
 /* Rendering */
+
+const TITLES = { github: "Issues & PRs", overview: "Overview", package: "Package", packages: "Packages" } as const;
 
 let shownView = "";
 
@@ -418,21 +928,30 @@ function render(): void {
   if (latest === undefined) {
     return;
   }
-  const current = route();
-  renderSidebar(latest, current);
+  const route = parseRoute(location.hash);
   const worktree =
-    current.view === "worktree"
-      ? latest.worktrees.find(({ path: candidate }) => candidate === current.path)
-      : undefined;
+    route.worktree === null
+      ? latest.worktrees.find(({ isMain }) => isMain)
+      : latest.worktrees.find(({ path: candidate }) => candidate === route.worktree);
+  let context: Context | null = null;
+  if (worktree !== undefined) {
+    const names = knownPackageNames(worktree, latest.worktrees);
+    context = { names, now: new Date(), route, state: latest, work: workByPackage(latest, names), worktree };
+  }
+  renderSidebar(context, route);
   const view =
-    current.view === "overview"
-      ? renderOverview(latest)
-      : worktree === undefined
-        ? renderMissing()
-        : renderWorktree(worktree);
+    context === null
+      ? renderMissing(latest, route)
+      : route.view.name === "overview"
+        ? renderOverview(context)
+        : route.view.name === "packages"
+          ? renderPackages(context)
+          : route.view.name === "package"
+            ? renderPackage(context, route.view.package)
+            : renderGitHub(context);
 
   // Live updates replace the view in place; keep the scroll position and the focused link, so the page holds still.
-  const key = current.view === "overview" ? "overview" : current.path;
+  const key = location.hash;
   const isSameView = key === shownView;
   const scroll = main.scrollTop;
   const focused =
@@ -447,10 +966,9 @@ function render(): void {
     }
   } else {
     main.scrollTop = 0;
-    document.title =
-      current.view === "overview"
-        ? "CodenHub dev"
-        : `${worktree === undefined ? "Not found" : worktreeName(worktree)}, CodenHub dev`;
+    const subject = route.view.name === "package" ? route.view.package : TITLES[route.view.name];
+    const where = worktree === undefined || worktree.isMain ? "" : `, ${nameOf(worktree)}`;
+    document.title = `${subject}${where}, CodenHub dev`;
   }
   shownView = key;
 }
@@ -462,7 +980,9 @@ function setConnection(state: "live" | "lost" | "connecting", text: string): voi
 
 window.addEventListener("hashchange", () => {
   render();
-  main.focus({ preventScroll: true });
+  if (!worktreeMenu.matches(":popover-open")) {
+    main.focus({ preventScroll: true });
+  }
 });
 
 const events = new EventSource("/api/events");

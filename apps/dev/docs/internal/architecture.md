@@ -26,6 +26,10 @@ Rejected: importing `@codenhub/tools` into the app. That would run the app's own
 
 Since worktrees run different versions of `hub`, the app must expect one that lacks a command or a field it knows. It shows that information as unavailable on that branch rather than failing.
 
+Which packages a branch changes is the exception. The app lists the files the branch changed since it left `main`, with `git diff --name-only` against the merge base, adds its uncommitted files, and assigns each file to the package whose folder holds it, using the folders the main checkout's `hub` reports. It is a fact about files, not a rule about packages, so it holds on every branch whatever its `hub` can do.
+
+Rejected: asking each branch's `hub` which packages it changes. A branch older than that command could never say, and those are often the branches most worth knowing about.
+
 ## What hub gains
 
 The app makes `hub` a program that other programs, not only people, drive. That is useful well beyond this app: agents, CI, and scripts read the same output. So `hub` gains a machine interface designed as a whole rather than one `--json` flag at a time. Each addition below is documented in `docs/tooling.md` when it lands; until then this list is the intent.
@@ -54,6 +58,10 @@ Stopping a run or a server stops its whole process tree: `taskkill /t /f` on Win
 
 What npm serves is fetched from the registry, which is slow and limits request rates. It is cached for a few minutes, shown with its age, and refreshed on request. Everything read from the working tree is read when shown and refreshed when the worktree's files change.
 
+Open issues and pull requests are read with the GitHub CLI, `gh issue list` and `gh pr list` with `--json`, in the main checkout, so they use the maintainer's existing sign-in and the app never holds a token. They are read every few minutes and on request, and shown with their age. An issue belongs to a package through its `pkg:` label, or, without one, the package named before the colon in its title, as in `styles: …`. A pull request belongs to the packages its `pkg:` labels name and the scope of its title, as in `fix(icons): …`, and to the worktree whose branch it was opened from. When `gh` is missing or not signed in, the app says so and shows everything else.
+
+Rejected: calling the GitHub API directly. It would need a token stored by the app, which `gh` already keeps for the maintainer.
+
 ## Keeping it to the maintainer
 
 Any web page open in a browser can send requests to `localhost`, so listening locally is not enough. The app:
@@ -62,8 +70,9 @@ Any web page open in a browser can send requests to `localhost`, so listening lo
 - rejects a request whose `Host` header is not `127.0.0.1:4300` or `localhost:4300`, which defeats DNS rebinding;
 - rejects a state-changing request whose `Origin` header is not its own;
 - requires a token generated at startup, given in the address it prints, on every request that starts or stops something;
-- runs only `hub` commands from a fixed list, with targets `hub` resolves, never a command string from a request;
-- stops only processes it lists as servers or runs.
+- runs only `hub` commands from a fixed list, with targets `hub` resolves, never a command string from a request, and only read commands of `git` and `gh`;
+- stops only processes it lists as servers or runs;
+- serves its page with a Content Security Policy that runs scripts only from its own files and from the inline scripts its built page carries, each allowed by its hash. The theme's pre-paint script is inline because it must run before the first paint; a script injected later matches no hash and does not run.
 
 ## Stack
 

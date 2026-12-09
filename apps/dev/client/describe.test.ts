@@ -38,6 +38,8 @@ describe("describeAge", () => {
     expect(describeAge("2026-12-09T11:59:30Z", now)).toBe("30 s ago");
     expect(describeAge("2026-12-09T11:55:00Z", now)).toBe("5 min ago");
     expect(describeAge("2026-12-09T09:00:00Z", now)).toBe("3 h ago");
+    expect(describeAge("2026-12-07T13:00:00Z", now)).toBe("47 h ago");
+    expect(describeAge("2026-11-20T12:00:00Z", now)).toBe("19 d ago");
   });
 });
 

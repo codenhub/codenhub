@@ -33,6 +33,7 @@ export function worktree(fields: Partial<Worktree> = {}): Worktree {
     packagesUnavailable: null,
     packagesReadAt: null,
     path: "/repo",
+    touched: null,
     ...fields,
   };
 }

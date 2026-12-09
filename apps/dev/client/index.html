@@ -14,16 +14,39 @@
           CodenHub
           <span class="brand-suffix">dev</span>
         </div>
-        <nav class="nav" aria-label="Views">
+        <div class="switcher">
+          <button
+            id="worktree-button"
+            class="switcher-button"
+            type="button"
+            popovertarget="worktree-menu"
+            aria-haspopup="true"
+          >
+            <i id="worktree-icon" class="ic-house" aria-hidden="true"></i>
+            <span class="switcher-text">
+              <span class="switcher-caption">Worktree</span>
+              <span id="worktree-name" class="switcher-name">Main checkout</span>
+            </span>
+            <i class="ic-chevrons-up-down" aria-hidden="true"></i>
+          </button>
+          <div id="worktree-menu" class="menu" popover aria-label="Worktrees"></div>
+        </div>
+        <nav class="nav tabs" aria-label="Views">
           <a class="nav-item" href="#/" data-view="overview">
             <i class="ic-layout-dashboard" aria-hidden="true"></i>
             <span class="nav-label">Overview</span>
-            <span id="attention-count" class="count" hidden></span>
+            <span id="count-overview" class="count" hidden></span>
           </a>
-        </nav>
-        <nav class="nav nav-group" aria-labelledby="worktrees-heading">
-          <h2 id="worktrees-heading" class="nav-heading">Worktrees</h2>
-          <div id="worktree-nav" class="nav"></div>
+          <a class="nav-item" href="#/packages" data-view="packages">
+            <i class="ic-package" aria-hidden="true"></i>
+            <span class="nav-label">Packages</span>
+            <span id="count-packages" class="count" hidden></span>
+          </a>
+          <a class="nav-item" href="#/github" data-view="github">
+            <i class="ic-git-pull-request" aria-hidden="true"></i>
+            <span class="nav-label">Issues &amp; PRs</span>
+            <span id="count-github" class="count" hidden></span>
+          </a>
         </nav>
         <div class="sidebar-footer">
           <span id="connection" class="connection" role="status">Connecting</span>

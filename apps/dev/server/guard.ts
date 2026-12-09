@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 /** Address the app listens on. Only the loopback interface: nothing else on the network can reach it. */
 export const HOST = "127.0.0.1";
 
@@ -27,4 +29,22 @@ export function isAllowedHost(host: string | undefined): boolean {
  */
 export function isAllowedOrigin(origin: string | undefined): boolean {
   return origin !== undefined && ALLOWED_ORIGINS.has(origin.toLowerCase());
+}
+
+/**
+ * The page's Content Security Policy. Scripts run only from the app's own files and from the inline
+ * scripts the built page carries, allowed one by one by their hash: the theme's pre-paint script must
+ * run before the first paint, so it cannot be a file. Anything injected later has no matching hash.
+ * @param html The built `index.html`, whose inline scripts are allowed.
+ */
+export function contentSecurityPolicy(html: string): string {
+  const hashes = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(
+    ([, body]) => `'sha256-${createHash("sha256").update(body!).digest("base64")}'`,
+  );
+  return [
+    "default-src 'self'",
+    `script-src ${["'self'", ...hashes].join(" ")}`,
+    "img-src 'self' data:",
+    "style-src 'self' 'unsafe-inline'",
+  ].join("; ");
 }
