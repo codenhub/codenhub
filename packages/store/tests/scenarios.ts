@@ -55,8 +55,22 @@ async function pause(ms: number): Promise<void> {
   });
 }
 
-/** A lifetime short enough to wait out, and long enough to outlast a write and a read on every backend. */
+/**
+ * A lifetime short enough to wait out. A scenario that needs a value alive must not count on it
+ * outlasting more than a write and a read: on a busy machine, a few IndexedDB transactions in one
+ * browser took longer.
+ */
 const SHORT_TTL = 300;
+
+/** A lifetime no scenario outlasts. */
+const HOUR = 60 * 60 * 1000;
+
+/** The expiry in the header of stored text, which fails the scenario when there is none. */
+function expiryOf(text: string | undefined): number {
+  const header = /^!e:(\d+);/.exec(text ?? "");
+  check(header !== null, "stored text has an expiry header", text);
+  return Number(header![1]);
+}
 
 const VALUES: readonly unknown[] = [
   null,
@@ -261,10 +275,11 @@ export const scenarios: Readonly<Record<string, Scenario>> = {
     const shared = driver.open();
     const values = module.createStore<number>({ driver: shared, prefix: "ttl:" });
     const other = module.createStore<number>({ driver: shared, prefix: "other:" });
-    await values.set("short", 1, { ttl: SHORT_TTL });
-    await values.set("long", 2, { ttl: 60 * 60 * 1000 });
+    await values.set("long", 2, { ttl: HOUR });
     await values.set("forever", 3);
+    // Written last, right before the reads that need them alive.
     await other.set("short", 4, { ttl: SHORT_TTL });
+    await values.set("short", 1, { ttl: SHORT_TTL });
     same(await values.get("short"), 1, "get before it expires");
     same(await values.keys(), ["forever", "long", "short"], "keys before it expires");
     await pause(SHORT_TTL + 50);
@@ -290,20 +305,27 @@ export const scenarios: Readonly<Record<string, Scenario>> = {
   },
 
   "keeps the current expiry through an update without a ttl, and replaces it with one": async (module, driver) => {
-    const values = module.createStore<number>({ driver: driver.open() });
-    await values.set("fixed", 1, { ttl: SHORT_TTL });
-    await values.set("sliding", 1, { ttl: SHORT_TTL });
-    await values.update("fixed", (count = 0) => count + 1);
-    await values.update("sliding", (count = 0) => count + 1, { ttl: 60 * 60 * 1000 });
+    // Compared through the stored headers, with lifetimes no run outlasts, so a slow backend cannot let a
+    // value expire between its write and its update.
+    const shared = driver.open();
+    const values = module.createStore<number>({ driver: shared });
+    await values.set("fixed", 1, { ttl: HOUR });
+    await values.set("sliding", 1, { ttl: HOUR });
+    const fixed = expiryOf(await shared.get("fixed"));
+    const sliding = expiryOf(await shared.get("sliding"));
+    same(await values.update("fixed", (count = 0) => count + 1), 2, "update without ttl");
+    same(await values.update("sliding", (count = 0) => count + 1, { ttl: 2 * HOUR }), 2, "update with ttl");
+    same(expiryOf(await shared.get("fixed")), fixed, "an update without ttl keeps the expiry");
+    check(expiryOf(await shared.get("sliding")) > sliding, "an update with ttl replaces the expiry");
+    // One write, then the wait: the value has expired however long the write took.
+    await values.set("expired", 1, { ttl: SHORT_TTL });
     await pause(SHORT_TTL + 50);
-    check((await values.get("fixed")) === undefined, "an update without ttl ends when the first write said");
-    same(await values.get("sliding"), 2, "an update with ttl extends it");
-    same(await values.keys(), ["sliding"], "keys");
     same(
-      await values.update("fixed", (count = 0) => count + 1),
+      await values.update("expired", (count = 0) => count + 1),
       1,
       "an expired value reaches the updater as undefined",
     );
+    same(await values.keys(), ["expired", "fixed", "sliding"], "keys");
   },
 
   "stores a value whose ttl is the largest number": async (module, driver) => {
