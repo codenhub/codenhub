@@ -90,7 +90,7 @@ export default {
 };
 ```
 
-Each entry is one name, written as a selector writes it: an element (`table`), a class (`.prose`), an id (`#app`), or an attribute (`[data-theme]`, without a value). An entry keeps every rule that only it was missing, so `table` keeps `table { … }`, `table td { … }` when a file shows `td`, and every other rule a missing `table` would have dropped. A class goes to the source that claims it, as a class a file names does.
+Each entry is one name, written as a selector writes it: an element (`table`), a class (`.prose`), an id (`#app`), or an attribute (`[data-theme]`, without a value). An escape reads as in a selector, so `".md\\:flex"` keeps the class `md:flex`, and elements and attributes ignore case. An entry keeps every rule that only it was missing, so `table` keeps `table { … }`, `table td { … }` when a file shows `td`, and every other rule a missing `table` would have dropped. A class goes to the source that claims it, as a class a file names does.
 
 `keep` must be an array of such names. A whole selector, as `"table td"`, or an attribute with a value, as `"[data-theme=dark]"`, fails naming the entry.
 
