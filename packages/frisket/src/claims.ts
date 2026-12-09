@@ -71,8 +71,9 @@ export class Claims {
     for (const id of reading.ids) {
       names.add(`#${id}`);
     }
+    // HTML matches attribute names without regard to case: JSX's `readOnly` is the attribute `readonly`.
     for (const attribute of reading.attributes) {
-      names.add(`[${attribute}`);
+      names.add(`[${attribute.toLowerCase()}`);
     }
 
     return { classes: new Set(findClasses(reading.classText.join("\n"), this.known)), names };
