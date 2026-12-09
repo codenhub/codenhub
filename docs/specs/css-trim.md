@@ -17,7 +17,7 @@ A selector stays when everything it requires is found in the project:
 - **Elements**: each type selector, as `table` in `table td`. Compared without regard to case, since HTML's own elements match that way and a custom element is written in lowercase anyway.
 - **Classes**: each class.
 - **Ids**: each id, as `#main`.
-- **Attributes**: the name of each attribute selector, as `data-state` in `[data-state=open]`. Its value is never required, since scripts set values, and a page that writes `data-state="closed"` will hold `open` a click later.
+- **Attributes**: the name of each attribute selector, as `data-state` in `[data-state=open]`, compared without regard to case as HTML compares it, so JSX's `readOnly` shows `[readonly]`. Its value is never required, since scripts set values, and a page that writes `data-state="closed"` will hold `open` a click later.
 
 The rest requires nothing, so it never removes a rule: `*`, `html`, `body`, `:root`, `:host`, the attribute `open`, which the browser sets itself on a `<details>` or `<dialog>` the reader opens, every pseudo-class and pseudo-element that takes no selector (`:hover`, `::before`, `:lang(fr)`), and anything `frisket` does not recognize. Inside `:not()`, nothing is required. Inside `:is()`, `:where()`, and `:has()`, one of the selectors is enough.
 
@@ -29,7 +29,7 @@ A compound selector that requires something and also excludes it, as `.btn:not(.
 
 ### Nesting
 
-A nested rule is judged on its own, with its parent's selector in place of `&`, and in front of it when the rule has no `&`: `.card { .title { … } }` is judged as `.card .title`. The parent keeps its own declarations while its selector can match, and loses each nested rule that cannot. A nested `@media` or `@supports` is judged by the rules inside it. A class only a nested selector names is claimed like any other. The output keeps the nesting as written.
+A nested rule is judged on its own, with its parent's selector in place of `&`, and in front of it when the rule has no `&`: `.card { .title { … } }` is judged as `.card .title`. The parent keeps its own declarations while its selector can match, and loses each nested rule that cannot. A nested `@media` or `@supports` is judged by the rules inside it. A class only a nested selector names is claimed like any other. A parent that keeps a nested rule keeps its whole selector list, since `&` takes the highest specificity in it: dropping `#unused.foo` from `.title, #unused.foo { & .label { … } }` would let a less specific rule win. An escaped `\&`, as in the class `.a\&b`, is part of a name. The output keeps the nesting as written.
 
 Rejected: **flattening nesting first**, with Lightning CSS or code of our own. Lightning CSS would be the package's first runtime dependency, and a native one. Either way, the copy would no longer look like the stylesheet the author wrote.
 

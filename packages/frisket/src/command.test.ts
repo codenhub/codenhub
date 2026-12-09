@@ -134,9 +134,9 @@ describe("build", () => {
       `import { fixture } from "./fixtures.mjs";
 export default {
   sources: [
-    fixture("styles", ["btn", "prose"], "components", { css: (found) => [...found].sort().map((c) => "." + c + "{color:red}").join("") + "TABLE{color:blue}#app{color:green}[data-theme]{color:teal}#nav,[data-mode]{color:navy}" }),
+    fixture("styles", ["btn", "prose", "md:flex"], "components", { css: (found) => [...found].sort().map((c) => "." + c + "{color:red}").join("") + "TABLE{color:blue}#app{color:green}[data-theme]{color:teal}#nav,[data-mode]{color:navy}" }),
   ],
-  keep: ["table", " .prose ", "#app", "[ data-theme ]"],
+  keep: ["table", " .prose ", ".md\\\\:flex", "#app", "[ Data-Theme ]"],
 };
 `,
     );
@@ -144,7 +144,7 @@ export default {
     expect(await build("build", "--config", "keep.config.mjs", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(0);
 
     expect(await readOutput()).toBe(
-      `/*! frisket */\n${LAYER_ORDER}.btn{color:red}.prose{color:red}TABLE{color:blue}#app{color:green}[data-theme]{color:teal}`,
+      `/*! frisket */\n${LAYER_ORDER}.btn{color:red}.md:flex{color:red}.prose{color:red}TABLE{color:blue}#app{color:green}[data-theme]{color:teal}`,
     );
   });
 

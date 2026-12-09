@@ -1,7 +1,7 @@
 import { findClasses } from "./classes.ts";
 import { readByLanguage } from "./readers.ts";
 import type { Config, Source } from "./source.ts";
-import { type Found, parse, serialize, trimFound } from "./tree.ts";
+import { type Found, parse, serialize, trimFound, unescapeIdent } from "./tree.ts";
 
 /** What every stylesheet the command writes starts with. */
 export const HEAD = "/*! frisket */";
@@ -71,8 +71,9 @@ export class Claims {
     for (const id of reading.ids) {
       names.add(`#${id}`);
     }
+    // HTML matches attribute names without regard to case: JSX's `readOnly` is the attribute `readonly`.
     for (const attribute of reading.attributes) {
-      names.add(`[${attribute}`);
+      names.add(`[${attribute.toLowerCase()}`);
     }
 
     return { classes: new Set(findClasses(reading.classText.join("\n"), this.known)), names };
@@ -121,7 +122,8 @@ export async function askAsync<T>(source: Source, call: () => T | Promise<T>): P
 }
 
 /* One `keep` entry each: an element, a class, an id, or an attribute name, as
-   a selector writes it. A class may hold `:`, `.`, and `/`, as `md:px-1.5` does. */
+   a selector writes it. A class may hold `:`, `.`, and `/`, as `md:px-1.5` does,
+   and its escapes are read as a selector's are: `.md\:flex` keeps `md:flex`. */
 const KEEP_ELEMENT = /^[a-z][\w-]*$/i;
 const KEEP_CLASS_OR_ID = /^([.#])([^\s#[\]>+~,(){}"']+)$/;
 const KEEP_ATTRIBUTE = /^\[\s*([a-z_][\w:.-]*)\s*\]$/i;
@@ -142,11 +144,11 @@ export function shownByKeep(keep: readonly string[], label: string): Shown {
     if (KEEP_ELEMENT.test(trimmed)) {
       names.add(`<${trimmed.toLowerCase()}`);
     } else if (marked?.[1] === ".") {
-      classes.add(marked[2]!);
+      classes.add(unescapeIdent(marked[2]!));
     } else if (marked?.[1] === "#") {
-      names.add(`#${marked[2]}`);
+      names.add(`#${unescapeIdent(marked[2]!)}`);
     } else if (attribute !== undefined) {
-      names.add(`[${attribute}`);
+      names.add(`[${attribute.toLowerCase()}`);
     } else {
       throw new Error(
         `${label}: keep holds ${JSON.stringify(entry)}, which is not one element, class, id, or attribute name; write each as "table", ".prose", "#app", or "[data-theme]".`,
