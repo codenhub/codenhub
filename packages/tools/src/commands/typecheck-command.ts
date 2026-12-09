@@ -2,6 +2,7 @@ import { mapConcurrent } from "../process/concurrency.ts";
 import { execute, formatCommand, type CommandSpec } from "../process/execute.ts";
 import { buildScriptSpec, resolveBinDirectories, withBinPath } from "../process/script-runner.ts";
 import { prepareCapturedOutput } from "../reporting/captured-output.ts";
+import { childOutput } from "../reporting/events.ts";
 import { formatDuration, type SummaryRow, type SummaryStatus } from "../reporting/reporter.ts";
 import type { WorkspacePackage } from "../workspace/discover.ts";
 import { EXIT_FAILURE, EXIT_SUCCESS, type CommandContext, type CommandDefinition } from "./definition.ts";
@@ -149,11 +150,21 @@ async function runUnits(
           label: workspacePackage.name,
           status: "skipped",
         });
+        context.events?.packageEnd({
+          durationMs: 0,
+          package: workspacePackage.name,
+          script: SCRIPT,
+          status: "skipped",
+        });
       }
       return;
     }
+    for (const workspacePackage of unit.packages) {
+      context.events?.packageStart({ package: workspacePackage.name, script: SCRIPT });
+    }
     const outcome = await execute(unit.spec, {
-      stdio: settings.streams ? "inherit" : "pipe",
+      // A batch's output belongs to several packages, and each diagnostic names its own file.
+      ...childOutput(context, settings.streams, unit.packages.length === 1 ? unit.packages[0]?.name : undefined),
       timeoutMs: settings.timeoutMs,
     });
     if (!outcome.isSuccess) {
@@ -176,6 +187,12 @@ async function runUnits(
       rows.set(workspacePackage.name, {
         detail: status === "skipped" ? "not confirmed: the batch failed" : formatDuration(outcome.durationMs),
         label: workspacePackage.name,
+        status,
+      });
+      context.events?.packageEnd({
+        durationMs: status === "skipped" ? 0 : Math.round(outcome.durationMs),
+        package: workspacePackage.name,
+        script: SCRIPT,
         status,
       });
     }
@@ -220,7 +237,8 @@ async function runTypecheckCommand(context: CommandContext): Promise<number> {
     concurrency: context.options.concurrency,
     respectsDependencies: false,
     showsPassing: isVerbose,
-    streams: isVerbose && units.length === 1,
+    // An `--events` run sends every unit's output as it comes.
+    streams: context.events !== undefined || (isVerbose && units.length === 1),
     timeoutMs: context.options.timeoutMs,
   };
 
@@ -263,6 +281,7 @@ export function createTypecheckCommand(): CommandDefinition {
     name: SCRIPT,
     run: runTypecheckCommand,
     summary: "Type-check the selected packages.",
+    supportsEvents: true,
     usage: `hub ${SCRIPT} [targets...] [options] [-- compiler arguments]`,
   };
 }

@@ -137,6 +137,7 @@ Diagnostics name the file they came from, so a batch that fails is reported agai
 | `--fix`               | Apply fixes instead of only reporting.                                                 |
 | `--pack`              | Let `check` run `npm pack --dry-run` to inspect publishable contents.                  |
 | `--json`              | Print the [machine-readable result](#machine-readable-output) where supported.         |
+| `--events`            | Report the run as [one JSON event per line](#events) while it runs, where supported.   |
 | `--verbose`           | Report every command's output, not only the output of what failed.                     |
 | `-h`, `--help`        | Show usage.                                                                            |
 | `--version`           | Print the tooling version.                                                             |
@@ -194,6 +195,25 @@ A package run whose script is still running when it exceeds its limit is killed,
 - `error` is present only when the command failed before producing results, and says why.
 
 A selection that matches no package prints the object with empty `results` and `passed`, rather than nothing. The shape is `MachineResult` in `packages/tools/src/reporting/machine-output.ts`. Every other command still prints its own output, or the underlying tool's, with `--json`, until it moves to this shape.
+
+### Events
+
+`--events` reports a run while it happens rather than when it ends: standard output carries one JSON object per line and nothing else, so a program can show each package's progress and output live. Package scripts such as `build`, `test`, and `test:browser`, and `typecheck`, `format`, `lint`, `cloc`, `check`, and `verify` support it; any other command refuses it, and `--json` with `--events` is refused, since each makes standard output its own format.
+
+```json
+{"schemaVersion":1,"event":"package-start","package":"@codenhub/kbd","script":"test"}
+{"schemaVersion":1,"event":"output","package":"@codenhub/kbd","stream":"stdout","text":" ✓ src/kbd.test.ts (12 tests)\n"}
+{"schemaVersion":1,"event":"package-end","package":"@codenhub/kbd","script":"test","status":"passed","durationMs":2140}
+{"schemaVersion":1,"event":"end","command":"test","outcome":"passed"}
+```
+
+- `log` is a line of the report a person would read, with its `level`: `step`, `info`, `detail`, `warn`, or `error`. Failures, including a command line that cannot be read, arrive as `error` lines.
+- `output` is a chunk a child process printed, as it printed it, with the `stream` it came from and the `package` it runs for, when it runs for one. A chunk need not end at a line break. Packages that run at once interleave their chunks, each naming its own package; a type-check batch covering several packages names none, since each diagnostic names its file.
+- `package-start` and `package-end` bracket a package's script, including the builds that run first, so a run of `test` reports `build` and then `test` for a package. `status` is `passed`, `failed`, `timed-out`, or `skipped`: a package an earlier failure kept from starting, under `--bail` or among the builds, which always stop at the first failure, or a package of a failed type-check batch that no diagnostic names. When the builds fail, the script itself does not run, and its packages report nothing.
+- `summary` holds the rows of the table a terminal run prints for what did not pass.
+- `end` is always the last line. `command` is the command as typed, empty when the command line could not be read, and `outcome` is the same answer as the exit code.
+
+`schemaVersion` follows the rule of the machine-readable result above. A run with `--events` never lets a child write to the terminal, so its output is never shortened and nothing a child prints breaks the line format; a child that would have streamed to the terminal, such as one asked for with `--fix` or `--verbose`, has its output sent as events instead. The shapes are `HubEvent` in `packages/tools/src/reporting/events.ts`.
 
 ## Package info
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { parseArguments } from "../cli/parse-arguments.ts";
+import { createEventOutput } from "../reporting/events.ts";
 import { createReporter } from "../reporting/reporter.ts";
 import type { WorkspacePackage } from "../workspace/discover.ts";
 import type { PackageSelection } from "../workspace/select-packages.ts";
@@ -187,6 +188,57 @@ describe("createScriptCommand", () => {
 
     await expect(command.run(context)).resolves.toBe(0);
     expect(lines.join("\n").match(/workers=\d+/g)).toEqual(["workers=4"]);
+  });
+
+  it("shouldReportEachPackageAndItsOutputAsEventsInAnEventsRun", async () => {
+    const lines: string[] = [];
+    const { events, reporter } = createEventOutput((line) => lines.push(line));
+    const packages = [
+      { name: "one", script: `"${process.execPath}" -e "console.log('from one')"` },
+      { name: "two", script: `"${process.execPath}" -e "process.exit(2)"` },
+    ].map<WorkspacePackage>(({ name, script }) => ({
+      ...createPackage(name, `packages/${name}`, []),
+      directory: process.cwd(),
+      scripts: { test: script },
+    }));
+    const context: CommandContext = {
+      events,
+      options: parseArguments(["test", "--parallel=1", "--no-build", "--events"]).options,
+      passthrough: [],
+      reporter,
+      selection: {
+        isImplicit: false,
+        targets: packages.map((workspacePackage) => ({ package: workspacePackage, paths: [] })),
+        unownedPaths: [],
+      },
+      tokens: [],
+      workspace: { packages, root: process.cwd() },
+    };
+
+    await expect(createScriptCommand({ name: "test", summary: "Run tests." }).run(context)).resolves.toBe(1);
+
+    const parsed = lines.map((line) => JSON.parse(line) as Record<string, unknown>);
+    const packageEvents = parsed
+      .filter(({ event }) => event === "package-start" || event === "package-end")
+      .map(
+        ({ event, package: name, status }) =>
+          `${String(event)} ${String(name)}${status === undefined ? "" : ` ${String(status)}`}`,
+      );
+    expect(packageEvents).toEqual([
+      "package-start one",
+      "package-end one passed",
+      "package-start two",
+      "package-end two failed",
+    ]);
+    expect(parsed).toContainEqual(
+      expect.objectContaining({
+        event: "output",
+        package: "one",
+        stream: "stdout",
+        text: expect.stringContaining("from one"),
+      }),
+    );
+    expect(parsed).toContainEqual(expect.objectContaining({ event: "summary" }));
   });
 
   describe("a package's own time limit", () => {

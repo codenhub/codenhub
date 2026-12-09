@@ -5,16 +5,32 @@ import { resolveCommandLine } from "./cli/resolve-command-line.ts";
 import { readToolVersion } from "./cli/version.ts";
 import { EXIT_FAILURE, EXIT_SUCCESS } from "./commands/definition.ts";
 import { listCommands, resolveCommand } from "./commands/registry.ts";
+import { createEventOutput, type EventSink } from "./reporting/events.ts";
 import { writeMachineResult } from "./reporting/machine-output.ts";
-import { createReporter } from "./reporting/reporter.ts";
+import { createReporter, type Reporter } from "./reporting/reporter.ts";
 import { findChangedPaths } from "./workspace/changed-packages.ts";
 import { discoverWorkspace } from "./workspace/discover.ts";
 import { findWorkspaceRoot } from "./workspace/find-root.ts";
 import { selectPackages } from "./workspace/select-packages.ts";
 
+const argv = process.argv.slice(2);
+// Read before the arguments are parsed, so a failure to parse them is reported as an event too.
+// Arguments after `--` belong to the tool, so an `--events` there is not this one.
+const wantsEvents = argv.slice(0, argv.includes("--") ? argv.indexOf("--") : undefined).includes("--events");
+/** In an `--events` run every report is an event, failures included, so standard output stays one JSON object per line. */
+const output: { reporter: Reporter; events?: EventSink } = wantsEvents
+  ? createEventOutput()
+  : { reporter: createReporter() };
+let commandName = "";
+
 async function main(): Promise<number> {
-  const reporter = createReporter();
-  const initial = parseArguments(process.argv.slice(2));
+  const { events, reporter } = output;
+  const initial = parseArguments(argv);
+  commandName = initial.commandName;
+  if (initial.options.wantsEvents && initial.options.wantsJson) {
+    reporter.error("Use --json or --events, not both: each makes standard output its own format.");
+    return EXIT_FAILURE;
+  }
 
   if (initial.options.wantsVersion || initial.commandName === "version") {
     reporter.info(await readToolVersion());
@@ -42,14 +58,20 @@ async function main(): Promise<number> {
   const workspace = await discoverWorkspace(root);
   const parsed = resolveCommandLine(initial, workspace);
   const command = resolveCommand(parsed.commandName);
+  commandName = command.name;
   if (parsed.options.wantsHelp) {
     reporter.info(renderCommandHelp(command));
     return EXIT_SUCCESS;
+  }
+  if (events !== undefined && command.supportsEvents !== true) {
+    reporter.error(`\`hub ${command.name}\` does not support --events.`);
+    return EXIT_FAILURE;
   }
 
   if (command.selectsPackages === false) {
     const selection = { isImplicit: false, targets: [], unownedPaths: [] };
     return command.run({
+      events,
       options: parsed.options,
       passthrough: parsed.passthrough,
       reporter,
@@ -65,6 +87,7 @@ async function main(): Promise<number> {
   const selection = await selectPackages({ changedPaths, cwd: process.cwd(), tokens: parsed.tokens, workspace });
 
   const context = {
+    events,
     options: parsed.options,
     passthrough: parsed.passthrough,
     reporter,
@@ -89,6 +112,7 @@ async function main(): Promise<number> {
 try {
   process.exitCode = await main();
 } catch (error) {
-  createReporter().error(error instanceof Error ? error.message : String(error));
+  output.reporter.error(error instanceof Error ? error.message : String(error));
   process.exitCode = EXIT_FAILURE;
 }
+output.events?.end({ command: commandName, outcome: process.exitCode === EXIT_SUCCESS ? "passed" : "failed" });

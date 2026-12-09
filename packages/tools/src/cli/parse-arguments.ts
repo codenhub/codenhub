@@ -52,6 +52,8 @@ export interface CliOptions {
   includePack: boolean;
   /** Whether machine-readable output is requested. */
   wantsJson: boolean;
+  /** Whether the run is reported as one JSON event per line while it runs, for a program to follow. */
+  wantsEvents: boolean;
   /**
    * Whether every child process streams its output.
    *
@@ -100,6 +102,7 @@ function createDefaultOptions(): CliOptions {
     skippedSteps: [],
     timeoutMs: DEFAULT_TIMEOUT_SECONDS * 1000,
     useChangedFilter: false,
+    wantsEvents: false,
     wantsHelp: false,
     wantsJson: false,
     wantsVersion: false,
@@ -208,6 +211,10 @@ function applyFlag(options: CliOptions, name: string, value: string | undefined)
     }
     case "json": {
       options.wantsJson = true;
+      return true;
+    }
+    case "events": {
+      options.wantsEvents = true;
       return true;
     }
     case "verbose": {

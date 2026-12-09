@@ -153,6 +153,7 @@ export function createVerifyCommand(resolver?: CommandResolver): CommandDefiniti
       await resolveCommand(CHECK_STEP).reportUnselected?.(context);
     },
     summary: "Run formatting, linting, building, type checking, tests, browser tests, and compliance checks.",
+    supportsEvents: true,
     usage: "hub verify [targets...] [--skip=<step>] [options]",
   };
 }

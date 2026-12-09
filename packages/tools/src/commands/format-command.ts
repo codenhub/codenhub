@@ -1,5 +1,6 @@
 import { execute, formatCommand, type CommandSpec } from "../process/execute.ts";
 import { prepareCapturedOutput } from "../reporting/captured-output.ts";
+import { childOutput } from "../reporting/events.ts";
 import { EXIT_FAILURE, EXIT_SUCCESS, type CommandContext, type CommandDefinition } from "./definition.ts";
 import { resolveToolPaths } from "./root-tool-command.ts";
 
@@ -48,9 +49,10 @@ async function runFormatter(context: CommandContext, spec: CommandSpec): Promise
     return EXIT_SUCCESS;
   }
 
-  const streams = context.options.isVerbose || context.options.shouldFix;
+  // An `--events` run sends the formatter's output as it comes.
+  const streams = context.events !== undefined || context.options.isVerbose || context.options.shouldFix;
   const outcome = await execute(spec, {
-    stdio: streams ? "inherit" : "pipe",
+    ...childOutput(context, streams),
     timeoutMs: context.options.timeoutMs,
   });
   const captured = outcome.output?.trimEnd() ?? "";
@@ -118,6 +120,7 @@ export function createFormatCommand(): CommandDefinition {
       return oxfmtCode === EXIT_SUCCESS && prettierCode === EXIT_SUCCESS ? EXIT_SUCCESS : EXIT_FAILURE;
     },
     summary: "Check formatting of the selected paths, or fix it with --fix.",
+    supportsEvents: true,
     usage: "hub format [targets...] [--fix] [-- oxfmt arguments]",
   };
 }
