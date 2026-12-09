@@ -74,6 +74,17 @@ export const pinned: Pick<TailwindNode, "compile" | "optimize"> = {
   optimize: pinnedNode.optimize,
 };
 
+/* What the compiled build does to Tailwind's output that Tailwind does not:
+   drop the selectors no element can match (`scripts/lib/never-match.mjs`),
+   such as the `:where(.btn:not(.btn,…))` a utility carries for the classes
+   that compose it. The build's own module, untyped JavaScript. */
+const neverMatchSpecifier = "../../scripts/lib/never-match.mjs";
+
+export const { canNeverMatch, dropNeverMatching } = (await import(neverMatchSpecifier)) as {
+  canNeverMatch(selector: string): boolean;
+  dropNeverMatching(css: string): string;
+};
+
 // `Polyfills` in `@tailwindcss/node`.
 export const POLYFILLS_NONE = 0;
 export const POLYFILLS_ALL = 3;

@@ -21,6 +21,10 @@
  * - Tailwind's theme values (`base/theme.css`) are kept only where the output
  *   reads them, and its `@property --tw-*` registrations (`base/properties.css`)
  *   only where the output needs them, as Tailwind keeps both.
+ * - A selector no element can match is dropped once the output is minified, as
+ *   `:where(.btn:not(.btn,…))`, the reset `btn` carries for the classes that
+ *   compose it (see `never-match.mjs`). Tailwind keeps it, so the tests compare
+ *   the two paths with it dropped from Tailwind's output too.
  */
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
@@ -28,6 +32,7 @@ import path from "node:path";
 import postcss from "postcss";
 
 import { minify } from "./minify.mjs";
+import { dropNeverMatching } from "./never-match.mjs";
 import { compareUtilities, propertySort } from "./sort.mjs";
 
 /* The Tailwind CSS release `src/base/` is copied from. Its banner heads every
@@ -98,7 +103,7 @@ export function createCompiler(sourceRoot) {
     pruneThemeValues(root);
     root.append(...registrationsFor(root, properties));
 
-    const css = minify(root.toString(), path.relative(sourceRoot, entry));
+    const css = dropNeverMatching(minify(root.toString(), path.relative(sourceRoot, entry)));
 
     return [...files].some((file) => file.startsWith(base + path.sep)) ? BANNER + css : css;
   }

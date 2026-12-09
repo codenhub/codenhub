@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 
 import { COMPLETE, readOwnClasses, readSource } from "../../src/trim/index";
 import { withVariants } from "../../src/trim/own";
-import { pinned, POLYFILLS_NONE } from "./tailwind";
+import { dropNeverMatching, pinned, POLYFILLS_NONE } from "./tailwind";
 
 /* The `frisket` source trims a compiled stylesheet with the variants of
    its classes put in from `dist/classes.json`
@@ -17,7 +17,9 @@ import { pinned, POLYFILLS_NONE } from "./tailwind";
    `/tw` with every class a trim may drop. These tests hold each stylesheet to
    the same, so for the same classes the trim writes the bytes it wrote. Both
    are what the release the package is built with writes, so the tests compile
-   with that release, not with the consumer's (`./tailwind.ts`). */
+   with that release, not with the consumer's (`./tailwind.ts`), and drop
+   from Tailwind's output the selectors no element can match, as the build
+   drops them from the compiled stylesheets. */
 
 const packageRoot = fileURLToPath(new URL("../..", import.meta.url));
 const own = await readOwnClasses();
@@ -35,7 +37,7 @@ async function compileTw(entry: string, candidates: string[]): Promise<Node[]> {
     onDependency() {},
   });
 
-  return parse(pinned.optimize(compiler.build(candidates), { minify: true }).code);
+  return parse(dropNeverMatching(pinned.optimize(compiler.build(candidates), { minify: true }).code));
 }
 
 describe.each([
