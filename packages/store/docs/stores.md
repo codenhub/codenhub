@@ -6,17 +6,18 @@ order: 1
 
 # Using a store
 
-This page covers everything you do with a store once you have one: creating it, each of its seven methods, the rules keys and values follow, validating what you read, what happens when several calls touch one key at once, and keeping an app's whole data in stores. It keeps building the drafts store of the writing app from the [overview](index.md), so by the end it validates its data, saves edits without losing any, and keeps comments beside the drafts.
+This page covers everything you do with a store once you have one: creating it, each of its eight methods, the rules keys and values follow, values that expire, validating what you read, what happens when several calls touch one key at once, and keeping an app's whole data in stores. It keeps building the drafts store of the writing app from the [overview](index.md), so by the end it validates its data, saves edits without losing any, and keeps comments beside the drafts.
 
 ## Creating a store
 
-`createStore` takes an options object with three members:
+`createStore` takes an options object with four members:
 
 | Option   | Default  | What it does                                                                                                                |
 | -------- | -------- | --------------------------------------------------------------------------------------------------------------------------- |
 | `driver` | required | Where values live, such as `indexedDbDriver()`. [Drivers](drivers.md) lists them all.                                       |
 | `prefix` | `""`     | Text put before every key the store gives the driver. `keys()` and `clear()` cover only keys that start with it.            |
 | `schema` | none     | A Standard Schema every value read is validated with. Without one, values are typed by the type argument and trusted as is. |
+| `ttl`    | none     | How long each value lives, in milliseconds, unless a write gives its own. [Values that expire](#values-that-expire).        |
 
 ```ts
 import { createStore, indexedDbDriver } from "@codenhub/store";
@@ -37,6 +38,7 @@ Creating a store does no I/O, so it is safe at module load, even on a server whe
 - **A driver without one of its methods.** The driver must have `get`, `set`, `delete`, `keys` and `clear`; the message names the one that is missing.
 - **A prefix that is not a string, holds a lone surrogate, or is 512 UTF-8 bytes or longer.** Prefixes follow the same Unicode rule as keys, described under [Keys and prefixes](#keys-and-prefixes), and must leave room for a key under the 512-byte limit, since a store with no room would refuse every call.
 - **A schema that is not a Standard Schema**, meaning an object without a `~standard.validate` function.
+- **A `ttl` that is not a positive, finite number.**
 
 The store it returns is frozen, and holds no state of its own beyond its options: every call goes to the driver, nothing is cached.
 
@@ -46,13 +48,23 @@ Every method returns a promise. Every key is a string, described under [Keys and
 
 ### `get(key)`
 
-Reads the value stored under `key`, or `undefined` when nothing is stored there.
+Reads the value stored under `key`, or `undefined` when nothing is stored there or the value has [expired](#values-that-expire).
 
 ```ts
 const draft = await drafts.get("42"); // Draft | undefined
 ```
 
-### `set(key, value)`
+### `getMany(keys, options?)`
+
+Reads the values of several keys at once, as an array in the order of `keys`, with `undefined` for each key that holds nothing or has [expired](#values-that-expire). A key named twice gets its value twice.
+
+```ts
+const [first, second] = await drafts.getMany(["42", "17"]); // [Draft | undefined, Draft | undefined]
+```
+
+It rejects when any value can't be read, rather than resolving with the others: with `store.read_failed` when the driver fails, and `store.invalid_value` when a value is not JSON or fails the [schema](#validating-with-a-schema). To read the others anyway, pass `skipInvalid: true`, as [Skipping values that can't be read](#skipping-values-that-cant-be-read) shows. Drivers that read many keys in one request, such as IndexedDB in one transaction and Workers KV 100 keys per request, read them that way; the others read each key as `get` does.
+
+### `set(key, value, options?)`
 
 Stores `value` under `key`, replacing whatever was there. The value is checked and turned into JSON text when you call `set`, before anything is written, so changing the object afterwards changes nothing stored:
 
@@ -65,15 +77,17 @@ await saving;
 
 `set` does not run the schema; it only checks that the value is JSON, as [Values](#values) describes. Storing `undefined` is refused too: call `delete` to remove a key.
 
+`options.ttl` gives this value its own lifetime, replacing the store's `ttl`; see [Values that expire](#values-that-expire).
+
 ### `has(key)`
 
-Resolves to `true` when anything is stored under `key`. It does not parse or validate the stored text, so it is `true` for a value that `get` would reject as invalid. Use it to tell "never saved" from "saved", and `get` to read the value.
+Resolves to `true` when a value that has not expired is stored under `key`. It does not parse or validate the stored text, so it is `true` for a value that `get` would reject as invalid. Use it to tell "never saved" from "saved", and `get` to read the value.
 
 ### `delete(key)`
 
 Removes `key`. Removing a key that is not there succeeds, so you never need to check first.
 
-### `update(key, updater)`
+### `update(key, updater, options?)`
 
 Reads the value under `key`, passes it to `updater`, and stores what `updater` returns, with no other call on that key, through the same driver object, in between. It resolves to what `updater` returned.
 
@@ -91,7 +105,7 @@ What `updater` returns decides what happens:
 - **A value** is stored, after the same JSON check as `set`.
 - **`undefined`** removes the key. `(current) => current && { ...current, title: "Hello" }` therefore changes a draft that exists and leaves a missing one missing.
 
-`updater` receives `undefined` when nothing is stored, and may be `async`. While it runs, other calls on the same key through the same driver object wait, so keep it short and avoid awaiting anything slow in it: everything else on that key is standing in line behind it.
+`updater` receives `undefined` when nothing is stored or the value has expired, and may be `async`. While it runs, other calls on the same key through the same driver object wait, so keep it short and avoid awaiting anything slow in it: everything else on that key is standing in line behind it.
 
 When something fails, nothing half-happens:
 
@@ -102,9 +116,11 @@ When something fails, nothing half-happens:
 
 The value `update` resolves to is the one `updater` returned. It is not run through the schema; the next `get` is.
 
+The new value keeps the expiry of the one it replaces, unless `options.ttl` gives it a new lifetime; [Values that expire](#values-that-expire) shows both.
+
 ### `keys()`
 
-Lists the keys of this store, without its prefix, sorted by UTF-16 code unit, which is the default order of `Array.prototype.sort` and the same on every runtime:
+Lists the keys of this store whose values have not expired, without its prefix, sorted by UTF-16 code unit, which is the default order of `Array.prototype.sort` and the same on every runtime:
 
 ```ts
 await drafts.keys(); // ["17", "42", "Z", "a"]
@@ -112,13 +128,76 @@ await drafts.keys(); // ["17", "42", "Z", "a"]
 
 The sort compares code units, not human alphabetical order, so `"Z"` comes before `"a"` and `"10"` before `"9"`. It is the same on every runtime and convincing to no human, so sort again with `Intl.Collator` for display.
 
-How much a listing costs depends on the driver: some read every key they hold to find the ones under a prefix. [Drivers](drivers.md#choosing-a-driver) compares them.
+How much a listing costs depends on the driver: some read every key they hold to find the ones under a prefix, and the file system and drivers you write without `expiries` read every value too, to leave out expired ones. [Drivers](drivers.md#choosing-a-driver) compares them.
+
+### `entries(options?)`
+
+Reads every key of this store with its value, as `[key, value]` pairs sorted by key as `keys()` sorts them, leaving out values that have expired:
+
+```ts
+const all = await drafts.entries(); // [["17", draft17], ["42", draft42]]
+```
+
+It rejects as `getMany` does when any value can't be read, and takes `skipInvalid` the same way. IndexedDB, Durable Objects and Workers KV read the keys and values together, the last in requests of 100 keys; the other drivers list the keys, then read each one.
 
 ### `clear()`
 
 Removes every key of this store, and only those: keys outside its prefix stay. On a driver that removes keys one at a time, a failure part of the way leaves some keys removed and others not; [Drivers](drivers.md) says which drivers clear all at once.
 
 A store with no prefix sees every key its driver holds, so its `clear()` removes all of them. On `localStorage` that includes keys other scripts on your site wrote. Give every store a prefix unless it truly owns the whole backend.
+
+### `removeExpired()`
+
+Deletes every value of this store that has [expired](#values-that-expire), and only those. Values that have not expired, values without an expiry, and keys outside the prefix stay. When a deletion fails, it still waits for the others, then rejects with `store.write_failed`; call it again to finish.
+
+## Values that expire
+
+Give a value a lifetime when it must not outlive a deadline: a session, a one-time code, a cached response, a rate-limit window. A lifetime (`ttl`) is in milliseconds, counted from when the value is written: the `set` call, or the moment `update`'s updater returns. Set one for the whole store, or per write:
+
+```ts
+const codes = createStore<string>({ driver, prefix: "code:", ttl: 10 * 60 * 1000 }); // ten minutes
+
+await codes.set("alice", "493817"); // expires in ten minutes
+await codes.set("bob", "220145", { ttl: 60 * 1000 }); // this one in one minute
+```
+
+Once its lifetime has passed, a value reads as absent: `get` resolves to `undefined`, `has` to `false`, `keys()` leaves it out, and `update` passes `undefined` to its updater. Expiry is to the millisecond, by the clock of whatever runs the store (`Date.now()`).
+
+### Fixed and sliding lifetimes
+
+`update` keeps the expiry the value already has, so a window that started with its first write ends when it would have, however often it changes:
+
+```ts
+const attempts = createStore<number>({ driver, prefix: "attempts:", ttl: 60 * 1000 });
+
+// Counts a user's attempts in the minute that started with their first one.
+const count = await attempts.update(userId, (current = 0) => current + 1);
+```
+
+Give `update` a `ttl` to restart the lifetime instead, as a session that stays alive while it is used does:
+
+```ts
+await sessions.update(id, (session) => session && { ...session, seenAt: Date.now() }, { ttl: 30 * 60 * 1000 });
+```
+
+When there is no value yet, or it has expired, the new value takes the `ttl` of the call, or else of the store. `set` always starts a new lifetime: its own `ttl`, the store's, or none.
+
+A lifetime `set` starts counts from the call. One `update` starts counts from when its updater returns, so an updater that takes a minute moves the deadline a minute later; an `update` that keeps the current expiry leaves it where it was.
+
+### Removing expired values
+
+Reads never delete anything, since on Workers KV a delete is a write and a key takes about one write per second. Expired values stay in storage, taking space, until `removeExpired()` deletes them. The package schedules nothing, so call it where your app already runs code on a schedule:
+
+- **In a browser**, when the app starts, or from a `setInterval`.
+- **On Node.js**, at startup and from a timer.
+- **In a Durable Object**, from its `alarm()`, which the object owns.
+- **In a Worker**, from a Cron Trigger. Workers KV deletes expired values itself, a minute or more after they expire, so a KV store needs `removeExpired()` only when its values must leave sooner, or expire after early 2038, past the latest expiry KV takes.
+
+`removeExpired()` takes its turn on every key of the store, as `clear()` does, so a value written again through the same driver object while it waits is never deleted. That order holds only within one driver object: a write through another one over the same backend, such as another process on the same directory, can land between the listing and the deletion, and be deleted. Run `removeExpired()` where nothing else writes the store's keys at the same time, such as at startup, or accept that such a write can be lost.
+
+### How an expiring value is stored
+
+A value with an expiry is stored as a short header and then its JSON: `!e:1767225600000;{"user":"alice"}`, the number being when it expires, in milliseconds since 1970. A value without an expiry is plain JSON, as before expiry existed, so data 0.1.0 wrote reads as it did. Version 0.1.0 of the package itself does not read the header, and rejects such a value with `store.invalid_value`: update every app that shares the data before writing values that expire.
 
 ## Keys and prefixes
 
@@ -220,11 +299,11 @@ await Promise.all([drafts.update("42", (current) => current && { ...current, edi
 
 Two `get`-then-`set` pairs in the same situation would both read the old value and one edit would be lost, with no error to show for it; use `update` whenever the new value depends on the old one.
 
-While an updater runs, its key is held. An updater that awaits another call on the same key, or `keys()` or `clear()` of a store covering it, through the same driver, never finishes: that call waits for the update, which waits for the updater. Read what the updater needs before calling `update`.
+While an updater runs, its key is held. An updater that awaits another call on the same key, `getMany` naming it, or `keys()`, `entries()`, `clear()` or `removeExpired()` of a store covering it, through the same driver, never finishes: that call waits for the update, which waits for the updater. Read what the updater needs before calling `update`.
 
 Calls on different keys do not wait for each other.
 
-`keys()` and `clear()` take their place in that order for every key under the store's prefix. They wait for every call already made on such a key, so a `set` you started before `keys()` shows up in its list, except on [Cloudflare KV](drivers.md#cloudflare-workers-kv), whose listings lag behind writes, and calls made after them on such a key wait in turn: `drafts.clear()` followed by `drafts.set("42", draft)`, without awaiting the `clear()`, always ends with `"42"` stored.
+`getMany` takes its place in that order for every key it names, as `get` does for one. `keys()`, `entries()`, `clear()` and `removeExpired()` take their place for every key under the store's prefix. They wait for every call already made on such a key, so a `set` you started before `keys()` or `entries()` shows up in its list, except on [Cloudflare KV](drivers.md#cloudflare-workers-kv), whose listings lag behind writes, and calls made after them on such a key wait in turn: `drafts.clear()` followed by `drafts.set("42", draft)`, without awaiting the `clear()`, always ends with `"42"` stored.
 
 ### What is not ordered
 
@@ -301,14 +380,33 @@ Avoid layouts where two keys must agree, such as a list of draft ids kept beside
 
 ### Loading a collection
 
-To show every draft, list the keys and read each value. Start all the reads at once rather than awaiting each in turn: calls on different keys do not wait for each other, so they overlap.
+To show every draft, read them with `entries()`, which gives each key with its value in one call:
 
 ```ts
-const ids = await drafts.keys();
-const all = await Promise.all(ids.map((id) => drafts.get(id)));
+const all = await drafts.entries();
 ```
 
-On IndexedDB each read is its own transaction, and that cost adds up. In one measurement on a desktop, reading 500 small values one after another took 80 to 230 ms in Chromium and Firefox, and starting them together took 25 to 40 ms. At 5,000 values, together took 300 to 550 ms, which a user notices when a screen opens.
+To show some of them, such as the drafts a user pinned, read those keys with `getMany`:
+
+```ts
+const pinned = await drafts.getMany(pinnedIds);
+```
+
+Both read in as few requests as the driver allows. Reading each key with `get` instead costs one request per key: on IndexedDB each `get` is its own transaction, and in one measurement on a desktop, reading 500 small values one after another took 80 to 230 ms in Chromium and Firefox, and starting them together took 25 to 40 ms. On Workers KV, each `get` counts toward the Worker's limit of operations per invocation, while a bulk read of 100 keys counts once.
+
+### Skipping values that can't be read
+
+One value that no longer fits the schema, say a draft saved before a field became required, makes `entries()` reject, and the whole screen fails with it. Pass `skipInvalid: true` to get the values that could be read, and the keys of the ones that couldn't:
+
+```ts
+const { entries, invalid } = await drafts.entries({ skipInvalid: true });
+// entries: [["17", draft17]]
+// invalid: [{ key: "42", reason: "schema" }]
+```
+
+`reason` is `"not_json"` when the stored text is not JSON, and `"schema"` when the schema rejected the value. The result never holds the value itself or the schema's messages, since either can quote stored data; to look at a value the schema rejected, read it through a store over the same driver and prefix with no schema. A value that is not JSON can't be read through any store: read its text from the driver, as `driver.get(prefix + key)`. `getMany(keys, { skipInvalid: true })` resolves to `{ values, invalid }`, with `undefined` in the place of each invalid value and each invalid key listed once. A failing backend still rejects with `store.read_failed`: only the values are skipped, never the reads.
+
+What to do with an invalid key is the app's call: show the rest and offer to delete it, migrate it, or log the key.
 
 ### Finding records by what they hold
 
@@ -323,7 +421,7 @@ Move the data when the app needs any of these, since each needs a database's ind
 - **Opening a screen that reads many thousands of records**, where even reads started together take too long.
 - **Several tabs, processes or devices changing the same records**, where the last write winning would lose someone's change.
 
-IndexedDB used directly has indexes and transactions in the browser, and `node:sqlite` does on Node.js. Because every value is plain JSON, moving the data is a loop over `keys()`.
+IndexedDB used directly has indexes and transactions in the browser, and `node:sqlite` does on Node.js. Because every value is plain JSON, moving the data is a loop over `entries()`.
 
 ## Next
 

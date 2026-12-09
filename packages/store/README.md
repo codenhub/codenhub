@@ -59,7 +59,7 @@ Every method returns a promise. A mistake in your code, such as an empty key or 
 
 ## Notes
 
-- **A key-value store, not a database.** There are no queries, indexes, or transactions across keys, and no expiry. Use IndexedDB directly, SQLite, D1, or a database server when you need them.
+- **A key-value store, not a database.** There are no queries, indexes, or transactions across keys. Use IndexedDB directly, SQLite, D1, or a database server when you need them.
 - **Last write wins across processes.** Ordering holds for calls through one driver object. Two tabs, two processes on one directory, or two Workers writing one KV key can overwrite each other; [Using a store](docs/stores.md#ordering-and-concurrency) explains.
 - **Stores do not notify each other.** A change made in one tab is not announced to another.
 - **Values are JSON text only.** There is no binary or `Blob` support, and every call is asynchronous.

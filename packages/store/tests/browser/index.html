@@ -45,15 +45,15 @@
           localStorage.clear();
         }
       };
-      // Opens a database at `version`, with the driver's object store or without any, then stores and reads
-      // a value through the driver.
+      // Opens a database at `version`, with the one object store 0.1.0 created and a value in it, or without
+      // any, then stores and reads a value through the driver, and reads the earlier value.
       window.openUpgraded = async (version, withEntries) => {
         const database = `upgraded-${crypto.randomUUID()}`;
         await new Promise((resolve, reject) => {
           const request = indexedDB.open(database, version);
           request.onupgradeneeded = () => {
             if (withEntries) {
-              request.result.createObjectStore("entries");
+              request.result.createObjectStore("entries").put("7", "earlier");
             }
           };
           request.onsuccess = () => {
@@ -64,8 +64,8 @@
         });
         const values = store.createStore({ driver: store.indexedDbDriver({ database }) });
         try {
-          await values.set("k", 1);
-          return await values.get("k");
+          await values.set("k", 1, { ttl: 60_000 });
+          return [await values.get("k"), (await values.get("earlier")) ?? null];
         } catch (error) {
           return error instanceof store.StoreError ? error.code : String(error);
         }
