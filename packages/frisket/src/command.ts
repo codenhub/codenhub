@@ -221,8 +221,8 @@ async function build(options: BuildOptions, io: CliIo): Promise<string> {
      short name, still leaves it out. The output itself is not followed: a link
      there is replaced, as other build tools replace one. */
   const resolved = path.join(await realPathOf(path.dirname(output)), path.basename(output));
-  const { classes, words } = await findUsed(config.sources, readContent(entries, io.cwd, resolved, given));
-  const found = foundIn(words);
+  const { classes, names } = await findUsed(config.sources, readContent(entries, io.cwd, resolved, given));
+  const found = foundIn(names);
 
   const written: string[] = [];
 
@@ -243,32 +243,33 @@ async function build(options: BuildOptions, io: CliIo): Promise<string> {
   return output;
 }
 
-/* The classes each source claimed in the files, and every word they hold. A
+/* The classes each source claimed in the files, and the elements, ids, and
+   attributes they name. A
    file that starts with this command's head, which an earlier build wrote, or
    that a source takes for a copy of its own, names every class it holds, so it
    is not read. */
 async function findUsed(
   sources: readonly Source[],
-  contents: Iterable<string>,
-): Promise<{ classes: Map<Source, Set<string>>; words: Set<string> }> {
+  contents: Iterable<{ file: string; text: string }>,
+): Promise<{ classes: Map<Source, Set<string>>; names: Set<string> }> {
   const claims = new Claims(sources);
   const classes = new Set<string>();
-  const words = new Set<string>();
+  const names = new Set<string>();
 
   // One file at a time, so a broad glob holds only the file being read and what was found so far.
-  for (const content of contents) {
+  for (const { file, text } of contents) {
     // oxlint-disable-next-line no-await-in-loop -- one file at a time, as the loop reads them
-    const shown = await claims.read(content);
+    const shown = await claims.read(file, text);
 
     for (const name of shown.classes) {
       classes.add(name);
     }
-    for (const word of shown.words) {
-      words.add(word);
+    for (const name of shown.names) {
+      names.add(name);
     }
   }
 
-  return { classes: claims.split(classes), words };
+  return { classes: claims.split(classes), names };
 }
 
 /* The config `--config` names, or the first of `CONFIG_FILES` in the working
@@ -473,7 +474,12 @@ function kindOf(stats: { isDirectory(): boolean; isFIFO(): boolean; isSocket(): 
    case Windows ignores. A wildcard stays out of `node_modules` unless the
    entry names it: a dependency's demo page would keep classes no template
    uses. */
-function readContent(entries: readonly string[], cwd: string, output: string, given: string): Iterable<string> {
+function* readContent(
+  entries: readonly string[],
+  cwd: string,
+  output: string,
+  given: string,
+): Generator<{ file: string; text: string }, void, undefined> {
   const files = new Set<string>();
 
   for (const entry of entries) {
@@ -497,7 +503,12 @@ function readContent(entries: readonly string[], cwd: string, output: string, gi
     }
   }
 
-  return readFiles(files, { cwd, failOnUnreadable: true });
+  // One file at a time, each named, so its language picks its reader.
+  for (const file of files) {
+    for (const text of readFiles([file], { cwd, failOnUnreadable: true })) {
+      yield { file, text };
+    }
+  }
 }
 
 function assertNodeVersion(nodeVersion: string): void {

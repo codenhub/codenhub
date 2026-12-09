@@ -50,7 +50,7 @@ export class ProjectScan {
   #named: Set<string> = new Set();
   #byFile = new Map<string, Shown>();
   #classes = new Map<string, number>();
-  #words = new Map<string, number>();
+  #names = new Map<string, number>();
 
   constructor(options: ScanOptions) {
     this.#options = options;
@@ -60,7 +60,7 @@ export class ProjectScan {
     );
   }
 
-  /* Whether reading every file changed the classes or words. A `content` entry
+  /* Whether reading every file changed the classes or names. A `content` entry
      that matches no file fails startup; once running, it matches nothing, as
      when its last file is deleted. */
   async scanAll({ isStartup }: { isStartup: boolean }): Promise<boolean> {
@@ -69,29 +69,29 @@ export class ProjectScan {
 
     for (const file of named) {
       // oxlint-disable-next-line no-await-in-loop -- one file at a time, so a large project holds one file's text
-      byFile.set(file, await this.#read(readNamed(this.#options.label, file)));
+      byFile.set(file, await this.#read(file, readNamed(this.#options.label, file)));
     }
     for (const file of walk(this.#options.label, { root: this.#options.root, skip: this.#skip })) {
       if (!named.has(file) && !STYLESHEET.test(file)) {
         // oxlint-disable-next-line no-await-in-loop -- as above
-        byFile.set(file, await this.#read(readWalked(this.#options.label, file)));
+        byFile.set(file, await this.#read(file, readWalked(this.#options.label, file)));
       }
     }
 
     const classes = countAll([...byFile.values()].map((shown) => shown.classes));
-    const words = countAll([...byFile.values()].map((shown) => shown.words));
-    const isChanged = !isSameKeys(classes, this.#classes) || !isSameKeys(words, this.#words);
+    const names = countAll([...byFile.values()].map((shown) => shown.names));
+    const isChanged = !isSameKeys(classes, this.#classes) || !isSameKeys(names, this.#names);
 
     this.#named = named;
     this.#byFile = byFile;
     this.#classes = classes;
-    this.#words = words;
+    this.#names = names;
 
     return isChanged;
   }
 
   /* Whether a file created, changed, or deleted since changes the classes or
-     words the project shows. A file the scan does not read changes
+     names the project shows. A file the scan does not read changes
      nothing, and a `.gitignore` the walk reads changes which files it reads,
      so every file is read again. */
   async change(file: string, event: FileEvent): Promise<boolean> {
@@ -109,23 +109,23 @@ export class ProjectScan {
       this.#named.add(file);
       await waitUntilWritten(file);
 
-      return this.#record(file, await this.#read(readNamed(this.#options.label, file)));
+      return this.#record(file, await this.#read(file, readNamed(this.#options.label, file)));
     }
     if (STYLESHEET.test(file) || !isWalkedOrFail(this.#options.label, { root, skip: this.#skip }, file)) {
       return false;
     }
     await waitUntilWritten(file);
 
-    return this.#record(file, await this.#read(readWalked(this.#options.label, file)));
+    return this.#record(file, await this.#read(file, readWalked(this.#options.label, file)));
   }
 
   classes(): Set<string> {
     return new Set(this.#classes.keys());
   }
 
-  // Every word the project's files hold, for the elements, ids, and attributes they may name.
-  words(): Set<string> {
-    return new Set(this.#words.keys());
+  // The elements, ids, and attributes the project's files name, marked as `Shown` marks them.
+  names(): Set<string> {
+    return new Set(this.#names.keys());
   }
 
   // The files read, which a build in watch mode watches, each `.gitignore` above the root included.
@@ -151,7 +151,7 @@ export class ProjectScan {
     const after = shown ?? NOTHING;
     // Both are counted, so neither `||` may skip the second.
     const isClassChanged = recount(this.#classes, before.classes, after.classes);
-    const isWordChanged = recount(this.#words, before.words, after.words);
+    const isNameChanged = recount(this.#names, before.names, after.names);
 
     if (shown === undefined) {
       this.#byFile.delete(file);
@@ -159,11 +159,11 @@ export class ProjectScan {
       this.#byFile.set(file, shown);
     }
 
-    return isClassChanged || isWordChanged;
+    return isClassChanged || isNameChanged;
   }
 
-  async #read(text: string | undefined): Promise<Shown> {
-    return text === undefined ? NOTHING : this.#options.claims.read(text);
+  async #read(file: string, text: string | undefined): Promise<Shown> {
+    return text === undefined ? NOTHING : this.#options.claims.read(file, text);
   }
 }
 

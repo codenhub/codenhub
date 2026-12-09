@@ -22,13 +22,13 @@ The class is in your markup, the rule is in the source's stylesheet, and the out
 
 ## An element's, id's, or attribute's rule is missing
 
-A rule such as `table { … }`, `#main { … }`, or `[data-state] { … }` ships only when a file `frisket` reads holds the word: `table`, `main`, or `data-state`. HTML that only reaches the page at runtime, from a CMS, a database, or a component inside `node_modules`, is never read, and neither is an attribute set through `setAttribute` with a name built at runtime. Write the word in a file that is read, as in a comment beside the code that renders it.
+A rule such as `table { … }`, `#main { … }`, or `[data-state] { … }` ships only when a file `frisket` reads shows the name in its role: a `<table>` tag or a `"table"` string, an `id="main"`, a `data-state` attribute. HTML that only reaches the page at runtime, from a CMS, a database, or a component inside `node_modules`, is never read, and neither is an attribute set through `setAttribute` with a name built at runtime. A comment or prose no longer counts, as [Finding classes](finding-classes.md#each-file-by-its-language) explains. Write the name as a string beside the code that renders it, or list it in a text file the route reads.
 
 ## A rule ships that nothing uses
 
 `frisket` keeps a rule whenever it cannot prove the rule unused. The usual reasons:
 
-- **The word appears somewhere.** A comment, a test fixture, a Markdown post, or a string that happens to be `card` keeps `.card`, and the word `table` anywhere keeps `table { … }`. That is the price of reading text: an extra rule, never a missing one. Exclude the file through `.gitignore`, or narrow your `--content` globs.
+- **A file shows the name.** A string that happens to be `"card"` keeps `.card`, a test fixture's `<table>` keeps `table { … }`, and any Markdown file keeps the elements Markdown renders, `table` and `pre` among them. A file read as words, such as `.json`, `.yaml`, or `.py`, shows every word it holds. That is the price of reading without running: an extra rule, never a missing one. Exclude the file through `.gitignore`, or narrow your `--content` globs.
 - **Build output is read back.** Under PostCSS, a build folder that `.gitignore` does not exclude is read like any other, and it names every class your last build kept. Ignore it. The command never reads its own output, and skips any file that starts with `/*! frisket */`.
 - **A copy of a package's stylesheet is read.** A copy the source does not recognize, such as one you edited, names every class it holds. Leave that folder out of `--content`, or ignore it.
 - **The rule needs nothing `frisket` checks.** `body`, `:root`, `[open]`, `@font-face`, `@keyframes`, and `@property` always stay, since every page has a body and a root, and the browser sets `open` itself.

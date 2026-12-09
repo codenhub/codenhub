@@ -1,4 +1,5 @@
-import { findClasses, findWords } from "./classes.ts";
+import { findClasses } from "./classes.ts";
+import { readByLanguage } from "./readers.ts";
 import type { Config, Source } from "./source.ts";
 import { type Found, parse, serialize, trimFound } from "./tree.ts";
 
@@ -9,13 +10,16 @@ export const HEAD_BYTES = 1024;
 /** A file the command wrote, which names every class an earlier build kept. */
 export const OWN_HEAD = /^\s*\/\*! frisket[\s*]/;
 
-/** What a project file shows: the classes sources claimed in it, and every word, for the elements, ids, and attributes it may name. */
+/**
+ * What a project file shows: the classes sources claimed in it, and the elements, ids, and
+ * attributes it names, each marked with its role, as `<table`, `#main`, and `[data-state`.
+ */
 export interface Shown {
   readonly classes: ReadonlySet<string>;
-  readonly words: ReadonlySet<string>;
+  readonly names: ReadonlySet<string>;
 }
 
-export const NOTHING: Shown = { classes: new Set(), words: new Set() };
+export const NOTHING: Shown = { classes: new Set(), names: new Set() };
 /** The lowest Node.js line the command and the plugins run on, as `engines.node` states it. */
 export const MIN_NODE_MAJOR = 24;
 
@@ -49,13 +53,29 @@ export class Claims {
     return claimed;
   }
 
-  /** What `text` shows, or nothing for a file this package wrote or a source takes for a copy of its own. */
-  async read(text: string): Promise<Shown> {
+  /**
+   * What `text`, the file `file`'s, shows, read by its language, or nothing for a file this
+   * package wrote or a source takes for a copy of its own.
+   */
+  async read(file: string, text: string): Promise<Shown> {
     if (OWN_HEAD.test(text.slice(0, HEAD_BYTES)) || (await this.#isCopy(text))) {
       return NOTHING;
     }
 
-    return { classes: new Set(findClasses(text, this.known)), words: new Set(findWords(text)) };
+    const reading = readByLanguage(file, text);
+    const names = new Set<string>();
+
+    for (const element of reading.elements) {
+      names.add(`<${element}`);
+    }
+    for (const id of reading.ids) {
+      names.add(`#${id}`);
+    }
+    for (const attribute of reading.attributes) {
+      names.add(`[${attribute}`);
+    }
+
+    return { classes: new Set(findClasses(reading.classText.join("\n"), this.known)), names };
   }
 
   /** The classes each source claimed among `words`. */
@@ -100,9 +120,13 @@ export async function askAsync<T>(source: Source, call: () => T | Promise<T>): P
   }
 }
 
-/** What the project's `words` show as elements, ids, and attribute names. */
-export function foundIn(words: ReadonlySet<string>): Found {
-  return { elements: new Set([...words].map((word) => word.toLowerCase())), ids: words, attributes: words };
+/** The elements, ids, and attributes the project's files name, from their names marked as {@link Shown} marks them. */
+export function foundIn(names: ReadonlySet<string>): Found {
+  return {
+    elements: { has: (name) => names.has(`<${name}`) },
+    ids: { has: (name) => names.has(`#${name}`) },
+    attributes: { has: (name) => names.has(`[${name}`) },
+  };
 }
 
 /**

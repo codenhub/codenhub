@@ -128,6 +128,52 @@ describe("build", () => {
     expect(await readOutput()).toBe(`/*! frisket */\n${LAYER_ORDER}button{color:red}.card{color:navy}`);
   });
 
+  // The reproduction in #869, with a stylesheet shaped as @codenhub/styles' is.
+  it("keeps no rule for a keyword, a comment, prose, or a tag, and drops a nested rule whose class is missing", async () => {
+    await writeFile(
+      path.join(project, "app.css"),
+      [
+        "table{border-collapse:collapse}pre,code{font-family:monospace}",
+        ".btn{color:red}.primary{color:blue}.switch{color:green}.code{color:gray}.box{color:navy}.quote{color:teal}",
+        ".table{width:100%}.surface{color:black}.progress{color:white}",
+        ".card{color:red;.title{color:blue}}",
+        "",
+      ].join("\n"),
+    );
+    await writeFile(
+      path.join(project, "issue.config.mjs"),
+      `import { css } from ${JSON.stringify(pathToFileURL(path.resolve("src/index.ts")).href)};
+export default { sources: [css(${JSON.stringify(path.join(project, "app.css"))})] };
+`,
+    );
+    await writeFile(
+      path.join(project, "app", "views", "show.html"),
+      `<button class="btn primary">Save</button>\n<div class="card"><table><!-- surface --></table></div>\n`,
+    );
+    await writeFile(
+      path.join(project, "app", "views", "app.js"),
+      `// the code box\nswitch (progress) { case 1: break; }\nconst t = "cta.quote";\n`,
+    );
+
+    expect(
+      await build(
+        "build",
+        "--config",
+        "issue.config.mjs",
+        "-c",
+        "app/views/show.html",
+        "-c",
+        "app/views/app.js",
+        "-o",
+        "app.out.css",
+      ),
+    ).toBe(0);
+
+    expect(await readOutput("app.out.css")).toBe(
+      `/*! frisket */\n${LAYER_ORDER}table{border-collapse:collapse}\n.btn{color:red}.primary{color:blue}.quote{color:teal}\n.card{color:red;}\n`,
+    );
+  });
+
   it("rewrites a plain stylesheet's relative paths to reach the same files from the output", async () => {
     const widgets = path.join(project, "vendor", "widgets.css");
 
@@ -213,7 +259,7 @@ export default { sources: [css(${JSON.stringify(path.join(project, "app.src.css"
   it("reads a word no source claims again by its parts, and a claimed one whole", async () => {
     await writeFile(
       path.join(project, "app", "views", "show.html"),
-      '<div class="px-1.5"></div><a class:primary={on} data-x="styles.btn">\n',
+      '<div class="px-1.5"></div><a class:primary={on}></a><script>el.className = styles.btn;</script>\n',
     );
 
     expect(await build("build", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(0);

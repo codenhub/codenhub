@@ -50,8 +50,7 @@ Each reader is a tolerant tokenizer, not a parser. It never fails on a file it d
 | `.html`, `.htm`, `.vue`, `.svelte`, `.astro`, and HTML templates (`.njk`, `.hbs`, `.liquid`, `.erb`, `.twig`, `.php`) | Markup   |
 | `.js`, `.mjs`, `.cjs`, `.ts`, `.mts`, `.cts`, `.jsx`, `.tsx`                                                          | Script   |
 | `.md`, `.markdown`, `.mdx`                                                                                            | Markdown |
-| `.json`, `.yaml`, `.yml`, `.toml`                                                                                     | Data     |
-| Anything else, `.pug`, `.haml`, `.slim`, `.py`, and `.rb` among them                                                  | Words    |
+| Anything else, `.json`, `.yaml`, `.pug`, `.haml`, `.slim`, `.py`, and `.rb` among them                                | Words    |
 
 ### Markup
 
@@ -59,30 +58,28 @@ Each reader is a tolerant tokenizer, not a parser. It never fails on a file it d
 - **An attribute name is an attribute**, and `id`'s value is an id.
 - **Class values hold classes**: `class`, `className`, Vue's `:class` and `v-bind:class`, Astro's `class:list`, and Angular's `[ngClass]` and `[class.name]`. Svelte's `class:name` directive names `name`. A value that is an expression, as `:class="{ active: isOn }"`, is read by the script reader.
 - **Template code is read as words, in every role**: `<% %>`, `<?php ?>`, `{{ }}`, `{% %}`, and a `{…}` expression in `.vue`, `.svelte`, or `.astro`. It may print a class from a variable, as `<%= tag.div class: "card" %>`, in a language the reader does not know.
-- **`<script>` and Astro's `---` front matter hold script**, read by the script reader. **`<style>` is skipped**, as stylesheets are, since a property value is a word too.
+- **`<script>` and Astro's `---` front matter hold script**, read by the script reader. A `<script>` whose `type` is not JavaScript, as `text/x-template` or `application/json`, holds a template or data and is read as words. **`<style>` is skipped**, as stylesheets are, since a property value is a word too.
+- **An event handler or a directive holds script**: `onclick`, Vue's `@click` and `v-if`, Alpine's `x-data`, Angular's `(click)` and `*ngIf`, read by the script reader, since `x-bind:class="open ? 'menu' : ''"` may name a class.
 - **Text between tags shows nothing.** Prose keeps no rule.
 
 ### Script
 
 - **A string shows every role.** `"table"` may be `createElement("table")` or `classList.add("table")`, so it counts as an element, a class, an id, and an attribute. A template literal's text outside `${…}` counts too.
 - **An object key shows a class**, as `switch` in `clsx({ switch: isOn })`.
+- **A property after a dot shows a class**, as `card` in a CSS module's `styles.card`. It also counts `log` in `console.log`, which keeps a rule only when a source claims `log`.
 - **`dataset.state` shows the attribute `data-state`**, with camel case turned into dashes as the DOM does.
-- **In `.jsx` and `.tsx`**, a tag is read by the markup reader.
+- **A tag is read by the markup reader**: a `<` where an expression starts, as after `return`, `(`, `=`, or `,`, and every `</`. This holds in every script file, not only `.jsx` and `.tsx`, since a React project may write JSX in `.js`. A comparison read as a tag keeps more, never less.
 - **Comments and other identifiers show nothing**, so the keyword `switch` and a variable named `progress` keep no rule.
 
 ### Markdown
 
 - **A Markdown file shows every element CommonMark and GitHub's tables, task lists, and strikethrough can render**: headings, paragraphs, lists, `table`, `pre` and `code`, `blockquote`, `hr`, `img`, `a`, `em`, `strong`, `del`, and `input`. A file rendered from `| a | b |` never writes `<table>`, and a fixed list is simpler and safer than reading which syntax each file uses.
-- **HTML, and in `.mdx` JSX, is read by the markup reader.** Front matter is read by the data reader.
+- **HTML, and in `.mdx` JSX, is read by the markup reader.** Front matter is read as words.
 - **Prose shows nothing.**
-
-### Data
-
-Every string shows every role, as in a script, since a CMS export or a site's YAML may hold the classes a template prints.
 
 ### Words
 
-A file of any other type is read as words: every word, read again by its parts around `:`, `.`, and `/`, counts in every role, and `dataset.state` shows `data-state`, as in a script. Pug's `table.data` and Haml's `%table.data` write elements and classes without markup, and a Python or Ruby view may build HTML in its own syntax, so a reader that guessed would drop what they use. Rejected: **reading them as plain text with no roles**, which would keep no element they write.
+A file of any other type is read as words: every word, read again by its parts around `:`, `.`, and `/`, counts in every role, and `dataset.state` shows `data-state`, as in a script. A CMS export or a site's YAML may hold the classes a template prints, unquoted as often as quoted, so data files are read this way too. Pug's `table.data` and Haml's `%table.data` write elements and classes without markup, and a Python or Ruby view may build HTML in its own syntax, so a reader that guessed would drop what they use. Rejected: **reading them as plain text with no roles**, which would keep no element they write.
 
 ### What claims a class
 

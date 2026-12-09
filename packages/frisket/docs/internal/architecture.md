@@ -24,9 +24,11 @@ A hand-written stylesheet parses too, which is what `css(file)` relies on. A nes
 
 ## Finding classes
 
-`findClasses` in `src/classes.ts` reads text as words of the characters a class may hold, `:`, `.`, and `/` among them, and yields those a set of known classes holds, or anything that answers `has`, with the second readings around a colon, a dot, or a slash that [Generator](../../../styles/docs/internal/generator.md#decimals-and-fractions) in `@codenhub/styles` records. `findWords` yields every word and its parts, the words an element, id, or attribute name is looked up in, with `data-motion` for `dataset.motion`.
+`findClasses` in `src/classes.ts` reads text as words of the characters a class may hold, `:`, `.`, and `/` among them, and yields those a set of known classes holds, or anything that answers `has`, with the second readings around a colon, a dot, or a slash that [Generator](../../../styles/docs/internal/generator.md#decimals-and-fractions) in `@codenhub/styles` records. `findWords` yields every word and its parts, with `data-motion` for `dataset.motion`, for a file read as words.
 
-`Claims` in `src/claims.ts` asks each source's `isClass` once per word, hands each source only the words it claimed, and gives a word two sources claim to both. `read` returns both for a file, the classes and the words. It skips a file that starts with the head `/*! frisket */`, within its first 1,024 bytes, and one that a source's `isCopy` claims. It also checks a configuration (`checkConfig`) and wraps a source's failure in an error that names the source.
+`readByLanguage` in `src/readers.ts` picks a reader by the file's extension, as [Trimming CSS](../../../../docs/specs/css-trim.md#what-a-file-shows) designs: markup, script, Markdown, or words. Each is a tolerant tokenizer that returns the text in the class role, which `findClasses` reads, and the element, id, and attribute names the file shows.
+
+`Claims` in `src/claims.ts` asks each source's `isClass` once per word, hands each source only the words it claimed, and gives a word two sources claim to both. `read` returns both for a file, the classes and the names, each marked with its role (`<table`, `#main`, `[data-state`) in one set. It skips a file that starts with the head `/*! frisket */`, within its first 1,024 bytes, and one that a source's `isCopy` claims. It also checks a configuration (`checkConfig`) and wraps a source's failure in an error that names the source.
 
 ## The layers and the variants
 

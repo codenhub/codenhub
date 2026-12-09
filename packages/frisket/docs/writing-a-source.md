@@ -60,7 +60,7 @@ Where your CSS goes. It is one of two shapes, and the [Vite](vite.md) and [PostC
 
 Whether `word` is one of your classes. It is called synchronously, once for each distinct word in the project, and the answer is remembered, so it may read your data the first time it is called and keep it.
 
-A word arrives whole, variant included: `badge-hot`, `md:badge-hot`, `hover:badge-hot`, or `badge-hot/50`. Claim exactly the forms you write rules for. A word you do not claim, and no other source claims, is read again by its parts around each `:`, `.`, and `/`, as [Finding classes](finding-classes.md#words-not-code) explains, so leaving `md:badge-hot` unclaimed still finds `badge-hot`.
+A word arrives whole, variant included: `badge-hot`, `md:badge-hot`, `hover:badge-hot`, or `badge-hot/50`. Claim exactly the forms you write rules for. A word you do not claim, and no other source claims, is read again by its parts around each `:`, `.`, and `/`, as [Finding classes](finding-classes.md#words-and-their-parts) explains, so leaving `md:badge-hot` unclaimed still finds `badge-hot`.
 
 Claim narrowly. A source that claims every word starting with `b` receives `button`, `body`, and `break`, and writes rules nobody asked for.
 

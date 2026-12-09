@@ -46,7 +46,7 @@ The command refuses to overwrite a file it did not write, and every route fails 
 
 - [Documentation overview](docs/index.md): what `frisket` does and the reading path.
 - [Configuration](docs/configuration.md): the config file, `sources`, `content`, and `css(file)`.
-- [Finding classes](docs/finding-classes.md): how words become classes, and which files each route reads.
+- [Finding classes](docs/finding-classes.md): how each file is read by its language, and which files each route reads.
 - [The command](docs/command.md): `frisket build`, its options, and its errors.
 - [Vite plugin](docs/vite.md) and [PostCSS plugin](docs/postcss.md): setup, import rules, and live update.
 - [Composing classes](docs/composing.md): `@compose`, for a class of your own built from your sources' classes.
@@ -65,7 +65,7 @@ The command refuses to overwrite a file it did not write, and every route fails 
 
 ## Notes
 
-- Classes are found as words in the text of each file, never by running it. A class name built at runtime, such as `"btn-" + kind`, is never found; write the whole name somewhere the project's files hold it.
+- Classes, elements, ids, and attributes are found by reading each file by its language, never by running it. A class name built at runtime, such as `"btn-" + kind`, is never found; write the whole name somewhere the project's files hold it.
 - A stylesheet passed to `css(file)` is trimmed, never extended: it writes no variant the stylesheet does not already compile, and judges a nested rule with its parent's selector, as the browser reads it.
 - `frisket` finds no sources on its own. Installing a package does nothing until the configuration lists its source.
 
@@ -151,7 +151,7 @@ npx frisket build --content "templates/**/*.html" --output static/app.css
 Read these in order the first time. Each page builds on the one before it:
 
 1. [Configuration](docs/configuration.md): the config file, the `sources` and `content` it lists, and `css(file)` for a stylesheet of your own or a third party's.
-2. [Finding classes](docs/finding-classes.md): how `frisket` reads a file into words, which words count as classes, and which files each route reads and skips.
+2. [Finding classes](docs/finding-classes.md): how `frisket` reads each file by its language, which words count, and which files each route reads and skips.
 3. [The command](docs/command.md): `frisket build`, every option, what it writes, and when it refuses to write.
 4. [Vite plugin](docs/vite.md): setup, how imports are replaced, a source's own stylesheet, live update, and `vite build --watch`.
 5. [PostCSS plugin](docs/postcss.md): setup, its place before `postcss-import`, and the import-order rules it enforces.
@@ -275,7 +275,7 @@ How a rule is judged:
 - A selector that excludes what it requires, as `.btn:not(.btn, .primary)`, matches no element and goes, whatever is used.
 - A selector list keeps only its selectors that can match, so `.a, .b` becomes `.b` when only `b` is used.
 - A nested rule is judged with its outer rule's selector in place of `&`, or in front of it when it has no `&`, as the browser reads it. In `.card { color: red; .title { … } &:hover { … } }`, the `.title` rule needs both `card` and `title`, and goes when `title` is not used while the rest of `.card` stays. An outer rule left with no declaration and no nested rule goes too. The copy keeps the nesting as written.
-- An element, id, or attribute name in a selector has to be a word in the project's files too: `table td` needs `table` and `td`, `#main` needs `main`, and `[data-state=open]` needs `data-state`, never its value. Elements match without regard to case. `el.dataset.state` shows `data-state`, as the browser names it.
+- An element, id, or attribute name in a selector has to show in the project's files too, in its role: `table td` needs the tags `table` and `td`, `#main` needs `id="main"`, and `[data-state=open]` needs a `data-state` attribute, never its value. A string shows every role, and [Finding classes](docs/finding-classes.md#each-file-by-its-language) lists what each kind of file shows. Elements match without regard to case. `el.dataset.state` shows `data-state`, as the browser names it.
 - `*`, `html`, `body`, `:root`, a pseudo-class or pseudo-element such as `:hover` or `::before`, and `[open]`, which the browser sets itself on an opened `<details>` or `<dialog>`, need nothing. So a rule such as `body { … }` or `:root { … }` always stays, and so do `@font-face`, `@keyframes`, and `@property`.
 - Inside `@media`, `@supports`, `@layer`, or `@container`, each rule is judged the same way. A `@layer` block left empty stays, because where a layer first appears fixes its place in the cascade.
 
@@ -307,28 +307,37 @@ On every route, each relative path the stylesheet names in an `@import` or a `ur
 
 # Finding classes
 
-A rule ships when a class it needs is found in your project's files. This page explains what "found" means: how a file becomes words, which words count, and which files are read at all. When a rule is missing or one is kept that you expected gone, the answer is almost always here.
+A rule ships when a class it needs is found in your project's files. This page explains what "found" means: how each file is read, which words count, and which files are read at all. When a rule is missing or one is kept that you expected gone, the answer is almost always here.
 
-## Words, not code
+## Each file by its language
 
-`frisket` reads each file as plain text and never runs it, whatever its language: HTML, JSX, a Django template, a Markdown post, a Ruby view. Every run of the characters a class name can hold is a word: letters, digits, `_`, `-`, `:`, `.`, and `/`.
+`frisket` reads each file as text and never runs it. It picks a reader by the file's extension, and each reader counts a word only in the role it plays: a tag name is an element, an attribute name an attribute, an `id` value an id, and a `class` value holds classes. So `<table>` keeps `table { … }` but not `.table`, and prose, comments, and keywords keep nothing.
 
 ```html
-<button class="btn md:btn-lg px-1.5">Save</button>
+<button class="btn md:btn-lg px-1.5" id="save" data-state="idle">Save</button>
 ```
 
-The words here include `button`, `class`, `btn`, `md:btn-lg`, `px-1.5`, and `Save`. Each source then says which words are its classes, and each source gets only the words it claimed. A `css("./src/widgets.css")` source claims the classes `widgets.css` defines; `@codenhub/styles` claims its own classes and the utilities it knows.
+This shows the element `button`, the attribute names `class`, `id`, and `data-state`, the id `save`, and the class words `btn`, `md:btn-lg`, and `px-1.5`. `Save` and `idle` show nothing.
+
+- **Markup**: `.html`, `.htm`, `.vue`, `.svelte`, `.astro`, and HTML templates (`.njk`, `.hbs`, `.liquid`, `.erb`, `.twig`, `.php`). Vue's `:class`, Svelte's `class:active`, Astro's `class:list`, and Angular's `[ngClass]` and `[class.active]` hold classes too. A tag that starts with a capital letter in a component file, as `<DataTable>`, is a component and names no element. Template code, as `{{ }}`, `{% %}`, `<% %>`, `<?php ?>`, or a `{…}` expression in a component file, may print anything, so its words count in every role. `<script>` is read as script and `<style>` is skipped.
+- **Script**: `.js`, `.mjs`, `.cjs`, `.ts`, `.mts`, `.cts`, `.jsx`, and `.tsx`. A string counts in every role, since `"table"` may be `createElement("table")` or `classList.add("table")`. An object key holds a class, as in `clsx({ active: isOn })`, and so does a property after a dot, as a CSS module's `styles.card`. `el.dataset.state` shows the attribute `data-state`. A JSX tag is read as markup, in any of these files. Comments and other identifiers show nothing.
+- **Markdown**: `.md`, `.markdown`, and `.mdx`. A Markdown file shows every element Markdown can render, `table`, `pre`, `code`, and `blockquote` among them, since `| a | b |` never writes `<table>`. HTML in it is read as markup, and prose shows nothing.
+- **Words**: every other file, `.json`, `.yaml`, `.pug`, `.haml`, `.py`, and `.rb` among them. Every word counts in every role, since Pug's `table.data` writes an element and a class without markup.
+
+### Words and their parts
+
+A word is a run of the characters a class name can hold: letters, digits, `_`, `-`, `:`, `.`, and `/`. Each source then says which class words are its classes, and each source gets only the words it claimed. A `css("./src/widgets.css")` source claims the classes `widgets.css` defines; `@codenhub/styles` claims its own classes and the utilities it knows.
 
 A word no source claims is read again by its parts:
 
-- **Around each colon.** Svelte's `class:active={isActive}` and a Ruby hash's `active: true` both find `active`.
-- **Around each dot and slash.** A CSS module's `styles.card` finds `card`. A word such as `px-1.5` or `w-1/2` stays whole when a source claims it, so a dot inside a class is never mistaken for punctuation.
-- **A dot or slash at either end is dropped first**, since no class starts or ends with one: the full stop in `// uses px-1.5.` is punctuation.
+- **Around each colon.** A Ruby hash's `active: true` in a view finds `active`.
+- **Around each dot and slash.** A word such as `px-1.5` or `w-1/2` stays whole when a source claims it, so a dot inside a class is never mistaken for punctuation.
+- **A dot or slash at either end is dropped first**, since no class starts or ends with one.
 
 Because nothing runs, two things follow:
 
-- **A class assembled at runtime is never found.** `` `btn-${size}` `` names `btn-` and `size`, not `btn-lg`. Write each whole name somewhere in your files, even in a lookup table: `const sizes = { lg: "btn-lg", sm: "btn-sm" }`.
-- **A word that only looks like a class keeps its rule.** A post that says "the card game" keeps `.card` and `.game` when a source defines them. The cost is a few extra rules, never a missing one.
+- **A class assembled at runtime is never found.** `` `btn-${size}` `` names `btn-` and `size`, not `btn-lg`. Write each whole name in a string somewhere in your files, even in a lookup table: `const sizes = { lg: "btn-lg", sm: "btn-sm" }`.
+- **A string that only looks like a class keeps its rule.** A label `"card"` keeps `.card` when a source defines it. The cost is a few extra rules, never a missing one.
 
 ## The routes read different files
 
@@ -344,7 +353,7 @@ The command reads only what you name. The plugins read the whole project and let
 
 - **What `.gitignore` excludes**, with git's own rules: the `.gitignore` in the root, in every folder below it, and in every folder above it up to the one that holds `.git`, each relative to its own folder; the last matching line wins, and a deeper file overrides a higher one. The root itself is always read, even when a `.gitignore` above it ignores its folder. `.git/info/exclude` and your global excludes file are not read, so a build writes the same stylesheet on every machine. Matching is case-sensitive everywhere.
 - **`node_modules` and `.git`**, at any depth.
-- **Stylesheets**: `.css`, `.less`, `.sass`, `.scss`, `.styl`, `.stylus`, `.pcss`, `.postcss`, and `.sss`. A property value is a word too, and `border: 1px solid` would keep a `.solid` rule. The `<style>` block of a Vue or Svelte file is read with the rest of the file.
+- **Stylesheets**: `.css`, `.less`, `.sass`, `.scss`, `.styl`, `.stylus`, `.pcss`, `.postcss`, and `.sss`. A property value is a word too, and `border: 1px solid` would keep a `.solid` rule. The `<style>` block of a Vue or Svelte file is skipped for the same reason.
 - **Binary files**: a file with a NUL byte in its first 8,000 bytes, unless it starts with a UTF-16 byte order mark. Only those bytes are read, so a video in `public/` costs nothing.
 - **Under Vite only, the build output and the cache**: `build.outDir` (and each environment's on Vite 6 and newer), Vite's cache folder, and the plugin's own. The PostCSS plugin has no way to know your build output, so it leaves it out only when `.gitignore` does. Ignore your build output, or its classes keep their rules.
 
@@ -851,7 +860,7 @@ Where your CSS goes. It is one of two shapes, and the [Vite](docs/vite.md) and [
 
 Whether `word` is one of your classes. It is called synchronously, once for each distinct word in the project, and the answer is remembered, so it may read your data the first time it is called and keep it.
 
-A word arrives whole, variant included: `badge-hot`, `md:badge-hot`, `hover:badge-hot`, or `badge-hot/50`. Claim exactly the forms you write rules for. A word you do not claim, and no other source claims, is read again by its parts around each `:`, `.`, and `/`, as [Finding classes](docs/finding-classes.md#words-not-code) explains, so leaving `md:badge-hot` unclaimed still finds `badge-hot`.
+A word arrives whole, variant included: `badge-hot`, `md:badge-hot`, `hover:badge-hot`, or `badge-hot/50`. Claim exactly the forms you write rules for. A word you do not claim, and no other source claims, is read again by its parts around each `:`, `.`, and `/`, as [Finding classes](docs/finding-classes.md#words-and-their-parts) explains, so leaving `md:badge-hot` unclaimed still finds `badge-hot`.
 
 Claim narrowly. A source that claims every word starting with `b` receives `button`, `body`, and `break`, and writes rules nobody asked for.
 
@@ -993,13 +1002,13 @@ The class is in your markup, the rule is in the source's stylesheet, and the out
 
 ## An element's, id's, or attribute's rule is missing
 
-A rule such as `table { … }`, `#main { … }`, or `[data-state] { … }` ships only when a file `frisket` reads holds the word: `table`, `main`, or `data-state`. HTML that only reaches the page at runtime, from a CMS, a database, or a component inside `node_modules`, is never read, and neither is an attribute set through `setAttribute` with a name built at runtime. Write the word in a file that is read, as in a comment beside the code that renders it.
+A rule such as `table { … }`, `#main { … }`, or `[data-state] { … }` ships only when a file `frisket` reads shows the name in its role: a `<table>` tag or a `"table"` string, an `id="main"`, a `data-state` attribute. HTML that only reaches the page at runtime, from a CMS, a database, or a component inside `node_modules`, is never read, and neither is an attribute set through `setAttribute` with a name built at runtime. A comment or prose no longer counts, as [Finding classes](docs/finding-classes.md#each-file-by-its-language) explains. Write the name as a string beside the code that renders it, or list it in a text file the route reads.
 
 ## A rule ships that nothing uses
 
 `frisket` keeps a rule whenever it cannot prove the rule unused. The usual reasons:
 
-- **The word appears somewhere.** A comment, a test fixture, a Markdown post, or a string that happens to be `card` keeps `.card`, and the word `table` anywhere keeps `table { … }`. That is the price of reading text: an extra rule, never a missing one. Exclude the file through `.gitignore`, or narrow your `--content` globs.
+- **A file shows the name.** A string that happens to be `"card"` keeps `.card`, a test fixture's `<table>` keeps `table { … }`, and any Markdown file keeps the elements Markdown renders, `table` and `pre` among them. A file read as words, such as `.json`, `.yaml`, or `.py`, shows every word it holds. That is the price of reading without running: an extra rule, never a missing one. Exclude the file through `.gitignore`, or narrow your `--content` globs.
 - **Build output is read back.** Under PostCSS, a build folder that `.gitignore` does not exclude is read like any other, and it names every class your last build kept. Ignore it. The command never reads its own output, and skips any file that starts with `/*! frisket */`.
 - **A copy of a package's stylesheet is read.** A copy the source does not recognize, such as one you edited, names every class it holds. Leave that folder out of `--content`, or ignore it.
 - **The rule needs nothing `frisket` checks.** `body`, `:root`, `[open]`, `@font-face`, `@keyframes`, and `@property` always stay, since every page has a body and a root, and the browser sets `open` itself.
