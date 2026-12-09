@@ -1063,10 +1063,13 @@ Under Vite, an entry that matched at startup and later matches nothing, because 
 
 Build with `frisket build --no-minify` and read the output: it holds exactly what was kept, one declaration to a line, which shows whether a class was found. The [API reference](docs/reference/index.md) has the exact signature of every export.
 
-<!-- Source: docs/changelog/0.5.1.md -->
+<!-- Source: docs/changelog/0.5.2.md -->
 
-# 0.5.1
+# 0.5.2
 
 ## Fixed
 
-- **A property that sets an attribute keeps its rules.** In 0.5.0, a script that hid an element with `el.hidden = true` showed no `hidden` attribute, so `[hidden] { display: none !important }` was trimmed, and an element with a class that sets `display` stayed visible. `el.hidden` now shows `hidden`, `el.inert` shows `inert`, `el.className` and `el.classList` show `class`, so `i[class^="ic-"]` stays for an icon a script builds, and an ARIA property shows its attribute, as `el.ariaDisabled` shows `aria-disabled` and `el.ariaControlsElements` shows `aria-controls`, as `el.dataset.state` already showed `data-state`. A project that listed one of these in `keep` only because a script frisket reads sets it can remove it; keep any that markup or a script frisket does not read sets. ([#892](https://github.com/codenhub/codenhub/issues/892))
+- **`el.readOnly` and `el.popover` keep their rules.** In 0.5.1, a script that locked a field with `input.readOnly = true` showed no `readonly` attribute, so a rule such as `.ipt[readonly]` was trimmed and the field looked editable. A script that made an element a popover with `el.popover = "manual"` lost `[popover]:not(:popover-open)`, so a closed popover surface showed. `el.readOnly` now shows `readonly` and `el.popover` shows `popover`, as `el.hidden` shows `hidden`. `el.disabled` and `el.checked` still show nothing, since a stylesheet matches those states with `:disabled` and `:checked`.
+- **`dataset` in brackets keeps its rules.** `root.dataset["theme"] = "dark"` now shows `data-theme`, as `root.dataset.theme` does, so `[data-theme=dark]` stays. ([#895](https://github.com/codenhub/codenhub/issues/895))
+
+A project that listed `readonly`, `popover`, or a `data-` attribute in `keep` only because a script frisket reads sets it this way can remove it.

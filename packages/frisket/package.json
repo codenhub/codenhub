@@ -1,6 +1,6 @@
 {
   "name": "frisket",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "private": false,
   "description": "Finds the classes a project's files name and writes only the CSS they need, from the packages and stylesheets it is given, as a command or a Vite or PostCSS plugin.",
   "keywords": [
