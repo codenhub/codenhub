@@ -2,7 +2,7 @@
 title: Vite
 description: Entregar só as classes que as suas páginas usam a partir de um projeto Vite que não usa Tailwind, com o plugin de Vite do frisket e o source do pacote.
 order: 6
-source: bcb8c8a2b93d2008fc4ffbdadb46e7998599cd8c
+source: 99e1373ea258de3127d807ed263eacfc0db9ade3
 ---
 
 # Vite
@@ -75,6 +75,8 @@ Tudo o que está sob a raiz do Vite é lido, como a detecção automática de fo
 O source deste pacote também ignora qualquer cópia dos próprios arquivos do pacote, como uma folha de estilos que o `chs build` ou o `frisket build` escreveu, uma cópia da lista de classes dele ou um arquivo copiado do `dist/` dele, pelas regras de [Como as classes são encontradas](./without-a-bundler.md#como-as-classes-são-encontradas). Cada uma nomeia todas as classes do pacote e manteria a folha de estilos inteira.
 
 Os nomes de classe são encontrados como palavras: uma classe escrita por extenso em qualquer arquivo conta, e uma classe que o seu código monta ao renderizar, como em `` `btn ${tone}` ``, nunca é encontrada. [Como as classes são encontradas](./without-a-bundler.md#como-as-classes-são-encontradas) explica as regras e as duas saídas. Uma delas fica mais fácil aqui: uma lista de classes permitidas é qualquer arquivo de texto sob a raiz, como um `stylekit-classes.txt` com um nome de classe por linha, e o plugin o lê como o resto, sem opção para configurar. Os dez prefixos de variante, como `md:lg` e `hover:primary`, funcionam como [Variantes](./without-a-bundler.md#variantes) descreve.
+
+O frisket 0.5 e posteriores também removem as regras de elementos e atributos que seus arquivos nunca mostram, então `[data-theme=dark]` some quando nada nos seus arquivos escreve `data-theme`, enquanto `.theme-dark` fica. Quando um script fora dos seus arquivos define um desses atributos, como um seletor de tema de outro pacote que define `data-theme`, `data-contrast` ou `data-motion` no `<html>`, nomeie-o no [`keep`](https://docs.codenhub.dev/frisket/configuration/#keep) do frisket, como em `frisket({ sources: [styles()], keep: ["[data-theme]"] })`.
 
 Enquanto o servidor de desenvolvimento roda, salvar um arquivo que nomeia uma classe nova atualiza a folha de estilos no lugar, e remover o último uso de uma classe tira a regra dela. [O plugin de Vite do frisket](https://docs.codenhub.dev/frisket/vite/#live-update) descreve as atualizações ao vivo, o `vite build --watch`, a pasta de cache onde os arquivos reduzidos são escritos e cada erro com que o plugin pode parar o Vite.
 
