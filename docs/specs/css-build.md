@@ -1,6 +1,6 @@
 ---
 status: APPROVED
-last_updated: 2026-12-02
+last_updated: 2026-12-09
 scope: "`frisket`, the public package that builds a project's CSS without Tailwind: its inputs, its command and its Vite and PostCSS plugins, the source interface through which `@codenhub/styles` and `@codenhub/icons` take part, and how projects move to it."
 ---
 
@@ -67,7 +67,7 @@ Rejected:
 
 ### A CSS file
 
-`frisket` trims a stylesheet to the classes the project's files name: a rule stays when its selector can match with those classes, and a rule that names no class stays always. It writes no variant from a CSS file. A stylesheet whose classes take variants ships those rules compiled, as `md:card` beside `card`, and they are trimmed like the others.
+`frisket` trims a stylesheet to what the project's files show, by the rules [Trimming CSS](./css-trim.md) settles: a rule stays when its selector can match the elements, classes, ids, and attributes found. It writes no variant from a CSS file. A stylesheet whose classes take variants ships those rules compiled, as `md:card` beside `card`, and they are trimmed like the others.
 
 Rejected: **writing a class's variants from the rules that name it**, by renaming the class in each selector and wrapping the rule in the variant. A selector does not say which class a rule belongs to. `:where(.card:not(.flush))` is a rule of `card` that names `flush`, so `md:flush` would gain a rule `flush` does not have; and an intent such as `destructive`, listed in the `:not()` of every component's default, would rewrite those defaults. For the classes `@codenhub/styles` ships under variants, most come out unlike what Tailwind compiles from the same source. The rules of a utility, which name only their own class, are safe to write this way, which is what a source does for them.
 
@@ -97,7 +97,7 @@ interface Source {
 
 A package exports a function that takes its options and returns its source, as `icons({ families: [lucide] })`. The source writes its rules into its own layer, states its own sublayers, and applies the variants through `writeCandidate`, which `frisket` exports with the rest of its helpers, so a variant means the same in every package. `frisket` calls it, and checks only what it returns.
 
-**`frisket` finds classes by asking the sources.** It reads a file's text as words of the characters a class may hold, and keeps a word when a source's `isClass` claims it. A word no source claims is read again by its parts around each `:`, `.`, and `/`, as [Generator → Decimals and fractions](../../packages/styles/docs/internal/generator.md#decimals-and-fractions) records, so `class:primary` finds `primary` while `px-1.5` stays one class. Each source gets only the words it claimed. A CSS file's source claims the classes the file defines. Rejected: handing every source every word and every part of one, which needs no method but keeps the rule of `px-1` on a page that names only `px-1.5`, since the split cannot know which whole words are classes.
+**`frisket` finds classes by asking the sources.** It reads each file by its language, as [Trimming CSS](./css-trim.md#what-a-file-shows) settles, and keeps a word in the class role when a source's `isClass` claims it. A word no source claims is read again by its parts around each `:`, `.`, and `/`, as [Generator → Decimals and fractions](../../packages/styles/docs/internal/generator.md#decimals-and-fractions) records, so `class:primary` finds `primary` while `px-1.5` stays one class. Each source gets only the words it claimed. A CSS file's source claims the classes the file defines. Rejected: handing every source every word and every part of one, which needs no method but keeps the rule of `px-1` on a page that names only `px-1.5`, since the split cannot know which whole words are classes.
 
 **A copy of a file a source ships is not read.** It names every class it holds, so read as content it keeps them all: Django's `collectstatic` copies a package's `dist/` into a folder the command may be told to read. `frisket` skips a file that starts with its own head comment, which an earlier build wrote, and one that a source's `isCopy` claims, as `@codenhub/styles` claims its stylesheets and tables. Rejected: skipping only `frisket`'s own output, which leaves a project that reads such a folder with an untrimmed stylesheet and no message.
 

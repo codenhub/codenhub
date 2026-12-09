@@ -1,24 +1,24 @@
 ---
-status: DRAFT
-last_updated: 2026-12-08
+status: APPROVED
+last_updated: 2026-12-09
 scope: "How `frisket` decides which rules of a stylesheet a project needs: what it reads from the project's files, how it judges a selector against that, what it assumes it cannot see, and the `keep` option."
 ---
 
 # Trimming CSS
 
-`frisket` promises a stylesheet trimmed to what a project uses, but today it trims classes only. A rule stays when every class its selector names is a word somewhere in the project's files, and a rule that names no class always stays. That decision is in [CSS build](./css-build.md#a-css-file), and it gets realistic projects wrong both ways:
+`frisket` trims a stylesheet to what a project uses: a rule stays when its selector can match something the project's files show. When `frisket` cannot tell, it keeps the rule, since shipping a rule nothing uses costs bytes, while dropping one a page uses breaks the page.
 
-- **It keeps rules nothing uses.** `<table>` keeps a `.table` class, the JavaScript keyword `switch` keeps `.switch`, the word "surface" in a blog post keeps `.surface`, and `table { … }`, `code { … }`, and `h6 { … }` stay on a site with no table, no code, and no sixth-level heading. [#869](https://github.com/codenhub/codenhub/issues/869) measures what this costs a real site.
+Rejected: **trimming classes only**, where a rule stays when every class its selector names is a word somewhere in the project's files, and a rule that names no class always stays. It gets realistic projects wrong both ways ([#869](https://github.com/codenhub/codenhub/issues/869)):
+
+- **It keeps rules nothing uses.** `<table>` keeps a `.table` class, the JavaScript keyword `switch` keeps `.switch`, the word "surface" in a blog post keeps `.surface`, and `table { … }`, `code { … }`, and `h6 { … }` stay on a site with no table, no code, and no sixth-level heading.
 - **It drops a rule a page needs.** In `.card { .title { … } }`, the nested `.title` is never claimed, so a template that names only `title` loses its rule.
-
-This document replaces that decision. A rule stays when its selector can match something the project's files show. When `frisket` cannot tell, it keeps the rule: shipping a rule nothing uses costs bytes, while dropping one a page uses breaks the page.
 
 ## What a selector needs
 
 A selector stays when everything it requires is found in the project:
 
 - **Elements**: each type selector, as `table` in `table td`. Compared without regard to case, since HTML's own elements match that way and a custom element is written in lowercase anyway.
-- **Classes**: each class, as today.
+- **Classes**: each class.
 - **Ids**: each id, as `#main`.
 - **Attributes**: the name of each attribute selector, as `data-state` in `[data-state=open]`. Its value is never required, since scripts set values, and a page that writes `data-state="closed"` will hold `open` a click later.
 
@@ -39,22 +39,22 @@ Rejected: **flattening nesting first**, with Lightning CSS or code of our own. L
 ### At-rules
 
 - **`@keyframes`** stays when its name appears in a declaration of a rule that stays, or anywhere in the project's files, where an inline `style` or a script's `animate()` may name it.
-- **`@font-face`, `@property`, and custom properties** stay, as today. A custom property nothing reads through `var()` could go, but project stylesheets, framework `<style>` blocks, and scripts read tokens `frisket` never sees.
+- **`@font-face`, `@property`, and custom properties** stay. A custom property nothing reads through `var()` could go, but project stylesheets, framework `<style>` blocks, and scripts read tokens `frisket` never sees.
 - **`@layer`, `@media`, `@supports`, `@container`**: unchanged. Each rule inside is judged on its own, and an emptied `@layer` block stays where it first stands.
 
 ## What a file shows
 
-Today every word of every file counts as a class. A tag name, a JavaScript keyword, and a word of prose are all words, which is how `<table>` keeps `.table`. `frisket` now reads each file by its language and counts a word only in the role it plays: a tag name is an element, a `class` value holds classes.
+`frisket` reads each file by its language and counts a word only in the role it plays: a tag name is an element, a `class` value holds classes. Rejected: **every word of every file as a class**, which is how `<table>` kept `.table`: a tag name, a JavaScript keyword, and a word of prose are all words.
 
 Each reader is a tolerant tokenizer, not a parser. It never fails on a file it does not fully understand, and template syntax inside HTML, such as Django's `{% if %}` or Svelte's `{#each}`, reads as text. Rejected: **real parsers** (parse5, a JavaScript parser, a Markdown parser), which add dependencies and fail on exactly the template syntax projects mix into their markup.
 
-| Files                                                                                                                 | Reader          |
-| --------------------------------------------------------------------------------------------------------------------- | --------------- |
-| `.html`, `.htm`, `.vue`, `.svelte`, `.astro`, and HTML templates (`.njk`, `.hbs`, `.liquid`, `.erb`, `.twig`, `.php`) | Markup          |
-| `.js`, `.mjs`, `.cjs`, `.ts`, `.mts`, `.cts`, `.jsx`, `.tsx`                                                          | Script          |
-| `.md`, `.markdown`, `.mdx`                                                                                            | Markdown        |
-| `.json`, `.yaml`, `.yml`, `.toml`                                                                                     | Data            |
-| Anything else, `.pug`, `.haml`, `.slim`, `.py`, and `.rb` among them                                                  | Words, as today |
+| Files                                                                                                                 | Reader   |
+| --------------------------------------------------------------------------------------------------------------------- | -------- |
+| `.html`, `.htm`, `.vue`, `.svelte`, `.astro`, and HTML templates (`.njk`, `.hbs`, `.liquid`, `.erb`, `.twig`, `.php`) | Markup   |
+| `.js`, `.mjs`, `.cjs`, `.ts`, `.mts`, `.cts`, `.jsx`, `.tsx`                                                          | Script   |
+| `.md`, `.markdown`, `.mdx`                                                                                            | Markdown |
+| `.json`, `.yaml`, `.yml`, `.toml`                                                                                     | Data     |
+| Anything else, `.pug`, `.haml`, `.slim`, `.py`, and `.rb` among them                                                  | Words    |
 
 ### Markup
 
@@ -85,7 +85,7 @@ Every string shows every role, as in a script, since a CMS export or a site's YA
 
 ### Words
 
-A file of any other type is read as today: every word, read again by its parts around `:`, `.`, and `/`, counts in every role. Pug's `table.data` and Haml's `%table.data` write elements and classes without markup, and a Python or Ruby view may build HTML in its own syntax, so a reader that guessed would drop what they use. Rejected: **reading them as plain text with no roles**, which would keep no element they write.
+A file of any other type is read as words: every word, read again by its parts around `:`, `.`, and `/`, counts in every role. Pug's `table.data` and Haml's `%table.data` write elements and classes without markup, and a Python or Ruby view may build HTML in its own syntax, so a reader that guessed would drop what they use. Rejected: **reading them as plain text with no roles**, which would keep no element they write.
 
 ### What claims a class
 
@@ -112,7 +112,7 @@ Each entry is one element, class, id, or attribute name, and an entry that is an
 
 ## Where the judging runs
 
-On every route, after a source returns its CSS, `frisket` drops the rules whose elements, ids, or attributes are not found. Classes stay the source's to judge. `@codenhub/styles` keeps classes that a script outside the project may set, such as `dark` on the root element, and only the source knows which of its classes those are. `css(file)` judges its classes with `purge`, as today.
+On every route, after a source returns its CSS, `frisket` drops the rules whose elements, ids, or attributes are not found. Classes stay the source's to judge. `@codenhub/styles` keeps classes that a script outside the project may set, such as `dark` on the root element, and only the source knows which of its classes those are. `css(file)` judges its classes with `purge`.
 
 The `Source` interface does not change, so `@codenhub/styles`, `@codenhub/icons`, and any other source keep working without a release.
 
