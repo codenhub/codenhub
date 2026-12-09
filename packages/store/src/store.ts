@@ -209,12 +209,16 @@ export function createStore(options: StoreOptions & { readonly schema?: Standard
     if (!Array.isArray(keys)) {
       throw new TypeError("getMany: keys must be an array.");
     }
-    const targets = keys.map((key: unknown) => fullKey(prefix, key, "getMany"));
+    // Copied densely, so a hole is checked as a key and a change the caller makes while it waits is not seen.
+    const asked: unknown[] = Array.from(keys);
+    const targets = asked.map((key) => fullKey(prefix, key, "getMany"));
     const skip = skipInvalid(options, "getMany");
     if (targets.length === 0) {
       return skip ? { values: [], invalid: [] } : [];
     }
-    const decoded = await onKeys(driver, targets, async () => Promise.all((await getTexts(targets)).map(decodeText)));
+    // Only the reads hold the keys: a schema that reads one of them again would otherwise wait for itself.
+    const texts = await onKeys(driver, targets, async () => getTexts(targets));
+    const decoded = await Promise.all(texts.map(decodeText));
     if (!skip) {
       return decoded.map(valueOf);
     }
@@ -224,7 +228,7 @@ export function createStore(options: StoreOptions & { readonly schema?: Standard
       if (found === undefined || "value" in found) {
         return found?.value;
       }
-      const key = keys[index];
+      const key = targets[index].slice(prefix.length);
       if (!reported.has(key)) {
         reported.add(key);
         invalid.push({ key, reason: found.invalid });

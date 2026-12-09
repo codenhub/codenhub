@@ -1388,6 +1388,37 @@ describe("createStore", () => {
       await expect(store.get("a")).resolves.toBe(2);
     });
 
+    it("finishes when the schema reads another key getMany named", async () => {
+      const driver = memoryDriver();
+      const reads: { store?: ReturnType<typeof createStore> } = {};
+      const schema: StandardSchemaV1<unknown> = {
+        "~standard": {
+          version: 1,
+          vendor: "test",
+          validate: async (value) => {
+            if (value === 1) {
+              await reads.store?.get("b");
+            }
+            return { value };
+          },
+        },
+      };
+      const store = createStore({ driver, schema });
+      reads.store = store;
+      await store.set("a", 1);
+      await store.set("b", 2);
+
+      await expect(store.getMany(["a", "b"])).resolves.toEqual([1, 2]);
+    });
+
+    it("throws a TypeError for a hole in the keys array", async () => {
+      await expect(createStore({ driver: memoryDriver() }).getMany(Array.from<string>({ length: 1 }))).rejects.toThrow(
+        /^getMany: /,
+      );
+      // eslint-disable-next-line unicorn/no-new-array -- the hole is what is checked
+      await expect(createStore({ driver: memoryDriver() }).getMany(new Array<string>(1))).rejects.toThrow(/^getMany: /);
+    });
+
     it("throws a TypeError when keys is not an array, or one key is not a valid key", async () => {
       const store = createStore({ driver: memoryDriver() });
 
@@ -1476,6 +1507,18 @@ describe("createStore", () => {
           cause,
         });
         await expect(store.entries({ skipInvalid: true })).rejects.toMatchObject({ code: "store.read_failed", cause });
+      });
+
+      it("reports the keys asked, even when the caller changes its array while the read waits", async () => {
+        const driver = memoryDriver();
+        driver.set("bad", "{");
+        const store = createStore({ driver });
+        const keys = ["bad"];
+
+        const pending = store.getMany(keys, { skipInvalid: true });
+        keys[0] = "good";
+
+        await expect(pending).resolves.toEqual({ values: [undefined], invalid: [{ key: "bad", reason: "not_json" }] });
       });
 
       it("resolves an empty getMany with empty lists", async () => {

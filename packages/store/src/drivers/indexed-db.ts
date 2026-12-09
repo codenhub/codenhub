@@ -154,8 +154,11 @@ export function indexedDbDriver(options: IndexedDbDriverOptions = {}): StoreDriv
       transaction.oncomplete = () => {
         resolve(result());
       };
-      transaction.onerror = () => {
-        reject(transaction.error ?? new Error("The IndexedDB transaction failed."));
+      transaction.onerror = (event) => {
+        // A failed request's error event reaches the transaction before `transaction.error` is set, so
+        // the request's own error, such as a QuotaExceededError, is read from the event's target.
+        const failed = event.target instanceof IDBRequest ? event.target.error : null;
+        reject(failed ?? transaction.error ?? new Error("The IndexedDB transaction failed."));
       };
       transaction.onabort = () => {
         reject(transaction.error ?? new Error("The IndexedDB transaction was aborted."));

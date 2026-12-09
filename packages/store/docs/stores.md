@@ -182,6 +182,8 @@ await sessions.update(id, (session) => session && { ...session, seenAt: Date.now
 
 When there is no value yet, or it has expired, the new value takes the `ttl` of the call, or else of the store. `set` always starts a new lifetime: its own `ttl`, the store's, or none.
 
+A lifetime `set` starts counts from the call. One `update` starts counts from when its updater returns, so an updater that takes a minute moves the deadline a minute later; an `update` that keeps the current expiry leaves it where it was.
+
 ### Removing expired values
 
 Reads never delete anything, since on Workers KV a delete is a write and a key takes about one write per second. Expired values stay in storage, taking space, until `removeExpired()` deletes them. The package schedules nothing, so call it where your app already runs code on a schedule:
@@ -189,9 +191,9 @@ Reads never delete anything, since on Workers KV a delete is a write and a key t
 - **In a browser**, when the app starts, or from a `setInterval`.
 - **On Node.js**, at startup and from a timer.
 - **In a Durable Object**, from its `alarm()`, which the object owns.
-- **In a Worker**, from a Cron Trigger. Workers KV deletes expired values itself, a minute or more after they expire, so a KV store needs `removeExpired()` only when its values must leave sooner.
+- **In a Worker**, from a Cron Trigger. Workers KV deletes expired values itself, a minute or more after they expire, so a KV store needs `removeExpired()` only when its values must leave sooner, or expire after early 2038, past the latest expiry KV takes.
 
-`removeExpired()` takes its turn on every key of the store, as `clear()` does, so a value written again while it waits is never deleted.
+`removeExpired()` takes its turn on every key of the store, as `clear()` does, so a value written again through the same driver object while it waits is never deleted. That order holds only within one driver object: a write through another one over the same backend, such as another process on the same directory, can land between the listing and the deletion, and be deleted. Run `removeExpired()` where nothing else writes the store's keys at the same time, such as at startup, or accept that such a write can be lost.
 
 ### How an expiring value is stored
 
@@ -297,7 +299,7 @@ await Promise.all([drafts.update("42", (current) => current && { ...current, edi
 
 Two `get`-then-`set` pairs in the same situation would both read the old value and one edit would be lost, with no error to show for it; use `update` whenever the new value depends on the old one.
 
-While an updater runs, its key is held. An updater that awaits another call on the same key, `getMany` naming it, or `keys()`, `entries()` or `clear()` of a store covering it, through the same driver, never finishes: that call waits for the update, which waits for the updater. Read what the updater needs before calling `update`.
+While an updater runs, its key is held. An updater that awaits another call on the same key, `getMany` naming it, or `keys()`, `entries()`, `clear()` or `removeExpired()` of a store covering it, through the same driver, never finishes: that call waits for the update, which waits for the updater. Read what the updater needs before calling `update`.
 
 Calls on different keys do not wait for each other.
 
@@ -402,7 +404,7 @@ const { entries, invalid } = await drafts.entries({ skipInvalid: true });
 // invalid: [{ key: "42", reason: "schema" }]
 ```
 
-`reason` is `"not_json"` when the stored text is not JSON, and `"schema"` when the schema rejected the value. The result never holds the value itself or the schema's messages, since either can quote stored data; to look at a value, read it through a store over the same driver and prefix with no schema. `getMany(keys, { skipInvalid: true })` resolves to `{ values, invalid }`, with `undefined` in the place of each invalid value and each invalid key listed once. A failing backend still rejects with `store.read_failed`: only the values are skipped, never the reads.
+`reason` is `"not_json"` when the stored text is not JSON, and `"schema"` when the schema rejected the value. The result never holds the value itself or the schema's messages, since either can quote stored data; to look at a value the schema rejected, read it through a store over the same driver and prefix with no schema. A value that is not JSON can't be read through any store: read its text from the driver, as `driver.get(prefix + key)`. `getMany(keys, { skipInvalid: true })` resolves to `{ values, invalid }`, with `undefined` in the place of each invalid value and each invalid key listed once. A failing backend still rejects with `store.read_failed`: only the values are skipped, never the reads.
 
 What to do with an invalid key is the app's call: show the rest and offer to delete it, migrate it, or log the key.
 

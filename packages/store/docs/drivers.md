@@ -28,7 +28,7 @@ The short version:
 - **In a Cloudflare Worker**, use `cloudflareKvDriver` for data read often and written rarely, such as configuration or cached pages, and `durableObjectDriver` for data that several requests change, such as counters or a user's cart.
 - **In tests, and for server-side rendering**, use `memoryDriver`.
 
-Every driver stores the same JSON text, so data moves between them unchanged. Reading every key of one store and writing it into another copies a store from one backend to another. With a `schema` on the old store, the copy holds the schema's output, such as defaults filled in, rather than the stored text; give the old store no schema to copy the data exactly:
+Every driver stores the same JSON text, so a value written through one driver reads the same through any other. Reading every key of one store and writing it into another copies a store from one backend to another. With a `schema` on the old store, the copy holds the schema's output, such as defaults filled in, rather than the stored text; give the old store no schema to copy the values exactly. The loop does not carry expiries, which `entries()` does not return: each copied value takes the new store's `ttl` from the moment it is copied, or never expires when the new store has none.
 
 ```ts
 for (const [key, value] of await oldStore.entries()) {
