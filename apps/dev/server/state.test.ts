@@ -4,8 +4,9 @@ import type { AppState, Server } from "../shared/types.ts";
 import { packageInfo } from "./fixtures.ts";
 import type { GitHubResult } from "./github.ts";
 import type { EnvelopeResult, PackagesResult } from "./hub.ts";
+import type { Child } from "./launch.ts";
 import type { RunResult } from "./run.ts";
-import { createTracker, GITHUB_MAX_AGE_MS, SERVERS_MAX_AGE_MS } from "./state.ts";
+import { createTracker, GITHUB_MAX_AGE_MS, SERVERS_MAX_AGE_MS, STARTING_SERVERS_MAX_AGE_MS } from "./state.ts";
 
 const ok = (stdout: string): RunResult => ({ isSuccess: true, stderr: "", stdout });
 
@@ -54,6 +55,24 @@ function setup() {
     listed.servers = listed.servers.filter((candidate) => candidate.pid !== pid);
     return null;
   });
+  /** Each process started, with what lets a test make it print and end. */
+  const children: {
+    args: readonly string[];
+    cwd: string;
+    print: (text: string) => void;
+    exit: (code: number) => void;
+  }[] = [];
+  const spawn = vi.fn((_command: string, args: readonly string[], cwd: string): Child => {
+    const printers: ((text: string) => void)[] = [];
+    const exits: ((code: number | null) => void)[] = [];
+    children.push({
+      args,
+      cwd,
+      exit: (code) => exits.forEach((listener) => listener(code)),
+      print: (text) => printers.forEach((listener) => listener(text)),
+    });
+    return { onExit: (listener) => exits.push(listener), onText: (listener) => printers.push(listener) };
+  });
   const clock = { now: new Date("2026-12-09T12:00:00Z") };
   const tracker = createTracker({
     now: () => clock.now,
@@ -63,12 +82,116 @@ function setup() {
     readServers,
     root: "/repo",
     run,
+    spawn,
     stopServer,
   });
   const states: AppState[] = [];
   tracker.subscribe((state) => states.push(state));
-  return { clock, git, readGitHub, readPackages, readServers, states, stopServer, tracker };
+  return { children, clock, git, listed, readGitHub, readPackages, readServers, spawn, states, stopServer, tracker };
 }
+
+describe("createTracker starting servers", () => {
+  async function ready() {
+    const context = setup();
+    context.readPackages.mockResolvedValue({ packages: [packageInfo({ environments: ["dev", "debug"] })] });
+    await context.tracker.refresh();
+    await context.tracker.idle();
+    return context;
+  }
+  const request = { package: "@codenhub/error", script: "dev", worktree: "/repo" };
+
+  it("starts an environment through the worktree's own hub, and keeps what it prints", async () => {
+    const { children, tracker } = await ready();
+    expect(tracker.startServer(request)).toBeNull();
+
+    expect(children).toHaveLength(1);
+    expect(children[0]!.cwd).toBe("/repo");
+    expect(children[0]!.args.slice(1)).toEqual(["dev", "@codenhub/error"]);
+    expect(children[0]!.args[0]).toMatch(/packages[\\/]tools[\\/]src[\\/]cli\.ts$/);
+    const [entry] = tracker.current().started;
+    expect(entry).toMatchObject({ ...request, exitCode: null, exitedAt: null, isStopped: false });
+
+    children[0]!.print("VITE ready\n");
+    expect(tracker.output(entry!.id)?.lines()).toEqual(["VITE ready"]);
+  });
+
+  it("records that a server it started was stopped, rather than failed", async () => {
+    const { children, listed, tracker } = await ready();
+    tracker.startServer(request);
+    listed.servers = [
+      { ...server(30, [5185]), isRegistered: true, package: "@codenhub/error", script: "dev", worktree: "/repo" },
+    ];
+    await tracker.refresh({ force: true });
+    await tracker.idle();
+
+    expect(await tracker.stopServer(30)).toBeNull();
+    children[0]!.exit(1);
+    expect(tracker.current().started[0]).toMatchObject({ exitCode: 1, isStopped: true });
+  });
+
+  it("refuses what the worktree does not hold, and an environment already running", async () => {
+    const { listed, spawn, tracker } = await ready();
+    expect(tracker.startServer({ ...request, worktree: "/elsewhere" })).toBe("No worktree here has that path.");
+    expect(tracker.startServer({ ...request, package: "@codenhub/nope" })).toBe(
+      "This worktree's hub does not report @codenhub/nope.",
+    );
+    expect(tracker.startServer({ ...request, script: "test" })).toBe(
+      "@codenhub/error has no test environment in this worktree.",
+    );
+
+    listed.servers = [
+      { ...server(20, [5185]), isRegistered: true, package: "@codenhub/error", script: "debug", worktree: "/REPO" },
+    ];
+    await tracker.refresh({ force: true });
+    await tracker.idle();
+    expect(tracker.startServer({ ...request, script: "debug" })).toBe(
+      "@codenhub/error › debug already runs in this worktree, as process 20.",
+    );
+
+    expect(tracker.startServer(request)).toBeNull();
+    expect(tracker.startServer(request)).toBe("@codenhub/error › dev is already starting or running from here.");
+    expect(spawn).toHaveBeenCalledTimes(1);
+  });
+
+  it("records how it ended, lists servers again, and lets it start once more", async () => {
+    const { children, readServers, tracker } = await ready();
+    tracker.startServer(request);
+    const calls = readServers.mock.calls.length;
+    children[0]!.print("Error: no config");
+    children[0]!.exit(1);
+    await tracker.idle();
+
+    const [ended] = tracker.current().started;
+    expect(ended).toMatchObject({ exitCode: 1, exitedAt: "2026-12-09T12:00:00.000Z" });
+    expect(tracker.output(ended!.id)?.lines()).toEqual(["Error: no config"]);
+    expect(readServers.mock.calls.length).toBe(calls + 1);
+
+    expect(tracker.startServer(request)).toBeNull();
+    expect(tracker.current().started).toHaveLength(1);
+    expect(tracker.output(ended!.id)).toBeUndefined();
+  });
+
+  it("lists servers sooner while one it started has no port yet", async () => {
+    const { clock, listed, readServers, tracker } = await ready();
+    tracker.startServer(request);
+    const calls = readServers.mock.calls.length;
+    clock.now = new Date(clock.now.getTime() + STARTING_SERVERS_MAX_AGE_MS);
+    await tracker.refresh();
+    await tracker.idle();
+    expect(readServers.mock.calls.length).toBe(calls + 1);
+
+    listed.servers = [
+      { ...server(30, [5185]), isRegistered: true, package: "@codenhub/error", script: "dev", worktree: "/repo" },
+    ];
+    clock.now = new Date(clock.now.getTime() + STARTING_SERVERS_MAX_AGE_MS);
+    await tracker.refresh();
+    await tracker.idle();
+    clock.now = new Date(clock.now.getTime() + STARTING_SERVERS_MAX_AGE_MS);
+    await tracker.refresh();
+    await tracker.idle();
+    expect(readServers.mock.calls.length).toBe(calls + 2);
+  });
+});
 
 describe("createTracker servers", () => {
   it("lists servers, leaving out the app's own", async () => {

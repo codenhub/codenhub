@@ -58,11 +58,11 @@ Rejected: reading the port from configuration, which is wrong whenever it collid
 
 `hub` gains:
 
-- **Starting is unchanged.** `hub dev`, `hub debug`, `hub preview`, and the demo environment write an entry when the server starts and remove it when it exits. A server keeps running when the app stops, since the registry finds it again on the next start.
+- **Starting is unchanged.** `hub dev`, `hub debug`, `hub preview`, and the demo environment write an entry when the server starts and remove it when it exits. A server started from a terminal keeps running when the app stops, since the registry finds it again on the next start. A server the app started is its child, so its output reaches the app, and it stops with the app, as a server started from a terminal stops with that terminal.
 - **`hub servers --json`** lists the registry merged with the port scan, each server marked as registered or found, with its worktree when one can be told.
 - **`hub stop <pid>`** stops the process tree of a server that list shows, and nothing else.
 
-The app lists and stops servers through the `hub` of the checkout it runs from, whose output always matches the app's parser, and leaves its own server out of the list so it never offers to stop itself. It starts them through the worktree's own `hub`, which knows that branch's scripts. A worktree whose `hub` cannot start a registered server shows starting as unavailable there and says why. A server it starts anyway, from a terminal, is still found by the port scan.
+The app lists and stops servers through the `hub` of the checkout it runs from, whose output always matches the app's parser, and leaves its own server out of the list so it never offers to stop itself. It starts them through the worktree's own `hub`, which knows that branch's scripts. A package's page offers to start each environment that worktree's `hub` reports for it, and refuses one that already runs in that worktree. A branch whose `hub` predates server records still starts the server; it shows as found once it listens, without the link to its output.
 
 ## Running and stopping processes
 
@@ -72,7 +72,7 @@ Stopping a run or a server stops its whole process tree: `taskkill /t /f` on Win
 
 A check runs as `hub <command> <selection> --events`, which prints one JSON object per line: a package starting, a chunk of its output with the stream it came from, and a package ending with its outcome and duration, then the run's [machine-readable result](../../../../docs/tooling.md#machine-readable-output) as the last line. Each line carries the schema version of that result. A worktree whose `hub` lacks `--events` runs the command with `--json` instead, and its output appears when the run ends.
 
-The app keeps a list of its runs: worktree, command, selection, state, start time, and each package's state. The list is part of the state the page receives. A run's output travels as its own events, keyed by run, so the state stays small. The app keeps the last 5,000 lines of each run, so a page opened mid-run shows what came before. Runs live in memory and are lost when the app stops. The output of a server the app started is kept the same way. A server started elsewhere shows no output, since its output went to whatever started it.
+The app keeps a list of its runs: worktree, command, selection, state, start time, and each package's state. The list is part of the state the page receives. A run's output travels as its own events, keyed by run, so the state stays small. The app keeps the last 5,000 lines of each run, so a page opened mid-run shows what came before. Runs live in memory and are lost when the app stops. The output of a server the app started is kept the same way, at `GET /api/servers/output?id=`, until the same environment starts again in that worktree. A server stopped from the app shows as stopped, not failed, whatever its exit code. A server started elsewhere shows no output, since its output went to whatever started it.
 
 Rejected: writing every server's output to a log file beside its registry entry. That would show output for servers started from a terminal or by an agent, but it writes without a bound on every server for a view that is rarely opened. It can be added when a case needs it.
 

@@ -1,8 +1,25 @@
-import type { AppState, GitHubState, PackageInfo, Server, ServersState, Worktree } from "../shared/types.ts";
+import { isStartedAs } from "../shared/servers.ts";
+import type {
+  AppState,
+  GitHubState,
+  PackageInfo,
+  Server,
+  ServersState,
+  StartedServer,
+  Worktree,
+} from "../shared/types.ts";
 import { findAttention } from "./attention.ts";
 import { listWorktrees, readChangedFiles, readWorktreeStatus, touchedPackages } from "./git.ts";
 import { readGitHub, type GitHubResult } from "./github.ts";
-import { readPackages, readServers, stopServer, type EnvelopeResult, type PackagesResult } from "./hub.ts";
+import {
+  readPackages,
+  readServers,
+  startCommand,
+  stopServer,
+  type EnvelopeResult,
+  type PackagesResult,
+} from "./hub.ts";
+import { createOutputLog, spawnChild, type OutputLog, type Spawner } from "./launch.ts";
 import type { Runner } from "./run.ts";
 
 /** What the tracker reads, replaceable in tests. */
@@ -13,6 +30,7 @@ export interface TrackerSources {
   readGitHub?: (root: string, run: Runner) => Promise<GitHubResult>;
   readServers?: (root: string, run: Runner) => Promise<EnvelopeResult<Server>>;
   stopServer?: (root: string, pid: number, run: Runner) => Promise<string | null>;
+  spawn?: Spawner;
   /** The app's own port, whose server is left out so the list never offers to stop the app. */
   ownPort?: number;
   now?: () => Date;
@@ -26,6 +44,19 @@ export const GITHUB_MAX_AGE_MS = 3 * 60_000;
  * on Windows, so it does not run on every refresh; a forced refresh and a stop always list again.
  */
 export const SERVERS_MAX_AGE_MS = 15_000;
+
+/**
+ * How long the server list is kept while a server the app started has no port yet, so the page
+ * shows where it listens within a refresh or two rather than after the usual wait.
+ */
+export const STARTING_SERVERS_MAX_AGE_MS = 3_000;
+
+/** What starting a server names: an environment of a package, in a worktree. */
+export interface StartRequest {
+  worktree: string;
+  package: string;
+  script: string;
+}
 
 /**
  * Which packages each worktree's changes touch, by the folders packages live in. A worktree's own
@@ -47,6 +78,10 @@ function withTouched(worktrees: readonly Worktree[], changedFiles: ReadonlyMap<s
   });
 }
 
+function sameStart(a: StartRequest, b: StartRequest): boolean {
+  return a.worktree === b.worktree && a.package === b.package && a.script === b.script;
+}
+
 /** Keeps the state of every worktree current, and says when it changed. */
 export interface Tracker {
   /** The latest state. */
@@ -58,6 +93,13 @@ export interface Tracker {
    * @returns `null` once stopped, or why it was not.
    */
   stopServer(pid: number): Promise<string | null>;
+  /**
+   * Starts a package's environment in a worktree, through that worktree's `hub`.
+   * @returns `null` once started, or why it was not.
+   */
+  startServer(request: StartRequest): string | null;
+  /** The output of a server the app started, or `undefined` for an ID it does not know. */
+  output(id: string): OutputLog | undefined;
   /** Calls `listener` after every change; returns a function that stops it. */
   subscribe(listener: (state: AppState) => void): () => void;
   /** Resolves once no package read is queued or running. Used by tests. */
@@ -77,12 +119,16 @@ export function createTracker(sources: TrackerSources): Tracker {
   const readIssues = sources.readGitHub ?? readGitHub;
   const listServers = sources.readServers ?? readServers;
   const stop = sources.stopServer ?? stopServer;
+  const spawn = sources.spawn ?? spawnChild;
   const now = sources.now ?? (() => new Date());
   const worktrees = new Map<string, Worktree>();
   /** Files each worktree changed, read again only when its fingerprint moves. */
   const changedFiles = new Map<string, string[] | null>();
   let github: GitHubState = { error: null, isReading: false, issues: [], pullRequests: [], readAt: null };
   let servers: ServersState = { error: null, isReading: false, readAt: null, servers: [], unavailable: null };
+  let started: StartedServer[] = [];
+  const outputs = new Map<string, OutputLog>();
+  let lastId = 0;
   /** What each worktree looked like when its packages were last read. */
   const fingerprints = new Map<string, string>();
   const listeners = new Set<(state: AppState) => void>();
@@ -92,7 +138,7 @@ export function createTracker(sources: TrackerSources): Tracker {
 
   const current = (): AppState => {
     const list = withTouched([...worktrees.values()], changedFiles);
-    return { attention: findAttention(list), github, servers, updatedAt, worktrees: list };
+    return { attention: findAttention(list), github, servers, started, updatedAt, worktrees: list };
   };
   const emit = (): void => {
     const state = current();
@@ -171,6 +217,20 @@ export function createTracker(sources: TrackerSources): Tracker {
     }
   };
 
+  const listServersAgain = async (): Promise<void> => {
+    await readingServers;
+    readingServers = refreshServers();
+    await readingServers;
+  };
+
+  /** Whether a server the app started runs without a port the list shows yet. */
+  const isStarting = (): boolean =>
+    started.some(
+      (entry) =>
+        entry.exitedAt === null &&
+        !servers.servers.some((server) => isStartedAs(server, entry) && server.ports.length > 0),
+    );
+
   const enqueue = (path: string): void => {
     if (!queue.includes(path)) {
       queue.push(path);
@@ -194,7 +254,8 @@ export function createTracker(sources: TrackerSources): Tracker {
         readingGitHub = refreshGitHub();
       }
       const serversAge = servers.readAt === null ? Infinity : now().getTime() - Date.parse(servers.readAt);
-      if (readingServers === undefined && (force || serversAge >= SERVERS_MAX_AGE_MS)) {
+      const serversMaxAge = isStarting() ? STARTING_SERVERS_MAX_AGE_MS : SERVERS_MAX_AGE_MS;
+      if (readingServers === undefined && (force || serversAge >= serversMaxAge)) {
         readingServers = refreshServers();
       }
       const listed = await listWorktrees(sources.root, sources.run);
@@ -251,15 +312,68 @@ export function createTracker(sources: TrackerSources): Tracker {
       }
     },
     stopServer: async (pid) => {
-      if (!servers.servers.some((server) => server.pid === pid)) {
+      const listed = servers.servers.find((server) => server.pid === pid);
+      if (listed === undefined) {
         return `No server listed here has process ID ${pid}.`;
       }
+      started = started.map((entry) => (isStartedAs(listed, entry) ? { ...entry, isStopped: true } : entry));
       const failure = await stop(sources.root, pid, sources.run);
-      await readingServers;
-      readingServers = refreshServers();
-      await readingServers;
+      await listServersAgain();
       return failure;
     },
+    startServer: ({ worktree: path, package: name, script }) => {
+      const worktree = worktrees.get(path);
+      if (worktree === undefined) {
+        return "No worktree here has that path.";
+      }
+      const info = worktree.packages?.find(({ package: candidate }) => candidate === name);
+      if (info === undefined) {
+        return `This worktree's hub does not report ${name}.`;
+      }
+      if (!info.environments.includes(script)) {
+        return `${name} has no ${script} environment in this worktree.`;
+      }
+      const request = { package: name, script, worktree: path };
+      if (started.some((entry) => entry.exitedAt === null && sameStart(entry, request))) {
+        return `${name} › ${script} is already starting or running from here.`;
+      }
+      const running = servers.servers.find((server) =>
+        isStartedAs(server, { ...request, exitCode: null, exitedAt: null, id: "", isStopped: false, startedAt: "" }),
+      );
+      if (running !== undefined) {
+        return `${name} › ${script} already runs in this worktree, as process ${running.pid}.`;
+      }
+      lastId += 1;
+      const entry: StartedServer = {
+        ...request,
+        exitCode: null,
+        exitedAt: null,
+        id: String(lastId),
+        isStopped: false,
+        startedAt: now().toISOString(),
+      };
+      // Only the last start of an environment is kept, so the list stays as long as the environments in use.
+      for (const previous of started.filter((candidate) => sameStart(candidate, request))) {
+        outputs.delete(previous.id);
+      }
+      started = [...started.filter((candidate) => !sameStart(candidate, request)), entry];
+      const log = createOutputLog();
+      outputs.set(entry.id, log);
+      const [command, args] = startCommand(path, name, script);
+      const child = spawn(command, args, path);
+      child.onText((text) => log.append(text));
+      child.onExit((code) => {
+        log.end();
+        started = started.map((candidate) =>
+          candidate.id === entry.id ? { ...candidate, exitCode: code, exitedAt: now().toISOString() } : candidate,
+        );
+        emit();
+        void listServersAgain();
+      });
+      emit();
+      return null;
+    },
+    output: (id) => outputs.get(id),
     subscribe: (listener) => {
       listeners.add(listener);
       return () => listeners.delete(listener);

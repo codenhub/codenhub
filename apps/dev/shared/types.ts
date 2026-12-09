@@ -132,12 +132,33 @@ export interface ServersState {
   isReading: boolean;
 }
 
+/** A server the app started, through the worktree's own `hub`, whose output it keeps. */
+export interface StartedServer {
+  /** Names its output, at `/api/servers/output?id=`. */
+  id: string;
+  /** Worktree path, as git prints it. */
+  worktree: string;
+  package: string;
+  /** Package script: an environment the package defines, such as `dev`. */
+  script: string;
+  /** ISO timestamp. */
+  startedAt: string;
+  /** ISO timestamp, or `null` while it runs. */
+  exitedAt: string | null;
+  /** Exit code, or `null` while it runs or when it ended without one. */
+  exitCode: number | null;
+  /** Whether it ended because it was stopped from the app, so its exit code reports no fault. */
+  isStopped: boolean;
+}
+
 /** Everything the page shows. */
 export interface AppState {
   worktrees: Worktree[];
   attention: AttentionItem[];
   github: GitHubState;
   servers: ServersState;
+  /** Servers the app started, running or ended; the last start of each environment in each worktree. */
+  started: StartedServer[];
   /** When the worktree list was last read, as an ISO timestamp. */
   updatedAt: string;
 }

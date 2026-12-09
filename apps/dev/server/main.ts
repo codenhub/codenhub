@@ -98,6 +98,42 @@ function streamEvents(request: IncomingMessage, response: ServerResponse): void 
   request.on("close", stop);
 }
 
+/** Streams a started server's output: the lines kept so far, then each new batch. */
+function streamOutput(request: IncomingMessage, response: ServerResponse, id: string): void {
+  const log = tracker.output(id);
+  if (log === undefined) {
+    send(response, 404, "The app has no output by that ID; it keeps only what it started since it last started.");
+    return;
+  }
+  response.writeHead(200, {
+    "cache-control": "no-store",
+    connection: "keep-alive",
+    "content-type": "text/event-stream; charset=utf-8",
+  });
+  const push = (lines: string[]): void => {
+    response.write(`event: lines\ndata: ${JSON.stringify(lines)}\n\n`);
+  };
+  push(log.lines());
+  const stop = log.subscribe(push);
+  request.on("close", stop);
+}
+
+/**
+ * Whether a request that starts or stops something may: it comes from the app's own page, which
+ * carries the token. Answers the request when it may not.
+ */
+function mayAct(request: IncomingMessage, response: ServerResponse): boolean {
+  if (!isAllowedOrigin(request.headers.origin)) {
+    send(response, 403, "Requests that change something are accepted only from the app's own page.");
+    return false;
+  }
+  if (!isValidToken(request.headers[TOKEN_HEADER], token)) {
+    send(response, 401, "Open the app from the address it printed, which carries its token, to start or stop servers.");
+    return false;
+  }
+  return true;
+}
+
 async function handle(request: IncomingMessage, response: ServerResponse): Promise<void> {
   if (!isAllowedHost(request.headers.host)) {
     send(response, 421, "This app answers only at http://127.0.0.1:4300.");
@@ -117,13 +153,27 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
     }
     await tracker.refresh({ force: true });
     send(response, 202, "");
-  } else if (request.method === "POST" && url.pathname === "/api/servers/stop") {
-    if (!isAllowedOrigin(request.headers.origin)) {
-      send(response, 403, "Requests that change something are accepted only from the app's own page.");
+  } else if (request.method === "GET" && url.pathname === "/api/servers/output") {
+    streamOutput(request, response, url.searchParams.get("id") ?? "");
+  } else if (request.method === "POST" && url.pathname === "/api/servers") {
+    if (!mayAct(request, response)) {
       return;
     }
-    if (!isValidToken(request.headers[TOKEN_HEADER], token)) {
-      send(response, 401, "Open the app from the address it printed, which carries its token, to stop servers.");
+    let body: { worktree?: unknown; package?: unknown; script?: unknown } | null;
+    try {
+      body = (await readJson(request)) as typeof body;
+    } catch {
+      body = null;
+    }
+    const { package: name, script, worktree } = body ?? {};
+    if (typeof worktree !== "string" || typeof name !== "string" || typeof script !== "string") {
+      send(response, 400, "Send a JSON body with the worktree, package, and script to start.");
+      return;
+    }
+    const failure = tracker.startServer({ package: name, script, worktree });
+    send(response, failure === null ? 202 : 409, failure ?? "");
+  } else if (request.method === "POST" && url.pathname === "/api/servers/stop") {
+    if (!mayAct(request, response)) {
       return;
     }
     let pid: unknown;
