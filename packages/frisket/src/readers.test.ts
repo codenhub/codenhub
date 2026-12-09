@@ -131,6 +131,8 @@ describe("script", () => {
     ["dialog.inert = false;", "inert"],
     ['button.ariaDisabled = "true";', "aria-disabled"],
     ["bar.ariaValueNow = 3;", "aria-valuenow"],
+    ["input.ariaActiveDescendantElement = option;", "aria-activedescendant"],
+    ["tab.ariaControlsElements = [panel];", "aria-controls"],
   ])("shows the attribute a property sets in %s", (code, attribute) => {
     expect(shown("app.js", code).attributes.has(attribute)).toBe(true);
   });

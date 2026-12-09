@@ -40,14 +40,18 @@ export function* findClasses(content: string, known: ClassSet): Generator<string
 
 /**
  * The attribute a script sets through a DOM property of an element, as `el.hidden`, `el.inert`, and
- * `el.ariaValueNow`, which sets `aria-valuenow`, or `undefined` for any other property.
+ * `el.ariaValueNow`, which sets `aria-valuenow`, or `undefined` for any other property. A property
+ * that takes elements names the attribute without its `Element` or `Elements` suffix, as
+ * `el.ariaActiveDescendantElement` sets `aria-activedescendant`.
  */
 export function reflectedAttribute(property: string): string | undefined {
   if (property === "hidden" || property === "inert") {
     return property;
   }
 
-  return /^aria[A-Z][A-Za-z]*$/.test(property) ? `aria-${property.slice(4).toLowerCase()}` : undefined;
+  const aria = /^aria([A-Z][A-Za-z]*?)(?:Elements?)?$/.exec(property);
+
+  return aria === null ? undefined : `aria-${aria[1]!.toLowerCase()}`;
 }
 
 /**

@@ -15,7 +15,7 @@
                 "(top level)": 12
               }
             },
-            "dist/source-DNT7qc_D.js": {
+            "dist/source-Cvsu4IiY.js": {
               "bytes": 212,
               "declarations": {
                 "MARKDOWN_ELEMENTS": 121,
@@ -41,7 +41,7 @@
                 "(top level)": 6
               }
             },
-            "dist/source-DNT7qc_D.js": {
+            "dist/source-Cvsu4IiY.js": {
               "bytes": 212,
               "declarations": {
                 "MARKDOWN_ELEMENTS": 121,
@@ -67,7 +67,7 @@
                 "(top level)": 6
               }
             },
-            "dist/source-DNT7qc_D.js": {
+            "dist/source-Cvsu4IiY.js": {
               "bytes": 212,
               "declarations": {
                 "MARKDOWN_ELEMENTS": 121,
@@ -83,7 +83,7 @@
         },
         "canMatch": {
           "files": {
-            "dist/source-DNT7qc_D.js": {
+            "dist/source-Cvsu4IiY.js": {
               "bytes": 2774,
               "declarations": {
                 "matches": 873,
@@ -131,7 +131,7 @@
                 "(top level)": 6
               }
             },
-            "dist/source-DNT7qc_D.js": {
+            "dist/source-Cvsu4IiY.js": {
               "bytes": 426,
               "declarations": {
                 "classSelector": 204,
@@ -150,7 +150,7 @@
         },
         "classesOf": {
           "files": {
-            "dist/source-DNT7qc_D.js": {
+            "dist/source-Cvsu4IiY.js": {
               "bytes": 3633,
               "declarations": {
                 "matches": 873,
@@ -192,7 +192,7 @@
         },
         "css": {
           "files": {
-            "dist/source-DNT7qc_D.js": {
+            "dist/source-Cvsu4IiY.js": {
               "bytes": 8122,
               "declarations": {
                 "expandCompose": 1845,
@@ -264,7 +264,7 @@
                 "(top level)": 6
               }
             },
-            "dist/source-DNT7qc_D.js": {
+            "dist/source-Cvsu4IiY.js": {
               "bytes": 895,
               "declarations": {
                 "findClasses": 280,
@@ -286,7 +286,7 @@
         },
         "format": {
           "files": {
-            "dist/source-DNT7qc_D.js": {
+            "dist/source-Cvsu4IiY.js": {
               "bytes": 1311,
               "declarations": {
                 "format": 431,
@@ -330,7 +330,7 @@
                 "(top level)": 6
               }
             },
-            "dist/source-DNT7qc_D.js": {
+            "dist/source-Cvsu4IiY.js": {
               "bytes": 1308,
               "declarations": {
                 "parse": 530,
@@ -352,7 +352,7 @@
         },
         "parse": {
           "files": {
-            "dist/source-DNT7qc_D.js": {
+            "dist/source-Cvsu4IiY.js": {
               "bytes": 1308,
               "declarations": {
                 "parse": 530,
@@ -384,7 +384,7 @@
         },
         "purge": {
           "files": {
-            "dist/source-DNT7qc_D.js": {
+            "dist/source-Cvsu4IiY.js": {
               "bytes": 4532,
               "declarations": {
                 "matches": 873,
@@ -443,7 +443,7 @@
                 "(top level)": 6
               }
             },
-            "dist/source-DNT7qc_D.js": {
+            "dist/source-Cvsu4IiY.js": {
               "bytes": 382,
               "declarations": {
                 "serialize": 160,
@@ -474,7 +474,7 @@
                 "(top level)": 6
               }
             },
-            "dist/source-DNT7qc_D.js": {
+            "dist/source-Cvsu4IiY.js": {
               "bytes": 212,
               "declarations": {
                 "MARKDOWN_ELEMENTS": 121,
@@ -500,7 +500,7 @@
                 "(top level)": 6
               }
             },
-            "dist/source-DNT7qc_D.js": {
+            "dist/source-Cvsu4IiY.js": {
               "bytes": 787,
               "declarations": {
                 "findTop": 229,
@@ -532,7 +532,7 @@
                 "(top level)": 6
               }
             },
-            "dist/source-DNT7qc_D.js": {
+            "dist/source-Cvsu4IiY.js": {
               "bytes": 212,
               "declarations": {
                 "MARKDOWN_ELEMENTS": 121,
@@ -566,7 +566,7 @@
                 "(top level)": 12
               }
             },
-            "dist/source-DNT7qc_D.js": {
+            "dist/source-Cvsu4IiY.js": {
               "bytes": 1620,
               "declarations": {
                 "parse": 530,
@@ -601,7 +601,7 @@
                 "(top level)": 6
               }
             },
-            "dist/source-DNT7qc_D.js": {
+            "dist/source-Cvsu4IiY.js": {
               "bytes": 212,
               "declarations": {
                 "MARKDOWN_ELEMENTS": 121,
@@ -617,7 +617,7 @@
         }
       },
       "files": {
-        "dist/source-DNT7qc_D.js": {
+        "dist/source-Cvsu4IiY.js": {
           "bytes": 9537,
           "declarations": {
             "expandCompose": 1845,
@@ -701,8 +701,8 @@
       "exports": {
         "default": {
           "files": {
-            "dist/source-DNT7qc_D.js": {
-              "bytes": 20847,
+            "dist/source-Cvsu4IiY.js": {
+              "bytes": 20883,
               "declarations": {
                 "expandCompose": 1848,
                 "checkConfig": 1049,
@@ -741,6 +741,7 @@
                 "byFound": 169,
                 "withSubject": 161,
                 "serialize": 160,
+                "reflectedAttribute": 158,
                 "skipTemplateLiteral": 153,
                 "UnmatchedEntryError": 146,
                 "splitWords": 143,
@@ -750,7 +751,6 @@
                 "endOfString": 129,
                 "replaceAmpersand": 126,
                 "MARKDOWN_ELEMENTS": 124,
-                "reflectedAttribute": 122,
                 "attributeName": 119,
                 "foundIn": 119,
                 "readEach": 110,
@@ -807,7 +807,7 @@
                 "GLOB_CHARACTERS": 15
               }
             },
-            "dist/rebase-BLv7xWU9.js": {
+            "dist/rebase-h67bsV-H.js": {
               "bytes": 10834,
               "declarations": {
                 "ProjectScan": 1686,
@@ -888,13 +888,13 @@
               "bytes": 138
             }
           },
-          "gzip": 12737,
-          "minified": 34556
+          "gzip": 12756,
+          "minified": 34592
         },
         "frisket": {
           "files": {
-            "dist/source-DNT7qc_D.js": {
-              "bytes": 20847,
+            "dist/source-Cvsu4IiY.js": {
+              "bytes": 20883,
               "declarations": {
                 "expandCompose": 1848,
                 "checkConfig": 1049,
@@ -933,6 +933,7 @@
                 "byFound": 169,
                 "withSubject": 161,
                 "serialize": 160,
+                "reflectedAttribute": 158,
                 "skipTemplateLiteral": 153,
                 "UnmatchedEntryError": 146,
                 "splitWords": 143,
@@ -942,7 +943,6 @@
                 "endOfString": 129,
                 "replaceAmpersand": 126,
                 "MARKDOWN_ELEMENTS": 124,
-                "reflectedAttribute": 122,
                 "attributeName": 119,
                 "foundIn": 119,
                 "readEach": 110,
@@ -999,7 +999,7 @@
                 "GLOB_CHARACTERS": 15
               }
             },
-            "dist/rebase-BLv7xWU9.js": {
+            "dist/rebase-h67bsV-H.js": {
               "bytes": 10834,
               "declarations": {
                 "ProjectScan": 1686,
@@ -1080,13 +1080,13 @@
               "bytes": 138
             }
           },
-          "gzip": 12736,
-          "minified": 34556
+          "gzip": 12755,
+          "minified": 34592
         }
       },
       "files": {
-        "dist/source-DNT7qc_D.js": {
-          "bytes": 20850,
+        "dist/source-Cvsu4IiY.js": {
+          "bytes": 20886,
           "declarations": {
             "expandCompose": 1848,
             "checkConfig": 1049,
@@ -1125,6 +1125,7 @@
             "byFound": 169,
             "withSubject": 161,
             "serialize": 160,
+            "reflectedAttribute": 158,
             "skipTemplateLiteral": 153,
             "UnmatchedEntryError": 146,
             "splitWords": 143,
@@ -1134,7 +1135,6 @@
             "endOfString": 129,
             "replaceAmpersand": 126,
             "MARKDOWN_ELEMENTS": 124,
-            "reflectedAttribute": 122,
             "attributeName": 119,
             "foundIn": 119,
             "readEach": 110,
@@ -1191,7 +1191,7 @@
             "GLOB_CHARACTERS": 15
           }
         },
-        "dist/rebase-BLv7xWU9.js": {
+        "dist/rebase-h67bsV-H.js": {
           "bytes": 10834,
           "declarations": {
             "ProjectScan": 1686,
@@ -1272,16 +1272,16 @@
           "bytes": 150
         }
       },
-      "gzip": 12734,
-      "minified": 34569,
-      "sha256": "544601de07239da7f41c2de0a015235975b0138d70f8eccc2211821d369c887d"
+      "gzip": 12753,
+      "minified": 34605,
+      "sha256": "375bc7f48ed81bb68d65e273eed0cdfe5ce070c399ebe0205a6dda183dbb25cf"
     },
     "./vite": {
       "exports": {
         "default": {
           "files": {
-            "dist/source-DNT7qc_D.js": {
-              "bytes": 20856,
+            "dist/source-Cvsu4IiY.js": {
+              "bytes": 20892,
               "declarations": {
                 "expandCompose": 1852,
                 "checkConfig": 1049,
@@ -1320,6 +1320,7 @@
                 "byFound": 169,
                 "withSubject": 161,
                 "serialize": 160,
+                "reflectedAttribute": 158,
                 "skipTemplateLiteral": 153,
                 "UnmatchedEntryError": 146,
                 "splitWords": 143,
@@ -1329,7 +1330,6 @@
                 "endOfString": 129,
                 "replaceAmpersand": 127,
                 "MARKDOWN_ELEMENTS": 124,
-                "reflectedAttribute": 122,
                 "attributeName": 119,
                 "foundIn": 119,
                 "readEach": 110,
@@ -1386,7 +1386,7 @@
                 "GLOB_CHARACTERS": 15
               }
             },
-            "dist/rebase-BLv7xWU9.js": {
+            "dist/rebase-h67bsV-H.js": {
               "bytes": 10837,
               "declarations": {
                 "ProjectScan": 1684,
@@ -1494,13 +1494,13 @@
               "bytes": 231
             }
           },
-          "gzip": 15360,
-          "minified": 42201
+          "gzip": 15377,
+          "minified": 42237
         },
         "frisket": {
           "files": {
-            "dist/source-DNT7qc_D.js": {
-              "bytes": 20856,
+            "dist/source-Cvsu4IiY.js": {
+              "bytes": 20892,
               "declarations": {
                 "expandCompose": 1852,
                 "checkConfig": 1049,
@@ -1539,6 +1539,7 @@
                 "byFound": 169,
                 "withSubject": 161,
                 "serialize": 160,
+                "reflectedAttribute": 158,
                 "skipTemplateLiteral": 153,
                 "UnmatchedEntryError": 146,
                 "splitWords": 143,
@@ -1548,7 +1549,6 @@
                 "endOfString": 129,
                 "replaceAmpersand": 127,
                 "MARKDOWN_ELEMENTS": 124,
-                "reflectedAttribute": 122,
                 "attributeName": 119,
                 "foundIn": 119,
                 "readEach": 110,
@@ -1605,7 +1605,7 @@
                 "GLOB_CHARACTERS": 15
               }
             },
-            "dist/rebase-BLv7xWU9.js": {
+            "dist/rebase-h67bsV-H.js": {
               "bytes": 10837,
               "declarations": {
                 "ProjectScan": 1684,
@@ -1713,13 +1713,13 @@
               "bytes": 231
             }
           },
-          "gzip": 15360,
-          "minified": 42201
+          "gzip": 15377,
+          "minified": 42237
         }
       },
       "files": {
-        "dist/source-DNT7qc_D.js": {
-          "bytes": 20856,
+        "dist/source-Cvsu4IiY.js": {
+          "bytes": 20892,
           "declarations": {
             "expandCompose": 1852,
             "checkConfig": 1049,
@@ -1758,6 +1758,7 @@
             "byFound": 169,
             "withSubject": 161,
             "serialize": 160,
+            "reflectedAttribute": 158,
             "skipTemplateLiteral": 153,
             "UnmatchedEntryError": 146,
             "splitWords": 143,
@@ -1767,7 +1768,6 @@
             "endOfString": 129,
             "replaceAmpersand": 127,
             "MARKDOWN_ELEMENTS": 124,
-            "reflectedAttribute": 122,
             "attributeName": 119,
             "foundIn": 119,
             "readEach": 110,
@@ -1824,7 +1824,7 @@
             "GLOB_CHARACTERS": 15
           }
         },
-        "dist/rebase-BLv7xWU9.js": {
+        "dist/rebase-h67bsV-H.js": {
           "bytes": 10837,
           "declarations": {
             "ProjectScan": 1684,
@@ -1932,9 +1932,9 @@
           "bytes": 245
         }
       },
-      "gzip": 15365,
-      "minified": 42215,
-      "sha256": "484eb35316ce72ecd6eaf1556f10c3aee2cf502aac5caf03132c8c9fbac30084"
+      "gzip": 15382,
+      "minified": 42251,
+      "sha256": "f7afb80675da6f6a054ed7ae3eb8f4d245fff59cab470e0b88589f3001144939"
     }
   }
 }
