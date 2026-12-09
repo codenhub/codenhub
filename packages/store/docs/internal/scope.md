@@ -1,6 +1,6 @@
 ---
 status: APPROVED
-last_updated: 2026-12-08
+last_updated: 2026-12-09
 scope: What `@codenhub/store` 0.1 covers, the invariants it keeps, and the decisions taken when it became a key-value store, for whoever changes it next.
 ---
 
@@ -17,11 +17,12 @@ Up to 0.0.2 the package held one typed object per storage key, read and written 
 ### In scope (0.1)
 
 - `createStore({ driver, prefix, schema })`: asynchronous `get`, `set`, `has`, `delete`, `update`, `keys` and `clear` over the keys under one prefix.
+- From 0.2.0, reading many values in one call: `getMany` and `entries` (decision 13).
 - JSON values, checked when written, stored as JSON text on every driver.
 - Validation on read through any Standard Schema.
 - Calls on one key, through stores sharing one driver object, run in call order.
 - Drivers: memory, Web Storage, IndexedDB, Cloudflare KV and Durable Objects from the main entry; the file system from `@codenhub/store/node`. A driver is a small public interface, so applications can write their own.
-- Expiry, from the next minor release: `ttl`, and `removeExpired()` (decision 7).
+- From 0.2.0, expiry: `ttl`, and `removeExpired()` (decision 7).
 - `StoreError` with four `store.*` codes, and the `storeErrors` dictionary of user-facing messages.
 
 ### Out of scope (0.1)
