@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 
 import { describe, expect, it } from "vitest";
 
-import { contentSecurityPolicy, isAllowedHost, isAllowedOrigin } from "./guard.ts";
+import { contentSecurityPolicy, createToken, isAllowedHost, isAllowedOrigin, isValidToken } from "./guard.ts";
 
 describe("isAllowedHost", () => {
   it("accepts the app's own address under either name", () => {
@@ -50,5 +50,20 @@ describe("contentSecurityPolicy", () => {
 
   it("allows only the app's own files when the page has no inline script", () => {
     expect(contentSecurityPolicy("<head></head>")).toContain("script-src 'self';");
+  });
+});
+
+describe("isValidToken", () => {
+  it("accepts only the exact token, sent once", () => {
+    const token = createToken();
+    expect(isValidToken(token, token)).toBe(true);
+    expect(isValidToken(`${token}x`, token)).toBe(false);
+    expect(isValidToken("", token)).toBe(false);
+    expect(isValidToken(undefined, token)).toBe(false);
+    expect(isValidToken([token, token], token)).toBe(false);
+  });
+
+  it("creates a different token each time", () => {
+    expect(createToken()).not.toBe(createToken());
   });
 });

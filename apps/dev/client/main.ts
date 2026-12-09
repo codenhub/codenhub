@@ -2,7 +2,7 @@ import "./style.css";
 import { createTheme } from "@codenhub/theme";
 
 import { themeOptions } from "../shared/theme-options.ts";
-import type { AppState, AttentionItem, Issue, PackageInfo, PullRequest, Worktree } from "../shared/types.ts";
+import type { AppState, AttentionItem, Issue, PackageInfo, PullRequest, Server, Worktree } from "../shared/types.ts";
 import {
   describeAge,
   describeChanges,
@@ -35,6 +35,29 @@ const connection = document.querySelector<HTMLElement>("#connection")!;
 const refresh = document.querySelector<HTMLButtonElement>("#refresh")!;
 
 let latest: AppState | undefined;
+
+/**
+ * The token the app printed in its address, which every request that stops or starts something carries.
+ * Kept so a reload or a link opened later still has it; taken out of the address so it is not shared with it.
+ */
+const TOKEN_KEY = "codenhub-dev-token";
+const token = ((): string | null => {
+  const fromAddress = new URLSearchParams(location.search).get("token");
+  if (fromAddress !== null) {
+    history.replaceState(null, "", location.pathname + location.hash);
+    try {
+      localStorage.setItem(TOKEN_KEY, fromAddress);
+    } catch {
+      // Storage may be blocked; the token still works until the page reloads.
+    }
+    return fromAddress;
+  }
+  try {
+    return localStorage.getItem(TOKEN_KEY);
+  } catch {
+    return null;
+  }
+})();
 
 /* Building blocks */
 
@@ -227,7 +250,7 @@ function renderSidebar(context: Context | null, route: Route): void {
   const { view } = route;
   const tabOf = view.name === "package" ? "packages" : view.name;
   for (const tab of tabs) {
-    const target = tab.dataset.view as "overview" | "packages" | "github";
+    const target = tab.dataset.view as "overview" | "packages" | "github" | "servers";
     tab.href = routeHref({ name: target }, route.worktree);
     if (target === tabOf) {
       tab.setAttribute("aria-current", "page");
@@ -266,6 +289,7 @@ function renderSidebar(context: Context | null, route: Route): void {
     open,
     `${state.github.pullRequests.length} pull requests and ${state.github.issues.length} issues open`,
   );
+  setCount("servers", state.servers.servers.length, "Development servers running on this machine");
 
   renderMenu(context);
 }
@@ -904,6 +928,136 @@ function renderGitHub(context: Context): HTMLElement {
   );
 }
 
+/* Servers */
+
+function serversNotice(context: Context): HTMLElement[] {
+  const { servers } = context.state;
+  if (servers.unavailable !== null) {
+    return [element("div", "notice", icon("ic-info"), element("div", undefined, servers.unavailable))];
+  }
+  if (servers.error !== null) {
+    return [
+      element(
+        "div",
+        "notice danger",
+        icon("ic-circle-alert"),
+        element(
+          "div",
+          undefined,
+          element("strong", undefined, "Servers could not be listed. "),
+          servers.error,
+          servers.servers.length === 0 ? "" : " What shows is what was last listed.",
+        ),
+      ),
+    ];
+  }
+  if (servers.readAt === null) {
+    return [element("p", "empty status-text", icon("ic-loader-circle", "spin"), "Listing servers")];
+  }
+  return [];
+}
+
+/** What a server runs, as people know it: the package and script `hub` recorded, or the command found. */
+function describeServer(server: Server): string {
+  return server.package === null ? server.command : `${server.package} › ${server.script ?? "?"}`;
+}
+
+async function stop(server: Server, where: string, button: HTMLButtonElement): Promise<void> {
+  const ports = server.ports.length === 0 ? "" : ` on ${server.ports.map((port) => `:${port}`).join(", ")}`;
+  if (
+    !confirm(
+      `Stop ${describeServer(server)}${ports} in ${where}?\n\nThis ends process ${server.pid} and every process it started.`,
+    )
+  ) {
+    return;
+  }
+  button.disabled = true;
+  try {
+    const answer = await fetch("/api/servers/stop", {
+      body: JSON.stringify({ pid: server.pid }),
+      headers: { "content-type": "application/json", "x-codenhub-token": token ?? "" },
+      method: "POST",
+    });
+    if (!answer.ok) {
+      alert(await answer.text());
+    }
+  } catch {
+    alert("The app could not be reached.");
+  } finally {
+    button.disabled = false;
+  }
+}
+
+function serverRows(context: Context, servers: readonly Server[], where: string): HTMLElement {
+  return table(
+    [
+      ["Port", ""],
+      ["Runs", ""],
+      ["Started", ""],
+      ["", ""],
+    ],
+    servers.map((server) => {
+      const ports =
+        server.ports.length === 0
+          ? element("span", "status-text muted", icon("ic-loader-circle", "spin"), "Starting")
+          : chips(...server.ports.map((port) => external(`http://localhost:${port}/`, "chip", `:${port}`)));
+      const runs = element("div", "cell-main", describeServer(server));
+      runs.title = `${server.command}\nProcess ${server.pid}`;
+      const button = element("button", "text-button", icon("ic-square"), "Stop");
+      button.type = "button";
+      button.addEventListener("click", () => void stop(server, where, button));
+      if (token === null) {
+        button.disabled = true;
+        button.title = "Open the app from the address it printed, which carries its token, to stop servers.";
+      }
+      return element(
+        "tr",
+        undefined,
+        rowHeader(ports),
+        element("td", undefined, runs),
+        element(
+          "td",
+          "muted",
+          server.startedAt === null
+            ? element("span", "faint", "Found running")
+            : describeAge(server.startedAt, context.now),
+        ),
+        element("td", "actions", button),
+      );
+    }),
+  );
+}
+
+function renderServers(context: Context): HTMLElement {
+  const { servers } = context.state;
+  const read = servers.isReading
+    ? element("span", "status-text", icon("ic-loader-circle", "spin"), "Listing now")
+    : describeAge(servers.readAt, context.now);
+  const byPath = new Map(context.state.worktrees.map((worktree) => [worktree.path.toLowerCase(), worktree]));
+  const groups = new Map<string, Server[]>();
+  for (const server of servers.servers) {
+    const worktree = server.worktree === null ? undefined : byPath.get(server.worktree.toLowerCase());
+    const name = worktree === undefined ? (server.worktree ?? "Worktree unknown") : nameOf(worktree);
+    groups.set(name, [...(groups.get(name) ?? []), server]);
+  }
+  return page(
+    header(
+      ["Servers"],
+      element(
+        "p",
+        "lede",
+        "Development servers running on this machine, from every worktree: the ones hub started, and Node processes found listening.",
+      ),
+      facts([["Listed", read]]),
+    ),
+    ...serversNotice(context),
+    ...(servers.servers.length === 0 && servers.readAt !== null && servers.unavailable === null
+      ? [element("p", "empty", "No development server is running.")]
+      : []),
+    ...[...groups].map(([name, list]) => group(name, list.length, serverRows(context, list, name))),
+  );
+}
+
 function renderMissing(state: AppState, route: Route): HTMLElement {
   const main = state.worktrees.find(({ isMain }) => isMain);
   return page(
@@ -921,7 +1075,13 @@ function renderMissing(state: AppState, route: Route): HTMLElement {
 
 /* Rendering */
 
-const TITLES = { github: "Issues & PRs", overview: "Overview", package: "Package", packages: "Packages" } as const;
+const TITLES = {
+  github: "Issues & PRs",
+  overview: "Overview",
+  package: "Package",
+  packages: "Packages",
+  servers: "Servers",
+} as const;
 
 let shownView = "";
 
@@ -949,7 +1109,9 @@ function render(): void {
           ? renderPackages(context)
           : route.view.name === "package"
             ? renderPackage(context, route.view.package)
-            : renderGitHub(context);
+            : route.view.name === "servers"
+              ? renderServers(context)
+              : renderGitHub(context);
 
   // Live updates replace the view in place; keep the scroll position and the focused link, so the page holds still.
   const key = location.hash;

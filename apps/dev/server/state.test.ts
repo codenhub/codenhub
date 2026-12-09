@@ -1,13 +1,24 @@
 import { describe, expect, it, vi } from "vitest";
 
-import type { AppState } from "../shared/types.ts";
+import type { AppState, Server } from "../shared/types.ts";
 import { packageInfo } from "./fixtures.ts";
 import type { GitHubResult } from "./github.ts";
-import type { PackagesResult } from "./hub.ts";
+import type { EnvelopeResult, PackagesResult } from "./hub.ts";
 import type { RunResult } from "./run.ts";
-import { createTracker, GITHUB_MAX_AGE_MS } from "./state.ts";
+import { createTracker, GITHUB_MAX_AGE_MS, SERVERS_MAX_AGE_MS } from "./state.ts";
 
 const ok = (stdout: string): RunResult => ({ isSuccess: true, stderr: "", stdout });
+
+const server = (pid: number, ports: number[]): Server => ({
+  command: "node vite.js",
+  isRegistered: false,
+  package: null,
+  pid,
+  ports,
+  script: null,
+  startedAt: null,
+  worktree: "/repo",
+});
 
 /** A fake git whose worktree list, HEADs and statuses a test changes between refreshes. */
 function fakeGit() {
@@ -37,12 +48,80 @@ function setup() {
   const { git, run } = fakeGit();
   const readPackages = vi.fn(async (): Promise<PackagesResult> => ({ packages: [packageInfo()] }));
   const readGitHub = vi.fn(async (): Promise<GitHubResult> => ({ issues: [], pullRequests: [] }));
+  const listed = { servers: [server(10, [5185]), server(11, [4300])] };
+  const readServers = vi.fn(async (): Promise<EnvelopeResult<Server>> => ({ results: listed.servers }));
+  const stopServer = vi.fn(async (_root: string, pid: number): Promise<string | null> => {
+    listed.servers = listed.servers.filter((candidate) => candidate.pid !== pid);
+    return null;
+  });
   const clock = { now: new Date("2026-12-09T12:00:00Z") };
-  const tracker = createTracker({ now: () => clock.now, readGitHub, readPackages, root: "/repo", run });
+  const tracker = createTracker({
+    now: () => clock.now,
+    ownPort: 4300,
+    readGitHub,
+    readPackages,
+    readServers,
+    root: "/repo",
+    run,
+    stopServer,
+  });
   const states: AppState[] = [];
   tracker.subscribe((state) => states.push(state));
-  return { clock, git, readGitHub, readPackages, states, tracker };
+  return { clock, git, readGitHub, readPackages, readServers, states, stopServer, tracker };
 }
+
+describe("createTracker servers", () => {
+  it("lists servers, leaving out the app's own", async () => {
+    const { tracker } = setup();
+    await tracker.refresh();
+    await tracker.idle();
+    expect(tracker.current().servers).toMatchObject({ error: null, servers: [{ pid: 10 }], unavailable: null });
+  });
+
+  it("lists servers again only once the list is old, or when forced", async () => {
+    const { clock, readServers, tracker } = setup();
+    await tracker.refresh();
+    await tracker.idle();
+    await tracker.refresh();
+    await tracker.idle();
+    expect(readServers).toHaveBeenCalledTimes(1);
+
+    clock.now = new Date(clock.now.getTime() + SERVERS_MAX_AGE_MS);
+    await tracker.refresh();
+    await tracker.idle();
+    expect(readServers).toHaveBeenCalledTimes(2);
+
+    await tracker.refresh({ force: true });
+    await tracker.idle();
+    expect(readServers).toHaveBeenCalledTimes(3);
+  });
+
+  it("stops a listed server and lists again, and refuses one it does not list", async () => {
+    const { stopServer, tracker } = setup();
+    await tracker.refresh();
+    await tracker.idle();
+
+    expect(await tracker.stopServer(11)).toBe("No server listed here has process ID 11.");
+    expect(await tracker.stopServer(10)).toBeNull();
+    expect(stopServer).toHaveBeenCalledTimes(1);
+    expect(tracker.current().servers.servers).toEqual([]);
+  });
+
+  it("says when this hub cannot list servers, and keeps the last list when a listing fails", async () => {
+    const { readServers, tracker } = setup();
+    await tracker.refresh();
+    await tracker.idle();
+    readServers.mockResolvedValueOnce({ error: "`netstat` failed" });
+    await tracker.refresh({ force: true });
+    await tracker.idle();
+    expect(tracker.current().servers).toMatchObject({ error: "`netstat` failed", servers: [{ pid: 10 }] });
+
+    readServers.mockResolvedValueOnce({ unavailable: "This hub predates hub servers." });
+    await tracker.refresh({ force: true });
+    await tracker.idle();
+    expect(tracker.current().servers).toMatchObject({ servers: [], unavailable: "This hub predates hub servers." });
+  });
+});
 
 describe("createTracker", () => {
   it("reads git state and then the packages of each worktree", async () => {

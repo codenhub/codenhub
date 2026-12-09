@@ -14,6 +14,7 @@ describe("parseRoute", () => {
       worktree: "C:/repo/wt",
     });
     expect(parseRoute("#/github?wt=")).toEqual({ view: { name: "github" }, worktree: null });
+    expect(parseRoute("#/servers")).toEqual({ view: { name: "servers" }, worktree: null });
   });
 
   it("falls back to the overview for an address it does not know, such as the old worktree page", () => {
@@ -29,6 +30,7 @@ describe("routeHref", () => {
       { name: "packages" },
       { name: "package", package: "@codenhub/vite-plugin-add-loader" },
       { name: "github" },
+      { name: "servers" },
     ];
     for (const view of views) {
       for (const worktree of [null, "C:/Users/me/repo & co/wt?x=1"]) {

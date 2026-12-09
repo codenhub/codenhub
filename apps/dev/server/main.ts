@@ -3,7 +3,16 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { extname, join, normalize, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { contentSecurityPolicy, HOST, isAllowedHost, isAllowedOrigin, PORT } from "./guard.ts";
+import {
+  contentSecurityPolicy,
+  createToken,
+  HOST,
+  isAllowedHost,
+  isAllowedOrigin,
+  isValidToken,
+  PORT,
+  TOKEN_HEADER,
+} from "./guard.ts";
 import { run } from "./run.ts";
 import { createTracker } from "./state.ts";
 
@@ -25,7 +34,24 @@ const TYPES: Record<string, string> = {
   ".woff2": "font/woff2",
 };
 
-const tracker = createTracker({ root, run });
+const tracker = createTracker({ ownPort: PORT, root, run });
+
+/** Required on every request that starts or stops something; printed in the app's address only. */
+const token = createToken();
+
+/** Largest request body read; the bodies this app accepts are a few bytes of JSON. */
+const MAX_BODY_BYTES = 4096;
+
+async function readJson(request: IncomingMessage): Promise<unknown> {
+  let body = "";
+  for await (const chunk of request) {
+    body += String(chunk);
+    if (body.length > MAX_BODY_BYTES) {
+      throw new Error("Request body too large.");
+    }
+  }
+  return JSON.parse(body);
+}
 
 function send(response: ServerResponse, status: number, body: string, type = "text/plain; charset=utf-8"): void {
   response.writeHead(status, {
@@ -91,6 +117,28 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
     }
     await tracker.refresh({ force: true });
     send(response, 202, "");
+  } else if (request.method === "POST" && url.pathname === "/api/servers/stop") {
+    if (!isAllowedOrigin(request.headers.origin)) {
+      send(response, 403, "Requests that change something are accepted only from the app's own page.");
+      return;
+    }
+    if (!isValidToken(request.headers[TOKEN_HEADER], token)) {
+      send(response, 401, "Open the app from the address it printed, which carries its token, to stop servers.");
+      return;
+    }
+    let pid: unknown;
+    try {
+      pid = ((await readJson(request)) as { pid?: unknown } | null)?.pid;
+    } catch {
+      send(response, 400, "Send a JSON body with the process ID to stop.");
+      return;
+    }
+    if (typeof pid !== "number" || !Number.isInteger(pid) || pid <= 0) {
+      send(response, 400, "Send a JSON body with the process ID to stop.");
+      return;
+    }
+    const failure = await tracker.stopServer(pid);
+    send(response, failure === null ? 200 : 409, failure ?? "");
   } else if (request.method === "GET" && !url.pathname.startsWith("/api/")) {
     await serveFile(response, url.pathname);
   } else {
@@ -122,7 +170,10 @@ server.on("error", async (error: NodeJS.ErrnoException) => {
   if (error.code === "EADDRINUSE") {
     // One instance serves every worktree, so a second start points at the first instead of competing for the port.
     if (await isRunningHere()) {
-      process.stdout.write(`The development app is already running at http://${HOST}:${PORT}\n`);
+      // Only the running instance knows its token, so this points at the terminal that printed it.
+      process.stdout.write(
+        `The development app is already running at http://${HOST}:${PORT}. To stop or start things from it, open the address its own terminal printed, which carries its token.\n`,
+      );
       process.exit(0);
     }
     console.error(`Port ${PORT} is held by another program; stop it and start the app again.`);
@@ -132,7 +183,8 @@ server.on("error", async (error: NodeJS.ErrnoException) => {
 });
 
 server.listen(PORT, HOST, () => {
-  process.stdout.write(`Development app: http://${HOST}:${PORT}\n`);
+  // The token is in the query so the page can read it; the page removes it from the address bar at once.
+  process.stdout.write(`Development app: http://${HOST}:${PORT}/?token=${token}\n`);
   let isRefreshing = false;
   // A slow git (dozens of worktrees, a busy disk) must not pile refreshes on top of each other.
   const refresh = async (): Promise<void> => {

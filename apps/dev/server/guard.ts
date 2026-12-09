@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 
 /** Address the app listens on. Only the loopback interface: nothing else on the network can reach it. */
 export const HOST = "127.0.0.1";
@@ -48,4 +48,31 @@ export function contentSecurityPolicy(html: string): string {
     "img-src 'self' data:",
     "style-src 'self' 'unsafe-inline'",
   ].join("; ");
+}
+
+/** Header the page sends the token in, on every request that starts or stops something. */
+export const TOKEN_HEADER = "x-codenhub-token";
+
+/**
+ * Creates the token that requests which start or stop something must carry. It is
+ * given only in the address the app prints, so a program that can reach the port
+ * but did not see the terminal cannot act through the app.
+ * @returns A new random token, safe in a URL.
+ */
+export function createToken(): string {
+  return randomBytes(24).toString("base64url");
+}
+
+/**
+ * Whether a request carries the app's token, compared in constant time.
+ * @param given The header as sent, if any.
+ * @param token The app's token.
+ */
+export function isValidToken(given: string | string[] | undefined, token: string): boolean {
+  if (typeof given !== "string") {
+    return false;
+  }
+  const a = Buffer.from(given);
+  const b = Buffer.from(token);
+  return a.length === b.length && timingSafeEqual(a, b);
 }

@@ -1,7 +1,7 @@
 import { access } from "node:fs/promises";
 import { join } from "node:path";
 
-import type { PackageInfo } from "../shared/types.ts";
+import type { PackageInfo, Server } from "../shared/types.ts";
 import type { Runner } from "./run.ts";
 
 /** Where `hub` lives in a worktree. Each worktree runs its own, since its branch may judge differently. */
@@ -26,29 +26,30 @@ function lastLine(text: string): string {
   return lines.at(-1) ?? "";
 }
 
+/** What a `hub` command printed with `--json`: its results, why it cannot run here, or why it failed. */
+export type EnvelopeResult<Result> = { results: Result[] } | { unavailable: string } | { error: string };
+
 /**
- * Parses `hub info --json` output.
+ * Parses the envelope every `hub` command prints with `--json`.
  *
- * The output is still read when `hub` failed, because a package whose fact
- * could not be read fails the run while every other fact is reported.
+ * The output is still read when `hub` failed, because a command reports what it
+ * could not do inside the envelope.
+ * @param command Command name, for messages.
  * @param stdout Standard output.
  * @param stderr Standard error, for the reason when nothing parses.
- * @returns The packages, or why they could not be read.
+ * @returns The results, or why they could not be read.
  */
-export function parseInfoOutput(stdout: string, stderr: string): PackagesResult {
+export function parseEnvelope<Result>(command: string, stdout: string, stderr: string): EnvelopeResult<Result> {
   let parsed: unknown;
   try {
     parsed = JSON.parse(stdout);
   } catch {
     const reason = lastLine(stderr) || lastLine(stdout);
     // An older hub runs an unknown name as a package script, and fails with this when none defines it.
-    if (/unknown command "info"/i.test(reason)) {
-      return {
-        unavailable:
-          "This worktree's hub predates hub info, so its packages cannot be read. They show once its hub has the command.",
-      };
+    if (new RegExp(`unknown command "${command}"`, "i").test(reason)) {
+      return { unavailable: `This hub predates hub ${command}.` };
     }
-    return { error: reason === "" ? "hub info printed nothing." : `hub info failed: ${reason}` };
+    return { error: reason === "" ? `hub ${command} printed nothing.` : `hub ${command} failed: ${reason}` };
   }
   const envelope = parsed as { schemaVersion?: unknown; results?: unknown; error?: unknown };
   if (typeof envelope.schemaVersion !== "number" || !Array.isArray(envelope.results)) {
@@ -62,7 +63,24 @@ export function parseInfoOutput(stdout: string, stderr: string): PackagesResult 
   if (typeof envelope.error === "string") {
     return { error: envelope.error };
   }
-  return { packages: envelope.results as PackageInfo[] };
+  return { results: envelope.results as Result[] };
+}
+
+/**
+ * Parses `hub info --json` output.
+ * @param stdout Standard output.
+ * @param stderr Standard error, for the reason when nothing parses.
+ * @returns The packages, or why they could not be read.
+ */
+export function parseInfoOutput(stdout: string, stderr: string): PackagesResult {
+  const result = parseEnvelope<PackageInfo>("info", stdout, stderr);
+  if ("unavailable" in result && result.unavailable.startsWith("This hub predates")) {
+    return {
+      unavailable:
+        "This worktree's hub predates hub info, so its packages cannot be read. They show once its hub has the command.",
+    };
+  }
+  return "results" in result ? { packages: result.results } : result;
 }
 
 /**
@@ -85,4 +103,30 @@ export async function readPackages(worktree: string, run: Runner): Promise<Packa
   }
   const result = await run(process.execPath, [entry, "info", "--json"], worktree, 120_000);
   return parseInfoOutput(result.stdout, result.stderr);
+}
+
+/**
+ * Lists development servers through the `hub` of the checkout the app runs from,
+ * whose output always matches what this app reads. Servers are a fact about the
+ * machine, so any worktree's `hub` would list the same ones.
+ * @param root Checkout the app runs from.
+ * @param run Program runner.
+ * @returns The servers, or why they could not be listed.
+ */
+export async function readServers(root: string, run: Runner): Promise<EnvelopeResult<Server>> {
+  const result = await run(process.execPath, [join(root, HUB_ENTRY), "servers", "--json"], root, 60_000);
+  return parseEnvelope<Server>("servers", result.stdout, result.stderr);
+}
+
+/**
+ * Stops a server `hub servers` lists, through the same `hub`, which refuses any other process.
+ * @param root Checkout the app runs from.
+ * @param pid Process ID as listed.
+ * @param run Program runner.
+ * @returns `null` once stopped, or why it was not.
+ */
+export async function stopServer(root: string, pid: number, run: Runner): Promise<string | null> {
+  const result = await run(process.execPath, [join(root, HUB_ENTRY), "stop", String(pid), "--json"], root, 60_000);
+  const parsed = parseEnvelope<Server>("stop", result.stdout, result.stderr);
+  return "results" in parsed ? null : "error" in parsed ? parsed.error : parsed.unavailable;
 }

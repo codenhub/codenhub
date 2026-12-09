@@ -62,7 +62,7 @@ Rejected: reading the port from configuration, which is wrong whenever it collid
 - **`hub servers --json`** lists the registry merged with the port scan, each server marked as registered or found, with its worktree when one can be told.
 - **`hub stop <pid>`** stops the process tree of a server that list shows, and nothing else.
 
-The app lists and stops servers through the main checkout's `hub`, which is the newest, and starts them through the worktree's own `hub`, which knows that branch's scripts. A worktree whose `hub` cannot start a registered server shows starting as unavailable there and says why. A server it starts anyway, from a terminal, is still found by the port scan.
+The app lists and stops servers through the `hub` of the checkout it runs from, whose output always matches the app's parser, and leaves its own server out of the list so it never offers to stop itself. It starts them through the worktree's own `hub`, which knows that branch's scripts. A worktree whose `hub` cannot start a registered server shows starting as unavailable there and says why. A server it starts anyway, from a terminal, is still found by the port scan.
 
 ## Running and stopping processes
 
@@ -93,7 +93,7 @@ Any web page open in a browser can send requests to `localhost`, so listening lo
 - listens on `127.0.0.1` only, never on all interfaces;
 - rejects a request whose `Host` header is not `127.0.0.1:4300` or `localhost:4300`, which defeats DNS rebinding;
 - rejects a state-changing request whose `Origin` header is not its own;
-- requires a token generated at startup, given in the address it prints, on every request that starts or stops something;
+- requires a token generated at startup, given in the address it prints, on every request that starts or stops something. The page takes the token out of the address and keeps it in the browser's storage, so a reload still works; a new start makes a new token, and the page asks to be opened from the new address;
 - runs only `hub` commands from a fixed list, with targets `hub` resolves, never a command string from a request, and only read commands of `git` and `gh`;
 - stops only processes it lists as servers or runs;
 - serves its page with a Content Security Policy that runs scripts only from its own files and from the inline scripts its built page carries, each allowed by its hash. The theme's pre-paint script is inline because it must run before the first paint; a script injected later matches no hash and does not run.
