@@ -4,7 +4,7 @@ import { memoryDriver } from "./drivers/memory";
 import { StoreError } from "./errors";
 import type { StandardSchemaV1 } from "./standard-schema";
 import { createStore } from "./store";
-import type { StoreDriver } from "./types";
+import type { StoreDriver, StoreEntriesResult, StoreGetManyResult } from "./types";
 
 /** A driver whose every method is a spy over a memory driver, so a test can replace one method. */
 function spyDriver(): StoreDriver & { [K in keyof StoreDriver]: ReturnType<typeof vi.fn> } {
@@ -1394,6 +1394,124 @@ describe("createStore", () => {
       await expect(store.getMany("a" as never)).rejects.toThrow(new TypeError("getMany: keys must be an array."));
       await expect(store.getMany(["a", 1 as never])).rejects.toThrow(TypeError);
       await expect(store.getMany(["a", 1 as never])).rejects.toThrow(/^getMany: /);
+    });
+
+    describe("skipInvalid", () => {
+      /** A store over values 1 and 2, text that is not JSON, a string the schema refuses, and an unknown header. */
+      function mixedStore() {
+        const driver = memoryDriver();
+        driver.set("app:a", "1");
+        driver.set("app:b", "{not json");
+        driver.set("app:c", '"text"');
+        driver.set("app:d", "!z:1;2");
+        driver.set("app:e", "2");
+        driver.set("app:old", "!e:1;{not json");
+        return createStore({ driver, prefix: "app:", schema: doublingSchema("sync") });
+      }
+
+      it("resolves getMany with the values it read and each invalid key once, in the order asked", async () => {
+        const result = await mixedStore().getMany(["c", "a", "b", "missing", "c", "old", "d"], { skipInvalid: true });
+
+        expect(result).toEqual({
+          values: [undefined, 2, undefined, undefined, undefined, undefined, undefined],
+          invalid: [
+            { key: "c", reason: "schema" },
+            { key: "b", reason: "not_json" },
+            { key: "d", reason: "not_json" },
+          ],
+        });
+      });
+
+      it("resolves entries with the entries it read and the invalid keys, each sorted by key", async () => {
+        await expect(mixedStore().entries({ skipInvalid: true })).resolves.toEqual({
+          entries: [
+            ["a", 2],
+            ["e", 4],
+          ],
+          invalid: [
+            { key: "b", reason: "not_json" },
+            { key: "c", reason: "schema" },
+            { key: "d", reason: "not_json" },
+          ],
+        });
+      });
+
+      it("rejects as without it when given false", async () => {
+        const store = mixedStore();
+
+        await expect(store.getMany(["b"], { skipInvalid: false })).rejects.toMatchObject({
+          code: "store.invalid_value",
+        });
+        await expect(store.entries({ skipInvalid: false })).rejects.toMatchObject({ code: "store.invalid_value" });
+      });
+
+      it("counts a schema that throws as a schema failure", async () => {
+        const schema: StandardSchemaV1<number> = {
+          "~standard": {
+            version: 1,
+            vendor: "test",
+            validate: () => {
+              throw new Error("secret-text");
+            },
+          },
+        };
+        const store = createStore({ driver: memoryDriver(), schema });
+        await store.set("k", 1);
+
+        await expect(store.getMany(["k"], { skipInvalid: true })).resolves.toEqual({
+          values: [undefined],
+          invalid: [{ key: "k", reason: "schema" }],
+        });
+      });
+
+      it("still rejects with store.read_failed when the backend fails", async () => {
+        const cause = new Error("backend broke");
+        const driver = spyDriver();
+        driver.get.mockRejectedValue(cause);
+        driver.keys.mockRejectedValue(cause);
+        const store = createStore({ driver });
+
+        await expect(store.getMany(["k"], { skipInvalid: true })).rejects.toMatchObject({
+          code: "store.read_failed",
+          cause,
+        });
+        await expect(store.entries({ skipInvalid: true })).rejects.toMatchObject({ code: "store.read_failed", cause });
+      });
+
+      it("resolves an empty getMany with empty lists", async () => {
+        await expect(createStore({ driver: memoryDriver() }).getMany([], { skipInvalid: true })).resolves.toEqual({
+          values: [],
+          invalid: [],
+        });
+      });
+
+      it("types the result by the option", () => {
+        const store = createStore<number>({ driver: memoryDriver() });
+        const flag = Math.random() > 0.5;
+
+        expectTypeOf(store.getMany(["a"])).resolves.toEqualTypeOf<(number | undefined)[]>();
+        expectTypeOf(store.getMany(["a"], { skipInvalid: true })).resolves.toEqualTypeOf<StoreGetManyResult<number>>();
+        expectTypeOf(store.getMany(["a"], { skipInvalid: flag })).resolves.toEqualTypeOf<
+          (number | undefined)[] | StoreGetManyResult<number>
+        >();
+        expectTypeOf(store.entries()).resolves.toEqualTypeOf<[key: string, value: number][]>();
+        expectTypeOf(store.entries({ skipInvalid: true })).resolves.toEqualTypeOf<StoreEntriesResult<number>>();
+      });
+
+      it.each([
+        ["getMany", (store: ReturnType<typeof createStore>) => store.getMany([], { skipInvalid: 1 as never })],
+        ["entries", (store: ReturnType<typeof createStore>) => store.entries({ skipInvalid: "yes" as never })],
+      ] as const)("rejects %s with a TypeError when skipInvalid is not a boolean", async (method, call) => {
+        await expect(call(createStore({ driver: memoryDriver() }))).rejects.toThrow(
+          new TypeError(`${method}: options.skipInvalid must be a boolean.`),
+        );
+      });
+
+      it("rejects an unknown option with a TypeError", async () => {
+        await expect(createStore({ driver: memoryDriver() }).entries({ skip: true } as never)).rejects.toThrow(
+          new TypeError("entries: options.skip is not an option."),
+        );
+      });
     });
 
     it.each(["getMany", "entries"] as const)("throws a TypeError when the driver's %s is not a function", (method) => {

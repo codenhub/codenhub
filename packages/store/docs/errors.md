@@ -105,7 +105,7 @@ Whether the write took effect is not always known. A `set` or `delete` that fail
 
 ### `store.invalid_value`
 
-**What happened:** a value was found, but it cannot be returned: the stored text is not JSON, starts with `!` but has no [expiry header](stores.md#how-an-expiring-value-is-stored) this version reads, or the store's schema rejected it. Only `get`, `getMany`, `entries()` and `update` raise it, since they are the methods that read values; in `update`, the updater is not called and nothing is written. `getMany` and `entries()` reject when any one of their values is invalid, and the error does not say which, since it never holds a key; read the keys one at a time with `get` to find it.
+**What happened:** a value was found, but it cannot be returned: the stored text is not JSON, starts with `!` but has no [expiry header](stores.md#how-an-expiring-value-is-stored) this version reads, or the store's schema rejected it. Only `get`, `getMany`, `entries()` and `update` raise it, since they are the methods that read values; in `update`, the updater is not called and nothing is written. `getMany` and `entries()` reject when any one of their values is invalid, and the error does not say which, since it never holds a key. Pass `skipInvalid: true` to read the valid ones and get the invalid keys back instead, as [Skipping values that can't be read](stores.md#skipping-values-that-cant-be-read) shows.
 
 **Common causes:**
 

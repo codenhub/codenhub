@@ -95,6 +95,45 @@ export interface StoreWriteOptions {
   readonly ttl?: number;
 }
 
+/** What {@link Store.getMany} and {@link Store.entries} take. */
+export interface StoreReadOptions {
+  /**
+   * When `true`, a value that is not JSON or that the schema rejects is left out and its key reported in
+   * the result's `invalid`, instead of rejecting the whole read with `store.invalid_value`. A failing
+   * backend still rejects.
+   */
+  readonly skipInvalid?: boolean;
+}
+
+/**
+ * Why a value could not be read: `not_json` when the stored text is not JSON, or starts with an expiry
+ * header this version does not read, and `schema` when the store's schema rejected it.
+ */
+export type StoreInvalidReason = "not_json" | "schema";
+
+/** A key whose value could not be read, as `skipInvalid` reports it. It never holds the value. */
+export interface StoreInvalidValue {
+  /** The key, without the store's prefix. */
+  readonly key: string;
+  readonly reason: StoreInvalidReason;
+}
+
+/** What {@link Store.getMany} resolves to with `skipInvalid: true`. */
+export interface StoreGetManyResult<TValue> {
+  /** The value of each key, in the order asked, with `undefined` for a missing, expired or invalid one. */
+  values: (TValue | undefined)[];
+  /** Each key whose value could not be read, once, in the order asked. */
+  invalid: StoreInvalidValue[];
+}
+
+/** What {@link Store.entries} resolves to with `skipInvalid: true`. */
+export interface StoreEntriesResult<TValue> {
+  /** Each key whose value could be read, and its value, sorted by key. */
+  entries: [key: string, value: TValue][];
+  /** Each key whose value could not be read, sorted by key. */
+  invalid: StoreInvalidValue[];
+}
+
 /** What {@link createStore} takes with a schema: every stored value is validated when it is read. */
 export interface StoreSchemaOptions<TSchema extends StandardSchemaV1> extends StoreOptions {
   /**
@@ -148,13 +187,27 @@ export interface Store<TValue, TInput = TValue> {
    * calls on those keys made before it finish first, and those made after it wait for it.
    *
    * @param keys - The keys to read; a key may appear more than once.
+   * @param options - `skipInvalid: true` resolves with the values that could be read and the keys that
+   *   could not, as a {@link StoreGetManyResult}, instead of rejecting on an invalid value.
    * @returns The value of each key, in the order of `keys`, with `undefined` for a key with nothing
    *   stored or whose value has expired.
-   * @throws TypeError when `keys` is not an array, or one of them is not a valid key.
-   * @throws {@link StoreError} as {@link Store.get} does, when the read of any key fails or any value is
-   *   invalid; no values are returned then.
+   * @throws TypeError when `keys` is not an array, one of them is not a valid key, or an option is
+   *   unknown or of the wrong type.
+   * @throws {@link StoreError} as {@link Store.get} does, when the read of any key fails or, without
+   *   `skipInvalid`, any value is invalid; no values are returned then.
    */
-  getMany(keys: readonly string[]): Promise<(TValue | undefined)[]>;
+  getMany(
+    keys: readonly string[],
+    options?: StoreReadOptions & { readonly skipInvalid?: false },
+  ): Promise<(TValue | undefined)[]>;
+  getMany(
+    keys: readonly string[],
+    options: StoreReadOptions & { readonly skipInvalid: true },
+  ): Promise<StoreGetManyResult<TValue>>;
+  getMany(
+    keys: readonly string[],
+    options?: StoreReadOptions,
+  ): Promise<(TValue | undefined)[] | StoreGetManyResult<TValue>>;
   /**
    * Stores `value` under `key`. The value is copied when the call is made, so changing it afterwards
    * changes nothing stored.
@@ -210,11 +263,16 @@ export interface Store<TValue, TInput = TValue> {
    * transaction on drivers that can, such as IndexedDB, and otherwise as `keys()` followed by
    * {@link Store.getMany}.
    *
+   * @param options - `skipInvalid: true` resolves with the entries that could be read and the keys that
+   *   could not, as a {@link StoreEntriesResult}, instead of rejecting on an invalid value.
    * @returns Each key, without the prefix, and its value, sorted by key as `keys()` sorts.
-   * @throws {@link StoreError} `store.read_failed` when the backend fails, or `store.invalid_value` when any
-   *   value is not JSON or the schema rejects it; no entries are returned then.
+   * @throws TypeError when an option is unknown or of the wrong type.
+   * @throws {@link StoreError} `store.read_failed` when the backend fails, or, without `skipInvalid`,
+   *   `store.invalid_value` when any value is not JSON or the schema rejects it; no entries are returned then.
    */
-  entries(): Promise<[key: string, value: TValue][]>;
+  entries(options?: StoreReadOptions & { readonly skipInvalid?: false }): Promise<[key: string, value: TValue][]>;
+  entries(options: StoreReadOptions & { readonly skipInvalid: true }): Promise<StoreEntriesResult<TValue>>;
+  entries(options?: StoreReadOptions): Promise<[key: string, value: TValue][] | StoreEntriesResult<TValue>>;
   /**
    * Removes every key of this store: keys outside its prefix stay. A key equal to the prefix itself,
    * which only a store with a shorter prefix can write, is removed too.

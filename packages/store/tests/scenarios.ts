@@ -373,7 +373,7 @@ export const scenarios: Readonly<Record<string, Scenario>> = {
     same(await values.getMany(["short", "a"]), [undefined, 1], "getMany after the expiry");
   },
 
-  "rejects a bulk read when one stored value is not JSON": async (module, driver) => {
+  "rejects a bulk read when one stored value is not JSON, or skips it when asked": async (module, driver) => {
     const raw = driver.open();
     await raw.set("good", "1");
     await raw.set("bad", "{not json");
@@ -381,6 +381,16 @@ export const scenarios: Readonly<Record<string, Scenario>> = {
     await expectStoreError(module, values.getMany(["good", "bad"]), "store.invalid_value");
     await expectStoreError(module, values.entries(), "store.invalid_value");
     same(await values.getMany(["good"]), [1], "the good one alone");
+    same(
+      await values.getMany(["good", "bad"], { skipInvalid: true }),
+      { values: [1, undefined], invalid: [{ key: "bad", reason: "not_json" }] },
+      "getMany skipping",
+    );
+    same(
+      await values.entries({ skipInvalid: true }),
+      { entries: [["good", 1]], invalid: [{ key: "bad", reason: "not_json" }] },
+      "entries skipping",
+    );
   },
 };
 

@@ -696,13 +696,25 @@ Result produced by Standard Schema validation.
 ```ts
 export interface Store<TValue, TInput = TValue> {
     get(key: string): Promise<TValue | undefined>;
-    getMany(keys: readonly string[]): Promise<(TValue | undefined)[]>;
+    getMany(keys: readonly string[], options?: StoreReadOptions & {
+        readonly skipInvalid?: false;
+    }): Promise<(TValue | undefined)[]>;
+    getMany(keys: readonly string[], options: StoreReadOptions & {
+        readonly skipInvalid: true;
+    }): Promise<StoreGetManyResult<TValue>>;
+    getMany(keys: readonly string[], options?: StoreReadOptions): Promise<(TValue | undefined)[] | StoreGetManyResult<TValue>>;
     set(key: string, value: TInput, options?: StoreWriteOptions): Promise<void>;
     has(key: string): Promise<boolean>;
     delete(key: string): Promise<void>;
     update(key: string, updater: StoreUpdater<TValue, TInput>, options?: StoreWriteOptions): Promise<TInput | undefined>;
     keys(): Promise<string[]>;
-    entries(): Promise<[key: string, value: TValue][]>;
+    entries(options?: StoreReadOptions & {
+        readonly skipInvalid?: false;
+    }): Promise<[key: string, value: TValue][]>;
+    entries(options: StoreReadOptions & {
+        readonly skipInvalid: true;
+    }): Promise<StoreEntriesResult<TValue>>;
+    entries(options?: StoreReadOptions): Promise<[key: string, value: TValue][] | StoreEntriesResult<TValue>>;
     clear(): Promise<void>;
     removeExpired(): Promise<void>;
 }
@@ -744,14 +756,27 @@ Removes `key`. Removing a key that is not there succeeds.
 #### Store › entries
 
 ```ts
-entries(): Promise<[key: string, value: TValue][]>;
+entries(options?: StoreReadOptions & {
+    readonly skipInvalid?: false;
+}): Promise<[key: string, value: TValue][]>;
+entries(options: StoreReadOptions & {
+    readonly skipInvalid: true;
+}): Promise<StoreEntriesResult<TValue>>;
+entries(options?: StoreReadOptions): Promise<[key: string, value: TValue][] | StoreEntriesResult<TValue>>;
 ```
 
 Reads every key of this store with its value, leaving out expired values: in one request or transaction on drivers that can, such as IndexedDB, and otherwise as `keys()` followed by `Store.getMany`.
 
+**Parameters**
+
+- `options` — `skipInvalid: true` resolves with the entries that could be read and the keys that could not, as a [`StoreEntriesResult`](#storeentriesresult), instead of rejecting on an invalid value.
+
 **Returns** — Each key, without the prefix, and its value, sorted by key as `keys()` sorts.
 
-**Throws** — [`StoreError`](#storeerror) `store.read_failed` when the backend fails, or `store.invalid_value` when any value is not JSON or the schema rejects it; no entries are returned then.
+**Throws**
+
+- TypeError when an option is unknown or of the wrong type.
+- [`StoreError`](#storeerror) `store.read_failed` when the backend fails, or, without `skipInvalid`, `store.invalid_value` when any value is not JSON or the schema rejects it; no entries are returned then.
 
 #### Store › get
 
@@ -768,7 +793,13 @@ Reads the value stored under `key`.
 #### Store › getMany
 
 ```ts
-getMany(keys: readonly string[]): Promise<(TValue | undefined)[]>;
+getMany(keys: readonly string[], options?: StoreReadOptions & {
+    readonly skipInvalid?: false;
+}): Promise<(TValue | undefined)[]>;
+getMany(keys: readonly string[], options: StoreReadOptions & {
+    readonly skipInvalid: true;
+}): Promise<StoreGetManyResult<TValue>>;
+getMany(keys: readonly string[], options?: StoreReadOptions): Promise<(TValue | undefined)[] | StoreGetManyResult<TValue>>;
 ```
 
 Reads the values stored under several keys at once: in one request or transaction on drivers that can, such as IndexedDB and Workers KV, and otherwise one read per key, all started together. The calls on those keys made before it finish first, and those made after it wait for it.
@@ -776,13 +807,14 @@ Reads the values stored under several keys at once: in one request or transactio
 **Parameters**
 
 - `keys` — The keys to read; a key may appear more than once.
+- `options` — `skipInvalid: true` resolves with the values that could be read and the keys that could not, as a [`StoreGetManyResult`](#storegetmanyresult), instead of rejecting on an invalid value.
 
 **Returns** — The value of each key, in the order of `keys`, with `undefined` for a key with nothing stored or whose value has expired.
 
 **Throws**
 
-- TypeError when `keys` is not an array, or one of them is not a valid key.
-- [`StoreError`](#storeerror) as `Store.get` does, when the read of any key fails or any value is invalid; no values are returned then.
+- TypeError when `keys` is not an array, one of them is not a valid key, or an option is unknown or of the wrong type.
+- [`StoreError`](#storeerror) as `Store.get` does, when the read of any key fails or, without `skipInvalid`, any value is invalid; no values are returned then.
 
 #### Store › has
 
@@ -951,6 +983,85 @@ Stores `value` under `key`, replacing what was there. It resolves once the backe
 
 - `expiresAt` — When the value expires, in milliseconds since the epoch, or `undefined` when it never does. A hint only: the expiry is also in `value`, which stays the truth, so a driver may ignore it. A driver that implements `StoreDriver.expiries` from its own record of expiries keeps that record with it, and drops a key's expiry when it is `undefined`.
 
+### StoreEntriesResult
+
+```ts
+export interface StoreEntriesResult<TValue> {
+    entries: [key: string, value: TValue][];
+    invalid: StoreInvalidValue[];
+}
+```
+
+What `Store.entries` resolves to with `skipInvalid: true`.
+
+#### StoreEntriesResult › entries
+
+```ts
+entries: [key: string, value: TValue][];
+```
+
+Each key whose value could be read, and its value, sorted by key.
+
+#### StoreEntriesResult › invalid
+
+```ts
+invalid: StoreInvalidValue[];
+```
+
+Each key whose value could not be read, sorted by key.
+
+### StoreGetManyResult
+
+```ts
+export interface StoreGetManyResult<TValue> {
+    values: (TValue | undefined)[];
+    invalid: StoreInvalidValue[];
+}
+```
+
+What `Store.getMany` resolves to with `skipInvalid: true`.
+
+#### StoreGetManyResult › invalid
+
+```ts
+invalid: StoreInvalidValue[];
+```
+
+Each key whose value could not be read, once, in the order asked.
+
+#### StoreGetManyResult › values
+
+```ts
+values: (TValue | undefined)[];
+```
+
+The value of each key, in the order asked, with `undefined` for a missing, expired or invalid one.
+
+### StoreInvalidValue
+
+```ts
+export interface StoreInvalidValue {
+    readonly key: string;
+    readonly reason: StoreInvalidReason;
+}
+```
+
+A key whose value could not be read, as `skipInvalid` reports it. It never holds the value.
+
+#### StoreInvalidValue › key
+
+```ts
+readonly key: string;
+```
+
+The key, without the store's prefix.
+
+#### StoreInvalidValue › reason
+
+```ts
+readonly reason: StoreInvalidReason;
+```
+
 ### StoreOptions
 
 ```ts
@@ -990,6 +1101,24 @@ readonly ttl?: number;
 How long a value lives, in milliseconds, when `set` or `update` gives no `ttl` of its own. Past it, the value reads as absent, until `Store.removeExpired` deletes it.
 
 **Default** — None: values never expire.
+
+### StoreReadOptions
+
+```ts
+export interface StoreReadOptions {
+    readonly skipInvalid?: boolean;
+}
+```
+
+What `Store.getMany` and `Store.entries` take.
+
+#### StoreReadOptions › skipInvalid
+
+```ts
+readonly skipInvalid?: boolean;
+```
+
+When `true`, a value that is not JSON or that the schema rejects is left out and its key reported in the result's `invalid`, instead of rejecting the whole read with `store.invalid_value`. A failing backend still rejects.
 
 ### StoreSchemaOptions
 
@@ -1127,6 +1256,14 @@ export type StoreErrorCode =
 ```
 
 Why a store call failed, as `StoreError.code` names it.
+
+### StoreInvalidReason
+
+```ts
+export type StoreInvalidReason = "not_json" | "schema";
+```
+
+Why a value could not be read: `not_json` when the stored text is not JSON, or starts with an expiry header this version does not read, and `schema` when the store's schema rejected it.
 
 ### StoreUpdater
 

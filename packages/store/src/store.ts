@@ -10,14 +10,23 @@ import type {
   MaybePromise,
   Store,
   StoreDriver,
+  StoreEntriesResult,
+  StoreGetManyResult,
+  StoreInvalidReason,
+  StoreInvalidValue,
   StoreOptions,
+  StoreReadOptions,
   StoreSchemaOptions,
   StoreUpdater,
   StoreWriteOptions,
 } from "./types";
 
+/** A stored value as a bulk read finds it: its value, or why it can't be read. */
+type Decoded = { readonly value: unknown } | { readonly invalid: StoreInvalidReason };
+
 const OPTIONS = ["driver", "prefix", "schema", "ttl"];
 const WRITE_OPTIONS = ["ttl"];
+const READ_OPTIONS = ["skipInvalid"];
 const DRIVER_METHODS = ["get", "set", "delete", "keys", "clear"] as const;
 /** Hooks a driver may add to answer faster than the required methods can. */
 const OPTIONAL_DRIVER_METHODS = ["getMany", "entries", "expiries"] as const;
@@ -99,19 +108,17 @@ export function createStore(options: StoreOptions & { readonly schema?: Standard
     return ttl ?? defaultTtl;
   };
 
-  async function decode(stored: Stored | undefined): Promise<unknown> {
-    if (stored === undefined) {
-      return undefined;
-    }
+  /** Parses stored JSON and runs the schema, giving the value or why it can't be read. */
+  async function parse(stored: Stored): Promise<Decoded> {
     let value: unknown;
     try {
       value = JSON.parse(stored.json);
     } catch {
-      // The parser's message quotes the stored text, so it is not kept as the cause.
-      throw new StoreError("store.invalid_value");
+      // The parser's message quotes the stored text, so it is never kept.
+      return { invalid: "not_json" };
     }
     if (standard === undefined) {
-      return value;
+      return { value };
     }
     let result: StandardSchemaV1.Result<unknown>;
     try {
@@ -119,13 +126,14 @@ export function createStore(options: StoreOptions & { readonly schema?: Standard
       result = await standard.validate(value);
     } catch {
       // A validator that throws instead of reporting issues may quote the value too.
-      throw new StoreError("store.invalid_value");
+      return { invalid: "schema" };
     }
-    if (result.issues !== undefined) {
-      // Issue messages may quote the value, so they are not kept either.
-      throw new StoreError("store.invalid_value");
-    }
-    return result.value;
+    // Issue messages may quote the value, so they are never kept either.
+    return result.issues === undefined ? { value: result.value } : { invalid: "schema" };
+  }
+
+  async function decode(stored: Stored | undefined): Promise<unknown> {
+    return stored === undefined ? undefined : valueOf(await parse(stored));
   }
 
   const getText = (key: string): Promise<string | undefined> => drive(() => driver.get(key), "store.read_failed");
@@ -146,9 +154,17 @@ export function createStore(options: StoreOptions & { readonly schema?: Standard
   /** Reads `key`'s value and its expiry, or `undefined` when there is none or it has expired. */
   const getStored = async (key: string): Promise<Stored | undefined> => readStored(await getText(key));
 
-  /** Decodes the stored text of several keys, rejecting when any is invalid. */
-  const decodeAll = async (texts: readonly (string | undefined)[]): Promise<unknown[]> =>
-    Promise.all(texts.map(async (text) => decode(readStored(text))));
+  /** Decodes stored text for a bulk read, giving `undefined` when it is missing or has expired. */
+  const decodeText = async (text: string | undefined): Promise<Decoded | undefined> => {
+    if (text === undefined) {
+      return undefined;
+    }
+    const stored = splitExpiry(text);
+    if (stored === undefined) {
+      return { invalid: "not_json" };
+    }
+    return isExpired(stored.expiresAt) ? undefined : parse(stored);
+  };
 
   /** Whether a full key the driver listed is a key of this store. */
   const owns = (key: string): boolean =>
@@ -186,20 +202,81 @@ export function createStore(options: StoreOptions & { readonly schema?: Standard
     return found.filter(owns);
   };
 
+  const getMany = async (
+    keys: readonly string[],
+    options?: StoreReadOptions,
+  ): Promise<unknown[] | StoreGetManyResult<unknown>> => {
+    if (!Array.isArray(keys)) {
+      throw new TypeError("getMany: keys must be an array.");
+    }
+    const targets = keys.map((key: unknown) => fullKey(prefix, key, "getMany"));
+    const skip = skipInvalid(options, "getMany");
+    if (targets.length === 0) {
+      return skip ? { values: [], invalid: [] } : [];
+    }
+    const decoded = await onKeys(driver, targets, async () => Promise.all((await getTexts(targets)).map(decodeText)));
+    if (!skip) {
+      return decoded.map(valueOf);
+    }
+    const invalid: StoreInvalidValue[] = [];
+    const reported = new Set<string>();
+    const values = decoded.map((found, index) => {
+      if (found === undefined || "value" in found) {
+        return found?.value;
+      }
+      const key = keys[index];
+      if (!reported.has(key)) {
+        reported.add(key);
+        invalid.push({ key, reason: found.invalid });
+      }
+      return undefined;
+    });
+    return { values, invalid };
+  };
+
+  const entries = async (options?: StoreReadOptions): Promise<[string, unknown][] | StoreEntriesResult<unknown>> => {
+    const skip = skipInvalid(options, "entries");
+    const found = await onPrefix(driver, prefix, async (): Promise<(readonly [string, string])[]> => {
+      if (driver.entries !== undefined) {
+        const listed = await drive(async () => (await driver.entries?.(prefix)) ?? [], "store.read_failed");
+        return listed.filter(([key]) => owns(key));
+      }
+      const keys = await listOwn();
+      const texts = await getTexts(keys);
+      // A key removed by other code between the listing and the read is left out.
+      return keys.flatMap((key, index) => {
+        const text = texts[index];
+        return text === undefined ? [] : [[key, text] as const];
+      });
+    });
+    // By UTF-16 code unit, as `keys()` sorts; the prefix is the same on every key, so full keys sort alike.
+    const sorted = [...found].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+    const decoded = await Promise.all(
+      sorted.map(async ([key, text]) => [key.slice(prefix.length), await decodeText(text)] as const),
+    );
+    const read: [string, unknown][] = [];
+    const invalid: StoreInvalidValue[] = [];
+    for (const [key, value] of decoded) {
+      if (value === undefined) {
+        continue;
+      }
+      if ("value" in value) {
+        read.push([key, value.value]);
+      } else if (skip) {
+        invalid.push({ key, reason: value.invalid });
+      } else {
+        throw new StoreError("store.invalid_value");
+      }
+    }
+    return skip ? { entries: read, invalid } : read;
+  };
+
   const store: Store<unknown> = {
+    getMany: getMany as Store<unknown>["getMany"],
+    entries: entries as Store<unknown>["entries"],
     async get(key) {
       const target = fullKey(prefix, key, "get");
       return onKey(driver, target, async () => decode(await getStored(target)));
-    },
-    async getMany(keys) {
-      if (!Array.isArray(keys)) {
-        throw new TypeError("getMany: keys must be an array.");
-      }
-      const targets = keys.map((key: unknown) => fullKey(prefix, key, "getMany"));
-      if (targets.length === 0) {
-        return [];
-      }
-      return onKeys(driver, targets, async () => decodeAll(await getTexts(targets)));
     },
     async set(key, value, options) {
       const target = fullKey(prefix, key, "set");
@@ -256,33 +333,6 @@ export function createStore(options: StoreOptions & { readonly schema?: Standard
       // The default order is by UTF-16 code unit, the same on every runtime.
       return keys.sort();
     },
-    async entries() {
-      const found = await onPrefix(driver, prefix, async (): Promise<(readonly [string, string])[]> => {
-        if (driver.entries !== undefined) {
-          const listed = await drive(async () => (await driver.entries?.(prefix)) ?? [], "store.read_failed");
-          return listed.filter(([key]) => owns(key));
-        }
-        const keys = await listOwn();
-        const texts = await getTexts(keys);
-        // A key removed by other code between the listing and the read is left out.
-        return keys.flatMap((key, index) => {
-          const text = texts[index];
-          return text === undefined ? [] : [[key, text] as const];
-        });
-      });
-      const live: [string, Stored][] = [];
-      for (const [key, text] of found) {
-        const stored = readStored(text);
-        if (stored !== undefined) {
-          live.push([key.slice(prefix.length), stored]);
-        }
-      }
-      const entries = await Promise.all(
-        live.map(async ([key, stored]): Promise<[string, unknown]> => [key, await decode(stored)]),
-      );
-      // By UTF-16 code unit, as `keys()` sorts.
-      return entries.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
-    },
     async clear() {
       await onPrefix(driver, prefix, () => drive(() => driver.clear(prefix), "store.write_failed"));
     },
@@ -310,6 +360,30 @@ function readStored(text: string | undefined): Stored | undefined {
     throw new StoreError("store.invalid_value");
   }
   return isExpired(stored.expiresAt) ? undefined : stored;
+}
+
+/** The value a bulk read decoded, or `undefined` when there was none, rejecting on an invalid one. */
+function valueOf(decoded: Decoded | undefined): unknown {
+  if (decoded !== undefined && "invalid" in decoded) {
+    throw new StoreError("store.invalid_value");
+  }
+  return decoded?.value;
+}
+
+/**
+ * Reads the `skipInvalid` option of a bulk read.
+ *
+ * @throws TypeError when an option is unknown or `skipInvalid` is not a boolean.
+ */
+function skipInvalid(options: StoreReadOptions | undefined, method: string): boolean {
+  if (options === undefined) {
+    return false;
+  }
+  const { skipInvalid: skip } = readOptions(options, READ_OPTIONS, method);
+  if (skip !== undefined && typeof skip !== "boolean") {
+    throw new TypeError(`${method}: options.skipInvalid must be a boolean.`);
+  }
+  return skip === true;
 }
 
 /** Whether a value with this expiry has expired by now. */

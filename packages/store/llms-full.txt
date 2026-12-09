@@ -232,7 +232,7 @@ Reads the value stored under `key`, or `undefined` when nothing is stored there 
 const draft = await drafts.get("42"); // Draft | undefined
 ```
 
-### `getMany(keys)`
+### `getMany(keys, options?)`
 
 Reads the values of several keys at once, as an array in the order of `keys`, with `undefined` for each key that holds nothing or has [expired](#values-that-expire). A key named twice gets its value twice.
 
@@ -240,7 +240,7 @@ Reads the values of several keys at once, as an array in the order of `keys`, wi
 const [first, second] = await drafts.getMany(["42", "17"]); // [Draft | undefined, Draft | undefined]
 ```
 
-It rejects when any value can't be read, rather than resolving with the others: with `store.read_failed` when the driver fails, and `store.invalid_value` when a value is not JSON or fails the [schema](#validating-with-a-schema). Drivers that read many keys in one request, such as IndexedDB in one transaction and Workers KV 100 keys per request, read them that way; the others read each key as `get` does.
+It rejects when any value can't be read, rather than resolving with the others: with `store.read_failed` when the driver fails, and `store.invalid_value` when a value is not JSON or fails the [schema](#validating-with-a-schema). To read the others anyway, pass `skipInvalid: true`, as [Skipping values that can't be read](#skipping-values-that-cant-be-read) shows. Drivers that read many keys in one request, such as IndexedDB in one transaction and Workers KV 100 keys per request, read them that way; the others read each key as `get` does.
 
 ### `set(key, value, options?)`
 
@@ -308,7 +308,7 @@ The sort compares code units, not human alphabetical order, so `"Z"` comes befor
 
 How much a listing costs depends on the driver: some read every key they hold to find the ones under a prefix, and the file system and drivers you write without `expiries` read every value too, to leave out expired ones. [Drivers](docs/drivers.md#choosing-a-driver) compares them.
 
-### `entries()`
+### `entries(options?)`
 
 Reads every key of this store with its value, as `[key, value]` pairs sorted by key as `keys()` sorts them, leaving out values that have expired:
 
@@ -316,7 +316,7 @@ Reads every key of this store with its value, as `[key, value]` pairs sorted by 
 const all = await drafts.entries(); // [["17", draft17], ["42", draft42]]
 ```
 
-It rejects as `getMany` does when any value can't be read. IndexedDB, Durable Objects and Workers KV read the keys and values together, the last in requests of 100 keys; the other drivers list the keys, then read each one.
+It rejects as `getMany` does when any value can't be read, and takes `skipInvalid` the same way. IndexedDB, Durable Objects and Workers KV read the keys and values together, the last in requests of 100 keys; the other drivers list the keys, then read each one.
 
 ### `clear()`
 
@@ -569,6 +569,20 @@ const pinned = await drafts.getMany(pinnedIds);
 ```
 
 Both read in as few requests as the driver allows. Reading each key with `get` instead costs one request per key: on IndexedDB each `get` is its own transaction, and in one measurement on a desktop, reading 500 small values one after another took 80 to 230 ms in Chromium and Firefox, and starting them together took 25 to 40 ms. On Workers KV, each `get` counts toward the Worker's limit of operations per invocation, while a bulk read of 100 keys counts once.
+
+### Skipping values that can't be read
+
+One value that no longer fits the schema, say a draft saved before a field became required, makes `entries()` reject, and the whole screen fails with it. Pass `skipInvalid: true` to get the values that could be read, and the keys of the ones that couldn't:
+
+```ts
+const { entries, invalid } = await drafts.entries({ skipInvalid: true });
+// entries: [["17", draft17]]
+// invalid: [{ key: "42", reason: "schema" }]
+```
+
+`reason` is `"not_json"` when the stored text is not JSON, and `"schema"` when the schema rejected the value. The result never holds the value itself or the schema's messages, since either can quote stored data; to look at a value, read it through a store over the same driver and prefix with no schema. `getMany(keys, { skipInvalid: true })` resolves to `{ values, invalid }`, with `undefined` in the place of each invalid value and each invalid key listed once. A failing backend still rejects with `store.read_failed`: only the values are skipped, never the reads.
+
+What to do with an invalid key is the app's call: show the rest and offer to delete it, migrate it, or log the key.
 
 ### Finding records by what they hold
 
@@ -998,7 +1012,7 @@ Whether the write took effect is not always known. A `set` or `delete` that fail
 
 ### `store.invalid_value`
 
-**What happened:** a value was found, but it cannot be returned: the stored text is not JSON, starts with `!` but has no [expiry header](docs/stores.md#how-an-expiring-value-is-stored) this version reads, or the store's schema rejected it. Only `get`, `getMany`, `entries()` and `update` raise it, since they are the methods that read values; in `update`, the updater is not called and nothing is written. `getMany` and `entries()` reject when any one of their values is invalid, and the error does not say which, since it never holds a key; read the keys one at a time with `get` to find it.
+**What happened:** a value was found, but it cannot be returned: the stored text is not JSON, starts with `!` but has no [expiry header](docs/stores.md#how-an-expiring-value-is-stored) this version reads, or the store's schema rejected it. Only `get`, `getMany`, `entries()` and `update` raise it, since they are the methods that read values; in `update`, the updater is not called and nothing is written. `getMany` and `entries()` reject when any one of their values is invalid, and the error does not say which, since it never holds a key. Pass `skipInvalid: true` to read the valid ones and get the invalid keys back instead, as [Skipping values that can't be read](docs/stores.md#skipping-values-that-cant-be-read) shows.
 
 **Common causes:**
 

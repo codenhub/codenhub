@@ -36,7 +36,7 @@ scope: How `@codenhub/store` is built and why, for whoever changes it next.
 
 `keys()` and `removeExpired()` find expired keys inside `onPrefix` through `expiredKeys`: from `driver.expiries(prefix)` when the driver has it, otherwise by reading every listed value's header. `removeExpired()` then deletes them with `settleAll`, so a failure rejects only once every deletion has finished.
 
-`getMany` reads through `getTexts`, which calls `driver.getMany` when present and checks the length, or `get` per key. `entries()` takes `driver.entries(prefix)` when present, otherwise `listOwn` then `getTexts`; either way it drops keys the store cannot name (`owns`) and expired values, decodes the rest, and sorts by key.
+`getMany` reads through `getTexts`, which calls `driver.getMany` when present and checks the length, or `get` per key. `entries()` takes `driver.entries(prefix)` when present, otherwise `listOwn` then `getTexts`; either way it drops keys the store cannot name (`owns`) and expired values, decodes the rest, and sorts by key. Bulk reads decode with `decodeText` and `parse`, which return `{ value }` or `{ invalid: reason }` instead of throwing, so `skipInvalid` can collect the reasons; `valueOf` throws `store.invalid_value` for the default, and `decode`, which `get` and `update` use, is `parse` followed by `valueOf`.
 
 ## Drivers
 
