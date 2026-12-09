@@ -28,7 +28,7 @@ A round is one push of fixes. Repeat until the pull request is done, for at most
    - each bot that reviews every push on its own, having reviewed earlier commits of this pull request without being asked for each one;
    - any AI reviewer the repository configures to review automatically, such as one with a config file at its root. On the first push, none may have posted yet.
 
-   A reviewer that runs only when asked does not review again after a push, so do not wait for it on a later commit unless someone asks again. Wait until each one you expect has reviewed the head commit. This lists who has:
+   A reviewer that runs only when asked does not review again after a push, so do not wait for it on a later commit unless someone asks again. Nor does one that answered with a message instead of a review, such as a rate limit or a skipped review, even when the message names a time a review becomes available: stop waiting for it, then ask it again after that time or ask another reviewer, as the repository's rules choose, and name it in the report. Wait until each one you expect has reviewed the head commit. This lists who has:
 
    ```sh
    gh pr view <pr> --json headRefOid,reviews --jq '.headRefOid as $head | .reviews[] | select(.commit.oid == $head) | .author.login'
