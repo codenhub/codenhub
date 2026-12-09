@@ -216,7 +216,8 @@ function review(pull: PullRequest): HTMLElement {
     case "REVIEW_REQUIRED":
       return element("span", "muted", "Review required");
     default:
-      return element("span", "faint", "No review required");
+      // The repository requires no review, so saying so on every pull request says nothing.
+      return element("span", "faint");
   }
 }
 
