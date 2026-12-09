@@ -179,7 +179,7 @@ A pull request that builds on another unmerged one targets that one's branch and
 
 ### AI review
 
-AI reviewers run only when asked, and each draws on a limited allowance that every pull request shares and an agent cannot see. [AI review](docs/ai-review.md) lists them, how to ask each one, and which fits a change. An agent asks for a review only when the maintainer tells it to, and names the reviewer.
+AI reviewers run only when asked, and each draws on a limited allowance that every pull request shares and an agent cannot see. [AI review](docs/ai-review.md) lists them, how to ask each one, and which fits a change. An agent asks for a review only when the maintainer tells it to. Unless the maintainer names a reviewer, it picks one by that document's order and falls back only on a reply that says the allowance is spent, as its "Reading the replies" section describes; a message a bot posts on its own, such as CodeRabbit's "Review skipped", is neither a review nor a refusal.
 
 Weigh a finding like any review comment: fix it, or answer why not, and resolve the thread either way.
 

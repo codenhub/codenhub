@@ -1,6 +1,6 @@
 ---
 status: IMPLEMENTED
-last_updated: 2026-12-05
+last_updated: 2026-12-08
 scope: The AI reviewers a pull request can ask for, and which one to ask.
 ---
 
@@ -19,7 +19,7 @@ No AI reviewer runs on its own: automatic reviews are off in the CodeRabbit, cub
 
 Ask once the pull request is ready, not while it is a draft, and again only after a change worth a second look. A change to a published package, CI, or a security property earns a review; a typo or a dependency bump does not.
 
-One reviewer is the default. Pick it by what the change risks, and by which allowance is cheapest to spend:
+One reviewer is the default. Pick it by what the change risks, and by which allowance is cheapest to spend. A reviewer this list asks for on top of the default, such as Claude on the riskiest pull requests, is added to it and never replaces it:
 
 - **CodeRabbit** by default, for any change. It comments broadly, small things included, and its hourly allowance comes back on its own, so it is the one to spend freely.
 - **Codex** first for logic: a parser, a state machine, an edge case a test could miss. It reports only severe issues, so a quiet review is a meaningful one. It is also the fallback when CodeRabbit's hourly allowance is spent.
@@ -27,3 +27,13 @@ One reviewer is the default. Pick it by what the change risks, and by which allo
 - **Claude** last. Its allowance is the one that also writes the code, so a review spent there is work not done elsewhere. Ask it when CodeRabbit and Codex both have no allowance left, or as one more reviewer on the riskiest pull requests: the one that cuts a release, a change to the release and publishing workflows, or a security property. It reads no other comment on the pull request, so put any context it needs from the conversation in the `@claude review` comment.
 
 Ask a second reviewer, of a different model, when a missed defect would reach users before anyone noticed: a change to a published package's contract, a security property, or the release and publishing workflows. Ask every reviewer only for the pull request that cuts a release. When two reviewers disagree, the finding with a concrete failing case wins, whichever one raised it.
+
+## Reading the replies
+
+An allowance cannot be checked in advance: whether a reviewer has one left shows only in its reply to a request. So "fall back when CodeRabbit's allowance is spent" means ask CodeRabbit, read what it answers, and ask the next reviewer only when that answer is the limit message below. Read each reply in full; CodeRabbit's three messages all start with a bold heading in a colored box and look alike at a glance.
+
+- **"Review skipped"**, saying auto reviews are disabled. CodeRabbit posted it on every new pull request, before anyone asked for anything, until its review status messages were turned off in December 2026; older pull requests still carry it. It is not a review, not an answer to a request, and says nothing about its allowance. A review asked for afterwards still has to be asked for with `@coderabbitai review`.
+- **"Review limit reached"**, saying the next review is available in some minutes. No review is coming: CodeRabbit never retries a request it turned down, whatever the time it names, so do not wait for it. Ask the next reviewer in the order above, or ask CodeRabbit again with a new comment once that time has passed.
+- **"Review finished"**, under "Action performed". The review is done. When it adds that CodeRabbit "does not re-review already reviewed commits", there was nothing new since its last review, and it found nothing more.
+
+A review counts as done only once the reviewer has posted it on the pull request's head commit, as a review with its comments; `gh pr view <pr> --json reviews` lists them. CodeRabbit's `CodeRabbit` commit status passes whether it reviewed, skipped, or hit its limit, so it never shows that a review happened.
