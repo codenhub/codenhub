@@ -29,7 +29,7 @@ A compound selector that requires something and also excludes it, as `.btn:not(.
 
 ### Nesting
 
-A nested rule is judged on its own, with its parent's selector in place of `&`, and in front of it when the rule has no `&`: `.card { .title { … } }` is judged as `.card .title`. The parent keeps its own declarations while its selector can match, and loses each nested rule that cannot. A nested `@media` or `@supports` is judged by the rules inside it. A class only a nested selector names is claimed like any other. The output keeps the nesting as written.
+A nested rule is judged on its own, with its parent's selector in place of `&`, and in front of it when the rule has no `&`: `.card { .title { … } }` is judged as `.card .title`. The parent keeps its own declarations while its selector can match, and loses each nested rule that cannot. A nested `@media` or `@supports` is judged by the rules inside it. A class only a nested selector names is claimed like any other. A parent that keeps a nested rule keeps its whole selector list, since `&` takes the highest specificity in it: dropping `#unused.foo` from `.title, #unused.foo { & .label { … } }` would let a less specific rule win. An escaped `\&`, as in the class `.a\&b`, is part of a name. The output keeps the nesting as written.
 
 Rejected: **flattening nesting first**, with Lightning CSS or code of our own. Lightning CSS would be the package's first runtime dependency, and a native one. Either way, the copy would no longer look like the stylesheet the author wrote.
 

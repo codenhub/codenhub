@@ -66,7 +66,7 @@ The command refuses to overwrite a file it did not write, and every route fails 
 ## Notes
 
 - Classes are found as words in the text of each file, never by running it. A class name built at runtime, such as `"btn-" + kind`, is never found; write the whole name somewhere the project's files hold it.
-- A stylesheet passed to `css(file)` is trimmed, never extended: it writes no variant the stylesheet does not already compile, and keeps a nested rule only with its parent.
+- A stylesheet passed to `css(file)` is trimmed, never extended: it writes no variant the stylesheet does not already compile, and judges a nested rule with its parent's selector, as the browser reads it.
 - `frisket` finds no sources on its own. Installing a package does nothing until the configuration lists its source.
 
 ## License
@@ -272,7 +272,8 @@ How a rule is judged:
 
 - A rule stays when every class its selector requires is used. `.card .title` needs both `card` and `title`.
 - A class inside `:not()` is never required, and one of the selectors inside `:is()`, `:where()`, or `:has()` is enough.
-- A selector list keeps only its selectors that can match, so `.a, .b` becomes `.b` when only `b` is used.
+- A selector list keeps only its selectors that can match, so `.a, .b` becomes `.b` when only `b` is used. A list whose rule keeps a nested rule stays whole, since `&` takes the specificity of the whole list.
+- A nested rule is judged with its outer rule's selector in place of `&`, or in front of it when it has no `&`, as the browser reads it. In `.card { color: red; .title { … } &:hover { … } }`, the `.title` rule needs both `card` and `title`, and goes when `title` is not used while the rest of `.card` stays. An outer rule left with no declaration and no nested rule goes too. The copy keeps the nesting as written.
 - A rule with no class at all, such as `body`, `:root`, `@font-face`, or `@keyframes`, always stays.
 - Inside `@media`, `@supports`, `@layer`, or `@container`, each rule is judged the same way. A `@layer` block left empty stays, because where a layer first appears fixes its place in the cascade.
 
@@ -292,7 +293,6 @@ On every route, each relative path the stylesheet names in an `@import` or a `ur
 
 - **It writes no variant.** A class under a variant is claimed only when the stylesheet itself compiles it: `md:card` is found when the stylesheet holds a `.md\:card` rule, and never invented from `.card`. A selector does not say which class a rule belongs to, so renaming a class inside it would give the variant rules the plain class never had.
 - **It does not minify.** It writes the kept rules as the stylesheet wrote them, comments and spacing included. Minify the stylesheet first, or let your bundler minify the result.
-- **It does not understand nesting.** A nested rule, such as `.card { &:hover { … } .title { … } }`, stays or goes with its outer rule, and a class that only a nested selector names, `title` here, is not claimed: a template naming only `title` keeps nothing. Compile nesting away before `frisket` reads the stylesheet, or write the rule flat.
 - **It follows edits.** The source reads the stylesheet the first time it is asked about a class. The Vite plugin reads it again when it changes, and the PostCSS plugin on every run, so an edit to the stylesheet itself reaches the trimmed copy like an edit to a template. The command reads it on every run.
 
 ## Next
@@ -903,8 +903,8 @@ As a peer, `frisket` is the copy the project installed, so your source and the b
 
 ### Reading and trimming CSS
 
-- **`parse(css)`** reads CSS into a tree of `Node` objects, and **`serialize(nodes)`** writes it back byte for byte. **`format(nodes)`** writes it one declaration to a line, as `frisket build --no-minify` does. The parser expects minified CSS with no nesting, as Lightning CSS writes it: each block is a rule, a grouping at-rule that holds rules (`@media`, `@supports`, `@layer`, `@container`, `@scope`, `@starting-style`), or an at-rule kept whole, such as `@keyframes`. Hand-written CSS parses too, but a nested rule is kept as its parent's body, never read on its own.
-- **`purge(nodes, used)`** returns the tree without the rules that cannot match `used`, by the rules [Configuration](docs/configuration.md#a-stylesheet-of-your-own-cssfile) lists for `css(file)`. `used` is a `ClassSet`: a `Set`, or any object with a `has(name)` method.
+- **`parse(css)`** reads CSS into a tree of `Node` objects, and **`serialize(nodes)`** writes it back byte for byte. **`format(nodes)`** writes it one declaration to a line, as `frisket build --no-minify` does. The parser expects minified CSS with no nesting, as Lightning CSS writes it: each block is a rule, a grouping at-rule that holds rules (`@media`, `@supports`, `@layer`, `@container`, `@scope`, `@starting-style`), or an at-rule kept whole, such as `@keyframes`. Hand-written CSS parses too. A nested rule stays in its parent's body, where `purge` and `classesOf` read it on their own.
+- **`purge(nodes, used)`** returns the tree without the rules that cannot match `used`, nested rules included, by the rules [Configuration](docs/configuration.md#a-stylesheet-of-your-own-cssfile) lists for `css(file)`. `used` is a `ClassSet`: a `Set`, or any object with a `has(name)` method.
 - **`canMatch(selector, used)`** tells whether one selector can match, and **`classesOf(nodes)`** collects every class name the selectors of a tree read.
 - **`classSelector(name)`** writes a class's selector escaped, as `.\32 xl\:flex` for `2xl:flex`. Build every selector from a class name with it, since a class may hold `:`, `.`, or `/`.
 - **`splitTop(text, separator)`** splits at each separator outside brackets, strings, and comments, as a selector list at its commas.
@@ -983,7 +983,7 @@ The class is in your markup, the rule is in the source's stylesheet, and the out
 2. **Is the name written out whole?** A class assembled at runtime, such as `` `btn-${size}` ``, is never found, because `frisket` reads text and runs nothing. Write each full name somewhere in your files.
 3. **Is the source in `sources`?** Installing a package does nothing until the configuration lists its source.
 4. **Is it a variant `css(file)` cannot write?** `md:card` gets a rule from a plain stylesheet only when that stylesheet compiles `.md\:card` itself. [Configuration](docs/configuration.md#what-it-does-not-do) explains why.
-5. **Is it inside a nested rule?** A class that only a nested selector names, as `.title` in `.card { .title { … } }`, is not claimed by `css(file)`. Flatten the rule, or compile nesting away first.
+5. **Is it inside a nested rule?** A rule nested in another needs the outer rule's classes too: `.card { .title { … } }` is `.card .title`, so a template naming only `title` keeps nothing. That is what the browser does too; the rule could never apply.
 6. **Under PostCSS, is the import there when `frisket` runs?** If `postcss-import` runs first, it inlines the full stylesheet and `frisket` finds nothing to replace. Put `frisket(config)` first in `plugins`.
 7. **Under Vite, does your own alias map the import?** The plugin warns once at startup, `resolve.alias already maps …`, and leaves that import untrimmed. Remove the alias.
 

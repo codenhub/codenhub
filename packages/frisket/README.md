@@ -64,7 +64,7 @@ The command refuses to overwrite a file it did not write, and every route fails 
 ## Notes
 
 - Classes are found as words in the text of each file, never by running it. A class name built at runtime, such as `"btn-" + kind`, is never found; write the whole name somewhere the project's files hold it.
-- A stylesheet passed to `css(file)` is trimmed, never extended: it writes no variant the stylesheet does not already compile, and keeps a nested rule only with its parent.
+- A stylesheet passed to `css(file)` is trimmed, never extended: it writes no variant the stylesheet does not already compile, and judges a nested rule with its parent's selector, as the browser reads it.
 - `frisket` finds no sources on its own. Installing a package does nothing until the configuration lists its source.
 
 ## License

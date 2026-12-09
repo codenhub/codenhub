@@ -80,6 +80,88 @@ describe("purge", () => {
     expect(purged(css, "btn")).toBe("/*! banner */\n/*! notice */@layer theme{}@layer components{.btn{color:blue}}");
   });
 
+  describe("nested rules", () => {
+    const CARD = ".card{color:blue;.title{color:red}&:hover{color:green}}";
+
+    it("drops a nested rule whose own class is not used, and keeps the parent's declarations", () => {
+      expect(purged(CARD, "card")).toBe(".card{color:blue;&:hover{color:green}}");
+    });
+
+    it("keeps a nested rule whose classes are used", () => {
+      expect(purged(CARD, "card", "title")).toBe(CARD);
+    });
+
+    // `.title` nested in `.card` is `.card .title`, which no element matches without a `.card` around it.
+    it("drops the whole rule when its parent cannot match", () => {
+      expect(purged(CARD, "title")).toBe("");
+    });
+
+    it("drops a parent left with no declaration and no nested rule", () => {
+      expect(purged(".card{&.active{color:red}}", "card")).toBe("");
+    });
+
+    it("keeps only the selectors of a nested list that can match", () => {
+      expect(purged(".card{.a,.b{color:red}}", "card", "b")).toBe(".card{.b{color:red}}");
+    });
+
+    it("judges a nested rule by the parent's selectors that can match", () => {
+      expect(purged(".card,.panel{& .title{color:red}}", "card", "title")).toBe(".card,.panel{& .title{color:red}}");
+      expect(purged(".card,.panel{& .title{color:red}}", "panel")).toBe("");
+    });
+
+    // `&` takes the highest specificity in the list, so dropping `#unused.foo` would let `.card .title .label` win.
+    it("keeps a parent's whole selector list while a nested rule stays, and trims it once none does", () => {
+      const css = ".card{.title,#unused.foo{& .label{color:red}}}";
+
+      expect(purged(css, "card", "title", "label")).toBe(css);
+      expect(purged(".card,.panel{color:red;& .title{color:blue}}", "panel")).toBe(".panel{color:red;}");
+    });
+
+    it("reads an escaped ampersand as part of a class, not as the parent", () => {
+      expect(purged(String.raw`.card{.foo\&bar{color:red}}`, "card", "foo&bar")).toBe(
+        String.raw`.card{.foo\&bar{color:red}}`,
+      );
+      expect(purged(String.raw`.card{.foo\&bar{color:red}}`, "foo&bar")).toBe("");
+    });
+
+    it("judges a rule nested two deep by both rules around it", () => {
+      const css = ".card{.body{.title{color:red}}}";
+
+      expect(purged(css, "card", "body", "title")).toBe(css);
+      expect(purged(css, "card", "title")).toBe("");
+    });
+
+    it("judges the rules inside a nested media block, and drops the block once it is empty", () => {
+      const css = ".card{color:red;@media (min-width:48rem){.title{color:blue}}}";
+
+      expect(purged(css, "card", "title")).toBe(css);
+      expect(purged(css, "card")).toBe(".card{color:red;}");
+    });
+
+    it("keeps a nested media block that holds declarations", () => {
+      const css = ".card{@media (min-width:48rem){color:blue}}";
+
+      expect(purged(css, "card")).toBe(css);
+    });
+
+    // `:not(&)` requires the parent to be absent, so the rule can match where the parent's class is not used.
+    it("keeps a nested rule that matches without its parent, under the parent's whole selector", () => {
+      expect(purged(".card{color:red;:not(&) .title{color:blue}}", "title")).toBe(
+        ".card{color:red;:not(&) .title{color:blue}}",
+      );
+    });
+
+    it("trims a hand-written nested rule", () => {
+      const css = ".card {\n  color: blue;\n\n  .title {\n    color: red;\n  }\n}\n";
+
+      expect(purged(css, "card")).toBe(".card {\n  color: blue;\n}\n");
+    });
+
+    it("claims the classes a nested selector names", () => {
+      expect([...classesOf(parse(CARD))]).toEqual(["card", "title"]);
+    });
+  });
+
   it("reads an escape outside Unicode as U+FFFD rather than throwing", () => {
     expect(canMatch(String.raw`.\FFFFFF`, new Set(["�"]))).toBe(true);
     expect(canMatch(String.raw`.\0 x`, new Set(["�x"]))).toBe(true);

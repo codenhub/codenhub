@@ -14,7 +14,7 @@ Each part below names the code that holds it and the document that settles it.
 
 `parse`, `serialize`, and `format` in `src/tree.ts` read and write minified CSS with no nesting, as Lightning CSS writes it. `classSelector` writes a class's selector escaped as Lightning CSS writes it. `@codenhub/styles` holds the round trip on every stylesheet it ships, in its `tests/integration/purge.test.ts`: parsing and writing one back gives the same bytes.
 
-A hand-written stylesheet without nesting parses too, which is what `css(file)` relies on. A nested rule is kept whole as its parent's body: it stays or goes with the parent, and a class only a nested selector names is not claimed. The public docs state this as a limit.
+A hand-written stylesheet parses too, which is what `css(file)` relies on. A nested rule stays in its parent's body as text, so the tree's shape is the same for nested and flat CSS; `purge` and `classesOf` parse a body that holds a nested rule and judge it with the parent's selector in place of `&`, as [Trimming CSS](../../../../docs/specs/css-trim.md#nesting) settles.
 
 ## The tree-shaker
 

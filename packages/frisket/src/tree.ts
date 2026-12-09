@@ -304,10 +304,29 @@ export function classesOf(nodes: readonly Node[], names = new Set<string>()): Se
       classesOf(node.children, names);
     } else if (node.kind === "block" && node.isRule) {
       canMatch(node.prelude, names, (name) => names.add(name));
+      if (hasNested(node.body)) {
+        classesOf(parse(node.body), names);
+      }
     }
   }
 
   return names;
+}
+
+// Whether a style rule's body holds a nested rule or at-rule, rather than declarations alone.
+function hasNested(body: string): boolean {
+  return findTop(body, 0, body.length, "{") < body.length;
+}
+
+// A `&` that is not escaped, as the one in the class `.a\&b` is.
+const NESTING = /(?<!\\)((?:\\\\)*)&/g;
+
+/* A nested selector as it matches: `&` is the parent's selector, and a
+   selector with no `&` is read as a descendant of it, as CSS Nesting reads it. */
+function resolveNesting(selector: string, parent: string): string {
+  const resolved = selector.replace(NESTING, (_, backslashes: string) => `${backslashes}${parent}`);
+
+  return resolved === selector ? `${parent} ${selector}` : resolved;
 }
 
 function isLayer(node: Node): boolean {
@@ -328,23 +347,31 @@ function isHollow(node: Node): boolean {
  * keeps only its selectors that can. A `@layer` block emptied this way stays,
  * because where it first stands fixes the layer's place in the cascade, unless
  * it is all that is left of a `@media` or `@supports` block: those hold a
- * variant's rules, which come after the layer's first block.
+ * variant's rules, which come after the layer's first block. A nested rule is
+ * judged with its parent's selector in place of `&`, a parent that keeps a
+ * nested rule keeps its whole selector list, whose specificity `&` takes, and
+ * a parent left with neither a declaration nor a nested rule goes.
  */
 export function purge(nodes: readonly Node[], used: ClassSet): Node[] {
+  return purgeIn(nodes, used, undefined);
+}
+
+// `parent` is the selector of the style rule the nodes are nested in, as `:is(…)`, and none at the top level.
+function purgeIn(nodes: readonly Node[], used: ClassSet, parent: string | undefined): Node[] {
   const kept: Node[] = [];
 
   for (const node of nodes) {
     if (node.kind === "group") {
-      const children = purge(node.children, used);
+      const children = purgeIn(node.children, used, parent);
 
       if (isLayer(node) ? true : children.some((child) => !isHollow(child))) {
         kept.push({ ...node, children });
       }
     } else if (node.kind === "block" && node.isRule) {
-      const selectors = splitTop(node.prelude, ",").filter((selector) => canMatch(selector, used));
+      const rule = purgeRule(node, used, parent);
 
-      if (selectors.length > 0) {
-        kept.push({ ...node, prelude: selectors.join(",") });
+      if (rule !== undefined) {
+        kept.push(rule);
       }
     } else {
       kept.push(node);
@@ -352,4 +379,28 @@ export function purge(nodes: readonly Node[], used: ClassSet): Node[] {
   }
 
   return kept;
+}
+
+function purgeRule(node: Node & { kind: "block" }, used: ClassSet, parent: string | undefined): Node | undefined {
+  const selectors = splitTop(node.prelude, ",");
+  const resolved = parent === undefined ? selectors : selectors.map((selector) => resolveNesting(selector, parent));
+  const matching = selectors.filter((_, index) => canMatch(resolved[index]!, used));
+
+  if (!hasNested(node.body)) {
+    return matching.length > 0 ? { ...node, prelude: matching.join(",") } : undefined;
+  }
+
+  /* Nested rules are judged by the whole selector, not only the selectors that
+     can match: `:not(&)` matches where the parent's classes are missing. */
+  const children = purgeIn(parse(node.body), used, `:is(${resolved.join(",")})`);
+  const hasNestedKept = children.some((child) => child.kind !== "statement");
+
+  if (matching.length === 0 ? !hasNestedKept : children.every(isHollow)) {
+    return undefined;
+  }
+
+  /* A parent with a nested rule left keeps its whole selector list, which `&`
+     names: `&` takes the highest specificity in the list, so dropping an
+     unused `#id` selector from it would let another rule win over the nested one. */
+  return { ...node, prelude: hasNestedKept ? node.prelude : matching.join(","), body: serialize(children) };
 }
