@@ -44,7 +44,7 @@ The command refuses to overwrite a file it did not write, and every route fails 
 
 - [Documentation overview](docs/index.md): what `frisket` does and the reading path.
 - [Configuration](docs/configuration.md): the config file, `sources`, `content`, and `css(file)`.
-- [Finding classes](docs/finding-classes.md): how words become classes, and which files each route reads.
+- [Finding classes](docs/finding-classes.md): how each file is read by its language, and which files each route reads.
 - [The command](docs/command.md): `frisket build`, its options, and its errors.
 - [Vite plugin](docs/vite.md) and [PostCSS plugin](docs/postcss.md): setup, import rules, and live update.
 - [Composing classes](docs/composing.md): `@compose`, for a class of your own built from your sources' classes.
@@ -63,7 +63,7 @@ The command refuses to overwrite a file it did not write, and every route fails 
 
 ## Notes
 
-- Classes are found as words in the text of each file, never by running it. A class name built at runtime, such as `"btn-" + kind`, is never found; write the whole name somewhere the project's files hold it.
+- Classes, elements, ids, and attributes are found by reading each file by its language, never by running it. A class name built at runtime, such as `"btn-" + kind`, is never found; write the whole name somewhere the project's files hold it.
 - A stylesheet passed to `css(file)` is trimmed, never extended: it writes no variant the stylesheet does not already compile, and judges a nested rule with its parent's selector, as the browser reads it.
 - `frisket` finds no sources on its own. Installing a package does nothing until the configuration lists its source.
 

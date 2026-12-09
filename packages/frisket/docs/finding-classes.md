@@ -1,33 +1,42 @@
 ---
 title: Finding classes
-description: How frisket reads a file into words, which words count as classes, and which files each route reads and skips.
+description: How frisket reads each file by its language, which words count as classes, elements, ids, and attributes, and which files each route reads and skips.
 order: 2
 ---
 
 # Finding classes
 
-A rule ships when a class it needs is found in your project's files. This page explains what "found" means: how a file becomes words, which words count, and which files are read at all. When a rule is missing or one is kept that you expected gone, the answer is almost always here.
+A rule ships when a class it needs is found in your project's files. This page explains what "found" means: how each file is read, which words count, and which files are read at all. When a rule is missing or one is kept that you expected gone, the answer is almost always here.
 
-## Words, not code
+## Each file by its language
 
-`frisket` reads each file as plain text and never runs it, whatever its language: HTML, JSX, a Django template, a Markdown post, a Ruby view. Every run of the characters a class name can hold is a word: letters, digits, `_`, `-`, `:`, `.`, and `/`.
+`frisket` reads each file as text and never runs it. It picks a reader by the file's extension, and each reader counts a word only in the role it plays: a tag name is an element, an attribute name an attribute, an `id` value an id, and a `class` value holds classes. So `<table>` keeps `table { … }` but not `.table`, and prose, comments, and keywords keep nothing.
 
 ```html
-<button class="btn md:btn-lg px-1.5">Save</button>
+<button class="btn md:btn-lg px-1.5" id="save" data-state="idle">Save</button>
 ```
 
-The words here include `button`, `class`, `btn`, `md:btn-lg`, `px-1.5`, and `Save`. Each source then says which words are its classes, and each source gets only the words it claimed. A `css("./src/widgets.css")` source claims the classes `widgets.css` defines; `@codenhub/styles` claims its own classes and the utilities it knows.
+This shows the element `button`, the attribute names `class`, `id`, and `data-state`, the id `save`, and the class words `btn`, `md:btn-lg`, and `px-1.5`. `Save` and `idle` show nothing.
+
+- **Markup**: `.html`, `.htm`, `.vue`, `.svelte`, `.astro`, and HTML templates (`.njk`, `.hbs`, `.liquid`, `.erb`, `.twig`, `.php`). Vue's `:class`, Svelte's `class:active`, Astro's `class:list`, and Angular's `[ngClass]` and `[class.active]` hold classes too. A tag that starts with a capital letter in a component file, as `<DataTable>`, is a component and names no element. Template code, as `{{ }}`, `{% %}`, `<% %>`, `<?php ?>`, or a `{…}` expression in a component file, may print anything, so its words count in every role. `<script>` is read as script and `<style>` is skipped.
+- **Script**: `.js`, `.mjs`, `.cjs`, `.ts`, `.mts`, `.cts`, `.jsx`, and `.tsx`. A string counts in every role, since `"table"` may be `createElement("table")` or `classList.add("table")`. An object key holds a class, as in `clsx({ active: isOn })`, and so does a property after a dot, as a CSS module's `styles.card`. `el.dataset.state` shows the attribute `data-state`. A JSX tag is read as markup, in any of these files, and the text between JSX tags shows nothing. Comments, regular expressions, and other identifiers show nothing.
+- **Markdown**: `.md`, `.markdown`, and `.mdx`. A Markdown file shows every element Markdown can render, `table`, `pre`, `code`, and `blockquote` among them, since `| a | b |` never writes `<table>`. HTML in it is read as markup, and prose shows nothing.
+- **Words**: every other file, `.json`, `.yaml`, `.pug`, `.haml`, `.py`, and `.rb` among them. Every word counts in every role, since Pug's `table.data` writes an element and a class without markup.
+
+### Words and their parts
+
+A word is a run of the characters a class name can hold: letters, digits, `_`, `-`, `:`, `.`, and `/`. Each source then says which class words are its classes, and each source gets only the words it claimed. A `css("./src/widgets.css")` source claims the classes `widgets.css` defines; `@codenhub/styles` claims its own classes and the utilities it knows.
 
 A word no source claims is read again by its parts:
 
-- **Around each colon.** Svelte's `class:active={isActive}` and a Ruby hash's `active: true` both find `active`.
-- **Around each dot and slash.** A CSS module's `styles.card` finds `card`. A word such as `px-1.5` or `w-1/2` stays whole when a source claims it, so a dot inside a class is never mistaken for punctuation.
-- **A dot or slash at either end is dropped first**, since no class starts or ends with one: the full stop in `// uses px-1.5.` is punctuation.
+- **Around each colon.** A Ruby hash's `active: true` in a view finds `active`.
+- **Around each dot and slash.** A word such as `px-1.5` or `w-1/2` stays whole when a source claims it, so a dot inside a class is never mistaken for punctuation.
+- **A dot or slash at either end is dropped first**, since no class starts or ends with one.
 
 Because nothing runs, two things follow:
 
-- **A class assembled at runtime is never found.** `` `btn-${size}` `` names `btn-` and `size`, not `btn-lg`. Write each whole name somewhere in your files, even in a lookup table: `const sizes = { lg: "btn-lg", sm: "btn-sm" }`.
-- **A word that only looks like a class keeps its rule.** A post that says "the card game" keeps `.card` and `.game` when a source defines them. The cost is a few extra rules, never a missing one.
+- **A class assembled at runtime is never found.** `` `btn-${size}` `` names `btn-` and `size`, not `btn-lg`. Write each whole name in a string somewhere in your files, even in a lookup table: `const sizes = { lg: "btn-lg", sm: "btn-sm" }`.
+- **A string that only looks like a class keeps its rule.** A label `"card"` keeps `.card` when a source defines it. The cost is a few extra rules, never a missing one.
 
 ## The routes read different files
 
@@ -43,7 +52,7 @@ The command reads only what you name. The plugins read the whole project and let
 
 - **What `.gitignore` excludes**, with git's own rules: the `.gitignore` in the root, in every folder below it, and in every folder above it up to the one that holds `.git`, each relative to its own folder; the last matching line wins, and a deeper file overrides a higher one. The root itself is always read, even when a `.gitignore` above it ignores its folder. `.git/info/exclude` and your global excludes file are not read, so a build writes the same stylesheet on every machine. Matching is case-sensitive everywhere.
 - **`node_modules` and `.git`**, at any depth.
-- **Stylesheets**: `.css`, `.less`, `.sass`, `.scss`, `.styl`, `.stylus`, `.pcss`, `.postcss`, and `.sss`. A property value is a word too, and `border: 1px solid` would keep a `.solid` rule. The `<style>` block of a Vue or Svelte file is read with the rest of the file.
+- **Stylesheets**: `.css`, `.less`, `.sass`, `.scss`, `.styl`, `.stylus`, `.pcss`, `.postcss`, and `.sss`. A property value is a word too, and `border: 1px solid` would keep a `.solid` rule. The `<style>` block of a Vue or Svelte file is skipped for the same reason.
 - **Binary files**: a file with a NUL byte in its first 8,000 bytes, unless it starts with a UTF-16 byte order mark. Only those bytes are read, so a video in `public/` costs nothing.
 - **Under Vite only, the build output and the cache**: `build.outDir` (and each environment's on Vite 6 and newer), Vite's cache folder, and the plugin's own. The PostCSS plugin has no way to know your build output, so it leaves it out only when `.gitignore` does. Ignore your build output, or its classes keep their rules.
 

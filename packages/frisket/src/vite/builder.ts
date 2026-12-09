@@ -43,7 +43,7 @@ interface BuilderOptions {
 
 /* The CSS of one configuration, written again as the files the scan reads
    change. A source whose classes did not change is not asked again, unless
-   the project's words changed, which may show an element, id, or attribute. Changes
+   the elements, ids, or attributes the project names changed. Changes
    are handled one at a time, in the order they come, so two writes of one
    file never race and the last change is the one written. */
 export class Builder {
@@ -51,8 +51,8 @@ export class Builder {
   #queue: Promise<unknown> = Promise.resolve();
   // The classes each source was last written for; a source missing here is written on the next change.
   readonly #writtenFor = new Map<Source, ReadonlySet<string>>();
-  // The words every source was last written for.
-  #wordsWritten: ReadonlySet<string> | undefined;
+  // The elements, ids, and attributes every source was last written for.
+  #namesWritten: ReadonlySet<string> | undefined;
   readonly #moduleCss = new Map<string, string>();
   // What a failed write changed, so the next write that succeeds still reports it.
   readonly #changed: Written = { files: [], modules: [] };
@@ -128,14 +128,14 @@ export class Builder {
   async #write(): Promise<Written> {
     const { claims, imports, modules, scan } = this.#options;
     const found = claims.split(scan.classes());
-    const words = scan.words();
+    const names = scan.names();
 
-    if (!isSame(this.#wordsWritten, words)) {
+    if (!isSame(this.#namesWritten, names)) {
       this.#writtenFor.clear();
-      this.#wordsWritten = words;
+      this.#namesWritten = names;
     }
 
-    const roles = foundIn(words);
+    const roles = foundIn(names);
     const stale = claims.sources.filter((source) => !isSame(this.#writtenFor.get(source), found.get(source)!));
 
     // Every write settles before the next change starts one, even when another fails.

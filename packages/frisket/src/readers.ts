@@ -1,0 +1,504 @@
+/* Each file read by its language, so a word counts only in the role it plays:
+   a tag name is an element, a `class` value holds classes, and prose, comments,
+   and identifiers show nothing. Each reader is a tolerant tokenizer, not a
+   parser: it never fails, and template syntax it does not know reads as words,
+   in every role. [Trimming CSS](../../../docs/specs/css-trim.md#what-a-file-shows)
+   settles what each reads. */
+
+import { findWords } from "./classes.ts";
+
+/** What a file shows: the text holding its class-role words, and the elements (in lowercase), ids, and attributes it names. */
+export interface Reading {
+  readonly classText: string[];
+  readonly elements: Set<string>;
+  readonly ids: Set<string>;
+  readonly attributes: Set<string>;
+}
+
+const MARKUP = /\.(?:html?|vue|svelte|astro|njk|hbs|liquid|erb|twig|php)$/i;
+// Where a tag that starts with a capital letter is a component, and `{…}` holds code.
+const COMPONENTS = /\.(?:vue|svelte|astro|mdx)$/i;
+const SCRIPT = /\.(?:[mc]?[jt]s|[jt]sx)$/i;
+const MARKDOWN = /\.(?:md|markdown|mdx)$/i;
+
+// Every element CommonMark and GitHub's tables, task lists, and strikethrough can render.
+const MARKDOWN_ELEMENTS =
+  "h1 h2 h3 h4 h5 h6 p ul ol li table thead tbody tr th td pre code blockquote hr img a em strong del input br".split(
+    " ",
+  );
+
+// Attributes whose value holds classes, and of those, the ones whose value is an expression.
+const CLASS_ATTRIBUTE = /^(?:class|className|class:list|(?:[:@\w-]*:)?class|\[ngClass\]|\[className\])$/i;
+const CLASS_EXPRESSION = /^(?:class:list|[:@\w-]*:class|\[ngClass\]|\[className\])$/;
+// Attributes whose value is code: event handlers, and Vue's, Alpine's, and Angular's bindings and directives.
+const CODE_ATTRIBUTE = /^(?:on\w|[:@[(*#]|v-|x-)/;
+// A `<script>` type that holds JavaScript.
+const JS_TYPE = /^(?:module|(?:text|application)\/(?:java|ecma)script|text\/(?:babel|typescript)|)$/i;
+// Where JSX may start a tag: after these, `<` cannot be a comparison.
+const JSX_BEFORE = new Set([
+  "",
+  "(",
+  "=",
+  ",",
+  "?",
+  ":",
+  "&",
+  "|",
+  "{",
+  "[",
+  ";",
+  ">",
+  "!",
+  "return",
+  "yield",
+  "default",
+]);
+
+/** Reads `text`, the file `file`'s, by its language. */
+export function readByLanguage(file: string, text: string): Reading {
+  const reading: Reading = { classText: [], elements: new Set(), ids: new Set(), attributes: new Set() };
+
+  if (MARKDOWN.test(file)) {
+    readMarkdown(text, reading, COMPONENTS.test(file));
+  } else if (MARKUP.test(file)) {
+    readMarkup(text, reading, { components: COMPONENTS.test(file), astro: /\.astro$/i.test(file) });
+  } else if (SCRIPT.test(file)) {
+    readScript(text, reading);
+  } else {
+    readWords(text, reading);
+  }
+
+  return reading;
+}
+
+// Text whose words count in every role, as a string or template code.
+function readWords(text: string, reading: Reading): void {
+  if (text.trim() === "") {
+    return;
+  }
+  reading.classText.push(text);
+  for (const word of findWords(text)) {
+    reading.elements.add(word.toLowerCase());
+    reading.ids.add(word);
+    reading.attributes.add(word);
+  }
+}
+
+function readMarkdown(text: string, reading: Reading, isMdx: boolean): void {
+  let body = text;
+  const front = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text);
+
+  if (front !== null) {
+    readWords(front[1]!, reading);
+    body = text.slice(front[0].length);
+  }
+  for (const element of MARKDOWN_ELEMENTS) {
+    reading.elements.add(element);
+  }
+  readMarkup(body, reading, { components: isMdx, astro: false });
+}
+
+interface MarkupOptions {
+  // Whether a capitalized tag is a component, and `{…}` holds code.
+  components: boolean;
+  astro: boolean;
+}
+
+// Template code, read as words, by what opens it and what closes it.
+const TEMPLATE_CODE: readonly (readonly [string, string])[] = [
+  ["<%", "%>"],
+  ["<?", "?>"],
+  ["{{", "}}"],
+  ["{%", "%}"],
+  ["{#", "#}"],
+];
+
+function readMarkup(text: string, reading: Reading, options: MarkupOptions): void {
+  let i = 0;
+
+  if (options.astro) {
+    const front = /^\s*---\r?\n([\s\S]*?)\r?\n---/.exec(text);
+
+    if (front !== null) {
+      readScript(front[1]!, reading);
+      i = front[0].length;
+    }
+  }
+
+  while (i < text.length) {
+    if (text.startsWith("<!--", i)) {
+      i = endOf(text, "-->", i + 4);
+      continue;
+    }
+
+    const code = TEMPLATE_CODE.find(([open]) => text.startsWith(open, i));
+
+    if (code !== undefined && !(options.components && code[0] === "{#")) {
+      const end = endOf(text, code[1], i + code[0].length);
+
+      readWords(text.slice(i + code[0].length, end - code[1].length), reading);
+      i = end;
+    } else if (options.components && text[i] === "{") {
+      const end = skipBraces(text, i);
+
+      readWords(text.slice(i + 1, end - 1), reading);
+      i = end;
+    } else if (text[i] === "<" && /[A-Za-z/]/.test(text[i + 1] ?? "")) {
+      i = readTag(text, i, reading, options.components);
+    } else {
+      i++;
+    }
+  }
+}
+
+// Reads the tag at `start`, and a `<script>` or `<style>` element's content after it. Returns the index past what it read.
+function readTag(text: string, start: number, reading: Reading, components: boolean): number {
+  const isClosing = text[start + 1] === "/";
+  const name = /^[A-Za-z][\w:.-]*/.exec(text.slice(start + (isClosing ? 2 : 1)))?.[0];
+
+  if (name === undefined) {
+    return start + 1;
+  }
+  if (!(components && /^[A-Z]/.test(name))) {
+    reading.elements.add(name.toLowerCase());
+  }
+
+  let i = start + (isClosing ? 2 : 1) + name.length;
+  let type = "";
+
+  while (i < text.length && text[i] !== ">") {
+    if (/[\s/]/.test(text[i]!)) {
+      i++;
+      continue;
+    }
+    if (text[i] === "{") {
+      // A spread or a shorthand, as `{...props}` or Svelte's `{value}`.
+      const end = skipBraces(text, i);
+
+      readScript(text.slice(i + 1, end - 1), reading);
+      i = end;
+      continue;
+    }
+
+    const attribute = /^[^\s=>/]+/.exec(text.slice(i))?.[0] ?? text[i]!;
+    let value: string | undefined;
+    let isCode = false;
+
+    i += attribute.length;
+    if (/^\s*=/.test(text.slice(i))) {
+      i = text.indexOf("=", i) + 1;
+      while (/\s/.test(text[i] ?? "")) {
+        i++;
+      }
+
+      const quote = text[i];
+
+      if (quote === '"' || quote === "'") {
+        const end = text.indexOf(quote, i + 1);
+
+        value = text.slice(i + 1, end === -1 ? text.length : end);
+        i = end === -1 ? text.length : end + 1;
+      } else if (quote === "{") {
+        const end = skipBraces(text, i);
+
+        value = text.slice(i + 1, end - 1);
+        isCode = true;
+        i = end;
+      } else {
+        value = /^[^\s>]*/.exec(text.slice(i))![0];
+        i += value.length;
+      }
+    }
+
+    readAttribute(attribute, value, isCode, reading);
+    if (attribute.toLowerCase() === "type" && value !== undefined) {
+      type = value.trim();
+    }
+  }
+  i++;
+
+  const element = name.toLowerCase();
+
+  if (!isClosing && (element === "script" || element === "style") && text[i - 2] !== "/") {
+    const close = text.toLowerCase().indexOf(`</${element}`, i);
+    const end = close === -1 ? text.length : close;
+
+    if (element === "script") {
+      if (JS_TYPE.test(type)) {
+        readScript(text.slice(i, end), reading);
+      } else {
+        readWords(text.slice(i, end), reading);
+      }
+    }
+
+    return end;
+  }
+
+  return i;
+}
+
+// The JSX props whose HTML attribute has another name.
+const JSX_ATTRIBUTES = new Map([
+  ["className", "class"],
+  ["htmlFor", "for"],
+]);
+
+function readAttribute(attribute: string, value: string | undefined, isCode: boolean, reading: Reading): void {
+  // The attribute a binding sets, as `data-state` for Vue's `:data-state` or Angular's `[attr.data-state]`.
+  const bound = attribute.replace(/^(?::|v-bind:|\[attr\.)|\]$/g, "");
+
+  reading.attributes.add(attribute);
+  reading.attributes.add(JSX_ATTRIBUTES.get(bound) ?? bound);
+
+  // Svelte's `class:name` and Angular's `[class.name]` name a class themselves.
+  const named = /^(?:class:(?!list$)|\[class\.)([^\]]+)\]?$/.exec(attribute)?.[1];
+
+  if (named !== undefined) {
+    reading.classText.push(named);
+  }
+  if (value === undefined) {
+    return;
+  }
+  if (named === undefined && CLASS_ATTRIBUTE.test(attribute)) {
+    if (isCode || CLASS_EXPRESSION.test(attribute)) {
+      readScript(value, reading);
+    } else {
+      reading.classText.push(value);
+    }
+  } else if (isCode || named !== undefined || CODE_ATTRIBUTE.test(attribute)) {
+    readScript(value, reading);
+  } else if (attribute.toLowerCase() === "id") {
+    readId(value, reading);
+  }
+}
+
+function readId(value: string, reading: Reading): void {
+  if (/[{<]/.test(value)) {
+    // An id printed by template code, as `{{ id }}`: its words may be anything.
+    readWords(value, reading);
+  } else if (value.trim() !== "") {
+    reading.ids.add(value.trim());
+  }
+}
+
+function readScript(text: string, reading: Reading): void {
+  let previous = "";
+  let i = 0;
+
+  while (i < text.length) {
+    const char = text[i]!;
+
+    if (text.startsWith("//", i)) {
+      i = endOf(text, "\n", i);
+    } else if (text.startsWith("/*", i)) {
+      i = endOf(text, "*/", i + 2);
+    } else if (char === "/" && JSX_BEFORE.has(previous)) {
+      // A regular expression, where an expression starts: `/` there cannot divide.
+      i = endOfRegex(text, i);
+      previous = "regex";
+    } else if (char === '"' || char === "'") {
+      const end = endOfString(text, i);
+
+      readWords(text.slice(i + 1, end - 1), reading);
+      i = end;
+      previous = "string";
+    } else if (char === "`") {
+      i = readTemplateLiteral(text, i, reading);
+      previous = "string";
+    } else if (
+      char === "<" &&
+      /[A-Za-z/>]/.test(text[i + 1] ?? "") &&
+      (text[i + 1] === "/" || JSX_BEFORE.has(previous))
+    ) {
+      i = readJsx(text, i, reading);
+      previous = ">";
+    } else if (/[A-Za-z_$]/.test(char)) {
+      const word = /^[\w$]+/.exec(text.slice(i))![0];
+      const after = text.slice(i + word.length);
+
+      if (word === "dataset") {
+        const property = /^\s*\.\s*([\w$]+)/.exec(after)?.[1];
+
+        if (property !== undefined) {
+          reading.attributes.add(`data-${property.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`);
+        }
+      } else if (previous === "." || ((previous === "{" || previous === ",") && /^\s*:(?!:)/.test(after))) {
+        // A property, as a CSS module's `styles.card`, or an object key, as `switch` in `clsx({ switch: isOn })`.
+        reading.classText.push(word);
+      }
+      i += word.length;
+      previous = word;
+    } else {
+      if (!/\s/.test(char)) {
+        previous = char;
+      }
+      i++;
+    }
+  }
+}
+
+/* Reads the JSX tag at `start` and, for an opening one, its children to the
+   tag that closes it, reading their text as nothing and the code in each `{…}`
+   as script. Returns the index past what it read. An opening tag never closed,
+   as TypeScript's `<T,>(x: T) => x` or `<Foo>bar`, is read alone. */
+function readJsx(text: string, start: number, reading: Reading): number {
+  const isFragment = text[start + 1] === ">";
+  const tagEnd = isFragment ? start + 2 : readTag(text, start, reading, true);
+
+  if (!isFragment && (text[start + 1] === "/" || text[tagEnd - 2] === "/")) {
+    return tagEnd;
+  }
+
+  const children: Reading = { classText: [], elements: new Set(), ids: new Set(), attributes: new Set() };
+  let depth = 1;
+  let i = tagEnd;
+
+  while (i < text.length) {
+    if (text[i] === "{") {
+      const end = skipBraces(text, i);
+
+      readScript(text.slice(i + 1, end - 1), children);
+      i = end;
+    } else if (text.startsWith("<>", i)) {
+      depth++;
+      i += 2;
+    } else if (text.startsWith("</>", i)) {
+      depth--;
+      i += 3;
+    } else if (text[i] === "<" && /[A-Za-z/]/.test(text[i + 1] ?? "")) {
+      const end = readTag(text, i, children, true);
+
+      if (text[i + 1] === "/") {
+        depth--;
+      } else if (text[end - 2] !== "/") {
+        depth++;
+      }
+      i = end;
+    } else {
+      i++;
+    }
+    if (depth === 0) {
+      reading.classText.push(...children.classText);
+      for (const role of ["elements", "ids", "attributes"] as const) {
+        for (const name of children[role]) {
+          reading[role].add(name);
+        }
+      }
+
+      return i;
+    }
+  }
+
+  return tagEnd;
+}
+
+// Reads a template literal's text as words and the code in each `${…}`, and returns the index past it.
+function readTemplateLiteral(text: string, start: number, reading: Reading): number {
+  let i = start + 1;
+  let from = i;
+
+  while (i < text.length && text[i] !== "`") {
+    if (text[i] === "\\") {
+      i += 2;
+    } else if (text.startsWith("${", i)) {
+      readWords(text.slice(from, i), reading);
+
+      const end = skipBraces(text, i + 1);
+
+      readScript(text.slice(i + 2, end - 1), reading);
+      i = end;
+      from = i;
+    } else {
+      i++;
+    }
+  }
+  readWords(text.slice(from, i), reading);
+
+  return i + 1;
+}
+
+/* The index past the string at `start`. A string ends at a newline too, as
+   no JavaScript string spans lines unescaped, so an apostrophe in JSX text,
+   as in `don't`, reads to the end of its line, not of the file. */
+function endOfString(text: string, start: number): number {
+  const quote = text[start];
+
+  for (let i = start + 1; i < text.length; i++) {
+    if (text[i] === "\\") {
+      i++;
+    } else if (text[i] === quote || text[i] === "\n") {
+      return i + 1;
+    }
+  }
+
+  return text.length;
+}
+
+// The index past the `}` that closes the `{` at `start`, past strings, template literals, and comments inside.
+function skipBraces(text: string, start: number): number {
+  let depth = 0;
+
+  for (let i = start; i < text.length; i++) {
+    const char = text[i];
+
+    if (char === '"' || char === "'") {
+      i = endOfString(text, i) - 1;
+    } else if (text.startsWith("//", i)) {
+      i = endOf(text, "\n", i) - 1;
+    } else if (text.startsWith("/*", i)) {
+      i = endOf(text, "*/", i + 2) - 1;
+    } else if (char === "`") {
+      i = skipTemplateLiteral(text, i) - 1;
+    } else if (char === "{") {
+      depth++;
+    } else if (char === "}" && --depth === 0) {
+      return i + 1;
+    }
+  }
+
+  return text.length;
+}
+
+function skipTemplateLiteral(text: string, start: number): number {
+  for (let i = start + 1; i < text.length; i++) {
+    if (text[i] === "\\") {
+      i++;
+    } else if (text.startsWith("${", i)) {
+      i = skipBraces(text, i + 1) - 1;
+    } else if (text[i] === "`") {
+      return i + 1;
+    }
+  }
+
+  return text.length;
+}
+
+// The index past the regular expression at `start`, whose `/` inside a `[…]` class ends nothing.
+function endOfRegex(text: string, start: number): number {
+  let inClass = false;
+
+  for (let i = start + 1; i < text.length; i++) {
+    const char = text[i];
+
+    if (char === "\\") {
+      i++;
+    } else if (char === "\n") {
+      return i;
+    } else if (char === "[") {
+      inClass = true;
+    } else if (char === "]") {
+      inClass = false;
+    } else if (char === "/" && !inClass) {
+      return i + 1;
+    }
+  }
+
+  return text.length;
+}
+
+// The index past the first `close` from `from`, or the end of the text.
+function endOf(text: string, close: string, from: number): number {
+  const at = text.indexOf(close, from);
+
+  return at === -1 ? text.length : at + close.length;
+}

@@ -79,7 +79,7 @@ npx frisket build --content "templates/**/*.html" --output static/app.css
 Read these in order the first time. Each page builds on the one before it:
 
 1. [Configuration](configuration.md): the config file, the `sources` and `content` it lists, and `css(file)` for a stylesheet of your own or a third party's.
-2. [Finding classes](finding-classes.md): how `frisket` reads a file into words, which words count as classes, and which files each route reads and skips.
+2. [Finding classes](finding-classes.md): how `frisket` reads each file by its language, which words count, and which files each route reads and skips.
 3. [The command](command.md): `frisket build`, every option, what it writes, and when it refuses to write.
 4. [Vite plugin](vite.md): setup, how imports are replaced, a source's own stylesheet, live update, and `vite build --watch`.
 5. [PostCSS plugin](postcss.md): setup, its place before `postcss-import`, and the import-order rules it enforces.
