@@ -1,1 +1,10 @@
 @import "@codenhub/styles/components";
+
+/* In source mode (`--ui` or `STYLES_TEST_SOURCE=1`) the import above is
+   compiled by Tailwind, which writes a class only when a file it scans names
+   it. A browser test adds its markup with `page.setContent`, which is never
+   scanned, so `.density-default`, named in no fixture, applied nothing and a
+   test that passes against the build failed there (#856). Scanning the tests
+   writes every class they use. Against the build the import is compiled
+   CSS, and this line adds nothing. */
+@source "../../tests/browser";
