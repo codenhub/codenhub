@@ -237,12 +237,18 @@ function readTag(text: string, start: number, reading: Reading, components: bool
   return i;
 }
 
+// The JSX props whose HTML attribute has another name.
+const JSX_ATTRIBUTES = new Map([
+  ["className", "class"],
+  ["htmlFor", "for"],
+]);
+
 function readAttribute(attribute: string, value: string | undefined, isCode: boolean, reading: Reading): void {
   // The attribute a binding sets, as `data-state` for Vue's `:data-state` or Angular's `[attr.data-state]`.
   const bound = attribute.replace(/^(?::|v-bind:|\[attr\.)|\]$/g, "");
 
   reading.attributes.add(attribute);
-  reading.attributes.add(bound);
+  reading.attributes.add(JSX_ATTRIBUTES.get(bound) ?? bound);
 
   // Svelte's `class:name` and Angular's `[class.name]` name a class themselves.
   const named = /^(?:class:(?!list$)|\[class\.)([^\]]+)\]?$/.exec(attribute)?.[1];

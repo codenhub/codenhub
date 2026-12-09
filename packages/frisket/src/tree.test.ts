@@ -38,6 +38,9 @@ describe("canMatch", () => {
     [".btn :not(.btn)", true],
     [".btn:not(.primary)", true],
     [".btn:not(.primary),.primary", true],
+    // A comment holds no exclusion, and a namespace prefix names no element.
+    [".btn/*:not(.btn)*/", true],
+    ["svg|*:not(svg)", true],
   ])("%s -> %s", (selector, expected) => {
     expect(canMatch(selector, used)).toBe(expected);
   });
@@ -116,7 +119,23 @@ describe("purge", () => {
     });
 
     it("judges a nested rule by the parent's selectors that can match", () => {
-      expect(purged(".card,.panel{& .title{color:red}}", "panel", "title")).toBe(".panel{& .title{color:red}}");
+      expect(purged(".card,.panel{& .title{color:red}}", "card", "title")).toBe(".card,.panel{& .title{color:red}}");
+      expect(purged(".card,.panel{& .title{color:red}}", "panel")).toBe("");
+    });
+
+    // `&` takes the highest specificity in the list, so dropping `#unused.foo` would let `.card .title .label` win.
+    it("keeps a parent's whole selector list while a nested rule stays, and trims it once none does", () => {
+      const css = ".card{.title,#unused.foo{& .label{color:red}}}";
+
+      expect(purged(css, "card", "title", "label")).toBe(css);
+      expect(purged(".card,.panel{color:red;& .title{color:blue}}", "panel")).toBe(".panel{color:red;}");
+    });
+
+    it("reads an escaped ampersand as part of a class, not as the parent", () => {
+      expect(purged(String.raw`.card{.foo\&bar{color:red}}`, "card", "foo&bar")).toBe(
+        String.raw`.card{.foo\&bar{color:red}}`,
+      );
+      expect(purged(String.raw`.card{.foo\&bar{color:red}}`, "foo&bar")).toBe("");
     });
 
     it("judges a rule nested two deep by both rules around it", () => {
@@ -171,13 +190,13 @@ describe("purge", () => {
 });
 
 describe("trimFound", () => {
-  // `words` are what the files show; element names are compared as written in lowercase.
+  // `words` are what the files show; element and attribute names are compared as written in lowercase.
   const trimmed = (css: string, ...words: string[]) =>
     serialize(
       trimFound(parse(css), {
         elements: new Set(words.map((word) => word.toLowerCase())),
         ids: new Set(words),
-        attributes: new Set(words),
+        attributes: new Set(words.map((word) => word.toLowerCase())),
       }),
     );
   const isKept = (selector: string, ...words: string[]) => trimmed(`${selector}{color:red}`, ...words) !== "";
@@ -193,6 +212,9 @@ describe("trimFound", () => {
     ["#main", ["main"], true],
     ["#main", [], false],
     ["[data-state=open]", ["data-state"], true],
+    // JSX's `readOnly` is the attribute `readonly`, and HTML matches attribute names without regard to case.
+    ["input[readonly]", ["input", "readOnly"], true],
+    ["[READONLY]", ["readonly"], true],
     ['[data-state="open" i]', [], false],
     ["[ data-state ]", ["data-state"], true],
     // The browser sets `open` on a `<details>` or `<dialog>` itself.

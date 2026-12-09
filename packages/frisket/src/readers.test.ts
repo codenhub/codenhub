@@ -147,6 +147,12 @@ describe("script", () => {
     }
   });
 
+  it("reads a JSX prop as the attribute it renders", () => {
+    const read = shown("app.jsx", `const A = () => <label className="x" htmlFor="a"><input readOnly /></label>;`);
+
+    expect(read.attributes).toEqual(new Set(["className", "class", "htmlFor", "for", "readOnly"]));
+  });
+
   it("reads a comparison and a type argument as no tag", () => {
     expect(shown("app.ts", `if (a < b && c<d) useState<string>("");`).elements.size).toBe(0);
   });

@@ -36,8 +36,8 @@ const ALWAYS = new Set(["html", "body"]);
 const SET_BY_BROWSER = new Set(["open"]);
 
 /**
- * What a project's files show, in the roles other than a class's: element names
- * in lowercase, ids, and attribute names.
+ * What a project's files show, in the roles other than a class's: element and
+ * attribute names in lowercase, as HTML matches them, and ids.
  */
 export interface Found {
   readonly elements: ClassSet;
@@ -58,7 +58,7 @@ const byClasses = (used: ClassSet): Judge => ({ class: (name) => used.has(name) 
 const byFound = (found: Found): Judge => ({
   element: (name) => ALWAYS.has(name.toLowerCase()) || found.elements.has(name.toLowerCase()),
   id: (name) => found.ids.has(name),
-  attribute: (name) => SET_BY_BROWSER.has(name.toLowerCase()) || found.attributes.has(name),
+  attribute: (name) => SET_BY_BROWSER.has(name.toLowerCase()) || found.attributes.has(name.toLowerCase()),
 });
 
 // An attribute selector's name, as `data-state` in `[data-state=open]`, after any namespace prefix, as `xlink|` or `*|`.
@@ -379,7 +379,13 @@ function excludesItself(selector: string): boolean {
 
   for (let i = 0; i < selector.length; i++) {
     const char = selector[i]!;
+    const after = skipInert(selector, i);
 
+    if (after !== i) {
+      // A comment holds no selector, as `/*:not(.btn)*/` does not.
+      i = after - 1;
+      continue;
+    }
     if (/[\s>+~,]/.test(char)) {
       // A combinator ends the compound, and a comma the selector.
       if (isDead()) {
@@ -417,7 +423,10 @@ function excludesItself(selector: string): boolean {
         continue;
       }
       i += raw.length - (char === "." || char === "#" ? 0 : 1);
-      required.add(selector.slice(start, i + 1));
+      // A namespace prefix, as `svg` in `svg|*`, names no element.
+      if (!(selector[i + 1] === "|" && selector[i + 2] !== "=")) {
+        required.add(selector.slice(start, i + 1));
+      }
     }
   }
 
@@ -445,10 +454,15 @@ function hasNested(body: string): boolean {
   return findTop(body, 0, body.length, "{") < body.length;
 }
 
+// A `&` that is not escaped, as the one in the class `.a\&b` is.
+const NESTING = /(?<!\\)((?:\\\\)*)&/g;
+
 /* A nested selector as it matches: `&` is the parent's selector, and a
    selector with no `&` is read as a descendant of it, as CSS Nesting reads it. */
 function resolveNesting(selector: string, parent: string): string {
-  return selector.includes("&") ? selector.replaceAll("&", parent) : `${parent} ${selector}`;
+  const resolved = selector.replace(NESTING, (_, backslashes: string) => `${backslashes}${parent}`);
+
+  return resolved === selector ? `${parent} ${selector}` : resolved;
 }
 
 function isLayer(node: Node): boolean {
@@ -470,8 +484,9 @@ function isHollow(node: Node): boolean {
  * because where it first stands fixes the layer's place in the cascade, unless
  * it is all that is left of a `@media` or `@supports` block: those hold a
  * variant's rules, which come after the layer's first block. A nested rule is
- * judged with its parent's selector in place of `&`, and a parent left with
- * neither a declaration nor a nested rule goes.
+ * judged with its parent's selector in place of `&`, a parent that keeps a
+ * nested rule keeps its whole selector list, whose specificity `&` takes, and
+ * a parent left with neither a declaration nor a nested rule goes.
  */
 export function purge(nodes: readonly Node[], used: ClassSet): Node[] {
   return purgeIn(nodes, byClasses(used), undefined);
@@ -529,6 +544,8 @@ function purgeRule(node: Node & { kind: "block" }, judge: Judge, parent: string 
     return undefined;
   }
 
-  // A nested rule that matches without its parent keeps the parent's whole selector, which its `&` names.
-  return { ...node, prelude: matching.length > 0 ? matching.join(",") : node.prelude, body: serialize(children) };
+  /* A parent with a nested rule left keeps its whole selector list, which `&`
+     names: `&` takes the highest specificity in the list, so dropping an
+     unused `#id` selector from it would let another rule win over the nested one. */
+  return { ...node, prelude: hasNestedKept ? node.prelude : matching.join(","), body: serialize(children) };
 }
