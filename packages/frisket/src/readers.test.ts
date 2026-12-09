@@ -35,6 +35,10 @@ describe("markup", () => {
     expect(read.classes.size).toBe(0);
   });
 
+  it("reads a class attribute in any case", () => {
+    expect(shown("page.html", `<DIV CLASS="badge"></DIV>`).classes).toEqual(new Set(["badge"]));
+  });
+
   it("names no element for a component", () => {
     expect([...shown("page.vue", `<DataTable :rows="rows" />`).elements]).toEqual([]);
   });
@@ -161,6 +165,43 @@ describe("script", () => {
     const read = shown("app.jsx", `const A = () => <p>don't</p>;\nconst B = () => <table></table>;`);
 
     expect(read.elements.has("table")).toBe(true);
+  });
+
+  it("reads JSX children as text, so an apostrophe hides no tag on its line", () => {
+    for (const file of ["app.jsx", "app.tsx"]) {
+      const read = shown(
+        file,
+        `const A = () => <p>Don't <span className='badge'>miss</span> {n > 1 ? "many" : 'one'}</p>; f("x");`,
+      );
+
+      expect(read.classes).toEqual(new Set(["badge", "many", "one", "x"]));
+      expect(read.elements.has("p") && read.elements.has("span")).toBe(true);
+    }
+    expect(shown("app.jsx", `const A = <>Don't <b className="bold" /></>; f("x");`).classes).toEqual(
+      new Set(["bold", "x"]),
+    );
+  });
+
+  it("reads a generic arrow function and a type assertion as script, not as an unclosed tag", () => {
+    expect(shown("app.ts", `const f = <T,>(x: T) => x; const y = <Foo>bar; g("badge");`).classes).toEqual(
+      new Set(["badge"]),
+    );
+  });
+
+  it("skips a regular expression, so a quote in it opens no string", () => {
+    expect(shown("app.js", `const re = /["'\\/]/g; const cls = "badge"; a = b / c; d("x");`).classes).toEqual(
+      new Set(["badge", "x"]),
+    );
+    expect(shown("app.js", `if (/[/"]/.test(s)) f("badge");`).classes.has("badge")).toBe(true);
+  });
+
+  it("skips a comment in an expression, so a brace in it closes nothing", () => {
+    expect(shown("app.jsx", `const A = () => <div className={/* } */ 'badge'} />;`).classes).toEqual(
+      new Set(["badge"]),
+    );
+    expect(shown("app.jsx", `const A = () => <div className={a // }\n ? 'badge' : ''} />;`).classes).toEqual(
+      new Set(["badge"]),
+    );
   });
 });
 
