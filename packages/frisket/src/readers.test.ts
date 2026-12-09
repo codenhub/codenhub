@@ -126,6 +126,27 @@ describe("script", () => {
     expect(shown("app.js", `root.dataset.motionLevel = "reduce";`).attributes.has("data-motion-level")).toBe(true);
   });
 
+  it.each([
+    ["el.hidden = true;", "hidden"],
+    ["dialog.inert = false;", "inert"],
+    ['button.ariaDisabled = "true";', "aria-disabled"],
+    ["bar.ariaValueNow = 3;", "aria-valuenow"],
+    ["input.ariaActiveDescendantElement = option;", "aria-activedescendant"],
+    ["tab.ariaControlsElements = [panel];", "aria-controls"],
+    ['icon.className = "ic-home";', "class"],
+    ['icon.classList.add("ic-home");', "class"],
+  ])("shows the attribute a property sets in %s", (code, attribute) => {
+    expect(shown("app.js", code).attributes.has(attribute)).toBe(true);
+  });
+
+  it("shows no attribute for a property a stylesheet matches with a pseudo-class", () => {
+    expect(shown("app.js", "el.disabled = true; box.checked = false;").attributes).toEqual(new Set());
+  });
+
+  it("shows no attribute for a variable named as such a property", () => {
+    expect(shown("app.js", "const hidden = 1; let ariaLabel;").attributes).toEqual(new Set());
+  });
+
   it("reads a template literal's text, and the code in it", () => {
     const read = shown("app.js", "const c = `btn btn-${size} ${on ? 'primary' : ''}`;");
 
