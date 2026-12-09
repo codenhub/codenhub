@@ -1063,22 +1063,10 @@ Under Vite, an entry that matched at startup and later matches nothing, because 
 
 Build with `frisket build --no-minify` and read the output: it holds exactly what was kept, one declaration to a line, which shows whether a class was found. The [API reference](docs/reference/index.md) has the exact signature of every export.
 
-<!-- Source: docs/changelog/0.5.0.md -->
+<!-- Source: docs/changelog/0.5.1.md -->
 
-# 0.5.0
-
-## Added
-
-- **`keep` in the config.** It names elements, classes, ids, and attribute names to treat as found though no file shows them, as in `keep: ["table", ".prose", "#app", "[data-theme]"]`, for markup `frisket` cannot read: a component inside `node_modules`, HTML from a CMS, or an attribute another package's script sets. Every route reads it. An entry that is a whole selector, or an attribute with a value, fails at startup naming the entry. [Configuration](docs/configuration.md#keep) describes it.
-
-## Changed
-
-- **Breaking.** Each file is read by its language. Markup, script, and Markdown files each have a reader that counts a word only in the role it plays: a tag name is an element, a `class` value holds classes, an `id` value is an id. So `<table>` keeps `table { … }` but no longer `.table`, and a class written only in a comment, a word of prose, or an identifier such as the keyword `switch` no longer keeps its rule. A project that listed classes built at runtime in a comment moves them into a string, as `const sizes = ["btn-lg", "btn-sm"]`, or into `keep`. Every other file, data files included, is still read word by word. [Finding classes](docs/finding-classes.md#each-file-by-its-language) lists the readers.
-- **Breaking.** Rules for elements, ids, and attribute names that no file shows are trimmed, so `table { … }` goes on a site with no table, from every source and from `css(file)`. `[open]`, which the browser sets itself, needs nothing. A project that renders markup `frisket` cannot see lists those names in `keep`.
-- **Breaking.** Nested rules are judged on their own. In `.card { .title { … } }`, the `.title` rule used to ship whenever `card` was used, and a class only a nested rule named was never claimed, so its rule went missing. Each nested rule now stays or goes by its own selector, with its parent's in place of `&`, so `.title` above is judged as `.card .title` and needs both classes. A parent left with nothing in it goes. A nested class that only a script builds at runtime, which used to ship with its parent, now has to be written whole in a file, or listed in `keep`.
-- **Selectors that exclude what they require go**, as `.btn:not(.btn, .primary)`, which matches no element. `@codenhub/styles` ships such selectors for `@compose`.
-- **For a source's author**, `purge` judges nested rules as above, `purge` drops never-matching selectors and `canMatch` answers no for them, and `classesOf` reads nested selectors. A source whose CSS is flat and whose selectors can match gets the same answers as before. The `Source` interface is unchanged.
+# 0.5.1
 
 ## Fixed
 
-- **The dev server lost a stylesheet's rules, or a new `.gitignore`, now and then.** Saving a file empties it for a moment, and the plugin could read it then and keep the empty copy until the next change. It now waits for the text, as it already did for content files. ([#842](https://github.com/codenhub/codenhub/issues/842))
+- **A property that sets an attribute keeps its rules.** In 0.5.0, a script that hid an element with `el.hidden = true` showed no `hidden` attribute, so `[hidden] { display: none !important }` was trimmed, and an element with a class that sets `display` stayed visible. `el.hidden` now shows `hidden`, `el.inert` shows `inert`, and an ARIA property shows its attribute, as `el.ariaDisabled` shows `aria-disabled`, as `el.dataset.state` already showed `data-state`. A project that listed these in `keep` can remove them. ([#892](https://github.com/codenhub/codenhub/issues/892))

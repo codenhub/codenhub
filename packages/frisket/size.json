@@ -15,7 +15,7 @@
                 "(top level)": 12
               }
             },
-            "dist/source-CgcJpPAg.js": {
+            "dist/source-DNT7qc_D.js": {
               "bytes": 212,
               "declarations": {
                 "MARKDOWN_ELEMENTS": 121,
@@ -41,7 +41,7 @@
                 "(top level)": 6
               }
             },
-            "dist/source-CgcJpPAg.js": {
+            "dist/source-DNT7qc_D.js": {
               "bytes": 212,
               "declarations": {
                 "MARKDOWN_ELEMENTS": 121,
@@ -67,7 +67,7 @@
                 "(top level)": 6
               }
             },
-            "dist/source-CgcJpPAg.js": {
+            "dist/source-DNT7qc_D.js": {
               "bytes": 212,
               "declarations": {
                 "MARKDOWN_ELEMENTS": 121,
@@ -83,7 +83,7 @@
         },
         "canMatch": {
           "files": {
-            "dist/source-CgcJpPAg.js": {
+            "dist/source-DNT7qc_D.js": {
               "bytes": 2774,
               "declarations": {
                 "matches": 873,
@@ -131,7 +131,7 @@
                 "(top level)": 6
               }
             },
-            "dist/source-CgcJpPAg.js": {
+            "dist/source-DNT7qc_D.js": {
               "bytes": 426,
               "declarations": {
                 "classSelector": 204,
@@ -150,7 +150,7 @@
         },
         "classesOf": {
           "files": {
-            "dist/source-CgcJpPAg.js": {
+            "dist/source-DNT7qc_D.js": {
               "bytes": 3633,
               "declarations": {
                 "matches": 873,
@@ -192,7 +192,7 @@
         },
         "css": {
           "files": {
-            "dist/source-CgcJpPAg.js": {
+            "dist/source-DNT7qc_D.js": {
               "bytes": 8122,
               "declarations": {
                 "expandCompose": 1845,
@@ -264,7 +264,7 @@
                 "(top level)": 6
               }
             },
-            "dist/source-CgcJpPAg.js": {
+            "dist/source-DNT7qc_D.js": {
               "bytes": 895,
               "declarations": {
                 "findClasses": 280,
@@ -286,7 +286,7 @@
         },
         "format": {
           "files": {
-            "dist/source-CgcJpPAg.js": {
+            "dist/source-DNT7qc_D.js": {
               "bytes": 1311,
               "declarations": {
                 "format": 431,
@@ -330,7 +330,7 @@
                 "(top level)": 6
               }
             },
-            "dist/source-CgcJpPAg.js": {
+            "dist/source-DNT7qc_D.js": {
               "bytes": 1308,
               "declarations": {
                 "parse": 530,
@@ -352,7 +352,7 @@
         },
         "parse": {
           "files": {
-            "dist/source-CgcJpPAg.js": {
+            "dist/source-DNT7qc_D.js": {
               "bytes": 1308,
               "declarations": {
                 "parse": 530,
@@ -384,7 +384,7 @@
         },
         "purge": {
           "files": {
-            "dist/source-CgcJpPAg.js": {
+            "dist/source-DNT7qc_D.js": {
               "bytes": 4532,
               "declarations": {
                 "matches": 873,
@@ -443,7 +443,7 @@
                 "(top level)": 6
               }
             },
-            "dist/source-CgcJpPAg.js": {
+            "dist/source-DNT7qc_D.js": {
               "bytes": 382,
               "declarations": {
                 "serialize": 160,
@@ -474,7 +474,7 @@
                 "(top level)": 6
               }
             },
-            "dist/source-CgcJpPAg.js": {
+            "dist/source-DNT7qc_D.js": {
               "bytes": 212,
               "declarations": {
                 "MARKDOWN_ELEMENTS": 121,
@@ -500,7 +500,7 @@
                 "(top level)": 6
               }
             },
-            "dist/source-CgcJpPAg.js": {
+            "dist/source-DNT7qc_D.js": {
               "bytes": 787,
               "declarations": {
                 "findTop": 229,
@@ -532,7 +532,7 @@
                 "(top level)": 6
               }
             },
-            "dist/source-CgcJpPAg.js": {
+            "dist/source-DNT7qc_D.js": {
               "bytes": 212,
               "declarations": {
                 "MARKDOWN_ELEMENTS": 121,
@@ -566,7 +566,7 @@
                 "(top level)": 12
               }
             },
-            "dist/source-CgcJpPAg.js": {
+            "dist/source-DNT7qc_D.js": {
               "bytes": 1620,
               "declarations": {
                 "parse": 530,
@@ -601,7 +601,7 @@
                 "(top level)": 6
               }
             },
-            "dist/source-CgcJpPAg.js": {
+            "dist/source-DNT7qc_D.js": {
               "bytes": 212,
               "declarations": {
                 "MARKDOWN_ELEMENTS": 121,
@@ -617,7 +617,7 @@
         }
       },
       "files": {
-        "dist/source-CgcJpPAg.js": {
+        "dist/source-DNT7qc_D.js": {
           "bytes": 9537,
           "declarations": {
             "expandCompose": 1845,
@@ -701,33 +701,33 @@
       "exports": {
         "default": {
           "files": {
-            "dist/source-CgcJpPAg.js": {
-              "bytes": 20597,
+            "dist/source-DNT7qc_D.js": {
+              "bytes": 20847,
               "declarations": {
-                "expandCompose": 1851,
+                "expandCompose": 1848,
                 "checkConfig": 1049,
                 "readTag": 973,
                 "matches": 876,
                 "Claims": 821,
-                "readScript": 742,
+                "readScript": 813,
                 "excludesItself": 684,
                 "readJsx": 629,
-                "assertListable": 560,
+                "assertListable": 559,
                 "parse": 531,
                 "shownByKeep": 527,
                 "describeUnmatched": 509,
                 "readMarkup": 502,
                 "readAttribute": 362,
-                "purgeRule": 336,
+                "purgeRule": 337,
                 "findFiles": 327,
-                "resolveEntry": 309,
+                "findWords": 312,
+                "resolveEntry": 308,
                 "reasonUnmatched": 290,
+                "findClasses": 283,
                 "skipBraces": 283,
-                "findClasses": 281,
-                "readByLanguage": 265,
-                "findWords": 259,
+                "readByLanguage": 267,
                 "fromSources": 251,
-                "purgeIn": 237,
+                "purgeIn": 239,
                 "findTop": 229,
                 "skipInert": 228,
                 "decode": 225,
@@ -750,49 +750,50 @@
                 "endOfString": 129,
                 "replaceAmpersand": 126,
                 "MARKDOWN_ELEMENTS": 124,
+                "reflectedAttribute": 122,
                 "attributeName": 119,
                 "foundIn": 119,
                 "readEach": 110,
+                "JSX_BEFORE": 108,
                 "splitTop": 108,
-                "JSX_BEFORE": 107,
                 "namingFile": 107,
-                "isHollow": 101,
+                "isHollow": 103,
                 "GROUPS": 100,
-                "failureOf": 96,
+                "failureOf": 95,
                 "trimSeparators": 94,
-                "findInWord": 91,
+                "findInWord": 92,
                 "isFileOrUnknown": 91,
                 "JS_TYPE": 89,
                 "CLASS_ATTRIBUTE": 85,
                 "resolveNesting": 82,
-                "isNodeModules": 80,
+                "isNodeModules": 79,
                 "(top level)": 74,
                 "readId": 74,
                 "endOf": 73,
+                "isLayer": 71,
                 "JSX_ATTRIBUTES": 70,
-                "isLayer": 70,
-                "askAsync": 67,
+                "isEmptyLayer": 68,
                 "NOTHING": 66,
+                "askAsync": 66,
                 "TEMPLATE_CODE": 65,
-                "isEmptyLayer": 65,
                 "loadStylesheets": 65,
                 "MARKUP": 64,
                 "CLASS_EXPRESSION": 63,
                 "readFiles": 60,
-                "ask": 56,
-                "hasCompose": 55,
+                "ask": 55,
                 "escapeBrackets": 54,
+                "hasCompose": 54,
                 "IDENT": 53,
                 "hasNested": 51,
                 "ANY_OF": 49,
-                "ONE_CLASS": 45,
                 "ALWAYS": 44,
+                "ONE_CLASS": 44,
                 "NODE_MODULES_SEGMENT": 43,
                 "trimFound": 42,
                 "SET_BY_BROWSER": 37,
                 "KEEP_CLASS_OR_ID": 36,
                 "KEEP_ATTRIBUTE": 35,
-                "COMPONENTS": 33,
+                "COMPONENTS": 34,
                 "stylesheetOf": 32,
                 "SCRIPT": 31,
                 "stylesheets": 31,
@@ -801,15 +802,15 @@
                 "OWN_HEAD": 28,
                 "NESTING": 26,
                 "matchers": 26,
-                "DIRECTIVE": 24,
+                "DIRECTIVE": 23,
                 "KEEP_ELEMENT": 20,
                 "GLOB_CHARACTERS": 15
               }
             },
-            "dist/rebase-BVB2Enip.js": {
-              "bytes": 10837,
+            "dist/rebase-BLv7xWU9.js": {
+              "bytes": 10834,
               "declarations": {
-                "ProjectScan": 1684,
+                "ProjectScan": 1686,
                 "matchFrom": 908,
                 "IgnoreRules": 681,
                 "matchBracket": 673,
@@ -822,7 +823,7 @@
                 "readOptions": 244,
                 "walkFolder": 232,
                 "recount": 199,
-                "isBinary": 197,
+                "isBinary": 195,
                 "trimTrailingSpaces": 182,
                 "parsePattern": 175,
                 "UnreadablePathError": 163,
@@ -831,7 +832,7 @@
                 "readWalked": 149,
                 "globBase": 143,
                 "fileOf": 139,
-                "fromWalk": 137,
+                "fromWalk": 136,
                 "matchPathName": 136,
                 "waitUntilWritten": 121,
                 "assertNodeVersion": 119,
@@ -851,10 +852,10 @@
                 "wildmatch": 69,
                 "quote": 67,
                 "toBytes": 63,
-                "isWalkedOrFail": 62,
                 "unquote": 62,
-                "STYLESHEET": 60,
-                "walk": 57,
+                "STYLESHEET": 61,
+                "isWalkedOrFail": 61,
+                "walk": 56,
                 "(top level)": 54,
                 "SKIPPED_FOLDERS": 52,
                 "STRING": 50,
@@ -869,7 +870,7 @@
                 "isDigit": 18,
                 "GLOB_CHARACTERS": 16,
                 "IGNORE_FILE": 16,
-                "BINARY_PROBE": 7
+                "BINARY_PROBE": 6
               }
             },
             "dist/postcss.js": {
@@ -887,38 +888,38 @@
               "bytes": 138
             }
           },
-          "gzip": 12661,
-          "minified": 34309
+          "gzip": 12737,
+          "minified": 34556
         },
         "frisket": {
           "files": {
-            "dist/source-CgcJpPAg.js": {
-              "bytes": 20597,
+            "dist/source-DNT7qc_D.js": {
+              "bytes": 20847,
               "declarations": {
-                "expandCompose": 1851,
+                "expandCompose": 1848,
                 "checkConfig": 1049,
                 "readTag": 973,
                 "matches": 876,
                 "Claims": 821,
-                "readScript": 742,
+                "readScript": 813,
                 "excludesItself": 684,
                 "readJsx": 629,
-                "assertListable": 560,
+                "assertListable": 559,
                 "parse": 531,
                 "shownByKeep": 527,
                 "describeUnmatched": 509,
                 "readMarkup": 502,
                 "readAttribute": 362,
-                "purgeRule": 336,
+                "purgeRule": 337,
                 "findFiles": 327,
-                "resolveEntry": 309,
+                "findWords": 312,
+                "resolveEntry": 308,
                 "reasonUnmatched": 290,
+                "findClasses": 283,
                 "skipBraces": 283,
-                "findClasses": 281,
-                "readByLanguage": 265,
-                "findWords": 259,
+                "readByLanguage": 267,
                 "fromSources": 251,
-                "purgeIn": 237,
+                "purgeIn": 239,
                 "findTop": 229,
                 "skipInert": 228,
                 "decode": 225,
@@ -941,49 +942,50 @@
                 "endOfString": 129,
                 "replaceAmpersand": 126,
                 "MARKDOWN_ELEMENTS": 124,
+                "reflectedAttribute": 122,
                 "attributeName": 119,
                 "foundIn": 119,
                 "readEach": 110,
+                "JSX_BEFORE": 108,
                 "splitTop": 108,
-                "JSX_BEFORE": 107,
                 "namingFile": 107,
-                "isHollow": 101,
+                "isHollow": 103,
                 "GROUPS": 100,
-                "failureOf": 96,
+                "failureOf": 95,
                 "trimSeparators": 94,
-                "findInWord": 91,
+                "findInWord": 92,
                 "isFileOrUnknown": 91,
                 "JS_TYPE": 89,
                 "CLASS_ATTRIBUTE": 85,
                 "resolveNesting": 82,
-                "isNodeModules": 80,
+                "isNodeModules": 79,
                 "(top level)": 74,
                 "readId": 74,
                 "endOf": 73,
+                "isLayer": 71,
                 "JSX_ATTRIBUTES": 70,
-                "isLayer": 70,
-                "askAsync": 67,
+                "isEmptyLayer": 68,
                 "NOTHING": 66,
+                "askAsync": 66,
                 "TEMPLATE_CODE": 65,
-                "isEmptyLayer": 65,
                 "loadStylesheets": 65,
                 "MARKUP": 64,
                 "CLASS_EXPRESSION": 63,
                 "readFiles": 60,
-                "ask": 56,
-                "hasCompose": 55,
+                "ask": 55,
                 "escapeBrackets": 54,
+                "hasCompose": 54,
                 "IDENT": 53,
                 "hasNested": 51,
                 "ANY_OF": 49,
-                "ONE_CLASS": 45,
                 "ALWAYS": 44,
+                "ONE_CLASS": 44,
                 "NODE_MODULES_SEGMENT": 43,
                 "trimFound": 42,
                 "SET_BY_BROWSER": 37,
                 "KEEP_CLASS_OR_ID": 36,
                 "KEEP_ATTRIBUTE": 35,
-                "COMPONENTS": 33,
+                "COMPONENTS": 34,
                 "stylesheetOf": 32,
                 "SCRIPT": 31,
                 "stylesheets": 31,
@@ -992,15 +994,15 @@
                 "OWN_HEAD": 28,
                 "NESTING": 26,
                 "matchers": 26,
-                "DIRECTIVE": 24,
+                "DIRECTIVE": 23,
                 "KEEP_ELEMENT": 20,
                 "GLOB_CHARACTERS": 15
               }
             },
-            "dist/rebase-BVB2Enip.js": {
-              "bytes": 10837,
+            "dist/rebase-BLv7xWU9.js": {
+              "bytes": 10834,
               "declarations": {
-                "ProjectScan": 1684,
+                "ProjectScan": 1686,
                 "matchFrom": 908,
                 "IgnoreRules": 681,
                 "matchBracket": 673,
@@ -1013,7 +1015,7 @@
                 "readOptions": 244,
                 "walkFolder": 232,
                 "recount": 199,
-                "isBinary": 197,
+                "isBinary": 195,
                 "trimTrailingSpaces": 182,
                 "parsePattern": 175,
                 "UnreadablePathError": 163,
@@ -1022,7 +1024,7 @@
                 "readWalked": 149,
                 "globBase": 143,
                 "fileOf": 139,
-                "fromWalk": 137,
+                "fromWalk": 136,
                 "matchPathName": 136,
                 "waitUntilWritten": 121,
                 "assertNodeVersion": 119,
@@ -1042,10 +1044,10 @@
                 "wildmatch": 69,
                 "quote": 67,
                 "toBytes": 63,
-                "isWalkedOrFail": 62,
                 "unquote": 62,
-                "STYLESHEET": 60,
-                "walk": 57,
+                "STYLESHEET": 61,
+                "isWalkedOrFail": 61,
+                "walk": 56,
                 "(top level)": 54,
                 "SKIPPED_FOLDERS": 52,
                 "STRING": 50,
@@ -1060,7 +1062,7 @@
                 "isDigit": 18,
                 "GLOB_CHARACTERS": 16,
                 "IGNORE_FILE": 16,
-                "BINARY_PROBE": 7
+                "BINARY_PROBE": 6
               }
             },
             "dist/postcss.js": {
@@ -1078,23 +1080,23 @@
               "bytes": 138
             }
           },
-          "gzip": 12660,
-          "minified": 34309
+          "gzip": 12736,
+          "minified": 34556
         }
       },
       "files": {
-        "dist/source-CgcJpPAg.js": {
-          "bytes": 20603,
+        "dist/source-DNT7qc_D.js": {
+          "bytes": 20850,
           "declarations": {
-            "expandCompose": 1851,
+            "expandCompose": 1848,
             "checkConfig": 1049,
             "readTag": 973,
             "matches": 876,
             "Claims": 821,
-            "readScript": 744,
+            "readScript": 813,
             "excludesItself": 684,
             "readJsx": 629,
-            "assertListable": 560,
+            "assertListable": 559,
             "parse": 531,
             "shownByKeep": 527,
             "describeUnmatched": 509,
@@ -1102,14 +1104,14 @@
             "readAttribute": 362,
             "purgeRule": 337,
             "findFiles": 327,
-            "resolveEntry": 309,
+            "findWords": 312,
+            "resolveEntry": 308,
             "reasonUnmatched": 290,
+            "findClasses": 283,
             "skipBraces": 283,
-            "findClasses": 281,
-            "readByLanguage": 265,
-            "findWords": 259,
+            "readByLanguage": 267,
             "fromSources": 251,
-            "purgeIn": 238,
+            "purgeIn": 239,
             "findTop": 229,
             "skipInert": 228,
             "decode": 225,
@@ -1132,49 +1134,50 @@
             "endOfString": 129,
             "replaceAmpersand": 126,
             "MARKDOWN_ELEMENTS": 124,
+            "reflectedAttribute": 122,
             "attributeName": 119,
             "foundIn": 119,
             "readEach": 110,
             "JSX_BEFORE": 108,
             "splitTop": 108,
             "namingFile": 107,
-            "isHollow": 102,
+            "isHollow": 103,
             "GROUPS": 100,
             "failureOf": 96,
             "trimSeparators": 94,
-            "findInWord": 91,
+            "findInWord": 92,
             "isFileOrUnknown": 91,
             "JS_TYPE": 89,
             "CLASS_ATTRIBUTE": 85,
             "resolveNesting": 82,
-            "isNodeModules": 80,
+            "isNodeModules": 79,
             "(top level)": 74,
             "readId": 74,
             "endOf": 73,
+            "isLayer": 71,
             "JSX_ATTRIBUTES": 70,
-            "isLayer": 70,
+            "isEmptyLayer": 68,
             "askAsync": 67,
             "NOTHING": 66,
             "TEMPLATE_CODE": 65,
-            "isEmptyLayer": 65,
             "loadStylesheets": 65,
             "MARKUP": 64,
             "CLASS_EXPRESSION": 63,
             "readFiles": 60,
             "ask": 56,
-            "hasCompose": 55,
             "escapeBrackets": 54,
+            "hasCompose": 54,
             "IDENT": 53,
             "hasNested": 51,
             "ANY_OF": 49,
-            "ONE_CLASS": 45,
             "ALWAYS": 44,
+            "ONE_CLASS": 44,
             "NODE_MODULES_SEGMENT": 43,
             "trimFound": 42,
             "SET_BY_BROWSER": 37,
             "KEEP_CLASS_OR_ID": 36,
             "KEEP_ATTRIBUTE": 35,
-            "COMPONENTS": 33,
+            "COMPONENTS": 34,
             "stylesheetOf": 32,
             "SCRIPT": 31,
             "stylesheets": 31,
@@ -1183,20 +1186,20 @@
             "OWN_HEAD": 28,
             "NESTING": 26,
             "matchers": 26,
-            "DIRECTIVE": 24,
+            "DIRECTIVE": 23,
             "KEEP_ELEMENT": 20,
             "GLOB_CHARACTERS": 15
           }
         },
-        "dist/rebase-BVB2Enip.js": {
+        "dist/rebase-BLv7xWU9.js": {
           "bytes": 10834,
           "declarations": {
-            "ProjectScan": 1684,
+            "ProjectScan": 1686,
             "matchFrom": 908,
             "IgnoreRules": 681,
             "matchBracket": 673,
             "findNamed": 470,
-            "rebase": 450,
+            "rebase": 452,
             "readPatterns": 407,
             "readContentOption": 319,
             "CHARACTER_CLASSES": 306,
@@ -1204,7 +1207,7 @@
             "readOptions": 244,
             "walkFolder": 232,
             "recount": 199,
-            "isBinary": 197,
+            "isBinary": 195,
             "trimTrailingSpaces": 182,
             "parsePattern": 175,
             "UnreadablePathError": 163,
@@ -1213,7 +1216,7 @@
             "readWalked": 149,
             "globBase": 143,
             "fileOf": 139,
-            "fromWalk": 137,
+            "fromWalk": 136,
             "matchPathName": 136,
             "waitUntilWritten": 121,
             "assertNodeVersion": 119,
@@ -1231,12 +1234,12 @@
             "walkProject": 72,
             "isFile": 70,
             "wildmatch": 69,
-            "quote": 66,
+            "quote": 67,
             "toBytes": 63,
-            "isWalkedOrFail": 62,
             "unquote": 62,
-            "STYLESHEET": 60,
-            "walk": 57,
+            "STYLESHEET": 61,
+            "isWalkedOrFail": 61,
+            "walk": 56,
             "(top level)": 54,
             "SKIPPED_FOLDERS": 52,
             "STRING": 50,
@@ -1251,7 +1254,7 @@
             "isDigit": 18,
             "GLOB_CHARACTERS": 16,
             "IGNORE_FILE": 16,
-            "BINARY_PROBE": 7
+            "BINARY_PROBE": 6
           }
         },
         "dist/postcss.js": {
@@ -1269,39 +1272,39 @@
           "bytes": 150
         }
       },
-      "gzip": 12664,
-      "minified": 34322,
-      "sha256": "bb5a5cb7f9d848b704d7ffdc9fd9562c3bb5da50428d14a9bd46ed6c044db034"
+      "gzip": 12734,
+      "minified": 34569,
+      "sha256": "544601de07239da7f41c2de0a015235975b0138d70f8eccc2211821d369c887d"
     },
     "./vite": {
       "exports": {
         "default": {
           "files": {
-            "dist/source-CgcJpPAg.js": {
-              "bytes": 20612,
+            "dist/source-DNT7qc_D.js": {
+              "bytes": 20856,
               "declarations": {
-                "expandCompose": 1851,
+                "expandCompose": 1852,
                 "checkConfig": 1049,
-                "readTag": 974,
+                "readTag": 973,
                 "matches": 876,
                 "Claims": 820,
-                "readScript": 744,
+                "readScript": 813,
                 "excludesItself": 684,
-                "readJsx": 631,
+                "readJsx": 629,
                 "assertListable": 559,
                 "parse": 531,
                 "shownByKeep": 527,
                 "describeUnmatched": 509,
-                "readMarkup": 503,
+                "readMarkup": 502,
                 "readAttribute": 362,
                 "purgeRule": 337,
-                "findFiles": 328,
+                "findFiles": 327,
+                "findWords": 313,
                 "resolveEntry": 307,
-                "reasonUnmatched": 290,
+                "reasonUnmatched": 289,
                 "findClasses": 283,
                 "skipBraces": 283,
                 "readByLanguage": 267,
-                "findWords": 259,
                 "fromSources": 251,
                 "purgeIn": 239,
                 "findTop": 229,
@@ -1320,12 +1323,13 @@
                 "skipTemplateLiteral": 153,
                 "UnmatchedEntryError": 146,
                 "splitWords": 143,
-                "readWords": 138,
+                "readWords": 139,
                 "trimDotsAndSlashes": 138,
-                "blankInert": 133,
+                "blankInert": 134,
                 "endOfString": 129,
-                "replaceAmpersand": 126,
+                "replaceAmpersand": 127,
                 "MARKDOWN_ELEMENTS": 124,
+                "reflectedAttribute": 122,
                 "attributeName": 119,
                 "foundIn": 119,
                 "readEach": 110,
@@ -1356,7 +1360,7 @@
                 "CLASS_EXPRESSION": 63,
                 "readFiles": 60,
                 "ask": 56,
-                "hasCompose": 55,
+                "hasCompose": 56,
                 "escapeBrackets": 54,
                 "IDENT": 53,
                 "hasNested": 51,
@@ -1382,8 +1386,8 @@
                 "GLOB_CHARACTERS": 15
               }
             },
-            "dist/rebase-BVB2Enip.js": {
-              "bytes": 10836,
+            "dist/rebase-BLv7xWU9.js": {
+              "bytes": 10837,
               "declarations": {
                 "ProjectScan": 1684,
                 "matchFrom": 908,
@@ -1406,7 +1410,7 @@
                 "readNamed": 155,
                 "readWalked": 149,
                 "globBase": 143,
-                "fileOf": 138,
+                "fileOf": 139,
                 "fromWalk": 137,
                 "matchPathName": 136,
                 "waitUntilWritten": 121,
@@ -1451,9 +1455,9 @@
             "dist/vite.js": {
               "bytes": 10277,
               "declarations": {
-                "frisket": 4448,
+                "frisket": 4447,
                 "Builder": 1523,
-                "aliasesOf": 670,
+                "aliasesOf": 671,
                 "findCacheDir": 321,
                 "writeIfChanged": 300,
                 "replaceFile": 247,
@@ -1490,36 +1494,36 @@
               "bytes": 231
             }
           },
-          "gzip": 15269,
-          "minified": 41956
+          "gzip": 15360,
+          "minified": 42201
         },
         "frisket": {
           "files": {
-            "dist/source-CgcJpPAg.js": {
-              "bytes": 20612,
+            "dist/source-DNT7qc_D.js": {
+              "bytes": 20856,
               "declarations": {
-                "expandCompose": 1851,
+                "expandCompose": 1852,
                 "checkConfig": 1049,
-                "readTag": 974,
+                "readTag": 973,
                 "matches": 876,
                 "Claims": 820,
-                "readScript": 744,
+                "readScript": 813,
                 "excludesItself": 684,
-                "readJsx": 631,
+                "readJsx": 629,
                 "assertListable": 559,
                 "parse": 531,
                 "shownByKeep": 527,
                 "describeUnmatched": 509,
-                "readMarkup": 503,
+                "readMarkup": 502,
                 "readAttribute": 362,
                 "purgeRule": 337,
-                "findFiles": 328,
+                "findFiles": 327,
+                "findWords": 313,
                 "resolveEntry": 307,
-                "reasonUnmatched": 290,
+                "reasonUnmatched": 289,
                 "findClasses": 283,
                 "skipBraces": 283,
                 "readByLanguage": 267,
-                "findWords": 259,
                 "fromSources": 251,
                 "purgeIn": 239,
                 "findTop": 229,
@@ -1538,12 +1542,13 @@
                 "skipTemplateLiteral": 153,
                 "UnmatchedEntryError": 146,
                 "splitWords": 143,
-                "readWords": 138,
+                "readWords": 139,
                 "trimDotsAndSlashes": 138,
-                "blankInert": 133,
+                "blankInert": 134,
                 "endOfString": 129,
-                "replaceAmpersand": 126,
+                "replaceAmpersand": 127,
                 "MARKDOWN_ELEMENTS": 124,
+                "reflectedAttribute": 122,
                 "attributeName": 119,
                 "foundIn": 119,
                 "readEach": 110,
@@ -1574,7 +1579,7 @@
                 "CLASS_EXPRESSION": 63,
                 "readFiles": 60,
                 "ask": 56,
-                "hasCompose": 55,
+                "hasCompose": 56,
                 "escapeBrackets": 54,
                 "IDENT": 53,
                 "hasNested": 51,
@@ -1600,8 +1605,8 @@
                 "GLOB_CHARACTERS": 15
               }
             },
-            "dist/rebase-BVB2Enip.js": {
-              "bytes": 10836,
+            "dist/rebase-BLv7xWU9.js": {
+              "bytes": 10837,
               "declarations": {
                 "ProjectScan": 1684,
                 "matchFrom": 908,
@@ -1624,7 +1629,7 @@
                 "readNamed": 155,
                 "readWalked": 149,
                 "globBase": 143,
-                "fileOf": 138,
+                "fileOf": 139,
                 "fromWalk": 137,
                 "matchPathName": 136,
                 "waitUntilWritten": 121,
@@ -1669,9 +1674,9 @@
             "dist/vite.js": {
               "bytes": 10277,
               "declarations": {
-                "frisket": 4448,
+                "frisket": 4447,
                 "Builder": 1523,
-                "aliasesOf": 670,
+                "aliasesOf": 671,
                 "findCacheDir": 321,
                 "writeIfChanged": 300,
                 "replaceFile": 247,
@@ -1708,36 +1713,36 @@
               "bytes": 231
             }
           },
-          "gzip": 15268,
-          "minified": 41956
+          "gzip": 15360,
+          "minified": 42201
         }
       },
       "files": {
-        "dist/source-CgcJpPAg.js": {
-          "bytes": 20612,
+        "dist/source-DNT7qc_D.js": {
+          "bytes": 20856,
           "declarations": {
-            "expandCompose": 1851,
+            "expandCompose": 1852,
             "checkConfig": 1049,
-            "readTag": 974,
+            "readTag": 973,
             "matches": 876,
             "Claims": 820,
-            "readScript": 744,
+            "readScript": 813,
             "excludesItself": 684,
-            "readJsx": 631,
+            "readJsx": 629,
             "assertListable": 559,
             "parse": 531,
             "shownByKeep": 527,
             "describeUnmatched": 509,
-            "readMarkup": 503,
+            "readMarkup": 502,
             "readAttribute": 362,
             "purgeRule": 337,
-            "findFiles": 328,
+            "findFiles": 327,
+            "findWords": 313,
             "resolveEntry": 307,
-            "reasonUnmatched": 290,
+            "reasonUnmatched": 289,
             "findClasses": 283,
             "skipBraces": 283,
             "readByLanguage": 267,
-            "findWords": 259,
             "fromSources": 251,
             "purgeIn": 239,
             "findTop": 229,
@@ -1756,12 +1761,13 @@
             "skipTemplateLiteral": 153,
             "UnmatchedEntryError": 146,
             "splitWords": 143,
-            "readWords": 138,
+            "readWords": 139,
             "trimDotsAndSlashes": 138,
-            "blankInert": 133,
+            "blankInert": 134,
             "endOfString": 129,
-            "replaceAmpersand": 126,
+            "replaceAmpersand": 127,
             "MARKDOWN_ELEMENTS": 124,
+            "reflectedAttribute": 122,
             "attributeName": 119,
             "foundIn": 119,
             "readEach": 110,
@@ -1792,7 +1798,7 @@
             "CLASS_EXPRESSION": 63,
             "readFiles": 60,
             "ask": 56,
-            "hasCompose": 55,
+            "hasCompose": 56,
             "escapeBrackets": 54,
             "IDENT": 53,
             "hasNested": 51,
@@ -1818,8 +1824,8 @@
             "GLOB_CHARACTERS": 15
           }
         },
-        "dist/rebase-BVB2Enip.js": {
-          "bytes": 10836,
+        "dist/rebase-BLv7xWU9.js": {
+          "bytes": 10837,
           "declarations": {
             "ProjectScan": 1684,
             "matchFrom": 908,
@@ -1842,7 +1848,7 @@
             "readNamed": 155,
             "readWalked": 149,
             "globBase": 143,
-            "fileOf": 138,
+            "fileOf": 139,
             "fromWalk": 137,
             "matchPathName": 136,
             "waitUntilWritten": 121,
@@ -1887,9 +1893,9 @@
         "dist/vite.js": {
           "bytes": 10277,
           "declarations": {
-            "frisket": 4448,
+            "frisket": 4447,
             "Builder": 1523,
-            "aliasesOf": 670,
+            "aliasesOf": 671,
             "findCacheDir": 321,
             "writeIfChanged": 300,
             "replaceFile": 247,
@@ -1926,9 +1932,9 @@
           "bytes": 245
         }
       },
-      "gzip": 15274,
-      "minified": 41970,
-      "sha256": "cd64c544315c5de3b5ec7972422732fd139ac2828a73bf5fad0859b4428a5937"
+      "gzip": 15365,
+      "minified": 42215,
+      "sha256": "484eb35316ce72ecd6eaf1556f10c3aee2cf502aac5caf03132c8c9fbac30084"
     }
   }
 }
