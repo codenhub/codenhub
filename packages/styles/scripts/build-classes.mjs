@@ -29,6 +29,7 @@ import { classesOf, parse, serialize, VARIANTS } from "frisket";
 
 import { withVariants } from "../src/trim/own.ts";
 import { STYLES_ENTRIES } from "./lib/entries.mjs";
+import { dropNeverMatching } from "./lib/never-match.mjs";
 
 const packageRoot = fileURLToPath(new URL("..", import.meta.url));
 const registry = JSON.parse(readFileSync(path.join(packageRoot, "registry.json"), "utf8"));
@@ -49,7 +50,9 @@ function createCompiler(tw) {
   });
 }
 
-const minified = (css) => parse(optimize(css, { minify: true }).code);
+/* Without the selectors no element can match, which the compiled stylesheets
+   leave out and Tailwind keeps (`lib/never-match.mjs`). */
+const minified = (css) => parse(dropNeverMatching(optimize(css, { minify: true }).code));
 const read = (source) => parse(readFileSync(path.join(packageRoot, source), "utf8"));
 const isLayer = (node, name) => node.kind === "group" && node.prelude.trim() === `@layer ${name}`;
 const utilitiesOf = (tree) => tree.find((node) => isLayer(node, "utilities"))?.children ?? [];

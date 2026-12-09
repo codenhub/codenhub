@@ -5,7 +5,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import postcss from "postcss";
 import { describe, expect, test } from "vitest";
 
-import { compile, optimize, POLYFILLS_NONE } from "./tailwind";
+import { compile, dropNeverMatching, optimize, POLYFILLS_NONE } from "./tailwind";
 
 /* `dist/` is compiled by the package's own build and `/tw` by the consumer's
    Tailwind, from the same `src/`. They must agree: a class a `/tw` consumer
@@ -14,7 +14,7 @@ import { compile, optimize, POLYFILLS_NONE } from "./tailwind";
    tuned to. So each compiled entry is compiled again from its `/tw`
    counterpart, naming every utility it ships, and the two compared.
 
-   Four differences are by design. Tailwind heads every build with its banner,
+   Five differences are by design. Tailwind heads every build with its banner,
    and the compiled build only an entry that carries some of Tailwind's own
    CSS. A complete compiled stylesheet starts with the package's head comment,
    which the `frisket` source reads (`scripts/head.mjs`), and `/tw` carries none.
@@ -22,7 +22,11 @@ import { compile, optimize, POLYFILLS_NONE } from "./tailwind";
    compared as sets, the compiled one inside the other. And Tailwind writes a
    `@theme` on `:root, :host`, where the compiled build writes its tokens on
    `:root` alone, so a shadow root inherits the page's overrides (see
-   `src/tokens.css`): that selector is compared as `:root`.
+   `src/tokens.css`): that selector is compared as `:root`. And the compiled
+   build drops the selectors no element can match, such as the
+   `:where(.btn:not(.btn,…))` `btn` carries for the classes that compose it,
+   which Tailwind keeps: they are dropped from Tailwind's output the same way
+   (`scripts/lib/never-match.mjs`), so every rule that can apply is compared.
 
    On the catalog's Tailwind, the one `src/base/` is copied from, the rest is
    byte for byte. On another release, as the Tailwind workflow runs, Tailwind's
@@ -78,7 +82,7 @@ const consumerBuild = async (imports: string[], candidates: string[]) => {
     onDependency() {},
   });
 
-  return optimize(compiler.build(candidates), { minify: true }).code;
+  return dropNeverMatching(optimize(compiler.build(candidates), { minify: true }).code);
 };
 
 const REGISTRATION = /@property --tw-[\w-]+\{[^}]*\}/g;

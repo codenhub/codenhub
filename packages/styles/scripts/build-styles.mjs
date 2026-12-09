@@ -2,7 +2,8 @@
  * Compiles the stylesheet entrypoints into `dist/` with this package's own
  * compiler, `scripts/lib/compile.mjs`: no Tailwind runs here. A `/tw`
  * consumer's Tailwind compiles the same classes from `tw/` to the same bytes,
- * which `tests/integration/adapter.test.ts` checks.
+ * less the selectors no element can match, which only this build drops:
+ * `tests/integration/adapter.test.ts` checks it.
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
