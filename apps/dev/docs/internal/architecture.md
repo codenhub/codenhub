@@ -48,11 +48,33 @@ A server started without `hub`, such as `astro dev` run by hand, has no entry. T
 
 Rejected: the registry alone, which misses servers started by hand, the leftovers the list exists to find. Rejected: the port scan alone, which cannot always tell which worktree a process belongs to and costs a process listing on every refresh.
 
+An entry is a persisted format that every worktree's `hub` reads and writes, whatever its version, so it carries a `version` field, starting at `1`. A reader skips an entry whose version it does not know or that does not parse, rather than failing or removing it, since a newer `hub` on another branch may have written it. An entry records the process `hub` started, the worktree, package, environment, and mode (`dev` or `preview`), the command, the start time, and the ports.
+
+The ports are read from the running process, not from configuration. Environments set a fixed port without `strictPort`, so Vite moves to the next free port without saying so, and several environments share a port today: `icons/dev`, `styles/demo`, and `theme/dev` all ask for 5185. The same environment started in two worktrees always collides. Once the server's process tree listens, `hub` records the ports it listens on, using the same listing that finds servers started by hand; until then the entry has no ports, and the app shows the server as starting.
+
+Rejected: reading the port from configuration, which is wrong whenever it collides. Rejected: parsing the address the server prints, which differs between Vite, Astro, and wrangler and changes with their versions. Rejected: having `hub` choose a free port and pass it down, which every script between `hub` and the server, such as `pnpm build && pnpm --filter … dev`, would have to forward.
+
+`hub` gains:
+
+- **Starting is unchanged.** `hub dev`, `hub debug`, `hub preview`, and the demo environment write an entry when the server starts and remove it when it exits. A server keeps running when the app stops, since the registry finds it again on the next start.
+- **`hub servers --json`** lists the registry merged with the port scan, each server marked as registered or found, with its worktree when one can be told.
+- **`hub stop <pid>`** stops the process tree of a server that list shows, and nothing else.
+
+The app lists and stops servers through the main checkout's `hub`, which is the newest, and starts them through the worktree's own `hub`, which knows that branch's scripts. A worktree whose `hub` cannot start a registered server shows starting as unavailable there and says why. A server it starts anyway, from a terminal, is still found by the port scan.
+
 ## Running and stopping processes
 
 Commands run as child processes of the app, in the chosen worktree. Their output reaches the page through server-sent events, which carry a one-way stream over plain HTTP and reconnect on their own.
 
 Stopping a run or a server stops its whole process tree: `taskkill /t /f` on Windows and the process group elsewhere. Stopping only the shell that started it leaves its children running and holding the port, which is how leftovers happen. `hub` already stops a timed-out package run this way, in `packages/tools/src/process/execute.ts`, and the app reuses that behavior through `hub` rather than writing its own.
+
+A check runs as `hub <command> <selection> --events`, which prints one JSON object per line: a package starting, a chunk of its output with the stream it came from, and a package ending with its outcome and duration, then the run's [machine-readable result](../../../../docs/tooling.md#machine-readable-output) as the last line. Each line carries the schema version of that result. A worktree whose `hub` lacks `--events` runs the command with `--json` instead, and its output appears when the run ends.
+
+The app keeps a list of its runs: worktree, command, selection, state, start time, and each package's state. The list is part of the state the page receives. A run's output travels as its own events, keyed by run, so the state stays small. The app keeps the last 5,000 lines of each run, so a page opened mid-run shows what came before. Runs live in memory and are lost when the app stops. The output of a server the app started is kept the same way. A server started elsewhere shows no output, since its output went to whatever started it.
+
+Rejected: writing every server's output to a log file beside its registry entry. That would show output for servers started from a terminal or by an agent, but it writes without a bound on every server for a view that is rarely opened. It can be added when a case needs it.
+
+The endpoints that start or stop something take the token and a JSON body naming what to act on, never a command: `POST /api/servers` with a worktree, package, environment, and mode; `POST /api/servers/stop` with a process ID the server list shows; `POST /api/runs` with a worktree, a command from the fixed list, and package names; `POST /api/runs/stop` with a run ID.
 
 ## Information that is slow to fetch
 
