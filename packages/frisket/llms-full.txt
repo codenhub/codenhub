@@ -272,6 +272,7 @@ How a rule is judged:
 
 - A rule stays when every class its selector requires is used. `.card .title` needs both `card` and `title`.
 - A class inside `:not()` is never required, and one of the selectors inside `:is()`, `:where()`, or `:has()` is enough.
+- A selector that excludes what it requires, as `.btn:not(.btn, .primary)`, matches no element and goes, whatever is used.
 - A selector list keeps only its selectors that can match, so `.a, .b` becomes `.b` when only `b` is used. A list whose rule keeps a nested rule stays whole, since `&` takes the specificity of the whole list.
 - A nested rule is judged with its outer rule's selector in place of `&`, or in front of it when it has no `&`, as the browser reads it. In `.card { color: red; .title { … } &:hover { … } }`, the `.title` rule needs both `card` and `title`, and goes when `title` is not used while the rest of `.card` stays. An outer rule left with no declaration and no nested rule goes too. The copy keeps the nesting as written.
 - A rule with no class at all, such as `body`, `:root`, `@font-face`, or `@keyframes`, always stays.
@@ -905,7 +906,7 @@ As a peer, `frisket` is the copy the project installed, so your source and the b
 
 - **`parse(css)`** reads CSS into a tree of `Node` objects, and **`serialize(nodes)`** writes it back byte for byte. **`format(nodes)`** writes it one declaration to a line, as `frisket build --no-minify` does. The parser expects minified CSS with no nesting, as Lightning CSS writes it: each block is a rule, a grouping at-rule that holds rules (`@media`, `@supports`, `@layer`, `@container`, `@scope`, `@starting-style`), or an at-rule kept whole, such as `@keyframes`. Hand-written CSS parses too. A nested rule stays in its parent's body, where `purge` and `classesOf` read it on their own.
 - **`purge(nodes, used)`** returns the tree without the rules that cannot match `used`, nested rules included, by the rules [Configuration](docs/configuration.md#a-stylesheet-of-your-own-cssfile) lists for `css(file)`. `used` is a `ClassSet`: a `Set`, or any object with a `has(name)` method.
-- **`canMatch(selector, used)`** tells whether one selector can match, and **`classesOf(nodes)`** collects every class name the selectors of a tree read.
+- **`canMatch(selector, used)`** tells whether one selector can match, and answers no for one that excludes what it requires, as `.btn:not(.btn)`, and **`classesOf(nodes)`** collects every class name the selectors of a tree read.
 - **`classSelector(name)`** writes a class's selector escaped, as `.\32 xl\:flex` for `2xl:flex`. Build every selector from a class name with it, since a class may hold `:`, `.`, or `/`.
 - **`splitTop(text, separator)`** splits at each separator outside brackets, strings, and comments, as a selector list at its commas.
 - **`findClasses(text, known)`** yields each class of `known` that `text` names, by the word rules `frisket` reads files with. A build script can use it to find classes the same way outside a build.

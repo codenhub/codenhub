@@ -113,6 +113,7 @@ How a rule is judged:
 
 - A rule stays when every class its selector requires is used. `.card .title` needs both `card` and `title`.
 - A class inside `:not()` is never required, and one of the selectors inside `:is()`, `:where()`, or `:has()` is enough.
+- A selector that excludes what it requires, as `.btn:not(.btn, .primary)`, matches no element and goes, whatever is used.
 - A selector list keeps only its selectors that can match, so `.a, .b` becomes `.b` when only `b` is used. A list whose rule keeps a nested rule stays whole, since `&` takes the specificity of the whole list.
 - A nested rule is judged with its outer rule's selector in place of `&`, or in front of it when it has no `&`, as the browser reads it. In `.card { color: red; .title { … } &:hover { … } }`, the `.title` rule needs both `card` and `title`, and goes when `title` is not used while the rest of `.card` stays. An outer rule left with no declaration and no nested rule goes too. The copy keeps the nesting as written.
 - A rule with no class at all, such as `body`, `:root`, `@font-face`, or `@keyframes`, always stays.
