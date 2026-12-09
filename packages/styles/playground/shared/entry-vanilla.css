@@ -8,8 +8,14 @@
 
    The two `@source` lines put the fixtures back for this entry alone, which is
    what makes the vanilla environment show what a consumer installs.
-   `entry-tw.css` states them for the same reason. */
+   `entry-tw.css` states them for the same reason.
+
+   The tests are scanned for the reason `entry-components.css` gives: a
+   browser test adds its markup from a script, so `.unadorned`, named in no
+   fixture, applied nothing in source mode, and a test that passes against
+   the build failed there (#906). */
 @import "@codenhub/styles";
 @import "@codenhub/styles/aesthetics";
 @source "../**/*.html";
 @source "./matrix.js";
+@source "../../tests/browser";
