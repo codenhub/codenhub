@@ -2,7 +2,7 @@
 title: Conceptos
 description: Familias, resolución de nombres, nombres reservados, grosor de trazo y las formas del marcado — el modelo que comparte cada método de entrega.
 order: 1
-source: 6cddf139048c338f49798ef91f1cecafddc5bed9
+source: 0cd76f0c896a994d9609cf6f385172a481833da7
 ---
 
 # Cómo encaja el sistema de iconos
@@ -266,7 +266,7 @@ El tamaño por defecto de los iconos es `1em`, igual que el tamaño de fuente qu
 
 Cada clase de tamaño hace una sola cosa — fijar `--ic-size` a un valor en rem — así que se combina limpiamente con modificadores de trazo y funciona sin importar en qué elemento caiga. A diferencia del grosor de trazo, el tamaño no se hornea en el material gráfico, así que el eje viene en las reglas base y funciona en todos los métodos de entrega, incluido el [SVG en línea](delivery/vite.md) siempre que `@import "@codenhub/icons"` esté presente. Usar `.ic` en un elemento distinto de `<i>` sigue siendo exclusivo de las máscaras CSS, como se indica en [Marcado](#marcado).
 
-Como estas cinco clases se emiten siempre, `xs`, `sm`, `md`, `lg` y `xl` están [reservados](#nombres-reservados): ninguna familia puede incluir un icono ni tomar un prefijo con esos nombres.
+Como estas cinco clases forman parte de las reglas base, `xs`, `sm`, `md`, `lg` y `xl` están [reservados](#nombres-reservados): ninguna familia puede incluir un icono ni tomar un prefijo con esos nombres.
 
 ## Movimiento
 

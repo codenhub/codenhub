@@ -451,7 +451,7 @@ The default icon size is `1em`, matching the font size around it. Set `--ic-size
 
 Each size class does one thing — set `--ic-size` to a rem value — so it composes cleanly with stroke modifiers and works regardless of which element it lands on. Unlike stroke width, size is not baked into the artwork, so the axis ships with the base rules and works in every delivery method, including [inline SVG](docs/delivery/vite.md) as long as `@import "@codenhub/icons"` is present. Using `.ic` on a non-`<i>` element remains CSS masks only, as noted in [Markup](#markup).
 
-Because these five classes are always emitted, `xs`, `sm`, `md`, `lg`, and `xl` are [reserved](#reserved-names): no family can ship an icon or take a prefix by those names.
+Because these five classes are part of the base rules, `xs`, `sm`, `md`, `lg`, and `xl` are [reserved](#reserved-names): no family can ship an icon or take a prefix by those names.
 
 ## Motion
 
@@ -708,7 +708,7 @@ The icon classes, the size classes, and the motion classes are all Tailwind util
 
 # frisket
 
-Without Tailwind CSS, the icons your markup uses reach a build through [`frisket`](https://docs.codenhub.dev/frisket/), a separate package that reads your project's files, finds the classes they name, and asks each package it lists, called a _source_, for the rules those classes need. `@codenhub/icons/frisket` is this package's source: given the icon classes found, it writes the base `.ic` rules and a mask rule for each icon, so a page with three icons gets about 10 KB of CSS rather than a whole family.
+Without Tailwind CSS, the icons your markup uses reach a build through [`frisket`](https://docs.codenhub.dev/frisket/), a separate package that reads your project's files, finds the classes they name, and asks each package it lists, called a _source_, for the rules those classes need. `@codenhub/icons/frisket` is this package's source: given the icon classes found, it writes the base `.ic` rules and a mask rule for each icon, so a page with three icons gets about 10 KB of CSS rather than a whole family. Of the size, motion, and hover classes of the base rules, as `ic-lg`, `ic-anim-spin`, and `ic-on-hover`, it writes only those your files name, so write each one whole, as you write an icon class, rather than building it from pieces in a script. The motion keyframes always ship, since a stylesheet of your own may name one.
 
 `frisket` runs three ways, all from the same configuration:
 

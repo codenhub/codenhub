@@ -60,6 +60,36 @@ describe("icons()", () => {
     expect(css).toContain("--ic-uri: url(");
   });
 
+  it("leaves out the size, motion, and hover rules of a project that names none", () => {
+    const css = cssOf({}, '<i class="ic-search"></i>');
+
+    expect(css).toContain('i[class^="ic-"]');
+    expect(css).toContain(".ic-search {");
+    expect(css).not.toMatch(/\.ic-(?:xs|sm|md|lg|xl) \{/);
+    expect(css).not.toContain(".ic-anim-");
+    expect(css).not.toContain(".ic-on-hover");
+  });
+
+  it("keeps the base rules of the classes a project names, and only those", () => {
+    const css = cssOf({}, '<i class="ic-search ic-anim-spin ic-lg"></i>');
+
+    expect(css).toContain(".ic-anim-spin {");
+    expect(css).toMatch(
+      /@media \(prefers-reduced-motion: reduce\) \{[^]*\.ic-anim-spin \{\n\s*animation: none !important;/,
+    );
+    expect(css).toContain(".ic-lg {");
+    expect(css).not.toContain(".ic-anim-pulse {");
+    expect(css).not.toContain(".ic-xl {");
+    expect(css).not.toContain(".ic-on-hover");
+  });
+
+  it("keeps every motion keyframe, which a project's own stylesheet may name", () => {
+    const css = cssOf({}, '<i class="ic-search"></i>');
+
+    expect(css).toContain("@keyframes ic-anim-spin");
+    expect(css).toContain("@keyframes ic-anim-wiggle");
+  });
+
   it("writes motion utilities without treating them as artwork or attributing a family", () => {
     const css = cssOf({}, "ic-xs ic-anim-spin ic-on-hover ic-trigger");
 

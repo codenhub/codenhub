@@ -2,12 +2,12 @@
 title: frisket
 description: A fonte de ícones para o frisket, que escreve só os ícones que os seus arquivos usam, a partir do Vite, do PostCSS ou de um comando.
 order: 3
-source: c297111a38add16c6606d73a502ac4dc3dd791b7
+source: 3a0f1e80c16dd8aa02030fa93b7e31405b436135
 ---
 
 # frisket
 
-Sem Tailwind CSS, os ícones que o seu markup usa chegam a um build pelo [`frisket`](https://docs.codenhub.dev/frisket/), um pacote separado que lê os arquivos do seu projeto, encontra as classes que eles nomeiam e pede a cada pacote que ele lista, chamado de _fonte_, as regras de que essas classes precisam. `@codenhub/icons/frisket` é a fonte deste pacote: dadas as classes de ícone encontradas, ela escreve as regras base `.ic` e uma regra de máscara para cada ícone, então uma página com três ícones recebe cerca de 10 KB de CSS em vez de uma família inteira.
+Sem Tailwind CSS, os ícones que o seu markup usa chegam a um build pelo [`frisket`](https://docs.codenhub.dev/frisket/), um pacote separado que lê os arquivos do seu projeto, encontra as classes que eles nomeiam e pede a cada pacote que ele lista, chamado de _fonte_, as regras de que essas classes precisam. `@codenhub/icons/frisket` é a fonte deste pacote: dadas as classes de ícone encontradas, ela escreve as regras base `.ic` e uma regra de máscara para cada ícone, então uma página com três ícones recebe cerca de 10 KB de CSS em vez de uma família inteira. Das classes de tamanho, movimento e hover das regras base, como `ic-lg`, `ic-anim-spin` e `ic-on-hover`, ela escreve só as que os seus arquivos nomeiam, então escreva cada uma inteira, como escreve uma classe de ícone, em vez de montá-la por partes em um script. Os keyframes de movimento sempre vão junto, já que uma folha de estilos sua pode nomear um deles.
 
 O `frisket` roda de três formas, todas a partir da mesma configuração:
 

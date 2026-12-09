@@ -265,7 +265,7 @@ The default icon size is `1em`, matching the font size around it. Set `--ic-size
 
 Each size class does one thing — set `--ic-size` to a rem value — so it composes cleanly with stroke modifiers and works regardless of which element it lands on. Unlike stroke width, size is not baked into the artwork, so the axis ships with the base rules and works in every delivery method, including [inline SVG](delivery/vite.md) as long as `@import "@codenhub/icons"` is present. Using `.ic` on a non-`<i>` element remains CSS masks only, as noted in [Markup](#markup).
 
-Because these five classes are always emitted, `xs`, `sm`, `md`, `lg`, and `xl` are [reserved](#reserved-names): no family can ship an icon or take a prefix by those names.
+Because these five classes are part of the base rules, `xs`, `sm`, `md`, `lg`, and `xl` are [reserved](#reserved-names): no family can ship an icon or take a prefix by those names.
 
 ## Motion
 

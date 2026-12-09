@@ -9,7 +9,7 @@ import { type Source, VARIANTS } from "frisket";
 import { renderAttributionBanner, renderSuppressedAttributionWarning } from "./catalog/attribution.js";
 import { IconRegistry } from "./core/registry.js";
 import type { IconFamilyData } from "./core/types.js";
-import { generateIconSetCss } from "./generator/css-generator.js";
+import { generateUsedIconSetCss } from "./generator/css-generator.js";
 
 /** Options for {@link icons}. */
 export interface IconsOptions {
@@ -44,7 +44,8 @@ function escapeRegExp(text: string): string {
  * The source of `@codenhub/icons`. It claims every word shaped like an icon
  * class, as `ic-heart`, `md:ic-lg`, or `ic-heart/1.5`, and writes the base
  * rules and the rules of the classes found into a stylesheet of its own
- * beside the `@codenhub/icons` import.
+ * beside the `@codenhub/icons` import. Of the size, motion, and hover classes
+ * of the base rules, it writes only those found.
  */
 export function icons(options: IconsOptions = {}): Source {
   const prefix = options.prefix ?? "ic";
@@ -71,7 +72,7 @@ export function icons(options: IconsOptions = {}): Source {
         return "";
       }
 
-      const { css, families } = generateIconSetCss(found, registry, {
+      const { css, families } = generateUsedIconSetCss(found, registry, {
         injectBase,
         prefix,
         strokeWidth: options.strokeWidth,
