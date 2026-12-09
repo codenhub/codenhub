@@ -2,7 +2,7 @@
 title: Conceitos
 description: Famílias, resolução de nomes, nomes reservados, espessura do traço e as formas de markup — o modelo compartilhado por todo método de entrega.
 order: 1
-source: 6cddf139048c338f49798ef91f1cecafddc5bed9
+source: 0cd76f0c896a994d9609cf6f385172a481833da7
 ---
 
 # Como o sistema de ícones se encaixa
@@ -266,7 +266,7 @@ O tamanho padrão de um ícone é `1em`, acompanhando o tamanho da fonte ao redo
 
 Cada classe de tamanho faz uma coisa só — define `--ic-size` para um valor em rem — então ela combina sem atrito com modificadores de traço e funciona independentemente do elemento em que cair. Diferente da espessura do traço, o tamanho não é gravado na arte, então a escala vem junto com as regras base e funciona em todo método de entrega, incluindo o [SVG inline](delivery/vite.md), desde que `@import "@codenhub/icons"` esteja presente. Usar `.ic` em um elemento que não seja `<i>` continua valendo apenas com máscaras CSS, como observado em [Markup](#markup).
 
-Como essas cinco classes são sempre emitidas, `xs`, `sm`, `md`, `lg` e `xl` são [reservados](#nomes-reservados): nenhuma família pode entregar um ícone ou usar um prefixo com esses nomes.
+Como essas cinco classes fazem parte das regras base, `xs`, `sm`, `md`, `lg` e `xl` são [reservados](#nomes-reservados): nenhuma família pode entregar um ícone ou usar um prefixo com esses nomes.
 
 ## Movimento
 

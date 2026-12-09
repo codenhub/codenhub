@@ -16,7 +16,7 @@ order: 1
 export declare function icons(options?: IconsOptions): Source;
 ```
 
-The source of `@codenhub/icons`. It claims every word shaped like an icon class, as `ic-heart`, `md:ic-lg`, or `ic-heart/1.5`, and writes the base rules and the rules of the classes found into a stylesheet of its own beside the `@codenhub/icons` import.
+The source of `@codenhub/icons`. It claims every word shaped like an icon class, as `ic-heart`, `md:ic-lg`, or `ic-heart/1.5`, and writes the base rules and the rules of the classes found into a stylesheet of its own beside the `@codenhub/icons` import. Of the size, motion, and hover classes of the base rules, it writes only those found.
 
 Also exported as `default`.
 

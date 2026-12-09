@@ -259,9 +259,23 @@ i.${p}-on-hover${rest},
 }`;
 }
 
-function baseRules(p: string): string {
-  const motions = Object.keys(ICON_MOTIONS);
-  const reducedSelectors = motions.map((name) => `  .${p}-anim-${name}`).join(",\n");
+/**
+ * The base rules, all of them, or with `used`, only the size, motion, and
+ * hover rules of the classes in it: the element rules apply to every icon.
+ */
+function baseRules(p: string, used?: ReadonlySet<string>): string {
+  const named = (name: string): boolean => used === undefined || used.has(`${p}-${name}`);
+  const sizes = Object.keys(SIZES).filter(named);
+  const motions = Object.keys(ICON_MOTIONS).filter((name) => named(`anim-${name}`));
+  const optional = [
+    ...sizes.map((size) => sizeRule(p, size)),
+    ...motions.map((name) => motionRule(p, name)),
+    ...(named("on-hover") ? [onHoverRules(p)] : []),
+  ];
+  const reducedMotion =
+    motions.length === 0
+      ? ""
+      : `\n${motions.map((name) => `  .${p}-anim-${name}`).join(",\n")} {\n    animation: none !important;\n  }`;
   return `i[class^="${p}-"],
 i[class*=" ${p}-"],
 .${p} {
@@ -289,24 +303,13 @@ svg[class*=" ${p}-"] {
   color: var(--${p}-color, currentColor);
 }
 
-${Object.keys(SIZES)
-  .map((size) => sizeRule(p, size))
-  .join("\n\n")}
-
-${motions.map((name) => motionRule(p, name)).join("\n\n")}
-
-${onHoverRules(p)}
-
-@media (prefers-reduced-motion: reduce) {
+${optional.map((rule) => `${rule}\n\n`).join("")}@media (prefers-reduced-motion: reduce) {
   i[class^="${p}-"],
   i[class*=" ${p}-"],
   .${p} {
     mask-image: var(--${p}-static-mask, var(--${p}-mask)) !important;
     -webkit-mask-image: var(--${p}-static-mask, var(--${p}-mask)) !important;
-  }
-${reducedSelectors} {
-    animation: none !important;
-  }
+  }${reducedMotion}
 }`;
 }
 
@@ -403,6 +406,30 @@ export function generateIconSetCss(
   registry: IconRegistry,
   options?: GenerateIconSetCssOptions,
 ): IconSetCssResult {
+  return iconSetCss(classes, registry, options, false);
+}
+
+/**
+ * {@link generateIconSetCss}, with only the size, motion, and hover base rules
+ * of the classes given, as the `frisket` source writes them. The element rules
+ * and every motion keyframe stay, since a project's own stylesheet may name a
+ * keyframe.
+ * @internal
+ */
+export function generateUsedIconSetCss(
+  classes: Iterable<string>,
+  registry: IconRegistry,
+  options?: GenerateIconSetCssOptions,
+): IconSetCssResult {
+  return iconSetCss(classes, registry, options, true);
+}
+
+function iconSetCss(
+  classes: Iterable<string>,
+  registry: IconRegistry,
+  options: GenerateIconSetCssOptions | undefined,
+  trimBase: boolean,
+): IconSetCssResult {
   const prefix = options?.prefix ?? DEFAULT_PREFIX;
   const injectBase = options?.injectBase ?? true;
   const prefixDash = `${prefix}-`;
@@ -428,11 +455,16 @@ export function generateIconSetCss(
 
   // Each candidate under a variant, with the plain rules of its class to write under it.
   const underVariants: { candidate: string; variant: string; source: string }[] = [];
+  // The classes found with no variant, whose base rules a trimmed set keeps.
+  const plain = new Set<string>();
 
   for (const candidate of classes) {
     const [variant, className] = splitIconCandidate(candidate);
     if (!className.startsWith(prefixDash)) {
       continue;
+    }
+    if (variant === undefined) {
+      plain.add(className);
     }
     const own = variant === undefined ? undefined : variantSource(prefix, className);
     if (variant !== undefined && own !== undefined) {
@@ -459,7 +491,7 @@ export function generateIconSetCss(
     }
   }
 
-  const chunks = injectBase ? [baseRules(prefix)] : [];
+  const chunks = injectBase ? [baseRules(prefix, trimBase ? plain : undefined)] : [];
   for (const { svg, selectors, ...paint } of rules.values()) {
     chunks.push(generateIconCss(selectors, svg, { prefix, ...paint }));
   }

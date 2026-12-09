@@ -6,7 +6,7 @@ order: 3
 
 # frisket
 
-Without Tailwind CSS, the icons your markup uses reach a build through [`frisket`](https://docs.codenhub.dev/frisket/), a separate package that reads your project's files, finds the classes they name, and asks each package it lists, called a _source_, for the rules those classes need. `@codenhub/icons/frisket` is this package's source: given the icon classes found, it writes the base `.ic` rules and a mask rule for each icon, so a page with three icons gets about 10 KB of CSS rather than a whole family.
+Without Tailwind CSS, the icons your markup uses reach a build through [`frisket`](https://docs.codenhub.dev/frisket/), a separate package that reads your project's files, finds the classes they name, and asks each package it lists, called a _source_, for the rules those classes need. `@codenhub/icons/frisket` is this package's source: given the icon classes found, it writes the base `.ic` rules and a mask rule for each icon, so a page with three icons gets about 10 KB of CSS rather than a whole family. Of the size, motion, and hover classes of the base rules, as `ic-lg`, `ic-anim-spin`, and `ic-on-hover`, it writes only those your files name, so write each one whole, as you write an icon class, rather than building it from pieces in a script. The motion keyframes always ship, since a stylesheet of your own may name one.
 
 `frisket` runs three ways, all from the same configuration:
 
