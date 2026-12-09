@@ -27,6 +27,8 @@ import "../styles/icons.css";
 
 Astro resolves the package's CSS exports directly. This is the least-effort path — one CSS import and zero config — at the cost of stylesheet size and no stroke-width modifier. See [Plain CSS](../delivery/plain-css.md).
 
+Load the base rules with a CSS `@import`, as above, or by their own path from frontmatter: `import "@codenhub/icons/style.css";`. A frontmatter `import "@codenhub/icons";` loads no CSS, though `import "@codenhub/styles";` does for that package: in JavaScript, this package's bare name is its [JavaScript API](../javascript-api.md). Nothing warns: the build passes while `ic-lg` and `--ic-size` do nothing.
+
 ## Tailwind CSS v4 (no configuration)
 
 With `@tailwindcss/vite` configured, add one import to your Tailwind entry:

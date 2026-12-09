@@ -2,7 +2,7 @@
 title: Astro
 description: CSS simple y Tailwind v4 funcionan sin configuración; frisket necesita un import en un layout, y el SVG en línea omite Markdown.
 order: 1
-source: 59659c717e8f9175381afbf71fc00ae9aad54357
+source: 97ffdabbd3cd8e099c1726b7e7d531915d393d84
 ---
 
 # Astro
@@ -27,6 +27,8 @@ import "../styles/icons.css";
 ```
 
 Astro resuelve directamente las exportaciones CSS del paquete. Este es el camino de menor esfuerzo — un import CSS y cero configuración — a cambio del tamaño de la hoja de estilos y sin modificador de grosor de trazo. Consulta [CSS simple](../delivery/plain-css.md).
+
+Carga las reglas base con un `@import` de CSS, como arriba, o por su propia ruta desde el frontmatter: `import "@codenhub/icons/style.css";`. Un `import "@codenhub/icons";` en el frontmatter no carga ningún CSS, aunque `import "@codenhub/styles";` sí lo hace para ese paquete: en JavaScript, el nombre a secas de este paquete es su [API de JavaScript](../javascript-api.md). Nada avisa: el build termina bien mientras `ic-lg` y `--ic-size` no hacen nada.
 
 ## Tailwind CSS v4 (sin configuración)
 
