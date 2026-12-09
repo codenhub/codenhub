@@ -238,8 +238,8 @@ catalogs:
       specifier: ^0.28.1
       version: 0.28.2
     frisket:
-      specifier: ^0.4.0
-      version: 0.4.0
+      specifier: ^0.5.0
+      version: 0.5.0
     jose:
       specifier: ^6.2.18
       version: 6.2.19
@@ -706,7 +706,7 @@ importers:
         version: 4.1.12(vitest@4.1.12)
       frisket:
         specifier: 'catalog:'
-        version: 0.4.0(postcss@8.5.34)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.108.2)(yaml@2.9.1))
+        version: 0.5.0(postcss@8.5.34)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.108.2)(yaml@2.9.1))
       gilbarbara-logos:
         specifier: github:gilbarbara/logos#dafdf2df1334b2327497bfff40111aff0713c992
         version: https://codeload.github.com/gilbarbara/logos/tar.gz/dafdf2df1334b2327497bfff40111aff0713c992
@@ -1075,7 +1075,7 @@ importers:
         version: 4.1.12(vitest@4.1.12)
       frisket:
         specifier: 'catalog:'
-        version: 0.4.0(postcss@8.5.34)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.108.2)(yaml@2.9.1))
+        version: 0.5.0(postcss@8.5.34)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.108.2)(yaml@2.9.1))
       lightningcss:
         specifier: 'catalog:'
         version: 1.33.0
@@ -3592,8 +3592,8 @@ packages:
       vite:
         optional: true
 
-  frisket@0.4.0:
-    resolution: {integrity: sha512-PZJPiIPEpES3cgB8a6XyPYPiYAPgcnHQo+jApyBXLDpD5ADvvVV27Wg7TxOC+yps8iilbSkaO5k4TxInuZQVLw==}
+  frisket@0.5.0:
+    resolution: {integrity: sha512-JaIU8xHaD/2zAIDYasrHGxvEuEEjFs0h3IjLsY770xZTnE8qI8tInyr/fdhYHL9zlocakPFSfe8Pt1haz//fCQ==}
     engines: {node: '>=24'}
     hasBin: true
     peerDependencies:
@@ -7110,7 +7110,7 @@ snapshots:
       vite: 8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.108.2)(yaml@2.9.1)
     optional: true
 
-  frisket@0.4.0(postcss@8.5.34)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.108.2)(yaml@2.9.1)):
+  frisket@0.5.0(postcss@8.5.34)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.108.2)(yaml@2.9.1)):
     optionalDependencies:
       postcss: 8.5.34
       vite: 8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.108.2)(yaml@2.9.1)

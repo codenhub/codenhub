@@ -79,7 +79,7 @@ While the dev server runs, saving a file that names a new class updates the styl
 
 ## Requirements
 
-- **frisket:** 0.3.x or 0.4.x. The package lists frisket as an optional peer dependency, `^0.3.0 || ^0.4.0`, so installing the package never installs frisket. Below 1.0, a caret range accepts patches only, so npm refuses a frisket 0.5 beside this version with `ERESOLVE` until a release of this package accepts it.
+- **frisket:** 0.3.x, 0.4.x, or 0.5.x. The package lists frisket as an optional peer dependency, `^0.3.0 || ^0.4.0 || ^0.5.0`, so installing the package never installs frisket. Below 1.0, a caret range accepts patches only, so npm refuses a frisket 0.6 beside this version with `ERESOLVE` until a release of this package accepts it.
 - **Vite:** the versions frisket's plugin supports, 5.0.0 or newer.
 - **Node.js:** 24 or newer on the machine that runs Vite.
 - **Tailwind:** none. A project that runs Tailwind CSS v4 trims through the [source entrypoint](./tailwind.md) and does not need the plugin.

@@ -1,7 +1,7 @@
 ---
 title: Visão geral
 description: Sistema de ícones zero-runtime para a web — classes de ícone no seu markup viram regras de máscara CSS em tempo de build.
-source: 4f044eeca907e980deabedf5036401e30ae297a2
+source: c7241ca0d3a3812c1865cca020485de6e080d99e
 ---
 
 # Ícones via CSS, sem runtime
@@ -41,13 +41,13 @@ Quatro métodos de entrega entendem as mesmas classes — CSS puro, Tailwind CSS
 
 ## Requisitos
 
-| Requisito      | Detalhes                                                                                           |
-| -------------- | -------------------------------------------------------------------------------------------------- |
-| Node.js        | 26 ou mais recente, para os plugins de build, a fonte `frisket` e os helpers.                      |
-| Imports de CSS | O ferramental do projeto precisa resolver imports de CSS de pacotes.                               |
-| Navegadores    | Precisa suportar CSS `mask-image`, usado por todos os métodos exceto o SVG inline.                 |
-| Tailwind CSS   | Versão 4 ou mais recente, e apenas para os entrypoints `/tw` e `/tailwind`.                        |
-| Opcional       | `frisket` ^0.2.0, ^0.3.0 ou ^0.4.0 para a fonte `/frisket`, `vite` >= 5.0.0 para o plugin do Vite. |
+| Requisito      | Detalhes                                                                                                   |
+| -------------- | ---------------------------------------------------------------------------------------------------------- |
+| Node.js        | 26 ou mais recente, para os plugins de build, a fonte `frisket` e os helpers.                              |
+| Imports de CSS | O ferramental do projeto precisa resolver imports de CSS de pacotes.                                       |
+| Navegadores    | Precisa suportar CSS `mask-image`, usado por todos os métodos exceto o SVG inline.                         |
+| Tailwind CSS   | Versão 4 ou mais recente, e apenas para os entrypoints `/tw` e `/tailwind`.                                |
+| Opcional       | `frisket` ^0.2.0, ^0.3.0, ^0.4.0 ou ^0.5.0 para a fonte `/frisket`, `vite` >= 5.0.0 para o plugin do Vite. |
 
 ## Ordem de leitura
 

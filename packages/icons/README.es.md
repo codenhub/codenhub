@@ -1,4 +1,4 @@
-<!-- source: 33667e7ceecbc78fdbb0dec953d32e65867dc849 -->
+<!-- source: 7a22fbbfbeb1d8555055f85f8ed241b3d9b80f4c -->
 
 # @codenhub/icons
 
@@ -106,7 +106,7 @@ El tamaño y el color siguen custom properties: define `--ic-size` y `--ic-color
 | Imports CSS  | Las herramientas del proyecto deben resolver imports de CSS desde paquetes.                                                                                              |
 | Navegadores  | Debe soportar `mask-image` en CSS, que usan todos los métodos excepto el SVG en línea. Las máscaras animadas se probaron en Chromium; Firefox y Safari están sin probar. |
 | Tailwind CSS | Versión 4 o posterior, y solo para los puntos de entrada `/tw` y `/tailwind`.                                                                                            |
-| Opcional     | `frisket` ^0.2.0, ^0.3.0 o ^0.4.0 para la fuente `/frisket`, `vite` >= 5.0.0 para el plugin de Vite.                                                                     |
+| Opcional     | `frisket` ^0.2.0, ^0.3.0, ^0.4.0 o ^0.5.0 para la fuente `/frisket`, `vite` >= 5.0.0 para el plugin de Vite.                                                             |
 
 ## Notas
 

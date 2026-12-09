@@ -1,4 +1,4 @@
-<!-- source: a56476c1701d5be479902ebf39ccb9eb8b2a59b3 -->
+<!-- source: 549eb685a7cab6e798b768d20c3adcb825a2ec2e -->
 
 # @codenhub/styles
 
@@ -50,7 +50,7 @@ A documentação monta uma tela de configurações de conta do início ao fim, n
 | Imports de CSS | O ferramental do projeto precisa resolver imports de CSS de pacotes.                                                                                                                                                                                                          |
 | Navegadores    | Chrome 123, Safari 17.5 ou Firefox 128 e mais recentes (`light-dark()` para temas; `:has()` para o estado de `.input-group`; `@property` para elevação sem herança).                                                                                                          |
 | Tailwind CSS   | 4.3.2 ou mais recente, abaixo da 5, apenas para os entrypoints de código-fonte `/tw`. Instale-o você mesmo; o pacote não o instala.                                                                                                                                           |
-| frisket        | 0.3.x ou 0.4.x, só para gerar só as classes que você usa. É um peer opcional, `^0.3.0 \|\| ^0.4.0`, então o npm recusa a instalação ao lado de outra versão minor do frisket, mesmo sem o source.                                                                             |
+| frisket        | 0.3.x, 0.4.x ou 0.5.x, só para gerar só as classes que você usa. É um peer opcional, `^0.3.0 \|\| ^0.4.0 \|\| ^0.5.0`, então o npm recusa a instalação ao lado de outra versão minor do frisket, mesmo sem o source.                                                          |
 | Node.js        | 24 ou mais recente na máquina que roda o `frisket build` ou o plugin de Vite do frisket. As folhas de estilos não precisam dele, mas o pacote o declara como sua engine, então o Yarn 1, e o npm ou o pnpm com `engine-strict`, recusam a instalação num Node.js mais antigo. |
 | Acessibilidade | Quem usa o pacote fornece HTML semântico, ARIA, comportamento de teclado e gerenciamento de foco.                                                                                                                                                                             |
 
