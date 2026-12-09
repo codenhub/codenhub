@@ -189,6 +189,19 @@ describe("compareSizeReports", () => {
     ]);
   });
 
+  it("reports a name that only Object.prototype has as measured but not recorded", () => {
+    // A store function named `valueOf` read back `Object.prototype.valueOf` as its recorded size.
+    const measured = structuredClone(REPORT);
+    const root = measured.entrypoints["."]!;
+    root.files!["src/core.ts"]!.declarations!.valueOf = 10;
+    root.exports!.toString = { gzip: 1, minified: 1 };
+
+    expect(compareSizeReports(REPORT, measured)).toEqual([
+      ". export toString is measured but not recorded",
+      ". file src/core.ts declaration valueOf is measured but not recorded",
+    ]);
+  });
+
   it("does not compare a breakdown a release recorded before it was measured", () => {
     const recorded = structuredClone(REPORT);
     delete recorded.entrypoints["."]!.exports;
