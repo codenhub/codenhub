@@ -5,6 +5,14 @@ import { shareWorkers, type WorkerPool } from "../process/worker-budget.ts";
 import { prepareCapturedOutput } from "../reporting/captured-output.ts";
 import { formatDuration, type SummaryRow } from "../reporting/reporter.ts";
 import {
+  findServersDirectory,
+  removeServerEntry,
+  SERVER_ENTRY_VERSION,
+  SERVER_SCRIPTS,
+  type ServerEntry,
+  writeServerEntry,
+} from "../servers/registry.ts";
+import {
   groupByDependencyLevel,
   orderByDependencies,
   withWorkspaceDependencies,
@@ -90,6 +98,21 @@ export interface RunSettings {
   showsPassing: boolean;
   /** Milliseconds before a run is killed, or `undefined` to wait indefinitely. */
   timeoutMs?: number;
+  /** Whether each run is recorded as a server while it runs, so `hub servers` lists it. */
+  registersServers?: boolean;
+}
+
+/**
+ * Records a running server. A server that cannot be recorded still runs: it is only
+ * missing from `hub servers`, which still finds it by its port.
+ */
+function recordServer(context: CommandContext, directory: string, entry: ServerEntry): string | undefined {
+  try {
+    return writeServerEntry(directory, entry);
+  } catch (error) {
+    context.reporter.warn(`Could not record the server for \`hub servers\`: ${(error as Error).message}`);
+    return undefined;
+  }
 }
 
 /**
@@ -151,6 +174,8 @@ export async function runPackageBatch(
   const timeouts = new Map(
     runs.map(({ workspacePackage }) => [workspacePackage.name, resolveTimeoutMs(context, workspacePackage, settings)]),
   );
+  const serversDirectory =
+    settings.registersServers === true ? findServersDirectory(context.workspace.root) : undefined;
 
   const runOne = async ({ spec, workspacePackage }: PackageRun): Promise<void> => {
     if (hasFailure && settings.bails) {
@@ -165,10 +190,28 @@ export async function runPackageBatch(
       reporter.blank();
       reporter.step(`${workspacePackage.name} › ${script}`);
     }
+    let entryFile: string | undefined;
     const outcome = await execute(spec, {
+      onSpawn:
+        serversDirectory === undefined
+          ? undefined
+          : (pid) => {
+              entryFile = recordServer(context, serversDirectory, {
+                command: formatCommand(spec),
+                package: workspacePackage.name,
+                pid,
+                script,
+                startedAt: new Date().toISOString(),
+                version: SERVER_ENTRY_VERSION,
+                worktree: context.workspace.root.replaceAll("\\", "/"),
+              });
+            },
       stdio: settings.streams ? "inherit" : "pipe",
       timeoutMs: timeouts.get(workspacePackage.name),
     });
+    if (entryFile !== undefined) {
+      removeServerEntry(entryFile);
+    }
     if (!outcome.isSuccess) {
       hasFailure = true;
     }
@@ -394,6 +437,7 @@ async function runScriptCommand(
     showsPassing: isInteractive || isVerbose,
     streams: isInteractive || (isVerbose && concurrency === 1),
     timeoutMs,
+    registersServers: isInteractive && SERVER_SCRIPTS.has(script),
   };
 
   if (prepareSpecs.length > 0 && !settings.streams) {

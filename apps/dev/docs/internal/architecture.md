@@ -48,9 +48,11 @@ A server started without `hub`, such as `astro dev` run by hand, has no entry. T
 
 Rejected: the registry alone, which misses servers started by hand, the leftovers the list exists to find. Rejected: the port scan alone, which cannot always tell which worktree a process belongs to and costs a process listing on every refresh.
 
-An entry is a persisted format that every worktree's `hub` reads and writes, whatever its version, so it carries a `version` field, starting at `1`. A reader skips an entry whose version it does not know or that does not parse, rather than failing or removing it, since a newer `hub` on another branch may have written it. An entry records the process `hub` started, the worktree, package, environment, and mode (`dev` or `preview`), the command, the start time, and the ports.
+An entry is a persisted format that every worktree's `hub` reads and writes, whatever its version, so it carries a `version` field, starting at `1`. A reader skips an entry whose version it does not know or that does not parse, rather than failing or removing it, since a newer `hub` on another branch may have written it. An entry records the process `hub` started, the worktree, the package, the script it runs (`dev`, `debug`, `demo`, or `preview`), the command, and the start time. The script names both the environment and the mode, so they are not recorded apart.
 
-The ports are read from the running process, not from configuration. Environments set a fixed port without `strictPort`, so Vite moves to the next free port without saying so, and several environments share a port today: `icons/dev`, `styles/demo`, and `theme/dev` all ask for 5185. The same environment started in two worktrees always collides. Once the server's process tree listens, `hub` records the ports it listens on, using the same listing that finds servers started by hand; until then the entry has no ports, and the app shows the server as starting.
+The ports are read from the running process, not from configuration. Environments set a fixed port without `strictPort`, so Vite moves to the next free port without saying so, and several environments share a port today: `icons/dev`, `styles/demo`, and `theme/dev` all ask for 5185. The same environment started in two worktrees always collides. Listing servers reads which ports each recorded server's process tree listens on, from the same listing that finds servers started by hand, so a server that moved to another port is shown where it is. Until its tree listens, a server has no ports, and the app shows it as starting.
+
+Rejected: writing the ports into the entry once the server listens. `hub` would have to watch the server after starting it, and the entry would still be wrong if the server moved later; reading them on each listing costs nothing the listing does not already read.
 
 Rejected: reading the port from configuration, which is wrong whenever it collides. Rejected: parsing the address the server prints, which differs between Vite, Astro, and wrangler and changes with their versions. Rejected: having `hub` choose a free port and pass it down, which every script between `hub` and the server, such as `pnpm build && pnpm --filter … dev`, would have to forward.
 
@@ -74,7 +76,7 @@ The app keeps a list of its runs: worktree, command, selection, state, start tim
 
 Rejected: writing every server's output to a log file beside its registry entry. That would show output for servers started from a terminal or by an agent, but it writes without a bound on every server for a view that is rarely opened. It can be added when a case needs it.
 
-The endpoints that start or stop something take the token and a JSON body naming what to act on, never a command: `POST /api/servers` with a worktree, package, environment, and mode; `POST /api/servers/stop` with a process ID the server list shows; `POST /api/runs` with a worktree, a command from the fixed list, and package names; `POST /api/runs/stop` with a run ID.
+The endpoints that start or stop something take the token and a JSON body naming what to act on, never a command: `POST /api/servers` with a worktree, package, and script; `POST /api/servers/stop` with a process ID the server list shows; `POST /api/runs` with a worktree, a command from the fixed list, and package names; `POST /api/runs/stop` with a run ID.
 
 ## Information that is slow to fetch
 

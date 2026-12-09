@@ -46,6 +46,8 @@ export interface ExecuteOptions {
   stdio: "inherit" | "pipe";
   /** Milliseconds before the child process tree is killed, or `undefined` to wait indefinitely. */
   timeoutMs?: number;
+  /** Called once the child has started, with its process ID. */
+  onSpawn?: (processId: number) => void;
 }
 
 /** Observed result of a finished child process. */
@@ -233,6 +235,10 @@ function killProcessTree(processId: number, kill: (signal: NodeJS.Signals) => vo
     spawn("taskkill", ["/pid", String(processId), "/t", "/f"], { stdio: "ignore" }).unref();
     return;
   }
+  signalTree(processId, kill);
+}
+
+function signalTree(processId: number, kill: (signal: NodeJS.Signals) => void): void {
   // The tree is read before anything is signalled: once the root dies its
   // children are re-parented and no longer traceable to it. A child spawned in
   // its own process group would be simpler to kill, but would also stop
@@ -251,6 +257,26 @@ function killProcessTree(processId: number, kill: (signal: NodeJS.Signals) => vo
     kill("SIGKILL");
     signalAll(descendants, "SIGKILL");
   }, FORCE_KILL_GRACE_MS).unref();
+}
+
+/**
+ * Stops a process and every process it started, as a timed-out run is stopped.
+ *
+ * Used for a process this run did not start, such as a server another `hub` left
+ * running, so it is reached by its ID rather than through a child handle.
+ * @param processId Root of the tree.
+ * @returns Resolves once the stop was requested; on Windows, once `taskkill` finished.
+ */
+export async function stopProcessTree(processId: number): Promise<void> {
+  if (process.platform === "win32") {
+    await new Promise<void>((resolve) => {
+      spawn("taskkill", ["/pid", String(processId), "/t", "/f"], { stdio: "ignore" })
+        .on("error", () => resolve())
+        .on("close", () => resolve());
+    });
+    return;
+  }
+  signalTree(processId, (signal) => signalAll([processId], signal));
 }
 
 /**
@@ -274,6 +300,9 @@ export async function execute(spec: CommandSpec, options: ExecuteOptions): Promi
       stdio: options.stdio === "inherit" ? "inherit" : ["ignore", "pipe", "pipe"],
       windowsVerbatimArguments: invocation.useWindowsVerbatimArguments,
     });
+    if (child.pid !== undefined) {
+      options.onSpawn?.(child.pid);
+    }
 
     const chunks: string[] = [];
     const stdoutChunks: string[] = [];

@@ -71,6 +71,19 @@ describe("execute", () => {
     expect(outcome.output).toContain("hello");
   });
 
+  it("shouldReportTheProcessItStartedBeforeItEnds", async () => {
+    // The root of the tree, which on Windows is the shell that runs the command.
+    const pids: number[] = [];
+    await execute(
+      { args: ["-e", "setTimeout(() => {}, 100)"], command: process.execPath, cwd: process.cwd() },
+      { onSpawn: (pid) => pids.push(pid), stdio: "pipe" },
+    );
+
+    expect(pids).toHaveLength(1);
+    expect(pids[0]).toBeGreaterThan(0);
+    expect(pids[0]).not.toBe(process.pid);
+  });
+
   it("shouldReportFailureWithoutThrowing", async () => {
     const outcome = await execute(
       { args: ["-e", "process.exit(3)"], command: process.execPath, cwd: process.cwd() },

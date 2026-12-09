@@ -17,12 +17,13 @@ import { createPublishCommand } from "./publish-command.ts";
 import { createReleaseCommand } from "./release-command.ts";
 import { createRootToolCommand } from "./root-tool-command.ts";
 import { createScriptCommand } from "./script-command.ts";
+import { createServersCommand, createStopCommand } from "./servers-command.ts";
 import { createTypecheckCommand } from "./typecheck-command.ts";
 import { createVerifyCommand } from "./verify-command.ts";
 
 const CLOC_EXCLUDED_DIRECTORIES = "node_modules,dist,coverage,test-results,.git";
 const CLOC_EXCLUDED_EXTENSIONS = "md,yaml,json";
-const INTERACTIVE_PACKAGE_SCRIPTS = new Set(["debug", "preview"]);
+const INTERACTIVE_PACKAGE_SCRIPTS = new Set(["debug", "demo", "preview"]);
 
 const COMMANDS: readonly CommandDefinition[] = [
   createScriptCommand({
@@ -113,6 +114,8 @@ const COMMANDS: readonly CommandDefinition[] = [
   createLabelsCommand(),
   createListCommand(),
   createInfoCommand(),
+  createServersCommand(),
+  createStopCommand(),
 ];
 
 /**
