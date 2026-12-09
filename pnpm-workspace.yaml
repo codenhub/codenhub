@@ -28,7 +28,7 @@ catalog:
   "@vitest/coverage-v8": ^4.1.10
   astro: ^7.4.14
   esbuild: ^0.28.1
-  frisket: ^0.5.1
+  frisket: ^0.5.2
   jose: ^6.2.18
   oidc-provider: ^9.16.0
   openid-client: ^6.9.1
@@ -95,9 +95,5 @@ patchedDependencies:
 engineStrict: true
 minimumReleaseAgeExclude:
   - "@codenhub/jwt@0.1.0"
-  - frisket@0.1.0
-  - frisket@0.2.0
-  - frisket@0.3.0
-  - frisket@0.4.0
-  - frisket@0.5.1
+  - frisket@0.1.0 || 0.2.0 || 0.3.0 || 0.4.0 || 0.5.1 || 0.5.2
   - "@codenhub/styles@0.13.0"
