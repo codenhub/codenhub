@@ -141,6 +141,18 @@ describe("durableObjectDriver", () => {
     expect(storage.delete).not.toHaveBeenCalled();
   });
 
+  it("lists the expiries under a prefix from the stored values' headers", async () => {
+    const storage = fakeStorage();
+    storage.entries.set("p:a", "!e:5;1");
+    storage.entries.set("p:b", "1");
+    storage.entries.set("p:c", "!x:5;1");
+    storage.entries.set("p:d", 7);
+    storage.entries.set("q:e", "!e:9;1");
+
+    expect(await durableObjectDriver({ storage }).expiries?.("p:")).toEqual(new Map([["p:a", 5]]));
+    expect(storage.get).not.toHaveBeenCalled();
+  });
+
   it("throws a TypeError when the storage is missing", () => {
     expect(() => durableObjectDriver({} as never)).toThrow(
       new TypeError("durableObjectDriver: options.storage must be a Durable Object's storage."),

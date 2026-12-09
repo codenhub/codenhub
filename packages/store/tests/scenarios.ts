@@ -48,6 +48,16 @@ async function expectStoreError(module: StoreModule, promise: Promise<unknown>, 
   check(error instanceof module.StoreError && error.code === code, `rejects with ${code}`, String(error));
 }
 
+/** Resolves after `ms` milliseconds of real time, for values that expire. */
+async function pause(ms: number): Promise<void> {
+  await new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+}
+
+/** A lifetime short enough to wait out, and long enough to outlast a write and a read on every backend. */
+const SHORT_TTL = 300;
+
 const VALUES: readonly unknown[] = [
   null,
   true,
@@ -245,6 +255,71 @@ export const scenarios: Readonly<Record<string, Scenario>> = {
     await dotted.set(".", 1);
     await dotted.set("..", 2);
     same(await dotted.keys(), [".", ".."], "dots after a prefix");
+  },
+
+  "reads an expired value as absent, and removeExpired deletes only expired values": async (module, driver) => {
+    const shared = driver.open();
+    const values = module.createStore<number>({ driver: shared, prefix: "ttl:" });
+    const other = module.createStore<number>({ driver: shared, prefix: "other:" });
+    await values.set("short", 1, { ttl: SHORT_TTL });
+    await values.set("long", 2, { ttl: 60 * 60 * 1000 });
+    await values.set("forever", 3);
+    await other.set("short", 4, { ttl: SHORT_TTL });
+    same(await values.get("short"), 1, "get before it expires");
+    same(await values.keys(), ["forever", "long", "short"], "keys before it expires");
+    await pause(SHORT_TTL + 50);
+    check((await values.get("short")) === undefined, "get after it expires");
+    check(!(await values.has("short")), "has after it expires");
+    same(await values.keys(), ["forever", "long"], "keys after it expires");
+    same(await values.get("long"), 2, "a value that has not expired");
+    await values.removeExpired();
+    same([...(await shared.keys("ttl:"))].sort(), ["ttl:forever", "ttl:long"], "stored keys");
+    check((await shared.get("other:short")) !== undefined, "another prefix's expired value stays");
+    same(await values.get("forever"), 3, "a value without expiry");
+  },
+
+  "writing a value without a ttl drops the expiry of the one it replaces": async (module, driver) => {
+    const values = module.createStore<number>({ driver: driver.open() });
+    await values.set("k", 1, { ttl: SHORT_TTL });
+    await values.set("k", 2);
+    await pause(SHORT_TTL + 50);
+    same(await values.get("k"), 2, "get");
+    same(await values.keys(), ["k"], "keys");
+    await values.removeExpired();
+    same(await values.get("k"), 2, "get after removeExpired");
+  },
+
+  "keeps the current expiry through an update without a ttl, and replaces it with one": async (module, driver) => {
+    const values = module.createStore<number>({ driver: driver.open() });
+    await values.set("fixed", 1, { ttl: SHORT_TTL });
+    await values.set("sliding", 1, { ttl: SHORT_TTL });
+    await values.update("fixed", (count = 0) => count + 1);
+    await values.update("sliding", (count = 0) => count + 1, { ttl: 60 * 60 * 1000 });
+    await pause(SHORT_TTL + 50);
+    check((await values.get("fixed")) === undefined, "an update without ttl ends when the first write said");
+    same(await values.get("sliding"), 2, "an update with ttl extends it");
+    same(await values.keys(), ["sliding"], "keys");
+    same(
+      await values.update("fixed", (count = 0) => count + 1),
+      1,
+      "an expired value reaches the updater as undefined",
+    );
+  },
+
+  "stores a value whose ttl is the largest number": async (module, driver) => {
+    const values = module.createStore<number>({ driver: driver.open() });
+    await values.set("k", 1, { ttl: Number.MAX_VALUE });
+    same(await values.get("k"), 1, "get");
+    same(await values.keys(), ["k"], "keys");
+  },
+
+  "rejects stored text with a header it does not read with store.invalid_value": async (module, driver) => {
+    const raw = driver.open();
+    await raw.set("future", "!z:1;{}");
+    const values = module.createStore({ driver: raw });
+    await expectStoreError(module, values.get("future"), "store.invalid_value");
+    check(await values.has("future"), "has still sees it");
+    same(await values.keys(), ["future"], "keys still lists it");
   },
 };
 

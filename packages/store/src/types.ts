@@ -21,8 +21,15 @@ export interface StoreDriver {
    * @returns The text, or `undefined` when nothing is stored under `key`.
    */
   get(key: string): MaybePromise<string | undefined>;
-  /** Stores `value` under `key`, replacing what was there. It resolves once the backend has accepted it. */
-  set(key: string, value: string): MaybePromise<void>;
+  /**
+   * Stores `value` under `key`, replacing what was there. It resolves once the backend has accepted it.
+   *
+   * @param expiresAt - When the value expires, in milliseconds since the epoch, or `undefined` when it
+   *   never does. A hint only: the expiry is also in `value`, which stays the truth, so a driver may
+   *   ignore it. A driver that implements {@link StoreDriver.expiries} from its own record of expiries
+   *   keeps that record with it, and drops a key's expiry when it is `undefined`.
+   */
+  set(key: string, value: string, expiresAt?: number): MaybePromise<void>;
   /** Removes `key`. Removing a key that is not there succeeds. */
   delete(key: string): MaybePromise<void>;
   /**
@@ -33,6 +40,14 @@ export interface StoreDriver {
   keys(prefix: string): MaybePromise<readonly string[]>;
   /** Removes every key that starts with `prefix`; an empty prefix removes every key the driver holds. */
   clear(prefix: string): MaybePromise<void>;
+  /**
+   * Optional. Gives the expiry of every key under `prefix` that has one, so `keys()` and
+   * `removeExpired()` need not read every value. Without it, the store reads them.
+   *
+   * @returns Each key with an expiry, mapped to it in milliseconds since the epoch; a key that never
+   *   expires is left out.
+   */
+  expiries?(prefix: string): MaybePromise<ReadonlyMap<string, number>>;
 }
 
 /** What {@link createStore} takes. */
@@ -48,6 +63,22 @@ export interface StoreOptions {
    * @defaultValue `""`, which makes the store see every key the driver holds.
    */
   readonly prefix?: string;
+  /**
+   * How long a value lives, in milliseconds, when `set` or `update` gives no `ttl` of its own. Past it,
+   * the value reads as absent, until {@link Store.removeExpired} deletes it.
+   *
+   * @defaultValue None: values never expire.
+   */
+  readonly ttl?: number;
+}
+
+/** What {@link Store.set} and {@link Store.update} take. */
+export interface StoreWriteOptions {
+  /**
+   * How long the value lives, in milliseconds from the call: a positive finite number. It replaces the
+   * store's `ttl` for this write.
+   */
+  readonly ttl?: number;
 }
 
 /** What {@link createStore} takes with a schema: every stored value is validated when it is read. */
@@ -77,6 +108,9 @@ export type StoreUpdater<TValue, TInput = TValue> = (current: TValue | undefined
  * object run one after another in call order, so an {@link Store.update} never loses a change made
  * through that driver object.
  *
+ * A value whose lifetime (`ttl`) has passed reads as absent: `get` gives `undefined`, `has` gives
+ * `false`, and `keys` leaves it out. Reads never delete it; {@link Store.removeExpired} does.
+ *
  * Failures reject: a key that is empty, too long or not well-formed Unicode, and a value that is not
  * JSON, with a `TypeError`; a failing backend or a stored value that does not parse or validate, with a
  * {@link StoreError}.
@@ -89,7 +123,7 @@ export interface Store<TValue, TInput = TValue> {
   /**
    * Reads the value stored under `key`.
    *
-   * @returns The value, or `undefined` when nothing is stored.
+   * @returns The value, or `undefined` when nothing is stored or the value has expired.
    * @throws {@link StoreError} `store.read_failed` when the backend fails, or `store.invalid_value` when the
    *   stored text is not JSON or the schema rejects it.
    */
@@ -98,12 +132,14 @@ export interface Store<TValue, TInput = TValue> {
    * Stores `value` under `key`. The value is copied when the call is made, so changing it afterwards
    * changes nothing stored.
    *
-   * @throws TypeError when `value` is not JSON: see {@link JsonValue}.
+   * @param options - A `ttl` for this value, which replaces the store's. Its lifetime counts from the call.
+   * @throws TypeError when `value` is not JSON (see {@link JsonValue}), or `options.ttl` is not a positive
+   *   finite number.
    * @throws {@link StoreError} `store.write_failed`, or `store.quota_exceeded` when the backend is full.
    */
-  set(key: string, value: TInput): Promise<void>;
+  set(key: string, value: TInput, options?: StoreWriteOptions): Promise<void>;
   /**
-   * Reports whether anything is stored under `key`, without parsing or validating it.
+   * Reports whether a value that has not expired is stored under `key`, without parsing or validating it.
    *
    * @throws {@link StoreError} `store.read_failed` when the backend fails.
    */
@@ -121,14 +157,23 @@ export interface Store<TValue, TInput = TValue> {
    * `updater` must not await another call on that key, or `keys()` or `clear()` of a store covering it,
    * through the same driver object: that call waits for the update, and neither finishes.
    *
+   * An expired value reaches `updater` as `undefined`. Without `options.ttl`, the new value keeps the
+   * current value's expiry, so a window that started with the first write still ends when it would have;
+   * pass `ttl` to restart the lifetime, as a session that slides with each request does. When there is
+   * no current value, the new one takes `options.ttl` or the store's `ttl`.
+   *
+   * @param options - A `ttl` for the new value, counted from when it is written.
    * @returns What `updater` returned, which is what is now stored, or `undefined` when it removed the key.
    *   The schema does not run on it.
+   * @throws TypeError when `options.ttl` is not a positive finite number.
    * @throws {@link StoreError} as {@link Store.get} does, in which case `updater` is not called and nothing
    *   is written, and as {@link Store.set} does. An error `updater` throws rejects the call unchanged.
    */
-  update(key: string, updater: StoreUpdater<TValue, TInput>): Promise<TInput | undefined>;
+  update(key: string, updater: StoreUpdater<TValue, TInput>, options?: StoreWriteOptions): Promise<TInput | undefined>;
   /**
-   * Lists the keys of this store, without its prefix, sorted by UTF-16 code unit.
+   * Lists the keys of this store whose values have not expired, without its prefix, sorted by UTF-16
+   * code unit. On a driver that does not implement {@link StoreDriver.expiries}, such as the file system,
+   * this reads every value.
    *
    * @throws {@link StoreError} `store.read_failed` when the backend fails.
    */
@@ -141,6 +186,15 @@ export interface Store<TValue, TInput = TValue> {
    *   itself full; either may leave some keys removed.
    */
   clear(): Promise<void>;
+  /**
+   * Deletes every value of this store that has expired. Nothing deletes them otherwise: call it from a
+   * timer, at startup, from a Durable Object's `alarm()` or from a Cron Trigger. A key written again
+   * before its turn is never deleted.
+   *
+   * @throws {@link StoreError} `store.read_failed` when listing fails, or `store.write_failed` when any
+   *   deletion fails, once every deletion has finished; calling it again finishes the work.
+   */
+  removeExpired(): Promise<void>;
 }
 
 /**

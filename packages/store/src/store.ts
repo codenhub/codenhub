@@ -1,12 +1,23 @@
+import { settleAll } from "./drivers/settle";
 import { StoreError, type StoreErrorCode } from "./errors";
+import { checkTtl, expiresAfter, expiryOf, splitExpiry, withExpiry, type Stored } from "./expiry";
 import { encodeJson } from "./json";
 import { checkPrefix, fullKey, isAddressable } from "./keys";
 import { readOptions } from "./options";
 import { onKey, onPrefix } from "./queue";
 import type { StandardSchemaV1 } from "./standard-schema";
-import type { MaybePromise, Store, StoreDriver, StoreOptions, StoreSchemaOptions, StoreUpdater } from "./types";
+import type {
+  MaybePromise,
+  Store,
+  StoreDriver,
+  StoreOptions,
+  StoreSchemaOptions,
+  StoreUpdater,
+  StoreWriteOptions,
+} from "./types";
 
-const OPTIONS = ["driver", "prefix", "schema"];
+const OPTIONS = ["driver", "prefix", "schema", "ttl"];
+const WRITE_OPTIONS = ["ttl"];
 const DRIVER_METHODS = ["get", "set", "delete", "keys", "clear"] as const;
 
 /**
@@ -32,10 +43,11 @@ const DRIVER_METHODS = ["get", "set", "delete", "keys", "clear"] as const;
  * const draft = await drafts.get("42");
  * ```
  *
- * @param options - The driver, an optional prefix, and an optional schema.
+ * @param options - The driver, an optional prefix, an optional schema, and an optional lifetime for values.
  * @returns The store.
  * @throws TypeError when an option is unknown, the driver lacks a method, the prefix is not a well-formed
- *   string shorter than 512 UTF-8 bytes, or the schema is not a Standard Schema.
+ *   string shorter than 512 UTF-8 bytes, the schema is not a Standard Schema, or `ttl` is not a positive
+ *   finite number.
  */
 export function createStore<TSchema extends StandardSchemaV1>(
   options: StoreSchemaOptions<TSchema>,
@@ -44,10 +56,10 @@ export function createStore<TSchema extends StandardSchemaV1>(
  * Creates a store whose values are typed but not validated: a value read is trusted to be a `TValue`.
  *
  * @typeParam TValue - What every key holds.
- * @param options - The driver and an optional prefix.
+ * @param options - The driver, an optional prefix, and an optional lifetime for values.
  * @returns The store.
- * @throws TypeError when an option is unknown, the driver lacks a method, or the prefix is not a
- *   well-formed string shorter than 512 UTF-8 bytes.
+ * @throws TypeError when an option is unknown, the driver lacks a method, the prefix is not a well-formed
+ *   string shorter than 512 UTF-8 bytes, or `ttl` is not a positive finite number.
  */
 export function createStore<TValue = unknown>(options: StoreOptions & { readonly schema?: undefined }): Store<TValue>;
 export function createStore(options: StoreOptions & { readonly schema?: StandardSchemaV1 }): Store<unknown> {
@@ -61,19 +73,35 @@ export function createStore(options: StoreOptions & { readonly schema?: Standard
       throw new TypeError(`createStore: options.driver.${method} must be a function.`);
     }
   }
+  if (driver.expiries !== undefined && typeof driver.expiries !== "function") {
+    throw new TypeError("createStore: options.driver.expiries must be a function when present.");
+  }
   // Only a missing prefix means none: a `null` from JavaScript is refused rather than widening the store to the whole backend.
   const prefix = read.prefix === undefined ? "" : read.prefix;
   checkPrefix(prefix, "createStore");
   const schema = read.schema as StandardSchemaV1 | undefined;
   const standard = schema === undefined ? undefined : readSchema(schema);
+  const ttlOption = read.ttl;
+  checkTtl(ttlOption, "createStore: options.ttl");
+  const defaultTtl: number | undefined = ttlOption;
 
-  async function decode(text: string | undefined): Promise<unknown> {
-    if (text === undefined) {
+  /** The `ttl` a write's options give, or the store's. */
+  const writeTtl = (options: StoreWriteOptions | undefined, method: string): number | undefined => {
+    if (options === undefined) {
+      return defaultTtl;
+    }
+    const { ttl } = readOptions(options, WRITE_OPTIONS, method);
+    checkTtl(ttl, `${method}: options.ttl`);
+    return ttl ?? defaultTtl;
+  };
+
+  async function decode(stored: Stored | undefined): Promise<unknown> {
+    if (stored === undefined) {
       return undefined;
     }
     let value: unknown;
     try {
-      value = JSON.parse(text);
+      value = JSON.parse(stored.json);
     } catch {
       // The parser's message quotes the stored text, so it is not kept as the cause.
       throw new StoreError("store.invalid_value");
@@ -98,59 +126,127 @@ export function createStore(options: StoreOptions & { readonly schema?: Standard
 
   const getText = (key: string): Promise<string | undefined> => drive(() => driver.get(key), "store.read_failed");
 
+  /** Reads `key`'s value and its expiry, or `undefined` when there is none or it has expired. */
+  const getStored = async (key: string): Promise<Stored | undefined> => {
+    const text = await getText(key);
+    if (text === undefined) {
+      return undefined;
+    }
+    const stored = splitExpiry(text);
+    if (stored === undefined) {
+      throw new StoreError("store.invalid_value");
+    }
+    return isExpired(stored.expiresAt) ? undefined : stored;
+  };
+
+  const write = (key: string, json: string, expiresAt: number | undefined): Promise<void> =>
+    drive(
+      // Without an expiry, the driver is called as before expiry existed.
+      () => (expiresAt === undefined ? driver.set(key, json) : driver.set(key, withExpiry(json, expiresAt), expiresAt)),
+      "store.write_failed",
+    );
+
+  /** The full keys under the prefix whose values have expired; call it inside `onPrefix`. */
+  const expiredKeys = async (listed: readonly string[]): Promise<string[]> => {
+    if (driver.expiries !== undefined) {
+      const expiries = await drive(
+        async () => (await driver.expiries?.(prefix)) ?? new Map<string, number>(),
+        "store.read_failed",
+      );
+      return listed.filter((key) => isExpired(expiries.get(key)));
+    }
+    // Without the driver's record of expiries, every value is read for its header.
+    const texts = await Promise.all(listed.map(getText));
+    return listed.filter((_, index) => {
+      const text = texts[index];
+      return text !== undefined && isExpired(expiryOf(text));
+    });
+  };
+
+  /** The keys the driver lists under the prefix that this store can name. */
+  const listOwn = async (): Promise<string[]> => {
+    const found = await drive(() => driver.keys(prefix), "store.read_failed");
+    // A driver may list a key outside the prefix, the bare prefix, or one other code wrote that no
+    // store can name; none is a key of this store.
+    return found.filter((key) => key.length > prefix.length && key.startsWith(prefix) && isAddressable(key));
+  };
+
   const store: Store<unknown> = {
     async get(key) {
       const target = fullKey(prefix, key, "get");
-      return onKey(driver, target, async () => decode(await getText(target)));
+      return onKey(driver, target, async () => decode(await getStored(target)));
     },
-    async set(key, value) {
+    async set(key, value, options) {
       const target = fullKey(prefix, key, "set");
       // Encoded before waiting, so a value changed after the call is stored as it was at the call.
       const text = encodeJson(value, "set");
-      return onKey(driver, target, () => drive(() => driver.set(target, text), "store.write_failed"));
+      const ttl = writeTtl(options, "set");
+      const expiresAt = ttl === undefined ? undefined : expiresAfter(ttl);
+      return onKey(driver, target, () => write(target, text, expiresAt));
     },
     async has(key) {
       const target = fullKey(prefix, key, "has");
-      return onKey(driver, target, async () => (await getText(target)) !== undefined);
+      return onKey(driver, target, async () => {
+        const text = await getText(target);
+        // A header this version does not read still means a value is there.
+        return text !== undefined && !isExpired(expiryOf(text));
+      });
     },
     async delete(key) {
       const target = fullKey(prefix, key, "delete");
       return onKey(driver, target, () => drive(() => driver.delete(target), "store.write_failed"));
     },
-    async update(key, updater: StoreUpdater<unknown>) {
+    async update(key, updater: StoreUpdater<unknown>, options) {
       const target = fullKey(prefix, key, "update");
       if (typeof updater !== "function") {
         throw new TypeError("update: updater must be a function.");
       }
+      const ttl = writeTtl(options, "update");
+      // Only a `ttl` the call names replaces the current expiry; the store's applies to a new value.
+      const replaces = options?.ttl !== undefined;
       return onKey(driver, target, async () => {
-        const next = await updater(await decode(await getText(target)));
+        const current = await getStored(target);
+        const next = await updater(await decode(current));
         if (next === undefined) {
           await drive(() => driver.delete(target), "store.write_failed");
         } else {
           const text = encodeJson(next, "update");
-          await drive(() => driver.set(target, text), "store.write_failed");
+          let expiresAt: number | undefined;
+          if (current !== undefined && !replaces) {
+            ({ expiresAt } = current);
+          } else if (ttl !== undefined) {
+            expiresAt = expiresAfter(ttl);
+          }
+          await write(target, text, expiresAt);
         }
         return next;
       });
     },
     async keys() {
-      const found = await onPrefix(driver, prefix, () => drive(() => driver.keys(prefix), "store.read_failed"));
-      const keys: string[] = [];
-      for (const key of found) {
-        // A driver may list a key outside the prefix, the bare prefix, or one other code wrote that no
-        // store can name; none is a key of this store.
-        if (key.length > prefix.length && key.startsWith(prefix) && isAddressable(key)) {
-          keys.push(key.slice(prefix.length));
-        }
-      }
+      const keys = await onPrefix(driver, prefix, async () => {
+        const listed = await listOwn();
+        const expired = new Set(await expiredKeys(listed));
+        return listed.filter((key) => !expired.has(key)).map((key) => key.slice(prefix.length));
+      });
       // The default order is by UTF-16 code unit, the same on every runtime.
       return keys.sort();
     },
     async clear() {
       await onPrefix(driver, prefix, () => drive(() => driver.clear(prefix), "store.write_failed"));
     },
+    async removeExpired() {
+      await onPrefix(driver, prefix, async () => {
+        const expired = await expiredKeys(await listOwn());
+        await drive(() => settleAll(expired.map(async (key) => driver.delete(key))), "store.write_failed");
+      });
+    },
   };
   return Object.freeze(store);
+}
+
+/** Whether a value with this expiry has expired by now. */
+function isExpired(expiresAt: number | undefined): boolean {
+  return expiresAt !== undefined && expiresAt <= Date.now();
 }
 
 /**

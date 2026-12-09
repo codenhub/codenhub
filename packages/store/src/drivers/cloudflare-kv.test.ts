@@ -1,29 +1,43 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { cloudflareKvDriver, type CloudflareKvListPage, type CloudflareKvNamespace } from "./cloudflare-kv";
+import {
+  cloudflareKvDriver,
+  type CloudflareKvListPage,
+  type CloudflareKvMetadata,
+  type CloudflareKvNamespace,
+} from "./cloudflare-kv";
 
 /** An in-memory KV namespace that lists `pageSize` keys per page, sorted as KV sorts them. */
 function fakeNamespace(pageSize = 1000) {
   const entries = new Map<string, string>();
+  const metadata = new Map<string, unknown>();
   const namespace = {
     entries,
+    metadata,
     get: vi.fn(async (key: string, _type: "text") => entries.get(key) ?? null),
-    put: vi.fn(async (key: string, value: string) => {
-      entries.set(key, value);
-    }),
+    put: vi.fn(
+      async (key: string, value: string, options?: { expiration?: number; metadata: CloudflareKvMetadata }) => {
+        entries.set(key, value);
+        // As KV does, a write without metadata drops the metadata the key had.
+        metadata.set(key, options?.metadata);
+      },
+    ),
     delete: vi.fn(async (key: string) => {
       entries.delete(key);
+      metadata.delete(key);
     }),
     list: vi.fn(async ({ prefix, cursor }: { prefix: string; cursor?: string }): Promise<CloudflareKvListPage> => {
       const matching = [...entries.keys()].filter((key) => key.startsWith(prefix)).sort();
       const start = cursor === undefined ? 0 : Number(cursor);
-      const keys = matching.slice(start, start + pageSize).map((name) => ({ name }));
+      const keys = matching
+        .slice(start, start + pageSize)
+        .map((name) => (metadata.get(name) === undefined ? { name } : { name, metadata: metadata.get(name) }));
       const next = start + pageSize;
       return next < matching.length
         ? { keys, list_complete: false, cursor: String(next) }
         : { keys, list_complete: true };
     }),
-  } satisfies CloudflareKvNamespace & { entries: Map<string, string> };
+  } satisfies CloudflareKvNamespace & { entries: Map<string, string>; metadata: Map<string, unknown> };
   return namespace;
 }
 
@@ -117,6 +131,77 @@ describe("cloudflareKvDriver", () => {
     expect(() => cloudflareKvDriver({} as never)).toThrow(
       new TypeError("cloudflareKvDriver: options.namespace must be a KV binding."),
     );
+  });
+
+  describe("expiry", () => {
+    const NOW = 1_800_000_000_000;
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("writes a value without expiry with no options, so KV drops any earlier expiration", async () => {
+      const namespace = fakeNamespace();
+
+      await cloudflareKvDriver({ namespace }).set("k", "1");
+
+      expect(namespace.put.mock.calls).toEqual([["k", "1"]]);
+    });
+
+    it("passes the expiry as KV's expiration in seconds, rounded up, with the exact expiry as metadata", async () => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(NOW);
+      const namespace = fakeNamespace();
+      const expiresAt = NOW + 3_600_000 + 1;
+
+      await cloudflareKvDriver({ namespace }).set("k", "text", expiresAt);
+
+      expect(namespace.put).toHaveBeenCalledWith("k", "text", {
+        expiration: NOW / 1000 + 3601,
+        metadata: { expiresAt },
+      });
+    });
+
+    it("asks KV to keep a value that expires sooner than 60 seconds for 60 seconds", async () => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(NOW + 400);
+      const namespace = fakeNamespace();
+
+      await cloudflareKvDriver({ namespace }).set("k", "text", NOW + 1000);
+
+      expect(namespace.put).toHaveBeenCalledWith("k", "text", {
+        expiration: NOW / 1000 + 60,
+        metadata: { expiresAt: NOW + 1000 },
+      });
+    });
+
+    it("leaves out KV's expiration past the latest one KV takes, keeping the metadata", async () => {
+      const namespace = fakeNamespace();
+      const expiresAt = 2_147_483_648_000;
+
+      await cloudflareKvDriver({ namespace }).set("k", "text", expiresAt);
+
+      expect(namespace.put).toHaveBeenCalledWith("k", "text", { metadata: { expiresAt } });
+    });
+
+    it("lists the expiries under a prefix from the metadata, across pages, without reading values", async () => {
+      const namespace = fakeNamespace(2);
+      const driver = cloudflareKvDriver({ namespace });
+      await driver.set("p:a", "1", NOW + 1);
+      await driver.set("p:b", "1");
+      await driver.set("p:c", "1", NOW + 3);
+      await driver.set("q:d", "1", NOW + 4);
+      namespace.metadata.set("p:e", { other: true });
+      namespace.entries.set("p:e", "1");
+
+      expect(await driver.expiries?.("p:")).toEqual(
+        new Map([
+          ["p:a", NOW + 1],
+          ["p:c", NOW + 3],
+        ]),
+      );
+      expect(namespace.get).not.toHaveBeenCalled();
+    });
   });
 
   it("throws a TypeError naming an unknown option", () => {

@@ -12,7 +12,7 @@ What the package intends after its 0.1.0 rebuild into a key-value store. [scope.
 
 ## Current Focus
 
-- **Expiry (TTL)**, for the next minor release: a lifetime per store and per write, expired values hidden from reads, and `removeExpired()` to delete them, on every driver. [scope.md](scope.md) decision 7 holds the design.
+- **Expiry (TTL)**, for the next minor release: a lifetime per store and per write, expired values hidden from reads, and `removeExpired()` to delete them, on every driver. Built; [scope.md](scope.md) decision 7 holds the design. Released with the next minor.
 
 ## Planned
 

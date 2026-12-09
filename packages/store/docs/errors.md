@@ -43,6 +43,8 @@ These throw synchronously, so they fail when your module loads:
 - **`createStore`: a `driver` that is not an object, or lacks one of `get`, `set`, `delete`, `keys` and `clear`.** The message names the missing method. Pass a driver, such as `indexedDbDriver()`; note the call parentheses.
 - **`createStore`: a `prefix` that is not a string, is not well-formed Unicode, or is 512 UTF-8 bytes or longer.** A prefix that long leaves no room for a key under the 512-byte limit. Shorten it.
 - **`createStore`: a `schema` that is not a Standard Schema.** Pass the schema object itself, such as `z.object({ ... })`, not its type or its `parse` function.
+- **`createStore`: a `ttl` that is not a positive, finite number of milliseconds.**
+- **`createStore`: a driver whose `expiries` is there but is not a function.**
 - **`indexedDbDriver`: a `database` that is not a non-empty string.**
 - **`fileSystemDriver`: a `directory` that is not a non-empty string.**
 - **`cloudflareKvDriver`: a `namespace` that is missing.** Usually the binding's name differs between your code and your Wrangler configuration.
@@ -55,6 +57,7 @@ These reject the call's promise, and nothing is read or written:
 - **A key that is not a string, is empty, holds a lone surrogate, is longer than 512 UTF-8 bytes with the store's prefix, or is `.` or `..` with the prefix.** [Keys and prefixes](stores.md#keys-and-prefixes) explains each rule and its fix.
 - **A value JSON cannot hold**, in `set` or returned by an `update` updater; the updater's result is checked after the read, so that `update` reads but writes nothing. The message names the path of the first problem, such as `set: value.createdAt must be a plain object, an array or a primitive.` for a `Date`. [Values](stores.md#values) lists what is accepted and what to store instead.
 - **An `update` updater that is not a function.**
+- **Options to `set` or `update` that are not an object, name an option other than `ttl`, or give a `ttl` that is not a positive, finite number.**
 
 ## `StoreError`
 
@@ -69,7 +72,7 @@ A `StoreError` has:
 
 ### `store.read_failed`
 
-**What happened:** the backend failed while reading a value or listing keys, in `get`, `has`, `keys()`, or the read at the start of `update`. When it happens in `update`, the updater is not called and nothing is written.
+**What happened:** the backend failed while reading a value or listing keys, in `get`, `has`, `keys()`, while `removeExpired()` lists the store, or in the read at the start of `update`. When it happens in `update`, the updater is not called and nothing is written.
 
 **Common causes, and fixes:**
 
@@ -83,7 +86,7 @@ Reads change nothing, so retrying one is safe; a retry helps only when the cause
 
 ### `store.write_failed`
 
-**What happened:** the backend failed while writing or removing, in `set`, `delete`, `clear()`, or the write at the end of `update`.
+**What happened:** the backend failed while writing or removing, in `set`, `delete`, `clear()`, `removeExpired()`, or the write at the end of `update`. `removeExpired()` rejects with it only once every deletion it started has finished; calling it again deletes what is left.
 
 **Common causes, and fixes:**
 
@@ -101,12 +104,13 @@ Whether the write took effect is not always known. A `set` or `delete` that fail
 
 ### `store.invalid_value`
 
-**What happened:** a value was found, but it cannot be returned: the stored text is not JSON, or the store's schema rejected it. Only `get` and `update` raise it, since they are the methods that read values; in `update`, the updater is not called and nothing is written.
+**What happened:** a value was found, but it cannot be returned: the stored text is not JSON, starts with `!` but has no [expiry header](stores.md#how-an-expiring-value-is-stored) this version reads, or the store's schema rejected it. Only `get` and `update` raise it, since they are the methods that read values; in `update`, the updater is not called and nothing is written.
 
 **Common causes:**
 
 - Data written by an older version of your app, in a shape the current schema refuses.
 - A user edited the value, in `localStorage` through the browser's developer tools or in a file on disk.
+- An app on version 0.1.0 of the package read a value a newer version wrote with an expiry. Update the app.
 - Other code wrote the key without JSON. A `localStorage.setItem("writing-app:settings:theme", "dark")` stores the text `dark`, which is not JSON, while the store writes `"dark"`, with quotes.
 
 This error has no `cause`. A JSON parser's message quotes the text it failed on, and a schema's issues can quote the value, so keeping either would put the stored data into your logs.

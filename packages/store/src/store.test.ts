@@ -1,4 +1,4 @@
-import { describe, expect, expectTypeOf, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 
 import { memoryDriver } from "./drivers/memory";
 import { StoreError } from "./errors";
@@ -909,6 +909,349 @@ describe("createStore", () => {
       for (const method of Object.values(driver)) {
         expect(method).not.toHaveBeenCalled();
       }
+    });
+  });
+
+  describe("expiry", () => {
+    const NOW = 1_800_000_000_000;
+
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(NOW);
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("stores a value with a ttl after an expiry header, and passes the expiry to the driver", async () => {
+      const driver = spyDriver();
+      const store = createStore<number>({ driver });
+
+      await store.set("k", 1, { ttl: 1000.5 });
+
+      expect(driver.set).toHaveBeenCalledWith("k", `!e:${NOW + 1001};1`, NOW + 1001);
+    });
+
+    it("calls the driver with two arguments for a value without expiry", async () => {
+      const driver = spyDriver();
+
+      await createStore<number>({ driver }).set("k", 1);
+
+      expect(driver.set.mock.calls[0]).toEqual(["k", "1"]);
+    });
+
+    it("gives every write the store's ttl, and lets a write's ttl replace it", async () => {
+      const driver = spyDriver();
+      const store = createStore<number>({ driver, ttl: 1000 });
+
+      await store.set("default", 1);
+      await store.set("own", 1, { ttl: 5000 });
+      await store.set("empty", 1, {});
+
+      expect(await driver.get("default")).toBe(`!e:${NOW + 1000};1`);
+      expect(await driver.get("own")).toBe(`!e:${NOW + 5000};1`);
+      expect(await driver.get("empty")).toBe(`!e:${NOW + 1000};1`);
+    });
+
+    it("counts the lifetime from the call, not from when a queued write runs", async () => {
+      const driver = asyncDriver();
+      const store = createStore<number>({ driver });
+
+      const first = store.set("k", 1);
+      const second = store.set("k", 2, { ttl: 1000 });
+      vi.setSystemTime(NOW + 500);
+      await Promise.all([first, second]);
+
+      expect(await driver.get("k")).toBe(`!e:${NOW + 1000};2`);
+    });
+
+    it("reads a value as absent from the millisecond it expires", async () => {
+      const store = createStore<number>({ driver: memoryDriver() });
+      await store.set("k", 1, { ttl: 1000 });
+
+      vi.setSystemTime(NOW + 999);
+      await expect(store.get("k")).resolves.toBe(1);
+      await expect(store.has("k")).resolves.toBe(true);
+      await expect(store.keys()).resolves.toEqual(["k"]);
+
+      vi.setSystemTime(NOW + 1000);
+      await expect(store.get("k")).resolves.toBeUndefined();
+      await expect(store.has("k")).resolves.toBe(false);
+      await expect(store.keys()).resolves.toEqual([]);
+    });
+
+    it("never deletes on a read", async () => {
+      const driver = spyDriver();
+      const store = createStore<number>({ driver });
+      await store.set("k", 1, { ttl: 1000 });
+      vi.setSystemTime(NOW + 1000);
+
+      await store.get("k");
+      await store.has("k");
+      await store.keys();
+
+      expect(driver.delete).not.toHaveBeenCalled();
+      expect(await driver.get("k")).toBe(`!e:${NOW + 1000};1`);
+    });
+
+    it("does not run the schema on an expired value", async () => {
+      const validate = vi.fn(() => ({ value: 1 }));
+      const driver = memoryDriver();
+      await driver.set("k", `!e:${NOW};"not a number"`);
+      const store = createStore({ driver, schema: { "~standard": { version: 1, vendor: "test", validate } } });
+
+      await expect(store.get("k")).resolves.toBeUndefined();
+      expect(validate).not.toHaveBeenCalled();
+    });
+
+    it("reads a value with an expiry header in the future as its JSON", async () => {
+      const driver = memoryDriver();
+      await driver.set("k", `!e:${NOW + 1};{"a":[1]}`);
+
+      await expect(createStore({ driver }).get("k")).resolves.toEqual({ a: [1] });
+    });
+
+    it.each([
+      ["an unknown header", "!x:1;1"],
+      ["an expiry that is not a number", "!e:soon;1"],
+      ["no separator", `!e:${NOW + 1000}`],
+      ["a negative expiry", "!e:-1;1"],
+    ])("rejects %s with store.invalid_value, while has still reports the value", async (_, text) => {
+      const driver = memoryDriver();
+      await driver.set("k", text);
+      const store = createStore({ driver });
+      const updater = vi.fn();
+
+      await expect(store.get("k")).rejects.toMatchObject({ code: "store.invalid_value" });
+      await expect(store.update("k", updater)).rejects.toMatchObject({ code: "store.invalid_value" });
+      await expect(store.has("k")).resolves.toBe(true);
+      await expect(store.keys()).resolves.toEqual(["k"]);
+      expect(updater).not.toHaveBeenCalled();
+    });
+
+    it("rejects an expired value whose JSON does not parse only once it is read before it expires", async () => {
+      const driver = memoryDriver();
+      await driver.set("k", `!e:${NOW + 1000};{broken`);
+      const store = createStore({ driver });
+
+      await expect(store.get("k")).rejects.toMatchObject({ code: "store.invalid_value" });
+      vi.setSystemTime(NOW + 1000);
+      await expect(store.get("k")).resolves.toBeUndefined();
+    });
+
+    it("caps an expiry far in the future at the largest safe integer", async () => {
+      const driver = memoryDriver();
+      const store = createStore<number>({ driver });
+
+      await store.set("k", 1, { ttl: Number.MAX_VALUE });
+
+      expect(await driver.get("k")).toBe(`!e:${Number.MAX_SAFE_INTEGER};1`);
+      await expect(store.get("k")).resolves.toBe(1);
+    });
+
+    describe("update", () => {
+      it("keeps the current expiry without a ttl", async () => {
+        const driver = memoryDriver();
+        const store = createStore<number>({ driver, ttl: 9000 });
+        await store.set("k", 1, { ttl: 1000 });
+        vi.setSystemTime(NOW + 500);
+
+        await store.update("k", (count = 0) => count + 1);
+
+        expect(await driver.get("k")).toBe(`!e:${NOW + 1000};2`);
+      });
+
+      it("replaces the current expiry with a ttl, counted from the write", async () => {
+        const driver = memoryDriver();
+        const store = createStore<number>({ driver });
+        await store.set("k", 1, { ttl: 1000 });
+        vi.setSystemTime(NOW + 500);
+
+        await store.update("k", (count = 0) => count + 1, { ttl: 1000 });
+
+        expect(await driver.get("k")).toBe(`!e:${NOW + 1500};2`);
+      });
+
+      it("keeps no expiry on a value that had none, in a store with a ttl", async () => {
+        const driver = memoryDriver();
+        await driver.set("k", "1");
+
+        await createStore<number>({ driver, ttl: 1000 }).update("k", (count = 0) => count + 1);
+
+        expect(await driver.get("k")).toBe("2");
+      });
+
+      it.each([
+        ["the store's ttl", { ttl: 1000 }, undefined, NOW + 1000],
+        ["the call's ttl", {}, { ttl: 2000 }, NOW + 2000],
+        ["no expiry", {}, undefined, undefined],
+      ])("gives a new value %s", async (_, storeOptions, callOptions, expiresAt) => {
+        const driver = memoryDriver();
+
+        await createStore<number>({ driver, ...storeOptions }).update("k", () => 1, callOptions);
+
+        expect(await driver.get("k")).toBe(expiresAt === undefined ? "1" : `!e:${expiresAt};1`);
+      });
+
+      it("passes an expired value to the updater as undefined, and gives the new value a fresh lifetime", async () => {
+        const driver = memoryDriver();
+        const store = createStore<number>({ driver, ttl: 1000 });
+        await store.set("k", 5);
+        vi.setSystemTime(NOW + 1000);
+        const updater = vi.fn((count: number | undefined) => (count ?? 0) + 1);
+
+        await expect(store.update("k", updater)).resolves.toBe(1);
+
+        expect(updater).toHaveBeenCalledWith(undefined);
+        expect(await driver.get("k")).toBe(`!e:${NOW + 2000};1`);
+      });
+    });
+
+    describe("keys and removeExpired", () => {
+      it("reads every value for its expiry when the driver has no expiries method", async () => {
+        const driver = spyDriver();
+        const store = createStore<number>({ driver, prefix: "p:" });
+        await store.set("a", 1, { ttl: 1000 });
+        await store.set("b", 2);
+        vi.setSystemTime(NOW + 1000);
+        driver.get.mockClear();
+
+        await expect(store.keys()).resolves.toEqual(["b"]);
+
+        expect(driver.get.mock.calls.map(([key]) => key as string).sort()).toEqual(["p:a", "p:b"]);
+      });
+
+      it("asks the driver for expiries instead of reading values when it has the method", async () => {
+        const driver = Object.assign(spyDriver(), {
+          expiries: vi.fn(
+            () =>
+              new Map([
+                ["p:a", NOW + 1000],
+                ["p:b", NOW + 2000],
+                ["elsewhere", NOW],
+              ]),
+          ),
+        });
+        const store = createStore<number>({ driver, prefix: "p:" });
+        await Promise.all(["a", "b", "c"].map((key) => store.set(key, 1)));
+        vi.setSystemTime(NOW + 1000);
+        driver.get.mockClear();
+
+        await expect(store.keys()).resolves.toEqual(["b", "c"]);
+        await store.removeExpired();
+
+        expect(driver.expiries).toHaveBeenCalledWith("p:");
+        expect(driver.get).not.toHaveBeenCalled();
+        expect(driver.delete.mock.calls).toEqual([["p:a"]]);
+      });
+
+      it("deletes only the store's expired keys", async () => {
+        const driver = memoryDriver();
+        const store = createStore<number>({ driver, prefix: "p:" });
+        const other = createStore<number>({ driver, prefix: "q:" });
+        await store.set("gone", 1, { ttl: 1000 });
+        await store.set("kept", 1, { ttl: 2000 });
+        await store.set("forever", 1);
+        await other.set("gone", 1, { ttl: 1000 });
+        await driver.set("p:odd", "!x;1");
+        vi.setSystemTime(NOW + 1000);
+
+        await store.removeExpired();
+
+        expect([...(await driver.keys(""))].sort()).toEqual(["p:forever", "p:kept", "p:odd", "q:gone"]);
+      });
+
+      it("never deletes a key written again before its turn", async () => {
+        const driver = memoryDriver();
+        const store = createStore<number>({ driver });
+        await store.set("k", 1, { ttl: 1000 });
+        vi.setSystemTime(NOW + 1000);
+
+        await Promise.all([store.set("k", 2), store.removeExpired()]);
+
+        await expect(store.get("k")).resolves.toBe(2);
+      });
+
+      it("rejects with store.write_failed after every deletion has finished, when one fails", async () => {
+        const driver = spyDriver();
+        const store = createStore<number>({ driver });
+        await store.set("a", 1, { ttl: 1000 });
+        await store.set("b", 1, { ttl: 1000 });
+        vi.setSystemTime(NOW + 1000);
+        const failure = new Error("backend down");
+        const inner = driver.delete.getMockImplementation() as (key: string) => void;
+        driver.delete.mockImplementation(async (key: string) => {
+          if (key === "a") {
+            throw failure;
+          }
+          inner(key);
+        });
+
+        const error = await rejection(store.removeExpired());
+
+        expect(error).toBeInstanceOf(StoreError);
+        expect(error).toMatchObject({ code: "store.write_failed", cause: failure });
+        expect(await driver.keys("")).toEqual(["a"]);
+      });
+
+      it.each(["keys", "expiries"] as const)(
+        "rejects with store.read_failed when the driver's %s fails",
+        async (method) => {
+          const failure = new Error("backend down");
+          const driver = Object.assign(spyDriver(), {
+            expiries: vi.fn((): Map<string, number> => new Map()),
+          });
+          driver[method].mockImplementation(() => {
+            throw failure;
+          });
+          const store = createStore<number>({ driver });
+
+          await expect(store.removeExpired()).rejects.toMatchObject({ code: "store.read_failed", cause: failure });
+          await expect(store.keys()).rejects.toMatchObject({ code: "store.read_failed", cause: failure });
+        },
+      );
+    });
+
+    describe("programmer errors", () => {
+      it.each([
+        ["zero", 0],
+        ["negative", -1],
+        ["NaN", Number.NaN],
+        ["Infinity", Number.POSITIVE_INFINITY],
+        ["a string", "1000"],
+        ["null", null],
+      ])("throws a TypeError for a ttl that is %s", async (_, ttl) => {
+        const store = createStore<number>({ driver: memoryDriver() });
+
+        expect(() => createStore({ driver: memoryDriver(), ttl: ttl as number })).toThrow(
+          new TypeError("createStore: options.ttl must be a positive finite number of milliseconds."),
+        );
+        await expect(store.set("k", 1, { ttl: ttl as number })).rejects.toThrow(
+          new TypeError("set: options.ttl must be a positive finite number of milliseconds."),
+        );
+        await expect(store.update("k", () => 1, { ttl: ttl as number })).rejects.toThrow(
+          new TypeError("update: options.ttl must be a positive finite number of milliseconds."),
+        );
+        await expect(store.has("k")).resolves.toBe(false);
+      });
+
+      it("rejects an unknown write option and options that are not an object", async () => {
+        const store = createStore<number>({ driver: memoryDriver() });
+
+        await expect(store.set("k", 1, { tll: 1 } as never)).rejects.toThrow(
+          new TypeError("set: options.tll is not an option."),
+        );
+        await expect(store.update("k", () => 1, null as never)).rejects.toThrow(
+          new TypeError("update: options must be an object."),
+        );
+      });
+
+      it("throws a TypeError when the driver's expiries is not a function", () => {
+        expect(() => createStore({ driver: { ...memoryDriver(), expiries: 1 as never } })).toThrow(
+          new TypeError("createStore: options.driver.expiries must be a function when present."),
+        );
+      });
     });
   });
 });

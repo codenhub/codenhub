@@ -12,7 +12,9 @@ export { indexedDbDriver, type IndexedDbDriverOptions } from "./drivers/indexed-
 export {
   cloudflareKvDriver,
   type CloudflareKvDriverOptions,
+  type CloudflareKvListKey,
   type CloudflareKvListPage,
+  type CloudflareKvMetadata,
   type CloudflareKvNamespace,
 } from "./drivers/cloudflare-kv";
 export {
@@ -29,4 +31,5 @@ export type {
   StoreOptions,
   StoreSchemaOptions,
   StoreUpdater,
+  StoreWriteOptions,
 } from "./types";
