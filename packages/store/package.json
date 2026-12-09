@@ -1,6 +1,6 @@
 {
   "name": "@codenhub/store",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": false,
   "description": "Typed, validated key-value storage with one API over memory, Web Storage, IndexedDB, the file system, Cloudflare KV and Durable Objects.",
   "keywords": [

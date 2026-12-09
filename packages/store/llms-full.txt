@@ -2,7 +2,7 @@
 
 # @codenhub/store
 
-StoreSystem gives you one small key-value API, `get`, `set`, `has`, `delete`, `update`, `keys` and `clear`, over memory, `localStorage` and `sessionStorage`, IndexedDB, the file system, Cloudflare Workers KV and Durable Objects. Swap the driver and the rest of your code stays the same:
+StoreSystem gives you one small key-value API, `get`, `getMany`, `set`, `has`, `delete`, `update`, `keys`, `entries`, `clear` and `removeExpired`, over memory, `localStorage` and `sessionStorage`, IndexedDB, the file system, Cloudflare Workers KV and Durable Objects. Swap the driver and the rest of your code stays the same:
 
 - **Values are JSON, checked when you write them.** A `Date`, a `Map` or a `NaN` is refused with a `TypeError` that names where it sits, instead of coming back as something else. Every driver stores the same JSON text, so data moves between drivers unchanged.
 - **Reads can be validated.** Give the store a Standard Schema, from zod, valibot or `@codenhub/validation`, and every value it reads is checked and typed before you see it.
@@ -11,7 +11,7 @@ StoreSystem gives you one small key-value API, `get`, `set`, `has`, `delete`, `u
 
 It has no runtime dependencies.
 
-> **Experimental:** version 0.1 is a rewrite, and no application has run on it in production yet. The store methods, the driver options and the `StoreDriver` contract for custom drivers may still change in a minor release; the [changelog](docs/changelog/index.md) lists each change with its migration.
+> **Experimental:** no application has run on it in production yet. The store methods, the driver options and the `StoreDriver` contract for custom drivers may still change in a minor release; the [changelog](docs/changelog/index.md) lists each change with its migration.
 
 ## Installation
 
@@ -1096,43 +1096,18 @@ One error is not wrapped: whatever an `update` updater throws rejects the `updat
 
 This is the end of the reading path. The [API reference](docs/reference/index.md) lists every export with its signature, and [Using a store](docs/stores.md) is the page to return to for the rules on keys and values.
 
-<!-- Source: docs/changelog/0.1.0.md -->
+<!-- Source: docs/changelog/0.2.0.md -->
 
-# 0.1.0
-
-The package is rebuilt from a store of one typed object in `localStorage` into an asynchronous key-value store that works the same over every backend. Every API from 0.0.2 changes; [Stores](docs/stores.md) describes the new one.
+# 0.2.0
 
 ## Added
 
-- **`createStore({ driver, prefix, schema })`** with `get`, `set`, `has`, `delete`, `update`, `keys` and `clear`, each returning a promise. Calls on one key run in the order they were made, so concurrent `update` calls lose nothing. See [Stores](docs/stores.md).
-- **Drivers**: `memoryDriver`, `webStorageDriver` (`localStorage` or `sessionStorage`), `indexedDbDriver`, `cloudflareKvDriver` and `durableObjectDriver` from `@codenhub/store`, and `fileSystemDriver` from `@codenhub/store/node`, which writes each key to its own file through a flushed temporary file. A driver is a five-method interface, so you can write your own. See [Drivers](docs/drivers.md).
-- **Validation with any Standard Schema**, such as `@codenhub/validation`, zod or valibot, through the `schema` option. Every value read is validated and the schema's output is returned; `set` and `update` take the schema's input.
-- **`StoreError`** with a `code`: `store.read_failed`, `store.write_failed`, `store.quota_exceeded` or `store.invalid_value`, and **`storeErrors`**, end-user messages for each code, ready to register in an `@codenhub/error` registry. See [Errors](docs/errors.md).
+- **Values that expire.** Give `createStore` a `ttl` in milliseconds, or one `set` or `update` its own through `options.ttl`, and the value reads as absent once its lifetime has passed, on every driver. Reads never delete: call `removeExpired()` from a timer, an alarm or a Cron Trigger to clear expired values out of storage. Workers KV also deletes them itself, a minute or more after they expire. See [Values that expire](docs/stores.md#values-that-expire).
+- **`getMany(keys)` and `entries()`** read many values in one call: an array in the order of the keys, or every `[key, value]` pair of the store sorted by key. IndexedDB reads them in one transaction, Workers KV 100 keys per request, and Durable Objects from one listing. See [Loading a collection](docs/stores.md#loading-a-collection).
+- **`skipInvalid: true`** on `getMany` and `entries` resolves with the values that could be read and the keys of the ones that couldn't, instead of failing the whole read for one bad value. See [Skipping values that can't be read](docs/stores.md#skipping-values-that-cant-be-read).
+- **Optional driver methods** for custom drivers: `expiries(prefix)`, `getMany(keys)` and `entries(prefix)`, so a backend that can answer in fewer requests does. See [Writing a driver](docs/drivers.md#writing-a-driver).
 
 ## Changed
 
-- **Breaking.** A store holds many keys instead of one object. Replace `createStore({ storageKey, initialState, validate })` with a store and a key, and fill defaults when you read:
-
-  ```ts
-  const settings = createStore<Settings>({ driver: webStorageDriver(), prefix: "app:" });
-  const current = { ...defaults, ...(await settings.get("settings")) };
-  ```
-
-  What 0.0.2 saved is still there: it stored the object as JSON under `storageKey` in `localStorage`, which a store without a prefix reads as the key `storageKey`, so `createStore({ driver: webStorageDriver() }).get(storageKey)` returns it. To move it to the new key once:
-
-  ```ts
-  const legacy = createStore<Settings>({ driver: webStorageDriver() });
-  const saved = await legacy.get(storageKey);
-  if (saved !== undefined) {
-    await settings.set("settings", saved);
-    await legacy.delete(storageKey);
-  }
-  ```
-
-  `patch(fields)` becomes `settings.update("settings", (stored) => ({ ...defaults, ...stored, ...fields }))`, and field reads and writes work on the value you get back.
-
-- **Breaking.** Every method returns a promise. Await reads and writes.
-- **Breaking.** Failures reject instead of falling back to the initial state and calling `onError`. Catch `StoreError` where you used `onError`, and show `storeErrors[error.code]` or your own message.
-- **Breaking.** Values must be JSON: a `Date`, `Map`, class instance or non-finite number throws a `TypeError` naming where it is, instead of being stored differently on each backend, and so does an array with members besides its items, such as a regular expression match, whose extra members JSON would drop. Store a date as its ISO string.
-- **Breaking.** `validate` is replaced by `schema`, which takes a Standard Schema instead of a type guard. A value the schema rejects rejects the read with `store.invalid_value`; nothing replaces it.
-- **Breaking.** Node.js 26 or newer is required.
+- **A value written with a `ttl` is stored with a header**, `!e:<expiry>;` before its JSON, and `set` receives the expiry as a third argument. Values written without a `ttl`, including everything 0.1.0 wrote, stay plain JSON. A custom driver that parses the text it stores, rather than storing it as it is, has to keep the header. Going back to 0.1.0 reads a value with a header as `store.invalid_value`.
+- **`indexedDbDriver` adds a second object store** for expiries. A database 0.1.0 created is upgraded to one version higher the first time 0.2.0 opens it, and keeps its values; a tab still running 0.1.0 closes its connection, so the upgrade isn't blocked, and reopens it on its next call.
