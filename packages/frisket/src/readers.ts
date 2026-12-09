@@ -28,7 +28,7 @@ const MARKDOWN_ELEMENTS =
   );
 
 // Attributes whose value holds classes, and of those, the ones whose value is an expression.
-const CLASS_ATTRIBUTE = /^(?:class|className|class:list|(?:[:@\w-]*:)?class|\[ngClass\]|\[className\])$/;
+const CLASS_ATTRIBUTE = /^(?:class|className|class:list|(?:[:@\w-]*:)?class|\[ngClass\]|\[className\])$/i;
 const CLASS_EXPRESSION = /^(?:class:list|[:@\w-]*:class|\[ngClass\]|\[className\])$/;
 // Attributes whose value is code: event handlers, and Vue's, Alpine's, and Angular's bindings and directives.
 const CODE_ATTRIBUTE = /^(?:on\w|[:@[(*#]|v-|x-)/;
@@ -292,6 +292,10 @@ function readScript(text: string, reading: Reading): void {
       i = endOf(text, "\n", i);
     } else if (text.startsWith("/*", i)) {
       i = endOf(text, "*/", i + 2);
+    } else if (char === "/" && JSX_BEFORE.has(previous)) {
+      // A regular expression, where an expression starts: `/` there cannot divide.
+      i = endOfRegex(text, i);
+      previous = "regex";
     } else if (char === '"' || char === "'") {
       const end = endOfString(text, i);
 
@@ -306,7 +310,7 @@ function readScript(text: string, reading: Reading): void {
       /[A-Za-z/>]/.test(text[i + 1] ?? "") &&
       (text[i + 1] === "/" || JSX_BEFORE.has(previous))
     ) {
-      i = readTag(text, i, reading, true);
+      i = readJsx(text, i, reading);
       previous = ">";
     } else if (/[A-Za-z_$]/.test(char)) {
       const word = /^[\w$]+/.exec(text.slice(i))![0];
@@ -331,6 +335,61 @@ function readScript(text: string, reading: Reading): void {
       i++;
     }
   }
+}
+
+/* Reads the JSX tag at `start` and, for an opening one, its children to the
+   tag that closes it, reading their text as nothing and the code in each `{…}`
+   as script. Returns the index past what it read. An opening tag never closed,
+   as TypeScript's `<T,>(x: T) => x` or `<Foo>bar`, is read alone. */
+function readJsx(text: string, start: number, reading: Reading): number {
+  const isFragment = text[start + 1] === ">";
+  const tagEnd = isFragment ? start + 2 : readTag(text, start, reading, true);
+
+  if (!isFragment && (text[start + 1] === "/" || text[tagEnd - 2] === "/")) {
+    return tagEnd;
+  }
+
+  const children: Reading = { classText: [], elements: new Set(), ids: new Set(), attributes: new Set() };
+  let depth = 1;
+  let i = tagEnd;
+
+  while (i < text.length) {
+    if (text[i] === "{") {
+      const end = skipBraces(text, i);
+
+      readScript(text.slice(i + 1, end - 1), children);
+      i = end;
+    } else if (text.startsWith("<>", i)) {
+      depth++;
+      i += 2;
+    } else if (text.startsWith("</>", i)) {
+      depth--;
+      i += 3;
+    } else if (text[i] === "<" && /[A-Za-z/]/.test(text[i + 1] ?? "")) {
+      const end = readTag(text, i, children, true);
+
+      if (text[i + 1] === "/") {
+        depth--;
+      } else if (text[end - 2] !== "/") {
+        depth++;
+      }
+      i = end;
+    } else {
+      i++;
+    }
+    if (depth === 0) {
+      reading.classText.push(...children.classText);
+      for (const role of ["elements", "ids", "attributes"] as const) {
+        for (const name of children[role]) {
+          reading[role].add(name);
+        }
+      }
+
+      return i;
+    }
+  }
+
+  return tagEnd;
 }
 
 // Reads a template literal's text as words and the code in each `${…}`, and returns the index past it.
@@ -375,7 +434,7 @@ function endOfString(text: string, start: number): number {
   return text.length;
 }
 
-// The index past the `}` that closes the `{` at `start`, past strings and template literals inside.
+// The index past the `}` that closes the `{` at `start`, past strings, template literals, and comments inside.
 function skipBraces(text: string, start: number): number {
   let depth = 0;
 
@@ -384,6 +443,10 @@ function skipBraces(text: string, start: number): number {
 
     if (char === '"' || char === "'") {
       i = endOfString(text, i) - 1;
+    } else if (text.startsWith("//", i)) {
+      i = endOf(text, "\n", i) - 1;
+    } else if (text.startsWith("/*", i)) {
+      i = endOf(text, "*/", i + 2) - 1;
     } else if (char === "`") {
       i = skipTemplateLiteral(text, i) - 1;
     } else if (char === "{") {
@@ -403,6 +466,29 @@ function skipTemplateLiteral(text: string, start: number): number {
     } else if (text.startsWith("${", i)) {
       i = skipBraces(text, i + 1) - 1;
     } else if (text[i] === "`") {
+      return i + 1;
+    }
+  }
+
+  return text.length;
+}
+
+// The index past the regular expression at `start`, whose `/` inside a `[…]` class ends nothing.
+function endOfRegex(text: string, start: number): number {
+  let inClass = false;
+
+  for (let i = start + 1; i < text.length; i++) {
+    const char = text[i];
+
+    if (char === "\\") {
+      i++;
+    } else if (char === "\n") {
+      return i;
+    } else if (char === "[") {
+      inClass = true;
+    } else if (char === "]") {
+      inClass = false;
+    } else if (char === "/" && !inClass) {
       return i + 1;
     }
   }

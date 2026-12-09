@@ -68,7 +68,8 @@ Each reader is a tolerant tokenizer, not a parser. It never fails on a file it d
 - **An object key shows a class**, as `switch` in `clsx({ switch: isOn })`.
 - **A property after a dot shows a class**, as `card` in a CSS module's `styles.card`. It also counts `log` in `console.log`, which keeps a rule only when a source claims `log`.
 - **`dataset.state` shows the attribute `data-state`**, with camel case turned into dashes as the DOM does.
-- **A tag is read by the markup reader**: a `<` where an expression starts, as after `return`, `(`, `=`, or `,`, and every `</`. This holds in every script file, not only `.jsx` and `.tsx`, since a React project may write JSX in `.js`. A comparison read as a tag keeps more, never less.
+- **A tag is read by the markup reader**: a `<` where an expression starts, as after `return`, `(`, `=`, or `,`, and every `</`. This holds in every script file, not only `.jsx` and `.tsx`, since a React project may write JSX in `.js`. A comparison read as a tag keeps more, never less. An opening tag's children, to the tag that closes it, are JSX text: they show nothing, and the code in each `{…}` is read as script, so the apostrophe in `<p>Don't</p>` opens no string. An opening tag never closed, as TypeScript's `<T,>(x: T) => x`, is read alone.
+- **A regular expression shows nothing**: a `/` where an expression starts opens one, so the quote in `/["']/` opens no string.
 - **Comments and other identifiers show nothing**, so the keyword `switch` and a variable named `progress` keep no rule.
 
 ### Markdown
