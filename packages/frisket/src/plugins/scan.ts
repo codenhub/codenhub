@@ -98,6 +98,8 @@ export class ProjectScan {
     const { root } = this.#options;
 
     if (path.basename(file) === ".gitignore" && (isInside(root, file) || ignoreFilesAbove(root).includes(file))) {
+      await waitUntilWritten(file);
+
       return this.scanAll({ isStartup: false });
     }
     if (event === "delete") {

@@ -78,6 +78,10 @@ Any Standard Schema works: zod, valibot, ArkType, `@codenhub/validation`, and ot
 
 Every method is asynchronous, and calls naming the same key through one driver object run one after another, in the order you made them. `update(key, fn)` builds on that: it reads the value, passes it to your function, and writes the result, with no other call on that key slipping in between. Across driver objects, browser tabs, processes or Cloudflare locations nothing is coordinated, and the last write wins; nobody tells the one that lost. [Ordering and concurrency](stores.md#ordering-and-concurrency) has the details.
 
+### Values can expire
+
+Give a store a `ttl`, or one write its own, and the value reads as absent once its lifetime has passed, on every driver: a session, a one-time code or a cached page ends when it should. Reads never delete; `removeExpired()` does, when your app calls it. [Values that expire](stores.md#values-that-expire) covers fixed and sliding lifetimes.
+
 ### Failures say what failed, not what you stored
 
 A mistake in your own code, such as an empty key, a value JSON cannot hold, or an unknown option, throws or rejects with a `TypeError`. Everything that goes wrong outside your code, such as a backend failing, a disk filling up, or stored data that does not parse or validate, rejects with a `StoreError` carrying one of four codes. Neither kind of message contains the key or the value, though a `TypeError` about a value names its path, member names included. A backend failure keeps the backend's own error as `cause`, which may name the key; [Errors](errors.md#logging) says how to log it. [Errors](errors.md) lists every case.
@@ -94,7 +98,6 @@ A mistake in your own code, such as an empty key, a value JSON cannot hold, or a
 Knowing where the edges are saves a rewrite later, so here they are:
 
 - **No queries, indexes or transactions across keys.** You read a value by its key, or list the keys. There is no "every draft edited this week", and no way to change two keys so that either both changes happen or neither does. Use IndexedDB directly, SQLite (`node:sqlite`), Cloudflare D1, or a database server when you need them.
-- **No expiry.** A value stays until you delete it. Store a timestamp in the value and check it on read, or use a backend's own expiry, such as Workers KV's `expirationTtl`, through its own API.
 - **No change notifications.** A store does not tell you when another tab, process or Worker changed a value. In a browser, listen for the `storage` event yourself, or use a `BroadcastChannel`.
 - **No binary values.** Values are JSON text, so a `Blob`, an `ArrayBuffer` or a file has to be encoded, such as to base64, or kept elsewhere, such as in IndexedDB directly or Cloudflare R2.
 - **No synchronous reads.** Every method returns a promise, even on a driver whose backend answers at once; a promise is a promise. A value needed before the first render has to be awaited, or read from the backend directly.
