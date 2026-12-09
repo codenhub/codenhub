@@ -1,6 +1,6 @@
 ---
-status: DRAFT
-last_updated: 2026-12-08
+status: IMPLEMENTED
+last_updated: 2026-12-09
 scope: "A density preset for `@codenhub/styles`: the few inherited tokens every component size derives from, how `.sm` and `.lg` become ratios of them, and the compact values a dense app interface sets."
 ---
 
