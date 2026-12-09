@@ -38,9 +38,10 @@ export function isAllowedOrigin(origin: string | undefined): boolean {
  * @param html The built `index.html`, whose inline scripts are allowed.
  */
 export function contentSecurityPolicy(html: string): string {
-  const hashes = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(
-    ([, body]) => `'sha256-${createHash("sha256").update(body!).digest("base64")}'`,
-  );
+  // A script with `src` is a file, which `'self'` covers; its body never runs.
+  const hashes = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\b[^>]*>/gi)]
+    .filter(([, attributes]) => !/\bsrc\s*=/i.test(attributes!))
+    .map(([, , body]) => `'sha256-${createHash("sha256").update(body!).digest("base64")}'`);
   return [
     "default-src 'self'",
     `script-src ${["'self'", ...hashes].join(" ")}`,

@@ -42,6 +42,12 @@ describe("contentSecurityPolicy", () => {
     );
   });
 
+  it("finds inline scripts whatever their case and attributes, and skips files", () => {
+    const html = '<SCRIPT type="text/javascript">a()</SCRIPT ><script src="/b.js">ignored</script>';
+    const hash = createHash("sha256").update("a()").digest("base64");
+    expect(contentSecurityPolicy(html)).toContain(`script-src 'self' 'sha256-${hash}';`);
+  });
+
   it("allows only the app's own files when the page has no inline script", () => {
     expect(contentSecurityPolicy("<head></head>")).toContain("script-src 'self';");
   });
