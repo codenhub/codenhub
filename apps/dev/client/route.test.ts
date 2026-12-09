@@ -31,6 +31,7 @@ describe("routeHref", () => {
       { name: "package", package: "@codenhub/vite-plugin-add-loader" },
       { name: "github" },
       { name: "servers" },
+      { name: "output", id: "12" },
     ];
     for (const view of views) {
       for (const worktree of [null, "C:/Users/me/repo & co/wt?x=1"]) {

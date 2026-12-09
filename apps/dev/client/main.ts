@@ -1,8 +1,18 @@
 import "./style.css";
 import { createTheme } from "@codenhub/theme";
 
+import { isStartedAs } from "../shared/servers.ts";
 import { themeOptions } from "../shared/theme-options.ts";
-import type { AppState, AttentionItem, Issue, PackageInfo, PullRequest, Server, Worktree } from "../shared/types.ts";
+import type {
+  AppState,
+  AttentionItem,
+  Issue,
+  PackageInfo,
+  PullRequest,
+  Server,
+  StartedServer,
+  Worktree,
+} from "../shared/types.ts";
 import {
   describeAge,
   describeChanges,
@@ -248,7 +258,7 @@ function review(pull: PullRequest): HTMLElement {
 
 function renderSidebar(context: Context | null, route: Route): void {
   const { view } = route;
-  const tabOf = view.name === "package" ? "packages" : view.name;
+  const tabOf = view.name === "package" ? "packages" : view.name === "output" ? "servers" : view.name;
   for (const tab of tabs) {
     const target = tab.dataset.view as "overview" | "packages" | "github" | "servers";
     tab.href = routeHref({ name: target }, route.worktree);
@@ -903,6 +913,9 @@ function renderPackage(context: Context, name: string): HTMLElement {
     ...(info !== undefined && info.errors.length > 0
       ? [element("div", "notice danger", icon("ic-circle-alert"), element("div", undefined, info.errors.join(" ")))]
       : []),
+    ...(info === undefined || info.environments.length === 0
+      ? []
+      : [group("Environments", info.environments.length, environmentRows(context, info))]),
     group("Branches changing it", work.branches.length, branchRows(context, work.branches)),
     group("Pull requests", work.pullRequests.length, pullRows(context, work.pullRequests, false)),
     group("Issues", work.issues.length, issueRows(context, work.issues, false)),
@@ -962,19 +975,14 @@ function describeServer(server: Server): string {
   return server.package === null ? server.command : `${server.package} › ${server.script ?? "?"}`;
 }
 
-async function stop(server: Server, where: string, button: HTMLButtonElement): Promise<void> {
-  const ports = server.ports.length === 0 ? "" : ` on ${server.ports.map((port) => `:${port}`).join(", ")}`;
-  if (
-    !confirm(
-      `Stop ${describeServer(server)}${ports} in ${where}?\n\nThis ends process ${server.pid} and every process it started.`,
-    )
-  ) {
-    return;
-  }
+const NO_TOKEN = "Open the app from the address it printed, which carries its token, to start or stop servers.";
+
+/** Sends a request that starts or stops something, and says why when the app refuses it. */
+async function act(url: string, body: unknown, button: HTMLButtonElement): Promise<void> {
   button.disabled = true;
   try {
-    const answer = await fetch("/api/servers/stop", {
-      body: JSON.stringify({ pid: server.pid }),
+    const answer = await fetch(url, {
+      body: JSON.stringify(body),
       headers: { "content-type": "application/json", "x-codenhub-token": token ?? "" },
       method: "POST",
     });
@@ -988,7 +996,81 @@ async function stop(server: Server, where: string, button: HTMLButtonElement): P
   }
 }
 
-function serverRows(context: Context, servers: readonly Server[], where: string): HTMLElement {
+function actionButton(
+  label: string,
+  iconName: string,
+  onClick: (button: HTMLButtonElement) => void,
+): HTMLButtonElement {
+  const button = element("button", "text-button", icon(iconName), label);
+  button.type = "button";
+  button.addEventListener("click", () => onClick(button));
+  if (token === null) {
+    button.disabled = true;
+    button.title = NO_TOKEN;
+  }
+  return button;
+}
+
+function stopButton(server: Server, where: string): HTMLButtonElement {
+  return actionButton("Stop", "ic-square", (button) => {
+    const ports = server.ports.length === 0 ? "" : ` on ${server.ports.map((port) => `:${port}`).join(", ")}`;
+    const question = `Stop ${describeServer(server)}${ports} in ${where}?\n\nThis ends process ${server.pid} and every process it started.`;
+    if (confirm(question)) {
+      void act("/api/servers/stop", { pid: server.pid }, button);
+    }
+  });
+}
+
+function startButton(worktree: Worktree, name: string, script: string): HTMLButtonElement {
+  return actionButton("Start", "ic-play", (button) => {
+    void act("/api/servers", { package: name, script, worktree: worktree.path }, button);
+  });
+}
+
+/** A server as one row shows it: listed, started by the app, or both. */
+interface ServerRow {
+  server: Server | null;
+  started: StartedServer | null;
+}
+
+/** Every listed server, with the app's start it came from, then the app's starts the list does not show. */
+function serverRowsOf(state: AppState): ServerRow[] {
+  const rows: ServerRow[] = state.servers.servers.map((server) => ({
+    server,
+    started: state.started.find((started) => isStartedAs(server, started)) ?? null,
+  }));
+  for (const started of state.started) {
+    if (!rows.some((row) => row.started === started)) {
+      rows.push({ server: null, started });
+    }
+  }
+  return rows;
+}
+
+function stateCell({ server, started }: ServerRow): HTMLElement {
+  if (server !== null && server.ports.length > 0) {
+    return chips(...server.ports.map((port) => external(`http://localhost:${port}/`, "chip", `:${port}`)));
+  }
+  if (started !== null && started.exitedAt !== null) {
+    return started.isStopped
+      ? element("span", "muted", "Stopped")
+      : started.exitCode === 0 || started.exitCode === null
+        ? element("span", "muted", "Ended")
+        : element("span", "status-text danger", icon("ic-circle-alert"), `Ended with code ${started.exitCode}`);
+  }
+  return element("span", "status-text muted", icon("ic-loader-circle", "spin"), "Starting");
+}
+
+function rowActions(context: Context, { server, started }: ServerRow, where: string): HTMLElement {
+  return element(
+    "span",
+    "row-actions",
+    ...(started === null ? [] : [link(at(context, { name: "output", id: started.id }), "text-button", "Output")]),
+    ...(server === null ? [] : [stopButton(server, where)]),
+  );
+}
+
+function serverRows(context: Context, rows: readonly ServerRow[], where: string): HTMLElement {
   return table(
     [
       ["Port", ""],
@@ -996,33 +1078,28 @@ function serverRows(context: Context, servers: readonly Server[], where: string)
       ["Started", ""],
       ["", ""],
     ],
-    servers.map((server) => {
-      const ports =
-        server.ports.length === 0
-          ? element("span", "status-text muted", icon("ic-loader-circle", "spin"), "Starting")
-          : chips(...server.ports.map((port) => external(`http://localhost:${port}/`, "chip", `:${port}`)));
-      const runs = element("div", "cell-main", describeServer(server));
-      runs.title = `${server.command}\nProcess ${server.pid}`;
-      const button = element("button", "text-button", icon("ic-square"), "Stop");
-      button.type = "button";
-      button.addEventListener("click", () => void stop(server, where, button));
-      if (token === null) {
-        button.disabled = true;
-        button.title = "Open the app from the address it printed, which carries its token, to stop servers.";
+    rows.map((row) => {
+      const { server, started } = row;
+      const runs = element(
+        "div",
+        "cell-main",
+        server === null ? `${started!.package} › ${started!.script}` : describeServer(server),
+      );
+      if (server !== null) {
+        runs.title = `${server.command}\nProcess ${server.pid}`;
       }
+      const startedAt = server?.startedAt ?? started?.startedAt ?? null;
       return element(
         "tr",
         undefined,
-        rowHeader(ports),
+        rowHeader(stateCell(row)),
         element("td", undefined, runs),
         element(
           "td",
           "muted",
-          server.startedAt === null
-            ? element("span", "faint", "Found running")
-            : describeAge(server.startedAt, context.now),
+          startedAt === null ? element("span", "faint", "Found running") : describeAge(startedAt, context.now),
         ),
-        element("td", "actions", button),
+        element("td", "actions", rowActions(context, row, where)),
       );
     }),
   );
@@ -1034,11 +1111,13 @@ function renderServers(context: Context): HTMLElement {
     ? element("span", "status-text", icon("ic-loader-circle", "spin"), "Listing now")
     : describeAge(servers.readAt, context.now);
   const byPath = new Map(context.state.worktrees.map((worktree) => [worktree.path.toLowerCase(), worktree]));
-  const groups = new Map<string, Server[]>();
-  for (const server of servers.servers) {
-    const worktree = server.worktree === null ? undefined : byPath.get(server.worktree.toLowerCase());
-    const name = worktree === undefined ? (server.worktree ?? "Worktree unknown") : nameOf(worktree);
-    groups.set(name, [...(groups.get(name) ?? []), server]);
+  const rows = serverRowsOf(context.state);
+  const groups = new Map<string, ServerRow[]>();
+  for (const row of rows) {
+    const path = row.server?.worktree ?? row.started?.worktree ?? null;
+    const worktree = path === null ? undefined : byPath.get(path.toLowerCase());
+    const name = worktree === undefined ? (path ?? "Worktree unknown") : nameOf(worktree);
+    groups.set(name, [...(groups.get(name) ?? []), row]);
   }
   return page(
     header(
@@ -1046,16 +1125,128 @@ function renderServers(context: Context): HTMLElement {
       element(
         "p",
         "lede",
-        "Development servers running on this machine, from every worktree: the ones hub started, and Node processes found listening.",
+        "Development servers running on this machine, from every worktree: the ones hub started, and Node processes found listening. Start one from its package's page.",
       ),
       facts([["Listed", read]]),
     ),
     ...serversNotice(context),
-    ...(servers.servers.length === 0 && servers.readAt !== null && servers.unavailable === null
+    ...(rows.length === 0 && servers.readAt !== null && servers.unavailable === null
       ? [element("p", "empty", "No development server is running.")]
       : []),
     ...[...groups].map(([name, list]) => group(name, list.length, serverRows(context, list, name))),
   );
+}
+
+/** A package's environments in the worktree seen from, each with whether it runs and how to start it. */
+function environmentRows(context: Context, info: PackageInfo): HTMLElement {
+  const where = nameOf(context.worktree);
+  const rows = serverRowsOf(context.state);
+  return table(
+    [
+      ["Environment", ""],
+      ["State", ""],
+      ["", ""],
+    ],
+    info.environments.map((script) => {
+      const row = rows.find(
+        ({ server, started }) =>
+          (server !== null &&
+            server.isRegistered &&
+            server.worktree?.toLowerCase() === context.worktree.path.toLowerCase() &&
+            server.package === info.package &&
+            server.script === script) ||
+          (started !== null &&
+            started.worktree === context.worktree.path &&
+            started.package === info.package &&
+            started.script === script),
+      );
+      const isRunning = row !== undefined && (row.server !== null || row.started?.exitedAt === null);
+      return element(
+        "tr",
+        undefined,
+        rowHeader(element("div", "cell-main", script)),
+        element("td", undefined, row === undefined ? element("span", "faint", "Not running") : stateCell(row)),
+        element(
+          "td",
+          "actions",
+          element(
+            "span",
+            "row-actions",
+            ...(row === undefined ? [] : [rowActions(context, row, where)]),
+            ...(isRunning ? [] : [startButton(context.worktree, info.package, script)]),
+          ),
+        ),
+      );
+    }),
+  );
+}
+
+/* Output */
+
+/** The output being followed, kept across renders so live state does not restart the stream. */
+let following: { id: string; source: EventSource; output: HTMLPreElement } | null = null;
+
+function stopFollowing(): void {
+  following?.source.close();
+  following = null;
+}
+
+function follow(id: string): HTMLPreElement {
+  if (following?.id === id) {
+    return following.output;
+  }
+  stopFollowing();
+  const output = element("pre", "output");
+  output.tabIndex = 0;
+  const lines: string[] = [];
+  const source = new EventSource(`/api/servers/output?${new URLSearchParams({ id })}`);
+  source.addEventListener("lines", (event) => {
+    const isAtEnd = output.scrollHeight - output.scrollTop - output.clientHeight < 8;
+    lines.push(...(JSON.parse((event as MessageEvent<string>).data) as string[]));
+    lines.splice(0, Math.max(0, lines.length - 5_000));
+    output.textContent = lines.join("\n");
+    if (isAtEnd) {
+      output.scrollTop = output.scrollHeight;
+    }
+  });
+  source.addEventListener("error", () => {
+    if (source.readyState === EventSource.CLOSED && lines.length === 0) {
+      output.textContent = "The app keeps no output by this ID; it keeps only what it started since it last started.";
+    }
+  });
+  following = { id, output, source };
+  return output;
+}
+
+function renderOutput(context: Context, id: string): HTMLElement {
+  const started = context.state.started.find((candidate) => candidate.id === id);
+  const crumb = link(at(context, { name: "servers" }), "crumb", icon("ic-arrow-left"), "Servers");
+  if (started === undefined) {
+    stopFollowing();
+    const missing = header(
+      ["Output not found"],
+      element(
+        "p",
+        "lede",
+        "The app keeps the output of what it started since it last started, and only the last start of each environment.",
+      ),
+    );
+    missing.prepend(crumb);
+    return page(missing);
+  }
+  const worktree = context.state.worktrees.find(({ path: candidate }) => candidate === started.worktree);
+  const row = serverRowsOf(context.state).find((candidate) => candidate.started === started)!;
+  const title = header(
+    [packageName(started.package), element("span", "page-tag", started.script)],
+    facts([
+      ["Worktree", worktree === undefined ? started.worktree : nameOf(worktree)],
+      ["Started", describeAge(started.startedAt, context.now)],
+      ["State", stateCell(row)],
+    ]),
+    rowActions(context, { ...row, started: null }, worktree === undefined ? started.worktree : nameOf(worktree)),
+  );
+  title.prepend(crumb);
+  return page(title, follow(id));
 }
 
 function renderMissing(state: AppState, route: Route): HTMLElement {
@@ -1111,7 +1302,12 @@ function render(): void {
             ? renderPackage(context, route.view.package)
             : route.view.name === "servers"
               ? renderServers(context)
-              : renderGitHub(context);
+              : route.view.name === "output"
+                ? renderOutput(context, route.view.id)
+                : renderGitHub(context);
+  if (route.view.name !== "output") {
+    stopFollowing();
+  }
 
   // Live updates replace the view in place; keep the scroll position and the focused link, so the page holds still.
   const key = location.hash;
@@ -1129,7 +1325,12 @@ function render(): void {
     }
   } else {
     main.scrollTop = 0;
-    const subject = route.view.name === "package" ? route.view.package : TITLES[route.view.name];
+    const subject =
+      route.view.name === "package"
+        ? route.view.package
+        : route.view.name === "output"
+          ? "Output"
+          : TITLES[route.view.name];
     const where = worktree === undefined || worktree.isMain ? "" : `, ${nameOf(worktree)}`;
     document.title = `${subject}${where}, CodenHub dev`;
   }

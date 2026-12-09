@@ -119,6 +119,18 @@ export async function readServers(root: string, run: Runner): Promise<EnvelopeRe
 }
 
 /**
+ * The command that starts a package's environment through a worktree's own `hub`, which knows
+ * that branch's scripts and records the server it starts.
+ * @param worktree Absolute worktree path.
+ * @param name Package name.
+ * @param script Environment script, such as `dev`.
+ * @returns The program and its arguments.
+ */
+export function startCommand(worktree: string, name: string, script: string): [string, string[]] {
+  return [process.execPath, [join(worktree, HUB_ENTRY), script, name]];
+}
+
+/**
  * Stops a server `hub servers` lists, through the same `hub`, which refuses any other process.
  * @param root Checkout the app runs from.
  * @param pid Process ID as listed.
