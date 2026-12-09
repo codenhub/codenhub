@@ -3948,10 +3948,25 @@ Use ARIA or data attributes where the element or your component library has no n
 
 That completes the reading path. The [Introduction](docs/index.md) links every page, and [Composing](docs/usage/composing.md), [Customizing](docs/usage/customizing.md), and [Content and layout](docs/usage/content-and-layout.md) are the lookup pages for later.
 
-<!-- Source: docs/changelog/0.15.1.md -->
+<!-- Source: docs/changelog/0.16.0.md -->
 
-# 0.15.1
+# 0.16.0
+
+A settings screen, an admin table, or a sidebar can now use the same components at smaller sizes: `class="compact"` on the page or on one region sets it. With no density set, every component renders exactly as in 0.15.0.
+
+0.15.1 was tagged but never reached npm, so its change, the `frisket` 0.4 peer, is listed here too.
+
+## Added
+
+- **Density.** Every component's height, padding, and text derive from `--spacing`, `--control-height`, and a new `--control-text`, which is unset by default, and `.sm` and `.lg` are ratios of them. `.compact` sets all three to compact values, and `.density-default` puts the package's defaults back on a region, such as a form inside a compact page. Both are modifier classes, so they take the breakpoint variants, as `md:compact`, and compose through `@compose compact` or `@apply compact`. See Theming, Density.
+
+## Changed
+
+- **Breaking.** A project that sets `--spacing` to something other than `0.25rem` now also changes the padding of every component, which used to stay fixed, and one that sets `--control-height` now also scales `.sm` and `.lg`. Each component reads the tokens on its own element, so a project that wants its own spacing scale and the old component sizes sets the token back on the components, as `.btn { --spacing: 0.25rem; }`.
+- The optional `frisket` peer accepts `^0.3.0 || ^0.4.0 || ^0.5.0`, where 0.15.0 accepted only `^0.3.0`. npm checks an optional peer that is installed, so a project with `frisket` 0.4 or 0.5 failed to install with `ERESOLVE`. The source writes the same CSS on each.
+- On `frisket` 0.5, `frisket` itself drops the rules for elements and attributes your files never show, after this package's source writes. So `[data-theme=dark]` goes when nothing in your files writes `data-theme`, and `.theme-dark` stays. A project whose `data-theme`, `data-contrast`, or `data-motion` is set by a script outside its files, such as another package's, lists it in `frisket`'s `keep`, as `keep: ["[data-theme]"]`.
 
 ## Fixed
 
-- The optional `frisket` peer accepts `^0.3.0 || ^0.4.0`, where it accepted only `^0.3.0`. npm checks an optional peer that is installed, so a project with `frisket` 0.4.0 failed to install with `ERESOLVE`. The `/frisket` source writes the same CSS on both. Nothing changes for a project on `frisket` 0.3.
+- The compiled stylesheets no longer ship selectors that can never match, such as `:where(.btn:not(.btn,.primary,…))`, the reset a component carries for the classes that compose it. They took about 7.4 KB of `dist/index.css`, `dist/components.css`, and `dist/native.css`, and the `frisket` source carried them into every trimmed stylesheet. No class changes on a page, and `@compose` still writes the resets for the classes that compose them.
+- An in-field button fills its group's height under a density, as a lone button does.
