@@ -1,0 +1,868 @@
+@import "@fontsource-variable/inter";
+@import "@codenhub/styles";
+@import "@codenhub/icons";
+
+/* The app's own rules, after the package's. Two surfaces: the chrome, the window's ground the sidebar sits on, and
+   the frame, a raised sheet holding the view. Each boundary is drawn once, by a background step and its hairline.
+   Values follow the maintainer's other apps (Vista, Symbolon): 13px text, rows of 28 to 32px, colour for status
+   only. Colours are set with light-dark(), so `@codenhub/theme` switches them by setting `color-scheme`. */
+
+:root {
+  --chrome: light-dark(#f4f4f4, #0a0a0a);
+  --frame: light-dark(#ffffff, #141414);
+  --line: light-dark(#e8e8e8, #262626);
+  --line-strong: light-dark(#d4d4d4, #333333);
+  --hover: light-dark(rgb(0 0 0 / 4.5%), rgb(255 255 255 / 5.5%));
+  --selected: light-dark(rgb(0 0 0 / 7%), rgb(255 255 255 / 9%));
+  --muted: light-dark(#5c5c5c, #a3a3a3);
+  /* The faintest text that still reads at 4.5:1 on the chrome and the frame. */
+  --faint: light-dark(#6b6b6b, #8c8c8c);
+  --focus-ring: light-dark(#0a0a0a, #fafafa);
+  --warning-ink: light-dark(var(--color-amber-700), var(--color-amber-400));
+  --danger-ink: light-dark(var(--color-rose-700), var(--color-rose-400));
+
+  /* The package's neutrals, on the same greys. */
+  --color-background: var(--chrome);
+  --color-text: light-dark(#0a0a0a, #fafafa);
+  --color-text-strong: light-dark(#0a0a0a, #fafafa);
+  --color-text-secondary: var(--muted);
+  --ui-ink: var(--line);
+  --ui-rule-ink: var(--line);
+
+  --font-default: "Inter Variable", "Inter", "Segoe UI", system-ui, sans-serif;
+  --sidebar-width: 15rem;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  background: var(--chrome);
+  color: var(--color-text);
+  font-family: var(--font-default);
+  font-size: 0.8125rem;
+  font-feature-settings: "cv11", "ss03";
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25rem;
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: color-mix(in oklab, var(--color-text) 18%, transparent);
+}
+
+:focus-visible {
+  outline: 1px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+.skip-link {
+  position: absolute;
+  left: 0.5rem;
+  top: -3rem;
+  z-index: 10;
+  padding: 0.25rem 0.5rem;
+  border-radius: 0.375rem;
+  background: var(--frame);
+  border: 1px solid var(--line-strong);
+
+  &:focus {
+    top: 0.5rem;
+  }
+}
+
+/* Shell */
+
+.app {
+  display: grid;
+  grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+  height: 100dvh;
+}
+
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  min-height: 0;
+  padding: 0.75rem 0.5rem;
+}
+
+.brand {
+  padding: 0.25rem 0.625rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--color-text-strong);
+}
+
+.brand-suffix {
+  font-weight: 500;
+  color: var(--faint);
+}
+
+.nav {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+/* The worktree selector: which checkout the hub is seen from. */
+
+.switcher-button {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  width: 100%;
+  padding: 0.375rem 0.625rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--frame);
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+
+  & > i {
+    flex: none;
+    font-size: 0.9375rem;
+    color: var(--muted);
+  }
+
+  &:hover {
+    border-color: var(--line-strong);
+  }
+}
+
+.switcher-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.switcher-caption {
+  color: var(--faint);
+  font-size: 0.6875rem;
+  line-height: 0.875rem;
+}
+
+.switcher-name {
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.menu {
+  inset: auto;
+  max-width: min(26rem, calc(100vw - 1rem));
+  max-height: min(28rem, calc(100dvh - 6rem));
+  margin: 0;
+  padding: 0.25rem;
+  overflow-y: auto;
+  border: 1px solid var(--line-strong);
+  border-radius: 0.5rem;
+  background: var(--frame);
+  color: var(--color-text);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 18%);
+}
+
+.menu-heading {
+  padding: 0.375rem 0.625rem 0.25rem;
+  color: var(--faint);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0.375rem 0.625rem;
+  border-radius: 0.375rem;
+  color: var(--color-text);
+  text-decoration: none;
+
+  & > i {
+    flex: none;
+    font-size: 0.9375rem;
+    color: var(--muted);
+  }
+
+  &.flagged > i:first-child {
+    color: var(--warning-ink);
+  }
+
+  &:hover,
+  &:focus-visible {
+    background: var(--hover);
+    outline: none;
+  }
+
+  &[aria-current="true"] {
+    background: var(--selected);
+  }
+}
+
+.menu-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.menu-name {
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.menu-meta {
+  color: var(--faint);
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+
+.menu-check {
+  width: 0.9375rem;
+}
+
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: 1.875rem;
+  padding: 0 0.625rem;
+  border-radius: 0.375rem;
+  color: var(--muted);
+  font-weight: 500;
+  text-decoration: none;
+
+  & > i {
+    flex: none;
+    font-size: 0.9375rem;
+  }
+
+  &:hover {
+    background: var(--hover);
+    color: var(--color-text);
+  }
+
+  &[aria-current="page"] {
+    background: var(--selected);
+    color: var(--color-text-strong);
+  }
+}
+
+.nav-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.count {
+  flex: none;
+  min-width: 1.125rem;
+  height: 1.125rem;
+  padding: 0 0.375rem;
+  border-radius: 999px;
+  background: var(--hover);
+  color: var(--muted);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  line-height: 1.125rem;
+  text-align: center;
+
+  &.danger {
+    background: color-mix(in oklab, var(--danger-ink) 14%, transparent);
+    color: var(--danger-ink);
+  }
+
+  &.warning {
+    background: color-mix(in oklab, var(--warning-ink) 14%, transparent);
+    color: var(--warning-ink);
+  }
+}
+
+.sidebar-footer {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin-top: auto;
+  padding: 0 0.25rem 0 0.625rem;
+}
+
+.connection {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-width: 0;
+  color: var(--faint);
+  font-size: 0.75rem;
+
+  &::before {
+    content: "";
+    flex: none;
+    width: 0.375rem;
+    height: 0.375rem;
+    border-radius: 50%;
+    background: var(--faint);
+  }
+
+  &[data-state="live"]::before {
+    background: var(--color-success);
+  }
+
+  &[data-state="lost"] {
+    color: var(--danger-ink);
+
+    &::before {
+      background: var(--danger-ink);
+    }
+  }
+}
+
+.icon-button {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 1.75rem;
+  height: 1.75rem;
+  border: 0;
+  border-radius: 0.375rem;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.9375rem;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--hover);
+    color: var(--color-text);
+  }
+
+  &:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+}
+
+.frame {
+  min-width: 0;
+  margin: 0.5rem 0.5rem 0.5rem 0;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 0.625rem;
+  background: var(--frame);
+
+  &:focus {
+    outline: none;
+  }
+}
+
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+  max-width: 72rem;
+  margin-inline: auto;
+  padding: 1.75rem 2rem 3rem;
+}
+
+/* Page header */
+
+.page-header {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.crumb {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  align-self: flex-start;
+  margin-bottom: 0.5rem;
+  color: var(--muted);
+  text-decoration: none;
+
+  &:hover {
+    color: var(--color-text);
+  }
+}
+
+.page-title {
+  display: flex;
+  align-items: baseline;
+  gap: 0.625rem;
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1.75rem;
+  letter-spacing: -0.012em;
+  color: var(--color-text-strong);
+}
+
+.page-tag {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--faint);
+}
+
+.lede {
+  color: var(--muted);
+}
+
+/* A path cut at its start, where worktree paths repeat, so the distinctive end stays in view. */
+.path {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  direction: rtl;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--faint);
+  font-size: 0.75rem;
+
+  & > span {
+    direction: ltr;
+    unicode-bidi: plaintext;
+  }
+}
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 2rem;
+  margin: 0.75rem 0 0;
+
+  & > div {
+    display: flex;
+    flex-direction: column;
+  }
+
+  & dt {
+    color: var(--faint);
+    font-size: 0.75rem;
+    line-height: 1rem;
+  }
+
+  & dd {
+    margin: 0;
+    color: var(--color-text);
+    font-weight: 500;
+  }
+}
+
+/* Sections */
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+}
+
+.section-title {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.25rem;
+  color: var(--color-text-strong);
+}
+
+.section-count {
+  font-weight: 500;
+  color: var(--faint);
+}
+
+.empty {
+  color: var(--muted);
+}
+
+.notice {
+  display: flex;
+  gap: 0.625rem;
+  padding: 0.75rem 0.875rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  color: var(--muted);
+
+  & > i {
+    flex: none;
+    margin-top: 0.125rem;
+    font-size: 0.9375rem;
+  }
+
+  &.danger {
+    border-color: color-mix(in oklab, var(--danger-ink) 35%, var(--line));
+    color: var(--color-text);
+
+    & > i {
+      color: var(--danger-ink);
+    }
+  }
+}
+
+/* Lists and tables: one hairline panel, rows split by hairlines, a hover fill. */
+
+.sheet {
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  & > li + li {
+    border-top: 1px solid var(--line);
+  }
+}
+
+.attention-item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 0.25rem 0.625rem;
+  align-items: baseline;
+  padding: 0.5rem 0.875rem;
+
+  & > i {
+    align-self: center;
+    font-size: 0.9375rem;
+  }
+
+  &.error > i {
+    color: var(--danger-ink);
+  }
+
+  &.warning > i {
+    color: var(--warning-ink);
+  }
+}
+
+.attention-text {
+  min-width: 0;
+
+  & strong {
+    font-weight: 500;
+    color: var(--color-text-strong);
+  }
+
+  & p {
+    color: var(--muted);
+  }
+}
+
+/* Summary numbers, each opening the view that lists them. */
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: 0.625rem;
+}
+
+.tile {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  padding: 0.75rem 0.875rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  color: inherit;
+  text-decoration: none;
+
+  &:hover {
+    background: var(--hover);
+  }
+
+  &.warning .tile-value {
+    color: var(--warning-ink);
+  }
+}
+
+.tile-label {
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.tile-value {
+  color: var(--color-text-strong);
+  font-size: 1.375rem;
+  font-weight: 600;
+  line-height: 1.875rem;
+  letter-spacing: -0.012em;
+}
+
+.tile-detail {
+  color: var(--faint);
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+
+/* Small links to a branch, a pull request, or a package. */
+
+.chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.375rem;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  max-width: 16rem;
+  height: 1.375rem;
+  padding: 0 0.4375rem;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 0.375rem;
+  color: var(--color-text);
+  font-size: 0.75rem;
+  font-weight: 500;
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+
+  & > i {
+    flex: none;
+    font-size: 0.8125rem;
+    color: var(--muted);
+  }
+
+  &:hover {
+    border-color: var(--line-strong);
+    background: var(--hover);
+  }
+}
+
+.work {
+  display: inline-flex;
+  gap: 0.75rem;
+
+  & > span {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+  }
+
+  & i {
+    color: var(--muted);
+    font-size: 0.8125rem;
+  }
+}
+
+.title-link {
+  color: inherit;
+  text-decoration: none;
+
+  &:hover {
+    text-decoration: underline;
+  }
+
+  & .out {
+    margin-left: 0.25rem;
+    color: var(--faint);
+    font-size: 0.75rem;
+    vertical-align: -0.0625rem;
+  }
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+
+  & th,
+  & td {
+    height: 2.25rem;
+    padding: 0.375rem 0.875rem;
+    text-align: left;
+    vertical-align: middle;
+    white-space: nowrap;
+  }
+
+  & thead th {
+    height: 2rem;
+    color: var(--faint);
+    font-size: 0.75rem;
+    font-weight: 500;
+  }
+
+  & tbody tr {
+    border-top: 1px solid var(--line);
+  }
+
+  & tbody th {
+    font-weight: 500;
+    color: var(--color-text-strong);
+  }
+
+  & .number {
+    text-align: right;
+  }
+}
+
+/* A row that opens a view: the link in its first cell covers the whole row. */
+.row-link {
+  position: relative;
+
+  &:hover {
+    background: var(--hover);
+  }
+
+  & a.cover {
+    color: inherit;
+    text-decoration: none;
+
+    &::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+    }
+
+    &:focus-visible {
+      outline: none;
+
+      &::after {
+        outline: 1px solid var(--focus-ring);
+        outline-offset: -1px;
+        border-radius: 0.25rem;
+      }
+    }
+  }
+}
+
+/* Other links in a covered row sit above the cover. */
+.row-link a:not(.cover) {
+  position: relative;
+  z-index: 1;
+}
+
+.cell-main {
+  display: flex;
+  flex-direction: column;
+  max-width: 28rem;
+  white-space: normal;
+}
+
+.cell-title {
+  max-width: 40rem;
+}
+
+.scope {
+  color: var(--faint);
+  font-weight: 400;
+}
+
+.faint {
+  color: var(--faint);
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.status-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+
+  & > i {
+    font-size: 0.875rem;
+  }
+
+  &.warning > i {
+    color: var(--warning-ink);
+  }
+
+  &.danger {
+    color: var(--danger-ink);
+  }
+
+  &.success > i {
+    color: var(--color-success);
+  }
+}
+
+.spin {
+  animation: spin 0.9s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    rotate: 360deg;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .nav-item,
+  .menu-item,
+  .chip,
+  .tile,
+  .switcher-button,
+  .icon-button,
+  .row-link,
+  .crumb {
+    transition:
+      background-color 100ms ease,
+      color 100ms ease;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spin {
+    animation: none;
+  }
+}
+
+@media (max-width: 48rem) {
+  .app {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .sidebar {
+    gap: 0.5rem;
+    padding-bottom: 0;
+  }
+
+  .tabs {
+    flex-direction: row;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .tabs .nav-item {
+    flex: none;
+  }
+
+  .sidebar-footer {
+    position: absolute;
+    top: 0.75rem;
+    right: 0.5rem;
+  }
+
+  .frame {
+    margin: 0.5rem;
+  }
+
+  .page {
+    padding: 1.25rem 1rem 2rem;
+  }
+
+  /* The first column stays narrow enough that the status columns start on screen; the table scrolls for the rest. */
+  .cell-main {
+    max-width: 14rem;
+  }
+}

@@ -16,15 +16,21 @@ The app collects those answers in one place, and lets the maintainer act on them
 
 ## What it shows
 
-The app answers three questions, in this order of importance.
+The app is a view of the hub, not of a list of worktrees. It opens on the main checkout, and the worktree it shows is chosen from a selector, the way a project is chosen in a hosted console. Choosing another worktree shows the same views as that branch sees them. Everything the app knows across worktrees, such as which branches are changing a package, appears in the views it belongs to rather than in a view of its own.
+
+The app answers four questions, in this order of importance.
 
 **What needs my attention?** This is the question the maintainer opens the app with, and the app should answer it before they look for anything. A check that failed, a server left running in a worktree nobody is using, a package whose source has moved past its last release without a version change, a translation that has fallen behind its English source, a release whose size grew beyond what its last one measured. Each of these is a reason to act, and each is shown with what it means and what can be done about it. When nothing needs attention, the app says so plainly instead of showing a full screen of green.
 
 **What is going on right now?** Every worktree on the machine, what branch it is on and how far that branch has moved from `main`, whether it has uncommitted work, and what is running from it: servers, checks, builds. This is the view that replaces a row of terminals. It covers worktrees wherever they live, including those an agent harness creates outside the main checkout.
 
+**What is being worked on?** Which packages have a change in progress, on which branches, and with which pull requests, and which issues are open against each package. A package with a branch changing it and a pull request open for it reads differently from one nobody is touching, and the open issues say what is known to be wrong or wanted. This is what the maintainer needs to decide what to review next and what a release would carry.
+
 **Where does each package stand?** A package's story is its position between the code in a worktree and the version people have installed: what version npm serves, how much has changed since, whether the change is ready to release, and what the next release would carry. Around that sits what the package ships to the people who use it: whether it is public or internal, its documentation and how complete it is, the languages it is translated into, how large it is, and whether it has a dev environment, a demo, or a page on the documentation site to open. The point is not to list these facts but to let the maintainer judge a package at a glance and find the detail when they need it. The same package can also be compared across worktrees, since the question during review is often "what does this branch change about it?"
 
 The facts the app shows are the ones the repository's own tooling reports, never a separate computation of them. A worktree on another branch can follow different rules, and the answer that matters for that branch is the one its own tooling gives.
+
+Two kinds of information come from elsewhere, because the repository's tooling does not own them. Which packages a branch changes comes from Git, so a branch whose tooling is too old to report its packages still shows what it is working on. Issues and pull requests come from GitHub, read with the maintainer's own sign-in and shown with how old they are. The app only reads them: it never comments, labels, merges, or closes.
 
 ## What it does
 

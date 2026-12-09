@@ -9,6 +9,7 @@ Shared packages, apps, and project standards for and by [coden.agency](https://c
 ### Applications
 
 - `apps/demo`: Deployed app aggregating every package's demo/ output into one surface.
+- `apps/dev`: Local app that shows every worktree of this repository and the standing of its packages.
 - `apps/docs`: Documentation site that publishes every package README, public docs, and assets.
 - `apps/www`: The CodenHub site: landing page, package list and package pages, and search across the docs.
 

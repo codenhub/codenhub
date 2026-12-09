@@ -1,0 +1,25 @@
+{
+  "name": "@codenhub/dev",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Local app that shows every worktree of this repository and the standing of its packages.",
+  "type": "module",
+  "scripts": {
+    "build": "vite build",
+    "dev": "vite build && node server/main.ts",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc -b"
+  },
+  "devDependencies": {
+    "@codenhub/icons": "workspace:*",
+    "@codenhub/styles": "workspace:*",
+    "@codenhub/theme": "workspace:*",
+    "@fontsource-variable/inter": "catalog:",
+    "@types/node": "catalog:",
+    "frisket": "workspace:*",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:"
+  }
+}

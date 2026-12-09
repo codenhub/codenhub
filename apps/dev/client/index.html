@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>CodenHub dev</title>
+    <script type="module" src="./main.ts"></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <div class="app">
+      <aside class="sidebar">
+        <div class="brand">
+          CodenHub
+          <span class="brand-suffix">dev</span>
+        </div>
+        <div class="switcher">
+          <button
+            id="worktree-button"
+            class="switcher-button"
+            type="button"
+            popovertarget="worktree-menu"
+            aria-haspopup="true"
+          >
+            <i id="worktree-icon" class="ic-house" aria-hidden="true"></i>
+            <span class="switcher-text">
+              <span class="switcher-caption">Worktree</span>
+              <span id="worktree-name" class="switcher-name">Main checkout</span>
+            </span>
+            <i class="ic-chevrons-up-down" aria-hidden="true"></i>
+          </button>
+          <div id="worktree-menu" class="menu" popover aria-label="Worktrees"></div>
+        </div>
+        <nav class="nav tabs" aria-label="Views">
+          <a class="nav-item" href="#/" data-view="overview">
+            <i class="ic-layout-dashboard" aria-hidden="true"></i>
+            <span class="nav-label">Overview</span>
+            <span id="count-overview" class="count" hidden></span>
+          </a>
+          <a class="nav-item" href="#/packages" data-view="packages">
+            <i class="ic-package" aria-hidden="true"></i>
+            <span class="nav-label">Packages</span>
+            <span id="count-packages" class="count" hidden></span>
+          </a>
+          <a class="nav-item" href="#/github" data-view="github">
+            <i class="ic-git-pull-request" aria-hidden="true"></i>
+            <span class="nav-label">Issues &amp; PRs</span>
+            <span id="count-github" class="count" hidden></span>
+          </a>
+        </nav>
+        <div class="sidebar-footer">
+          <span id="connection" class="connection" role="status">Connecting</span>
+          <button id="refresh" class="icon-button" type="button" title="Read everything again">
+            <i class="ic-refresh-cw" aria-hidden="true"></i>
+            <span class="visually-hidden">Read everything again</span>
+          </button>
+          <button id="theme-toggle" class="icon-button" type="button" title="Switch between light and dark">
+            <i class="ic-sun-moon" aria-hidden="true"></i>
+            <span class="visually-hidden">Switch between light and dark</span>
+          </button>
+        </div>
+      </aside>
+      <main id="main" class="frame" tabindex="-1"></main>
+    </div>
+  </body>
+</html>
