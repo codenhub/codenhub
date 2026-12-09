@@ -171,7 +171,7 @@
        square -- `aspect-ratio` ties its width to whatever height it lands on
        -- so a surviving floor would keep the button bigger than its own glyph
        however tight the padding asked to be. */
-    --_floor: var(--_sm-h, var(--_lg-h, var(--control-height)));
+    --_floor: var(--_sm-h, var(--_lg-h, var(--_group-h, var(--control-height))));
     --_xs-floor: var(--_m-p-xs) 0px;
     --_psm-icon-floor: var(--_m-icon) var(--_m-p-sm) 0px;
     --_plg-icon-floor: var(--_m-icon) var(--_m-p-lg) 0px;
@@ -210,9 +210,10 @@
        adds nothing; it makes the line invalid, and the padding fall back to
        the steps below, while the token is unset, so a page with no density
        token renders as before. A padding step and an icon button keep their
-       own padding, ahead of it. Inside an `.input-group`, which resets the
-       token on what it holds, the group's says whether one is set. */
-    --_ct-py: calc(var(--control-text, var(--_group-ct)) * 0 + (var(--_floor) - 1lh) / 2 - var(--_width));
+       own padding, ahead of it. Inside an `.input-group` the padding always
+       comes from the height, which is the group's, since the group sets the
+       text and resets the token on what it holds. */
+    --_ct-py: calc(var(--control-text, var(--_group-h)) * 0 + (var(--_floor) - 1lh) / 2 - var(--_width));
     padding-block: var(
       --_plg-py,
       var(
