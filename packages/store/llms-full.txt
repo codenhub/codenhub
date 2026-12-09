@@ -369,7 +369,7 @@ Reads never delete anything, since on Workers KV a delete is a write and a key t
 - **In a browser**, when the app starts, or from a `setInterval`.
 - **On Node.js**, at startup and from a timer.
 - **In a Durable Object**, from its `alarm()`, which the object owns.
-- **In a Worker**, from a Cron Trigger. Workers KV deletes expired values itself, a minute or more after they expire, so a KV store needs `removeExpired()` only when its values must leave sooner, or expire after early 2038, past the latest expiry KV takes.
+- **In a Worker**, from a Cron Trigger. Workers KV deletes expired values itself when they expire, or 60 seconds after the write for a shorter lifetime, since KV takes no shorter one. A KV store needs `removeExpired()` only when such short-lived values must leave sooner, or when values expire after early 2038, past the latest expiry KV takes.
 
 `removeExpired()` takes its turn on every key of the store, as `clear()` does, so a value written again through the same driver object while it waits is never deleted. That order holds only within one driver object: a write through another one over the same backend, such as another process on the same directory, can land between the listing and the deletion, and be deleted. Run `removeExpired()` where nothing else writes the store's keys at the same time, such as at startup, or accept that such a write can be lost.
 
@@ -1102,12 +1102,12 @@ This is the end of the reading path. The [API reference](docs/reference/index.md
 
 ## Added
 
-- **Values that expire.** Give `createStore` a `ttl` in milliseconds, or one `set` or `update` its own through `options.ttl`, and the value reads as absent once its lifetime has passed, on every driver. Reads never delete: call `removeExpired()` from a timer, an alarm or a Cron Trigger to clear expired values out of storage. Workers KV also deletes them itself, a minute or more after they expire. See [Values that expire](docs/stores.md#values-that-expire).
-- **`getMany(keys)` and `entries()`** read many values in one call: an array in the order of the keys, or every `[key, value]` pair of the store sorted by key. IndexedDB reads them in one transaction, Workers KV 100 keys per request, and Durable Objects from one listing. See [Loading a collection](docs/stores.md#loading-a-collection).
+- **Values that expire.** Give `createStore` a `ttl` in milliseconds, or give a single `set` or `update` its own through `options.ttl`, and the value reads as absent once its lifetime has passed, on every driver. Reads never delete: call `removeExpired()` from a timer, an alarm or a Cron Trigger to clear expired values out of storage. Workers KV also deletes them itself when they expire, at the earliest 60 seconds after the write; a value that expires after early 2038 is left for `removeExpired()`. See [Values that expire](docs/stores.md#values-that-expire).
+- **`getMany(keys)` and `entries()`** read many values in one call: an array in the order of the keys, or every `[key, value]` pair of the store sorted by key. IndexedDB reads them in one transaction and Workers KV 100 keys per request; Durable Objects read `entries()` from one listing, and `getMany` one key at a time. See [Loading a collection](docs/stores.md#loading-a-collection).
 - **`skipInvalid: true`** on `getMany` and `entries` resolves with the values that could be read and the keys of the ones that couldn't, instead of failing the whole read for one bad value. See [Skipping values that can't be read](docs/stores.md#skipping-values-that-cant-be-read).
 - **Optional driver methods** for custom drivers: `expiries(prefix)`, `getMany(keys)` and `entries(prefix)`, so a backend that can answer in fewer requests does. See [Writing a driver](docs/drivers.md#writing-a-driver).
 
 ## Changed
 
-- **A value written with a `ttl` is stored with a header**, `!e:<expiry>;` before its JSON, and `set` receives the expiry as a third argument. Values written without a `ttl`, including everything 0.1.0 wrote, stay plain JSON. A custom driver that parses the text it stores, rather than storing it as it is, has to keep the header. Going back to 0.1.0 reads a value with a header as `store.invalid_value`.
+- **A value written with a `ttl` is stored with a header**, `!e:<expiry>;` before its JSON, and `set` receives the expiry as a third argument. Values without an expiry, including everything 0.1.0 wrote, stay plain JSON; an `update` without a `ttl` keeps the expiry, and the header, of the value it replaces. A custom driver that parses the text it stores, rather than storing it as it is, has to keep the header. Going back to 0.1.0 reads a value with a header as `store.invalid_value`.
 - **`indexedDbDriver` adds a second object store** for expiries. A database 0.1.0 created is upgraded to one version higher the first time 0.2.0 opens it, and keeps its values; a tab still running 0.1.0 closes its connection, so the upgrade isn't blocked, and reopens it on its next call.

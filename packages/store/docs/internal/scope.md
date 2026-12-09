@@ -14,7 +14,7 @@ Up to 0.0.2 the package held one typed object per storage key, read and written 
 
 ## 2. Scope
 
-### In scope (0.1)
+### In scope
 
 - `createStore({ driver, prefix, schema })`: asynchronous `get`, `set`, `has`, `delete`, `update`, `keys` and `clear` over the keys under one prefix.
 - From 0.2.0, reading many values in one call: `getMany` and `entries` (decision 13).
@@ -25,7 +25,7 @@ Up to 0.0.2 the package held one typed object per storage key, read and written 
 - From 0.2.0, expiry: `ttl`, and `removeExpired()` (decision 7).
 - `StoreError` with four `store.*` codes, and the `storeErrors` dictionary of user-facing messages.
 
-### Out of scope (0.1)
+### Out of scope
 
 - A synchronous store (roadmap, Later / Possible).
 - Values JSON cannot hold, such as `Date` or `Blob` (decision 4).

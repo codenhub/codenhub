@@ -191,7 +191,7 @@ Reads never delete anything, since on Workers KV a delete is a write and a key t
 - **In a browser**, when the app starts, or from a `setInterval`.
 - **On Node.js**, at startup and from a timer.
 - **In a Durable Object**, from its `alarm()`, which the object owns.
-- **In a Worker**, from a Cron Trigger. Workers KV deletes expired values itself, a minute or more after they expire, so a KV store needs `removeExpired()` only when its values must leave sooner, or expire after early 2038, past the latest expiry KV takes.
+- **In a Worker**, from a Cron Trigger. Workers KV deletes expired values itself when they expire, or 60 seconds after the write for a shorter lifetime, since KV takes no shorter one. A KV store needs `removeExpired()` only when such short-lived values must leave sooner, or when values expire after early 2038, past the latest expiry KV takes.
 
 `removeExpired()` takes its turn on every key of the store, as `clear()` does, so a value written again through the same driver object while it waits is never deleted. That order holds only within one driver object: a write through another one over the same backend, such as another process on the same directory, can land between the listing and the deletion, and be deleted. Run `removeExpired()` where nothing else writes the store's keys at the same time, such as at startup, or accept that such a write can be lost.
 
