@@ -110,6 +110,7 @@ Every failure prints one line to standard error, starting with `frisket:`, write
 - `frisket.config.mjs: source 2 is not a source; it needs a name, isClass, and css.` — usually a package's source function listed without calling it, as `styles` where `styles()` was meant.
 - `frisket.config.mjs: source 1, @acme/badges, has no delivery; give it { replaces: ["…"] } or { module: "…", after: "…" }.` — a source written without a [`delivery`](writing-a-source.md#delivery).
 - `frisket.config.mjs: content is not a list of paths or globs.`
+- `frisket.config.mjs: keep holds "table td", which is not one element, class, id, or attribute name; …` — an entry is a whole selector, or an attribute with a value. Write each name on its own, as `"table"` or `"[data-theme]"`.
 - `frisket.config.mjs: output is not a file to write; name a stylesheet, as in output: "static/app.css".` — `output` is not a string, is empty, or is `-`.
 
 **The files**

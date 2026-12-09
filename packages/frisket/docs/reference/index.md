@@ -174,6 +174,7 @@ has(name: string): boolean;
 export interface Config {
     readonly sources: readonly Source[];
     readonly content?: readonly string[];
+    readonly keep?: readonly string[];
     readonly output?: string;
 }
 ```
@@ -187,6 +188,14 @@ readonly content?: readonly string[];
 ```
 
 Files to read for classes, as paths or globs.
+
+#### Config › keep
+
+```ts
+readonly keep?: readonly string[];
+```
+
+What to treat as found though no file shows it, each entry one element, class, id, or attribute name written as in a selector: `"table"`, `".prose"`, `"#app"`, or `"[data-theme]"`.
 
 #### Config › output
 

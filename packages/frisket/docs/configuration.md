@@ -1,6 +1,6 @@
 ---
 title: Configuration
-description: The config file, the sources, content, and output it lists, and css(file) for a stylesheet of your own.
+description: The config file, the sources, content, keep, and output it lists, and css(file) for a stylesheet of your own.
 order: 1
 ---
 
@@ -79,6 +79,21 @@ An entry is read relative to the folder the command runs in, or, for the plugins
 
 `content` must be an array of strings, and none may be empty; anything else fails naming the plugin, with an example of the right form.
 
+## `keep`
+
+`keep` names what to treat as found though no file shows it, for markup `frisket` cannot read: a component inside `node_modules`, HTML from a CMS or a database, or an attribute a script from another package sets, such as a theme switcher's `data-theme`. It is optional, and every route reads it.
+
+```js
+export default {
+  sources: [css("./src/widgets.css")],
+  keep: ["table", ".prose", "#app", "[data-theme]"],
+};
+```
+
+Each entry is one name, written as a selector writes it: an element (`table`), a class (`.prose`), an id (`#app`), or an attribute (`[data-theme]`, without a value). An entry keeps every rule that only it was missing, so `table` keeps `table { … }`, `table td { … }` when a file shows `td`, and every other rule a missing `table` would have dropped. A class goes to the source that claims it, as a class a file names does.
+
+`keep` must be an array of such names. A whole selector, as `"table td"`, or an attribute with a value, as `"[data-theme=dark]"`, fails naming the entry.
+
 ## `output`
 
 `output` names the stylesheet `frisket build` writes, relative to the folder it runs in. It is optional: the command's `--output` takes its place when given, and one of the two is required. With `content` and `output` both in the file, the command needs no option at all:
@@ -116,7 +131,7 @@ How a rule is judged:
 - A selector that excludes what it requires, as `.btn:not(.btn, .primary)`, matches no element and goes, whatever is used.
 - A selector list keeps only its selectors that can match, so `.a, .b` becomes `.b` when only `b` is used.
 - A nested rule is judged with its outer rule's selector in place of `&`, or in front of it when it has no `&`, as the browser reads it. In `.card { color: red; .title { … } &:hover { … } }`, the `.title` rule needs both `card` and `title`, and goes when `title` is not used while the rest of `.card` stays. An outer rule left with no declaration and no nested rule goes too. The copy keeps the nesting as written.
-- An element, id, or attribute name in a selector has to show in the project's files too, in its role: `table td` needs the tags `table` and `td`, `#main` needs `id="main"`, and `[data-state=open]` needs a `data-state` attribute, never its value. A string shows every role, and [Finding classes](finding-classes.md#each-file-by-its-language) lists what each kind of file shows. Elements match without regard to case. `el.dataset.state` shows `data-state`, as the browser names it.
+- An element, id, or attribute name in a selector has to show in the project's files too, in its role: `table td` needs the tags `table` and `td`, `#main` needs `id="main"`, and `[data-state=open]` needs a `data-state` attribute, never its value. A string shows every role, and [Finding classes](finding-classes.md#each-file-by-its-language) lists what each kind of file shows, and [`keep`](#keep) names what no file can. Elements match without regard to case. `el.dataset.state` shows `data-state`, as the browser names it.
 - `*`, `html`, `body`, `:root`, a pseudo-class or pseudo-element such as `:hover` or `::before`, and `[open]`, which the browser sets itself on an opened `<details>` or `<dialog>`, need nothing. So a rule such as `body { … }` or `:root { … }` always stays, and so do `@font-face`, `@keyframes`, and `@property`.
 - Inside `@media`, `@supports`, `@layer`, or `@container`, each rule is judged the same way. A `@layer` block left empty stays, because where a layer first appears fixes its place in the cascade.
 

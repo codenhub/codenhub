@@ -2,12 +2,12 @@
 
 > Experimental build tool that reads a project's files, finds the classes they name, and writes only the CSS those classes need, from the sources a configuration lists, as the `frisket build` command, the `frisket/vite` plugin, or the `frisket/postcss` plugin. Node.js 24 or newer.
 
-A configuration (`frisket.config.js` or `frisket.config.mjs`, default export) lists `sources` and, optionally, `content` globs and the `output` stylesheet `frisket build` writes. A project's own stylesheet is a source through `css(file)` from `frisket`; `@codenhub/styles` and `@codenhub/icons` export theirs from `/frisket`. Classes, elements, ids, and attributes are found by reading each file by its language, never by running code, so a class name built at runtime is never found. The PostCSS plugin must come before `postcss-import`. The root export also holds the `Source` interface and the CSS helpers a package's source writes its rules with.
+A configuration (`frisket.config.js` or `frisket.config.mjs`, default export) lists `sources` and, optionally, `content` globs, the names to `keep` though no file shows them, and the `output` stylesheet `frisket build` writes. A project's own stylesheet is a source through `css(file)` from `frisket`; `@codenhub/styles` and `@codenhub/icons` export theirs from `/frisket`. Classes, elements, ids, and attributes are found by reading each file by its language, never by running code, so a class name built at runtime is never found. The PostCSS plugin must come before `postcss-import`. The root export also holds the `Source` interface and the CSS helpers a package's source writes its rules with.
 
 ## Documentation
 
 - [Documentation overview](docs/index.md): What frisket does, installation, a quick start, and the reading path.
-- [Configuration](docs/configuration.md): The config file, `sources`, `content`, and `css(file)`, with what it trims and what it does not do.
+- [Configuration](docs/configuration.md): The config file, `sources`, `content`, `keep`, and `css(file)`, with what it trims and what it does not do.
 - [Finding classes](docs/finding-classes.md): How each file is read by its language, which words count, which files each route reads, and how copies are skipped.
 - [The command](docs/command.md): `frisket build`, its options, its output, when it refuses to overwrite, and every error.
 - [Vite plugin](docs/vite.md): Setup, replaced imports, a source's own stylesheet, live update, and errors.

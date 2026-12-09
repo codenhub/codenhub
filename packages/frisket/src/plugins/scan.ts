@@ -33,6 +33,8 @@ export interface ScanOptions {
   content: readonly string[];
   // The sources, which claim the words worth keeping and tell a copy of their own files.
   claims: Claims;
+  // What the `keep` option shows, as found whatever the files show.
+  keep: Shown;
 }
 
 /* The extensions bundlers process as CSS. A property value is a word too, and
@@ -120,12 +122,12 @@ export class ProjectScan {
   }
 
   classes(): Set<string> {
-    return new Set(this.#classes.keys());
+    return new Set([...this.#classes.keys(), ...this.#options.keep.classes]);
   }
 
   // The elements, ids, and attributes the project's files name, marked as `Shown` marks them.
   names(): Set<string> {
-    return new Set(this.#names.keys());
+    return new Set([...this.#names.keys(), ...this.#options.keep.names]);
   }
 
   // The files read, which a build in watch mode watches, each `.gitignore` above the root included.

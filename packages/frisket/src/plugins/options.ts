@@ -1,16 +1,21 @@
-import { checkConfig, MIN_NODE_MAJOR } from "../claims.ts";
+import { checkConfig, MIN_NODE_MAJOR, type Shown, shownByKeep } from "../claims.ts";
 import type { Config } from "../source.ts";
 import { pluginError } from "./errors.ts";
 
 /* What both plugins take, checked the same way: the content first, so a
    mistake in it reads with an example of the right form, then the sources. */
-export function readOptions(label: string, config: Config): { sources: Config["sources"]; content: readonly string[] } {
+export function readOptions(
+  label: string,
+  config: Config,
+): { sources: Config["sources"]; content: readonly string[]; keep: Shown } {
   assertNodeVersion(label, process.versions.node);
 
   const content = readContentOption(label, (config ?? {}) as Config);
 
   try {
-    return { sources: checkConfig(config, "the configuration", "pass frisket({ sources: [...] })").sources, content };
+    const { sources, keep } = checkConfig(config, "the configuration", "pass frisket({ sources: [...] })");
+
+    return { sources, content, keep: shownByKeep(keep ?? [], "the configuration") };
   } catch (error) {
     throw pluginError(label, (error as Error).message);
   }
