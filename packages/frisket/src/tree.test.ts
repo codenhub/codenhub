@@ -27,6 +27,17 @@ describe("canMatch", () => {
     // Not classes: a number, an attribute value, a string.
     ['[data-x=".card"]', true],
     ["a[href$=.pdf]", true],
+    // A compound that requires what its own `:not()` excludes matches no element.
+    [".btn:not(.btn)", false],
+    [":where(.btn:not(.primary,.btn))", false],
+    ["button:not(button)", false],
+    ["[open]:not([open])", false],
+    ["#main:not(#main)", false],
+    // Only an argument that is exactly a required simple selector: these can match.
+    [".btn:not(.btn.primary)", true],
+    [".btn :not(.btn)", true],
+    [".btn:not(.primary)", true],
+    [".btn:not(.primary),.primary", true],
   ])("%s -> %s", (selector, expected) => {
     expect(canMatch(selector, used)).toBe(expected);
   });
@@ -144,6 +155,13 @@ describe("purge", () => {
     it("claims the classes a nested selector names", () => {
       expect([...classesOf(parse(CARD))]).toEqual(["card", "title"]);
     });
+  });
+
+  it("drops a selector that excludes what it requires, and still claims its classes", () => {
+    const css = ":where(.btn:not(.btn,.primary)){color:red}.btn{color:blue}";
+
+    expect(purged(css, "btn", "primary")).toBe(".btn{color:blue}");
+    expect([...classesOf(parse(css))]).toEqual(["btn", "primary"]);
   });
 
   it("reads an escape outside Unicode as U+FFFD rather than throwing", () => {

@@ -240,7 +240,11 @@ export function unescapeIdent(raw: string): string {
  * one is enough. `onClass`, when given, is told every class name it reads.
  */
 export function canMatch(selector: string, used: ClassSet, onClass?: (name: string) => void): boolean {
-  let isMatch = true;
+  let isMatch = !excludesItself(selector);
+
+  if (!isMatch && onClass === undefined) {
+    return false;
+  }
 
   for (let i = 0; i < selector.length; i++) {
     const next = skipInert(selector, i);
@@ -295,6 +299,62 @@ export function canMatch(selector: string, used: ClassSet, onClass?: (name: stri
   }
 
   return isMatch;
+}
+
+/* Whether a compound of the selector requires a simple selector its own
+   `:not()` excludes, as `.btn:not(.btn,.primary)`, so no element matches it.
+   Only an argument that is exactly one of the compound's simple selectors
+   counts; the selectors inside `:is()` and the like are read by `canMatch`. */
+function excludesItself(selector: string): boolean {
+  let required = new Set<string>();
+  let excluded: string[] = [];
+  const isDead = (): boolean => excluded.some((argument) => required.has(argument));
+
+  for (let i = 0; i < selector.length; i++) {
+    const char = selector[i]!;
+
+    if (/[\s>+~,]/.test(char)) {
+      // A combinator ends the compound, and a comma the selector.
+      if (isDead()) {
+        return true;
+      }
+      required = new Set();
+      excluded = [];
+      continue;
+    }
+
+    const start = i;
+
+    if (char === "[") {
+      i = findTop(selector, i + 1, selector.length, "]");
+      required.add(selector.slice(start, i + 1));
+    } else if (char === ":") {
+      const pseudo = /^::?([\w-]+)(\()?/.exec(selector.slice(i));
+
+      if (pseudo === null) {
+        continue;
+      }
+      i += pseudo[0].length - 1;
+      if (pseudo[2] !== undefined) {
+        const close = findTop(selector, i + 1, selector.length, ")");
+
+        if (pseudo[1] === "not") {
+          excluded.push(...splitTop(selector.slice(i + 1, close), ",").map((argument) => argument.trim()));
+        }
+        i = close;
+      }
+    } else {
+      const raw = IDENT.exec(selector.slice(char === "." || char === "#" ? i + 1 : i))?.[0];
+
+      if (raw === undefined) {
+        continue;
+      }
+      i += raw.length - (char === "." || char === "#" ? 0 : 1);
+      required.add(selector.slice(start, i + 1));
+    }
+  }
+
+  return isDead();
 }
 
 /** Every class name a selector in the tree reads, required or not. */
