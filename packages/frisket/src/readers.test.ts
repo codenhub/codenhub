@@ -137,6 +137,10 @@ describe("script", () => {
     expect(shown("app.js", code).attributes.has(attribute)).toBe(true);
   });
 
+  it("shows no attribute for a property a stylesheet matches with a pseudo-class", () => {
+    expect(shown("app.js", "el.disabled = true; box.checked = false;").attributes).toEqual(new Set());
+  });
+
   it("shows no attribute for a variable named as such a property", () => {
     expect(shown("app.js", "const hidden = 1; let ariaLabel;").attributes).toEqual(new Set());
   });
