@@ -1063,15 +1063,22 @@ Under Vite, an entry that matched at startup and later matches nothing, because 
 
 Build with `frisket build --no-minify` and read the output: it holds exactly what was kept, one declaration to a line, which shows whether a class was found. The [API reference](docs/reference/index.md) has the exact signature of every export.
 
-<!-- Source: docs/changelog/0.4.0.md -->
+<!-- Source: docs/changelog/0.5.0.md -->
 
-# 0.4.0
+# 0.5.0
 
 ## Added
 
-- **`output` in the config.** It names the stylesheet `frisket build` writes when no `--output` is given, so a config that lists `content` and `output` runs as `frisket build` with no option. `--output` still takes its place. The plugins write no file and ignore it. An `output` that is not a string, is empty, or is `-` fails naming the config file. [Configuration](docs/configuration.md#output) describes it.
-- **Linking the stylesheet.** [The command](docs/command.md#linking-the-stylesheet) shows where to write the output, and the link that loads it, for plain HTML, Django, Rails, and Laravel.
+- **`keep` in the config.** It names elements, classes, ids, and attribute names to treat as found though no file shows them, as in `keep: ["table", ".prose", "#app", "[data-theme]"]`, for markup `frisket` cannot read: a component inside `node_modules`, HTML from a CMS, or an attribute another package's script sets. Every route reads it. An entry that is a whole selector, or an attribute with a value, fails at startup naming the entry. [Configuration](docs/configuration.md#keep) describes it.
 
 ## Changed
 
-- **Breaking.** `LAYER_ORDER` is `@layer theme,base,components,utilities;`, and `frisket build` writes only that at the top of its output. It used to add `@layer utilities.families,utilities.icons;`, the sublayers of `@codenhub/styles` and `@codenhub/icons`, so every build named them even for a project that used neither. A source that writes into a sublayer now states that sublayer's place in its own CSS, as `@codenhub/icons` does from 0.7.2. A source that read the sublayers from `LAYER_ORDER` has to write them itself before it accepts `^0.4.0`. A page that uses both packages, with `@codenhub/icons` 0.7.2 or newer, gets the same cascade as before.
+- **Breaking.** Each file is read by its language. Markup, script, and Markdown files each have a reader that counts a word only in the role it plays: a tag name is an element, a `class` value holds classes, an `id` value is an id. So `<table>` keeps `table { … }` but no longer `.table`, and a class written only in a comment, a word of prose, or an identifier such as the keyword `switch` no longer keeps its rule. A project that listed classes built at runtime in a comment moves them into a string, as `const sizes = ["btn-lg", "btn-sm"]`, or into `keep`. Every other file, data files included, is still read word by word. [Finding classes](docs/finding-classes.md#each-file-by-its-language) lists the readers.
+- **Breaking.** Rules for elements, ids, and attribute names that no file shows are trimmed, so `table { … }` goes on a site with no table, from every source and from `css(file)`. `[open]`, which the browser sets itself, needs nothing. A project that renders markup `frisket` cannot see names it in `keep`.
+- **Nested rules are judged on their own.** In `.card { .title { … } }`, the `.title` rule used to ship whenever `card` was used, and a class only a nested rule named was never claimed, so its rule went missing. Each nested rule now stays or goes by its own selector, and a parent left with nothing in it goes.
+- **Selectors that exclude what they require go**, as `.btn:not(.btn, .primary)`, which matches no element. `@codenhub/styles` ships such selectors for `@compose`.
+- **For a source's author**, `purge` and `canMatch` judge nested rules and never-matching selectors as above, and `classesOf` reads nested selectors. A source whose CSS is flat and whose selectors can match gets the same answers as before. The `Source` interface is unchanged.
+
+## Fixed
+
+- **The dev server lost a stylesheet's rules, or a new `.gitignore`, now and then.** Saving a file empties it for a moment, and the plugin could read it then and keep the empty copy until the next change. It now waits for the text, as it already did for content files. ([#842](https://github.com/codenhub/codenhub/issues/842))
