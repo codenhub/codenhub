@@ -4,7 +4,7 @@ import path from "node:path";
 import { isInside } from "@codenhub/file-scanner";
 import type { AtRule, Plugin, Root } from "postcss";
 
-import { Claims, cssOf } from "../claims.ts";
+import { Claims, cssOf, foundIn } from "../claims.ts";
 import { expandCompose, hasCompose } from "../compose.ts";
 import { pluginError } from "../plugins/errors.ts";
 import { readOptions } from "../plugins/options.ts";
@@ -94,18 +94,19 @@ export const frisket = (config: Config): Plugin => {
 
       await scan.scanAll({ isStartup: true });
 
-      const found = claims.split(scan.classes());
+      const classes = claims.split(scan.classes());
+      const found = foundIn(scan.words());
 
       for (const { imported, match } of matched) {
         // oxlint-disable-next-line no-await-in-loop -- one import at a time, so a failure names the first that failed
-        const css = await cssOf(match.source, found.get(match.source)!, match.specifier);
+        const css = await cssOf(match.source, classes.get(match.source)!, found, match.specifier);
         const written = match.file === undefined || from === undefined ? css : rebase(css, match.file, from);
 
         imported.rule.replaceWith(postcss.parse(written, { from }).nodes);
       }
       for (const source of appended) {
         // oxlint-disable-next-line no-await-in-loop -- as above
-        root.append(postcss.parse(await cssOf(source, found.get(source)!), { from }).nodes);
+        root.append(postcss.parse(await cssOf(source, classes.get(source)!, found), { from }).nodes);
       }
 
       /* The folders read, so a bundler that watches runs this stylesheet

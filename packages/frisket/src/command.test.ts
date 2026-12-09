@@ -115,6 +115,19 @@ describe("build", () => {
     );
   });
 
+  it("drops the rules of an element, id, or attribute no file shows, and leaves classes to each source", async () => {
+    await writeFile(
+      path.join(project, "elements.config.mjs"),
+      `export default { sources: [{ name: "elements", delivery: { replaces: ["elements"] }, isClass: () => false, css: () => "button{color:red}table{color:blue}#main,[data-x]{color:green}.card{color:navy}" }] };\n`,
+    );
+
+    expect(await build("build", "--config", "elements.config.mjs", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(
+      0,
+    );
+
+    expect(await readOutput()).toBe(`/*! frisket */\n${LAYER_ORDER}button{color:red}.card{color:navy}`);
+  });
+
   it("rewrites a plain stylesheet's relative paths to reach the same files from the output", async () => {
     const widgets = path.join(project, "vendor", "widgets.css");
 

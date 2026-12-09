@@ -140,6 +140,17 @@ describe("frisket/postcss: a plain stylesheet", () => {
     expect(css).toBe(`@import "./vendor/reset.css";.widget{background:url(./vendor/badge.svg)}`);
   });
 
+  it("drops the rules of an element, id, or attribute no file shows", async () => {
+    await writeFiles({
+      "index.html": `<main id="app" data-state="open"><p class="widget">Hi</p></main>`,
+      "src/vendor/widgets.css": `${WIDGETS}main{margin:0}table{margin:0}#app,#nav{color:red}[data-state],[data-theme]{color:blue}`,
+    });
+
+    const { css } = await run(`@import "./vendor/widgets.css";`, { sources: [cssFile("src/vendor/widgets.css")] });
+
+    expect(css).toBe(`.widget{color:red}main{margin:0}#app{color:red}[data-state]{color:blue}`);
+  });
+
   it("reads the stylesheet again on each run, so an edit to it reaches the next", async () => {
     await writeFiles({ "index.html": `<p class="widget badge">Hi</p>`, "src/vendor/widgets.css": WIDGETS });
 

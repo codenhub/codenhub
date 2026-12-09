@@ -99,7 +99,7 @@ The plugins write no file of their own, so they ignore `output`, and one config 
 
 ## A stylesheet of your own: `css(file)`
 
-`css(file)` makes the source of a plain stylesheet: your own, or a third party's you copied into the project. It claims every class the stylesheet's selectors name and, given the classes found, writes the rules that can match them, with every rule that names no class.
+`css(file)` makes the source of a plain stylesheet: your own, or a third party's you copied into the project. It claims every class the stylesheet's selectors name and, given the classes found, writes the rules that can match what the project's files show.
 
 ```js
 import { css } from "frisket";
@@ -116,10 +116,13 @@ How a rule is judged:
 - A selector that excludes what it requires, as `.btn:not(.btn, .primary)`, matches no element and goes, whatever is used.
 - A selector list keeps only its selectors that can match, so `.a, .b` becomes `.b` when only `b` is used.
 - A nested rule is judged with its outer rule's selector in place of `&`, or in front of it when it has no `&`, as the browser reads it. In `.card { color: red; .title { … } &:hover { … } }`, the `.title` rule needs both `card` and `title`, and goes when `title` is not used while the rest of `.card` stays. An outer rule left with no declaration and no nested rule goes too. The copy keeps the nesting as written.
-- A rule with no class at all, such as `body`, `:root`, `@font-face`, or `@keyframes`, always stays.
+- An element, id, or attribute name in a selector has to be a word in the project's files too: `table td` needs `table` and `td`, `#main` needs `main`, and `[data-state=open]` needs `data-state`, never its value. Elements match without regard to case. `el.dataset.state` shows `data-state`, as the browser names it.
+- `*`, `html`, `body`, `:root`, a pseudo-class or pseudo-element such as `:hover` or `::before`, and `[open]`, which the browser sets itself on an opened `<details>` or `<dialog>`, need nothing. So a rule such as `body { … }` or `:root { … }` always stays, and so do `@font-face`, `@keyframes`, and `@property`.
 - Inside `@media`, `@supports`, `@layer`, or `@container`, each rule is judged the same way. A `@layer` block left empty stays, because where a layer first appears fixes its place in the cascade.
 
 `file` is read relative to the working directory: where you run `frisket build`, `vite`, or the PostCSS build. Run them from the project root, or the path names another file. The source is named after `file` in every message, as in `./src/vendor/widgets.css: cannot read ./src/vendor/widgets.css: ENOENT: …`.
+
+Elements, ids, and attributes are judged the same way in every source's CSS, a package's too, after the source writes it. Classes stay each source's to judge, since a package knows which of its classes a script outside the project sets.
 
 ### Where its CSS goes
 

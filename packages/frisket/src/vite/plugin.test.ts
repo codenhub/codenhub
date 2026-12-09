@@ -42,7 +42,7 @@ afterEach(async () => {
 const KIT = ".btn{color:red}.card{color:blue}.alert{color:green}";
 const EXTRA = ".badge{color:gray}.chip{color:black}";
 
-function kit(): Source {
+function kit(stylesheet = KIT): Source {
   const classes = new Set(["btn", "card", "alert", "badge", "chip"]);
 
   return {
@@ -50,7 +50,7 @@ function kit(): Source {
     delivery: { replaces: ["fixture-kit", "fixture-kit/extra"] },
     isClass: (word) => classes.has(word),
     isCopy: (text) => text.includes(KIT),
-    css: (found, entry) => serialize(purge(parse(entry === "fixture-kit/extra" ? EXTRA : KIT), found)),
+    css: (found, entry) => serialize(purge(parse(entry === "fixture-kit/extra" ? EXTRA : stylesheet), found)),
   };
 }
 
@@ -187,6 +187,15 @@ describe("frisket/vite: an import a source replaces", () => {
 
     expect(hasRuleFor(css, "btn")).toBe(true);
     expect(hasRuleFor(css, "card")).toBe(false);
+  });
+
+  it("drops the rules of an element no file shows, and keeps those of one a file does", async () => {
+    await writeFiles({ "index.html": PAGE(`<button class="btn">Save</button>`), "main.js": `import "fixture-kit";\n` });
+
+    const { css } = await build([kit(`${KIT}table{color:navy}button{color:teal}`)]);
+
+    expect(css).not.toContain("table{");
+    expect(css).toContain("button{color:teal}");
   });
 
   it("writes each entry the source names for that entry", async () => {
@@ -1177,6 +1186,25 @@ import "./view.js";
       },
       undefined,
       { server: { host: "127.0.0.1", port: 0, watch: { ignored: [view] } } },
+    );
+  });
+
+  it("updates a stylesheet when a file shows a new element, though it names the same classes", async () => {
+    await writeFiles({ ...SCRIPT_PAGE, "view.js": VIEW(BUTTON) });
+    await withDevServer(
+      async (dev) => {
+        const stylesheet = await loadPage(dev);
+
+        expect(await dev.fetch(stylesheet, "text/css")).not.toContain("table{");
+
+        const from = dev.messages.length;
+
+        await writeFiles({ "view.js": VIEW(`${BUTTON}<table></table>`) });
+        await dev.waitFor((message) => updates(message, stylesheet), from);
+
+        expect(await dev.fetch(stylesheet, "text/css")).toContain("table{color:navy}");
+      },
+      { sources: [kit(`${KIT}table{color:navy}`)] },
     );
   });
 

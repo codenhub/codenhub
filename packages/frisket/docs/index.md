@@ -64,7 +64,7 @@ Then build:
 npx frisket build --content "templates/**/*.html" --output static/app.css
 ```
 
-`static/app.css` now holds `.widget` and `body`, and not `.gadget`, which no template names. The `body` rule stays because it names no class: `frisket` removes only a rule whose classes are all missing. The file starts with a comment and a `@layer` statement, which [The command](command.md#what-it-writes) explains. Link it from your layout once, as [Linking the stylesheet](command.md#linking-the-stylesheet) shows for each kind of project, and move `content` and `output` into the [configuration](configuration.md#output) to run the command with no option.
+`static/app.css` now holds `.widget` and `body`, and not `.gadget`, which no template names. The `body` rule stays because every page has a body: `frisket` removes a rule only when a class, element, id, or attribute it requires is missing from the project's files. The file starts with a comment and a `@layer` statement, which [The command](command.md#what-it-writes) explains. Link it from your layout once, as [Linking the stylesheet](command.md#linking-the-stylesheet) shows for each kind of project, and move `content` and `output` into the [configuration](configuration.md#output) to run the command with no option.
 
 ## Requirements
 

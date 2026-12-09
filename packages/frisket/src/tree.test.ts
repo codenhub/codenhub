@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { canMatch, classesOf, classSelector, format, parse, purge, serialize } from "./tree.ts";
+import { canMatch, classesOf, classSelector, format, parse, purge, serialize, trimFound } from "./tree.ts";
 
 const purged = (css: string, ...used: string[]) => serialize(purge(parse(css), new Set(used)));
 
@@ -167,6 +167,79 @@ describe("purge", () => {
   it("reads an escape outside Unicode as U+FFFD rather than throwing", () => {
     expect(canMatch(String.raw`.\FFFFFF`, new Set(["�"]))).toBe(true);
     expect(canMatch(String.raw`.\0 x`, new Set(["�x"]))).toBe(true);
+  });
+});
+
+describe("trimFound", () => {
+  // `words` are what the files show; element names are compared as written in lowercase.
+  const trimmed = (css: string, ...words: string[]) =>
+    serialize(
+      trimFound(parse(css), {
+        elements: new Set(words.map((word) => word.toLowerCase())),
+        ids: new Set(words),
+        attributes: new Set(words),
+      }),
+    );
+  const isKept = (selector: string, ...words: string[]) => trimmed(`${selector}{color:red}`, ...words) !== "";
+
+  it.each([
+    // Elements, without regard to case.
+    ["table", ["table"], true],
+    ["table", [], false],
+    ["TABLE", ["table"], true],
+    ["table td", ["table"], false],
+    ["table td", ["table", "td"], true],
+    // Ids and attribute names; an attribute's value is never required.
+    ["#main", ["main"], true],
+    ["#main", [], false],
+    ["[data-state=open]", ["data-state"], true],
+    ['[data-state="open" i]', [], false],
+    ["[ data-state ]", ["data-state"], true],
+    // The browser sets `open` on a `<details>` or `<dialog>` itself.
+    ["details[open]", ["details"], true],
+    // Classes are each source's to judge.
+    [".btn", [], true],
+    [".card table", ["table"], true],
+    [".card table", [], false],
+    // What requires nothing.
+    ["*", [], true],
+    ["html", [], true],
+    ["body > *", [], true],
+    [":root", [], true],
+    ["::before", [], true],
+    ["::-webkit-scrollbar", [], true],
+    [":lang(fr)", [], true],
+    ["::part(label)", [], true],
+    [":nth-child(2n of li)", [], true],
+    ["*|*", [], true],
+    // Inside `:not()` nothing is required, and of `:is()`'s selectors one is enough.
+    [":not(table)", [], true],
+    [":is(table,ul) li", ["ul", "li"], true],
+    [":where(table,ul)", [], false],
+    ["a:has(img)", ["a"], false],
+    // A namespace prefix is not an element.
+    ["svg|circle", ["circle"], true],
+  ] as const)("%s, found %j -> %s", (selector, words, expected) => {
+    expect(isKept(selector, ...words)).toBe(expected);
+  });
+
+  it("keeps only the selectors of a list that can match", () => {
+    expect(trimmed("table,ul,.btn{color:red}", "ul")).toBe("ul,.btn{color:red}");
+  });
+
+  it("judges nested rules by their parent's selector", () => {
+    expect(trimmed("table{color:red;td{color:blue}}", "table")).toBe("table{color:red;}");
+    expect(trimmed(".card{&#main{color:blue}}")).toBe("");
+  });
+
+  it("keeps at-rules that hold no selectors whole", () => {
+    const css = "@font-face{font-family:x}@keyframes spin{from{rotate:0}to{rotate:1turn}}";
+
+    expect(trimmed(css)).toBe(css);
+  });
+
+  it("drops a selector that excludes what it requires", () => {
+    expect(trimmed("table:not(table){color:red}", "table")).toBe("");
   });
 });
 

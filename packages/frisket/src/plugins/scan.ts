@@ -15,7 +15,7 @@ import {
   type WalkOptions,
 } from "@codenhub/file-scanner";
 
-import type { Claims } from "../claims.ts";
+import { type Claims, NOTHING, type Shown } from "../claims.ts";
 import { cannotRead, pluginError } from "./errors.ts";
 
 export interface ScanOptions {
@@ -38,19 +38,19 @@ export interface ScanOptions {
 /* The extensions bundlers process as CSS. A property value is a word too, and
    `border: 1px solid` would keep `.solid`. */
 const STYLESHEET = /\.(?:css|less|sass|scss|styl|stylus|pcss|postcss|sss)$/i;
-const NONE: ReadonlySet<string> = new Set();
 
 export type FileEvent = "create" | "update" | "delete";
 
-/* The classes each file names, and how many files name each class, so a
+/* What each file shows, and how many files show each class and word, so a
    change re-reads that file alone and still knows whether the project as a
-   whole gained or lost a class. */
+   whole gained or lost one. */
 export class ProjectScan {
   readonly #options: ScanOptions;
   readonly #skip: ReadonlySet<string>;
   #named: Set<string> = new Set();
-  #byFile = new Map<string, ReadonlySet<string>>();
-  #counts = new Map<string, number>();
+  #byFile = new Map<string, Shown>();
+  #classes = new Map<string, number>();
+  #words = new Map<string, number>();
 
   constructor(options: ScanOptions) {
     this.#options = options;
@@ -60,44 +60,38 @@ export class ProjectScan {
     );
   }
 
-  // Whether the project names a different set of classes than before. What was read stays until every file is read again.
-  /* Whether reading every file changed the set of classes. A `content` entry
+  /* Whether reading every file changed the classes or words. A `content` entry
      that matches no file fails startup; once running, it matches nothing, as
      when its last file is deleted. */
   async scanAll({ isStartup }: { isStartup: boolean }): Promise<boolean> {
     const named = findNamed(this.#options, isStartup);
-    const byFile = new Map<string, ReadonlySet<string>>();
+    const byFile = new Map<string, Shown>();
 
     for (const file of named) {
       // oxlint-disable-next-line no-await-in-loop -- one file at a time, so a large project holds one file's text
-      byFile.set(file, await this.#classesIn(readNamed(this.#options.label, file)));
+      byFile.set(file, await this.#read(readNamed(this.#options.label, file)));
     }
     for (const file of walk(this.#options.label, { root: this.#options.root, skip: this.#skip })) {
       if (!named.has(file) && !STYLESHEET.test(file)) {
         // oxlint-disable-next-line no-await-in-loop -- as above
-        byFile.set(file, await this.#classesIn(readWalked(this.#options.label, file)));
+        byFile.set(file, await this.#read(readWalked(this.#options.label, file)));
       }
     }
 
-    const counts = new Map<string, number>();
-
-    for (const names of byFile.values()) {
-      for (const name of names) {
-        counts.set(name, (counts.get(name) ?? 0) + 1);
-      }
-    }
-
-    const isChanged = counts.size !== this.#counts.size || [...counts.keys()].some((name) => !this.#counts.has(name));
+    const classes = countAll([...byFile.values()].map((shown) => shown.classes));
+    const words = countAll([...byFile.values()].map((shown) => shown.words));
+    const isChanged = !isSameKeys(classes, this.#classes) || !isSameKeys(words, this.#words);
 
     this.#named = named;
     this.#byFile = byFile;
-    this.#counts = counts;
+    this.#classes = classes;
+    this.#words = words;
 
     return isChanged;
   }
 
-  /* Whether a file created, changed, or deleted since changes the set of
-     classes the project names. A file the scan does not read changes
+  /* Whether a file created, changed, or deleted since changes the classes or
+     words the project shows. A file the scan does not read changes
      nothing, and a `.gitignore` the walk reads changes which files it reads,
      so every file is read again. */
   async change(file: string, event: FileEvent): Promise<boolean> {
@@ -115,18 +109,23 @@ export class ProjectScan {
       this.#named.add(file);
       await waitUntilWritten(file);
 
-      return this.#record(file, await this.#classesIn(readNamed(this.#options.label, file)));
+      return this.#record(file, await this.#read(readNamed(this.#options.label, file)));
     }
     if (STYLESHEET.test(file) || !isWalkedOrFail(this.#options.label, { root, skip: this.#skip }, file)) {
       return false;
     }
     await waitUntilWritten(file);
 
-    return this.#record(file, await this.#classesIn(readWalked(this.#options.label, file)));
+    return this.#record(file, await this.#read(readWalked(this.#options.label, file)));
   }
 
   classes(): Set<string> {
-    return new Set(this.#counts.keys());
+    return new Set(this.#classes.keys());
+  }
+
+  // Every word the project's files hold, for the elements, ids, and attributes they may name.
+  words(): Set<string> {
+    return new Set(this.#words.keys());
   }
 
   // The files read, which a build in watch mode watches, each `.gitignore` above the root included.
@@ -146,44 +145,70 @@ export class ProjectScan {
     );
   }
 
-  // Whether giving the file these classes, or none once it is gone, adds a class no other file names or removes the last file naming one.
-  #record(file: string, names: ReadonlySet<string> | undefined): boolean {
-    const before = this.#byFile.get(file) ?? NONE;
-    const after = names ?? NONE;
-    let isChanged = false;
+  // Whether what the file shows now, or nothing once it is gone, adds a class or word no other file shows or removes the last file showing one.
+  #record(file: string, shown: Shown | undefined): boolean {
+    const before = this.#byFile.get(file) ?? NOTHING;
+    const after = shown ?? NOTHING;
+    // Both are counted, so neither `||` may skip the second.
+    const isClassChanged = recount(this.#classes, before.classes, after.classes);
+    const isWordChanged = recount(this.#words, before.words, after.words);
 
-    for (const name of before) {
-      if (!after.has(name)) {
-        const count = (this.#counts.get(name) ?? 1) - 1;
-
-        isChanged ||= count === 0;
-        if (count === 0) {
-          this.#counts.delete(name);
-        } else {
-          this.#counts.set(name, count);
-        }
-      }
-    }
-    for (const name of after) {
-      if (!before.has(name)) {
-        const count = (this.#counts.get(name) ?? 0) + 1;
-
-        isChanged ||= count === 1;
-        this.#counts.set(name, count);
-      }
-    }
-    if (names === undefined) {
+    if (shown === undefined) {
       this.#byFile.delete(file);
     } else {
-      this.#byFile.set(file, names);
+      this.#byFile.set(file, shown);
     }
 
-    return isChanged;
+    return isClassChanged || isWordChanged;
   }
 
-  async #classesIn(text: string | undefined): Promise<ReadonlySet<string>> {
-    return text === undefined ? NONE : this.#options.claims.classesIn(text);
+  async #read(text: string | undefined): Promise<Shown> {
+    return text === undefined ? NOTHING : this.#options.claims.read(text);
   }
+}
+
+function countAll(sets: Iterable<ReadonlySet<string>>): Map<string, number> {
+  const counts = new Map<string, number>();
+
+  for (const names of sets) {
+    for (const name of names) {
+      counts.set(name, (counts.get(name) ?? 0) + 1);
+    }
+  }
+
+  return counts;
+}
+
+function isSameKeys(a: ReadonlyMap<string, number>, b: ReadonlyMap<string, number>): boolean {
+  return a.size === b.size && [...a.keys()].every((name) => b.has(name));
+}
+
+// Moves `counts` from `before` to `after`, and says whether a name was gained or lost by the project as a whole.
+function recount(counts: Map<string, number>, before: ReadonlySet<string>, after: ReadonlySet<string>): boolean {
+  let isChanged = false;
+
+  for (const name of before) {
+    if (!after.has(name)) {
+      const count = (counts.get(name) ?? 1) - 1;
+
+      isChanged ||= count === 0;
+      if (count === 0) {
+        counts.delete(name);
+      } else {
+        counts.set(name, count);
+      }
+    }
+  }
+  for (const name of after) {
+    if (!before.has(name)) {
+      const count = (counts.get(name) ?? 0) + 1;
+
+      isChanged ||= count === 1;
+      counts.set(name, count);
+    }
+  }
+
+  return isChanged;
 }
 
 // `(` starts every extglob, as `@codenhub/file-scanner` reads them.

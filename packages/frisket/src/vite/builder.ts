@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { type Claims, cssOf } from "../claims.ts";
+import { type Claims, cssOf, foundIn } from "../claims.ts";
 import type { FileEvent, ProjectScan } from "../plugins/scan.ts";
 import { rebase } from "../rebase.ts";
 import { loadStylesheets, type Source, stylesheetOf } from "../source.ts";
@@ -40,7 +40,8 @@ interface BuilderOptions {
 }
 
 /* The CSS of one configuration, written again as the files the scan reads
-   change. A source whose classes did not change is not asked again. Changes
+   change. A source whose classes did not change is not asked again, unless
+   the project's words changed, which may show an element, id, or attribute. Changes
    are handled one at a time, in the order they come, so two writes of one
    file never race and the last change is the one written. */
 export class Builder {
@@ -48,6 +49,8 @@ export class Builder {
   #queue: Promise<unknown> = Promise.resolve();
   // The classes each source was last written for; a source missing here is written on the next change.
   readonly #writtenFor = new Map<Source, ReadonlySet<string>>();
+  // The words every source was last written for.
+  #wordsWritten: ReadonlySet<string> | undefined;
   readonly #moduleCss = new Map<string, string>();
   // What a failed write changed, so the next write that succeeds still reports it.
   readonly #changed: Written = { files: [], modules: [] };
@@ -122,6 +125,14 @@ export class Builder {
   async #write(): Promise<Written> {
     const { claims, imports, modules, scan } = this.#options;
     const found = claims.split(scan.classes());
+    const words = scan.words();
+
+    if (!isSame(this.#wordsWritten, words)) {
+      this.#writtenFor.clear();
+      this.#wordsWritten = words;
+    }
+
+    const roles = foundIn(words);
     const stale = claims.sources.filter((source) => !isSame(this.#writtenFor.get(source), found.get(source)!));
 
     // Every write settles before the next change starts one, even when another fails.
@@ -133,7 +144,7 @@ export class Builder {
 
         for (const { specifier, file, from } of imports.filter((replaced) => replaced.source === source)) {
           // oxlint-disable-next-line no-await-in-loop -- one entry at a time, so a failure names the first that failed
-          const css = await cssOf(source, classes, specifier);
+          const css = await cssOf(source, classes, roles, specifier);
 
           // oxlint-disable-next-line no-await-in-loop -- as above
           if (await writeIfChanged(file, from === undefined ? css : rebase(css, from, file))) {
@@ -142,7 +153,7 @@ export class Builder {
         }
         for (const { id } of modules.filter((own) => own.source === source)) {
           // oxlint-disable-next-line no-await-in-loop -- as above
-          const css = await cssOf(source, classes);
+          const css = await cssOf(source, classes, roles);
 
           if (this.#moduleCss.get(id) !== css) {
             this.#moduleCss.set(id, css);

@@ -19,7 +19,7 @@ A selector stays when everything it requires is found in the project:
 - **Ids**: each id, as `#main`.
 - **Attributes**: the name of each attribute selector, as `data-state` in `[data-state=open]`. Its value is never required, since scripts set values, and a page that writes `data-state="closed"` will hold `open` a click later.
 
-The rest requires nothing, so it never removes a rule: `*`, `html`, `body`, `:root`, `:host`, every pseudo-class and pseudo-element that takes no selector (`:hover`, `::before`, `:lang(fr)`), and anything `frisket` does not recognize. Inside `:not()`, nothing is required. Inside `:is()`, `:where()`, and `:has()`, one of the selectors is enough.
+The rest requires nothing, so it never removes a rule: `*`, `html`, `body`, `:root`, `:host`, the attribute `open`, which the browser sets itself on a `<details>` or `<dialog>` the reader opens, every pseudo-class and pseudo-element that takes no selector (`:hover`, `::before`, `:lang(fr)`), and anything `frisket` does not recognize. Inside `:not()`, nothing is required. Inside `:is()`, `:where()`, and `:has()`, one of the selectors is enough.
 
 Combinators are not checked. `.menu > li` requires `menu` and `li`, not that the `li` sits directly inside `.menu`. Rejected: **matching structure**, which needs the rendered page, and the plugins trim before any page exists.
 
@@ -82,7 +82,7 @@ Every string shows every role, as in a script, since a CMS export or a site's YA
 
 ### Words
 
-A file of any other type is read as words: every word, read again by its parts around `:`, `.`, and `/`, counts in every role. Pug's `table.data` and Haml's `%table.data` write elements and classes without markup, and a Python or Ruby view may build HTML in its own syntax, so a reader that guessed would drop what they use. Rejected: **reading them as plain text with no roles**, which would keep no element they write.
+A file of any other type is read as words: every word, read again by its parts around `:`, `.`, and `/`, counts in every role, and `dataset.state` shows `data-state`, as in a script. Pug's `table.data` and Haml's `%table.data` write elements and classes without markup, and a Python or Ruby view may build HTML in its own syntax, so a reader that guessed would drop what they use. Rejected: **reading them as plain text with no roles**, which would keep no element they write.
 
 ### What claims a class
 
