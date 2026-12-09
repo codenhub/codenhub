@@ -102,7 +102,7 @@ A `css(file)` source reads its stylesheet again on every run, so an edit to that
 
 ## Errors
 
-The configuration is checked when `frisket(config)` is called, with the same messages as the [Vite plugin](vite.md#errors), starting with `frisket/postcss:`: a Node.js older than 24, no sources, an entry that is not a source, a source with no `delivery`, or a `content` that is not an array of non-empty strings.
+The configuration is checked when `frisket(config)` is called, with the same messages as the [Vite plugin](vite.md#errors), starting with `frisket/postcss:`: a Node.js older than 24, no sources, an entry that is not a source, a source with no `delivery`, a `content` that is not an array of non-empty strings, or a `keep` entry that is not one name.
 
 The rest stop the processing of the stylesheet:
 

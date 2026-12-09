@@ -1,7 +1,7 @@
 import { findClasses } from "./classes.ts";
 import { readByLanguage } from "./readers.ts";
 import type { Config, Source } from "./source.ts";
-import { type Found, parse, serialize, trimFound } from "./tree.ts";
+import { type Found, parse, serialize, trimFound, unescapeIdent } from "./tree.ts";
 
 /** What every stylesheet the command writes starts with. */
 export const HEAD = "/*! frisket */";
@@ -121,6 +121,44 @@ export async function askAsync<T>(source: Source, call: () => T | Promise<T>): P
   }
 }
 
+/* One `keep` entry each: an element, a class, an id, or an attribute name, as
+   a selector writes it. A class may hold `:`, `.`, and `/`, as `md:px-1.5` does,
+   and its escapes are read as a selector's are: `.md\:flex` keeps `md:flex`. */
+const KEEP_ELEMENT = /^[a-z][\w-]*$/i;
+const KEEP_CLASS_OR_ID = /^([.#])([^\s#[\]>+~,(){}"']+)$/;
+const KEEP_ATTRIBUTE = /^\[\s*([a-z_][\w:.-]*)\s*\]$/i;
+
+/**
+ * What the `keep` option shows, as a file would show it, or an error naming the first entry
+ * that is not one element, class, id, or attribute name. `label` names the configuration.
+ */
+export function shownByKeep(keep: readonly string[], label: string): Shown {
+  const classes = new Set<string>();
+  const names = new Set<string>();
+
+  for (const entry of keep) {
+    const trimmed = typeof entry === "string" ? entry.trim() : "";
+    const marked = KEEP_CLASS_OR_ID.exec(trimmed);
+    const attribute = KEEP_ATTRIBUTE.exec(trimmed)?.[1];
+
+    if (KEEP_ELEMENT.test(trimmed)) {
+      names.add(`<${trimmed.toLowerCase()}`);
+    } else if (marked?.[1] === ".") {
+      classes.add(unescapeIdent(marked[2]!));
+    } else if (marked?.[1] === "#") {
+      names.add(`#${unescapeIdent(marked[2]!)}`);
+    } else if (attribute !== undefined) {
+      names.add(`[${attribute.toLowerCase()}`);
+    } else {
+      throw new Error(
+        `${label}: keep holds ${JSON.stringify(entry)}, which is not one element, class, id, or attribute name; write each as "table", ".prose", "#app", or "[data-theme]".`,
+      );
+    }
+  }
+
+  return { classes, names };
+}
+
 /** The elements, ids, and attributes the project's files name, from their names marked as {@link Shown} marks them. */
 export function foundIn(names: ReadonlySet<string>): Found {
   return {
@@ -175,7 +213,12 @@ export function checkConfig(config: unknown, label: string, shape: string): Conf
     throw new Error(`${label} is no object; ${shape}.`);
   }
 
-  const { sources, content, output } = config as { sources?: unknown; content?: unknown; output?: unknown };
+  const { sources, content, output, keep } = config as {
+    sources?: unknown;
+    content?: unknown;
+    output?: unknown;
+    keep?: unknown;
+  };
 
   if (!Array.isArray(sources) || sources.length === 0) {
     throw new Error(`${label} lists no sources; ${shape}, as in sources: [css("./app.css")].`);
@@ -194,6 +237,12 @@ export function checkConfig(config: unknown, label: string, shape: string): Conf
   });
   if (content !== undefined && !(Array.isArray(content) && content.every((entry) => typeof entry === "string"))) {
     throw new Error(`${label}: content is not a list of paths or globs.`);
+  }
+  if (keep !== undefined) {
+    if (!Array.isArray(keep)) {
+      throw new Error(`${label}: keep is not a list; write it as keep: ["table", ".prose", "#app", "[data-theme]"].`);
+    }
+    shownByKeep(keep, label);
   }
   // `-` would name a file `-`, as `--output -` would, so it is refused the same way.
   if (output !== undefined && (typeof output !== "string" || output.trim() === "" || output.trim() === "-")) {

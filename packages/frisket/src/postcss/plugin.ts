@@ -50,7 +50,7 @@ interface Import {
  * @returns The PostCSS plugin.
  */
 export const frisket = (config: Config): Plugin => {
-  const { sources, content } = readOptions(LABEL, config);
+  const { sources, content, keep } = readOptions(LABEL, config);
   const claims = new Claims(sources);
   const replaced: Replaced[] = sources.flatMap((source) =>
     "replaces" in source.delivery
@@ -89,6 +89,7 @@ export const frisket = (config: Config): Plugin => {
         viteRoot: cwd,
         skip: [],
         content,
+        keep,
         claims,
       });
 

@@ -22,7 +22,7 @@ The class is in your markup, the rule is in the source's stylesheet, and the out
 
 ## An element's, id's, or attribute's rule is missing
 
-A rule such as `table { … }`, `#main { … }`, or `[data-state] { … }` ships only when a file `frisket` reads shows the name in its role: a `<table>` tag or a `"table"` string, an `id="main"`, a `data-state` attribute. HTML that only reaches the page at runtime, from a CMS, a database, or a component inside `node_modules`, is never read, and neither is an attribute set through `setAttribute` with a name built at runtime. A comment or prose no longer counts, as [Finding classes](finding-classes.md#each-file-by-its-language) explains. Write the name as a string beside the code that renders it, or list it in a text file the route reads.
+A rule such as `table { … }`, `#main { … }`, or `[data-state] { … }` ships only when a file `frisket` reads shows the name in its role: a `<table>` tag or a `"table"` string, an `id="main"`, a `data-state` attribute. HTML that only reaches the page at runtime, from a CMS, a database, or a component inside `node_modules`, is never read, and neither is an attribute set through `setAttribute` with a name built at runtime. A comment or prose no longer counts, as [Finding classes](finding-classes.md#each-file-by-its-language) explains. Name it in [`keep`](configuration.md#keep), as `keep: ["table", "#main", "[data-state]"]`, or write it as a string beside the code that renders it.
 
 ## A rule ships that nothing uses
 

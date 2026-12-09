@@ -44,6 +44,11 @@ export interface Config {
   /** Files to read for classes, as paths or globs. */
   readonly content?: readonly string[];
   /**
+   * What to treat as found though no file shows it, each entry one element, class, id, or
+   * attribute name written as in a selector: `"table"`, `".prose"`, `"#app"`, or `"[data-theme]"`.
+   */
+  readonly keep?: readonly string[];
+  /**
    * The stylesheet `frisket build` writes, relative to the folder it runs in, when no `--output` is given.
    * The plugins write no file, so they ignore it.
    */

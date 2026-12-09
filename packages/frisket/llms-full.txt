@@ -45,7 +45,7 @@ The command refuses to overwrite a file it did not write, and every route fails 
 ## Documentation
 
 - [Documentation overview](docs/index.md): what `frisket` does and the reading path.
-- [Configuration](docs/configuration.md): the config file, `sources`, `content`, and `css(file)`.
+- [Configuration](docs/configuration.md): the config file, `sources`, `content`, `keep`, and `css(file)`.
 - [Finding classes](docs/finding-classes.md): how each file is read by its language, and which files each route reads.
 - [The command](docs/command.md): `frisket build`, its options, and its errors.
 - [Vite plugin](docs/vite.md) and [PostCSS plugin](docs/postcss.md): setup, import rules, and live update.
@@ -238,6 +238,21 @@ An entry is read relative to the folder the command runs in, or, for the plugins
 
 `content` must be an array of strings, and none may be empty; anything else fails naming the plugin, with an example of the right form.
 
+## `keep`
+
+`keep` names what to treat as found though no file shows it, for markup `frisket` cannot read: a component inside `node_modules`, HTML from a CMS or a database, or an attribute a script from another package sets, such as a theme switcher's `data-theme`. It is optional, and every route reads it.
+
+```js
+export default {
+  sources: [css("./src/widgets.css")],
+  keep: ["table", ".prose", "#app", "[data-theme]"],
+};
+```
+
+Each entry is one name, written as a selector writes it: an element (`table`), a class (`.prose`), an id (`#app`), or an attribute (`[data-theme]`, without a value). An escape reads as in a selector, so `".md\\:flex"` keeps the class `md:flex`, and elements and attributes ignore case. An entry keeps every rule that only it was missing, so `table` keeps `table { … }`, `table td { … }` when a file shows `td`, and every other rule a missing `table` would have dropped. A class goes to the source that claims it, as a class a file names does.
+
+`keep` must be an array of such names. A whole selector, as `"table td"`, or an attribute with a value, as `"[data-theme=dark]"`, fails naming the entry.
+
 ## `output`
 
 `output` names the stylesheet `frisket build` writes, relative to the folder it runs in. It is optional: the command's `--output` takes its place when given, and one of the two is required. With `content` and `output` both in the file, the command needs no option at all:
@@ -275,7 +290,7 @@ How a rule is judged:
 - A selector that excludes what it requires, as `.btn:not(.btn, .primary)`, matches no element and goes, whatever is used.
 - A selector list keeps only its selectors that can match, so `.a, .b` becomes `.b` when only `b` is used. A list whose rule keeps a nested rule stays whole, since `&` takes the specificity of the whole list.
 - A nested rule is judged with its outer rule's selector in place of `&`, or in front of it when it has no `&`, as the browser reads it. In `.card { color: red; .title { … } &:hover { … } }`, the `.title` rule needs both `card` and `title`, and goes when `title` is not used while the rest of `.card` stays. An outer rule left with no declaration and no nested rule goes too. The copy keeps the nesting as written.
-- An element, id, or attribute name in a selector has to show in the project's files too, in its role: `table td` needs the tags `table` and `td`, `#main` needs `id="main"`, and `[data-state=open]` needs a `data-state` attribute, never its value. A string shows every role, and [Finding classes](docs/finding-classes.md#each-file-by-its-language) lists what each kind of file shows. Elements and attributes match without regard to case, so JSX's `readOnly` shows `[readonly]`. `el.dataset.state` shows `data-state`, as the browser names it.
+- An element, id, or attribute name in a selector has to show in the project's files too, in its role: `table td` needs the tags `table` and `td`, `#main` needs `id="main"`, and `[data-state=open]` needs a `data-state` attribute, never its value. A string shows every role, and [Finding classes](docs/finding-classes.md#each-file-by-its-language) lists what each kind of file shows, and [`keep`](#keep) names what no file can. Elements and attributes match without regard to case, so JSX's `readOnly` shows `[readonly]`. `el.dataset.state` shows `data-state`, as the browser names it.
 - `*`, `html`, `body`, `:root`, a pseudo-class or pseudo-element such as `:hover` or `::before`, and `[open]`, which the browser sets itself on an opened `<details>` or `<dialog>`, need nothing. So a rule such as `body { … }` or `:root { … }` always stays, and so do `@font-face`, `@keyframes`, and `@property`.
 - Inside `@media`, `@supports`, `@layer`, or `@container`, each rule is judged the same way. A `@layer` block left empty stays, because where a layer first appears fixes its place in the cascade.
 
@@ -482,6 +497,7 @@ Every failure prints one line to standard error, starting with `frisket:`, write
 - `frisket.config.mjs: source 2 is not a source; it needs a name, isClass, and css.` — usually a package's source function listed without calling it, as `styles` where `styles()` was meant.
 - `frisket.config.mjs: source 1, @acme/badges, has no delivery; give it { replaces: ["…"] } or { module: "…", after: "…" }.` — a source written without a [`delivery`](docs/writing-a-source.md#delivery).
 - `frisket.config.mjs: content is not a list of paths or globs.`
+- `frisket.config.mjs: keep holds "table td", which is not one element, class, id, or attribute name; …` — an entry is a whole selector, or an attribute with a value. Write each name on its own, as `"table"` or `"[data-theme]"`.
 - `frisket.config.mjs: output is not a file to write; name a stylesheet, as in output: "static/app.css".` — `output` is not a string, is empty, or is `-`.
 
 **The files**
@@ -611,6 +627,7 @@ Every error starts with `frisket/vite:`, so you can tell which plugin stopped th
 - `frisket/vite: the configuration lists no sources; pass frisket({ sources: [...] }), as in sources: [css("./app.css")].`
 - `frisket/vite: the configuration: source 1 is not a source; it needs a name, isClass, and css.` — usually a package's source function listed without calling it.
 - `frisket/vite: the configuration: source 1, @acme/badges, has no delivery; give it { replaces: ["…"] } or { module: "…", after: "…" }.` — a source written without a [`delivery`](docs/writing-a-source.md#delivery).
+- `frisket/vite: the configuration: keep holds "table td", which is not one element, class, id, or attribute name; …` — a `keep` entry that is a whole selector, or an attribute with a value. Write each name on its own.
 - `frisket/vite: content must be an array of paths or globs, as in content: ["../shared/**/*.html"].` and `frisket/vite: content holds an empty entry; remove it or name a path or glob.`
 - `frisket/vite: content "../shared/**/*.htm" matches no file in /home/me/app; check the path, which is read from the Vite root.` — or a likelier cause when it can tell: a folder, a wildcard into `node_modules`, or a `[` in a name. [Troubleshooting](docs/troubleshooting.md#a-content-entry-matches-no-file) has the fixes.
 - `frisket/vite: cannot read "src/secret.txt" (EACCES); fix its permissions or add it to .gitignore.` — for a `content` file, the advice is to remove it from `content`; for an unreadable `.gitignore`, to remove it.
@@ -724,7 +741,7 @@ A `css(file)` source reads its stylesheet again on every run, so an edit to that
 
 ## Errors
 
-The configuration is checked when `frisket(config)` is called, with the same messages as the [Vite plugin](docs/vite.md#errors), starting with `frisket/postcss:`: a Node.js older than 24, no sources, an entry that is not a source, a source with no `delivery`, or a `content` that is not an array of non-empty strings.
+The configuration is checked when `frisket(config)` is called, with the same messages as the [Vite plugin](docs/vite.md#errors), starting with `frisket/postcss:`: a Node.js older than 24, no sources, an entry that is not a source, a source with no `delivery`, a `content` that is not an array of non-empty strings, or a `keep` entry that is not one name.
 
 The rest stop the processing of the stylesheet:
 
@@ -1002,7 +1019,7 @@ The class is in your markup, the rule is in the source's stylesheet, and the out
 
 ## An element's, id's, or attribute's rule is missing
 
-A rule such as `table { … }`, `#main { … }`, or `[data-state] { … }` ships only when a file `frisket` reads shows the name in its role: a `<table>` tag or a `"table"` string, an `id="main"`, a `data-state` attribute. HTML that only reaches the page at runtime, from a CMS, a database, or a component inside `node_modules`, is never read, and neither is an attribute set through `setAttribute` with a name built at runtime. A comment or prose no longer counts, as [Finding classes](docs/finding-classes.md#each-file-by-its-language) explains. Write the name as a string beside the code that renders it, or list it in a text file the route reads.
+A rule such as `table { … }`, `#main { … }`, or `[data-state] { … }` ships only when a file `frisket` reads shows the name in its role: a `<table>` tag or a `"table"` string, an `id="main"`, a `data-state` attribute. HTML that only reaches the page at runtime, from a CMS, a database, or a component inside `node_modules`, is never read, and neither is an attribute set through `setAttribute` with a name built at runtime. A comment or prose no longer counts, as [Finding classes](docs/finding-classes.md#each-file-by-its-language) explains. Name it in [`keep`](docs/configuration.md#keep), as `keep: ["table", "#main", "[data-state]"]`, or write it as a string beside the code that renders it.
 
 ## A rule ships that nothing uses
 

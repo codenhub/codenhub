@@ -43,7 +43,7 @@ The command refuses to overwrite a file it did not write, and every route fails 
 ## Documentation
 
 - [Documentation overview](docs/index.md): what `frisket` does and the reading path.
-- [Configuration](docs/configuration.md): the config file, `sources`, `content`, and `css(file)`.
+- [Configuration](docs/configuration.md): the config file, `sources`, `content`, `keep`, and `css(file)`.
 - [Finding classes](docs/finding-classes.md): how each file is read by its language, and which files each route reads.
 - [The command](docs/command.md): `frisket build`, its options, and its errors.
 - [Vite plugin](docs/vite.md) and [PostCSS plugin](docs/postcss.md): setup, import rules, and live update.

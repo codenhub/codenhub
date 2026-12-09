@@ -198,6 +198,18 @@ describe("frisket/vite: an import a source replaces", () => {
     expect(css).toContain("button{color:teal}");
   });
 
+  it("keeps what keep names though no file shows it", async () => {
+    await writeFiles({ "index.html": PAGE(`<button class="btn">Save</button>`), "main.js": `import "fixture-kit";\n` });
+
+    const { css } = await build(undefined, {
+      plugins: [frisket({ sources: [kit(`${KIT}table{color:navy}`)], keep: ["table", ".card"] })],
+    });
+
+    expect(css).toContain("table{color:navy}");
+    expect(hasRuleFor(css, "card")).toBe(true);
+    expect(hasRuleFor(css, "alert")).toBe(false);
+  });
+
   it("writes each entry the source names for that entry", async () => {
     await writeFiles({
       "index.html": PAGE(`<button class="btn badge">Save</button>`),
@@ -1730,6 +1742,11 @@ describe("frisket/vite: the configuration", () => {
       "source 1, fixture-kit, has no delivery",
     ],
     ["an empty content entry", { sources: [kit()], content: [" "] }, "content holds an empty entry"],
+    [
+      "a keep entry that is a whole selector",
+      { sources: [kit()], keep: [".card .title"] },
+      'keep holds ".card .title"',
+    ],
   ])("fails when it holds %s", (_case, config, message) => {
     expect(() => frisket(config as never)).toThrow(new RegExp(`^frisket/vite: .*${message}`));
   });

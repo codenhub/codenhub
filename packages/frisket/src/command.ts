@@ -6,7 +6,18 @@ import { parseArgs } from "node:util";
 
 import { findFiles, readFiles, UnmatchedEntryError } from "@codenhub/file-scanner";
 
-import { checkConfig, Claims, cssOf, foundIn, HEAD, HEAD_BYTES, MIN_NODE_MAJOR, OWN_HEAD } from "./claims.ts";
+import {
+  checkConfig,
+  Claims,
+  cssOf,
+  foundIn,
+  HEAD,
+  HEAD_BYTES,
+  MIN_NODE_MAJOR,
+  OWN_HEAD,
+  type Shown,
+  shownByKeep,
+} from "./claims.ts";
 import { createTemporary, replaceFile, systemReason } from "./output.ts";
 import { fileOf, rebase } from "./rebase.ts";
 import { type Config, loadStylesheets, type Source } from "./source.ts";
@@ -221,7 +232,11 @@ async function build(options: BuildOptions, io: CliIo): Promise<string> {
      short name, still leaves it out. The output itself is not followed: a link
      there is replaced, as other build tools replace one. */
   const resolved = path.join(await realPathOf(path.dirname(output)), path.basename(output));
-  const { classes, names } = await findUsed(config.sources, readContent(entries, io.cwd, resolved, given));
+  const { classes, names } = await findUsed(
+    config.sources,
+    readContent(entries, io.cwd, resolved, given),
+    shownByKeep(config.keep ?? [], "the config"),
+  );
   const found = foundIn(names);
 
   const written: string[] = [];
@@ -251,10 +266,11 @@ async function build(options: BuildOptions, io: CliIo): Promise<string> {
 async function findUsed(
   sources: readonly Source[],
   contents: Iterable<{ file: string; text: string }>,
+  keep: Shown,
 ): Promise<{ classes: Map<Source, Set<string>>; names: Set<string> }> {
   const claims = new Claims(sources);
-  const classes = new Set<string>();
-  const names = new Set<string>();
+  const classes = new Set(keep.classes);
+  const names = new Set(keep.names);
 
   // One file at a time, so a broad glob holds only the file being read and what was found so far.
   for (const { file, text } of contents) {

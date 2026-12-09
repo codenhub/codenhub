@@ -128,6 +128,26 @@ describe("build", () => {
     expect(await readOutput()).toBe(`/*! frisket */\n${LAYER_ORDER}button{color:red}.card{color:navy}`);
   });
 
+  it("keeps what keep names as though a file showed it, a class handed to the source that claims it", async () => {
+    await writeFile(
+      path.join(project, "keep.config.mjs"),
+      `import { fixture } from "./fixtures.mjs";
+export default {
+  sources: [
+    fixture("styles", ["btn", "prose", "md:flex"], "components", { css: (found) => [...found].sort().map((c) => "." + c + "{color:red}").join("") + "TABLE{color:blue}#app{color:green}[data-theme]{color:teal}#nav,[data-mode]{color:navy}" }),
+  ],
+  keep: ["table", " .prose ", ".md\\\\:flex", "#app", "[ Data-Theme ]"],
+};
+`,
+    );
+
+    expect(await build("build", "--config", "keep.config.mjs", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(0);
+
+    expect(await readOutput()).toBe(
+      `/*! frisket */\n${LAYER_ORDER}.btn{color:red}.md:flex{color:red}.prose{color:red}TABLE{color:blue}#app{color:green}[data-theme]{color:teal}`,
+    );
+  });
+
   // The reproduction in #869, with a stylesheet shaped as @codenhub/styles' is.
   it("keeps no rule for a keyword, a comment, prose, or a tag, and drops a nested rule whose class is missing", async () => {
     await writeFile(
@@ -621,6 +641,21 @@ describe("failures", () => {
       "content that is not a list",
       'export default { sources: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "" }], content: "a.html" };',
       "content",
+    ],
+    [
+      "keep that is not a list",
+      'export default { sources: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "" }], keep: "table" };',
+      "keep is not a list",
+    ],
+    [
+      "a keep entry that is a whole selector",
+      'export default { sources: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "" }], keep: ["table td"] };',
+      'keep holds "table td", which is not one element, class, id, or attribute name',
+    ],
+    [
+      "a keep entry with an attribute value",
+      'export default { sources: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "" }], keep: ["[data-theme=dark]"] };',
+      'keep holds "[data-theme=dark]"',
     ],
   ])("rejects a config with %s", async (_, text, message) => {
     const name = `${_.replaceAll(" ", "-")}.mjs`;
