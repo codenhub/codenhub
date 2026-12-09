@@ -13,6 +13,7 @@ What the package intends after its 0.1.0 rebuild into a key-value store. [scope.
 ## Current Focus
 
 - **Expiry (TTL)**, for the next minor release: a lifetime per store and per write, expired values hidden from reads, and `removeExpired()` to delete them, on every driver. Built; [scope.md](scope.md) decision 7 holds the design. Released with the next minor.
+- **Reading many values at once**, for the same minor release: `getMany(keys)` and `entries()`, with optional driver methods for backends that read many keys in one request. Built; [scope.md](scope.md) decision 13 holds the design.
 
 ## Planned
 
@@ -25,7 +26,6 @@ What the package intends after its 0.1.0 rebuild into a key-value store. [scope.
 - **Rich values** such as `Blob` on drivers that hold them, as an opt-in (scope.md decision 4).
 - **A driver conformance export**, so a custom driver runs the same scenarios as the built-in ones.
 - **Holding a key across browser tabs** for the IndexedDB and Web Storage drivers, through the Web Locks API (`navigator.locks`), as an opt-in driver option, so `update` keeps a change made in every tab instead of only the last write. Waits on a consumer whose users change one record from two tabs. Workers KV cannot get it: KV has no conditional write, so no driver can keep another Worker's write out from between a read and a write, and values that several requests change belong in a Durable Object, which needs nothing more. The file system would need lock files, which a crashed process leaves behind; the SQLite driver above covers several processes instead.
-- **Reading many keys at once**, such as `getMany(keys)`, with an optional driver method and a fallback to one `get` per key. On IndexedDB each `get` is its own transaction: reading 5,000 small values with `Promise.all` took 300 to 535 ms in Playwright's Chromium and Firefox on Windows, and one `getAll` transaction 21 to 49 ms (2026-12-08). 500 values took 25 to 41 ms with `Promise.all`, which `stores.md` recommends. Waits on a consumer that loads thousands of records at once.
 
 ## Not Planned
 

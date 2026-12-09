@@ -22,6 +22,8 @@ KV is eventually consistent: a write can take 60 seconds or more to be seen in o
 
 A value that expires is written with KV's own expiration, so KV deletes it itself, at the earliest 60 seconds after the write, as KV requires; until then the store reads it as absent. A value that expires after early 2038, past the latest expiration KV takes, is left for `removeExpired()`. Its expiry is also kept as the key's metadata, which the listing returns, so `keys()` and `removeExpired()` read no values.
 
+`getMany()` and `entries()` read 100 keys per request, all at once, and KV counts each such request as one operation toward the Worker's limit, so they read far more keys per invocation than `get` can.
+
 **Parameters**
 
 - `options` — The KV binding.
@@ -105,7 +107,7 @@ export declare function durableObjectDriver(options: DurableObjectDriverOptions)
 
 Creates a driver over a Cloudflare Durable Object's storage.
 
-Use it inside the Durable Object, with `ctx.storage`. A Durable Object runs one request at a time around each storage call, so its storage is strongly consistent, which makes it the place for values that several requests change. `keys()` and `clear()` read every entry of the store, values included, into memory, so keep a store well within the object's memory. `clear()` deletes 128 keys per call and waits for every call; when one fails, it rejects once all have finished, with the keys of the calls that succeeded deleted, in no particular order. `removeExpired()` reads the store's values the same way, to find their expiries.
+Use it inside the Durable Object, with `ctx.storage`. A Durable Object runs one request at a time around each storage call, so its storage is strongly consistent, which makes it the place for values that several requests change. `keys()` and `clear()` read every entry of the store, values included, into memory, so keep a store well within the object's memory. `clear()` deletes 128 keys per call and waits for every call; when one fails, it rejects once all have finished, with the keys of the calls that succeeded deleted, in no particular order. `removeExpired()` reads the store's values the same way, to find their expiries, and `entries()` reads them in that one listing.
 
 **Parameters**
 
@@ -300,6 +302,7 @@ readonly expiresAt: number;
 ```ts
 export interface CloudflareKvNamespace {
     get(key: string, type: "text"): Promise<string | null>;
+    get(keys: string[], type: "text"): Promise<Map<string, string | null>>;
     put(key: string, value: string, options?: {
         expiration?: number;
         metadata: CloudflareKvMetadata;
@@ -326,6 +329,7 @@ Removes a key.
 
 ```ts
 get(key: string, type: "text"): Promise<string | null>;
+get(keys: string[], type: "text"): Promise<Map<string, string | null>>;
 ```
 
 Reads a value as text, or `null` when the key is missing.
@@ -692,11 +696,13 @@ Result produced by Standard Schema validation.
 ```ts
 export interface Store<TValue, TInput = TValue> {
     get(key: string): Promise<TValue | undefined>;
+    getMany(keys: readonly string[]): Promise<(TValue | undefined)[]>;
     set(key: string, value: TInput, options?: StoreWriteOptions): Promise<void>;
     has(key: string): Promise<boolean>;
     delete(key: string): Promise<void>;
     update(key: string, updater: StoreUpdater<TValue, TInput>, options?: StoreWriteOptions): Promise<TInput | undefined>;
     keys(): Promise<string[]>;
+    entries(): Promise<[key: string, value: TValue][]>;
     clear(): Promise<void>;
     removeExpired(): Promise<void>;
 }
@@ -735,6 +741,18 @@ Removes `key`. Removing a key that is not there succeeds.
 
 **Throws** — [`StoreError`](#storeerror) `store.write_failed`, or `store.quota_exceeded` when the backend reports itself full.
 
+#### Store › entries
+
+```ts
+entries(): Promise<[key: string, value: TValue][]>;
+```
+
+Reads every key of this store with its value, leaving out expired values: in one request or transaction on drivers that can, such as IndexedDB, and otherwise as `keys()` followed by `Store.getMany`.
+
+**Returns** — Each key, without the prefix, and its value, sorted by key as `keys()` sorts.
+
+**Throws** — [`StoreError`](#storeerror) `store.read_failed` when the backend fails, or `store.invalid_value` when any value is not JSON or the schema rejects it; no entries are returned then.
+
 #### Store › get
 
 ```ts
@@ -746,6 +764,25 @@ Reads the value stored under `key`.
 **Returns** — The value, or `undefined` when nothing is stored or the value has expired.
 
 **Throws** — [`StoreError`](#storeerror) `store.read_failed` when the backend fails, or `store.invalid_value` when the stored text is not JSON or the schema rejects it.
+
+#### Store › getMany
+
+```ts
+getMany(keys: readonly string[]): Promise<(TValue | undefined)[]>;
+```
+
+Reads the values stored under several keys at once: in one request or transaction on drivers that can, such as IndexedDB and Workers KV, and otherwise one read per key, all started together. The calls on those keys made before it finish first, and those made after it wait for it.
+
+**Parameters**
+
+- `keys` — The keys to read; a key may appear more than once.
+
+**Returns** — The value of each key, in the order of `keys`, with `undefined` for a key with nothing stored or whose value has expired.
+
+**Throws**
+
+- TypeError when `keys` is not an array, or one of them is not a valid key.
+- [`StoreError`](#storeerror) as `Store.get` does, when the read of any key fails or any value is invalid; no values are returned then.
 
 #### Store › has
 
@@ -825,6 +862,8 @@ export interface StoreDriver {
     keys(prefix: string): MaybePromise<readonly string[]>;
     clear(prefix: string): MaybePromise<void>;
     expiries?(prefix: string): MaybePromise<ReadonlyMap<string, number>>;
+    getMany?(keys: readonly string[]): MaybePromise<readonly (string | undefined)[]>;
+    entries?(prefix: string): MaybePromise<readonly (readonly [key: string, value: string])[]>;
 }
 ```
 
@@ -850,6 +889,16 @@ delete(key: string): MaybePromise<void>;
 
 Removes `key`. Removing a key that is not there succeeds.
 
+#### StoreDriver › entries
+
+```ts
+entries?(prefix: string): MaybePromise<readonly (readonly [key: string, value: string])[]>;
+```
+
+Optional. Reads every key that starts with `prefix` together with its text, as one listing. Without it, the store lists the keys, then reads them as `StoreDriver.getMany` does.
+
+**Returns** — Each key and its text, in any order; the store sorts them.
+
 #### StoreDriver › expiries
 
 ```ts
@@ -869,6 +918,16 @@ get(key: string): MaybePromise<string | undefined>;
 Reads the text stored under `key`.
 
 **Returns** — The text, or `undefined` when nothing is stored under `key`.
+
+#### StoreDriver › getMany
+
+```ts
+getMany?(keys: readonly string[]): MaybePromise<readonly (string | undefined)[]>;
+```
+
+Optional. Reads the text stored under each of `keys` at once, so a backend that reads several keys in one request or transaction can. Without it, the store calls `StoreDriver.get` once per key.
+
+**Returns** — The text for each key, in the order of `keys`, or `undefined` for a key with nothing stored.
 
 #### StoreDriver › keys
 

@@ -138,21 +138,24 @@ export function indexedDbDriver(options: IndexedDbDriverOptions = {}): StoreDriv
     return current;
   };
 
-  /** Runs `work` in one transaction over both object stores, resolving with the result of the request it returns. */
-  const run = async <T>(
+  /**
+   * Runs `work` in one transaction over both object stores. `work` makes its requests and returns how to
+   * read the result from them, which runs once the transaction completes.
+   */
+  const transact = async <T>(
     mode: IDBTransactionMode,
-    work: (entries: IDBObjectStore, expiries: IDBObjectStore) => IDBRequest<T>,
+    work: (entries: IDBObjectStore, expiries: IDBObjectStore) => () => T,
   ): Promise<T> => {
     const database = await open();
     return new Promise<T>((resolve, reject) => {
       const transaction = database.transaction(OBJECT_STORES, mode);
-      const request = work(transaction.objectStore(ENTRIES), transaction.objectStore(EXPIRIES));
+      const result = work(transaction.objectStore(ENTRIES), transaction.objectStore(EXPIRIES));
       // Settles on the transaction, not the request, so a write resolves only once it is committed.
       transaction.oncomplete = () => {
-        resolve(request.result);
+        resolve(result());
       };
       transaction.onerror = () => {
-        reject(transaction.error ?? request.error ?? new Error("The IndexedDB transaction failed."));
+        reject(transaction.error ?? new Error("The IndexedDB transaction failed."));
       };
       transaction.onabort = () => {
         reject(transaction.error ?? new Error("The IndexedDB transaction was aborted."));
@@ -160,14 +163,44 @@ export function indexedDbDriver(options: IndexedDbDriverOptions = {}): StoreDriv
     });
   };
 
+  /** Runs `work` in one transaction over both object stores, resolving with the result of the request it returns. */
+  const run = async <T>(
+    mode: IDBTransactionMode,
+    work: (entries: IDBObjectStore, expiries: IDBObjectStore) => IDBRequest<T>,
+  ): Promise<T> =>
+    transact(mode, (entries, expiries) => {
+      const request = work(entries, expiries);
+      return () => request.result;
+    });
+
+  /** Reads every key under `prefix` in `objectStore` with its value, in one transaction. */
+  const readRange = async (objectStore: string, prefix: string): Promise<[IDBValidKey, unknown][]> =>
+    transact("readonly", (entries, expiries) => {
+      const objects = objectStore === ENTRIES ? entries : expiries;
+      const range = prefixRange(prefix);
+      // Both requests run in this one transaction, over the same range, so they list in the same order.
+      const keys = objects.getAllKeys(range);
+      const values = objects.getAll(range);
+      return () => keys.result.map((key, index): [IDBValidKey, unknown] => [key, values.result[index]]);
+    });
+
   return {
-    get: async (key) => {
-      const value: unknown = await run("readonly", (objects) => objects.get(key));
-      if (value === undefined || typeof value === "string") {
-        return value;
+    get: async (key) => text(await run("readonly", (entries) => entries.get(key))),
+    getMany: async (keys) => {
+      const values = await transact("readonly", (entries) => {
+        const requests = keys.map((key) => entries.get(key));
+        return () => requests.map((request): unknown => request.result);
+      });
+      return values.map(text);
+    },
+    entries: async (prefix) => {
+      const found: [string, string][] = [];
+      for (const [key, value] of await readRange(ENTRIES, prefix)) {
+        if (typeof key === "string") {
+          found.push([key, text(value) as string]);
+        }
       }
-      // Only this driver writes the database, and it writes text; anything else was put there by other code.
-      throw new TypeError("indexedDbDriver: the database holds a value that is not text.");
+      return found;
     },
     set: async (key, value, expiresAt) => {
       await run("readwrite", (entries, expiries) => {
@@ -201,18 +234,8 @@ export function indexedDbDriver(options: IndexedDbDriverOptions = {}): StoreDriv
       });
     },
     expiries: async (prefix) => {
-      const range = prefixRange(prefix);
-      let keys: IDBValidKey[] = [];
-      const values = await run("readonly", (_, expiries) => {
-        // Both requests run in this one transaction, over the same range, so they list in the same order.
-        expiries.getAllKeys(range).onsuccess = (event) => {
-          keys = (event.target as IDBRequest<IDBValidKey[]>).result;
-        };
-        return expiries.getAll(range);
-      });
       const found = new Map<string, number>();
-      for (const [index, key] of keys.entries()) {
-        const expiresAt: unknown = values[index];
+      for (const [key, expiresAt] of await readRange(EXPIRIES, prefix)) {
         if (typeof key === "string" && typeof expiresAt === "number") {
           found.set(key, expiresAt);
         }
@@ -220,6 +243,17 @@ export function indexedDbDriver(options: IndexedDbDriverOptions = {}): StoreDriv
       return found;
     },
   };
+}
+
+/**
+ * Checks a value read from the database: only this driver writes it, and it writes text, so anything
+ * else was put there by other code.
+ */
+function text(value: unknown): string | undefined {
+  if (value === undefined || typeof value === "string") {
+    return value;
+  }
+  throw new TypeError("indexedDbDriver: the database holds a value that is not text.");
 }
 
 /**

@@ -232,6 +232,16 @@ Reads the value stored under `key`, or `undefined` when nothing is stored there 
 const draft = await drafts.get("42"); // Draft | undefined
 ```
 
+### `getMany(keys)`
+
+Reads the values of several keys at once, as an array in the order of `keys`, with `undefined` for each key that holds nothing or has [expired](#values-that-expire). A key named twice gets its value twice.
+
+```ts
+const [first, second] = await drafts.getMany(["42", "17"]); // [Draft | undefined, Draft | undefined]
+```
+
+It rejects when any value can't be read, rather than resolving with the others: with `store.read_failed` when the driver fails, and `store.invalid_value` when a value is not JSON or fails the [schema](#validating-with-a-schema). Drivers that read many keys in one request, such as IndexedDB in one transaction and Workers KV 100 keys per request, read them that way; the others read each key as `get` does.
+
 ### `set(key, value, options?)`
 
 Stores `value` under `key`, replacing whatever was there. The value is checked and turned into JSON text when you call `set`, before anything is written, so changing the object afterwards changes nothing stored:
@@ -297,6 +307,16 @@ await drafts.keys(); // ["17", "42", "Z", "a"]
 The sort compares code units, not human alphabetical order, so `"Z"` comes before `"a"` and `"10"` before `"9"`. It is the same on every runtime and convincing to no human, so sort again with `Intl.Collator` for display.
 
 How much a listing costs depends on the driver: some read every key they hold to find the ones under a prefix, and the file system and drivers you write without `expiries` read every value too, to leave out expired ones. [Drivers](docs/drivers.md#choosing-a-driver) compares them.
+
+### `entries()`
+
+Reads every key of this store with its value, as `[key, value]` pairs sorted by key as `keys()` sorts them, leaving out values that have expired:
+
+```ts
+const all = await drafts.entries(); // [["17", draft17], ["42", draft42]]
+```
+
+It rejects as `getMany` does when any value can't be read. IndexedDB, Durable Objects and Workers KV read the keys and values together, the last in requests of 100 keys; the other drivers list the keys, then read each one.
 
 ### `clear()`
 
@@ -455,11 +475,11 @@ await Promise.all([drafts.update("42", (current) => current && { ...current, edi
 
 Two `get`-then-`set` pairs in the same situation would both read the old value and one edit would be lost, with no error to show for it; use `update` whenever the new value depends on the old one.
 
-While an updater runs, its key is held. An updater that awaits another call on the same key, or `keys()` or `clear()` of a store covering it, through the same driver, never finishes: that call waits for the update, which waits for the updater. Read what the updater needs before calling `update`.
+While an updater runs, its key is held. An updater that awaits another call on the same key, `getMany` naming it, or `keys()`, `entries()` or `clear()` of a store covering it, through the same driver, never finishes: that call waits for the update, which waits for the updater. Read what the updater needs before calling `update`.
 
 Calls on different keys do not wait for each other.
 
-`keys()` and `clear()` take their place in that order for every key under the store's prefix. They wait for every call already made on such a key, so a `set` you started before `keys()` shows up in its list, except on [Cloudflare KV](docs/drivers.md#cloudflare-workers-kv), whose listings lag behind writes, and calls made after them on such a key wait in turn: `drafts.clear()` followed by `drafts.set("42", draft)`, without awaiting the `clear()`, always ends with `"42"` stored.
+`getMany` takes its place in that order for every key it names, as `get` does for one. `keys()`, `entries()`, `clear()` and `removeExpired()` take their place for every key under the store's prefix. They wait for every call already made on such a key, so a `set` you started before `keys()` or `entries()` shows up in its list, except on [Cloudflare KV](docs/drivers.md#cloudflare-workers-kv), whose listings lag behind writes, and calls made after them on such a key wait in turn: `drafts.clear()` followed by `drafts.set("42", draft)`, without awaiting the `clear()`, always ends with `"42"` stored.
 
 ### What is not ordered
 
@@ -536,14 +556,19 @@ Avoid layouts where two keys must agree, such as a list of draft ids kept beside
 
 ### Loading a collection
 
-To show every draft, list the keys and read each value. Start all the reads at once rather than awaiting each in turn: calls on different keys do not wait for each other, so they overlap.
+To show every draft, read them with `entries()`, which gives each key with its value in one call:
 
 ```ts
-const ids = await drafts.keys();
-const all = await Promise.all(ids.map((id) => drafts.get(id)));
+const all = await drafts.entries();
 ```
 
-On IndexedDB each read is its own transaction, and that cost adds up. In one measurement on a desktop, reading 500 small values one after another took 80 to 230 ms in Chromium and Firefox, and starting them together took 25 to 40 ms. At 5,000 values, together took 300 to 550 ms, which a user notices when a screen opens.
+To show some of them, such as the drafts a user pinned, read those keys with `getMany`:
+
+```ts
+const pinned = await drafts.getMany(pinnedIds);
+```
+
+Both read in as few requests as the driver allows. Reading each key with `get` instead costs one request per key: on IndexedDB each `get` is its own transaction, and in one measurement on a desktop, reading 500 small values one after another took 80 to 230 ms in Chromium and Firefox, and starting them together took 25 to 40 ms. On Workers KV, each `get` counts toward the Worker's limit of operations per invocation, while a bulk read of 100 keys counts once.
 
 ### Finding records by what they hold
 
@@ -558,7 +583,7 @@ Move the data when the app needs any of these, since each needs a database's ind
 - **Opening a screen that reads many thousands of records**, where even reads started together take too long.
 - **Several tabs, processes or devices changing the same records**, where the last write winning would lose someone's change.
 
-IndexedDB used directly has indexes and transactions in the browser, and `node:sqlite` does on Node.js. Because every value is plain JSON, moving the data is a loop over `keys()`.
+IndexedDB used directly has indexes and transactions in the browser, and `node:sqlite` does on Node.js. Because every value is plain JSON, moving the data is a loop over `entries()`.
 
 ## Next
 
@@ -593,11 +618,8 @@ The short version:
 Every driver stores the same JSON text, so data moves between them unchanged. Reading every key of one store and writing it into another copies a store from one backend to another. With a `schema` on the old store, the copy holds the schema's output, such as defaults filled in, rather than the stored text; give the old store no schema to copy the data exactly:
 
 ```ts
-for (const key of await oldStore.keys()) {
-  const value = await oldStore.get(key);
-  if (value !== undefined) {
-    await newStore.set(key, value);
-  }
+for (const [key, value] of await oldStore.entries()) {
+  await newStore.set(key, value);
 }
 ```
 
@@ -678,7 +700,7 @@ How it behaves:
 - **The database opens on the first call** and stays open. Create the driver once and share it between stores, as [Sharing a driver](docs/stores.md#sharing-a-driver) shows, so the app keeps one connection.
 - **Another tab can upgrade or delete the database.** The driver then closes its connection, so the other tab is not blocked, and opens a new one on its next call. A failed open is not remembered either: the next call tries again.
 - **Other code holding the database open can stall the open that adds an object store.** When an object store is missing and another connection ignores the request to close, every call rejects with `store.read_failed` or `store.write_failed` until that connection closes, instead of waiting for it; once it closes, calls work again.
-- **Each call is one transaction**, and a write resolves only once the browser has committed it. A value and its expiry are written in the same transaction, so `keys()` and `removeExpired()` read the expiries alone, never the values.
+- **Each call is one transaction**, and a write resolves only once the browser has committed it. A value and its expiry are written in the same transaction, so `keys()` and `removeExpired()` read the expiries alone, never the values. `getMany` and `entries()` read all their values in one transaction too.
 - **`clear()` removes the whole prefix in one transaction**, so it removes all of the store's keys or none of them. `keys()` reads only the keys in the prefix's range.
 - **A full origin** rejects writes with `store.quota_exceeded`. How much room an origin gets depends on the browser and the free disk space; `navigator.storage.estimate()` tells you.
 - **Where IndexedDB is unavailable**, such as on a server, every call rejects with `store.read_failed` or `store.write_failed`.
@@ -750,7 +772,7 @@ export default {
 };
 ```
 
-The `KVNamespace` type comes from `@cloudflare/workers-types` or `wrangler types`; the package itself depends on no Cloudflare types. It describes the part of a binding it uses as `CloudflareKvNamespace`, with `CloudflareKvListPage` for one page of a listing, which helps when you write a fake namespace for tests.
+The `KVNamespace` type comes from `@cloudflare/workers-types` or `wrangler types`; the package itself depends on no Cloudflare types. It describes the part of a binding it uses as `CloudflareKvNamespace`, with `CloudflareKvListPage` for one page of a listing, which helps when you write a fake namespace for tests. A fake's `get` must also take an array of up to 100 keys and return a `Map` from each to its text or `null`, as KV's bulk read does.
 
 KV is built for data read far more often than it is written, and its limits follow from that:
 
@@ -759,6 +781,7 @@ KV is built for data read far more often than it is written, and its limits foll
 - **`update` cannot protect a value from other Workers.** Calls on one key through one driver object still run in order, but another invocation, in this location or another, can write between `update`'s read and its write, and one of the two changes is lost. Keep values that several requests change in a [Durable Object](#durable-objects).
 - **A value is at most 25 MiB.** A larger one rejects with `store.write_failed`.
 - **Values that expire are deleted by KV itself**, at the earliest 60 seconds after they were written, since KV takes no shorter lifetime; the store reads them as absent from the moment they expire. Each one's expiry is kept in its key's metadata too, which the listing returns, so `keys()` and `removeExpired()` read no values. KV takes expirations up to early 2038 only; a value that expires later is left for `removeExpired()` to delete.
+- **`getMany` and `entries()` read 100 keys per request**, all the requests at once. KV counts each such request as one operation toward the Worker's limit per invocation, so they read far more keys from one invocation than `get` can. `entries()` lists the keys first, so it can miss a key written moments ago as `keys()` can.
 - **`keys()` reads every page of the listing**, one request after another; a page holds up to 1,000 keys. **`clear()` lists the keys, then deletes each one** with its own request, all at once, and waits for every request; when one fails, it rejects once all have finished, with the keys of the requests that succeeded deleted. Every request counts toward the limit Cloudflare sets on KV operations per Worker invocation, and toward your bill, so clearing a store of thousands of keys from one request can fail; clear large stores in batches, from a scheduled job.
 
 ## Durable Objects
@@ -787,7 +810,7 @@ A Durable Object is a single instance, and its storage is strongly consistent: e
 Things to know:
 
 - **Values have a size limit**: 128 KiB per value on a KV-backed Durable Object, and about 2 MiB on a SQLite-backed one. A larger value rejects with `store.write_failed`.
-- **`keys()`, `clear()` and `removeExpired()` read every entry of the store, values included, into memory**, because that is how the storage lists keys. A Durable Object has 128 MB of memory, so keep each store well within it, or split it by prefix.
+- **`keys()`, `entries()`, `clear()` and `removeExpired()` read every entry of the store, values included, into memory**, because that is how the storage lists keys. A Durable Object has 128 MB of memory, so keep each store well within it, or split it by prefix.
 - **`clear()` deletes 128 keys per storage call**, the most one call takes, runs the calls together, and waits for all of them. When one fails, it rejects once all have finished; the keys of the calls that succeeded are deleted, in no particular order.
 - **Keep other code from writing the store's keys.** The driver stores text; a value of any other type under one of its keys, written by other code in the object, makes `get` reject with `store.read_failed`, whose `cause` is a `TypeError`.
 
@@ -795,7 +818,7 @@ The package describes the part of the storage it uses as the `DurableObjectStora
 
 ## Writing a driver
 
-When your data lives somewhere the package does not cover, such as SQLite, Redis or a browser extension's storage, write a driver: an object with five methods that move text, and an optional sixth. The store does everything else, and everything else is most of the work. It checks keys, adds its prefix, turns values into JSON and back, validates, orders calls on each key, sorts listed keys, and wraps every error your driver throws in a `StoreError`.
+When your data lives somewhere the package does not cover, such as SQLite, Redis or a browser extension's storage, write a driver: an object with five methods that move text, and optional ones that make some calls faster. The store does everything else, and everything else is most of the work. It checks keys, adds its prefix, turns values into JSON and back, validates, orders calls on each key, sorts listed keys, and wraps every error your driver throws in a `StoreError`.
 
 The `StoreDriver` type describes the contract:
 
@@ -813,7 +836,16 @@ The text is JSON, or, for a value that [expires](docs/stores.md#values-that-expi
 
 Without help, `keys()` and `removeExpired()` read every value of the store to find which have expired. A driver that can answer faster implements the optional sixth method, `expiries(prefix)`: it returns a `Map` from each key under `prefix` that has an expiry to that expiry, leaving out keys without one. It must match what is stored, so a driver that keeps expiries apart from the text, as IndexedDB does, writes both together and drops a key's expiry when `set` gets none.
 
-A driver throws whatever its backend throws, and never catches an error to hide it: a swallowed error only comes back later, as a mystery. The store turns the error into a `StoreError` with the backend's error as `cause`, using `store.read_failed` for `get` and `keys`, `store.write_failed` for `set`, `delete` and `clear`, and, for those three only, `store.quota_exceeded` for any error named `QuotaExceededError` or `NS_ERROR_DOM_QUOTA_REACHED` or with the code `ENOSPC` or `EDQUOT`. Throw an error your backend can be recognized by, and the store reports a full backend correctly.
+Without help, `getMany` calls `get` once per key, and `entries()` calls `keys` and then `get` for each key. A backend that reads many values in one request can implement either or both of two more optional methods:
+
+| Method            | Receives                 | Must                                                                                                                            |
+| ----------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
+| `getMany(keys)`   | Full keys, at least one  | Return an array as long as `keys`, holding each key's stored text in the same position, or `undefined` where nothing is stored. |
+| `entries(prefix)` | A prefix, possibly empty | Return `[key, text]` pairs for every stored key that starts with `prefix`, in any order. An empty prefix means every key.       |
+
+The store still does the rest: it leaves out keys it can't name and values that have expired, decodes and validates each value, and sorts the entries.
+
+A driver throws whatever its backend throws, and never catches an error to hide it: a swallowed error only comes back later, as a mystery. The store turns the error into a `StoreError` with the backend's error as `cause`, using `store.read_failed` for `get`, `keys`, `expiries`, `getMany` and `entries`, `store.write_failed` for `set`, `delete` and `clear`, and, for those three only, `store.quota_exceeded` for any error named `QuotaExceededError` or `NS_ERROR_DOM_QUOTA_REACHED` or with the code `ENOSPC` or `EDQUOT`. Throw an error your backend can be recognized by, and the store reports a full backend correctly.
 
 Here is a driver over SQLite, using Node.js's built-in `node:sqlite`:
 
@@ -933,14 +965,15 @@ A `StoreError` has:
 
 ### `store.read_failed`
 
-**What happened:** the backend failed while reading a value or listing keys, in `get`, `has`, `keys()`, while `removeExpired()` lists the store, or in the read at the start of `update`. When it happens in `update`, the updater is not called and nothing is written.
+**What happened:** the backend failed while reading a value or listing keys, in `get`, `getMany`, `has`, `keys()`, `entries()`, while `removeExpired()` lists the store, or in the read at the start of `update`. When it happens in `update`, the updater is not called and nothing is written.
 
 **Common causes, and fixes:**
 
 - Browser storage is unavailable: the code runs on a server, in a sandboxed iframe, or in a browser that blocks site data. `cause` is the browser's error, or a `TypeError` saying the runtime has no `localStorage`. Use a `memoryDriver` where browser storage cannot exist, as [Memory](docs/drivers.md#memory) shows, and treat a blocked browser as a session without saved data.
 - The file system refused the read, such as `EACCES` for a permission problem. Fix the directory's permissions.
 - The key is too long for a file name on the file system driver; `cause` is a `RangeError`. [File names and the key limit](docs/drivers.md#file-names-and-the-key-limit) explains.
-- IndexedDB or a Durable Object holds a value that is not text under one of the store's keys, written by other code; `cause` is a `TypeError`. Give the driver a database or keys no other code writes.
+- IndexedDB or a Durable Object holds a value that is not text under one of the store's keys, written by other code; `cause` is a `TypeError`.
+- A driver you wrote returned a different number of values from `getMany` than the keys it received; `cause` is a `TypeError`. Give the driver a database or keys no other code writes.
 - A network or service failure on Cloudflare.
 
 Reads change nothing, so retrying one is safe; a retry helps only when the cause was temporary.
@@ -965,7 +998,7 @@ Whether the write took effect is not always known. A `set` or `delete` that fail
 
 ### `store.invalid_value`
 
-**What happened:** a value was found, but it cannot be returned: the stored text is not JSON, starts with `!` but has no [expiry header](docs/stores.md#how-an-expiring-value-is-stored) this version reads, or the store's schema rejected it. Only `get` and `update` raise it, since they are the methods that read values; in `update`, the updater is not called and nothing is written.
+**What happened:** a value was found, but it cannot be returned: the stored text is not JSON, starts with `!` but has no [expiry header](docs/stores.md#how-an-expiring-value-is-stored) this version reads, or the store's schema rejected it. Only `get`, `getMany`, `entries()` and `update` raise it, since they are the methods that read values; in `update`, the updater is not called and nothing is written. `getMany` and `entries()` reject when any one of their values is invalid, and the error does not say which, since it never holds a key; read the keys one at a time with `get` to find it.
 
 **Common causes:**
 

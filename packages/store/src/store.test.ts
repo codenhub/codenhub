@@ -465,6 +465,8 @@ describe("createStore", () => {
       ["get", "get", (store: ReturnType<typeof createStore>) => store.get("k")],
       ["has", "get", (store: ReturnType<typeof createStore>) => store.has("k")],
       ["keys", "keys", (store: ReturnType<typeof createStore>) => store.keys()],
+      ["getMany", "get", (store: ReturnType<typeof createStore>) => store.getMany(["k"])],
+      ["entries", "keys", (store: ReturnType<typeof createStore>) => store.entries()],
     ] as const)("rejects %s with store.read_failed and the driver's error as cause", async (_, method, call) => {
       const driver = spyDriver();
       driver[method].mockImplementation(() => {
@@ -1252,6 +1254,152 @@ describe("createStore", () => {
           new TypeError("createStore: options.driver.expiries must be a function when present."),
         );
       });
+    });
+  });
+
+  describe("bulk reads", () => {
+    it("reads many keys in the order asked, with undefined for missing ones and a value per repeat", async () => {
+      const store = createStore<number>({ driver: memoryDriver() });
+      await store.set("a", 1);
+      await store.set("b", 2);
+
+      await expect(store.getMany(["b", "missing", "a", "b"])).resolves.toEqual([2, undefined, 1, 2]);
+    });
+
+    it("answers an empty list of keys without calling the driver", async () => {
+      const driver = spyDriver();
+
+      await expect(createStore({ driver }).getMany([])).resolves.toEqual([]);
+      expect(driver.get).not.toHaveBeenCalled();
+    });
+
+    it("reads through the driver's getMany in one call when it has one", async () => {
+      const inner = memoryDriver();
+      const getMany = vi.fn((keys: readonly string[]) => keys.map((key) => inner.get(key) as string | undefined));
+      const get = vi.fn((key: string) => inner.get(key));
+      const store = createStore<number>({ driver: { ...inner, get, getMany }, prefix: "app:" });
+      await store.set("a", 1);
+
+      await expect(store.getMany(["a", "b"])).resolves.toEqual([1, undefined]);
+      expect(getMany).toHaveBeenCalledExactlyOnceWith(["app:a", "app:b"]);
+      expect(get).not.toHaveBeenCalled();
+    });
+
+    it("rejects with store.read_failed when the driver's getMany answers a different number of values", async () => {
+      const store = createStore({ driver: { ...memoryDriver(), getMany: () => ["1"] } });
+      const error = await rejection(store.getMany(["a", "b"]));
+
+      expect(error).toBeInstanceOf(StoreError);
+      expect(error).toMatchObject({ code: "store.read_failed", cause: expect.any(TypeError) });
+    });
+
+    it("rejects the whole read with store.invalid_value when one value is not JSON", async () => {
+      const driver = memoryDriver();
+      driver.set("good", "1");
+      driver.set("bad", "{");
+      const store = createStore({ driver });
+
+      await expect(store.getMany(["good", "bad"])).rejects.toMatchObject({ code: "store.invalid_value" });
+      await expect(store.entries()).rejects.toMatchObject({ code: "store.invalid_value" });
+    });
+
+    it("passes every value through the schema", async () => {
+      const store = createStore({ driver: memoryDriver(), schema: doublingSchema("async") });
+      await store.set("a", 1);
+      await store.set("b", 2);
+
+      await expect(store.getMany(["a", "b"])).resolves.toEqual([2, 4]);
+      await expect(store.entries()).resolves.toEqual([
+        ["a", 2],
+        ["b", 4],
+      ]);
+    });
+
+    it("leaves out expired values, as undefined in getMany and absent from entries", async () => {
+      const driver = memoryDriver();
+      driver.set("old", "!e:1;1");
+      driver.set("live", "2");
+      const store = createStore({ driver });
+
+      await expect(store.getMany(["old", "live"])).resolves.toEqual([undefined, 2]);
+      await expect(store.entries()).resolves.toEqual([["live", 2]]);
+    });
+
+    it("reads the entries under its prefix only, sorted by UTF-16 code unit", async () => {
+      const driver = memoryDriver();
+      const store = createStore<number>({ driver, prefix: "app:" });
+      await createStore<number>({ driver }).set("other", 0);
+      await store.set("b", 2);
+      await store.set("B", 3);
+      await store.set("a", 1);
+
+      await expect(store.entries()).resolves.toEqual([
+        ["B", 3],
+        ["a", 1],
+        ["b", 2],
+      ]);
+    });
+
+    it("reads through the driver's entries, keeping only keys this store can name", async () => {
+      const inner = memoryDriver();
+      const entries = vi.fn((prefix: string): [string, string][] => [
+        [`${prefix}b`, "2"],
+        [`${prefix}a`, "1"],
+        [prefix, "0"],
+        ["elsewhere", "0"],
+      ]);
+      const store = createStore({ driver: { ...inner, entries }, prefix: "app:" });
+
+      await expect(store.entries()).resolves.toEqual([
+        ["a", 1],
+        ["b", 2],
+      ]);
+      expect(entries).toHaveBeenCalledExactlyOnceWith("app:");
+    });
+
+    it("leaves out a key the driver lists and then cannot find", async () => {
+      const driver = spyDriver();
+      driver.keys.mockResolvedValue(["gone", "here"]);
+      driver.get.mockImplementation((key: string) => (key === "here" ? "1" : undefined));
+
+      await expect(createStore({ driver }).entries()).resolves.toEqual([["here", 1]]);
+    });
+
+    it("waits for writes called before it", async () => {
+      const store = createStore<number>({ driver: asyncDriver() });
+
+      const writes = [store.set("a", 1), store.update("b", () => 2)];
+      const [many, all] = await Promise.all([store.getMany(["a", "b"]), store.entries(), ...writes]);
+
+      expect(many).toEqual([1, 2]);
+      expect(all).toEqual([
+        ["a", 1],
+        ["b", 2],
+      ]);
+    });
+
+    it("lets a write called after getMany wait for it", async () => {
+      const store = createStore<number>({ driver: asyncDriver() });
+      await store.set("a", 1);
+
+      const [many] = await Promise.all([store.getMany(["a"]), store.set("a", 2)]);
+
+      expect(many).toEqual([1]);
+      await expect(store.get("a")).resolves.toBe(2);
+    });
+
+    it("throws a TypeError when keys is not an array, or one key is not a valid key", async () => {
+      const store = createStore({ driver: memoryDriver() });
+
+      await expect(store.getMany("a" as never)).rejects.toThrow(new TypeError("getMany: keys must be an array."));
+      await expect(store.getMany(["a", 1 as never])).rejects.toThrow(TypeError);
+      await expect(store.getMany(["a", 1 as never])).rejects.toThrow(/^getMany: /);
+    });
+
+    it.each(["getMany", "entries"] as const)("throws a TypeError when the driver's %s is not a function", (method) => {
+      expect(() => createStore({ driver: { ...memoryDriver(), [method]: 1 as never } })).toThrow(
+        new TypeError(`createStore: options.driver.${method} must be a function when present.`),
+      );
     });
   });
 });

@@ -54,6 +54,16 @@ Reads the value stored under `key`, or `undefined` when nothing is stored there 
 const draft = await drafts.get("42"); // Draft | undefined
 ```
 
+### `getMany(keys)`
+
+Reads the values of several keys at once, as an array in the order of `keys`, with `undefined` for each key that holds nothing or has [expired](#values-that-expire). A key named twice gets its value twice.
+
+```ts
+const [first, second] = await drafts.getMany(["42", "17"]); // [Draft | undefined, Draft | undefined]
+```
+
+It rejects when any value can't be read, rather than resolving with the others: with `store.read_failed` when the driver fails, and `store.invalid_value` when a value is not JSON or fails the [schema](#validating-with-a-schema). Drivers that read many keys in one request, such as IndexedDB in one transaction and Workers KV 100 keys per request, read them that way; the others read each key as `get` does.
+
 ### `set(key, value, options?)`
 
 Stores `value` under `key`, replacing whatever was there. The value is checked and turned into JSON text when you call `set`, before anything is written, so changing the object afterwards changes nothing stored:
@@ -119,6 +129,16 @@ await drafts.keys(); // ["17", "42", "Z", "a"]
 The sort compares code units, not human alphabetical order, so `"Z"` comes before `"a"` and `"10"` before `"9"`. It is the same on every runtime and convincing to no human, so sort again with `Intl.Collator` for display.
 
 How much a listing costs depends on the driver: some read every key they hold to find the ones under a prefix, and the file system and drivers you write without `expiries` read every value too, to leave out expired ones. [Drivers](drivers.md#choosing-a-driver) compares them.
+
+### `entries()`
+
+Reads every key of this store with its value, as `[key, value]` pairs sorted by key as `keys()` sorts them, leaving out values that have expired:
+
+```ts
+const all = await drafts.entries(); // [["17", draft17], ["42", draft42]]
+```
+
+It rejects as `getMany` does when any value can't be read. IndexedDB, Durable Objects and Workers KV read the keys and values together, the last in requests of 100 keys; the other drivers list the keys, then read each one.
 
 ### `clear()`
 
@@ -277,11 +297,11 @@ await Promise.all([drafts.update("42", (current) => current && { ...current, edi
 
 Two `get`-then-`set` pairs in the same situation would both read the old value and one edit would be lost, with no error to show for it; use `update` whenever the new value depends on the old one.
 
-While an updater runs, its key is held. An updater that awaits another call on the same key, or `keys()` or `clear()` of a store covering it, through the same driver, never finishes: that call waits for the update, which waits for the updater. Read what the updater needs before calling `update`.
+While an updater runs, its key is held. An updater that awaits another call on the same key, `getMany` naming it, or `keys()`, `entries()` or `clear()` of a store covering it, through the same driver, never finishes: that call waits for the update, which waits for the updater. Read what the updater needs before calling `update`.
 
 Calls on different keys do not wait for each other.
 
-`keys()` and `clear()` take their place in that order for every key under the store's prefix. They wait for every call already made on such a key, so a `set` you started before `keys()` shows up in its list, except on [Cloudflare KV](drivers.md#cloudflare-workers-kv), whose listings lag behind writes, and calls made after them on such a key wait in turn: `drafts.clear()` followed by `drafts.set("42", draft)`, without awaiting the `clear()`, always ends with `"42"` stored.
+`getMany` takes its place in that order for every key it names, as `get` does for one. `keys()`, `entries()`, `clear()` and `removeExpired()` take their place for every key under the store's prefix. They wait for every call already made on such a key, so a `set` you started before `keys()` or `entries()` shows up in its list, except on [Cloudflare KV](drivers.md#cloudflare-workers-kv), whose listings lag behind writes, and calls made after them on such a key wait in turn: `drafts.clear()` followed by `drafts.set("42", draft)`, without awaiting the `clear()`, always ends with `"42"` stored.
 
 ### What is not ordered
 
@@ -358,14 +378,19 @@ Avoid layouts where two keys must agree, such as a list of draft ids kept beside
 
 ### Loading a collection
 
-To show every draft, list the keys and read each value. Start all the reads at once rather than awaiting each in turn: calls on different keys do not wait for each other, so they overlap.
+To show every draft, read them with `entries()`, which gives each key with its value in one call:
 
 ```ts
-const ids = await drafts.keys();
-const all = await Promise.all(ids.map((id) => drafts.get(id)));
+const all = await drafts.entries();
 ```
 
-On IndexedDB each read is its own transaction, and that cost adds up. In one measurement on a desktop, reading 500 small values one after another took 80 to 230 ms in Chromium and Firefox, and starting them together took 25 to 40 ms. At 5,000 values, together took 300 to 550 ms, which a user notices when a screen opens.
+To show some of them, such as the drafts a user pinned, read those keys with `getMany`:
+
+```ts
+const pinned = await drafts.getMany(pinnedIds);
+```
+
+Both read in as few requests as the driver allows. Reading each key with `get` instead costs one request per key: on IndexedDB each `get` is its own transaction, and in one measurement on a desktop, reading 500 small values one after another took 80 to 230 ms in Chromium and Firefox, and starting them together took 25 to 40 ms. On Workers KV, each `get` counts toward the Worker's limit of operations per invocation, while a bulk read of 100 keys counts once.
 
 ### Finding records by what they hold
 
@@ -380,7 +405,7 @@ Move the data when the app needs any of these, since each needs a database's ind
 - **Opening a screen that reads many thousands of records**, where even reads started together take too long.
 - **Several tabs, processes or devices changing the same records**, where the last write winning would lose someone's change.
 
-IndexedDB used directly has indexes and transactions in the browser, and `node:sqlite` does on Node.js. Because every value is plain JSON, moving the data is a loop over `keys()`.
+IndexedDB used directly has indexes and transactions in the browser, and `node:sqlite` does on Node.js. Because every value is plain JSON, moving the data is a loop over `entries()`.
 
 ## Next
 

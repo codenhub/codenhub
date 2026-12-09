@@ -321,6 +321,67 @@ export const scenarios: Readonly<Record<string, Scenario>> = {
     check(await values.has("future"), "has still sees it");
     same(await values.keys(), ["future"], "keys still lists it");
   },
+
+  "reads many keys at once, in the order asked, with undefined for each missing one": async (module, driver) => {
+    const values = module.createStore<unknown>({ driver: driver.open(), prefix: "app:" });
+    const outside = module.createStore<unknown>({ driver: driver.open() });
+    await outside.set("loose", "not in the prefix");
+    const keys = SPECIAL_KEYS.slice(0, 8);
+    await Promise.all(keys.map((key, index) => values.set(key, VALUES[index])));
+    same(await values.getMany([]), [], "no keys");
+    same(await values.getMany(keys), VALUES.slice(0, 8), "every key");
+    same(
+      await values.getMany([keys[2], "missing", keys[0], keys[2]]),
+      [VALUES[2], undefined, VALUES[0], VALUES[2]],
+      "missing and repeated keys",
+    );
+    // 120 keys cross the 100 keys Workers KV reads per request.
+    const many = Array.from({ length: 120 }, (_, index) => `n${String(index)}`);
+    await Promise.all(many.map((key) => values.set(key, key)));
+    same(await values.getMany(many), many, "120 keys");
+  },
+
+  "reads every entry under the prefix, sorted by key, without expired ones": async (module, driver) => {
+    const values = module.createStore<number>({ driver: driver.open(), prefix: "app:" });
+    const outside = module.createStore<number>({ driver: driver.open() });
+    await outside.set("loose", 0);
+    same(await values.entries(), [], "empty");
+    await values.set("b", 2);
+    await values.set("a", 1);
+    await values.set("c", 3);
+    await values.set("short", 4, { ttl: SHORT_TTL });
+    same(
+      await values.entries(),
+      [
+        ["a", 1],
+        ["b", 2],
+        ["c", 3],
+        ["short", 4],
+      ],
+      "entries",
+    );
+    await pause(SHORT_TTL + 50);
+    same(
+      await values.entries(),
+      [
+        ["a", 1],
+        ["b", 2],
+        ["c", 3],
+      ],
+      "entries after the expiry",
+    );
+    same(await values.getMany(["short", "a"]), [undefined, 1], "getMany after the expiry");
+  },
+
+  "rejects a bulk read when one stored value is not JSON": async (module, driver) => {
+    const raw = driver.open();
+    await raw.set("good", "1");
+    await raw.set("bad", "{not json");
+    const values = module.createStore({ driver: raw });
+    await expectStoreError(module, values.getMany(["good", "bad"]), "store.invalid_value");
+    await expectStoreError(module, values.entries(), "store.invalid_value");
+    same(await values.getMany(["good"]), [1], "the good one alone");
+  },
 };
 
 /** Runs one scenario and gives its outcome as text: `ok`, or the error's name and message. */

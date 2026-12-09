@@ -80,6 +80,35 @@ export function onKey<T>(driver: StoreDriver, key: string, task: () => Promise<T
 }
 
 /**
+ * Runs `task`, one call over several keys, after every earlier call through `driver` on any of them, and
+ * every earlier `keys()` or `clear()` whose prefix covers one, has settled; later calls on any of them
+ * wait for it.
+ */
+export function onKeys<T>(driver: StoreDriver, keys: readonly string[], task: () => Promise<T>): Promise<T> {
+  const pending = pendingOf(driver);
+  const unique = [...new Set(keys)];
+  const waiting = new Set<Promise<void>>();
+  for (const key of unique) {
+    const previous = pending.keys.get(key);
+    if (previous !== undefined) {
+      waiting.add(previous);
+    }
+  }
+  for (const call of pending.prefixes) {
+    if (unique.some((key) => key.startsWith(call.prefix))) {
+      waiting.add(call.done);
+    }
+  }
+  const run = start([...waiting], task);
+  const tail = quietly(run);
+  for (const key of unique) {
+    pending.keys.set(key, tail);
+    void forgetKey(pending.keys, key, tail);
+  }
+  return run;
+}
+
+/**
  * Runs `task`, a call over every key under `prefix`, after every earlier call through `driver` on such
  * a key, or over an overlapping prefix, has settled; calls made after it on those keys wait for it.
  */

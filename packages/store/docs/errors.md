@@ -72,14 +72,15 @@ A `StoreError` has:
 
 ### `store.read_failed`
 
-**What happened:** the backend failed while reading a value or listing keys, in `get`, `has`, `keys()`, while `removeExpired()` lists the store, or in the read at the start of `update`. When it happens in `update`, the updater is not called and nothing is written.
+**What happened:** the backend failed while reading a value or listing keys, in `get`, `getMany`, `has`, `keys()`, `entries()`, while `removeExpired()` lists the store, or in the read at the start of `update`. When it happens in `update`, the updater is not called and nothing is written.
 
 **Common causes, and fixes:**
 
 - Browser storage is unavailable: the code runs on a server, in a sandboxed iframe, or in a browser that blocks site data. `cause` is the browser's error, or a `TypeError` saying the runtime has no `localStorage`. Use a `memoryDriver` where browser storage cannot exist, as [Memory](drivers.md#memory) shows, and treat a blocked browser as a session without saved data.
 - The file system refused the read, such as `EACCES` for a permission problem. Fix the directory's permissions.
 - The key is too long for a file name on the file system driver; `cause` is a `RangeError`. [File names and the key limit](drivers.md#file-names-and-the-key-limit) explains.
-- IndexedDB or a Durable Object holds a value that is not text under one of the store's keys, written by other code; `cause` is a `TypeError`. Give the driver a database or keys no other code writes.
+- IndexedDB or a Durable Object holds a value that is not text under one of the store's keys, written by other code; `cause` is a `TypeError`.
+- A driver you wrote returned a different number of values from `getMany` than the keys it received; `cause` is a `TypeError`. Give the driver a database or keys no other code writes.
 - A network or service failure on Cloudflare.
 
 Reads change nothing, so retrying one is safe; a retry helps only when the cause was temporary.
@@ -104,7 +105,7 @@ Whether the write took effect is not always known. A `set` or `delete` that fail
 
 ### `store.invalid_value`
 
-**What happened:** a value was found, but it cannot be returned: the stored text is not JSON, starts with `!` but has no [expiry header](stores.md#how-an-expiring-value-is-stored) this version reads, or the store's schema rejected it. Only `get` and `update` raise it, since they are the methods that read values; in `update`, the updater is not called and nothing is written.
+**What happened:** a value was found, but it cannot be returned: the stored text is not JSON, starts with `!` but has no [expiry header](stores.md#how-an-expiring-value-is-stored) this version reads, or the store's schema rejected it. Only `get`, `getMany`, `entries()` and `update` raise it, since they are the methods that read values; in `update`, the updater is not called and nothing is written. `getMany` and `entries()` reject when any one of their values is invalid, and the error does not say which, since it never holds a key; read the keys one at a time with `get` to find it.
 
 **Common causes:**
 

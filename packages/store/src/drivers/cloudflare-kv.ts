@@ -9,6 +9,8 @@ import { settleAll } from "./settle";
 export interface CloudflareKvNamespace {
   /** Reads a value as text, or `null` when the key is missing. */
   get(key: string, type: "text"): Promise<string | null>;
+  /** Reads up to 100 values as text in one request, with `null` for each missing key. */
+  get(keys: string[], type: "text"): Promise<Map<string, string | null>>;
   /**
    * Writes a value. The driver passes `metadata`, and `expiration` in seconds since the epoch, for a
    * value that expires, and no options for one that does not.
@@ -45,6 +47,8 @@ export interface CloudflareKvDriverOptions {
 const OPTIONS = ["namespace"];
 /** The soonest expiry KV accepts, in seconds from now. */
 const MIN_EXPIRATION_SECONDS = 60;
+/** Most keys one bulk `get` takes. */
+const GET_BATCH = 100;
 /** The latest expiry KV accepts, in seconds since the epoch: a 32-bit integer, early in 2038. */
 const MAX_EXPIRATION_SECONDS = 2_147_483_647;
 
@@ -63,6 +67,9 @@ const MAX_EXPIRATION_SECONDS = 2_147_483_647;
  * 60 seconds after the write, as KV requires; until then the store reads it as absent. A value that
  * expires after early 2038, past the latest expiration KV takes, is left for `removeExpired()`. Its expiry is also
  * kept as the key's metadata, which the listing returns, so `keys()` and `removeExpired()` read no values.
+ *
+ * `getMany()` and `entries()` read 100 keys per request, all at once, and KV counts each such request as
+ * one operation toward the Worker's limit, so they read far more keys per invocation than `get` can.
  *
  * @example
  * ```ts
@@ -97,8 +104,31 @@ export function cloudflareKvDriver(options: CloudflareKvDriverOptions): StoreDri
     } while (cursor !== undefined);
     return keys;
   };
+  const getMany = async (keys: readonly string[]): Promise<(string | undefined)[]> => {
+    const batches: Promise<Map<string, string | null>>[] = [];
+    for (let start = 0; start < keys.length; start += GET_BATCH) {
+      batches.push(namespace.get(keys.slice(start, start + GET_BATCH), "text"));
+    }
+    const found = new Map<string, string | null>();
+    for (const batch of await Promise.all(batches)) {
+      for (const [key, value] of batch) {
+        found.set(key, value);
+      }
+    }
+    return keys.map((key) => found.get(key) ?? undefined);
+  };
   return {
     get: async (key) => (await namespace.get(key, "text")) ?? undefined,
+    getMany,
+    entries: async (prefix) => {
+      const keys = (await list(prefix)).map((key) => key.name);
+      const values = await getMany(keys);
+      // A key deleted between the listing and the read is left out.
+      return keys.flatMap((key, index) => {
+        const value = values[index];
+        return value === undefined ? [] : [[key, value] as const];
+      });
+    },
     set: async (key, value, expiresAt) => {
       if (expiresAt === undefined) {
         // Writing with no options also drops the expiration and metadata of the value it replaces.

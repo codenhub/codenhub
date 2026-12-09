@@ -14,7 +14,15 @@ function fakeNamespace(pageSize = 1000) {
   const namespace = {
     entries,
     metadata,
-    get: vi.fn(async (key: string, _type: "text") => entries.get(key) ?? null),
+    get: vi.fn(async (key: string | string[], _type: "text") => {
+      if (typeof key === "string") {
+        return entries.get(key) ?? null;
+      }
+      if (key.length > 100) {
+        throw new Error("KV takes at most 100 keys per get.");
+      }
+      return new Map(key.map((name) => [name, entries.get(name) ?? null]));
+    }) as unknown as CloudflareKvNamespace["get"] & ReturnType<typeof vi.fn>,
     put: vi.fn(
       async (key: string, value: string, options?: { expiration?: number; metadata: CloudflareKvMetadata }) => {
         entries.set(key, value);
@@ -42,6 +50,32 @@ function fakeNamespace(pageSize = 1000) {
 }
 
 describe("cloudflareKvDriver", () => {
+  it("reads many keys 100 per request, in the order asked, with undefined for missing ones", async () => {
+    const namespace = fakeNamespace();
+    const keys = Array.from({ length: 250 }, (_, index) => `k${String(index)}`);
+    for (const key of keys.slice(1)) {
+      namespace.entries.set(key, key);
+    }
+    const driver = cloudflareKvDriver({ namespace });
+
+    await expect(driver.getMany?.(keys)).resolves.toEqual([undefined, ...keys.slice(1)]);
+    expect(namespace.get.mock.calls.map(([batch]) => (batch as string[]).length)).toEqual([100, 100, 50]);
+  });
+
+  it("reads every entry under a prefix from the listing and bulk reads", async () => {
+    const namespace = fakeNamespace(2);
+    for (const key of ["p:a", "p:b", "p:c", "q:a"]) {
+      namespace.entries.set(key, key);
+    }
+    const driver = cloudflareKvDriver({ namespace });
+
+    await expect(driver.entries?.("p:")).resolves.toEqual([
+      ["p:a", "p:a"],
+      ["p:b", "p:b"],
+      ["p:c", "p:c"],
+    ]);
+  });
+
   it("returns undefined when KV answers null for a missing key", async () => {
     const driver = cloudflareKvDriver({ namespace: fakeNamespace() });
 

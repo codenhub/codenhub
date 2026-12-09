@@ -38,7 +38,7 @@ const DELETE_BATCH = 128;
  * into memory, so keep a store well within the object's memory. `clear()` deletes 128 keys per call and
  * waits for every call; when one fails, it rejects once all have finished, with the keys of the calls
  * that succeeded deleted, in no particular order. `removeExpired()` reads the store's values the same
- * way, to find their expiries.
+ * way, to find their expiries, and `entries()` reads them in that one listing.
  *
  * @example
  * ```ts
@@ -80,6 +80,17 @@ export function durableObjectDriver(options: DurableObjectDriverOptions): StoreD
       await storage.delete([key]);
     },
     keys: list,
+    entries: async (prefix) => {
+      const found: [string, string][] = [];
+      for (const [key, value] of await storage.list({ prefix })) {
+        if (typeof value !== "string") {
+          // The driver writes text; anything else was put there by other code in the object.
+          throw new TypeError("durableObjectDriver: the storage holds a value that is not text.");
+        }
+        found.push([key, value]);
+      }
+      return found;
+    },
     expiries: async (prefix) => {
       const expiries = new Map<string, number>();
       for (const [key, value] of await storage.list({ prefix })) {

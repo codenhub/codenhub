@@ -48,6 +48,20 @@ export interface StoreDriver {
    *   expires is left out.
    */
   expiries?(prefix: string): MaybePromise<ReadonlyMap<string, number>>;
+  /**
+   * Optional. Reads the text stored under each of `keys` at once, so a backend that reads several keys
+   * in one request or transaction can. Without it, the store calls {@link StoreDriver.get} once per key.
+   *
+   * @returns The text for each key, in the order of `keys`, or `undefined` for a key with nothing stored.
+   */
+  getMany?(keys: readonly string[]): MaybePromise<readonly (string | undefined)[]>;
+  /**
+   * Optional. Reads every key that starts with `prefix` together with its text, as one listing. Without
+   * it, the store lists the keys, then reads them as {@link StoreDriver.getMany} does.
+   *
+   * @returns Each key and its text, in any order; the store sorts them.
+   */
+  entries?(prefix: string): MaybePromise<readonly (readonly [key: string, value: string])[]>;
 }
 
 /** What {@link createStore} takes. */
@@ -129,6 +143,19 @@ export interface Store<TValue, TInput = TValue> {
    */
   get(key: string): Promise<TValue | undefined>;
   /**
+   * Reads the values stored under several keys at once: in one request or transaction on drivers that
+   * can, such as IndexedDB and Workers KV, and otherwise one read per key, all started together. The
+   * calls on those keys made before it finish first, and those made after it wait for it.
+   *
+   * @param keys - The keys to read; a key may appear more than once.
+   * @returns The value of each key, in the order of `keys`, with `undefined` for a key with nothing
+   *   stored or whose value has expired.
+   * @throws TypeError when `keys` is not an array, or one of them is not a valid key.
+   * @throws {@link StoreError} as {@link Store.get} does, when the read of any key fails or any value is
+   *   invalid; no values are returned then.
+   */
+  getMany(keys: readonly string[]): Promise<(TValue | undefined)[]>;
+  /**
    * Stores `value` under `key`. The value is copied when the call is made, so changing it afterwards
    * changes nothing stored.
    *
@@ -178,6 +205,16 @@ export interface Store<TValue, TInput = TValue> {
    * @throws {@link StoreError} `store.read_failed` when the backend fails.
    */
   keys(): Promise<string[]>;
+  /**
+   * Reads every key of this store with its value, leaving out expired values: in one request or
+   * transaction on drivers that can, such as IndexedDB, and otherwise as `keys()` followed by
+   * {@link Store.getMany}.
+   *
+   * @returns Each key, without the prefix, and its value, sorted by key as `keys()` sorts.
+   * @throws {@link StoreError} `store.read_failed` when the backend fails, or `store.invalid_value` when any
+   *   value is not JSON or the schema rejects it; no entries are returned then.
+   */
+  entries(): Promise<[key: string, value: TValue][]>;
   /**
    * Removes every key of this store: keys outside its prefix stay. A key equal to the prefix itself,
    * which only a store with a shorter prefix can write, is removed too.
