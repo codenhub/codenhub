@@ -1,6 +1,6 @@
 ---
 status: APPROVED
-last_updated: 2026-12-08
+last_updated: 2026-12-09
 scope: `@codenhub/styles` package direction.
 ---
 
@@ -27,10 +27,6 @@ Nothing is committed to a version. The [generator](./generator.md) shipped in 0.
 `frisket` with the package's [source](./frisket.md) is the canonical route, and `/tw` is the adapter, as [the repository roadmap](../../../../docs/roadmap.md#notes) records for both CSS packages. Moving onto `frisket` finished in 0.13.0: the tree-shaker, the class finder, the variants, and the layer order moved into `frisket` from 2026-11-30, `/frisket` exported the source on 2026-12-02, `frisket/vite` and `frisket/postcss` landed on 2026-12-03, and 0.13.0 removed `chs build` and the package's Vite plugin, which `frisket build` and `frisket/vite` replace with the same stylesheet, as [CSS build](../../../../docs/specs/css-build.md) planned. The shared work, the private `@codenhub/file-scanner` and `frisket` packages and the specification the CSS packages share, is recorded there. What belongs to this package:
 
 - **A class of one's own without Tailwind.** Done in 0.15.0. [Presets](../usage/presets.md#your-own-component-classes) named a recipe once with `@utility btn-save { @apply btn primary soft sm; }`, which only Tailwind reads, so on the canonical route a project could use the package's design system but not build one of its own on it. `frisket` 0.3.0 takes `@compose` in the project's CSS, for the classes of any source that offers them, as [Composing classes](../../../../docs/specs/css-compose.md) designs, and this package's source answers it from `dist/compose.json`, as [Composing the package's classes](./compose.md) records. Left for later: a composed class under a variant, as `md:btn-save` is under Tailwind. Rejected: leaving composition to Tailwind, which keeps the canonical route a way to use this package and not to build an interface on it.
-
-### Density
-
-A dense app interface, such as a settings screen or an admin table, from the same components at smaller sizes, through a few inherited tokens every component size derives from and a preset that sets them on a page or a region. [#759](https://github.com/codenhub/codenhub/issues/759) asks for it. [Density](./density.md) is the design. The tokens, `.compact`, and `.density-default` are built for the next minor, and the compact values were reviewed against the playground's screens, through its density selector, on 2026-12-08.
 
 ### Aesthetics
 
