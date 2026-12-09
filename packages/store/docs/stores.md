@@ -152,7 +152,7 @@ Deletes every value of this store that has [expired](#values-that-expire), and o
 
 ## Values that expire
 
-Give a value a lifetime when it must not outlive a deadline: a session, a one-time code, a cached response, a rate-limit window. A lifetime (`ttl`) is in milliseconds, counted from the call that writes the value. Set one for the whole store, or per write:
+Give a value a lifetime when it must not outlive a deadline: a session, a one-time code, a cached response, a rate-limit window. A lifetime (`ttl`) is in milliseconds, counted from when the value is written: the `set` call, or the moment `update`'s updater returns. Set one for the whole store, or per write:
 
 ```ts
 const codes = createStore<string>({ driver, prefix: "code:", ttl: 10 * 60 * 1000 }); // ten minutes
