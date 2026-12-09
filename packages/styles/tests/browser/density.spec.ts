@@ -22,6 +22,9 @@ const MARKUP = `
   <div class="input-group sm" data-k="group-sm"><input class="ipt" data-k="group-sm-ipt"><button class="btn" data-k="group-sm-btn">Go</button></div>
   <div class="input-group lg" data-k="group-lg"><input data-k="group-lg-ipt"></div>
   <div class="input-group" data-k="group-btn"><input data-k="group-btn-ipt"><button class="btn" data-k="group-btn-btn">Go</button></div>
+  <div class="input-group lg" data-k="group-lg-btn"><input><button class="btn" data-k="group-lg-btn-btn">Go</button></div>
+  <div class="input-group" style="--ui-border-width: 3px" data-k="group-thick-btn"><input><button class="btn" data-k="group-thick-btn-btn">Go</button></div>
+  <div class="input-group" data-k="group-own-sm"><input><button class="btn sm" data-k="group-own-sm-btn">Go</button></div>
   <div class="card" data-k="card"></div>
   <div class="card p-xs" data-k="card-xs"></div>
   <div class="card p-sm" data-k="card-sm"></div>
@@ -150,13 +153,23 @@ const DEFAULTS: Record<string, Partial<Measure>> = {
     fontSize: 17,
   },
   group: { minHeight: 40, paddingInline: 12, fontSize: 16 },
-  "group-sm": { minHeight: 32, paddingInline: 10, fontSize: 14 },
+  "group-sm": { height: 32, minHeight: 32, paddingInline: 10, fontSize: 14 },
   "group-sm-ipt": { fontSize: 14 },
-  "group-sm-btn": { fontSize: 14 },
+  "group-sm-btn": { height: 30, fontSize: 14 },
   "group-lg": { minHeight: 48, paddingInline: 16, fontSize: 17 },
-  /* An in-field button stands at its own height inside the group's border. */
-  "group-btn": { height: 42 },
-  "group-btn-btn": { height: 40 },
+  /* The group is the field, so an in-field button takes the group's step and
+     fills it inside its border, and the group stays a lone field's height.
+     It stood at its own default height, which made a group 42px beside a
+     40px field and an `.input-group.sm` 42px beside a 32px one (#863). */
+  "group-btn": { height: 40 },
+  "group-btn-btn": { height: 38 },
+  "group-lg-btn": { height: 48 },
+  "group-lg-btn-btn": { height: 46 },
+  "group-thick-btn": { height: 40 },
+  "group-thick-btn-btn": { height: 34 },
+  /* A size class on the button itself still wins. */
+  "group-own-sm": { height: 40 },
+  "group-own-sm-btn": { height: 32 },
   card: { padding: 20 },
   "card-xs": { padding: 8 },
   "card-sm": { padding: 12 },
@@ -180,7 +193,9 @@ const expectEvery = (sizes: Record<string, Measure>, expected: Record<string, Pa
 
 test.describe("density", () => {
   /* The values each size step had when they were written as fixed lengths, so
-     moving them onto the tokens changed nothing on a page that sets none. */
+     moving them onto the tokens changed nothing on a page that sets none.
+     An in-field button is the exception: it takes its group's height since
+     #863. */
   test("renders every size step as before with no density token set", async ({ page }) => {
     const sizes = await measure(page, "");
 
@@ -215,11 +230,11 @@ test.describe("density", () => {
       group: { minHeight: 32, fontSize: 14 },
       "group-sm": { minHeight: 25.6, fontSize: 12.25 },
       "group-sm-ipt": { fontSize: 12.25 },
-      "group-sm-btn": { fontSize: 12.25 },
-      /* The button fills the compact height inside the group, as it does on
-         its own: falling back to the spacing padding, it stood 33.8px tall. */
-      "group-btn": { height: 34 },
-      "group-btn-btn": { height: 32, fontSize: 14 },
+      "group-sm-btn": { height: 23.6, fontSize: 12.25 },
+      /* The button fills the compact group inside its border: falling back to
+         the spacing padding, it stood 33.8px tall. */
+      "group-btn": { height: 32 },
+      "group-btn-btn": { height: 30, fontSize: 14 },
       card: { padding: 16 },
       "card-sm": { padding: 9.6 },
       panel: { padding: 12.8 },
@@ -256,8 +271,8 @@ test.describe("density", () => {
     expectClose(buttonsOnly.btn.fontSize, 14, "buttons only: btn text");
     expectClose(buttonsOnly.ipt.height, 40, "buttons only: ipt");
     expectClose(buttonsOnly.label.fontSize, 16, "buttons only: label");
-    expectClose(buttonsOnly["group-btn"].height, 42, "buttons only: group");
-    expectClose(buttonsOnly["group-btn-btn"].height, 40, "buttons only: button in a group");
+    expectClose(buttonsOnly["group-btn"].height, 40, "buttons only: group");
+    expectClose(buttonsOnly["group-btn-btn"].height, 38, "buttons only: button in a group");
 
     const exceptFields = await measure(
       page,
@@ -273,8 +288,8 @@ test.describe("density", () => {
     expectClose(exceptFields.select.height, 40, "except fields: select");
     expectClose(exceptFields.label.fontSize, 16, "except fields: label");
     expectClose(exceptFields.hint.fontSize, 14, "except fields: hint");
-    expectClose(exceptFields["group-btn"].height, 42, "except fields: group");
-    expectClose(exceptFields["group-btn-btn"].height, 40, "except fields: button in a group");
+    expectClose(exceptFields["group-btn"].height, 40, "except fields: group");
+    expectClose(exceptFields["group-btn-btn"].height, 38, "except fields: button in a group");
     expectClose(exceptFields.card.padding, 16, "except fields: card stays compact");
   });
 
