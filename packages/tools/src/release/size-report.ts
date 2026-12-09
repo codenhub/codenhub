@@ -285,10 +285,15 @@ function compareKeyed<T>(
 ): string[] {
   const keys = new Set([...Object.keys(recorded), ...Object.keys(measured)]);
   return [...keys].flatMap((key) => {
-    const [before, now] = [recorded[key], measured[key]];
+    // Own keys only: a declaration named `valueOf` would otherwise read `Object.prototype.valueOf`.
+    const [before, now] = [ownValue(recorded, key), ownValue(measured, key)];
     if (before === undefined || now === undefined) {
       return [`${prefix}${key} is ${before === undefined ? "measured but not recorded" : "recorded but not measured"}`];
     }
     return compare(key, before, now).map((line) => `${prefix}${line}`);
   });
+}
+
+function ownValue<T>(record: Record<string, T>, key: string): T | undefined {
+  return Object.hasOwn(record, key) ? record[key] : undefined;
 }
