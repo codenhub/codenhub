@@ -73,6 +73,18 @@ describe("route types", () => {
     link({ to: "/users/:id", params: { id: "1" } });
   });
 
+  it("lets a child's search value replace its parent's of the same key, as the runtime merge does", () => {
+    const overriding = createRouter({
+      routes: [
+        route("/p", {
+          search: () => ({ page: 1, keep: true }),
+          children: [route("/c", { search: () => ({ page: "text" }) })],
+        }),
+      ],
+    });
+    expectTypeOf<RouteSearch<typeof overriding, "/p/c">>().toEqualTypeOf<{ keep: boolean; page: string }>();
+  });
+
   it("reads search values of any pattern on an untyped router as unknown", () => {
     expectTypeOf<RouteSearch<AnyRouter, "/users/:id">>().toEqualTypeOf<Readonly<Record<string, unknown>>>();
   });

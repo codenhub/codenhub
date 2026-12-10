@@ -44,9 +44,12 @@ type Entries<R, Prefix extends string, ParentSearch> =
   IsAny<R> extends true
     ? { readonly pattern: string; readonly search: Readonly<Record<string, unknown>> }
     : R extends Route<infer Pattern, infer Children, infer Search>
-      ? | { readonly pattern: JoinPatterns<Prefix, Pattern>; readonly search: ParentSearch & Search }
-        | Entries<Children[number], JoinPatterns<Prefix, Pattern>, ParentSearch & Search>
+      ? | { readonly pattern: JoinPatterns<Prefix, Pattern>; readonly search: MergeSearch<ParentSearch, Search> }
+        | Entries<Children[number], JoinPatterns<Prefix, Pattern>, MergeSearch<ParentSearch, Search>>
       : never;
+
+// A child's value replaces its parent's of the same key, as the runtime merge does.
+type MergeSearch<ParentSearch, Search> = Omit<ParentSearch, keyof Search> & Search;
 
 type RouteEntry<R extends AnyRouter> =
   IsAny<R["routes"]> extends true
@@ -202,7 +205,11 @@ export interface Router<Routes extends readonly AnyRoute[] = readonly AnyRoute[]
    */
   start(): () => void;
 
-  /** The current state. The same object is returned until the state changes. */
+  /**
+   * The current state. The same object is returned until the state changes. Before `start()`, each call reads
+   * the current URL and updates the state without calling listeners; `start()` then calls them only if the URL
+   * changed since.
+   */
   getState(): RouterState;
 
   /**
