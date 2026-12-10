@@ -12,7 +12,10 @@ import type {
   Run,
   RunStep,
   Server,
+  SizeRecord,
+  SourceBreakdown,
   StartedServer,
+  UnreleasedCommit,
   Worktree,
 } from "../shared/types.ts";
 import { RUN_COMMANDS } from "../shared/types.ts";
@@ -21,9 +24,11 @@ import {
   describeChanges,
   describeDivergence,
   describeDuration,
+  describeRegistry,
   describeRelease,
   describeSize,
   describeTranslations,
+  formatBytes,
 } from "./describe.ts";
 import {
   knownPackageNames,
@@ -713,6 +718,7 @@ function renderPackages(context: Context): HTMLElement {
           [
             ["Package", ""],
             ["Version", ""],
+            ["On npm", ""],
             ["Since release", ""],
             ["Work", ""],
             ["Size, gzipped", "number"],
@@ -725,6 +731,7 @@ function renderPackages(context: Context): HTMLElement {
               "row-link",
               nameCell(context, info),
               element("td", undefined, info.version ?? ""),
+              registryCell(context, info),
               element("td", undefined, releaseText(info, worktree.isMain)),
               workCell(context.work.get(info.package)),
               element("td", size === null ? "number faint" : "number", size ?? "Not measured"),
@@ -906,16 +913,29 @@ function renderPackage(context: Context, name: string): HTMLElement {
   title.prepend(crumb);
   if (info !== undefined) {
     const size = describeSize(info);
+    const npm = describeRegistry(info, context.state.registry.versions);
+    const links = [
+      ...(isWebAddress(info.homepage) ? [external(info.homepage, "chip", icon("ic-house"), "Homepage")] : []),
+      ...(isWebAddress(info.metadata?.demoUrl)
+        ? [external(info.metadata.demoUrl, "chip", icon("ic-play"), "Demo")]
+        : []),
+    ];
     title.append(
+      ...(info.description ? [element("p", "lede", info.description)] : []),
       path(info.location),
       facts([
         ["Since release", releaseText(info, context.worktree.isMain)],
+        ...(npm === null
+          ? []
+          : [["On npm", `${npm} · read ${describeAge(context.state.registry.readAt, context.now)}`] as const]),
         ...(info.isPrivate
           ? [["Environments", info.environments.join(", ") || "None"] as const]
           : [
               ["Translations", describeTranslations(info)] as const,
               ["Size, gzipped", size ?? "Not measured"] as const,
             ]),
+        ...(info.metadata ? [["Catalogs", info.metadata.listed ? "Listed" : "Not listed"] as const] : []),
+        ...(links.length === 0 ? [] : [["Links", chips(...links)] as const]),
         ["Status", statusCell(info).textContent || "Unknown"],
         ["Seen from", context.worktree.isMain ? "Main checkout" : nameOf(context.worktree)],
       ]),
@@ -931,9 +951,254 @@ function renderPackage(context: Context, name: string): HTMLElement {
       ? []
       : [group("Environments", info.environments.length, environmentRows(context, info))]),
     ...(info === undefined ? [] : [checksGroup(context, info.package)]),
+    ...(info?.release?.commits === undefined ? [] : [commitsGroup(context, info.release.commits)]),
+    ...(info === undefined ? [] : [documentationGroup(info)]),
+    ...(info?.size ? [sizeGroup(context, info)] : []),
+    ...(info === undefined ? [] : [otherWorktreesGroup(context, info.package)]),
     group("Branches changing it", work.branches.length, branchRows(context, work.branches)),
     group("Pull requests", work.pullRequests.length, pullRows(context, work.pullRequests, false)),
     group("Issues", work.issues.length, issueRows(context, work.issues, false)),
+  );
+}
+
+/* Package facts */
+
+/** Whether an address from a manifest is a web page, so a link never runs a `javascript:` address. */
+function isWebAddress(value: string | null | undefined): value is string {
+  try {
+    return typeof value === "string" && ["http:", "https:"].includes(new URL(value).protocol);
+  } catch {
+    return false;
+  }
+}
+
+function registryCell(context: Context, info: PackageInfo): HTMLTableCellElement {
+  const text = describeRegistry(info, context.state.registry.versions) ?? "";
+  return element("td", text === info.version ? "" : "faint", text);
+}
+
+function commitsGroup(context: Context, commits: readonly UnreleasedCommit[]): HTMLElement {
+  return group(
+    "Since the last release",
+    commits.length,
+    commits.length === 0
+      ? element("p", "faint", "No commit touched this package since its last release.")
+      : table(
+          [
+            ["Commit", ""],
+            ["Subject", ""],
+            ["Committed", ""],
+          ],
+          commits.map((commit) =>
+            element(
+              "tr",
+              undefined,
+              rowHeader(element("code", undefined, commit.hash)),
+              element("td", undefined, element("div", "cell-main", commit.subject)),
+              element("td", "muted", describeAge(commit.date, context.now)),
+            ),
+          ),
+        ),
+  );
+}
+
+function documentationGroup(info: PackageInfo): HTMLElement {
+  const missing = info.documentation?.missing ?? [];
+  const stale = info.translations?.stale ?? [];
+  const unsourced = info.translations?.unsourced ?? [];
+  const rows = [
+    ...missing.map((file) => [file, "Missing; hub check requires it", ""] as const),
+    ...stale.map((file) => [file, "Behind its English", info.translations?.staleSources?.[file] ?? ""] as const),
+    ...unsourced.map((file) => [file, "Records no English source, so its drift cannot be judged", ""] as const),
+  ];
+  const summary =
+    info.documentation === undefined
+      ? "This worktree's hub does not report missing documentation files."
+      : info.documentation === null
+        ? "No rule asks this package for documentation files."
+        : "Every required file is present, and every translation follows its English.";
+  return group(
+    "Documentation",
+    rows.length,
+    rows.length === 0
+      ? element("p", "faint", summary)
+      : table(
+          [
+            ["File", ""],
+            ["State", ""],
+            ["Follows", ""],
+          ],
+          rows.map(([file, state, english]) =>
+            element(
+              "tr",
+              undefined,
+              rowHeader(element("code", undefined, file)),
+              element("td", undefined, state),
+              element("td", "muted", english),
+            ),
+          ),
+        ),
+  );
+}
+
+/** Whole size records the page asked for, by worktree, package, and bundle hash; a string says why one failed. */
+const sizeRecords = new Map<string, SizeRecord | "loading" | string>();
+
+function sizeKey(worktree: Worktree, info: PackageInfo): string {
+  const hashes = Object.values(info.size?.entrypoints ?? {}).map(({ sha256 }) => sha256 ?? "");
+  return JSON.stringify([worktree.path, info.package, hashes]);
+}
+
+async function loadSizeRecord(worktree: Worktree, info: PackageInfo, key: string): Promise<void> {
+  sizeRecords.set(key, "loading");
+  render();
+  try {
+    const query = new URLSearchParams({ package: info.package, worktree: worktree.path });
+    const answer = await fetch(`/api/packages/size?${query}`);
+    sizeRecords.set(key, answer.ok ? ((await answer.json()) as SizeRecord) : await answer.text());
+  } catch {
+    sizeRecords.set(key, "The app could not be reached.");
+  }
+  render();
+}
+
+function breakdownText(files: SourceBreakdown | undefined): string {
+  if (files === undefined) {
+    return "";
+  }
+  return Object.entries(files)
+    .sort(([, a], [, b]) => b.bytes - a.bytes)
+    .slice(0, 3)
+    .map(([file, { bytes }]) => `${file} ${formatBytes(bytes)}`)
+    .join(", ");
+}
+
+function sizeGroup(context: Context, info: PackageInfo): HTMLElement {
+  const entrypoints = Object.entries(info.size!.entrypoints);
+  const key = sizeKey(context.worktree, info);
+  const record = sizeRecords.get(key);
+  const content: Node[] = [
+    element("p", "muted", `As the last release recorded it, measured with ${info.size!.bundler}.`),
+    table(
+      [
+        ["Entrypoint", ""],
+        ["Minified", "number"],
+        ["Gzipped", "number"],
+      ],
+      entrypoints.map(([subpath, { gzip, minified }]) =>
+        element(
+          "tr",
+          undefined,
+          rowHeader(element("code", undefined, subpath)),
+          element("td", "number", formatBytes(minified)),
+          element("td", "number", formatBytes(gzip)),
+        ),
+      ),
+    ),
+  ];
+  if (record === undefined) {
+    const button = element("button", "text-button", icon("ic-list"), "Show each export and source file");
+    button.type = "button";
+    button.addEventListener("click", () => void loadSizeRecord(context.worktree, info, key));
+    content.push(button);
+  } else if (record === "loading") {
+    content.push(element("p", "status-text", icon("ic-loader-circle", "spin"), "Reading the size record"));
+  } else if (typeof record === "string") {
+    content.push(element("div", "notice danger", icon("ic-circle-alert"), element("div", undefined, record)));
+  } else {
+    for (const [subpath, entry] of Object.entries(record.entrypoints)) {
+      const exports = Object.entries(entry.exports ?? {}).sort(([, a], [, b]) => b.gzip - a.gzip);
+      const files = Object.entries(entry.files ?? {}).sort(([, a], [, b]) => b.bytes - a.bytes);
+      content.push(
+        element("h3", "section-title", `Exports of ${subpath}, each imported alone`),
+        exports.length === 0
+          ? element("p", "faint", "The last release recorded no export costs.")
+          : table(
+              [
+                ["Export", ""],
+                ["Minified", "number"],
+                ["Gzipped", "number"],
+                ["Largest sources", ""],
+              ],
+              exports.map(([name, cost]) =>
+                element(
+                  "tr",
+                  undefined,
+                  rowHeader(element("code", undefined, name)),
+                  element("td", "number", formatBytes(cost.minified)),
+                  element("td", "number", formatBytes(cost.gzip)),
+                  element("td", "muted", breakdownText(cost.files)),
+                ),
+              ),
+            ),
+        element("h3", "section-title", `Sources of ${subpath}`),
+        files.length === 0
+          ? element("p", "faint", "The last release recorded no source breakdown.")
+          : table(
+              [
+                ["Source", ""],
+                ["Minified", "number"],
+                ["Largest declarations", ""],
+              ],
+              files.map(([file, { bytes, declarations }]) =>
+                element(
+                  "tr",
+                  undefined,
+                  rowHeader(element("code", undefined, file)),
+                  element("td", "number", formatBytes(bytes)),
+                  element(
+                    "td",
+                    "muted",
+                    Object.entries(declarations ?? {})
+                      .slice(0, 3)
+                      .map(([declaration, size]) => `${declaration} ${formatBytes(size)}`)
+                      .join(", "),
+                  ),
+                ),
+              ),
+            ),
+      );
+    }
+  }
+  return group("Size", entrypoints.length, ...content);
+}
+
+/** The package as every other worktree's hub reports it, so a branch's change to it reads at a glance. */
+function otherWorktreesGroup(context: Context, name: string): HTMLElement {
+  const others = sorted(context.state.worktrees).flatMap((worktree) => {
+    const info =
+      worktree.path === context.worktree.path
+        ? undefined
+        : worktree.packages?.find((candidate) => candidate.package === name);
+    return info === undefined ? [] : [{ info, worktree }];
+  });
+  return group(
+    "In other worktrees",
+    others.length,
+    others.length === 0
+      ? element("p", "faint", "No other worktree's hub reports this package.")
+      : table(
+          [
+            ["Worktree", ""],
+            ["Version", ""],
+            ["Since release", ""],
+            ["Size, gzipped", "number"],
+          ],
+          others.map(({ info, worktree }) =>
+            element(
+              "tr",
+              undefined,
+              rowHeader(link(from(worktree, { name: "package", package: name }), "", nameOf(worktree))),
+              element(
+                "td",
+                info.version === context.worktree.packages?.find((p) => p.package === name)?.version ? "muted" : "",
+                info.version ?? "",
+              ),
+              element("td", undefined, releaseText(info, worktree.isMain)),
+              element("td", "number", describeSize(info) ?? "Not measured"),
+            ),
+          ),
+        ),
   );
 }
 

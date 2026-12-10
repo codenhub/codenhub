@@ -150,6 +150,13 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
     send(response, 200, JSON.stringify(tracker.current()), "application/json");
   } else if (request.method === "GET" && url.pathname === "/api/events") {
     streamEvents(request, response);
+  } else if (request.method === "GET" && url.pathname === "/api/packages/size") {
+    const record = tracker.sizeRecord(url.searchParams.get("worktree") ?? "", url.searchParams.get("package") ?? "");
+    if (record === undefined) {
+      send(response, 404, "That worktree's hub reports no size record for that package.");
+    } else {
+      send(response, 200, JSON.stringify(record), "application/json");
+    }
   } else if (request.method === "POST" && url.pathname === "/api/refresh") {
     if (!isAllowedOrigin(request.headers.origin)) {
       send(response, 403, "Requests that change something are accepted only from the app's own page.");

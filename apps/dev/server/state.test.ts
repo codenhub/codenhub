@@ -3,10 +3,16 @@ import { describe, expect, it, vi } from "vitest";
 import type { AppState, Server } from "../shared/types.ts";
 import { packageInfo } from "./fixtures.ts";
 import type { GitHubResult } from "./github.ts";
-import type { EnvelopeResult, PackagesResult } from "./hub.ts";
+import type { EnvelopeResult, PackagesResult, RegistryResult } from "./hub.ts";
 import type { Child } from "./launch.ts";
 import type { RunResult } from "./run.ts";
-import { createTracker, GITHUB_MAX_AGE_MS, SERVERS_MAX_AGE_MS, STARTING_SERVERS_MAX_AGE_MS } from "./state.ts";
+import {
+  createTracker,
+  GITHUB_MAX_AGE_MS,
+  REGISTRY_MAX_AGE_MS,
+  SERVERS_MAX_AGE_MS,
+  STARTING_SERVERS_MAX_AGE_MS,
+} from "./state.ts";
 
 const ok = (stdout: string): RunResult => ({ isSuccess: true, stderr: "", stdout });
 
@@ -49,6 +55,10 @@ function setup() {
   const { git, run } = fakeGit();
   const readPackages = vi.fn(async (): Promise<PackagesResult> => ({ packages: [packageInfo()] }));
   const readGitHub = vi.fn(async (): Promise<GitHubResult> => ({ issues: [], pullRequests: [] }));
+  const readRegistry = vi.fn(async (): Promise<RegistryResult> => ({
+    error: null,
+    versions: { "@codenhub/error": "0.4.0" },
+  }));
   const listed = { servers: [server(10, [5185]), server(11, [4300])] };
   const readServers = vi.fn(async (): Promise<EnvelopeResult<Server>> => ({ results: listed.servers }));
   const stopServer = vi.fn(async (_root: string, pid: number): Promise<string | null> => {
@@ -87,6 +97,7 @@ function setup() {
     ownPort: 4300,
     readGitHub,
     readPackages,
+    readRegistry,
     readServers,
     root: "/repo",
     readsEvents,
@@ -105,6 +116,7 @@ function setup() {
     openFolder,
     readGitHub,
     readPackages,
+    readRegistry,
     readServers,
     readsEvents,
     spawn,
@@ -499,6 +511,65 @@ describe("createTracker", () => {
     await tracker.refresh({ force: true });
     await tracker.idle();
     expect(readGitHub).toHaveBeenCalledTimes(3);
+  });
+
+  it("asks npm on the first refresh, again once ten minutes pass, and whenever forced", async () => {
+    const { clock, readRegistry, tracker } = setup();
+
+    await tracker.refresh();
+    await tracker.idle();
+    expect(tracker.current().registry).toMatchObject({ error: null, versions: { "@codenhub/error": "0.4.0" } });
+    clock.now = new Date(clock.now.getTime() + REGISTRY_MAX_AGE_MS - 1);
+    await tracker.refresh();
+    await tracker.idle();
+    expect(readRegistry).toHaveBeenCalledTimes(1);
+
+    clock.now = new Date(clock.now.getTime() + 1);
+    await tracker.refresh();
+    await tracker.idle();
+    await tracker.refresh({ force: true });
+    await tracker.idle();
+    expect(readRegistry).toHaveBeenCalledTimes(3);
+  });
+
+  it("keeps a version npm did not answer for this time, and says why", async () => {
+    const { readRegistry, tracker } = setup();
+    await tracker.refresh();
+    await tracker.idle();
+
+    readRegistry.mockResolvedValueOnce({ error: "npm did not answer for @codenhub/error.", versions: {} });
+    await tracker.refresh({ force: true });
+    await tracker.idle();
+    expect(tracker.current().registry).toMatchObject({
+      error: "npm did not answer for @codenhub/error.",
+      versions: { "@codenhub/error": "0.4.0" },
+    });
+
+    readRegistry.mockResolvedValueOnce({ error: "hub info failed: offline" });
+    await tracker.refresh({ force: true });
+    await tracker.idle();
+    expect(tracker.current().registry).toMatchObject({
+      error: "hub info failed: offline",
+      versions: { "@codenhub/error": "0.4.0" },
+    });
+  });
+
+  it("sends each entrypoint's totals to the page, and keeps the whole size record apart", async () => {
+    const { readPackages, tracker } = setup();
+    const record = {
+      bundler: "rolldown@1.4.0",
+      entrypoints: { ".": { exports: { fail: { gzip: 40 } }, files: {}, gzip: 100, minified: 300, sha256: "a" } },
+    };
+    readPackages.mockResolvedValue({ packages: [packageInfo({ size: record })] });
+    await tracker.refresh();
+    await tracker.idle();
+
+    expect(tracker.current().worktrees[0]!.packages![0]!.size).toEqual({
+      bundler: "rolldown@1.4.0",
+      entrypoints: { ".": { gzip: 100, minified: 300, sha256: "a" } },
+    });
+    expect(tracker.sizeRecord("/repo", "@codenhub/error")).toEqual(record);
+    expect(tracker.sizeRecord("/repo", "@codenhub/kbd")).toBeUndefined();
   });
 
   it("keeps the last issues when a GitHub read fails, and says why", async () => {

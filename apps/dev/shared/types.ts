@@ -4,7 +4,58 @@
  * and issues and pull requests from GitHub, never from code here.
  */
 
-/** One package as `hub info --json` reports it, reduced to the fields the app reads. */
+/** A commit that touched a package after its last release. */
+export interface UnreleasedCommit {
+  hash: string;
+  /** ISO 8601, with the committer's offset. */
+  date: string;
+  subject: string;
+}
+
+/** `codenhub` metadata, with `hub`'s defaults applied. */
+export interface PackageMetadata {
+  label: string;
+  slug: string;
+  status: string;
+  /** Whether catalogs list it. */
+  listed: boolean;
+  /** Whether it declares `codenhub.docs`. */
+  documented: boolean;
+  description?: string;
+  demoUrl?: string;
+  logo?: string;
+  docsVersions?: string[];
+  order?: number;
+}
+
+/** One entrypoint's size as `size.json` records it. The page receives only these three. */
+export interface EntrypointSize {
+  minified: number;
+  gzip: number;
+  sha256?: string;
+}
+
+/** Minified bytes of a bundle by source file, each with the bytes of its largest top-level declarations. */
+export type SourceBreakdown = Record<string, { bytes: number; declarations?: Record<string, number> }>;
+
+/** What importing one export alone costs. */
+export interface ExportSize {
+  minified: number;
+  gzip: number;
+  files?: SourceBreakdown;
+}
+
+/** What `size.json` records, the cost of each export and the bytes per source file included. */
+export interface SizeRecord {
+  bundler: string;
+  entrypoints: Record<string, EntrypointSize & { exports?: Record<string, ExportSize>; files?: SourceBreakdown }>;
+}
+
+/**
+ * One package as `hub info --json` reports it. Fields marked optional are absent from a branch whose
+ * `hub` predates them. `size` carries only each entrypoint's totals: the rest of the record is large,
+ * so the server keeps it and serves it at `GET /api/packages/size`.
+ */
 export interface PackageInfo {
   package: string;
   location: string;
@@ -12,11 +63,38 @@ export interface PackageInfo {
   isPrivate: boolean;
   status: string | null;
   isDocumented: boolean;
+  description?: string | null;
+  homepage?: string | null;
+  metadata?: PackageMetadata | null;
+  /** Documentation files `hub check` requires that the package lacks; `null` when no rule asks for them. */
+  documentation?: { missing: string[] } | null;
   environments: string[];
-  release: { tag: string | null; commitsSince: number; isVersionRaised: boolean } | null;
-  translations: { count: number; stale: string[]; unsourced: string[] } | null;
-  size: { bundler: string; entrypoints: Record<string, { minified: number; gzip: number }> } | null;
+  release: {
+    tag: string | null;
+    commitsSince: number;
+    isVersionRaised: boolean;
+    commits?: UnreleasedCommit[];
+  } | null;
+  translations: {
+    count: number;
+    stale: string[];
+    unsourced: string[];
+    /** The English each stale translation follows, keyed by the translation's path. */
+    staleSources?: Record<string, string>;
+  } | null;
+  size: { bundler: string; entrypoints: Record<string, EntrypointSize> } | null;
   errors: string[];
+}
+
+/** Which version npm's `latest` tag serves for each public package, read from the checkout the app runs from. */
+export interface RegistryState {
+  /** Version by package name; `null` when the name is unpublished. A package npm could not answer for is absent. */
+  versions: Record<string, string | null>;
+  /** When they were last read, as an ISO timestamp; `null` before the first read. */
+  readAt: string | null;
+  /** Why the last read failed, in whole or for some packages; the versions keep what was last read. */
+  error: string | null;
+  isReading: boolean;
 }
 
 /** One git worktree and what is known about it. */
@@ -211,6 +289,7 @@ export interface AppState {
   worktrees: Worktree[];
   attention: AttentionItem[];
   github: GitHubState;
+  registry: RegistryState;
   servers: ServersState;
   /** Servers the app started, running or ended; the last start of each environment in each worktree. */
   started: StartedServer[];

@@ -105,6 +105,55 @@ export async function readPackages(worktree: string, run: Runner): Promise<Packa
   return parseInfoOutput(result.stdout, result.stderr);
 }
 
+/** What npm serves, or why it could not be read. */
+export type RegistryResult = { versions: Record<string, string | null>; error: string | null } | { error: string };
+
+/**
+ * Reads `registry` from `hub info --json --registry` output. A package npm could not answer for is left out,
+ * and named in `error`.
+ * @param stdout Standard output.
+ * @param stderr Standard error, for the reason when nothing parses.
+ * @returns The version of each package npm answered for.
+ */
+export function parseRegistryOutput(stdout: string, stderr: string): RegistryResult {
+  const result = parseEnvelope<{ package: string; isPrivate: boolean; registry?: { version: string | null } | null }>(
+    "info",
+    stdout,
+    stderr,
+  );
+  if (!("results" in result)) {
+    return { error: "unavailable" in result ? result.unavailable : result.error };
+  }
+  const versions: Record<string, string | null> = {};
+  const unanswered: string[] = [];
+  for (const info of result.results) {
+    if (info.isPrivate) {
+      continue;
+    }
+    if (info.registry === undefined || info.registry === null) {
+      unanswered.push(info.package);
+    } else {
+      versions[info.package] = info.registry.version;
+    }
+  }
+  return {
+    error: unanswered.length === 0 ? null : `npm did not answer for ${unanswered.join(", ")}.`,
+    versions,
+  };
+}
+
+/**
+ * Asks npm, through the `hub` of the checkout the app runs from, which version each public package serves.
+ * npm's answer is the same from every worktree, so one read covers them all.
+ * @param root Checkout the app runs from.
+ * @param run Program runner.
+ * @returns The versions, or why they could not be read.
+ */
+export async function readRegistry(root: string, run: Runner): Promise<RegistryResult> {
+  const result = await run(process.execPath, [join(root, HUB_ENTRY), "info", "--json", "--registry"], root, 180_000);
+  return parseRegistryOutput(result.stdout, result.stderr);
+}
+
 /**
  * Lists development servers through the `hub` of the checkout the app runs from,
  * whose output always matches what this app reads. Servers are a fact about the

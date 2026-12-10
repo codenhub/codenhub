@@ -1,9 +1,32 @@
 import { describe, expect, it } from "vitest";
 
-import { parseInfoOutput } from "./hub.ts";
+import { parseInfoOutput, parseRegistryOutput } from "./hub.ts";
 
 const envelope = (fields: object): string =>
   JSON.stringify({ command: "info", outcome: "passed", results: [], schemaVersion: 1, selection: [], ...fields });
+
+describe("parseRegistryOutput", () => {
+  it("reads the version npm serves for each public package, and names those it did not answer for", () => {
+    const stdout = envelope({
+      outcome: "failed",
+      results: [
+        { isPrivate: false, package: "@codenhub/error", registry: { version: "0.4.0" } },
+        { isPrivate: false, package: "@codenhub/new", registry: { version: null } },
+        { isPrivate: false, package: "@codenhub/kbd", registry: null },
+        { isPrivate: true, package: "@codenhub/tools", registry: null },
+      ],
+    });
+
+    expect(parseRegistryOutput(stdout, "")).toEqual({
+      error: "npm did not answer for @codenhub/kbd.",
+      versions: { "@codenhub/error": "0.4.0", "@codenhub/new": null },
+    });
+  });
+
+  it("says why when nothing could be read", () => {
+    expect(parseRegistryOutput("", "npm: offline")).toEqual({ error: "hub info failed: npm: offline" });
+  });
+});
 
 describe("parseInfoOutput", () => {
   it("returns the packages of a run that passed", () => {

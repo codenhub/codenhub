@@ -87,6 +87,24 @@ export function describeTranslations(info: Pick<PackageInfo, "translations">): s
   return behind === 0 ? String(translations.count) : `${behind} of ${translations.count} behind`;
 }
 
+/**
+ * Says which version npm serves for a public package, for a column headed "On npm"; `null` for a private one.
+ * @param info The package.
+ * @param versions What npm last answered, by package name.
+ */
+export function describeRegistry(
+  info: Pick<PackageInfo, "isPrivate" | "package">,
+  versions: Readonly<Record<string, string | null>>,
+): string | null {
+  if (info.isPrivate) {
+    return null;
+  }
+  if (!(info.package in versions)) {
+    return "Unknown";
+  }
+  return versions[info.package] ?? "Not published";
+}
+
 /** Formats a byte count the way size reports do. */
 export function formatBytes(bytes: number): string {
   if (bytes < 1024) {
