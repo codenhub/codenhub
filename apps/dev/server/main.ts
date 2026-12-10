@@ -3,6 +3,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { extname, join, normalize, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { readCommonDir } from "./git.ts";
 import {
   contentSecurityPolicy,
   createToken,
@@ -13,14 +14,12 @@ import {
   PORT,
   TOKEN_HEADER,
 } from "./guard.ts";
+import { startLive } from "./live.ts";
 import { run } from "./run.ts";
 import { createTracker } from "./state.ts";
 
 /** Identifies this app on `/api/health`, so a second start can tell it apart from another program on the port. */
 const APP_ID = "codenhub-dev";
-
-/** How often git state is read. Cheap; package facts are only read again where it changed. */
-const REFRESH_MS = 5_000;
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const root = resolve(here, "../../..");
@@ -305,21 +304,12 @@ server.on("error", async (error: NodeJS.ErrnoException) => {
 server.listen(PORT, HOST, () => {
   // The token is in the query so the page can read it; the page removes it from the address bar at once.
   process.stdout.write(`Development app: http://${HOST}:${PORT}/?token=${token}\n`);
-  let isRefreshing = false;
-  // A slow git (dozens of worktrees, a busy disk) must not pile refreshes on top of each other.
-  const refresh = async (): Promise<void> => {
-    if (isRefreshing) {
-      return;
-    }
-    isRefreshing = true;
+  void (async () => {
     try {
       await tracker.refresh();
     } catch (error) {
       console.error(error instanceof Error ? error.message : error);
-    } finally {
-      isRefreshing = false;
     }
-  };
-  void refresh();
-  setInterval(refresh, REFRESH_MS).unref();
+    startLive({ commonDir: await readCommonDir(root, run), tracker });
+  })();
 });

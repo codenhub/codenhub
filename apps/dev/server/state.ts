@@ -1,3 +1,6 @@
+import { stat } from "node:fs/promises";
+import { join } from "node:path";
+
 import { stopProcessTree } from "@codenhub/tools/process";
 
 import { isStartedAs } from "../shared/servers.ts";
@@ -21,7 +24,14 @@ import {
 } from "../shared/types.ts";
 import { findAttention } from "./attention.ts";
 import { createFolderOpener, type FolderOpener } from "./editor.ts";
-import { listWorktrees, readChangedFiles, readWorktreeStatus, touchedPackages } from "./git.ts";
+import {
+  listWorktrees,
+  parseStatusPaths,
+  readChangedFiles,
+  readWorktreeStatus,
+  touchedPackages,
+  type WorktreeStatus,
+} from "./git.ts";
 import { readGitHub, type GitHubResult } from "./github.ts";
 import {
   parseReleaseOutput,
@@ -58,7 +68,18 @@ export interface TrackerSources {
   openFolder?: FolderOpener;
   /** The app's own port, whose server is left out so the list never offers to stop the app. */
   ownPort?: number;
+  /** When a file was last written and how large it is, or `null` when it is gone. */
+  stampFile?: (path: string) => Promise<string | null>;
   now?: () => Date;
+}
+
+async function stampFile(path: string): Promise<string | null> {
+  try {
+    const { mtimeMs, size } = await stat(path);
+    return `${mtimeMs}:${size}`;
+  } catch {
+    return null;
+  }
 }
 
 /** How long issues and pull requests are kept before a refresh reads them again; a forced refresh always does. */
@@ -178,8 +199,13 @@ function sameStart(a: StartRequest, b: StartRequest): boolean {
 export interface Tracker {
   /** The latest state. */
   current(): AppState;
-  /** Reads git state for every worktree, and queues a package read where it changed. */
-  refresh(options?: { force?: boolean }): Promise<void>;
+  /**
+   * Lists the worktrees, reads git state for those named or new, and queues a package read where it changed.
+   * Without `only`, it reads every worktree.
+   */
+  refresh(options?: { force?: boolean; only?: ReadonlySet<string> }): Promise<void>;
+  /** Lists servers again, as soon as a running listing ends. */
+  refreshServers(): Promise<void>;
   /**
    * Stops a server the list shows, then lists servers again.
    * @returns `null` once stopped, or why it was not.
@@ -222,9 +248,9 @@ export interface Tracker {
  * Creates the tracker.
  *
  * Git state is cheap and read on every refresh. `hub info` is not, so it runs
- * again only for a worktree whose HEAD or uncommitted changes moved since it
- * last ran, one worktree at a time, so a refresh never starts a dozen `hub`
- * processes at once on a machine that is also running agents.
+ * again only for a worktree whose HEAD, uncommitted changes, or changed files'
+ * contents moved since it last ran, one worktree at a time, so a refresh never
+ * starts a dozen `hub` processes at once on a machine that is also running agents.
  */
 export function createTracker(sources: TrackerSources): Tracker {
   const read = sources.readPackages ?? readPackages;
@@ -237,6 +263,7 @@ export function createTracker(sources: TrackerSources): Tracker {
   const stopTree = sources.stopTree ?? stopProcessTree;
   const openFolder = sources.openFolder ?? createFolderOpener();
   const now = sources.now ?? (() => new Date());
+  const stampOf = sources.stampFile ?? stampFile;
   const worktrees = new Map<string, Worktree>();
   /** Files each worktree changed, read again only when its fingerprint moves. */
   const changedFiles = new Map<string, string[] | null>();
@@ -256,6 +283,17 @@ export function createTracker(sources: TrackerSources): Tracker {
   let lastId = 0;
   /** What each worktree looked like when its packages were last read. */
   const fingerprints = new Map<string, string>();
+  /** Each worktree's last git state, kept for a refresh that does not read it again. */
+  const statuses = new Map<string, WorktreeStatus>();
+  /**
+   * What identifies a worktree's state: its HEAD, its uncommitted changes, and when each changed file was
+   * last written. The status alone misses a second edit to a file that already has changes.
+   */
+  const fingerprintOf = async (path: string, head: string, status: string): Promise<string> => {
+    const files = parseStatusPaths(status);
+    const stamps = await Promise.all(files.map((file) => stampOf(join(path, file))));
+    return [head, status, ...files.map((file, index) => `${file} ${stamps[index] ?? "gone"}`)].join("\n");
+  };
   const listeners = new Set<(state: AppState) => void>();
   const queue: string[] = [];
   let updatedAt = now().toISOString();
@@ -467,7 +505,8 @@ export function createTracker(sources: TrackerSources): Tracker {
       await readingRegistry;
       await readingServers;
     },
-    refresh: async ({ force = false } = {}) => {
+    refreshServers: listServersAgain,
+    refresh: async ({ force = false, only } = {}) => {
       const githubAge = github.readAt === null ? Infinity : now().getTime() - Date.parse(github.readAt);
       if (readingGitHub === undefined && (force || githubAge >= GITHUB_MAX_AGE_MS)) {
         readingGitHub = refreshGitHub();
@@ -482,12 +521,26 @@ export function createTracker(sources: TrackerSources): Tracker {
         readingServers = refreshServers();
       }
       const listed = await listWorktrees(sources.root, sources.run);
-      const statuses = await Promise.all(listed.map(({ path }) => readWorktreeStatus(path, sources.run)));
+      // A worktree not named is read anyway when it is new or its HEAD moved, which the list already shows.
+      const reading = listed.filter(
+        ({ path, head }) =>
+          force || only === undefined || only.has(path) || !statuses.has(path) || worktrees.get(path)?.head !== head,
+      );
+      const read = await Promise.all(
+        reading.map(async ({ path, head }) => {
+          const status = await readWorktreeStatus(path, sources.run);
+          return { fingerprint: await fingerprintOf(path, head, status.status), path, status };
+        }),
+      );
       const seen = new Set<string>();
       const moved: { path: string; status: string }[] = [];
       let changed = false;
-      listed.forEach((entry, index) => {
-        const status = statuses[index]!;
+      for (const { path, status } of read) {
+        statuses.set(path, status);
+      }
+      const fresh = new Map(read.map(({ path, fingerprint }) => [path, fingerprint]));
+      listed.forEach((entry) => {
+        const status = statuses.get(entry.path)!;
         seen.add(entry.path);
         const previous = worktrees.get(entry.path);
         const next: Worktree = {
@@ -509,8 +562,8 @@ export function createTracker(sources: TrackerSources): Tracker {
           changed = true;
         }
         worktrees.set(entry.path, next);
-        const fingerprint = `${entry.head}\n${status.status}`;
-        if (force || fingerprints.get(entry.path) !== fingerprint) {
+        const fingerprint = fresh.get(entry.path);
+        if (fingerprint !== undefined && (force || fingerprints.get(entry.path) !== fingerprint)) {
           fingerprints.set(entry.path, fingerprint);
           moved.push({ path: entry.path, status: status.status });
           enqueue(entry.path);
@@ -525,6 +578,7 @@ export function createTracker(sources: TrackerSources): Tracker {
         if (!seen.has(path)) {
           worktrees.delete(path);
           fingerprints.delete(path);
+          statuses.delete(path);
           changedFiles.delete(path);
           sizeRecords.delete(path);
           for (const [key, { readiness }] of releases) {

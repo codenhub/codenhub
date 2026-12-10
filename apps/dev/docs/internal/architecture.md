@@ -94,6 +94,16 @@ Rejected: a shell for this one call, which would make a worktree's path part of 
 
 The endpoints that start or stop something take the token and a JSON body naming what to act on, never a command: `POST /api/servers` with a worktree, package, and script; `POST /api/servers/stop` with a process ID the server list shows; `POST /api/runs` with a worktree, a command from the fixed list or `release` for one public package, and package names; `POST /api/runs/stop` with a run ID; `POST /api/open` with a worktree path.
 
+## Changes on disk
+
+The app watches each worktree's folder and the git folder the worktrees share, and reads a worktree's git state a quarter of a second after its files change, so a burst of writes is read once. Changes under `node_modules`, build output such as `dist`, and git's objects and logs are left out, since nothing the app shows depends on them. A change in the shared folder reads the worktree it belongs to: its own HEAD or index, or every worktree for a ref they are compared with, such as `origin/main`. A change to `hub`'s registry of servers lists servers again, so a server started from a terminal through `hub` appears, and one that stops disappears, as soon as the listing ends. A server started without `hub` is found by the port scan, every 15 seconds.
+
+`hub info` runs again only when a worktree's HEAD, its `git status`, or the time and size of a file the status lists changed. The status alone misses a second edit to a file that already has changes, such as raising a version again in a `package.json` that is already modified. The app reads status without git's optional locks, so reading never rewrites the index it watches.
+
+The app still lists worktrees every five seconds, which finds new and removed ones and keeps GitHub, npm, and servers on their own schedules, and reads every worktree once a minute, for a change a watcher missed. A worktree whose watcher cannot start or fails, as can happen on Linux, where a recursive watch takes one watcher per folder, is read every five seconds, as is every worktree when the shared folder cannot be watched; the terminal says which.
+
+Rejected: polling git every few seconds alone, which misses the second edit, shows a change seconds late, and runs a few git processes per worktree on every poll whether anything changed or not. Rejected: a watching library such as chokidar, a dependency for what Node's own recursive watch does on Windows and macOS, and does on Linux at the cost the fallback covers.
+
 ## Information that is slow to fetch
 
 What npm serves is fetched from the registry, which is slow and limits request rates. The app asks through `hub info --json --registry` in the checkout it runs from, since npm's answer is the same from every worktree: on start, every ten minutes, and on request, and shows it with its age. A package npm did not answer for keeps the version it last had, and the page says which. Everything read from the working tree is read when shown and refreshed when the worktree's files change.
@@ -135,3 +145,4 @@ Each step is useful without the next:
 5. Opening a worktree in the editor.
 6. The package facts `hub` reports, listed in [What hub gains](#what-hub-gains).
 7. Preparing a release, which reads those facts.
+8. Following changes on disk as they happen, described in [Changes on disk](#changes-on-disk).
