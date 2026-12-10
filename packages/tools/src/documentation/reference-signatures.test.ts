@@ -687,3 +687,40 @@ describe("buildSignatureResolver with a TypeScript extension specifier", () => {
     expect(resolver.lookup("index.d.ts", "helper")?.text).toBe("export declare function helper(): void;");
   });
 });
+
+describe("buildSignatureResolver module augmentation", () => {
+  const files = new Map([
+    ["dist/index.d.ts", `export type { RouteOptions } from "./types";`],
+    ["dist/types.d.ts", `export interface RouteOptions<C = unknown> {\n    readonly children?: C;\n}`],
+    [
+      "dist/react.d.ts",
+      `import type { ComponentType } from "react";
+declare module "./types" {
+    interface RouteOptions<C> {
+        readonly component?: ComponentType;
+    }
+}
+export declare function Outlet(): null;`,
+    ],
+  ]);
+
+  it("adds members another file augments into the declaring module, keeping one header", () => {
+    const signature = buildSignatureResolver(files).lookup("dist/index.d.ts", "RouteOptions");
+    expect(signature?.text).toBe("export interface RouteOptions<C = unknown> {\n    readonly children?: C;\n}");
+    expect(signature?.merged).toBeUndefined();
+    expect(Object.fromEntries(signature?.members ?? [])).toEqual({
+      children: "readonly children?: C;",
+      component: "readonly component?: ComponentType;",
+    });
+  });
+
+  it("ignores an augmentation of a package, even when a file of the same name exists", () => {
+    const resolver = buildSignatureResolver(
+      new Map([
+        ["dist/index.d.ts", `declare module "react" {\n    interface Foo {\n        bar: string;\n    }\n}`],
+        ["dist/react.d.ts", `export interface Foo {\n    baz: string;\n}`],
+      ]),
+    );
+    expect([...(resolver.lookup("dist/react.d.ts", "Foo")?.members?.keys() ?? [])]).toEqual(["baz"]);
+  });
+});
