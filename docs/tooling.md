@@ -30,6 +30,7 @@ Root scripts map directly onto it:
 | `pnpm check`         | `hub check`         |
 | `pnpm clean`         | `hub clean`         |
 | `pnpm cloc`          | `hub cloc`          |
+| `pnpm dev`           | `hub dev apps/dev`  |
 | `pnpm format`        | `hub format`        |
 | `pnpm format:check`  | `hub format`        |
 | `pnpm format:fix`    | `hub format --fix`  |
@@ -46,6 +47,8 @@ Root scripts map directly onto it:
 | `pnpm test:watch`    | `hub test:watch`    |
 | `pnpm typecheck`     | `hub typecheck`     |
 | `pnpm verify`        | `hub verify`        |
+
+`pnpm dev` starts the [development app](#development-app) rather than every package's `dev` script, since `hub dev` runs one package at a time; a package's own server is `pnpm hub dev <package>`.
 
 `pnpm format` duplicates `pnpm format:check` on purpose. When a name matches no script, pnpm runs the executable of that name from `PATH` instead, and on Windows `format` is the system disk formatter; the alias keeps the obvious name pointed at the repository's formatter.
 
@@ -92,6 +95,8 @@ Every command narrows to one package, including `check` and `generate`. Two gene
 `hub` owns build ordering. `test`, `test:browser`, `test:browser:watch`, `test:coverage`, `test:watch`, `typecheck`, `status:pack`, and `preview:deploy` build their packages first, which is why package manifests MUST NOT chain `pnpm build &&` into those scripts. Chaining it again would double every build.
 
 Prerequisite builds cover the selected packages and their workspace dependencies. Depending on a package means type-checking against its built declarations, so a run that skipped them would pass on a tree holding stale output and fail on a fresh clone — which is exactly the failure CI reports and a laptop hides. `--no-deps` narrows the build to the selected packages when their dependencies are known to be built, and `--no-build` skips the step entirely. `--deps` is still accepted and now asks for the default.
+
+`hub dev`, `hub debug`, `hub demo`, and `hub preview` build what the selected package imports first, and what the environments nested in it import, but not the package itself or those environments: a server builds or serves its own package from source, and a `debug` script already builds it. A dependency's own nested environments, such as its demo site, are left out too, since the server imports none of them. Without that step a server fails on a fresh clone, or after a pull changes a dependency, with the dependency's `dist` missing or stale. It costs seconds on every start, which `--no-build` skips when the dependencies are known to be built.
 
 `hub build` expands and orders the same way, because a dependency has to be built before the package that imports it whether the build was asked for directly or reached as a prerequisite. `hub build docs` therefore builds what `docs` consumes first, and an unnarrowed `hub build` runs dependency-first rather than in workspace order.
 
@@ -249,7 +254,7 @@ The entries are `Server` in `packages/tools/src/servers/list.ts`; [the developme
 `apps/dev` is a local page that shows every worktree of the repository, what needs attention in it, and where its packages stand, as [its specification](specs/dev-app.md) describes:
 
 ```sh
-pnpm hub dev apps/dev
+pnpm dev
 ```
 
 It opens at `http://127.0.0.1:4300`, one instance for the machine: starting it again from another worktree prints the address of the one already running. Every worktree's packages are read with that worktree's own `hub info --json`, so a worktree needs its dependencies installed, and one whose branch predates `hub info` shows why its packages are missing. Its Overview opens the worktree in VS Code, or in Zed when `CODENHUB_EDITOR=zed` is set where the app starts. [Its architecture](../apps/dev/docs/internal/architecture.md) records how it is built and kept to the maintainer.

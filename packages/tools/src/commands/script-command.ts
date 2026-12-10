@@ -42,6 +42,14 @@ export interface ScriptCommandOptions {
    * building each selected package twice.
    */
   includesDependencies?: boolean;
+  /**
+   * Whether the workspace dependencies of the selected package are built before the script runs,
+   * leaving out the package itself and the environments nested in it.
+   *
+   * A server needs what it imports built, but builds or serves its own package from source,
+   * so building that too would only delay the start.
+   */
+  buildsDependencies?: boolean;
   /** Whether the command keeps a terminal attached and refuses multiple packages. */
   isInteractive?: boolean;
   /** Whether selected paths are forwarded to the script. */
@@ -278,6 +286,47 @@ export function buildPrerequisiteRuns(
 }
 
 /**
+ * Builds the runs that build what the packages asked for import, and what the environments nested in
+ * them import, without those packages and environments themselves. A dependency's own nested
+ * environments, such as its demo site, are left out: nothing the server runs imports them.
+ * @param context Command invocation.
+ * @param targets Packages the command was asked to act on.
+ * @param root Absolute repository root.
+ * @returns Runs in dependency order, empty when `--no-build` or `--no-deps` was passed.
+ */
+export function buildDependencyRuns(
+  context: CommandContext,
+  targets: readonly PackageSelection[],
+  root: string,
+): PackageRun[] {
+  if (!context.options.shouldBuild || !context.options.shouldBuildDependencies) {
+    return [];
+  }
+  const workspace = context.workspace.packages;
+  const byName = new Map(workspace.map((workspacePackage) => [workspacePackage.name, workspacePackage]));
+  const locations = targets.map(({ package: workspacePackage }) => workspacePackage.location);
+  const isOwn = ({ location }: WorkspacePackage): boolean =>
+    locations.some((own) => location === own || location.startsWith(`${own}/`));
+  const collected = new Map<string, WorkspacePackage>();
+  const collect = (workspacePackage: WorkspacePackage): void => {
+    for (const name of workspacePackage.workspaceDependencies) {
+      const dependency = byName.get(name);
+      if (dependency !== undefined && !collected.has(name)) {
+        collected.set(name, dependency);
+        collect(dependency);
+      }
+    }
+  };
+  workspace.filter(isOwn).forEach(collect);
+  return orderByDependencies([...collected.values()])
+    .filter((workspacePackage) => !isOwn(workspacePackage) && workspacePackage.scripts.build !== undefined)
+    .map<PackageRun>((workspacePackage) => ({
+      spec: buildScriptSpec(workspacePackage, "build", [], root),
+      workspacePackage,
+    }));
+}
+
+/**
  * Runs a prerequisite batch and reports it when it fails.
  *
  * A failure ends the command: the script the prerequisite feeds would run
@@ -412,9 +461,13 @@ async function runScriptCommand(
     };
   });
 
-  const prerequisite = options.prerequisite;
+  const prerequisite = options.buildsDependencies === true ? "build" : options.prerequisite;
   const prerequisiteRuns =
-    prerequisite === undefined ? [] : buildPrerequisiteRuns(context, prerequisite, runnable, root);
+    options.buildsDependencies === true
+      ? buildDependencyRuns(context, runnable, root)
+      : prerequisite === undefined
+        ? []
+        : buildPrerequisiteRuns(context, prerequisite, runnable, root);
   // Preparation runs ahead of the builds: it is the cheaper of the two, and a
   // missing browser should not be reported only after a build has finished.
   const prepareSpecs =
