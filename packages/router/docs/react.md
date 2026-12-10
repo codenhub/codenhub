@@ -6,7 +6,7 @@ order: 2
 
 # Use the router with React
 
-`@codenhub/router/react` renders the routes you declared and gives components typed access to them. Everything it exports must be rendered inside `RouterProvider` (or `Routes`); outside it, each component and hook throws a `RouterError` with the code `router.missing_provider`.
+`@codenhub/router/react` renders the routes you declared and gives components typed access to them. `Link`, `Outlet`, and the hooks `useRoute`, `useMatch`, `useNavigate`, and `useBlocker` must be rendered inside `RouterProvider` or `Routes`; outside them, they throw a `RouterError` with the code `router.missing_provider`. A `Route` belongs inside `Routes` and throws `router.invalid_route` anywhere else.
 
 ## Rendering routes
 
@@ -48,7 +48,7 @@ function NoteList() {
 }
 ```
 
-Both hooks throw whatever the route's `search` function throws, the first time a component reads `search`.
+Both hooks read `search` when they are called, so they throw whatever the route's `search` function throws, even in a component that only uses `params` or checks for `null`.
 
 ## Links
 

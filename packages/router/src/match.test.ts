@@ -33,6 +33,12 @@ describe("compileRoutes", () => {
       expect(leafPattern(routes, "/a")).toBe("/a/:x?");
     });
 
+    it("accepts overlapping splat routes of different shapes, as routes.md describes", () => {
+      const routes = [route("/:lang?/*"), route("/*")];
+      expect(leafPattern(routes, "/")).toBe("/*");
+      expect(leafPattern(routes, "/en")).toBe("/:lang?/*");
+    });
+
     it("prefers an exact pattern over one that leaves an optional param empty", () => {
       const routes = [route("/a/:x?"), route("/a")];
       expect(leafPattern(routes, "/a")).toBe("/a");

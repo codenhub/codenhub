@@ -41,6 +41,10 @@ declare module "@codenhub/router" {
   }
 }
 
+function Home() {
+  return <h1>Notes</h1>;
+}
+
 function Layout() {
   return (
     <>
@@ -230,19 +234,19 @@ A `/` child shares its URL with its parent, so it cannot have a `search` functio
 
 When several routes match a URL, the most specific one wins, wherever it is declared. URL segments are compared from left to right: static text beats a param, a param beats an optional param, and an optional param beats a splat. With `/notes/new` and `/notes/:id` both declared, `/notes/new` always opens the "new note" page, even if `/notes/:id` comes first in the tree.
 
-Two leaf routes that match exactly the same URLs, such as `/notes/:id` and `/notes/:slug`, are a mistake the router cannot settle, so `createRouter` throws `router.invalid_route` naming both.
+Two leaf routes of the same shape, with the same static text and the same kinds of params in the same places, such as `/notes/:id` and `/notes/:slug`, match exactly the same URLs. That is a mistake the router cannot settle, so `createRouter` throws `router.invalid_route` naming both. Routes of different shapes may still overlap, such as `/*` and `/:lang?/*`; the rules above pick one.
 
 ## When nothing matches
 
 A URL no route matches is not handled by the router at all: the browser loads it from the server, as it would without a router. That keeps links to pages your app does not own working, such as `/admin`, served by another app, or a static `/privacy.html`. It also means your server decides what a "not found" page looks like. Serve the app's HTML only for the paths it routes, or serve a 404 page for the rest.
 
-If you'd rather show an in-app "not found" page, declare a splat route for it, such as `route("/*", { component: NotFound })`. It ranks below every other route, so it only catches what nothing else does.
+If you'd rather show an in-app "not found" page, declare a splat route for it, such as `route("/*", { component: NotFound })`. It ranks below every route without a splat, so it only catches what those do not. Against another splat route, the rules above still apply: at `/`, `/*` beats `/:lang?/*`, which would leave its optional param empty.
 
 <!-- Source: docs/react.md -->
 
 # Use the router with React
 
-`@codenhub/router/react` renders the routes you declared and gives components typed access to them. Everything it exports must be rendered inside `RouterProvider` (or `Routes`); outside it, each component and hook throws a `RouterError` with the code `router.missing_provider`.
+`@codenhub/router/react` renders the routes you declared and gives components typed access to them. `Link`, `Outlet`, and the hooks `useRoute`, `useMatch`, `useNavigate`, and `useBlocker` must be rendered inside `RouterProvider` or `Routes`; outside them, they throw a `RouterError` with the code `router.missing_provider`. A `Route` belongs inside `Routes` and throws `router.invalid_route` anywhere else.
 
 ## Rendering routes
 
@@ -284,7 +288,7 @@ function NoteList() {
 }
 ```
 
-Both hooks throw whatever the route's `search` function throws, the first time a component reads `search`.
+Both hooks read `search` when they are called, so they throw whatever the route's `search` function throws, even in a component that only uses `params` or checks for `null`.
 
 ## Links
 
@@ -377,7 +381,7 @@ The trade-off is typing: TypeScript cannot read a route tree out of JSX, so with
 const isDone = await router.navigate("/notes/:id", { params: { id: "42" }, replace: true });
 ```
 
-It resolves to `true` once the navigation finishes, after the new page has rendered, and to `false` when the navigation did not happen: a blocker held it, or a newer navigation replaced it. It rejects with a `RouterError` only for a mistake in the call: `router.invalid_target` when the URL cannot be built, such as an empty required param or a search value that is an object, and `router.unsupported_browser` without the Navigation API.
+It resolves to `true` once the navigation finishes, after the new page has rendered, and to `false` when the navigation did not happen: a blocker held it, or a newer navigation replaced it. It rejects with a `RouterError` for a mistake in the call: `router.invalid_target` when the URL cannot be built, such as an empty required param or a search value that is an object, and `router.unsupported_browser` without the Navigation API. It also rejects with a `subscribe` listener's own error when that listener throws or rejects while the new page renders.
 
 `router.href(pattern, options)` builds the same URL as a string, without navigating, and `router.match(path)` returns the route chain an app-local path such as `/notes/42?mode=edit` would render, or an empty array when nothing matches.
 
@@ -415,7 +419,7 @@ function NoteEditor() {
 Instead of a boolean, `when` can be a function of the destination `URL`, deciding per navigation, such as letting the editor's own tabs through:
 
 ```ts
-useBlocker((destination) => isDirty && !destination?.pathname.startsWith("/notes/42"));
+useBlocker((destination) => isDirty && !/^\/notes\/42(\/|$)/.test(destination?.pathname ?? ""));
 ```
 
 A link to another site or outside the base path is held too, with its URL as the destination. The destination is `null` when the browser is leaving the page without telling the router where to: the tab closing, the reload button, or an address typed in. A page being left that way cannot show its own dialog, so while a blocker returns `true` for `null`, the browser shows its own "Leave site?" prompt. The router listens for that only while a blocker is registered, so pages without one stay eligible for the browser's back-forward cache.

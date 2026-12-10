@@ -24,7 +24,7 @@ Creates a router for a route tree. Creating it has no side effects; call `start(
 
 **Returns** — The router.
 
-**Throws** — `RouterError` — `router.invalid_route` when a pattern is not valid, two routes match the same URLs, a `"/"` child has a search function, or `basePath` is not a static path.
+**Throws** — `RouterError` — `router.invalid_route` when a pattern is not valid, two routes have the same shape, such as `/notes/:id` and `/notes/:slug`, a `"/"` child has a search function, or `basePath` is not a static path.
 
 ### route
 
@@ -326,7 +326,7 @@ Holds navigations for which `blocker` returns `true` while it is registered, exp
 getState(): RouterState;
 ```
 
-The current state. The same object is returned until the state changes.
+The current state. The same object is returned until the state changes. Before `start()`, each call reads the current URL and updates the state without calling listeners; `start()` then calls them only if the URL changed since.
 
 #### Router › href
 
@@ -653,8 +653,8 @@ type Entries<R, Prefix extends string, ParentSearch> = IsAny<R> extends true ? {
     readonly search: Readonly<Record<string, unknown>>;
 } : R extends Route<infer Pattern, infer Children, infer Search> ? {
     readonly pattern: JoinPatterns<Prefix, Pattern>;
-    readonly search: ParentSearch & Search;
-} | Entries<Children[number], JoinPatterns<Prefix, Pattern>, ParentSearch & Search> : never;
+    readonly search: MergeSearch<ParentSearch, Search>;
+} | Entries<Children[number], JoinPatterns<Prefix, Pattern>, MergeSearch<ParentSearch, Search>> : never;
 ```
 
 Not exported; declared in `src/types.ts`.
@@ -686,6 +686,14 @@ type JoinPatterns<Parent extends string, Child extends string> = Parent extends 
 The full pattern of a child route, as `joinPatterns` builds it.
 
 Not exported; declared in `src/pattern.ts`.
+
+### MergeSearch
+
+```ts
+type MergeSearch<ParentSearch, Search> = Omit<ParentSearch, keyof Search> & Search;
+```
+
+Not exported; declared in `src/types.ts`.
 
 ### OptionalName
 

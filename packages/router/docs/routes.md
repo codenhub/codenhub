@@ -75,10 +75,10 @@ A `/` child shares its URL with its parent, so it cannot have a `search` functio
 
 When several routes match a URL, the most specific one wins, wherever it is declared. URL segments are compared from left to right: static text beats a param, a param beats an optional param, and an optional param beats a splat. With `/notes/new` and `/notes/:id` both declared, `/notes/new` always opens the "new note" page, even if `/notes/:id` comes first in the tree.
 
-Two leaf routes that match exactly the same URLs, such as `/notes/:id` and `/notes/:slug`, are a mistake the router cannot settle, so `createRouter` throws `router.invalid_route` naming both.
+Two leaf routes of the same shape, with the same static text and the same kinds of params in the same places, such as `/notes/:id` and `/notes/:slug`, match exactly the same URLs. That is a mistake the router cannot settle, so `createRouter` throws `router.invalid_route` naming both. Routes of different shapes may still overlap, such as `/*` and `/:lang?/*`; the rules above pick one.
 
 ## When nothing matches
 
 A URL no route matches is not handled by the router at all: the browser loads it from the server, as it would without a router. That keeps links to pages your app does not own working, such as `/admin`, served by another app, or a static `/privacy.html`. It also means your server decides what a "not found" page looks like. Serve the app's HTML only for the paths it routes, or serve a 404 page for the rest.
 
-If you'd rather show an in-app "not found" page, declare a splat route for it, such as `route("/*", { component: NotFound })`. It ranks below every other route, so it only catches what nothing else does.
+If you'd rather show an in-app "not found" page, declare a splat route for it, such as `route("/*", { component: NotFound })`. It ranks below every route without a splat, so it only catches what those do not. Against another splat route, the rules above still apply: at `/`, `/*` beats `/:lang?/*`, which would leave its optional param empty.

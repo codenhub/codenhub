@@ -39,6 +39,10 @@ declare module "@codenhub/router" {
   }
 }
 
+function Home() {
+  return <h1>Notes</h1>;
+}
+
 function Layout() {
   return (
     <>
