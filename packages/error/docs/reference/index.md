@@ -180,6 +180,34 @@ Optionally merges a list of preset registries into the newly created registry.
 
 **Throws** — `TypeError` — If `presets` is not a list, if a preset does not implement the readable registry interface, or if any preset contains an invalid identifier, pattern, or feedback field.
 
+### defineErrors
+
+```ts
+export declare function defineErrors<const Code extends string>(definitions: Readonly<Record<Code, ErrorFeedback>>): DefinedErrors<Code>;
+```
+
+Defines a set of error codes and their feedback in one place, and returns typed functions to raise and recognize them. A code outside the set is a type error wherever a code is passed, so a typo cannot raise an error that nothing classifies.
+
+The errors are worded from the definition itself, so they keep their code and words even when the global registry was never set up, as in a unit test.
+
+**Parameters**
+
+- `definitions` — A plain object from each code to its feedback. It is copied, so changing it later changes nothing. A code alias is not accepted: a code defined here carries its own words.
+
+**Returns** — The definition's registry and its `create`, `err`, and `is` functions.
+
+**Throws** — `TypeError` — If `definitions` is not a non-empty plain object, a code is empty or has whitespace around it, or a feedback is invalid.
+
+**Example**
+
+```ts
+export const projectErrors = defineErrors({
+  "project.name_missing": { message: "Give the project a name, then save again." },
+});
+
+return projectErrors.err("project.name_missing", { details: { field: "name" } });
+```
+
 ### err
 
 ```ts
@@ -590,6 +618,84 @@ registry?: ErrorRegistry | ReadonlyErrorRegistry;
 The specific error registry to query for classifications. Must expose the read-facing registry surface.
 
 **Default** — The global registry retrieved by `getErrorRegistry()`.
+
+### DefinedErrors
+
+```ts
+export interface DefinedErrors<Code extends string> {
+    readonly registry: ReadonlyErrorRegistry;
+    create(code: Code, options?: Pick<AppErrorOptions, "details">): AppError;
+    err(code: Code, options?: Pick<AppErrorOptions, "details">): Err;
+    is<Matched extends Code = Code>(value: unknown, code?: Matched): value is AppError & {
+        readonly code: Matched;
+    };
+}
+```
+
+The errors one `defineErrors` call defines: a way to raise each code, to recognize it, and the registry that words it.
+
+**Type parameters**
+
+- `Code` — The codes the definition holds.
+
+#### DefinedErrors › registry
+
+```ts
+readonly registry: ReadonlyErrorRegistry;
+```
+
+A read-only registry holding each code and its feedback. Merge it into the global registry so a raw `{ code }` from elsewhere, such as a server response, gets the same words.
+
+#### DefinedErrors › create
+
+```ts
+create(code: Code, options?: Pick<AppErrorOptions, "details">): AppError;
+```
+
+Creates a `"known"` AppError for a code this definition holds, worded from this definition whatever the global registry contains.
+
+**Parameters**
+
+- `code` — One of the definition's codes.
+- `options` — `details` to attach, as `createAppError` takes them.
+
+**Returns** — A new AppError whose `code` is `code`.
+
+**Throws** — `TypeError` — If `code` is not one of the definition's codes, or `details` is invalid.
+
+#### DefinedErrors › err
+
+```ts
+err(code: Code, options?: Pick<AppErrorOptions, "details">): Err;
+```
+
+Same as `create`, wrapped in a failed `Result`.
+
+**Parameters**
+
+- `code` — One of the definition's codes.
+- `options` — `details` to attach, as `createAppError` takes them.
+
+**Returns** — An `Err` holding a new AppError whose `code` is `code`.
+
+**Throws** — `TypeError` — If `code` is not one of the definition's codes, or `details` is invalid.
+
+#### DefinedErrors › is
+
+```ts
+is<Matched extends Code = Code>(value: unknown, code?: Matched): value is AppError & {
+    readonly code: Matched;
+};
+```
+
+Tells whether a value is an AppError carrying one of this definition's codes, or the given one, and narrows its `code` to match. An AppError with the same code that another registry classified counts too, since the code is what identifies it.
+
+**Parameters**
+
+- `value` — Any value, such as `result.error` or a caught error.
+- `code` — One of the definition's codes. Without it, any of them matches.
+
+**Returns** — `true` when `value` is an AppError whose `code` is `code`, or any defined code.
 
 ### Err
 

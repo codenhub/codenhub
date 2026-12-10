@@ -29,6 +29,7 @@ describe("published package exports", () => {
         "attemptAsync",
         "createAppError",
         "createErrorRegistry",
+        "defineErrors",
         "err",
         "freezeRegistry",
         "getErrorRegistry",

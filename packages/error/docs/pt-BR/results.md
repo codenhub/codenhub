@@ -1,7 +1,7 @@
 ---
 title: Resultados
 description: Devolva falhas em vez de lançá-las, com Result, attempt e os helpers que os encadeiam.
-source: ffdc4781d5f79dcb413f86b99dddb898b29b0716
+source: 2e7d91356310eaf4a62dd4f113512ffd64ce725e
 order: 5
 ---
 
@@ -47,7 +47,7 @@ function validateName(name: string): Result<string> {
 
 Os dois devolvem objetos congelados.
 
-Lance as suas próprias falhas por código, como acima, e não por mensagem. Uma string passada para `err` é comparada como texto de mensagem com os buckets `messages`, `prefixes` e `patterns`, nunca com `codes`. E uma string que não corresponde a nada não vira a mensagem: `err("Name is required")` te dá `"An unexpected error occurred."`, a não ser que uma mensagem, um prefixo ou um pattern registrado corresponda a ela. É a mesma regra que mantém texto cru longe da tela, aplicada às suas próprias strings também. O ErrorKit não faz panelinha, nem com você.
+Lance as suas próprias falhas por código, como acima, e não por mensagem. Uma string passada para `err` é comparada como texto de mensagem com os buckets `messages`, `prefixes` e `patterns`, nunca com `codes`. E uma string que não corresponde a nada não vira a mensagem: `err("Name is required")` te dá `"An unexpected error occurred."`, a não ser que uma mensagem, um prefixo ou um pattern registrado corresponda a ela. É a mesma regra que mantém texto cru longe da tela, aplicada às suas próprias strings também. O ErrorKit não faz panelinha, nem com você. Para que um erro de digitação num código vire um erro de tipo, defina os seus códigos com `defineErrors`, como mostra [Lançar os seus próprios erros](recipes.md#lançar-os-seus-próprios-erros).
 
 ## Lendo resultados
 

@@ -5,6 +5,7 @@
  */
 
 export { appErrorFromJSON, createAppError, isAppError, DEFAULT_APP_ERROR_MESSAGE } from "./create-app-error";
+export { defineErrors, type DefinedErrors } from "./define-errors";
 export { createErrorRegistry, getErrorRegistry, setErrorRegistry, freezeRegistry } from "./registry";
 export {
   all,
