@@ -232,8 +232,8 @@ describe("intercepting navigations", () => {
       await navigation.navigate("/users/1").finished;
       isFinished = true;
     })();
-    await Promise.resolve();
-    await Promise.resolve();
+    // A task boundary drains every microtask, so a navigation that ignored the promise would be done.
+    await new Promise((resolve) => setTimeout(resolve, 0));
     expect(isFinished).toBe(false);
     release();
     await finished;
@@ -309,6 +309,22 @@ describe("navigate", () => {
 
 describe("href", () => {
   const { router } = setup({ basePath: "/app" });
+
+  it.each([".\t./.\t./x", "..\n/x", "a/.\r./x", "a\tb"])(
+    "rejects a splat holding a character the URL parser drops, such as %j",
+    (splat) => {
+      const untyped = createRouter({ routes: [] as AnyRoute[] });
+      expect(() => untyped.href("/files/*", { params: { "*": splat } })).toThrow(
+        expect.objectContaining({ code: "router.invalid_target" }),
+      );
+    },
+  );
+
+  it("rejects a param that is not well-formed UTF-16", () => {
+    expect(() => router.href("/users/:id", { params: { id: "\ud800" } })).toThrow(
+      expect.objectContaining({ code: "router.invalid_target" }),
+    );
+  });
 
   it("adds the basePath, and nothing after it for the root route", () => {
     expect(router.href("/")).toBe("/app");
@@ -399,7 +415,11 @@ describe("block", () => {
     void navigation.navigate("/users/1", { state: { a: 1 } });
     const push = vi.spyOn(navigation, "navigate");
     router.getState().blocked?.proceed();
-    expect(push).toHaveBeenCalledWith("https://app.test/users/1", { history: "push", state: { a: 1 } });
+    expect(push).toHaveBeenCalledWith("https://app.test/users/1", {
+      history: "push",
+      state: { a: 1 },
+      info: expect.anything(),
+    });
     await vi.waitFor(() => expect(patternsOf(router.getState())).toEqual(["/users", "/users/:id"]));
     expect(router.getState().blocked).toBeNull();
     // The bypass covers one navigation only.
@@ -610,5 +630,110 @@ describe("block", () => {
 
   it("is a RouterError class instances can be checked against", () => {
     expect(new RouterError("router.invalid_route", "x")).toBeInstanceOf(Error);
+  });
+});
+
+describe("listener failures", () => {
+  it("reports a listener that throws while starting, and still returns a working stop", () => {
+    const { navigation, router } = setup({ url: "https://app.test/users" });
+    const failure = new Error("listener failed");
+    router.subscribe(() => {
+      throw failure;
+    });
+    const reportError = vi.spyOn(globalThis, "reportError").mockImplementation(() => {});
+    const stop = router.start();
+    stop();
+    return vi.waitFor(() => {
+      expect(reportError).toHaveBeenCalledWith(failure);
+      void navigation.navigate("/users/1");
+      expect(navigation.loads).toEqual(["https://app.test/users/1"]);
+    });
+  });
+
+  it("reports a listener promise that rejects outside an intercepted navigation", async () => {
+    const { navigation, router, start } = setup();
+    start();
+    const failure = new Error("listener failed");
+    router.subscribe(async () => {
+      throw failure;
+    });
+    const reportError = vi.spyOn(globalThis, "reportError").mockImplementation(() => {});
+    router.block(() => true);
+    void navigation.navigate("/users");
+    await vi.waitFor(() => expect(reportError).toHaveBeenCalledWith(failure));
+  });
+
+  it("rejects navigate with the error of a listener that fails during the navigation", async () => {
+    const { router, start } = setup();
+    start();
+    const failure = new Error("listener failed");
+    router.subscribe(async () => {
+      throw failure;
+    });
+    await expect(router.navigate("/users")).rejects.toBe(failure);
+  });
+});
+
+describe("replaying a held navigation", () => {
+  it("does not let the next navigation past the blockers when the replay throws", async () => {
+    const { navigation, router, start } = setup();
+    start();
+    await navigation.navigate("/users/1").finished;
+    router.block(() => true);
+    void navigation.back();
+    vi.spyOn(navigation, "traverseTo").mockImplementation(() => {
+      throw new DOMException("gone", "InvalidStateError");
+    });
+    const reportError = vi.spyOn(globalThis, "reportError").mockImplementation(() => {});
+    router.getState().blocked?.proceed();
+    await vi.waitFor(() =>
+      expect(reportError).toHaveBeenCalledWith(expect.objectContaining({ name: "InvalidStateError" })),
+    );
+    await expect(navigation.navigate("/").finished).rejects.toMatchObject({ name: "AbortError" });
+  });
+
+  it("lets only the replay past the blockers, not a navigation that starts before it", async () => {
+    const { navigation, router, start } = setup();
+    start();
+    await navigation.navigate("/users/1").finished;
+    router.block(() => true);
+    void navigation.back();
+    const original = navigation.traverseTo.bind(navigation);
+    const traversals: (() => void)[] = [];
+    // A browser queues a traversal, so a navigation started in the same turn fires its event first.
+    vi.spyOn(navigation, "traverseTo").mockImplementation((key, options) => {
+      let result: ReturnType<typeof original> | undefined;
+      traversals.push(() => {
+        result = original(key, options);
+      });
+      const pending = new Promise<NavigationHistoryEntry>(() => {});
+      return { committed: result?.committed ?? pending, finished: result?.finished ?? pending };
+    });
+    router.getState().blocked?.proceed();
+    void router.navigate("/users");
+    expect(router.getState().blocked?.url.pathname).toBe("/users");
+    router.getState().blocked?.cancel();
+    for (const traverse of traversals) {
+      traverse();
+    }
+    await vi.waitFor(() => expect(patternsOf(router.getState())).toEqual(["/"]));
+  });
+
+  it("asks before the page unloads again when a replay leaving the page is cancelled", async () => {
+    const { navigation, router, start } = setup();
+    start();
+    router.block(() => true);
+    void navigation.navigate("/elsewhere");
+    const cancelNext = (event: Event): void => {
+      event.preventDefault();
+    };
+    navigation.addEventListener("navigate", cancelNext, { once: true });
+    router.getState().blocked?.proceed();
+    expect(navigation.loads).toEqual([]);
+    await vi.waitFor(() => {
+      const unload = new Event("beforeunload", { cancelable: true });
+      globalThis.dispatchEvent(unload);
+      expect(unload.defaultPrevented).toBe(true);
+    });
   });
 });

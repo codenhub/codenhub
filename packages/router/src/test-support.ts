@@ -17,6 +17,7 @@ interface FakeNavigateEventInit {
   readonly canIntercept: boolean;
   readonly hashChange: boolean;
   readonly formData?: FormData;
+  readonly info?: unknown;
 }
 
 export interface Interception {
@@ -65,7 +66,10 @@ export class FakeNavigation extends EventTarget {
     return this.entries.map((entry) => entry.url);
   }
 
-  navigate(url: string, options: { history?: "push" | "replace" | "auto"; state?: unknown } = {}): FakeResult {
+  navigate(
+    url: string,
+    options: { history?: "push" | "replace" | "auto"; state?: unknown; info?: unknown } = {},
+  ): FakeResult {
     const destination = new URL(url, this.currentEntry.url).href;
     return this.run({
       url: destination,
@@ -75,6 +79,7 @@ export class FakeNavigation extends EventTarget {
       isCancelable: true,
       canIntercept: new URL(destination).origin === new URL(this.currentEntry.url).origin,
       hashChange: this.isHashChange(destination),
+      info: options.info,
     });
   }
 
@@ -93,7 +98,7 @@ export class FakeNavigation extends EventTarget {
     });
   }
 
-  reload(): FakeResult {
+  reload(options: { info?: unknown } = {}): FakeResult {
     const entry = this.currentEntry;
     return this.run({
       url: entry.url,
@@ -103,6 +108,7 @@ export class FakeNavigation extends EventTarget {
       isCancelable: true,
       canIntercept: true,
       hashChange: false,
+      info: options.info,
     });
   }
 
@@ -114,11 +120,16 @@ export class FakeNavigation extends EventTarget {
     return this.traverseTo(entry.key);
   }
 
-  traverseTo(key: string): FakeResult {
+  traverseTo(key: string, options: { info?: unknown } = {}): FakeResult {
     const entry = this.entries.find((candidate) => candidate.key === key);
     if (entry === undefined) {
       const error = new DOMException("No entry with that key.", "InvalidStateError");
       return { committed: handled(Promise.reject(error)), finished: handled(Promise.reject(error)) };
+    }
+    if (key === this.currentEntry.key) {
+      // Traversing to the current entry fires no event and resolves with it.
+      const current = Promise.resolve(this.currentEntry as unknown as NavigationHistoryEntry);
+      return { committed: current, finished: current };
     }
     return this.run({
       url: entry.url,
@@ -127,14 +138,24 @@ export class FakeNavigation extends EventTarget {
       state: entry.state,
       isCancelable: this.isTraversalCancelable,
       canIntercept: true,
-      hashChange: this.isHashChange(entry.url),
+      hashChange: this.isHashChange(entry.url, true),
+      info: options.info,
     });
   }
 
-  private isHashChange(url: string): boolean {
+  // Same URL without fragments, and for a push or replace a destination with a fragment, possibly empty;
+  // for a traversal, a different fragment, where none differs from an empty one.
+  private isHashChange(url: string, isTraversal = false): boolean {
+    const fragmentOf = (href: string): string | null => (href.includes("#") ? href.slice(href.indexOf("#")) : null);
     const current = new URL(this.currentEntry.url);
     const next = new URL(url);
-    return next.hash !== current.hash && next.href.replace(next.hash, "") === current.href.replace(current.hash, "");
+    const fragments = [fragmentOf(next.href), fragmentOf(current.href)];
+    current.hash = "";
+    next.hash = "";
+    if (next.href !== current.href) {
+      return false;
+    }
+    return isTraversal ? fragments[0] !== fragments[1] : fragments[0] !== null;
   }
 
   private commit(init: FakeNavigateEventInit): void {
@@ -160,6 +181,7 @@ export class FakeNavigation extends EventTarget {
       hashChange: init.hashChange,
       downloadRequest: null,
       formData: init.formData ?? null,
+      info: init.info,
       userInitiated: false,
       intercept: (options: NavigationInterceptOptions = {}) => {
         this.interceptions.push({ url: init.url, scroll: options.scroll, focusReset: options.focusReset });

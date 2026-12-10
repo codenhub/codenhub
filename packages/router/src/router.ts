@@ -96,8 +96,9 @@ interface TargetInput {
  *
  * @param options - The route tree, `basePath`, and the Navigation API object.
  * @returns The router.
- * @throws {RouterError} `router.invalid_route` when a pattern is not valid, two routes match the same URLs,
- *   a `"/"` child has a search function, or `basePath` is not a static path.
+ * @throws {RouterError} `router.invalid_route` when a pattern is not valid, two routes have the same shape,
+ *   such as `/notes/:id` and `/notes/:slug`, a `"/"` child has a search function, or `basePath` is not a
+ *   static path.
  */
 export function createRouter<const Routes extends readonly AnyRoute[]>(
   options: CreateRouterOptions<Routes>,
@@ -111,8 +112,8 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
   const blockers = new Set<Blocker>();
   let state: RouterState = { location: null, matches: [], blocked: null };
   let starts = 0;
-  // Set by `proceed()`: the next navigation skips every blocker.
-  let isBypassingBlockers = false;
+  // Set by `proceed()` to the `info` its replay carries: only that navigation skips every blocker.
+  let bypass: object | null = null;
   // Set when a navigation past the blockers leaves the document, so its `beforeunload` does not ask again.
   // Browsers differ on whether `beforeunload` fires before or after `navigate`, so both checks read the flags.
   let isUnloadAllowed = false;
@@ -160,15 +161,16 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     })) as readonly RouteMatch[];
   };
 
-  const notify = (): Promise<unknown> => {
-    const pending: Promise<void>[] = [];
-    for (const listener of listeners) {
-      const result = listener(state);
-      if (result !== undefined) {
-        pending.push(result);
-      }
+  // Calls every listener now; a throw becomes a rejection, so one failing listener does not skip the rest.
+  const notify = (): Promise<unknown> => Promise.all([...listeners].map(async (listener) => listener(state)));
+
+  // For a notification nothing awaits, report a failure as an uncaught error would be.
+  const report = async (pending: Promise<unknown>): Promise<void> => {
+    try {
+      await pending;
+    } catch (error) {
+      globalThis.reportError(error);
     }
-    return Promise.all(pending);
   };
 
   // Returns whether the state changed.
@@ -186,7 +188,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
 
   const setBlocked = (blocked: BlockedNavigation | null): void => {
     state = { ...state, blocked };
-    void notify();
+    void report(notify());
   };
 
   const settle = async (result: NavigationResult): Promise<boolean> => {
@@ -213,23 +215,31 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
           return;
         }
         setBlocked(null);
-        isBypassingBlockers = true;
-        const result =
-          navigationType === "traverse"
-            ? navigation.traverseTo(destination.key)
-            : navigationType === "reload"
-              ? navigation.reload()
-              : navigation.navigate(url.href, { history: navigationType, state: destination.getState() });
+        const info = {};
+        bypass = info;
         void (async () => {
+          let isDone = false;
           try {
-            await settle(result);
+            isDone = await settle(
+              navigationType === "traverse"
+                ? navigation.traverseTo(destination.key, { info })
+                : navigationType === "reload"
+                  ? navigation.reload({ info })
+                  : navigation.navigate(url.href, { history: navigationType, state: destination.getState(), info }),
+            );
           } catch (error) {
             // Nothing awaits `proceed()`, so report the failure as an uncaught error would be.
             globalThis.reportError(error);
           } finally {
-            // A navigation that failed before its `navigate` event, such as a traversal to an entry that is
-            // gone, must not let the next one past the blockers.
-            isBypassingBlockers = false;
+            // A replay that failed before its `navigate` event, such as a traversal to an entry that is gone,
+            // must not let a later navigation past the blockers.
+            if (bypass === info) {
+              bypass = null;
+            }
+            // A replay leaving the page that something else cancelled did not leave it.
+            if (!isDone) {
+              isUnloadAllowed = false;
+            }
           }
         })();
       },
@@ -264,8 +274,8 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     const isConfirmed = isLeaveConfirmed && !isIntercepted;
     isLeaveConfirmed = false;
     isUnloadAllowed = false;
-    if (isBypassingBlockers) {
-      isBypassingBlockers = false;
+    if (bypass !== null && event.info === bypass) {
+      bypass = null;
       isUnloadAllowed = !isIntercepted;
     } else if (!isConfirmed && event.cancelable && [...blockers].some((blocker) => blocker(url))) {
       event.preventDefault();
@@ -294,11 +304,11 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
       interceptedUrl = null;
       return;
     }
-    void setLocation(new URL(url));
+    void report(setLocation(new URL(url)));
   };
 
   const onBeforeUnload = (event: BeforeUnloadEvent): void => {
-    if (isBypassingBlockers || isUnloadAllowed) {
+    if (bypass !== null || isUnloadAllowed) {
       return;
     }
     if ([...blockers].some((blocker) => blocker(null))) {
@@ -357,7 +367,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
         syncUnloadListener();
         const url = currentUrl();
         if (url !== null) {
-          void setLocation(url);
+          void report(setLocation(url));
         }
       }
       let isStopped = false;

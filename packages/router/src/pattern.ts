@@ -117,14 +117,20 @@ export function buildPathname(
       if (DOT_SEGMENT.test(value)) {
         throw invalidTarget(pattern, `the param "${name}" is a dot segment`);
       }
-      pathname += `/${encodeSegment(value)}`;
+      try {
+        pathname += `/${encodeSegment(value)}`;
+      } catch {
+        // `encodeURIComponent` throws a URIError for a lone surrogate.
+        throw invalidTarget(pattern, `the param "${name}" is not well-formed UTF-16`);
+      }
       continue;
     }
     const parts = value.split("/");
-    if (/[?#\\]/.test(value) || parts.some((part) => part === "" || isDotSegment(part))) {
+    // The URL parser drops tabs and newlines, so ".\t." would become a dot segment after this check.
+    if (/[?#\\\t\n\r]/.test(value) || parts.some((part) => part === "" || isDotSegment(part))) {
       throw invalidTarget(
         pattern,
-        'the "*" param is not a relative path without empty or dot segments, "?", "#", or "\\"',
+        'the "*" param is not a relative path without empty or dot segments, "?", "#", "\\", tabs, or newlines',
       );
     }
     pathname += `/${value}`;
