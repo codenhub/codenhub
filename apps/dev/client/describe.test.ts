@@ -10,6 +10,7 @@ import {
   describeRelease,
   describeSize,
   describeTranslations,
+  describeSizeChange,
   formatBytes,
 } from "./describe.ts";
 
@@ -109,5 +110,20 @@ describe("describeRegistry", () => {
 
   it("says nothing for a private package", () => {
     expect(describeRegistry({ isPrivate: true, package: "@codenhub/tools" }, versions)).toBeNull();
+  });
+});
+
+describe("describeSizeChange", () => {
+  it("says how much a size grew or shrank since the release, and by what share", () => {
+    expect(describeSizeChange(1100, 1000)).toBe("+100 B (+10.0%)");
+    expect(describeSizeChange(900, 1000)).toBe("−100 B (−10.0%)");
+    expect(describeSizeChange(14_923, 14_929)).toBe("−6 B");
+    expect(describeSizeChange(1000, 1000)).toBe("No change");
+  });
+
+  it("says when either side has no size", () => {
+    expect(describeSizeChange(null, 1000)).toBe("Not measured now");
+    expect(describeSizeChange(1000, null)).toBe("Not recorded at release");
+    expect(describeSizeChange(null, null)).toBe("");
   });
 });

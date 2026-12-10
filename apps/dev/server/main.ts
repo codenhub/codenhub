@@ -157,6 +157,13 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
     } else {
       send(response, 200, JSON.stringify(record), "application/json");
     }
+  } else if (request.method === "GET" && url.pathname === "/api/packages/release") {
+    const report = tracker.releaseReport(url.searchParams.get("worktree") ?? "", url.searchParams.get("package") ?? "");
+    if (report === undefined) {
+      send(response, 404, "No release report was read for that package in that worktree.");
+    } else {
+      send(response, 200, JSON.stringify(report), "application/json");
+    }
   } else if (request.method === "POST" && url.pathname === "/api/refresh") {
     if (!isAllowedOrigin(request.headers.origin)) {
       send(response, 403, "Requests that change something are accepted only from the app's own page.");

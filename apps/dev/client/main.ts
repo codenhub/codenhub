@@ -9,6 +9,8 @@ import type {
   Issue,
   PackageInfo,
   PullRequest,
+  ReleaseCheck,
+  ReleaseReadiness,
   Run,
   RunStep,
   Server,
@@ -18,7 +20,7 @@ import type {
   UnreleasedCommit,
   Worktree,
 } from "../shared/types.ts";
-import { RUN_COMMANDS } from "../shared/types.ts";
+import { RELEASE_COMMAND, RUN_COMMANDS } from "../shared/types.ts";
 import {
   describeAge,
   describeChanges,
@@ -27,6 +29,7 @@ import {
   describeRegistry,
   describeRelease,
   describeSize,
+  describeSizeChange,
   describeTranslations,
   formatBytes,
 } from "./describe.ts";
@@ -951,6 +954,7 @@ function renderPackage(context: Context, name: string): HTMLElement {
       ? []
       : [group("Environments", info.environments.length, environmentRows(context, info))]),
     ...(info === undefined ? [] : [checksGroup(context, info.package)]),
+    ...(info === undefined || info.isPrivate ? [] : [releaseGroup(context, info.package)]),
     ...(info?.release?.commits === undefined ? [] : [commitsGroup(context, info.release.commits)]),
     ...(info === undefined ? [] : [documentationGroup(info)]),
     ...(info?.size ? [sizeGroup(context, info)] : []),
@@ -1039,6 +1043,140 @@ function documentationGroup(info: PackageInfo): HTMLElement {
           ),
         ),
   );
+}
+
+const RELEASE_STAGES: Record<NonNullable<ReleaseReadiness["report"]>["next"]["stage"], string> = {
+  cut: "This version is released. The next release starts with a new version:",
+  fix: "Not ready to publish. Fix each of these first:",
+  tag: "Ready. To publish it:",
+  unknown: "The next step cannot be told:",
+};
+
+function releaseCheckCell(check: ReleaseCheck): HTMLElement {
+  switch (check.status) {
+    case "ready":
+      return element("span", "status-text success", icon("ic-circle-check"), "Ready");
+    case "blocked":
+      return element("span", "status-text danger", icon("ic-circle-alert"), "Blocked");
+    default:
+      return element("span", "status-text warning", icon("ic-triangle-alert"), "Unresolved");
+  }
+}
+
+/** A step as text, with the command after its colon set as code, so it reads as something to copy. */
+function stepItem(step: string): HTMLElement {
+  const colon = step.indexOf(": ");
+  const command = colon === -1 ? "" : step.slice(colon + 2);
+  return /^(pnpm|git) /.test(command)
+    ? element("li", undefined, step.slice(0, colon + 1), " ", element("code", undefined, command))
+    : element("li", undefined, step);
+}
+
+/**
+ * Whether the package could be published from this worktree, as its `hub release` last reported it,
+ * with the button that asks again. Asking builds the package, so it runs only when asked.
+ */
+function releaseGroup(context: Context, name: string): HTMLElement {
+  const worktree = context.worktree;
+  const readiness = context.state.releases.find(
+    (candidate) => candidate.worktree === worktree.path && candidate.package === name,
+  );
+  const running = context.state.runs.find(
+    (run) =>
+      run.worktree === worktree.path &&
+      run.package === name &&
+      run.command === RELEASE_COMMAND &&
+      run.exitedAt === null,
+  );
+  const button = actionButton("Check release readiness", "ic-play", (target) => {
+    void act("/api/runs", { command: RELEASE_COMMAND, package: name, worktree: worktree.path }, target);
+  });
+  const content: Node[] = [
+    element(
+      "p",
+      "muted",
+      "Checks what hub publish would: the version against npm, uncommitted changes, the tarball, translations, and size.json against a fresh build. It builds the package and leaves verify to the checks above.",
+    ),
+    element(
+      "div",
+      "row-actions",
+      ...(running === undefined
+        ? [button]
+        : [
+            element("span", "status-text muted", icon("ic-loader-circle", "spin"), "Checking"),
+            link(at(context, { name: "run", id: running.id }), "text-button", "Output"),
+          ]),
+    ),
+  ];
+  if (readiness !== undefined) {
+    content.push(
+      element(
+        "p",
+        "faint",
+        `Last checked ${describeAge(readiness.readAt, context.now)}. `,
+        link(at(context, { name: "run", id: readiness.runId }), "text-button", "Output"),
+      ),
+    );
+  }
+  if (readiness?.error) {
+    content.push(element("div", "notice danger", icon("ic-circle-alert"), element("div", undefined, readiness.error)));
+  }
+  const report = readiness?.report;
+  if (report) {
+    content.push(
+      element("p", undefined, RELEASE_STAGES[report.next.stage]),
+      element("ol", undefined, ...report.next.steps.map(stepItem)),
+      table(
+        [
+          ["Check", ""],
+          ["State", ""],
+          ["Detail", ""],
+        ],
+        report.checks.map((check) =>
+          element(
+            "tr",
+            undefined,
+            rowHeader(element("code", undefined, check.name)),
+            element("td", undefined, releaseCheckCell(check)),
+            element("td", "muted", check.detail),
+          ),
+        ),
+      ),
+    );
+    const sizes = Object.entries(report.sizes);
+    if (sizes.length > 0) {
+      content.push(
+        element(
+          "p",
+          "muted",
+          report.releasedTag === null
+            ? "Size now. The package was never released, so there is nothing to compare with."
+            : `Size now, against ${report.releasedTag}.`,
+        ),
+        table(
+          [
+            ["Entrypoint", ""],
+            ["Gzipped", "number"],
+            ["Since release", "number"],
+            ["Minified", "number"],
+            ["Since release", "number"],
+          ],
+          sizes.map(([subpath, { now, released }]) =>
+            element(
+              "tr",
+              undefined,
+              rowHeader(element("code", undefined, subpath)),
+              element("td", "number", now === null ? "" : formatBytes(now.gzip)),
+              element("td", "number", describeSizeChange(now?.gzip ?? null, released?.gzip ?? null)),
+              element("td", "number", now === null ? "" : formatBytes(now.minified)),
+              element("td", "number", describeSizeChange(now?.minified ?? null, released?.minified ?? null)),
+            ),
+          ),
+        ),
+      );
+    }
+  }
+  return group("Release", null, ...content);
 }
 
 /** Whole size records the page asked for, by worktree, package, and bundle hash; a string says why one failed. */

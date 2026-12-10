@@ -1,7 +1,7 @@
 import { access } from "node:fs/promises";
 import { join } from "node:path";
 
-import type { PackageInfo, Server } from "../shared/types.ts";
+import type { PackageInfo, ReleaseReport, Server } from "../shared/types.ts";
 import type { Runner } from "./run.ts";
 
 /** Where `hub` lives in a worktree. Each worktree runs its own, since its branch may judge differently. */
@@ -209,6 +209,41 @@ export function runCommand(
     process.execPath,
     [join(worktree, HUB_ENTRY), command, ...(name === null ? [] : [name]), ...(hasEvents ? ["--events"] : [])],
   ];
+}
+
+/**
+ * The command that reports whether a package could be published, through a worktree's own `hub`.
+ * Verification is left out: it is its own check, and it would print into the report.
+ * @param worktree Absolute worktree path.
+ * @param name Package name.
+ * @returns The program and its arguments.
+ */
+export function releaseCommand(worktree: string, name: string): [string, string[]] {
+  return [process.execPath, [join(worktree, HUB_ENTRY), "release", name, "--skip-verify", "--json"]];
+}
+
+/**
+ * Reads `hub release --skip-verify --json` output for one package.
+ * @param name Package the report was asked for.
+ * @param stdout Standard output.
+ * @param stderr Standard error, for the reason when nothing parses.
+ * @returns The package's report, or why there is none.
+ */
+export function parseReleaseOutput(
+  name: string,
+  stdout: string,
+  stderr: string,
+): { report: ReleaseReport } | { error: string } {
+  // A hub that predates `release --json` prints its text report, which starts with no brace.
+  if (stdout.trim() !== "" && !stdout.trimStart().startsWith("{")) {
+    return { error: "This worktree's hub predates hub release --json, so it cannot report readiness to the app." };
+  }
+  const result = parseEnvelope<ReleaseReport>("release", stdout, stderr);
+  if (!("results" in result)) {
+    return { error: "unavailable" in result ? result.unavailable : result.error };
+  }
+  const report = result.results.find(({ package: candidate }) => candidate === name);
+  return report === undefined ? { error: `hub release reported nothing for ${name}.` } : { report };
 }
 
 /**
