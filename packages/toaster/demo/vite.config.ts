@@ -99,7 +99,7 @@ export default defineConfig({
     },
   },
   server: {
-    port: 5192,
+    port: 5202,
     fs: {
       /* `chrome.ts`, `chrome.css`, and `public/` sit outside the playground `root`. */
       allow: [repoRoot],

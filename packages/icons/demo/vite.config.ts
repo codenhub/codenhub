@@ -25,6 +25,6 @@ export default defineConfig({
     },
   },
   server: {
-    port: 5186,
+    port: 5200,
   },
 });

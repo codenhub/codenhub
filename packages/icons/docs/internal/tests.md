@@ -57,8 +57,8 @@ Rejected: a Playwright suite in this package. It would add a configuration, a se
 ## `playground/`, `dev/`, `debug/`, and `demo/`
 
 - `playground/` is one page of fixtures for manual review.
-- `dev/` serves it from `src/` through `frisket/vite` and the `/frisket` source, on port 5185.
-- `debug/` serves it from the built `dist/`, beside the built `@codenhub/styles`, on port 5186.
+- `dev/` serves it from `src/` through `frisket/vite` and the `/frisket` source, on port 5197.
+- `debug/` serves it from the built `dist/`, beside the built `@codenhub/styles`, on port 5199.
 - `demo/` is the package's demo app, built on `frisket/vite` and the `/frisket` source.
 
 ## Scripts
