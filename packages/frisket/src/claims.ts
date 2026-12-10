@@ -4,7 +4,7 @@ import path from "node:path";
 import { findClasses } from "./classes.ts";
 import { readByLanguage } from "./readers.ts";
 import { type Config, type Source, stylesheetOf } from "./source.ts";
-import { type Found, parse, serialize, trimFound, unescapeIdent } from "./tree.ts";
+import { type Found, type OnDrop, parse, serialize, trimFound, unescapeIdent } from "./tree.ts";
 import { mentionsIn } from "./unreferenced.ts";
 
 /** What every stylesheet the command writes starts with. */
@@ -13,6 +13,15 @@ export const HEAD = "/*! frisket */";
 export const HEAD_BYTES = 1024;
 /** A file the command wrote, which names every class an earlier build kept. */
 export const OWN_HEAD = /^\s*\/\*! frisket[\s*]/;
+// What a report starts with, so a report left in the project is never read back for the names it lists.
+const REPORT_HEAD = /^\s*\{\s*"frisket"\s*:\s*"report"/;
+
+// Whether `text` is a stylesheet or report this package wrote.
+function isOwnOutput(text: string): boolean {
+  const head = text.slice(0, HEAD_BYTES);
+
+  return OWN_HEAD.test(head) || REPORT_HEAD.test(head);
+}
 
 /**
  * What a project file shows: the classes sources claimed in it, and the elements, ids, and
@@ -59,7 +68,7 @@ export class Claims {
    * source reads the file.
    */
   mentions(file: string, text: string): Shown {
-    return this.isMentioning && !OWN_HEAD.test(text.slice(0, HEAD_BYTES)) && !this.#isOwnFile(file)
+    return this.isMentioning && !isOwnOutput(text) && !this.#isOwnFile(file)
       ? { classes: new Set(), names: mentionsIn(text), patterns: [] }
       : NOTHING;
   }
@@ -93,7 +102,7 @@ export class Claims {
    * package wrote or a source takes for a copy of its own.
    */
   async read(file: string, text: string): Promise<Shown> {
-    if (OWN_HEAD.test(text.slice(0, HEAD_BYTES)) || (await this.#isCopy(text))) {
+    if (isOwnOutput(text) || (await this.#isCopy(text))) {
       return NOTHING;
     }
 
@@ -261,14 +270,18 @@ export async function cssOf(
   classes: ReadonlySet<string>,
   found: Found,
   entry?: string,
+  onDrop?: OnDrop,
 ): Promise<string> {
-  const css = await askAsync(source, () => source.css(classes, entry));
+  const stylesheet = onDrop === undefined ? undefined : stylesheetOf(source);
+  const css = await askAsync(source, () =>
+    stylesheet === undefined ? source.css(classes, entry) : stylesheet.cssReporting(classes, onDrop!),
+  );
 
   if (typeof css !== "string") {
     throw new Error(`${source.name}: its CSS is ${css === null ? "null" : typeof css}, not a string.`);
   }
 
-  return serialize(trimFound(parse(css), found));
+  return serialize(trimFound(parse(css), found, onDrop));
 }
 
 function failureOf(source: Source, error: unknown): Error {
@@ -297,12 +310,13 @@ export function checkConfig(config: unknown, label: string, shape: string): Conf
     throw new Error(`${label} is no object; ${shape}.`);
   }
 
-  const { sources, content, output, keep, dropUnreferenced } = config as {
+  const { sources, content, output, keep, dropUnreferenced, report } = config as {
     sources?: unknown;
     content?: unknown;
     output?: unknown;
     keep?: unknown;
     dropUnreferenced?: unknown;
+    report?: unknown;
   };
 
   if (!Array.isArray(sources) || sources.length === 0) {
@@ -330,6 +344,9 @@ export function checkConfig(config: unknown, label: string, shape: string): Conf
       );
     }
     shownByKeep(keep, label);
+  }
+  if (report !== undefined && (typeof report !== "string" || report.trim() === "" || report.trim() === "-")) {
+    throw new Error(`${label}: report is not a file to write; name one, as in report: "frisket-report.json".`);
   }
   if (dropUnreferenced !== undefined && typeof dropUnreferenced !== "boolean") {
     throw new Error(`${label}: dropUnreferenced is not true or false.`);

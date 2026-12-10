@@ -136,6 +136,27 @@ One stays when a project file mentions it, or CSS that stays reads it: `var(--br
 
 What reads a token can be out of sight: a stylesheet in `node_modules`, a CMS's inline style, or a name a script builds, as `` `--${tone}` ``. Name those in `keep`, as `"--tone-info"` or `/^--tone-/`, or leave the option off. `dropUnreferenced` must be `true` or `false`.
 
+## `report`
+
+`report` names a JSON file to write what a build removed to, and why, so "where did my rule go?" has an answer. It is optional, relative to the folder the command runs in, the Vite root, or the working directory for PostCSS, and missing folders are created. The command's `--report` takes its place.
+
+```json
+{
+  "frisket": "report",
+  "summary": "Dropped 2 selectors and 1 custom property.",
+  "selectors": [
+    { "source": "./vendor/bootstrap.css", "selector": ".modal-backdrop", "missing": [".modal-backdrop"] },
+    { "source": "./vendor/bootstrap.css", "selector": "table td", "missing": ["table", "td"] }
+  ],
+  "unreferenced": [{ "kind": "property", "name": "--bs-gutter-y" }]
+}
+```
+
+- **`selectors`** lists each selector removed, as the stylesheet writes it, with every name in it that no file shows: a class as `.name`, an element as `name`, an id as `#name`, and an attribute as `[name]`. A selector that can never match, as `.btn:not(.btn)`, lacks none. A selector list loses only the selectors that cannot match, so a rule can show here and still stand with the rest of its list. The name to add to `keep`, or to a file, is in `missing`.
+- **`unreferenced`** lists what [`dropUnreferenced`](#dropunreferenced) removed, each `kind` one of `property`, `keyframes`, or `font-face`.
+
+A package source, such as `@codenhub/styles`, writes only the classes it was asked for, so the classes it never wrote are not listed; the rules `frisket` trims from what it wrote are. The Vite plugin writes the report again after each rebuild in the dev server, and the PostCSS plugin after each stylesheet it changes. No route reads a report back for the names it lists, wherever it is written. `build()` ignores `report`.
+
 ## `output`
 
 `output` names the stylesheet `frisket build` writes, relative to the folder it runs in. It is optional: the command's `--output` takes its place when given, and one of the two is required. With `content` and `output` both in the file, the command needs no option at all:

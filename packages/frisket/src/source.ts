@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 
 import { expandCompose, hasCompose } from "./compose.ts";
-import { classesOf, type Node, parse, purge, serialize } from "./tree.ts";
+import { classesOf, type Node, type OnDrop, parse, purge, purgeReporting, serialize } from "./tree.ts";
 
 /**
  * Where a source's CSS is delivered: in place of the imports it names, or as a stylesheet of its
@@ -58,6 +58,12 @@ export interface Config {
    */
   readonly dropUnreferenced?: boolean;
   /**
+   * A JSON file to write what the build removed to, and why: each selector dropped, with the
+   * names it lacks, and what `dropUnreferenced` dropped. The command's `--report` takes its place.
+   * `build()` ignores it.
+   */
+  readonly report?: string;
+  /**
    * The stylesheet `frisket build` writes, relative to the folder it runs in, when no `--output` is given.
    * The plugins write no file, so they ignore it.
    */
@@ -78,6 +84,8 @@ interface Stylesheet {
   classes(): ReadonlySet<string>;
   /** Reads the file again, with each `@compose` in it expanded from `sources`. */
   load(sources: readonly Source[]): Promise<void>;
+  /** The source's CSS for `found`, telling `onDrop` each selector it removes, for the report. */
+  cssReporting(found: ReadonlySet<string>, onDrop: OnDrop): string;
 }
 
 // Each `css()` source's stylesheet, and how to have it read the file again; the command and the plugins use it.
@@ -165,6 +173,9 @@ export function css(file: string): Source {
       const read = readText();
 
       use(read, await expandCompose(read, { file, sources }));
+    },
+    cssReporting(found, onDrop) {
+      return serialize(purgeReporting(read(), found, onDrop));
     },
   });
 

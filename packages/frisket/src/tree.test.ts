@@ -1,6 +1,16 @@
 import { describe, expect, it } from "vitest";
 
-import { canMatch, classesOf, classSelector, format, parse, purge, serialize, trimFound } from "./tree.ts";
+import {
+  canMatch,
+  classesOf,
+  classSelector,
+  format,
+  parse,
+  purge,
+  purgeReporting,
+  serialize,
+  trimFound,
+} from "./tree.ts";
 
 const purged = (css: string, ...used: string[]) => serialize(purge(parse(css), new Set(used)));
 
@@ -262,6 +272,56 @@ describe("trimFound", () => {
 
   it("drops a selector that excludes what it requires", () => {
     expect(trimmed("table:not(table){color:red}", "table")).toBe("");
+  });
+});
+
+describe("what a trim reports", () => {
+  const found = (...words: string[]) => ({ elements: new Set(words), ids: new Set(words), attributes: new Set(words) });
+  const dropped = (trim: (onDrop: (selector: string, missing: readonly string[]) => void) => void) => {
+    const seen: [string, readonly string[]][] = [];
+
+    trim((selector, missing) => seen.push([selector, missing]));
+
+    return seen;
+  };
+
+  it("names each removed selector and every name it lacks, in its role", () => {
+    expect(
+      dropped((onDrop) =>
+        trimFound(parse("table td,ul{color:red}#main[data-state] p{color:blue}"), found("ul", "p"), onDrop),
+      ),
+    ).toEqual([
+      ["table td", ["table", "td"]],
+      ["#main[data-state] p", ["#main", "[data-state]"]],
+    ]);
+  });
+
+  it("names the classes a purge lacks, escaped as a selector writes them", () => {
+    expect(dropped((onDrop) => purgeReporting(parse(".btn,.md\\:flex{color:red}"), new Set(["btn"]), onDrop))).toEqual([
+      [".md\\:flex", [".md\\:flex"]],
+    ]);
+  });
+
+  it("names no name of a :not(), which requires none, and every one of an :is() that fails", () => {
+    expect(dropped((onDrop) => trimFound(parse(":not(table) td{color:red}"), found(), onDrop))).toEqual([
+      [":not(table) td", ["td"]],
+    ]);
+    expect(dropped((onDrop) => trimFound(parse(":is(table,ul) li{color:red}"), found("li"), onDrop))).toEqual([
+      [":is(table,ul) li", ["table", "ul"]],
+    ]);
+  });
+
+  it("names nothing for a selector that can never match", () => {
+    expect(dropped((onDrop) => trimFound(parse("table:not(table){color:red}"), found("table"), onDrop))).toEqual([
+      ["table:not(table)", []],
+    ]);
+  });
+
+  it("names a nested rule removed with its own selector, and not a parent that stays whole", () => {
+    expect(dropped((onDrop) => trimFound(parse("table,ul{color:red;td{color:blue}}"), found("ul"), onDrop))).toEqual([
+      ["td", ["td"]],
+      ["table", ["table"]],
+    ]);
   });
 });
 

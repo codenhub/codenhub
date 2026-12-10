@@ -249,6 +249,21 @@ describe("frisket/vite: an import a source replaces", () => {
     expect(css).not.toContain("--unused");
   });
 
+  it("writes a report of each selector dropped and the names it lacks", async () => {
+    await writeFiles({ "index.html": PAGE(`<button class="btn">Save</button>`), "main.js": `import "fixture-kit";\n` });
+
+    await build(undefined, {
+      plugins: [frisket({ sources: [kit(`${KIT}table td{margin:0}`)], report: "report.json" })],
+    });
+
+    expect(JSON.parse(await readFile(path.join(project, "report.json"), "utf8"))).toEqual({
+      frisket: "report",
+      summary: "Dropped 1 selector.",
+      selectors: [{ source: "fixture-kit", selector: "table td", missing: ["table", "td"] }],
+      unreferenced: [],
+    });
+  });
+
   it("writes each entry the source names for that entry", async () => {
     await writeFiles({
       "index.html": PAGE(`<button class="btn badge">Save</button>`),

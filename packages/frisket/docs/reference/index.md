@@ -221,6 +221,7 @@ export interface Config {
     readonly content?: readonly string[];
     readonly keep?: readonly (string | RegExp)[];
     readonly dropUnreferenced?: boolean;
+    readonly report?: string;
     readonly output?: string;
 }
 ```
@@ -258,6 +259,14 @@ readonly output?: string;
 ```
 
 The stylesheet `frisket build` writes, relative to the folder it runs in, when no `--output` is given. The plugins write no file, so they ignore it.
+
+#### Config › report
+
+```ts
+readonly report?: string;
+```
+
+A JSON file to write what the build removed to, and why: each selector dropped, with the names it lacks, and what `dropUnreferenced` dropped. The command's `--report` takes its place. `build()` ignores it.
 
 #### Config › sources
 

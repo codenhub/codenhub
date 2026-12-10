@@ -1,5 +1,5 @@
 import { realpathSync } from "node:fs";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -192,6 +192,28 @@ describe("frisket/postcss: a plain stylesheet", () => {
     });
 
     expect(css).toBe(`:root{--accent:teal}.widget{animation:pulse 1s}@keyframes pulse{to{opacity:0}}`);
+  });
+
+  it("writes a report of each selector dropped and the names it lacks", async () => {
+    await writeFiles({
+      "index.html": `<p class="widget">Hi</p>`,
+      "src/vendor/widgets.css": `${WIDGETS}table td{margin:0}`,
+    });
+
+    await run(`@import "./vendor/widgets.css";`, {
+      sources: [cssFile("src/vendor/widgets.css")],
+      report: "out/report.json",
+    });
+
+    const report = JSON.parse(await readFile(path.join(project, "out", "report.json"), "utf8"));
+
+    expect(report.selectors).toContainEqual({
+      source: "src/vendor/widgets.css",
+      selector: "table td",
+      missing: ["table", "td"],
+    });
+    expect(report.selectors).not.toContainEqual(expect.objectContaining({ selector: ".widget" }));
+    expect(report.summary).toBe(`Dropped ${report.selectors.length} selectors.`);
   });
 
   it("reads the stylesheet again on each run, so an edit to it reaches the next", async () => {

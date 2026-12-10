@@ -64,4 +64,4 @@ Under Vite, an entry that matched at startup and later matches nothing, because 
 
 ## Still stuck
 
-Build with `frisket build --no-minify` and read the output: it holds exactly what was kept, one declaration to a line, which shows whether a class was found. The [API reference](reference/index.md) has the exact signature of every export.
+Write a [report](configuration.md#report), as `frisket build --report frisket-report.json`: it lists each selector removed and the names it lacks, so searching it for the rule's selector says which name to show in a file or add to `keep`. Or build with `frisket build --no-minify` and read the output: it holds exactly what was kept, one declaration to a line, which shows whether a class was found. The [API reference](reference/index.md) has the exact signature of every export.

@@ -10,6 +10,7 @@ import { pluginError } from "../plugins/errors.ts";
 import { readOptions } from "../plugins/options.ts";
 import { globBase, ProjectScan } from "../plugins/scan.ts";
 import { fileOf, rebase } from "../rebase.ts";
+import { collectInto, type DroppedSelector, reportOf, type Report, writeReport } from "../report.ts";
 import { type Config, loadStylesheets, type Source } from "../source.ts";
 import { dropUnreferenced } from "../unreferenced.ts";
 
@@ -51,7 +52,7 @@ interface Import {
  * @returns The PostCSS plugin.
  */
 export const frisket = (config: Config): Plugin => {
-  const { sources, content, keep, dropUnreferenced: isDropping } = readOptions(LABEL, config);
+  const { sources, content, keep, dropUnreferenced: isDropping, report } = readOptions(LABEL, config);
   const claims = new Claims(sources, { isMentioning: isDropping });
   const replaced: Replaced[] = sources.flatMap((source) =>
     "replaces" in source.delivery
@@ -100,20 +101,34 @@ export const frisket = (config: Config): Plugin => {
       const found = foundIn(scan.names(), scan.patterns());
 
       const written: string[] = [];
+      const selectors: DroppedSelector[] = [];
+      const onDropOf = (source: Source) => (report === undefined ? undefined : collectInto(selectors, source.name));
 
       for (const { match } of matched) {
         // oxlint-disable-next-line no-await-in-loop -- one import at a time, so a failure names the first that failed
-        const css = await cssOf(match.source, classes.get(match.source)!, found, match.specifier);
+        const css = await cssOf(
+          match.source,
+          classes.get(match.source)!,
+          found,
+          match.specifier,
+          onDropOf(match.source),
+        );
 
         written.push(match.file === undefined || from === undefined ? css : rebase(css, match.file, from));
       }
       for (const source of appended) {
         // oxlint-disable-next-line no-await-in-loop -- as above
-        written.push(await cssOf(source, classes.get(source)!, found));
+        written.push(await cssOf(source, classes.get(source)!, found, undefined, onDropOf(source)));
       }
 
       // Judged together, so a custom property one source declares and another reads stays.
-      const sheets = isDropping ? dropUnreferenced(written, scan.names(), scan.patterns()).sheets : written;
+      const { sheets, dropped } = isDropping
+        ? dropUnreferenced(written, scan.names(), scan.patterns())
+        : { sheets: written, dropped: [] };
+
+      if (report !== undefined) {
+        await writeReportOrFail(path.resolve(cwd, report), reportOf(selectors, dropped));
+      }
 
       for (const [index, { imported }] of matched.entries()) {
         imported.rule.replaceWith(postcss.parse(sheets[index]!, { from }).nodes);
@@ -238,3 +253,12 @@ function assertReplaceable(imports: readonly Import[], replacedImports: Readonly
 }
 
 export default frisket;
+
+// The report, written for the stylesheet processed last, or a failure naming it.
+async function writeReportOrFail(file: string, report: Report): Promise<void> {
+  try {
+    await writeReport(file, report);
+  } catch (error) {
+    throw pluginError(LABEL, `cannot write the report ${file}: ${(error as Error).message}`);
+  }
+}

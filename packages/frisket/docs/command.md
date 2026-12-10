@@ -24,7 +24,7 @@ Both options can live in the [configuration](configuration.md#output) instead, a
 
 Inside a script, `frisket` is on the path already; outside one, `npx frisket` runs the copy installed in the project. Run it from the project root: the config file, each `--content` entry, `--output`, and every `css(file)` path are read from the folder it runs in.
 
-On success it prints the output's full path and size on one line, `/home/me/site/static/app.css 4127 bytes`, and exits with `0`.
+On success it prints the output's full path and size on one line, `/home/me/site/static/app.css 4127 bytes`, and exits with `0`. With a [report](configuration.md#report), a second line gives its path and what was removed: `/home/me/site/frisket-report.json: Dropped 812 selectors and 34 custom properties.`
 
 ## Options
 
@@ -33,6 +33,7 @@ On success it prints the output's full path and size on one line, `/home/me/site
 | `-c`, `--content <glob>` | A file or glob to read for classes, added to the configuration's `content`. Repeat it for more: `-c "templates/**/*.html" -c "app/**/*.py"`. |
 | `-o`, `--output <file>`  | The stylesheet to write, in place of the configuration's `output`. One of the two is required. Missing parent folders are created.           |
 | `--config <file>`        | The config file to read. By default, the first of `frisket.config.js`, `.mjs`, `.ts`, and `.mts` in the current folder.                      |
+| `--report <file>`        | Also write what was removed, and why, as JSON, in place of the configuration's [`report`](configuration.md#report).                          |
 | `--no-minify`            | Write one declaration to a line, for reading the output.                                                                                     |
 | `--help`                 | Print the usage and exit.                                                                                                                    |
 | `--version`              | Print the installed version of `frisket` and exit.                                                                                           |

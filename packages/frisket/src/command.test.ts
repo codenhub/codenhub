@@ -201,6 +201,55 @@ export default {
     );
   });
 
+  it("writes a report of each selector dropped, the names it lacks, and what dropUnreferenced dropped", async () => {
+    await writeFile(
+      path.join(project, "widgets.css"),
+      ":root{--brand:navy;--unused:red}.btn{color:var(--brand)}.card{color:gray}table td{margin:0}@keyframes fade{to{opacity:0}}\n",
+    );
+    await writeFile(
+      path.join(project, "report.config.mjs"),
+      `import { css } from ${JSON.stringify(pathToFileURL(path.resolve("src/index.ts")).href)};
+export default { sources: [css(${JSON.stringify(path.join(project, "widgets.css"))})], dropUnreferenced: true, report: "reports/frisket.json" };
+`,
+    );
+
+    expect(await build("build", "--config", "report.config.mjs", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(0);
+
+    const file = path.join(project, "reports", "frisket.json");
+
+    expect(JSON.parse(await readFile(file, "utf8"))).toEqual({
+      frisket: "report",
+      summary: "Dropped 2 selectors, 1 custom property and 1 @keyframes rule.",
+      selectors: [
+        { source: path.join(project, "widgets.css"), selector: ".card", missing: [".card"] },
+        { source: path.join(project, "widgets.css"), selector: "table td", missing: ["table", "td"] },
+      ],
+      unreferenced: [
+        { kind: "property", name: "--unused" },
+        { kind: "keyframes", name: "fade" },
+      ],
+    });
+    expect(stdout.at(-1)).toBe(`${file}: Dropped 2 selectors, 1 custom property and 1 @keyframes rule.`);
+
+    // A report the content names is never read back for the names it lists, and --report takes the config's place.
+    expect(
+      await build(
+        "build",
+        "--config",
+        "report.config.mjs",
+        "-c",
+        "app/views/**/*.html",
+        "-c",
+        "reports/*.json",
+        "-o",
+        "app.css",
+        "--report",
+        "again.json",
+      ),
+    ).toBe(0);
+    expect(JSON.parse(await readFile(path.join(project, "again.json"), "utf8")).selectors).toHaveLength(2);
+  });
+
   // The reproduction in #869, with a stylesheet shaped as @codenhub/styles' is.
   it("keeps no rule for a keyword, a comment, prose, or a tag, and drops a nested rule whose class is missing", async () => {
     await writeFile(
@@ -700,6 +749,20 @@ describe("failures", () => {
     );
   });
 
+  it.each([
+    [["--report", "a.json", "--report=b.json"], "--report is given more than once; name one file to write."],
+    [["--report", "-"], "--report is not a file to write; name one, as in --report frisket-report.json."],
+    [["--report", " "], "--report is not a file to write; name one, as in --report frisket-report.json."],
+  ])("refuses the report options %j", async (args, message) => {
+    expect(await failureOf("build", "-c", "app/views/**/*.html", "-o", "a.css", ...args)).toBe(`frisket: ${message}`);
+  });
+
+  it("refuses a report that is the output", async () => {
+    expect(await failureOf("build", "-c", "app/views/**/*.html", "-o", "app.css", "--report", "./app.css")).toBe(
+      "frisket: the report and the output are both app.css; name another file for the report.",
+    );
+  });
+
   it("refuses - as the output, which would name a file -", async () => {
     expect(await failureOf("build", "-c", "app/views/**/*.html", "-o", "-")).toMatch(
       /^frisket: --output - would write/,
@@ -780,6 +843,11 @@ describe("failures", () => {
       "a keep entry with an attribute value",
       'export default { sources: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "" }], keep: ["[data-theme=dark]"] };',
       'keep holds "[data-theme=dark]"',
+    ],
+    [
+      "a report that is not a file name",
+      'export default { sources: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "" }], report: 42 };',
+      'report is not a file to write; name one, as in report: "frisket-report.json".',
     ],
     [
       "a dropUnreferenced that is not a boolean",
