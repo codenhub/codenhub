@@ -449,8 +449,8 @@ export function classesOf(nodes: readonly Node[], names = new Set<string>()): Se
   return names;
 }
 
-// Whether a style rule's body holds a nested rule or at-rule, rather than declarations alone.
-function hasNested(body: string): boolean {
+/** Whether a style rule's body holds a nested rule or at-rule, rather than declarations alone. */
+export function hasNested(body: string): boolean {
   return findTop(body, 0, body.length, "{") < body.length;
 }
 

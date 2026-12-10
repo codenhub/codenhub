@@ -117,7 +117,24 @@ export default {
 
 A pattern is tested against each bare name, without `.`, `#`, or `[ ]`, in every role: `/^modal-/` keeps the class `modal-open`, the id `modal-root`, and the attribute `modal-x` alike. It keeps the classes of a [`css(file)`](#a-stylesheet-of-your-own-cssfile) stylesheet, but not of a package source, which claims the words it is asked about rather than listing what it can write; name those in full. Its `g` and `y` flags are ignored.
 
+A custom property, as `"--brand"`, keeps it from [`dropUnreferenced`](#dropunreferenced), and a pattern keeps each custom property, keyframes name, and font family it matches there too.
+
 `keep` must be an array of such names and patterns. A whole selector, as `"table td"`, or an attribute with a value, as `"[data-theme=dark]"`, fails naming the entry.
+
+## `dropUnreferenced`
+
+`dropUnreferenced: true` also drops the custom properties, `@property`, `@keyframes`, and `@font-face` rules nothing reads. It is off by default, and every route reads it.
+
+```js
+export default {
+  sources: [css("./vendor/bootstrap.css")],
+  dropUnreferenced: true,
+};
+```
+
+One stays when a project file mentions it, or CSS that stays reads it: `var(--brand)` or the name `--brand` anywhere keeps `--brand`, and the word `spin` keeps `@keyframes spin`, as does a kept `.loader { animation: spin 1s }`. What stays reads in turn, so `--brand: var(--blue-600)` keeps `--blue-600`. The project's own stylesheets and `<style>` blocks count, for this and not for classes, and every source's CSS is judged together, so a token one source declares and another reads stays.
+
+What reads a token can be out of sight: a stylesheet in `node_modules`, a CMS's inline style, or a name a script builds, as `` `--${tone}` ``. Name those in `keep`, as `"--tone-info"` or `/^--tone-/`, or leave the option off. `dropUnreferenced` must be `true` or `false`.
 
 ## `output`
 

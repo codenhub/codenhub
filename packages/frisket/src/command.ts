@@ -22,6 +22,7 @@ import { createTemporary, replaceFile, systemReason } from "./output.ts";
 import { fileOf, rebase } from "./rebase.ts";
 import { type Config, loadStylesheets, type Source } from "./source.ts";
 import { format, parse } from "./tree.ts";
+import { dropUnreferenced } from "./unreferenced.ts";
 
 export interface CliIo {
   cwd: string;
@@ -303,7 +304,8 @@ async function buildCss(
   }
 
   const keep = shownByKeep(config.keep ?? [], "the config");
-  const { classes, names } = await findUsed(config.sources, readContent(entries, cwd, output, given), keep);
+  const isDropping = config.dropUnreferenced === true;
+  const { classes, names } = await findUsed(config.sources, readContent(entries, cwd, output, given), keep, isDropping);
   const found = foundIn(names, keep.patterns);
 
   const written: string[] = [];
@@ -318,7 +320,7 @@ async function buildCss(
     written.push(from === undefined || output === undefined ? css : rebase(css, from, output));
   }
 
-  const body = written.join("");
+  const body = (isDropping ? dropUnreferenced(written, names, keep.patterns).sheets : written).join("");
 
   return `${HEAD}\n${options.shouldMinify ? body : format(parse(body))}`;
 }
@@ -332,8 +334,9 @@ async function findUsed(
   sources: readonly Source[],
   contents: Iterable<{ file: string; text: string }>,
   keep: Shown,
+  isMentioning: boolean,
 ): Promise<{ classes: Map<Source, Set<string>>; names: Set<string> }> {
-  const claims = new Claims(sources);
+  const claims = new Claims(sources, { isMentioning });
   const classes = new Set(keep.classes);
   const names = new Set(keep.names);
 

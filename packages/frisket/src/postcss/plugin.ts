@@ -11,6 +11,7 @@ import { readOptions } from "../plugins/options.ts";
 import { globBase, ProjectScan } from "../plugins/scan.ts";
 import { fileOf, rebase } from "../rebase.ts";
 import { type Config, loadStylesheets, type Source } from "../source.ts";
+import { dropUnreferenced } from "../unreferenced.ts";
 
 const LABEL = "frisket/postcss";
 
@@ -50,8 +51,8 @@ interface Import {
  * @returns The PostCSS plugin.
  */
 export const frisket = (config: Config): Plugin => {
-  const { sources, content, keep } = readOptions(LABEL, config);
-  const claims = new Claims(sources);
+  const { sources, content, keep, dropUnreferenced: isDropping } = readOptions(LABEL, config);
+  const claims = new Claims(sources, { isMentioning: isDropping });
   const replaced: Replaced[] = sources.flatMap((source) =>
     "replaces" in source.delivery
       ? source.delivery.replaces.map((specifier) => ({ source, specifier, file: fileOf(specifier) }))
@@ -98,16 +99,27 @@ export const frisket = (config: Config): Plugin => {
       const classes = claims.split(scan.classes(), scan.patterns());
       const found = foundIn(scan.names(), scan.patterns());
 
-      for (const { imported, match } of matched) {
+      const written: string[] = [];
+
+      for (const { match } of matched) {
         // oxlint-disable-next-line no-await-in-loop -- one import at a time, so a failure names the first that failed
         const css = await cssOf(match.source, classes.get(match.source)!, found, match.specifier);
-        const written = match.file === undefined || from === undefined ? css : rebase(css, match.file, from);
 
-        imported.rule.replaceWith(postcss.parse(written, { from }).nodes);
+        written.push(match.file === undefined || from === undefined ? css : rebase(css, match.file, from));
       }
       for (const source of appended) {
         // oxlint-disable-next-line no-await-in-loop -- as above
-        root.append(postcss.parse(await cssOf(source, classes.get(source)!, found), { from }).nodes);
+        written.push(await cssOf(source, classes.get(source)!, found));
+      }
+
+      // Judged together, so a custom property one source declares and another reads stays.
+      const sheets = isDropping ? dropUnreferenced(written, scan.names(), scan.patterns()).sheets : written;
+
+      for (const [index, { imported }] of matched.entries()) {
+        imported.rule.replaceWith(postcss.parse(sheets[index]!, { from }).nodes);
+      }
+      for (const css of sheets.slice(matched.length)) {
+        root.append(postcss.parse(css, { from }).nodes);
       }
 
       /* The folders read, so a bundler that watches runs this stylesheet

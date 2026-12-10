@@ -228,6 +228,27 @@ describe("frisket/vite: an import a source replaces", () => {
     expect(css).not.toContain("thead{");
   });
 
+  it("drops, with dropUnreferenced, the custom properties nothing reads, a project stylesheet included", async () => {
+    await writeFiles({
+      "index.html": PAGE(`<button class="btn">Save</button>`),
+      "main.js": `import "fixture-kit";\nimport "./theme.css";\n`,
+      "theme.css": `.banner{color:var(--accent)}\n`,
+    });
+
+    const { css } = await build(undefined, {
+      plugins: [
+        frisket({
+          sources: [kit(`:root{--accent:teal;--unused:red;--brand:navy}.btn{color:var(--brand)}`)],
+          dropUnreferenced: true,
+        }),
+      ],
+    });
+
+    expect(css).toContain("--accent:teal");
+    expect(css).toContain("--brand:navy");
+    expect(css).not.toContain("--unused");
+  });
+
   it("writes each entry the source names for that entry", async () => {
     await writeFiles({
       "index.html": PAGE(`<button class="btn badge">Save</button>`),

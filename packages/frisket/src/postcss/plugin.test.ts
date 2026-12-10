@@ -179,6 +179,21 @@ describe("frisket/postcss: a plain stylesheet", () => {
     expect(css).toBe(`.widget{color:red}.gadget{color:blue}[data-gadget]{margin:0}`);
   });
 
+  it("drops, with dropUnreferenced, the custom properties and keyframes nothing reads, a project stylesheet included", async () => {
+    await writeFiles({
+      "index.html": `<p class="widget">Hi</p>`,
+      "src/theme.css": `.banner{color:var(--accent)}`,
+      "src/vendor/widgets.css": `:root{--accent:teal;--unused:red}.widget{animation:pulse 1s}@keyframes pulse{to{opacity:0}}@keyframes gone{to{opacity:1}}`,
+    });
+
+    const { css } = await run(`@import "./vendor/widgets.css";`, {
+      sources: [cssFile("src/vendor/widgets.css")],
+      dropUnreferenced: true,
+    });
+
+    expect(css).toBe(`:root{--accent:teal}.widget{animation:pulse 1s}@keyframes pulse{to{opacity:0}}`);
+  });
+
   it("reads the stylesheet again on each run, so an edit to it reaches the next", async () => {
     await writeFiles({ "index.html": `<p class="widget badge">Hi</p>`, "src/vendor/widgets.css": WIDGETS });
 

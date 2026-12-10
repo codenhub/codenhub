@@ -74,9 +74,9 @@ export class ProjectScan {
       byFile.set(file, await this.#read(file, readNamed(this.#options.label, file)));
     }
     for (const file of walk(this.#options.label, { root: this.#options.root, skip: this.#skip })) {
-      if (!named.has(file) && !STYLESHEET.test(file)) {
+      if (!named.has(file) && this.#isRead(file)) {
         // oxlint-disable-next-line no-await-in-loop -- as above
-        byFile.set(file, await this.#read(file, readWalked(this.#options.label, file)));
+        byFile.set(file, await this.#readWalked(file));
       }
     }
 
@@ -115,12 +115,12 @@ export class ProjectScan {
 
       return this.#record(file, await this.#read(file, readNamed(this.#options.label, file)));
     }
-    if (STYLESHEET.test(file) || !isWalkedOrFail(this.#options.label, { root, skip: this.#skip }, file)) {
+    if (!this.#isRead(file) || !isWalkedOrFail(this.#options.label, { root, skip: this.#skip }, file)) {
       return false;
     }
     await waitUntilWritten(file);
 
-    return this.#record(file, await this.#read(file, readWalked(this.#options.label, file)));
+    return this.#record(file, await this.#readWalked(file));
   }
 
   classes(): Set<string> {
@@ -171,8 +171,22 @@ export class ProjectScan {
     return isClassChanged || isNameChanged;
   }
 
+  // Whether the walk reads a file: a stylesheet only for what `dropUnreferenced` keeps, never for classes.
+  #isRead(file: string): boolean {
+    return this.#options.claims.isMentioning || !STYLESHEET.test(file);
+  }
+
   async #read(file: string, text: string | undefined): Promise<Shown> {
     return text === undefined ? NOTHING : this.#options.claims.read(file, text);
+  }
+
+  // A file the walk found: a stylesheet shows only what `dropUnreferenced` keeps.
+  async #readWalked(file: string): Promise<Shown> {
+    const text = readWalked(this.#options.label, file);
+
+    return text !== undefined && STYLESHEET.test(file)
+      ? this.#options.claims.mentions(file, text)
+      : this.#read(file, text);
   }
 }
 

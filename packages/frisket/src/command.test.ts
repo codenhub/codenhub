@@ -176,6 +176,31 @@ export default {
     );
   });
 
+  it("drops, with dropUnreferenced, the custom properties, keyframes, and fonts no file or kept rule reads, across sources", async () => {
+    await writeFile(
+      path.join(project, "tokens.css"),
+      ":root{--brand:navy;--unused:red;--kept:teal;--mentioned:gray}@keyframes spin{to{rotate:1turn}}@keyframes fade{to{opacity:0}}@font-face{font-family:Inter;src:url(inter.woff2)}@font-face{font-family:Gone;src:url(gone.woff2)}\n",
+    );
+    await writeFile(path.join(project, "widgets.css"), ".btn{color:var(--brand);animation:spin 1s;font:1rem Inter}\n");
+    await writeFile(path.join(project, "app", "views", "note.html"), '<p style="color: var(--mentioned)">Note</p>\n');
+    await writeFile(
+      path.join(project, "unused.config.mjs"),
+      `import { css } from ${JSON.stringify(pathToFileURL(path.resolve("src/index.ts")).href)};
+export default {
+  sources: [css(${JSON.stringify(path.join(project, "tokens.css"))}), css(${JSON.stringify(path.join(project, "widgets.css"))})],
+  keep: ["--kept"],
+  dropUnreferenced: true,
+};
+`,
+    );
+
+    expect(await build("build", "--config", "unused.config.mjs", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(0);
+
+    expect(await readOutput()).toBe(
+      "/*! frisket */\n:root{--brand:navy;--kept:teal;--mentioned:gray}@keyframes spin{to{rotate:1turn}}@font-face{font-family:Inter;src:url(./inter.woff2)}\n.btn{color:var(--brand);animation:spin 1s;font:1rem Inter}\n",
+    );
+  });
+
   // The reproduction in #869, with a stylesheet shaped as @codenhub/styles' is.
   it("keeps no rule for a keyword, a comment, prose, or a tag, and drops a nested rule whose class is missing", async () => {
     await writeFile(
@@ -749,7 +774,7 @@ describe("failures", () => {
     [
       "a keep entry that is a whole selector",
       'export default { sources: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "" }], keep: ["table td"] };',
-      'keep holds "table td", which is not one element, class, id, or attribute name',
+      'keep holds "table td", which is not one element, class, id, attribute, or custom property name',
     ],
     [
       "a keep entry with an attribute value",
@@ -757,9 +782,14 @@ describe("failures", () => {
       'keep holds "[data-theme=dark]"',
     ],
     [
+      "a dropUnreferenced that is not a boolean",
+      'export default { sources: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "" }], dropUnreferenced: "yes" };',
+      "dropUnreferenced is not true or false.",
+    ],
+    [
       "a keep entry that is neither a name nor a pattern",
       'export default { sources: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "" }], keep: [42] };',
-      'keep holds 42, which is not one element, class, id, or attribute name; write each as "table", ".prose", "#app", or "[data-theme]", or as a pattern, as /^modal-/.',
+      'keep holds 42, which is not one element, class, id, attribute, or custom property name; write each as "table", ".prose", "#app", "[data-theme]", or "--brand", or as a pattern, as /^modal-/.',
     ],
   ])("rejects a config with %s", async (_, text, message) => {
     const name = `${_.replaceAll(" ", "-")}.mjs`;

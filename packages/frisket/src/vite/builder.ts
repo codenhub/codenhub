@@ -7,6 +7,7 @@ import { type Claims, cssOf, foundIn } from "../claims.ts";
 import type { FileEvent, ProjectScan } from "../plugins/scan.ts";
 import { rebase } from "../rebase.ts";
 import { loadStylesheets, type Source, stylesheetOf } from "../source.ts";
+import { dropUnreferenced } from "../unreferenced.ts";
 import { writeIfChanged } from "./output.ts";
 
 /**
@@ -33,6 +34,9 @@ export interface Written {
   files: string[];
   modules: string[];
 }
+
+// A stylesheet a write produces: a file an import resolves to, or an own module's CSS.
+type Target = { file: string; css: string } | { id: string; css: string };
 
 interface BuilderOptions {
   imports: readonly ReplacedImport[];
@@ -136,38 +140,72 @@ export class Builder {
     }
 
     const roles = foundIn(names, scan.patterns());
-    const stale = claims.sources.filter((source) => !isSame(this.#writtenFor.get(source), found.get(source)!));
+    const isStale = (source: Source): boolean => !isSame(this.#writtenFor.get(source), found.get(source)!);
+    /* With `dropUnreferenced`, what one source declares another may read, so every
+       source is written again when one is. */
+    const stale = claims.isMentioning
+      ? claims.sources.some(isStale)
+        ? claims.sources
+        : []
+      : claims.sources.filter(isStale);
 
-    // Every write settles before the next change starts one, even when another fails.
+    // Every source's CSS settles before the next change starts a write, even when another fails.
     const results = await Promise.allSettled(
       stale.map(async (source) => {
         this.#writtenFor.delete(source);
 
         const classes = found.get(source)!;
+        const targets: Target[] = [];
 
         for (const { specifier, file, from } of imports.filter((replaced) => replaced.source === source)) {
           // oxlint-disable-next-line no-await-in-loop -- one entry at a time, so a failure names the first that failed
           const css = await cssOf(source, classes, roles, specifier);
 
-          // oxlint-disable-next-line no-await-in-loop -- as above
-          if (await writeIfChanged(file, from === undefined ? css : rebase(css, from, file))) {
-            this.#changed.files.push(file);
-          }
+          targets.push({ file, css: from === undefined ? css : rebase(css, from, file) });
         }
         for (const { id } of modules.filter((own) => own.source === source)) {
           // oxlint-disable-next-line no-await-in-loop -- as above
-          const css = await cssOf(source, classes, roles);
-
-          if (this.#moduleCss.get(id) !== css) {
-            this.#moduleCss.set(id, css);
-            this.#changed.modules.push(id);
-          }
+          targets.push({ id, css: await cssOf(source, classes, roles) });
         }
-        this.#writtenFor.set(source, classes);
+
+        return { source, classes, targets };
       }),
     );
     const failed = results.find((result) => result.status === "rejected");
 
+    // Without `dropUnreferenced`, each source that succeeded is still written; with it, none is judged without the rest.
+    if (failed !== undefined && claims.isMentioning) {
+      throw failed.reason;
+    }
+
+    const written = results.flatMap((result) => (result.status === "fulfilled" ? [result.value] : []));
+    const targets = written.flatMap(({ targets: each }) => each);
+
+    if (claims.isMentioning) {
+      const { sheets } = dropUnreferenced(
+        targets.map(({ css }) => css),
+        names,
+        scan.patterns(),
+      );
+
+      for (const [index, target] of targets.entries()) {
+        target.css = sheets[index]!;
+      }
+    }
+    for (const target of targets) {
+      if ("file" in target) {
+        // oxlint-disable-next-line no-await-in-loop -- one file at a time, so a failure names the first that failed
+        if (await writeIfChanged(target.file, target.css)) {
+          this.#changed.files.push(target.file);
+        }
+      } else if (this.#moduleCss.get(target.id) !== target.css) {
+        this.#moduleCss.set(target.id, target.css);
+        this.#changed.modules.push(target.id);
+      }
+    }
+    for (const { source, classes } of written) {
+      this.#writtenFor.set(source, classes);
+    }
     if (failed !== undefined) {
       throw failed.reason;
     }

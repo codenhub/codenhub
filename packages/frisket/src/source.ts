@@ -46,10 +46,17 @@ export interface Config {
   /**
    * What to treat as found though no file shows it, each entry one element, class, id, or
    * attribute name written as in a selector: `"table"`, `".prose"`, `"#app"`, or `"[data-theme]"`,
-   * or a regular expression, as `/^modal-/`, which keeps every element, id, and attribute name it
-   * matches, and each class of a `css()` stylesheet it matches.
+   * or a custom property, as `"--brand"`, which `dropUnreferenced` then keeps, or a regular expression,
+   * as `/^modal-/`, which keeps every element, id, attribute, custom property, keyframes, and font
+   * family name it matches, and each class of a `css()` stylesheet it matches.
    */
   readonly keep?: readonly (string | RegExp)[];
+  /**
+   * Whether to drop the custom properties, `@property`, `@keyframes`, and `@font-face` rules
+   * nothing reads: no CSS that stays, and no project file, stylesheets and `<style>` blocks
+   * included, mentions them. Defaults to `false`.
+   */
+  readonly dropUnreferenced?: boolean;
   /**
    * The stylesheet `frisket build` writes, relative to the folder it runs in, when no `--output` is given.
    * The plugins write no file, so they ignore it.

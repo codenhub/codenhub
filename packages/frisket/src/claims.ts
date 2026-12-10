@@ -1,7 +1,11 @@
+import fs from "node:fs";
+import path from "node:path";
+
 import { findClasses } from "./classes.ts";
 import { readByLanguage } from "./readers.ts";
 import { type Config, type Source, stylesheetOf } from "./source.ts";
 import { type Found, parse, serialize, trimFound, unescapeIdent } from "./tree.ts";
+import { mentionsIn } from "./unreferenced.ts";
 
 /** What every stylesheet the command writes starts with. */
 export const HEAD = "/*! frisket */";
@@ -31,16 +35,45 @@ export const MIN_NODE_MAJOR = 24;
 export class Claims {
   readonly sources: readonly Source[];
   readonly #claims = new Map<string, Source[]>();
+  /** Whether a file's mentions of custom properties and words count, for `dropUnreferenced`. */
+  readonly isMentioning: boolean;
+  // The files `css()` sources read, whose own mentions keep nothing of theirs.
+  #ownFiles: Set<string> | undefined;
   /** The words any source claims, as `findClasses` asks. */
   readonly known = { has: (word: string) => this.claimants(word).length > 0 };
 
-  constructor(sources: readonly Source[]) {
+  constructor(sources: readonly Source[], { isMentioning = false }: { isMentioning?: boolean } = {}) {
     this.sources = sources;
+    this.isMentioning = isMentioning;
   }
 
   /** Forgets which sources claim which words, after a source's classes changed. */
   forget(): void {
     this.#claims.clear();
+    this.#ownFiles = undefined;
+  }
+
+  /**
+   * What a project stylesheet, which no route reads for classes, shows for `dropUnreferenced`: the
+   * custom properties and words it mentions, or nothing when `dropUnreferenced` is off or a `css()`
+   * source reads the file.
+   */
+  mentions(file: string, text: string): Shown {
+    return this.isMentioning && !OWN_HEAD.test(text.slice(0, HEAD_BYTES)) && !this.#isOwnFile(file)
+      ? { classes: new Set(), names: mentionsIn(text), patterns: [] }
+      : NOTHING;
+  }
+
+  #isOwnFile(file: string): boolean {
+    this.#ownFiles ??= new Set(
+      this.sources.flatMap((source) => {
+        const own = stylesheetOf(source)?.file;
+
+        return own === undefined ? [] : [realPathOf(own)];
+      }),
+    );
+
+    return this.#ownFiles.has(realPathOf(file));
   }
 
   /** The sources that claim `word`. */
@@ -76,6 +109,10 @@ export class Claims {
     // HTML matches attribute names without regard to case: JSX's `readOnly` is the attribute `readonly`.
     for (const attribute of reading.attributes) {
       names.add(`[${attribute.toLowerCase()}`);
+    }
+
+    if (this.isMentioning && !this.#isOwnFile(file)) {
+      mentionsIn(text, names);
     }
 
     return { classes: new Set(findClasses(reading.classText.join("\n"), this.known)), names, patterns: [] };
@@ -121,6 +158,14 @@ export class Claims {
   }
 }
 
+function realPathOf(file: string): string {
+  try {
+    return fs.realpathSync.native(file);
+  } catch {
+    return path.resolve(file);
+  }
+}
+
 /* A source's failure, named after it, so a project with several sees which one failed. */
 export function ask<T>(source: Source, call: () => T): T {
   try {
@@ -144,6 +189,7 @@ export async function askAsync<T>(source: Source, call: () => T | Promise<T>): P
 const KEEP_ELEMENT = /^[a-z][\w-]*$/i;
 const KEEP_CLASS_OR_ID = /^([.#])([^\s#[\]>+~,(){}"']+)$/;
 const KEEP_ATTRIBUTE = /^\[\s*([a-z_][\w:.-]*)\s*\]$/i;
+const KEEP_PROPERTY = /^--[\w-]+$/;
 
 // Whether `value` is a regular expression, from this realm or another, as a config loaded in a VM context holds.
 function isPattern(value: unknown): value is RegExp {
@@ -152,7 +198,7 @@ function isPattern(value: unknown): value is RegExp {
 
 /**
  * What the `keep` option shows, as a file would show it, or an error naming the first entry
- * that is not one element, class, id, or attribute name, or a regular expression. `label` names
+ * that is not one element, class, id, attribute, or custom property name, or a regular expression. `label` names
  * the configuration.
  */
 export function shownByKeep(keep: readonly (string | RegExp)[], label: string): Shown {
@@ -171,7 +217,9 @@ export function shownByKeep(keep: readonly (string | RegExp)[], label: string): 
     const marked = KEEP_CLASS_OR_ID.exec(trimmed);
     const attribute = KEEP_ATTRIBUTE.exec(trimmed)?.[1];
 
-    if (KEEP_ELEMENT.test(trimmed)) {
+    if (KEEP_PROPERTY.test(trimmed)) {
+      names.add(trimmed);
+    } else if (KEEP_ELEMENT.test(trimmed)) {
       names.add(`<${trimmed.toLowerCase()}`);
     } else if (marked?.[1] === ".") {
       classes.add(unescapeIdent(marked[2]!));
@@ -181,7 +229,7 @@ export function shownByKeep(keep: readonly (string | RegExp)[], label: string): 
       names.add(`[${attribute.toLowerCase()}`);
     } else {
       throw new Error(
-        `${label}: keep holds ${JSON.stringify(entry)}, which is not one element, class, id, or attribute name; write each as "table", ".prose", "#app", or "[data-theme]", or as a pattern, as /^modal-/.`,
+        `${label}: keep holds ${JSON.stringify(entry)}, which is not one element, class, id, attribute, or custom property name; write each as "table", ".prose", "#app", "[data-theme]", or "--brand", or as a pattern, as /^modal-/.`,
       );
     }
   }
@@ -249,11 +297,12 @@ export function checkConfig(config: unknown, label: string, shape: string): Conf
     throw new Error(`${label} is no object; ${shape}.`);
   }
 
-  const { sources, content, output, keep } = config as {
+  const { sources, content, output, keep, dropUnreferenced } = config as {
     sources?: unknown;
     content?: unknown;
     output?: unknown;
     keep?: unknown;
+    dropUnreferenced?: unknown;
   };
 
   if (!Array.isArray(sources) || sources.length === 0) {
@@ -281,6 +330,9 @@ export function checkConfig(config: unknown, label: string, shape: string): Conf
       );
     }
     shownByKeep(keep, label);
+  }
+  if (dropUnreferenced !== undefined && typeof dropUnreferenced !== "boolean") {
+    throw new Error(`${label}: dropUnreferenced is not true or false.`);
   }
   // `-` would name a file `-`, as `--output -` would, so it is refused the same way.
   if (output !== undefined && (typeof output !== "string" || output.trim() === "" || output.trim() === "-")) {
