@@ -59,9 +59,16 @@ catalog:
 #
 # Miniflare pins ws 8.21.0, which is affected by GHSA-37g9-w4hg-h9qr (fixed in 8.23.0). Only `wrangler dev` and
 # the Workers test pools load it. Remove the ws override once miniflare requires ws >=8.23.0.
+#
+# SVGO 4.1.0 and its css-select 6 require css-what 7, which is affected by GHSA-4x64-245j-54h4,
+# GHSA-2xp8-p559-r942 and GHSA-9j36-46c5-8qff (fixed in 8.1.0). The only break in css-what 8 is that it is
+# ESM-only, which Node's require of ESM covers. Only builds load it: `@codenhub/icons` optimizing its source
+# artwork, and Astro optimizing SVG assets. Remove the css-what override once SVGO requires css-what >=8.1.0.
 overrides:
   "typedoc>minimatch": ^11.0.8
   "miniflare>ws": ^8.23.0
+  "svgo>css-what": ^8.1.0
+  "css-select>css-what": ^8.1.0
 
 # Supply-chain rules, applied to every install, local and in CI alike (docs/workspace.md, "Dependency installs").
 # Refuses a transitive dependency that resolves to a git repository or a tarball URL instead of the registry.
