@@ -1,6 +1,6 @@
 ---
 status: APPROVED
-last_updated: 2026-11-18
+last_updated: 2026-12-10
 scope: Optional workspace package development, consumer-debug, and deployable demo workflows.
 ---
 
@@ -87,6 +87,35 @@ packages/plugins/**
 ```
 
 `playground` is intentionally not matched as a workspace package.
+
+## Ports
+
+Each environment, and each browser suite that starts a server of its own, asks for a port no other one asks for, so that one started beside another opens where its address says. A browser suite that reuses a running server would otherwise test another package's pages ([#898](https://github.com/codenhub/codenhub/issues/898)). A new environment or suite takes the next free port and adds it here.
+
+| Port | Server                                       |
+| ---- | -------------------------------------------- |
+| 5183 | `styles/dev`                                 |
+| 5184 | `styles/debug`, and the styles browser suite |
+| 5185 | `theme/dev`                                  |
+| 5186 | `theme/debug`                                |
+| 5187 | `router/dev`                                 |
+| 5188 | `router/debug`                               |
+| 5189 | `toaster/dev`                                |
+| 5190 | `toaster/debug`                              |
+| 5191 | `theme/demo`                                 |
+| 5192 | the i18n browser suite                       |
+| 5193 | the validation browser suite                 |
+| 5194 | the jwt browser suite                        |
+| 5195 | the `apps/docs` browser suite                |
+| 5196 | the store browser suite                      |
+| 5197 | `icons/dev`                                  |
+| 5198 | the crypto browser suite                     |
+| 5199 | `icons/debug`                                |
+| 5200 | `icons/demo`                                 |
+| 5201 | `styles/demo`                                |
+| 5202 | `toaster/demo`                               |
+
+A port that is taken still moves an environment to the next free one, as Vite does unless `strictPort` is set, so the same environment started in two worktrees runs on two ports. A tool that needs a running server's address reads it from the server's output, as `apps/demo` does, rather than from this table.
 
 ## Relationship To Automated Tests
 

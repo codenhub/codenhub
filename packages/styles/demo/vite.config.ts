@@ -131,7 +131,7 @@ export default defineConfig({
     demoChrome(),
   ],
   server: {
-    port: 5185,
+    port: 5201,
     fs: {
       /* `chrome.ts`, `chrome.css`, and the playground entry stylesheets sit
          outside the playground `root`. */
