@@ -23,12 +23,13 @@ const sources: Partial<Omit<PackageInfoSources, "root">> = {
   git: async (args) =>
     args[0] === "tag"
       ? { isSuccess: true, stdout: "@codenhub/error@0.4.0\n" }
-      : { isSuccess: true, stdout: "abc1234\tfix(error): one\n" },
+      : { isSuccess: true, stdout: "abc1234\t2026-12-01T10:00:00Z\tfix(error): one\n" },
+  hasFile: async () => true,
   readSizeFile: async () => undefined,
   readTranslations: async () => ({ stale: [], translationCount: 0, unsourced: [] }),
 };
 
-async function run(argv: readonly string[], overrides: typeof sources = {}) {
+async function run(argv: readonly string[], overrides: typeof sources = {}, packages = [workspacePackage]) {
   const output: string[] = [];
   const parsed = parseArguments(["info", ...argv]);
   const exitCode = await createInfoCommand({ ...sources, ...overrides }).run({
@@ -39,9 +40,13 @@ async function run(argv: readonly string[], overrides: typeof sources = {}) {
       write: (line) => output.push(line),
       writeError: (line) => output.push(line),
     }),
-    selection: { isImplicit: false, targets: [{ package: workspacePackage, paths: [] }], unownedPaths: [] },
+    selection: {
+      isImplicit: false,
+      targets: packages.map((target) => ({ package: target, paths: [] })),
+      unownedPaths: [],
+    },
     tokens: parsed.tokens,
-    workspace: { packages: [workspacePackage], root: "/repo" },
+    workspace: { packages, root: "/repo" },
   });
   return { exitCode, output: output.join("\n") };
 }
@@ -51,6 +56,33 @@ describe("hub info", () => {
     const result = await run([]);
     expect(result.exitCode).toBe(EXIT_SUCCESS);
     expect(result.output).toContain("1 commit(s) since @codenhub/error@0.4.0, version not raised");
+  });
+
+  it("names the documentation files a package lacks", async () => {
+    const result = await run([], { hasFile: async (_directory, path) => path !== "llms.txt" });
+    expect(result.output).toContain("documentation lacks llms.txt");
+  });
+
+  it("lists the repository's tags once for the whole run", async () => {
+    const calls: string[] = [];
+    const other = {
+      ...workspacePackage,
+      directory: "/repo/packages/kbd",
+      location: "packages/kbd",
+      name: "@codenhub/kbd",
+    };
+    const result = await run(
+      ["--json"],
+      {
+        git: async (args, cwd) => {
+          calls.push(args[0]!);
+          return sources.git!(args, cwd);
+        },
+      },
+      [workspacePackage, other],
+    );
+    expect(result.exitCode).toBe(EXIT_SUCCESS);
+    expect(calls.filter((command) => command === "tag")).toHaveLength(1);
   });
 
   it("prints the shared envelope with --json", async () => {

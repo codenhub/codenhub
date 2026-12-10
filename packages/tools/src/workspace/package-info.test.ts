@@ -10,7 +10,13 @@ function createPackage(overrides: Partial<WorkspacePackage> = {}): WorkspacePack
     directoryName: "error",
     isPrivate: false,
     location: "packages/error",
-    manifest: { codenhub: { label: "Error", status: "active" }, name: "@codenhub/error", version: "0.4.0" },
+    manifest: {
+      codenhub: { demoUrl: "https://example.com/demo", label: "Error", status: "active" },
+      description: "Errors with a cause.",
+      homepage: "https://codenhub.dev/packages/error/",
+      name: "@codenhub/error",
+      version: "0.4.0",
+    },
     name: "@codenhub/error",
     scripts: { build: "tsdown", demo: "pnpm -C demo dev", dev: "pnpm -C dev dev" },
     unscopedName: "error",
@@ -31,7 +37,11 @@ const SIZE = JSON.stringify({
 
 function sources(overrides: Partial<PackageInfoSources> = {}): PackageInfoSources {
   return {
-    git: fakeGit(["@codenhub/error@0.4.0"], "abc1234\tfix(error): one\ndef5678\tfix(error): two\n"),
+    git: fakeGit(
+      ["@codenhub/error@0.4.0"],
+      "abc1234\t2026-12-01T10:00:00-03:00\tfix(error): one\ndef5678\t2026-11-30T09:00:00-03:00\tfix(error): two\n",
+    ),
+    hasFile: async (_directory, path) => path !== "llms-full.txt",
     readSizeFile: async () => SIZE,
     readTranslations: async () => ({ stale: [], translationCount: 2, unsourced: [] }),
     root: "/repo",
@@ -40,21 +50,62 @@ function sources(overrides: Partial<PackageInfoSources> = {}): PackageInfoSource
 }
 
 describe("readPackageInfo", () => {
-  it("reports the release position, translations, size, and environments", async () => {
+  it("reports the release position, translations, size, documentation, metadata, and environments", async () => {
     const info = await readPackageInfo(createPackage(), sources());
     expect(info).toEqual({
+      description: "Errors with a cause.",
+      documentation: { missing: ["llms-full.txt"] },
       environments: ["dev", "demo"],
       errors: [],
+      homepage: "https://codenhub.dev/packages/error/",
       isDocumented: false,
       isPrivate: false,
       location: "packages/error",
+      metadata: {
+        demoUrl: "https://example.com/demo",
+        description: "Errors with a cause.",
+        documented: false,
+        label: "Error",
+        listed: true,
+        slug: "error",
+        status: "active",
+      },
       package: "@codenhub/error",
-      release: { commitsSince: 2, isVersionRaised: false, tag: "@codenhub/error@0.4.0" },
-      size: { bundler: "rolldown@1.4.0", entrypoints: { ".": { gzip: 100, minified: 300 } } },
+      release: {
+        commits: [
+          { date: "2026-12-01T10:00:00-03:00", hash: "abc1234", subject: "fix(error): one" },
+          { date: "2026-11-30T09:00:00-03:00", hash: "def5678", subject: "fix(error): two" },
+        ],
+        commitsSince: 2,
+        isVersionRaised: false,
+        tag: "@codenhub/error@0.4.0",
+      },
+      size: { bundler: "rolldown@1.4.0", entrypoints: { ".": { gzip: 100, minified: 300, sha256: "a".repeat(64) } } },
       status: "active",
-      translations: { count: 2, stale: [], unsourced: [] },
+      translations: { count: 2, stale: [], staleSources: {}, unsourced: [] },
       version: "0.4.0",
     });
+  });
+
+  it("names the English each stale translation follows", async () => {
+    const stale = [
+      { current: "b".repeat(40), englishPath: "README.md", packagePath: "README.es.md", source: "c".repeat(40) },
+    ];
+    const info = await readPackageInfo(
+      createPackage(),
+      sources({ readTranslations: async () => ({ stale, translationCount: 1, unsourced: [] }) }),
+    );
+    expect(info.translations).toEqual({
+      count: 1,
+      stale: ["README.es.md"],
+      staleSources: { "README.es.md": "README.md" },
+      unsourced: [],
+    });
+  });
+
+  it("asks for no documentation files of a private package without codenhub.docs", async () => {
+    const info = await readPackageInfo(createPackage({ isPrivate: true }), sources());
+    expect(info).toMatchObject({ documentation: null, metadata: { documented: false } });
   });
 
   it("says the version is raised when the manifest is ahead of the last release", async () => {
@@ -64,8 +115,16 @@ describe("readPackageInfo", () => {
   });
 
   it("treats a package without a release tag as never released", async () => {
-    const info = await readPackageInfo(createPackage(), sources({ git: fakeGit([], "abc1234\tfeat: first\n") }));
-    expect(info.release).toEqual({ commitsSince: 1, isVersionRaised: true, tag: null });
+    const info = await readPackageInfo(
+      createPackage(),
+      sources({ git: fakeGit([], "abc1234\t2026-12-01T10:00:00-03:00\tfeat: first\n") }),
+    );
+    expect(info.release).toEqual({
+      commits: [{ date: "2026-12-01T10:00:00-03:00", hash: "abc1234", subject: "feat: first" }],
+      commitsSince: 1,
+      isVersionRaised: true,
+      tag: null,
+    });
   });
 
   it("reports no release position for a private package, and does not ask the registry", async () => {

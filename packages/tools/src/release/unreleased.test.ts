@@ -30,33 +30,51 @@ function fakeGit(tags: readonly string[], log: string): GitRunner {
 
 describe("readUnreleasedChanges", () => {
   it("lists the package's non-merge commits since its newest release tag", async () => {
-    const git = fakeGit(["@codenhub/error@0.2.1"], "abc1234\tfix(error): keep the cause\ndef5678\tdocs(error): note\n");
+    const git = fakeGit(
+      ["@codenhub/error@0.2.1"],
+      "abc1234\t2026-12-01T10:00:00-03:00\tfix(error): keep the cause\ndef5678\t2026-11-30T09:00:00-03:00\tdocs(error): note\n",
+    );
 
     const changes = await readUnreleasedChanges("@codenhub/error", "packages/error", "/repo", git);
 
     expect(git).toHaveBeenCalledWith(
-      ["log", "--no-merges", "--format=%h%x09%s", "@codenhub/error@0.2.1..HEAD", "--", "packages/error"],
+      ["log", "--no-merges", "--format=%h%x09%cI%x09%s", "@codenhub/error@0.2.1..HEAD", "--", "packages/error"],
       "/repo",
     );
     expect(changes).toEqual({
       commits: [
-        { hash: "abc1234", subject: "fix(error): keep the cause" },
-        { hash: "def5678", subject: "docs(error): note" },
+        { date: "2026-12-01T10:00:00-03:00", hash: "abc1234", subject: "fix(error): keep the cause" },
+        { date: "2026-11-30T09:00:00-03:00", hash: "def5678", subject: "docs(error): note" },
       ],
       tag: "@codenhub/error@0.2.1",
     });
   });
 
   it("lists every commit of a package that was never released", async () => {
-    const git = fakeGit([], "abc1234\tfeat(kbd): first\n");
+    const git = fakeGit([], "abc1234\t2026-12-01T10:00:00-03:00\tfeat(kbd): first\n");
 
     const changes = await readUnreleasedChanges("@codenhub/kbd", "packages/kbd", "/repo", git);
 
     expect(git).toHaveBeenCalledWith(
-      ["log", "--no-merges", "--format=%h%x09%s", "HEAD", "--", "packages/kbd"],
+      ["log", "--no-merges", "--format=%h%x09%cI%x09%s", "HEAD", "--", "packages/kbd"],
       "/repo",
     );
-    expect(changes).toEqual({ commits: [{ hash: "abc1234", subject: "feat(kbd): first" }], tag: undefined });
+    expect(changes).toEqual({
+      commits: [{ date: "2026-12-01T10:00:00-03:00", hash: "abc1234", subject: "feat(kbd): first" }],
+      tag: undefined,
+    });
+  });
+
+  it("keeps a tab inside a subject, and uses tags it is given instead of listing them", async () => {
+    const git = fakeGit(["@codenhub/kbd@9.9.9"], "abc1234\t2026-12-01T10:00:00Z\tfeat(kbd): a\tb\n");
+
+    const changes = await readUnreleasedChanges("@codenhub/kbd", "packages/kbd", "/repo", git, ["@codenhub/kbd@0.1.0"]);
+
+    expect(changes).toEqual({
+      commits: [{ date: "2026-12-01T10:00:00Z", hash: "abc1234", subject: "feat(kbd): a\tb" }],
+      tag: "@codenhub/kbd@0.1.0",
+    });
+    expect(git).toHaveBeenCalledTimes(1);
   });
 
   it("throws when git cannot report the history", async () => {

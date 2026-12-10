@@ -9,6 +9,8 @@ export interface UnreleasedCommit {
   hash: string;
   /** First line of the commit message. */
   subject: string;
+  /** When it was committed, as an ISO 8601 timestamp with the committer's offset. */
+  date: string;
 }
 
 /** What a package's next release would carry, as git records it. */
@@ -55,6 +57,7 @@ export function resolveLatestReleaseTag(packageName: string, tags: readonly stri
  * @param location Package directory relative to the repository root, such as `packages/error`.
  * @param root Repository root.
  * @param git Git runner, defaulting to a real `git`.
+ * @param tags The repository's tags, when the caller already listed them for several packages.
  * @returns The newest release tag and the commits after it.
  * @throws When git cannot list tags or read the history.
  */
@@ -63,10 +66,11 @@ export async function readUnreleasedChanges(
   location: string,
   root: string,
   git: GitRunner = runGit,
+  tags?: readonly string[],
 ): Promise<UnreleasedChanges> {
-  const tag = resolveLatestReleaseTag(packageName, await listTags(root, git));
+  const tag = resolveLatestReleaseTag(packageName, tags ?? (await listTags(root, git)));
   const range = tag === undefined ? "HEAD" : `${tag}..HEAD`;
-  const outcome = await git(["log", "--no-merges", "--format=%h%x09%s", range, "--", location], root);
+  const outcome = await git(["log", "--no-merges", "--format=%h%x09%cI%x09%s", range, "--", location], root);
   if (!outcome.isSuccess) {
     throw new Error(`Could not read the history of ${location} in ${root}.`);
   }
@@ -74,8 +78,8 @@ export async function readUnreleasedChanges(
     .split("\n")
     .filter((line) => line.trim() !== "")
     .map((line): UnreleasedCommit => {
-      const separator = line.indexOf("\t");
-      return { hash: line.slice(0, separator), subject: line.slice(separator + 1).trim() };
+      const [hash = "", date = "", ...subject] = line.split("\t");
+      return { date, hash, subject: subject.join("\t").trim() };
     });
   return { commits, tag };
 }
