@@ -2,7 +2,8 @@ import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { classesOf, findClasses, LAYER_ORDER, parse, VARIANTS } from "frisket";
+import { LAYER_ORDER, VARIANTS } from "@codenhub/style-system";
+import { classesOf, findClasses, parse } from "frisket";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { styles } from "../../src/frisket";

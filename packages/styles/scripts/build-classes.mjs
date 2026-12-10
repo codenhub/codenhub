@@ -24,8 +24,9 @@ import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { VARIANTS } from "@codenhub/style-system";
 import { compile, optimize, Polyfills } from "@tailwindcss/node";
-import { classesOf, parse, serialize, VARIANTS } from "frisket";
+import { classesOf, parse, serialize } from "frisket";
 
 import { withVariants } from "../src/trim/own.ts";
 import { STYLES_ENTRIES } from "./lib/entries.mjs";

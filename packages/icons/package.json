@@ -165,7 +165,7 @@
     "access": "public"
   },
   "scripts": {
-    "build": "tsdown src/index.ts src/vite.ts src/tailwind.ts src/play.ts --format esm --dts --clean --no-fixed-extension --unbundle --deps.always-bundle frisket && pnpm build:frisket && node scripts/build-data.mjs && node scripts/build-tailwind.mjs && node scripts/build-style.mjs && node scripts/build-css.mjs",
+    "build": "tsdown src/index.ts src/vite.ts src/tailwind.ts src/play.ts --format esm --dts --clean --no-fixed-extension --unbundle --deps.always-bundle frisket --deps.always-bundle @codenhub/style-system && pnpm build:frisket && node scripts/build-data.mjs && node scripts/build-tailwind.mjs && node scripts/build-style.mjs && node scripts/build-css.mjs",
     "build:frisket": "tsdown src/frisket.ts --format esm --no-clean --no-fixed-extension --dts --deps.never-bundle frisket",
     "clean": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",
     "dev": "pnpm --filter=@codenhub/icons-dev dev",
@@ -181,6 +181,7 @@
     "typecheck": "tsc -b"
   },
   "devDependencies": {
+    "@codenhub/style-system": "workspace:*",
     "@codenhub/tools": "workspace:*",
     "@material-symbols/svg-400": "0.50.0",
     "@phosphor-icons/core": "2.1.1",
@@ -221,6 +222,7 @@
   },
   "codenhub": {
     "bundled": [
+      "@codenhub/style-system",
       "frisket"
     ],
     "label": "IconKit",

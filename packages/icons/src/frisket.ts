@@ -4,7 +4,8 @@
  *
  * @packageDocumentation
  */
-import { type Source, VARIANTS } from "frisket";
+import { VARIANTS } from "@codenhub/style-system";
+import type { Source } from "frisket";
 
 import { renderAttributionBanner, renderSuppressedAttributionWarning } from "./catalog/attribution.js";
 import { IconRegistry } from "./core/registry.js";

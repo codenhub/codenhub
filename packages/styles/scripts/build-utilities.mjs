@@ -33,8 +33,9 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { sortKey, VARIANTS } from "@codenhub/style-system";
 import { __unstable__loadDesignSystem, compile, optimize, Polyfills } from "@tailwindcss/node";
-import { classesOf, classSelector, parse, serialize, sortKey, splitTop, VARIANTS } from "frisket";
+import { classesOf, classSelector, parse, serialize, splitTop } from "frisket";
 import postcss from "postcss";
 
 import { withVariants } from "../src/trim/own.ts";

@@ -1,4 +1,5 @@
-import { classSelector, format, LAYERS, parse, VARIANTS, writeCandidate } from "frisket";
+import { LAYERS, VARIANTS } from "@codenhub/style-system";
+import { classSelector, format, parse, writeCandidate } from "frisket";
 
 import { carriesNotice, describeFamilyNotice } from "../catalog/attribution.js";
 import { isMotionName, parseIconClass, resolveIconClassName, splitIconCandidate } from "../core/class-names.js";
@@ -190,9 +191,7 @@ export function generateBaseCss(options?: BaseCssOptions): string {
 const ICONS_LAYER = "utilities.icons";
 
 /* The four layers, then the sublayers of `utilities`, families first, so the
-   order does not depend on which stylesheet or source a page meets first.
-   The sublayers are stated here: frisket's `LAYER_ORDER` names them up to
-   0.3 and not from 0.4, and this source runs on whichever a project has. */
+   order does not depend on which stylesheet or source a page meets first. */
 const LAYER_STATEMENTS = `@layer ${LAYERS.join(",")};\n@layer utilities.families,${ICONS_LAYER};`;
 
 /**

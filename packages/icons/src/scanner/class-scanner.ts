@@ -1,4 +1,4 @@
-import { VARIANTS } from "frisket";
+import { VARIANTS } from "@codenhub/style-system";
 
 /**
  * Options for scanning content for icon class names.
