@@ -48,7 +48,7 @@ Durable direction for the workspace: what is being worked on now, what is intend
   - **`apps/docs` stays on Tailwind**, by the maintainer's decision of 2026-12-06, so the `@codenhub/styles/tw` adapter, a supported route, stays exercised by a first-party app; `apps/www` and `apps/demo` build through `frisket/vite`.
 - **Delivery split.** All three deploy surfaces build from Cloudflare dashboard state — the `codenhub`, `codenhub-docs`, and `codenhub-demo` Workers Builds projects. The repository carries build configuration (`apps/*/wrangler.jsonc`) and a deploy-hook secret per project, which can only start a build: `deploy.yml` calls the hooks of the sites a push changes, read from the workspace dependency graph by `hub deploy:affected`, and `publish.yml` calls the main and documentation sites' hooks after a release (`docs/ci.md`, "Deployments" and "Credentials"). No Cloudflare API token is kept here; moving the builds into Actions with one is the option to revisit once the sites have a Cloudflare account of their own.
 - **Release model.** A maintainer authorizes a release by pushing a `<package name>@<version>` tag; `.github/workflows/publish.yml` publishes through trusted publishing (OIDC, provenance), refusing a tag whose version disagrees with the manifest. The first release of a name is manual, because npm cannot configure a trusted publisher for a name that does not exist yet. `docs/specs/packages-lifecycle.md` and `docs/ci.md` own the rules.
-- **Unlisted packages.** `router` and the plugins are internal, WIP, or evaluated separately, and have no package roadmap by intent.
+- **Unlisted packages.** The plugins are internal, WIP, or evaluated separately, and have no package roadmap by intent.
 
 ## References
 
