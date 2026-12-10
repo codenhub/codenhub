@@ -56,26 +56,39 @@ describe("insertByKey", () => {
   });
 });
 
+/* A table shaped as a CSS package's, which writeCandidate takes rather than holding one. */
+const VARIANTS: Readonly<Record<string, string>> = {
+  "group-hover": "@media (hover:hover){:is(:where(.group):hover $s){$b}}",
+  hover: "@media (hover:hover){$s:hover{$b}}",
+  focus: "$s:focus{$b}",
+  active: "$s:active{$b}",
+  sm: "@media (min-width:40rem){$s{$b}}",
+  md: "@media (min-width:48rem){$s{$b}}",
+  dark: "$s:where(.dark,.dark *){$b}@media (prefers-color-scheme:dark){$s:not(:where(.light,.light *)){$b}}",
+};
+
+const write = (candidate: string, css: string): string => writeCandidate(candidate, css, VARIANTS);
+
 describe("writeCandidate", () => {
   it("returns a plain class's rules as they are", () => {
-    expect(writeCandidate("ic-lg", ".ic-lg {\n  --ic-size: 1.25rem;\n}")).toBe(".ic-lg {\n  --ic-size: 1.25rem;\n}");
+    expect(write("ic-lg", ".ic-lg {\n  --ic-size: 1.25rem;\n}")).toBe(".ic-lg {\n  --ic-size: 1.25rem;\n}");
   });
 
   it("writes the rule under the variant, naming the candidate", () => {
-    expect(writeCandidate("md:ic-lg", ".ic-lg{--ic-size:1.25rem}")).toBe(
+    expect(write("md:ic-lg", ".ic-lg{--ic-size:1.25rem}")).toBe(
       String.raw`@media (min-width:48rem){.md\:ic-lg{--ic-size:1.25rem}}`,
     );
   });
 
   it("gives each selector of a list the variant's pseudo-class, not only the last", () => {
-    expect(writeCandidate("hover:x", "i.x:not(.y,.z),.a.x{color:red}")).toBe(
+    expect(write("hover:x", "i.x:not(.y,.z),.a.x{color:red}")).toBe(
       String.raw`@media (hover:hover){i.hover\:x:not(.y,.z):hover,.a.hover\:x:hover{color:red}}`,
     );
   });
 
   it("writes every rule of the class, and keeps one inside an at-rule inside it", () => {
     expect(
-      writeCandidate(
+      write(
         "focus:spin",
         ".spin{animation:spin 1s}@media (prefers-reduced-motion:reduce){.spin{animation:none!important}}",
       ),
@@ -85,7 +98,7 @@ describe("writeCandidate", () => {
   });
 
   it("writes both halves of a variant that writes the rule twice", () => {
-    const css = writeCandidate("dark:x", ".x{color:red}");
+    const css = write("dark:x", ".x{color:red}");
 
     expect(css.match(/color:red/g)).toHaveLength(2);
     expect(css).toContain(String.raw`.dark\:x:where(`);
@@ -93,71 +106,64 @@ describe("writeCandidate", () => {
   });
 
   it("renames the class only where it is the whole class", () => {
-    expect(writeCandidate("sm:ic-lg", ".ic-lg,.ic-lg-x .ic-lg{color:red}")).toBe(
+    expect(write("sm:ic-lg", ".ic-lg,.ic-lg-x .ic-lg{color:red}")).toBe(
       String.raw`@media (min-width:40rem){.sm\:ic-lg,.ic-lg-x .sm\:ic-lg{color:red}}`,
     );
   });
 
   it("does not read an escaped dot inside a longer name as the class", () => {
-    expect(() => writeCandidate("md:x", String.raw`.a\.x{color:red}`)).toThrow(RangeError);
+    expect(() => write("md:x", String.raw`.a\.x{color:red}`)).toThrow(RangeError);
   });
 
   it("reads a dot after an escaped backslash as the start of the class", () => {
-    expect(writeCandidate("md:x", String.raw`.a\\.x{color:red}`)).toBe(
+    expect(write("md:x", String.raw`.a\\.x{color:red}`)).toBe(
       String.raw`@media (min-width:48rem){.a\\.md\:x{color:red}}`,
     );
   });
 
   it("leaves the class's name alone inside a quoted attribute value", () => {
-    expect(writeCandidate("md:x", '.x[data-label=".x"]{color:red}')).toBe(
+    expect(write("md:x", '.x[data-label=".x"]{color:red}')).toBe(
       String.raw`@media (min-width:48rem){.md\:x[data-label=".x"]{color:red}}`,
     );
   });
 
   it("writes the variant's pseudo-class before a pseudo-element, where it can match", () => {
-    expect(writeCandidate("focus:x", ".x::first-line,.x:not(.y)::before{color:red}")).toBe(
+    expect(write("focus:x", ".x::first-line,.x:not(.y)::before{color:red}")).toBe(
       String.raw`.focus\:x:focus::first-line,.focus\:x:not(.y):focus::before{color:red}`,
     );
   });
 
   it("finds a class whose name needs escaping", () => {
-    expect(writeCandidate("active:ic-heart/1.5", String.raw`.ic-heart\/1\.5{--ic-mask:none}`)).toBe(
+    expect(write("active:ic-heart/1.5", String.raw`.ic-heart\/1\.5{--ic-mask:none}`)).toBe(
       String.raw`.active\:ic-heart\/1\.5:active{--ic-mask:none}`,
     );
   });
 
   it("reads a `$` in a selector or a body as text", () => {
-    expect(writeCandidate("focus:x", ".x{content:'$s $b'}")).toBe(String.raw`.focus\:x:focus{content:'$s $b'}`);
+    expect(write("focus:x", ".x{content:'$s $b'}")).toBe(String.raw`.focus\:x:focus{content:'$s $b'}`);
   });
 
   it("fails on a selector that does not name the class", () => {
-    expect(() => writeCandidate("md:x", "i[class^=x-]{color:red}")).toThrow(RangeError);
+    expect(() => write("md:x", "i[class^=x-]{color:red}")).toThrow(RangeError);
   });
 
   it("fails on an at-rule it cannot write under a variant", () => {
-    expect(() => writeCandidate("md:x", "@keyframes x{to{opacity:0}}")).toThrow(RangeError);
+    expect(() => write("md:x", "@keyframes x{to{opacity:0}}")).toThrow(RangeError);
   });
 
   it("puts a variant's text before the selector around each selector of a list", () => {
-    expect(writeCandidate("group-hover:x", "i.x,.a.x{color:red}")).toBe(
+    expect(write("group-hover:x", "i.x,.a.x{color:red}")).toBe(
       String.raw`@media (hover:hover){:is(:where(.group):hover i.group-hover\:x),:is(:where(.group):hover .a.group-hover\:x){color:red}}`,
     );
   });
 
   it("keeps a pseudo-element outside a variant that wraps the selector", () => {
-    expect(writeCandidate("group-hover:x", ".x::before{color:red}")).toBe(
+    expect(write("group-hover:x", ".x::before{color:red}")).toBe(
       String.raw`@media (hover:hover){:is(:where(.group):hover .group-hover\:x)::before{color:red}}`,
     );
   });
 
-  it("writes motion-reduce under the root's motion level and the OS preference", () => {
-    const css = writeCandidate("motion-reduce:x", ".x{color:red}");
-
-    expect(css).toContain(String.raw`.motion-reduce\:x:where(:root:is([data-motion=reduce],[data-motion=none])`);
-    expect(css).toContain(String.raw`@media (prefers-reduced-motion:reduce){.motion-reduce\:x:not(`);
-  });
-
   it("fails on a variant that is not in the list", () => {
-    expect(() => writeCandidate("peer-hover:x", ".x{color:red}")).toThrow(RangeError);
+    expect(() => write("peer-hover:x", ".x{color:red}")).toThrow(RangeError);
   });
 });

@@ -125,32 +125,30 @@ As a peer, `frisket` is the copy the project installed, so your source and the b
 
 ### Layers and variants
 
-- **`LAYERS`** is Tailwind's four layers in their order: `theme`, `base`, `components`, `utilities`. **`LAYER_ORDER`** is the statement that fixes them, `@layer theme,base,components,utilities;`, whichever stylesheet loads first. Neither the command nor the plugins write it, so a source whose CSS may be the first to use these layers in a page starts its CSS with it, as `@codenhub/icons` does, or first uses them in that order, as `@codenhub/styles` does. It names no sublayer: a source that writes into one, such as `utilities.icons`, states where it goes, as in `@layer utilities.families,utilities.icons;`, since a browser otherwise places a sublayer where it first meets it.
-- **`VARIANTS`** maps each variant a class may take to the CSS it wraps a rule in, where `$s` is the selector and `$b` the body: `group-hover`, which applies while an ancestor with the class `group` is hovered (inside `@media (hover:hover)`), `focus-within`, `hover` (inside `@media (hover:hover)`), `focus`, `focus-visible`, `active`, `disabled`, `motion-reduce`, which applies under `data-motion="reduce"` or `data-motion="none"` on the root element and under the system's reduced-motion setting unless the root has `data-motion="full"`, the widths `sm` 40rem, `md` 48rem, `lg` 64rem, `xl` 80rem, and `2xl` 96rem, and `dark`, which applies under a `dark` class on the root element, under a `.theme-dark` or `[data-theme=dark]` element, and under the system's dark setting unless a `.theme-light` or `[data-theme=light]` element says otherwise. Each template is Tailwind's, so a variant means the same in every package. Text before `$s`, as in `group-hover`'s `:is(:where(.group):hover $s)`, wraps each selector of a list on its own when `writeCandidate` writes it.
-- **`splitVariant(candidate)`** splits `md:flex` into `["md", "flex"]`, and a plain class into `[undefined, "flex"]`. It throws a `RangeError` for a prefix that is not one of `VARIANTS`, such as `class:active`, so check the prefix first, or catch, inside `isClass`.
-- **`sortKey(candidate, rank, stride)`** places a candidate in its layer from its class's rank among `stride` ranked classes, so every class under a variant sorts after every plain class, in the order of `VARIANTS`, as Tailwind orders them.
+`frisket` holds no layer order and no variant table: which layers a source writes into, and what `md:` or `dark:` means, are the source's to say. A source whose CSS may be the first to use its layers in a page states their order first, as `@layer theme,base,components,utilities;`, since a browser ranks layers in the order it first meets them, and names its sublayers too, as `@layer utilities.families,utilities.icons;`. Neither the command nor the plugins write a layer statement.
+
+A variant is a name and the CSS it wraps a rule in, where `$s` is the selector and `$b` the body, as `{ hover: "@media (hover:hover){$s:hover{$b}}", md: "@media (min-width:48rem){$s{$b}}" }`. Text before `$s`, as in `:is(:where(.group):hover $s)`, wraps each selector of a list on its own when `writeCandidate` writes it. `@codenhub/styles` and `@codenhub/icons` share one table, so a variant means the same in both.
 
 ### Writing rules
 
 - **`writeRule(selector, body, template?)`** writes `selector{body}`, or, with a variant's template, the rule wrapped in it.
-- **`writeCandidate(candidate, css)`** writes a candidate such as `md:badge-hot` from the plain rules of its class, `.badge-hot{…}`: it renames the class in each selector and wraps each rule in the variant, keeping a rule inside a grouping at-rule, such as a reduced-motion `@media`, inside it. A plain candidate's rules come back unchanged. It throws a `RangeError` when a selector does not name the class, or for an at-rule with no rules inside, such as `@keyframes`, which no variant applies to: write those once, outside the candidate.
+- **`writeCandidate(candidate, css, variants)`** writes a candidate such as `md:badge-hot` from the plain rules of its class, `.badge-hot{…}`, and `variants`, the table above: the text before the first `:` names the variant. It renames the class in each selector and wraps each rule in the variant, keeping a rule inside a grouping at-rule, such as a reduced-motion `@media`, inside it. A plain candidate's rules come back unchanged. It throws a `RangeError` for a variant the table lacks, when a selector does not name the class, or for an at-rule with no rules inside, such as `@keyframes`, which no variant applies to: write those once, outside the candidate.
 - **`insertByKey(children, keys, written)`** merges written rules, each a `KeyedRule` of `key` and `css`, among a layer's own rules by sort key, without changing `children`. `keys` holds one key per child, or `null` for a child whose place does not matter. It throws a `RangeError` when the counts differ.
 
 With those, the badges source above gains variants in a few lines:
 
 ```js
 // @acme/badges/frisket.js
-import { classSelector, splitVariant, writeCandidate } from "frisket";
+import { classSelector, writeCandidate } from "frisket";
 
 const COLORS = { new: "gold", hot: "tomato", sale: "seagreen" };
+const VARIANTS = { hover: "@media (hover:hover){$s:hover{$b}}", md: "@media (min-width:48rem){$s{$b}}" };
 
 // The class a candidate names, or "" for a prefix that is no variant, such as `class:`.
 function classOf(word) {
-  try {
-    return splitVariant(word)[1];
-  } catch {
-    return "";
-  }
+  const colon = word.indexOf(":");
+
+  return colon === -1 ? word : Object.hasOwn(VARIANTS, word.slice(0, colon)) ? word.slice(colon + 1) : "";
 }
 
 export default function badges() {
@@ -168,7 +166,7 @@ export default function badges() {
         .map((candidate) => {
           const name = classOf(candidate);
 
-          return writeCandidate(candidate, `${classSelector(name)}{background:${COLORS[name.slice(6)]}}`);
+          return writeCandidate(candidate, `${classSelector(name)}{background:${COLORS[name.slice(6)]}}`, VARIANTS);
         })
         .join("");
     },
@@ -176,7 +174,7 @@ export default function badges() {
 }
 ```
 
-`md:badge-hot` now writes `@media (min-width:48rem){.md\:badge-hot{background:tomato}}`. A real source also orders its rules so a variant's come after the plain ones, which is what `sortKey` is for.
+`md:badge-hot` now writes `@media (min-width:48rem){.md\:badge-hot{background:tomato}}`. A real source also orders its rules so a variant's come after the plain ones, which `insertByKey` helps with.
 
 ## Next
 

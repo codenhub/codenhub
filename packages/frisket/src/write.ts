@@ -1,5 +1,4 @@
 import { classSelector, type Node, parse, splitTop } from "./tree.ts";
-import { splitVariant, VARIANTS } from "./variants.ts";
 
 /** A rule to write into a layer, and the sort key that places it among the layer's own rules. */
 export interface KeyedRule {
@@ -54,7 +53,9 @@ export function insertByKey(
 
 /**
  * The CSS of `candidate`, such as `md:ic-lg`, from `css`, the rules of its class written plain, as
- * `.ic-lg{--ic-size:1.25rem}`. A plain candidate's rules are returned as they are. Under a variant,
+ * `.ic-lg{--ic-size:1.25rem}`, and `variants`, the CSS each variant wraps a rule in, by name: `$s`
+ * is the selector and `$b` the body, as in `{ md: "@media (min-width:48rem){$s{$b}}" }`. The text
+ * before the first `:` names the variant. A plain candidate's rules are returned as they are. Under a variant,
  * each selector names the candidate's class in place of the plain one and takes the variant's
  * template one selector at a time, so `i.x,.a.x` under `hover` writes `:hover` after both. A rule
  * inside a grouping at-rule, such as a reduced-motion `@media`, is written inside it.
@@ -62,18 +63,24 @@ export function insertByKey(
  * @throws {RangeError} On a selector that does not name the class, and on an at-rule whose body is
  * not rules, such as `@keyframes`, which no variant applies to.
  */
-export function writeCandidate(candidate: string, css: string): string {
-  const [variant, name] = splitVariant(candidate);
+export function writeCandidate(candidate: string, css: string, variants: Readonly<Record<string, string>>): string {
+  const colon = candidate.indexOf(":");
 
-  if (variant === undefined) {
+  if (colon === -1) {
     return css;
+  }
+
+  const variant = candidate.slice(0, colon);
+
+  if (!Object.hasOwn(variants, variant)) {
+    throw new RangeError(`${candidate} has a variant that is not one of ${Object.keys(variants).join(", ")}.`);
   }
 
   return writeUnder(parse(css), {
     candidate,
-    from: classSelector(name),
+    from: classSelector(candidate.slice(colon + 1)),
     to: classSelector(candidate),
-    template: VARIANTS[variant]!,
+    template: variants[variant]!,
   });
 }
 

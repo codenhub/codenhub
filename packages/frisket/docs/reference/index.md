@@ -1,6 +1,6 @@
 ---
 title: "frisket"
-description: "`build()` and `defineConfig()` for a build run from code, and what a source needs to write a package's CSS for `frisket`: the `Source` and `Config` types, `css()` for a plain stylesheet, finding classes in text, the stylesheet tree and the tree-shaker, and the variants and layer order every CSS package shares."
+description: "`build()` and `defineConfig()` for a build run from code, and what a source needs to write a package's CSS for `frisket`: the `Source` and `Config` types, `css()` for a plain stylesheet, finding classes in text, the stylesheet tree and the tree-shaker, and writing a class under a variant."
 group: "Reference"
 ---
 
@@ -124,14 +124,6 @@ Writes a tree back to CSS, minified as [`parse`](#parse) read it.
 
 **Returns** — The CSS.
 
-### sortKey
-
-```ts
-export declare function sortKey(candidate: string, rank: number, stride: number): number;
-```
-
-The sort key of a candidate within its layer, from its class's `rank` among `stride` ranked classes: the rank itself without a variant, and under one, the variant's place in `VARIANTS`, counted from one, times `stride`, plus the rank. So every class under a variant sorts after every class without one, as in Tailwind.
-
 ### splitTop
 
 ```ts
@@ -140,21 +132,13 @@ export declare function splitTop(text: string, separator: string): string[];
 
 Splits `text` at each `separator` outside brackets, strings, and comments, as a selector list at its commas.
 
-### splitVariant
-
-```ts
-export declare function splitVariant(candidate: string): [variant: string | undefined, name: string];
-```
-
-Splits a candidate such as `md:flex` into its variant and its class; a plain class has none.
-
 ### writeCandidate
 
 ```ts
-export declare function writeCandidate(candidate: string, css: string): string;
+export declare function writeCandidate(candidate: string, css: string, variants: Readonly<Record<string, string>>): string;
 ```
 
-The CSS of `candidate`, such as `md:ic-lg`, from `css`, the rules of its class written plain, as `.ic-lg{--ic-size:1.25rem}`. A plain candidate's rules are returned as they are. Under a variant, each selector names the candidate's class in place of the plain one and takes the variant's template one selector at a time, so `i.x,.a.x` under `hover` writes `:hover` after both. A rule inside a grouping at-rule, such as a reduced-motion `@media`, is written inside it.
+The CSS of `candidate`, such as `md:ic-lg`, from `css`, the rules of its class written plain, as `.ic-lg{--ic-size:1.25rem}`, and `variants`, the CSS each variant wraps a rule in, by name: `$s` is the selector and `$b` the body, as in `{ md: "@media (min-width:48rem){$s{$b}}" }`. The text before the first `:` names the variant. A plain candidate's rules are returned as they are. Under a variant, each selector names the candidate's class in place of the plain one and takes the variant's template one selector at a time, so `i.x,.a.x` under `hover` writes `:hover` after both. A rule inside a grouping at-rule, such as a reduced-motion `@media`, is written inside it.
 
 **Throws** — `RangeError` — On a selector that does not name the class, and on an at-rule whose body is not rules, such as `@keyframes`, which no variant applies to.
 
@@ -394,29 +378,3 @@ export type Node = {
 ```
 
 One piece of a stylesheet that [`parse`](#parse) reads: a `statement` such as an `@import`, a `@layer` statement, or a comment, kept as its text; a `group`, an at-rule that holds rules (`@media`, `@supports`, `@layer`, `@container`, `@scope`, `@starting-style`), with its prelude and the nodes inside; or a `block`, a style rule (`isRule`) or an at-rule whose body is kept whole, such as `@keyframes` or `@property`.
-
-## Variables
-
-### LAYER\_ORDER
-
-```ts
-export declare const LAYER_ORDER: string;
-```
-
-The statement that fixes the order of the four layers whichever stylesheet loads first. A source that writes into a sublayer, such as `utilities.icons`, states that sublayer's place itself.
-
-### LAYERS
-
-```ts
-export declare const LAYERS: readonly string[];
-```
-
-Tailwind's four layers, in the order a browser must first meet them.
-
-### VARIANTS
-
-```ts
-export declare const VARIANTS: Readonly<Record<string, string>>;
-```
-
-The variants a class takes, one at a time, in the order Tailwind writes one class under each, and the CSS each wraps a rule in: `$s` is the selector, `$b` the body. Text before `$s` in the same selector, as in `group-hover`, wraps each selector of a list on its own. Each template is Tailwind 4.3.4's, minified by Lightning CSS; `@codenhub/styles` fails its build when the Tailwind it compiles writes another.
