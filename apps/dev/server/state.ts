@@ -14,6 +14,7 @@ import {
   type Worktree,
 } from "../shared/types.ts";
 import { findAttention } from "./attention.ts";
+import { createFolderOpener, type FolderOpener } from "./editor.ts";
 import { listWorktrees, readChangedFiles, readWorktreeStatus, touchedPackages } from "./git.ts";
 import { readGitHub, type GitHubResult } from "./github.ts";
 import {
@@ -42,6 +43,8 @@ export interface TrackerSources {
   readsEvents?: (worktree: string, run: Runner) => Promise<boolean>;
   /** Stops a process the app started and every process it started. */
   stopTree?: (pid: number) => Promise<void>;
+  /** Opens a folder in the maintainer's editor. */
+  openFolder?: FolderOpener;
   /** The app's own port, whose server is left out so the list never offers to stop the app. */
   ownPort?: number;
   now?: () => Date;
@@ -128,6 +131,11 @@ export interface Tracker {
    * @returns `null` once stopped, or why it was not.
    */
   stopRun(id: string): Promise<string | null>;
+  /**
+   * Opens a worktree in the editor. Only a worktree the app lists, so a request never names another folder.
+   * @returns `null` once the editor started, or why it did not.
+   */
+  openInEditor(worktree: string): Promise<string | null>;
   /** The output of a server or run the app started, or `undefined` for an ID it does not know. */
   output(id: string): OutputLog | undefined;
   /** Calls `listener` after every change; returns a function that stops it. */
@@ -152,6 +160,7 @@ export function createTracker(sources: TrackerSources): Tracker {
   const spawn = sources.spawn ?? spawnChild;
   const checkEvents = sources.readsEvents ?? readsEvents;
   const stopTree = sources.stopTree ?? stopProcessTree;
+  const openFolder = sources.openFolder ?? createFolderOpener();
   const now = sources.now ?? (() => new Date());
   const worktrees = new Map<string, Worktree>();
   /** Files each worktree changed, read again only when its fingerprint moves. */
@@ -412,6 +421,12 @@ export function createTracker(sources: TrackerSources): Tracker {
       });
       emit();
       return null;
+    },
+    openInEditor: async (path) => {
+      if (!worktrees.has(path)) {
+        return "No worktree here has that path.";
+      }
+      return openFolder(path);
     },
     startRun: async ({ command, package: name, worktree: path }) => {
       const worktree = worktrees.get(path);

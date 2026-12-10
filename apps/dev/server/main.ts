@@ -131,7 +131,7 @@ function mayAct(request: IncomingMessage, response: ServerResponse): boolean {
     send(
       response,
       401,
-      "Open the app from the address it printed, which carries its token, to start or stop servers and checks.",
+      "Open the app from the address it printed, which carries its token, to start or stop servers and checks, or open the editor.",
     );
     return false;
   }
@@ -229,6 +229,22 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
     }
     const failure = await tracker.stopRun(id);
     send(response, failure === null ? 200 : 409, failure ?? "");
+  } else if (request.method === "POST" && url.pathname === "/api/open") {
+    if (!mayAct(request, response)) {
+      return;
+    }
+    let worktree: unknown;
+    try {
+      worktree = ((await readJson(request)) as { worktree?: unknown } | null)?.worktree;
+    } catch {
+      worktree = undefined;
+    }
+    if (typeof worktree !== "string") {
+      send(response, 400, "Send a JSON body with the path of the worktree to open.");
+      return;
+    }
+    const failure = await tracker.openInEditor(worktree);
+    send(response, failure === null ? 202 : 409, failure ?? "");
   } else if (request.method === "GET" && !url.pathname.startsWith("/api/")) {
     await serveFile(response, url.pathname);
   } else {
