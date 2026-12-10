@@ -396,6 +396,9 @@ importers:
       '@codenhub/theme':
         specifier: workspace:*
         version: link:../../packages/theme
+      '@codenhub/tools':
+        specifier: workspace:*
+        version: link:../../packages/tools
       '@fontsource-variable/inter':
         specifier: 'catalog:'
         version: 5.3.1

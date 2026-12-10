@@ -1,12 +1,17 @@
+import { stopProcessTree } from "@codenhub/tools/process";
+
 import { isStartedAs } from "../shared/servers.ts";
-import type {
-  AppState,
-  GitHubState,
-  PackageInfo,
-  Server,
-  ServersState,
-  StartedServer,
-  Worktree,
+import {
+  RUN_COMMANDS,
+  type AppState,
+  type GitHubState,
+  type PackageInfo,
+  type Run,
+  type RunCommand,
+  type Server,
+  type ServersState,
+  type StartedServer,
+  type Worktree,
 } from "../shared/types.ts";
 import { findAttention } from "./attention.ts";
 import { listWorktrees, readChangedFiles, readWorktreeStatus, touchedPackages } from "./git.ts";
@@ -14,6 +19,8 @@ import { readGitHub, type GitHubResult } from "./github.ts";
 import {
   readPackages,
   readServers,
+  readsEvents,
+  runCommand,
   startCommand,
   stopServer,
   type EnvelopeResult,
@@ -21,6 +28,7 @@ import {
 } from "./hub.ts";
 import { createOutputLog, spawnChild, type OutputLog, type Spawner } from "./launch.ts";
 import type { Runner } from "./run.ts";
+import { applyStep, createEventReader, createRunOutput, MAX_RUNS } from "./runs.ts";
 
 /** What the tracker reads, replaceable in tests. */
 export interface TrackerSources {
@@ -31,6 +39,9 @@ export interface TrackerSources {
   readServers?: (root: string, run: Runner) => Promise<EnvelopeResult<Server>>;
   stopServer?: (root: string, pid: number, run: Runner) => Promise<string | null>;
   spawn?: Spawner;
+  readsEvents?: (worktree: string, run: Runner) => Promise<boolean>;
+  /** Stops a process the app started and every process it started. */
+  stopTree?: (pid: number) => Promise<void>;
   /** The app's own port, whose server is left out so the list never offers to stop the app. */
   ownPort?: number;
   now?: () => Date;
@@ -78,6 +89,14 @@ function withTouched(worktrees: readonly Worktree[], changedFiles: ReadonlyMap<s
   });
 }
 
+/** What running a check names: a command, for a package or the whole worktree, in a worktree. */
+export interface RunRequest {
+  worktree: string;
+  command: string;
+  /** Package to run it for, or `null` for the whole worktree. */
+  package: string | null;
+}
+
 function sameStart(a: StartRequest, b: StartRequest): boolean {
   return a.worktree === b.worktree && a.package === b.package && a.script === b.script;
 }
@@ -98,7 +117,18 @@ export interface Tracker {
    * @returns `null` once started, or why it was not.
    */
   startServer(request: StartRequest): string | null;
-  /** The output of a server the app started, or `undefined` for an ID it does not know. */
+  /**
+   * Runs a check in a worktree, through that worktree's `hub`. One run at a time per worktree,
+   * since two would build the same packages at once.
+   * @returns `null` once started, or why it was not.
+   */
+  startRun(request: RunRequest): Promise<string | null>;
+  /**
+   * Stops a run the app started, and every process it started.
+   * @returns `null` once stopped, or why it was not.
+   */
+  stopRun(id: string): Promise<string | null>;
+  /** The output of a server or run the app started, or `undefined` for an ID it does not know. */
   output(id: string): OutputLog | undefined;
   /** Calls `listener` after every change; returns a function that stops it. */
   subscribe(listener: (state: AppState) => void): () => void;
@@ -120,6 +150,8 @@ export function createTracker(sources: TrackerSources): Tracker {
   const listServers = sources.readServers ?? readServers;
   const stop = sources.stopServer ?? stopServer;
   const spawn = sources.spawn ?? spawnChild;
+  const checkEvents = sources.readsEvents ?? readsEvents;
+  const stopTree = sources.stopTree ?? stopProcessTree;
   const now = sources.now ?? (() => new Date());
   const worktrees = new Map<string, Worktree>();
   /** Files each worktree changed, read again only when its fingerprint moves. */
@@ -127,6 +159,9 @@ export function createTracker(sources: TrackerSources): Tracker {
   let github: GitHubState = { error: null, isReading: false, issues: [], pullRequests: [], readAt: null };
   let servers: ServersState = { error: null, isReading: false, readAt: null, servers: [], unavailable: null };
   let started: StartedServer[] = [];
+  let runs: Run[] = [];
+  /** Process ID of each run while it runs. */
+  const runProcesses = new Map<string, number>();
   const outputs = new Map<string, OutputLog>();
   let lastId = 0;
   /** What each worktree looked like when its packages were last read. */
@@ -138,7 +173,7 @@ export function createTracker(sources: TrackerSources): Tracker {
 
   const current = (): AppState => {
     const list = withTouched([...worktrees.values()], changedFiles);
-    return { attention: findAttention(list), github, servers, started, updatedAt, worktrees: list };
+    return { attention: findAttention(list), github, runs, servers, started, updatedAt, worktrees: list };
   };
   const emit = (): void => {
     const state = current();
@@ -230,6 +265,11 @@ export function createTracker(sources: TrackerSources): Tracker {
         entry.exitedAt === null &&
         !servers.servers.some((server) => isStartedAs(server, entry) && server.ports.length > 0),
     );
+
+  const updateRun = (id: string, change: (run: Run) => Run): void => {
+    runs = runs.map((run) => (run.id === id ? change(run) : run));
+    emit();
+  };
 
   const enqueue = (path: string): void => {
     if (!queue.includes(path)) {
@@ -371,6 +411,94 @@ export function createTracker(sources: TrackerSources): Tracker {
         void listServersAgain();
       });
       emit();
+      return null;
+    },
+    startRun: async ({ command, package: name, worktree: path }) => {
+      const worktree = worktrees.get(path);
+      if (worktree === undefined) {
+        return "No worktree here has that path.";
+      }
+      if (!(RUN_COMMANDS as readonly string[]).includes(command)) {
+        return `The app does not run hub ${command}; it runs ${RUN_COMMANDS.join(", ")}.`;
+      }
+      if (name !== null && !worktree.packages?.some(({ package: candidate }) => candidate === name)) {
+        return `This worktree's hub does not report ${name}.`;
+      }
+      const running = runs.find((run) => run.worktree === path && run.exitedAt === null);
+      if (running !== undefined) {
+        return `hub ${running.command} is still running in this worktree. Stop it or wait for it to end.`;
+      }
+      lastId += 1;
+      const run: Run = {
+        command: command as RunCommand,
+        exitCode: null,
+        exitedAt: null,
+        hasSteps: null,
+        id: String(lastId),
+        isStopped: false,
+        package: name,
+        startedAt: now().toISOString(),
+        steps: [],
+        worktree: path,
+      };
+      for (const dropped of runs.slice(0, Math.max(0, runs.length + 1 - MAX_RUNS))) {
+        outputs.delete(dropped.id);
+      }
+      runs = [...runs.slice(Math.max(0, runs.length + 1 - MAX_RUNS)), run];
+      const log = createOutputLog();
+      outputs.set(run.id, log);
+      // Listed before the help is read, so a second request for this worktree is refused meanwhile.
+      emit();
+
+      const hasSteps = await checkEvents(path, sources.run);
+      const ended = (code: number | null): void => {
+        runProcesses.delete(run.id);
+        updateRun(run.id, (latest) => ({ ...latest, exitCode: code, exitedAt: now().toISOString() }));
+      };
+      if (runs.find(({ id }) => id === run.id)?.isStopped === true) {
+        log.end();
+        ended(null);
+        return null;
+      }
+      const [program, args] = runCommand(path, command, name, hasSteps);
+      const child = spawn(program, args, path);
+      if (child.pid !== undefined) {
+        runProcesses.set(run.id, child.pid);
+      }
+      updateRun(run.id, (latest) => ({ ...latest, hasSteps }));
+      const output = createRunOutput(log, name);
+      const reader = createEventReader({
+        onOutput: output.output,
+        onStep: (event) => updateRun(run.id, (latest) => ({ ...latest, steps: applyStep(latest.steps, event) })),
+        onText: output.text,
+      });
+      child.onText((text, stream) => {
+        if (hasSteps && stream === "stdout") {
+          reader.push(text);
+        } else {
+          output.output(null, text);
+        }
+      });
+      child.onExit((code) => {
+        reader.end();
+        output.end();
+        ended(code);
+      });
+      return null;
+    },
+    stopRun: async (id) => {
+      const run = runs.find((candidate) => candidate.id === id);
+      if (run === undefined) {
+        return "The app has no run by that ID.";
+      }
+      if (run.exitedAt !== null) {
+        return "That run has already ended.";
+      }
+      updateRun(id, (latest) => ({ ...latest, isStopped: true }));
+      const pid = runProcesses.get(id);
+      if (pid !== undefined) {
+        await stopTree(pid);
+      }
       return null;
     },
     output: (id) => outputs.get(id),

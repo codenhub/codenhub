@@ -9,14 +9,18 @@ import type {
   Issue,
   PackageInfo,
   PullRequest,
+  Run,
+  RunStep,
   Server,
   StartedServer,
   Worktree,
 } from "../shared/types.ts";
+import { RUN_COMMANDS } from "../shared/types.ts";
 import {
   describeAge,
   describeChanges,
   describeDivergence,
+  describeDuration,
   describeRelease,
   describeSize,
   describeTranslations,
@@ -258,9 +262,16 @@ function review(pull: PullRequest): HTMLElement {
 
 function renderSidebar(context: Context | null, route: Route): void {
   const { view } = route;
-  const tabOf = view.name === "package" ? "packages" : view.name === "output" ? "servers" : view.name;
+  const tabOf =
+    view.name === "package"
+      ? "packages"
+      : view.name === "output"
+        ? "servers"
+        : view.name === "run"
+          ? "runs"
+          : view.name;
   for (const tab of tabs) {
-    const target = tab.dataset.view as "overview" | "packages" | "github" | "servers";
+    const target = tab.dataset.view as "overview" | "packages" | "github" | "servers" | "runs";
     tab.href = routeHref({ name: target }, route.worktree);
     if (target === tabOf) {
       tab.setAttribute("aria-current", "page");
@@ -300,6 +311,8 @@ function renderSidebar(context: Context | null, route: Route): void {
     `${state.github.pullRequests.length} pull requests and ${state.github.issues.length} issues open`,
   );
   setCount("servers", state.servers.servers.length, "Development servers running on this machine");
+  const running = state.runs.filter(({ exitedAt }) => exitedAt === null).length;
+  setCount("runs", running, `${running} check(s) running`);
 
   renderMenu(context);
 }
@@ -916,6 +929,7 @@ function renderPackage(context: Context, name: string): HTMLElement {
     ...(info === undefined || info.environments.length === 0
       ? []
       : [group("Environments", info.environments.length, environmentRows(context, info))]),
+    ...(info === undefined ? [] : [checksGroup(context, info.package)]),
     group("Branches changing it", work.branches.length, branchRows(context, work.branches)),
     group("Pull requests", work.pullRequests.length, pullRows(context, work.pullRequests, false)),
     group("Issues", work.issues.length, issueRows(context, work.issues, false)),
@@ -975,7 +989,8 @@ function describeServer(server: Server): string {
   return server.package === null ? server.command : `${server.package} › ${server.script ?? "?"}`;
 }
 
-const NO_TOKEN = "Open the app from the address it printed, which carries its token, to start or stop servers.";
+const NO_TOKEN =
+  "Open the app from the address it printed, which carries its token, to start or stop servers and checks.";
 
 /** Sends a request that starts or stops something, and says why when the app refuses it. */
 async function act(url: string, body: unknown, button: HTMLButtonElement): Promise<void> {
@@ -1191,15 +1206,15 @@ function stopFollowing(): void {
   following = null;
 }
 
-function follow(id: string): HTMLPreElement {
-  if (following?.id === id) {
+function follow(id: string, kind: "servers" | "runs" = "servers"): HTMLPreElement {
+  if (following?.id === `${kind}/${id}`) {
     return following.output;
   }
   stopFollowing();
   const output = element("pre", "output");
   output.tabIndex = 0;
   const lines: string[] = [];
-  const source = new EventSource(`/api/servers/output?${new URLSearchParams({ id })}`);
+  const source = new EventSource(`/api/${kind}/output?${new URLSearchParams({ id })}`);
   source.addEventListener("lines", (event) => {
     const isAtEnd = output.scrollHeight - output.scrollTop - output.clientHeight < 8;
     lines.push(...(JSON.parse((event as MessageEvent<string>).data) as string[]));
@@ -1214,7 +1229,7 @@ function follow(id: string): HTMLPreElement {
       output.textContent = "The app keeps no output by this ID; it keeps only what it started since it last started.";
     }
   });
-  following = { id, output, source };
+  following = { id: `${kind}/${id}`, output, source };
   return output;
 }
 
@@ -1249,6 +1264,195 @@ function renderOutput(context: Context, id: string): HTMLElement {
   return page(title, follow(id));
 }
 
+/* Checks */
+
+function describeRun(run: Run): string {
+  return `hub ${run.command} ${run.package === null ? "(all packages)" : shortName(run.package)}`;
+}
+
+function runStateCell(run: Run): HTMLElement {
+  if (run.exitedAt === null) {
+    const done = run.steps.filter(({ status }) => status !== "running").length;
+    const progress = run.steps.length === 0 ? "" : `, ${done} of ${run.steps.length} done`;
+    return element("span", "status-text muted", icon("ic-loader-circle", "spin"), `Running${progress}`);
+  }
+  if (run.isStopped) {
+    return element("span", "muted", "Stopped");
+  }
+  return run.exitCode === 0
+    ? element("span", "status-text success", icon("ic-circle-check"), "Passed")
+    : element(
+        "span",
+        "status-text danger",
+        icon("ic-circle-alert"),
+        run.exitCode === null ? "Failed" : `Failed with code ${run.exitCode}`,
+      );
+}
+
+function stepStatusCell(step: RunStep): HTMLElement {
+  switch (step.status) {
+    case "running":
+      return element("span", "status-text muted", icon("ic-loader-circle", "spin"), "Running");
+    case "passed":
+      return element("span", "status-text success", icon("ic-circle-check"), "Passed");
+    case "skipped":
+      return element("span", "muted", "Skipped");
+    case "warned":
+      return element("span", "status-text warning", icon("ic-triangle-alert"), "Warned");
+    default:
+      return element(
+        "span",
+        "status-text danger",
+        icon("ic-circle-alert"),
+        step.status === "timed-out" ? "Timed out" : "Failed",
+      );
+  }
+}
+
+function runButton(worktree: Worktree, command: string, name: string | null): HTMLButtonElement {
+  return actionButton(command, "ic-play", (button) => {
+    void act("/api/runs", { command, package: name, worktree: worktree.path }, button);
+  });
+}
+
+function stopRunButton(run: Run): HTMLButtonElement {
+  return actionButton("Stop", "ic-square", (button) => {
+    if (confirm(`Stop ${describeRun(run)}?\n\nThis ends the run and every process it started.`)) {
+      void act("/api/runs/stop", { id: run.id }, button);
+    }
+  });
+}
+
+function runRows(context: Context, runs: readonly Run[]): HTMLElement {
+  const byPath = new Map(context.state.worktrees.map((worktree) => [worktree.path, worktree]));
+  return table(
+    [
+      ["State", ""],
+      ["Check", ""],
+      ["Worktree", ""],
+      ["Started", ""],
+      ["", ""],
+    ],
+    runs.map((run) => {
+      const worktree = byPath.get(run.worktree);
+      return element(
+        "tr",
+        undefined,
+        rowHeader(runStateCell(run)),
+        element("td", undefined, element("div", "cell-main", describeRun(run))),
+        element("td", "muted", worktree === undefined ? run.worktree : nameOf(worktree)),
+        element("td", "muted", describeAge(run.startedAt, context.now)),
+        element(
+          "td",
+          "actions",
+          element(
+            "span",
+            "row-actions",
+            link(at(context, { name: "run", id: run.id }), "text-button", "Output"),
+            ...(run.exitedAt === null ? [stopRunButton(run)] : []),
+          ),
+        ),
+      );
+    }),
+  );
+}
+
+/** The checks that can run for a package, or the whole worktree, and the runs of them so far. */
+function checksGroup(context: Context, name: string | null): HTMLElement {
+  const runs = context.state.runs
+    .filter((run) => run.worktree === context.worktree.path && run.package === name)
+    .toReversed();
+  return group(
+    "Checks",
+    null,
+    element("div", "row-actions", ...RUN_COMMANDS.map((command) => runButton(context.worktree, command, name))),
+    ...(runs.length === 0 ? [] : [runRows(context, runs)]),
+  );
+}
+
+function renderRuns(context: Context): HTMLElement {
+  const runs = context.state.runs.toReversed();
+  return page(
+    header(
+      ["Checks"],
+      element(
+        "p",
+        "lede",
+        `Run a check on every package of ${nameOf(context.worktree)}, through its own hub, or on one package from its page. One check runs at a time in each worktree. The app keeps the last runs until it stops.`,
+      ),
+    ),
+    group(
+      `Run in ${nameOf(context.worktree)}`,
+      null,
+      element("div", "row-actions", ...RUN_COMMANDS.map((command) => runButton(context.worktree, command, null))),
+    ),
+    runs.length === 0
+      ? element("p", "empty", "No check has run since the app started.")
+      : group("Runs", runs.length, runRows(context, runs)),
+  );
+}
+
+function renderRun(context: Context, id: string): HTMLElement {
+  const run = context.state.runs.find((candidate) => candidate.id === id);
+  const crumb = link(at(context, { name: "runs" }), "crumb", icon("ic-arrow-left"), "Checks");
+  if (run === undefined) {
+    stopFollowing();
+    const missing = header(
+      ["Run not found"],
+      element("p", "lede", "The app keeps its last runs since it last started."),
+    );
+    missing.prepend(crumb);
+    return page(missing);
+  }
+  const worktree = context.state.worktrees.find(({ path: candidate }) => candidate === run.worktree);
+  const title = header(
+    [describeRun(run)],
+    facts([
+      ["Worktree", worktree === undefined ? run.worktree : nameOf(worktree)],
+      ["Started", describeAge(run.startedAt, context.now)],
+      ["State", runStateCell(run)],
+    ]),
+    ...(run.exitedAt === null ? [element("span", "row-actions", stopRunButton(run))] : []),
+  );
+  title.prepend(crumb);
+  const steps =
+    run.hasSteps === false
+      ? [
+          element(
+            "p",
+            "empty",
+            "This worktree's hub predates --events, so the run shows its output without each package's progress.",
+          ),
+        ]
+      : run.steps.length === 0
+        ? []
+        : [
+            group(
+              "Packages",
+              run.steps.length,
+              table(
+                [
+                  ["State", ""],
+                  ["Package", ""],
+                  ["Script", ""],
+                  ["Took", ""],
+                ],
+                run.steps.map((step) =>
+                  element(
+                    "tr",
+                    undefined,
+                    rowHeader(stepStatusCell(step)),
+                    element("td", undefined, packageLink(context, step.package)),
+                    element("td", "muted", step.script),
+                    element("td", "muted", step.durationMs === null ? "" : describeDuration(step.durationMs)),
+                  ),
+                ),
+              ),
+            ),
+          ];
+  return page(title, ...steps, group("Output", null, follow(id, "runs")));
+}
+
 function renderMissing(state: AppState, route: Route): HTMLElement {
   const main = state.worktrees.find(({ isMain }) => isMain);
   return page(
@@ -1271,6 +1475,7 @@ const TITLES = {
   overview: "Overview",
   package: "Package",
   packages: "Packages",
+  runs: "Checks",
   servers: "Servers",
 } as const;
 
@@ -1304,8 +1509,12 @@ function render(): void {
               ? renderServers(context)
               : route.view.name === "output"
                 ? renderOutput(context, route.view.id)
-                : renderGitHub(context);
-  if (route.view.name !== "output") {
+                : route.view.name === "runs"
+                  ? renderRuns(context)
+                  : route.view.name === "run"
+                    ? renderRun(context, route.view.id)
+                    : renderGitHub(context);
+  if (route.view.name !== "output" && route.view.name !== "run") {
     stopFollowing();
   }
 
@@ -1330,7 +1539,9 @@ function render(): void {
         ? route.view.package
         : route.view.name === "output"
           ? "Output"
-          : TITLES[route.view.name];
+          : route.view.name === "run"
+            ? "Check"
+            : TITLES[route.view.name];
     const where = worktree === undefined || worktree.isMain ? "" : `, ${nameOf(worktree)}`;
     document.title = `${subject}${where}, CodenHub dev`;
   }

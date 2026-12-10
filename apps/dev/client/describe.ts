@@ -105,3 +105,18 @@ export function describeSize(info: Pick<PackageInfo, "size">): string | null {
   }
   return formatBytes(Object.values(info.size.entrypoints).reduce((total, entry) => total + entry.gzip, 0));
 }
+
+/**
+ * A duration as the page shows it, such as `850 ms`, `2.1 s`, or `3 min 5 s`.
+ * @param ms Milliseconds.
+ */
+export function describeDuration(ms: number): string {
+  if (ms < 1_000) {
+    return `${Math.round(ms)} ms`;
+  }
+  if (ms < 60_000) {
+    return `${(ms / 1_000).toFixed(1)} s`;
+  }
+  const seconds = Math.round(ms / 1_000);
+  return `${Math.floor(seconds / 60)} min ${seconds % 60} s`;
+}

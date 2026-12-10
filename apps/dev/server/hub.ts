@@ -131,6 +131,38 @@ export function startCommand(worktree: string, name: string, script: string): [s
 }
 
 /**
+ * Whether a worktree's `hub` reports a run as events, read from its help, since a `hub` that
+ * predates `--events` would hand the flag to the tool it runs.
+ * @param worktree Absolute worktree path.
+ * @param run Program runner.
+ * @returns `true` when its help lists `--events`.
+ */
+export async function readsEvents(worktree: string, run: Runner): Promise<boolean> {
+  const result = await run(process.execPath, [join(worktree, HUB_ENTRY), "--help"], worktree, 60_000);
+  return /^\s*--events\b/m.test(result.stdout);
+}
+
+/**
+ * The command that runs a check through a worktree's own `hub`, which knows that branch's checks.
+ * @param worktree Absolute worktree path.
+ * @param command `hub` command, from the app's fixed list.
+ * @param name Package to run it for, or `null` for the whole worktree.
+ * @param hasEvents Whether to ask for events, which the worktree's `hub` must support.
+ * @returns The program and its arguments.
+ */
+export function runCommand(
+  worktree: string,
+  command: string,
+  name: string | null,
+  hasEvents: boolean,
+): [string, string[]] {
+  return [
+    process.execPath,
+    [join(worktree, HUB_ENTRY), command, ...(name === null ? [] : [name]), ...(hasEvents ? ["--events"] : [])],
+  ];
+}
+
+/**
  * Stops a server `hub servers` lists, through the same `hub`, which refuses any other process.
  * @param root Checkout the app runs from.
  * @param pid Process ID as listed.

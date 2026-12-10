@@ -5,7 +5,9 @@ export type View =
   | { name: "package"; package: string }
   | { name: "github" }
   | { name: "servers" }
-  | { name: "output"; id: string };
+  | { name: "output"; id: string }
+  | { name: "runs" }
+  | { name: "run"; id: string };
 
 /** What the address names: a view, seen from one worktree; `null` is the main checkout. */
 export interface Route {
@@ -32,7 +34,12 @@ export function parseRoute(hash: string): Route {
     }
   } else if (segments[0] === "servers" && segments.length === 2) {
     view = { name: "output", id: segments[1]! };
-  } else if ((segments[0] === "github" || segments[0] === "servers") && segments.length === 1) {
+  } else if (segments[0] === "runs" && segments.length === 2) {
+    view = { name: "run", id: segments[1]! };
+  } else if (
+    (segments[0] === "github" || segments[0] === "servers" || segments[0] === "runs") &&
+    segments.length === 1
+  ) {
     view = { name: segments[0] };
   }
   return { view, worktree: worktree === "" ? null : worktree };
@@ -47,6 +54,8 @@ export function routeHref(view: View, worktree: string | null): string {
         ? `/packages/${encodeURIComponent(view.package)}`
         : view.name === "output"
           ? `/servers/${encodeURIComponent(view.id)}`
-          : `/${view.name}`;
+          : view.name === "run"
+            ? `/runs/${encodeURIComponent(view.id)}`
+            : `/${view.name}`;
   return `#${path}${worktree === null ? "" : `?${new URLSearchParams({ wt: worktree })}`}`;
 }
