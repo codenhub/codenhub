@@ -48,8 +48,9 @@ There is one command, `build`, and no watch mode. Rerun it after your templates 
 The output holds, in order:
 
 1. **The head comment `/*! frisket */`.** It marks the file as one this command wrote, so a later build may replace it, and so no route reads it back for classes. The `!` keeps a minifier from removing it.
-2. **The layer order**: `@layer theme,base,components,utilities;`. It fixes the order of the four cascade layers the CSS packages of this repository write into, before any of their rules can. A source that writes into a sublayer, as `@codenhub/icons` does into `utilities.icons`, states that sublayer's place in its own CSS.
-3. **Each source's CSS**, in the order `sources` lists them.
+2. **Each source's CSS**, in the order `sources` lists them.
+
+It writes nothing else, and no cascade layer order of its own, so trimming a stylesheet leaves its layers as it ordered them. A package source that writes into layers states their order in its own CSS, as `@codenhub/styles` and `@codenhub/icons` do.
 
 The command writes each source's CSS as the source returns it: minified for `@codenhub/styles` and `@codenhub/icons`, and as written for a `css(file)` stylesheet, comments and spacing included. It does not minify anything itself; let your asset pipeline do that for a stylesheet of your own. `--no-minify` does the opposite: it lays out the whole file one declaration to a line, which helps when you want to see what was kept.
 

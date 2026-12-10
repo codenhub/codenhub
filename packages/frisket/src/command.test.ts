@@ -8,7 +8,6 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { build as buildCss, run } from "./command.ts";
 import { defineConfig } from "./source.ts";
-import { LAYER_ORDER } from "./variants.ts";
 
 const manifest = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8")) as {
   version: string;
@@ -108,11 +107,11 @@ async function writeConfig(name: string, sources: string, content?: string[]): P
 }
 
 describe("build", () => {
-  it("writes the head, the layer order, then each source's CSS in the order the config lists them", async () => {
+  it("writes the head, then each source's CSS in the order the config lists them, and no layer order of its own", async () => {
     expect(await build("build", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(0);
 
     expect(await readOutput()).toBe(
-      `/*! frisket */\n${LAYER_ORDER}@layer components{.btn{--styles:1}.primary{--styles:1}}@layer utilities{}`,
+      `/*! frisket */\n@layer components{.btn{--styles:1}.primary{--styles:1}}@layer utilities{}`,
     );
   });
 
@@ -126,7 +125,7 @@ describe("build", () => {
       0,
     );
 
-    expect(await readOutput()).toBe(`/*! frisket */\n${LAYER_ORDER}button{color:red}.card{color:navy}`);
+    expect(await readOutput()).toBe(`/*! frisket */\nbutton{color:red}.card{color:navy}`);
   });
 
   it("keeps what keep names as though a file showed it, a class handed to the source that claims it", async () => {
@@ -145,7 +144,7 @@ export default {
     expect(await build("build", "--config", "keep.config.mjs", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(0);
 
     expect(await readOutput()).toBe(
-      `/*! frisket */\n${LAYER_ORDER}.btn{color:red}.md:flex{color:red}.prose{color:red}TABLE{color:blue}#app{color:green}[data-theme]{color:teal}`,
+      `/*! frisket */\n.btn{color:red}.md:flex{color:red}.prose{color:red}TABLE{color:blue}#app{color:green}[data-theme]{color:teal}`,
     );
   });
 
@@ -173,7 +172,7 @@ export default {
     );
 
     expect(await readOutput()).toBe(
-      `/*! frisket */\n${LAYER_ORDER}.modal-open{color:red}.modal-backdrop{color:blue}.btn{color:navy}[data-modal]{color:teal}#modal-root{margin:0}\n@layer components{}`,
+      `/*! frisket */\n.modal-open{color:red}.modal-backdrop{color:blue}.btn{color:navy}[data-modal]{color:teal}#modal-root{margin:0}\n@layer components{}`,
     );
   });
 
@@ -219,7 +218,7 @@ export default { sources: [css(${JSON.stringify(path.join(project, "app.css"))})
     ).toBe(0);
 
     expect(await readOutput("app.out.css")).toBe(
-      `/*! frisket */\n${LAYER_ORDER}table{border-collapse:collapse}\n.btn{color:red}.primary{color:blue}.quote{color:teal}\n.card{color:red;}\n`,
+      `/*! frisket */\ntable{border-collapse:collapse}\n.btn{color:red}.primary{color:blue}.quote{color:teal}\n.card{color:red;}\n`,
     );
   });
 
@@ -240,7 +239,7 @@ export default { sources: [css(${JSON.stringify(path.join(project, "app.css"))})
 
     expect(await readOutput()).toBe(
       `/*! frisket */
-${LAYER_ORDER}@import "./vendor/reset.css";.btn{background:url(./vendor/badge.svg)}`,
+@import "./vendor/reset.css";.btn{background:url(./vendor/badge.svg)}`,
     );
   });
 
@@ -265,7 +264,7 @@ export default { sources: [fixture("kit", [], "components", { compose: (name) =>
 
     expect(await readOutput()).toBe(
       `/*! frisket */
-${LAYER_ORDER}@layer components{}@layer components{.btn-save{padding:1rem}}.btn-save:hover{color:blue}.btn-save{margin:0}
+@layer components{}@layer components{.btn-save{padding:1rem}}.btn-save:hover{color:blue}.btn-save{margin:0}
 @layer components{}`,
     );
   });
@@ -553,7 +552,7 @@ describe("build()", () => {
   it("returns the stylesheet the command writes, and writes no file", async () => {
     const css = await buildCss({ sources: await sourcesOf("api") }, { cwd: project, content: ["app/views/**/*.html"] });
 
-    expect(css).toBe(`/*! frisket */\n${LAYER_ORDER}@layer components{.btn{--api:1}.primary{--api:1}}`);
+    expect(css).toBe(`/*! frisket */\n@layer components{.btn{--api:1}.primary{--api:1}}`);
     expect(await readdir(project)).not.toContain("app.css");
   });
 

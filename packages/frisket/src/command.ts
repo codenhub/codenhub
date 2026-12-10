@@ -22,7 +22,6 @@ import { createTemporary, replaceFile, systemReason } from "./output.ts";
 import { fileOf, rebase } from "./rebase.ts";
 import { type Config, loadStylesheets, type Source } from "./source.ts";
 import { format, parse } from "./tree.ts";
-import { LAYER_ORDER } from "./variants.ts";
 
 export interface CliIo {
   cwd: string;
@@ -319,7 +318,7 @@ async function buildCss(
     written.push(from === undefined || output === undefined ? css : rebase(css, from, output));
   }
 
-  const body = `${LAYER_ORDER}${written.join("")}`;
+  const body = written.join("");
 
   return `${HEAD}\n${options.shouldMinify ? body : format(parse(body))}`;
 }
