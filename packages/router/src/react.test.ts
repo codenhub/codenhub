@@ -1,0 +1,392 @@
+// @vitest-environment jsdom
+import { act, createElement, Fragment, lazy, type ComponentType, type ReactNode } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { Link, Outlet, Route, RouterProvider, Routes, useBlocker, useMatch, useNavigate, useRoute } from "./react";
+import { createRouter, route } from "./router";
+import { asNavigation, FakeNavigation } from "./test-support";
+import type { AnyRoute, AnyRouter, BlockedNavigation } from "./types";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+let container: HTMLElement;
+let root: Root;
+let navigation: FakeNavigation;
+
+beforeEach(() => {
+  container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+  navigation = new FakeNavigation("https://app.test/");
+  vi.stubGlobal("navigation", asNavigation(navigation));
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  container.remove();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+const render = (node: ReactNode): void => {
+  act(() => root.render(node));
+};
+
+// The navigation finishes once React commits its render, which `act` runs only after its callback returns.
+const go = async (url: string): Promise<void> => {
+  let finished: Promise<unknown> = Promise.resolve();
+  await act(async () => {
+    finished = navigation.navigate(url).finished;
+  });
+  await finished;
+};
+
+const text = (): string => container.textContent ?? "";
+
+const Layout = (): ReactNode => createElement("main", null, "layout:", createElement(Outlet));
+const Home = (): ReactNode => "home";
+const User = (): ReactNode => {
+  const { params, search } = useRoute("/users/:id");
+  return `user ${params.id} ${search.tab}`;
+};
+
+const tree = (): readonly AnyRoute[] => [
+  route("/", {
+    component: Layout,
+    children: [
+      route("/", { component: Home }),
+      route("/users/:id", { component: User, search: (params) => ({ tab: params.get("tab") ?? "profile" }) }),
+    ],
+  }),
+];
+
+const provide = (routes: readonly AnyRoute[] = tree(), basePath?: string): AnyRouter => {
+  const router = createRouter({ routes, ...(basePath === undefined ? {} : { basePath }) });
+  render(createElement(RouterProvider, { router }));
+  return router;
+};
+
+// Calls a hook and renders its error's code instead of letting it reach React.
+const probe = (use: () => unknown): ComponentType =>
+  function Probe(): ReactNode {
+    try {
+      const value = use();
+      return value === null ? "null" : JSON.stringify(value);
+    } catch (error) {
+      return `error ${(error as { code?: string }).code ?? String(error)}`;
+    }
+  };
+
+describe("RouterProvider", () => {
+  it("renders the route chain, each layout rendering the next level in its Outlet", () => {
+    provide();
+    expect(container.innerHTML).toBe("<main>layout:home</main>");
+  });
+
+  it("renders the new route after a navigation", async () => {
+    provide();
+    await go("/users/7?tab=posts");
+    expect(text()).toBe("layout:user 7 posts");
+  });
+
+  it("renders an Outlet for a route without a component", async () => {
+    provide([route("/users", { children: [route("/:id", { component: () => "user" })] })]);
+    await go("/users/1");
+    expect(text()).toBe("user");
+  });
+
+  it("renders nothing when no route matches the current URL", () => {
+    navigation = new FakeNavigation("https://app.test/elsewhere");
+    vi.stubGlobal("navigation", asNavigation(navigation));
+    provide();
+    expect(container.innerHTML).toBe("");
+  });
+
+  it("keeps the current route on screen while a lazy route loads, and finishes the navigation once it shows", async () => {
+    let load = (_module: { default: ComponentType }): void => {};
+    const Lazy = lazy(() => new Promise<{ default: ComponentType }>((resolve) => (load = resolve)));
+    provide([route("/", { component: Home }), route("/lazy", { component: Lazy })]);
+    let isFinished = false;
+    await act(async () => {
+      const { finished } = navigation.navigate("/lazy");
+      void (async () => {
+        await finished;
+        isFinished = true;
+      })();
+    });
+    expect(text()).toBe("home");
+    expect(isFinished).toBe(false);
+    await act(async () => load({ default: () => "lazy" }));
+    expect(text()).toBe("lazy");
+    expect(isFinished).toBe(true);
+  });
+
+  it("finishes a navigation still rendering when unmounted", async () => {
+    const Lazy = lazy(() => new Promise<{ default: ComponentType }>(() => {}));
+    provide([route("/", { component: Home }), route("/lazy", { component: Lazy })]);
+    let finished: Promise<unknown> = Promise.resolve();
+    await act(async () => {
+      finished = navigation.navigate("/lazy").finished;
+    });
+    act(() => root.unmount());
+    root = createRoot(container);
+    await expect(finished).resolves.toMatchObject({ url: "https://app.test/lazy" });
+  });
+
+  it("stops handling navigations once unmounted", () => {
+    provide();
+    act(() => root.unmount());
+    root = createRoot(container);
+    void navigation.navigate("/users/1");
+    expect(navigation.loads).toEqual(["https://app.test/users/1"]);
+  });
+});
+
+describe("useRoute and useMatch", () => {
+  it("reads a parent route from a child's component", async () => {
+    const Parent = probe(() => useRoute("/").pathname);
+    provide([
+      route("/", {
+        component: () => createElement(Fragment, null, createElement(Parent), createElement(Outlet)),
+        children: [route("/a", { component: Home })],
+      }),
+    ]);
+    await go("/a");
+    expect(text()).toBe('"/a"home');
+  });
+
+  it("throws router.inactive_route from useRoute, and returns null from useMatch, for a route that is not active", () => {
+    const Inactive = probe(() => useRoute("/users/:id"));
+    const Maybe = probe(() => useMatch("/users/:id"));
+    provide([
+      route("/", {
+        component: () => createElement(Fragment, null, createElement(Inactive), " ", createElement(Maybe)),
+      }),
+      route("/users/:id"),
+    ]);
+    expect(text()).toBe("error router.inactive_route null");
+  });
+
+  it("returns params, search, pathname, and hash from useMatch while the route is active", async () => {
+    const Maybe = probe(() => {
+      const active = useMatch("/users/:id");
+      return active === null
+        ? null
+        : { params: { ...active.params }, search: active.search, pathname: active.pathname, hash: active.hash };
+    });
+    provide([
+      route("/", {
+        component: () => createElement(Fragment, null, createElement(Maybe), createElement(Outlet)),
+        children: [route("/users/:id", { search: (p) => ({ tab: p.get("tab") }) })],
+      }),
+    ]);
+    await go("/users/2?tab=x#h");
+    expect(JSON.parse(text())).toEqual({ params: { id: "2" }, search: { tab: "x" }, pathname: "/users/2", hash: "#h" });
+  });
+
+  it.each([
+    ["useRoute", () => useRoute("/")],
+    ["useMatch", () => useMatch("/")],
+    ["useNavigate", () => useNavigate()],
+    ["useBlocker", () => useBlocker(true)],
+  ])("%s throws router.missing_provider outside a provider", (_name, use) => {
+    render(createElement(probe(use)));
+    expect(text()).toBe("error router.missing_provider");
+  });
+});
+
+describe("Link", () => {
+  // Records whether the link's own handler prevented the click, then stops jsdom from following it.
+  const click = (init: MouseEventInit = {}): boolean => {
+    let isPrevented = false;
+    const after = (event: Event): void => {
+      isPrevented = event.defaultPrevented;
+      event.preventDefault();
+    };
+    document.addEventListener("click", after);
+    act(() => {
+      container
+        .querySelector("a")
+        ?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, button: 0, ...init }));
+    });
+    document.removeEventListener("click", after);
+    return isPrevented;
+  };
+
+  const linkTo = (props: Record<string, unknown>): void => {
+    const router = createRouter({ routes: tree(), basePath: "/app" });
+    navigation = new FakeNavigation("https://app.test/app/users/1");
+    vi.stubGlobal("navigation", asNavigation(navigation));
+    const Page = (): ReactNode => createElement(Link as ComponentType<Record<string, unknown>>, props, "go");
+    render(
+      createElement(RouterProvider, {
+        router: createRouter({
+          routes: [route("/", { component: Page, children: router.routes as AnyRoute[] })],
+          basePath: "/app",
+        }),
+      }),
+    );
+  };
+
+  it("renders the route's href, marking the current page", () => {
+    linkTo({ to: "/users/:id", params: { id: "1" }, search: { tab: "a" }, className: "nav" });
+    const anchor = container.querySelector("a");
+    expect(anchor?.getAttribute("href")).toBe("/app/users/1?tab=a");
+    expect(anchor?.getAttribute("aria-current")).toBe("page");
+    expect(anchor?.className).toBe("nav");
+  });
+
+  it("does not mark a link to another page as current", () => {
+    linkTo({ to: "/" });
+    expect(container.querySelector("a")?.hasAttribute("aria-current")).toBe(false);
+  });
+
+  it("leaves a plain link's click to the browser, which the router intercepts", () => {
+    const onClick = vi.fn();
+    linkTo({ to: "/", onClick });
+    expect(click()).toBe(false);
+    expect(onClick).toHaveBeenCalledOnce();
+  });
+
+  it("navigates with replace and state on a plain click", () => {
+    linkTo({ to: "/", replace: true, state: { a: 1 } });
+    const navigate = vi.spyOn(navigation, "navigate");
+    expect(click()).toBe(true);
+    expect(navigate).toHaveBeenCalledWith("/app", { history: "replace", state: { a: 1 } });
+  });
+
+  it.each([{ ctrlKey: true }, { metaKey: true }, { shiftKey: true }, { altKey: true }, { button: 1 }])(
+    "leaves a click with %j to the browser even with replace",
+    (init) => {
+      linkTo({ to: "/", replace: true });
+      expect(click(init)).toBe(false);
+    },
+  );
+
+  it("leaves a click on a link with another target to the browser", () => {
+    linkTo({ to: "/", replace: true, target: "_blank" });
+    expect(click()).toBe(false);
+  });
+
+  it("does nothing more when the onClick handler prevents the click", () => {
+    linkTo({ to: "/", replace: true, onClick: (event: Event) => event.preventDefault() });
+    const navigate = vi.spyOn(navigation, "navigate");
+    click();
+    expect(navigate).not.toHaveBeenCalled();
+  });
+});
+
+describe("useBlocker", () => {
+  const blockedOf = (when: boolean | ((url: URL | null) => boolean)): { current: BlockedNavigation | null } => {
+    const seen: { current: BlockedNavigation | null } = { current: null };
+    const Page = (): ReactNode => {
+      seen.current = useBlocker(when);
+      return seen.current === null ? "free" : `held ${seen.current.url.pathname}`;
+    };
+    provide([route("/", { component: Page }), route("/next", { component: () => "next" })]);
+    return seen;
+  };
+
+  it("holds a navigation while true, and returns it so the page can ask", async () => {
+    const seen = blockedOf(true);
+    await act(async () => {
+      await navigation.navigate("/next");
+    });
+    expect(text()).toBe("held /next");
+    act(() => seen.current?.cancel());
+    expect(text()).toBe("free");
+  });
+
+  it("lets the held navigation go on proceed", async () => {
+    const seen = blockedOf(true);
+    await act(async () => {
+      await navigation.navigate("/next");
+    });
+    await act(async () => seen.current?.proceed());
+    expect(text()).toBe("next");
+  });
+
+  it("passes the destination to a function", async () => {
+    blockedOf((url) => url?.pathname === "/next");
+    await act(async () => {
+      await navigation.navigate("/next");
+    });
+    expect(text()).toBe("held /next");
+  });
+
+  it("registers no blocker while false, so the page keeps its back/forward cache", () => {
+    const add = vi.spyOn(globalThis, "addEventListener");
+    blockedOf(false);
+    expect(add).not.toHaveBeenCalledWith("beforeunload", expect.anything());
+  });
+
+  it("does not hold anything while false", async () => {
+    blockedOf(false);
+    await go("/next");
+    expect(text()).toBe("next");
+  });
+});
+
+describe("Routes", () => {
+  it("renders JSX routes, reading through fragments", async () => {
+    render(
+      createElement(
+        Routes,
+        null,
+        createElement(
+          Route,
+          { path: "/", component: Layout },
+          createElement(
+            Fragment,
+            null,
+            createElement(Route, { path: "/", component: Home }),
+            createElement(Route, { path: "/about", component: () => "about" }),
+          ),
+        ),
+      ),
+    );
+    expect(text()).toBe("layout:home");
+    await go("/about");
+    expect(text()).toBe("layout:about");
+  });
+
+  it("applies basePath", () => {
+    navigation = new FakeNavigation("https://app.test/app");
+    vi.stubGlobal("navigation", asNavigation(navigation));
+    render(createElement(Routes, { basePath: "/app" }, createElement(Route, { path: "/", component: Home })));
+    expect(text()).toBe("home");
+  });
+
+  it("keeps its router while the routes stay the same, and creates a new one when they change", () => {
+    const add = vi.spyOn(navigation, "addEventListener");
+    const routes = (extra: boolean): ReactNode =>
+      createElement(
+        Routes,
+        null,
+        createElement(Route, { path: "/", component: Home }),
+        extra ? createElement(Route, { path: "/extra", component: Home }) : null,
+      );
+    render(routes(false));
+    const starts = add.mock.calls.filter(([type]) => type === "navigate").length;
+    render(routes(false));
+    expect(add.mock.calls.filter(([type]) => type === "navigate")).toHaveLength(starts);
+    render(routes(true));
+    expect(add.mock.calls.filter(([type]) => type === "navigate")).toHaveLength(starts + 1);
+  });
+
+  it.each([
+    ["a string", "text"],
+    ["another element", createElement("div")],
+  ])("throws router.invalid_route for a child that is %s", (_name, child) => {
+    expect(() => render(createElement(Routes, null, child))).toThrow(
+      expect.objectContaining({ code: "router.invalid_route" }),
+    );
+  });
+
+  it("throws router.invalid_route when a Route is rendered on its own", () => {
+    expect(() => render(createElement(Route, { path: "/" }))).toThrow(
+      expect.objectContaining({ code: "router.invalid_route" }),
+    );
+  });
+});

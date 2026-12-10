@@ -1,0 +1,130 @@
+---
+title: React
+description: Render routes, read params and search values, link between pages, and load routes lazily.
+order: 2
+---
+
+# Use the router with React
+
+`@codenhub/router/react` renders the routes you declared and gives components typed access to them. Everything it exports must be rendered inside `RouterProvider` (or `Routes`); outside it, each component and hook throws a `RouterError` with the code `router.missing_provider`.
+
+## Rendering routes
+
+`<RouterProvider router={router} />` starts the router, renders the root route's component, and re-renders when the URL changes. Each layout renders the next level down with `<Outlet />`:
+
+```tsx
+function NotesLayout() {
+  return (
+    <div className="columns">
+      <NoteList />
+      <Outlet />
+    </div>
+  );
+}
+```
+
+When no route matches the current URL, `RouterProvider` renders nothing. In practice that's rare, since the browser loads a URL no route matches from the server instead (see [Routes](routes.md#when-nothing-matches)). Unmounting `RouterProvider` stops the router: link clicks go back to being ordinary page loads.
+
+## Reading the route
+
+`useRoute(pattern)` reads one route of the active chain: the component's own route or any of its parents. Pass the full pattern:
+
+```tsx
+function Note() {
+  const { params, search } = useRoute("/notes/:id");
+  // params.id: string, search.mode: "edit" | "view", search.q: string (from /notes)
+  return <NoteView id={params.id} isEditing={search.mode === "edit"} />;
+}
+```
+
+It also returns `pathname`, the path without the [base path](navigation.md#apps-under-a-base-path), and `hash`, the fragment with its `#` or `""`.
+
+`useRoute` throws `router.inactive_route` when its route is not active. That means the hook sits in a component the route does not render, which is a bug better found early. When the component legitimately renders on other routes, such as a sidebar that highlights the open note, use `useMatch`, which returns `null` instead:
+
+```tsx
+function NoteList() {
+  const open = useMatch("/notes/:id");
+  return notes.map((note) => <NoteLink key={note.id} note={note} isOpen={open?.params.id === note.id} />);
+}
+```
+
+Both hooks throw whatever the route's `search` function throws, the first time a component reads `search`.
+
+## Links
+
+`<Link>` renders an `<a>` whose `href` is built from a pattern, its params, and its search values, all checked against your routes:
+
+```tsx
+<Link to="/notes/:id" params={{ id: note.id }} search={{ mode: "edit" }} className="note-link">
+  Edit
+</Link>
+```
+
+`params` is required exactly when the pattern has a required param. Search values may be strings, numbers, booleans, bigints, or arrays of them (repeated keys); `undefined` and `null` are left out. Any other `<a>` attribute passes through. While the link points at the current pathname, it carries `aria-current="page"`, which is also a handy styling hook: `.note-link[aria-current="page"]`.
+
+A `<Link>` is a real link: the router handles a click on it the way it handles a click on any `<a>` in the page, through the Navigation API. A middle-click, a Ctrl- or Cmd-click, "open in new tab", and copying the address all work as users expect. `replace` (replace the current history entry instead of adding one) and `state` (stored with the entry) are the two props that make `<Link>` handle a plain click itself. Modified clicks still go to the browser.
+
+## Navigating from code
+
+`useNavigate()` returns the router's `navigate`, typed the same way as `<Link>`:
+
+```tsx
+function NewNoteButton() {
+  const navigate = useNavigate();
+  return (
+    <button
+      onClick={async () => {
+        const note = await createNote();
+        await navigate("/notes/:id", { params: { id: note.id }, search: { mode: "edit" } });
+      }}
+    >
+      New note
+    </button>
+  );
+}
+```
+
+[Navigation and blocking](navigation.md#navigating-from-code) covers what `navigate` resolves to.
+
+## Lazy routes, scroll, and focus
+
+A route's component can be a `React.lazy` component, so a page's code loads only when someone opens it:
+
+```tsx
+const Settings = lazy(() => import("./settings"));
+
+route("/settings/:section?", { component: Settings });
+```
+
+The router renders each navigation in a transition. While the settings page loads, the current page stays on screen instead of flashing a fallback, and React's `useTransition` or a pending indicator of your own can show that something is happening. The first page load is not a transition, so put a `<Suspense>` boundary around `RouterProvider`, or inside a layout around its `<Outlet />`, to show something while the first page loads.
+
+A navigation finishes only once the new page has rendered. Only then does the browser restore the scroll position and focus:
+
+- A new page scrolls to the top, or to the element its `#fragment` names. Back and forward restore the position the user left.
+- Focus moves to the start of the document, or to an element with `autofocus`, so keyboard and screen reader users start reading the new page from the top.
+
+The router does not announce the new page or change `document.title`. Set the title in each page, for example with React 19's `<title>` element, so screen readers and the browser history name the page.
+
+## Routes as JSX
+
+If you'd rather declare routes in JSX, `<Routes>` and `<Route>` do that:
+
+```tsx
+import { Route, Routes } from "@codenhub/router/react";
+
+createRoot(root).render(
+  <Routes>
+    <Route path="/" component={Layout}>
+      <Route path="/" component={Home} />
+      <Route path="/notes" component={NotesLayout}>
+        <Route path="/" component={PickANote} />
+        <Route path="/:id" component={Note} />
+      </Route>
+    </Route>
+  </Routes>,
+);
+```
+
+The trade-off is typing: TypeScript cannot read a route tree out of JSX, so with JSX routes, `<Link>`, `useRoute`, and `navigate` accept any pattern and type params and search values loosely. There are no `search` functions either. The other rules are the same: the patterns, the ranking, and the `router.invalid_route` errors when a route is not valid. `<Routes>` also takes a `basePath`.
+
+`<Routes>` creates a router from its children and creates a new one when they change. Pass components defined outside render, as above. An inline `component={() => <Home />}` is a new function every render and rebuilds the router each time. `<Route>` must sit inside `<Routes>` or another `<Route>`: rendered anywhere else, or holding a child that is not a `<Route>` (fragments are fine), it throws `router.invalid_route`.

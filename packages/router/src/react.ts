@@ -1,0 +1,384 @@
+/**
+ * React bindings: render the active route chain, link to routes, and read the active route.
+ *
+ * @packageDocumentation
+ */
+
+import {
+  Children,
+  createContext,
+  createElement,
+  Fragment,
+  isValidElement,
+  startTransition,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type AnchorHTMLAttributes,
+  type ComponentType,
+  type MouseEvent,
+  type ReactElement,
+  type ReactNode,
+} from "react";
+
+import { RouterError } from "./errors";
+import type { PathParams } from "./pattern";
+import { createRouter, route } from "./router";
+import type {
+  AnyRoute,
+  AnyRouter,
+  BlockedNavigation,
+  Blocker,
+  RegisteredRouter,
+  RouteMatch,
+  RoutePattern,
+  RouterState,
+  RouteSearch,
+  TargetOptions,
+} from "./types";
+
+declare module "./types" {
+  // oxlint-disable-next-line typescript/no-unused-vars -- A merged declaration repeats the type params of the one it extends.
+  interface RouteOptions<Children extends readonly AnyRoute[], Search extends object> {
+    /** The component rendered for this route. A layout renders its active child with `<Outlet />`. */
+    readonly component?: ComponentType;
+  }
+}
+
+interface RouterContextValue {
+  readonly router: AnyRouter;
+  readonly state: RouterState;
+}
+
+const RouterContext = createContext<RouterContextValue | null>(null);
+// The index of the match the nearest route component renders; `-1` above the root route.
+const LevelContext = createContext(-1);
+
+const useRouterContext = (caller: string): RouterContextValue => {
+  const value = useContext(RouterContext);
+  if (value === null) {
+    throw new RouterError("router.missing_provider", `${caller} must be rendered inside <RouterProvider> or <Routes>.`);
+  }
+  return value;
+};
+
+const renderLevel = (matches: readonly RouteMatch[], index: number): ReactNode => {
+  const match = matches[index];
+  if (match === undefined) {
+    return null;
+  }
+  const component = match.route.options.component;
+  return createElement(LevelContext.Provider, { value: index }, createElement(component ?? Outlet));
+};
+
+interface PendingRender {
+  readonly state: RouterState;
+  readonly resolve: () => void;
+}
+
+/**
+ * Follows a router's state. A location change renders in a transition, so a lazy route keeps the current
+ * page on screen while it loads, and the navigation finishes once the new route has committed.
+ */
+const useRouterState = (router: AnyRouter): RouterState => {
+  const [state, setState] = useState(() => router.getState());
+  const pending = useRef<PendingRender[]>([]);
+  const seen = useRef(state);
+
+  useEffect(() => {
+    const unsubscribe = router.subscribe((next) => {
+      const isNewLocation = next.location !== seen.current.location;
+      seen.current = next;
+      if (!isNewLocation) {
+        setState(next);
+        return;
+      }
+      return new Promise<void>((resolve) => {
+        pending.current.push({ state: next, resolve });
+        startTransition(() => setState(next));
+      });
+    });
+    const stop = router.start();
+    seen.current = router.getState();
+    setState(seen.current);
+    return () => {
+      unsubscribe();
+      stop();
+      for (const render of pending.current.splice(0)) {
+        render.resolve();
+      }
+    };
+  }, [router]);
+
+  useLayoutEffect(() => {
+    // React may skip a superseded transition, so a commit also finishes every navigation before it.
+    const index = pending.current.findIndex((render) => render.state === state);
+    for (const render of pending.current.splice(0, index + 1)) {
+      render.resolve();
+    }
+  }, [state]);
+
+  return state;
+};
+
+/** Props of {@link RouterProvider}. */
+export interface RouterProviderProps {
+  /** The router, from `createRouter`. */
+  readonly router: AnyRouter;
+}
+
+/**
+ * Starts the router and renders its active route chain, from the root route's component down, each layout
+ * rendering the next level with `<Outlet />`. Renders nothing when no route matches.
+ *
+ * @throws {RouterError} `router.unsupported_browser` when the browser has no Navigation API.
+ */
+export function RouterProvider({ router }: RouterProviderProps): ReactNode {
+  const state = useRouterState(router);
+  const value = useMemo(() => ({ router, state }), [router, state]);
+  return createElement(RouterContext.Provider, { value }, renderLevel(state.matches, 0));
+}
+
+/**
+ * Renders the active child of the route whose component renders it, or nothing when the route is the leaf.
+ *
+ * @throws {RouterError} `router.missing_provider` outside `RouterProvider` or `Routes`.
+ */
+export function Outlet(): ReactNode {
+  const { state } = useRouterContext("<Outlet>");
+  return renderLevel(state.matches, useContext(LevelContext) + 1);
+}
+
+/** What {@link useRoute} returns. Every value is URL-derived input. */
+export interface ActiveRoute<P extends string> {
+  /** Percent-decoded params; `*` holds the rest of the path still percent-encoded. */
+  readonly params: PathParams<P>;
+  /** The search values of the route and its parents. */
+  readonly search: RouteSearch<RegisteredRouter, P>;
+  /** The pathname with `basePath` removed. */
+  readonly pathname: string;
+  /** The fragment, including `#`, or `""`. */
+  readonly hash: string;
+}
+
+const useActiveRoute = <P extends string>(pattern: P, caller: string): ActiveRoute<P> | null => {
+  const { state } = useRouterContext(caller);
+  const match = state.matches.findLast((candidate) => candidate.pattern === pattern);
+  const { location } = state;
+  return useMemo(() => {
+    if (match === undefined || location === null) {
+      return null;
+    }
+    return {
+      params: match.params as PathParams<P>,
+      search: match.search as RouteSearch<RegisteredRouter, P>,
+      pathname: location.pathname,
+      hash: location.hash,
+    };
+  }, [match, location]);
+};
+
+/**
+ * Reads a route of the active chain: the component's own route, or one of its parents.
+ *
+ * @param pattern - The route's full pattern, such as `"/users/:id"`.
+ * @returns The route's params and search values, and the current pathname and hash.
+ * @throws {RouterError} `router.inactive_route` when the route is not active, which means the hook is
+ *   called outside the components that route renders; use {@link useMatch} where that is expected.
+ * @throws Whatever the route's search function throws.
+ */
+export function useRoute<P extends RoutePattern>(pattern: P): ActiveRoute<P> {
+  const active = useActiveRoute(pattern, "useRoute()");
+  if (active === null) {
+    throw new RouterError("router.inactive_route", `useRoute("${pattern}") was called while that route is not active.`);
+  }
+  return active;
+}
+
+/**
+ * Reads a route if it is active, such as to highlight a menu entry.
+ *
+ * @param pattern - The route's full pattern.
+ * @returns What {@link useRoute} returns, or `null` when the route is not active.
+ * @throws Whatever the route's search function throws.
+ */
+export function useMatch<P extends RoutePattern>(pattern: P): ActiveRoute<P> | null {
+  return useActiveRoute(pattern, "useMatch()");
+}
+
+/**
+ * Returns the router's `navigate`.
+ *
+ * @throws {RouterError} `router.missing_provider` outside `RouterProvider` or `Routes`.
+ */
+export function useNavigate(): RegisteredRouter["navigate"] {
+  return useRouterContext("useNavigate()").router.navigate as RegisteredRouter["navigate"];
+}
+
+/**
+ * Holds navigations away from the page while `when` is `true`, or while it returns `true` for a
+ * destination, and returns the held navigation so the app can ask the user. Leaving the page shows the
+ * browser's own prompt. Back and forward are held only when the browser allows it.
+ *
+ * @param when - Whether to hold navigations, or a function deciding per destination, `null` meaning the page is being left.
+ * @returns The held navigation, with `proceed()` and `cancel()`, or `null`.
+ */
+export function useBlocker(when: boolean | Blocker): BlockedNavigation | null {
+  const { router, state } = useRouterContext("useBlocker()");
+  const latest = useRef(when);
+  useLayoutEffect(() => {
+    latest.current = when;
+  });
+  const isEnabled = when !== false;
+  useEffect(() => {
+    if (!isEnabled) {
+      return;
+    }
+    return router.block((destination) => {
+      const current = latest.current;
+      return typeof current === "function" ? current(destination) : current;
+    });
+  }, [router, isEnabled]);
+  return state.blocked;
+}
+
+type AnchorProps = Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "href">;
+
+/** Props of {@link Link}: a route, its params and search values, and the attributes of an `<a>`. */
+export type LinkProps<P extends string> = AnchorProps &
+  TargetOptions<RegisteredRouter, P> & {
+    /** The route's full pattern, such as `"/users/:id"`. */
+    readonly to: P;
+    /** Replaces the current history entry instead of adding one. */
+    readonly replace?: boolean | undefined;
+    /** State stored with the history entry. */
+    readonly state?: unknown;
+  };
+
+const isPlainClick = (event: MouseEvent<HTMLAnchorElement>): boolean =>
+  !event.defaultPrevented &&
+  event.button === 0 &&
+  !event.metaKey &&
+  !event.ctrlKey &&
+  !event.shiftKey &&
+  !event.altKey &&
+  (event.currentTarget.target === "" || event.currentTarget.target === "_self");
+
+/**
+ * An `<a>` to a route. The router intercepts the click as it does for any link, so a link opened in a new
+ * tab or copied works as a plain one. Sets `aria-current="page"` while its pathname is the current one.
+ *
+ * @throws {RouterError} `router.invalid_target` when the href cannot be built, and `router.missing_provider`
+ *   outside `RouterProvider` or `Routes`.
+ */
+export function Link<P extends RoutePattern>(props: LinkProps<P>): ReactNode {
+  const { to, params, search, hash, replace, state, onClick, ...anchor } = props as LinkProps<string>;
+  const context = useRouterContext("<Link>");
+  const { router } = context;
+  const href = router.href(to, { params, search, hash });
+  const location = context.state.location;
+  const isCurrent = location !== null && new URL(href, location.url).pathname === location.url.pathname;
+  // Without `replace` or `state`, the browser's own navigation is the router's, so nothing is handled here.
+  const isHandled = replace === true || state !== undefined;
+  return createElement("a", {
+    "aria-current": isCurrent ? "page" : undefined,
+    ...anchor,
+    href,
+    onClick(event: MouseEvent<HTMLAnchorElement>) {
+      onClick?.(event);
+      if (!isHandled || !isPlainClick(event)) {
+        return;
+      }
+      event.preventDefault();
+      void router.navigate(to, { params, search, hash, replace, state });
+    },
+  });
+}
+
+/** Props of {@link Route}. */
+export interface RouteProps {
+  /** The pattern, relative to the parent `<Route>`. */
+  readonly path: string;
+  /** The component rendered for this route. */
+  readonly component?: ComponentType;
+  /** Child `<Route>` elements. */
+  readonly children?: ReactNode;
+}
+
+/**
+ * Declares a route inside {@link Routes}. It renders nothing itself; `Routes` reads it.
+ *
+ * @throws {RouterError} `router.invalid_route` when rendered anywhere but inside `Routes` or another `Route`.
+ */
+export function Route(_props: RouteProps): ReactNode {
+  throw new RouterError("router.invalid_route", "<Route> must be a child of <Routes> or of another <Route>.");
+}
+
+const collectRoutes = (children: ReactNode): AnyRoute[] =>
+  Children.toArray(children).flatMap((child): AnyRoute[] => {
+    if (!isValidElement(child)) {
+      throw new RouterError("router.invalid_route", "<Routes> and <Route> may only hold <Route> elements.");
+    }
+    const element = child as ReactElement<RouteProps & { children?: ReactNode }>;
+    if (element.type === Fragment) {
+      return collectRoutes(element.props.children);
+    }
+    if (element.type !== Route) {
+      throw new RouterError("router.invalid_route", "<Routes> and <Route> may only hold <Route> elements.");
+    }
+    const { path, component, children: nested } = element.props;
+    const childRoutes = collectRoutes(nested);
+    return [
+      route(path, {
+        ...(component === undefined ? {} : { component }),
+        ...(childRoutes.length === 0 ? {} : { children: childRoutes }),
+      }),
+    ];
+  });
+
+const isSameTree = (a: readonly AnyRoute[], b: readonly AnyRoute[]): boolean =>
+  a.length === b.length &&
+  a.every((left, index) => {
+    const right = b[index];
+    return (
+      right !== undefined &&
+      left.pattern === right.pattern &&
+      left.options.component === right.options.component &&
+      isSameTree(left.options.children ?? [], right.options.children ?? [])
+    );
+  });
+
+/** Props of {@link Routes}. */
+export interface RoutesProps {
+  /**
+   * The path the app lives under, such as `/app`.
+   *
+   * @defaultValue `""`, the whole origin
+   */
+  readonly basePath?: string;
+  /** The `<Route>` elements. */
+  readonly children?: ReactNode;
+}
+
+/**
+ * Declares routes as JSX and renders them, as `RouterProvider` does for a router. These routes are not
+ * typed: `Link` and the hooks accept any pattern. The router is created again when the routes change.
+ *
+ * @throws {RouterError} `router.invalid_route` when a route is not valid, as `createRouter` checks, or a
+ *   child is not a `<Route>`.
+ */
+export function Routes({ basePath = "", children }: RoutesProps): ReactNode {
+  const routes = collectRoutes(children);
+  const current = useRef<{ routes: AnyRoute[]; basePath: string; router: AnyRouter } | null>(null);
+  if (
+    current.current === null ||
+    current.current.basePath !== basePath ||
+    !isSameTree(current.current.routes, routes)
+  ) {
+    current.current = { routes, basePath, router: createRouter({ routes, basePath }) };
+  }
+  return createElement(RouterProvider, { router: current.current.router });
+}

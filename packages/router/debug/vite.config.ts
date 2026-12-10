@@ -8,6 +8,8 @@ const __dirname = fileURLToPath(new URL(".", import.meta.url));
 
 export default defineConfig({
   root: resolve(__dirname, "../playground"),
+  // The playground app lives under /app, so links outside it and the basePath are exercised.
+  base: "/app/",
   plugins: [tailwindcss()],
   server: {
     port: 5188,

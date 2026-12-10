@@ -1,0 +1,426 @@
+import { RouterError } from "./errors";
+import { compileRoutes, type BranchMatch } from "./match";
+import { buildPathname, parsePattern } from "./pattern";
+import type {
+  AnyRoute,
+  BlockedNavigation,
+  Blocker,
+  CreateRouterOptions,
+  Route,
+  RouteMatch,
+  RouteOptions,
+  Router,
+  RouterListener,
+  RouterLocation,
+  RouterState,
+  SearchValue,
+} from "./types";
+
+// The base URL `match()` parses an app-local path against; any origin works, since only the path is read.
+const LOCAL_ORIGIN = "http://router.invalid";
+
+/**
+ * Defines a route. Patterns are made of static segments, `:name` params, optional `:name?` params, and a
+ * trailing `*` that matches the rest of the path. A child's pattern is relative to its parent's.
+ *
+ * @param pattern - The route's pattern, starting with `/`.
+ * @param options - Child routes, the search function, and adapter fields such as React's `component`.
+ * @returns The route definition. Patterns are checked by {@link createRouter}.
+ */
+export function route<
+  const P extends string,
+  const Children extends readonly AnyRoute[] = [],
+  Search extends object = Record<never, never>,
+>(pattern: P, options: RouteOptions<Children, Search> = {}): Route<P, NoInfer<Children>, NoInfer<Search>> {
+  return { pattern, options };
+}
+
+const normalizeBasePath = (basePath: string): string => {
+  if (basePath === "" || basePath === "/") {
+    return "";
+  }
+  const segments = parsePattern(basePath);
+  if (segments.some((segment) => segment.kind !== "static")) {
+    throw new RouterError("router.invalid_route", `basePath "${basePath}" may only hold static segments.`);
+  }
+  return basePath;
+};
+
+const appendSearch = (params: URLSearchParams, key: string, value: SearchValue, pattern: string): void => {
+  if (value === undefined || value === null) {
+    return;
+  }
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      appendSearch(params, key, item, pattern);
+    }
+    return;
+  }
+  if (typeof value === "object") {
+    throw new RouterError(
+      "router.invalid_target",
+      `Cannot build a URL for "${pattern}": the search value "${key}" is an object.`,
+    );
+  }
+  params.append(key, String(value));
+};
+
+// A target outside the route table, as an untyped router accepts, is parsed like a pattern.
+const parseTarget = (to: string): ReturnType<typeof parsePattern> => {
+  try {
+    return parsePattern(to);
+  } catch (error) {
+    if (error instanceof RouterError) {
+      throw new RouterError("router.invalid_target", error.message);
+    }
+    throw error;
+  }
+};
+
+const isAbortError = (error: unknown): boolean =>
+  typeof error === "object" && error !== null && (error as { name?: unknown }).name === "AbortError";
+
+interface TargetInput {
+  readonly params?: Readonly<Record<string, unknown>>;
+  readonly search?: Readonly<Record<string, SearchValue>>;
+  readonly hash?: string;
+  readonly replace?: boolean;
+  readonly state?: unknown;
+}
+
+/**
+ * Creates a router for a route tree. Creating it has no side effects; call `start()` to handle navigations,
+ * which `RouterProvider` does for a React app.
+ *
+ * @param options - The route tree, `basePath`, and the Navigation API object.
+ * @returns The router.
+ * @throws {RouterError} `router.invalid_route` when a pattern is not valid, two routes match the same URLs,
+ *   a `"/"` child has a search function, or `basePath` is not a static path.
+ */
+export function createRouter<const Routes extends readonly AnyRoute[]>(
+  options: CreateRouterOptions<Routes>,
+): Router<Routes> {
+  const basePath = normalizeBasePath(options.basePath ?? "");
+  const table = compileRoutes(options.routes);
+  const getNavigation = (): Navigation | undefined =>
+    options.navigation ?? (globalThis as { navigation?: Navigation }).navigation;
+
+  const listeners = new Set<RouterListener>();
+  const blockers = new Set<Blocker>();
+  let state: RouterState = { location: null, matches: [], blocked: null };
+  let starts = 0;
+  // Set by `proceed()`: the next navigation skips every blocker.
+  let isBypassingBlockers = false;
+  // Set when a navigation past the blockers leaves the document, so its `beforeunload` does not ask again.
+  // Browsers differ on whether `beforeunload` fires before or after `navigate`, so both checks read the flags.
+  let isUnloadAllowed = false;
+  // Set when `beforeunload` asked the user to confirm leaving, which a `navigate` event right after it
+  // means they did.
+  let isLeaveConfirmed = false;
+  // The URL of the navigation being intercepted, whose handler sets the state, so the entry change it
+  // causes does not set it a second time without waiting for listeners.
+  let interceptedUrl: string | null = null;
+
+  const toLocation = (url: URL): RouterLocation | null => {
+    let pathname = url.pathname;
+    if (basePath !== "") {
+      if (pathname === basePath) {
+        pathname = "/";
+      } else if (pathname.startsWith(`${basePath}/`)) {
+        pathname = pathname.slice(basePath.length);
+      } else {
+        return null;
+      }
+    }
+    return { url, pathname, searchParams: url.searchParams, hash: url.hash };
+  };
+
+  const toMatches = (found: BranchMatch | null, searchParams: URLSearchParams): readonly RouteMatch[] => {
+    if (found === null) {
+      return [];
+    }
+    const searches: object[] = [];
+    // Each level's search merges its parents', computed on first read so an error reaches the reader.
+    const searchAt = (index: number): object => {
+      for (let level = searches.length; level <= index; level += 1) {
+        const parse = found.levels[level]?.route.options.search;
+        searches.push({ ...searches[level - 1], ...parse?.(new URLSearchParams(searchParams)) });
+      }
+      return searches[index] ?? {};
+    };
+    return found.levels.map((level, index) => ({
+      route: level.route,
+      pattern: level.pattern,
+      params: found.params,
+      get search() {
+        return searchAt(index);
+      },
+    })) as readonly RouteMatch[];
+  };
+
+  const notify = (): Promise<unknown> => {
+    const pending: Promise<void>[] = [];
+    for (const listener of listeners) {
+      const result = listener(state);
+      if (result !== undefined) {
+        pending.push(result);
+      }
+    }
+    return Promise.all(pending);
+  };
+
+  // Returns whether the state changed.
+  const updateLocation = (url: URL): boolean => {
+    if (state.location?.url.href === url.href) {
+      return false;
+    }
+    const location = toLocation(url);
+    const matches = location === null ? [] : toMatches(table.match(location.pathname), location.searchParams);
+    state = { location, matches, blocked: null };
+    return true;
+  };
+
+  const setLocation = (url: URL): Promise<unknown> => (updateLocation(url) ? notify() : Promise.resolve());
+
+  const setBlocked = (blocked: BlockedNavigation | null): void => {
+    state = { ...state, blocked };
+    void notify();
+  };
+
+  const settle = async (result: NavigationResult): Promise<boolean> => {
+    try {
+      // Awaiting both handles `committed`, which rejects along with `finished` and with the same error.
+      await Promise.all([result.committed, result.finished]);
+      return true;
+    } catch (error) {
+      if (isAbortError(error)) {
+        return false;
+      }
+      throw error;
+    }
+  };
+
+  const hold = (event: NavigateEvent, navigation: Navigation): void => {
+    const url = new URL(event.destination.url);
+    const { navigationType } = event;
+    const destination = event.destination;
+    const blocked: BlockedNavigation = {
+      url,
+      proceed() {
+        if (state.blocked !== blocked) {
+          return;
+        }
+        setBlocked(null);
+        isBypassingBlockers = true;
+        const result =
+          navigationType === "traverse"
+            ? navigation.traverseTo(destination.key)
+            : navigationType === "reload"
+              ? navigation.reload()
+              : navigation.navigate(url.href, { history: navigationType, state: destination.getState() });
+        void (async () => {
+          try {
+            await settle(result);
+          } catch (error) {
+            // Nothing awaits `proceed()`, so report the failure as an uncaught error would be.
+            globalThis.reportError(error);
+          } finally {
+            // A navigation that failed before its `navigate` event, such as a traversal to an entry that is
+            // gone, must not let the next one past the blockers.
+            isBypassingBlockers = false;
+          }
+        })();
+      },
+      cancel() {
+        if (state.blocked === blocked) {
+          setBlocked(null);
+        }
+      },
+    };
+    setBlocked(blocked);
+  };
+
+  // Whether the router handles a navigation in this document; the browser loads a new one for any other.
+  const isInterceptable = (event: NavigateEvent, url: URL): boolean => {
+    if (!event.canIntercept || event.formData !== null || event.navigationType === "reload") {
+      return false;
+    }
+    const location = toLocation(url);
+    // A URL no route matches is left to the browser, so pages the app does not own still load.
+    return location !== null && table.match(location.pathname) !== null;
+  };
+
+  const onNavigate = (event: NavigateEvent): void => {
+    const navigation = getNavigation();
+    if (navigation === undefined || event.hashChange || event.downloadRequest !== null) {
+      return;
+    }
+    const url = new URL(event.destination.url);
+    const isIntercepted = isInterceptable(event, url);
+    // WebKit fires `beforeunload` before `navigate` for a navigation that leaves the document, so the
+    // user has answered the browser's prompt for this one already. See the package's AGENTS.md.
+    const isConfirmed = isLeaveConfirmed && !isIntercepted;
+    isLeaveConfirmed = false;
+    isUnloadAllowed = false;
+    if (isBypassingBlockers) {
+      isBypassingBlockers = false;
+      isUnloadAllowed = !isIntercepted;
+    } else if (!isConfirmed && event.cancelable && [...blockers].some((blocker) => blocker(url))) {
+      event.preventDefault();
+      hold(event, navigation);
+      return;
+    }
+    if (!isIntercepted) {
+      return;
+    }
+    interceptedUrl = url.href;
+    event.intercept({
+      scroll: "after-transition",
+      focusReset: "after-transition",
+      handler: async () => {
+        await setLocation(url);
+      },
+    });
+  };
+
+  const onEntryChange = (): void => {
+    const url = getNavigation()?.currentEntry?.url;
+    if (url === undefined || url === null) {
+      return;
+    }
+    if (url === interceptedUrl) {
+      interceptedUrl = null;
+      return;
+    }
+    void setLocation(new URL(url));
+  };
+
+  const onBeforeUnload = (event: BeforeUnloadEvent): void => {
+    if (isBypassingBlockers || isUnloadAllowed) {
+      return;
+    }
+    if ([...blockers].some((blocker) => blocker(null))) {
+      event.preventDefault();
+      isLeaveConfirmed = true;
+    }
+  };
+
+  const syncUnloadListener = (): void => {
+    if (starts > 0 && blockers.size > 0) {
+      globalThis.addEventListener?.("beforeunload", onBeforeUnload);
+    } else {
+      globalThis.removeEventListener?.("beforeunload", onBeforeUnload);
+    }
+  };
+
+  const currentUrl = (): URL | null => {
+    const url = getNavigation()?.currentEntry?.url;
+    return url === undefined || url === null ? null : new URL(url);
+  };
+
+  const requireNavigation = (): Navigation => {
+    const navigation = getNavigation();
+    if (navigation === undefined) {
+      throw new RouterError(
+        "router.unsupported_browser",
+        "This browser has no Navigation API, which the router needs.",
+      );
+    }
+    return navigation;
+  };
+
+  const href = (to: string, target: TargetInput = {}): string => {
+    const segments = table.segmentsOf.get(to) ?? parseTarget(to);
+    const pathname = buildPathname(to, segments, target.params ?? {});
+    const search = new URLSearchParams();
+    for (const [key, value] of Object.entries(target.search ?? {})) {
+      appendSearch(search, key, value, to);
+    }
+    const query = search.size > 0 ? `?${search}` : "";
+    const hash =
+      target.hash === undefined || target.hash === "" || target.hash === "#" ? "" : `#${target.hash.replace(/^#/, "")}`;
+    return `${basePath}${basePath !== "" && pathname === "/" ? "" : pathname}${query}${hash}`;
+  };
+
+  const router: Router<Routes> = {
+    routes: options.routes,
+    basePath,
+
+    start() {
+      const navigation = requireNavigation();
+      starts += 1;
+      if (starts === 1) {
+        navigation.addEventListener("navigate", onNavigate);
+        navigation.addEventListener("currententrychange", onEntryChange);
+        syncUnloadListener();
+        const url = currentUrl();
+        if (url !== null) {
+          void setLocation(url);
+        }
+      }
+      let isStopped = false;
+      return () => {
+        if (isStopped) {
+          return;
+        }
+        isStopped = true;
+        starts -= 1;
+        if (starts === 0) {
+          navigation.removeEventListener("navigate", onNavigate);
+          navigation.removeEventListener("currententrychange", onEntryChange);
+          syncUnloadListener();
+        }
+      };
+    },
+
+    getState() {
+      // Before `start()`, follow the current entry without notifying, so a first render can read it.
+      const url = starts === 0 ? currentUrl() : null;
+      if (url !== null) {
+        updateLocation(url);
+      }
+      return state;
+    },
+
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+
+    async navigate(to: string, target?: TargetInput) {
+      const url = href(to, target);
+      const navigation = requireNavigation();
+      return settle(
+        navigation.navigate(url, { history: target?.replace === true ? "replace" : "push", state: target?.state }),
+      );
+    },
+
+    href: href as Router<Routes>["href"],
+
+    match(path) {
+      if (!path.startsWith("/") || path.startsWith("//")) {
+        return [];
+      }
+      const url = new URL(path, LOCAL_ORIGIN);
+      return toMatches(table.match(url.pathname), url.searchParams);
+    },
+
+    block(blocker) {
+      // A wrapper, so the same function registered twice is removed once per call.
+      const entry: Blocker = (destination) => blocker(destination);
+      blockers.add(entry);
+      syncUnloadListener();
+      return () => {
+        blockers.delete(entry);
+        syncUnloadListener();
+        if (blockers.size === 0 && state.blocked !== null) {
+          setBlocked(null);
+        }
+      };
+    },
+  } as Router<Routes>;
+
+  return router;
+}

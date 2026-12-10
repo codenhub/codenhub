@@ -2,7 +2,15 @@
   "name": "@codenhub/router",
   "version": "0.0.2",
   "private": false,
-  "description": "Small browser router for TypeScript apps.",
+  "description": "Typed router built on the Navigation API, with React bindings: nested layouts, typed params and search, and navigation blocking.",
+  "keywords": [
+    "navigation-api",
+    "react",
+    "react-router",
+    "router",
+    "routing",
+    "typed-routes"
+  ],
   "homepage": "https://github.com/codenhub/codenhub/tree/main/packages/router",
   "license": "Apache-2.0",
   "repository": {
@@ -12,25 +20,34 @@
   },
   "files": [
     "dist",
+    "!dist/**/*.map",
     "docs",
     "llms.txt",
     "llms-full.txt"
   ],
   "type": "module",
+  "sideEffects": false,
   "main": "./dist/index.js",
   "module": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
-    }
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./react": {
+      "types": "./dist/react.d.ts",
+      "import": "./dist/react.js",
+      "default": "./dist/react.js"
+    },
+    "./package.json": "./package.json"
   },
   "publishConfig": {
     "access": "public"
   },
   "scripts": {
-    "build": "tsdown src/index.ts --format esm --dts --clean --no-fixed-extension",
+    "build": "tsdown",
     "dev": "pnpm --filter=@codenhub/router-dev dev",
     "debug": "pnpm build && pnpm --filter=@codenhub/router-debug dev",
     "prepublishOnly": "pnpm build && pnpm typecheck",
@@ -44,16 +61,32 @@
     "typecheck": "tsc -b"
   },
   "devDependencies": {
+    "@codenhub/error": "catalog:",
     "@playwright/test": "catalog:",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
     "@vitest/coverage-v8": "catalog:",
     "jsdom": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
     "tsdown": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
   },
+  "peerDependencies": {
+    "react": ">=19.0.0"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    }
+  },
   "codenhub": {
     "label": "Router",
     "status": "experimental",
-    "docs": {}
+    "docs": {
+      "reference": {}
+    }
   }
 }
