@@ -6,10 +6,12 @@ import type * as Cut from "../release/cut.ts";
 import { cutRelease, type CutResult } from "../release/cut.ts";
 import type { GitRunner } from "../release/published-tags.ts";
 import type { ReadinessCheck, ReadinessOptions, ReleaseRunner, SizeChecker } from "../release/readiness.ts";
+import { serializeSizeReport, type SizeReport } from "../release/size-report.ts";
+import type { MachineResult } from "../reporting/machine-output.ts";
 import { createReporter } from "../reporting/reporter.ts";
 import type { WorkspacePackage } from "../workspace/discover.ts";
 import { EXIT_FAILURE, EXIT_SUCCESS, type CommandContext, type CommandDefinition } from "./definition.ts";
-import { createReleaseCommand } from "./release-command.ts";
+import { createReleaseCommand, type ReleaseReadinessResult } from "./release-command.ts";
 
 vi.mock("../release/cut.ts", async (importOriginal) => ({
   ...(await importOriginal<typeof Cut>()),
@@ -104,7 +106,7 @@ async function runRelease(
   // The command has to finish before the captured output is read: an object
   // literal evaluates its properties in source order.
   const sizeChecker = overrides.sizeChecker ?? (async () => sizeReady);
-  const exitCode = await createReleaseCommand(resolver, readiness, git, sizeChecker).run(context);
+  const exitCode = await createReleaseCommand(resolver, readiness, git ?? fakeGit([], {}), sizeChecker).run(context);
   return { errors: errors.join("\n"), exitCode, output: lines.join("\n"), verified };
 }
 
@@ -332,5 +334,147 @@ describe("hub release --unreleased", () => {
 
     expect(result.errors).toContain("--unreleased and --cut");
     expect(result.exitCode).toBe(EXIT_FAILURE);
+  });
+});
+
+describe("hub release --json", () => {
+  const released: SizeReport = {
+    bundler: "rolldown@1.0.0",
+    entrypoints: { ".": { gzip: 400, minified: 1000, sha256: "a".repeat(64) } },
+  };
+  const measured: SizeReport = {
+    bundler: "rolldown@1.0.0",
+    entrypoints: { ".": { gzip: 450, minified: 1100, sha256: "b".repeat(64) } },
+  };
+  const measuredReady: SizeChecker = async () => ({ ...sizeReady, measured });
+
+  function parse(output: string): MachineResult<ReleaseReadinessResult> {
+    return JSON.parse(output) as MachineResult<ReleaseReadinessResult>;
+  }
+
+  it("refuses to verify first, since verification would print into the JSON", async () => {
+    const result = await runRelease([createPackage("@codenhub/error")], ["--json"]);
+
+    expect(result.verified).toEqual([]);
+    expect(result.errors).toContain("--json reports readiness alone; add --skip-verify");
+    expect(result.exitCode).toBe(EXIT_FAILURE);
+  });
+
+  it("reports each precondition, the size now and at the last release, and the tag to push", async () => {
+    const git = fakeGit(["@codenhub/error@0.9.0"], {
+      "@codenhub/error@0.9.0:packages/error/size.json": serializeSizeReport(released),
+    });
+
+    const result = await runRelease(
+      [createPackage("@codenhub/error")],
+      ["--json", "--skip-verify"],
+      EXIT_SUCCESS,
+      git,
+      {
+        sizeChecker: measuredReady,
+      },
+    );
+    const machine = parse(result.output);
+
+    expect(machine).toMatchObject({ command: "release", outcome: "passed", selection: ["@codenhub/error"] });
+    const [error] = machine.results;
+    expect(error).toMatchObject({ location: "packages/error", package: "@codenhub/error", version: "1.0.0" });
+    expect(error?.checks.map(({ name, status }) => `${name} ${status}`)).toEqual([
+      "version ready",
+      "worktree ready",
+      "tarball ready",
+      "translation ready",
+      "size ready",
+    ]);
+    expect(error?.checks.at(-1)).not.toHaveProperty("measured");
+    expect(error?.size).toEqual({ measured, released, releasedTag: "@codenhub/error@0.9.0" });
+    expect(error?.next).toEqual({
+      stage: "tag",
+      steps: [
+        "Merge the version into main",
+        'Tag the merge: git tag "@codenhub/error@1.0.0" && git push origin "@codenhub/error@1.0.0"',
+      ],
+    });
+    expect(result.exitCode).toBe(EXIT_SUCCESS);
+  });
+
+  it("tells a first release to publish by hand, with no earlier size to compare", async () => {
+    const result = await runRelease(
+      [createPackage("@codenhub/kbd")],
+      ["--json", "--skip-verify"],
+      EXIT_SUCCESS,
+      fakeGit([], {}),
+      {
+        sizeChecker: measuredReady,
+      },
+    );
+    const [kbd] = parse(result.output).results;
+
+    expect(kbd?.size).toEqual({ measured, released: null, releasedTag: null });
+    expect(kbd?.next.steps[1]).toContain('git tag "@codenhub/kbd@1.0.0" && pnpm hub publish @codenhub/kbd');
+  });
+
+  it("names each blocker as the next step, and reports no measurement for a package that did not build", async () => {
+    const unbuilt: ReadinessCheck = { detail: "@codenhub/error did not build", name: "size", status: "blocked" };
+
+    const result = await runRelease(
+      [createPackage("@codenhub/error")],
+      ["--json", "--skip-verify"],
+      EXIT_SUCCESS,
+      fakeGit([], {}),
+      {
+        sizeChecker: async () => unbuilt,
+      },
+    );
+    const machine = parse(result.output);
+
+    expect(machine.outcome).toBe("failed");
+    expect(machine.results[0]?.size.measured).toBeNull();
+    expect(machine.results[0]?.next).toEqual({ stage: "fix", steps: ["size: @codenhub/error did not build"] });
+    expect(result.exitCode).toBe(EXIT_FAILURE);
+  });
+
+  it("says to cut a new version when the manifest's version is already tagged", async () => {
+    const result = await runRelease(
+      [createPackage("@codenhub/error")],
+      ["--json", "--skip-verify"],
+      EXIT_SUCCESS,
+      fakeGit(["@codenhub/error@1.0.0"], {}),
+    );
+    const [error] = parse(result.output).results;
+
+    expect(error?.next.stage).toBe("cut");
+    expect(error?.next.steps[0]).toContain("pnpm hub release @codenhub/error --cut=");
+  });
+
+  it("keeps standard output to the JSON when the tags cannot be fetched", async () => {
+    const result = await runRelease(
+      [createPackage("@codenhub/error")],
+      ["--json", "--skip-verify"],
+      EXIT_SUCCESS,
+      fakeGit([], {}, false),
+    );
+
+    expect(result.errors).toContain("Could not fetch release tags from origin");
+    expect(parse(result.output).results).toHaveLength(1);
+  });
+
+  it("prints an empty result when no selected package is published", async () => {
+    const result = await runRelease([createPackage("@codenhub/tools", true)], ["--json", "--skip-verify"]);
+
+    expect(parse(result.output)).toMatchObject({ outcome: "passed", results: [], selection: [] });
+    expect(result.exitCode).toBe(EXIT_SUCCESS);
+  });
+
+  it("prints the next steps in the human report too", async () => {
+    const result = await runRelease(
+      [createPackage("@codenhub/error")],
+      ["--skip-verify"],
+      EXIT_SUCCESS,
+      fakeGit(["@codenhub/error@0.9.0"], {}),
+    );
+
+    expect(result.output).toContain("next:");
+    expect(result.output).toContain('2. Tag the merge: git tag "@codenhub/error@1.0.0"');
   });
 });

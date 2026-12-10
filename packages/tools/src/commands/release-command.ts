@@ -5,10 +5,13 @@ import {
   checkSize,
   readPackageReadiness,
   type PackageReadiness,
+  type ReadinessCheck,
   type ReadinessOptions,
   type SizeChecker,
 } from "../release/readiness.ts";
-import { readUnreleasedChanges } from "../release/unreleased.ts";
+import { parseSizeReport, SIZE_FILE, type SizeReport } from "../release/size-report.ts";
+import { readUnreleasedChanges, resolveLatestReleaseTag } from "../release/unreleased.ts";
+import { writeMachineResult } from "../reporting/machine-output.ts";
 import type { SummaryRow } from "../reporting/reporter.ts";
 import type { WorkspacePackage } from "../workspace/discover.ts";
 import { EXIT_FAILURE, EXIT_SUCCESS, type CommandContext, type CommandDefinition } from "./definition.ts";
@@ -33,8 +36,121 @@ function toSummaryRow(readiness: PackageReadiness): SummaryRow {
     : { detail: "ready to publish", label: readiness.workspacePackage.name, status: "passed" };
 }
 
-function report(context: CommandContext, results: readonly PackageReadiness[]): void {
-  for (const readiness of results) {
+/**
+ * Where a package stands on the way to npm, and what to run next.
+ *
+ * - `cut`: the manifest's version already has its release tag, so the next release starts by cutting a new version.
+ * - `fix`: a precondition blocks; `steps` names each blocker.
+ * - `tag`: nothing blocks, so the merge that carries this version is tagged, which publishes it.
+ * - `unknown`: git could not list the release tags, so the stage cannot be told.
+ */
+export type ReleaseStage = "cut" | "fix" | "tag" | "unknown";
+
+/** The next step towards publishing one package. */
+export interface ReleaseNextStep {
+  stage: ReleaseStage;
+  /** What to do, in order, with the exact commands. */
+  steps: string[];
+}
+
+/** What a package costs now and what it cost at its last release, entrypoint by entrypoint. */
+export interface ReleaseSize {
+  /** What the build measured now, or `null` when the package did not build. */
+  measured: SizeReport | null;
+  /** The newest release tag, pre-releases included, or `null` for a package never released. */
+  releasedTag: string | null;
+  /** The `size.json` that tag carries, or `null` when it carries none or there is no tag. */
+  released: SizeReport | null;
+}
+
+/** One package in `hub release --json`. */
+export interface ReleaseReadinessResult {
+  package: string;
+  /** Manifest version, or `null` when the manifest declares none. */
+  version: string | null;
+  /** Package directory relative to the repository root. */
+  location: string;
+  /** Every precondition, in reporting order. */
+  checks: ReadinessCheck[];
+  size: ReleaseSize;
+  next: ReleaseNextStep;
+}
+
+/**
+ * The steps that publish a cut version once it is merged. A first release is
+ * published by hand: npm cannot configure a trusted publisher for a name it
+ * does not have yet, so the workflow cannot publish it, and the tag is pushed
+ * once npm has it.
+ * @param name Package name.
+ * @param tag Release tag for the version, such as `@codenhub/error@0.4.0`.
+ * @param isFirstRelease Whether the package has no release tag yet.
+ * @returns The steps, each with its command.
+ */
+function tagSteps(name: string, tag: string, isFirstRelease: boolean): string[] {
+  return isFirstRelease
+    ? [
+        `On the merge, tag it and publish it from your machine, since this is the package's first release: git tag "${tag}" && pnpm hub publish ${name}`,
+        `Once npm has it, push the tag: git push origin "${tag}"`,
+      ]
+    : [`Tag the merge: git tag "${tag}" && git push origin "${tag}"`];
+}
+
+function planNext(
+  workspacePackage: WorkspacePackage,
+  checks: readonly ReadinessCheck[],
+  tags: readonly string[] | undefined,
+): ReleaseNextStep {
+  if (tags === undefined) {
+    return { stage: "unknown", steps: ["git could not list the release tags; run `git tag --list` to see why"] };
+  }
+  const { name } = workspacePackage;
+  const { version } = workspacePackage.manifest;
+  const tag = typeof version === "string" ? `${name}@${version}` : undefined;
+  if (tag !== undefined && tags.includes(tag)) {
+    return {
+      stage: "cut",
+      steps: [`${tag} is released; cut the next version: pnpm hub release ${name} --cut=<major|minor|patch|version>`],
+    };
+  }
+  const blockers = checks.filter(({ status }) => status === "blocked");
+  if (tag === undefined || blockers.length > 0) {
+    return { stage: "fix", steps: blockers.map((check) => `${check.name}: ${check.detail}`) };
+  }
+  return {
+    stage: "tag",
+    steps: [
+      "Merge the version into main",
+      ...tagSteps(name, tag, !tags.some((candidate) => candidate.startsWith(`${name}@`))),
+    ],
+  };
+}
+
+async function readReleasedSize(
+  workspacePackage: WorkspacePackage,
+  tag: string | undefined,
+  root: string,
+  git: GitRunner,
+): Promise<SizeReport | null> {
+  if (tag === undefined) {
+    return null;
+  }
+  const shown = await git(["show", `${tag}:${workspacePackage.location}/${SIZE_FILE}`], root);
+  if (!shown.isSuccess) {
+    return null;
+  }
+  try {
+    return parseSizeReport(shown.stdout, `${SIZE_FILE} at ${tag}`);
+  } catch {
+    return null;
+  }
+}
+
+function report(
+  context: CommandContext,
+  results: readonly PackageReadiness[],
+  plans: readonly ReleaseNextStep[],
+): void {
+  results.forEach((readiness, index) => {
     context.reporter.blank();
     context.reporter.step(readiness.workspacePackage.name);
     for (const check of readiness.checks) {
@@ -42,7 +158,12 @@ function report(context: CommandContext, results: readonly PackageReadiness[]): 
       context.reporter.info(`  ${marker}  ${check.name}`);
       context.reporter.detail(`         ${check.detail}`);
     }
-  }
+    const plan = plans[index];
+    if (plan !== undefined && plan.stage !== "fix") {
+      context.reporter.info("  next:");
+      plan.steps.forEach((step, number) => context.reporter.detail(`    ${number + 1}. ${step}`));
+    }
+  });
   context.reporter.blank();
   context.reporter.summarize(results.map(toSummaryRow));
 }
@@ -109,16 +230,7 @@ async function runCut(context: CommandContext, requested: string, git: GitRunner
         `Fill in ${workspacePackage.location}/docs/changelog/${result.version}.md`,
         "Run `pnpm generate` and commit it with everything above, then merge",
       ];
-  if (isFirstRelease) {
-    // npm cannot configure a trusted publisher for a name it does not have yet,
-    // so the workflow cannot publish it; the tag is pushed once npm has it.
-    steps.push(
-      `On the merge, tag it and publish it from your machine, since this is the package's first release: git tag "${result.tag}" && pnpm hub publish ${workspacePackage.name}`,
-      `Once npm has it, push the tag: git push origin "${result.tag}"`,
-    );
-  } else {
-    steps.push(`Tag the merge: git tag "${result.tag}" && git push origin "${result.tag}"`);
-  }
+  steps.push(...tagSteps(workspacePackage.name, result.tag, isFirstRelease));
   steps.forEach((step, index) => context.reporter.detail(`  ${index + 1}. ${step}`));
   return EXIT_SUCCESS;
 }
@@ -230,6 +342,9 @@ export function createReleaseCommand(
 
       if (publishable.length === 0) {
         context.reporter.warn("No selected package is published.");
+        if (context.options.wantsJson && !unreleased) {
+          writeMachineResult(context.reporter, { command: "release", outcome: "passed", results: [], selection: [] });
+        }
         return EXIT_SUCCESS;
       }
 
@@ -237,6 +352,13 @@ export function createReleaseCommand(
         return runUnreleased(context, publishable, git);
       }
 
+      const wantsJson = context.options.wantsJson;
+      if (wantsJson && !context.passthrough.includes(SKIP_VERIFY_FLAG)) {
+        context.reporter.error(
+          `--json reports readiness alone; add ${SKIP_VERIFY_FLAG}, and run \`pnpm hub verify\` on its own when you need it.`,
+        );
+        return EXIT_FAILURE;
+      }
       if (!context.passthrough.includes(SKIP_VERIFY_FLAG)) {
         const resolveCommand = resolver ?? (await import("./registry.ts")).resolveCommand;
         const exitCode = await resolveCommand("verify").run({ ...context, passthrough: [] });
@@ -255,16 +377,52 @@ export function createReleaseCommand(
       const sizeChecks = await mapSeries(publishable, async (workspacePackage) =>
         sizeChecker(workspacePackage, context.options.timeoutMs),
       );
-      const results = reports.map((result, index) => ({
-        ...result,
-        checks: [...result.checks, sizeChecks[index]!],
-      }));
-      report(context, results);
+      const results = reports.map((result, index) => {
+        const { detail, name, status } = sizeChecks[index]!;
+        return { ...result, checks: [...result.checks, { detail, name, status }] };
+      });
 
+      // Fetched first, as `--cut` and `--unreleased` do: a stale local tag list
+      // would take a released version for one waiting to be tagged.
+      const root = context.workspace.root;
+      if (!(await fetchReleaseTags(root, git))) {
+        context.reporter.warn("Could not fetch release tags from origin; using local tags.");
+      }
+      const tags = await listTags(root, git).catch(() => undefined);
+      const plans = results.map(({ checks, workspacePackage }) => planNext(workspacePackage, checks, tags));
       const blocked = results.some(({ checks }) => checks.some(({ status }) => status === "blocked"));
+
+      if (wantsJson) {
+        const machine = await Promise.all(
+          results.map(async ({ checks, workspacePackage }, index): Promise<ReleaseReadinessResult> => {
+            const releasedTag = tags === undefined ? undefined : resolveLatestReleaseTag(workspacePackage.name, tags);
+            const { version } = workspacePackage.manifest;
+            return {
+              checks,
+              location: workspacePackage.location,
+              next: plans[index]!,
+              package: workspacePackage.name,
+              size: {
+                measured: sizeChecks[index]?.measured ?? null,
+                released: await readReleasedSize(workspacePackage, releasedTag, root, git),
+                releasedTag: releasedTag ?? null,
+              },
+              version: typeof version === "string" ? version : null,
+            };
+          }),
+        );
+        writeMachineResult(context.reporter, {
+          command: "release",
+          outcome: blocked ? "failed" : "passed",
+          results: machine,
+          selection: machine.map(({ package: name }) => name),
+        });
+      } else {
+        report(context, results, plans);
+      }
       return blocked ? EXIT_FAILURE : EXIT_SUCCESS;
     },
     summary: "Report whether the selected packages could be published, or what each would release next.",
-    usage: "hub release [targets...] [--cut=<version|major|minor|patch> | --unreleased] [--skip-verify]",
+    usage: "hub release [targets...] [--cut=<version|major|minor|patch> | --unreleased] [--skip-verify] [--json]",
   };
 }

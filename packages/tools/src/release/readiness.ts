@@ -1,7 +1,7 @@
 import type { TranslationDriftReport } from "../documentation/translations.ts";
 import { execute } from "../process/execute.ts";
 import type { WorkspacePackage } from "../workspace/discover.ts";
-import { SIZE_FILE } from "./size-report.ts";
+import { SIZE_FILE, type SizeReport } from "./size-report.ts";
 
 /** How many uncommitted paths the `worktree` block names before it only counts the rest. */
 const MAX_LISTED_CHANGES = 5;
@@ -268,8 +268,14 @@ async function checkTranslations(workspacePackage: WorkspacePackage, read: Trans
     : { detail: problems.join("; "), name: "translation", status: "blocked" };
 }
 
+/** The `size` precondition, with what the package measured when its build succeeded. */
+export interface SizeCheck extends ReadinessCheck {
+  /** What the build measured now. Absent when the package did not build or could not be measured. */
+  measured?: SizeReport;
+}
+
 /** The `size` precondition: re-measures a package and compares it with its `size.json`. */
-export type SizeChecker = (workspacePackage: WorkspacePackage, timeoutMs?: number) => Promise<ReadinessCheck>;
+export type SizeChecker = (workspacePackage: WorkspacePackage, timeoutMs?: number) => Promise<SizeCheck>;
 
 /**
  * The `size` precondition, loaded on first use so that every other `hub`

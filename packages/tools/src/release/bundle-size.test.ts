@@ -326,16 +326,22 @@ describe("checkBundleSize", () => {
 
     const check = await checkBundleSize(workspacePackage, { build: built });
 
-    expect(check).toEqual({ detail: "size.json matches 1 measured entrypoint(s)", name: "size", status: "ready" });
+    expect(check).toEqual({
+      detail: "size.json matches 1 measured entrypoint(s)",
+      measured: await measurePackage(workspacePackage, { build: built }),
+      name: "size",
+      status: "ready",
+    });
   });
 
-  it("blocks when size.json is missing", async () => {
+  it("blocks when size.json is missing, and still reports what the build measured", async () => {
     const directory = await createBuiltPackage();
 
     const check = await checkBundleSize(createPackage(directory), { build: built });
 
     expect(check.status).toBe("blocked");
     expect(check.detail).toContain("no size.json");
+    expect(Object.keys(check.measured?.entrypoints ?? {})).toEqual(["."]);
   });
 
   it("reports a size.json it cannot read as unreadable, not as missing", async () => {
@@ -379,5 +385,6 @@ describe("checkBundleSize", () => {
     expect(unreadable.detail).toContain("is not a size report");
     expect(unbuilt).toMatchObject({ name: "size", status: "blocked" });
     expect(unbuilt.detail).toContain("did not build");
+    expect(unbuilt.measured).toBeUndefined();
   });
 });
