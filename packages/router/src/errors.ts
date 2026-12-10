@@ -1,0 +1,62 @@
+import type { ErrorFeedback } from "@codenhub/error";
+
+/** Why a router call failed, as {@link RouterError.code} names it. */
+export type RouterErrorCode =
+  /** A route pattern, the route tree, or `basePath` is not valid. Thrown by `createRouter`. */
+  | "router.invalid_route"
+  /** A navigation or href target cannot be built, such as a pattern with a required param left empty. */
+  | "router.invalid_target"
+  /** `useRoute` was called for a route that is not part of the active match. */
+  | "router.inactive_route"
+  /** A React binding was used outside `RouterProvider` or `Routes`. */
+  | "router.missing_provider"
+  /** The browser has no Navigation API, so the router cannot handle navigation. */
+  | "router.unsupported_browser";
+
+/**
+ * A router call that failed, with a stable {@link RouterError.code} to branch on.
+ *
+ * @remarks
+ * Messages name route patterns and param names, which come from the application's code, never param
+ * or search values, which come from the URL.
+ */
+export class RouterError extends Error {
+  /** Stable failure category. */
+  readonly code: RouterErrorCode;
+
+  /**
+   * @param code - The failure category.
+   * @param message - What failed, for the developer reading the error.
+   */
+  constructor(code: RouterErrorCode, message: string) {
+    super(message);
+    this.name = "RouterError";
+    this.code = code;
+  }
+}
+
+const DEVELOPER_MESSAGE =
+  "Something went wrong on our side, and it isn't caused by anything you did. Contact support if it keeps happening.";
+
+/**
+ * End-user feedback for the {@link RouterErrorCode}s a person using the app can meet, for registering
+ * in an `@codenhub/error` registry. Codes that only surface during development are left out.
+ *
+ * @example
+ * With `getErrorRegistry` imported from `@codenhub/error`:
+ * ```ts
+ * getErrorRegistry().codes.addList(Object.entries(routerErrors));
+ * ```
+ */
+// `satisfies` rather than a type annotation, so the published declarations do not import
+// `@codenhub/error`, which is only a dev dependency.
+export const routerErrors = {
+  "router.unsupported_browser": {
+    message: "This browser is too old to open this app. Update your browser and try again.",
+    source: "router",
+  },
+  "router.invalid_target": {
+    message: DEVELOPER_MESSAGE,
+    source: "router",
+  },
+} as const satisfies Readonly<Partial<Record<RouterErrorCode, ErrorFeedback>>>;

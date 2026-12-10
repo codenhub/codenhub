@@ -1,0 +1,112 @@
+---
+status: APPROVED
+last_updated: 2026-12-10
+scope: The public surface and behavior of `@codenhub/router` and `@codenhub/router/react`, with the reason for each choice and the alternatives it rejected.
+---
+
+# Router design
+
+`@codenhub/router` aims to be the default answer to "what should I use for routing?" in a TypeScript app: smaller and simpler than React Router and TanStack Router, with type safety comparable to TanStack Router's, built on platform APIs instead of reimplementing them. The size of the consumer's bundle comes first; the size of the published package comes second.
+
+This design replaces the 0.0.x API (`createRouter().on()`, `notFound()`, `data-router-link`, `shouldInterceptLinks`) entirely, with no compatibility layer, because no consumer depends on it. Direction and deliberately excluded work are in [roadmap.md](roadmap.md).
+
+## Entry points
+
+| Import path              | Contents                                                                                                                    |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
+| `@codenhub/router`       | Framework-free core: `createRouter`, `route`, matching, href building, navigation, blocking, `RouterError`, `routerErrors`. |
+| `@codenhub/router/react` | React bindings: `RouterProvider`, `Outlet`, `Link`, `useRoute`, `useMatch`, `useNavigate`, `useBlocker`, `Routes`, `Route`. |
+
+React is an optional peer dependency, as in `@codenhub/error`. The package is marked `"sideEffects": false`, so an app drops every export it does not import, including `Routes` and `Route`.
+
+Rejected: React only, which gives up the vanilla and other-framework cases the package exists to answer. Rejected: React and Svelte bindings at once, which doubles the binding work before one binding has a real consumer; a Svelte binding is additive later.
+
+## Defining routes
+
+Routes are declared once, as a tree of `route(pattern, options)` calls passed to `createRouter({ routes, basePath })`. A child's pattern is relative to its parent. Route options are `children`, `search`, and adapter-owned fields such as React's `component`; the core treats a route tree as plain data and does not know which adapter reads it.
+
+```tsx
+export const router = createRouter({
+  basePath: "/app",
+  routes: [
+    route("/", { component: Home }),
+    route("/users", {
+      component: UsersLayout,
+      children: [route("/", { component: UserList }), route("/:id", { component: UserPage, search: (s) => ({ tab: s.get("tab") === "posts" ? "posts" : "profile" }) })],
+    }),
+    route("/*", { component: NotFound }),
+  ],
+});
+
+declare module "@codenhub/router" {
+  interface Register {
+    router: typeof router;
+  }
+}
+```
+
+- **Routes are identified by their full pattern**, such as `"/users/:id"`. Rejected: a separate route name, which gives every route two identifiers to keep in step, where the pattern already reads like the URL.
+- **`Register` types the whole app.** One module augmentation types every `Link`, `useRoute`, `useMatch`, and `navigate` without per-file imports. Rejected: a `bindRouter(router)` factory returning typed components, which needs no augmentation but makes the app import `Link` from its own module and breaks the package's own components and examples, which must import from the package.
+- **`search` is a plain function** from `URLSearchParams` to the route's search type. Any validator fits, including `@codenhub/validation` and zod, and hand-written parsing needs no library. Rejected: accepting a schema type, such as Standard Schema, which adds a contract for something one line of glue already does.
+- **There is no `notFound` API.** A `/*` route is the catch-all, at any level of the tree.
+- **Lazy routes need no API.** `component: lazy(() => import("./User"))` works because navigations render in a transition.
+- **File-based routing is possible but not planned.** If added, it would be a build plugin that generates a route tree file of `route()` calls, so it would cost nothing at runtime and keep the types.
+
+### JSX routes
+
+`<Routes><Route path="/users/:id" component={User} /></Routes>`, from `@codenhub/router/react`, collects its children into the same route tree at render time, for apps that prefer declaring routes in JSX. Routes declared this way are not typed: TypeScript cannot see routes that exist only at render time, so `Link` accepts any string and params are `Record<string, string>`. The public docs state this cost where they present `Routes`.
+
+## Matching
+
+Matching is a pure function of the route tree and a pathname. It needs no browser, so it runs unchanged in tests and in Node.
+
+- **Syntax:** static segments, `:name`, optional `:name?`, and a trailing `*` splat, exposed as `params["*"]`. Any other syntax throws when the router is created. The same grammar is parsed at the type level to infer params, so a pattern has the same params in the types as at runtime. Validation happens only at runtime: `route("/bad//route")` type-checks, and `createRouter` throws for it. Rejected: `URLPattern`, whose regex groups and modifiers cannot be typed, and which would make the types and the runtime disagree about what a pattern matches.
+- **Specificity decides, not declaration order.** At each segment, static beats `:param`, which beats optional, which beats `*`. `/users/new` beats `/users/:id` whichever is declared first. Rejected: first match in declaration order, as in wouter, where reordering routes silently changes which one renders.
+- **Trailing slash:** a pathname with a trailing slash matches the route without one. Built hrefs never end in a slash, except the root.
+- **Case:** matching is case-sensitive, as URL paths are.
+- **Encoding:** params are percent-decoded. A segment that does not decode, such as `%E0%A4`, makes that route miss, so the URL falls through to a catch-all; matching never throws on a URL.
+- **Reserved names:** a param named `__proto__`, `constructor`, or `prototype` throws when the router is created. Params are null-prototype objects.
+- **Hash** is exposed on the match and never matched.
+
+## Navigation
+
+Browser integration uses the Navigation API, which every major engine supports from Chrome 105 (the first with `intercept()`), Firefox 147, and Safari 26.2. The router requires it and has no History API fallback. Rejected: a `pushState` and `popstate` fallback, which reimplements link interception, scroll restoration, and focus handling that the Navigation API provides, adds code to every consumer's bundle, and doubles the browser test matrix, for browsers from before 2026. The cost is that older browsers, including iOS 26.1 and earlier, are not supported; the public docs state the minimum versions.
+
+- **Plain links route themselves.** The router listens to the `navigate` event and intercepts a navigation when it can be intercepted, is same-origin, is under `basePath`, is not a download, is not a fragment-only change, and its URL matches a route. `Link` is a typed `<a>` with no click handler.
+- **A URL that matches no route loads normally.** Without a `/*` route, such a navigation is not intercepted, so server-rendered pages beside the app keep working. Rejected: intercepting every URL under `basePath`, which traps links to non-app pages inside the app.
+- **`navigate(to, options)`** calls `navigation.navigate()` with `history: "push"` or `"replace"` and `state`, and resolves `true` when the navigation finishes or `false` when a blocker or a newer navigation cancelled it. Rejected: rejecting on cancellation, which turns an expected outcome, the user staying on a dirty form, into an error every caller must catch.
+- **The core is usable alone.** `start()`, `getState()`, `subscribe()`, `match()`, and `block()` are public, so other bindings and apps without a framework use the same router. A listener may return a promise, and the intercept handler waits for it, so an adapter decides when the new page is on screen.
+- **Scroll and focus** use the Navigation API's `scroll: "after-transition"` and `focusReset: "after-transition"`: the browser restores scroll on back and forward, scrolls to the top or to the fragment on a new entry, and resets focus. The intercept handler resolves only after the adapter has rendered the new route, so both happen against the new content. Titles and route-change announcements stay with the app.
+
+## Blocking
+
+`router.block(fn)` and React's `useBlocker(when)` cancel a navigation while a condition holds and expose the held navigation as `{ url, proceed(), cancel() }`, `null` when none is held, so the app shows its own dialog. `proceed()` re-issues the cancelled navigation, using `traverseTo(key)` for back and forward.
+
+- Link clicks, `navigate()`, and reloads are always cancelable.
+- A link leaving the app is held like any other navigation, with its URL. Leaving without a `navigate` event, such as closing the tab, calls blockers with `null` and is guarded with `beforeunload`, which shows the browser's own prompt. The router listens for `beforeunload` only while a blocker is registered, so other pages stay eligible for the back-forward cache, and a `proceed()` that leaves the document does not prompt again.
+- **WebKit fires `beforeunload` before `navigate`** for a navigation that leaves the document, so its native prompt comes first. When that prompt was confirmed, the next leaving navigation is let through instead of showing the app's dialog as well. The package's `AGENTS.md` records the evidence.
+- **Back and forward are held when the browser allows it.** The specification makes a traversal cancelable only after a user interaction, once per interaction. Chromium, Firefox, and WebKit all let the page cancel both its own back button and the browser's (Playwright 1.63, WebKit 26.6). When the `navigate` event is not cancelable, the navigation proceeds. After a cancelled traversal, WebKit breaks the session history: the next `back()` or `traverseTo()` reloads the page, and the browser's back button skips an entry, on pages without the router too. The router does not work around it; the browser tests mark it as an expected WebKit failure, and the public docs state it.
+
+## React bindings
+
+- **`RouterProvider`** starts the router, subscribes with a listener that returns a promise resolved once React commits the new route, and renders the matched chain from the root; each layout renders the next level with **`Outlet`**.
+- **Navigations render in `startTransition`**, so a lazy route keeps the current page on screen instead of showing a Suspense fallback. Rejected: `useSyncExternalStore`, whose updates are always synchronous and so show the fallback.
+- **React 19 is the peer range** (`>=19`): both consumers use it, and the bindings are tested only against it.
+- **`useRoute(pattern)`** returns typed `params`, `search`, `pathname`, and `hash`, and throws a `RouterError` when that route is not active. A component rendered by a route always has its route active, so a nullable result would force a check on every call for a case that only a misplaced hook reaches. Rejected: returning `null`.
+- **`useMatch(pattern)`** returns the match or `null`, for code that runs whether or not the route is active, such as navigation menus.
+- **`Link`** renders an `<a>` whose `href` includes `basePath`, takes typed `to`, `params`, and `search`, and sets `aria-current="page"` when its target is the current location. `search` values are serialized with arrays as repeated keys and `undefined` omitted.
+- **`useNavigate()`** returns the router's typed `navigate`.
+
+## Errors
+
+The package follows [the errors spec](../../../../docs/specs/errors.md): a `RouterError` with a `code`, and a `routerErrors` registry preset.
+
+- An invalid pattern, a duplicate pattern, or a reserved param name throws when the router is created, so the mistake surfaces at startup, not on the navigation that reaches it.
+- `navigate()` with an invalid target rejects with a `RouterError`.
+- An error thrown by a `search` function propagates to the rendering adapter, in React to the nearest error boundary. The public docs advise returning defaults instead of throwing. The router has no error-route concept, because error boundaries already cover rendering errors.
+
+## Testing
+
+- **Unit tests** with Vitest cover pattern parsing, ranking, decoding, href building, and search serialization, and type tests with `expectTypeOf` cover param, search, and link inference.
+- **Browser tests** with Playwright run on Chromium, Firefox, and WebKit, because jsdom has no Navigation API. They cover interception, the full load on a miss, `basePath`, scroll and focus after a lazy route, blocking, and the traversal cancel behavior of each engine.
+- **A size budget** in `size.json`, written at release, guards each entry point. The targets are about 3 kB gzipped for the core and about 1.5 kB for `/react`. Measured on 2026-12-10 for an app importing `createRouter` and `route`: 3.5 kB for the core, 1.2 kB more for the React hooks and components, and 4.5 kB for `Routes` and `Route` with the core.

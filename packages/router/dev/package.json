@@ -10,6 +10,8 @@
     "@codenhub/router": "workspace:*",
     "@codenhub/styles": "workspace:*",
     "@tailwindcss/vite": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
     "tailwindcss": "catalog:",
     "vite": "catalog:"
   }

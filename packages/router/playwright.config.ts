@@ -9,12 +9,12 @@ export default defineConfig({
   webServer: [
     {
       command: "pnpm --filter=@codenhub/router-dev dev",
-      url: "http://localhost:5187",
+      url: "http://localhost:5187/app/",
       reuseExistingServer: !process.env.CI,
     },
     {
       command: "pnpm --filter=@codenhub/router-debug dev",
-      url: "http://localhost:5188",
+      url: "http://localhost:5188/app/",
       reuseExistingServer: !process.env.CI,
     },
   ],

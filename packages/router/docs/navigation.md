@@ -1,0 +1,82 @@
+---
+title: Navigation and blocking
+description: Navigate from code, run an app under a base path, hold navigations while changes are unsaved, and use the router without React.
+order: 3
+---
+
+# Navigation and blocking
+
+## Navigating from code
+
+`router.navigate(pattern, options)`, which [`useNavigate()`](react.md#navigating-from-code) returns in React, takes the same pattern, `params`, `search`, and `hash` as `<Link>`, plus `replace` and `state`:
+
+```ts
+const isDone = await router.navigate("/notes/:id", { params: { id: "42" }, replace: true });
+```
+
+It resolves to `true` once the navigation finishes, after the new page has rendered, and to `false` when the navigation did not happen: a blocker held it, or a newer navigation replaced it. It rejects with a `RouterError` for a mistake in the call: `router.invalid_target` when the URL cannot be built, such as an empty required param or a search value that is an object, and `router.unsupported_browser` without the Navigation API. It also rejects with a `subscribe` listener's own error when that listener throws or rejects while the new page renders.
+
+`router.href(pattern, options)` builds the same URL as a string, without navigating, and `router.match(path)` returns the route chain an app-local path such as `/notes/42?mode=edit` would render, or an empty array when nothing matches.
+
+## Apps under a base path
+
+When the app lives under a path such as `https://example.com/app/`, pass `basePath`:
+
+```ts
+const router = createRouter({ routes, basePath: "/app" });
+```
+
+Patterns stay relative to it: `/notes/:id` matches `/app/notes/42`, every href includes the prefix, and `useRoute(...).pathname` leaves it out. URLs outside the base path are not routed, so links to the rest of the site are ordinary page loads. `href("/")` is `/app`.
+
+The router only handles navigations inside a page that is already open. Opening `/app/notes/42` directly, or reloading it, asks the server, so configure the server to answer every path under the base path with the app's page.
+
+## Unsaved changes
+
+`useBlocker(when)` holds navigations away from the page while `when` is `true`, and returns the held navigation so the app can ask the user:
+
+```tsx
+function NoteEditor() {
+  const [isDirty, setIsDirty] = useState(false);
+  const blocked = useBlocker(isDirty);
+  return (
+    <>
+      <Editor onChange={() => setIsDirty(true)} />
+      {blocked && <ConfirmDialog message="Discard your changes?" onConfirm={() => blocked.proceed()} onCancel={() => blocked.cancel()} />}
+    </>
+  );
+}
+```
+
+`proceed()` runs the navigation again past every blocker; `cancel()` drops it. Either way, `blocked` goes back to `null`. Without React, `router.block(blocker)` registers a blocker, returns a function that removes it, and the held navigation is `router.getState().blocked`.
+
+Instead of a boolean, `when` can be a function of the destination `URL`, deciding per navigation, such as letting the editor's own tabs through:
+
+```ts
+useBlocker((destination) => isDirty && !/^\/notes\/42(\/|$)/.test(destination?.pathname ?? ""));
+```
+
+A link to another site or outside the base path is held too, with its URL as the destination. The destination is `null` when the browser is leaving the page without telling the router where to: the tab closing, the reload button, or an address typed in. A form that posts is never held, since the router could not send it again with its body; submitting one is asked about the same way, with `null`. A page being left that way cannot show its own dialog, so while a blocker returns `true` for `null`, the browser shows its own "Leave site?" prompt. The router listens for that only while a blocker is registered, so pages without one stay eligible for the browser's back-forward cache.
+
+### Back and forward
+
+The router holds a back or forward navigation the same way, but only when the browser lets the page cancel it. Browsers allow that once per user interaction, so a page cannot trap someone who presses Back repeatedly. When it is not allowed, the navigation happens and the blocker is not asked.
+
+### Safari
+
+Safari differs from Chrome, Edge, and Firefox in two ways, both checked with Safari 26 (WebKit 26.6):
+
+- **A link that leaves the app shows the browser's prompt, not yours.** Safari asks the page about leaving before it tells the router about the navigation. For a link to another site or to a path outside the base path, the user sees the browser's "Leave site?" prompt. Answering it once is enough: the router does not ask again. Links inside the app show your dialog as in every browser.
+- **History breaks after a held back or forward.** After a page cancels a back or forward navigation, Safari's next back navigation from code reloads the page instead, and the browser's Back button skips an entry. This is a Safari bug that happens on pages without the router too, and the router does not work around it.
+
+## Without React
+
+The core runs without React: `router.start()` begins handling navigations and returns a function that stops; `router.subscribe(listener)` calls the listener after every state change; and `router.getState()` returns the current location, the active route chain, and the held navigation:
+
+```ts
+const stop = router.start();
+const unsubscribe = router.subscribe(async (state) => {
+  await render(state.matches);
+});
+```
+
+When a listener returns a promise, as above, the navigation finishes only once it settles, so the browser restores scroll and moves focus after the new page is on screen. `start()` calls may nest, and handling stops when each returned function has been called. Without the Navigation API, `start()` throws `router.unsupported_browser`.

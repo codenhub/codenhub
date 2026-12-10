@@ -1,11 +1,5 @@
 {
-  "compilerOptions": {
-    "composite": true,
-    "lib": ["DOM", "DOM.Iterable", "ES2022"],
-    "module": "Preserve",
-    "moduleResolution": "bundler",
-    "noEmit": true
-  },
-  "extends": "../../tsconfig.json",
-  "include": ["src/**/*"]
+  "compilerOptions": { "composite": true, "noEmit": true },
+  "files": [],
+  "references": [{ "path": "./tsconfig.src.json" }, { "path": "./tsconfig.test.json" }]
 }

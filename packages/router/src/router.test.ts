@@ -1,0 +1,751 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { RouterError } from "./errors";
+import { createRouter, route } from "./router";
+import { asNavigation, FakeNavigation } from "./test-support";
+import type { AnyRoute, RouterState } from "./types";
+
+const routes = [
+  route("/", {}),
+  route("/users", {
+    search: (params) => ({ q: params.get("q") ?? "" }),
+    children: [route("/"), route("/:id", { search: (params) => ({ tab: params.get("tab") ?? "profile" }) })],
+  }),
+  route("/broken", {
+    search: (): Record<string, never> => {
+      throw new Error("bad search");
+    },
+  }),
+] as const;
+
+const stops: (() => void)[] = [];
+
+const setup = (options: { url?: string; basePath?: string; routes?: readonly AnyRoute[] } = {}) => {
+  const navigation = new FakeNavigation(options.url ?? "https://app.test/");
+  const router = createRouter({
+    routes: (options.routes ?? routes) as typeof routes,
+    navigation: asNavigation(navigation),
+    ...(options.basePath === undefined ? {} : { basePath: options.basePath }),
+  });
+  const states: RouterState[] = [];
+  router.subscribe((state) => {
+    states.push(state);
+  });
+  return { navigation, router, states, start: () => stops.push(router.start()) };
+};
+
+const patternsOf = (state: RouterState): string[] => state.matches.map((match) => match.pattern);
+
+afterEach(() => {
+  for (const stop of stops.splice(0)) {
+    stop();
+  }
+  vi.restoreAllMocks();
+});
+
+describe("createRouter", () => {
+  it("rejects a basePath with params", () => {
+    expect(() => createRouter({ routes: [], basePath: "/:tenant" })).toThrow(
+      expect.objectContaining({
+        code: "router.invalid_route",
+        message: 'basePath "/:tenant" may only hold static segments.',
+      }),
+    );
+  });
+
+  it("rejects a basePath that is not a path", () => {
+    expect(() => createRouter({ routes: [], basePath: "app" })).toThrow(
+      expect.objectContaining({ code: "router.invalid_route" }),
+    );
+  });
+
+  it('normalizes a basePath of "/" to the whole origin', () => {
+    expect(createRouter({ routes: [], basePath: "/" }).basePath).toBe("");
+  });
+
+  it("does nothing until started", () => {
+    const { navigation, states } = setup();
+    void navigation.navigate("/users/1");
+    expect(navigation.loads).toEqual(["https://app.test/users/1"]);
+    expect(states).toEqual([]);
+  });
+});
+
+describe("start", () => {
+  it("fails with a RouterError when there is no Navigation API", () => {
+    const router = createRouter({ routes: [] });
+    expect(() => router.start()).toThrow(expect.objectContaining({ code: "router.unsupported_browser" }));
+  });
+
+  it("reads the current entry, from the root route to the leaf", () => {
+    const { router, start } = setup({ url: "https://app.test/users/42?tab=posts&q=x#top" });
+    start();
+    const state = router.getState();
+    expect(patternsOf(state)).toEqual(["/users", "/users/:id"]);
+    expect({ ...state.matches[1]?.params }).toEqual({ id: "42" });
+    expect(state.matches[1]?.search).toEqual({ q: "x", tab: "posts" });
+    expect(state.matches[0]?.search).toEqual({ q: "x" });
+    expect(state.location?.pathname).toBe("/users/42");
+    expect(state.location?.hash).toBe("#top");
+  });
+
+  it("removes the app's basePath from the location", () => {
+    const { router, start } = setup({ url: "https://app.test/app/users/1", basePath: "/app" });
+    start();
+    expect(router.getState().location?.pathname).toBe("/users/1");
+    expect(patternsOf(router.getState())).toEqual(["/users", "/users/:id"]);
+  });
+
+  it("treats the basePath itself as the root path", () => {
+    const { router, start } = setup({ url: "https://app.test/app", basePath: "/app" });
+    start();
+    expect(router.getState().location?.pathname).toBe("/");
+    expect(patternsOf(router.getState())).toEqual(["/"]);
+  });
+
+  it.each(["/café", "/my app", "/a[b]|c", "/a:b@c"])(
+    "recognizes the browser's spelling of the basePath %s",
+    (basePath) => {
+      const url = new URL(`${basePath}/users/1`, "https://app.test");
+      const { router, start } = setup({ url: url.href, basePath });
+      start();
+      expect(router.getState().location?.pathname).toBe("/users/1");
+      expect(router.href("/users/:id", { params: { id: "1" } })).toBe(url.pathname);
+    },
+  );
+
+  it("has no location outside the basePath, including paths that only start like it", () => {
+    const { router, start } = setup({ url: "https://app.test/apple", basePath: "/app" });
+    start();
+    expect(router.getState()).toEqual({ location: null, matches: [], blocked: null });
+  });
+
+  it("keeps handling navigations until every start is stopped", () => {
+    const { navigation, router } = setup();
+    const stopFirst = router.start();
+    const stopSecond = router.start();
+    stopFirst();
+    stopFirst();
+    void navigation.navigate("/users/1");
+    expect(navigation.interceptions).toHaveLength(1);
+    stopSecond();
+    void navigation.navigate("/users/2");
+    expect(navigation.loads).toEqual(["https://app.test/users/2"]);
+  });
+});
+
+describe("getState", () => {
+  it("follows the current entry before start without notifying", () => {
+    const { router, states } = setup({ url: "https://app.test/users/7" });
+    expect(patternsOf(router.getState())).toEqual(["/users", "/users/:id"]);
+    expect(states).toEqual([]);
+  });
+
+  it("returns the same object until the state changes", () => {
+    const { router, start } = setup();
+    start();
+    expect(router.getState()).toBe(router.getState());
+  });
+
+  it("returns an empty state without a Navigation API", () => {
+    expect(createRouter({ routes: [] }).getState()).toEqual({ location: null, matches: [], blocked: null });
+  });
+});
+
+describe("intercepting navigations", () => {
+  it("intercepts a navigation to a route, letting the browser restore scroll and focus after it", async () => {
+    const { navigation, router, states, start } = setup();
+    start();
+    await navigation.navigate("https://app.test/users/1").finished;
+    expect(navigation.interceptions).toEqual([
+      { url: "https://app.test/users/1", scroll: "after-transition", focusReset: "after-transition" },
+    ]);
+    expect(navigation.loads).toEqual([]);
+    expect(patternsOf(router.getState())).toEqual(["/users", "/users/:id"]);
+    expect(states.at(-1)).toBe(router.getState());
+  });
+
+  it("notifies once per navigation", async () => {
+    const { navigation, states, start } = setup();
+    start();
+    states.length = 0;
+    await navigation.navigate("/users/1").finished;
+    expect(states).toHaveLength(1);
+  });
+
+  it("leaves a URL no route matches to the browser", () => {
+    const { navigation, start } = setup();
+    start();
+    void navigation.navigate("/admin");
+    expect(navigation.interceptions).toEqual([]);
+    expect(navigation.loads).toEqual(["https://app.test/admin"]);
+  });
+
+  it("leaves a URL outside the basePath to the browser", () => {
+    const { navigation, start } = setup({ url: "https://app.test/app", basePath: "/app" });
+    start();
+    void navigation.navigate("/users/1");
+    expect(navigation.loads).toEqual(["https://app.test/users/1"]);
+  });
+
+  it("leaves a form submission to the browser, so the server receives the post", () => {
+    const { navigation, start } = setup();
+    start();
+    void navigation.submit("/users", new FormData());
+    expect(navigation.interceptions).toEqual([]);
+    expect(navigation.loads).toEqual(["https://app.test/users"]);
+  });
+
+  it("leaves a reload to the browser", () => {
+    const { navigation, start } = setup({ url: "https://app.test/users/1" });
+    start();
+    void navigation.reload();
+    expect(navigation.interceptions).toEqual([]);
+    expect(navigation.loads).toEqual(["https://app.test/users/1"]);
+  });
+
+  it("follows a fragment change without intercepting it", async () => {
+    const { navigation, router, start } = setup({ url: "https://app.test/users/1" });
+    start();
+    await navigation.navigate("#posts").finished;
+    expect(navigation.interceptions).toEqual([]);
+    expect(router.getState().location?.hash).toBe("#posts");
+    expect(patternsOf(router.getState())).toEqual(["/users", "/users/:id"]);
+  });
+
+  it("follows back and forward", async () => {
+    const { navigation, router, start } = setup();
+    start();
+    await navigation.navigate("/users/1").finished;
+    await navigation.back().finished;
+    expect(patternsOf(router.getState())).toEqual(["/"]);
+  });
+
+  it("finishes the navigation only once every listener's promise settles", async () => {
+    const { navigation, router, start } = setup();
+    let release = (): void => {};
+    router.subscribe(() => new Promise<void>((resolve) => (release = resolve)));
+    start();
+    let isFinished = false;
+    const finished = (async () => {
+      await navigation.navigate("/users/1").finished;
+      isFinished = true;
+    })();
+    // A task boundary drains every microtask, so a navigation that ignored the promise would be done.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(isFinished).toBe(false);
+    release();
+    await finished;
+    expect(isFinished).toBe(true);
+  });
+
+  it("stops notifying a listener once it unsubscribes", async () => {
+    const { navigation, router, start } = setup();
+    const listener = vi.fn();
+    const unsubscribe = router.subscribe(listener);
+    start();
+    listener.mockClear();
+    unsubscribe();
+    await navigation.navigate("/users/1").finished;
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it("throws a search function's error when the search values are read, not when navigating", async () => {
+    const { navigation, router, start } = setup();
+    start();
+    await navigation.navigate("/broken").finished;
+    const [match] = router.getState().matches;
+    expect(() => match?.search).toThrow("bad search");
+  });
+});
+
+describe("navigate", () => {
+  it("pushes the route's href and resolves true once finished", async () => {
+    const { navigation, router, start } = setup({ basePath: "/app", url: "https://app.test/app" });
+    start();
+    await expect(
+      router.navigate("/users/:id", { params: { id: "a b" }, search: { tab: "posts" }, hash: "x" }),
+    ).resolves.toBe(true);
+    expect(navigation.historyUrls).toEqual(["https://app.test/app", "https://app.test/app/users/a%20b?tab=posts#x"]);
+  });
+
+  it("replaces the current entry when asked", async () => {
+    const { navigation, router, start } = setup();
+    start();
+    await router.navigate("/users", { replace: true });
+    expect(navigation.historyUrls).toEqual(["https://app.test/users"]);
+  });
+
+  it("stores state with the entry", async () => {
+    const { navigation, router, start } = setup();
+    start();
+    const push = vi.spyOn(navigation, "navigate");
+    await router.navigate("/users", { state: { from: "home" } });
+    expect(push).toHaveBeenCalledWith("/users", { history: "push", state: { from: "home" } });
+  });
+
+  it("rejects with router.invalid_target when a required param is missing", async () => {
+    const { router, start } = setup();
+    start();
+    // @ts-expect-error -- The missing param is the point.
+    await expect(router.navigate("/users/:id", { params: {} })).rejects.toMatchObject({
+      code: "router.invalid_target",
+    });
+  });
+
+  it("rejects with router.unsupported_browser without a Navigation API", async () => {
+    const router = createRouter({ routes: [route("/")] });
+    await expect(router.navigate("/")).rejects.toMatchObject({ code: "router.unsupported_browser" });
+  });
+
+  it("resolves false when a blocker cancels the navigation", async () => {
+    const { router, start } = setup();
+    start();
+    router.block(() => true);
+    await expect(router.navigate("/users")).resolves.toBe(false);
+  });
+});
+
+describe("href", () => {
+  const { router } = setup({ basePath: "/app" });
+
+  it.each([".\t./.\t./x", "..\n/x", "a/.\r./x", "a\tb"])(
+    "rejects a splat holding a character the URL parser drops, such as %j",
+    (splat) => {
+      const untyped = createRouter({ routes: [] as AnyRoute[] });
+      expect(() => untyped.href("/files/*", { params: { "*": splat } })).toThrow(
+        expect.objectContaining({ code: "router.invalid_target" }),
+      );
+    },
+  );
+
+  it("rejects a param that is not well-formed UTF-16", () => {
+    expect(() => router.href("/users/:id", { params: { id: "\ud800" } })).toThrow(
+      expect.objectContaining({ code: "router.invalid_target" }),
+    );
+  });
+
+  it("adds the basePath, and nothing after it for the root route", () => {
+    expect(router.href("/")).toBe("/app");
+    expect(router.href("/users")).toBe("/app/users");
+  });
+
+  it("serializes search values, repeating keys for arrays and leaving out undefined and null", () => {
+    const untyped = createRouter({ routes: [route("/s")] as AnyRoute[] });
+    expect(untyped.href("/s", { search: { a: [1, 2], b: true, c: undefined, d: null, e: 10n, f: "x y" } })).toBe(
+      "/s?a=1&a=2&b=true&e=10&f=x+y",
+    );
+  });
+
+  it("rejects a search value that is an object", () => {
+    const untyped = createRouter({ routes: [route("/s")] as AnyRoute[] });
+    expect(() => untyped.href("/s", { search: { a: {} as never } })).toThrow(
+      expect.objectContaining({
+        code: "router.invalid_target",
+        message: 'Cannot build a URL for "/s": the search value "a" is an object.',
+      }),
+    );
+  });
+
+  it("accepts a hash with or without #", () => {
+    expect(router.href("/users", { hash: "#a" })).toBe("/app/users#a");
+    expect(router.href("/users", { hash: "a" })).toBe("/app/users#a");
+    expect(router.href("/users", { hash: "" })).toBe("/app/users");
+  });
+
+  it("builds a pattern that is not a route of an untyped router", () => {
+    const untyped = createRouter({ routes: [] as AnyRoute[] });
+    expect(untyped.href("/teams/:id", { params: { id: "1" } })).toBe("/teams/1");
+  });
+
+  it("reports a target that is not a pattern as an invalid target", () => {
+    const untyped = createRouter({ routes: [] as AnyRoute[] });
+    expect(() => untyped.href("/teams?x=1")).toThrow(expect.objectContaining({ code: "router.invalid_target" }));
+  });
+});
+
+describe("match", () => {
+  const { router } = setup();
+
+  it("matches an app-local path and its query without navigating", () => {
+    const matches = router.match("/users/3?tab=posts");
+    expect(matches.map((match) => match.pattern)).toEqual(["/users", "/users/:id"]);
+    expect(matches[1]?.search).toEqual({ q: "", tab: "posts" });
+  });
+
+  it.each(["users/3", "//evil.test/users/3", "https://evil.test/users/3"])(
+    "matches nothing for %j, which is not an app-local path",
+    (path) => {
+      expect(router.match(path)).toEqual([]);
+    },
+  );
+});
+
+describe("block", () => {
+  it("holds a navigation while the blocker returns true, and drops it on cancel", async () => {
+    const { navigation, router, start } = setup();
+    start();
+    const destinations: (URL | null)[] = [];
+    router.block((destination) => {
+      destinations.push(destination);
+      return true;
+    });
+    await expect(navigation.navigate("/users").finished).rejects.toMatchObject({ name: "AbortError" });
+    expect(destinations.map((url) => url?.href)).toEqual(["https://app.test/users"]);
+    const blocked = router.getState().blocked;
+    expect(blocked?.url.href).toBe("https://app.test/users");
+    blocked?.cancel();
+    expect(router.getState().blocked).toBeNull();
+    expect(navigation.historyUrls).toEqual(["https://app.test/"]);
+  });
+
+  it("lets a navigation through when the blocker returns false", async () => {
+    const { navigation, router, start } = setup();
+    start();
+    router.block(() => false);
+    await navigation.navigate("/users").finished;
+    expect(patternsOf(router.getState())).toEqual(["/users", "/users"]);
+  });
+
+  it("runs a held push again past every blocker on proceed", async () => {
+    const { navigation, router, start } = setup();
+    start();
+    router.block(() => true);
+    void navigation.navigate("/users/1", { state: { a: 1 } });
+    const push = vi.spyOn(navigation, "navigate");
+    router.getState().blocked?.proceed();
+    expect(push).toHaveBeenCalledWith("https://app.test/users/1", {
+      history: "push",
+      state: { a: 1 },
+      info: expect.anything(),
+    });
+    await vi.waitFor(() => expect(patternsOf(router.getState())).toEqual(["/users", "/users/:id"]));
+    expect(router.getState().blocked).toBeNull();
+    // The bypass covers one navigation only.
+    await expect(navigation.navigate("/").finished).rejects.toMatchObject({ name: "AbortError" });
+  });
+
+  it("ignores proceed after the held navigation was settled, by proceed or cancel", () => {
+    const { navigation, router, start } = setup();
+    start();
+    router.block(() => true);
+    void navigation.navigate("/elsewhere");
+    const first = router.getState().blocked;
+    first?.proceed();
+    first?.proceed();
+    void navigation.navigate("/other");
+    const second = router.getState().blocked;
+    second?.cancel();
+    second?.proceed();
+    expect(navigation.loads).toEqual(["https://app.test/elsewhere"]);
+  });
+
+  it("holds back and forward when the browser lets the page cancel them, and traverses on proceed", async () => {
+    const { navigation, router, start } = setup();
+    start();
+    await navigation.navigate("/users/1").finished;
+    router.block(() => true);
+    await expect(navigation.back().finished).rejects.toMatchObject({ name: "AbortError" });
+    router.getState().blocked?.proceed();
+    await vi.waitFor(() => expect(patternsOf(router.getState())).toEqual(["/"]));
+  });
+
+  it("lets back and forward through when the browser does not let the page cancel them", async () => {
+    const { navigation, router, start } = setup();
+    start();
+    await navigation.navigate("/users/1").finished;
+    navigation.isTraversalCancelable = false;
+    router.block(() => true);
+    await navigation.back().finished;
+    expect(patternsOf(router.getState())).toEqual(["/"]);
+    expect(router.getState().blocked).toBeNull();
+  });
+
+  it("holds a reload and reloads on proceed", () => {
+    const { navigation, router, start } = setup({ url: "https://app.test/users/1" });
+    start();
+    router.block(() => true);
+    void navigation.reload();
+    expect(navigation.loads).toEqual([]);
+    router.getState().blocked?.proceed();
+    expect(navigation.loads).toEqual(["https://app.test/users/1"]);
+  });
+
+  it("does not hold a fragment change", async () => {
+    const { navigation, router, start } = setup({ url: "https://app.test/users/1" });
+    start();
+    router.block(() => true);
+    await navigation.navigate("#x").finished;
+    expect(router.getState().location?.hash).toBe("#x");
+  });
+
+  it("does not let a failed proceed open the way for the next navigation", async () => {
+    const { navigation, router, start } = setup();
+    start();
+    await navigation.navigate("/users/1").finished;
+    router.block(() => true);
+    void navigation.back();
+    const blocked = router.getState().blocked;
+    vi.spyOn(navigation, "traverseTo").mockImplementation(() => {
+      const error = new DOMException("gone", "InvalidStateError");
+      return { committed: Promise.reject(error), finished: Promise.reject(error) };
+    });
+    const reportError = vi.spyOn(globalThis, "reportError").mockImplementation(() => {});
+    blocked?.proceed();
+    await vi.waitFor(() =>
+      expect(reportError).toHaveBeenCalledWith(expect.objectContaining({ name: "InvalidStateError" })),
+    );
+    await expect(navigation.navigate("/").finished).rejects.toMatchObject({ name: "AbortError" });
+  });
+
+  it("clears a held navigation when the last blocker is removed", () => {
+    const { navigation, router, start } = setup();
+    start();
+    const unblock = router.block(() => true);
+    void navigation.navigate("/users");
+    unblock();
+    expect(router.getState().blocked).toBeNull();
+  });
+
+  it("asks the browser to confirm leaving the page only while a blocker is registered and the router is started", () => {
+    const add = vi.spyOn(globalThis, "addEventListener");
+    const { router, start } = setup();
+    const unblock = router.block((destination) => destination === null);
+    expect(add).not.toHaveBeenCalledWith("beforeunload", expect.anything());
+    start();
+    const unload = new Event("beforeunload", { cancelable: true });
+    globalThis.dispatchEvent(unload);
+    expect(unload.defaultPrevented).toBe(true);
+    unblock();
+    const later = new Event("beforeunload", { cancelable: true });
+    globalThis.dispatchEvent(later);
+    expect(later.defaultPrevented).toBe(false);
+  });
+
+  it("leaves a form submission to the browser's own prompt instead of holding it, since a replay would drop its body", () => {
+    const { navigation, router, start } = setup();
+    start();
+    router.block(() => true);
+    void navigation.submit("/elsewhere", new FormData());
+    expect(router.getState().blocked).toBeNull();
+    expect(navigation.loads).toEqual(["https://app.test/elsewhere"]);
+    const unload = new Event("beforeunload", { cancelable: true });
+    globalThis.dispatchEvent(unload);
+    expect(unload.defaultPrevented).toBe(true);
+  });
+
+  it("does not ask to confirm the page unload a proceed causes", () => {
+    const { navigation, router, start } = setup();
+    start();
+    router.block(() => true);
+    void navigation.navigate("/elsewhere");
+    router.getState().blocked?.proceed();
+    expect(navigation.loads).toEqual(["https://app.test/elsewhere"]);
+    const unload = new Event("beforeunload", { cancelable: true });
+    globalThis.dispatchEvent(unload);
+    expect(unload.defaultPrevented).toBe(false);
+  });
+
+  it("does not ask to confirm a proceed's unload when the browser fires beforeunload before navigate", () => {
+    const { navigation, router, start } = setup();
+    start();
+    router.block(() => true);
+    void navigation.navigate("/elsewhere");
+    const original = navigation.navigate.bind(navigation);
+    const unload = new Event("beforeunload", { cancelable: true });
+    vi.spyOn(navigation, "navigate").mockImplementation((url, options) => {
+      globalThis.dispatchEvent(unload);
+      return original(url, options);
+    });
+    router.getState().blocked?.proceed();
+    expect(unload.defaultPrevented).toBe(false);
+    expect(navigation.loads).toEqual(["https://app.test/elsewhere"]);
+  });
+
+  it("asks to confirm an unload again once another navigation starts after a proceed", async () => {
+    const { navigation, router, start } = setup();
+    start();
+    router.block(() => true);
+    void navigation.navigate("/elsewhere");
+    router.getState().blocked?.proceed();
+    await expect(navigation.navigate("/users").finished).rejects.toMatchObject({ name: "AbortError" });
+    const unload = new Event("beforeunload", { cancelable: true });
+    globalThis.dispatchEvent(unload);
+    expect(unload.defaultPrevented).toBe(true);
+  });
+
+  it("does not hold a navigation leaving the page after the browser's own prompt confirmed it, as WebKit orders them", () => {
+    const { navigation, router, start } = setup();
+    start();
+    router.block(() => true);
+    const unload = new Event("beforeunload", { cancelable: true });
+    globalThis.dispatchEvent(unload);
+    expect(unload.defaultPrevented).toBe(true);
+    void navigation.navigate("/elsewhere");
+    expect(router.getState().blocked).toBeNull();
+    expect(navigation.loads).toEqual(["https://app.test/elsewhere"]);
+  });
+
+  it("still holds an in-app navigation after the user stayed at the browser's prompt", () => {
+    const { navigation, router, start } = setup();
+    start();
+    router.block(() => true);
+    globalThis.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+    void navigation.navigate("/users");
+    expect(router.getState().blocked?.url.pathname).toBe("/users");
+  });
+
+  it("still prompts for a page unload that follows a navigation the browser's earlier prompt let through", () => {
+    const { navigation, router, start } = setup();
+    start();
+    router.block(() => true);
+    globalThis.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+    void navigation.navigate("/elsewhere");
+    const unload = new Event("beforeunload", { cancelable: true });
+    globalThis.dispatchEvent(unload);
+    expect(unload.defaultPrevented).toBe(true);
+  });
+
+  it("lets the browser's earlier prompt through one navigation only", () => {
+    const { navigation, router, start } = setup();
+    start();
+    router.block(() => true);
+    globalThis.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+    void navigation.navigate("/users");
+    router.getState().blocked?.cancel();
+    void navigation.navigate("/elsewhere");
+    expect(router.getState().blocked?.url.pathname).toBe("/elsewhere");
+  });
+
+  it("still prompts before the page unloads after a proceed that stayed in the app", async () => {
+    const { navigation, router, start } = setup();
+    start();
+    router.block(() => true);
+    void navigation.navigate("/users");
+    router.getState().blocked?.proceed();
+    await vi.waitFor(() => expect(patternsOf(router.getState())).toEqual(["/users", "/users"]));
+    const unload = new Event("beforeunload", { cancelable: true });
+    globalThis.dispatchEvent(unload);
+    expect(unload.defaultPrevented).toBe(true);
+  });
+
+  it("removes each registration of the same blocker separately", async () => {
+    const { navigation, router, start } = setup();
+    start();
+    const blocker = (): boolean => true;
+    const first = router.block(blocker);
+    router.block(blocker);
+    first();
+    await expect(navigation.navigate("/users").finished).rejects.toMatchObject({ name: "AbortError" });
+  });
+
+  it("is a RouterError class instances can be checked against", () => {
+    expect(new RouterError("router.invalid_route", "x")).toBeInstanceOf(Error);
+  });
+});
+
+describe("listener failures", () => {
+  it("reports a listener that throws while starting, and still returns a working stop", () => {
+    const { navigation, router } = setup({ url: "https://app.test/users" });
+    const failure = new Error("listener failed");
+    router.subscribe(() => {
+      throw failure;
+    });
+    const reportError = vi.spyOn(globalThis, "reportError").mockImplementation(() => {});
+    const stop = router.start();
+    stop();
+    return vi.waitFor(() => {
+      expect(reportError).toHaveBeenCalledWith(failure);
+      void navigation.navigate("/users/1");
+      expect(navigation.loads).toEqual(["https://app.test/users/1"]);
+    });
+  });
+
+  it("reports a listener promise that rejects outside an intercepted navigation", async () => {
+    const { navigation, router, start } = setup();
+    start();
+    const failure = new Error("listener failed");
+    router.subscribe(async () => {
+      throw failure;
+    });
+    const reportError = vi.spyOn(globalThis, "reportError").mockImplementation(() => {});
+    router.block(() => true);
+    void navigation.navigate("/users");
+    await vi.waitFor(() => expect(reportError).toHaveBeenCalledWith(failure));
+  });
+
+  it("rejects navigate with the error of a listener that fails during the navigation", async () => {
+    const { router, start } = setup();
+    start();
+    const failure = new Error("listener failed");
+    router.subscribe(async () => {
+      throw failure;
+    });
+    await expect(router.navigate("/users")).rejects.toBe(failure);
+  });
+});
+
+describe("replaying a held navigation", () => {
+  it("does not let the next navigation past the blockers when the replay throws", async () => {
+    const { navigation, router, start } = setup();
+    start();
+    await navigation.navigate("/users/1").finished;
+    router.block(() => true);
+    void navigation.back();
+    vi.spyOn(navigation, "traverseTo").mockImplementation(() => {
+      throw new DOMException("gone", "InvalidStateError");
+    });
+    const reportError = vi.spyOn(globalThis, "reportError").mockImplementation(() => {});
+    router.getState().blocked?.proceed();
+    await vi.waitFor(() =>
+      expect(reportError).toHaveBeenCalledWith(expect.objectContaining({ name: "InvalidStateError" })),
+    );
+    await expect(navigation.navigate("/").finished).rejects.toMatchObject({ name: "AbortError" });
+  });
+
+  it("lets only the replay past the blockers, not a navigation that starts before it", async () => {
+    const { navigation, router, start } = setup();
+    start();
+    await navigation.navigate("/users/1").finished;
+    router.block(() => true);
+    void navigation.back();
+    const original = navigation.traverseTo.bind(navigation);
+    const traversals: (() => void)[] = [];
+    // A browser queues a traversal, so a navigation started in the same turn fires its event first.
+    vi.spyOn(navigation, "traverseTo").mockImplementation((key, options) => {
+      let result: ReturnType<typeof original> | undefined;
+      traversals.push(() => {
+        result = original(key, options);
+      });
+      const pending = new Promise<NavigationHistoryEntry>(() => {});
+      return { committed: result?.committed ?? pending, finished: result?.finished ?? pending };
+    });
+    router.getState().blocked?.proceed();
+    void router.navigate("/users");
+    expect(router.getState().blocked?.url.pathname).toBe("/users");
+    router.getState().blocked?.cancel();
+    for (const traverse of traversals) {
+      traverse();
+    }
+    await vi.waitFor(() => expect(patternsOf(router.getState())).toEqual(["/"]));
+  });
+
+  it("asks before the page unloads again when a replay leaving the page is cancelled", async () => {
+    const { navigation, router, start } = setup();
+    start();
+    router.block(() => true);
+    void navigation.navigate("/elsewhere");
+    const cancelNext = (event: Event): void => {
+      event.preventDefault();
+    };
+    navigation.addEventListener("navigate", cancelNext, { once: true });
+    router.getState().blocked?.proceed();
+    expect(navigation.loads).toEqual([]);
+    await vi.waitFor(() => {
+      const unload = new Event("beforeunload", { cancelable: true });
+      globalThis.dispatchEvent(unload);
+      expect(unload.defaultPrevented).toBe(true);
+    });
+  });
+});

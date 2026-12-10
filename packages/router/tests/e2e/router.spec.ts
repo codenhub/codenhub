@@ -1,93 +1,232 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
-const ports = [5187, 5188];
+const servers = [
+  { port: 5187, label: "dev (live source)" },
+  { port: 5188, label: "debug (built output)" },
+];
 
-for (const port of ports) {
-  const url = `http://localhost:${port}/`;
-  const envLabel = port === 5187 ? "dev (live source)" : "debug (built output)";
+// In WebKit, Playwright's auto-waiting calls wait for a navigation the page cancelled until another one
+// finishes, so while a navigation is held the tests read and click through `evaluate`. See AGENTS.md.
+const HELD = { noWaitAfter: true } as const;
+const dialogText = (page: Page): Promise<string | null> =>
+  page.evaluate(() => document.querySelector("[role=alertdialog] p")?.textContent ?? null);
+const titleText = (page: Page): Promise<string | null> =>
+  page.evaluate(() => document.querySelector("#title")?.textContent ?? null);
+// WebKit 26.6 breaks the session history once a page cancels a traversal: the next back from script reloads
+// the page, and the next back from the browser skips an entry. See AGENTS.md.
+const WEBKIT_TRAVERSAL_BUG = "WebKit mishandles the history after a cancelled traversal.";
+const press = (page: Page, selector: string): Promise<void> =>
+  page.evaluate((target) => document.querySelector<HTMLElement>(target)?.click(), selector);
 
-  test.describe(`Router Playwright tests - ${envLabel}`, () => {
+// A value on `window` survives navigations the router intercepts and is gone after a full page load.
+const markDocument = (page: Page): Promise<void> =>
+  page.evaluate(() => void Object.assign(window, { routerTestMark: true }));
+const isSameDocument = (page: Page): Promise<boolean> => page.evaluate(() => "routerTestMark" in window);
+
+for (const { port, label } of servers) {
+  const origin = `http://localhost:${port}`;
+
+  test.describe(`router, ${label}`, () => {
     test.beforeEach(async ({ page }) => {
-      await page.goto(url);
+      await page.goto(`${origin}/app/`);
+      await expect(page.locator("#title")).toHaveText("Home");
+      await markDocument(page);
     });
 
-    test("initializes home route", async ({ page }) => {
-      await expect(page.locator("#view-title")).toHaveText("Home Page");
-      await expect(page.locator("#state-path")).toHaveText("/");
-      await expect(page.locator("#state-pathname")).toHaveText("/");
-      await expect(page.locator("#state-miss")).toHaveText("No");
+    test("renders the route for the URL it was opened at", async ({ page }) => {
+      await page.goto(`${origin}/app/users/grace?tab=posts`);
+      await expect(page.locator("#user")).toHaveText("grace");
+      await expect(page.locator("#tab")).toHaveText("posts");
+      await expect(page.locator("#viewing")).toHaveText(" (viewing grace)");
     });
 
-    test("navigates via links", async ({ page }) => {
-      // 1. Go to About page
-      await page.locator("#link-about").click();
-      await expect(page.locator("#view-title")).toHaveText("About Page");
-      await expect(page.locator("#state-path")).toHaveText("/about");
-      await expect(page.locator("#state-pathname")).toHaveText("/about");
-
-      // 2. Go to User Alice
-      await page.locator("#link-user-alice").click();
-      await expect(page.locator("#view-title")).toHaveText("User Profile");
-      await expect(page.locator("#username-display")).toHaveText("alice");
-      await expect(page.locator("#state-path")).toHaveText("/users/:id");
-      await expect(page.locator("#state-params")).toContainText('"id": "alice"');
-
-      // 3. Go to Settings (Profile)
-      await page.locator("#link-settings-profile").click();
-      await expect(page.locator("#view-title")).toHaveText("Settings");
-      await expect(page.locator("#settings-tab-display")).toHaveText("profile");
-      await expect(page.locator("#state-search")).toContainText('"tab": "profile"');
-
-      // 4. Go to Settings (Security #passwords)
-      await page.locator("#link-settings-security").click();
-      await expect(page.locator("#view-title")).toHaveText("Settings");
-      await expect(page.locator("#settings-tab-display")).toHaveText("security");
-      await expect(page.locator("#state-hash")).toHaveText("#passwords");
+    test("opens the app's root without its trailing slash, as its Home link spells it", async ({ page }) => {
+      await page.goto(`${origin}/app?x=1`);
+      await expect(page).toHaveURL(`${origin}/app/?x=1`);
+      await expect(page.locator("#title")).toHaveText("Home");
     });
 
-    test("navigates programmatically", async ({ page }) => {
-      // 1. Go to User Bob
-      await page.locator("#btn-nav-user-bob").click();
-      await expect(page.locator("#view-title")).toHaveText("User Profile");
-      await expect(page.locator("#username-display")).toHaveText("bob");
-      await expect(page.locator("#state-params")).toContainText('"id": "bob"');
-
-      // 2. Go to Settings Billing
-      await page.locator("#btn-nav-settings-billing").click();
-      await expect(page.locator("#view-title")).toHaveText("Settings");
-      await expect(page.locator("#settings-tab-display")).toHaveText("billing");
-
-      // 3. Go Home
-      await page.locator("#btn-nav-home").click();
-      await expect(page.locator("#view-title")).toHaveText("Home Page");
+    test("handles a link click in the same document, with typed params and search", async ({ page }) => {
+      await page.locator("#link-ada-posts").click();
+      await expect(page.locator("#user")).toHaveText("ada");
+      await expect(page.locator("#tab")).toHaveText("posts");
+      await expect(page).toHaveURL(`${origin}/app/users/ada?tab=posts`);
+      await expect(page.locator("#link-ada-posts")).toHaveAttribute("aria-current", "page");
+      expect(await isSameDocument(page)).toBe(true);
     });
 
-    test("handles 404/missed routes", async ({ page }) => {
-      await page.locator("#link-404").click();
-      await expect(page.locator("#view-title")).toHaveText("404 - Not Found");
-      await expect(page.locator("#state-miss")).toHaveText("Yes");
-      await expect(page.locator("#state-pathname")).toHaveText("/non-existent");
+    test("renders nested layouts, each through its Outlet", async ({ page }) => {
+      await page.locator("#link-users").click();
+      await expect(page.locator("#pick")).toBeVisible();
+      await page.locator("#users a", { hasText: "linus" }).click();
+      await expect(page.locator("#user")).toHaveText("linus");
+      await expect(page.locator("#users li")).toHaveCount(3);
     });
 
-    test("renders route parameters as text", async ({ page }) => {
-      const payload = '<img src="x" alt="xss">';
-
-      await page.goto(`${url}users/${encodeURIComponent(payload)}`);
-
-      await expect(page.locator("#view-title")).toHaveText("User Profile");
-      await expect(page.locator("#username-display")).toHaveText(payload);
-      await expect(page.locator("#username-display img")).toHaveCount(0);
+    test("replaces the history entry for a Link with replace", async ({ page }) => {
+      await page.locator("#link-ada-posts").click();
+      await expect(page.locator("#tab")).toHaveText("posts");
+      await page.locator("#link-tab").click();
+      await expect(page.locator("#tab")).toHaveText("profile");
+      await page.goBack();
+      await expect(page.locator("#title")).toHaveText("Home");
     });
 
-    test("supports browser back/forward history navigation", async ({ page }) => {
-      await page.locator("#link-about").click();
-      await expect(page.locator("#view-title")).toHaveText("About Page");
+    test("navigates with search values from code", async ({ page }) => {
+      await page.locator("#link-users").click();
+      await page.locator("#filter").fill("li");
+      await expect(page).toHaveURL(`${origin}/app/users?q=li`);
+      await expect(page.locator("#users li")).toHaveText(["linus"]);
+    });
 
-      await page.locator("#btn-nav-back").click();
-      await expect(page.locator("#view-title")).toHaveText("Home Page");
+    test("follows back and forward", async ({ page }) => {
+      await page.locator("#link-users").click();
+      await expect(page.locator("#title")).toHaveText("Users");
+      await page.goBack();
+      await expect(page.locator("#title")).toHaveText("Home");
+      await page.goForward();
+      await expect(page.locator("#title")).toHaveText("Users");
+      expect(await isSameDocument(page)).toBe(true);
+    });
 
-      await page.locator("#btn-nav-forward").click();
-      await expect(page.locator("#view-title")).toHaveText("About Page");
+    test("keeps a splat value percent-encoded", async ({ page }) => {
+      await page.locator("#link-file").click();
+      await expect(page.locator("#file")).toHaveText("docs/a%20b.txt");
+      await expect(page).toHaveURL(`${origin}/app/files/docs/a%20b.txt`);
+    });
+
+    test("leaves a URL no route matches to the browser, as a full page load", async ({ page }) => {
+      await page.locator("#link-missing").click();
+      await expect(page).toHaveURL(`${origin}/app/missing`);
+      await expect.poll(() => isSameDocument(page)).toBe(false);
+      await expect(page.locator("#title")).toHaveCount(0);
+    });
+
+    test("leaves a URL outside the basePath to the browser", async ({ page }) => {
+      await page.locator("#link-outside").click();
+      await expect(page).toHaveURL(`${origin}/elsewhere`);
+      await expect.poll(() => isSameDocument(page)).toBe(false);
+    });
+
+    test("follows a fragment change without leaving the route", async ({ page }) => {
+      await page.evaluate(() => navigation.navigate("#section"));
+      await expect(page.locator("#location")).toHaveText("/#section");
+      await expect(page.locator("#title")).toHaveText("Home");
+    });
+
+    test("keeps the current page while a lazy route loads, then scrolls to the top and resets focus", async ({
+      page,
+    }) => {
+      const link = page.locator("#link-slow-bottom");
+      await link.scrollIntoViewIfNeeded();
+      const scrolled = await page.evaluate(() => scrollY);
+      expect(scrolled).toBeGreaterThan(0);
+      await page.evaluate(() => {
+        window.slowGate = new Promise((resolve) => {
+          window.releaseSlow = () => resolve(undefined);
+        });
+      });
+      await link.focus();
+      await link.click(HELD);
+      await expect.poll(() => page.evaluate(() => location.pathname)).toBe("/app/slow");
+      expect(await titleText(page)).toBe("Home");
+      await page.evaluate(() => window.releaseSlow?.());
+      await expect(page.locator("#title")).toHaveText("Slow page");
+      await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
+      expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
+    });
+
+    test.describe("blocking", () => {
+      test.beforeEach(async ({ page }) => {
+        await page.locator("#link-form").click();
+        await expect(page.locator("#title")).toHaveText("Form");
+        await page.locator("#dirty").check();
+      });
+
+      test("holds a link click while there are unsaved changes, and stays on cancel", async ({ page }) => {
+        await page.locator("#link-users").click(HELD);
+        await expect.poll(() => dialogText(page)).toBe("Leave for /app/users? Your changes will be lost.");
+        expect(page.url()).toBe(`${origin}/app/form`);
+        await press(page, "#stay");
+        await expect.poll(() => dialogText(page)).toBeNull();
+        expect(await titleText(page)).toBe("Form");
+      });
+
+      test("lets the held navigation go on proceed", async ({ page }) => {
+        await page.locator("#link-users").click(HELD);
+        await expect.poll(() => dialogText(page)).not.toBeNull();
+        await press(page, "#leave");
+        await expect(page.locator("#title")).toHaveText("Users");
+        expect(await isSameDocument(page)).toBe(true);
+      });
+
+      test("asks once before a navigation that leaves the app", async ({ page, browserName }) => {
+        const prompts: string[] = [];
+        page.on("dialog", (dialog) => {
+          prompts.push(dialog.type());
+          void dialog.accept();
+        });
+        await page.locator("#link-outside").click(HELD);
+        if (browserName === "webkit") {
+          // WebKit fires `beforeunload` before `navigate`, so the browser's prompt asks instead of the app.
+          await expect(page).toHaveURL(`${origin}/elsewhere`);
+          expect(prompts).toEqual(["beforeunload"]);
+          return;
+        }
+        await expect.poll(() => dialogText(page)).toBe("Leave for /elsewhere? Your changes will be lost.");
+        await press(page, "#leave");
+        await expect(page).toHaveURL(`${origin}/elsewhere`);
+        expect(prompts).toEqual([]);
+      });
+
+      test("does not hold anything once the changes are saved", async ({ page }) => {
+        await page.locator("#dirty").uncheck();
+        await page.locator("#link-users").click();
+        await expect(page.locator("#title")).toHaveText("Users");
+      });
+
+      test("asks the browser to confirm closing the page while there are unsaved changes", async ({ page }) => {
+        const dialog = page.waitForEvent("dialog");
+        await page.close({ runBeforeUnload: true });
+        const shown = await dialog;
+        expect(shown.type()).toBe("beforeunload");
+        await shown.accept();
+      });
+
+      test("holds the page's own back button, and goes back on proceed", async ({ page, browserName }) => {
+        test.fail(browserName === "webkit", WEBKIT_TRAVERSAL_BUG);
+        await page.locator("#back").click(HELD);
+        await expect.poll(() => dialogText(page)).toBe("Leave for /app/? Your changes will be lost.");
+        expect(page.url()).toBe(`${origin}/app/form`);
+        await press(page, "#leave");
+        await expect(page.locator("#title")).toHaveText("Home");
+      });
+
+      // Browsers let a page cancel back and forward only after the user has interacted with it, which the
+      // check in beforeEach is. The fake Navigation API in the unit tests covers one that cannot be cancelled.
+      test("holds the browser's back button after the user has interacted with the page, and keeps history intact on stay", async ({
+        page,
+        browserName,
+      }) => {
+        test.fail(browserName === "webkit", WEBKIT_TRAVERSAL_BUG);
+        // `goBack` waits for a navigation the router cancels, so it times out by design.
+        const back = (async () => {
+          try {
+            await page.goBack({ timeout: 2000 });
+          } catch {
+            // Expected: the navigation was held.
+          }
+        })();
+        await expect.poll(() => dialogText(page)).toBe("Leave for /app/? Your changes will be lost.");
+        await back;
+        expect(page.url()).toBe(`${origin}/app/form`);
+        await press(page, "#stay");
+        await expect.poll(() => dialogText(page)).toBeNull();
+        expect(await titleText(page)).toBe("Form");
+        await page.locator("#dirty").uncheck();
+        await page.goBack();
+        await expect(page.locator("#title")).toHaveText("Home");
+      });
     });
   });
 }

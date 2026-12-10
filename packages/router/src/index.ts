@@ -1,12 +1,31 @@
-export { createRouter } from "./core/router";
+/**
+ * Typed browser routing on the Navigation API: declare routes, match URLs, navigate, and hold navigations.
+ *
+ * @packageDocumentation
+ */
+
+export { RouterError, routerErrors, type RouterErrorCode } from "./errors";
+export type { PathParams, PathParamsInput } from "./pattern";
+export { createRouter, route } from "./router";
 export type {
+  AnyRoute,
+  AnyRouter,
+  BlockedNavigation,
+  Blocker,
   CreateRouterOptions,
   NavigateOptions,
-  NotFoundHandler,
-  RouteHandler,
-  RouteParams,
+  RegisteredRouter,
+  Register,
+  Route,
+  RouteMatch,
+  RouteOptions,
+  RoutePattern,
+  RouteSearch,
   Router,
   RouterListener,
-  RouterMatch,
-  RouterMiss,
-} from "./core/types";
+  RouterLocation,
+  RouterState,
+  SearchValue,
+  TargetArgs,
+  TargetOptions,
+} from "./types";

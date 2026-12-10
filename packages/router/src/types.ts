@@ -1,0 +1,264 @@
+import type { HasRequiredParams, JoinPatterns, PathParams, PathParamsInput } from "./pattern";
+
+// `Record<never, never>` rather than `{}`, which would accept any non-nullish value.
+type EmptyObject = Record<never, never>;
+
+/**
+ * Options of a {@link route}. Rendering adapters add their own fields by augmenting this interface, as
+ * `@codenhub/router/react` adds `component`.
+ */
+export interface RouteOptions<
+  Children extends readonly AnyRoute[] = readonly AnyRoute[],
+  Search extends object = object,
+> {
+  /** Child routes, whose patterns are relative to this one. A route with children matches only through one of them. */
+  readonly children?: Children;
+  /**
+   * Turns the URL's query into this route's search values, merged with those of its parents. Return
+   * defaults for missing or invalid values rather than throwing: an error thrown here reaches whoever reads
+   * `search`, such as a React error boundary.
+   */
+  readonly search?: (params: URLSearchParams) => Search;
+}
+
+/** A route definition built by {@link route}. */
+export interface Route<
+  Pattern extends string = string,
+  Children extends readonly AnyRoute[] = readonly AnyRoute[],
+  Search extends object = object,
+> {
+  /** The pattern as written, relative to the parent route. */
+  readonly pattern: Pattern;
+  /** The options as given, including adapter fields. */
+  readonly options: RouteOptions<Children, Search>;
+}
+
+/** Any route, whatever its pattern, children, and search values. */
+// oxlint-disable-next-line typescript/no-explicit-any -- Variance: a route with specific children must be assignable here.
+export type AnyRoute = Route<string, readonly any[], any>;
+
+type IsAny<T> = 0 extends 1 & T ? true : false;
+
+// `any` routes, as an untyped router has, stand for every pattern; recursing into them would never end.
+type Entries<R, Prefix extends string, ParentSearch> =
+  IsAny<R> extends true
+    ? { readonly pattern: string; readonly search: Readonly<Record<string, unknown>> }
+    : R extends Route<infer Pattern, infer Children, infer Search>
+      ? | { readonly pattern: JoinPatterns<Prefix, Pattern>; readonly search: MergeSearch<ParentSearch, Search> }
+        | Entries<Children[number], JoinPatterns<Prefix, Pattern>, MergeSearch<ParentSearch, Search>>
+      : never;
+
+// A child's value replaces its parent's of the same key, as the runtime merge does.
+type MergeSearch<ParentSearch, Search> = Omit<ParentSearch, keyof Search> & Search;
+
+type RouteEntry<R extends AnyRouter> =
+  IsAny<R["routes"]> extends true
+    ? { readonly pattern: string; readonly search: Readonly<Record<string, unknown>> }
+    : Entries<R["routes"][number], "", EmptyObject>;
+
+type Simplify<T> = { [K in keyof T]: T[K] } & {};
+
+/** Every full route pattern of a router, such as `"/users/:id"`, or `string` for an untyped router. */
+export type RoutePattern<R extends AnyRouter = RegisteredRouter> = RouteEntry<R>["pattern"];
+
+/** The merged search values of a route and its parents. */
+export type RouteSearch<R extends AnyRouter, P extends string> = string extends P | RoutePattern<R>
+  ? Readonly<Record<string, unknown>>
+  : Simplify<Extract<RouteEntry<R>, { pattern: P }>["search"]>;
+
+/**
+ * Declares the application's router, so every link, hook, and `navigate` call is typed with its routes.
+ *
+ * @example
+ * ```ts
+ * declare module "@codenhub/router" {
+ *   interface Register {
+ *     router: typeof router;
+ *   }
+ * }
+ * ```
+ */
+export interface Register {}
+
+/** The router declared through {@link Register}, or an untyped router when none is. */
+export type RegisteredRouter = Register extends { router: infer R extends AnyRouter } ? R : AnyRouter;
+
+/** A value `search` accepts when building a URL; arrays become repeated keys, and `undefined` and `null` are left out. */
+export type SearchValue = string | number | boolean | bigint | null | undefined | readonly SearchValue[];
+
+/** Where a link or navigation goes, besides the pattern itself. */
+export type TargetOptions<R extends AnyRouter, P extends string> = TargetOptionsOf<R, NoInfer<P>>;
+
+// Only the pattern decides which route a target is: inferring it from `params` as well widens it to a union.
+type TargetOptionsOf<R extends AnyRouter, P extends string> = {
+  /** Query values; each is optional, since a route's search function supplies defaults. */
+  readonly search?: { readonly [K in keyof RouteSearch<R, P>]?: SearchValue } | undefined;
+  /** The fragment, with or without the leading `#`. */
+  readonly hash?: string | undefined;
+} & (HasRequiredParams<P> extends true
+  ? { readonly params: PathParamsInput<P> }
+  : { readonly params?: PathParamsInput<P> | undefined });
+
+/** Options of {@link Router.navigate}. */
+export type NavigateOptions<R extends AnyRouter, P extends string> = TargetOptions<R, P> & {
+  /** Replaces the current history entry instead of adding one. */
+  readonly replace?: boolean | undefined;
+  /** State stored with the history entry, as the Navigation API's `navigate()` accepts it. */
+  readonly state?: unknown;
+};
+
+/** The rest arguments after a pattern: required when the pattern has required params. */
+export type TargetArgs<Options, P extends string> =
+  HasRequiredParams<P> extends true ? [options: Options] : [options?: Options];
+
+/** The current URL, relative to the router's `basePath`. Every value is URL-derived input. */
+export interface RouterLocation {
+  /** The URL. */
+  readonly url: URL;
+  /** The pathname with `basePath` removed, always starting with `/`. */
+  readonly pathname: string;
+  /** The query. */
+  readonly searchParams: URLSearchParams;
+  /** The fragment, including `#`, or `""`. */
+  readonly hash: string;
+}
+
+/** One level of the active route chain. Param and search values are URL-derived input. */
+export interface RouteMatch<P extends string = string, Search = Readonly<Record<string, unknown>>> {
+  /** The matched route definition. */
+  readonly route: AnyRoute;
+  /** The route's full pattern, such as `"/users/:id"`. */
+  readonly pattern: P;
+  /** Percent-decoded params of the whole match, on a null-prototype object. `*` holds the rest of the path still percent-encoded. */
+  readonly params: PathParams<P>;
+  /**
+   * The search values of this route and its parents. Computed on first read, so an error from a search
+   * function is thrown here.
+   */
+  readonly search: Search;
+}
+
+/** A navigation that a blocker cancelled, waiting for the app to decide. */
+export interface BlockedNavigation {
+  /** Where the navigation was going. */
+  readonly url: URL;
+  /** Runs the navigation again, past every blocker. */
+  proceed(): void;
+  /** Drops the navigation. */
+  cancel(): void;
+}
+
+/** What the router shows now. */
+export interface RouterState {
+  /** The current URL, or `null` when there is no Navigation API or the URL is outside `basePath`. */
+  readonly location: RouterLocation | null;
+  /** The active route chain, from the root route to the leaf, or empty when no route matches. */
+  readonly matches: readonly RouteMatch[];
+  /** The navigation a blocker is holding, if any. */
+  readonly blocked: BlockedNavigation | null;
+}
+
+/**
+ * Called after the router state changes. When a navigation's listener returns a promise, the navigation
+ * finishes, and the browser restores scroll and resets focus, only once it settles.
+ */
+export type RouterListener = (state: RouterState) => void | Promise<void>;
+
+/**
+ * Decides whether to hold a navigation. `destination` is `null` when the page itself is being left, such
+ * as when the tab closes, where only the browser's own prompt can be shown.
+ */
+export type Blocker = (destination: URL | null) => boolean;
+
+/** Options of {@link createRouter}. */
+export interface CreateRouterOptions<Routes extends readonly AnyRoute[]> {
+  /** The route tree. */
+  readonly routes: Routes;
+  /**
+   * The path the app lives under, such as `/app`. Only URLs under it are routed.
+   *
+   * @defaultValue `""`, the whole origin
+   */
+  readonly basePath?: string;
+  /**
+   * The Navigation API object to use.
+   *
+   * @defaultValue `globalThis.navigation`
+   */
+  readonly navigation?: Navigation;
+}
+
+/** A router created by {@link createRouter}. */
+export interface Router<Routes extends readonly AnyRoute[] = readonly AnyRoute[]> {
+  /** The route tree, as given. */
+  readonly routes: Routes;
+  /** The normalized `basePath`: `""` or a path such as `/app`, percent-encoded as in a URL, so `/café` is `/caf%C3%A9`. */
+  readonly basePath: string;
+
+  /**
+   * Starts handling navigations: links and `navigate()` under `basePath` whose URL matches a route are
+   * intercepted, and the state follows the current history entry. Calls may nest; handling stops when
+   * every returned function has been called.
+   *
+   * @returns A function that stops this call's handling.
+   * @throws {RouterError} `router.unsupported_browser` when there is no Navigation API.
+   */
+  start(): () => void;
+
+  /**
+   * The current state. The same object is returned until the state changes. Before `start()`, each call reads
+   * the current URL and updates the state without calling listeners; `start()` then calls them only if the URL
+   * changed since.
+   */
+  getState(): RouterState;
+
+  /**
+   * Calls `listener` after every state change.
+   *
+   * @returns A function that removes the listener.
+   */
+  subscribe(listener: RouterListener): () => void;
+
+  /**
+   * Navigates to a route.
+   *
+   * @returns `true` once the navigation finishes, or `false` when it was cancelled, such as by a blocker
+   *   or a newer navigation.
+   * @throws {RouterError} Rejects with `router.invalid_target` when the target cannot be built, and with
+   *   `router.unsupported_browser` when there is no Navigation API.
+   */
+  navigate<P extends RoutePattern<Router<Routes>>>(
+    to: P,
+    ...args: TargetArgs<NavigateOptions<Router<Routes>, P>, P>
+  ): Promise<boolean>;
+
+  /**
+   * Builds the href of a route, including `basePath`.
+   *
+   * @throws {RouterError} `router.invalid_target` when a required param is empty, or a value is not
+   *   one the pattern or the query accepts.
+   */
+  href<P extends RoutePattern<Router<Routes>>>(to: P, ...args: TargetArgs<TargetOptions<Router<Routes>, P>, P>): string;
+
+  /**
+   * Matches an app-local path, such as `/users/42?tab=posts`, without navigating.
+   *
+   * @returns The route chain, from the root route to the leaf, or an empty array when no route matches.
+   */
+  match(path: string): readonly RouteMatch[];
+
+  /**
+   * Holds navigations for which `blocker` returns `true` while it is registered, exposing each as
+   * `getState().blocked`. Closing or reloading the page, or submitting a form that posts, asks the browser
+   * to confirm instead: the router could not send a held submission again with its body. A back or forward
+   * navigation is held only when the browser lets the page cancel it, which needs a user interaction since
+   * the last time one was cancelled.
+   *
+   * @returns A function that removes the blocker.
+   */
+  block(blocker: Blocker): () => void;
+}
+
+/** Any router. */
+// oxlint-disable-next-line typescript/no-explicit-any -- Variance: a router with specific routes must be assignable here.
+export type AnyRouter = Router<any>;

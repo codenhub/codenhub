@@ -24,7 +24,7 @@ Shared packages, apps, and project standards for and by [coden.agency](https://c
 - `packages/jwt`: JWS signing and verification, JWK import and export, key sets and key rotation on Web Crypto, for untrusted tokens.
 - `packages/kbd`: Page-wide and target-scoped keyboard shortcut event binding registry.
 - `packages/oidc`: OpenID Connect for both sides: a relying-party client and an OpenID Provider on the Fetch API, built on @codenhub/jwt.
-- `packages/router`: Small browser router for TypeScript apps.
+- `packages/router`: Typed router built on the Navigation API, with React bindings: nested layouts, typed params and search, and navigation blocking.
 - `packages/skills`: Installer CLI for a curated collection of AI agent skills, for every major agent harness.
 - `packages/store`: Typed, validated key-value storage with one API over memory, Web Storage, IndexedDB, the file system, Cloudflare KV and Durable Objects.
 - `packages/styles`: Build a consistent, themeable interface by writing class names on plain HTML, with one stylesheet of tokens, a reset, layout and type helpers, and component classes, and no JavaScript.

@@ -1,0 +1,31 @@
+{
+  "compilerOptions": {
+    "composite": true,
+    "lib": ["DOM", "DOM.Iterable", "ES2024"],
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "noEmit": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "types": ["node"],
+    "skipLibCheck": true,
+    "tsBuildInfoFile": "./tsconfig.test.tsbuildinfo",
+    "jsx": "react-jsx",
+    "paths": {
+      "@codenhub/router": ["./src/index.ts"],
+      "@codenhub/router/react": ["./src/react.ts"]
+    }
+  },
+  "extends": "../../tsconfig.json",
+  "include": [
+    "src/**/*",
+    "tests/**/*.ts",
+    "playground/**/*",
+    "dev/vite.config.ts",
+    "dev/redirect-to-base.ts",
+    "debug/vite.config.ts",
+    "playwright.config.ts",
+    "vitest.config.ts",
+    "tsdown.config.ts"
+  ]
+}

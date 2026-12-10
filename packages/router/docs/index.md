@@ -2,11 +2,11 @@
 title: Overview
 ---
 
-# Route browser applications
+# Route browser apps with typed URLs
 
-`@codenhub/router` provides app-local path registration and matching, browser history navigation, optional annotated-link interception, and subscriptions. Applications retain rendering and page lifecycle ownership.
+A browser app with more than one screen needs URLs that mean something: `/notes/groceries?mode=edit` should open the groceries note in edit mode, survive a reload, work with the back button, and open in a new tab. Doing that by hand means parsing paths, keeping links and route definitions in sync, restoring scroll and focus after each navigation, and catching the "you have unsaved changes" moment before the user loses their work.
 
-It fits small browser applications that want routing primitives while keeping rendering, data loading, and framework integration in application code.
+`@codenhub/router` does that work. You declare routes once, as a typed tree, and TypeScript then checks every link and every `navigate` call against it: a typo in a path or a missing `:id` is a compile error, not a 404 in production. The browser's Navigation API does the heavy lifting (it intercepts clicks on plain `<a>` elements and restores scroll and focus), so the router stays small. The core is about 3.5 kB gzipped, and the React bindings add about 1.2 kB.
 
 ## Setup
 
@@ -18,26 +18,56 @@ pnpm add @codenhub/router
 
 ### Quick start
 
-```ts
-import { createRouter } from "@codenhub/router";
+The examples in these pages build one small app, a notes app with a list of notes, a page per note, and an editor that warns before throwing away changes. It starts with a layout and two pages:
 
-const router = createRouter({ basePath: "/app" })
-  .on("/", () => renderHome())
-  .on("/users/:id", ({ params }) => renderUser(params["id"]));
+```tsx
+import { createRouter, route } from "@codenhub/router";
+import { Link, Outlet, RouterProvider } from "@codenhub/router/react";
+import { createRoot } from "react-dom/client";
 
-router.start();
+function Layout() {
+  return (
+    <>
+      <nav>
+        <Link to="/">Home</Link> <Link to="/notes">Notes</Link>
+      </nav>
+      <Outlet />
+    </>
+  );
+}
+
+const Home = () => <h1>Welcome back</h1>;
+const Notes = () => <h1>All notes</h1>;
+
+const router = createRouter({
+  routes: [
+    route("/", {
+      component: Layout,
+      children: [route("/", { component: Home }), route("/notes", { component: Notes })],
+    }),
+  ],
+});
+
+declare module "@codenhub/router" {
+  interface Register {
+    router: typeof router;
+  }
+}
+
+createRoot(document.querySelector("#root")!).render(<RouterProvider router={router} />);
 ```
 
-Call `destroy()` when the router owner is torn down.
+`RouterProvider` starts the router, renders the layout, and renders the matching page where the layout puts `<Outlet />`. The `Register` declaration is what makes `<Link to="/nots">` a type error. Declare it once, next to the router.
 
 ## Requirements
 
-- History integration requires `window`, `location`, `history`, and `popstate`.
-- `match()`, `href()`, and non-history `navigate()` behavior remain usable during SSR.
-- Applications own rendering, data loading, framework integration, and route lifecycle behavior.
+- A browser with the Navigation API: Chrome or Edge 105, Firefox 147, Safari 26.2, or later. These have all shipped it since January 2026. Older browsers are not supported, and there is no fallback. In them, `RouterProvider` throws a `RouterError` with the code `router.unsupported_browser`, which an error boundary can turn into an "update your browser" page.
+- React 19 or later for `@codenhub/router/react`. The core, `@codenhub/router`, needs no framework.
+- No server rendering: the router reads the URL from the browser and renders nothing on the server.
 
-Treat URL values as untrusted. Applications must also update focus, titles, and route announcements after navigation.
+## Reading path
 
-## Next steps
-
-- [API, paths, and browser lifecycle](reference.md): Complete exports, matching, link interception, history behavior, SSR, failures, URL safety, cleanup, and accessibility responsibilities.
+1. [Routes](routes.md): writing patterns with params, optional parts, and splats; nesting layouts; typing search values; and how the router picks a route when several could match.
+2. [React](react.md): rendering routes, reading params and search values with hooks, links, lazy routes, and the untyped JSX way of declaring routes.
+3. [Navigation and blocking](navigation.md): navigating from code, building URLs, apps that live under a base path, warning about unsaved changes, and using the core without React.
+4. [Reference](reference/index.md): every export, generated from the source.

@@ -1,0 +1,91 @@
+import { describe, expectTypeOf, it } from "vitest";
+
+import type { PathParams, PathParamsInput } from "./pattern";
+import { createRouter, route } from "./router";
+import type { AnyRouter, RoutePattern, RouteSearch, TargetOptions } from "./types";
+
+const router = createRouter({
+  routes: [
+    route("/"),
+    route("/users", {
+      search: (params) => ({ q: params.get("q") ?? "" }),
+      children: [
+        route("/"),
+        route("/:id", {
+          search: (params) => ({ tab: params.get("tab") === "posts" ? ("posts" as const) : ("profile" as const) }),
+        }),
+      ],
+    }),
+    route("/:lang?/about"),
+    route("/files/*"),
+  ],
+});
+
+type AppRouter = typeof router;
+
+describe("route types", () => {
+  it("infers every full pattern of the tree, layouts included", () => {
+    expectTypeOf<RoutePattern<AppRouter>>().toEqualTypeOf<
+      "/" | "/users" | "/users/:id" | "/:lang?/about" | "/files/*"
+    >();
+  });
+
+  it("merges a route's search values with its parents'", () => {
+    expectTypeOf<RouteSearch<AppRouter, "/users/:id">>().toEqualTypeOf<{ q: string; tab: "posts" | "profile" }>();
+    expectTypeOf<RouteSearch<AppRouter, "/users">>().toEqualTypeOf<{ q: string }>();
+  });
+
+  it("types params from the pattern", () => {
+    expectTypeOf<PathParams<"/users/:id">>().toEqualTypeOf<{ readonly id: string }>();
+    expectTypeOf<PathParams<"/:lang?/about">>().toEqualTypeOf<{ readonly lang: string | undefined }>();
+    expectTypeOf<PathParams<"/files/*">>().toEqualTypeOf<{ readonly "*": string }>();
+    expectTypeOf<PathParamsInput<"/:lang?/about">>().toEqualTypeOf<{ readonly lang?: string | undefined }>();
+  });
+
+  it("requires params only for patterns that have required ones", () => {
+    expectTypeOf(router.href("/users/:id", { params: { id: "42" }, search: { tab: "posts" } })).toEqualTypeOf<string>();
+    expectTypeOf(router.href("/users")).toEqualTypeOf<string>();
+    expectTypeOf(router.href("/files/*")).toEqualTypeOf<string>();
+    // Type checks only: these calls would throw at runtime.
+    const rejected = (): void => {
+      // @ts-expect-error -- `id` is required.
+      router.href("/users/:id");
+      // @ts-expect-error -- `id` is required.
+      router.href("/users/:id", { params: {} });
+      // @ts-expect-error -- Not a route of this router.
+      router.href("/user/:id", { params: { id: "1" } });
+      // @ts-expect-error -- `page` is not a search value of this route.
+      router.href("/users", { search: { page: 2 } });
+    };
+    expectTypeOf(rejected).toBeFunction();
+  });
+
+  it("accepts any pattern on an untyped router", () => {
+    const untyped = createRouter({ routes: [] as ReturnType<typeof route>[] });
+    expectTypeOf(untyped.href("/anything/:x", { params: { x: "1" } })).toEqualTypeOf<string>();
+  });
+
+  it("infers the route from the pattern alone, not from the params given", () => {
+    const mixed = createRouter({ routes: [route("/", { children: [route("/users/:id"), route("/files/*")] })] });
+    expectTypeOf(mixed.href("/files/*", { params: { "*": "a/b" } })).toEqualTypeOf<string>();
+    const link = <P extends RoutePattern<typeof mixed>>(_props: TargetOptions<typeof mixed, P> & { to: P }): void => {};
+    link({ to: "/files/*", params: { "*": "a/b" } });
+    link({ to: "/users/:id", params: { id: "1" } });
+  });
+
+  it("lets a child's search value replace its parent's of the same key, as the runtime merge does", () => {
+    const overriding = createRouter({
+      routes: [
+        route("/p", {
+          search: () => ({ page: 1, keep: true }),
+          children: [route("/c", { search: () => ({ page: "text" }) })],
+        }),
+      ],
+    });
+    expectTypeOf<RouteSearch<typeof overriding, "/p/c">>().toEqualTypeOf<{ keep: boolean; page: string }>();
+  });
+
+  it("reads search values of any pattern on an untyped router as unknown", () => {
+    expectTypeOf<RouteSearch<AnyRouter, "/users/:id">>().toEqualTypeOf<Readonly<Record<string, unknown>>>();
+  });
+});

@@ -1,13 +1,13 @@
 # @codenhub/router
 
-> Experimental browser router for app-owned rendering, path matching, history,
-> annotated-link interception, and subscriptions.
+> Typed browser router built on the Navigation API, with React bindings: nested layouts, typed params and search values, navigation blocking, and the browser's own scroll and focus handling. The package is experimental.
 
-Treat route values as untrusted input, preserve native links with `href()`, and
-call `destroy()` to release browser listeners and subscribers.
+Entrypoints: `@codenhub/router` exports `createRouter`, `route`, `RouterError`, and `routerErrors`; `@codenhub/router/react` exports `RouterProvider`, `Outlet`, `Link`, `useRoute`, `useMatch`, `useNavigate`, `useBlocker`, `Routes`, and `Route`. Declare routes with `route()` and register the router with `declare module "@codenhub/router" { interface Register { router: typeof router } }` so every `Link`, hook, and `navigate` call is typed. Plain `<a>` links under `basePath` whose URL matches a route are handled by the router; a URL no route matches loads from the server. `navigate` resolves `true` when the navigation finishes and `false` when a blocker or a newer navigation cancelled it. Requires the Navigation API (Chrome and Edge 105, Firefox 147, Safari 26.2) and React 19 for the bindings; no server-side rendering. Params and search values come from the URL, so treat them as untrusted input.
 
 ## Documentation
 
-- [Documentation overview](docs/index.md): Purpose, status, and starting points.
-- [API, paths, and browser lifecycle](docs/reference.md): Complete exports,
-  matching, history, SSR, errors, safety, accessibility, and cleanup.
+- [Documentation overview](docs/index.md): what the router does, a quick start with a notes app, requirements, and where to read next.
+- [Routes](docs/routes.md): patterns, params, layouts, typed search values, how routes are ranked, and what happens when nothing matches.
+- [React](docs/react.md): rendering routes, reading the route, links, navigating from code, lazy routes with scroll and focus, and routes declared as JSX.
+- [Navigation and blocking](docs/navigation.md): `navigate`, `href`, and `match`, apps under a base path, unsaved-changes prompts, Safari's differences, and using the core without React.
+- [Reference](docs/reference/index.md): every export of both entrypoints, generated from the source.
