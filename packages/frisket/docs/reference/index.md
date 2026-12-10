@@ -235,7 +235,7 @@ has(name: string): boolean;
 export interface Config {
     readonly sources: readonly Source[];
     readonly content?: readonly string[];
-    readonly keep?: readonly string[];
+    readonly keep?: readonly (string | RegExp)[];
     readonly output?: string;
 }
 ```
@@ -253,10 +253,10 @@ Files to read for classes, as paths or globs.
 #### Config › keep
 
 ```ts
-readonly keep?: readonly string[];
+readonly keep?: readonly (string | RegExp)[];
 ```
 
-What to treat as found though no file shows it, each entry one element, class, id, or attribute name written as in a selector: `"table"`, `".prose"`, `"#app"`, or `"[data-theme]"`.
+What to treat as found though no file shows it, each entry one element, class, id, or attribute name written as in a selector: `"table"`, `".prose"`, `"#app"`, or `"[data-theme]"`, or a regular expression, as `/^modal-/`, which keeps every element, id, and attribute name it matches, and each class of a `css()` stylesheet it matches.
 
 #### Config › output
 

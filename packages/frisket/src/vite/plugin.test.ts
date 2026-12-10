@@ -217,6 +217,17 @@ describe("frisket/vite: an import a source replaces", () => {
     expect(hasRuleFor(css, "alert")).toBe(false);
   });
 
+  it("keeps each element a keep pattern matches", async () => {
+    await writeFiles({ "index.html": PAGE(`<button class="btn">Save</button>`), "main.js": `import "fixture-kit";\n` });
+
+    const { css } = await build(undefined, {
+      plugins: [frisket({ sources: [kit(`${KIT}table{color:navy}thead{color:teal}`)], keep: [/^tab/] })],
+    });
+
+    expect(css).toContain("table{color:navy}");
+    expect(css).not.toContain("thead{");
+  });
+
   it("writes each entry the source names for that entry", async () => {
     await writeFiles({
       "index.html": PAGE(`<button class="btn badge">Save</button>`),

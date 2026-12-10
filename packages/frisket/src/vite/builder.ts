@@ -127,7 +127,7 @@ export class Builder {
 
   async #write(): Promise<Written> {
     const { claims, imports, modules, scan } = this.#options;
-    const found = claims.split(scan.classes());
+    const found = claims.split(scan.classes(), scan.patterns());
     const names = scan.names();
 
     if (!isSame(this.#namesWritten, names)) {
@@ -135,7 +135,7 @@ export class Builder {
       this.#namesWritten = names;
     }
 
-    const roles = foundIn(names);
+    const roles = foundIn(names, scan.patterns());
     const stale = claims.sources.filter((source) => !isSame(this.#writtenFor.get(source), found.get(source)!));
 
     // Every write settles before the next change starts one, even when another fails.

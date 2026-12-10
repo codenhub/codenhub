@@ -149,6 +149,34 @@ export default {
     );
   });
 
+  it("keeps each stylesheet class, element, id, and attribute a keep pattern matches, and no package class", async () => {
+    await writeFile(
+      path.join(project, "widgets.css"),
+      ".modal-open{color:red}.modal-backdrop{color:blue}.btn{color:navy}.card{color:gray}[data-modal]{color:teal}#modal-root{margin:0}#nav{margin:1px}\n",
+    );
+    await writeFile(
+      path.join(project, "pattern.config.mjs"),
+      `import { css } from ${JSON.stringify(pathToFileURL(path.resolve("src/index.ts")).href)};
+import { fixture } from "./fixtures.mjs";
+export default {
+  sources: [
+    css(${JSON.stringify(path.join(project, "widgets.css"))}),
+    fixture("kit", ["modal-kit"], "components"),
+  ],
+  keep: [/^modal-/g, /^data-modal$/],
+};
+`,
+    );
+
+    expect(await build("build", "--config", "pattern.config.mjs", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(
+      0,
+    );
+
+    expect(await readOutput()).toBe(
+      `/*! frisket */\n${LAYER_ORDER}.modal-open{color:red}.modal-backdrop{color:blue}.btn{color:navy}[data-modal]{color:teal}#modal-root{margin:0}\n@layer components{}`,
+    );
+  });
+
   // The reproduction in #869, with a stylesheet shaped as @codenhub/styles' is.
   it("keeps no rule for a keyword, a comment, prose, or a tag, and drops a nested rule whose class is missing", async () => {
     await writeFile(
@@ -728,6 +756,11 @@ describe("failures", () => {
       "a keep entry with an attribute value",
       'export default { sources: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "" }], keep: ["[data-theme=dark]"] };',
       'keep holds "[data-theme=dark]"',
+    ],
+    [
+      "a keep entry that is neither a name nor a pattern",
+      'export default { sources: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "" }], keep: [42] };',
+      'keep holds 42, which is not one element, class, id, or attribute name; write each as "table", ".prose", "#app", or "[data-theme]", or as a pattern, as /^modal-/.',
     ],
   ])("rejects a config with %s", async (_, text, message) => {
     const name = `${_.replaceAll(" ", "-")}.mjs`;

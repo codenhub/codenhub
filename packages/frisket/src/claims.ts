@@ -1,6 +1,6 @@
 import { findClasses } from "./classes.ts";
 import { readByLanguage } from "./readers.ts";
-import type { Config, Source } from "./source.ts";
+import { type Config, type Source, stylesheetOf } from "./source.ts";
 import { type Found, parse, serialize, trimFound, unescapeIdent } from "./tree.ts";
 
 /** What every stylesheet the command writes starts with. */
@@ -17,9 +17,11 @@ export const OWN_HEAD = /^\s*\/\*! frisket[\s*]/;
 export interface Shown {
   readonly classes: ReadonlySet<string>;
   readonly names: ReadonlySet<string>;
+  /** The `keep` patterns, which keep each name they match, in any role; a file shows none. */
+  readonly patterns: readonly RegExp[];
 }
 
-export const NOTHING: Shown = { classes: new Set(), names: new Set() };
+export const NOTHING: Shown = { classes: new Set(), names: new Set(), patterns: [] };
 /** The lowest Node.js line the command and the plugins run on, as `engines.node` states it. */
 export const MIN_NODE_MAJOR = 24;
 
@@ -76,16 +78,31 @@ export class Claims {
       names.add(`[${attribute.toLowerCase()}`);
     }
 
-    return { classes: new Set(findClasses(reading.classText.join("\n"), this.known)), names };
+    return { classes: new Set(findClasses(reading.classText.join("\n"), this.known)), names, patterns: [] };
   }
 
-  /** The classes each source claimed among `words`. */
-  split(words: Iterable<string>): Map<Source, Set<string>> {
+  /**
+   * The classes each source claimed among `words`, with each class of a `css()` source's
+   * stylesheet that one of `patterns` matches. A package source's classes are not listed, so a
+   * pattern keeps none of them.
+   */
+  split(words: Iterable<string>, patterns: readonly RegExp[] = []): Map<Source, Set<string>> {
     const found = new Map(this.sources.map((source) => [source, new Set<string>()]));
 
     for (const word of words) {
       for (const source of this.claimants(word)) {
         found.get(source)!.add(word);
+      }
+    }
+    if (patterns.length > 0) {
+      for (const source of this.sources) {
+        const stylesheet = stylesheetOf(source);
+
+        for (const name of stylesheet === undefined ? [] : ask(source, () => stylesheet.classes())) {
+          if (patterns.some((pattern) => pattern.test(name))) {
+            found.get(source)!.add(name);
+          }
+        }
       }
     }
 
@@ -128,15 +145,28 @@ const KEEP_ELEMENT = /^[a-z][\w-]*$/i;
 const KEEP_CLASS_OR_ID = /^([.#])([^\s#[\]>+~,(){}"']+)$/;
 const KEEP_ATTRIBUTE = /^\[\s*([a-z_][\w:.-]*)\s*\]$/i;
 
+// Whether `value` is a regular expression, from this realm or another, as a config loaded in a VM context holds.
+function isPattern(value: unknown): value is RegExp {
+  return Object.prototype.toString.call(value) === "[object RegExp]";
+}
+
 /**
  * What the `keep` option shows, as a file would show it, or an error naming the first entry
- * that is not one element, class, id, or attribute name. `label` names the configuration.
+ * that is not one element, class, id, or attribute name, or a regular expression. `label` names
+ * the configuration.
  */
-export function shownByKeep(keep: readonly string[], label: string): Shown {
+export function shownByKeep(keep: readonly (string | RegExp)[], label: string): Shown {
   const classes = new Set<string>();
   const names = new Set<string>();
+  const patterns: RegExp[] = [];
 
   for (const entry of keep) {
+    if (isPattern(entry)) {
+      // Without `g` and `y`, whose `test` starts where the last match ended, so a name would match every other time.
+      patterns.push(new RegExp(entry.source, entry.flags.replaceAll(/[gy]/g, "")));
+      continue;
+    }
+
     const trimmed = typeof entry === "string" ? entry.trim() : "";
     const marked = KEEP_CLASS_OR_ID.exec(trimmed);
     const attribute = KEEP_ATTRIBUTE.exec(trimmed)?.[1];
@@ -151,20 +181,26 @@ export function shownByKeep(keep: readonly string[], label: string): Shown {
       names.add(`[${attribute.toLowerCase()}`);
     } else {
       throw new Error(
-        `${label}: keep holds ${JSON.stringify(entry)}, which is not one element, class, id, or attribute name; write each as "table", ".prose", "#app", or "[data-theme]".`,
+        `${label}: keep holds ${JSON.stringify(entry)}, which is not one element, class, id, or attribute name; write each as "table", ".prose", "#app", or "[data-theme]", or as a pattern, as /^modal-/.`,
       );
     }
   }
 
-  return { classes, names };
+  return { classes, names, patterns };
 }
 
-/** The elements, ids, and attributes the project's files name, from their names marked as {@link Shown} marks them. */
-export function foundIn(names: ReadonlySet<string>): Found {
+/**
+ * The elements, ids, and attributes the project's files name, from their names marked as
+ * {@link Shown} marks them, with those a `keep` pattern matches.
+ */
+export function foundIn(names: ReadonlySet<string>, patterns: readonly RegExp[] = []): Found {
+  const has = (marked: string, name: string): boolean =>
+    names.has(marked) || patterns.some((pattern) => pattern.test(name));
+
   return {
-    elements: { has: (name) => names.has(`<${name}`) },
-    ids: { has: (name) => names.has(`#${name}`) },
-    attributes: { has: (name) => names.has(`[${name}`) },
+    elements: { has: (name) => has(`<${name}`, name) },
+    ids: { has: (name) => has(`#${name}`, name) },
+    attributes: { has: (name) => has(`[${name}`, name) },
   };
 }
 
@@ -240,7 +276,9 @@ export function checkConfig(config: unknown, label: string, shape: string): Conf
   }
   if (keep !== undefined) {
     if (!Array.isArray(keep)) {
-      throw new Error(`${label}: keep is not a list; write it as keep: ["table", ".prose", "#app", "[data-theme]"].`);
+      throw new Error(
+        `${label}: keep is not a list; write it as keep: ["table", ".prose", "#app", "[data-theme]", /^modal-/].`,
+      );
     }
     shownByKeep(keep, label);
   }

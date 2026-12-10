@@ -45,9 +45,11 @@ export interface Config {
   readonly content?: readonly string[];
   /**
    * What to treat as found though no file shows it, each entry one element, class, id, or
-   * attribute name written as in a selector: `"table"`, `".prose"`, `"#app"`, or `"[data-theme]"`.
+   * attribute name written as in a selector: `"table"`, `".prose"`, `"#app"`, or `"[data-theme]"`,
+   * or a regular expression, as `/^modal-/`, which keeps every element, id, and attribute name it
+   * matches, and each class of a `css()` stylesheet it matches.
    */
-  readonly keep?: readonly string[];
+  readonly keep?: readonly (string | RegExp)[];
   /**
    * The stylesheet `frisket build` writes, relative to the folder it runs in, when no `--output` is given.
    * The plugins write no file, so they ignore it.
@@ -65,6 +67,8 @@ export function defineConfig(config: Config): Config {
 
 interface Stylesheet {
   readonly file: string;
+  /** The classes the stylesheet defines, read the first time they are needed. */
+  classes(): ReadonlySet<string>;
   /** Reads the file again, with each `@compose` in it expanded from `sources`. */
   load(sources: readonly Source[]): Promise<void>;
 }
@@ -145,6 +149,11 @@ export function css(file: string): Source {
 
   stylesheets.set(source, {
     file: path.resolve(file),
+    classes() {
+      read();
+
+      return classes;
+    },
     async load(sources) {
       const read = readText();
 

@@ -132,6 +132,11 @@ export class ProjectScan {
     return new Set([...this.#names.keys(), ...this.#options.keep.names]);
   }
 
+  // The `keep` patterns, which keep each name they match.
+  patterns(): readonly RegExp[] {
+    return this.#options.keep.patterns;
+  }
+
   // The files read, which a build in watch mode watches, each `.gitignore` above the root included.
   files(): string[] {
     return [...this.#byFile.keys(), ...ignoreFilesAbove(this.#options.root).filter((file) => fs.existsSync(file))];

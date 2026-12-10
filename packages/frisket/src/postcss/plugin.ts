@@ -95,8 +95,8 @@ export const frisket = (config: Config): Plugin => {
 
       await scan.scanAll({ isStartup: true });
 
-      const classes = claims.split(scan.classes());
-      const found = foundIn(scan.names());
+      const classes = claims.split(scan.classes(), scan.patterns());
+      const found = foundIn(scan.names(), scan.patterns());
 
       for (const { imported, match } of matched) {
         // oxlint-disable-next-line no-await-in-loop -- one import at a time, so a failure names the first that failed

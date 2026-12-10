@@ -303,12 +303,9 @@ async function buildCss(
     );
   }
 
-  const { classes, names } = await findUsed(
-    config.sources,
-    readContent(entries, cwd, output, given),
-    shownByKeep(config.keep ?? [], "the config"),
-  );
-  const found = foundIn(names);
+  const keep = shownByKeep(config.keep ?? [], "the config");
+  const { classes, names } = await findUsed(config.sources, readContent(entries, cwd, output, given), keep);
+  const found = foundIn(names, keep.patterns);
 
   const written: string[] = [];
 
@@ -354,7 +351,7 @@ async function findUsed(
     }
   }
 
-  return { classes: claims.split(classes), names };
+  return { classes: claims.split(classes, keep.patterns), names };
 }
 
 /* The config `--config` names, or the first of `CONFIG_FILES` in the working
