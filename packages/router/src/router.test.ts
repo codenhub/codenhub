@@ -523,6 +523,18 @@ describe("block", () => {
     expect(later.defaultPrevented).toBe(false);
   });
 
+  it("leaves a form submission to the browser's own prompt instead of holding it, since a replay would drop its body", () => {
+    const { navigation, router, start } = setup();
+    start();
+    router.block(() => true);
+    void navigation.submit("/elsewhere", new FormData());
+    expect(router.getState().blocked).toBeNull();
+    expect(navigation.loads).toEqual(["https://app.test/elsewhere"]);
+    const unload = new Event("beforeunload", { cancelable: true });
+    globalThis.dispatchEvent(unload);
+    expect(unload.defaultPrevented).toBe(true);
+  });
+
   it("does not ask to confirm the page unload a proceed causes", () => {
     const { navigation, router, start } = setup();
     start();

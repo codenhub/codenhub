@@ -55,7 +55,7 @@ Instead of a boolean, `when` can be a function of the destination `URL`, decidin
 useBlocker((destination) => isDirty && !/^\/notes\/42(\/|$)/.test(destination?.pathname ?? ""));
 ```
 
-A link to another site or outside the base path is held too, with its URL as the destination. The destination is `null` when the browser is leaving the page without telling the router where to: the tab closing, the reload button, or an address typed in. A page being left that way cannot show its own dialog, so while a blocker returns `true` for `null`, the browser shows its own "Leave site?" prompt. The router listens for that only while a blocker is registered, so pages without one stay eligible for the browser's back-forward cache.
+A link to another site or outside the base path is held too, with its URL as the destination. The destination is `null` when the browser is leaving the page without telling the router where to: the tab closing, the reload button, or an address typed in. A form that posts is never held, since the router could not send it again with its body; submitting one is asked about the same way, with `null`. A page being left that way cannot show its own dialog, so while a blocker returns `true` for `null`, the browser shows its own "Leave site?" prompt. The router listens for that only while a blocker is registered, so pages without one stay eligible for the browser's back-forward cache.
 
 ### Back and forward
 

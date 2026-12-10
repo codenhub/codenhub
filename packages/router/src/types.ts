@@ -249,9 +249,10 @@ export interface Router<Routes extends readonly AnyRoute[] = readonly AnyRoute[]
 
   /**
    * Holds navigations for which `blocker` returns `true` while it is registered, exposing each as
-   * `getState().blocked`. Leaving the page asks the browser to confirm. A back or forward navigation is
-   * held only when the browser lets the page cancel it, which needs a user interaction since the last
-   * time one was cancelled.
+   * `getState().blocked`. Closing or reloading the page, or submitting a form that posts, asks the browser
+   * to confirm instead: the router could not send a held submission again with its body. A back or forward
+   * navigation is held only when the browser lets the page cancel it, which needs a user interaction since
+   * the last time one was cancelled.
    *
    * @returns A function that removes the blocker.
    */

@@ -277,7 +277,13 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     if (bypass !== null && event.info === bypass) {
       bypass = null;
       isUnloadAllowed = !isIntercepted;
-    } else if (!isConfirmed && event.cancelable && [...blockers].some((blocker) => blocker(url))) {
+    } else if (
+      !isConfirmed &&
+      // A replay cannot resend a form's body, so a submission is left to the browser's own prompt.
+      event.formData === null &&
+      event.cancelable &&
+      [...blockers].some((blocker) => blocker(url))
+    ) {
       event.preventDefault();
       hold(event, navigation);
       return;
