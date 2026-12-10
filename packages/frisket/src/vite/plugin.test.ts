@@ -156,10 +156,17 @@ async function loadInDev(url: string, sources: readonly Source[]): Promise<Recor
   }
 }
 
+// Collects the warnings a build or server logs. Rolldown adds a `[PLUGIN_TIMINGS]` notice when a build runs slowly,
+// as on a loaded machine, so it is left out: it says nothing about frisket (#913).
 function collectingLogger(warnings: string[]): Logger {
   const logger = vite.createLogger("silent");
+  const collect = (message: string) => {
+    if (!message.includes("[PLUGIN_TIMINGS]")) {
+      warnings.push(message);
+    }
+  };
 
-  return { ...logger, warn: (message) => warnings.push(message), warnOnce: (message) => warnings.push(message) };
+  return { ...logger, warn: collect, warnOnce: collect };
 }
 
 async function readCss(folder: string): Promise<string> {

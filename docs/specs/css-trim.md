@@ -1,6 +1,6 @@
 ---
-status: APPROVED
-last_updated: 2026-12-09
+status: IMPLEMENTED
+last_updated: 2026-12-10
 scope: "How `frisket` decides which rules of a stylesheet a project needs: what it reads from the project's files, how it judges a selector against that, what it assumes it cannot see, and the `keep` option."
 ---
 
