@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { parseInfoOutput, parseRegistryOutput } from "./hub.ts";
+import { parseInfoOutput, parseRegistryOutput, parseReleaseOutput } from "./hub.ts";
 
 const envelope = (fields: object): string =>
   JSON.stringify({ command: "info", outcome: "passed", results: [], schemaVersion: 1, selection: [], ...fields });
@@ -63,5 +63,25 @@ describe("parseInfoOutput", () => {
       unavailable: "This branch's hub prints schema 2, newer than the 1 this app reads.",
     });
     expect(parseInfoOutput("[]", "")).toEqual({ error: "This branch's hub prints an output this app does not read." });
+  });
+});
+
+describe("parseReleaseOutput", () => {
+  const report = { checks: [], next: { stage: "tag", steps: [] }, package: "@codenhub/error" };
+
+  it("reads the report of the package it asked about", () => {
+    const stdout = envelope({ command: "release", results: [report] });
+
+    expect(parseReleaseOutput("@codenhub/error", stdout, "")).toEqual({ report });
+    expect(parseReleaseOutput("@codenhub/kbd", stdout, "")).toEqual({
+      error: "hub release reported nothing for @codenhub/kbd.",
+    });
+  });
+
+  it("says when the worktree's hub predates the JSON report, or printed nothing", () => {
+    expect(parseReleaseOutput("@codenhub/error", "\n▸ @codenhub/error\n  ok   version\n", "")).toEqual({
+      error: "This worktree's hub predates hub release --json, so it cannot report readiness to the app.",
+    });
+    expect(parseReleaseOutput("@codenhub/error", "", "")).toEqual({ error: "hub release printed nothing." });
   });
 });

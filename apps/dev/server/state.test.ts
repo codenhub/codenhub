@@ -203,6 +203,115 @@ describe("createTracker running checks", () => {
   });
 });
 
+describe("createTracker release readiness", () => {
+  async function ready() {
+    const context = setup();
+    context.readPackages.mockResolvedValue({
+      packages: [
+        packageInfo(),
+        packageInfo({ isPrivate: true, location: "packages/tools", package: "@codenhub/tools" }),
+      ],
+    });
+    await context.tracker.refresh();
+    await context.tracker.idle();
+    return context;
+  }
+  const measured = {
+    bundler: "rolldown@1.4.0",
+    entrypoints: {
+      ".": { exports: { attempt: { gzip: 900, minified: 2000 } }, gzip: 450, minified: 1100, sha256: "b" },
+    },
+  };
+  const released = { bundler: "rolldown@1.2.16", entrypoints: { ".": { gzip: 400, minified: 1000, sha256: "a" } } };
+  const report = {
+    checks: [{ detail: "0.4.0 is not newer than the published 0.4.0", name: "version", status: "blocked" }],
+    location: "packages/error",
+    next: { stage: "cut", steps: ["cut the next version"] },
+    package: "@codenhub/error",
+    size: { measured, released, releasedTag: "@codenhub/error@0.4.0" },
+    version: "0.4.0",
+  };
+  const envelope = JSON.stringify({
+    command: "release",
+    outcome: "failed",
+    results: [report],
+    schemaVersion: 1,
+    selection: [],
+  });
+
+  it("runs hub release for a public package, and keeps the report apart from what hub prints besides", async () => {
+    const { children, readsEvents, tracker } = await ready();
+    readsEvents.mockClear();
+
+    expect(await tracker.startRun({ command: "release", package: "@codenhub/error", worktree: "/repo" })).toBeNull();
+    expect(children[0]!.args.slice(1)).toEqual(["release", "@codenhub/error", "--skip-verify", "--json"]);
+    expect(readsEvents).not.toHaveBeenCalled();
+    children[0]!.print(envelope.slice(0, 40));
+    children[0]!.print("Could not fetch release tags from origin\n", "stderr");
+    children[0]!.print(envelope.slice(40));
+    children[0]!.exit(1);
+
+    const [run] = tracker.current().runs;
+    expect(tracker.output(run!.id)?.lines()).toEqual([
+      "Could not fetch release tags from origin",
+      "The report is on the package's page.",
+    ]);
+    expect(tracker.current().releases).toEqual([
+      {
+        error: null,
+        package: "@codenhub/error",
+        readAt: "2026-12-09T12:00:00.000Z",
+        report: {
+          checks: report.checks,
+          next: report.next,
+          releasedTag: "@codenhub/error@0.4.0",
+          sizes: {
+            ".": {
+              now: { gzip: 450, minified: 1100, sha256: "b" },
+              released: { gzip: 400, minified: 1000, sha256: "a" },
+            },
+          },
+          version: "0.4.0",
+        },
+        runId: run!.id,
+        worktree: "/repo",
+      },
+    ]);
+    expect(tracker.releaseReport("/repo", "@codenhub/error")).toEqual(report);
+  });
+
+  it("records why there is no report, and keeps the last one when a run is stopped", async () => {
+    const { children, tracker } = await ready();
+    await tracker.startRun({ command: "release", package: "@codenhub/error", worktree: "/repo" });
+    children[0]!.print("ok   version\n");
+    children[0]!.exit(0);
+    expect(tracker.current().releases[0]).toEqual(
+      expect.objectContaining({ error: expect.stringMatching(/predates hub release --json/), report: null }),
+    );
+
+    await tracker.startRun({ command: "release", package: "@codenhub/error", worktree: "/repo" });
+    await tracker.stopRun(tracker.current().runs[1]!.id);
+    children[1]!.exit(1);
+    expect(tracker.current().releases).toHaveLength(1);
+    expect(tracker.current().releases[0]!.runId).toBe(tracker.current().runs[0]!.id);
+  });
+
+  it("refuses a private package, the whole worktree, and a second run in the worktree", async () => {
+    const { tracker } = await ready();
+
+    expect(await tracker.startRun({ command: "release", package: "@codenhub/tools", worktree: "/repo" })).toMatch(
+      /one public package/,
+    );
+    expect(await tracker.startRun({ command: "release", package: null, worktree: "/repo" })).toMatch(
+      /one public package/,
+    );
+    expect(await tracker.startRun({ command: "test", package: null, worktree: "/repo" })).toBeNull();
+    expect(await tracker.startRun({ command: "release", package: "@codenhub/error", worktree: "/repo" })).toMatch(
+      /still running/,
+    );
+  });
+});
+
 describe("createTracker opening the editor", () => {
   it("opens a worktree it lists, and refuses any other folder", async () => {
     const { openFolder, tracker } = setup();

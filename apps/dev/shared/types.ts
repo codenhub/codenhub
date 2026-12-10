@@ -244,8 +244,15 @@ export const RUN_COMMANDS = [
   "verify",
 ] as const;
 
-/** A check the app runs. */
-export type RunCommand = (typeof RUN_COMMANDS)[number];
+/**
+ * Reports whether one package could be published, through `hub release --skip-verify --json`. It runs
+ * like a check, one at a time in a worktree, because it builds the package; it is started from a
+ * public package's page rather than offered beside the checks, and its result shows on that page.
+ */
+export const RELEASE_COMMAND = "release";
+
+/** A check the app runs, or the release readiness report. */
+export type RunCommand = (typeof RUN_COMMANDS)[number] | typeof RELEASE_COMMAND;
 
 /** One package's script within a run, as `hub --events` reports it. */
 export interface RunStep {
@@ -284,6 +291,65 @@ export interface Run {
   steps: RunStep[];
 }
 
+/** One publish precondition, as `hub release` reports it. */
+export interface ReleaseCheck {
+  /** Stable identifier, such as `version` or `size`. */
+  name: string;
+  status: "ready" | "blocked" | "unknown";
+  detail: string;
+}
+
+/**
+ * The next step towards publishing a package: cut a new version (`cut`), fix the blockers (`fix`), tag
+ * the merge (`tag`), or `unknown` when git could not list the release tags.
+ */
+export interface ReleaseNextStep {
+  stage: "cut" | "fix" | "tag" | "unknown";
+  /** What to do, in order, with the exact commands. */
+  steps: string[];
+}
+
+/** One package as `hub release --skip-verify --json` reports it. */
+export interface ReleaseReport {
+  package: string;
+  version: string | null;
+  location: string;
+  checks: ReleaseCheck[];
+  size: {
+    /** What the build measured now, or `null` when it did not build. */
+    measured: SizeRecord | null;
+    /** The newest release tag, or `null` for a package never released. */
+    releasedTag: string | null;
+    /** The `size.json` that tag carries, or `null` when there is none. */
+    released: SizeRecord | null;
+  };
+  next: ReleaseNextStep;
+}
+
+/**
+ * The last release readiness report for a package in a worktree. Sizes carry each entrypoint's totals
+ * only; the whole report is kept by the server and served at `GET /api/packages/release`.
+ */
+export interface ReleaseReadiness {
+  worktree: string;
+  package: string;
+  /** The run that produced it, whose output holds what `hub` printed besides the report. */
+  runId: string;
+  /** When the run ended, as an ISO timestamp. */
+  readAt: string;
+  /** Why no report could be read, or `null` when one was. */
+  error: string | null;
+  /** The report, or `null` when `error` says why there is none. */
+  report: {
+    version: string | null;
+    checks: ReleaseCheck[];
+    next: ReleaseNextStep;
+    releasedTag: string | null;
+    /** Each entrypoint's totals now and at the last release; `null` where that side has none. */
+    sizes: Record<string, { now: EntrypointSize | null; released: EntrypointSize | null }>;
+  } | null;
+}
+
 /** Everything the page shows. */
 export interface AppState {
   worktrees: Worktree[];
@@ -295,6 +361,8 @@ export interface AppState {
   started: StartedServer[];
   /** Checks the app ran since it started, oldest first. */
   runs: Run[];
+  /** The last release readiness report of each package the app checked, in each worktree. */
+  releases: ReleaseReadiness[];
   /** When the worktree list was last read, as an ISO timestamp. */
   updatedAt: string;
 }

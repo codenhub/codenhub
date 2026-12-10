@@ -2,11 +2,15 @@ import { stopProcessTree } from "@codenhub/tools/process";
 
 import { isStartedAs } from "../shared/servers.ts";
 import {
+  RELEASE_COMMAND,
   RUN_COMMANDS,
   type AppState,
+  type EntrypointSize,
   type GitHubState,
   type PackageInfo,
   type RegistryState,
+  type ReleaseReadiness,
+  type ReleaseReport,
   type Run,
   type RunCommand,
   type Server,
@@ -20,8 +24,10 @@ import { createFolderOpener, type FolderOpener } from "./editor.ts";
 import { listWorktrees, readChangedFiles, readWorktreeStatus, touchedPackages } from "./git.ts";
 import { readGitHub, type GitHubResult } from "./github.ts";
 import {
+  parseReleaseOutput,
   readPackages,
   readRegistry,
+  releaseCommand,
   readServers,
   readsEvents,
   runCommand,
@@ -91,6 +97,36 @@ function splitSizes(packages: readonly PackageInfo[]): { packages: PackageInfo[]
     return { ...info, size: { bundler: info.size.bundler, entrypoints } };
   });
   return { packages: trimmed, sizes };
+}
+
+/** The most a release report may print before the app stops keeping it; one package's report is far smaller. */
+const MAX_RELEASE_OUTPUT = 16 * 1024 * 1024;
+
+function totals(size: EntrypointSize | undefined): EntrypointSize | null {
+  if (size === undefined) {
+    return null;
+  }
+  const { gzip, minified, sha256 } = size;
+  return sha256 === undefined ? { gzip, minified } : { gzip, minified, sha256 };
+}
+
+/**
+ * What the page receives of a release report: each entrypoint's totals now and at the last release,
+ * since the whole of both size records is large and the state goes to the page on every change.
+ */
+function summarizeRelease(report: ReleaseReport): NonNullable<ReleaseReadiness["report"]> {
+  const now = report.size.measured?.entrypoints ?? {};
+  const released = report.size.released?.entrypoints ?? {};
+  const subpaths = [...new Set([...Object.keys(now), ...Object.keys(released)])];
+  return {
+    checks: report.checks,
+    next: report.next,
+    releasedTag: report.size.releasedTag,
+    sizes: Object.fromEntries(
+      subpaths.map((subpath) => [subpath, { now: totals(now[subpath]), released: totals(released[subpath]) }]),
+    ),
+    version: report.version,
+  };
 }
 
 /**
@@ -172,6 +208,8 @@ export interface Tracker {
   openInEditor(worktree: string): Promise<string | null>;
   /** A package's whole size record as a worktree's `hub` reported it, or `undefined` when it has none. */
   sizeRecord(worktree: string, name: string): SizeRecord | undefined;
+  /** A package's last whole release report in a worktree, or `undefined` when none was read. */
+  releaseReport(worktree: string, name: string): ReleaseReport | undefined;
   /** The output of a server or run the app started, or `undefined` for an ID it does not know. */
   output(id: string): OutputLog | undefined;
   /** Calls `listener` after every change; returns a function that stops it. */
@@ -209,6 +247,9 @@ export function createTracker(sources: TrackerSources): Tracker {
   let servers: ServersState = { error: null, isReading: false, readAt: null, servers: [], unavailable: null };
   let started: StartedServer[] = [];
   let runs: Run[] = [];
+  /** The last release readiness of each package checked, by worktree and package, with its whole report. */
+  const releases = new Map<string, { readiness: ReleaseReadiness; report: ReleaseReport | null }>();
+  const releaseKey = (worktree: string, name: string): string => `${worktree}\n${name}`;
   /** Process ID of each run while it runs. */
   const runProcesses = new Map<string, number>();
   const outputs = new Map<string, OutputLog>();
@@ -222,13 +263,77 @@ export function createTracker(sources: TrackerSources): Tracker {
 
   const current = (): AppState => {
     const list = withTouched([...worktrees.values()], changedFiles);
-    return { attention: findAttention(list), github, registry, runs, servers, started, updatedAt, worktrees: list };
+    return {
+      attention: findAttention(list),
+      github,
+      registry,
+      releases: [...releases.values()].map(({ readiness }) => readiness),
+      runs,
+      servers,
+      started,
+      updatedAt,
+      worktrees: list,
+    };
   };
   const emit = (): void => {
     const state = current();
     for (const listener of listeners) {
       listener(state);
     }
+  };
+
+  /**
+   * Runs the release readiness report. Its standard output is the report, kept apart and read once it
+   * ends; what `hub` prints besides, such as warnings and build failures, goes to the run's output.
+   */
+  const startRelease = (
+    run: Run,
+    path: string,
+    name: string,
+    log: OutputLog,
+    ended: (code: number | null) => void,
+  ): void => {
+    const [program, args] = releaseCommand(path, name);
+    const child = spawn(program, args, path);
+    if (child.pid !== undefined) {
+      runProcesses.set(run.id, child.pid);
+    }
+    updateRun(run.id, (latest) => ({ ...latest, hasSteps: false }));
+    let stdout = "";
+    let isTooLong = false;
+    child.onText((text, stream) => {
+      if (stream !== "stdout") {
+        log.append(text);
+      } else if (stdout.length + text.length > MAX_RELEASE_OUTPUT) {
+        isTooLong = true;
+      } else {
+        stdout += text;
+      }
+    });
+    child.onExit((code) => {
+      const isStopped = runs.find(({ id }) => id === run.id)?.isStopped === true;
+      if (!isStopped) {
+        const parsed = isTooLong
+          ? { error: "hub release printed more than the app keeps, so its report was not read." }
+          : parseReleaseOutput(name, stdout, "");
+        const readiness: ReleaseReadiness = {
+          error: "error" in parsed ? parsed.error : null,
+          package: name,
+          readAt: now().toISOString(),
+          report: "report" in parsed ? summarizeRelease(parsed.report) : null,
+          runId: run.id,
+          worktree: path,
+        };
+        releases.set(releaseKey(path, name), { readiness, report: "report" in parsed ? parsed.report : null });
+        log.append(
+          "report" in parsed
+            ? "The report is on the package's page.\n"
+            : `No report could be read: ${readiness.error}\n`,
+        );
+      }
+      log.end();
+      ended(code);
+    });
   };
 
   const drain = async (): Promise<void> => {
@@ -422,6 +527,11 @@ export function createTracker(sources: TrackerSources): Tracker {
           fingerprints.delete(path);
           changedFiles.delete(path);
           sizeRecords.delete(path);
+          for (const [key, { readiness }] of releases) {
+            if (readiness.worktree === path) {
+              releases.delete(key);
+            }
+          }
           changed = true;
         }
       }
@@ -499,16 +609,22 @@ export function createTracker(sources: TrackerSources): Tracker {
       return openFolder(path);
     },
     sizeRecord: (worktree, name) => sizeRecords.get(worktree)?.get(name),
+    releaseReport: (worktree, name) => releases.get(releaseKey(worktree, name))?.report ?? undefined,
     startRun: async ({ command, package: name, worktree: path }) => {
       const worktree = worktrees.get(path);
       if (worktree === undefined) {
         return "No worktree here has that path.";
       }
-      if (!(RUN_COMMANDS as readonly string[]).includes(command)) {
-        return `The app does not run hub ${command}; it runs ${RUN_COMMANDS.join(", ")}.`;
+      const isRelease = command === RELEASE_COMMAND;
+      if (!isRelease && !(RUN_COMMANDS as readonly string[]).includes(command)) {
+        return `The app does not run hub ${command}; it runs ${RUN_COMMANDS.join(", ")}, and ${RELEASE_COMMAND} for a public package.`;
       }
-      if (name !== null && !worktree.packages?.some(({ package: candidate }) => candidate === name)) {
+      const info = name === null ? undefined : worktree.packages?.find(({ package: candidate }) => candidate === name);
+      if (name !== null && info === undefined) {
         return `This worktree's hub does not report ${name}.`;
+      }
+      if (isRelease && (info === undefined || info.isPrivate)) {
+        return `hub ${RELEASE_COMMAND} reports on one public package; name one this worktree's hub reports.`;
       }
       const running = runs.find((run) => run.worktree === path && run.exitedAt === null);
       if (running !== undefined) {
@@ -536,7 +652,7 @@ export function createTracker(sources: TrackerSources): Tracker {
       // Listed before the help is read, so a second request for this worktree is refused meanwhile.
       emit();
 
-      const hasSteps = await checkEvents(path, sources.run);
+      const hasSteps = isRelease ? false : await checkEvents(path, sources.run);
       const ended = (code: number | null): void => {
         runProcesses.delete(run.id);
         updateRun(run.id, (latest) => ({ ...latest, exitCode: code, exitedAt: now().toISOString() }));
@@ -544,6 +660,10 @@ export function createTracker(sources: TrackerSources): Tracker {
       if (runs.find(({ id }) => id === run.id)?.isStopped === true) {
         log.end();
         ended(null);
+        return null;
+      }
+      if (isRelease && name !== null) {
+        startRelease(run, path, name, log, ended);
         return null;
       }
       const [program, args] = runCommand(path, command, name, hasSteps);

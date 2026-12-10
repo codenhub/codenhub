@@ -116,6 +116,29 @@ export function formatBytes(bytes: number): string {
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
 
+/**
+ * Says how a size changed since the last release, such as `+100 B (+10.0%)`.
+ * @param now Bytes now, or `null` when the entrypoint is gone or the package did not build.
+ * @param released Bytes at the last release, or `null` when that release recorded none.
+ */
+export function describeSizeChange(now: number | null, released: number | null): string {
+  if (now === null) {
+    return released === null ? "" : "Not measured now";
+  }
+  if (released === null) {
+    return "Not recorded at release";
+  }
+  const change = now - released;
+  if (change === 0) {
+    return "No change";
+  }
+  const sign = change > 0 ? "+" : "−";
+  // A share that rounds to nothing is left out rather than shown as 0.0%.
+  const share = released === 0 ? 0 : (Math.abs(change) / released) * 100;
+  const percent = share < 0.05 ? "" : ` (${sign}${share.toFixed(1)}%)`;
+  return `${sign}${formatBytes(Math.abs(change))}${percent}`;
+}
+
 /** Says the gzipped size of a package's entry points, summed, as `size.json` records it; `null` when not measured. */
 export function describeSize(info: Pick<PackageInfo, "size">): string | null {
   if (info.size === null) {
