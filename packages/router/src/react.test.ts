@@ -145,15 +145,18 @@ describe("RouterProvider", () => {
 
 describe("useRoute and useMatch", () => {
   it("reads a parent route from a child's component", async () => {
-    const Parent = probe(() => useRoute("/").pathname);
+    const Parent = probe(() => {
+      const parent = useRoute("/");
+      return { pathname: parent.pathname, search: parent.search };
+    });
     provide([
       route("/", {
-        component: () => createElement(Fragment, null, createElement(Parent), createElement(Outlet)),
-        children: [route("/a", { component: Home })],
+        search: (params) => ({ page: params.get("page") }),
+        children: [route("/a", { component: Parent })],
       }),
     ]);
-    await go("/a");
-    expect(text()).toBe('"/a"home');
+    await go("/a?page=2");
+    expect(JSON.parse(text())).toEqual({ pathname: "/a", search: { page: "2" } });
   });
 
   it("throws router.inactive_route from useRoute, and returns null from useMatch, for a route that is not active", () => {
@@ -269,6 +272,11 @@ describe("Link", () => {
     expect(click()).toBe(false);
   });
 
+  it.each([true, "", "notes.txt"])("leaves a click on a download link to the browser, with download=%j", (download) => {
+    linkTo({ to: "/", replace: true, download });
+    expect(click()).toBe(false);
+  });
+
   it("does nothing more when the onClick handler prevents the click", () => {
     linkTo({ to: "/", replace: true, onClick: (event: Event) => event.preventDefault() });
     const navigate = vi.spyOn(navigation, "navigate");
@@ -373,6 +381,21 @@ describe("Routes", () => {
     expect(add.mock.calls.filter(([type]) => type === "navigate")).toHaveLength(starts);
     render(routes(true));
     expect(add.mock.calls.filter(([type]) => type === "navigate")).toHaveLength(starts + 1);
+  });
+
+  it("renders the new routes from the first render after they change, never the old ones", () => {
+    const rendered: string[] = [];
+    const page = (name: string) => (): ReactNode => {
+      rendered.push(name);
+      return name;
+    };
+    const First = page("first");
+    const Second = page("second");
+    render(createElement(Routes, null, createElement(Route, { path: "/", component: First })));
+    rendered.length = 0;
+    render(createElement(Routes, null, createElement(Route, { path: "/", component: Second })));
+    expect(rendered).not.toContain("first");
+    expect(text()).toBe("second");
   });
 
   it.each([

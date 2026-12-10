@@ -84,7 +84,9 @@ interface PendingRender {
  * page on screen while it loads, and the navigation finishes once the new route has committed.
  */
 const useRouterState = (router: AnyRouter): RouterState => {
-  const [state, setState] = useState(() => router.getState());
+  // Paired with its router, so a new router never renders with the last one's state before its effect runs.
+  const [current, setCurrent] = useState(() => ({ router, state: router.getState() }));
+  const state = current.router === router ? current.state : router.getState();
   const pending = useRef<PendingRender[]>([]);
   const seen = useRef(state);
 
@@ -93,17 +95,17 @@ const useRouterState = (router: AnyRouter): RouterState => {
       const isNewLocation = next.location !== seen.current.location;
       seen.current = next;
       if (!isNewLocation) {
-        setState(next);
+        setCurrent({ router, state: next });
         return;
       }
       return new Promise<void>((resolve) => {
         pending.current.push({ state: next, resolve });
-        startTransition(() => setState(next));
+        startTransition(() => setCurrent({ router, state: next }));
       });
     });
     const stop = router.start();
     seen.current = router.getState();
-    setState(seen.current);
+    setCurrent({ router, state: seen.current });
     return () => {
       unsubscribe();
       stop();
@@ -265,6 +267,8 @@ const isPlainClick = (event: MouseEvent<HTMLAnchorElement>): boolean =>
   !event.ctrlKey &&
   !event.shiftKey &&
   !event.altKey &&
+  // A download never reaches the router, so the browser keeps it whatever `replace` says.
+  !event.currentTarget.hasAttribute("download") &&
   (event.currentTarget.target === "" || event.currentTarget.target === "_self");
 
 /**
