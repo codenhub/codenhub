@@ -43,7 +43,9 @@ const normalizeBasePath = (basePath: string): string => {
   if (segments.some((segment) => segment.kind !== "static")) {
     throw new RouterError("router.invalid_route", `basePath "${basePath}" may only hold static segments.`);
   }
-  return basePath;
+  // Compared with `URL.pathname`, so spelled as the URL parser spells it, such as `/café` as `/caf%C3%A9`.
+  // A static segment cannot hold `%`, so nothing gets encoded twice.
+  return new URL(basePath, "https://base.invalid").pathname;
 };
 
 const appendSearch = (params: URLSearchParams, key: string, value: SearchValue, pattern: string): void => {

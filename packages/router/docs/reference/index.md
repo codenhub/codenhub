@@ -300,7 +300,7 @@ A router created by [`createRouter`](#createrouter).
 readonly basePath: string;
 ```
 
-The normalized `basePath`: `""` or a path such as `/app`.
+The normalized `basePath`: `""` or a path such as `/app`, percent-encoded as in a URL, so `/café` is `/caf%C3%A9`.
 
 #### Router › routes
 

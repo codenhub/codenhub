@@ -104,6 +104,17 @@ describe("start", () => {
     expect(patternsOf(router.getState())).toEqual(["/"]);
   });
 
+  it.each(["/café", "/my app", "/a[b]|c", "/a:b@c"])(
+    "recognizes the browser's spelling of the basePath %s",
+    (basePath) => {
+      const url = new URL(`${basePath}/users/1`, "https://app.test");
+      const { router, start } = setup({ url: url.href, basePath });
+      start();
+      expect(router.getState().location?.pathname).toBe("/users/1");
+      expect(router.href("/users/:id", { params: { id: "1" } })).toBe(url.pathname);
+    },
+  );
+
   it("has no location outside the basePath, including paths that only start like it", () => {
     const { router, start } = setup({ url: "https://app.test/apple", basePath: "/app" });
     start();

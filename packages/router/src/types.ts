@@ -189,7 +189,7 @@ export interface CreateRouterOptions<Routes extends readonly AnyRoute[]> {
 export interface Router<Routes extends readonly AnyRoute[] = readonly AnyRoute[]> {
   /** The route tree, as given. */
   readonly routes: Routes;
-  /** The normalized `basePath`: `""` or a path such as `/app`. */
+  /** The normalized `basePath`: `""` or a path such as `/app`, percent-encoded as in a URL, so `/café` is `/caf%C3%A9`. */
   readonly basePath: string;
 
   /**
