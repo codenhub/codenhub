@@ -1,0 +1,185 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { AppState } from "../shared/types.ts";
+import { worktree } from "./fixtures.ts";
+import {
+  isWorktreeChange,
+  POLL_MS,
+  readCommonChange,
+  SAFETY_MS,
+  SETTLE_MS,
+  startLive,
+  type FolderWatcher,
+} from "./live.ts";
+
+describe("isWorktreeChange", () => {
+  it("counts a source file, and a change the watcher did not name", () => {
+    expect(isWorktreeChange("packages/error/package.json")).toBe(true);
+    expect(isWorktreeChange("README.md")).toBe(true);
+    expect(isWorktreeChange(null)).toBe(true);
+  });
+
+  it("leaves out dependencies, build output, and the git folder, with either slash", () => {
+    expect(isWorktreeChange("node_modules/.pnpm/x/index.js")).toBe(false);
+    expect(isWorktreeChange("packages\\error\\dist\\index.js")).toBe(false);
+    expect(isWorktreeChange("apps/docs/.astro/types.d.ts")).toBe(false);
+    expect(isWorktreeChange(".git")).toBe(false);
+    expect(isWorktreeChange(".git/index")).toBe(false);
+  });
+});
+
+describe("readCommonChange", () => {
+  it("tells the servers registry, one linked worktree, the main checkout, and shared refs apart", () => {
+    expect(readCommonChange("codenhub/servers/123.json")).toEqual({ kind: "servers" });
+    expect(readCommonChange("worktrees\\feature\\HEAD")).toEqual({ kind: "worktree", name: "feature" });
+    expect(readCommonChange("HEAD")).toEqual({ kind: "main" });
+    expect(readCommonChange("index")).toEqual({ kind: "main" });
+    expect(readCommonChange("refs/remotes/origin/main")).toEqual({ kind: "all" });
+    expect(readCommonChange("packed-refs")).toEqual({ kind: "all" });
+    expect(readCommonChange(null)).toEqual({ kind: "all" });
+  });
+
+  it("leaves out objects, logs, locks, and the rest of the app's own folder", () => {
+    expect(readCommonChange("objects/ab/cdef")).toBeNull();
+    expect(readCommonChange("logs/HEAD")).toBeNull();
+    expect(readCommonChange("index.lock")).toBeNull();
+    expect(readCommonChange("worktrees/feature/index.lock")).toBeNull();
+    expect(readCommonChange("codenhub/other.json")).toBeNull();
+  });
+});
+
+describe("startLive", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  function setup({ failing = [] as string[], commonDir = "/repo/.git" as string | null } = {}) {
+    let state = {
+      worktrees: [worktree({ path: "/repo" }), worktree({ isMain: false, path: "/wt/feature" })],
+    } as AppState;
+    const listeners = new Set<(state: AppState) => void>();
+    const tracker = {
+      current: () => state,
+      refresh: vi.fn(async (_options?: { force?: boolean; only?: ReadonlySet<string> }) => {}),
+      refreshServers: vi.fn(async () => {}),
+      subscribe: (listener: (state: AppState) => void) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+    };
+    const watched = new Map<string, { change: (file: string | null) => void; fail: (error: Error) => void }>();
+    const closed: string[] = [];
+    const watch: FolderWatcher = (path, onChange, onError) => {
+      if (failing.includes(path)) {
+        throw new Error("too many watchers");
+      }
+      watched.set(path, { change: onChange, fail: onError });
+      return { close: () => closed.push(path) };
+    };
+    const log = vi.fn();
+    const live = startLive({
+      commonDir,
+      log,
+      readGitDir: async (file) => {
+        expect(file.replace(/\\/g, "/")).toBe("/repo/.git/worktrees/feature/gitdir");
+        return "/wt/feature/.git\n";
+      },
+      tracker,
+      watch,
+    });
+    return {
+      closed,
+      live,
+      log,
+      setState: (next: AppState) => {
+        state = next;
+        listeners.forEach((listener) => listener(next));
+      },
+      tick: (ms: number) => vi.advanceTimersByTimeAsync(ms),
+      tracker,
+      watched,
+    };
+  }
+
+  const only = (call: unknown[] | undefined): string[] | undefined => {
+    const options = call?.[0] as { only?: ReadonlySet<string> } | undefined;
+    return options?.only === undefined ? undefined : [...options.only];
+  };
+
+  it("reads a worktree once shortly after a burst of changes to its files", async () => {
+    const { tick, tracker, watched } = setup();
+    watched.get("/wt/feature")!.change("src/a.ts");
+    watched.get("/wt/feature")!.change("src/b.ts");
+    watched.get("/wt/feature")!.change("node_modules/x.js");
+    await tick(SETTLE_MS - 1);
+    expect(tracker.refresh).not.toHaveBeenCalled();
+    await tick(1);
+    expect(tracker.refresh).toHaveBeenCalledTimes(1);
+    expect(only(tracker.refresh.mock.calls[0])).toEqual(["/wt/feature"]);
+  });
+
+  it("does not read for a change only to dependencies or build output", async () => {
+    const { tick, tracker, watched } = setup();
+    watched.get("/repo")!.change("node_modules/x.js");
+    watched.get("/repo")!.change("packages/error/dist/index.js");
+    await tick(SETTLE_MS);
+    expect(tracker.refresh).not.toHaveBeenCalled();
+  });
+
+  it("lists servers when hub's registry changes, and reads the worktree git state belongs to", async () => {
+    const { tick, tracker, watched } = setup();
+    const common = watched.get("/repo/.git")!;
+    common.change("codenhub/servers/123.json");
+    common.change("worktrees/feature/HEAD");
+    common.change("objects/ab/cdef");
+    await tick(SETTLE_MS);
+    expect(tracker.refreshServers).toHaveBeenCalledTimes(1);
+    expect(only(tracker.refresh.mock.calls[0])).toEqual(["/wt/feature"]);
+
+    common.change("HEAD");
+    await tick(SETTLE_MS);
+    expect(only(tracker.refresh.mock.calls[1])).toEqual(["/repo"]);
+
+    common.change("refs/remotes/origin/main");
+    await tick(SETTLE_MS);
+    expect(tracker.refresh.mock.calls[2]).toEqual([{}]);
+  });
+
+  it("lists worktrees every five seconds, and reads every one each minute", async () => {
+    const { tick, tracker } = setup();
+    await tick(POLL_MS);
+    expect(only(tracker.refresh.mock.calls[0])).toEqual([]);
+    await tick(SAFETY_MS - POLL_MS);
+    expect(tracker.refresh.mock.calls.at(-1)).toEqual([{}]);
+    expect(tracker.refresh).toHaveBeenCalledTimes(SAFETY_MS / POLL_MS);
+  });
+
+  it("reads a worktree it cannot watch on every poll, and says so", async () => {
+    const { log, tick, tracker, watched } = setup({ failing: ["/wt/feature"] });
+    expect(log).toHaveBeenCalledWith(expect.stringContaining("Could not watch /wt/feature"));
+    await tick(POLL_MS);
+    expect(only(tracker.refresh.mock.calls[0])).toEqual(["/wt/feature"]);
+
+    watched.get("/repo")!.fail(new Error("watcher died"));
+    await tick(POLL_MS);
+    expect(only(tracker.refresh.mock.calls[1])?.sort()).toEqual(["/repo", "/wt/feature"]);
+  });
+
+  it("reads every worktree on every poll when it cannot watch the shared git folder", async () => {
+    const { tick, tracker } = setup({ commonDir: null });
+    await tick(POLL_MS);
+    expect(tracker.refresh.mock.calls[0]).toEqual([{}]);
+  });
+
+  it("watches worktrees as they come, stops as they go, and stops everything on close", async () => {
+    const { closed, live, setState, watched } = setup();
+    setState({ worktrees: [worktree({ path: "/repo" }), worktree({ isMain: false, path: "/wt/other" })] } as AppState);
+    expect(watched.has("/wt/other")).toBe(true);
+    expect(closed).toEqual(["/wt/feature"]);
+    live.close();
+    expect(closed.sort()).toEqual(["/repo", "/repo/.git", "/wt/feature", "/wt/other"]);
+  });
+});

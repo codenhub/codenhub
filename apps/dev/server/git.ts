@@ -77,7 +77,8 @@ export interface WorktreeStatus {
  */
 export async function readWorktreeStatus(path: string, run: Runner): Promise<WorktreeStatus> {
   const [status, remote] = await Promise.all([
-    run("git", ["status", "--porcelain"], path),
+    // Without optional locks, so reading status never rewrites the index, which the app watches.
+    run("git", ["--no-optional-locks", "status", "--porcelain"], path),
     run("git", ["rev-list", "--left-right", "--count", "origin/main...HEAD"], path),
   ]);
   const counts = remote.isSuccess
@@ -147,4 +148,15 @@ export function touchedPackages(
     }
   }
   return packages.map(({ package: name }) => name).filter((name) => touched.has(name));
+}
+
+/**
+ * Finds the folder every worktree of a clone shares: refs, the linked worktrees' own git folders,
+ * and the registry of servers `hub` started.
+ * @returns Its absolute path, or `null` when git cannot say.
+ */
+export async function readCommonDir(root: string, run: Runner): Promise<string | null> {
+  const result = await run("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], root);
+  const path = result.stdout.trim();
+  return result.isSuccess && path !== "" ? path : null;
 }

@@ -40,7 +40,7 @@ function fakeGit() {
         [...git.heads].map(([path, head]) => `worktree ${path}\nHEAD ${head}\nbranch refs/heads/b\n`).join("\n"),
       );
     }
-    if (args[0] === "status") {
+    if (args.includes("status")) {
       return ok(git.statuses.get(cwd) ?? "");
     }
     if (args[0] === "diff") {
@@ -91,6 +91,9 @@ function setup() {
   const stopTree = vi.fn(async () => {});
   const openFolder = vi.fn(async (_folder: string): Promise<string | null> => null);
   const clock = { now: new Date("2026-12-09T12:00:00Z") };
+  /** When each file was last written, by its path; a file left out is gone. */
+  const stamps = new Map<string, string>();
+  const stampFile = vi.fn(async (path: string) => stamps.get(path.replace(/\\/g, "/")) ?? null);
   const tracker = createTracker({
     now: () => clock.now,
     openFolder,
@@ -103,6 +106,7 @@ function setup() {
     readsEvents,
     run,
     spawn,
+    stampFile,
     stopServer,
     stopTree,
   });
@@ -119,7 +123,9 @@ function setup() {
     readRegistry,
     readServers,
     readsEvents,
+    run,
     spawn,
+    stamps,
     states,
     stopServer,
     stopTree,
@@ -435,6 +441,14 @@ describe("createTracker starting servers", () => {
 });
 
 describe("createTracker servers", () => {
+  it("lists servers again on request, whatever the list's age", async () => {
+    const { readServers, tracker } = setup();
+    await tracker.refresh();
+    await tracker.idle();
+    await tracker.refreshServers();
+    expect(readServers).toHaveBeenCalledTimes(2);
+  });
+
   it("lists servers, leaving out the app's own", async () => {
     const { tracker } = setup();
     await tracker.refresh();
@@ -525,6 +539,52 @@ describe("createTracker", () => {
     await tracker.refresh({ force: true });
     await tracker.idle();
     expect(readPackages).toHaveBeenCalledTimes(3);
+  });
+
+  it("reads packages again when a file that already has changes is written again", async () => {
+    const { git, readPackages, stamps, tracker } = setup();
+    git.statuses.set("/repo", " M packages/error/package.json\n");
+    stamps.set("/repo/packages/error/package.json", "1000:200");
+    await tracker.refresh();
+    await tracker.idle();
+    await tracker.refresh();
+    await tracker.idle();
+    expect(readPackages).toHaveBeenCalledTimes(1);
+
+    stamps.set("/repo/packages/error/package.json", "2000:201");
+    await tracker.refresh();
+    await tracker.idle();
+    expect(readPackages).toHaveBeenCalledTimes(2);
+
+    stamps.delete("/repo/packages/error/package.json");
+    await tracker.refresh();
+    await tracker.idle();
+    expect(readPackages).toHaveBeenCalledTimes(3);
+  });
+
+  it("reads git state only for the worktrees named, a new one, and one whose HEAD moved", async () => {
+    const { git, readPackages, run, tracker } = setup();
+    git.heads.set("/wt", "bbb");
+    await tracker.refresh();
+    await tracker.idle();
+    const statusReads = (): string[] =>
+      run.mock.calls.filter(([, args]) => args.includes("status")).map(([, , cwd]) => cwd);
+    expect(statusReads()).toEqual(["/repo", "/wt"]);
+
+    git.statuses.set("/wt", " M a.ts\n");
+    git.statuses.set("/repo", " M b.ts\n");
+    await tracker.refresh({ only: new Set(["/wt"]) });
+    await tracker.idle();
+    expect(statusReads().slice(2)).toEqual(["/wt"]);
+    expect(tracker.current().worktrees.map(({ changes }) => changes)).toEqual([0, 1]);
+
+    git.heads.set("/repo", "ccc");
+    git.heads.set("/new", "ddd");
+    await tracker.refresh({ only: new Set() });
+    await tracker.idle();
+    expect(statusReads().slice(3)).toEqual(["/repo", "/new"]);
+    expect(tracker.current().worktrees.map(({ changes }) => changes)).toEqual([1, 1, 0]);
+    expect(readPackages).toHaveBeenCalledTimes(5);
   });
 
   it("keeps the last packages and records the error when a read fails", async () => {

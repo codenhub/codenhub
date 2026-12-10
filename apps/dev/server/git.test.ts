@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-import { parseAheadBehind, parseStatusPaths, parseWorktreeList, readChangedFiles, touchedPackages } from "./git.ts";
+import {
+  parseAheadBehind,
+  parseStatusPaths,
+  parseWorktreeList,
+  readChangedFiles,
+  readCommonDir,
+  readWorktreeStatus,
+  touchedPackages,
+} from "./git.ts";
 import type { Runner } from "./run.ts";
 
 describe("parseWorktreeList", () => {
@@ -102,6 +110,28 @@ describe("readChangedFiles", () => {
 
     expect(await readChangedFiles("/wt", "", run)).toBeNull();
     expect(calls).toEqual(["origin/main...HEAD", "main...HEAD"]);
+  });
+});
+
+describe("readWorktreeStatus", () => {
+  it("reads status without optional locks, so reading never rewrites the watched index", async () => {
+    const calls: (readonly string[])[] = [];
+    const run: Runner = async (_command, args) => {
+      calls.push(args);
+      return { isSuccess: true, stderr: "", stdout: args.includes("status") ? " M a.ts\n" : "1\t2\n" };
+    };
+    expect(await readWorktreeStatus("/repo", run)).toMatchObject({ ahead: 2, behind: 1, changes: 1 });
+    expect(calls[0]).toEqual(["--no-optional-locks", "status", "--porcelain"]);
+  });
+});
+
+describe("readCommonDir", () => {
+  it("reads the shared git folder's absolute path, or null when git cannot say", async () => {
+    const answer =
+      (isSuccess: boolean, stdout: string): Runner =>
+      async () => ({ isSuccess, stderr: "", stdout });
+    expect(await readCommonDir("/repo", answer(true, "C:/repo/.git\n"))).toBe("C:/repo/.git");
+    expect(await readCommonDir("/repo", answer(false, ""))).toBeNull();
   });
 });
 
