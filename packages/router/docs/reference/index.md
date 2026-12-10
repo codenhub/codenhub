@@ -262,6 +262,10 @@ Child routes, whose patterns are relative to this one. A route with children mat
 
 #### RouteOptions › component
 
+```ts
+readonly component?: ComponentType;
+```
+
 The component rendered for this route. A layout renders its active child with `<Outlet />`.
 
 #### RouteOptions › search
