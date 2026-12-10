@@ -3,8 +3,16 @@ import { Link, Outlet, RouterProvider, useBlocker, useMatch, useNavigate, useRou
 import { lazy, StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 
-// How long the lazy page takes to load, so a test can see the current page stay on screen meanwhile.
+// How long the lazy page takes to load, so a person can see the current page stay on screen meanwhile.
 const SLOW_DELAY_MS = 600;
+
+declare global {
+  interface Window {
+    // Set by a test, which then holds the slow page for as long as it needs instead of racing a timer.
+    slowGate?: Promise<unknown>;
+    releaseSlow?: () => void;
+  }
+}
 
 const USERS = ["ada", "grace", "linus"];
 
@@ -170,7 +178,7 @@ function Form() {
 }
 
 const Slow = lazy(async () => {
-  await new Promise((resolve) => setTimeout(resolve, SLOW_DELAY_MS));
+  await (window.slowGate ?? new Promise((resolve) => setTimeout(resolve, SLOW_DELAY_MS)));
   return import("./slow");
 });
 

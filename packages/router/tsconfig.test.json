@@ -22,6 +22,7 @@
     "tests/**/*.ts",
     "playground/**/*",
     "dev/vite.config.ts",
+    "dev/redirect-to-base.ts",
     "debug/vite.config.ts",
     "playwright.config.ts",
     "vitest.config.ts",

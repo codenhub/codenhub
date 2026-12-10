@@ -40,6 +40,12 @@ for (const { port, label } of servers) {
       await expect(page.locator("#viewing")).toHaveText(" (viewing grace)");
     });
 
+    test("opens the app's root without its trailing slash, as its Home link spells it", async ({ page }) => {
+      await page.goto(`${origin}/app?x=1`);
+      await expect(page).toHaveURL(`${origin}/app/?x=1`);
+      await expect(page.locator("#title")).toHaveText("Home");
+    });
+
     test("handles a link click in the same document, with typed params and search", async ({ page }) => {
       await page.locator("#link-ada-posts").click();
       await expect(page.locator("#user")).toHaveText("ada");
@@ -115,10 +121,16 @@ for (const { port, label } of servers) {
       await link.scrollIntoViewIfNeeded();
       const scrolled = await page.evaluate(() => scrollY);
       expect(scrolled).toBeGreaterThan(0);
+      await page.evaluate(() => {
+        window.slowGate = new Promise((resolve) => {
+          window.releaseSlow = () => resolve(undefined);
+        });
+      });
       await link.focus();
-      await link.click();
-      await expect(page).toHaveURL(`${origin}/app/slow`);
-      await expect(page.locator("#title")).toHaveText("Home");
+      await link.click(HELD);
+      await expect.poll(() => page.evaluate(() => location.pathname)).toBe("/app/slow");
+      expect(await titleText(page)).toBe("Home");
+      await page.evaluate(() => window.releaseSlow?.());
       await expect(page.locator("#title")).toHaveText("Slow page");
       await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
       expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
