@@ -101,6 +101,58 @@ describe("createScriptCommand", () => {
     expect(locations).toEqual(["apps/docs", "packages/styles"]);
   });
 
+  describe("a server script that builds its dependencies", () => {
+    const plugin = createPackage("plugin", "packages/plugin", []);
+    const site = {
+      ...createPackage("site", "apps/site", ["styles", "kbd"]),
+      scripts: { build: "vite build", dev: "vite" },
+    };
+    const environment = createPackage("site-dev", "apps/site/dev", ["site", "plugin"]);
+    const stylesDemo = createPackage("styles-demo", "packages/styles/demo", ["styles"]);
+
+    /** Plans `dev` for the site and returns each command it would run, as `location: command`. */
+    async function planDev(flags: readonly string[] = []): Promise<string[]> {
+      const lines: string[] = [];
+      await createScriptCommand({
+        buildsDependencies: true,
+        isInteractive: true,
+        name: "dev",
+        summary: "Run dev.",
+      }).run({
+        options: parseArguments(["dev", "--dry-run", ...flags]).options,
+        passthrough: [],
+        reporter: createReporter({
+          useColor: false,
+          write: (message) => lines.push(message),
+          writeError: (message) => lines.push(message),
+        }),
+        selection: { isImplicit: false, targets: [{ package: site, paths: [] }], unownedPaths: [] },
+        tokens: [],
+        workspace: { packages: [environment, site, kbd, plugin, styles, stylesDemo], root: "/repo" },
+      });
+      return lines
+        .filter((line) => line.includes("/repo/"))
+        .map((line) => {
+          const [directory] = line.trim().split(":");
+          return `${directory!.replace("/repo/", "")}: ${line.includes("vite build") ? "build" : "dev"}`;
+        });
+    }
+
+    it("shouldBuildWhatThePackageAndItsEnvironmentsImportButNotThePackageItselfOrADependencysDemo", async () => {
+      expect(await planDev()).toEqual([
+        "packages/styles: build",
+        "packages/kbd: build",
+        "packages/plugin: build",
+        "apps/site: dev",
+      ]);
+    });
+
+    it("shouldBuildNothingFirstWithNoBuildOrNoDeps", async () => {
+      expect(await planDev(["--no-build"])).toEqual(["apps/site: dev"]);
+      expect(await planDev(["--no-deps"])).toEqual(["apps/site: dev"]);
+    });
+  });
+
   it("shouldNotTimeOutPreparationForAnInteractiveCommand", async () => {
     const interactivePackage: WorkspacePackage = {
       ...styles,

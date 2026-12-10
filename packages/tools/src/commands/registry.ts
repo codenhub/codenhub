@@ -1,6 +1,7 @@
 import { planAssetSyncs } from "../assets/prepare.ts";
 import { planBrowserInstalls } from "../browsers/playwright.ts";
 import { BROWSER_WORKER_POOL, TEST_WORKER_POOL } from "../process/worker-budget.ts";
+import { SERVER_SCRIPTS } from "../servers/registry.ts";
 import { createAssetsCommand } from "./assets-command.ts";
 import { createBrowsersCommand } from "./browsers-command.ts";
 import { createCheckCommand } from "./check-command.ts";
@@ -33,6 +34,7 @@ const COMMANDS: readonly CommandDefinition[] = [
     summary: "Build the selected packages.",
   }),
   createScriptCommand({
+    buildsDependencies: true,
     isInteractive: true,
     name: "dev",
     prepare: async (context, packages) => planAssetSyncs(context.workspace.root, packages),
@@ -143,6 +145,7 @@ export function resolveCommand(name: string): CommandDefinition {
   }
 
   const fallback = createScriptCommand({
+    buildsDependencies: SERVER_SCRIPTS.has(name),
     isInteractive: INTERACTIVE_PACKAGE_SCRIPTS.has(name),
     name,
     summary: `Run the "${name}" package script.`,
