@@ -130,6 +130,12 @@ function keptOf(found: Found, names: ReadonlySet<string>, patterns: readonly Reg
 function collect(nodes: readonly Node[], found: Found, keyframes?: string): void {
   for (const node of nodes) {
     if (node.kind === "group") {
+      // A condition can read a custom property, as `@container style(--theme: dark)` does.
+      const read = node.prelude.match(PROPERTY);
+
+      if (read !== null) {
+        found.declarations.push({ property: undefined, value: read.join(" "), keyframes });
+      }
       collect(node.children, found, keyframes);
     } else if (node.kind === "statement") {
       if (keyframes !== undefined || /:/.test(node.text)) {

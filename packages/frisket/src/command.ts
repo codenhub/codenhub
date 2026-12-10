@@ -20,7 +20,14 @@ import {
 } from "./claims.ts";
 import { createTemporary, replaceFile, systemReason } from "./output.ts";
 import { fileOf, rebase } from "./rebase.ts";
-import { collectInto, type DroppedSelector, type Report, reportOf, writeReport } from "./report.ts";
+import {
+  assertReportReplaceable,
+  collectInto,
+  type DroppedSelector,
+  type Report,
+  reportOf,
+  writeReport,
+} from "./report.ts";
 import { type Config, loadStylesheets, type Source } from "./source.ts";
 import { format, parse } from "./tree.ts";
 import { dropUnreferenced } from "./unreferenced.ts";
@@ -285,6 +292,9 @@ async function buildFile(
     throw new Error(`the report and the output are both ${given}; name another file for the report.`);
   }
   await assertReplaceable(entries, given, io.cwd, output);
+  if (reportFile !== undefined) {
+    await reportOrFail(reportGiven!, () => assertReportReplaceable(reportFile));
+  }
 
   const { css, report } = await buildCss(config, {
     entries,
@@ -300,13 +310,18 @@ async function buildFile(
   if (reportFile === undefined || report === undefined) {
     return { output, report: undefined };
   }
-  try {
-    await writeReport(reportFile, report);
-  } catch (error) {
-    throw new Error(`cannot write --report ${reportGiven}: ${describeWriteError(error)}`, { cause: error });
-  }
+  await reportOrFail(reportGiven!, () => writeReport(reportFile, report));
 
   return { output, report: { file: reportFile, summary: report.summary } };
+}
+
+// Runs `step` on the report file, failing with a message that names it as given.
+async function reportOrFail(given: string, step: () => Promise<void>): Promise<void> {
+  try {
+    await step();
+  } catch (error) {
+    throw new Error(`cannot write --report ${given}: ${describeWriteError(error)}`, { cause: error });
+  }
 }
 
 /* The output's folder as the system resolves it, as each content file is, so

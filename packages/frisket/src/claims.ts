@@ -3,6 +3,7 @@ import path from "node:path";
 
 import { findClasses } from "./classes.ts";
 import { readByLanguage } from "./readers.ts";
+import { REPORT_HEAD } from "./report.ts";
 import { type Config, type Source, stylesheetOf } from "./source.ts";
 import { type Found, type OnDrop, parse, serialize, trimFound, unescapeIdent } from "./tree.ts";
 import { mentionsIn } from "./unreferenced.ts";
@@ -13,8 +14,6 @@ export const HEAD = "/*! frisket */";
 export const HEAD_BYTES = 1024;
 /** A file the command wrote, which names every class an earlier build kept. */
 export const OWN_HEAD = /^\s*\/\*! frisket[\s*]/;
-// What a report starts with, so a report left in the project is never read back for the names it lists.
-const REPORT_HEAD = /^\s*\{\s*"frisket"\s*:\s*"report"/;
 
 // Whether `text` is a stylesheet or report this package wrote.
 function isOwnOutput(text: string): boolean {

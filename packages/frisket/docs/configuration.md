@@ -155,7 +155,7 @@ What reads a token can be out of sight: a stylesheet in `node_modules`, a CMS's 
 - **`selectors`** lists each selector removed, as the stylesheet writes it, with every name in it that no file shows: a class as `.name`, an element as `name`, an id as `#name`, and an attribute as `[name]`. A selector that can never match, as `.btn:not(.btn)`, lacks none. A selector list loses only the selectors that cannot match, so a rule can show here and still stand with the rest of its list. The name to add to `keep`, or to a file, is in `missing`.
 - **`unreferenced`** lists what [`dropUnreferenced`](#dropunreferenced) removed, each `kind` one of `property`, `keyframes`, or `font-face`.
 
-A package source, such as `@codenhub/styles`, writes only the classes it was asked for, so the classes it never wrote are not listed; the rules `frisket` trims from what it wrote are. The Vite plugin writes the report again after each rebuild in the dev server, and the PostCSS plugin after each stylesheet it changes. No route reads a report back for the names it lists, wherever it is written. `build()` ignores `report`.
+A package source, such as `@codenhub/styles`, writes only the classes it was asked for, so the classes it never wrote are not listed; the rules `frisket` trims from what it wrote are. The Vite plugin writes the report again after each rebuild in the dev server, and the PostCSS plugin after each stylesheet it changes. No route reads a report back for the names it lists, wherever it is written. A build replaces an earlier report, or an empty file, and refuses any other, so a `report` that names a page by mistake fails rather than overwriting it. `build()` ignores `report`.
 
 ## `output`
 

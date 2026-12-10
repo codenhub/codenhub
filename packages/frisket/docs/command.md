@@ -154,6 +154,7 @@ Every failure prints one line to standard error, starting with `frisket:`, write
 - `--output static is a folder, not a file; name a stylesheet to write.` — or a pipe, a socket, or a device.
 - `--output templates/home.html is also a --content file; name a stylesheet to write.`
 - `cannot read --output static/app.css to check it is a stylesheet this command wrote: …`
+- `cannot write --report app/views/show.html: it holds something other than a report frisket wrote; name another file, or delete it first.` — the report names a file a build did not write. The check runs before the build, so nothing is written.
 - `cannot write --output static/app.css: permission denied (EACCES); check that you can write to it and to its folder, or name another file.` — or, for a full disk, `free some space, or name a file on another disk.`
 
 **A source**

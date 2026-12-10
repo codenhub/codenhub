@@ -216,6 +216,15 @@ describe("frisket/postcss: a plain stylesheet", () => {
     expect(report.summary).toBe(`Dropped ${report.selectors.length} selectors.`);
   });
 
+  it("refuses to write the report over a file that is not a report", async () => {
+    await writeFiles({ "index.html": `<p class="widget">Hi</p>`, "src/vendor/widgets.css": WIDGETS });
+
+    await expect(
+      run(`@import "./vendor/widgets.css";`, { sources: [cssFile("src/vendor/widgets.css")], report: "index.html" }),
+    ).rejects.toThrow(/it holds something other than a report frisket wrote/);
+    expect(await readFile(path.join(project, "index.html"), "utf8")).toBe(`<p class="widget">Hi</p>`);
+  });
+
   it("reads the stylesheet again on each run, so an edit to it reaches the next", async () => {
     await writeFiles({ "index.html": `<p class="widget badge">Hi</p>`, "src/vendor/widgets.css": WIDGETS });
 

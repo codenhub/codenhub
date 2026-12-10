@@ -763,6 +763,22 @@ describe("failures", () => {
     );
   });
 
+  it("refuses to write the report over a file that is not a report, and replaces an earlier report", async () => {
+    const page = path.join(project, "app", "views", "show.html");
+
+    expect(
+      await failureOf("build", "-c", "app/views/**/*.html", "-o", "app.css", "--report", "app/views/show.html"),
+    ).toBe(
+      "frisket: cannot write --report app/views/show.html: it holds something other than a report frisket wrote; name another file, or delete it first.",
+    );
+    expect(await readFile(page, "utf8")).toBe('<button class="btn primary">Save</button>\n');
+    await expect(readFile(path.join(project, "app.css"), "utf8")).rejects.toThrow(/ENOENT/);
+
+    await writeFile(path.join(project, "old.json"), '{ "frisket": "report", "summary": "Dropped 0 selectors." }\n');
+    expect(await build("build", "-c", "app/views/**/*.html", "-o", "app.css", "--report", "old.json")).toBe(0);
+    expect(JSON.parse(await readFile(path.join(project, "old.json"), "utf8"))).toMatchObject({ frisket: "report" });
+  });
+
   it("refuses - as the output, which would name a file -", async () => {
     expect(await failureOf("build", "-c", "app/views/**/*.html", "-o", "-")).toMatch(
       /^frisket: --output - would write/,

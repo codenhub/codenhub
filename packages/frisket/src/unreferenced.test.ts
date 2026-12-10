@@ -22,6 +22,14 @@ describe("dropUnreferenced", () => {
     expect(sheets).toEqual([":root{--a:var(--b);--b:var(--c);--c:red}.y{color:var(--a)}"]);
   });
 
+  it("keeps a custom property a container style query reads", () => {
+    const css = ":root{--theme:dark;--gone:1}@container style(--theme: dark){.card{color:red}}";
+
+    expect(dropUnreferenced([css], none, []).sheets).toEqual([
+      ":root{--theme:dark}@container style(--theme: dark){.card{color:red}}",
+    ]);
+  });
+
   it("judges every sheet together, so one sheet's rule keeps another's property", () => {
     const { sheets } = dropUnreferenced([":root{--brand:navy}", ".ic{color:var(--brand)}"], none, []);
 
