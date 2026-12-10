@@ -35,8 +35,7 @@ Rejected: **flattening nesting first**, with Lightning CSS or code of our own. L
 
 ### At-rules
 
-- **`@keyframes`** stays. Rejected: **dropping one whose name no kept rule or project file names**, since `frisket` reads neither the project's own stylesheets nor a component's `<style>` block, and trims each source's CSS on its own: a project's `.loader { animation: anim-skeleton 1s }` would lose `@codenhub/styles`' `@keyframes anim-skeleton` and stop animating, with no error. Reading stylesheets for animation names would fix that, but `@codenhub/styles` ships three `@keyframes`, 296 bytes, which is not worth a new reading on every route.
-- **`@font-face`, `@property`, and custom properties** stay. A custom property nothing reads through `var()` could go, but project stylesheets, framework `<style>` blocks, and scripts read tokens `frisket` never sees.
+- **`@keyframes`, `@font-face`, `@property`, and custom properties** stay, unless the config sets `dropUnreferenced: true`, as [Unused at-rules and tokens](#unreferenced-at-rules-and-tokens) describes.
 - **`@layer`, `@media`, `@supports`, `@container`**: unchanged. Each rule inside is judged on its own, and an emptied `@layer` block stays where it first stands.
 
 ## What a file shows
@@ -83,6 +82,22 @@ Each reader is a tolerant tokenizer, not a parser. It never fails on a file it d
 
 A file of any other type is read as words: every word, read again by its parts around `:`, `.`, and `/`, counts in every role, and `dataset.state` shows `data-state` and `el.ariaDisabled` shows `aria-disabled`, as in a script. A CMS export or a site's YAML may hold the classes a template prints, unquoted as often as quoted, so data files are read this way too. Pug's `table.data` and Haml's `%table.data` write elements and classes without markup, and a Python or Ruby view may build HTML in its own syntax, so a reader that guessed would drop what they use. Rejected: **reading them as plain text with no roles**, which would keep no element they write.
 
+### Unreferenced at-rules and tokens
+
+With `dropUnreferenced: true`, a custom property, `@property`, `@keyframes`, or `@font-face` goes when nothing reads it:
+
+- **What reads one.** A custom property is read by `var(--name)`, or by the name written anywhere in a project file, so a script's `style.setProperty("--accent", …)` keeps it. A keyframes name and a font family are read by the word, in any case, in a project file or in CSS that stays. A family of several words, as `"Fira Code"`, needs every word.
+- **CSS that stays reads too, until nothing changes.** `.btn { color: var(--brand) }` keeps `--brand`, and `--brand: var(--blue-600)` then keeps `--blue-600`. A declaration of a dropped keyframes or property reads nothing.
+- **Project stylesheets are read for this alone.** The plugins read every stylesheet the walk finds, and the command every `content` file, for custom properties and words, never for classes, since `border: 1px solid` would keep `.solid`. The stylesheet a `css(file)` source reads is skipped, so its own declarations keep nothing of theirs.
+- **Every source is judged together**, so a token `@codenhub/styles` declares and `@codenhub/icons` reads stays.
+- **`keep`** keeps one by name, as `"--brand"`, and a pattern keeps each custom property, keyframes name, and font family it matches.
+
+An emptied rule goes with its last declaration; an emptied `@layer` block stays where it first stands, as for the rules above.
+
+It is opt-in because what reads a token can be out of sight: a stylesheet in `node_modules`, a CMS's inline style, or a name a script builds, as `` `--${tone}` ``. A project that has such a reader names it in `keep`, or leaves the option off.
+
+This reverses an earlier rejection, which kept every `@keyframes` because `frisket` read no project stylesheet, so `.loader { animation: anim-skeleton 1s }` in one would lose `@codenhub/styles`' `@keyframes anim-skeleton` with no error, and because `@codenhub/styles` ships only three, 296 bytes. It weighed `frisket` as a helper for the `@codenhub` packages alone: a stylesheet as Bootstrap's declares hundreds of custom properties and several `@keyframes`, and reading project stylesheets for names closes the case that would have broken silently.
+
 ### What claims a class
 
 A source's `isClass` is asked only about words in the class role, so `<table>` no longer offers `table` to any source. The rest of [CSS build](./css-build.md#a-source) is unchanged: each source gets only the words it claimed, and a word no source claims is read again by its parts.
@@ -104,7 +119,17 @@ export default {
 };
 ```
 
-Each entry is one element, class, id, or attribute name, and an entry that is anything else fails at startup, naming it. Rejected: **a full selector per entry, kept whole**, which keeps one rule where a project usually means everything a missing element or class would have kept. Rejected: **a separate list per role** (`keep: { elements, classes }`), which says in four keys what CSS already says with `.`, `#`, and `[ ]`.
+Each entry is one element, class, id, or attribute name, or a regular expression, and an entry that is anything else fails at startup, naming it.
+
+A regular expression keeps every element, id, and attribute name it matches, and every class a `css(file)` stylesheet defines that it matches, as `/^modal-/` keeps Bootstrap's `.modal-backdrop`, which its script adds when a dialog opens. It is tested against the bare name, in every role. It keeps no class of a package source: a source claims a word it is asked about rather than listing what it can write, so a pattern has nothing to match there, and such a class is named in full. Rejected: **a pattern matched against the whole selector**, as PurgeCSS's safelist matches, which keeps `.nav .modal-open` for `/modal/` even when no file shows `nav`, where a name pattern keeps only what the missing name was holding back. Rejected: **a full selector per entry, kept whole**, which keeps one rule where a project usually means everything a missing element or class would have kept. Rejected: **a separate list per role** (`keep: { elements, classes }`), which says in four keys what CSS already says with `.`, `#`, and `[ ]`.
+
+## The report
+
+`report` in the configuration, or the command's `--report`, writes what a build removed as JSON: each selector removed, with its source and every name in it the files do not show, and what `dropUnreferenced` removed, with a one-line summary the command also prints. It is a file rather than console output, since trimming Bootstrap for one page removes thousands of selectors. It starts with `"frisket": "report"`, so no route reads it back as a project file, where the selectors it lists would keep their own rules.
+
+A name is listed when it was not found, whether or not finding it alone would keep the rule: `table td` lists both names when neither is found. An `:is()` that matched leaves out the names of its other branches, and `:not()` requires nothing, so neither lists a name the rule did not need. Rejected: **one name per selector, the first missing**, which in `:is(.a,.b) td` would blame `.a` while `td` is the one missing.
+
+A package source writes only the classes it claimed, so the report lists what `frisket` trims from its CSS and never the classes it did not write. Rejected: **asking each source what it left out**, which needs a new method on `Source` that every source implements, for a list as long as the package's class list.
 
 ## Where the judging runs
 
@@ -128,7 +153,6 @@ This changes what a stylesheet holds, so it ships in a minor release while `fris
 
 ## Out of scope
 
-- **Custom properties and `@property` nothing reads**, as [At-rules](#at-rules) explains.
 - **Theme, contrast, and motion settings a project never sets.** Telling an unused `[data-theme=dark]` from one a switcher will set needs the project to say so, which is an option of the `@codenhub/styles` source.
 - **What `@codenhub/styles` and `@codenhub/icons` ship**, such as selectors in their `dist` that can never match and the icon base rules. The judging here drops the first kind anyway; each package's own issue covers the rest.
 - **Reading the built pages**, which would see everything a page holds but only after a build, never in the dev server.
