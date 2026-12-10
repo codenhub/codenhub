@@ -629,6 +629,7 @@ function renderOverview(context: Context): HTMLElement {
           : "The hub as this branch has it. Versions and release state are this branch's own.",
       ),
       path(worktree.path),
+      element("div", "row-actions", openButton(worktree)),
       facts(entries),
     ),
     ...packageNotices(context),
@@ -990,7 +991,7 @@ function describeServer(server: Server): string {
 }
 
 const NO_TOKEN =
-  "Open the app from the address it printed, which carries its token, to start or stop servers and checks.";
+  "Open the app from the address it printed, which carries its token, to start or stop servers and checks, or open the editor.";
 
 /** Sends a request that starts or stops something, and says why when the app refuses it. */
 async function act(url: string, body: unknown, button: HTMLButtonElement): Promise<void> {
@@ -1307,6 +1308,12 @@ function stepStatusCell(step: RunStep): HTMLElement {
         step.status === "timed-out" ? "Timed out" : "Failed",
       );
   }
+}
+
+function openButton(worktree: Worktree): HTMLButtonElement {
+  return actionButton("Open in editor", "ic-folder-open", (button) => {
+    void act("/api/open", { worktree: worktree.path }, button);
+  });
 }
 
 function runButton(worktree: Worktree, command: string, name: string | null): HTMLButtonElement {

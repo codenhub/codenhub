@@ -252,7 +252,7 @@ The entries are `Server` in `packages/tools/src/servers/list.ts`; [the developme
 pnpm hub dev apps/dev
 ```
 
-It opens at `http://127.0.0.1:4300`, one instance for the machine: starting it again from another worktree prints the address of the one already running. Every worktree's packages are read with that worktree's own `hub info --json`, so a worktree needs its dependencies installed, and one whose branch predates `hub info` shows why its packages are missing. [Its architecture](../apps/dev/docs/internal/architecture.md) records how it is built and kept to the maintainer.
+It opens at `http://127.0.0.1:4300`, one instance for the machine: starting it again from another worktree prints the address of the one already running. Every worktree's packages are read with that worktree's own `hub info --json`, so a worktree needs its dependencies installed, and one whose branch predates `hub info` shows why its packages are missing. Its Overview opens the worktree in VS Code, or in Zed when `CODENHUB_EDITOR=zed` is set where the app starts. [Its architecture](../apps/dev/docs/internal/architecture.md) records how it is built and kept to the maintainer.
 
 ## Repository-wide tools
 

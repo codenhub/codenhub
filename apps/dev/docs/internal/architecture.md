@@ -80,7 +80,15 @@ The app keeps a list of its runs: worktree, command, package, state, start time,
 
 Rejected: writing every server's output to a log file beside its registry entry. That would show output for servers started from a terminal or by an agent, but it writes without a bound on every server for a view that is rarely opened. It can be added when a case needs it.
 
-The endpoints that start or stop something take the token and a JSON body naming what to act on, never a command: `POST /api/servers` with a worktree, package, and script; `POST /api/servers/stop` with a process ID the server list shows; `POST /api/runs` with a worktree, a command from the fixed list, and package names; `POST /api/runs/stop` with a run ID.
+## Opening a worktree in the editor
+
+The Overview offers to open the worktree it shows in the editor. `CODENHUB_EDITOR`, read when the app starts, names the editor: `code` for VS Code, the default, or `zed` for Zed. The app starts the editor apart from itself, so the editor stays open when the app stops, and keeps nothing of its output. The editor decides whether the folder opens in a new window or in the one already showing it.
+
+On Windows, VS Code's `code` command is a `.cmd` script, which Node starts only through a shell, so the app starts VS Code's own `Code.exe`, in the folder above the one holding `code.cmd` on the `PATH`; Zed's command is already a program. Elsewhere, the command starts as it is.
+
+Rejected: a shell for this one call, which would make a worktree's path part of a command line, and the app never starts a program through one. Rejected: any editor `EDITOR` names, since that is usually a terminal editor, which has no terminal to run in when the app starts it. Rejected: the first editor found on the `PATH`, which picks for the maintainer by an order they cannot see when more than one is installed.
+
+The endpoints that start or stop something take the token and a JSON body naming what to act on, never a command: `POST /api/servers` with a worktree, package, and script; `POST /api/servers/stop` with a process ID the server list shows; `POST /api/runs` with a worktree, a command from the fixed list, and package names; `POST /api/runs/stop` with a run ID; `POST /api/open` with a worktree path.
 
 ## Information that is slow to fetch
 
@@ -99,7 +107,7 @@ Any web page open in a browser can send requests to `localhost`, so listening lo
 - rejects a state-changing request whose `Origin` header is not its own;
 - requires a token generated at startup, given in the address it prints, on every request that starts or stops something. The page takes the token out of the address and keeps it in the browser's storage, so a reload still works; a new start makes a new token, and the page asks to be opened from the new address;
 - runs only `hub` commands from a fixed list, with targets `hub` resolves, never a command string from a request, and only read commands of `git` and `gh`;
-- stops only processes it lists as servers or runs;
+- stops only processes it lists as servers or runs, and opens only worktrees it lists in the editor;
 - serves its page with a Content Security Policy that runs scripts only from its own files and from the inline scripts its built page carries, each allowed by its hash. The theme's pre-paint script is inline because it must run before the first paint; a script injected later matches no hash and does not run.
 
 ## Stack
@@ -118,4 +126,6 @@ Each step is useful without the next:
 2. The server list, with stopping.
 3. Starting servers.
 4. Running checks with streamed output.
-5. Preparing a release.
+5. Opening a worktree in the editor.
+6. The package facts `hub` reports, listed in [What hub gains](#what-hub-gains).
+7. Preparing a release, which reads those facts.

@@ -79,9 +79,11 @@ function setup() {
   });
   const readsEvents = vi.fn(async () => true);
   const stopTree = vi.fn(async () => {});
+  const openFolder = vi.fn(async (_folder: string): Promise<string | null> => null);
   const clock = { now: new Date("2026-12-09T12:00:00Z") };
   const tracker = createTracker({
     now: () => clock.now,
+    openFolder,
     ownPort: 4300,
     readGitHub,
     readPackages,
@@ -100,6 +102,7 @@ function setup() {
     clock,
     git,
     listed,
+    openFolder,
     readGitHub,
     readPackages,
     readServers,
@@ -185,6 +188,25 @@ describe("createTracker running checks", () => {
     expect(tracker.current().runs[0]).toEqual(expect.objectContaining({ exitCode: 1, isStopped: true }));
     expect(await tracker.stopRun(run!.id)).toMatch(/already ended/);
     expect(await tracker.stopRun("nope")).toMatch(/no run/);
+  });
+});
+
+describe("createTracker opening the editor", () => {
+  it("opens a worktree it lists, and refuses any other folder", async () => {
+    const { openFolder, tracker } = setup();
+    await tracker.refresh();
+
+    expect(await tracker.openInEditor("/repo")).toBeNull();
+    expect(await tracker.openInEditor("/elsewhere")).toBe("No worktree here has that path.");
+    expect(openFolder.mock.calls).toEqual([["/repo"]]);
+  });
+
+  it("passes on why the editor did not start", async () => {
+    const { openFolder, tracker } = setup();
+    await tracker.refresh();
+    openFolder.mockResolvedValueOnce("Zed is not installed here.");
+
+    expect(await tracker.openInEditor("/repo")).toBe("Zed is not installed here.");
   });
 });
 
