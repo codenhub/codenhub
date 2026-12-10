@@ -172,6 +172,15 @@ export interface ErrorFeedback {
    * @defaultValue `false`
    */
   isRetryable?: boolean;
+
+  /**
+   * Whether this entry matches only a `DOMException`, the class browsers and Node.js raise for
+   * Web API failures, and not an application's or a library's own error that has the same name or
+   * message. The `codes` bucket rejects it, because a `DOMException`'s numeric `code` is never read.
+   *
+   * @defaultValue `false`
+   */
+  domExceptionOnly?: boolean;
 }
 
 /**
@@ -190,6 +199,14 @@ export interface ErrorCodeAlias {
   messageKey?: never;
   source?: never;
   isRetryable?: never;
+
+  /**
+   * Whether this entry matches only a `DOMException`, as `ErrorFeedback.domExceptionOnly`
+   * describes. It applies to the entry that names the code, not to the code it names.
+   *
+   * @defaultValue `false`
+   */
+  domExceptionOnly?: boolean;
 }
 
 /**

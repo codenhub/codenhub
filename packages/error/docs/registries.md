@@ -21,12 +21,13 @@ registry.codes.add("E_RATE_LIMIT", {
 });
 ```
 
-| Field         | Required | Meaning                                                                                                                 |
-| ------------- | -------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `message`     | Yes      | The text people see. Write what happened and what to do next.                                                           |
-| `messageKey`  | No       | A translation key. Any non-empty string, so you can reuse the keys your catalog already has.                            |
-| `source`      | No       | A label for where the failure came from. Any non-empty string.                                                          |
-| `isRetryable` | No       | Whether the failing call is safe to repeat as it is. Defaults to `false`; see [The AppError](app-error.md#isretryable). |
+| Field              | Required | Meaning                                                                                                                 |
+| ------------------ | -------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `message`          | Yes      | The text people see. Write what happened and what to do next.                                                           |
+| `messageKey`       | No       | A translation key. Any non-empty string, so you can reuse the keys your catalog already has.                            |
+| `source`           | No       | A label for where the failure came from. Any non-empty string.                                                          |
+| `isRetryable`      | No       | Whether the failing call is safe to repeat as it is. Defaults to `false`; see [The AppError](app-error.md#isretryable). |
+| `domExceptionOnly` | No       | Whether the entry matches only a `DOMException`. Defaults to `false`; see [below](#matching-only-a-domexception).       |
 
 Entries are checked and copied when you add them. An empty `message`, or a field of the wrong type, throws `TypeError` right there, at startup, instead of later in the middle of handling some other error.
 
@@ -46,7 +47,7 @@ registry.patterns.add(/\(os error 5\)$/, { code: "files.permissionDenied" });
 
 A match on an alias takes the code it names, and that code's `message`, `messageKey`, `source`, and `isRetryable`. Its `type` is still the one the match earns: `"heuristic"` for the pattern, `"known"` for the name. So the browser's `NotAllowedError` and a Rust `Access is denied. (os error 5)` both reach the screen as `code: "files.permissionDenied"`, and a branch on that code covers both.
 
-- An alias holds only `code`. A `messageKey`, `source`, or `isRetryable` beside it throws `TypeError`, since it would never be used. An entry with a `message` is ordinary feedback, and a `code` beside it is ignored, so a row read from a table that carries its own code still registers as it did before aliases existed.
+- An alias holds only `code`, and `domExceptionOnly` when it should match only a `DOMException`. A `messageKey`, `source`, or `isRetryable` beside it throws `TypeError`, since it would never be used. An entry with a `message` is ordinary feedback, and a `code` beside it is ignored, so a row read from a table that carries its own code still registers as it did before aliases existed.
 - The code is looked up when an error is created, not when the alias is added, so aliases and the words they name can come from different registries, merged in any order.
 - An alias whose code is not registered, or names another alias, matches nothing. Matching moves on as if it were not there: to the next rule for that error, and then to the errors wrapped inside it. An alias never shows raw text.
 
@@ -86,6 +87,16 @@ Each bucket cleans up identifiers a little before comparing them, the same way w
 A `DOMException` is matched like any other error, by name, message, prefix, and pattern, except for its numeric `code`, which is skipped. That is a legacy number (`20` for `AbortError`, for instance) from the days when web APIs numbered their errors, and that number would otherwise match unrelated codes.
 
 Adding an identifier that already exists replaces its feedback. For patterns, "the same" means the same source and the same flags, and the pattern added again counts as the last one added.
+
+### Matching only a DOMException
+
+`domExceptionOnly: true` makes an entry match only a `DOMException`, the class browsers and Node.js raise for Web API failures. Any other error with the same name or message passes over the entry, as if it were not registered:
+
+```ts
+registry.names.add("NotAllowedError", { code: "files.permissionDenied", domExceptionOnly: true });
+```
+
+The browser's `NotAllowedError` now reads as `files.permissionDenied`, and your own `class NotAllowedError` does not. The preset names carry the flag for the same reason; see [Presets](presets.md#browser). It works on feedback and on an alias, in every bucket except `codes`, which throws `TypeError` for it, since a `DOMException`'s code is never read.
 
 ## Which match wins
 

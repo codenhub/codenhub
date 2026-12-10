@@ -5,6 +5,7 @@ interface NormalizedError {
   code: string | null;
   message: string | null;
   name: string | null;
+  isDomException: boolean;
 }
 
 interface ErrorClassification {
@@ -55,6 +56,10 @@ const getAliasCode = (mapping: ErrorMapping): string | null => {
   // Feedback with a message is never an alias, whatever `code` it also carries.
   return message === undefined && typeof code === "string" && code.trim().length > 0 ? code.trim() : null;
 };
+
+// An entry flagged `domExceptionOnly` is passed over for any other error, as if it were not registered.
+const appliesTo = (mapping: ErrorMapping, error: NormalizedError): boolean =>
+  mapping.domExceptionOnly !== true || error.isDomException;
 
 // Built-in buckets validate feedback on registration, but a hand-written registry can return
 // anything, so the fields are checked again before they reach an AppError. An alias takes its
@@ -108,20 +113,22 @@ const isDomException = (error: Record<string, unknown>): boolean => {
 
 const normalizeError = (error: unknown): NormalizedError => {
   if (typeof error === "string") {
-    return { code: null, message: error, name: null };
+    return { code: null, message: error, name: null, isDomException: false };
   }
 
   if (!isRecord(error)) {
-    return { code: null, message: null, name: null };
+    return { code: null, message: null, name: null, isDomException: false };
   }
 
-  const rawCode = isDomException(error) ? undefined : getRecordField(error, "code");
+  const isDomExceptionError = isDomException(error);
+  const rawCode = isDomExceptionError ? undefined : getRecordField(error, "code");
   const code = typeof rawCode === "string" ? rawCode : typeof rawCode === "number" ? String(rawCode) : null;
 
   return {
     code,
     message: getStringField(error, "message"),
     name: getStringField(error, "name"),
+    isDomException: isDomExceptionError,
   };
 };
 
@@ -223,11 +230,17 @@ export const getErrorCandidates = (
   return candidates;
 };
 
-const getKnownMessageFeedback = (registry: Registry, message: string): ErrorClassification | null => {
-  const normalizedMessage = normalizeErrorMessage(message);
+const getKnownMessageFeedback = (
+  registry: Registry,
+  error: NormalizedError & { message: string },
+): ErrorClassification | null => {
+  const normalizedMessage = normalizeErrorMessage(error.message);
 
   const exactFeedback = registry.messages.get(normalizedMessage);
-  const exactClassification = exactFeedback === undefined ? null : toClassification(registry, "known", exactFeedback);
+  const exactClassification =
+    exactFeedback === undefined || !appliesTo(exactFeedback, error)
+      ? null
+      : toClassification(registry, "known", exactFeedback);
   if (exactClassification !== null) {
     return exactClassification;
   }
@@ -240,7 +253,8 @@ const getKnownMessageFeedback = (registry: Registry, message: string): ErrorClas
   for (const definition of registry.prefixes.values()) {
     if (
       normalizedMessage.startsWith(definition.prefix) &&
-      (longestMatch === null || definition.prefix.length > longestMatch.length)
+      (longestMatch === null || definition.prefix.length > longestMatch.length) &&
+      appliesTo(definition, error)
     ) {
       const classification = toClassification(registry, "known", definition);
 
@@ -253,13 +267,15 @@ const getKnownMessageFeedback = (registry: Registry, message: string): ErrorClas
   return longestMatch?.classification ?? null;
 };
 
-const resolveDeterministicKnownError = (
-  registry: Registry,
-  { code, message, name }: NormalizedError,
-): ErrorClassification | null => {
+const resolveDeterministicKnownError = (registry: Registry, error: NormalizedError): ErrorClassification | null => {
+  const { code, message, name } = error;
+
   if (code !== null) {
     const feedback = registry.codes.get(code);
-    const classification = feedback === undefined ? null : toClassification(registry, "known", feedback, code.trim());
+    const classification =
+      feedback === undefined || !appliesTo(feedback, error)
+        ? null
+        : toClassification(registry, "known", feedback, code.trim());
 
     if (classification !== null) {
       return classification;
@@ -268,7 +284,10 @@ const resolveDeterministicKnownError = (
 
   if (name !== null) {
     const feedback = registry.names.get(name);
-    const classification = feedback === undefined ? null : toClassification(registry, "known", feedback, name.trim());
+    const classification =
+      feedback === undefined || !appliesTo(feedback, error)
+        ? null
+        : toClassification(registry, "known", feedback, name.trim());
 
     if (classification !== null) {
       return classification;
@@ -276,7 +295,7 @@ const resolveDeterministicKnownError = (
   }
 
   if (message !== null) {
-    const feedback = getKnownMessageFeedback(registry, message);
+    const feedback = getKnownMessageFeedback(registry, { ...error, message });
 
     if (feedback !== null) {
       return feedback;
@@ -286,22 +305,21 @@ const resolveDeterministicKnownError = (
   return null;
 };
 
-const resolveHeuristicUnexpectedError = (
-  registry: Registry,
-  { message }: NormalizedError,
-): ErrorClassification | null => {
+const resolveHeuristicUnexpectedError = (registry: Registry, error: NormalizedError): ErrorClassification | null => {
+  const { message } = error;
+
   if (message === null) {
     return null;
   }
 
-  // The last pattern added that matches and resolves wins, as the last mapping added does in every
-  // other bucket; an alias that resolves to nothing is passed over.
+  // The last pattern added that matches and resolves wins, so a pattern added after a preset takes
+  // precedence over the preset's; an alias that resolves to nothing is passed over.
   const definitions = registry.patterns.values();
 
   for (let index = definitions.length - 1; index >= 0; index -= 1) {
     const definition = definitions[index];
 
-    if (definition.pattern.test(message)) {
+    if (appliesTo(definition, error) && definition.pattern.test(message)) {
       const classification = toClassification(registry, "heuristic", definition);
 
       if (classification !== null) {

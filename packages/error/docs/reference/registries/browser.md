@@ -18,7 +18,7 @@ export declare const browserErrorNames: Readonly<Record<string, Readonly<ErrorFe
 
 Raw name mapping definitions for common browser and Web API errors.
 
-Provides fallback messages, stable consumer translation keys, and source labels for typical browser DOMExceptions.
+Provides fallback messages, stable consumer translation keys, and source labels for typical browser DOMExceptions. Each `DOMException` name is flagged `domExceptionOnly`, so an application's or a library's own error class with the same name, such as a `NotFoundError` for a missing record, is not worded as a browser failure. `ChunkLoadError` matches any error with that name.
 
 ### browserErrorPatterns
 

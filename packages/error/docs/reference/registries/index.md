@@ -18,7 +18,7 @@ export declare const browserErrorNames: Readonly<Record<string, Readonly<ErrorFe
 
 Raw name mapping definitions for common browser and Web API errors.
 
-Provides fallback messages, stable consumer translation keys, and source labels for typical browser DOMExceptions.
+Provides fallback messages, stable consumer translation keys, and source labels for typical browser DOMExceptions. Each `DOMException` name is flagged `domExceptionOnly`, so an application's or a library's own error class with the same name, such as a `NotFoundError` for a missing record, is not worded as a browser failure. `ChunkLoadError` matches any error with that name.
 
 ### browserErrorPatterns
 
@@ -81,6 +81,8 @@ export declare const nodeErrorNames: Readonly<Record<string, Readonly<ErrorFeedb
 Raw name mapping definitions for the `DOMException` names an `AbortSignal` raises on Node.js.
 
 A `fetch` given `AbortSignal.timeout()` rejects with a `TimeoutError`, and one cancelled through an `AbortController` with an `AbortError`. Neither is retryable: a timeout can fire after the other side received the request. The messages speak about the call this side made, not the reader's connection.
+
+`TimeoutError` is flagged `domExceptionOnly`, so a library's own `TimeoutError` class, which may fire before a request is sent, is not worded as one. `AbortError` matches any error with that name, because the `AbortError` Node.js raises from `timers/promises`, streams, and `fs` is a plain `Error`.
 
 ### nodeErrorPatterns
 

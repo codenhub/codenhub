@@ -729,6 +729,7 @@ export interface ErrorCodeAlias {
     messageKey?: never;
     source?: never;
     isRetryable?: never;
+    domExceptionOnly?: boolean;
 }
 ```
 
@@ -743,6 +744,16 @@ code: string;
 ```
 
 The registered code this mapping stands for; any non-empty string.
+
+#### ErrorCodeAlias › domExceptionOnly
+
+```ts
+domExceptionOnly?: boolean;
+```
+
+Whether this entry matches only a `DOMException`, as `ErrorFeedback.domExceptionOnly` describes. It applies to the entry that names the code, not to the code it names.
+
+**Default** — `false`
 
 #### ErrorCodeAlias › isRetryable
 
@@ -777,6 +788,7 @@ export interface ErrorFeedback {
     messageKey?: string;
     source?: string;
     isRetryable?: boolean;
+    domExceptionOnly?: boolean;
 }
 ```
 
@@ -789,6 +801,16 @@ code?: never;
 ```
 
 Only an `ErrorCodeAlias` names a code. At runtime a `code` beside a `message` is ignored, so the entry stays feedback with words of its own.
+
+#### ErrorFeedback › domExceptionOnly
+
+```ts
+domExceptionOnly?: boolean;
+```
+
+Whether this entry matches only a `DOMException`, the class browsers and Node.js raise for Web API failures, and not an application's or a library's own error that has the same name or message. The `codes` bucket rejects it, because a `DOMException`'s numeric `code` is never read.
+
+**Default** — `false`
 
 #### ErrorFeedback › isRetryable
 

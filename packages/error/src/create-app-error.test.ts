@@ -943,7 +943,9 @@ describe("createAppError — option validation", () => {
   });
 
   it("should accept a frozen read-only registry as a classification source", () => {
-    expect(createAppError({ name: "AbortError" }, { registry: browserErrorRegistry })).toMatchObject({
+    expect(
+      createAppError(new DOMException("The operation was aborted.", "AbortError"), { registry: browserErrorRegistry }),
+    ).toMatchObject({
       type: "known",
       source: "browser",
     });
@@ -1013,7 +1015,7 @@ describe("appErrorFromJSON", () => {
 
   it.each([
     ["a code match", { code: "23505" }],
-    ["a name match", { name: "AbortError" }],
+    ["a name match", new DOMException("The operation was aborted.", "AbortError")],
     ["a pattern match", new TypeError("Failed to fetch")],
     ["a pattern match on a code alias", "Access is denied. (os error 5)"],
     ["an unknown error", { code: "unmapped" }],

@@ -2,7 +2,7 @@
 title: Salvedades y limitaciones
 description: Lo que ErrorKit no hace, las sorpresas que puede darte y cómo resolver cada una.
 order: 8
-source: 684195a423bbcbc182de6ad0c90ca53073dcb018
+source: 57b41a808fd8993088bcc718a98144144f58eea0
 ---
 
 # Salvedades y limitaciones
@@ -23,7 +23,7 @@ Todo lo que hay en esta página es deliberado, y cada punto ya sorprendió a alg
 
 **Por qué:** `code` nombra el mapeo que clasificó el error, así que una rama que dependa de él solo ve códigos que alguien describió. Conservar el código crudo, además, enviaría al cliente en `toJSON()` cualquier código que haya producido una base de datos o un servicio.
 
-**En su lugar:** lanza tus propios errores a partir de un único objeto de códigos, para que una errata sea un error de tipos, o comprueba los códigos en una prueba; consulta [Recetas](recipes.md#crear-tus-propios-errores).
+**En su lugar:** define tus códigos con `defineErrors`, para que una errata sea un error de tipos y los errores que lanzas conserven su código sin ningún registro; consulta [Recetas](recipes.md#crear-tus-propios-errores).
 
 ## El registro global es estado compartido
 
@@ -47,11 +47,13 @@ Todo lo que hay en esta página es deliberado, y cada punto ya sorprendió a alg
 
 **En su lugar:** fusiona primero los presets y agrega tus propios mapeos al final. Cuando dos fuentes usan los mismos códigos para cosas distintas, dale a cada una su propio registro; consulta [Registros](registries.md#el-registro-global-o-uno-propio).
 
-## Los nombres coinciden con cualquier error que tenga ese nombre
+## Los nombres de los presets solo coinciden con los errores de la propia plataforma
 
-**Qué pasa:** con el preset del navegador o el de Node.js fusionado, cualquier error cuyo `name` sea `TimeoutError` se clasifica como el de ese preset, incluidos los errores de una biblioteca que casualmente usa el mismo nombre de clase. El preset del navegador hace lo mismo con `NotFoundError` y sus demás nombres.
+**Qué pasa:** los nombres del preset del navegador, como `NotFoundError` y `TimeoutError`, y el `TimeoutError` del preset de Node.js, solo coinciden con un `DOMException`. Tu propia `class NotFoundError`, o el `TimeoutError` de una biblioteca como el que lanza ky, es `"unknown"` aunque el preset esté fusionado. `ChunkLoadError`, y el `AbortError` del preset de Node.js, siguen coincidiendo con cualquier error que tenga ese nombre.
 
-**En su lugar:** clasifica los errores de esa biblioteca contra un registro sin el preset, o registra un código más específico para ellos.
+**Por qué:** el mismo nombre significa cosas distintas en lugares distintos. De lo contrario, el `NotFoundError` de una aplicación para un registro que falta diría "We couldn't find something this needs. Try again, and reload the page", y el timeout de una biblioteca que saltó antes de que saliera la solicitud le pediría al lector que compruebe si se completó.
+
+**En su lugar:** registra tus propias clases por nombre, como cualquier otro mapeo. Un nombre que agregas sin `domExceptionOnly` coincide con cualquier error que tenga ese nombre, así que agrégalo en un registro propio cuando también atraparía los errores del navegador; consulta [Registros](registries.md#el-registro-global-o-uno-propio).
 
 ## Las solicitudes canceladas también son errores
 

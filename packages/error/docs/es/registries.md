@@ -2,7 +2,7 @@
 title: Registros
 description: Los cinco buckets, cómo se comparan los identificadores, qué coincidencia gana y cuándo usar un registro propio en lugar del global.
 order: 3
-source: 7fe020ec93db576ed8c470ecd563d41d027d6d1a
+source: bbd41b5dcc1b1ebc089eb8634fd2d32ac638da7b
 ---
 
 # Registros
@@ -22,12 +22,13 @@ registry.codes.add("E_RATE_LIMIT", {
 });
 ```
 
-| Campo         | Obligatorio | Significado                                                                                                                             |
-| ------------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `message`     | Sí          | El texto que ve la gente. Escribe qué pasó y qué hacer a continuación.                                                                  |
-| `messageKey`  | No          | Una clave de traducción. Cualquier string no vacío, así que puedes reutilizar las claves que ya tiene tu catálogo.                      |
-| `source`      | No          | Una etiqueta de dónde vino el fallo. Cualquier string no vacío.                                                                         |
-| `isRetryable` | No          | Si la llamada que falla se puede repetir tal cual sin riesgo. Por defecto es `false`; consulta [El AppError](app-error.md#isretryable). |
+| Campo              | Obligatorio | Significado                                                                                                                             |
+| ------------------ | ----------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `message`          | Sí          | El texto que ve la gente. Escribe qué pasó y qué hacer a continuación.                                                                  |
+| `messageKey`       | No          | Una clave de traducción. Cualquier string no vacío, así que puedes reutilizar las claves que ya tiene tu catálogo.                      |
+| `source`           | No          | Una etiqueta de dónde vino el fallo. Cualquier string no vacío.                                                                         |
+| `isRetryable`      | No          | Si la llamada que falla se puede repetir tal cual sin riesgo. Por defecto es `false`; consulta [El AppError](app-error.md#isretryable). |
+| `domExceptionOnly` | No          | Si la entrada solo coincide con un `DOMException`. Por defecto es `false`; consulta [más abajo](#coincidir-solo-con-un-domexception).   |
 
 Las entradas se validan y se copian cuando las agregas. Un `message` vacío, o un campo del tipo equivocado, lanza `TypeError` ahí mismo, al arrancar, en lugar de más tarde, en medio del manejo de algún otro error.
 
@@ -47,7 +48,7 @@ registry.patterns.add(/\(os error 5\)$/, { code: "files.permissionDenied" });
 
 Una coincidencia con un alias toma el código que nombra, y el `message`, el `messageKey`, el `source` y el `isRetryable` de ese código. Su `type` sigue siendo el que gana la coincidencia: `"heuristic"` para el patrón, `"known"` para el nombre. Así, el `NotAllowedError` del navegador y un `Access is denied. (os error 5)` de Rust llegan a la pantalla como `code: "files.permissionDenied"`, y una rama según ese código cubre los dos.
 
-- Un alias solo contiene `code`. Un `messageKey`, `source` o `isRetryable` a su lado lanza `TypeError`, porque nunca se usaría. Una entrada con `message` es feedback común y se ignora el `code` que lleve al lado, así que una fila leída de una tabla que trae su propio código se sigue registrando como antes de que existieran los alias.
+- Un alias solo contiene `code`, y `domExceptionOnly` cuando solo debe coincidir con un `DOMException`. Un `messageKey`, `source` o `isRetryable` a su lado lanza `TypeError`, porque nunca se usaría. Una entrada con `message` es feedback común y se ignora el `code` que lleve al lado, así que una fila leída de una tabla que trae su propio código se sigue registrando como antes de que existieran los alias.
 - El código se busca cuando se crea un error, no cuando se agrega el alias, así que los alias y las palabras que nombran pueden venir de registros distintos, combinados en cualquier orden.
 - Un alias cuyo código no está registrado, o que nombra otro alias, no coincide con nada. La búsqueda sigue como si no estuviera: a la siguiente regla para ese error, y luego a los errores envueltos en él. Un alias nunca muestra texto sin procesar.
 
@@ -87,6 +88,16 @@ Cada bucket limpia un poco los identificadores antes de compararlos, de la misma
 Un `DOMException` se compara como cualquier otro error, por nombre, mensaje, prefijo y patrón, salvo por su `code` numérico, que se omite. Es un número heredado (`20` para `AbortError`, por ejemplo) de la época en que las Web APIs numeraban sus errores, y ese número podría coincidir con códigos que no tienen nada que ver.
 
 Agregar un identificador que ya existe reemplaza su feedback. Para los patrones, "el mismo" significa el mismo source y los mismos flags, y el patrón agregado de nuevo cuenta como el último agregado.
+
+### Coincidir solo con un DOMException
+
+`domExceptionOnly: true` hace que una entrada solo coincida con un `DOMException`, la clase que lanzan los navegadores y Node.js para los fallos de las Web APIs. Cualquier otro error con el mismo nombre o mensaje pasa de largo la entrada, como si no estuviera registrada:
+
+```ts
+registry.names.add("NotAllowedError", { code: "files.permissionDenied", domExceptionOnly: true });
+```
+
+El `NotAllowedError` del navegador ahora se lee como `files.permissionDenied`, y tu propia `class NotAllowedError` no. Los nombres de los presets llevan el flag por el mismo motivo; consulta [Presets](presets.md#navegador). Funciona con feedback y con un alias, en todos los buckets salvo `codes`, que lanza `TypeError` con él, porque el código de un `DOMException` nunca se lee.
 
 ## Qué coincidencia gana
 

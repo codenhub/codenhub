@@ -43,6 +43,12 @@ export const normalizeExactErrorIdentifier = (identifier: string): string => {
   return identifier.trim();
 };
 
+const assertValidDomExceptionOnly: (value: unknown) => asserts value is boolean | undefined = (value) => {
+  if (value !== undefined && typeof value !== "boolean") {
+    throw new TypeError("Error registry feedback.domExceptionOnly must be a boolean when provided.");
+  }
+};
+
 /**
  * Copies, validates, and freezes feedback while reading each external property once.
  *
@@ -61,12 +67,14 @@ export const freezeFeedback = (feedback: ErrorFeedback): Readonly<ErrorFeedback>
   let messageKey: unknown;
   let source: unknown;
   let isRetryable: unknown;
+  let domExceptionOnly: unknown;
 
   try {
     message = feedback.message;
     messageKey = feedback.messageKey;
     source = feedback.source;
     isRetryable = feedback.isRetryable;
+    domExceptionOnly = feedback.domExceptionOnly;
   } catch {
     throw new TypeError("Error registry feedback fields must be readable.");
   }
@@ -87,6 +95,8 @@ export const freezeFeedback = (feedback: ErrorFeedback): Readonly<ErrorFeedback>
     throw new TypeError("Error registry feedback.isRetryable must be a boolean when provided.");
   }
 
+  assertValidDomExceptionOnly(domExceptionOnly);
+
   const clone: ErrorFeedback = { message };
 
   if (messageKey !== undefined) {
@@ -99,6 +109,10 @@ export const freezeFeedback = (feedback: ErrorFeedback): Readonly<ErrorFeedback>
 
   if (isRetryable !== undefined) {
     clone.isRetryable = isRetryable;
+  }
+
+  if (domExceptionOnly !== undefined) {
+    clone.domExceptionOnly = domExceptionOnly;
   }
 
   return Object.freeze(clone);
@@ -129,6 +143,7 @@ export const freezeMapping = (mapping: ErrorMapping): Readonly<ErrorMapping> => 
       messageKey: fields.messageKey,
       source: fields.source,
       isRetryable: fields.isRetryable,
+      domExceptionOnly: fields.domExceptionOnly,
     };
   } catch {
     throw new TypeError("Error registry feedback fields must be readable.");
@@ -150,7 +165,13 @@ export const freezeMapping = (mapping: ErrorMapping): Readonly<ErrorMapping> => 
     );
   }
 
+  assertValidDomExceptionOnly(feedback.domExceptionOnly);
+
   const alias: ErrorCodeAlias = { code: normalizeExactErrorIdentifier(code) };
+
+  if (feedback.domExceptionOnly !== undefined) {
+    alias.domExceptionOnly = feedback.domExceptionOnly;
+  }
 
   return Object.freeze(alias);
 };
@@ -181,12 +202,21 @@ const isRegExp = (value: unknown): value is RegExp => {
   }
 };
 
+interface FeedbackMapBucketOptions {
+  normalizeIdentifier: (identifier: string) => string;
+  // Off for codes: a DOMException's numeric code is never read, so a flagged code would never match.
+  acceptsDomExceptionOnly: boolean;
+}
+
 /**
  * Creates a feedback map bucket for exact identifier matching (codes, names, messages).
  *
  * @internal
  */
-export const createFeedbackMapBucket = (normalizeIdentifier: (identifier: string) => string): ErrorRegistryBucket => {
+export const createFeedbackMapBucket = ({
+  normalizeIdentifier,
+  acceptsDomExceptionOnly,
+}: FeedbackMapBucketOptions): ErrorRegistryBucket => {
   const entries = new Map<string, Readonly<ErrorMapping>>();
   let cachedValues: readonly (readonly [string, Readonly<ErrorMapping>])[] | null = null;
   const getNormalizedIdentifier = (identifier: string): string => {
@@ -200,10 +230,18 @@ export const createFeedbackMapBucket = (normalizeIdentifier: (identifier: string
     }
     return normalizedIdentifier;
   };
-  const prepareEntry = ([identifier, feedback]: readonly [string, ErrorMapping]): [string, Readonly<ErrorMapping>] => [
-    getNormalizedIdentifier(identifier),
-    freezeMapping(feedback),
-  ];
+  const prepareEntry = ([identifier, feedback]: readonly [string, ErrorMapping]): [string, Readonly<ErrorMapping>] => {
+    const normalizedIdentifier = getNormalizedIdentifier(identifier);
+    const mapping = freezeMapping(feedback);
+
+    if (!acceptsDomExceptionOnly && mapping.domExceptionOnly !== undefined) {
+      throw new TypeError(
+        "Error registry codes cannot carry domExceptionOnly, because a DOMException's numeric code is never read.",
+      );
+    }
+
+    return [normalizedIdentifier, mapping];
+  };
   const add = (identifier: string, feedback: ErrorMapping): void => {
     entries.set(...prepareEntry([identifier, feedback]));
     cachedValues = null;
