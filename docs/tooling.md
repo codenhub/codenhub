@@ -175,7 +175,7 @@ A package run whose script is still running when it exceeds its limit is killed,
 
 ## Machine-readable output
 
-`hub list`, `hub info`, `hub servers`, `hub stop`, `hub check`, and `hub deploy:affected` print one JSON object with `--json`, the same shape for every command, so a script, an agent, or `apps/dev` reads any of them the same way:
+`hub list`, `hub info`, `hub servers`, `hub stop`, `hub check`, `hub release` (its readiness report), and `hub deploy:affected` print one JSON object with `--json`, the same shape for every command, so a script, an agent, or `apps/dev` reads any of them the same way:
 
 ```json
 {
@@ -389,6 +389,14 @@ A precondition that cannot be resolved, such as a tarball npm refused to build, 
 The version check treats only npm's own "not found" answer (`E404` in the `--json` error on stdout) as an unpublished name, which is ready as the first release. Any other failed lookup, such as offline, a registry error, or a timeout, is reported as unresolved, because a failed lookup is not evidence that nothing is published. Rejected: reporting a failed lookup as blocked, since a failed lookup does not show that the version is published, and blocking on it would fail every offline run; keeping every failure ready, which reports an already-published version as ready on an offline run.
 
 `--skip-verify` reports readiness without the verification step, which is what you want while fixing one blocker at a time.
+
+Each package's report ends with what to do next, worked out from its release tags, which it fetches from `origin` first as `--cut` does, falling back to local tags with a warning. A version that already has its tag is released, so the next step is to cut a new one; a blocked package's next step is to fix each blocker; otherwise it is to merge the version and tag the merge, or, for a first release, to tag it and publish it by hand, as [Cutting a release](#cutting-a-release) prints.
+
+```sh
+pnpm hub release error --skip-verify --json
+```
+
+With `--json` it prints the [machine-readable result](#machine-readable-output): for each package, its version and location, every precondition with its status and detail, the next step as a `stage` (`cut`, `fix`, `tag`, or `unknown` when git cannot list the tags) and its `steps`, and its size: everything the build measured now, the newest release tag, and the `size.json` that tag carries, so a consumer can show what the package gained since its last release. The size check builds and measures the package even when `size.json` is missing or unreadable, so the measurement is there whenever the build succeeds. `--json` needs `--skip-verify`, since verification prints its own output and would break the JSON; run `pnpm hub verify` on its own for that.
 
 ### Cutting a release
 

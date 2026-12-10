@@ -8,7 +8,7 @@ import { rolldown, VERSION, type OutputChunk, type Plugin } from "rolldown";
 
 import { execute } from "../process/execute.ts";
 import type { WorkspacePackage } from "../workspace/discover.ts";
-import type { ReadinessCheck } from "./readiness.ts";
+import type { SizeCheck } from "./readiness.ts";
 import { attributeBytes } from "./size-attribution.ts";
 import {
   compareSizeReports,
@@ -203,36 +203,56 @@ export async function measurePackage(
  *
  * This is the `size` publish precondition. A missing or unreadable file blocks,
  * because every release from this one on records its size; so does any
- * difference in the bundler, an entrypoint's minified length, or its hash.
+ * difference in the bundler, an entrypoint's minified length, or its hash. The
+ * package is built and measured whatever the file holds, so a caller can show
+ * what the package costs now even when the precondition blocks.
  * @param workspacePackage Package about to be published.
  * @param options Builder, measurer, and build timeout.
- * @returns A `size` precondition in the shape the preflight reports.
+ * @returns A `size` precondition in the shape the preflight reports, with what the build measured when it built.
  */
 export async function checkBundleSize(
   workspacePackage: WorkspacePackage,
   options: MeasureOptions = {},
-): Promise<ReadinessCheck> {
-  const block = (detail: string): ReadinessCheck => ({ detail, name: "size", status: "blocked" });
-  let contents: string;
+): Promise<SizeCheck> {
+  let contents: string | Error;
   try {
     contents = await readFile(join(workspacePackage.directory, SIZE_FILE), "utf8");
   } catch (error) {
-    return (error as NodeJS.ErrnoException).code === "ENOENT"
-      ? block(`no ${SIZE_FILE}; cut the release with \`pnpm hub release ${workspacePackage.name} --cut=<version>\``)
-      : block(`${SIZE_FILE} could not be read: ${(error as Error).message}`);
+    contents =
+      (error as NodeJS.ErrnoException).code === "ENOENT"
+        ? new Error(
+            `no ${SIZE_FILE}; cut the release with \`pnpm hub release ${workspacePackage.name} --cut=<version>\``,
+          )
+        : new Error(`${SIZE_FILE} could not be read: ${(error as Error).message}`);
   }
-  let recorded: SizeReport;
-  let measured: SizeReport;
+  let measured: SizeReport | undefined;
+  let buildError: string | undefined;
   try {
-    recorded = parseSizeReport(contents, SIZE_FILE);
     measured = await measurePackage(workspacePackage, options);
   } catch (error) {
+    buildError = error instanceof Error ? error.message : String(error);
+  }
+  const block = (detail: string): SizeCheck =>
+    measured === undefined
+      ? { detail, name: "size", status: "blocked" }
+      : { detail, measured, name: "size", status: "blocked" };
+
+  if (contents instanceof Error) {
+    return block(contents.message);
+  }
+  let recorded: SizeReport;
+  try {
+    recorded = parseSizeReport(contents, SIZE_FILE);
+  } catch (error) {
     return block(error instanceof Error ? error.message : String(error));
+  }
+  if (measured === undefined) {
+    return block(buildError ?? "the package could not be measured");
   }
   const differences = compareSizeReports(recorded, measured);
   if (differences.length > 0) {
     return block(`${SIZE_FILE} does not match this build: ${differences.join("; ")}`);
   }
   const count = Object.keys(measured.entrypoints).length;
-  return { detail: `${SIZE_FILE} matches ${count} measured entrypoint(s)`, name: "size", status: "ready" };
+  return { detail: `${SIZE_FILE} matches ${count} measured entrypoint(s)`, measured, name: "size", status: "ready" };
 }
