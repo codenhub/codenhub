@@ -370,6 +370,40 @@ export function extractSignatures(dtsText: string, fileName = "module.d.ts"): Si
   return collectDeclarations(ts.createSourceFile(fileName, dtsText, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS));
 }
 
+/**
+ * The declarations inside each `declare module "./relative"` block, keyed by the path of
+ * the file the block augments, so a member another entrypoint adds to an exported
+ * interface gets its signature. Augmentations of packages, and of files outside `files`,
+ * are ignored.
+ */
+function collectAugmentations(files: ReadonlyMap<string, string>): Map<string, SignatureIndex> {
+  const augmentations = new Map<string, SignatureIndex>();
+  for (const [path, text] of files) {
+    const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+    for (const statement of source.statements) {
+      if (
+        !ts.isModuleDeclaration(statement) ||
+        !ts.isStringLiteral(statement.name) ||
+        !statement.name.text.startsWith(".") ||
+        statement.body === undefined ||
+        !ts.isModuleBlock(statement.body)
+      ) {
+        continue;
+      }
+      const target = resolveDtsCandidates(path, statement.name.text).find((candidate) => files.has(candidate));
+      if (target === undefined) {
+        continue;
+      }
+      const index = augmentations.get(target) ?? new Map<string, SymbolSignature>();
+      for (const [name, signature] of collectStatements(statement.body.statements, source)) {
+        mergeSignature(index, name, signature);
+      }
+      augmentations.set(target, index);
+    }
+  }
+  return augmentations;
+}
+
 /** One `export ... from "./other"` edge out of a `.d.ts`. */
 interface ReexportEdge {
   /** The `from` module specifier, such as `./result.js`. */
@@ -512,7 +546,19 @@ export interface SignatureResolver {
  * @returns A resolver whose `lookup` keys are those same paths.
  */
 export function buildSignatureResolver(files: ReadonlyMap<string, string>): SignatureResolver {
-  return buildModuleResolver(files, collectDeclarations, renameSignature, (name, namespaceMembers) => ({
+  const augmentations = collectAugmentations(files);
+  const collect = (source: ts.SourceFile): SignatureIndex => {
+    const index = collectDeclarations(source);
+    for (const [name, signature] of augmentations.get(source.fileName) ?? []) {
+      const existing = index.get(name);
+      // An augmentation adds members to a declaration; its own header would only repeat the original's.
+      if (existing !== undefined && signature.members !== undefined) {
+        mergeSignature(index, name, { members: signature.members, text: existing.text });
+      }
+    }
+    return index;
+  };
+  return buildModuleResolver(files, collect, renameSignature, (name, namespaceMembers) => ({
     namespaceMembers,
     text: `export namespace ${name}`,
   }));
