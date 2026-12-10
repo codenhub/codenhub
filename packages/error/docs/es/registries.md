@@ -71,7 +71,7 @@ Todos los buckets tienen los mismos métodos para escribir y leer:
 - `addList(entries)` agrega una lista de pares `[identifier, feedback]`. Valida la lista completa antes de agregar nada, así que un error en la quinta entrada deja el bucket sin cambios.
 - `delete(identifier)` elimina una entrada y devuelve `true` si había una para eliminar.
 - `clear()` vacía el bucket.
-- `values()` devuelve todas las entradas. Los buckets `codes`, `names` y `messages` devuelven pares `[identifier, feedback]` en el orden en que se agregaron. El bucket `prefixes` devuelve objetos con un campo `prefix` junto al feedback, primero el prefijo más largo. El bucket `patterns` devuelve objetos con un campo `pattern`, en el orden en que se agregaron.
+- `values()` devuelve todas las entradas. Los buckets `codes`, `names` y `messages` devuelven pares `[identifier, feedback]` en el orden en que se agregaron. El bucket `prefixes` devuelve objetos con un campo `prefix` junto al feedback, primero el prefijo más largo. El bucket `patterns` devuelve objetos con un campo `pattern`, en el orden en que se agregaron, con un patrón agregado de nuevo movido al final.
 
 Los buckets `codes`, `names` y `messages` también tienen `get(identifier)`, que devuelve el feedback de un identificador, o `undefined`.
 
@@ -82,11 +82,11 @@ Cada bucket limpia un poco los identificadores antes de compararlos, de la misma
 - **Los códigos y los nombres** se recortan quitando los espacios de alrededor y, por lo demás, se comparan exactamente, incluidas mayúsculas y puntuación. Un `code` numérico, como un estado HTTP, se compara como texto, así que `{ code: 404 }` coincide con un `"404"` registrado.
 - **Los mensajes y los prefijos** se recortan, y se les quita todo `.`, `!`, `?` y espacio del final, así que `"Upload failed"`, `"Upload failed."` y `"Upload failed!! "` son el mismo identificador. La comparación distingue mayúsculas y minúsculas: `"upload failed"` no coincide.
 - **Los prefijos** coinciden cuando el mensaje empieza con el prefijo. Cuando coinciden varios, gana el más largo.
-- **Los patrones** se aplican al mensaje crudo, en el orden en que se agregaron, y gana el primero que coincide. Los flags `g` e `y` se quitan cuando se agrega un patrón, porque hacen que `test()` recuerde su última posición y dé respuestas distintas para el mismo texto. Usa el flag `i` para comparar sin distinguir mayúsculas y minúsculas.
+- **Los patrones** se aplican al mensaje crudo, y gana el último agregado que coincide, así que un patrón que agregas después de fusionar un preset tiene precedencia sobre los del preset. Los flags `g` e `y` se quitan cuando se agrega un patrón, porque hacen que `test()` recuerde su última posición y dé respuestas distintas para el mismo texto. Usa el flag `i` para comparar sin distinguir mayúsculas y minúsculas.
 
 Un `DOMException` se compara como cualquier otro error, por nombre, mensaje, prefijo y patrón, salvo por su `code` numérico, que se omite. Es un número heredado (`20` para `AbortError`, por ejemplo) de la época en que las Web APIs numeraban sus errores, y ese número podría coincidir con códigos que no tienen nada que ver.
 
-Agregar un identificador que ya existe reemplaza su feedback. Para los patrones, "el mismo" significa el mismo source y los mismos flags.
+Agregar un identificador que ya existe reemplaza su feedback. Para los patrones, "el mismo" significa el mismo source y los mismos flags, y el patrón agregado de nuevo cuenta como el último agregado.
 
 ## Qué coincidencia gana
 

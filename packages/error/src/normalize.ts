@@ -294,8 +294,13 @@ const resolveHeuristicUnexpectedError = (
     return null;
   }
 
-  // The first pattern that matches and resolves wins; an alias that resolves to nothing is passed over.
-  for (const definition of registry.patterns.values()) {
+  // The last pattern added that matches and resolves wins, as the last mapping added does in every
+  // other bucket; an alias that resolves to nothing is passed over.
+  const definitions = registry.patterns.values();
+
+  for (let index = definitions.length - 1; index >= 0; index -= 1) {
+    const definition = definitions[index];
+
     if (definition.pattern.test(message)) {
       const classification = toClassification(registry, "heuristic", definition);
 

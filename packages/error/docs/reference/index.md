@@ -738,7 +738,7 @@ A registry bucket for storing and matching error classifications heuristically u
 add(pattern: RegExp, feedback: ErrorMapping): void;
 ```
 
-Adds or replaces a RegExp pattern and its feedback mapping.
+Adds or replaces a RegExp pattern and its feedback mapping. The last pattern added that matches a message wins, and a pattern added again counts as the last one added.
 
 **Parameters**
 
@@ -791,7 +791,7 @@ Removes a RegExp pattern and its feedback mapping.
 values(): readonly Readonly<ErrorPatternDefinition>[];
 ```
 
-Returns every registered pattern definition in insertion order.
+Returns every registered pattern definition in the order added, with a pattern added again at the end.
 
 The returned list, its definitions, and their RegExp instances are frozen. Sharing the RegExp instances is safe because global and sticky flags are stripped on registration, leaving them stateless.
 
@@ -922,7 +922,7 @@ Mappings for exact error names, typically found on native `Error.name` or `DOMEx
 readonly patterns: ErrorPatternRegistryBucket;
 ```
 
-Heuristic mappings for matching errors using RegExp patterns. Matches are classified as `"heuristic"`.
+Heuristic mappings for matching errors using RegExp patterns. Matches are classified as `"heuristic"`, and the last pattern added that matches wins.
 
 #### ErrorRegistry › prefixes
 

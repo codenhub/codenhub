@@ -70,7 +70,7 @@ Every bucket has the same methods for writing and reading:
 - `addList(entries)` adds a list of `[identifier, feedback]` pairs. It checks the whole list before adding anything, so a mistake in the fifth entry leaves the bucket unchanged.
 - `delete(identifier)` removes an entry and returns `true` if there was one to remove.
 - `clear()` empties the bucket.
-- `values()` returns every entry. The `codes`, `names`, and `messages` buckets return `[identifier, feedback]` pairs in the order they were added. The `prefixes` bucket returns objects with a `prefix` field next to the feedback, longest prefix first. The `patterns` bucket returns objects with a `pattern` field, in the order they were added.
+- `values()` returns every entry. The `codes`, `names`, and `messages` buckets return `[identifier, feedback]` pairs in the order they were added. The `prefixes` bucket returns objects with a `prefix` field next to the feedback, longest prefix first. The `patterns` bucket returns objects with a `pattern` field, in the order they were added, with a pattern added again moved to the end.
 
 The `codes`, `names`, and `messages` buckets also have `get(identifier)`, which returns the feedback for one identifier, or `undefined`.
 
@@ -81,11 +81,11 @@ Each bucket cleans up identifiers a little before comparing them, the same way w
 - **Codes and names** are trimmed of surrounding whitespace and otherwise compared exactly, including case and punctuation. A numeric `code`, such as an HTTP status, is compared as text, so `{ code: 404 }` matches a registered `"404"`.
 - **Messages and prefixes** are trimmed, and every trailing `.`, `!`, `?`, and space is removed, so `"Upload failed"`, `"Upload failed."`, and `"Upload failed!! "` are the same identifier. The comparison is case-sensitive: `"upload failed"` does not match.
 - **Prefixes** match when the message starts with the prefix. When several match, the longest wins.
-- **Patterns** run against the raw message, in the order they were added, and the first one that matches wins. The `g` and `y` flags are removed when a pattern is added, because they make `test()` remember its last position and give different answers on the same text. Use the `i` flag for case-insensitive matching.
+- **Patterns** run against the raw message, and the last one added that matches wins, so a pattern you add after merging a preset takes precedence over the preset's. The `g` and `y` flags are removed when a pattern is added, because they make `test()` remember its last position and give different answers on the same text. Use the `i` flag for case-insensitive matching.
 
 A `DOMException` is matched like any other error, by name, message, prefix, and pattern, except for its numeric `code`, which is skipped. That is a legacy number (`20` for `AbortError`, for instance) from the days when web APIs numbered their errors, and that number would otherwise match unrelated codes.
 
-Adding an identifier that already exists replaces its feedback. For patterns, "the same" means the same source and the same flags.
+Adding an identifier that already exists replaces its feedback. For patterns, "the same" means the same source and the same flags, and the pattern added again counts as the last one added.
 
 ## Which match wins
 

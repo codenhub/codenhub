@@ -333,16 +333,16 @@ export const createPatternBucket = (): ErrorPatternRegistryBucket => {
       pattern: Object.freeze(new RegExp(pattern.source, flags)),
     });
   };
+  // A pattern added again moves to the end, since the last pattern added that matches wins.
   const storeDefinition = (definition: Readonly<ErrorPatternDefinition>): void => {
     const existingIndex = entries.findIndex(
       (entry) => entry.pattern.source === definition.pattern.source && entry.pattern.flags === definition.pattern.flags,
     );
 
     if (existingIndex !== -1) {
-      entries[existingIndex] = definition;
-    } else {
-      entries.push(definition);
+      entries.splice(existingIndex, 1);
     }
+    entries.push(definition);
     cachedValues = null;
   };
   const add = (pattern: RegExp, feedback: ErrorMapping): void => {

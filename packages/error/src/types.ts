@@ -325,7 +325,8 @@ export interface ErrorPrefixRegistryBucket {
  */
 export interface ErrorPatternRegistryBucket {
   /**
-   * Adds or replaces a RegExp pattern and its feedback mapping.
+   * Adds or replaces a RegExp pattern and its feedback mapping. The last pattern added that matches
+   * a message wins, and a pattern added again counts as the last one added.
    *
    * @param pattern - The regular expression to evaluate against error messages.
    * @param feedback - The feedback metadata to attach on pattern match.
@@ -356,7 +357,8 @@ export interface ErrorPatternRegistryBucket {
   delete(pattern: RegExp): boolean;
 
   /**
-   * Returns every registered pattern definition in insertion order.
+   * Returns every registered pattern definition in the order added, with a pattern added again at
+   * the end.
    *
    * The returned list, its definitions, and their RegExp instances are frozen. Sharing the
    * RegExp instances is safe because global and sticky flags are stripped on registration,
@@ -394,7 +396,8 @@ export interface ErrorRegistry {
   readonly prefixes: ErrorPrefixRegistryBucket;
 
   /**
-   * Heuristic mappings for matching errors using RegExp patterns. Matches are classified as `"heuristic"`.
+   * Heuristic mappings for matching errors using RegExp patterns. Matches are classified as `"heuristic"`,
+   * and the last pattern added that matches wins.
    */
   readonly patterns: ErrorPatternRegistryBucket;
 
