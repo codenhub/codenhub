@@ -54,12 +54,12 @@ The command refuses to overwrite a file it did not write, and every route fails 
 
 ## Requirements
 
-| Requirement | Details                                                                                                  |
-| ----------- | -------------------------------------------------------------------------------------------------------- |
-| Node.js     | 24 or newer, for the command and both plugins.                                                           |
-| Vite        | `vite` >= 5.0.0, an optional peer, only for `frisket/vite`.                                              |
-| PostCSS     | `postcss` >= 8.0.0, an optional peer, only for `frisket/postcss`, which goes before `postcss-import`.    |
-| Config file | An ES module: `frisket.config.mjs`, or `frisket.config.js` where `package.json` sets `"type": "module"`. |
+| Requirement | Details                                                                                                                       |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Node.js     | 24 or newer, for the command and both plugins.                                                                                |
+| Vite        | `vite` >= 5.0.0, an optional peer, only for `frisket/vite`.                                                                   |
+| PostCSS     | `postcss` >= 8.0.0, an optional peer, only for `frisket/postcss`, which goes before `postcss-import`.                         |
+| Config file | An ES module: `frisket.config.mjs`, `frisket.config.js` where `package.json` sets `"type": "module"`, or `frisket.config.ts`. |
 
 ## Notes
 

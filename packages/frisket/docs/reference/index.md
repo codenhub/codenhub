@@ -1,6 +1,6 @@
 ---
 title: "frisket"
-description: "What a source needs to write a package's CSS for `frisket`: the `Source` and `Config` types, `css()` for a plain stylesheet, finding classes in text, the stylesheet tree and the tree-shaker, and the variants and layer order every CSS package shares."
+description: "`build()` and `defineConfig()` for a build run from code, and what a source needs to write a package's CSS for `frisket`: the `Source` and `Config` types, `css()` for a plain stylesheet, finding classes in text, the stylesheet tree and the tree-shaker, and the variants and layer order every CSS package shares."
 group: "Reference"
 ---
 
@@ -9,6 +9,14 @@ group: "Reference"
 # frisket
 
 ## Functions
+
+### build
+
+```ts
+export declare function build(config: Config, options?: BuildOptions): Promise<string>;
+```
+
+Builds the stylesheet `frisket build` writes, from a configuration and the files it names, and returns it rather than writing it: the head comment `/*! frisket */`, then each source's CSS in the configuration's order. It fails as the command does, on a `content` entry that matches no file or a file it cannot read.
 
 ### canMatch
 
@@ -43,6 +51,14 @@ export declare function css(file: string): Source;
 The source of a plain stylesheet, `file`, relative to the working directory. It claims the classes the stylesheet defines and writes the rules that can match those found, with every rule that names no class. It writes no variant: a class under one is claimed only when the stylesheet compiles it, as `md:card` beside `card`.
 
 The file is read the first time it is needed, and again after the plugins see it change. The command and the plugins expand each `@compose` in it from the configuration's sources; read directly, a stylesheet that holds one fails.
+
+### defineConfig
+
+```ts
+export declare function defineConfig(config: Config): Config;
+```
+
+Returns `config` as given, typed as a `Config`, so an editor checks a config file and completes its keys: `export default defineConfig({ sources: [css("./src/app.css")] })`.
 
 ### findClasses
 
@@ -151,6 +167,51 @@ export declare function writeRule(selector: string, body: string, template?: str
 The CSS of one rule: `selector{body}`, or, under a variant, the variant's template with `$s` replaced by the selector and `$b` by the body, as in `@media (width>=48rem){$s{$b}}`.
 
 ## Interfaces
+
+### BuildOptions
+
+```ts
+export interface BuildOptions {
+    readonly content?: readonly string[];
+    readonly cwd?: string;
+    readonly output?: string;
+    readonly minify?: boolean;
+}
+```
+
+What `build()` takes besides the configuration.
+
+#### BuildOptions › content
+
+```ts
+readonly content?: readonly string[];
+```
+
+Files to read for classes, as paths or globs, added to the configuration's `content`.
+
+#### BuildOptions › cwd
+
+```ts
+readonly cwd?: string;
+```
+
+The folder `content` is read from. Defaults to the working directory.
+
+#### BuildOptions › minify
+
+```ts
+readonly minify?: boolean;
+```
+
+Whether to keep the CSS as the sources return it, rather than one declaration to a line. Defaults to `true`.
+
+#### BuildOptions › output
+
+```ts
+readonly output?: string;
+```
+
+Where the stylesheet will be written, relative to `cwd`. It is never read for classes, and a plain stylesheet's relative `@import` and `url()` paths are rewritten to reach their files from it. Without it, those paths stay as each stylesheet wrote them. `build()` writes no file.
 
 ### ClassSet
 

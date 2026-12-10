@@ -33,7 +33,8 @@ export interface CliIo {
 }
 
 const BIN = "frisket";
-const CONFIG_FILES = ["frisket.config.js", "frisket.config.mjs"];
+/* A TypeScript config loads through Node.js's type stripping, on by default from Node.js 23.6. */
+const CONFIG_FILES = ["frisket.config.js", "frisket.config.mjs", "frisket.config.ts", "frisket.config.mts"];
 /* What `chs build` of `@codenhub/styles` wrote, before this command took its
    place: the package's head, after Tailwind's banner. */
 const CHS_HEAD = /^\s*(?:\/\*! tailwindcss [^*]*\*\/\s*)?\/\*! @codenhub\/styles\b/;
@@ -49,13 +50,14 @@ Options:
                          more globs. Quote each glob.
   -o, --output <file>    Stylesheet to write, in place of the config's output.
                          Parent directories are created.
-  --config <file>        Config file to read. Defaults to ${CONFIG_FILES.join(" or ")}
+  --config <file>        Config file to read. Defaults to the first of
+                         ${CONFIG_FILES.join(", ")}
                          in the current directory.
   --no-minify            Write readable CSS instead of minified CSS.
   --help                 Show this help.
   --version              Show the version.`;
 
-interface BuildOptions {
+interface CommandOptions {
   content: string[];
   /** `--output`, which takes the place of the config's `output`. */
   output: string | undefined;
@@ -72,7 +74,7 @@ export async function run(argv: readonly string[], io: CliIo): Promise<number> {
     } else if (parsed === "version") {
       io.stdout(readVersion());
     } else {
-      const output = await build(parsed, io);
+      const output = await buildFile(parsed, io);
       const { size } = await fs.stat(output);
 
       io.stdout(`${output} ${size} bytes`);
@@ -90,7 +92,7 @@ function readVersion(): string {
   return (JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string }).version;
 }
 
-function parseCommandLine(argv: readonly string[]): BuildOptions | "help" | "version" {
+function parseCommandLine(argv: readonly string[]): CommandOptions | "help" | "version" {
   const { values, positionals, tokens } = parseFlags(argv);
 
   if (values.help) {
@@ -202,21 +204,48 @@ function parseFlags(argv: readonly string[]) {
   }
 }
 
-async function build(options: BuildOptions, io: CliIo): Promise<string> {
+/** What `build()` takes besides the configuration. */
+export interface BuildOptions {
+  /** Files to read for classes, as paths or globs, added to the configuration's `content`. */
+  readonly content?: readonly string[];
+  /** The folder `content` is read from. Defaults to the working directory. */
+  readonly cwd?: string;
+  /**
+   * Where the stylesheet will be written, relative to `cwd`. It is never read for classes, and a
+   * plain stylesheet's relative `@import` and `url()` paths are rewritten to reach their files from
+   * it. Without it, those paths stay as each stylesheet wrote them. `build()` writes no file.
+   */
+  readonly output?: string;
+  /** Whether to keep the CSS as the sources return it, rather than one declaration to a line. Defaults to `true`. */
+  readonly minify?: boolean;
+}
+
+/**
+ * Builds the stylesheet `frisket build` writes, from a configuration and the files it names, and
+ * returns it rather than writing it: the head comment `/*! frisket *\/`, then each source's CSS in
+ * the configuration's order. It fails as the command does, on a `content` entry that matches no file
+ * or a file it cannot read.
+ */
+export async function build(config: Config, options: BuildOptions = {}): Promise<string> {
+  const checked = checkConfig(config, "build()", "build({ sources: [...] })");
+  const cwd = options.cwd ?? process.cwd();
+  const output = options.output === undefined ? undefined : path.resolve(cwd, options.output);
+
+  return buildCss(checked, {
+    entries: [...(checked.content ?? []), ...(options.content ?? [])],
+    cwd,
+    output: output === undefined ? undefined : await resolvedOutput(output),
+    given: options.output,
+    shouldMinify: options.minify ?? true,
+    nodeVersion: process.versions.node,
+  });
+}
+
+async function buildFile(options: CommandOptions, io: CliIo): Promise<string> {
   assertNodeVersion(io.nodeVersion);
 
   const config = await loadConfig(options.config, io.cwd);
-
-  await loadStylesheets(config.sources);
   const entries = [...(config.content ?? []), ...options.content];
-
-  // A quoted variable left empty, as in `-c "$TEMPLATES"`, would name the working directory.
-  if (entries.length === 0 || entries.some((entry) => entry.trim() === "")) {
-    throw new Error(
-      'missing --content; name the files to read, as in --content "templates/**/*.html", or list them as content in the config.',
-    );
-  }
-
   const given = options.output ?? config.output?.trim();
 
   if (given === undefined) {
@@ -227,14 +256,56 @@ async function build(options: BuildOptions, io: CliIo): Promise<string> {
 
   await assertReplaceable(entries, given, io.cwd, output);
 
-  /* The output's folder as the system resolves it, as each content file is, so
-     a glob that reaches the output by another spelling, such as a Windows 8.3
-     short name, still leaves it out. The output itself is not followed: a link
-     there is replaced, as other build tools replace one. */
-  const resolved = path.join(await realPathOf(path.dirname(output)), path.basename(output));
+  const css = await buildCss(config, {
+    entries,
+    cwd: io.cwd,
+    output: await resolvedOutput(output),
+    given,
+    shouldMinify: options.shouldMinify,
+    nodeVersion: io.nodeVersion,
+  });
+
+  await writeOutput(css, output, given);
+
+  return output;
+}
+
+/* The output's folder as the system resolves it, as each content file is, so
+   a glob that reaches the output by another spelling, such as a Windows 8.3
+   short name, still leaves it out. The output itself is not followed: a link
+   there is replaced, as other build tools replace one. */
+async function resolvedOutput(output: string): Promise<string> {
+  return path.join(await realPathOf(path.dirname(output)), path.basename(output));
+}
+
+async function buildCss(
+  config: Config,
+  options: {
+    entries: readonly string[];
+    cwd: string;
+    /** The output, resolved, or nothing when the CSS is returned. */
+    output: string | undefined;
+    /** The output as given, for messages. */
+    given: string | undefined;
+    shouldMinify: boolean;
+    nodeVersion: string;
+  },
+): Promise<string> {
+  const { entries, cwd, output, given } = options;
+
+  assertNodeVersion(options.nodeVersion);
+  await loadStylesheets(config.sources);
+
+  // A quoted variable left empty, as in `-c "$TEMPLATES"`, would name the working directory.
+  if (entries.length === 0 || entries.some((entry) => entry.trim() === "")) {
+    throw new Error(
+      'missing --content; name the files to read, as in --content "templates/**/*.html", or list them as content in the config.',
+    );
+  }
+
   const { classes, names } = await findUsed(
     config.sources,
-    readContent(entries, io.cwd, resolved, given),
+    readContent(entries, cwd, output, given),
     shownByKeep(config.keep ?? [], "the config"),
   );
   const found = foundIn(names);
@@ -248,14 +319,12 @@ async function build(options: BuildOptions, io: CliIo): Promise<string> {
     const { replaces } = source.delivery as { replaces?: readonly string[] };
     const from = replaces?.map(fileOf).find(Boolean);
 
-    written.push(from === undefined ? css : rebase(css, from, resolved));
+    written.push(from === undefined || output === undefined ? css : rebase(css, from, output));
   }
 
   const body = `${LAYER_ORDER}${written.join("")}`;
 
-  await writeOutput(`${HEAD}\n${options.shouldMinify ? body : format(parse(body))}`, output, given);
-
-  return output;
+  return `${HEAD}\n${options.shouldMinify ? body : format(parse(body))}`;
 }
 
 /* The classes each source claimed in the files, and the elements, ids, and
@@ -300,7 +369,7 @@ async function loadConfig(given: string | undefined, cwd: string): Promise<Confi
 
     if (name === undefined) {
       throw new Error(
-        `no ${CONFIG_FILES.join(" or ")} in ${cwd}; write one that lists the sources, or name it with --config.`,
+        `no ${CONFIG_FILES.slice(0, -1).join(", ")}, or ${CONFIG_FILES.at(-1)} in ${cwd}; write one that lists the sources, or name it with --config.`,
       );
     }
     file = path.join(cwd, name);
@@ -493,8 +562,8 @@ function kindOf(stats: { isDirectory(): boolean; isFIFO(): boolean; isSocket(): 
 function* readContent(
   entries: readonly string[],
   cwd: string,
-  output: string,
-  given: string,
+  output: string | undefined,
+  given: string | undefined,
 ): Generator<{ file: string; text: string }, void, undefined> {
   const files = new Set<string>();
 
@@ -507,7 +576,8 @@ function* readContent(
       throw error instanceof UnmatchedEntryError ? new Error(`--content ${error.message}`) : error;
     }
 
-    const content = matched.filter((file) => path.relative(realPathSyncOf(file), output) !== "");
+    const content =
+      output === undefined ? matched : matched.filter((file) => path.relative(realPathSyncOf(file), output) !== "");
 
     if (content.length === 0) {
       throw new Error(

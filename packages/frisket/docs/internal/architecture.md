@@ -54,12 +54,13 @@ The data stays with each package: which classes exist, their bodies, and their r
 
 ## The command
 
-`frisket build -c <glob> -o <file>`, in `src/command.ts`, run from `src/cli.ts`, reads its sources from `frisket.config.js` or `frisket.config.mjs` in the working directory, or the file `--config` names, reads the configuration's `content` and each `-c` entry, hands each source the words it claims, and writes one stylesheet: the head comment `/*! frisket */`, `LAYER_ORDER`, then each source's CSS in the configuration's order.
+`frisket build -c <glob> -o <file>`, in `src/command.ts`, run from `src/cli.ts`, reads its sources from the first of `frisket.config.js`, `.mjs`, `.ts`, and `.mts` in the working directory, or the file `--config` names, reads the configuration's `content` and each `-c` entry, hands each source the words it claims, and writes one stylesheet: the head comment `/*! frisket */`, `LAYER_ORDER`, then each source's CSS in the configuration's order.
 
 - It skips a file that starts with that head or that a source's `isCopy` claims, and never reads its output.
 - It rewrites a plain stylesheet's relative `@import` and `url()` paths to reach the same files from the output (`src/rebase.ts`).
 - It replaces an output only when it starts with the head this command or `chs build` wrote, or holds only whitespace, and refuses a folder, pipe, socket, or device. The output is written to a temporary file beside it and renamed over it (`src/output.ts`), keeping the old file's permission bits outside Windows.
 - `--no-minify` formats what the sources return; it does not minify what they return unminified.
+- `build()`, exported from the root, is the same build without the command line or the write: it returns the stylesheet, and `buildFile` behind the command checks the output, builds, and writes. A TypeScript config loads through Node.js's type stripping, so the command compiles nothing itself.
 
 ## The Vite plugin
 

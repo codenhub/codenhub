@@ -55,6 +55,14 @@ export interface Config {
   readonly output?: string;
 }
 
+/**
+ * Returns `config` as given, typed as a `Config`, so an editor checks a config file and completes
+ * its keys: `export default defineConfig({ sources: [css("./src/app.css")] })`.
+ */
+export function defineConfig(config: Config): Config {
+  return config;
+}
+
 interface Stylesheet {
   readonly file: string;
   /** Reads the file again, with each `@compose` in it expanded from `sources`. */

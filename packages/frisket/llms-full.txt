@@ -56,12 +56,12 @@ The command refuses to overwrite a file it did not write, and every route fails 
 
 ## Requirements
 
-| Requirement | Details                                                                                                  |
-| ----------- | -------------------------------------------------------------------------------------------------------- |
-| Node.js     | 24 or newer, for the command and both plugins.                                                           |
-| Vite        | `vite` >= 5.0.0, an optional peer, only for `frisket/vite`.                                              |
-| PostCSS     | `postcss` >= 8.0.0, an optional peer, only for `frisket/postcss`, which goes before `postcss-import`.    |
-| Config file | An ES module: `frisket.config.mjs`, or `frisket.config.js` where `package.json` sets `"type": "module"`. |
+| Requirement | Details                                                                                                                       |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Node.js     | 24 or newer, for the command and both plugins.                                                                                |
+| Vite        | `vite` >= 5.0.0, an optional peer, only for `frisket/vite`.                                                                   |
+| PostCSS     | `postcss` >= 8.0.0, an optional peer, only for `frisket/postcss`, which goes before `postcss-import`.                         |
+| Config file | An ES module: `frisket.config.mjs`, `frisket.config.js` where `package.json` sets `"type": "module"`, or `frisket.config.ts`. |
 
 ## Notes
 
@@ -169,7 +169,7 @@ Every route reads the same configuration: which sources take part, and, optional
 
 ## The config file
 
-The command reads `frisket.config.js` or `frisket.config.mjs` from the folder you run it in, in that order, or the file `--config` names. The file is an ES module whose default export is the configuration:
+The command reads the first of `frisket.config.js`, `frisket.config.mjs`, `frisket.config.ts`, and `frisket.config.mts` it finds in the folder you run it in, or the file `--config` names. The file is an ES module whose default export is the configuration:
 
 ```js
 // frisket.config.mjs
@@ -182,6 +182,20 @@ export default {
 ```
 
 Name it `.mjs` unless your `package.json` sets `"type": "module"`, in which case `.js` works too. Node.js loads it, so it may import anything your project can: a package's source, a family of icons, a helper of your own. A file that fails to load stops the build with `cannot load frisket.config.mjs:` and Node.js's own reason.
+
+A TypeScript config, `frisket.config.ts` or `.mts`, loads the same way: Node.js removes its types and runs the rest, as it does for any `.ts` file from Node.js 23.6 on. Node.js only removes types, so the file may not use what TypeScript compiles to code, such as an `enum` or a `namespace`. Wrap the configuration in `defineConfig` to have your editor check it and complete its keys, in a `.ts` or a `.mjs` file alike:
+
+```ts
+// frisket.config.ts
+import { css, defineConfig } from "frisket";
+
+export default defineConfig({
+  sources: [css("./src/widgets.css")],
+  content: ["templates/**/*.html"],
+});
+```
+
+`defineConfig` returns the configuration as given; it changes nothing at run time. Vite exports a `defineConfig` of its own, so import one under another name, as `import { defineConfig as frisketConfig } from "frisket"`, in a file that needs both.
 
 The plugins take the same object as their argument. Keep it in the config file and import it, so the command and the plugin can never disagree:
 
@@ -419,7 +433,7 @@ On success it prints the output's full path and size on one line, `/home/me/site
 | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | `-c`, `--content <glob>` | A file or glob to read for classes, added to the configuration's `content`. Repeat it for more: `-c "templates/**/*.html" -c "app/**/*.py"`. |
 | `-o`, `--output <file>`  | The stylesheet to write, in place of the configuration's `output`. One of the two is required. Missing parent folders are created.           |
-| `--config <file>`        | The config file to read. By default, `frisket.config.js` or else `frisket.config.mjs` in the current folder.                                 |
+| `--config <file>`        | The config file to read. By default, the first of `frisket.config.js`, `.mjs`, `.ts`, and `.mts` in the current folder.                      |
 | `--no-minify`            | Write one declaration to a line, for reading the output.                                                                                     |
 | `--help`                 | Print the usage and exit.                                                                                                                    |
 | `--version`              | Print the installed version of `frisket` and exit.                                                                                           |
@@ -471,6 +485,32 @@ Anything else is refused with `--output static/app.css holds something this comm
 
 A folder, a pipe, a socket, or a device at the output path is refused as well, and so is an output that is also one of the `--content` files.
 
+## From code: `build()`
+
+`build(config, options)`, exported from `frisket`, runs the same build from a script of your own, or from a plugin for a tool `frisket` has none for, and returns the stylesheet instead of writing it:
+
+```js
+import { writeFile } from "node:fs/promises";
+import { build } from "frisket";
+
+import config from "./frisket.config.mjs";
+
+const css = await build(config, { content: ["templates/**/*.html"], output: "static/app.css" });
+
+await writeFile("static/app.css", css);
+```
+
+It takes the configuration the command reads, checked the same way, and options in place of the command's:
+
+| Option    | What it does                                                                                                                                                                                   |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `content` | Files or globs to read for classes, added to the configuration's `content`, as `--content` is.                                                                                                 |
+| `cwd`     | The folder `content` and `output` are read from. The working directory by default. A `css(file)` path is still read from the working directory.                                                |
+| `output`  | Where you will write the stylesheet. It is never read for classes, and a `css(file)` stylesheet's relative paths are rewritten to reach their files from it. Without it, they stay as written. |
+| `minify`  | `false` lays the stylesheet out one declaration to a line, as `--no-minify` does. `true` by default.                                                                                           |
+
+The stylesheet starts with the same head comment, so no route reads it back for classes wherever you write it. `build()` writes no file, so it never refuses one: checking what it overwrites is up to the script. It fails as the command does, by throwing the error the command prints, on a `content` entry that matches no file or one it cannot read.
+
 ## Errors
 
 Every failure prints one line to standard error, starting with `frisket:`, writes nothing, and exits with `1`. Each message says what to do; here is each one with its cause.
@@ -489,7 +529,7 @@ Every failure prints one line to standard error, starting with `frisket:`, write
 
 **The configuration**
 
-- `no frisket.config.js or frisket.config.mjs in /home/me/site; write one that lists the sources, or name it with --config.` — you ran it from another folder, or have not written one yet.
+- `no frisket.config.js, frisket.config.mjs, frisket.config.ts, or frisket.config.mts in /home/me/site; write one that lists the sources, or name it with --config.` — you ran it from another folder, or have not written one yet.
 - `--config build/frisket.mjs names no file in /home/me/site.`
 - `cannot load frisket.config.mjs: …` — Node.js could not import it, followed by Node.js's reason: a syntax error, an import it cannot resolve, or ES module syntax in a `.js` file of a project without `"type": "module"`. Rename it `.mjs` for the last.
 - `frisket.config.mjs exports no default object; export default { sources: [...] }.`

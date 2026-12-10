@@ -6,7 +6,8 @@ import { pathToFileURL } from "node:url";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { run } from "./command.ts";
+import { build as buildCss, run } from "./command.ts";
+import { defineConfig } from "./source.ts";
 import { LAYER_ORDER } from "./variants.ts";
 
 const manifest = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8")) as {
@@ -371,6 +372,17 @@ export default { sources: [css(${JSON.stringify(path.join(project, "app.src.css"
     expect(await readOutput()).toContain(".btn{--named:1}");
   });
 
+  it.each(["frisket.config.ts", "frisket.config.mts"])("reads %s, a TypeScript config", async (name) => {
+    await rm(path.join(project, "frisket.config.mjs"));
+    await writeFile(
+      path.join(project, name),
+      'import { fixture } from "./fixtures.mjs";\nconst sources: unknown[] = [fixture("typed", ["btn"], "components")];\nexport default { sources };\n',
+    );
+
+    expect(await build("build", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(0);
+    expect(await readOutput()).toContain(".btn{--typed:1}");
+  });
+
   it("reads the config --config names, relative to the working directory", async () => {
     await mkdir(path.join(project, "config"));
     await writeFile(path.join(project, "config", "fixtures.mjs"), FIXTURES);
@@ -501,6 +513,66 @@ export default { sources: [css(${JSON.stringify(path.join(project, "app.src.css"
   });
 });
 
+describe("build()", () => {
+  async function sourcesOf(name: string): Promise<Parameters<typeof buildCss>[0]["sources"]> {
+    const { fixture } = (await import(pathToFileURL(path.join(project, "fixtures.mjs")).href)) as {
+      fixture: (name: string, classes: string[], layer: string) => Parameters<typeof buildCss>[0]["sources"][number];
+    };
+
+    return [fixture(name, ["btn", "primary", "px-1"], "components")];
+  }
+
+  it("returns the stylesheet the command writes, and writes no file", async () => {
+    const css = await buildCss({ sources: await sourcesOf("api") }, { cwd: project, content: ["app/views/**/*.html"] });
+
+    expect(css).toBe(`/*! frisket */\n${LAYER_ORDER}@layer components{.btn{--api:1}.primary{--api:1}}`);
+    expect(await readdir(project)).not.toContain("app.css");
+  });
+
+  it("reads the configuration's content beside its own, and formats with minify: false", async () => {
+    await writeFile(path.join(project, "extra.html"), '<i class="px-1"></i>\n');
+
+    const css = await buildCss(
+      { sources: await sourcesOf("api"), content: ["extra.html"] },
+      { cwd: project, content: ["app/views/**/*.html"], minify: false },
+    );
+
+    expect(css).toContain(".px-1 {");
+    expect(css).toContain(".btn {");
+  });
+
+  it("never reads its output for classes", async () => {
+    await writeFile(path.join(project, "app", "views", "built.html"), '<i class="px-1"></i>\n');
+
+    const css = await buildCss(
+      { sources: await sourcesOf("api") },
+      { cwd: project, content: ["app/views/**/*.html"], output: "app/views/built.html" },
+    );
+
+    expect(css).not.toContain("px-1");
+  });
+
+  it("fails on a content entry that matches no file", async () => {
+    await expect(
+      buildCss({ sources: await sourcesOf("api") }, { cwd: project, content: ["missing/**/*.html"] }),
+    ).rejects.toThrow(/missing\/\*\*\/\*\.html/);
+  });
+
+  it("checks the configuration it is given", async () => {
+    await expect(buildCss({} as never, { cwd: project, content: ["app/views/**/*.html"] })).rejects.toThrow(
+      /^build\(\)/,
+    );
+  });
+});
+
+describe("defineConfig", () => {
+  it("returns the configuration it is given", () => {
+    const config = { sources: [] };
+
+    expect(defineConfig(config)).toBe(config);
+  });
+});
+
 describe("failures", () => {
   /* Runs a build that has to fail, and returns its one line on stderr. */
   async function failureOf(...argv: string[]): Promise<string> {
@@ -609,7 +681,7 @@ describe("failures", () => {
     await rm(path.join(project, "frisket.config.mjs"));
 
     expect(await failureOf("build", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(
-      `frisket: no frisket.config.js or frisket.config.mjs in ${project}; write one that lists the sources, or name it with --config.`,
+      `frisket: no frisket.config.js, frisket.config.mjs, frisket.config.ts, or frisket.config.mts in ${project}; write one that lists the sources, or name it with --config.`,
     );
   });
 

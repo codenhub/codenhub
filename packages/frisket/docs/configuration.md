@@ -10,7 +10,7 @@ Every route reads the same configuration: which sources take part, and, optional
 
 ## The config file
 
-The command reads `frisket.config.js` or `frisket.config.mjs` from the folder you run it in, in that order, or the file `--config` names. The file is an ES module whose default export is the configuration:
+The command reads the first of `frisket.config.js`, `frisket.config.mjs`, `frisket.config.ts`, and `frisket.config.mts` it finds in the folder you run it in, or the file `--config` names. The file is an ES module whose default export is the configuration:
 
 ```js
 // frisket.config.mjs
@@ -23,6 +23,20 @@ export default {
 ```
 
 Name it `.mjs` unless your `package.json` sets `"type": "module"`, in which case `.js` works too. Node.js loads it, so it may import anything your project can: a package's source, a family of icons, a helper of your own. A file that fails to load stops the build with `cannot load frisket.config.mjs:` and Node.js's own reason.
+
+A TypeScript config, `frisket.config.ts` or `.mts`, loads the same way: Node.js removes its types and runs the rest, as it does for any `.ts` file from Node.js 23.6 on. Node.js only removes types, so the file may not use what TypeScript compiles to code, such as an `enum` or a `namespace`. Wrap the configuration in `defineConfig` to have your editor check it and complete its keys, in a `.ts` or a `.mjs` file alike:
+
+```ts
+// frisket.config.ts
+import { css, defineConfig } from "frisket";
+
+export default defineConfig({
+  sources: [css("./src/widgets.css")],
+  content: ["templates/**/*.html"],
+});
+```
+
+`defineConfig` returns the configuration as given; it changes nothing at run time. Vite exports a `defineConfig` of its own, so import one under another name, as `import { defineConfig as frisketConfig } from "frisket"`, in a file that needs both.
 
 The plugins take the same object as their argument. Keep it in the config file and import it, so the command and the plugin can never disagree:
 
