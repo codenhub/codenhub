@@ -104,6 +104,12 @@ Every preset mapping has a stable `messageKey`, but ErrorKit includes only the E
 
 **Instead:** send `error.toJSON()` and rebuild it with `appErrorFromJSON` on the other side; see [The AppError](app-error.md#sending-an-error-across-a-boundary).
 
+## A failed Result cannot leave the server as it is
+
+**What happens:** a SvelteKit `load` function that returns a `Result` works while its call succeeds, then breaks the page with `Cannot stringify arbitrary non-POJOs` the first time it returns an `Err`, because the `AppError` inside is not plain data. Sent as plain JSON, it arrives as a bare object that `isAppError` rejects.
+
+**Instead:** describe `AppError` in SvelteKit's `transport` hook, or send `error.toJSON()`; see [The AppError](app-error.md#from-a-server-to-the-page).
+
 ## Patterns you write can be slow
 
 A pattern runs against every message `createAppError` sees, and a message can be crafted by someone trying to slow your server down. A pattern with nested repetition, such as `/(a+)+$/`, can take seconds on the wrong input. Keep custom patterns anchored and simple; see [Registries](registries.md#writing-patterns). The built-in patterns are all anchored, with no nested repetition.

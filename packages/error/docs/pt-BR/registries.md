@@ -1,7 +1,7 @@
 ---
 title: Registros
 description: Os cinco buckets, como os identificadores são comparados, qual correspondência vence e quando usar um registro próprio em vez do global.
-source: 3f52638c8f4bb0823cc07d373d4a510de2a64883
+source: 7fe020ec93db576ed8c470ecd563d41d027d6d1a
 order: 3
 ---
 

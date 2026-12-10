@@ -2,7 +2,7 @@
 title: Registros
 description: Los cinco buckets, cómo se comparan los identificadores, qué coincidencia gana y cuándo usar un registro propio en lugar del global.
 order: 3
-source: 3f52638c8f4bb0823cc07d373d4a510de2a64883
+source: 7fe020ec93db576ed8c470ecd563d41d027d6d1a
 ---
 
 # Registros

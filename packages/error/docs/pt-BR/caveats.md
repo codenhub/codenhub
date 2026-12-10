@@ -1,7 +1,7 @@
 ---
 title: Ressalvas e limitações
 description: O que o ErrorKit não faz, as surpresas que ele pode causar e como contornar cada uma.
-source: 4c367c180890188e093200e8d863a5e6d890279f
+source: 684195a423bbcbc182de6ad0c90ca53073dcb018
 order: 8
 ---
 
@@ -104,6 +104,12 @@ Todo mapeamento de preset tem um `messageKey` estável, mas o ErrorKit inclui s�
 **O que acontece:** mandar um `AppError` por `postMessage`, `structuredClone` ou IndexedDB entrega ao outro lado um `Error` simples sem `type`, `code` e os outros campos, e em algumas engines com o `cause` cru anexado.
 
 **Em vez disso:** mande `error.toJSON()` e reconstrua-o com `appErrorFromJSON` do outro lado; veja [O AppError](app-error.md#mandando-um-erro-para-o-outro-lado).
+
+## Um Result com falha não pode sair do servidor como está
+
+**O que acontece:** uma função `load` do SvelteKit que devolve um `Result` funciona enquanto a chamada dá certo, e quebra a página com `Cannot stringify arbitrary non-POJOs` na primeira vez que devolve um `Err`, porque o `AppError` dentro dele não é um dado simples. Mandado como JSON comum, ele chega como um objeto simples que `isAppError` rejeita.
+
+**Em vez disso:** descreva o `AppError` no hook `transport` do SvelteKit, ou mande `error.toJSON()`; veja [O AppError](app-error.md#do-servidor-para-a-página).
 
 ## Patterns que você escreve podem ser lentos
 
