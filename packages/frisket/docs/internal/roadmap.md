@@ -29,6 +29,7 @@ The next minor release carries all of the following, as [Versioning](../../../..
 ## Later / Possible
 
 - **A generator engine**, once the trimmer is stable: sources a project picks from without writing one, variants a source configures rather than the fixed list of [CSS packages](../../../../docs/specs/css-packages.md#variants), and a way to see which source wrote which rule.
+- **Choosing which kinds `dropUnreferenced` drops**, as `dropUnreferenced: ["keyframes", "variables"]`, beside `true`, once a project asks to drop one kind and not another. The same option takes the list, so no config breaks, and there is no `"all"`: `true` already means it, and an `"all"` that grows with each kind `frisket` learns, as `@counter-style` or `@position-try`, would drop CSS a project never chose on an upgrade.
 - **Integrations beyond Vite and PostCSS**, such as webpack, Rspack, or Astro, built on `build()` once a project asks for one.
 
 ## Not Planned
