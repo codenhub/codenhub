@@ -6,10 +6,12 @@ import {
   type AppState,
   type GitHubState,
   type PackageInfo,
+  type RegistryState,
   type Run,
   type RunCommand,
   type Server,
   type ServersState,
+  type SizeRecord,
   type StartedServer,
   type Worktree,
 } from "../shared/types.ts";
@@ -19,6 +21,7 @@ import { listWorktrees, readChangedFiles, readWorktreeStatus, touchedPackages } 
 import { readGitHub, type GitHubResult } from "./github.ts";
 import {
   readPackages,
+  readRegistry,
   readServers,
   readsEvents,
   runCommand,
@@ -26,6 +29,7 @@ import {
   stopServer,
   type EnvelopeResult,
   type PackagesResult,
+  type RegistryResult,
 } from "./hub.ts";
 import { createOutputLog, spawnChild, type OutputLog, type Spawner } from "./launch.ts";
 import type { Runner } from "./run.ts";
@@ -37,6 +41,7 @@ export interface TrackerSources {
   run: Runner;
   readPackages?: (worktree: string, run: Runner) => Promise<PackagesResult>;
   readGitHub?: (root: string, run: Runner) => Promise<GitHubResult>;
+  readRegistry?: (root: string, run: Runner) => Promise<RegistryResult>;
   readServers?: (root: string, run: Runner) => Promise<EnvelopeResult<Server>>;
   stopServer?: (root: string, pid: number, run: Runner) => Promise<string | null>;
   spawn?: Spawner;
@@ -58,6 +63,35 @@ export const GITHUB_MAX_AGE_MS = 3 * 60_000;
  * on Windows, so it does not run on every refresh; a forced refresh and a stop always list again.
  */
 export const SERVERS_MAX_AGE_MS = 15_000;
+
+/**
+ * How long npm's versions are kept before a refresh asks again; a forced refresh always does. npm is slow
+ * and limits request rates, and a version changes only when someone publishes.
+ */
+export const REGISTRY_MAX_AGE_MS = 10 * 60_000;
+
+/**
+ * Splits what `hub info` reports from what the page receives: each entrypoint's totals stay in the state,
+ * and the whole size record, each export's cost and the bytes per source file included, is kept apart.
+ * That record makes up most of `hub info`'s output, and the state goes to the page on every change.
+ */
+function splitSizes(packages: readonly PackageInfo[]): { packages: PackageInfo[]; sizes: Map<string, SizeRecord> } {
+  const sizes = new Map<string, SizeRecord>();
+  const trimmed = packages.map((info) => {
+    if (info.size === null) {
+      return info;
+    }
+    sizes.set(info.package, info.size as SizeRecord);
+    const entrypoints = Object.fromEntries(
+      Object.entries(info.size.entrypoints).map(([subpath, { gzip, minified, sha256 }]) => [
+        subpath,
+        sha256 === undefined ? { gzip, minified } : { gzip, minified, sha256 },
+      ]),
+    );
+    return { ...info, size: { bundler: info.size.bundler, entrypoints } };
+  });
+  return { packages: trimmed, sizes };
+}
 
 /**
  * How long the server list is kept while a server the app started has no port yet, so the page
@@ -136,6 +170,8 @@ export interface Tracker {
    * @returns `null` once the editor started, or why it did not.
    */
   openInEditor(worktree: string): Promise<string | null>;
+  /** A package's whole size record as a worktree's `hub` reported it, or `undefined` when it has none. */
+  sizeRecord(worktree: string, name: string): SizeRecord | undefined;
   /** The output of a server or run the app started, or `undefined` for an ID it does not know. */
   output(id: string): OutputLog | undefined;
   /** Calls `listener` after every change; returns a function that stops it. */
@@ -155,6 +191,7 @@ export interface Tracker {
 export function createTracker(sources: TrackerSources): Tracker {
   const read = sources.readPackages ?? readPackages;
   const readIssues = sources.readGitHub ?? readGitHub;
+  const askRegistry = sources.readRegistry ?? readRegistry;
   const listServers = sources.readServers ?? readServers;
   const stop = sources.stopServer ?? stopServer;
   const spawn = sources.spawn ?? spawnChild;
@@ -166,6 +203,9 @@ export function createTracker(sources: TrackerSources): Tracker {
   /** Files each worktree changed, read again only when its fingerprint moves. */
   const changedFiles = new Map<string, string[] | null>();
   let github: GitHubState = { error: null, isReading: false, issues: [], pullRequests: [], readAt: null };
+  let registry: RegistryState = { error: null, isReading: false, readAt: null, versions: {} };
+  /** Each worktree's whole size records, by package. */
+  const sizeRecords = new Map<string, Map<string, SizeRecord>>();
   let servers: ServersState = { error: null, isReading: false, readAt: null, servers: [], unavailable: null };
   let started: StartedServer[] = [];
   let runs: Run[] = [];
@@ -182,7 +222,7 @@ export function createTracker(sources: TrackerSources): Tracker {
 
   const current = (): AppState => {
     const list = withTouched([...worktrees.values()], changedFiles);
-    return { attention: findAttention(list), github, runs, servers, started, updatedAt, worktrees: list };
+    return { attention: findAttention(list), github, registry, runs, servers, started, updatedAt, worktrees: list };
   };
   const emit = (): void => {
     const state = current();
@@ -205,11 +245,17 @@ export function createTracker(sources: TrackerSources): Tracker {
       if (latest === undefined) {
         continue;
       }
+      const split = "packages" in result ? splitSizes(result.packages) : undefined;
+      if (split !== undefined) {
+        sizeRecords.set(path, split.sizes);
+      } else if ("unavailable" in result) {
+        sizeRecords.delete(path);
+      }
       worktrees.set(path, {
         ...latest,
         isReading: false,
         // A failed read keeps the last packages it had; a worktree that cannot be read at all has none.
-        packages: "packages" in result ? result.packages : "unavailable" in result ? null : latest.packages,
+        packages: split !== undefined ? split.packages : "unavailable" in result ? null : latest.packages,
         packagesError: "error" in result ? result.error : null,
         packagesUnavailable: "unavailable" in result ? result.unavailable : null,
         packagesReadAt: now().toISOString(),
@@ -231,6 +277,24 @@ export function createTracker(sources: TrackerSources): Tracker {
       emit();
     } finally {
       readingGitHub = undefined;
+    }
+  };
+
+  let readingRegistry: Promise<void> | undefined;
+  const refreshRegistry = async (): Promise<void> => {
+    registry = { ...registry, isReading: true };
+    emit();
+    try {
+      const result = await askRegistry(sources.root, sources.run);
+      const readAt = now().toISOString();
+      // A package npm did not answer for keeps the version it last had.
+      registry =
+        "versions" in result
+          ? { error: result.error, isReading: false, readAt, versions: { ...registry.versions, ...result.versions } }
+          : { ...registry, error: result.error, isReading: false, readAt };
+      emit();
+    } finally {
+      readingRegistry = undefined;
     }
   };
 
@@ -295,12 +359,17 @@ export function createTracker(sources: TrackerSources): Tracker {
         await draining;
       }
       await readingGitHub;
+      await readingRegistry;
       await readingServers;
     },
     refresh: async ({ force = false } = {}) => {
       const githubAge = github.readAt === null ? Infinity : now().getTime() - Date.parse(github.readAt);
       if (readingGitHub === undefined && (force || githubAge >= GITHUB_MAX_AGE_MS)) {
         readingGitHub = refreshGitHub();
+      }
+      const registryAge = registry.readAt === null ? Infinity : now().getTime() - Date.parse(registry.readAt);
+      if (readingRegistry === undefined && (force || registryAge >= REGISTRY_MAX_AGE_MS)) {
+        readingRegistry = refreshRegistry();
       }
       const serversAge = servers.readAt === null ? Infinity : now().getTime() - Date.parse(servers.readAt);
       const serversMaxAge = isStarting() ? STARTING_SERVERS_MAX_AGE_MS : SERVERS_MAX_AGE_MS;
@@ -352,6 +421,7 @@ export function createTracker(sources: TrackerSources): Tracker {
           worktrees.delete(path);
           fingerprints.delete(path);
           changedFiles.delete(path);
+          sizeRecords.delete(path);
           changed = true;
         }
       }
@@ -428,6 +498,7 @@ export function createTracker(sources: TrackerSources): Tracker {
       }
       return openFolder(path);
     },
+    sizeRecord: (worktree, name) => sizeRecords.get(worktree)?.get(name),
     startRun: async ({ command, package: name, worktree: path }) => {
       const worktree = worktrees.get(path);
       if (worktree === undefined) {

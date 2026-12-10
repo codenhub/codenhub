@@ -2,10 +2,11 @@ import { describe, expect, it } from "vitest";
 
 import { packageInfo } from "../server/fixtures.ts";
 import {
-  describeDuration,
   describeAge,
   describeChanges,
   describeDivergence,
+  describeDuration,
+  describeRegistry,
   describeRelease,
   describeSize,
   describeTranslations,
@@ -94,5 +95,19 @@ describe("describeDuration", () => {
     expect(describeDuration(850)).toBe("850 ms");
     expect(describeDuration(2_140)).toBe("2.1 s");
     expect(describeDuration(185_000)).toBe("3 min 5 s");
+  });
+});
+
+describe("describeRegistry", () => {
+  const versions = { "@codenhub/error": "0.4.0", "@codenhub/new": null };
+
+  it("names the version npm serves, or says it is unpublished or unknown", () => {
+    expect(describeRegistry({ isPrivate: false, package: "@codenhub/error" }, versions)).toBe("0.4.0");
+    expect(describeRegistry({ isPrivate: false, package: "@codenhub/new" }, versions)).toBe("Not published");
+    expect(describeRegistry({ isPrivate: false, package: "@codenhub/kbd" }, versions)).toBe("Unknown");
+  });
+
+  it("says nothing for a private package", () => {
+    expect(describeRegistry({ isPrivate: true, package: "@codenhub/tools" }, versions)).toBeNull();
   });
 });

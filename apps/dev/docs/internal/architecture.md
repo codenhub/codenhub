@@ -92,7 +92,9 @@ The endpoints that start or stop something take the token and a JSON body naming
 
 ## Information that is slow to fetch
 
-What npm serves is fetched from the registry, which is slow and limits request rates. It is cached for a few minutes, shown with its age, and refreshed on request. Everything read from the working tree is read when shown and refreshed when the worktree's files change.
+What npm serves is fetched from the registry, which is slow and limits request rates. The app asks through `hub info --json --registry` in the checkout it runs from, since npm's answer is the same from every worktree: on start, every ten minutes, and on request, and shows it with its age. A package npm did not answer for keeps the version it last had, and the page says which. Everything read from the working tree is read when shown and refreshed when the worktree's files change.
+
+`hub info` reports every fact it reads, and the app keeps all of them. Most of its output is the size record of each package: each export's cost and the bytes per source file. The state goes to the page on every change, for every worktree, so it carries only each entrypoint's totals, and the server keeps the whole record for the package page to ask for at `GET /api/packages/size?worktree=&package=`. Rejected: leaving the record out, which would send the maintainer back to `size.json` for a fact the app already read.
 
 Open issues and pull requests are read with the GitHub CLI, `gh issue list` and `gh pr list` with `--json`, in the main checkout, so they use the maintainer's existing sign-in and the app never holds a token. They are read every few minutes and on request, and shown with their age. An issue belongs to a package through its `pkg:` label, or, without one, the package named before the colon in its title, as in `styles: …`. A pull request belongs to the packages its `pkg:` labels name and the scope of its title, as in `fix(icons): …`, and to the worktree whose branch it was opened from. When `gh` is missing or not signed in, the app says so and shows everything else.
 
