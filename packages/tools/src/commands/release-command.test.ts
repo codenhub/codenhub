@@ -268,7 +268,9 @@ function fakeGit(tags: readonly string[], logs: Record<string, string>, fetched 
 
 describe("hub release --unreleased", () => {
   it("lists each public package's commits since its last release tag, without verifying", async () => {
-    const git = fakeGit(["@codenhub/error@0.2.1"], { "packages/error": "abc1234\tfix(error): keep the cause\n" });
+    const git = fakeGit(["@codenhub/error@0.2.1"], {
+      "packages/error": "abc1234\t2026-12-01T10:00:00Z\tfix(error): keep the cause\n",
+    });
     const packages = [createPackage("@codenhub/error"), createPackage("@codenhub/tools", true)];
 
     const result = await runRelease(packages, ["--unreleased"], EXIT_SUCCESS, git);
@@ -281,7 +283,7 @@ describe("hub release --unreleased", () => {
   });
 
   it("says when a package was never released", async () => {
-    const git = fakeGit([], { "packages/kbd": "abc1234\tfeat(kbd): first\n" });
+    const git = fakeGit([], { "packages/kbd": "abc1234\t2026-12-01T10:00:00Z\tfeat(kbd): first\n" });
 
     const result = await runRelease([createPackage("@codenhub/kbd")], ["--unreleased"], EXIT_SUCCESS, git);
 
@@ -316,7 +318,7 @@ describe("hub release --unreleased", () => {
   });
 
   it("refuses to report from a shallow clone, whose history stops short", async () => {
-    const git = fakeGit([], { "packages/error": "abc1234\tfeat(error): first\n" }, true, true);
+    const git = fakeGit([], { "packages/error": "abc1234\t2026-12-01T10:00:00Z\tfeat(error): first\n" }, true, true);
 
     const result = await runRelease([createPackage("@codenhub/error")], ["--unreleased"], EXIT_SUCCESS, git);
 

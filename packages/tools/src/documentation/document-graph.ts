@@ -95,7 +95,8 @@ export interface PublicationInventories {
   siteFiles?: Set<string>;
 }
 
-const REQUIRED_SURFACES = ["README.md", "docs/index.md", "llms.txt", "llms-full.txt"];
+/** Files every documented package carries, as package-relative paths. */
+export const REQUIRED_SURFACES = ["README.md", "docs/index.md", "llms.txt", "llms-full.txt"] as const;
 const DOCS_PREFIX = "docs/";
 const DOCS_README = "docs/README.md";
 // `llms-full.txt` is deliberately absent: it concatenates every document, so it

@@ -1,4 +1,5 @@
 import { mapConcurrent } from "../process/concurrency.ts";
+import { listTags, runGit } from "../release/published-tags.ts";
 import { writeMachineResult } from "../reporting/machine-output.ts";
 import { readPackageInfo, readRegistry, type PackageInfo, type PackageInfoSources } from "../workspace/package-info.ts";
 import { EXIT_FAILURE, EXIT_SUCCESS, type CommandContext, type CommandDefinition } from "./definition.ts";
@@ -47,6 +48,9 @@ function report(context: CommandContext, results: readonly PackageInfo[]): void 
     if (translations !== undefined) {
       context.reporter.info(`  ${translations}`);
     }
+    if (info.documentation !== null && info.documentation.missing.length > 0) {
+      context.reporter.info(`  documentation lacks ${info.documentation.missing.join(", ")}`);
+    }
     if (info.environments.length > 0) {
       context.reporter.detail(`  environments: ${info.environments.join(", ")}`);
     }
@@ -72,11 +76,17 @@ export function createInfoCommand(sources: Partial<Omit<PackageInfoSources, "roo
     run: async (context) => {
       const wantsRegistry = context.passthrough.includes(REGISTRY_FLAG);
       const packages = context.selection.targets.map(({ package: workspacePackage }) => workspacePackage);
+      // Listed once for the run rather than once per package. When it fails, each package lists them
+      // again and reports the failure as its own.
+      const tags = packages.some(({ isPrivate }) => !isPrivate)
+        ? await listTags(context.workspace.root, sources.git ?? runGit).catch(() => undefined)
+        : undefined;
       const results = await mapConcurrent(packages, context.options.concurrency, async (workspacePackage) =>
         readPackageInfo(workspacePackage, {
           ...sources,
           readRegistry: wantsRegistry ? (sources.readRegistry ?? readRegistry) : undefined,
           root: context.workspace.root,
+          tags,
         }),
       );
       // A fact that could not be read is reported, not hidden; the run still fails so a script notices.
