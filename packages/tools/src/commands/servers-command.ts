@@ -134,7 +134,8 @@ export function createServersCommand(sources: Partial<ServerSources> = {}): Comm
 
 /**
  * Creates the command that stops a server `hub servers` lists, with every process it
- * started. It refuses any other process ID, so it never stops what it did not list.
+ * started. It refuses any other process ID, so it never stops what it did not list, and a
+ * server found listening outside every worktree, which may belong to another project.
  * @param sources Readers and the stopper, replaced in tests.
  * @returns Command definition ready for registration.
  */
@@ -160,6 +161,15 @@ export function createStopCommand(sources: Partial<ServerSources> = {}): Command
           context,
           "stop",
           `No server has process ID ${pid}; \`hub servers\` lists the ones that can be stopped.`,
+        );
+      }
+      // A Node process found listening outside every worktree may be another project's server or a
+      // program the maintainer runs for something else; it is listed, so it can be seen, but not stopped.
+      if (!server.isRegistered && server.worktree === null) {
+        return fail(
+          context,
+          "stop",
+          `Process ${pid} belongs to no worktree of this repository, so \`hub stop\` leaves it running; stop it from the terminal that started it, or with the system's task manager.`,
         );
       }
       if (!(await resolved.stopProcessTree(pid))) {

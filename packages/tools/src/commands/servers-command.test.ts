@@ -104,6 +104,29 @@ describe("hub stop", () => {
     expect(stopped).toEqual([]);
   });
 
+  it("lists a found Node server outside every worktree, but refuses to stop it", async () => {
+    const elsewhere: SystemSnapshot = {
+      listening: [{ pid: 400, port: 3000 }],
+      processes: [{ command: "node C:/Users/someone/other-project/server.js", pid: 400, ppid: 1 }],
+    };
+    const stopped: number[] = [];
+    const listed = await run(createServersCommand({ ...sources(), readSystem: async () => elsewhere }), ["--json"]);
+    expect(JSON.parse(listed.output).results).toMatchObject([{ isRegistered: false, pid: 400, worktree: null }]);
+
+    const stop = createStopCommand({ ...sources(stopped), readSystem: async () => elsewhere });
+    const text = await run(stop, ["400"]);
+    expect(text.exitCode).toBe(EXIT_FAILURE);
+    expect(text.output).toContain("belongs to no worktree");
+    const json = await run(stop, ["400", "--json"]);
+    expect(json.exitCode).toBe(EXIT_FAILURE);
+    expect(JSON.parse(json.output)).toMatchObject({
+      error: expect.stringContaining("belongs to no worktree"),
+      outcome: "failed",
+      results: [],
+    });
+    expect(stopped).toEqual([]);
+  });
+
   it("asks for one process ID", async () => {
     expect((await run(createStopCommand(sources()), [])).exitCode).toBe(EXIT_FAILURE);
     expect((await run(createStopCommand(sources()), ["abc"])).exitCode).toBe(EXIT_FAILURE);
