@@ -338,18 +338,22 @@ describe("runs of a package", () => {
   const several = run({ id: "3", packages: ["@codenhub/error", "@codenhub/icons"] });
   const elsewhere = run({ id: "4", packages: ["@codenhub/error"], worktree: "/a" });
 
-  it("takes a run for one package alone, or for the whole worktree", () => {
+  it("takes a run that covers a package, or one for the whole worktree", () => {
     expect([whole, alone, several].map((candidate) => isRunFor(candidate, "@codenhub/error"))).toEqual([
       false,
       true,
-      false,
+      true,
     ]);
     expect([whole, alone, several].map((candidate) => isRunFor(candidate, null))).toEqual([true, false, false]);
   });
 
   it("lists a worktree's runs for it, newest first", () => {
     const later = run({ id: "5", packages: ["@codenhub/error"] });
-    expect(runsFor([whole, alone, several, elsewhere, later], "/repo", "@codenhub/error")).toEqual([later, alone]);
+    expect(runsFor([whole, alone, several, elsewhere, later], "/repo", "@codenhub/error")).toEqual([
+      later,
+      several,
+      alone,
+    ]);
   });
 
   it("finds the release readiness check running for a package in a worktree", () => {

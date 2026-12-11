@@ -241,12 +241,15 @@ export function isRunning(row: ServerRow): boolean {
   return row.server !== null || row.started?.exitedAt === null;
 }
 
-/** Whether a run is for one package alone, or for the whole worktree when `name` is `null`. */
+/**
+ * Whether a run covers a package, alone or in a selection, or is for the whole worktree when `name` is `null`.
+ * A run over the whole worktree is not counted for each package, since its page would list every check.
+ */
 export function isRunFor(run: Pick<Run, "packages">, name: string | null): boolean {
-  return name === null ? run.packages.length === 0 : run.packages.length === 1 && run.packages[0] === name;
+  return name === null ? run.packages.length === 0 : run.packages.includes(name);
 }
 
-/** The runs in a worktree for one package alone, or for the whole worktree when `name` is `null`, newest first. */
+/** The runs in a worktree that cover a package, or for the whole worktree when `name` is `null`, newest first. */
 export function runsFor(runs: readonly Run[], worktree: string, name: string | null): Run[] {
   return runs.filter((run) => run.worktree === worktree && isRunFor(run, name)).toReversed();
 }
