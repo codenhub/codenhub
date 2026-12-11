@@ -519,16 +519,16 @@ Param values a match exposes for a pattern: optional params may be `undefined`, 
 ### PathParamsInput
 
 ```ts
-export type PathParamsInput<P extends string> = string extends P ? Readonly<Record<string, string | undefined>> : Simplify<{
-    readonly [K in RequiredName<Segments<P>>]: string;
+export type PathParamsInput<P extends string> = string extends P ? Readonly<Record<string, string | number | undefined>> : Simplify<{
+    readonly [K in RequiredName<Segments<P>>]: string | number;
 } & {
-    readonly [K in OptionalName<Segments<P>>]?: string | undefined;
+    readonly [K in OptionalName<Segments<P>>]?: string | number | undefined;
 } & ("*" extends Segments<P> ? {
     readonly "*"?: string | undefined;
 } : unknown)>;
 ```
 
-Param values accepted to build a path for a pattern: optional params and `*` may be left out.
+Param values accepted to build a path for a pattern: optional params and `*` may be left out, and a named param may be a finite number, written as its decimal string.
 
 ### RegisteredRouter
 

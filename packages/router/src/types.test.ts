@@ -39,7 +39,8 @@ describe("route types", () => {
     expectTypeOf<PathParams<"/users/:id">>().toEqualTypeOf<{ readonly id: string }>();
     expectTypeOf<PathParams<"/:lang?/about">>().toEqualTypeOf<{ readonly lang: string | undefined }>();
     expectTypeOf<PathParams<"/files/*">>().toEqualTypeOf<{ readonly "*": string }>();
-    expectTypeOf<PathParamsInput<"/:lang?/about">>().toEqualTypeOf<{ readonly lang?: string | undefined }>();
+    expectTypeOf<PathParamsInput<"/:lang?/about">>().toEqualTypeOf<{ readonly lang?: string | number | undefined }>();
+    expectTypeOf<PathParamsInput<"/users/:id">>().toEqualTypeOf<{ readonly id: string | number }>();
   });
 
   it("requires params only for patterns that have required ones", () => {

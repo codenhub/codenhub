@@ -62,6 +62,7 @@ declare module "@codenhub/router" {
 
 Matching is a pure function of the route tree and a pathname. It needs no browser, so it runs unchanged in tests and in Node.
 
+- **Number params:** a named param accepts a finite number when building a URL, written as its decimal string, as search values do; `NaN` and infinities are rejected. Matching still yields strings. Rejected: strings only, which makes every app with numeric ids write `String(id)` at each link.
 - **Syntax:** static segments, `:name`, optional `:name?`, and a trailing `*` splat, exposed as `params["*"]`. Any other syntax throws when the router is created. The same grammar is parsed at the type level to infer params, so a pattern has the same params in the types as at runtime. Validation happens only at runtime: `route("/bad//route")` type-checks, and `createRouter` throws for it. Rejected: `URLPattern`, whose regex groups and modifiers cannot be typed, and which would make the types and the runtime disagree about what a pattern matches.
 - **Specificity decides, not declaration order.** At each segment, static beats `:param`, which beats optional, which beats `*`. `/users/new` beats `/users/:id` whichever is declared first. Rejected: first match in declaration order, as in wouter, where reordering routes silently changes which one renders.
 - **Trailing slash:** a pathname with a trailing slash matches the route without one. Built hrefs never end in a slash, except the root.
