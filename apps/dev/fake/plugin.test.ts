@@ -50,7 +50,7 @@ describe("scenarios", () => {
 
     const shown = await state(base);
     expect(app.scenario()).toBe("attention");
-    expect(shown.attention.map(({ title }) => title)).toHaveLength(5);
+    expect(shown.attention.map(({ title }) => title)).toHaveLength(6);
   });
 
   it("answers a name it does not know with every scenario it has", async () => {

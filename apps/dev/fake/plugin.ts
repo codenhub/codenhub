@@ -257,7 +257,7 @@ export function createFakeApp({ now = () => new Date(), scenario = DEFAULT_SCENA
         steps: started.steps.map((step) => ({ ...step, durationMs: RUN_TICKS * TICK_MS, status: "passed" })),
       });
       if (command === RELEASE_COMMAND && info !== undefined) {
-        const { readiness, report } = releaseOf(info, started, false);
+        const { readiness, report } = releaseOf(info, started, "cut");
         const others = (each: { worktree: string; package: string }): boolean =>
           each.worktree !== worktree.path || each.package !== info.package;
         data.releaseReports = [

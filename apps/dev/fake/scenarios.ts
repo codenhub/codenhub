@@ -2,6 +2,7 @@ import { appState, packageInfo, run, server, worktree } from "../server/fixtures
 import type {
   PackageInfo,
   ReleaseCheck,
+  ReleaseNextStep,
   ReleaseReport,
   Run,
   SizeRecord,
@@ -52,7 +53,17 @@ const published = (name: string, location: string, version: string, fields: Part
 /** The workspace's packages, each with nothing to report. */
 const PACKAGES: readonly PackageInfo[] = [
   published("@codenhub/styles", "packages/styles", "0.9.2", {
+    description: "The CSS every CodenHub site shares: tokens, layout, and components.",
+    documentation: { missing: [] },
     environments: ["dev", "debug", "demo"],
+    metadata: {
+      demoUrl: "https://coden.agency/styles/demo",
+      documented: true,
+      label: "Styles",
+      listed: true,
+      slug: "styles",
+      status: "active",
+    },
     size: sized(48_210, 9_804, "styles-1"),
     translations: { count: 3, stale: [], unsourced: [] },
   }),
@@ -61,7 +72,9 @@ const PACKAGES: readonly PackageInfo[] = [
     size: sized(3_120, 1_402, "icons-1"),
   }),
   published("@codenhub/theme", "packages/theme", "0.6.1", {
+    documentation: { missing: [] },
     environments: ["dev", "debug", "demo"],
+    metadata: { documented: true, label: "Theme", listed: false, slug: "theme", status: "active" },
     size: sized(5_870, 2_311, "theme-1"),
   }),
   published("@codenhub/toaster", "packages/toaster", "0.3.0", {
@@ -70,7 +83,13 @@ const PACKAGES: readonly PackageInfo[] = [
   }),
   published("@codenhub/error", "packages/error", "0.4.0", { environments: [], size: sized(1_210, 610, "error-1") }),
   published("frisket", "packages/frisket", "0.5.0", { environments: [], size: sized(12_400, 4_100, "frisket-1") }),
+  published("@codenhub/store", "packages/store", "0.1.0", {
+    environments: ["dev"],
+    release: { commitsSince: 0, isVersionRaised: false, tag: null },
+    size: sized(2_050, 940, "store-1"),
+  }),
   packageInfo({
+    documentation: null,
     environments: [],
     isPrivate: true,
     location: "packages/tools",
@@ -80,7 +99,7 @@ const PACKAGES: readonly PackageInfo[] = [
     version: "0.0.1",
   }),
   packageInfo({
-    environments: ["dev"],
+    environments: ["dev", "preview"],
     isPrivate: true,
     location: "apps/docs",
     package: "@codenhub/docs",
@@ -147,6 +166,36 @@ function fresh(now: Date): Pick<FakeData["state"], "github" | "registry"> {
           updatedAt: ago(now, 45),
           url: "https://github.com/codenhub/codenhub/pull/931",
         },
+        {
+          branch: "fix/icons-viewbox",
+          isDraft: false,
+          labels: [],
+          number: 934,
+          reviewDecision: "APPROVED",
+          title: "fix(icons): keep each icon's viewBox square",
+          updatedAt: ago(now, 120),
+          url: "https://github.com/codenhub/codenhub/pull/934",
+        },
+        {
+          branch: "feat/theme-contrast",
+          isDraft: false,
+          labels: ["pkg:theme"],
+          number: 936,
+          reviewDecision: "CHANGES_REQUESTED",
+          title: "feat(theme): a high-contrast theme",
+          updatedAt: ago(now, 600),
+          url: "https://github.com/codenhub/codenhub/pull/936",
+        },
+        {
+          branch: "docs/toaster-examples",
+          isDraft: true,
+          labels: [],
+          number: 939,
+          reviewDecision: "REVIEW_REQUIRED",
+          title: "docs(toaster): examples for each position",
+          updatedAt: ago(now, 20),
+          url: "https://github.com/codenhub/codenhub/pull/939",
+        },
       ],
       readAt: ago(now, 2),
     },
@@ -155,7 +204,10 @@ function fresh(now: Date): Pick<FakeData["state"], "github" | "registry"> {
       isReading: false,
       readAt: ago(now, 4),
       versions: Object.fromEntries(
-        PACKAGES.filter(({ isPrivate }) => !isPrivate).map(({ package: name, version }) => [name, version]),
+        PACKAGES.filter(({ isPrivate }) => !isPrivate).map(({ package: name, release, version }) => [
+          name,
+          release?.tag === null ? null : version,
+        ]),
       ),
     },
   };
@@ -178,49 +230,76 @@ export const CHECK_LINES = [
   "      Tests  50 passed (50)",
 ];
 
-const releaseChecks = (blocked: boolean): ReleaseCheck[] => [
-  { detail: "This version is not on npm yet.", name: "version", status: "ready" },
-  blocked
-    ? { detail: "2 files are uncommitted: src/table.css, package.json.", name: "clean", status: "blocked" }
-    : { detail: "Nothing is uncommitted.", name: "clean", status: "ready" },
-  { detail: "The tarball holds 41 files, all declared.", name: "tarball", status: "ready" },
-  blocked
-    ? { detail: "docs/pt-BR/README.md follows an older English README.", name: "translations", status: "blocked" }
-    : { detail: "Every translation follows its English.", name: "translations", status: "ready" },
-  blocked
-    ? { detail: "size.json does not match a fresh build: . grew 1.2 kB gzipped.", name: "size", status: "blocked" }
-    : { detail: "size.json matches a fresh build.", name: "size", status: "ready" },
-];
+const releaseChecks = (stage: ReleaseNextStep["stage"]): ReleaseCheck[] => {
+  const blocked = stage === "fix";
+  return [
+    stage === "unknown"
+      ? { detail: "npm could not report the published version", name: "version", status: "unknown" }
+      : { detail: "This version is not on npm yet.", name: "version", status: "ready" },
+    blocked
+      ? { detail: "2 files are uncommitted: src/table.css, package.json.", name: "clean", status: "blocked" }
+      : { detail: "Nothing is uncommitted.", name: "clean", status: "ready" },
+    { detail: "The tarball holds 41 files, all declared.", name: "tarball", status: "ready" },
+    blocked
+      ? { detail: "docs/pt-BR/README.md follows an older English README.", name: "translations", status: "blocked" }
+      : { detail: "Every translation follows its English.", name: "translations", status: "ready" },
+    blocked
+      ? { detail: "size.json does not match a fresh build: . grew 1.2 kB gzipped.", name: "size", status: "blocked" }
+      : { detail: "size.json matches a fresh build.", name: "size", status: "ready" },
+  ];
+};
 
-/** A readiness report for a package, whole and as the state carries it. */
+/** The next step at each stage, worded as `hub release` words it. */
+function nextStep(
+  info: PackageInfo,
+  stage: ReleaseNextStep["stage"],
+  checks: readonly ReleaseCheck[],
+): ReleaseNextStep {
+  const tag = `${info.package}@${info.version}`;
+  switch (stage) {
+    case "cut":
+      return {
+        stage,
+        steps: [
+          `${tag} is released; cut the next version: pnpm hub release ${info.package} --cut=<major|minor|patch|version>`,
+        ],
+      };
+    case "fix":
+      return {
+        stage,
+        steps: checks.filter(({ status }) => status === "blocked").map(({ detail, name }) => `${name}: ${detail}`),
+      };
+    case "tag":
+      return {
+        stage,
+        steps: ["Merge the version into main", `Tag the merge: git tag "${tag}" && git push origin "${tag}"`],
+      };
+    case "unknown":
+      return { stage, steps: ["git could not list the release tags; run `git tag --list` to see why"] };
+  }
+}
+
+/** A readiness report for a package at a stage, whole and as the state carries it. */
 export function releaseOf(
   info: PackageInfo,
   run: Pick<Run, "id" | "worktree" | "exitedAt">,
-  blocked: boolean,
+  stage: ReleaseNextStep["stage"],
 ): { report: ReleaseReport; readiness: FakeData["state"]["releases"][number] } {
-  const short = info.package.slice(info.package.indexOf("/") + 1);
-  const next = blocked
-    ? { stage: "fix" as const, steps: ["Fix the blocked checks above, then check again."] }
-    : {
-        stage: "cut" as const,
-        steps: [
-          `pnpm hub release:cut ${short} patch`,
-          `Merge the release pull request, then run pnpm hub publish ${short}.`,
-        ],
-      };
+  const checks = releaseChecks(stage);
+  const next = nextStep(info, stage, checks);
   const released: SizeRecord = info.size ?? { bundler: "rolldown", entrypoints: {} };
   const measured: SizeRecord = {
     ...released,
     entrypoints: Object.fromEntries(
       Object.entries(released.entrypoints).map(([subpath, { gzip, minified }]) => [
         subpath,
-        blocked ? { gzip: Math.round(gzip * 1.12), minified: Math.round(minified * 1.1) } : { gzip, minified },
+        stage === "fix" ? { gzip: Math.round(gzip * 1.12), minified: Math.round(minified * 1.1) } : { gzip, minified },
       ]),
     ),
   };
   const releasedTag = info.release?.tag ?? null;
   const report: ReleaseReport = {
-    checks: releaseChecks(blocked),
+    checks,
     location: info.location,
     next,
     package: info.package,
@@ -233,7 +312,7 @@ export function releaseOf(
       package: info.package,
       readAt: run.exitedAt ?? new Date(0).toISOString(),
       report: {
-        checks: report.checks,
+        checks,
         next,
         releasedTag,
         sizes: Object.fromEntries(
@@ -295,9 +374,9 @@ export const SCENARIOS: Record<string, Scenario> = {
             ...fresh(now),
             runs: [failed],
             servers: {
-              error: null,
+              error: "hub servers exited with code 1: the process list could not be read (EPERM).",
               isReading: false,
-              readAt: ago(now, 0.2),
+              readAt: ago(now, 3),
               servers: [server({ pid: 7311, worktree: `${ROOT}-wt/removed-branch` })],
               unavailable: null,
             },
@@ -308,6 +387,8 @@ export const SCENARIOS: Record<string, Scenario> = {
                   "@codenhub/icons": {
                     release: { commitsSince: 12, isVersionRaised: false, tag: "@codenhub/icons@0.5.0" },
                   },
+                  "@codenhub/toaster": { documentation: { missing: ["docs/pt-BR/README.md"] } },
+                  frisket: { errors: ["size.json could not be read: Unexpected end of JSON input."] },
                   "@codenhub/styles": {
                     translations: {
                       count: 3,
@@ -332,7 +413,8 @@ export const SCENARIOS: Record<string, Scenario> = {
         },
       };
     },
-    description: "A package to release, a stale translation, a failed check, a leftover server, and a failed read.",
+    description:
+      "A package to release, a stale translation, an unreadable fact, a failed check, a leftover server, failed reads of packages and servers, and missing documentation.",
   },
   "github-signed-out": {
     build: (now) =>
@@ -376,6 +458,13 @@ export const SCENARIOS: Record<string, Scenario> = {
       quiet(
         appState({
           ...fresh(now),
+          servers: {
+            error: null,
+            isReading: false,
+            readAt: null,
+            servers: [],
+            unavailable: "This checkout's hub predates hub servers, so servers cannot be listed.",
+          },
           updatedAt: now.toISOString(),
           worktrees: [
             mainCheckout(now),
@@ -389,7 +478,7 @@ export const SCENARIOS: Record<string, Scenario> = {
           ],
         }),
       ),
-    description: "A worktree whose hub predates hub info, so its packages are unavailable.",
+    description: "Hubs that predate hub info and hub servers, so packages and servers are unavailable.",
   },
   reading: {
     build: (now) =>
@@ -442,24 +531,60 @@ export const SCENARIOS: Record<string, Scenario> = {
         ],
         worktree: `${ROOT}-wt/feat-styles-density`,
       });
+      const withoutSteps = run({
+        command: "lint",
+        exitedAt: ago(now, 30),
+        hasSteps: false,
+        id: "3",
+        startedAt: ago(now, 31),
+        worktree: `${ROOT}-wt/feat-styles-density`,
+      });
+      const several = run({
+        command: "check",
+        exitCode: 1,
+        exitedAt: ago(now, 12),
+        id: "4",
+        packages: ["@codenhub/styles", "@codenhub/icons", "frisket"],
+        startedAt: ago(now, 14),
+        steps: [
+          { durationMs: 900, package: "@codenhub/styles", script: "check", status: "warned" },
+          { durationMs: 0, package: "@codenhub/icons", script: "check", status: "skipped" },
+          { durationMs: 120_000, package: "frisket", script: "check", status: "timed-out" },
+        ],
+        worktree: `${ROOT}-wt/feat-styles-density`,
+      });
+      const stopped = run({
+        command: "build",
+        exitCode: null,
+        exitedAt: ago(now, 20),
+        id: "5",
+        isStopped: true,
+        startedAt: ago(now, 21),
+        steps: [{ durationMs: 2_300, package: "@codenhub/tools", script: "build", status: "passed" }],
+        worktree: ROOT,
+      });
       return {
         output: {
           "1": [
             "[@codenhub/styles] src/table.ts(41,7): error TS2322: Type 'string' is not assignable to type 'number'.",
           ],
           "2": [],
+          "3": ["> oxlint", "Found 0 warnings and 0 errors."],
+          "4": ["[@codenhub/styles] Warning: README.md has no description.", "[frisket] Timed out after 120 s."],
+          "5": ["> hub build", "[@codenhub/tools] built in 2.3 s"],
         },
         releaseReports: [],
         state: appState({
           ...fresh(now),
-          runs: [failed, going],
+          runs: [withoutSteps, stopped, several, failed, going],
           updatedAt: now.toISOString(),
           worktrees: [mainCheckout(now), branch(now, "feat/styles-density")],
         }),
         streaming: ["2"],
       };
     },
-    description: "A check streaming output in the main checkout, and a failed one in a branch.",
+    description:
+      "A check streaming output, a stopped one, and in a branch, failed checks, one over several packages, and one from a hub without steps.",
   },
   servers: {
     build: (now) => {
@@ -480,8 +605,17 @@ export const SCENARIOS: Record<string, Scenario> = {
         script: "demo",
         startedAt: ago(now, 4),
       });
+      const ended = startedServer({
+        exitCode: 0,
+        exitedAt: ago(now, 20),
+        id: "s5",
+        package: "@codenhub/docs",
+        script: "preview",
+        startedAt: ago(now, 25),
+      });
       return {
         output: {
+          s5: ["> astro preview", "Nothing to preview: run the build first."],
           s1: SERVER_LINES,
           s2: [],
           s3: SERVER_LINES,
@@ -532,14 +666,14 @@ export const SCENARIOS: Record<string, Scenario> = {
             ],
             unavailable: null,
           },
-          started: [running, starting, stopped, failed],
+          started: [running, starting, stopped, failed, ended],
           updatedAt: now.toISOString(),
           worktrees: [mainCheckout(now), branch(now, "feat/styles-density")],
         }),
         streaming: ["s1"],
       };
     },
-    description: "Servers starting, running, stopped, failed, found without hub, and from no worktree.",
+    description: "Servers starting, running, stopped, failed, ended, found without hub, and from no worktree.",
   },
   "release-blocked": {
     build: (now) => {
@@ -554,7 +688,7 @@ export const SCENARIOS: Record<string, Scenario> = {
         steps: [{ durationMs: 41_000, package: "@codenhub/styles", script: "build", status: "passed" }],
         worktree: ROOT,
       });
-      const blocked = releaseOf(styles, check, true);
+      const blocked = releaseOf(styles, check, "fix");
       return {
         output: { "1": ["Warning: release tags could not be fetched; the local ones were used."] },
         releaseReports: [{ report: blocked.report, worktree: ROOT }],
@@ -580,6 +714,76 @@ export const SCENARIOS: Record<string, Scenario> = {
     },
     description: "A release readiness check that found blocked preconditions, on @codenhub/styles.",
   },
+  "release-ready": {
+    build: (now) => {
+      const styles = { ...PACKAGES[0]!, version: "0.9.3" };
+      const icons = PACKAGES[1]!;
+      const theme = PACKAGES[2]!;
+      const error = PACKAGES.find(({ package: name }) => name === "@codenhub/error")!;
+      const check = (id: string, name: string, minutes: number, exitCode: number): Run =>
+        run({
+          command: "release",
+          exitCode,
+          exitedAt: ago(now, minutes),
+          id,
+          packages: [name],
+          startedAt: ago(now, minutes + 1),
+          steps: [{ durationMs: 30_000, package: name, script: "build", status: "passed" }],
+          worktree: ROOT,
+        });
+      const runs = [
+        check("1", styles.package, 2, 0),
+        check("2", icons.package, 5, 1),
+        check("3", error.package, 9, 0),
+        check("4", theme.package, 12, 1),
+      ];
+      const ready = releaseOf(styles, runs[0]!, "tag");
+      const unknown = releaseOf(icons, runs[1]!, "unknown");
+      const released = releaseOf(error, runs[2]!, "cut");
+      return {
+        output: {
+          "1": ["> hub release @codenhub/styles --skip-verify --json"],
+          "2": ["Warning: release tags could not be fetched, and git could not list the local ones."],
+          "3": ["> hub release @codenhub/error --skip-verify --json"],
+          "4": ["Error: Cannot find module 'packages/tools/src/cli.ts'."],
+        },
+        releaseReports: [ready, unknown, released].map(({ report }) => ({ report, worktree: ROOT })),
+        state: appState({
+          ...fresh(now),
+          github: { error: null, isReading: false, issues: [], pullRequests: [], readAt: ago(now, 1) },
+          releases: [
+            ready.readiness,
+            unknown.readiness,
+            released.readiness,
+            {
+              error:
+                "hub release exited with code 1 before it reported: Cannot find module 'packages/tools/src/cli.ts'.",
+              package: theme.package,
+              readAt: ago(now, 12),
+              report: null,
+              runId: "4",
+              worktree: ROOT,
+            },
+          ],
+          runs,
+          updatedAt: now.toISOString(),
+          worktrees: [
+            mainCheckout(now, {
+              packages: packages({
+                "@codenhub/styles": {
+                  release: { commitsSince: 7, isVersionRaised: true, tag: "@codenhub/styles@0.9.2" },
+                  version: "0.9.3",
+                },
+              }),
+            }),
+          ],
+        }),
+        streaming: [],
+      };
+    },
+    description:
+      "Release readiness: @codenhub/styles ready to tag, icons with release tags unreadable, error released, and theme's check failing before it reported; GitHub read with nothing open.",
+  },
   many: {
     build: (now) =>
       quiet(
@@ -590,8 +794,10 @@ export const SCENARIOS: Record<string, Scenario> = {
             mainCheckout(now),
             ...Array.from({ length: 19 }, (_, index) =>
               branch(now, `agent/task-${String(index + 1).padStart(2, "0")}`, {
-                ahead: index % 5,
-                behind: (index * 7) % 30,
+                // The first is detached, and the second could not be compared with main.
+                ...(index === 0 ? { branch: null, head: "9f8e7d6c5b4a3210" } : {}),
+                ahead: index === 1 ? null : index % 5,
+                behind: index === 1 ? null : (index * 7) % 30,
                 changes: index % 4,
                 isReading: index % 6 === 0,
                 touched: [PACKAGES[index % PACKAGES.length]!.package],
@@ -600,7 +806,7 @@ export const SCENARIOS: Record<string, Scenario> = {
           ],
         }),
       ),
-    description: "Twenty worktrees, for density.",
+    description: "Twenty worktrees, for density, one detached and one not compared with main.",
   },
 };
 

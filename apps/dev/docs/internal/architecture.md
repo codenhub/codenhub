@@ -160,16 +160,19 @@ The plugin answers every endpoint the page uses from a scenario in `fake/scenari
 
 The address chooses the scenario, as `?scenario=<name>`, and the terminal lists them; an unknown name answers with the list. The scenario holds until another is chosen, so a reload after an edit keeps what was started:
 
-- `calm`: everything read, nothing needs attention.
-- `attention`: a package to release, a stale translation, a failed check, a server left in a removed worktree, and a failed read of packages.
+- `calm`: everything read, nothing needs attention, with pull requests in each review state, a package never released, one with its description, demo, and catalog listing, one left out of catalogs, and a site with a `preview` environment.
+- `attention`: a package to release, a stale translation, a fact `hub` could not read, a failed check, a server left in a removed worktree, failed reads of packages and of servers, and a package missing a documentation file.
 - `github-signed-out`: `gh` missing or signed out.
 - `npm-stale`: npm unreachable, with versions read three hours ago.
-- `old-hub`: a worktree whose `hub` predates `hub info`.
+- `old-hub`: a worktree whose `hub` predates `hub info`, and servers that cannot be listed.
 - `reading`: the first seconds after the app starts, nothing read yet.
-- `running`: a check streaming output, and a failed one in a branch.
-- `servers`: servers starting, running, stopped, failed, found without `hub`, and from no worktree.
+- `running`: a check streaming output and a stopped one in the main checkout; in a branch, a failed check, one over several packages whose steps warned, were skipped, and timed out, and one from a `hub` without step events.
+- `servers`: servers starting, running, stopped, failed, ended, found without `hub`, and from no worktree.
 - `release-blocked`: a release readiness check with blocked preconditions.
-- `many`: twenty worktrees, for density.
+- `release-ready`: release readiness at every other stage, ready to tag, released, and release tags unreadable, a check that failed before it reported, and GitHub read with nothing open.
+- `many`: twenty worktrees, for density, one detached and one not compared with `main`.
+
+`fake/scenarios.test.ts` fails when no scenario shows one of the states the page must handle: each kind of attention item, release stage and check state, server, run, and step state, and the cases above.
 
 Started through `hub`, the page is served about 21 seconds after the command starts, almost all of it the four builds, which a server's `hub` runs one at a time; with `--no-build`, when they are known to be built, it is served in about 1.2 seconds, with Vite ready in about a second (21 and 23 seconds over two runs, against 18 for the earlier `hub build apps/dev` first; Windows 11 Home 26300, Node.js 26.13, pnpm 12.16, Vite 8.4.1, December 2026). An edit to the stylesheet shows in under 200 milliseconds without a reload; an edit to the page's TypeScript reloads it, with the new code running in about 200 milliseconds (Windows 11, Vite 8.4, December 2026).
 
