@@ -244,11 +244,92 @@ describe("Link", () => {
   };
 
   it("renders the route's href, marking the current page", () => {
-    linkTo({ to: "/users/:id", params: { id: "1" }, search: { tab: "a" }, className: "nav" });
+    linkTo({ to: "/users/:id", params: { id: "1" }, search: { tab: "profile" }, className: "nav" });
     const anchor = container.querySelector("a");
-    expect(anchor?.getAttribute("href")).toBe("/app/users/1?tab=a");
+    expect(anchor?.getAttribute("href")).toBe("/app/users/1?tab=profile");
     expect(anchor?.getAttribute("aria-current")).toBe("page");
     expect(anchor?.className).toBe("nav");
+  });
+
+  it.each(["https://app.test/app/", "https://app.test/app"])("marks the root link as current at %s", (url) => {
+    navigation = new FakeNavigation(url);
+    vi.stubGlobal("navigation", asNavigation(navigation));
+    const Page = (): ReactNode => createElement(Link as ComponentType<Record<string, unknown>>, { to: "/" }, "home");
+    render(
+      createElement(RouterProvider, {
+        router: createRouter({ routes: [route("/", { component: Page })], basePath: "/app" }),
+      }),
+    );
+    expect(container.querySelector("a")?.getAttribute("aria-current")).toBe("page");
+  });
+
+  it("marks a link as current whatever the URL's trailing slash or percent-encoding", () => {
+    navigation = new FakeNavigation("https://app.test/tags/a%3Ab/");
+    vi.stubGlobal("navigation", asNavigation(navigation));
+    const Page = (): ReactNode =>
+      createElement(
+        Link as ComponentType<Record<string, unknown>>,
+        { to: "/tags/:tag", params: { tag: "a:b" } },
+        "tag",
+      );
+    render(
+      createElement(RouterProvider, { router: createRouter({ routes: [route("/tags/:tag", { component: Page })] }) }),
+    );
+    expect(container.querySelector("a")?.getAttribute("aria-current")).toBe("page");
+  });
+
+  it("marks only the tab link whose search values are the current ones, defaults included", async () => {
+    navigation = new FakeNavigation("https://app.test/users/7");
+    vi.stubGlobal("navigation", asNavigation(navigation));
+    const Tabs = (): ReactNode =>
+      createElement(
+        Fragment,
+        null,
+        ["profile", "posts"].map((tab) =>
+          createElement(Link as ComponentType<Record<string, unknown>>, {
+            key: tab,
+            to: "/users/:id",
+            params: { id: "7" },
+            search: { tab },
+          }),
+        ),
+        createElement(Link as ComponentType<Record<string, unknown>>, {
+          key: "any",
+          to: "/users/:id",
+          params: { id: "7" },
+        }),
+      );
+    const router = createRouter({
+      routes: [
+        route("/users/:id", {
+          component: Tabs,
+          search: (s) => ({ tab: s.get("tab") === "posts" ? "posts" : "profile" }),
+        }),
+      ],
+    });
+    render(createElement(RouterProvider, { router }));
+    const current = (): (string | null)[] =>
+      [...container.querySelectorAll("a")].map((anchor) => anchor.getAttribute("aria-current"));
+    expect(current()).toEqual(["page", null, "page"]);
+    await go("https://app.test/users/7?tab=posts");
+    expect(current()).toEqual([null, "page", "page"]);
+  });
+
+  it("compares a search key no search function reads as the query has it", () => {
+    navigation = new FakeNavigation("https://app.test/list?q=a");
+    vi.stubGlobal("navigation", asNavigation(navigation));
+    const Links = (): ReactNode =>
+      createElement(
+        Fragment,
+        null,
+        createElement(Link as ComponentType<Record<string, unknown>>, { key: "a", to: "/list", search: { q: "a" } }),
+        createElement(Link as ComponentType<Record<string, unknown>>, { key: "b", to: "/list", search: { q: "b" } }),
+      );
+    render(createElement(RouterProvider, { router: createRouter({ routes: [route("/list", { component: Links })] }) }));
+    expect([...container.querySelectorAll("a")].map((anchor) => anchor.getAttribute("aria-current"))).toEqual([
+      "page",
+      null,
+    ]);
   });
 
   it("does not mark a link to another page as current", () => {

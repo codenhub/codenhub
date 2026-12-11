@@ -24,6 +24,7 @@ import {
   type ReactNode,
 } from "react";
 
+import { isEqual } from "./equal";
 import { RouterError } from "./errors";
 import type { PathParams } from "./pattern";
 import { createRouter, route } from "./router";
@@ -306,6 +307,46 @@ export type LinkProps<P extends string> = AnchorProps &
     readonly state?: unknown;
   };
 
+// Pathnames of the same page as matching reads them: decoded, and without a trailing slash.
+const pagePath = (pathname: string): string => {
+  const path = pathname.length > 1 ? pathname.replace(/\/$/, "") : pathname;
+  try {
+    return decodeURIComponent(path);
+  } catch {
+    return path;
+  }
+};
+
+const samePage = (a: string, b: string): boolean => pagePath(a) === pagePath(b);
+
+// Whether the search values a link names are the current ones. Each is compared as the route's search
+// functions read it, so a link to a default value, such as `tab: "profile"`, is current when the query
+// leaves it out; a key no search function reads is compared as the query has it.
+const sameSearch = (
+  router: AnyRouter,
+  target: URL,
+  matches: readonly RouteMatch[],
+  current: URLSearchParams,
+): boolean => {
+  const keys = new Set(target.searchParams.keys());
+  if (keys.size === 0) {
+    return true;
+  }
+  try {
+    const path = target.pathname.slice(router.basePath.length) || "/";
+    const parsed = router.match(`${path}${target.search}`).at(-1)?.search ?? {};
+    const shown = matches.at(-1)?.search ?? {};
+    return [...keys].every((key) =>
+      Object.hasOwn(parsed, key)
+        ? isEqual(parsed[key], shown[key])
+        : isEqual(target.searchParams.getAll(key), current.getAll(key)),
+    );
+  } catch {
+    // A search function that throws marks no link as current; the page reading it shows the error.
+    return false;
+  }
+};
+
 const isPlainClick = (event: MouseEvent<HTMLAnchorElement>): boolean =>
   !event.defaultPrevented &&
   event.button === 0 &&
@@ -327,9 +368,14 @@ const isPlainClick = (event: MouseEvent<HTMLAnchorElement>): boolean =>
 export function Link<P extends RoutePattern>(props: LinkProps<P>): ReactNode {
   const { to, params, search, hash, replace, state, onClick, ...anchor } = props as LinkProps<string>;
   const router = useRouter("<Link>");
-  const { location } = useStateContext("<Link>");
+  const { location, matches } = useStateContext("<Link>");
   const href = router.href(to, { params, search, hash });
-  const isCurrent = location !== null && new URL(href, location.url).pathname === location.url.pathname;
+  const target = location === null ? null : new URL(href, location.url);
+  const isCurrent =
+    location !== null &&
+    target !== null &&
+    samePage(target.pathname, location.url.pathname) &&
+    (search === undefined || sameSearch(router, target, matches, location.searchParams));
   // Without `replace` or `state`, the browser's own navigation is the router's, so nothing is handled here.
   const isHandled = replace === true || state !== undefined;
   return createElement("a", {
