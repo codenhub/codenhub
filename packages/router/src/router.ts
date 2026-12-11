@@ -236,8 +236,8 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     }
   };
 
-  const hold = (event: NavigateEvent, navigation: Navigation): void => {
-    const url = new URL(event.destination.url);
+  // `url` is the object the blockers received, so a blocker can tell the navigation it held by identity.
+  const hold = (event: NavigateEvent, url: URL, navigation: Navigation): void => {
     const { navigationType } = event;
     const destination = event.destination;
     const blocked: BlockedNavigation = {
@@ -314,10 +314,11 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
       // A replay cannot resend a form's body, so a submission is left to the browser's own prompt.
       event.formData === null &&
       event.cancelable &&
-      [...blockers].some((blocker) => blocker(url))
+      // Every blocker is asked, so each one learns whether it is among those holding the navigation.
+      [...blockers].map((blocker) => blocker(url)).includes(true)
     ) {
       event.preventDefault();
-      hold(event, navigation);
+      hold(event, url, navigation);
       return;
     }
     if (!isIntercepted) {

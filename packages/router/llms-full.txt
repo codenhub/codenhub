@@ -419,7 +419,7 @@ function NoteEditor() {
 }
 ```
 
-`proceed()` runs the navigation again past every blocker; `cancel()` drops it. Either way, `blocked` goes back to `null`. Without React, `router.block(blocker)` registers a blocker, returns a function that removes it, and the held navigation is `router.getState().blocked`.
+`proceed()` runs the navigation again past every blocker; `cancel()` drops it. Either way, `blocked` goes back to `null`. Each `useBlocker` returns only the navigations its own `when` held, so two forms on one page each show their dialog only when they are the one with unsaved changes. Without React, `router.block(blocker)` registers a blocker, returns a function that removes it, and the held navigation is `router.getState().blocked`.
 
 Instead of a boolean, `when` can be a function of the destination `URL`, deciding per navigation, such as letting the editor's own tabs through:
 

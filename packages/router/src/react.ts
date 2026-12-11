@@ -255,6 +255,8 @@ export function useBlocker(when: boolean | Blocker): BlockedNavigation | null {
   const router = useRouter("useBlocker()");
   const state = useStateContext("useBlocker()");
   const latest = useRef(when);
+  // The destination this blocker last held, which the router passes to `blocked` as the same object.
+  const [held, setHeld] = useState<URL | null>(null);
   useLayoutEffect(() => {
     latest.current = when;
   });
@@ -263,12 +265,21 @@ export function useBlocker(when: boolean | Blocker): BlockedNavigation | null {
     if (!isEnabled) {
       return;
     }
-    return router.block((destination) => {
+    const unblock = router.block((destination) => {
       const current = latest.current;
-      return typeof current === "function" ? current(destination) : current;
+      const isHeld = typeof current === "function" ? current(destination) : current;
+      if (destination !== null) {
+        setHeld(isHeld ? destination : null);
+      }
+      return isHeld;
     });
+    return () => {
+      unblock();
+      setHeld(null);
+    };
   }, [router, isEnabled]);
-  return state.blocked;
+  // Another blocker's navigation is not this one's to decide on.
+  return state.blocked !== null && state.blocked.url === held ? state.blocked : null;
 }
 
 type AnchorProps = Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "href">;

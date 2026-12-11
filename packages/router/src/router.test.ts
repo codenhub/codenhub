@@ -677,6 +677,16 @@ describe("block", () => {
     expect(unload.defaultPrevented).toBe(true);
   });
 
+  it("asks every blocker, so each knows whether it is the one holding", async () => {
+    const { navigation, router, start } = setup();
+    start();
+    const second = vi.fn(() => false);
+    router.block(() => true);
+    router.block(second);
+    await navigation.navigate("https://app.test/users").committed.catch(() => {});
+    expect(second).toHaveBeenCalledOnce();
+  });
+
   it("removes each registration of the same blocker separately", async () => {
     const { navigation, router, start } = setup();
     start();

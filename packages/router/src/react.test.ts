@@ -296,6 +296,27 @@ describe("useBlocker", () => {
     return seen;
   };
 
+  it("returns a held navigation only to the blockers that held it", async () => {
+    const seen: Record<string, boolean> = {};
+    const Form = ({ name, isDirty }: { name: string; isDirty: boolean }): ReactNode => {
+      seen[name] = useBlocker(isDirty) !== null;
+      return null;
+    };
+    const Page = (): ReactNode =>
+      createElement(
+        Fragment,
+        null,
+        createElement(Form, { name: "dirty", isDirty: true }),
+        createElement(Form, { name: "clean", isDirty: false }),
+        createElement(Form, { name: "other", isDirty: false }),
+      );
+    provide([route("/", { component: Page }), route("/next")]);
+    await act(async () => {
+      void navigation.navigate("https://app.test/next").committed.catch(() => {});
+    });
+    expect(seen).toEqual({ dirty: true, clean: false, other: false });
+  });
+
   it("holds a navigation while true, and returns it so the page can ask", async () => {
     const seen = blockedOf(true);
     await act(async () => {

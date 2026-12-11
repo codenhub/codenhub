@@ -82,7 +82,7 @@ Browser integration uses the Navigation API, which every major engine supports f
 
 ## Blocking
 
-`router.block(fn)` and React's `useBlocker(when)` cancel a navigation while a condition holds and expose the held navigation as `{ url, proceed(), cancel() }`, `null` when none is held, so the app shows its own dialog. `proceed()` re-issues the cancelled navigation, using `traverseTo(key)` for back and forward.
+`router.block(fn)` and React's `useBlocker(when)` cancel a navigation while a condition holds and expose the held navigation as `{ url, proceed(), cancel() }`, `null` when none is held, so the app shows its own dialog. Every blocker is asked for every navigation, and `useBlocker` returns a held navigation only when its own `when` held it, so two forms on a page never both show a dialog for one form's changes. `proceed()` re-issues the cancelled navigation, using `traverseTo(key)` for back and forward.
 
 - Link clicks, `navigate()`, and reloads are always cancelable.
 - A link leaving the app is held like any other navigation, with its URL. Leaving without a `navigate` event, such as closing the tab, calls blockers with `null` and is guarded with `beforeunload`, which shows the browser's own prompt. The router listens for `beforeunload` only while a blocker is registered, so other pages stay eligible for the back-forward cache, and a `proceed()` that leaves the document does not prompt again.
