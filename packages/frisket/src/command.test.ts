@@ -624,7 +624,10 @@ describe("build()", () => {
   }
 
   it("returns the stylesheet the command writes, and writes no file", async () => {
-    const css = await buildCss({ sources: await sourcesOf("api") }, { cwd: project, content: ["app/views/**/*.html"] });
+    const { css } = await buildCss(
+      { sources: await sourcesOf("api") },
+      { cwd: project, content: ["app/views/**/*.html"] },
+    );
 
     expect(css).toBe(`/*! frisket */\n@layer components{.btn{--api:1}.primary{--api:1}}`);
     expect(await readdir(project)).not.toContain("app.css");
@@ -633,7 +636,7 @@ describe("build()", () => {
   it("reads the configuration's content beside its own, and formats with minify: false", async () => {
     await writeFile(path.join(project, "extra.html"), '<i class="px-1"></i>\n');
 
-    const css = await buildCss(
+    const { css } = await buildCss(
       { sources: await sourcesOf("api"), content: ["extra.html"] },
       { cwd: project, content: ["app/views/**/*.html"], minify: false },
     );
@@ -645,12 +648,34 @@ describe("build()", () => {
   it("never reads its output for classes", async () => {
     await writeFile(path.join(project, "app", "views", "built.html"), '<i class="px-1"></i>\n');
 
-    const css = await buildCss(
+    const { css } = await buildCss(
       { sources: await sourcesOf("api") },
       { cwd: project, content: ["app/views/**/*.html"], output: "app/views/built.html" },
     );
 
     expect(css).not.toContain("px-1");
+  });
+
+  it("returns what it removed and why, though the configuration names no report", async () => {
+    await writeFile(path.join(project, "widgets.css"), ".btn{color:red}.gone{color:blue}table td{margin:0}\n");
+    const { css: cssOf } = await import("./source.ts");
+
+    const { css, report } = await buildCss(
+      { sources: [cssOf(path.join(project, "widgets.css"))] },
+      { cwd: project, content: ["app/views/**/*.html"] },
+    );
+
+    expect(css).toContain(".btn{color:red}");
+    expect(report).toEqual({
+      frisket: "report",
+      summary: "Dropped 2 selectors.",
+      selectors: [
+        { source: path.join(project, "widgets.css"), selector: ".gone", missing: [".gone"] },
+        { source: path.join(project, "widgets.css"), selector: "table td", missing: ["table", "td"] },
+      ],
+      unreferenced: [],
+    });
+    expect(await readdir(project)).not.toContain("frisket-report.json");
   });
 
   it("fails on a content entry that matches no file", async () => {

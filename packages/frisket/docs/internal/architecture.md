@@ -56,7 +56,7 @@ The data stays with each package: which classes exist, their bodies, and their r
 - It rewrites a plain stylesheet's relative `@import` and `url()` paths to reach the same files from the output (`src/rebase.ts`).
 - It replaces an output only when it starts with the head this command or `chs build` wrote, or holds only whitespace, and refuses a folder, pipe, socket, or device. The output is written to a temporary file beside it and renamed over it (`src/output.ts`), keeping the old file's permission bits outside Windows.
 - `--no-minify` formats what the sources return; it does not minify what they return unminified.
-- `build()`, exported from the root, is the same build without the command line or the write: it returns the stylesheet, and `buildFile` behind the command checks the output, builds, and writes. A TypeScript config loads through Node.js's type stripping, so the command compiles nothing itself.
+- `build()`, exported from the root, is the same build without the command line or the write: it returns the stylesheet and the report, whether or not the configuration names one, and `buildFile` behind the command checks the output, builds, and writes. A TypeScript config loads through Node.js's type stripping, so the command compiles nothing itself.
 
 ## The Vite plugin
 

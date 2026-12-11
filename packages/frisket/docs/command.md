@@ -88,7 +88,7 @@ A folder, a pipe, a socket, or a device at the output path is refused as well, a
 
 ## From code: `build()`
 
-`build(config, options)`, exported from `frisket`, runs the same build from a script of your own, or from a plugin for a tool `frisket` has none for, and returns the stylesheet instead of writing it:
+`build(config, options)`, exported from `frisket`, runs the same build from a script of your own, or from a plugin for a tool `frisket` has none for, and returns the stylesheet instead of writing it, with what it removed:
 
 ```js
 import { writeFile } from "node:fs/promises";
@@ -96,9 +96,10 @@ import { build } from "frisket";
 
 import config from "./frisket.config.mjs";
 
-const css = await build(config, { content: ["templates/**/*.html"], output: "static/app.css" });
+const { css, report } = await build(config, { content: ["templates/**/*.html"], output: "static/app.css" });
 
 await writeFile("static/app.css", css);
+console.log(report.summary);
 ```
 
 It takes the configuration the command reads, checked the same way, and options in place of the command's:
@@ -110,7 +111,12 @@ It takes the configuration the command reads, checked the same way, and options 
 | `output`  | Where you will write the stylesheet. It is never read for classes, and a `css(file)` stylesheet's relative paths are rewritten to reach their files from it. Without it, they stay as written. |
 | `minify`  | `false` lays the stylesheet out one declaration to a line, as `--no-minify` does. `true` by default.                                                                                           |
 
-The stylesheet starts with the same head comment, so no route reads it back for classes wherever you write it. `build()` writes no file, so it never refuses one: checking what it overwrites is up to the script. It fails as the command does, by throwing the error the command prints, on a `content` entry that matches no file or one it cannot read.
+It returns an object with two fields:
+
+- **`css`**: the stylesheet the command would write. It starts with the same head comment, so no route reads it back for classes wherever you write it.
+- **`report`**: what the build removed and why, in the shape of the [report](configuration.md#report) file, whether or not the configuration names `report`.
+
+`build()` writes no file, so it never refuses one: checking what it overwrites is up to the script. It fails as the command does, by throwing the error the command prints, on a `content` entry that matches no file or one it cannot read.
 
 ## Errors
 
