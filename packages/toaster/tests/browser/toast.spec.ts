@@ -1,4 +1,20 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator } from "@playwright/test";
+
+/**
+ * Ends the entrance and stack-push animations of every toast `toasts` matches, so a position read
+ * afterwards is where each toast settles. Waiting for them instead is not enough: a busy machine
+ * slowed Firefox's animation clock until a 400 ms entrance outlasted a 5 s assertion
+ * (codenhub/codenhub#896).
+ */
+async function settle(toasts: Locator): Promise<void> {
+  await toasts.evaluateAll((elements) => {
+    for (const element of elements) {
+      for (const animation of element.getAnimations()) {
+        animation.finish();
+      }
+    }
+  });
+}
 
 test("renders accessible toast controls within the viewport", async ({ page }) => {
   await page.goto("/");
@@ -12,12 +28,9 @@ test("renders accessible toast controls within the viewport", async ({ page }) =
   const box = await dismissButton.boundingBox();
   expect(box?.width).toBeGreaterThanOrEqual(24);
   expect(box?.height).toBeGreaterThanOrEqual(24);
-  await expect
-    .poll(async () => {
-      const toastBox = (await toast.boundingBox())!;
-      return toastBox.x + toastBox.width;
-    })
-    .toBeLessThanOrEqual(page.viewportSize()!.width);
+  await settle(toast);
+  const toastBox = (await toast.boundingBox())!;
+  expect(toastBox.x + toastBox.width).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
 
 test("gives a dialog room for its text and keeps the page behind it legible", async ({ page }) => {
@@ -48,10 +61,14 @@ test("keeps toasts at the viewport corner and clickable while a dialog is open",
   const toast = page.locator("dialog .toaster-toast");
   await expect(toast).toBeVisible();
   // Hit testing skips inert content and finds whatever covers a point, so
-  // this shows the toast is above the backdrop and can take a click.
+  // this shows the toast is above the backdrop and can take a click. The
+  // animations are ended on each try for the reason `settle` gives.
   await expect
     .poll(() =>
       toast.evaluate((element) => {
+        for (const animation of element.getAnimations()) {
+          animation.finish();
+        }
         const box = element.getBoundingClientRect();
         const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
         return {
@@ -83,7 +100,11 @@ test("submits a prompt with Enter without reopening it", async ({ page }) => {
 
   await dialog.getByRole("textbox").press("Enter");
 
-  await expect(page.getByText("Namespace registered: my-organization")).toBeVisible();
+  // The toast itself, not the hidden live region that repeats its text and
+  // holds it by the time a slow run first looks.
+  await expect(
+    page.locator(".toaster-toast").filter({ hasText: "Namespace registered: my-organization" }),
+  ).toBeVisible();
   await expect(dialog).toHaveCount(0);
 });
 
@@ -390,21 +411,16 @@ test("keeps a narrower toast flush against the stack's anchored edge when a wide
   await page.goto("/");
   await page.locator("#check-auto-dismiss").uncheck();
 
-  // Every toast's entrance animation must have finished before a bounding
-  // box is trustworthy -- mid-animation, an in-flight transform makes the
-  // read meaningless regardless of the fix this test is for.
-  const settled = () =>
-    page.evaluate(() =>
-      Array.from(document.querySelectorAll(".toaster-toast")).every((el) =>
-        el.getAnimations().every((animation) => animation.playState !== "running"),
-      ),
-    );
+  // Every toast's animations are ended before a bounding box is read --
+  // mid-animation, an in-flight transform makes the read meaningless
+  // regardless of the fix this test is for.
+  const toasts = page.locator(".toaster-toast");
 
   // Default position is Bottom Right, anchored via a physical `right`.
-  const successToast = page.locator(".toaster-toast").filter({ hasText: "Changes saved successfully!" });
+  const successToast = toasts.filter({ hasText: "Changes saved successfully!" });
   await page.getByRole("button", { name: "Success Toast" }).click();
   await expect(successToast).toBeVisible();
-  await expect.poll(settled).toBe(true);
+  await settle(toasts);
   const before = (await successToast.boundingBox())!;
 
   // Longer message widens the stack's own shrink-to-fit width; the already-
@@ -415,8 +431,8 @@ test("keeps a narrower toast flush against the stack's anchored edge when a wide
   // Warning, so both toasts share the "status" role (warning is "alert")
   // and the count assertion below actually covers both.
   await page.getByRole("button", { name: "Info Toast" }).click();
-  await expect(page.locator(".toaster-toast")).toHaveCount(2);
-  await expect.poll(settled).toBe(true);
+  await expect(toasts).toHaveCount(2);
+  await settle(toasts);
   const after = (await successToast.boundingBox())!;
 
   expect(after.x).toBeCloseTo(before.x, 0);
