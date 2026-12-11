@@ -42,24 +42,39 @@ type IsAny<T> = 0 extends 1 & T ? true : false;
 // `any` routes, as an untyped router has, stand for every pattern; recursing into them would never end.
 type Entries<R, Prefix extends string, ParentSearch> =
   IsAny<R> extends true
-    ? { readonly pattern: string; readonly search: Readonly<Record<string, unknown>> }
+    ? UntypedEntry
     : R extends Route<infer Pattern, infer Children, infer Search>
-      ? | { readonly pattern: JoinPatterns<Prefix, Pattern>; readonly search: MergeSearch<ParentSearch, Search> }
+      ? | {
+            readonly pattern: JoinPatterns<Prefix, Pattern>;
+            readonly search: MergeSearch<ParentSearch, Search>;
+            // A route with children matches a URL only through one of them.
+            readonly isTarget: [Children[number]] extends [never] ? true : false;
+          }
         | Entries<Children[number], JoinPatterns<Prefix, Pattern>, MergeSearch<ParentSearch, Search>>
       : never;
+
+type UntypedEntry = {
+  readonly pattern: string;
+  readonly search: Readonly<Record<string, unknown>>;
+  readonly isTarget: true;
+};
 
 // A child's value replaces its parent's of the same key, as the runtime merge does.
 type MergeSearch<ParentSearch, Search> = Omit<ParentSearch, keyof Search> & Search;
 
 type RouteEntry<R extends AnyRouter> =
-  IsAny<R["routes"]> extends true
-    ? { readonly pattern: string; readonly search: Readonly<Record<string, unknown>> }
-    : Entries<R["routes"][number], "", EmptyObject>;
+  IsAny<R["routes"]> extends true ? UntypedEntry : Entries<R["routes"][number], "", EmptyObject>;
 
 type Simplify<T> = { [K in keyof T]: T[K] } & {};
 
 /** Every full route pattern of a router, such as `"/users/:id"`, or `string` for an untyped router. */
 export type RoutePattern<R extends AnyRouter = RegisteredRouter> = RouteEntry<R>["pattern"];
+
+/**
+ * Every full pattern a URL can match, which links and navigations accept: a route without children, or one
+ * whose `"/"` child shares its URL. `string` for an untyped router.
+ */
+export type RouteTarget<R extends AnyRouter = RegisteredRouter> = Extract<RouteEntry<R>, { isTarget: true }>["pattern"];
 
 /** The merged search values of a route and its parents. */
 export type RouteSearch<R extends AnyRouter, P extends string> = string extends P | RoutePattern<R>
@@ -227,7 +242,7 @@ export interface Router<Routes extends readonly AnyRoute[] = readonly AnyRoute[]
    * @throws {RouterError} Rejects with `router.invalid_target` when the target cannot be built, and with
    *   `router.unsupported_browser` when there is no Navigation API.
    */
-  navigate<P extends RoutePattern<Router<Routes>>>(
+  navigate<P extends RouteTarget<Router<Routes>>>(
     to: P,
     ...args: TargetArgs<NavigateOptions<Router<Routes>, P>, P>
   ): Promise<boolean>;
@@ -238,7 +253,7 @@ export interface Router<Routes extends readonly AnyRoute[] = readonly AnyRoute[]
    * @throws {RouterError} `router.invalid_target` when a required param is empty, or a value is not
    *   one the pattern or the query accepts.
    */
-  href<P extends RoutePattern<Router<Routes>>>(to: P, ...args: TargetArgs<TargetOptions<Router<Routes>, P>, P>): string;
+  href<P extends RouteTarget<Router<Routes>>>(to: P, ...args: TargetArgs<TargetOptions<Router<Routes>, P>, P>): string;
 
   /**
    * Matches an app-local path, such as `/users/42?tab=posts`, without navigating.

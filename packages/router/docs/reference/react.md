@@ -13,7 +13,7 @@ order: 1
 ### Link
 
 ```ts
-export declare function Link<P extends RoutePattern>(props: LinkProps<P>): ReactNode;
+export declare function Link<P extends RouteTarget>(props: LinkProps<P>): ReactNode;
 ```
 
 An `<a>` to a route. The router intercepts the click as it does for any link, so a link opened in a new tab or copied works as a plain one. Sets `aria-current="page"` while its pathname is the current one.

@@ -37,6 +37,7 @@ import type {
   RouteMatch,
   RoutePattern,
   RouterState,
+  RouteTarget,
   RouteSearch,
   TargetOptions,
 } from "./types";
@@ -365,7 +366,7 @@ const isPlainClick = (event: MouseEvent<HTMLAnchorElement>): boolean =>
  * @throws {RouterError} `router.invalid_target` when the href cannot be built, and `router.missing_provider`
  *   outside `RouterProvider` or `Routes`.
  */
-export function Link<P extends RoutePattern>(props: LinkProps<P>): ReactNode {
+export function Link<P extends RouteTarget>(props: LinkProps<P>): ReactNode {
   const { to, params, search, hash, replace, state, onClick, ...anchor } = props as LinkProps<string>;
   const router = useRouter("<Link>");
   const { location, matches } = useStateContext("<Link>");

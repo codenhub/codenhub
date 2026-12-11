@@ -45,6 +45,7 @@ declare module "@codenhub/router" {
 }
 ```
 
+- **Link and navigation targets are the patterns a URL can match** (`RouteTarget`): routes without children, and layouts with a `/` child. Hooks take every pattern (`RoutePattern`), layouts included. A layout whose children all add a path matches no URL, so a link to it would load a page no route renders.
 - **Routes are identified by their full pattern**, such as `"/users/:id"`. Rejected: a separate route name, which gives every route two identifiers to keep in step, where the pattern already reads like the URL.
 - **`Register` types the whole app.** One module augmentation types every `Link`, `useRoute`, `useMatch`, and `navigate` without per-file imports. Rejected: a `bindRouter(router)` factory returning typed components, which needs no augmentation but makes the app import `Link` from its own module and breaks the package's own components and examples, which must import from the package.
 - **`search` is a plain function** from `URLSearchParams` to the route's search type. Any validator fits, including `@codenhub/validation` and zod, and hand-written parsing needs no library. Rejected: accepting a schema type, such as Standard Schema, which adds a contract for something one line of glue already does.
