@@ -1,0 +1,133 @@
+import { existsSync, type FSWatcher, statSync, watch as watchFolder } from "node:fs";
+import path from "node:path";
+
+export interface WatchOptions {
+  /** The folders to watch, with every folder inside them. */
+  readonly folders: readonly string[];
+  /** The files the build writes, whose own changes, and their temporary files', start no build. */
+  readonly written: readonly string[];
+  /** The config file, whose change asks for a restart rather than a build. */
+  readonly configFile: string;
+  readonly signal: AbortSignal;
+  /** How long changes must settle, in milliseconds, before a build. */
+  readonly delay?: number;
+  /** Builds again; reports its own failure. */
+  rebuild(): Promise<void>;
+  configChanged(): void;
+}
+
+/**
+ * Builds again each time a file in `folders` changes, once changes settle, until `signal` aborts.
+ * A change during a build starts one more after it.
+ */
+export async function watch(options: WatchOptions): Promise<void> {
+  const { signal, delay = 100 } = options;
+  let timer: NodeJS.Timeout | undefined;
+  let building: Promise<void> | undefined;
+  let isDirty = false;
+  let hasConfigChanged = false;
+
+  const settle = (): void => {
+    clearTimeout(timer);
+    timer = setTimeout(() => void flush(), delay);
+  };
+  const flush = async (): Promise<void> => {
+    if (hasConfigChanged) {
+      hasConfigChanged = false;
+      options.configChanged();
+    }
+    if (!isDirty || building !== undefined || signal.aborted) {
+      return;
+    }
+    isDirty = false;
+    building = options.rebuild();
+    await building;
+    building = undefined;
+    if (isDirty) {
+      settle();
+    }
+  };
+  const changed = (file: string | undefined): void => {
+    if (file !== undefined && isSame(file, options.configFile)) {
+      hasConfigChanged = true;
+    } else if (file === undefined || !isIgnored(file, options.written)) {
+      isDirty = true;
+    } else {
+      return;
+    }
+    settle();
+  };
+
+  const watchers: FSWatcher[] = outermost(options.folders).map((folder) =>
+    watchFolder(folder, { recursive: true }, (_event, name) =>
+      changed(name === null ? undefined : path.join(folder, name.toString())),
+    ),
+  );
+
+  // The config's own folder alone, which is often the project's root, so as not to watch all it holds.
+  watchers.push(
+    watchFolder(path.dirname(options.configFile), (_event, name) => {
+      if (name !== null && isSame(path.join(path.dirname(options.configFile), name.toString()), options.configFile)) {
+        changed(options.configFile);
+      }
+    }),
+  );
+
+  await new Promise<void>((resolve) => {
+    if (signal.aborted) {
+      resolve();
+    } else {
+      signal.addEventListener("abort", () => resolve(), { once: true });
+    }
+  });
+  clearTimeout(timer);
+  for (const watcher of watchers) {
+    watcher.close();
+  }
+  await building;
+}
+
+/**
+ * The folder a `content` entry reads from: the path before its first glob segment, or the folder
+ * of a single file.
+ */
+export function folderOf(entry: string, cwd: string): string {
+  const segments = entry.split(/[\\/]/);
+  const first = segments.findIndex((segment) => /[*?[\]{}!]/.test(segment));
+  const base = path.resolve(cwd, first === -1 ? entry : segments.slice(0, first).join("/") || ".");
+
+  return first === -1 || (existsSync(base) && !statSync(base).isDirectory()) ? path.dirname(base) : base;
+}
+
+// The folders that exist, leaving out each one another already holds.
+function outermost(folders: readonly string[]): string[] {
+  const existing = [...new Set(folders.map((folder) => path.resolve(folder)))].filter((folder) => existsSync(folder));
+
+  return existing.filter((folder) => !existing.some((other) => other !== folder && isInside(folder, other)));
+}
+
+function isInside(file: string, folder: string): boolean {
+  const relative = path.relative(folder, file);
+
+  return relative !== "" && !relative.startsWith("..") && !path.isAbsolute(relative);
+}
+
+// A file the build writes, its temporary file (`app.css.<hex>.tmp`), or one in `.git`.
+function isIgnored(file: string, written: readonly string[]): boolean {
+  return (
+    file.split(/[\\/]/).includes(".git") ||
+    written.some(
+      (target) =>
+        isSame(file, target) ||
+        (isSame(path.dirname(file), path.dirname(target)) &&
+          path.basename(file).startsWith(`${path.basename(target)}.`) &&
+          file.endsWith(".tmp")),
+    )
+  );
+}
+
+function isSame(a: string, b: string): boolean {
+  const [left, right] = [path.resolve(a), path.resolve(b)];
+
+  return process.platform === "win32" ? left.toLowerCase() === right.toLowerCase() : left === right;
+}

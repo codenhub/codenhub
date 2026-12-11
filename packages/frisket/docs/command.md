@@ -35,6 +35,7 @@ On success it prints the output's full path and size on one line, `/home/me/site
 | `--config <file>`        | The config file to read. By default, the first of `frisket.config.js`, `.mjs`, `.ts`, and `.mts` in the current folder.                      |
 | `--report <file>`        | Also write what was removed, and why, as JSON, in place of the configuration's [`report`](configuration.md#report).                          |
 | `--no-minify`            | Write one declaration to a line, for reading the output, rather than minify it.                                                              |
+| `--watch`                | Build again each time a file it read changes, until `Ctrl+C`. See [Watching](#watching).                                                     |
 | `--help`                 | Print the usage and exit.                                                                                                                    |
 | `--version`              | Print the installed version of `frisket` and exit.                                                                                           |
 
@@ -70,6 +71,23 @@ A stylesheet Lightning CSS cannot parse fails the build with its error, rather t
 A `css(file)` stylesheet's relative paths are rewritten to reach the same files from the output, as [Configuration](configuration.md#where-its-css-goes) explains.
 
 The file is written to a temporary file beside the output and then renamed over it, so a build that fails halfway, on a full disk say, leaves the previous stylesheet whole rather than a truncated one your deploy would ship. Outside Windows, the new file keeps the old one's permissions.
+
+## Watching
+
+`frisket build --watch` builds, then builds again each time a file the build read changes: a `content` file, a `css(file)` stylesheet, or a new file a `content` glob matches. Run it beside your framework's own server during development:
+
+```sh
+frisket build --watch &
+python manage.py runserver
+```
+
+- It prints the output line after each build, and waits for changes to settle for a moment first, so saving several files builds once.
+- A build that fails prints its error and keeps watching, leaving the last stylesheet it wrote in place. Fix the file and it builds again. Only a failure in the first build exits, with `1`.
+- It loads the config once. When the config file changes, it prints `frisket: frisket.config.mjs changed; restart the command to use it.` and keeps building with the config it loaded.
+- It never builds again for its own output or report, even inside a folder it watches.
+- `Ctrl+C` ends it, with `0`.
+
+It watches the folder each `content` entry starts from, such as `templates` for `templates/**/*.html`, with every folder in it. An entry from the project root, as `**/*.html`, watches the whole project, `node_modules` included; name the folders your templates live in instead.
 
 ## Linking the stylesheet
 

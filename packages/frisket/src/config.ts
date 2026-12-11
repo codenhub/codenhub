@@ -13,6 +13,26 @@ export const CONFIG_FILES = ["frisket.config.js", "frisket.config.mjs", "frisket
    exports what the plugins take, and is checked here, so a mistake in it reads
    as one rather than as a call to a missing method. */
 export async function loadConfig(given: string | undefined, cwd: string, other: string): Promise<Config> {
+  const { file, label } = configFileOf(given, cwd, other);
+  let config: unknown;
+
+  try {
+    ({ default: config } = (await import(pathToFileURL(file).href)) as { default?: unknown });
+  } catch (error) {
+    throw new Error(`cannot load ${label}: ${error instanceof Error ? error.message : String(error)}`, {
+      cause: error,
+    });
+  }
+
+  if (typeof config !== "object" || config === null) {
+    throw new Error(`${label} exports no default object; export default { sources: [...] }.`);
+  }
+
+  return checkConfig(config, label, "export default { sources: [...] }");
+}
+
+/** The config file `loadConfig` reads, as an absolute path, and its name for messages. */
+export function configFileOf(given: string | undefined, cwd: string, other: string): { file: string; label: string } {
   let file: string;
   let label: string;
 
@@ -34,19 +54,5 @@ export async function loadConfig(given: string | undefined, cwd: string, other: 
     }
   }
 
-  let config: unknown;
-
-  try {
-    ({ default: config } = (await import(pathToFileURL(file).href)) as { default?: unknown });
-  } catch (error) {
-    throw new Error(`cannot load ${label}: ${error instanceof Error ? error.message : String(error)}`, {
-      cause: error,
-    });
-  }
-
-  if (typeof config !== "object" || config === null) {
-    throw new Error(`${label} exports no default object; export default { sources: [...] }.`);
-  }
-
-  return checkConfig(config, label, "export default { sources: [...] }");
+  return { file, label };
 }

@@ -148,11 +148,12 @@ Rejected: **writing the CSS as the inputs return it, with no minifier**, as up t
 
 #### Watching
 
-`frisket build --watch` builds, then builds again each time a file it read changes: a `content` file, a `css(file)` stylesheet or a file it imports, or a new file a `content` glob matches. It is for a project with no bundler during development, run beside the framework's own server, as `python manage.py runserver`.
+`frisket build --watch` builds, then builds again each time a file it read changes: a `content` file, a `css(file)` stylesheet, or a new file a `content` glob matches. A stylesheet's `@import`s are rewritten, never read, so they are not watched. It is for a project with no bundler during development, run beside the framework's own server, as `python manage.py runserver`.
 
-- It watches the folders the `content` entries and the stylesheets sit in, and waits for changes to settle for a moment before it builds, so saving several files builds once.
+- It watches the folder each `content` entry starts from and each stylesheet's folder, with the folders in them, and waits for changes to settle for a moment before it builds, so saving several files builds once.
 - A build that fails prints its error and keeps watching, leaving the last stylesheet it wrote in place, so a typo in a template does not stop the session. Only a failure before the first build exits, as without `--watch`.
-- The config file is loaded once. A change to it, or to a module it imports, prints a line asking for a restart, since Node.js keeps a loaded module and a source may hold state.
+- The config file is loaded once. A change to it prints a line asking for a restart, since Node.js keeps a loaded module and a source may hold state. A change to a module it imports goes unseen: Node.js does not say which modules a config imported.
+- It never builds again for its own output or report, so an output inside a watched folder does not loop.
 - It ends on `Ctrl+C` with status 0.
 
 Rejected: **no watch mode**, which the packages it replaced held until a consumer needed one: the command's users, projects without a bundler, have no other watcher that knows which files a build read, and the framework's reloader restarts the server rather than the build. Rejected: **reloading the config on change**, which reloads the file but not what it imports, so a source's own options would keep their old values with no sign of it.

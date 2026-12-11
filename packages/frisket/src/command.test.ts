@@ -652,6 +652,104 @@ export default { sources: [css(${JSON.stringify(path.join(project, "app.src.css"
   });
 });
 
+describe("--watch", () => {
+  const WATCHING = "watching for changes; press Ctrl+C to stop.";
+  const settled = () => new Promise((resolve) => setTimeout(resolve, 400));
+  const builds = () => stdout.filter((line) => line.endsWith(" bytes")).length;
+
+  async function watching(...argv: string[]) {
+    const stop = new AbortController();
+    const done = run(["build", ...argv, "--watch"], {
+      cwd: project,
+      nodeVersion,
+      stdout: (line) => stdout.push(line),
+      stderr: (line) => stderr.push(line),
+      signal: stop.signal,
+    });
+
+    await vi.waitFor(() => expect(stdout).toContain(WATCHING));
+
+    return { stop, done };
+  }
+
+  it("builds again when a content file changes, and not when it writes its own output", async () => {
+    // The output sits in the folder it watches, so a build that saw its own write would never stop.
+    const { stop, done } = await watching("-c", "app/views/**/*.html", "-o", "app/views/app.css");
+
+    await settled();
+    expect(builds()).toBe(1);
+
+    await writeFile(path.join(project, "app", "views", "new.html"), '<i class="ic-heart"></i>\n');
+    await vi.waitFor(async () => expect(await readOutput("app/views/app.css")).toContain(".ic-heart{"), {
+      timeout: 5000,
+    });
+    await settled();
+    expect(builds()).toBe(2);
+
+    stop.abort();
+    expect(await done).toBe(0);
+    expect(stderr).toEqual([]);
+  });
+
+  it("builds again when a css() stylesheet outside the content changes", async () => {
+    const sheet = path.join(root, "vendor", "widgets.css");
+    const source = pathToFileURL(path.join(import.meta.dirname, "source.ts")).href;
+
+    await mkdir(path.dirname(sheet));
+    await writeFile(sheet, ".btn{color:red}\n");
+    await writeFile(
+      path.join(project, "sheet.config.mjs"),
+      `import { css } from ${JSON.stringify(source)};\nexport default { sources: [css(${JSON.stringify(sheet)})] };\n`,
+    );
+    const { stop, done } = await watching("--config", "sheet.config.mjs", "-c", "app/views/**/*.html", "-o", "app.css");
+
+    await writeFile(sheet, ".btn{color:blue}\n");
+    await vi.waitFor(async () => expect(await readOutput()).toContain("color:blue"), { timeout: 5000 });
+
+    stop.abort();
+    expect(await done).toBe(0);
+  });
+
+  it("prints a failed build's error, keeps the last stylesheet, and keeps watching", async () => {
+    const { stop, done } = await watching("-c", "app/views/*.html", "-o", "app.css");
+    const page = path.join(project, "app", "views", "show.html");
+
+    await rm(page);
+    await vi.waitFor(
+      () => expect(stderr.join("\n")).toMatch(/^frisket: --content "app\/views\/\*\.html" matches no file/),
+      {
+        timeout: 5000,
+      },
+    );
+    expect(await readOutput()).toContain(".btn{");
+
+    await writeFile(page, '<i class="data-table"></i>\n');
+    await vi.waitFor(async () => expect(await readOutput()).toContain(".data-table{"), { timeout: 5000 });
+
+    stop.abort();
+    expect(await done).toBe(0);
+  });
+
+  it("asks for a restart when the config changes, rather than build with the one it loaded", async () => {
+    const { stop, done } = await watching("-c", "app/views/**/*.html", "-o", "app.css");
+
+    await writeFile(path.join(project, "frisket.config.mjs"), `${CONFIG}\n// edited\n`);
+    await vi.waitFor(
+      () => expect(stderr).toContain("frisket: frisket.config.mjs changed; restart the command to use it."),
+      { timeout: 5000 },
+    );
+
+    stop.abort();
+    expect(await done).toBe(0);
+    expect(builds()).toBe(1);
+  });
+
+  it("exits with 1 when the first build fails, without watching", async () => {
+    expect(await build("build", "-c", "missing/*.html", "-o", "app.css", "--watch")).toBe(1);
+    expect(stdout).toEqual([]);
+  });
+});
+
 describe("build()", () => {
   async function sourcesOf(name: string): Promise<Parameters<typeof buildCss>[0]["sources"]> {
     const { fixture } = (await import(pathToFileURL(path.join(project, "fixtures.mjs")).href)) as {
@@ -783,8 +881,8 @@ describe("failures", () => {
   });
 
   it("rejects an unknown flag by name", async () => {
-    expect(await failureOf("build", "-c", "app/views/**/*.html", "-o", "app.css", "--watch")).toBe(
-      'frisket: unknown option "--watch"; run "frisket --help" for the options.',
+    expect(await failureOf("build", "-c", "app/views/**/*.html", "-o", "app.css", "--purge")).toBe(
+      'frisket: unknown option "--purge"; run "frisket --help" for the options.',
     );
   });
 
