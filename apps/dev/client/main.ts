@@ -1585,7 +1585,7 @@ function follow(id: string, kind: "servers" | "runs" = "servers"): HTMLPreElemen
     openStream,
     { id, kind },
     {
-      onLines: (lines) => {
+      onLines: ({ lines }) => {
         const isAtEnd = output.scrollHeight - output.scrollTop - output.clientHeight < 8;
         output.textContent = lines.join("\n");
         if (isAtEnd) {
