@@ -17,7 +17,7 @@ import {
   type Shown,
   shownByKeep,
 } from "./claims.ts";
-import { CONFIG_FILES, loadConfig } from "./config.ts";
+import { CONFIG_FILES, configFileOf, loadConfig } from "./config.ts";
 import { minify } from "./minify.ts";
 import { createTemporary, replaceFile, systemReason } from "./output.ts";
 import { fileOf, rebase } from "./rebase.ts";
@@ -29,9 +29,10 @@ import {
   reportOf,
   writeReport,
 } from "./report.ts";
-import { type Config, loadStylesheets, type Source } from "./source.ts";
+import { type Config, loadStylesheets, type Source, stylesheetOf } from "./source.ts";
 import { format, parse } from "./tree.ts";
 import { dropUnreferenced } from "./unreferenced.ts";
+import { folderOf, watch } from "./watch.ts";
 
 export interface CliIo {
   cwd: string;
@@ -39,6 +40,8 @@ export interface CliIo {
   nodeVersion: string;
   stdout(line: string): void;
   stderr(line: string): void;
+  /** Ends `--watch` when it aborts, as `Ctrl+C` does. */
+  signal?: AbortSignal;
 }
 
 const BIN = "frisket";
@@ -63,6 +66,8 @@ Options:
                          ${CONFIG_FILES.join(", ")}
                          in the current directory.
   --no-minify            Write readable CSS instead of minified CSS.
+  --watch                Build again each time a file it read changes, until
+                         Ctrl+C.
   --help                 Show this help.
   --version              Show the version.`;
 
@@ -74,6 +79,7 @@ interface CommandOptions {
   /** `--report`, which takes the place of the config's `report`. */
   report: string | undefined;
   shouldMinify: boolean;
+  isWatching: boolean;
 }
 
 export async function run(argv: readonly string[], io: CliIo): Promise<number> {
@@ -85,16 +91,9 @@ export async function run(argv: readonly string[], io: CliIo): Promise<number> {
     } else if (parsed === "version") {
       io.stdout(readVersion());
     } else {
-      const { output, report, notices } = await buildFile(parsed, io);
-      const { size } = await fs.stat(output);
-
-      for (const notice of notices) {
-        io.stderr(`${BIN}: ${notice}`);
-      }
-
-      io.stdout(`${output} ${size} bytes`);
-      if (report !== undefined) {
-        io.stdout(`${report.file}: ${report.summary}`);
+      await buildAndTell(parsed, io);
+      if (parsed.isWatching) {
+        await watchAndBuild(parsed, io);
       }
     }
 
@@ -104,6 +103,50 @@ export async function run(argv: readonly string[], io: CliIo): Promise<number> {
 
     return 1;
   }
+}
+
+async function buildAndTell(options: CommandOptions, io: CliIo): Promise<void> {
+  const { output, report, notices } = await buildFile(options, io);
+  const { size } = await fs.stat(output);
+
+  for (const notice of notices) {
+    io.stderr(`${BIN}: ${notice}`);
+  }
+  io.stdout(`${output} ${size} bytes`);
+  if (report !== undefined) {
+    io.stdout(`${report.file}: ${report.summary}`);
+  }
+}
+
+/* Builds again on each change to a file the build read, until `io.signal`
+   aborts. The config was loaded by the first build, and Node.js keeps it, so
+   a change to it asks for a restart. */
+async function watchAndBuild(options: CommandOptions, io: CliIo): Promise<void> {
+  const other = "or name it with --config";
+  const { file: configFile, label } = configFileOf(options.config, io.cwd, other);
+  const config = await loadConfig(options.config, io.cwd, other);
+  const output = path.resolve(io.cwd, options.output ?? config.output!.trim());
+  const report = options.report ?? config.report?.trim();
+  const stylesheets = config.sources.flatMap((source) => stylesheetOf(source)?.file ?? []);
+
+  io.stdout("watching for changes; press Ctrl+C to stop.");
+  await watch({
+    folders: [
+      ...[...(config.content ?? []), ...options.content].map((entry) => folderOf(entry, io.cwd)),
+      ...stylesheets.map((file) => path.dirname(file)),
+    ],
+    written: report === undefined ? [output] : [output, path.resolve(io.cwd, report)],
+    configFile,
+    signal: io.signal ?? new AbortController().signal,
+    rebuild: async () => {
+      try {
+        await buildAndTell(options, io);
+      } catch (error) {
+        io.stderr(`${BIN}: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    },
+    configChanged: () => io.stderr(`${BIN}: ${label} changed; restart the command to use it.`),
+  });
 }
 
 function readVersion(): string {
@@ -170,6 +213,7 @@ function parseCommandLine(argv: readonly string[]): CommandOptions | "help" | "v
     config: values.config,
     report,
     shouldMinify: !values["no-minify"],
+    isWatching: values.watch === true,
   };
 }
 
@@ -182,6 +226,7 @@ const OPTIONS = {
   config: { type: "string" },
   report: { type: "string" },
   "no-minify": { type: "boolean" },
+  watch: { type: "boolean" },
   help: { type: "boolean" },
   version: { type: "boolean" },
 } as const;

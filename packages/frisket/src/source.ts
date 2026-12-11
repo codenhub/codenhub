@@ -60,7 +60,7 @@ export interface Config {
   /**
    * A JSON file to write what the build removed to, and why: each selector dropped, with the
    * names it lacks, and what `dropUnreferenced` dropped. The command's `--report` takes its place.
-   * `build()` ignores it.
+   * `build()` writes no file, and returns the report instead.
    */
   readonly report?: string;
   /**
