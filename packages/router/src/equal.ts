@@ -7,7 +7,16 @@ export const isEqual = (a: unknown, b: unknown): boolean => {
     return false;
   }
   if (Array.isArray(a)) {
-    return Array.isArray(b) && a.length === b.length && a.every((item, index) => isEqual(item, b[index]));
+    if (!Array.isArray(b) || a.length !== b.length) {
+      return false;
+    }
+    // A loop, not `every()`, which skips holes: `[, ]` and `["x"]` differ.
+    for (let index = 0; index < a.length; index += 1) {
+      if (index in a !== index in b || !isEqual(a[index], b[index])) {
+        return false;
+      }
+    }
+    return true;
   }
   const prototype = Object.getPrototypeOf(a) as unknown;
   if ((prototype !== Object.prototype && prototype !== null) || Object.getPrototypeOf(b) !== prototype) {
