@@ -278,6 +278,37 @@ describe("Link", () => {
     expect(container.querySelector("a")?.getAttribute("aria-current")).toBe("page");
   });
 
+  it("does not take a param's encoded slash for a segment boundary", () => {
+    navigation = new FakeNavigation("https://app.test/files/a%2Fb");
+    vi.stubGlobal("navigation", asNavigation(navigation));
+    const Links = (): ReactNode =>
+      createElement(
+        Fragment,
+        null,
+        createElement(Link as ComponentType<Record<string, unknown>>, {
+          key: "one",
+          to: "/files/:name",
+          params: { name: "a/b" },
+        }),
+        createElement(Link as ComponentType<Record<string, unknown>>, {
+          key: "two",
+          to: "/files/:folder/:name",
+          params: { folder: "a", name: "b" },
+        }),
+      );
+    render(
+      createElement(RouterProvider, {
+        router: createRouter({
+          routes: [route("/files/:name", { component: Links }), route("/files/:folder/:name", { component: Links })],
+        }),
+      }),
+    );
+    expect([...container.querySelectorAll("a")].map((anchor) => anchor.getAttribute("aria-current"))).toEqual([
+      "page",
+      null,
+    ]);
+  });
+
   it("marks only the tab link whose search values are the current ones, defaults included", async () => {
     navigation = new FakeNavigation("https://app.test/users/7");
     vi.stubGlobal("navigation", asNavigation(navigation));

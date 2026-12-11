@@ -308,17 +308,18 @@ export type LinkProps<P extends string> = AnchorProps &
     readonly state?: unknown;
   };
 
-// Pathnames of the same page as matching reads them: decoded, and without a trailing slash.
-const pagePath = (pathname: string): string => {
-  const path = pathname.length > 1 ? pathname.replace(/\/$/, "") : pathname;
-  try {
-    return decodeURIComponent(path);
-  } catch {
-    return path;
-  }
-};
+// The segments of a pathname as matching reads them: each decoded on its own, so an encoded slash stays
+// inside its segment, and without a trailing slash.
+const pageSegments = (pathname: string): string[] =>
+  (pathname.length > 1 ? pathname.replace(/\/$/, "") : pathname).split("/").map((segment) => {
+    try {
+      return decodeURIComponent(segment);
+    } catch {
+      return segment;
+    }
+  });
 
-const samePage = (a: string, b: string): boolean => pagePath(a) === pagePath(b);
+const samePage = (a: string, b: string): boolean => isEqual(pageSegments(a), pageSegments(b));
 
 // Whether the search values a link names are the current ones. Each is compared as the route's search
 // functions read it, so a link to a default value, such as `tab: "profile"`, is current when the query
