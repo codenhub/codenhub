@@ -20,6 +20,12 @@ class FakeStream extends EventTarget implements EventStream {
     this.dispatchEvent(new MessageEvent(type, { data: JSON.stringify(data) }));
   }
 
+  /** Connects, or connects again after a drop, as `EventSource` does by itself. */
+  reopen(): void {
+    this.readyState = 1;
+    this.dispatchEvent(new Event("open"));
+  }
+
   fail(readyState: number): void {
     this.readyState = readyState;
     this.dispatchEvent(new Event("error"));
@@ -87,6 +93,18 @@ describe("followOutput", () => {
       ["one", "two"],
       ["one", "two", "three"],
     ]);
+  });
+
+  it("shows the lines the app replays after a reconnect once, not after what it held", () => {
+    const { open, opened } = opener();
+    const shown: string[][] = [];
+    followOutput(open, { id: "1", kind: "runs" }, { onLines: (lines) => shown.push([...lines]), onMissing: () => {} });
+    opened[0]!.reopen();
+    opened[0]!.emit("lines", ["one", "two"]);
+    opened[0]!.fail(0);
+    opened[0]!.reopen();
+    opened[0]!.emit("lines", ["one", "two", "three"]);
+    expect(shown.at(-1)).toEqual(["one", "two", "three"]);
   });
 
   it(`keeps only the last ${OUTPUT_LINE_LIMIT} lines`, () => {

@@ -48,6 +48,10 @@ export function followOutput(
 ): () => void {
   const lines: string[] = [];
   const source = open(`/api/${kind}/output?${new URLSearchParams({ id })}`);
+  // The app answers every connection, a reconnection too, with all it kept, so each one starts over.
+  source.addEventListener("open", () => {
+    lines.length = 0;
+  });
   source.addEventListener("lines", (event) => {
     for (const line of dataOf(event) as string[]) {
       lines.push(line);
