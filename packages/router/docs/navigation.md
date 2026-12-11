@@ -26,6 +26,8 @@ When the app lives under a path such as `https://example.com/app/`, pass `basePa
 const router = createRouter({ routes, basePath: "/app" });
 ```
 
+A trailing slash is accepted, so `basePath: import.meta.env.BASE_URL` works with Vite's `base: "/app/"`.
+
 Patterns stay relative to it: `/notes/:id` matches `/app/notes/42`, every href includes the prefix, and `useRoute(...).pathname` leaves it out. URLs outside the base path are not routed, so links to the rest of the site are ordinary page loads. `href("/")` is `/app`.
 
 The router only handles navigations inside a page that is already open. Opening `/app/notes/42` directly, or reloading it, asks the server, so configure the server to answer every path under the base path with the app's page.

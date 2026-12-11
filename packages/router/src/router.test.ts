@@ -60,6 +60,10 @@ describe("createRouter", () => {
     );
   });
 
+  it("drops a trailing slash from basePath, as Vite's BASE_URL spells it", () => {
+    expect(createRouter({ basePath: "/app/", routes: [] }).basePath).toBe("/app");
+  });
+
   it('normalizes a basePath of "/" to the whole origin', () => {
     expect(createRouter({ routes: [], basePath: "/" }).basePath).toBe("");
   });
