@@ -1,7 +1,7 @@
 ---
 title: O AppError
 description: Cada campo de um AppError, o que cada um promete, o que acontece quando um erro é normalizado duas vezes e como mandar um do servidor para o cliente.
-source: 11e6e1f06737b0ddeb0b53bf3d564fc2d4f3c0fd
+source: b23855c08c347f5dc7274b9290b2146a3e4a5103
 order: 2
 ---
 
@@ -94,8 +94,8 @@ result.error.details; // { field: "name" }
 
 A opção precisa ser um objeto simples, e as regras do que ela pode guardar são:
 
-- **Ele guarda o que o `JSON.stringify` escreve,** que é o que o cliente recebe de qualquer jeito: um `Date` vira o texto ISO dele, `NaN` e `Infinity` viram `null`, e uma chave cujo valor é `undefined` ou uma função é descartada, então você não precisa checar antes um campo opcional.
-- **O que o `JSON.stringify` não consegue escrever lança `TypeError`:** um bigint ou um ciclo, e qualquer coisa aninhada a mais de oito níveis de profundidade.
+- **Ele guarda o que o `JSON.stringify` escreve,** que é o que o cliente recebe de qualquer jeito: um `Date` vira o texto ISO dele, ou `null` quando é inválido, `NaN` e `Infinity` viram `null`, e uma chave cujo valor é `undefined` ou uma função é descartada, então você não precisa checar antes um campo opcional.
+- **O que o `JSON.stringify` não consegue escrever lança `TypeError`,** como um bigint ou um ciclo, e o mesmo vale para qualquer coisa aninhada a mais de oito níveis de profundidade, um limite próprio.
 - **Ele é copiado e congelado,** então mudar depois o objeto que você passou não muda nada.
 
 Diferente do erro cru, `details` faz parte do `toJSON()`, então chega ao cliente. Ele nunca é lido do valor cru que está sendo normalizado, só da opção e de um `AppError` que o seu código já criou, então nada entra ali que o seu código não tenha colocado. Mantenha qualquer segredo fora dele.

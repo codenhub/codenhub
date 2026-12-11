@@ -45,7 +45,7 @@ function validateName(name: string): Result<string> {
 
 Both return frozen objects.
 
-Raise your own failures by a code you defined, as above, rather than by message. A string passed to `err` is matched as message text against the `messages`, `prefixes`, and `patterns` buckets, never against `codes`. And an unmatched string does not become the message: `err("Name is required")` gives you `"An unexpected error occurred."` unless a registered message, prefix, or pattern matches it. It is the same rule that keeps raw text off the screen, applied to your own strings too. ErrorKit does not play favorites, not even with you.
+Raise your own failures by a code you defined, as above, rather than by message. A string passed to the generic `err`, unlike a code passed to a definition's `err`, is matched as message text against the `messages`, `prefixes`, and `patterns` buckets, never against `codes`. And an unmatched string does not become the message: `err("Name is required")` gives you `"An unexpected error occurred."` unless a registered message, prefix, or pattern matches it. It is the same rule that keeps raw text off the screen, applied to your own strings too. ErrorKit does not play favorites, not even with you.
 
 ## Reading results
 

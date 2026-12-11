@@ -91,8 +91,8 @@ result.error.details; // { field: "name" }
 
 The option must be a plain object, and the rules for what it can hold are:
 
-- **It holds what `JSON.stringify` writes,** which is what a client receives anyway: a `Date` becomes its ISO text, `NaN` and `Infinity` become `null`, and a key whose value is `undefined` or a function is dropped, so you do not have to check an optional field first.
-- **What `JSON.stringify` cannot write throws `TypeError`:** a bigint or a cycle, and anything nested more than eight levels deep.
+- **It holds what `JSON.stringify` writes,** which is what a client receives anyway: a `Date` becomes its ISO text, or `null` when it is invalid, `NaN` and `Infinity` become `null`, and a key whose value is `undefined` or a function is dropped, so you do not have to check an optional field first.
+- **What `JSON.stringify` cannot write throws `TypeError`,** such as a bigint or a cycle, and so does anything nested more than eight levels deep, a limit of its own.
 - **It is copied and frozen,** so changing the object you passed afterwards changes nothing.
 
 Unlike the raw error, `details` is part of `toJSON()`, so it reaches a client. It is never read from the raw value being normalized, only from the option and from an `AppError` your code already made, so nothing gets into it that your code did not put there. Keep anything secret out of it.

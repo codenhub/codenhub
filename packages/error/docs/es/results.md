@@ -2,7 +2,7 @@
 title: Resultados
 description: Devuelve los fallos en lugar de lanzarlos, con Result, attempt y los helpers que los encadenan.
 order: 5
-source: 9c79c03131762d89237435e7052d6ff60db41c3f
+source: a03a411bf3459ba9d2401eee9c16bb84d9576f48
 ---
 
 # Resultados
@@ -46,7 +46,7 @@ function validateName(name: string): Result<string> {
 
 Ambos devuelven objetos congelados.
 
-Lanza tus propios fallos por un código que definiste, como arriba, no por mensaje. Un string que se le pasa a `err` se compara como texto de mensaje contra los buckets `messages`, `prefixes` y `patterns`, nunca contra `codes`. Y un string que no coincide no se convierte en el mensaje: `err("Name is required")` te da `"An unexpected error occurred."`, salvo que coincida con un mensaje, prefijo o patrón registrado. Es la misma regla que mantiene el texto crudo fuera de la pantalla, aplicada también a tus propios strings. ErrorKit no hace excepciones, ni siquiera contigo.
+Lanza tus propios fallos por un código que definiste, como arriba, no por mensaje. Un string que se le pasa al `err` genérico, a diferencia de un código que se le pasa al `err` de una definición, se compara como texto de mensaje contra los buckets `messages`, `prefixes` y `patterns`, nunca contra `codes`. Y un string que no coincide no se convierte en el mensaje: `err("Name is required")` te da `"An unexpected error occurred."`, salvo que coincida con un mensaje, prefijo o patrón registrado. Es la misma regla que mantiene el texto crudo fuera de la pantalla, aplicada también a tus propios strings. ErrorKit no hace excepciones, ni siquiera contigo.
 
 ## Leer resultados
 
