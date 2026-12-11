@@ -43,7 +43,7 @@ On success it prints the output's full path and size on one line, `/home/me/site
 
 A value that starts with a dash needs `=`: `--output=-draft.css`. Without it, `frisket` reads `-draft.css` as an option and says the value is missing.
 
-There is one command, `build`, and no watch mode. Rerun it after your templates change, or let your framework's file watcher run the script.
+There is one command, `build`. Rerun it after your templates change, or run it with [`--watch`](#watching) during development.
 
 ## What it writes
 
@@ -74,11 +74,20 @@ The file is written to a temporary file beside the output and then renamed over 
 
 ## Watching
 
-`frisket build --watch` builds, then builds again each time a file the build read changes: a `content` file, a `css(file)` stylesheet, or a new file a `content` glob matches. Run it beside your framework's own server during development:
+`frisket build --watch` builds, then builds again each time a file the build read changes: a `content` file, a `css(file)` stylesheet, or a new file a `content` glob matches. Run it beside your framework's own server during development, in a second terminal:
 
 ```sh
-frisket build --watch &
-python manage.py runserver
+frisket build --watch
+```
+
+To start both from one npm script on any system, use a runner such as [`concurrently`](https://www.npmjs.com/package/concurrently); a shell's `&` runs them one after the other in Windows' `cmd.exe`:
+
+```json
+{
+  "scripts": {
+    "dev": "concurrently \"frisket build --watch\" \"python manage.py runserver\""
+  }
+}
 ```
 
 - It prints the output line after each build, and waits for changes to settle for a moment first, so saving several files builds once.
