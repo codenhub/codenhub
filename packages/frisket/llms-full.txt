@@ -2,7 +2,9 @@
 
 # frisket
 
-Writes only the CSS a project uses. List the stylesheets and packages a project draws on as _sources_, and `frisket` reads the project's files, finds the classes they name, and writes just the rules those classes need: as a command (`frisket build`), a Vite plugin (`frisket/vite`), or a PostCSS plugin (`frisket/postcss`). It is the build behind `@codenhub/styles` and `@codenhub/icons` without Tailwind CSS, and it trims a project's own stylesheet the same way.
+A CSS trimmer that does not break your pages. Give it any stylesheet, Bootstrap's, Bulma's, or your own, and `frisket` reads your project's files, finds the classes, elements, ids, and attributes they use, and drops each rule that needs one they do not. It reads each file by its language and judges escaped names such as `.md\:grid`, nested rules, `:has()`, and selectors that can never match, and it keeps a rule whenever it cannot tell. It runs as a command (`frisket build`), a Vite plugin (`frisket/vite`), or a PostCSS plugin (`frisket/postcss`).
+
+A package can also plug in as a _source_ that writes its CSS on demand, only for the classes a project names, as `@codenhub/styles` and `@codenhub/icons` do. [Compared with PurgeCSS](docs/comparison.md) shows what each tool keeps and drops on the same stylesheets, and [Build tools](docs/build-tools/index.md) has the setup for each common build tool.
 
 It is named after the frisket of a printing press, the sheet cut open only where the page should print: ink reaches only those parts, and only the CSS your classes use reaches your stylesheet.
 
@@ -50,6 +52,8 @@ The command refuses to overwrite a file it did not write, and every route fails 
 - [The command](docs/command.md): `frisket build`, its options, and its errors.
 - [Vite plugin](docs/vite.md) and [PostCSS plugin](docs/postcss.md): setup, import rules, and live update.
 - [Build tools](docs/build-tools/index.md): the setup for Astro, SvelteKit, Nuxt, React Router, Qwik City, Next.js, webpack, Rspack, Rsbuild, Parcel, `postcss-cli`, Django, and Eleventy.
+- [CSS frameworks](docs/frameworks/index.md): the `keep` list for Bootstrap and Bulma, whose scripts add classes no template names.
+- [Compared with PurgeCSS](docs/comparison.md): what each keeps and drops on the same stylesheets, how long each takes, and where PurgeCSS is the better choice.
 - [Composing classes](docs/composing.md): `@compose`, for a class of your own built from your sources' classes.
 - [Writing a source](docs/writing-a-source.md): the `Source` interface and the helpers, for package authors.
 - [Troubleshooting](docs/troubleshooting.md): a missing rule, a rule that should be gone, and every error message.
@@ -76,19 +80,21 @@ This package is licensed under the [Apache-2.0](LICENSE) license.
 
 <!-- Source: docs/index.md -->
 
-# Only the CSS your classes use
+# The CSS trimmer that does not break your pages
 
-A CSS package ships every rule it has, because it cannot know which ones your pages use. A component library's stylesheet holds the card, the dialog, and the twelve button sizes, whether your site shows one button or none. Trimming it by hand means reading your templates, guessing, and guessing again after every change.
+A stylesheet you did not write ships every rule it has, because it cannot know which ones your pages use. Bootstrap holds the card, the carousel, and the twelve button sizes, whether your site shows one button or none. Trimming it by hand means reading your templates, guessing, and guessing again after every change, and a trimmer that guesses wrong ships a page whose layout or menu quietly breaks.
 
-`frisket` does the reading. You list the stylesheets and packages your project draws on, called _sources_, and `frisket` reads your project's files, finds the classes they name, and writes just the rules those classes need. Nothing else ships: no rule for the dialog nobody opens.
+`frisket` does the reading, and reads carefully. Give it any stylesheet, a framework's, a third party's, or your own, and it reads your project's files, finds the classes, elements, ids, and attributes they use, and drops each rule that needs one they do not. It reads each file by its language, so a `<nav>` tag never keeps the class `.nav`, and it judges the selectors trimmers often get wrong: escaped names such as `.md\:grid` and `.w-1\/2`, nested rules, `:has()`, and selectors that can never match, such as `.btn:not(.btn)`. When it cannot tell whether a rule is used, it keeps it, since a few bytes too many cost less than a broken page. What no file can show, such as the class Bootstrap's script adds when a dropdown opens, you name in `keep`, and [CSS frameworks](docs/frameworks/index.md) lists those names for Bootstrap and Bulma.
 
 It runs three ways, all from the same configuration:
 
 - **A command**, `frisket build`, for a project with no bundler, such as a Django, Rails, or Laravel site. It reads the files you name and writes one stylesheet.
-- **A Vite plugin**, `frisket/vite`, which reads every file in the project and swaps each import of a source's stylesheet for its trimmed copy, updating it live while you work.
+- **A Vite plugin**, `frisket/vite`, which reads every file in the project and swaps each import of a stylesheet it trims for its trimmed copy, updating it live while you work.
 - **A PostCSS plugin**, `frisket/postcss`, for a build that runs PostCSS without Vite.
 
-The packages of this repository, `@codenhub/styles` and `@codenhub/icons`, each export a source from `/frisket` from `@codenhub/styles` 0.13.0 and `@codenhub/icons` 0.6.0 on. Any stylesheet of your own, or a third party's, is a source through `css(file)`, and any package can write one.
+Each stylesheet it trims is a _source_, listed through `css(file)`. A package can also be a source of its own that writes its CSS on demand, only for the classes your files name: `@codenhub/styles` writes its utilities this way from 0.13.0 on, and `@codenhub/icons` its icons from 0.6.0 on, each through the source it exports from `/frisket`. [Writing a source](docs/writing-a-source.md) shows how any package can.
+
+[Compared with PurgeCSS](docs/comparison.md) runs `frisket` and PurgeCSS on the same stylesheets and shows what each kept and dropped, and [Build tools](docs/build-tools/index.md) has the setup for the tool your project builds with.
 
 ## Installation
 
@@ -137,7 +143,7 @@ Then build:
 npx frisket build --content "templates/**/*.html" --output static/app.css
 ```
 
-`static/app.css` now holds `.widget` and `body`, and not `.gadget`, which no template names. The `body` rule stays because every page has a body: `frisket` removes a rule only when a class, element, id, or attribute it requires is missing from the project's files. The file starts with a comment and a `@layer` statement, which [The command](docs/command.md#what-it-writes) explains. Link it from your layout once, as [Linking the stylesheet](docs/command.md#linking-the-stylesheet) shows for each kind of project, and move `content` and `output` into the [configuration](docs/configuration.md#output) to run the command with no option.
+`static/app.css` now holds `.widget` and `body`, and not `.gadget`, which no template names. The `body` rule stays because every page has a body: `frisket` removes a rule only when a class, element, id, or attribute it requires is missing from the project's files. The file starts with a comment, which [The command](docs/command.md#what-it-writes) explains. Link it from your layout once, as [Linking the stylesheet](docs/command.md#linking-the-stylesheet) shows for each kind of project, and move `content` and `output` into the [configuration](docs/configuration.md#output) to run the command with no option.
 
 ## Requirements
 
@@ -161,10 +167,6 @@ Read these in order the first time. Each page builds on the one before it:
 8. [Troubleshooting](docs/troubleshooting.md): a rule that is missing, a rule that should be gone, and every error message with its fix.
 
 [Build tools](docs/build-tools/index.md) has a page for each common build tool, from Astro and Next.js to Django and Eleventy, with the setup that tool reads, tried with the version it names.
-
-[CSS frameworks](docs/frameworks/index.md) has the `keep` list for Bootstrap and Bulma, whose scripts add classes no template names, such as the `.show` that opens a dropdown.
-
-[Compared with PurgeCSS](docs/comparison.md) runs both on Bootstrap, Bulma, and a stylesheet of edge cases, with what each kept, what each dropped, and how long each took.
 
 When you need the exact signature of an export, the [API reference](docs/reference/index.md) lists every export of `frisket`, `frisket/vite`, and `frisket/postcss`.
 
