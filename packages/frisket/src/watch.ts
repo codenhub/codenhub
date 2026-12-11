@@ -1,4 +1,4 @@
-import { existsSync, type FSWatcher, statSync, watch as watchFolder } from "node:fs";
+import { existsSync, type FSWatcher, realpathSync, statSync, watch as watchFolder } from "node:fs";
 import path from "node:path";
 
 export interface WatchOptions {
@@ -22,6 +22,10 @@ export interface WatchOptions {
  */
 export async function watch(options: WatchOptions): Promise<void> {
   const { signal, delay = 100 } = options;
+  /* Each path as the system resolves it, so a folder reached through a link
+     still knows the output it holds, which the event names by the link. */
+  const written = options.written.map(realFileOf);
+  const configFile = realFileOf(options.configFile);
   let timer: NodeJS.Timeout | undefined;
   let building: Promise<void> | undefined;
   let isDirty = false;
@@ -48,9 +52,9 @@ export async function watch(options: WatchOptions): Promise<void> {
     }
   };
   const changed = (file: string | undefined): void => {
-    if (file !== undefined && isSame(file, options.configFile)) {
+    if (file !== undefined && isSame(file, configFile)) {
       hasConfigChanged = true;
-    } else if (file === undefined || !isIgnored(file, options.written)) {
+    } else if (file === undefined || !isIgnored(file, written)) {
       isDirty = true;
     } else {
       return;
@@ -66,9 +70,9 @@ export async function watch(options: WatchOptions): Promise<void> {
 
   // The config's own folder alone, which is often the project's root, so as not to watch all it holds.
   watchers.push(
-    watchFolder(path.dirname(options.configFile), (_event, name) => {
-      if (name !== null && isSame(path.join(path.dirname(options.configFile), name.toString()), options.configFile)) {
-        changed(options.configFile);
+    watchFolder(path.dirname(configFile), (_event, name) => {
+      if (name !== null && isSame(path.join(path.dirname(configFile), name.toString()), configFile)) {
+        changed(configFile);
       }
     }),
   );
@@ -93,17 +97,36 @@ export async function watch(options: WatchOptions): Promise<void> {
  */
 export function folderOf(entry: string, cwd: string): string {
   const segments = entry.split(/[\\/]/);
-  const first = segments.findIndex((segment) => /[*?[\]{}!]/.test(segment));
+  // Parentheses for an extglob, as `@(pages|views)`.
+  const first = segments.findIndex((segment) => /[*?[\]{}()!]/.test(segment));
   const base = path.resolve(cwd, first === -1 ? entry : segments.slice(0, first).join("/") || ".");
 
   return first === -1 || (existsSync(base) && !statSync(base).isDirectory()) ? path.dirname(base) : base;
 }
 
-// The folders that exist, leaving out each one another already holds.
+/* The nearest folder that exists to each, as the system resolves it, leaving
+   out each one another already holds: a folder created later is still seen. */
 function outermost(folders: readonly string[]): string[] {
-  const existing = [...new Set(folders.map((folder) => path.resolve(folder)))].filter((folder) => existsSync(folder));
+  const existing = [...new Set(folders.map((folder) => realpathSync(nearestExisting(path.resolve(folder)))))];
 
   return existing.filter((folder) => !existing.some((other) => other !== folder && isInside(folder, other)));
+}
+
+function nearestExisting(folder: string): string {
+  let current = folder;
+
+  while (!existsSync(current) && path.dirname(current) !== current) {
+    current = path.dirname(current);
+  }
+
+  return current;
+}
+
+// The file's folder resolved, the file itself not: an output that is a link is replaced, not followed.
+function realFileOf(file: string): string {
+  const folder = path.dirname(path.resolve(file));
+
+  return path.join(existsSync(folder) ? realpathSync(folder) : folder, path.basename(file));
 }
 
 function isInside(file: string, folder: string): boolean {

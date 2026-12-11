@@ -12,6 +12,7 @@ describe("folderOf", () => {
     ["app/views/*.erb", "app/views"],
     ["**/*.html", "."],
     ["src/{a,b}/*.tsx", "src"],
+    ["src/@(pages|views)/**/*.html", "src"],
     ["pages/about.html", "pages"],
   ])("watches %s from %s", (entry, folder) => {
     expect(folderOf(entry, cwd)).toBe(path.resolve(cwd, folder));

@@ -691,6 +691,26 @@ describe("--watch", () => {
     expect(stderr).toEqual([]);
   });
 
+  it("knows its own output in a folder it watches through a link", async () => {
+    // A junction on Windows, which needs no administrator, and a link elsewhere.
+    await symlink(
+      path.join(project, "app", "views"),
+      path.join(project, "alias"),
+      process.platform === "win32" ? "junction" : "dir",
+    );
+    const { stop, done } = await watching("-c", "alias/**/*.html", "-o", "app/views/app.css");
+
+    await writeFile(path.join(project, "app", "views", "new.html"), '<i class="ic-heart"></i>\n');
+    await vi.waitFor(async () => expect(await readOutput("app/views/app.css")).toContain(".ic-heart{"), {
+      timeout: 5000,
+    });
+    await settled();
+    expect(builds()).toBe(2);
+
+    stop.abort();
+    expect(await done).toBe(0);
+  });
+
   it("builds again when a css() stylesheet outside the content changes", async () => {
     const sheet = path.join(root, "vendor", "widgets.css");
     const source = pathToFileURL(path.join(import.meta.dirname, "source.ts")).href;
