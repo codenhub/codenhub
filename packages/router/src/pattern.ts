@@ -170,7 +170,7 @@ export type PathParams<P extends string> = string extends P
  * named param may be a finite number, written as its decimal string.
  */
 export type PathParamsInput<P extends string> = string extends P
-  ? Readonly<Record<string, string | number | undefined>>
+  ? Readonly<Record<string, string | number | undefined> & { "*"?: string | undefined }>
   : Simplify<
       { readonly [K in RequiredName<Segments<P>>]: string | number } & {
         readonly [K in OptionalName<Segments<P>>]?: string | number | undefined;

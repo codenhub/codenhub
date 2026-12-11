@@ -519,7 +519,9 @@ Param values a match exposes for a pattern: optional params may be `undefined`, 
 ### PathParamsInput
 
 ```ts
-export type PathParamsInput<P extends string> = string extends P ? Readonly<Record<string, string | number | undefined>> : Simplify<{
+export type PathParamsInput<P extends string> = string extends P ? Readonly<Record<string, string | number | undefined> & {
+    "*"?: string | undefined;
+}> : Simplify<{
     readonly [K in RequiredName<Segments<P>>]: string | number;
 } & {
     readonly [K in OptionalName<Segments<P>>]?: string | number | undefined;
