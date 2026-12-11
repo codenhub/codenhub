@@ -103,8 +103,8 @@ export function parseLsof(output: string): ListeningSocket[] {
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 /**
- * Parses `ps -A -ww -o pid=,ppid=,lstart=,args=` (macOS and Linux), run in the C locale,
- * whose start reads as `Wed Dec  9 10:00:00 2026` in local time.
+ * Parses `ps -A -ww -o pid=,ppid=,lstart=,args=` (macOS and Linux), run with
+ * {@link psEnvironment}, whose start reads as `Wed Dec  9 10:00:00 2026` in local time.
  * @param output What it printed.
  * @returns Processes; one whose start does not read as a date has none.
  */
@@ -158,6 +158,26 @@ export function parseWindowsProcesses(output: string): ProcessInfo[] {
   });
 }
 
+const UTF8 = /utf-?8/i;
+
+/**
+ * The environment `ps` runs in: times in the C locale, which prints the start in the English
+ * form {@link parsePs} reads, and characters in UTF-8, so a path outside ASCII prints as typed.
+ * `LC_ALL` is dropped because it overrides both.
+ * @param env The environment to start from.
+ * @param platform The system `ps` runs on; macOS names its UTF-8 locale `UTF-8`, Linux `C.UTF-8`.
+ * @returns A new environment; `env` is not changed.
+ */
+export function psEnvironment(env: NodeJS.ProcessEnv, platform: NodeJS.Platform): NodeJS.ProcessEnv {
+  const { LC_ALL, ...rest } = env;
+  const ctype = LC_ALL || env.LC_CTYPE || env.LANG || "";
+  return {
+    ...rest,
+    LC_CTYPE: UTF8.test(ctype) ? ctype : platform === "darwin" ? "UTF-8" : "C.UTF-8",
+    LC_TIME: "C",
+  };
+}
+
 /** Runs a listing command. `lsof` exits with 1 when nothing listens, which is an empty listing, not a failure. */
 async function read(
   command: string,
@@ -209,8 +229,7 @@ export async function readSystem(): Promise<SystemSnapshot> {
   const isMac = process.platform === "darwin";
   const [sockets, processes] = await Promise.all([
     isMac ? read("lsof", ["-nP", "-iTCP", "-sTCP:LISTEN", "-Fpn"], { emptyExitCode: 1 }) : read("ss", ["-ltnpH"]),
-    // The C locale keeps the start in the English form the parser reads.
-    read("ps", ["-A", "-ww", "-o", "pid=,ppid=,lstart=,args="], { env: { ...process.env, LC_ALL: "C" } }),
+    read("ps", ["-A", "-ww", "-o", "pid=,ppid=,lstart=,args="], { env: psEnvironment(process.env, process.platform) }),
   ]);
   return { listening: isMac ? parseLsof(sockets) : parseSs(sockets), processes: parsePs(processes) };
 }

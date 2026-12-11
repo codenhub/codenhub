@@ -5,7 +5,15 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { parseLsof, parseNetstat, parsePs, parseSs, parseWindowsProcesses, readSystem } from "./processes.ts";
+import {
+  parseLsof,
+  parseNetstat,
+  parsePs,
+  parseSs,
+  parseWindowsProcesses,
+  psEnvironment,
+  readSystem,
+} from "./processes.ts";
 
 describe("parseNetstat", () => {
   it("reads listening TCP sockets on IPv4 and IPv6, in any language, and skips the rest", () => {
@@ -89,6 +97,22 @@ describe("parseWindowsProcesses", () => {
     expect(parseWindowsProcesses('{"ProcessId":9,"ParentProcessId":4,"CommandLine":"node a.js"}')).toEqual([
       { command: "node a.js", pid: 9, ppid: 4 },
     ]);
+  });
+});
+
+describe("psEnvironment", () => {
+  // `LC_ALL=C` kept the start in English but made Linux `ps` print `ação` as `a????o`.
+  it.each([
+    { env: { LANG: "en_US.UTF-8" }, platform: "linux" as const, ctype: "en_US.UTF-8" },
+    { env: { LC_ALL: "pt_BR.utf8" }, platform: "linux" as const, ctype: "pt_BR.utf8" },
+    { env: { LANG: "en_US.UTF-8", LC_CTYPE: "C" }, platform: "linux" as const, ctype: "C.UTF-8" },
+    { env: { LC_ALL: "C" }, platform: "linux" as const, ctype: "C.UTF-8" },
+    { env: {}, platform: "linux" as const, ctype: "C.UTF-8" },
+    { env: { LANG: "POSIX" }, platform: "darwin" as const, ctype: "UTF-8" },
+  ])("keeps characters in UTF-8 and the start in English for $env on $platform", ({ env, platform, ctype }) => {
+    const result = psEnvironment({ ...env, PATH: "/bin" }, platform);
+    expect(result).toMatchObject({ LC_CTYPE: ctype, LC_TIME: "C", PATH: "/bin" });
+    expect(result).not.toHaveProperty("LC_ALL");
   });
 });
 
