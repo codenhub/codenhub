@@ -164,6 +164,8 @@ Read these in order the first time. Each page builds on the one before it:
 
 [CSS frameworks](docs/frameworks/index.md) has the `keep` list for Bootstrap, whose scripts add classes no template names, such as the `.show` that opens a dropdown, and for Bulma, which ships no script but whose documented scripts, copied into a project, add `.is-active` the same way.
 
+[Compared with PurgeCSS](docs/comparison.md) runs both on Bootstrap, Bulma, and a stylesheet of edge cases, with what each kept, what each dropped, and how long each took.
+
 When you need the exact signature of an export, the [API reference](docs/reference/index.md) lists every export of `frisket`, `frisket/vite`, and `frisket/postcss`.
 
 <!-- Source: docs/configuration.md -->
@@ -2363,6 +2365,374 @@ Bulma 1 follows the system's light or dark setting on its own, through `prefers-
 ## Next
 
 The [Bootstrap](docs/frameworks/bootstrap.md) page has the list for a framework whose own scripts add the names. [Configuration](docs/configuration.md#keep) describes every form a `keep` entry takes.
+
+<!-- Source: docs/comparison.md -->
+
+# Compared with PurgeCSS
+
+PurgeCSS is the trimmer most projects already run, so it is the one to measure `frisket` against. This page runs both on the same stylesheets and the same files, and lists what each kept, what each dropped, and how long each took. Every input and command is at the [end of the page](#inputs), so you can run it again with the versions you have.
+
+Measured with `frisket` at the version these pages ship with, PurgeCSS 9.1.0 through its own command, Bootstrap 5.3.9, and Bulma 1.0.4, on Node.js 26.13.1 and Windows 11. Neither output is minified, so the sizes compare the rules each kept.
+
+## How each decides
+
+The difference behind almost every row below is what counts as a use.
+
+- **PurgeCSS** splits each file into words, by default every run of letters, digits, `-`, and `_`, and keeps a selector when its classes, tags, and ids are among the words. A word counts wherever it stands: a tag name, an id, an attribute's name or value, or prose.
+- **`frisket`** reads each file by its language and counts a word only in its role: a tag name is an element, a `class` value holds classes, an attribute name is an attribute, as [Finding classes](docs/finding-classes.md) describes. Attribute values never count, since a script can change them.
+
+So PurgeCSS keeps more where a class shares its name with a tag, an id, or an attribute, and `frisket` keeps more where a stylesheet matches an attribute's value.
+
+## Bootstrap
+
+A page with a navbar, a dropdown, a modal, a collapse, a tooltip, a popover, an offcanvas, a toast, a carousel, two headings, and a disabled button, against the full `bootstrap.css`, 280,620 bytes.
+
+| What                                                                 | `frisket`    | PurgeCSS     | Why                                                                                                                          |
+| -------------------------------------------------------------------- | ------------ | ------------ | ---------------------------------------------------------------------------------------------------------------------------- |
+| Output size                                                          | 25,582 bytes | 29,007 bytes |                                                                                                                              |
+| `.h1`, `.h5`                                                         | dropped      | kept         | The page has `<h1>` and `<h5>` tags and no class `h1` or `h5`. Both keep `h1` and `h5`, the elements.                        |
+| `.btn.disabled`, `.nav-link.disabled`, `.dropdown-item.disabled`     | dropped      | kept         | The page has a `disabled` attribute and no class `disabled`.                                                                 |
+| `.nav`                                                               | dropped      | kept         | The page has a `<nav>` tag and no class `nav`.                                                                               |
+| `.alert`                                                             | dropped      | kept         | The page has `role="alert"` and no class `alert`.                                                                            |
+| `.tooltip`, `.popover`                                               | dropped      | kept         | The page has `data-bs-toggle="tooltip"`. Bootstrap does add these classes at runtime, but PurgeCSS keeps them by chance.     |
+| `[type=submit]`, `[type=reset]`, `[type=search]`, and three variants | kept         | dropped      | The page has a `type` attribute, only ever `button`. `frisket` never requires an attribute's value.                          |
+| `.dropdown-menu.show`, `.modal-backdrop`                             | dropped      | dropped      | Bootstrap's script adds `show` and `modal-backdrop`; no file names them. Both need them listed, or the dropdown never opens. |
+
+Every other selector was the same in both outputs. The runtime classes in the last row are the ones the [Bootstrap](docs/frameworks/bootstrap.md) page lists, for `keep` in `frisket` and the same names in PurgeCSS's `safelist`.
+
+## Edge cases
+
+A stylesheet of the selectors where trimmers differ, and one element that uses some of them:
+
+| Selector                                        | Used by the page        | `frisket` | PurgeCSS                                                                       |
+| ----------------------------------------------- | ----------------------- | --------- | ------------------------------------------------------------------------------ |
+| `.sm\:flex`, `.w-1\/2`, `.md\:grid` in `@media` | yes                     | kept      | dropped; kept with a custom extractor, shown under [Inputs](#edge-case-inputs) |
+| `.card { &:hover { … } }`                       | yes, `card`             | kept      | kept                                                                           |
+| `.card { .title { … } }`                        | yes, `card` and `title` | kept      | kept                                                                           |
+| `.card { .badge { … } }`                        | no `badge`              | dropped   | dropped                                                                        |
+| `.btn:not(.btn)`, which can match no element    | `btn` is used           | dropped   | kept                                                                           |
+| `.gadget`                                       | no                      | dropped   | dropped                                                                        |
+
+PurgeCSS's default extractor stops a word at `:` and `/`, so `sm:flex` reads as `sm` and `flex`, and `w-1/2` as `w-1` and `2`. A `defaultExtractor` of your own that keeps `:` and `/` in a word, shown under [Inputs](#edge-case-inputs), keeps the three rules. PurgeCSS 7.0.2 also dropped the nested `&:hover` rule; 9.1.0 keeps it.
+
+## Bulma
+
+A page with a navbar burger, a modal, and a dropdown, and the script from Bulma's documentation that opens them, against the full `bulma.css`, 763,923 bytes. Both read the script, so both keep `.is-active`.
+
+| What                                                                           | `frisket`                              | PurgeCSS                                            |
+| ------------------------------------------------------------------------------ | -------------------------------------- | --------------------------------------------------- |
+| Output size                                                                    | 154,766 bytes                          | 156,037 bytes                                       |
+| Output size, dropping unused custom properties, `@keyframes`, and `@font-face` | 24,524 bytes, `dropUnreferenced: true` | 24,597 bytes, `--variables --keyframes --font-face` |
+| Selectors only one of them kept                                                | none                                   | `dd` and `.menu`, from the ids `dd-menu` and `menu` |
+
+Most of what stays without the second row is Bulma's custom properties: it declares hundreds on `:root`, and both tools keep every one unless told to drop those nothing reads.
+
+## Time
+
+Each command run 15 times, alternating between the two, counting the whole process from start to exit, Node.js's own start included. The figures are one machine's; the ratio is what carries over.
+
+| Stylesheet | `frisket`, median and range | PurgeCSS, median and range |
+| ---------- | --------------------------- | -------------------------- |
+| Bootstrap  | 129 ms, 127 to 148          | 290 ms, 285 to 312         |
+| Bulma      | 171 ms, 168 to 191          | 345 ms, 340 to 351         |
+
+`frisket` took about half the time on both. A second session, run from the inputs below in a fresh folder, gave medians of 142 and 340 ms for Bootstrap and 182 and 357 ms for Bulma: single figures move by a tenth between sessions, and the ratio stays.
+
+## Where PurgeCSS is the better choice
+
+- **It plugs into more tools.** PurgeCSS publishes plugins for PostCSS, webpack, Rollup, Gulp, and Grunt. `frisket` has a Vite plugin, a PostCSS plugin, and a command, and reaches webpack, Rspack, and Next.js through PostCSS, as [Build tools](docs/build-tools/index.md) shows.
+- **It can learn a language.** An extractor is a function you give PurgeCSS for a file type, and it publishes extractors for HTML and Pug. `frisket` reads the languages [Finding classes](docs/finding-classes.md) lists and reads every other file as plain words, with no way to teach it another.
+- **Its safelist does more.** Beside names and patterns, PurgeCSS's `safelist` keeps every selector under a match (`deep`), or any selector a pattern matches anywhere in it (`greedy`), and `blocklist` removes selectors even when they are used. `frisket`'s `keep` takes names and patterns of names only, as [Configuration](docs/configuration.md#keep) describes.
+- **It checks attribute values.** PurgeCSS drops `[type=submit]` when no file writes `submit`; `frisket` keeps it whenever a `type` attribute appears, on purpose, since a script can change the value.
+- **It runs on older Node.js.** PurgeCSS 9.1.0 runs on Node.js 22 from 22.12 on, while `frisket` needs Node.js 24 or newer.
+- **It is established.** PurgeCSS has been published since 2017 and is at its ninth major version; `frisket` is below 1.0, and its options can still change between minor versions.
+
+## Other tools
+
+- **UnCSS** loads each page in jsdom and runs its scripts before it looks at the stylesheet, so it sees classes a script adds while the page loads, which neither PurgeCSS nor `frisket` can. Its own documentation notes that it cannot see what a script adds on a click, so a dropdown's `.show` still needs its `ignore` list. It needs the built pages or their URLs, so it runs after a build rather than inside one. Its latest release, 0.17.3, is from February 2020.
+- **Tailwind CSS** does not trim a stylesheet: it [scans your files](https://tailwindcss.com/docs/detecting-classes-in-source-files) and generates only the utilities they name. A project that uses only Tailwind has nothing for a trimmer to do. A project that adds Bootstrap or a stylesheet of its own beside Tailwind can trim those with `frisket`, which keeps Tailwind-style names such as `md:grid` without an extractor.
+
+## What `frisket` does not do
+
+- **See what a script adds.** No file names `show` until Bootstrap's script runs, so it needs `keep`, as in PurgeCSS. The [CSS frameworks](docs/frameworks/index.md) pages list the names for Bootstrap and Bulma.
+- **Check structure.** `.menu > li` stays when `menu` and `li` are both used anywhere, whether or not an `li` sits inside a `.menu`: a page with an empty `<ul class="menu">` and an `<li>` in an `<ol>` keeps it. PurgeCSS keeps it too; only a tool that renders the page, as UnCSS does, can tell.
+- **Read the built page.** It reads your source files, so HTML that reaches the page from a CMS, a database, or a component inside `node_modules` is not seen until `content` or `keep` names it.
+
+## Inputs
+
+Each case runs in an empty folder with the packages installed:
+
+```sh
+npm install -D frisket purgecss@9.1.0 bootstrap@5.3.9 bulma@1.0.4
+```
+
+and a `frisket.config.mjs` naming the stylesheet, as `css("./node_modules/bootstrap/dist/css/bootstrap.css")` for Bootstrap:
+
+```js
+// frisket.config.mjs
+import { css } from "frisket";
+
+export default {
+  sources: [css("./node_modules/bootstrap/dist/css/bootstrap.css")],
+};
+```
+
+### Bootstrap inputs
+
+`index.html`, the page both read. It loads Bootstrap's script, which neither tool is given:
+
+```html
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="stylesheet" href="app.css" />
+  </head>
+  <body>
+    <nav class="navbar navbar-expand-lg bg-body-tertiary">
+      <div class="container-fluid">
+        <ul class="navbar-nav">
+          <li class="nav-item dropdown">
+            <a id="nav-toggle" class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">Menu</a>
+            <ul id="nav-menu" class="dropdown-menu">
+              <li><a class="dropdown-item" href="#">Action</a></li>
+            </ul>
+          </li>
+        </ul>
+      </div>
+    </nav>
+    <main class="container">
+      <h1>Components</h1>
+      <h5>Buttons</h5>
+      <button type="button" class="btn btn-primary" disabled>Saved</button>
+      <div class="dropdown">
+        <button id="dd-toggle" class="btn btn-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">Dropdown</button>
+        <ul id="dd-menu" class="dropdown-menu">
+          <li><a class="dropdown-item" href="#">Action</a></li>
+        </ul>
+      </div>
+
+      <button id="modal-open" type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#dialog">Open modal</button>
+      <div class="modal fade" id="dialog" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog">
+          <div class="modal-content">
+            <div class="modal-body">Hello</div>
+          </div>
+        </div>
+      </div>
+
+      <button id="collapse-toggle" class="btn btn-primary" type="button" data-bs-toggle="collapse" data-bs-target="#more" aria-expanded="false">Toggle</button>
+      <div class="collapse" id="more"><div class="card card-body">More</div></div>
+
+      <button id="tip" type="button" class="btn btn-secondary" data-bs-toggle="tooltip" data-bs-title="A tooltip">Hover</button>
+
+      <button id="pop" type="button" class="btn btn-secondary" data-bs-toggle="popover" data-bs-title="Title" data-bs-content="Body">Popover</button>
+
+      <button id="oc-open" class="btn btn-primary" type="button" data-bs-toggle="offcanvas" data-bs-target="#side">Offcanvas</button>
+      <div class="offcanvas offcanvas-start" tabindex="-1" id="side">
+        <div class="offcanvas-body">Side</div>
+      </div>
+
+      <div id="toast" class="toast" role="alert" aria-live="assertive" aria-atomic="true">
+        <div class="toast-body">Saved</div>
+      </div>
+
+      <div id="slides" class="carousel slide">
+        <div class="carousel-inner">
+          <div class="carousel-item active">One</div>
+          <div class="carousel-item">Two</div>
+        </div>
+      </div>
+    </main>
+    <script src="bootstrap.bundle.min.js"></script>
+    <script src="init.js"></script>
+  </body>
+</html>
+```
+
+```sh
+npx frisket build -c index.html -o frisket.css
+npx purgecss --css node_modules/bootstrap/dist/css/bootstrap.css --content index.html --output purgecss.css
+```
+
+### Edge case inputs
+
+`edge.css`, named in `frisket.config.mjs` as `css("./edge.css")`:
+
+```css
+.sm\:flex {
+  display: flex;
+}
+.w-1\/2 {
+  width: 50%;
+}
+@media (min-width: 768px) {
+  .md\:grid {
+    display: grid;
+  }
+}
+.card {
+  padding: 1rem;
+  &:hover {
+    color: red;
+  }
+  .title {
+    font-weight: bold;
+  }
+  .badge {
+    color: blue;
+  }
+}
+.btn:not(.btn) {
+  color: green;
+}
+.gadget {
+  color: tomato;
+}
+```
+
+`index.html`:
+
+```html
+<div class="sm:flex w-1/2 md:grid card">
+  <h2 class="title">Hello</h2>
+  <button class="btn">Go</button>
+</div>
+```
+
+```sh
+npx frisket build -c index.html -o frisket.css
+npx purgecss --css edge.css --content index.html --output purgecss.css
+```
+
+The extractor that keeps the escaped names, run through PurgeCSS's API, since its command could not load a config file on Windows:
+
+```js
+// purge-extractor.mjs
+import { PurgeCSS } from "purgecss";
+const [result] = await new PurgeCSS().purge({
+  content: ["index.html"],
+  css: ["edge.css"],
+  defaultExtractor: (content) => content.match(/[\w-/:]+(?<!:)/g) || [],
+});
+console.log(result.css);
+```
+
+### Bulma inputs
+
+`index.html`:
+
+```html
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="stylesheet" href="app.css" />
+  </head>
+  <body>
+    <nav class="navbar" aria-label="main navigation">
+      <div class="navbar-brand">
+        <a class="navbar-item" href="/">Home</a>
+        <a id="burger" role="button" class="navbar-burger" aria-label="menu" aria-expanded="false" data-target="menu">
+          <span aria-hidden="true"></span>
+          <span aria-hidden="true"></span>
+          <span aria-hidden="true"></span>
+          <span aria-hidden="true"></span>
+        </a>
+      </div>
+      <div id="menu" class="navbar-menu">
+        <div class="navbar-start"><a class="navbar-item">Docs</a></div>
+      </div>
+    </nav>
+    <section class="section">
+      <button id="open" class="button js-modal-trigger" data-target="dialog">Open modal</button>
+      <div id="dialog" class="modal">
+        <div class="modal-background"></div>
+        <div class="modal-content"><div class="box">Hello</div></div>
+        <button class="modal-close" aria-label="close"></button>
+      </div>
+
+      <div id="dd" class="dropdown">
+        <div class="dropdown-trigger">
+          <button id="dd-toggle" class="button" aria-haspopup="true" aria-controls="dd-menu">Dropdown</button>
+        </div>
+        <div class="dropdown-menu" id="dd-menu" role="menu">
+          <div class="dropdown-content"><a href="#" class="dropdown-item">Item</a></div>
+        </div>
+      </div>
+    </section>
+    <script src="app.js"></script>
+  </body>
+</html>
+```
+
+`app.js`, the scripts of Bulma's documentation, shortened:
+
+```js
+document.addEventListener("DOMContentLoaded", () => {
+  document.querySelectorAll(".navbar-burger").forEach((el) => {
+    el.addEventListener("click", () => {
+      el.classList.toggle("is-active");
+      document.getElementById(el.dataset.target).classList.toggle("is-active");
+    });
+  });
+  document.querySelectorAll(".js-modal-trigger").forEach((trigger) => {
+    trigger.addEventListener("click", () => {
+      document.getElementById(trigger.dataset.target).classList.add("is-active");
+      document.documentElement.classList.add("is-clipped");
+    });
+  });
+  document.querySelectorAll(".dropdown-trigger button").forEach((button) => {
+    button.addEventListener("click", () => button.closest(".dropdown").classList.toggle("is-active"));
+  });
+});
+```
+
+```sh
+npx frisket build -c index.html -c app.js -o frisket.css
+npx purgecss --css node_modules/bulma/css/bulma.css --content index.html app.js --output purgecss.css
+```
+
+For the second size, `frisket.config.mjs` adds `dropUnreferenced: true`, and PurgeCSS takes `--variables --keyframes --font-face`.
+
+### Timing script
+
+```js
+// time.mjs: node time.mjs <runs> <stylesheet> <content>...
+import { spawnSync } from "node:child_process";
+import { writeFileSync } from "node:fs";
+
+const [runs, sheet, ...content] = [Number(process.argv[2]), process.argv[3], ...process.argv.slice(4)];
+// Both tools trim the same stylesheet: frisket reads it from a config, PurgeCSS from --css.
+writeFileSync("time.config.mjs", `import { css } from "frisket";\nexport default { sources: [css(${JSON.stringify(`./${sheet}`)})] };\n`);
+const commands = {
+  frisket: ["node_modules/frisket/dist/cli.js", "build", "--config", "time.config.mjs", ...content.flatMap((file) => ["-c", file]), "-o", "frisket.css"],
+  purgecss: ["node_modules/purgecss/bin/purgecss.js", "--css", sheet, "--content", ...content, "--output", "purgecss.css"],
+};
+const times = { frisket: [], purgecss: [] };
+
+for (let run = 0; run < runs; run++) {
+  for (const [name, args] of Object.entries(commands)) {
+    const start = process.hrtime.bigint();
+
+    if (spawnSync("node", args).status !== 0) throw new Error(`${name} failed`);
+    times[name].push(Number(process.hrtime.bigint() - start) / 1e6);
+  }
+}
+for (const [name, list] of Object.entries(times)) {
+  list.sort((a, b) => a - b);
+  console.log(`${name}: median ${list[Math.floor(list.length / 2)].toFixed(0)} ms, ${list[0].toFixed(0)} to ${list.at(-1).toFixed(0)}`);
+}
+```
+
+```sh
+node time.mjs 15 node_modules/bootstrap/dist/css/bootstrap.css index.html
+node time.mjs 15 node_modules/bulma/css/bulma.css index.html app.js
+```
+
+## Next
+
+[CSS frameworks](docs/frameworks/index.md) has the `keep` lists that the Bootstrap row above asks for. [Build tools](docs/build-tools/index.md) shows where `frisket` joins your build.
 
 <!-- Source: docs/changelog/0.5.2.md -->
 
