@@ -1619,22 +1619,17 @@ That is the whole package. From here:
 - [Recipes](docs/recipes.md) has the complete solutions, for when you need to build something.
 - The [overview](docs/index.md) has the reading path, for when you send this to a colleague.
 
-<!-- Source: docs/changelog/0.4.0.md -->
+<!-- Source: docs/changelog/0.5.0.md -->
 
-# 0.4.0
+# 0.5.0
 
 ## Added
 
-- A registry entry can be `{ code }`, an `ErrorCodeAlias`, instead of carrying words. A match on it takes the named code's `message`, `messageKey`, `source`, and `isRetryable`, and keeps the `type` the match earns, so `names.add("NotAllowedError", { code: "workspace.permissionDenied" })` and a pattern for the desktop's `(os error 5)` report the same failure with the same `code`. A platform layer can recognize a failure without writing user-facing text. The code is looked up when an error is created, so aliases and the words they name can come from registries merged in any order. An alias whose code is missing, or is itself an alias, matches nothing and matching moves on, so no raw text is shown. ([#676](https://github.com/codenhub/codenhub/issues/676))
-- The documentation is available in Brazilian Portuguese and Spanish, and the English pages are rewritten as one reading path from setup to recipes.
+- `defineErrors` declares an application's own error codes and their words in one object, and returns a frozen `registry` with `create`, `err`, and `is` checked against those codes. `projectErrors.create("project.not_found")` builds the `AppError`, a mistyped code fails to type-check and throws `TypeError` at runtime, and `projectErrors.is(error, "project.not_found")` narrows `error.code` to that code. The `DefinedErrors` type names what it returns.
+- A registry entry, or an alias, can set `domExceptionOnly: true` so it matches only a `DOMException`, not any error that happens to carry the same `name`. The codes bucket rejects the flag with `TypeError`, since a code is never a `DOMException`'s.
+- The docs show how to send a `Result` that holds an `AppError` from a SvelteKit server to the page, which SvelteKit's serializer refuses without a `Transport` hook.
 
 ## Changed
 
-- **Breaking.** The package requires Node.js 26 or newer, where it declared 24. Browser, worker, and edge runtimes are unaffected. ([#553](https://github.com/codenhub/codenhub/issues/553))
-- **Breaking, TypeScript only.** A registry's `get` and `values` return `ErrorMapping`, which is `ErrorFeedback | ErrorCodeAlias`, so `registry.codes.get(id)?.message` is typed `string | undefined`. A worded entry typed with a `code` field, such as `{ code: string; message: string }`, no longer type-checks, though it still registers at runtime with its `code` ignored, as before. Where code reads an entry's words, check `mapping.message !== undefined` first. `ErrorPrefixDefinition` and `ErrorPatternDefinition` are now unions too, so an interface can no longer extend them; write an intersection instead, such as `type MyPrefix = ErrorPrefixDefinition & { note: string }`.
-- An alias with a `messageKey`, `source`, or `isRetryable` beside its `code` throws `TypeError` when it is added, since the words and flags come from the code it names.
-- An error matched through a pattern alias carries its `code` across `toJSON()` and `appErrorFromJSON`, which used to reject a `code` on a `"heuristic"` error.
-
-## Fixed
-
-- `AppErrorBoundary` no longer resets when the `resetKeys` change is itself what made a child throw. It rendered the child again in the same update and caught a second throw, so `onReset` fired with nothing to reset and `onError` reported one failure twice. A key change now resets only an error that was already on screen.
+- **Breaking.** When several patterns match the same text, the last one added wins, where the first one did before. A pattern an application adds now overrides one from a preset merged earlier, and adding a pattern again moves it to the end. A registry whose patterns overlap and that relied on the first match should add them in the opposite order.
+- **Breaking.** The browser preset's `DOMException` names, such as `NotAllowedError` and `QuotaExceededError`, and the Node.js preset's `TimeoutError` match only a real `DOMException`. A plain `Error` or object with one of those names now stays unknown unless another mapping matches it. `ChunkLoadError` and Node.js's `AbortError` still match by name alone, since the platform throws them as plain errors.
