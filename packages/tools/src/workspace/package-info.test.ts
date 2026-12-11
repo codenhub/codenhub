@@ -87,6 +87,14 @@ describe("readPackageInfo", () => {
     });
   });
 
+  it("reports every environment a package defines, preview included", async () => {
+    const info = await readPackageInfo(
+      createPackage({ scripts: { debug: "vite", demo: "vite", dev: "astro dev", preview: "astro preview" } }),
+      sources(),
+    );
+    expect(info.environments).toEqual(["dev", "debug", "demo", "preview"]);
+  });
+
   it("names the English each stale translation follows", async () => {
     const stale = [
       { current: "b".repeat(40), englishPath: "README.md", packagePath: "README.es.md", source: "c".repeat(40) },
