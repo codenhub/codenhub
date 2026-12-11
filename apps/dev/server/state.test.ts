@@ -744,7 +744,7 @@ describe("createTracker", () => {
   it("names the packages a branch changes, by the main checkout's folders when its own hub cannot say", async () => {
     const { git, readPackages, tracker } = setup();
     git.heads.set("/wt", "bbb");
-    git.diffs.set("/wt", "packages/error/src/index.ts\nREADME.md\n");
+    git.diffs.set("/wt", "packages/error/src/index.ts\0README.md\0");
     git.statuses.set("/wt", "?? packages/new/a.ts\0");
     readPackages.mockImplementation(async (path?: unknown) =>
       path === "/wt" ? { unavailable: "This worktree's hub predates hub info." } : { packages: [packageInfo()] },

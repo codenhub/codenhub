@@ -106,9 +106,11 @@ export async function readWorktreeStatus(path: string, run: Runner): Promise<Wor
 /**
  * Reads the paths `git status --porcelain=v1 -z` lists: one per entry, the new path for a rename or a copy.
  * @param status The command's output.
+ * @param options `withSources` also reads the path a rename came from, which the change removed from its
+ * folder; a copy's source is left as it was, so it is never read.
  * @returns Paths from the worktree's root, with forward slashes.
  */
-export function parseStatusPaths(status: string): string[] {
+export function parseStatusPaths(status: string, { withSources = false } = {}): string[] {
   const fields = status.split("\0");
   const paths: string[] = [];
   for (let index = 0; index < fields.length; index += 1) {
@@ -120,6 +122,10 @@ export function parseStatusPaths(status: string): string[] {
     // A rename or a copy is followed by the path it came from, in a field of its own.
     if (entry[0] === "R" || entry[0] === "C" || entry[1] === "R" || entry[1] === "C") {
       index += 1;
+      const source = fields[index];
+      if (withSources && (entry[0] === "R" || entry[1] === "R") && source !== undefined && source !== "") {
+        paths.push(source);
+      }
     }
   }
   return paths;
@@ -127,20 +133,23 @@ export function parseStatusPaths(status: string): string[] {
 
 /**
  * Lists the files a worktree's branch changed since it left `main`, from the merge base so that
- * commits landing on `main` afterwards do not count, plus its uncommitted files.
+ * commits landing on `main` afterwards do not count, plus its uncommitted files. A file moved lists
+ * both its paths, since the change takes it out of one folder and into another, which may be another
+ * package's; and every path is read NUL-separated, so a name outside ASCII is never quoted.
  * @param status The worktree's `git status --porcelain=v1 -z` output, already read.
  * @returns The paths, or `null` when the branch could not be compared with `main`.
  */
 export async function readChangedFiles(path: string, status: string, run: Runner): Promise<string[] | null> {
-  let diff = await run("git", ["diff", "--name-only", "origin/main...HEAD"], path);
+  const diffWith = (base: string) => run("git", ["diff", "--name-only", "--no-renames", "-z", base], path);
+  let diff = await diffWith("origin/main...HEAD");
   if (!diff.isSuccess) {
-    diff = await run("git", ["diff", "--name-only", "main...HEAD"], path);
+    diff = await diffWith("main...HEAD");
   }
   if (!diff.isSuccess) {
     return null;
   }
-  const committed = diff.stdout.split("\n").map((line) => line.trim());
-  return [...new Set([...committed, ...parseStatusPaths(status)])].filter((line) => line !== "");
+  const committed = diff.stdout.split("\0");
+  return [...new Set([...committed, ...parseStatusPaths(status, { withSources: true })])].filter((file) => file !== "");
 }
 
 /**
