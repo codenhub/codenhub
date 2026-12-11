@@ -65,7 +65,11 @@ Run `npm run build`. `_site/app.css` holds the `.widget` rule and no `.gadget`.
 
 ## While you work
 
-Run `frisket build --watch` beside `eleventy --serve`. Eleventy follows the stylesheet it copies, so each new stylesheet reaches the browser on its own. Two terminals work, or one script with [`concurrently`](https://www.npmjs.com/package/concurrently), which runs both on every system:
+Run `npx frisket build --watch` beside `npx eleventy --serve`. Eleventy follows the stylesheet it copies, so each new stylesheet reaches the browser on its own. Two terminals work, or one script with [`concurrently`](https://www.npmjs.com/package/concurrently), which runs both on every system:
+
+```sh
+npm install -D concurrently
+```
 
 ```json
 {

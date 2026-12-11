@@ -1690,10 +1690,10 @@ export default {
 };
 ```
 
-Put `postcss-loader` last in the rule for CSS, so it runs first, and keep the build output out of the watcher:
+Put `postcss-loader` last in the rule for CSS, so it runs first, and keep the build output out of the watcher. The `.cjs` extension keeps this config CommonJS in a project whose `package.json` sets `"type": "module"`, and webpack finds it on its own:
 
 ```js
-// webpack.config.js
+// webpack.config.cjs
 const path = require("node:path");
 const MiniCssExtractPlugin = require("mini-css-extract-plugin");
 
@@ -2063,6 +2063,7 @@ Link the stylesheet from the layout every page extends:
 {# templates/base.html #}
 {% load static %}
 <link rel="stylesheet" href="{% static 'app.css' %}">
+{% block content %}{% endblock %}
 ```
 
 A page that extends it uses the class:
@@ -2166,7 +2167,11 @@ Run `npm run build`. `_site/app.css` holds the `.widget` rule and no `.gadget`.
 
 ## While you work
 
-Run `frisket build --watch` beside `eleventy --serve`. Eleventy follows the stylesheet it copies, so each new stylesheet reaches the browser on its own. Two terminals work, or one script with [`concurrently`](https://www.npmjs.com/package/concurrently), which runs both on every system:
+Run `npx frisket build --watch` beside `npx eleventy --serve`. Eleventy follows the stylesheet it copies, so each new stylesheet reaches the browser on its own. Two terminals work, or one script with [`concurrently`](https://www.npmjs.com/package/concurrently), which runs both on every system:
+
+```sh
+npm install -D concurrently
+```
 
 ```json
 {

@@ -40,10 +40,10 @@ export default {
 };
 ```
 
-Put `postcss-loader` last in the rule for CSS, so it runs first, and keep the build output out of the watcher:
+Put `postcss-loader` last in the rule for CSS, so it runs first, and keep the build output out of the watcher. The `.cjs` extension keeps this config CommonJS in a project whose `package.json` sets `"type": "module"`, and webpack finds it on its own:
 
 ```js
-// webpack.config.js
+// webpack.config.cjs
 const path = require("node:path");
 const MiniCssExtractPlugin = require("mini-css-extract-plugin");
 

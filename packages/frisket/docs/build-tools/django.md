@@ -52,6 +52,7 @@ Link the stylesheet from the layout every page extends:
 {# templates/base.html #}
 {% load static %}
 <link rel="stylesheet" href="{% static 'app.css' %}">
+{% block content %}{% endblock %}
 ```
 
 A page that extends it uses the class:
