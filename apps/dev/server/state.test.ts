@@ -466,6 +466,30 @@ describe("createTracker starting servers", () => {
     expect(tracker.output(ended!.id)).toBeUndefined();
   });
 
+  it("forgets the servers of a removed worktree and their output, each once it has exited", async () => {
+    const { children, git, tracker } = await ready();
+    git.heads.set("/wt", "bbb");
+    await tracker.refresh();
+    await tracker.idle();
+    tracker.startServer({ ...request, worktree: "/wt" });
+    tracker.startServer({ ...request, script: "debug", worktree: "/wt" });
+    tracker.startServer(request);
+    const [ended, running, kept] = tracker.current().started;
+    children[0]!.exit(0);
+
+    git.heads.delete("/wt");
+    await tracker.refresh();
+    await tracker.idle();
+    expect(tracker.current().started.map(({ id }) => id)).toEqual([running!.id, kept!.id]);
+    expect(tracker.output(ended!.id)).toBeUndefined();
+
+    children[1]!.exit(0);
+    await tracker.idle();
+    expect(tracker.current().started.map(({ id }) => id)).toEqual([kept!.id]);
+    expect(tracker.output(running!.id)).toBeUndefined();
+    expect(tracker.output(kept!.id)).toBeDefined();
+  });
+
   it("lists servers sooner while one it started has no port yet", async () => {
     const { clock, listed, readServers, tracker } = await ready();
     tracker.startServer(request);

@@ -588,6 +588,14 @@ export function createTracker(sources: TrackerSources): Tracker {
         !servers.servers.some((server) => isStartedAs(server, entry) && server.ports.length > 0),
     );
 
+  /** Drops servers the app started, and their output. */
+  const forgetStarted = (isForgotten: (entry: StartedServer) => boolean): void => {
+    for (const entry of started.filter(isForgotten)) {
+      outputs.delete(entry.id);
+    }
+    started = started.filter((entry) => !isForgotten(entry));
+  };
+
   const updateRun = (id: string, change: (run: Run) => Run): void => {
     runs = runs.map((run) => (run.id === id ? change(run) : run));
     emit();
@@ -694,6 +702,8 @@ export function createTracker(sources: TrackerSources): Tracker {
               releases.delete(key);
             }
           }
+          // A server still running there stays listed, to be followed and stopped, until it exits.
+          forgetStarted((entry) => entry.worktree === path && entry.exitedAt !== null);
           changed = true;
         }
       }
@@ -758,6 +768,10 @@ export function createTracker(sources: TrackerSources): Tracker {
         started = started.map((candidate) =>
           candidate.id === entry.id ? { ...candidate, exitCode: code, exitedAt: now().toISOString() } : candidate,
         );
+        // Started in a worktree removed since, it has nothing left to show.
+        if (!worktrees.has(path)) {
+          forgetStarted(({ id }) => id === entry.id);
+        }
         emit();
         void listServersAgain();
       });
