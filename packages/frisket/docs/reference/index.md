@@ -187,7 +187,7 @@ The folder `content` is read from. Defaults to the working directory.
 readonly minify?: boolean;
 ```
 
-Whether to keep the CSS as the sources return it, rather than one declaration to a line. Defaults to `true`.
+Whether to minify the stylesheet with `lightningcss`, when the project has installed it, rather than lay it out one declaration to a line. Defaults to `true`.
 
 #### BuildOptions › output
 
@@ -203,6 +203,7 @@ Where the stylesheet will be written, relative to `cwd`. It is never read for cl
 export interface BuildResult {
     readonly css: string;
     readonly report: Report;
+    readonly notices: readonly string[];
 }
 ```
 
@@ -215,6 +216,14 @@ readonly css: string;
 ```
 
 The stylesheet `frisket build` would write.
+
+#### BuildResult › notices
+
+```ts
+readonly notices: readonly string[];
+```
+
+What the command prints on stderr without failing, such as that the stylesheet is not minified since `lightningcss` is not installed. Empty when there is nothing to say.
 
 #### BuildResult › report
 

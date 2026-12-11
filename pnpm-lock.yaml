@@ -679,6 +679,9 @@ importers:
       '@vitest/coverage-v8':
         specifier: 'catalog:'
         version: 4.1.12(vitest@4.1.12)
+      lightningcss:
+        specifier: 'catalog:'
+        version: 1.33.0
       postcss:
         specifier: 'catalog:'
         version: 8.5.34

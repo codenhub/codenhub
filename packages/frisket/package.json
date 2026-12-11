@@ -69,6 +69,7 @@
     "@codenhub/file-scanner": "workspace:*",
     "@types/node": "catalog:",
     "@vitest/coverage-v8": "catalog:",
+    "lightningcss": "catalog:",
     "postcss": "catalog:",
     "tsdown": "catalog:",
     "typescript": "catalog:",
@@ -76,10 +77,14 @@
     "vitest": "catalog:"
   },
   "peerDependencies": {
+    "lightningcss": ">=1.0.0",
     "postcss": ">=8.0.0",
     "vite": ">=5.0.0"
   },
   "peerDependenciesMeta": {
+    "lightningcss": {
+      "optional": true
+    },
     "postcss": {
       "optional": true
     },
