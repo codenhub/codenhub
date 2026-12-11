@@ -244,28 +244,36 @@ export interface BuildOptions {
   readonly minify?: boolean;
 }
 
+/** What `build()` returns. */
+export interface BuildResult {
+  /** The stylesheet `frisket build` would write. */
+  readonly css: string;
+  /** What the build removed and why, as `--report` writes it, whether or not the configuration names `report`. */
+  readonly report: Report;
+}
+
 /**
  * Builds the stylesheet `frisket build` writes, from a configuration and the files it names, and
- * returns it rather than writing it: the head comment `/*! frisket *\/`, then each source's CSS in
- * the configuration's order. It fails as the command does, on a `content` entry that matches no file
- * or a file it cannot read.
+ * returns it rather than writing it, with what it removed: the head comment `/*! frisket *\/`, then
+ * each source's CSS in the configuration's order. It writes no file, the report included. It fails
+ * as the command does, on a `content` entry that matches no file or a file it cannot read.
  */
-export async function build(config: Config, options: BuildOptions = {}): Promise<string> {
+export async function build(config: Config, options: BuildOptions = {}): Promise<BuildResult> {
   const checked = checkConfig(config, "build()", "build({ sources: [...] })");
   const cwd = options.cwd ?? process.cwd();
   const output = options.output === undefined ? undefined : path.resolve(cwd, options.output);
 
-  const { css } = await buildCss(checked, {
+  const { css, report } = await buildCss(checked, {
     entries: [...(checked.content ?? []), ...(options.content ?? [])],
     cwd,
     output: output === undefined ? undefined : await resolvedOutput(output),
     given: options.output,
     shouldMinify: options.minify ?? true,
-    isReporting: false,
+    isReporting: true,
     nodeVersion: process.versions.node,
   });
 
-  return css;
+  return { css, report: report! };
 }
 
 async function buildFile(

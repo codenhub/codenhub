@@ -13,10 +13,10 @@ group: "Reference"
 ### build
 
 ```ts
-export declare function build(config: Config, options?: BuildOptions): Promise<string>;
+export declare function build(config: Config, options?: BuildOptions): Promise<BuildResult>;
 ```
 
-Builds the stylesheet `frisket build` writes, from a configuration and the files it names, and returns it rather than writing it: the head comment `/*! frisket */`, then each source's CSS in the configuration's order. It fails as the command does, on a `content` entry that matches no file or a file it cannot read.
+Builds the stylesheet `frisket build` writes, from a configuration and the files it names, and returns it rather than writing it, with what it removed: the head comment `/*! frisket */`, then each source's CSS in the configuration's order. It writes no file, the report included. It fails as the command does, on a `content` entry that matches no file or a file it cannot read.
 
 ### canMatch
 
@@ -197,6 +197,33 @@ readonly output?: string;
 
 Where the stylesheet will be written, relative to `cwd`. It is never read for classes, and a plain stylesheet's relative `@import` and `url()` paths are rewritten to reach their files from it. Without it, those paths stay as each stylesheet wrote them. `build()` writes no file.
 
+### BuildResult
+
+```ts
+export interface BuildResult {
+    readonly css: string;
+    readonly report: Report;
+}
+```
+
+What `build()` returns.
+
+#### BuildResult › css
+
+```ts
+readonly css: string;
+```
+
+The stylesheet `frisket build` would write.
+
+#### BuildResult › report
+
+```ts
+readonly report: Report;
+```
+
+What the build removed and why, as `--report` writes it, whether or not the configuration names `report`.
+
 ### ClassSet
 
 ```ts
@@ -276,6 +303,38 @@ readonly sources: readonly Source[];
 
 The inputs, in the order their CSS is written.
 
+### DroppedSelector
+
+```ts
+export interface DroppedSelector {
+    readonly source: string;
+    readonly selector: string;
+    readonly missing: readonly string[];
+}
+```
+
+A selector a build removed: the source it came from, the selector as written, and the names it lacks.
+
+#### DroppedSelector › missing
+
+```ts
+readonly missing: readonly string[];
+```
+
+The names no file shows, as a selector writes them; none when the selector can never match.
+
+#### DroppedSelector › selector
+
+```ts
+readonly selector: string;
+```
+
+#### DroppedSelector › source
+
+```ts
+readonly source: string;
+```
+
 ### KeyedRule
 
 ```ts
@@ -298,6 +357,49 @@ readonly css: string;
 ```ts
 readonly key: number;
 ```
+
+### Report
+
+```ts
+export interface Report {
+    readonly frisket: "report";
+    readonly summary: string;
+    readonly selectors: readonly DroppedSelector[];
+    readonly unreferenced: readonly Dropped[];
+}
+```
+
+What a build removed and why, as `--report` and the plugins' `report` option write it.
+
+#### Report › frisket
+
+```ts
+readonly frisket: "report";
+```
+
+Marks the file as a report, which no route reads back for the names it lists.
+
+#### Report › selectors
+
+```ts
+readonly selectors: readonly DroppedSelector[];
+```
+
+#### Report › summary
+
+```ts
+readonly summary: string;
+```
+
+One line counting what was removed, as `Dropped 3 selectors and 1 custom property.`
+
+#### Report › unreferenced
+
+```ts
+readonly unreferenced: readonly Dropped[];
+```
+
+The custom properties, keyframes, and fonts `dropUnreferenced` removed.
 
 ### Source
 
@@ -396,3 +498,18 @@ export type Node = {
 ```
 
 One piece of a stylesheet that [`parse`](#parse) reads: a `statement` such as an `@import`, a `@layer` statement, or a comment, kept as its text; a `group`, an at-rule that holds rules (`@media`, `@supports`, `@layer`, `@container`, `@scope`, `@starting-style`), with its prelude and the nodes inside; or a `block`, a style rule (`isRule`) or an at-rule whose body is kept whole, such as `@keyframes` or `@property`.
+
+## Internal types
+
+### Dropped
+
+```ts
+interface Dropped {
+    readonly kind: "property" | "keyframes" | "font-face";
+    readonly name: string;
+}
+```
+
+What a build left out, by kind and name, as `{ kind: "keyframes", name: "spin" }`.
+
+Not exported; declared in `src/unreferenced.ts`.

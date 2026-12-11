@@ -8,7 +8,8 @@
  */
 export { findClasses } from "./classes.ts";
 export { build } from "./command.ts";
-export type { BuildOptions } from "./command.ts";
+export type { BuildOptions, BuildResult } from "./command.ts";
+export type { DroppedSelector, Report } from "./report.ts";
 export { css, defineConfig } from "./source.ts";
 export type { Config, Delivery, Source } from "./source.ts";
 export { canMatch, classesOf, classSelector, format, parse, purge, serialize, splitTop } from "./tree.ts";

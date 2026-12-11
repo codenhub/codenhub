@@ -314,7 +314,7 @@ What reads a token can be out of sight: a stylesheet in `node_modules`, a CMS's 
 - **`selectors`** lists each selector removed, as the stylesheet writes it, with every name in it that no file shows: a class as `.name`, an element as `name`, an id as `#name`, and an attribute as `[name]`. A selector that can never match, as `.btn:not(.btn)`, lacks none. A selector list loses only the selectors that cannot match, so a rule can show here and still stand with the rest of its list. The name to add to `keep`, or to a file, is in `missing`.
 - **`unreferenced`** lists what [`dropUnreferenced`](#dropunreferenced) removed, each `kind` one of `property`, `keyframes`, or `font-face`.
 
-A package source, such as `@codenhub/styles`, writes only the classes it was asked for, so the classes it never wrote are not listed; the rules `frisket` trims from what it wrote are. The Vite plugin writes the report again after each rebuild in the dev server, and the PostCSS plugin after each stylesheet it changes. No route reads a report back for the names it lists, wherever it is written. A build replaces an earlier report, or an empty file, and refuses any other, so a `report` that names a page by mistake fails rather than overwriting it. `build()` ignores `report`.
+A package source, such as `@codenhub/styles`, writes only the classes it was asked for, so the classes it never wrote are not listed; the rules `frisket` trims from what it wrote are. The Vite plugin writes the report again after each rebuild in the dev server, and the PostCSS plugin after each stylesheet it changes. No route reads a report back for the names it lists, wherever it is written. A build replaces an earlier report, or an empty file, and refuses any other, so a `report` that names a page by mistake fails rather than overwriting it. `build()` writes no report file, and returns the report instead, as [From code](docs/command.md#from-code-build) shows.
 
 ## `output`
 
@@ -538,7 +538,7 @@ A folder, a pipe, a socket, or a device at the output path is refused as well, a
 
 ## From code: `build()`
 
-`build(config, options)`, exported from `frisket`, runs the same build from a script of your own, or from a plugin for a tool `frisket` has none for, and returns the stylesheet instead of writing it:
+`build(config, options)`, exported from `frisket`, runs the same build from a script of your own, or from a plugin for a tool `frisket` has none for, and returns the stylesheet instead of writing it, with what it removed:
 
 ```js
 import { writeFile } from "node:fs/promises";
@@ -546,9 +546,10 @@ import { build } from "frisket";
 
 import config from "./frisket.config.mjs";
 
-const css = await build(config, { content: ["templates/**/*.html"], output: "static/app.css" });
+const { css, report } = await build(config, { content: ["templates/**/*.html"], output: "static/app.css" });
 
 await writeFile("static/app.css", css);
+console.log(report.summary);
 ```
 
 It takes the configuration the command reads, checked the same way, and options in place of the command's:
@@ -560,7 +561,12 @@ It takes the configuration the command reads, checked the same way, and options 
 | `output`  | Where you will write the stylesheet. It is never read for classes, and a `css(file)` stylesheet's relative paths are rewritten to reach their files from it. Without it, they stay as written. |
 | `minify`  | `false` lays the stylesheet out one declaration to a line, as `--no-minify` does. `true` by default.                                                                                           |
 
-The stylesheet starts with the same head comment, so no route reads it back for classes wherever you write it. `build()` writes no file, so it never refuses one: checking what it overwrites is up to the script. It fails as the command does, by throwing the error the command prints, on a `content` entry that matches no file or one it cannot read.
+It returns an object with two fields:
+
+- **`css`**: the stylesheet the command would write. It starts with the same head comment, so no route reads it back for classes wherever you write it.
+- **`report`**: what the build removed and why, in the shape of the [report](docs/configuration.md#report) file, whether or not the configuration names `report`.
+
+`build()` writes no file, so it never refuses one: checking what it overwrites is up to the script. It fails as the command does, by throwing the error the command prints, on a `content` entry that matches no file or one it cannot read.
 
 ## Errors
 
