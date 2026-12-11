@@ -36,10 +36,28 @@ export function readToken({ history, location, storage }: TokenSources): string 
   }
 }
 
-/** What the app answered a request that starts or stops something; a refusal is its own words, to show as they are. */
-export type ActResult = { ok: true } | { ok: false; refusal: string };
+/**
+ * Why the app did not act: the page's token is not this start's (`token`), so the page must be opened from
+ * the address the app printed; the request did not come from the app's own page (`origin`); the app refused
+ * what was asked, or failed doing it (`refused`); or it could not be reached (`unreachable`).
+ */
+export type RefusalReason = "token" | "origin" | "refused" | "unreachable";
 
-export type RefreshResult = "accepted" | "refused" | "unreachable";
+/**
+ * What the app answered a request that starts or stops something; a refusal is its own words, to show as
+ * they are, and why, for the view to act on without reading them.
+ */
+export type ActResult = { ok: true } | { ok: false; reason: RefusalReason; refusal: string };
+
+/**
+ * What the app answered a refresh: done, refused because the request did not come from its own page
+ * (`origin`), failed reading (`failed`), or not reached.
+ */
+export type RefreshResult = "accepted" | "origin" | "failed" | "unreachable";
+
+function reasonOf(status: number): RefusalReason {
+  return status === 401 ? "token" : status === 403 ? "origin" : "refused";
+}
 
 export interface Api {
   act: (path: string, body: unknown) => Promise<ActResult>;
@@ -62,9 +80,9 @@ export function createApi({ fetch, token }: { fetch: Fetch; token: string | null
           headers: { "content-type": "application/json", "x-codenhub-token": token ?? "" },
           method: "POST",
         });
-        return answer.ok ? { ok: true } : { ok: false, refusal: await answer.text() };
+        return answer.ok ? { ok: true } : { ok: false, reason: reasonOf(answer.status), refusal: await answer.text() };
       } catch {
-        return { ok: false, refusal: UNREACHABLE };
+        return { ok: false, reason: "unreachable", refusal: UNREACHABLE };
       }
     },
     commits: async (worktree, name) => {
@@ -74,7 +92,7 @@ export function createApi({ fetch, token }: { fetch: Fetch; token: string | null
     refresh: async () => {
       try {
         const answer = await fetch("/api/refresh", { method: "POST" });
-        return answer.ok ? "accepted" : "refused";
+        return answer.ok ? "accepted" : answer.status === 403 ? "origin" : "failed";
       } catch {
         return "unreachable";
       }

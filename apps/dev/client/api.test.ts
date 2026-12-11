@@ -97,16 +97,20 @@ describe("act", () => {
   });
 
   it.each([
-    [401, "Open the app from the address it printed, which carries its token."],
-    [409, "A check is already running in that worktree."],
-  ])("answers a %i with the app's own words", async (status, text) => {
+    [401, "token", "Open the app from the address it printed, which carries its token."],
+    [403, "origin", "Requests that change something are accepted only from the app's own page."],
+    [409, "refused", "A check is already running in that worktree."],
+    [400, "refused", "Send a JSON body with the ID of the run to stop."],
+    [500, "refused", "Something failed; the terminal running the app says what."],
+  ] as const)("answers a %i with the app's own words, and why as %s", async (status, reason, text) => {
     const { fetch } = fetchWith(() => new Response(text, { status }));
-    expect(await createApi({ fetch, token: "abc" }).act("/api/runs", {})).toEqual({ ok: false, refusal: text });
+    expect(await createApi({ fetch, token: "abc" }).act("/api/runs", {})).toEqual({ ok: false, reason, refusal: text });
   });
 
   it("says the app could not be reached when the request fails", async () => {
     expect(await createApi({ fetch: unreachable, token: "abc" }).act("/api/runs", {})).toEqual({
       ok: false,
+      reason: "unreachable",
       refusal: "The app could not be reached.",
     });
   });
@@ -115,7 +119,8 @@ describe("act", () => {
 describe("refresh", () => {
   it.each([
     [202, "accepted"],
-    [403, "refused"],
+    [403, "origin"],
+    [500, "failed"],
   ] as const)("answers a %i as %s", async (status, outcome) => {
     const { fetch, requests } = fetchWith(() => new Response("", { status }));
     expect(await createApi({ fetch, token: null }).refresh()).toBe(outcome);

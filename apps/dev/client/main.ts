@@ -1954,8 +1954,10 @@ connect(openStream, {
 refresh.addEventListener("click", async () => {
   refresh.disabled = true;
   const outcome = await api.refresh();
-  if (outcome === "refused") {
+  if (outcome === "origin") {
     setConnection("lost", "Refresh refused");
+  } else if (outcome === "failed") {
+    setConnection("lost", "Refresh failed");
   } else if (outcome === "unreachable") {
     setConnection("lost", "App unreachable");
   }
