@@ -17,8 +17,11 @@ export type Spawner = (command: string, args: readonly string[], cwd: string) =>
 /**
  * Starts a program as a child of the app, its output piped back.
  *
- * It is not detached, so it stops with the app: Ctrl+C in the app's terminal reaches it too, and
- * stopping the app's process tree stops it. Color is turned off, since the page shows plain text.
+ * It is not detached, so it stops with the app. On Linux and macOS it shares the app's process
+ * group, so Ctrl+C in the app's terminal reaches it too. On Windows it gets its own hidden console,
+ * which Ctrl+C does not reach; it stops because Node puts every child that is not detached in a job
+ * object that ends them when the app exits. Stopping the app's process tree stops it everywhere.
+ * Color is turned off, since the page shows plain text.
  */
 export const spawnChild: Spawner = (command, args, cwd) => {
   const child = spawn(command, args, {

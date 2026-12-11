@@ -20,6 +20,7 @@ import {
   type ServersState,
   type SizeRecord,
   type StartedServer,
+  type UnreleasedCommit,
   type Worktree,
 } from "../shared/types.ts";
 import { findAttention } from "./attention.ts";
@@ -28,6 +29,7 @@ import {
   listWorktrees,
   parseStatusPaths,
   readChangedFiles,
+  readTagsStamp,
   readWorktreeStatus,
   touchedPackages,
   type WorktreeStatus,
@@ -44,6 +46,7 @@ import {
   startCommand,
   stopServer,
   type EnvelopeResult,
+  type HubPackageInfo,
   type PackagesResult,
   type RegistryResult,
 } from "./hub.ts";
@@ -97,27 +100,69 @@ export const SERVERS_MAX_AGE_MS = 15_000;
  */
 export const REGISTRY_MAX_AGE_MS = 10 * 60_000;
 
+/** The whole of what `hub info` reported for a worktree's packages that the page asks for apart. */
+interface PackageDetails {
+  sizes: Map<string, SizeRecord>;
+  commits: Map<string, UnreleasedCommit[]>;
+}
+
 /**
- * Splits what `hub info` reports from what the page receives: each entrypoint's totals stay in the state,
- * and the whole size record, each export's cost and the bytes per source file included, is kept apart.
- * That record makes up most of `hub info`'s output, and the state goes to the page on every change.
+ * Splits what `hub info` reports from what the page receives: each entrypoint's totals and the release
+ * position stay in the state, and the whole size record and the list of unreleased commits are kept apart.
+ * Those make up most of `hub info`'s output, and the state goes to the page on every change.
  */
-function splitSizes(packages: readonly PackageInfo[]): { packages: PackageInfo[]; sizes: Map<string, SizeRecord> } {
-  const sizes = new Map<string, SizeRecord>();
-  const trimmed = packages.map((info) => {
-    if (info.size === null) {
-      return info;
+function splitPackages(packages: readonly HubPackageInfo[]): { packages: PackageInfo[]; details: PackageDetails } {
+  const details: PackageDetails = { commits: new Map(), sizes: new Map() };
+  const trimmed = packages.map((info): PackageInfo => {
+    let release: PackageInfo["release"] = null;
+    if (info.release !== null) {
+      const { commits, ...position } = info.release;
+      release = position;
+      if (commits !== undefined) {
+        details.commits.set(info.package, commits);
+      }
     }
-    sizes.set(info.package, info.size as SizeRecord);
+    if (info.size === null) {
+      return { ...info, release, size: null };
+    }
+    details.sizes.set(info.package, info.size);
     const entrypoints = Object.fromEntries(
       Object.entries(info.size.entrypoints).map(([subpath, { gzip, minified, sha256 }]) => [
         subpath,
         sha256 === undefined ? { gzip, minified } : { gzip, minified, sha256 },
       ]),
     );
-    return { ...info, size: { bundler: info.size.bundler, entrypoints } };
+    return { ...info, release, size: { bundler: info.size.bundler, entrypoints } };
   });
-  return { packages: trimmed, sizes };
+  return { details, packages: trimmed };
+}
+
+/**
+ * Worktrees whose git state is read at once. Each read starts two or three git processes, and a
+ * refresh of every worktree would otherwise start them all together on a machine running agents.
+ */
+export const GIT_READS_AT_ONCE = 3;
+
+/** Maps `items` through `map`, at most `limit` at a time, keeping their order. */
+async function mapAtMost<Item, Result>(
+  items: readonly Item[],
+  limit: number,
+  map: (item: Item) => Promise<Result>,
+): Promise<Result[]> {
+  const results: Result[] = [];
+  let next = 0;
+  const work = async (): Promise<void> => {
+    for (let index = next++; index < items.length; index = next++) {
+      // oxlint-disable-next-line no-await-in-loop -- each worker reads one item after another
+      results[index] = await map(items[index]!);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, work));
+  return results;
+}
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }
 
 /** The most a release report may print before the app stops keeping it; one package's report is far smaller. */
@@ -234,6 +279,11 @@ export interface Tracker {
   openInEditor(worktree: string): Promise<string | null>;
   /** A package's whole size record as a worktree's `hub` reported it, or `undefined` when it has none. */
   sizeRecord(worktree: string, name: string): SizeRecord | undefined;
+  /**
+   * The commits that touched a package since its last release, newest first, as a worktree's `hub`
+   * reported them; `undefined` when that `hub` does not list them, or reports no such package.
+   */
+  unreleasedCommits(worktree: string, name: string): UnreleasedCommit[] | undefined;
   /** A package's last whole release report in a worktree, or `undefined` when none was read. */
   releaseReport(worktree: string, name: string): ReleaseReport | undefined;
   /** The output of a server or run the app started, or `undefined` for an ID it does not know. */
@@ -269,8 +319,8 @@ export function createTracker(sources: TrackerSources): Tracker {
   const changedFiles = new Map<string, string[] | null>();
   let github: GitHubState = { error: null, isReading: false, issues: [], pullRequests: [], readAt: null };
   let registry: RegistryState = { error: null, isReading: false, readAt: null, versions: {} };
-  /** Each worktree's whole size records, by package. */
-  const sizeRecords = new Map<string, Map<string, SizeRecord>>();
+  /** What each worktree's `hub info` reported that the page asks for apart, by package. */
+  const packageDetails = new Map<string, PackageDetails>();
   let servers: ServersState = { error: null, isReading: false, readAt: null, servers: [], unavailable: null };
   let started: StartedServer[] = [];
   let runs: Run[] = [];
@@ -286,13 +336,14 @@ export function createTracker(sources: TrackerSources): Tracker {
   /** Each worktree's last git state, kept for a refresh that does not read it again. */
   const statuses = new Map<string, WorktreeStatus>();
   /**
-   * What identifies a worktree's state: its HEAD, its uncommitted changes, and when each changed file was
-   * last written. The status alone misses a second edit to a file that already has changes.
+   * What identifies a worktree's state: its HEAD, its uncommitted changes, when each changed file was
+   * last written, and the repository's tags. The status alone misses a second edit to a file that already
+   * has changes, and a new release tag moves every package's release position without changing a file.
    */
-  const fingerprintOf = async (path: string, head: string, status: string): Promise<string> => {
+  const fingerprintOf = async (path: string, head: string, status: string, tags: string): Promise<string> => {
     const files = parseStatusPaths(status);
     const stamps = await Promise.all(files.map((file) => stampOf(join(path, file))));
-    return [head, status, ...files.map((file, index) => `${file} ${stamps[index] ?? "gone"}`)].join("\n");
+    return [head, tags, status, ...files.map((file, index) => `${file} ${stamps[index] ?? "gone"}`)].join("\n");
   };
   const listeners = new Set<(state: AppState) => void>();
   const queue: string[] = [];
@@ -301,8 +352,7 @@ export function createTracker(sources: TrackerSources): Tracker {
 
   const current = (): AppState => {
     const list = withTouched([...worktrees.values()], changedFiles);
-    return {
-      attention: findAttention(list),
+    const state = {
       github,
       registry,
       releases: [...releases.values()].map(({ readiness }) => readiness),
@@ -312,6 +362,7 @@ export function createTracker(sources: TrackerSources): Tracker {
       updatedAt,
       worktrees: list,
     };
+    return { ...state, attention: findAttention(state) };
   };
   const emit = (): void => {
     const state = current();
@@ -374,45 +425,58 @@ export function createTracker(sources: TrackerSources): Tracker {
     });
   };
 
-  const drain = async (): Promise<void> => {
-    for (let path = queue.shift(); path !== undefined; path = queue.shift()) {
-      const worktree = worktrees.get(path);
-      if (worktree === undefined) {
-        continue;
-      }
-      worktrees.set(path, { ...worktree, isReading: true });
-      emit();
-      // oxlint-disable-next-line no-await-in-loop -- one worktree at a time, so hub processes never pile up
-      const result = await read(path, sources.run);
-      const latest = worktrees.get(path);
-      if (latest === undefined) {
-        continue;
-      }
-      const split = "packages" in result ? splitSizes(result.packages) : undefined;
-      if (split !== undefined) {
-        sizeRecords.set(path, split.sizes);
-      } else if ("unavailable" in result) {
-        sizeRecords.delete(path);
-      }
-      worktrees.set(path, {
-        ...latest,
-        isReading: false,
-        // A failed read keeps the last packages it had; a worktree that cannot be read at all has none.
-        packages: split !== undefined ? split.packages : "unavailable" in result ? null : latest.packages,
-        packagesError: "error" in result ? result.error : null,
-        packagesUnavailable: "unavailable" in result ? result.unavailable : null,
-        packagesReadAt: now().toISOString(),
-      });
-      emit();
+  const readOne = async (path: string): Promise<PackagesResult> => {
+    try {
+      return await read(path, sources.run);
+    } catch (error) {
+      return { error: `Reading packages failed: ${messageOf(error)}` };
     }
-    draining = undefined;
+  };
+
+  const drain = async (): Promise<void> => {
+    try {
+      for (let path = queue.shift(); path !== undefined; path = queue.shift()) {
+        const worktree = worktrees.get(path);
+        if (worktree === undefined) {
+          continue;
+        }
+        worktrees.set(path, { ...worktree, isReading: true });
+        emit();
+        // oxlint-disable-next-line no-await-in-loop -- one worktree at a time, so hub processes never pile up
+        const result = await readOne(path);
+        const latest = worktrees.get(path);
+        if (latest === undefined) {
+          continue;
+        }
+        const split = "packages" in result ? splitPackages(result.packages) : undefined;
+        if (split !== undefined) {
+          packageDetails.set(path, split.details);
+        } else if ("unavailable" in result) {
+          packageDetails.delete(path);
+        }
+        worktrees.set(path, {
+          ...latest,
+          isReading: false,
+          // A failed read keeps the last packages it had; a worktree that cannot be read at all has none.
+          packages: split !== undefined ? split.packages : "unavailable" in result ? null : latest.packages,
+          packagesError: "error" in result ? result.error : null,
+          packagesUnavailable: "unavailable" in result ? result.unavailable : null,
+          packagesReadAt: now().toISOString(),
+        });
+        emit();
+      }
+    } finally {
+      draining = undefined;
+    }
   };
   let readingGitHub: Promise<void> | undefined;
   const refreshGitHub = async (): Promise<void> => {
     github = { ...github, isReading: true };
     emit();
     try {
-      const result = await readIssues(sources.root, sources.run);
+      const result = await readIssues(sources.root, sources.run).catch((error: unknown): GitHubResult => ({
+        error: `Reading GitHub failed: ${messageOf(error)}`,
+      }));
       github =
         "error" in result
           ? { ...github, error: result.error, isReading: false, readAt: now().toISOString() }
@@ -428,7 +492,9 @@ export function createTracker(sources: TrackerSources): Tracker {
     registry = { ...registry, isReading: true };
     emit();
     try {
-      const result = await askRegistry(sources.root, sources.run);
+      const result = await askRegistry(sources.root, sources.run).catch((error: unknown): RegistryResult => ({
+        error: `Asking npm failed: ${messageOf(error)}`,
+      }));
       const readAt = now().toISOString();
       // A package npm did not answer for keeps the version it last had.
       registry =
@@ -446,7 +512,9 @@ export function createTracker(sources: TrackerSources): Tracker {
     servers = { ...servers, isReading: true };
     emit();
     try {
-      const result = await listServers(sources.root, sources.run);
+      const result = await listServers(sources.root, sources.run).catch((error: unknown): EnvelopeResult<Server> => ({
+        error: `Listing servers failed: ${messageOf(error)}`,
+      }));
       const readAt = now().toISOString();
       servers =
         "results" in result
@@ -526,12 +594,11 @@ export function createTracker(sources: TrackerSources): Tracker {
         ({ path, head }) =>
           force || only === undefined || only.has(path) || !statuses.has(path) || worktrees.get(path)?.head !== head,
       );
-      const read = await Promise.all(
-        reading.map(async ({ path, head }) => {
-          const status = await readWorktreeStatus(path, sources.run);
-          return { fingerprint: await fingerprintOf(path, head, status.status), path, status };
-        }),
-      );
+      const tags = reading.length === 0 ? "" : await readTagsStamp(sources.root, sources.run);
+      const read = await mapAtMost(reading, GIT_READS_AT_ONCE, async ({ path, head }) => {
+        const status = await readWorktreeStatus(path, sources.run);
+        return { fingerprint: await fingerprintOf(path, head, status.status, tags), path, status };
+      });
       const seen = new Set<string>();
       const moved: { path: string; status: string }[] = [];
       let changed = false;
@@ -569,7 +636,9 @@ export function createTracker(sources: TrackerSources): Tracker {
           enqueue(entry.path);
         }
       });
-      const files = await Promise.all(moved.map(({ path, status }) => readChangedFiles(path, status, sources.run)));
+      const files = await mapAtMost(moved, GIT_READS_AT_ONCE, ({ path, status }) =>
+        readChangedFiles(path, status, sources.run),
+      );
       moved.forEach(({ path }, index) => {
         changedFiles.set(path, files[index]!);
         changed = true;
@@ -580,7 +649,7 @@ export function createTracker(sources: TrackerSources): Tracker {
           fingerprints.delete(path);
           statuses.delete(path);
           changedFiles.delete(path);
-          sizeRecords.delete(path);
+          packageDetails.delete(path);
           for (const [key, { readiness }] of releases) {
             if (readiness.worktree === path) {
               releases.delete(key);
@@ -662,7 +731,8 @@ export function createTracker(sources: TrackerSources): Tracker {
       }
       return openFolder(path);
     },
-    sizeRecord: (worktree, name) => sizeRecords.get(worktree)?.get(name),
+    sizeRecord: (worktree, name) => packageDetails.get(worktree)?.sizes.get(name),
+    unreleasedCommits: (worktree, name) => packageDetails.get(worktree)?.commits.get(name),
     releaseReport: (worktree, name) => releases.get(releaseKey(worktree, name))?.report ?? undefined,
     startRun: async ({ command, package: name, worktree: path }) => {
       const worktree = worktrees.get(path);
@@ -697,16 +767,21 @@ export function createTracker(sources: TrackerSources): Tracker {
         steps: [],
         worktree: path,
       };
-      for (const dropped of runs.slice(0, Math.max(0, runs.length + 1 - MAX_RUNS))) {
-        outputs.delete(dropped.id);
+      // Only ended runs are dropped, oldest first: a running one must stay listed to be stopped and to
+      // keep a second run out of its worktree. Runs still going can keep the list past the cap.
+      const finished = runs.filter(({ exitedAt }) => exitedAt !== null);
+      const dropped = new Set(finished.slice(0, Math.max(0, runs.length + 1 - MAX_RUNS)).map(({ id }) => id));
+      for (const id of dropped) {
+        outputs.delete(id);
       }
-      runs = [...runs.slice(Math.max(0, runs.length + 1 - MAX_RUNS)), run];
+      runs = [...runs.filter(({ id }) => !dropped.has(id)), run];
       const log = createOutputLog();
       outputs.set(run.id, log);
       // Listed before the help is read, so a second request for this worktree is refused meanwhile.
       emit();
 
-      const hasSteps = isRelease ? false : await checkEvents(path, sources.run);
+      // A help that cannot be read runs the check plainly, rather than leaving the worktree held by a run that never starts.
+      const hasSteps = isRelease ? false : await checkEvents(path, sources.run).catch(() => false);
       const ended = (code: number | null): void => {
         runProcesses.delete(run.id);
         updateRun(run.id, (latest) => ({ ...latest, exitCode: code, exitedAt: now().toISOString() }));

@@ -1,4 +1,12 @@
+import { createHash } from "node:crypto";
+
 import type { Runner } from "./run.ts";
+
+/** A path in one spelling, since git writes forward slashes on Windows and a drive letter's case varies. */
+export function samePath(path: string): string {
+  const slashed = path.replace(/\\/g, "/").replace(/\/+$/, "");
+  return process.platform === "win32" ? slashed.toLowerCase() : slashed;
+}
 
 /** A worktree as `git worktree list --porcelain` lists it. */
 export interface ListedWorktree {
@@ -62,7 +70,7 @@ export async function listWorktrees(root: string, run: Runner): Promise<ListedWo
 
 /** Cheap state of one worktree, read on every refresh. */
 export interface WorktreeStatus {
-  /** `git status --porcelain` output; a change in it means the worktree changed. */
+  /** `git status --porcelain=v1 -z --untracked-files=all` output; a change in it means the worktree changed. */
   status: string;
   changes: number;
   ahead: number | null;
@@ -77,8 +85,10 @@ export interface WorktreeStatus {
  */
 export async function readWorktreeStatus(path: string, run: Runner): Promise<WorktreeStatus> {
   const [status, remote] = await Promise.all([
-    // Without optional locks, so reading status never rewrites the index, which the app watches.
-    run("git", ["--no-optional-locks", "status", "--porcelain"], path),
+    // Without optional locks, so reading status never rewrites the index, which the app watches. Every
+    // untracked file rather than its folder, so an edit inside a new folder changes the status; and
+    // NUL-separated, so a path is never quoted.
+    run("git", ["--no-optional-locks", "status", "--porcelain=v1", "-z", "--untracked-files=all"], path),
     run("git", ["rev-list", "--left-right", "--count", "origin/main...HEAD"], path),
   ]);
   const counts = remote.isSuccess
@@ -88,32 +98,37 @@ export async function readWorktreeStatus(path: string, run: Runner): Promise<Wor
   return {
     ahead: counts?.ahead ?? null,
     behind: counts?.behind ?? null,
-    changes: text.split("\n").filter((line) => line.trim() !== "").length,
+    changes: parseStatusPaths(text).length,
     status: text,
   };
 }
 
 /**
- * Reads the paths `git status --porcelain` lists, the new path for a rename.
- * @param status Output of `git status --porcelain`.
+ * Reads the paths `git status --porcelain=v1 -z` lists: one per entry, the new path for a rename or a copy.
+ * @param status The command's output.
  * @returns Paths from the worktree's root, with forward slashes.
  */
 export function parseStatusPaths(status: string): string[] {
-  return status
-    .replace(/\r\n/g, "\n")
-    .split("\n")
-    .filter((line) => line.length > 3)
-    .map((line) => {
-      const entry = line.slice(3);
-      const path = entry.includes(" -> ") ? entry.slice(entry.lastIndexOf(" -> ") + 4) : entry;
-      return path.replace(/^"(.*)"$/, "$1");
-    });
+  const fields = status.split("\0");
+  const paths: string[] = [];
+  for (let index = 0; index < fields.length; index += 1) {
+    const entry = fields[index]!;
+    if (entry.length <= 3) {
+      continue;
+    }
+    paths.push(entry.slice(3));
+    // A rename or a copy is followed by the path it came from, in a field of its own.
+    if (entry[0] === "R" || entry[0] === "C" || entry[1] === "R" || entry[1] === "C") {
+      index += 1;
+    }
+  }
+  return paths;
 }
 
 /**
  * Lists the files a worktree's branch changed since it left `main`, from the merge base so that
  * commits landing on `main` afterwards do not count, plus its uncommitted files.
- * @param status The worktree's `git status --porcelain` output, already read.
+ * @param status The worktree's `git status --porcelain=v1 -z` output, already read.
  * @returns The paths, or `null` when the branch could not be compared with `main`.
  */
 export async function readChangedFiles(path: string, status: string, run: Runner): Promise<string[] | null> {
@@ -148,6 +163,15 @@ export function touchedPackages(
     }
   }
   return packages.map(({ package: name }) => name).filter((name) => touched.has(name));
+}
+
+/**
+ * Identifies the repository's tags, which every worktree shares and `hub info` reads a release position from.
+ * @returns A hash of every tag's name and target, or `""` when git cannot list them.
+ */
+export async function readTagsStamp(root: string, run: Runner): Promise<string> {
+  const result = await run("git", ["for-each-ref", "--format=%(objectname) %(refname)", "refs/tags"], root);
+  return result.isSuccess ? createHash("sha256").update(result.stdout).digest("hex") : "";
 }
 
 /**

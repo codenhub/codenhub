@@ -30,6 +30,12 @@ function isText(value: unknown): value is string {
   return typeof value === "string";
 }
 
+const END_STATUSES: readonly unknown[] = ["passed", "failed", "warned", "skipped", "timed-out"];
+
+function isEndStatus(value: unknown): value is Exclude<RunStep["status"], "running"> {
+  return END_STATUSES.includes(value);
+}
+
 /**
  * Creates a reader for the output of `hub <command> --events`.
  *
@@ -70,16 +76,21 @@ export function createEventReader(handlers: {
       event === "package-end" &&
       isText(parsed.package) &&
       isText(parsed.script) &&
-      isText(parsed.status) &&
-      typeof parsed.durationMs === "number"
+      isEndStatus(parsed.status) &&
+      typeof parsed.durationMs === "number" &&
+      Number.isFinite(parsed.durationMs) &&
+      parsed.durationMs >= 0
     ) {
       handlers.onStep({
         durationMs: parsed.durationMs,
         event,
         package: parsed.package,
         script: parsed.script,
-        status: parsed.status as Exclude<RunStep["status"], "running">,
+        status: parsed.status,
       });
+    } else if (event === "log" || event === "output" || event === "package-start" || event === "package-end") {
+      // An event this app reads, with a field it does not: kept as text, so nothing it printed is lost.
+      handlers.onText(line);
     }
     // `summary` repeats the steps, and `end` the exit code, so neither adds anything here.
   };

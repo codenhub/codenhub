@@ -53,8 +53,9 @@ export interface SizeRecord {
 
 /**
  * One package as `hub info --json` reports it. Fields marked optional are absent from a branch whose
- * `hub` predates them. `size` carries only each entrypoint's totals: the rest of the record is large,
- * so the server keeps it and serves it at `GET /api/packages/size`.
+ * `hub` predates them. `size` carries only each entrypoint's totals, and `release` leaves out the list
+ * of unreleased commits: both are large, so the server keeps them and serves them at
+ * `GET /api/packages/size` and `GET /api/packages/commits`.
  */
 export interface PackageInfo {
   package: string;
@@ -73,7 +74,6 @@ export interface PackageInfo {
     tag: string | null;
     commitsSince: number;
     isVersionRaised: boolean;
-    commits?: UnreleasedCommit[];
   } | null;
   translations: {
     count: number;

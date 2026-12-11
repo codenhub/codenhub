@@ -955,7 +955,7 @@ function renderPackage(context: Context, name: string): HTMLElement {
       : [group("Environments", info.environments.length, environmentRows(context, info))]),
     ...(info === undefined ? [] : [checksGroup(context, info.package)]),
     ...(info === undefined || info.isPrivate ? [] : [releaseGroup(context, info.package)]),
-    ...(info?.release?.commits === undefined ? [] : [commitsGroup(context, info.release.commits)]),
+    ...(info?.release ? unreleasedGroup(context, info) : []),
     ...(info === undefined ? [] : [documentationGroup(info)]),
     ...(info?.size ? [sizeGroup(context, info)] : []),
     ...(info === undefined ? [] : [otherWorktreesGroup(context, info.package)]),
@@ -979,6 +979,37 @@ function isWebAddress(value: string | null | undefined): value is string {
 function registryCell(context: Context, info: PackageInfo): HTMLTableCellElement {
   const text = describeRegistry(info, context.state.registry.versions) ?? "";
   return element("td", text === info.version ? "" : "faint", text);
+}
+
+/**
+ * Commit lists the page asked for, by worktree and package, with when that worktree's packages were read;
+ * `commits` keeps the last list while the next loads, and is `null` when the worktree's hub does not list them.
+ */
+const commitLists = new Map<string, { readAt: string | null; commits: UnreleasedCommit[] | null }>();
+
+async function loadCommits(worktree: Worktree, info: PackageInfo, key: string): Promise<void> {
+  const readAt = worktree.packagesReadAt;
+  commitLists.set(key, { commits: commitLists.get(key)?.commits ?? null, readAt });
+  try {
+    const query = new URLSearchParams({ package: info.package, worktree: worktree.path });
+    const answer = await fetch(`/api/packages/commits?${query}`);
+    const commits = answer.ok ? ((await answer.json()) as UnreleasedCommit[]) : null;
+    if (commitLists.get(key)?.readAt === readAt) {
+      commitLists.set(key, { commits, readAt });
+      render();
+    }
+  } catch {
+    // Shown as absent, as from a hub that does not list them; the next read of the packages asks again.
+  }
+}
+
+function unreleasedGroup(context: Context, info: PackageInfo): HTMLElement[] {
+  const key = JSON.stringify([context.worktree.path, info.package]);
+  const loaded = commitLists.get(key);
+  if (loaded?.readAt !== context.worktree.packagesReadAt) {
+    void loadCommits(context.worktree, info, key);
+  }
+  return loaded?.commits ? [commitsGroup(context, loaded.commits)] : [];
 }
 
 function commitsGroup(context: Context, commits: readonly UnreleasedCommit[]): HTMLElement {
