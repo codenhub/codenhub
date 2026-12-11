@@ -356,8 +356,8 @@ describe("createScriptCommand", () => {
           build,
           [
             'import { existsSync, writeFileSync } from "node:fs";',
-            "const [name, other] = process.argv.slice(2);",
-            `const at = (file) => ${JSON.stringify(root)} + "/" + file;`,
+            "const [name, other, folder] = process.argv.slice(2);",
+            'const at = (file) => folder + "/" + file;',
             'writeFileSync(at(name + ".start"), "");',
             "const deadline = Date.now() + 3000;",
             'while (!existsSync(at(other + ".start")) && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 20));',
@@ -367,7 +367,7 @@ describe("createScriptCommand", () => {
         const library = (name: string, other: string): WorkspacePackage => ({
           ...createPackage(name, `packages/${name}`, []),
           directory: join(root, "packages", name),
-          scripts: { build: `"${process.execPath}" "${build}" ${name} ${other}` },
+          scripts: { build: `"${process.execPath}" "${build}" ${name} ${other} "${root}"` },
         });
         const first = library("first", "second");
         const second = library("second", "first");
