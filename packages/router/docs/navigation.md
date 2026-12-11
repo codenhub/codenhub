@@ -92,4 +92,6 @@ const unsubscribe = router.subscribe(async (state) => {
 });
 ```
 
+A route's own fields, such as a view to render, are added by augmenting `RouteOptions`, as `@codenhub/router/react` adds `component`; [Reading the route](react.md#reading-the-route) shows the declaration. Each match exposes them as `match.route.options`.
+
 When a listener returns a promise, as above, the navigation finishes only once it settles, so the browser restores scroll and moves focus after the new page is on screen. `start()` calls may nest, and handling stops when each returned function has been called. Without the Navigation API, `start()` throws `router.unsupported_browser`.
