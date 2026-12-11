@@ -413,7 +413,13 @@ const navigation = createMemoryNavigation("/notes/42");
 const router = createRouter({ routes, navigation });
 render(<RouterProvider router={router} />);
 
-await act(() => router.navigate("/notes/:id", { params: { id: "7" } }));
+// The navigation finishes once React renders the new page, which `act` does only after its callback
+// returns, so start it inside `act` and await it afterwards. Returning it from `act` never settles.
+let done: Promise<boolean> = Promise.resolve(false);
+await act(async () => {
+  done = router.navigate("/notes/:id", { params: { id: "7" } });
+});
+expect(await done).toBe(true);
 ```
 
 It starts at the given path on `http://localhost`, and its `navigate()`, `back()`, `forward()`, and `reload()` behave as the browser's do for the router. jsdom does not follow link clicks, so navigate from the test instead of clicking a `<Link>`.
