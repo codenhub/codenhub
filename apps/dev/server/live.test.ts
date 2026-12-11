@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppState } from "../shared/types.ts";
 import { worktree } from "./fixtures.ts";
 import {
+  createTreeWatcher,
   isWorktreeChange,
   POLL_MS,
   readCommonChange,
@@ -60,6 +61,22 @@ describe("readCommonChange", () => {
   });
 });
 
+describe("createTreeWatcher", () => {
+  it("watches the folder and every folder in it, but those ignored, through Node's own watch", () => {
+    const watchFolder = vi.fn(() => ({ on: vi.fn(), close: vi.fn() }));
+    const ignore = (file: string): boolean => file === "node_modules";
+
+    createTreeWatcher(watchFolder as never)(
+      "/wt",
+      () => {},
+      () => {},
+      ignore,
+    );
+
+    expect(watchFolder).toHaveBeenCalledWith("/wt", { ignore, recursive: true }, expect.any(Function));
+  });
+});
+
 describe("startLive", () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -82,13 +99,16 @@ describe("startLive", () => {
         return () => listeners.delete(listener);
       },
     };
-    const watched = new Map<string, { change: (file: string | null) => void; fail: (error: Error) => void }>();
+    const watched = new Map<
+      string,
+      { change: (file: string | null) => void; fail: (error: Error) => void; ignore: (file: string) => boolean }
+    >();
     const closed: string[] = [];
-    const watch: FolderWatcher = (path, onChange, onError) => {
+    const watch: FolderWatcher = (path, onChange, onError, ignore) => {
       if (failing.includes(path)) {
         throw new Error("too many watchers");
       }
-      watched.set(path, { change: onChange, fail: onError });
+      watched.set(path, { change: onChange, fail: onError, ignore });
       return { close: () => closed.push(path) };
     };
     const log = vi.fn();
@@ -120,6 +140,25 @@ describe("startLive", () => {
     const options = call?.[0] as { only?: ReadonlySet<string> } | undefined;
     return options?.only === undefined ? undefined : [...options.only];
   };
+
+  it("watches no folder whose changes it leaves out, so Linux never adds a watch for each one", () => {
+    const { watched } = setup();
+    const worktreeIgnores = watched.get("/wt/feature")!.ignore;
+    const commonIgnores = watched.get("/repo/.git")!.ignore;
+
+    expect(
+      ["node_modules", "packages/error/node_modules", "packages\\error\\dist", ".git"].map(worktreeIgnores),
+    ).toEqual([true, true, true, true]);
+    expect(["packages", "packages/error/src", "apps/docs"].map(worktreeIgnores)).toEqual([false, false, false]);
+    expect(["objects", "objects/ab", "logs"].map(commonIgnores)).toEqual([true, true, true]);
+    expect(["refs", "refs/remotes", "worktrees", "worktrees/feature", "codenhub"].map(commonIgnores)).toEqual([
+      false,
+      false,
+      false,
+      false,
+      false,
+    ]);
+  });
 
   it("reads a worktree once shortly after a burst of changes to its files", async () => {
     const { tick, tracker, watched } = setup();

@@ -94,20 +94,34 @@ export function readCommonChange(file: string | null): CommonChange | null {
   return first === "HEAD" || first === "index" ? { kind: "main" } : { kind: "all" };
 }
 
-/** Starts watching a folder and every folder in it; replaced in tests. */
+/** Folders of the shared git folder whose changes `readCommonChange` leaves out, and which are never watched. */
+const IGNORED_COMMON = new Set(["objects", "logs"]);
+
+/**
+ * Starts watching a folder and every folder in it but those `ignore` names, by their path from the folder;
+ * replaced in tests.
+ */
 export type FolderWatcher = (
   path: string,
   onChange: (file: string | null) => void,
   onError: (error: Error) => void,
+  ignore: (file: string) => boolean,
 ) => { close(): void };
 
-const watchTree: FolderWatcher = (path, onChange, onError) => {
-  const watcher = watchFolder(path, { recursive: true }, (_event, file) => {
-    onChange(file === null ? null : String(file));
-  });
-  watcher.on("error", onError);
-  return watcher;
-};
+/**
+ * Creates the watcher of a folder and every folder in it, through Node's own recursive watch. Folders it
+ * ignores are left out before they are watched: on Linux, Node adds a watch for each folder, so filtering
+ * changes afterwards would still walk every folder of `node_modules`.
+ */
+export function createTreeWatcher(watch: typeof watchFolder = watchFolder): FolderWatcher {
+  return (path, onChange, onError, ignore) => {
+    const watcher = watch(path, { ignore, recursive: true }, (_event, file) => {
+      onChange(file === null ? null : String(file));
+    });
+    watcher.on("error", onError);
+    return watcher;
+  };
+}
 
 /** Keeps the tracker current from changes on disk. */
 export interface Live {
@@ -140,7 +154,7 @@ export interface LiveOptions {
  */
 export function startLive(options: LiveOptions): Live {
   const { tracker, commonDir } = options;
-  const watch = options.watch ?? watchTree;
+  const watch = options.watch ?? createTreeWatcher();
   const readGitDir = options.readGitDir ?? ((file: string) => readFile(file, "utf8"));
   const log = options.log ?? ((message: string) => console.error(message));
   const now = options.now ?? Date.now;
@@ -238,6 +252,7 @@ export function startLive(options: LiveOptions): Live {
             log(`Stopped watching ${path} (${error.message}); reading it every five seconds instead.`);
             forget(path);
           },
+          (file) => !isWorktreeChange(file),
         ),
       );
     } catch (error) {
@@ -298,6 +313,7 @@ export function startLive(options: LiveOptions): Live {
           common?.close();
           isCommonWatched = false;
         },
+        (file) => IGNORED_COMMON.has(segments(file)[0] ?? ""),
       );
       isCommonWatched = true;
     } catch (error) {
