@@ -1,12 +1,13 @@
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { constants, tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   isRecordedProcess,
   readServerEntries,
+  removeServerEntryOnInterrupt,
   SERVER_ENTRY_VERSION,
   writeServerEntry,
   type ServerEntry,
@@ -49,6 +50,50 @@ describe("server registry", () => {
 
   it("reads nothing when no server was ever recorded", () => {
     expect(readServerEntries(directory)).toEqual([]);
+  });
+});
+
+describe("removeServerEntryOnInterrupt", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  async function interrupt(platform: NodeJS.Platform) {
+    const file = writeServerEntry(directory, entry);
+    const steps: string[] = [];
+    let exited: () => void = () => {};
+    const hasExited = new Promise<void>((resolve) => {
+      exited = resolve;
+    });
+    vi.spyOn(process, "exit").mockImplementation(((code?: number) => {
+      steps.push(`exit ${code} with the entry ${existsSync(file) ? "kept" : "removed"}`);
+      exited();
+    }) as typeof process.exit);
+    const stopWatching = removeServerEntryOnInterrupt(
+      file,
+      async () => {
+        steps.push(`stop the server with the entry ${existsSync(file) ? "kept" : "removed"}`);
+      },
+      platform,
+    );
+    try {
+      process.emit("SIGTERM", "SIGTERM");
+      await hasExited;
+    } finally {
+      stopWatching();
+    }
+    return steps;
+  }
+
+  it("on posix, stops the server's process tree before removing its entry and exiting, so it does not outlive hub", async () => {
+    expect(await interrupt("linux")).toEqual([
+      "stop the server with the entry kept",
+      `exit ${128 + constants.signals.SIGTERM} with the entry removed`,
+    ]);
+  });
+
+  it("on Windows, leaves the server to the console event it receives itself", async () => {
+    expect(await interrupt("win32")).toEqual([`exit ${128 + constants.signals.SIGTERM} with the entry removed`]);
   });
 });
 

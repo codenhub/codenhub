@@ -1,5 +1,5 @@
 import { mapConcurrent, mapSeries } from "../process/concurrency.ts";
-import { formatCommand, type CommandSpec, execute } from "../process/execute.ts";
+import { formatCommand, type CommandSpec, execute, stopProcessTreeAndWait } from "../process/execute.ts";
 import { buildScriptSpec } from "../process/script-runner.ts";
 import { shareWorkers, type WorkerPool } from "../process/worker-budget.ts";
 import { prepareCapturedOutput } from "../reporting/captured-output.ts";
@@ -220,7 +220,10 @@ export async function runPackageBatch(
                   version: SERVER_ENTRY_VERSION,
                   worktree: context.workspace.root.replaceAll("\\", "/"),
                 });
-                stopWatching = entryFile === undefined ? undefined : removeServerEntryOnInterrupt(entryFile);
+                stopWatching =
+                  entryFile === undefined
+                    ? undefined
+                    : removeServerEntryOnInterrupt(entryFile, async () => stopProcessTreeAndWait(pid));
               },
         ...childOutput(context, settings.streams, workspacePackage.name),
         timeoutMs: timeouts.get(workspacePackage.name),

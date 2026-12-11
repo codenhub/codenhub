@@ -95,25 +95,43 @@ const INTERRUPTIONS: readonly NodeJS.Signals[] =
  * may take.
  *
  * Listening replaces Node's own exit on those signals, so `hub` then exits as it would
- * have, with 128 plus the signal's number. The server receives the terminal's Ctrl+C
- * itself, as before.
+ * have, with 128 plus the signal's number. Elsewhere than on Windows, the server is
+ * stopped first: a signal sent to `hub` alone, such as `kill <pid>`, does not reach it,
+ * and it would keep running without its entry. On Windows each of these signals is a
+ * console event the server receives itself, as it receives the terminal's Ctrl+C.
  * @param file From {@link writeServerEntry}.
+ * @param stopServer Stops the server's process tree, resolving once it is done.
+ * @param platform The system `hub` runs on, replaced in tests.
  * @returns Stops listening, once the server has exited.
  */
-export function removeServerEntryOnInterrupt(file: string): () => void {
-  const onSignal = (signal: NodeJS.Signals): void => {
+export function removeServerEntryOnInterrupt(
+  file: string,
+  stopServer: () => Promise<unknown>,
+  platform: NodeJS.Platform = process.platform,
+): () => void {
+  let isStopping = false;
+  const onSignal = async (signal: NodeJS.Signals): Promise<void> => {
+    // A second Ctrl+C while the server stops changes nothing: the stop has its own time limit.
+    if (isStopping) {
+      return;
+    }
+    isStopping = true;
     try {
+      if (platform !== "win32") {
+        await stopServer().catch(() => undefined);
+      }
       removeServerEntry(file);
     } finally {
       process.exit(128 + (constants.signals[signal] ?? 0));
     }
   };
+  const listener = (signal: NodeJS.Signals): void => void onSignal(signal);
   for (const signal of INTERRUPTIONS) {
-    process.on(signal, onSignal);
+    process.on(signal, listener);
   }
   return () => {
     for (const signal of INTERRUPTIONS) {
-      process.off(signal, onSignal);
+      process.off(signal, listener);
     }
   };
 }
