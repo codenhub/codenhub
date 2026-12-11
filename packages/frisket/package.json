@@ -24,6 +24,7 @@
   },
   "files": [
     "dist",
+    "!dist/cli.d.ts",
     "docs",
     "!docs/internal",
     "llms.txt",
@@ -55,8 +56,7 @@
     "access": "public"
   },
   "scripts": {
-    "build": "tsdown src/index.ts src/postcss.ts src/vite.ts --format esm --dts --clean --no-fixed-extension --deps.always-bundle @codenhub/file-scanner && pnpm build:cli",
-    "build:cli": "tsdown src/cli.ts --format esm --no-clean --no-fixed-extension --no-dts --deps.always-bundle @codenhub/file-scanner",
+    "build": "tsdown src/index.ts src/postcss.ts src/vite.ts src/cli.ts --format esm --dts --clean --no-fixed-extension --deps.always-bundle @codenhub/file-scanner",
     "prepublishOnly": "pnpm build && pnpm typecheck",
     "status:npm": "npm view frisket version dist-tags time --json && npm dist-tag ls frisket && npm access get status frisket",
     "status:pack": "npm pack --dry-run --ignore-scripts",
