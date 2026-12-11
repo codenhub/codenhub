@@ -48,6 +48,8 @@ export class FakeNavigation extends EventTarget {
   private entries: Entry[];
   private index = 0;
   private nextKey = 1;
+  // Aborts the navigation whose handlers are still running, as a newer navigation does in browsers.
+  private abortOngoing: (() => void) | null = null;
 
   constructor(url = "https://app.test/") {
     super();
@@ -188,6 +190,9 @@ export class FakeNavigation extends EventTarget {
   }
 
   private run(init: FakeNavigateEventInit): FakeResult {
+    this.abortOngoing?.();
+    this.abortOngoing = null;
+    const controller = new AbortController();
     const handlers: NavigationInterceptHandler[] = [];
     let isPrevented = false;
     const event = Object.assign(new Event("navigate", { cancelable: init.isCancelable }), {
@@ -199,6 +204,7 @@ export class FakeNavigation extends EventTarget {
       formData: init.formData ?? null,
       info: init.info,
       userInitiated: false,
+      signal: controller.signal,
       intercept: (options: NavigationInterceptOptions = {}) => {
         this.interceptions.push({ url: init.url, scroll: options.scroll, focusReset: options.focusReset });
         if (options.handler !== undefined) {
@@ -226,10 +232,27 @@ export class FakeNavigation extends EventTarget {
     }
     this.commit(init);
     const entry = this.currentEntry as unknown as NavigationHistoryEntry;
-    const finished = (async (): Promise<NavigationHistoryEntry> => {
-      await Promise.all(handlers.map((handler) => handler()));
-      return entry;
-    })();
+    const finished = new Promise<NavigationHistoryEntry>((resolve, reject) => {
+      const abort = (): void => {
+        controller.abort(abortError());
+        reject(abortError());
+      };
+      this.abortOngoing = abort;
+      // A handler that settles after a newer navigation began neither settles this one again nor clears
+      // the newer one.
+      void (async () => {
+        try {
+          await Promise.all(handlers.map((handler) => handler()));
+          resolve(entry);
+        } catch (error) {
+          reject(error);
+        } finally {
+          if (this.abortOngoing === abort) {
+            this.abortOngoing = null;
+          }
+        }
+      })();
+    });
     return { committed: Promise.resolve(entry), finished: handled(finished) };
   }
 }

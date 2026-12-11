@@ -43,3 +43,23 @@ it("resolves a path against http://localhost", () => {
   expect(createMemoryNavigation("/a?b=1").currentEntry?.url).toBe("http://localhost/a?b=1");
   expect(createMemoryNavigation().currentEntry?.url).toBe("http://localhost/");
 });
+
+it("aborts a navigation still running when a newer one starts, as browsers do", async () => {
+  const navigation = createMemoryNavigation("/");
+  const slow = Promise.withResolvers<void>();
+  let signal: AbortSignal | undefined;
+  navigation.addEventListener("navigate", (event) => {
+    const { destination } = event as NavigateEvent;
+    if (destination.url.endsWith("/a")) {
+      signal = (event as NavigateEvent).signal;
+    }
+    (event as NavigateEvent).intercept({ handler: () => (destination.url.endsWith("/a") ? slow.promise : undefined) });
+  });
+  const first = navigation.navigate("/a");
+  const second = navigation.navigate("/b");
+  await expect(first.finished).rejects.toMatchObject({ name: "AbortError" });
+  expect(signal?.aborted).toBe(true);
+  slow.resolve();
+  await expect(second.finished).resolves.toMatchObject({ url: "http://localhost/b" });
+  expect(navigation.currentEntry?.url).toBe("http://localhost/b");
+});
