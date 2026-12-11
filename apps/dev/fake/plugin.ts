@@ -4,7 +4,21 @@ import type { Plugin } from "vite";
 
 import { findAttention, lastOutcomes } from "../server/attention.ts";
 import { server as listedServer, run as fakeRun } from "../server/fixtures.ts";
-import type { AppState, PackageInfo, Run, SizeRecord, StartedServer, UnreleasedCommit } from "../shared/types.ts";
+import { INVALID_REQUEST, isActionPath, readActionRequest } from "../shared/requests.ts";
+import type {
+  ActionPath,
+  ActionRequests,
+  AppState,
+  PackageInfo,
+  Run,
+  SizeRecord,
+  StartedServer,
+  StartRunRequest,
+  StartServerRequest,
+  StopRunRequest,
+  StopServerRequest,
+  UnreleasedCommit,
+} from "../shared/types.ts";
 import { RELEASE_COMMAND, RUN_COMMANDS } from "../shared/types.ts";
 import { CHECK_LINES, DEFAULT_SCENARIO, type FakeData, releaseOf, SCENARIOS } from "./scenarios.ts";
 
@@ -55,14 +69,13 @@ function openStream(response: ServerResponse): void {
   });
 }
 
-async function readJson(request: IncomingMessage): Promise<Record<string, unknown> | null> {
+async function readJson(request: IncomingMessage): Promise<unknown> {
   const chunks: Buffer[] = [];
   for await (const chunk of request) {
     chunks.push(chunk as Buffer);
   }
   try {
-    const body: unknown = JSON.parse(Buffer.concat(chunks).toString("utf8"));
-    return typeof body === "object" && body !== null && !Array.isArray(body) ? (body as Record<string, unknown>) : null;
+    return JSON.parse(Buffer.concat(chunks).toString("utf8")) as unknown;
   } catch {
     return null;
   }
@@ -185,7 +198,7 @@ export function createFakeApp({ now = () => new Date(), scenario = DEFAULT_SCENA
       ({ package: name }) => name === url.searchParams.get("package"),
     );
 
-  function startRun(body: Record<string, unknown>): string | null {
+  function startRun(body: StartRunRequest): string | null {
     const worktree = worktreeAt(body.worktree);
     if (worktree === undefined) {
       return "No worktree here has that path.";
@@ -252,7 +265,7 @@ export function createFakeApp({ now = () => new Date(), scenario = DEFAULT_SCENA
     return null;
   }
 
-  function stopRun(body: Record<string, unknown>): string | null {
+  function stopRun(body: StopRunRequest): string | null {
     const going = data.state.runs.find(({ id }) => id === body.id);
     if (going === undefined) {
       return "The app has no run by that ID.";
@@ -266,7 +279,7 @@ export function createFakeApp({ now = () => new Date(), scenario = DEFAULT_SCENA
     return null;
   }
 
-  function startServer(body: Record<string, unknown>): string | null {
+  function startServer(body: StartServerRequest): string | null {
     const worktree = worktreeAt(body.worktree);
     if (worktree === undefined) {
       return "No worktree here has that path.";
@@ -328,7 +341,7 @@ export function createFakeApp({ now = () => new Date(), scenario = DEFAULT_SCENA
     return null;
   }
 
-  function stopServer(body: Record<string, unknown>): string | null {
+  function stopServer(body: StopServerRequest): string | null {
     const listed = data.state.servers.servers.find(({ pid }) => pid === body.pid);
     if (listed === undefined) {
       return `No server listed here has process ID ${String(body.pid)}.`;
@@ -366,13 +379,25 @@ export function createFakeApp({ now = () => new Date(), scenario = DEFAULT_SCENA
   }
 
   // Each with the status the app answers once it acted: 202 for what it started, 200 for what it stopped.
-  const ACTIONS: Record<string, [(body: Record<string, unknown>) => string | null, number]> = {
+  const ACTIONS: { [Path in ActionPath]: [(body: ActionRequests[Path]) => string | null, number] } = {
     "/api/open": [(body) => (worktreeAt(body.worktree) === undefined ? "No worktree here has that path." : null), 202],
     "/api/runs": [startRun, 202],
     "/api/runs/stop": [stopRun, 200],
     "/api/servers": [startServer, 202],
     "/api/servers/stop": [stopServer, 200],
   };
+
+  /** Reads an action's body as the app does, and acts on it, or answers why it cannot. */
+  function act<Path extends ActionPath>(path: Path, body: unknown, response: ServerResponse): void {
+    const read = readActionRequest(path, body);
+    if (read === null) {
+      send(response, 400, INVALID_REQUEST[path]);
+      return;
+    }
+    const [handler, status] = ACTIONS[path];
+    const refusal = handler(read);
+    send(response, refusal === null ? status : 409, refusal ?? "");
+  }
 
   async function handleApi(request: IncomingMessage, response: ServerResponse, url: URL): Promise<void> {
     const route = `${request.method} ${url.pathname}`;
@@ -415,15 +440,8 @@ export function createFakeApp({ now = () => new Date(), scenario = DEFAULT_SCENA
       data.state = { ...data.state, updatedAt: now().toISOString() };
       changed();
       send(response, 202, "");
-    } else if (request.method === "POST" && ACTIONS[url.pathname] !== undefined) {
-      const body = await readJson(request);
-      if (body === null) {
-        send(response, 400, "Send a JSON body naming what to act on.");
-        return;
-      }
-      const [act, status] = ACTIONS[url.pathname]!;
-      const refusal = act(body);
-      send(response, refusal === null ? status : 409, refusal ?? "");
+    } else if (request.method === "POST" && isActionPath(url.pathname)) {
+      act(url.pathname, await readJson(request), response);
     } else {
       send(response, 404, "Not found");
     }

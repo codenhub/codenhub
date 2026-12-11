@@ -2,6 +2,8 @@ import { readFile } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { extname, join, normalize, sep } from "node:path";
 
+import { INVALID_REQUEST, isActionPath, readActionRequest } from "../shared/requests.ts";
+import type { ActionPath, ActionRequests } from "../shared/types.ts";
 import {
   contentSecurityPolicy,
   HOST,
@@ -195,6 +197,39 @@ export function createRequestHandler(
     return true;
   }
 
+  /** Each action, with the status the app answers once it acted: 202 for what it started, 200 for what it stopped. */
+  const ACTIONS: {
+    [Path in ActionPath]: [(body: ActionRequests[Path]) => Promise<string | null> | string | null, number];
+  } = {
+    "/api/open": [({ worktree }) => tracker.openInEditor(worktree), 202],
+    "/api/runs": [(body) => tracker.startRun(body), 202],
+    "/api/runs/stop": [({ id }) => tracker.stopRun(id), 200],
+    "/api/servers": [(body) => tracker.startServer(body), 202],
+    "/api/servers/stop": [({ pid }) => tracker.stopServer(pid), 200],
+  };
+
+  /** Reads an action's body as the request its address names, and acts on it, or answers why it cannot. */
+  async function act<Path extends ActionPath>(
+    path: Path,
+    request: IncomingMessage,
+    response: ServerResponse,
+  ): Promise<void> {
+    let body: unknown;
+    try {
+      body = await readJson(request);
+    } catch {
+      body = null;
+    }
+    const read = readActionRequest(path, body);
+    if (read === null) {
+      send(response, 400, INVALID_REQUEST[path]);
+      return;
+    }
+    const [handler, status] = ACTIONS[path];
+    const failure = await handler(read);
+    send(response, failure === null ? status : 409, failure ?? "");
+  }
+
   async function handle(request: IncomingMessage, response: ServerResponse): Promise<void> {
     if (!isAllowedHost(request.headers.host)) {
       send(response, 421, "This app answers only at http://127.0.0.1:4300.");
@@ -246,93 +281,11 @@ export function createRequestHandler(
       (url.pathname === "/api/servers/output" || url.pathname === "/api/runs/output")
     ) {
       streamOutput(request, response, url.searchParams.get("id") ?? "");
-    } else if (request.method === "POST" && url.pathname === "/api/servers") {
+    } else if (request.method === "POST" && isActionPath(url.pathname)) {
       if (!mayAct(request, response)) {
         return;
       }
-      let body: { worktree?: unknown; package?: unknown; script?: unknown } | null;
-      try {
-        body = (await readJson(request)) as typeof body;
-      } catch {
-        body = null;
-      }
-      const { package: name, script, worktree } = body ?? {};
-      if (typeof worktree !== "string" || typeof name !== "string" || typeof script !== "string") {
-        send(response, 400, "Send a JSON body with the worktree, package, and script to start.");
-        return;
-      }
-      const failure = tracker.startServer({ package: name, script, worktree });
-      send(response, failure === null ? 202 : 409, failure ?? "");
-    } else if (request.method === "POST" && url.pathname === "/api/servers/stop") {
-      if (!mayAct(request, response)) {
-        return;
-      }
-      let pid: unknown;
-      try {
-        pid = ((await readJson(request)) as { pid?: unknown } | null)?.pid;
-      } catch {
-        send(response, 400, "Send a JSON body with the process ID to stop.");
-        return;
-      }
-      if (typeof pid !== "number" || !Number.isInteger(pid) || pid <= 0) {
-        send(response, 400, "Send a JSON body with the process ID to stop.");
-        return;
-      }
-      const failure = await tracker.stopServer(pid);
-      send(response, failure === null ? 200 : 409, failure ?? "");
-    } else if (request.method === "POST" && url.pathname === "/api/runs") {
-      if (!mayAct(request, response)) {
-        return;
-      }
-      let body: { worktree?: unknown; command?: unknown; package?: unknown } | null;
-      try {
-        body = (await readJson(request)) as typeof body;
-      } catch {
-        body = null;
-      }
-      const { command, package: name = null, worktree } = body ?? {};
-      if (typeof worktree !== "string" || typeof command !== "string" || (name !== null && typeof name !== "string")) {
-        send(
-          response,
-          400,
-          "Send a JSON body with the worktree, the command, and the package or null for all of them.",
-        );
-        return;
-      }
-      const failure = await tracker.startRun({ command, package: name, worktree });
-      send(response, failure === null ? 202 : 409, failure ?? "");
-    } else if (request.method === "POST" && url.pathname === "/api/runs/stop") {
-      if (!mayAct(request, response)) {
-        return;
-      }
-      let id: unknown;
-      try {
-        id = ((await readJson(request)) as { id?: unknown } | null)?.id;
-      } catch {
-        id = undefined;
-      }
-      if (typeof id !== "string") {
-        send(response, 400, "Send a JSON body with the ID of the run to stop.");
-        return;
-      }
-      const failure = await tracker.stopRun(id);
-      send(response, failure === null ? 200 : 409, failure ?? "");
-    } else if (request.method === "POST" && url.pathname === "/api/open") {
-      if (!mayAct(request, response)) {
-        return;
-      }
-      let worktree: unknown;
-      try {
-        worktree = ((await readJson(request)) as { worktree?: unknown } | null)?.worktree;
-      } catch {
-        worktree = undefined;
-      }
-      if (typeof worktree !== "string") {
-        send(response, 400, "Send a JSON body with the path of the worktree to open.");
-        return;
-      }
-      const failure = await tracker.openInEditor(worktree);
-      send(response, failure === null ? 202 : 409, failure ?? "");
+      await act(url.pathname, request, response);
     } else if (request.method === "GET" && !url.pathname.startsWith("/api/")) {
       await serveFile(response, url.pathname);
     } else {

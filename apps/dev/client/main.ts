@@ -20,7 +20,7 @@ import type {
   Worktree,
 } from "../shared/types.ts";
 import { RELEASE_COMMAND, RUN_COMMANDS } from "../shared/types.ts";
-import { createApi, readToken } from "./api.ts";
+import { createApi, readToken, type ActResult } from "./api.ts";
 import {
   describeAge,
   describeChanges,
@@ -1087,7 +1087,7 @@ function releaseGroup(context: Context, name: string): HTMLElement {
       run.exitedAt === null,
   );
   const button = actionButton("Check release readiness", "ic-play", (target) => {
-    void act("/api/runs", { command: RELEASE_COMMAND, package: name, worktree: worktree.path }, target);
+    void act(() => api.startRun({ command: RELEASE_COMMAND, package: name, worktree: worktree.path }), target);
   });
   const content: Node[] = [
     element(
@@ -1373,9 +1373,9 @@ const NO_TOKEN =
   "Open the app from the address it printed, which carries its token, to start or stop servers and checks, or open the editor.";
 
 /** Sends a request that starts or stops something, and says why when the app refuses it. */
-async function act(url: string, body: unknown, button: HTMLButtonElement): Promise<void> {
+async function act(request: () => Promise<ActResult>, button: HTMLButtonElement): Promise<void> {
   button.disabled = true;
-  const result = await api.act(url, body);
+  const result = await request();
   if (!result.ok) {
     alert(result.refusal);
   }
@@ -1402,14 +1402,14 @@ function stopButton(server: Server, where: string): HTMLButtonElement {
     const ports = server.ports.length === 0 ? "" : ` on ${server.ports.map((port) => `:${port}`).join(", ")}`;
     const question = `Stop ${describeServer(server)}${ports} in ${where}?\n\nThis ends process ${server.pid} and every process it started.`;
     if (confirm(question)) {
-      void act("/api/servers/stop", { pid: server.pid }, button);
+      void act(() => api.stopServer({ pid: server.pid }), button);
     }
   });
 }
 
 function startButton(worktree: Worktree, name: string, script: string): HTMLButtonElement {
   return actionButton("Start", "ic-play", (button) => {
-    void act("/api/servers", { package: name, script, worktree: worktree.path }, button);
+    void act(() => api.startServer({ package: name, script, worktree: worktree.path }), button);
   });
 }
 
@@ -1682,20 +1682,20 @@ function stepStatusCell(step: RunStep): HTMLElement {
 
 function openButton(worktree: Worktree): HTMLButtonElement {
   return actionButton("Open in editor", "ic-folder-open", (button) => {
-    void act("/api/open", { worktree: worktree.path }, button);
+    void act(() => api.open({ worktree: worktree.path }), button);
   });
 }
 
 function runButton(worktree: Worktree, command: string, name: string | null): HTMLButtonElement {
   return actionButton(command, "ic-play", (button) => {
-    void act("/api/runs", { command, package: name, worktree: worktree.path }, button);
+    void act(() => api.startRun({ command, package: name, worktree: worktree.path }), button);
   });
 }
 
 function stopRunButton(run: Run): HTMLButtonElement {
   return actionButton("Stop", "ic-square", (button) => {
     if (confirm(`Stop ${describeRun(run)}?\n\nThis ends the run and every process it started.`)) {
-      void act("/api/runs/stop", { id: run.id }, button);
+      void act(() => api.stopRun({ id: run.id }), button);
     }
   });
 }

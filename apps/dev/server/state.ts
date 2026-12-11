@@ -20,6 +20,8 @@ import {
   type ServersState,
   type SizeRecord,
   type StartedServer,
+  type StartRunRequest,
+  type StartServerRequest,
   type UnreleasedCommit,
   type Worktree,
 } from "../shared/types.ts";
@@ -206,13 +208,6 @@ function summarizeRelease(report: ReleaseReport): NonNullable<ReleaseReadiness["
  */
 export const STARTING_SERVERS_MAX_AGE_MS = 3_000;
 
-/** What starting a server names: an environment of a package, in a worktree. */
-export interface StartRequest {
-  worktree: string;
-  package: string;
-  script: string;
-}
-
 /**
  * Which packages a worktree's changes touch, by the folders packages live in. The worktree's own packages
  * say where a package it adds lives; the main checkout's say it for a branch whose `hub` cannot report
@@ -233,15 +228,7 @@ function touchedBy(
   return touchedPackages(files, [...folders.values()]);
 }
 
-/** What running a check names: a command, for a package or the whole worktree, in a worktree. */
-export interface RunRequest {
-  worktree: string;
-  command: string;
-  /** Package to run it for, or `null` for the whole worktree. */
-  package: string | null;
-}
-
-function sameStart(a: StartRequest, b: StartRequest): boolean {
+function sameStart(a: StartServerRequest, b: StartServerRequest): boolean {
   return a.worktree === b.worktree && a.package === b.package && a.script === b.script;
 }
 
@@ -265,13 +252,13 @@ export interface Tracker {
    * Starts a package's environment in a worktree, through that worktree's `hub`.
    * @returns `null` once started, or why it was not.
    */
-  startServer(request: StartRequest): string | null;
+  startServer(request: StartServerRequest): string | null;
   /**
    * Runs a check in a worktree, through that worktree's `hub`. One run at a time per worktree,
    * since two would build the same packages at once.
    * @returns `null` once started, or why it was not.
    */
-  startRun(request: RunRequest): Promise<string | null>;
+  startRun(request: StartRunRequest): Promise<string | null>;
   /**
    * Stops a run the app started, and every process it started.
    * @returns `null` once stopped, or why it was not.

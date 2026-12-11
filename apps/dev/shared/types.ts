@@ -366,3 +366,48 @@ export interface AppState {
   /** When the worktree list was last read, as an ISO timestamp. */
   updatedAt: string;
 }
+
+/** `POST /api/servers`: starts a package's environment in a worktree, through that worktree's `hub`. */
+export interface StartServerRequest {
+  worktree: string;
+  package: string;
+  /** Package script: an environment the package defines, such as `dev`. */
+  script: string;
+}
+
+/** `POST /api/servers/stop`: stops a server the server list shows. */
+export interface StopServerRequest {
+  /** Process ID, as the server list shows it. */
+  pid: number;
+}
+
+/** `POST /api/runs`: runs a check, or the release readiness report, in a worktree. */
+export interface StartRunRequest {
+  worktree: string;
+  /** A command of `RUN_COMMANDS`, or `RELEASE_COMMAND`; the app refuses any other. */
+  command: string;
+  /** Package to run it for, or `null` for the whole worktree. */
+  package: string | null;
+}
+
+/** `POST /api/runs/stop`: stops a run the app started. */
+export interface StopRunRequest {
+  id: string;
+}
+
+/** `POST /api/open`: opens a worktree the app lists in the editor. */
+export interface OpenRequest {
+  worktree: string;
+}
+
+/** The body each action takes, by its address. */
+export interface ActionRequests {
+  "/api/servers": StartServerRequest;
+  "/api/servers/stop": StopServerRequest;
+  "/api/runs": StartRunRequest;
+  "/api/runs/stop": StopRunRequest;
+  "/api/open": OpenRequest;
+}
+
+/** The address of an action that starts or stops something. */
+export type ActionPath = keyof ActionRequests;

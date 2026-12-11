@@ -135,6 +135,13 @@ describe("actions", () => {
     const base = await serve();
     expect((await fetch(`${base}/api/runs`, { body: "[]", method: "POST" })).status).toBe(400);
   });
+
+  it("refuses a body that is not what the action names with 400, in the app's words", async () => {
+    const base = await serve();
+    const answer = await post(base, "/api/servers/stop", { id: "1" });
+    expect(answer.status).toBe(400);
+    expect(await answer.text()).toBe("Send a JSON body with the process ID to stop.");
+  });
 });
 
 describe("on demand", () => {

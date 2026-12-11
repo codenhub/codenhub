@@ -1,4 +1,14 @@
-import type { SizeRecord, UnreleasedCommit } from "../shared/types.ts";
+import type {
+  ActionPath,
+  ActionRequests,
+  OpenRequest,
+  SizeRecord,
+  StartRunRequest,
+  StartServerRequest,
+  StopRunRequest,
+  StopServerRequest,
+  UnreleasedCommit,
+} from "../shared/types.ts";
 
 // The page's requests to the app, apart from the DOM: the view decides how an answer shows.
 
@@ -60,7 +70,16 @@ function reasonOf(status: number): RefusalReason {
 }
 
 export interface Api {
-  act: (path: string, body: unknown) => Promise<ActResult>;
+  /** Starts a package's environment in a worktree. */
+  startServer: (request: StartServerRequest) => Promise<ActResult>;
+  /** Stops a server the server list shows. */
+  stopServer: (request: StopServerRequest) => Promise<ActResult>;
+  /** Runs a check, or the release readiness report, in a worktree. */
+  startRun: (request: StartRunRequest) => Promise<ActResult>;
+  /** Stops a run the app started. */
+  stopRun: (request: StopRunRequest) => Promise<ActResult>;
+  /** Opens a worktree in the editor. */
+  open: (request: OpenRequest) => Promise<ActResult>;
   refresh: () => Promise<RefreshResult>;
   /** The whole size record, or why the app has none. */
   sizeRecord: (worktree: string, name: string) => Promise<SizeRecord | string>;
@@ -72,19 +91,26 @@ export function createApi({ fetch, token }: { fetch: Fetch; token: string | null
   const packageQuery = (worktree: string, name: string): string =>
     new URLSearchParams({ package: name, worktree }).toString();
 
+  /** Sends what starts or stops something, with the token, as the body its address takes. */
+  const act = async <Path extends ActionPath>(path: Path, body: ActionRequests[Path]): Promise<ActResult> => {
+    try {
+      const answer = await fetch(path, {
+        body: JSON.stringify(body),
+        headers: { "content-type": "application/json", "x-codenhub-token": token ?? "" },
+        method: "POST",
+      });
+      return answer.ok ? { ok: true } : { ok: false, reason: reasonOf(answer.status), refusal: await answer.text() };
+    } catch {
+      return { ok: false, reason: "unreachable", refusal: UNREACHABLE };
+    }
+  };
+
   return {
-    act: async (path, body) => {
-      try {
-        const answer = await fetch(path, {
-          body: JSON.stringify(body),
-          headers: { "content-type": "application/json", "x-codenhub-token": token ?? "" },
-          method: "POST",
-        });
-        return answer.ok ? { ok: true } : { ok: false, reason: reasonOf(answer.status), refusal: await answer.text() };
-      } catch {
-        return { ok: false, reason: "unreachable", refusal: UNREACHABLE };
-      }
-    },
+    open: (request) => act("/api/open", request),
+    startRun: (request) => act("/api/runs", request),
+    startServer: (request) => act("/api/servers", request),
+    stopRun: (request) => act("/api/runs/stop", request),
+    stopServer: (request) => act("/api/servers/stop", request),
     commits: async (worktree, name) => {
       const answer = await fetch(`/api/packages/commits?${packageQuery(worktree, name)}`);
       return answer.ok ? ((await answer.json()) as UnreleasedCommit[]) : null;
