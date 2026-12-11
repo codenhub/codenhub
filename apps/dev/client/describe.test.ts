@@ -1,16 +1,31 @@
 import { describe, expect, it } from "vitest";
 
-import { packageInfo } from "../server/fixtures.ts";
+import { packageInfo, run, server } from "../server/fixtures.ts";
+import type { StartedServer } from "../shared/types.ts";
 import {
   describeAge,
   describeChanges,
   describeDivergence,
+  describeDocumentation,
   describeDuration,
+  describePackageStatus,
   describeRegistry,
   describeRelease,
+  describeReleaseCheck,
+  describeReleaseStage,
+  describeReleaseStatus,
+  describeReleaseStep,
+  describeReview,
+  describeRun,
+  describeRunState,
+  describeServer,
+  describeServerRow,
+  describeServerState,
   describeSize,
+  describeStepStatus,
   describeTranslations,
   describeSizeChange,
+  describeWorktree,
   formatBytes,
   shortName,
 } from "./describe.ts";
@@ -132,5 +147,233 @@ describe("describeSizeChange", () => {
 describe("shortName", () => {
   it("drops the scope, and leaves an unscoped name alone", () => {
     expect([shortName("@codenhub/styles"), shortName("frisket")]).toEqual(["styles", "frisket"]);
+  });
+});
+
+const started = (fields: Partial<StartedServer> = {}): StartedServer => ({
+  exitCode: null,
+  exitedAt: null,
+  id: "s1",
+  isStopped: false,
+  package: "@codenhub/error",
+  script: "dev",
+  startedAt: "2026-12-09T12:00:00.000Z",
+  worktree: "/repo",
+  ...fields,
+});
+const EXITED = "2026-12-09T12:05:00.000Z";
+
+describe("describeWorktree", () => {
+  it("names a worktree by its branch, or the commit it is detached at", () => {
+    expect(describeWorktree({ branch: "feat/x", head: "1234567890" })).toBe("feat/x");
+    expect(describeWorktree({ branch: null, head: "1234567890" })).toBe("Detached at 1234567");
+  });
+});
+
+describe("describeReview", () => {
+  it("says a draft is a draft, whatever its review", () => {
+    expect(describeReview({ isDraft: true, reviewDecision: "APPROVED" })).toEqual({ kind: "muted", text: "Draft" });
+  });
+
+  it("words each review decision, and says nothing when no review is required", () => {
+    const review = (reviewDecision: string | null) => describeReview({ isDraft: false, reviewDecision });
+    expect(["APPROVED", "CHANGES_REQUESTED", "REVIEW_REQUIRED", null].map(review)).toEqual([
+      { kind: "success", text: "Approved" },
+      { kind: "warning", text: "Changes requested" },
+      { kind: "muted", text: "Review required" },
+      { kind: "faint", text: "" },
+    ]);
+  });
+});
+
+describe("describePackageStatus", () => {
+  it("says a fact could not be read, before the status", () => {
+    expect(describePackageStatus({ errors: ["size.json is not JSON"], status: "active" })).toEqual({
+      kind: "danger",
+      text: "Fact unreadable",
+    });
+  });
+
+  it("capitalizes the status, and leaves an unknown one empty", () => {
+    expect(describePackageStatus({ errors: [], status: "experimental" })).toEqual({
+      kind: "muted",
+      text: "Experimental",
+    });
+    expect(describePackageStatus({ errors: [], status: null })).toEqual({ kind: "muted", text: "" });
+  });
+});
+
+describe("describeReleaseStatus", () => {
+  const pending = packageInfo({ release: { commitsSince: 2, isVersionRaised: false, tag: "@codenhub/error@0.4.0" } });
+
+  it("warns of changes waiting for release only in the main checkout", () => {
+    const text = "2 commits since 0.4.0, version not raised";
+    expect(describeReleaseStatus(pending, true)).toEqual({ kind: "warning", text });
+    expect(describeReleaseStatus(pending, false)).toEqual({ kind: "plain", text });
+  });
+
+  it("fades a package with nothing new", () => {
+    expect(describeReleaseStatus(packageInfo(), true)).toEqual({ kind: "faint", text: "Nothing new" });
+  });
+});
+
+describe("describeServer", () => {
+  it("names a recorded server by package and script, and a found one by its command", () => {
+    expect(describeServer(server())).toBe("@codenhub/error › dev");
+    expect(describeServer(server({ isRegistered: false, package: null, script: null }))).toBe("node vite.js");
+  });
+
+  it("names a row the list lacks by what the app started", () => {
+    expect(describeServerRow({ server: null, started: started({ script: "preview" }) })).toBe(
+      "@codenhub/error › preview",
+    );
+    expect(describeServerRow({ server: server(), started: started() })).toBe("@codenhub/error › dev");
+  });
+});
+
+describe("describeServerState", () => {
+  it("names the ports a server listens on", () => {
+    expect(describeServerState({ server: server({ ports: [5185, 5186] }), started: null })).toEqual({
+      kind: "live",
+      text: ":5185, :5186",
+    });
+  });
+
+  it("says a server without ports is starting", () => {
+    expect(describeServerState({ server: server({ ports: [] }), started: started() })).toEqual({
+      kind: "pending",
+      text: "Starting",
+    });
+    expect(describeServerState({ server: null, started: started() })).toEqual({ kind: "pending", text: "Starting" });
+  });
+
+  it("says how a start ended", () => {
+    const ended = (fields: Partial<StartedServer>) =>
+      describeServerState({ server: null, started: started({ exitedAt: EXITED, ...fields }) });
+    expect([
+      ended({ exitCode: 1, isStopped: true }),
+      ended({ exitCode: 0 }),
+      ended({ exitCode: null }),
+      ended({ exitCode: 1 }),
+    ]).toEqual([
+      { kind: "muted", text: "Stopped" },
+      { kind: "muted", text: "Ended" },
+      { kind: "muted", text: "Ended" },
+      { kind: "danger", text: "Ended with code 1" },
+    ]);
+  });
+});
+
+describe("describeRun", () => {
+  it("writes a run as the command it is, by short names", () => {
+    expect(describeRun({ command: "test", packages: [] })).toBe("hub test (all packages)");
+    expect(describeRun({ command: "lint", packages: ["@codenhub/styles", "frisket"] })).toBe("hub lint styles frisket");
+  });
+});
+
+describe("describeRunState", () => {
+  it("says a run is under way, with how many of its steps are done", () => {
+    expect(describeRunState(run({ exitCode: null, exitedAt: null }))).toEqual({ kind: "pending", text: "Running" });
+    const steps = [
+      { durationMs: 10, package: "a", script: "test", status: "passed" as const },
+      { durationMs: null, package: "b", script: "test", status: "running" as const },
+    ];
+    expect(describeRunState(run({ exitCode: null, exitedAt: null, steps }))).toEqual({
+      kind: "pending",
+      text: "Running, 1 of 2 done",
+    });
+  });
+
+  it("says how a run ended", () => {
+    expect([
+      describeRunState(run({ exitCode: 1, isStopped: true })),
+      describeRunState(run()),
+      describeRunState(run({ exitCode: 2 })),
+      describeRunState(run({ exitCode: null })),
+    ]).toEqual([
+      { kind: "muted", text: "Stopped" },
+      { kind: "success", text: "Passed" },
+      { kind: "danger", text: "Failed with code 2" },
+      { kind: "danger", text: "Failed" },
+    ]);
+  });
+});
+
+describe("describeStepStatus", () => {
+  it("words every step state", () => {
+    const statuses = ["running", "passed", "skipped", "warned", "failed", "timed-out"] as const;
+    expect(statuses.map((status) => describeStepStatus({ status }))).toEqual([
+      { kind: "pending", text: "Running" },
+      { kind: "success", text: "Passed" },
+      { kind: "muted", text: "Skipped" },
+      { kind: "warning", text: "Warned" },
+      { kind: "danger", text: "Failed" },
+      { kind: "danger", text: "Timed out" },
+    ]);
+  });
+});
+
+describe("release readiness", () => {
+  it("words every check state", () => {
+    const statuses = ["ready", "blocked", "unknown"] as const;
+    expect(statuses.map((status) => describeReleaseCheck({ status }))).toEqual([
+      { kind: "success", text: "Ready" },
+      { kind: "danger", text: "Blocked" },
+      { kind: "warning", text: "Unresolved" },
+    ]);
+  });
+
+  it("introduces the steps of every stage", () => {
+    expect((["cut", "fix", "tag", "unknown"] as const).map(describeReleaseStage)).toEqual([
+      "This version is released. The next release starts with a new version:",
+      "Not ready to publish. Fix each of these first:",
+      "Ready. To publish it:",
+      "The next step cannot be told:",
+    ]);
+  });
+
+  it("splits out a pnpm or git command after a step's colon, to copy", () => {
+    expect(describeReleaseStep("Tag the merge: git tag @codenhub/error@0.5.0")).toEqual({
+      command: "git tag @codenhub/error@0.5.0",
+      text: "Tag the merge:",
+    });
+    expect(describeReleaseStep("Raise the version: pnpm hub version error minor")).toEqual({
+      command: "pnpm hub version error minor",
+      text: "Raise the version:",
+    });
+  });
+
+  it("leaves a step whole when no command follows its colon", () => {
+    expect(describeReleaseStep("Note: merge first")).toEqual({ command: null, text: "Note: merge first" });
+    expect(describeReleaseStep("Merge the pull request")).toEqual({ command: null, text: "Merge the pull request" });
+  });
+});
+
+describe("describeDocumentation", () => {
+  it("lists missing files, translations behind with the English they follow, and those with no source", () => {
+    const info = {
+      documentation: { missing: ["README.md"] },
+      translations: {
+        count: 3,
+        stale: ["README.pt.md"],
+        staleSources: { "README.pt.md": "README.md" },
+        unsourced: ["README.es.md"],
+      },
+    };
+    expect(describeDocumentation(info).rows).toEqual([
+      { file: "README.md", follows: "", state: "Missing; hub check requires it" },
+      { file: "README.pt.md", follows: "README.md", state: "Behind its English" },
+      { file: "README.es.md", follows: "", state: "Records no English source, so its drift cannot be judged" },
+    ]);
+  });
+
+  it("says why there is nothing to list", () => {
+    const summary = (documentation: { missing: string[] } | null | undefined) =>
+      describeDocumentation({ documentation, translations: null }).summary;
+    expect([summary(undefined), summary(null), summary({ missing: [] })]).toEqual([
+      "This worktree's hub does not report missing documentation files.",
+      "No rule asks this package for documentation files.",
+      "Every required file is present, and every translation follows its English.",
+    ]);
   });
 });
