@@ -6,6 +6,7 @@ import type { AtRule, Plugin, Root } from "postcss";
 
 import { Claims, cssOf, foundIn } from "../claims.ts";
 import { expandCompose, hasCompose } from "../compose.ts";
+import { loadConfig } from "../config.ts";
 import { pluginError } from "../plugins/errors.ts";
 import { readOptions } from "../plugins/options.ts";
 import { globBase, ProjectScan } from "../plugins/scan.ts";
@@ -48,22 +49,34 @@ interface Import {
  *   it cannot expand.
  *
  * @param config - The sources to write and, optionally, `content`: what a
- *   `frisket.config.js` exports.
+ *   `frisket.config.js` exports. Without it, or given an empty object, as a
+ *   host that names plugins in JSON passes, the plugin loads the config file
+ *   the command reads from the working directory when it first runs, and fails
+ *   the stylesheet's processing when there is none.
  * @returns The PostCSS plugin.
  */
-export const frisket = (config: Config): Plugin => {
-  const { sources, content, keep, dropUnreferenced: isDropping, report } = readOptions(LABEL, config);
-  const claims = new Claims(sources, { isMentioning: isDropping });
-  const replaced: Replaced[] = sources.flatMap((source) =>
-    "replaces" in source.delivery
-      ? source.delivery.replaces.map((specifier) => ({ source, specifier, file: fileOf(specifier) }))
-      : [],
-  );
-  const own = sources.filter((source) => "module" in source.delivery);
+export const frisket = (config?: Config): Plugin => {
+  const given = isUnset(config) ? undefined : setupOf(config!);
+  let loading: Promise<Setup> | undefined;
+  const ready = async (): Promise<Setup> => {
+    if (given !== undefined) {
+      return given;
+    }
+    loading ??= loadSetup();
+
+    try {
+      return await loading;
+    } catch (error) {
+      // Not kept, so a config written after the failure is read on the next run.
+      loading = undefined;
+      throw error;
+    }
+  };
 
   return {
     postcssPlugin: "frisket",
     async Once(root, { postcss, result }) {
+      const { sources, content, keep, isDropping, report, claims, replaced, own } = await ready();
       const from = root.source?.input.file;
       const imports = importsOf(root);
       const matched = imports.flatMap((imported) => {
@@ -159,6 +172,7 @@ export const frisket = (config: Config): Plugin => {
         return;
       }
 
+      const { sources } = await ready();
       const from = root.source?.input.file;
       let expanded: string;
 
@@ -177,6 +191,55 @@ export const frisket = (config: Config): Plugin => {
 };
 
 frisket.postcss = true;
+
+// The config file's setup, failing as the plugin does.
+async function loadSetup(): Promise<Setup> {
+  let config: Config;
+
+  try {
+    config = await loadConfig(undefined, process.cwd(), "or pass frisket({ sources: [...] })");
+  } catch (error) {
+    throw pluginError(LABEL, error instanceof Error ? error.message : String(error), error);
+  }
+
+  return setupOf(config);
+}
+
+// What a configuration sets up, read once.
+interface Setup {
+  sources: Config["sources"];
+  content: readonly string[];
+  keep: ReturnType<typeof readOptions>["keep"];
+  isDropping: boolean;
+  report: string | undefined;
+  claims: Claims;
+  replaced: Replaced[];
+  own: Source[];
+}
+
+function setupOf(config: Config): Setup {
+  const { sources, content, keep, dropUnreferenced: isDropping, report } = readOptions(LABEL, config);
+
+  return {
+    sources,
+    content,
+    keep,
+    isDropping,
+    report,
+    claims: new Claims(sources, { isMentioning: isDropping }),
+    replaced: sources.flatMap((source) =>
+      "replaces" in source.delivery
+        ? source.delivery.replaces.map((specifier) => ({ source, specifier, file: fileOf(specifier) }))
+        : [],
+    ),
+    own: sources.filter((source) => "module" in source.delivery),
+  };
+}
+
+// No configuration, or an empty object, as a host that names plugins in JSON passes.
+function isUnset(config: Config | undefined): boolean {
+  return config === undefined || (typeof config === "object" && config !== null && Object.keys(config).length === 0);
+}
 
 // The stylesheet's `@import` rules, each with what it names: a string or a `url()`.
 function importsOf(root: Root): Import[] {

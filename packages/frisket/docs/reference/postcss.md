@@ -14,7 +14,7 @@ order: 1
 
 ```ts
 export declare const frisket: {
-    (config: Config): Plugin;
+    (config?: Config): Plugin;
     postcss: boolean;
 };
 ```
@@ -23,10 +23,29 @@ Returns a PostCSS plugin that writes the CSS of `config`'s sources for the class
 
 **Parameters**
 
-- `config` — The sources to write and, optionally, `content`: what a `frisket.config.js` exports.
+- `config` — The sources to write and, optionally, `content`: what a `frisket.config.js` exports. Without it, or given an empty object, as a host that names plugins in JSON passes, the plugin loads the config file the command reads from the working directory when it first runs, and fails the stylesheet's processing when there is none.
 
 **Returns** — The PostCSS plugin.
 
 **Throws** — Error when Node.js is older than 24, or when `config` lists no sources or a `content` that is not an array of non-empty strings. The stylesheet's processing fails instead for a replaced import followed by another `@import`, one with conditions, a `content` entry that matches no file, a file the plugin cannot read, a source that fails, or a `@compose` it cannot expand.
 
 Also exported as `default`.
+
+### module.exports
+
+```ts
+export declare const module.exports: {
+    (config?: Config): Plugin;
+    postcss: boolean;
+};
+```
+
+Returns a PostCSS plugin that writes the CSS of `config`'s sources for the classes the files under the working directory, and the files `content` names, use. Each `@import` a source replaces becomes the CSS the source writes for it, and a source with a stylesheet of its own has it appended to each stylesheet that imports the import it follows. Each `@compose` in a stylesheet becomes the rules of the classes it names, after every plugin's `Once`, so the files `postcss-import` inlines are expanded too. It goes before `postcss-import`, which reads the imports left.
+
+**Parameters**
+
+- `config` — The sources to write and, optionally, `content`: what a `frisket.config.js` exports. Without it, or given an empty object, as a host that names plugins in JSON passes, the plugin loads the config file the command reads from the working directory when it first runs, and fails the stylesheet's processing when there is none.
+
+**Returns** — The PostCSS plugin.
+
+**Throws** — Error when Node.js is older than 24, or when `config` lists no sources or a `content` that is not an array of non-empty strings. The stylesheet's processing fails instead for a replaced import followed by another `@import`, one with conditions, a `content` entry that matches no file, a file the plugin cannot read, a source that fails, or a `@compose` it cannot expand.
