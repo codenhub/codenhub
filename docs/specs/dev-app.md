@@ -1,6 +1,6 @@
 ---
 status: APPROVED
-last_updated: 2026-12-09
+last_updated: 2026-12-10
 scope: What the local development app in apps/dev is for, what it shows and does, and how it should feel to use.
 ---
 
@@ -53,7 +53,7 @@ The app is used all day, next to an editor and a few agents, so it should behave
 - **Attention first, detail on demand.** The first screen is short and says what matters now. Everything else is one step away, never all at once. A wall of every field for every package is the failure to avoid: it makes the maintainer read everything to find the one thing that changed.
 - **Organized by what the maintainer is doing, not by where data comes from.** Reviewing a branch means seeing that branch's packages, servers, and checks together. Preparing a release means seeing one package's readiness, changes, and size together. The structure follows those tasks.
 - **Explain, not just report.** A value that needs interpretation carries it: "12 commits since 0.4.0, version not raised" says what a bare `12` does not. A status is said in words as well as color.
-- **Live.** Output streams as it is written, a server appears when it starts and disappears when it stops, and a change on disk is reflected without a manual refresh. Data that is slow to fetch, such as what npm serves, says how old it is.
+- **Live.** Output streams as it is written, a server appears when it starts and disappears when it stops, and a change on disk is reflected without a manual refresh. An update never interrupts the maintainer: an output log keeps its scroll, and focus, a text selection, and a request still in flight survive it. Data that is slow to fetch, such as what npm serves, says how old it is.
 - **Safe to leave open.** Starting something is one action; stopping or anything that cannot be undone says what it will affect first. The app never acts on a process or a worktree it was not asked to.
 - **Calm and fast.** Light and dark themes, dense enough to show a meaningful amount at once, usable from the keyboard, and quick to open, since it competes with simply opening a terminal.
 
