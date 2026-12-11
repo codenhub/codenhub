@@ -92,9 +92,8 @@ result.error.details; // { field: "name" }
 
 La opción tiene que ser un objeto plano, y las reglas de lo que puede contener son:
 
-- **Solo valores JSON:** strings, números finitos, booleanos, `null`, listas y objetos planos, con un anidamiento de ocho niveles como máximo.
-- **Las claves `undefined` se descartan,** como las descarta `JSON.stringify`, así que no tienes que revisar antes un campo opcional.
-- **Cualquier otra cosa lanza `TypeError`,** como un `Date` o una entrada `undefined` en una lista.
+- **Contiene lo que escribe `JSON.stringify`,** que es lo que recibe el cliente de todos modos: un `Date` se convierte en su texto ISO, `NaN` e `Infinity` se convierten en `null`, y una clave cuyo valor es `undefined` o una función se descarta, así que no tienes que revisar antes un campo opcional.
+- **Lo que `JSON.stringify` no puede escribir lanza `TypeError`:** un bigint o un ciclo, y cualquier cosa anidada a más de ocho niveles de profundidad.
 - **Se copia y se congela,** así que cambiar después el objeto que pasaste no cambia nada.
 
 A diferencia del error crudo, `details` forma parte de `toJSON()`, así que llega al cliente. Nunca se lee del valor crudo que se está normalizando, solo de la opción y de un `AppError` que tu código ya creó, así que no entra nada que tu código no haya puesto ahí. Deja fuera cualquier cosa secreta.

@@ -127,6 +127,26 @@ const readDetails = (value: unknown): AppErrorDetails | null => {
   }
 };
 
+// Supplied details hold what `JSON.stringify` writes of them, as they will once the error is sent: a
+// `Date` becomes its ISO text, `NaN` becomes `null`, and a function is left out. What it cannot
+// write, a bigint or a cycle, makes them invalid. The parsed copy is what `readDetails` checks, so
+// the shape rules hold for both. `JSON.parse` defines its keys, so a `__proto__` key stays data.
+const readSuppliedDetails = (value: unknown): AppErrorDetails | null => {
+  if (typeof value !== "object" || value === null || !isPlainObject(value)) {
+    return null;
+  }
+
+  let written: string;
+
+  try {
+    written = JSON.stringify(value);
+  } catch {
+    return null;
+  }
+
+  return readDetails(JSON.parse(written));
+};
+
 // An existing AppError keeps the details it has; a later layer only adds keys it lacks, so no
 // layer loses what an inner one recorded.
 const mergeDetails = (inherited: AppErrorDetails | null, supplied: AppErrorDetails | null): AppErrorDetails | null => {
@@ -248,11 +268,11 @@ export const resolveAppErrorOptions = (options: AppErrorOptions): ResolvedAppErr
     assertValidMaxDepth(maxDepth);
   }
 
-  const copiedDetails = details === undefined ? null : readDetails(details);
+  const copiedDetails = details === undefined ? null : readSuppliedDetails(details);
 
   if (details !== undefined && copiedDetails === null) {
     throw new TypeError(
-      `AppError options.details must be a plain object holding only JSON values, nested at most ${DETAILS_MAX_DEPTH} levels deep.`,
+      `AppError options.details must be a plain object that JSON.stringify can write, nested at most ${DETAILS_MAX_DEPTH} levels deep.`,
     );
   }
 
@@ -438,8 +458,8 @@ const normalizeAppError = (error: unknown, options: AppErrorOptions): AppError =
  * `fallbackMessage` only words an unknown AppError that still carries the default message.
  * @throws {TypeError} If `options` is not an object, `fallbackMessage` is not a non-empty string,
  * `registry` does not expose the read-facing registry surface, `maxDepth` is not an integer
- * from 0 through 3, `details` is not a plain object of JSON values nested at most 8 levels deep, or
- * a hand-written `registry` returns feedback without a non-empty message.
+ * from 0 through 3, `details` is not a plain object that `JSON.stringify` can write, nested at
+ * most 8 levels deep, or a hand-written `registry` returns feedback without a non-empty message.
  */
 export function createAppError(error: unknown, options: AppErrorOptions = {}): AppError {
   return normalizeAppError(error, options);

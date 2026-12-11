@@ -1,6 +1,6 @@
 ---
 status: APPROVED
-last_updated: 2026-11-16
+last_updated: 2026-12-10
 scope: Workspace packages that expose errors to consumers.
 ---
 
@@ -42,6 +42,8 @@ Normalizing error text MUST take time linear in its length. Error messages routi
 
 Passing a `registry` to `createAppError()` with an existing `AppError` classifies the raw value it started from again, unwinding any earlier `AppError` first. Re-normalization MUST only upgrade: a heuristic result replaces only an unknown error, and a known result replaces anything it differs from. In every other case the same `AppError` MUST be returned. Without a `registry` option the same `AppError` MUST be returned whatever else is passed: a `fallbackMessage` or `maxDepth` MUST NOT change an `AppError`, so an error passed through several layers keeps the wording of the first one that named it. The same holds for an `AppError` nested in another value, as in `new Error("checkout failed", { cause: appError })`: without a `registry` option its own classification is a candidate and its raw value MUST NOT be looked into, and a supplied `registry` classifies that raw value under the same upgrade rule as for an `AppError` passed directly, so a known match from that registry replaces a nested known classification instead of the nested one ending the search. Rejected: looking into it without one, because one wrapper would then be enough for the global registry to replace an unknown or heuristic classification a per-service registry had made, and to mark as retryable a response body that had been classified against a registry holding no transport preset. Rejected too: classifying again against the global registry whenever any option is passed, because the error may have been classified by a per-service registry, as "Code namespacing" advises, and a later layer that only supplies a `fallbackMessage` would have the global registry's mapping for the same code replace it. Never replacing a known `AppError` was weighed and rejected, because an application that passes its own registry is asking for its wording.
 
+
+The `details` option MUST hold what `JSON.stringify` writes of it: a `Date` becomes its ISO text, a non-finite number becomes `null`, and a key whose value is `undefined` or a function is dropped. A value it cannot write, a bigint or a cycle, and anything nested past the depth limit MUST throw `TypeError`. Details are often built in a `catch` from what is at hand, and throwing for a `Date` there replaced the error being reported with a `TypeError`; what `JSON.stringify` writes is also what a client receives through `toJSON()`, and how `@codenhub/validation` leaves a `Date` in an issue's `params`. Rejected: rejecting everything but JSON values, for that reason. `appErrorFromJSON()` reads details as they arrive and keeps rejecting anything but JSON values, since parsed JSON holds nothing else.
 Raw strings passed to `err()` MUST be treated as untrusted error values. They MUST NOT become user-facing messages unless the caller explicitly supplies a safe `fallbackMessage`.
 
 `freezeRegistry()` MUST return an immutable snapshot rather than a live view. The returned registry and buckets MUST expose only their documented read methods at runtime. Reflection MUST NOT reveal mutation methods from the source or snapshot registry.

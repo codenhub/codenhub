@@ -92,7 +92,7 @@ describe("defineErrors", () => {
   it("should reject invalid details as createAppError does", () => {
     const projectErrors = defineProjectErrors();
 
-    expect(() => projectErrors.create("project.not_found", { details: { when: new Date() } })).toThrow(TypeError);
+    expect(() => projectErrors.create("project.not_found", { details: { id: 1n } })).toThrow(TypeError);
   });
 
   it("should tell its own errors apart by code", () => {
