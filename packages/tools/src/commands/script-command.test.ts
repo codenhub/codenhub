@@ -523,8 +523,14 @@ describe("createScriptCommand", () => {
 
         process.emit("SIGTERM", "SIGTERM");
 
-        expect(readdirSync(servers)).toEqual([]);
-        expect(exit).toHaveBeenCalledWith(143);
+        // Elsewhere than on Windows, the server's tree is stopped before the entry goes.
+        await vi.waitFor(
+          () => {
+            expect(readdirSync(servers)).toEqual([]);
+            expect(exit).toHaveBeenCalledWith(143);
+          },
+          { timeout: 10_000 },
+        );
         await running;
         expect(process.listenerCount("SIGTERM")).toBe(listeners);
       } finally {
