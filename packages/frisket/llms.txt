@@ -12,6 +12,7 @@ A configuration (`frisket.config.js` or `frisket.config.mjs`, default export) li
 - [The command](docs/command.md): `frisket build`, its options, its output, when it refuses to overwrite, and every error.
 - [Vite plugin](docs/vite.md): Setup, replaced imports, a source's own stylesheet, live update, and errors.
 - [PostCSS plugin](docs/postcss.md): Setup before `postcss-import`, import-order rules, what it reads per run, and errors.
+- [Build tools](docs/build-tools/index.md): Setup per build tool (Astro, SvelteKit, Nuxt, React Router, Qwik City, Next.js, webpack, Rspack, Rsbuild, Parcel, postcss-cli, Django, Eleventy), each tried with the version it names.
 - [Writing a source](docs/writing-a-source.md): The `Source` interface and the helpers, for package authors.
 - [Troubleshooting](docs/troubleshooting.md): Missing rules, rules that should be gone, and failing content entries.
 
