@@ -174,7 +174,7 @@ The address chooses the scenario, as `?scenario=<name>`, and the terminal lists 
 
 `fake/scenarios.test.ts` fails when no scenario shows one of the states the page must handle: each kind of attention item, release stage and check state, server, run, and step state, and the cases above.
 
-Started through `hub`, the page is served about 21 seconds after the command starts, almost all of it the four builds, which a server's `hub` runs one at a time; with `--no-build`, when they are known to be built, it is served in about 1.2 seconds, with Vite ready in about a second (21 and 23 seconds over two runs, against 18 for the earlier `hub build apps/dev` first; Windows 11 Home 26300, Node.js 26.13, pnpm 12.16, Vite 8.4.1, December 2026). An edit to the stylesheet shows in under 200 milliseconds without a reload; an edit to the page's TypeScript reloads it, with the new code running in about 200 milliseconds (Windows 11, Vite 8.4, December 2026).
+Started through `hub`, the page is served about 11 seconds after the command starts, almost all of it the four builds, which `hub` runs side by side and whose longest, `styles`, takes about 12 seconds alone; with `--no-build`, when they are known to be built, it is served in about 1.1 seconds, with Vite ready in under a second (10.5 to 11.6 seconds over three runs, against 21 and 23 with the builds run one at a time; Windows 11 Home 26300, Node.js 26.13, pnpm 12.16, Vite 8.4.1, December 2026). An edit to the stylesheet shows in under 200 milliseconds without a reload; an edit to the page's TypeScript reloads it, with the new code running in about 200 milliseconds (Windows 11, Vite 8.4, December 2026).
 
 ## Order of delivery
 

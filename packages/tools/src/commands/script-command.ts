@@ -530,7 +530,15 @@ async function runScriptCommand(
     return EXIT_FAILURE;
   }
 
-  if (!(await runPrerequisiteRuns(context, prerequisite ?? "", script, prerequisiteRuns, settings))) {
+  // A server holds the terminal one package at a time, but the builds before it
+  // do not need to: they run at the requested width and report as `hub build`
+  // does, saying nothing unless one fails. `--verbose` keeps them streaming, one
+  // at a time, since streaming two at once interleaves their output.
+  const buildSettings: RunSettings =
+    isInteractive && !isVerbose && context.events === undefined
+      ? { ...settings, concurrency: context.options.concurrency, showsPassing: false, streams: false }
+      : settings;
+  if (!(await runPrerequisiteRuns(context, prerequisite ?? "", script, prerequisiteRuns, buildSettings))) {
     return EXIT_FAILURE;
   }
 

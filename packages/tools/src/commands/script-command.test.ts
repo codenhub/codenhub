@@ -341,6 +341,89 @@ describe("createScriptCommand", () => {
     });
   });
 
+  describe("a server's dependency builds", () => {
+    /**
+     * Runs `hub dev` for a site in a fresh Git repository whose two dependencies each
+     * build by waiting up to three seconds for the other to start, and returns
+     * whether each saw the other start, with what hub printed.
+     */
+    async function runDevBuilds(flags: readonly string[]): Promise<{ lines: string[]; met: Record<string, boolean> }> {
+      const root = mkdtempSync(join(tmpdir(), "hub-builds-"));
+      try {
+        execFileSync("git", ["init", "--quiet"], { cwd: root });
+        const build = join(root, "build.mjs");
+        writeFileSync(
+          build,
+          [
+            'import { existsSync, writeFileSync } from "node:fs";',
+            "const [name, other] = process.argv.slice(2);",
+            `const at = (file) => ${JSON.stringify(root)} + "/" + file;`,
+            'writeFileSync(at(name + ".start"), "");',
+            "const deadline = Date.now() + 3000;",
+            'while (!existsSync(at(other + ".start")) && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 20));',
+            'writeFileSync(at(name + ".met"), String(existsSync(at(other + ".start"))));',
+          ].join("\n"),
+        );
+        const library = (name: string, other: string): WorkspacePackage => ({
+          ...createPackage(name, `packages/${name}`, []),
+          directory: join(root, "packages", name),
+          scripts: { build: `"${process.execPath}" "${build}" ${name} ${other}` },
+        });
+        const first = library("first", "second");
+        const second = library("second", "first");
+        const site: WorkspacePackage = {
+          ...createPackage("site", "apps/site", ["first", "second"]),
+          directory: join(root, "apps", "site"),
+          scripts: { dev: `"${process.execPath}" -e ""` },
+        };
+        for (const { directory } of [first, second, site]) {
+          mkdirSync(directory, { recursive: true });
+        }
+        const lines: string[] = [];
+        const exitCode = await createScriptCommand({
+          buildsDependencies: true,
+          isInteractive: true,
+          name: "dev",
+          summary: "Run dev.",
+        }).run({
+          options: parseArguments(["dev", ...flags]).options,
+          passthrough: [],
+          reporter: createReporter({
+            useColor: false,
+            write: (message) => lines.push(message),
+            writeError: (message) => lines.push(message),
+          }),
+          selection: { isImplicit: false, targets: [{ package: site, paths: [] }], unownedPaths: [] },
+          tokens: [],
+          workspace: { packages: [first, second, site], root },
+        });
+        expect(exitCode).toBe(0);
+        return {
+          lines,
+          met: Object.fromEntries(
+            ["first", "second"].map((name) => [name, readFileSync(join(root, `${name}.met`), "utf8") === "true"]),
+          ),
+        };
+      } finally {
+        rmSync(root, { force: true, recursive: true });
+      }
+    }
+
+    it("shouldBuildTheDependenciesInParallelAndCaptureTheirOutput", async () => {
+      const { lines, met } = await runDevBuilds(["--parallel=2"]);
+
+      expect(met).toEqual({ first: true, second: true });
+      expect(lines.join("\n")).toContain("build › 2 package(s)");
+    });
+
+    it("shouldBuildTheDependenciesOneAtATimeAndStreamThemWithVerbose", async () => {
+      const { lines, met } = await runDevBuilds(["--parallel=2", "--verbose"]);
+
+      expect(Object.values(met).sort()).toEqual([false, true]);
+      expect(lines.join("\n")).not.toContain("build › 2 package(s)");
+    });
+  });
+
   describe("server records", () => {
     /**
      * Runs `hub dev` for a site in a fresh Git repository, whose build of a dependency and
