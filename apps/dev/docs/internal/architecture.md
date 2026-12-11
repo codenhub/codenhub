@@ -140,6 +140,37 @@ The page is TypeScript built with Vite, as the package dev environments are. It 
 
 Rejected: Astro with a server adapter. Astro suits content sites such as `apps/docs`; this app is almost entirely live state and streamed output.
 
+The page is a view over plumbing that knows nothing of the DOM: state comes in, the view renders it, and actions go out. The plumbing takes `fetch`, `EventSource`, storage, and the address as arguments, so its tests run in Node:
+
+- `client/api.ts` takes the token out of the address, keeping the view in its hash, and keeps it in storage, which may be blocked (`readToken`). It sends what starts or stops something with that token, answering `{ ok: true }` or the app's refusal in its own words (`act`), asks for a refresh, and fetches a package's whole size record and its commits since the last release.
+- `client/streams.ts` follows the state from `/api/events` and says whether the connection is live or reconnecting (`connect`), and follows a run's or a server's output, keeping its last 5,000 lines (`followOutput`). `EventSource` reconnects by itself, so neither retries.
+- `client/records.ts` keeps what the page fetched on demand between renders and says when it changed: size records by worktree, package, and bundle hash, so a new build is asked for again, and commit lists by the time the worktree's packages were read.
+- `client/model.ts`, `client/describe.ts`, and `client/route.ts` hold what the view derives from the state: which packages a branch, pull request, or issue concerns, the wording of values, and the address of each view.
+- `client/main.ts` is the view: it holds the latest state and the output being followed, renders, and wires the plumbing to the document.
+
+The page replaces the whole view on each state event, which arrives every second or two while many worktrees change. That loses what the maintainer is doing: an output log scrolled up to read is rebuilt and stops where it was, focus on a button is dropped, since only a focused link is restored, a text selection is cleared, and a button whose request is still in flight is enabled again. A view that replaces the current one must keep, across updates, its long-lived nodes, such as an output log, the focused control, the selection, and each request's in-flight state, so a live update never interrupts reading, selecting, or acting.
+
+## Working on the page
+
+`pnpm dev:ui`, which runs `hub build apps/dev` and then `hub dev:ui apps/dev --no-timeout --verbose --parallel=1`, serves the page from Vite's dev server, with hot reload, over fake data instead of the app's server; the flags keep `hub` from stopping it after ten minutes and let its output, Vite's address included, reach the terminal. The build first is what `hub dev` would do: `hub` builds dependencies only for the scripts it knows, and `dev:ui` is not one. `vite.ui.config.ts` adds the plugin in `fake/plugin.ts` to `vite.config.ts`, so a build never loads it, and the plugin applies only to the dev server.
+
+The plugin answers every endpoint the page uses from a scenario in `fake/scenarios.ts`, built with the server's test fixtures and typed against `shared/types.ts`, so a change to the state's shape breaks the scenarios at type checking. What needs attention is read from the scenario with the server's own `findAttention`. Starting and stopping runs and servers changes the plugin's copy, with the refusals the app gives, a run's output arriving over a few seconds, and a server listening after a second or two. It checks neither the token nor the origin, since it acts on nothing real; the page still needs a token in its address to enable its buttons, and any value does.
+
+The address chooses the scenario, as `?scenario=<name>`, and the terminal lists them; an unknown name answers with the list. The scenario holds until another is chosen, so a reload after an edit keeps what was started:
+
+- `calm`: everything read, nothing needs attention.
+- `attention`: a package to release, a stale translation, a failed check, a server left in a removed worktree, and a failed read of packages.
+- `github-signed-out`: `gh` missing or signed out.
+- `npm-stale`: npm unreachable, with versions read three hours ago.
+- `old-hub`: a worktree whose `hub` predates `hub info`.
+- `reading`: the first seconds after the app starts, nothing read yet.
+- `running`: a check streaming output, and a failed one in a branch.
+- `servers`: servers starting, running, stopped, failed, found without `hub`, and from no worktree.
+- `release-blocked`: a release readiness check with blocked preconditions.
+- `many`: twenty worktrees, for density.
+
+Started through `hub`, the page is served about 3 seconds after the command starts, most of it `hub` and `pnpm` starting, with Vite ready in under half a second. An edit to the stylesheet shows in under 200 milliseconds without a reload; an edit to the page's TypeScript reloads it, with the new code running in about 200 milliseconds (Windows 11, Vite 8.4, December 2026).
+
 ## Order of delivery
 
 Each step is useful without the next:
