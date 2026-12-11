@@ -2,7 +2,7 @@
 title: Resultados
 description: Devuelve los fallos en lugar de lanzarlos, con Result, attempt y los helpers que los encadenan.
 order: 5
-source: 2e7d91356310eaf4a62dd4f113512ffd64ce725e
+source: a03a411bf3459ba9d2401eee9c16bb84d9576f48
 ---
 
 # Resultados
@@ -29,25 +29,24 @@ El lado del fallo siempre es un `AppError`, normalizado con el mismo registro qu
 
 ## Crear resultados
 
-`ok(value)` envuelve un éxito, y `ok()` sin argumentos crea un `Ok<void>` para operaciones que no devuelven nada. `err(error, options?)` normaliza un fallo exactamente como lo haría `createAppError(error, options)`. Aquí el gestor de proyectos revisa el nombre de un proyecto antes de guardarlo:
+`ok(value)` envuelve un éxito, y `ok()` sin argumentos crea un `Ok<void>` para operaciones que no devuelven nada. `err(error, options?)` normaliza un fallo exactamente como lo haría `createAppError(error, options)`. Un fallo que lanzas tú sale del `err` de una [definición](recipes.md#crear-tus-propios-errores), que comprueba su código. Aquí el gestor de proyectos revisa el nombre de un proyecto antes de guardarlo:
 
 ```ts
-import { err, getErrorRegistry, ok, type Result } from "@codenhub/error";
+import { defineErrors, ok, type Result } from "@codenhub/error";
 
-getErrorRegistry().codes.add("project.name_missing", {
-  message: "Ponle un nombre al proyecto y vuelve a guardar.",
-  source: "my-app.projects",
+const projectErrors = defineErrors({
+  "project.name_missing": { message: "Ponle un nombre al proyecto y vuelve a guardar.", source: "my-app.projects" },
 });
 
 function validateName(name: string): Result<string> {
   const trimmed = name.trim();
-  return trimmed === "" ? err({ code: "project.name_missing" }) : ok(trimmed);
+  return trimmed === "" ? projectErrors.err("project.name_missing") : ok(trimmed);
 }
 ```
 
 Ambos devuelven objetos congelados.
 
-Lanza tus propios fallos por código, como arriba, no por mensaje. Un string que se le pasa a `err` se compara como texto de mensaje contra los buckets `messages`, `prefixes` y `patterns`, nunca contra `codes`. Y un string que no coincide no se convierte en el mensaje: `err("Name is required")` te da `"An unexpected error occurred."`, salvo que coincida con un mensaje, prefijo o patrón registrado. Es la misma regla que mantiene el texto crudo fuera de la pantalla, aplicada también a tus propios strings. ErrorKit no hace excepciones, ni siquiera contigo. Para que una errata en un código sea un error de tipos, define tus códigos con `defineErrors`, como muestra [Crear tus propios errores](recipes.md#crear-tus-propios-errores).
+Lanza tus propios fallos por un código que definiste, como arriba, no por mensaje. Un string que se le pasa al `err` genérico, a diferencia de un código que se le pasa al `err` de una definición, se compara como texto de mensaje contra los buckets `messages`, `prefixes` y `patterns`, nunca contra `codes`. Y un string que no coincide no se convierte en el mensaje: `err("Name is required")` te da `"An unexpected error occurred."`, salvo que coincida con un mensaje, prefijo o patrón registrado. Es la misma regla que mantiene el texto crudo fuera de la pantalla, aplicada también a tus propios strings. ErrorKit no hace excepciones, ni siquiera contigo.
 
 ## Leer resultados
 
@@ -104,11 +103,15 @@ La mayoría de los helpers restantes trabajan sobre el lado del éxito y dejan p
 Juntos, forman un pequeño pipeline que se lee de arriba abajo. Este lee el puerto de un archivo de configuración:
 
 ```ts
-import { andThen, attempt, err, map, match, ok } from "@codenhub/error";
+import { andThen, attempt, defineErrors, map, match, ok } from "@codenhub/error";
+
+const configErrors = defineErrors({
+  "config.port_missing": { message: "El archivo de configuración no tiene puerto. Agrega uno y vuelve a iniciar." },
+});
 
 const port = andThen(
   attempt(() => JSON.parse(text) as { port?: unknown } | null),
-  (config) => (typeof config?.port === "number" ? ok(config.port) : err({ code: "config.port_missing" })),
+  (config) => (typeof config?.port === "number" ? ok(config.port) : configErrors.err("config.port_missing")),
 );
 
 const label = match(

@@ -47,6 +47,14 @@ export const DEFAULT_APP_ERROR_MESSAGE = "An unexpected error occurred.";
 
 const APP_ERROR_INSTANCES = new WeakSet<object>();
 
+// The value an AppError is classified from when that is not its `originalError`: an error a
+// definition raised with a `cause` is classified from its code, while its `cause` is the failure
+// behind it, which a registry must not classify in its place.
+const CLASSIFIED_FROM = new WeakMap<object, unknown>();
+
+const getClassifiedFrom = (appError: AppError): unknown =>
+  CLASSIFIED_FROM.has(appError) ? CLASSIFIED_FROM.get(appError) : appError.originalError;
+
 const DETAILS_MAX_DEPTH = 8;
 
 /** @internal */
@@ -125,6 +133,33 @@ const readDetails = (value: unknown): AppErrorDetails | null => {
   } catch {
     return null;
   }
+};
+
+// Supplied details hold what `JSON.stringify` writes of them, as they will once the error is sent: a
+// `Date` becomes its ISO text, `NaN` becomes `null`, and a function is left out. What it cannot
+// write, a bigint or a cycle, makes them invalid. The parsed copy is what `readDetails` checks, so
+// the shape rules hold for both. `JSON.parse` defines its keys, so a `__proto__` key stays data.
+const readSuppliedDetails = (value: unknown): AppErrorDetails | null => {
+  if (typeof value !== "object" || value === null) {
+    return null;
+  }
+
+  let written: string | undefined;
+
+  // A proxy can throw from the prototype check, and `toJSON` from `JSON.stringify`; either makes
+  // the details invalid rather than escaping as another error.
+  try {
+    if (!isPlainObject(value)) {
+      return null;
+    }
+
+    written = JSON.stringify(value);
+  } catch {
+    return null;
+  }
+
+  // A `toJSON` that returns `undefined` leaves nothing written, which `JSON.parse` would reject.
+  return written === undefined ? null : readDetails(JSON.parse(written));
 };
 
 // An existing AppError keeps the details it has; a later layer only adds keys it lacks, so no
@@ -248,11 +283,11 @@ export const resolveAppErrorOptions = (options: AppErrorOptions): ResolvedAppErr
     assertValidMaxDepth(maxDepth);
   }
 
-  const copiedDetails = details === undefined ? null : readDetails(details);
+  const copiedDetails = details === undefined ? null : readSuppliedDetails(details);
 
   if (details !== undefined && copiedDetails === null) {
     throw new TypeError(
-      `AppError options.details must be a plain object holding only JSON values, nested at most ${DETAILS_MAX_DEPTH} levels deep.`,
+      `AppError options.details must be a plain object that JSON.stringify can write, nested at most ${DETAILS_MAX_DEPTH} levels deep.`,
     );
   }
 
@@ -317,12 +352,20 @@ const normalizeAppError = (error: unknown, options: AppErrorOptions): AppError =
   const existingAppError = isAppError(error) ? error : null;
   let rawError = error;
   while (isAppError(rawError)) {
-    rawError = rawError.originalError;
+    rawError = getClassifiedFrom(rawError);
   }
   // A nested AppError already says what a registry made of its raw value. Only a supplied
   // registry asks for that value to be classified again; without one, looking inside would let
   // the global registry replace a classification a per-service registry made, one wrapper up.
-  const errorCandidates = getErrorCandidates(rawError, maxDepth, hasCustomRegistry ? undefined : isAppError);
+  const errorCandidates = getErrorCandidates(rawError, maxDepth, (value) => {
+    if (!isAppError(value)) {
+      return undefined;
+    }
+
+    const classifiedFrom = hasCustomRegistry ? getClassifiedFrom(value) : undefined;
+
+    return classifiedFrom === undefined || classifiedFrom === null ? [] : [classifiedFrom];
+  });
 
   // Single pass over candidates resolving by priority tier:
   // known > heuristic > appError fallback (any type).
@@ -438,12 +481,38 @@ const normalizeAppError = (error: unknown, options: AppErrorOptions): AppError =
  * `fallbackMessage` only words an unknown AppError that still carries the default message.
  * @throws {TypeError} If `options` is not an object, `fallbackMessage` is not a non-empty string,
  * `registry` does not expose the read-facing registry surface, `maxDepth` is not an integer
- * from 0 through 3, `details` is not a plain object of JSON values nested at most 8 levels deep, or
- * a hand-written `registry` returns feedback without a non-empty message.
+ * from 0 through 3, `details` is not a plain object that `JSON.stringify` can write, nested at
+ * most 8 levels deep, or a hand-written `registry` returns feedback without a non-empty message.
  */
 export function createAppError(error: unknown, options: AppErrorOptions = {}): AppError {
   return normalizeAppError(error, options);
 }
+
+/**
+ * Builds the AppError a `defineErrors` definition raises for one of its codes. With a `cause`, the
+ * error keeps that failure as its `cause` and `originalError`, and is still classified from its code.
+ *
+ * @internal
+ * @throws {TypeError} If `details` is invalid.
+ */
+export const createDefinedAppError = (
+  code: string,
+  registry: ReadonlyErrorRegistry,
+  details: AppErrorDetails | undefined,
+  cause: unknown,
+): AppError => {
+  const raw = { code };
+  const classified = createAppError(raw, { registry, details });
+
+  if (cause === undefined) {
+    return classified;
+  }
+
+  const appError = new AppErrorImpl(resolveFromAppError(classified, cause));
+  CLASSIFIED_FROM.set(appError, raw);
+
+  return appError;
+};
 
 const APP_ERROR_TYPES: readonly unknown[] = ["known", "heuristic", "unknown"] satisfies readonly AppErrorType[];
 

@@ -2,7 +2,7 @@
 title: El AppError
 description: Cada campo de un AppError, lo que promete cada uno, qué pasa cuando un error se normaliza dos veces y cómo enviar uno de un servidor a un cliente.
 order: 2
-source: d9f291b723abc73bcd516f86cfc20ed577b70dff
+source: b23855c08c347f5dc7274b9290b2146a3e4a5103
 ---
 
 # El AppError
@@ -80,21 +80,22 @@ Hay dos consecuencias fáciles de pasar por alto:
 
 ### `details`
 
-Datos que tu código adjuntó a propósito, como el campo del formulario que falló, o `null`. Pásalos con la opción `details` de `createAppError`, `err`, `attempt` o `attemptAsync`:
+Datos que tu código adjuntó a propósito, como el campo del formulario que falló, o `null`. Pásalos con la opción `details` de `createAppError`, `err`, `attempt` o `attemptAsync`, o de `create` y `err` de una [definición](recipes.md#crear-tus-propios-errores):
 
 ```ts
-getErrorRegistry().codes.add("project.name_missing", { message: "Ponle un nombre al proyecto y vuelve a guardar." });
+const projectErrors = defineErrors({
+  "project.name_missing": { message: "Ponle un nombre al proyecto y vuelve a guardar." },
+});
 
-const result = err({ code: "project.name_missing" }, { details: { field: "name" } });
+const result = projectErrors.err("project.name_missing", { details: { field: "name" } });
 
 result.error.details; // { field: "name" }
 ```
 
 La opción tiene que ser un objeto plano, y las reglas de lo que puede contener son:
 
-- **Solo valores JSON:** strings, números finitos, booleanos, `null`, listas y objetos planos, con un anidamiento de ocho niveles como máximo.
-- **Las claves `undefined` se descartan,** como las descarta `JSON.stringify`, así que no tienes que revisar antes un campo opcional.
-- **Cualquier otra cosa lanza `TypeError`,** como un `Date` o una entrada `undefined` en una lista.
+- **Contiene lo que escribe `JSON.stringify`,** que es lo que recibe el cliente de todos modos: un `Date` se convierte en su texto ISO, o en `null` si no es válido, `NaN` e `Infinity` se convierten en `null`, y una clave cuyo valor es `undefined` o una función se descarta, así que no tienes que revisar antes un campo opcional.
+- **Lo que `JSON.stringify` no puede escribir lanza `TypeError`,** como un bigint o un ciclo, y también lo hace cualquier cosa anidada a más de ocho niveles de profundidad, un límite propio.
 - **Se copia y se congela,** así que cambiar después el objeto que pasaste no cambia nada.
 
 A diferencia del error crudo, `details` forma parte de `toJSON()`, así que llega al cliente. Nunca se lee del valor crudo que se está normalizando, solo de la opción y de un `AppError` que tu código ya creó, así que no entra nada que tu código no haya puesto ahí. Deja fuera cualquier cosa secreta.
@@ -103,7 +104,7 @@ Cuando un error pasa por varias capas, cada una puede agregar claves, y un `AppE
 
 ### `originalError` y `cause`
 
-El valor que le pasaste a `createAppError`, intacto, para logs y depuración. También es el `cause` estándar del error, así que los trackers de errores y el `console.error` de Node.js lo muestran sin trabajo extra. No es enumerable y queda fuera de `JSON.stringify`, así que los detalles crudos no se filtran en una respuesta por accidente.
+El valor que le pasaste a `createAppError`, intacto, para logs y depuración, o el `cause` que le diste a un error que [definiste](recipes.md#crear-tus-propios-errores). También es el `cause` estándar del error, así que los trackers de errores y el `console.error` de Node.js lo muestran sin trabajo extra. No es enumerable y queda fuera de `JSON.stringify`, así que los detalles crudos no se filtran en una respuesta por accidente.
 
 ## Un AppError no se puede cambiar
 

@@ -28,25 +28,24 @@ The failure side is always an `AppError`, normalized through the same registry a
 
 ## Making results
 
-`ok(value)` wraps a success, and `ok()` with no argument makes an `Ok<void>` for operations that return nothing. `err(error, options?)` normalizes a failure exactly as `createAppError(error, options)` would. Here is the project tracker checking a project name before saving it:
+`ok(value)` wraps a success, and `ok()` with no argument makes an `Ok<void>` for operations that return nothing. `err(error, options?)` normalizes a failure exactly as `createAppError(error, options)` would. A failure you raise yourself comes from the `err` of a [definition](recipes.md#raise-your-own-errors), which checks its code. Here is the project tracker checking a project name before saving it:
 
 ```ts
-import { err, getErrorRegistry, ok, type Result } from "@codenhub/error";
+import { defineErrors, ok, type Result } from "@codenhub/error";
 
-getErrorRegistry().codes.add("project.name_missing", {
-  message: "Give the project a name, then save again.",
-  source: "my-app.projects",
+const projectErrors = defineErrors({
+  "project.name_missing": { message: "Give the project a name, then save again.", source: "my-app.projects" },
 });
 
 function validateName(name: string): Result<string> {
   const trimmed = name.trim();
-  return trimmed === "" ? err({ code: "project.name_missing" }) : ok(trimmed);
+  return trimmed === "" ? projectErrors.err("project.name_missing") : ok(trimmed);
 }
 ```
 
 Both return frozen objects.
 
-Raise your own failures by code, as above, rather than by message. A string passed to `err` is matched as message text against the `messages`, `prefixes`, and `patterns` buckets, never against `codes`. And an unmatched string does not become the message: `err("Name is required")` gives you `"An unexpected error occurred."` unless a registered message, prefix, or pattern matches it. It is the same rule that keeps raw text off the screen, applied to your own strings too. ErrorKit does not play favorites, not even with you. To make a typo in a code a type error, define your codes with `defineErrors`, as [Raise your own errors](recipes.md#raise-your-own-errors) shows.
+Raise your own failures by a code you defined, as above, rather than by message. A string passed to the generic `err`, unlike a code passed to a definition's `err`, is matched as message text against the `messages`, `prefixes`, and `patterns` buckets, never against `codes`. And an unmatched string does not become the message: `err("Name is required")` gives you `"An unexpected error occurred."` unless a registered message, prefix, or pattern matches it. It is the same rule that keeps raw text off the screen, applied to your own strings too. ErrorKit does not play favorites, not even with you.
 
 ## Reading results
 
@@ -103,11 +102,15 @@ Most of the remaining helpers work on the success side and pass an `Err` through
 Put together, a small pipeline reads top to bottom. This one reads the port from a config file:
 
 ```ts
-import { andThen, attempt, err, map, match, ok } from "@codenhub/error";
+import { andThen, attempt, defineErrors, map, match, ok } from "@codenhub/error";
+
+const configErrors = defineErrors({
+  "config.port_missing": { message: "The config file has no port. Add one, then start again." },
+});
 
 const port = andThen(
   attempt(() => JSON.parse(text) as { port?: unknown } | null),
-  (config) => (typeof config?.port === "number" ? ok(config.port) : err({ code: "config.port_missing" })),
+  (config) => (typeof config?.port === "number" ? ok(config.port) : configErrors.err("config.port_missing")),
 );
 
 const label = match(

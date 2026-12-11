@@ -172,9 +172,10 @@ export const assertValidMaxDepth = (maxDepth: number): void => {
 
 /**
  * Collects the error value and every nested wrapper candidate found within `maxDepth`,
- * skipping objects already visited so cyclic wrappers terminate. At the maximum depth, a
- * `cause` chain alone is followed further. A candidate `isLeaf` accepts is collected but not
- * looked into.
+ * skipping objects already visited so cyclic wrappers terminate. For a candidate `expand` returns
+ * a list for, that list is looked into in place of its wrapper fields; an empty list leaves the
+ * candidate collected but not looked into. At the maximum depth, only a `cause` chain, or a list
+ * `expand` returns, is followed further.
  *
  * @internal
  * @throws {TypeError} If `maxDepth` is not an integer from 0 through the supported maximum.
@@ -182,7 +183,7 @@ export const assertValidMaxDepth = (maxDepth: number): void => {
 export const getErrorCandidates = (
   error: unknown,
   maxDepth = ERROR_UNWRAP_MAX_DEPTH,
-  isLeaf?: (value: unknown) => boolean,
+  expand?: (value: unknown) => readonly unknown[] | undefined,
 ): unknown[] => {
   assertValidMaxDepth(maxDepth);
 
@@ -200,16 +201,13 @@ export const getErrorCandidates = (
 
     candidates.push(candidate.value);
 
-    if (isLeaf?.(candidate.value) === true) {
-      continue;
-    }
-
-    let wrappedErrorCandidates: unknown[];
+    const expanded = expand?.(candidate.value);
+    let wrappedErrorCandidates: readonly unknown[];
 
     if (candidate.depth < maxDepth) {
-      wrappedErrorCandidates = getWrappedErrorCandidates(candidate.value);
+      wrappedErrorCandidates = expanded ?? getWrappedErrorCandidates(candidate.value);
     } else if (maxDepth === ERROR_UNWRAP_MAX_DEPTH && candidate.depth < ERROR_CAUSE_MAX_DEPTH) {
-      wrappedErrorCandidates = getCauseCandidate(candidate.value);
+      wrappedErrorCandidates = expanded ?? getCauseCandidate(candidate.value);
     } else {
       continue;
     }

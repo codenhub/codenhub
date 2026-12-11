@@ -160,7 +160,7 @@ Ordinary unknown input never throws, including objects and proxies whose inspect
 
 **Returns** — An AppError whose own properties cannot be changed or removed. An existing AppError is returned as-is unless a `registry` is supplied and finds something that improves on it: only a heuristic match replaces an unknown error, and only a known match that differs replaces a classified one. A `fallbackMessage` or `maxDepth` alone never changes a classification; a `fallbackMessage` only words an unknown AppError that still carries the default message.
 
-**Throws** — `TypeError` — If `options` is not an object, `fallbackMessage` is not a non-empty string, `registry` does not expose the read-facing registry surface, `maxDepth` is not an integer from 0 through 3, `details` is not a plain object of JSON values nested at most 8 levels deep, or a hand-written `registry` returns feedback without a non-empty message.
+**Throws** — `TypeError` — If `options` is not an object, `fallbackMessage` is not a non-empty string, `registry` does not expose the read-facing registry surface, `maxDepth` is not an integer from 0 through 3, `details` is not a plain object that `JSON.stringify` can write, nested at most 8 levels deep, or a hand-written `registry` returns feedback without a non-empty message.
 
 ### createErrorRegistry
 
@@ -203,9 +203,13 @@ The errors are worded from the definition itself, so they keep their code and wo
 ```ts
 export const projectErrors = defineErrors({
   "project.name_missing": { message: "Give the project a name, then save again." },
+  "project.save_failed": { message: "We couldn't save the project. Try again in a moment." },
 });
 
 return projectErrors.err("project.name_missing", { details: { field: "name" } });
+
+// Keep the failure that caused it, for logs and error trackers.
+return projectErrors.err("project.save_failed", { cause: caught });
 ```
 
 ### err
@@ -587,7 +591,7 @@ Options configuration for controlling how raw error values are normalized into `
 details?: Readonly<Record<string, unknown>>;
 ```
 
-Structured data to attach to the error as `details`, such as `{ field: "email" }`. Must be a plain object holding only JSON values (strings, finite numbers, booleans, `null`, lists, and plain objects), nested at most 8 levels deep. A key whose value is `undefined` is dropped, as `JSON.stringify` drops it. It is copied and frozen. An existing AppError keeps the details it has and gains only the keys it lacks.
+Structured data to attach to the error as `details`, such as `{ field: "email" }`. Must be a plain object that `JSON.stringify` can write, nested at most 8 levels deep. What is kept is what `JSON.stringify` writes, as the error will be sent: a `Date` becomes its ISO text, `NaN` and `Infinity` become `null`, and a key whose value is `undefined` or a function is dropped. A bigint or a cycle, which it cannot write, is rejected. It is copied and frozen. An existing AppError keeps the details it has and gains only the keys it lacks.
 
 #### AppErrorOptions › fallbackMessage
 
@@ -624,8 +628,8 @@ The specific error registry to query for classifications. Must expose the read-f
 ```ts
 export interface DefinedErrors<Code extends string> {
     readonly registry: ReadonlyErrorRegistry;
-    create(code: Code, options?: Pick<AppErrorOptions, "details">): AppError;
-    err(code: Code, options?: Pick<AppErrorOptions, "details">): Err;
+    create(code: Code, options?: DefinedErrorOptions): AppError;
+    err(code: Code, options?: DefinedErrorOptions): Err;
     is<Matched extends Code>(value: unknown, code: Matched): value is AppError & {
         readonly code: Matched;
     };
@@ -652,7 +656,7 @@ A read-only registry holding each code and its feedback. Merge it into the globa
 #### DefinedErrors › create
 
 ```ts
-create(code: Code, options?: Pick<AppErrorOptions, "details">): AppError;
+create(code: Code, options?: DefinedErrorOptions): AppError;
 ```
 
 Creates a `"known"` AppError for a code this definition holds, worded from this definition whatever the global registry contains.
@@ -660,16 +664,16 @@ Creates a `"known"` AppError for a code this definition holds, worded from this 
 **Parameters**
 
 - `code` — One of the definition's codes.
-- `options` — `details` to attach, as `createAppError` takes them.
+- `options` — `details` to attach, as `createAppError` takes them, and the `cause` behind it.
 
-**Returns** — A new AppError whose `code` is `code`.
+**Returns** — A new AppError whose `code` is `code`. Its `cause` and `originalError` are `cause` when one is given, and a plain `{ code }` object otherwise.
 
 **Throws** — `TypeError` — If `code` is not one of the definition's codes, or `details` is invalid.
 
 #### DefinedErrors › err
 
 ```ts
-err(code: Code, options?: Pick<AppErrorOptions, "details">): Err;
+err(code: Code, options?: DefinedErrorOptions): Err;
 ```
 
 Same as `create`, wrapped in a failed `Result`.
@@ -677,7 +681,7 @@ Same as `create`, wrapped in a failed `Result`.
 **Parameters**
 
 - `code` — One of the definition's codes.
-- `options` — `details` to attach, as `createAppError` takes them.
+- `options` — `details` to attach, as `createAppError` takes them, and the `cause` behind it.
 
 **Returns** — An `Err` holding a new AppError whose `code` is `code`.
 
@@ -1346,6 +1350,23 @@ export declare const DEFAULT_APP_ERROR_MESSAGE = "An unexpected error occurred."
 Default message used when no registry entry or fallback message can describe an error.
 
 ## Internal types
+
+### DefinedErrorOptions
+
+```ts
+type DefinedErrorOptions = Pick<AppErrorOptions, "details"> & {
+    /**
+     * The failure behind this error, such as the database error caught while saving. It becomes the
+     * error's `cause` and `originalError`, so logs and error trackers show it, and it never changes
+     * the error's code or words: a registry that classifies the error again reads its code, not this.
+     */
+    readonly cause?: unknown;
+};
+```
+
+Options for raising one of a definition's errors.
+
+Not exported; declared in `src/define-errors.ts`.
 
 ### OkValues
 

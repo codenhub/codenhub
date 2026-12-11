@@ -77,21 +77,22 @@ Two consequences are easy to miss:
 
 ### `details`
 
-Data your code attached on purpose, such as the form field that failed, or `null`. Pass it with the `details` option of `createAppError`, `err`, `attempt`, or `attemptAsync`:
+Data your code attached on purpose, such as the form field that failed, or `null`. Pass it with the `details` option of `createAppError`, `err`, `attempt`, or `attemptAsync`, or of a [definition](recipes.md#raise-your-own-errors)'s `create` and `err`:
 
 ```ts
-getErrorRegistry().codes.add("project.name_missing", { message: "Give the project a name, then save again." });
+const projectErrors = defineErrors({
+  "project.name_missing": { message: "Give the project a name, then save again." },
+});
 
-const result = err({ code: "project.name_missing" }, { details: { field: "name" } });
+const result = projectErrors.err("project.name_missing", { details: { field: "name" } });
 
 result.error.details; // { field: "name" }
 ```
 
 The option must be a plain object, and the rules for what it can hold are:
 
-- **JSON values only:** strings, finite numbers, booleans, `null`, lists, and plain objects, nested at most eight levels deep.
-- **`undefined` keys are dropped,** as `JSON.stringify` drops them, so you do not have to check an optional field first.
-- **Anything else throws `TypeError`,** such as a `Date` or an `undefined` list entry.
+- **It holds what `JSON.stringify` writes,** which is what a client receives anyway: a `Date` becomes its ISO text, or `null` when it is invalid, `NaN` and `Infinity` become `null`, and a key whose value is `undefined` or a function is dropped, so you do not have to check an optional field first.
+- **What `JSON.stringify` cannot write throws `TypeError`,** such as a bigint or a cycle, and so does anything nested more than eight levels deep, a limit of its own.
 - **It is copied and frozen,** so changing the object you passed afterwards changes nothing.
 
 Unlike the raw error, `details` is part of `toJSON()`, so it reaches a client. It is never read from the raw value being normalized, only from the option and from an `AppError` your code already made, so nothing gets into it that your code did not put there. Keep anything secret out of it.
@@ -100,7 +101,7 @@ When an error passes through several layers, each one can add keys, and an `AppE
 
 ### `originalError` and `cause`
 
-The value you passed to `createAppError`, untouched, for logs and debugging. It is also the error's standard `cause`, so error trackers and Node.js's `console.error` show it without extra work. It is non-enumerable and left out of `JSON.stringify`, so raw details do not leak into a response by accident.
+The value you passed to `createAppError`, untouched, for logs and debugging, or the `cause` you gave an error you [defined](recipes.md#raise-your-own-errors). It is also the error's standard `cause`, so error trackers and Node.js's `console.error` show it without extra work. It is non-enumerable and left out of `JSON.stringify`, so raw details do not leak into a response by accident.
 
 ## An AppError cannot be changed
 

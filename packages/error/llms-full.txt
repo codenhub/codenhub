@@ -439,21 +439,22 @@ Two consequences are easy to miss:
 
 ### `details`
 
-Data your code attached on purpose, such as the form field that failed, or `null`. Pass it with the `details` option of `createAppError`, `err`, `attempt`, or `attemptAsync`:
+Data your code attached on purpose, such as the form field that failed, or `null`. Pass it with the `details` option of `createAppError`, `err`, `attempt`, or `attemptAsync`, or of a [definition](docs/recipes.md#raise-your-own-errors)'s `create` and `err`:
 
 ```ts
-getErrorRegistry().codes.add("project.name_missing", { message: "Give the project a name, then save again." });
+const projectErrors = defineErrors({
+  "project.name_missing": { message: "Give the project a name, then save again." },
+});
 
-const result = err({ code: "project.name_missing" }, { details: { field: "name" } });
+const result = projectErrors.err("project.name_missing", { details: { field: "name" } });
 
 result.error.details; // { field: "name" }
 ```
 
 The option must be a plain object, and the rules for what it can hold are:
 
-- **JSON values only:** strings, finite numbers, booleans, `null`, lists, and plain objects, nested at most eight levels deep.
-- **`undefined` keys are dropped,** as `JSON.stringify` drops them, so you do not have to check an optional field first.
-- **Anything else throws `TypeError`,** such as a `Date` or an `undefined` list entry.
+- **It holds what `JSON.stringify` writes,** which is what a client receives anyway: a `Date` becomes its ISO text, or `null` when it is invalid, `NaN` and `Infinity` become `null`, and a key whose value is `undefined` or a function is dropped, so you do not have to check an optional field first.
+- **What `JSON.stringify` cannot write throws `TypeError`,** such as a bigint or a cycle, and so does anything nested more than eight levels deep, a limit of its own.
 - **It is copied and frozen,** so changing the object you passed afterwards changes nothing.
 
 Unlike the raw error, `details` is part of `toJSON()`, so it reaches a client. It is never read from the raw value being normalized, only from the option and from an `AppError` your code already made, so nothing gets into it that your code did not put there. Keep anything secret out of it.
@@ -462,7 +463,7 @@ When an error passes through several layers, each one can add keys, and an `AppE
 
 ### `originalError` and `cause`
 
-The value you passed to `createAppError`, untouched, for logs and debugging. It is also the error's standard `cause`, so error trackers and Node.js's `console.error` show it without extra work. It is non-enumerable and left out of `JSON.stringify`, so raw details do not leak into a response by accident.
+The value you passed to `createAppError`, untouched, for logs and debugging, or the `cause` you gave an error you [defined](docs/recipes.md#raise-your-own-errors). It is also the error's standard `cause`, so error trackers and Node.js's `console.error` show it without extra work. It is non-enumerable and left out of `JSON.stringify`, so raw details do not leak into a response by accident.
 
 ## An AppError cannot be changed
 
@@ -1030,25 +1031,24 @@ The failure side is always an `AppError`, normalized through the same registry a
 
 ## Making results
 
-`ok(value)` wraps a success, and `ok()` with no argument makes an `Ok<void>` for operations that return nothing. `err(error, options?)` normalizes a failure exactly as `createAppError(error, options)` would. Here is the project tracker checking a project name before saving it:
+`ok(value)` wraps a success, and `ok()` with no argument makes an `Ok<void>` for operations that return nothing. `err(error, options?)` normalizes a failure exactly as `createAppError(error, options)` would. A failure you raise yourself comes from the `err` of a [definition](docs/recipes.md#raise-your-own-errors), which checks its code. Here is the project tracker checking a project name before saving it:
 
 ```ts
-import { err, getErrorRegistry, ok, type Result } from "@codenhub/error";
+import { defineErrors, ok, type Result } from "@codenhub/error";
 
-getErrorRegistry().codes.add("project.name_missing", {
-  message: "Give the project a name, then save again.",
-  source: "my-app.projects",
+const projectErrors = defineErrors({
+  "project.name_missing": { message: "Give the project a name, then save again.", source: "my-app.projects" },
 });
 
 function validateName(name: string): Result<string> {
   const trimmed = name.trim();
-  return trimmed === "" ? err({ code: "project.name_missing" }) : ok(trimmed);
+  return trimmed === "" ? projectErrors.err("project.name_missing") : ok(trimmed);
 }
 ```
 
 Both return frozen objects.
 
-Raise your own failures by code, as above, rather than by message. A string passed to `err` is matched as message text against the `messages`, `prefixes`, and `patterns` buckets, never against `codes`. And an unmatched string does not become the message: `err("Name is required")` gives you `"An unexpected error occurred."` unless a registered message, prefix, or pattern matches it. It is the same rule that keeps raw text off the screen, applied to your own strings too. ErrorKit does not play favorites, not even with you. To make a typo in a code a type error, define your codes with `defineErrors`, as [Raise your own errors](docs/recipes.md#raise-your-own-errors) shows.
+Raise your own failures by a code you defined, as above, rather than by message. A string passed to the generic `err`, unlike a code passed to a definition's `err`, is matched as message text against the `messages`, `prefixes`, and `patterns` buckets, never against `codes`. And an unmatched string does not become the message: `err("Name is required")` gives you `"An unexpected error occurred."` unless a registered message, prefix, or pattern matches it. It is the same rule that keeps raw text off the screen, applied to your own strings too. ErrorKit does not play favorites, not even with you.
 
 ## Reading results
 
@@ -1105,11 +1105,15 @@ Most of the remaining helpers work on the success side and pass an `Err` through
 Put together, a small pipeline reads top to bottom. This one reads the port from a config file:
 
 ```ts
-import { andThen, attempt, err, map, match, ok } from "@codenhub/error";
+import { andThen, attempt, defineErrors, map, match, ok } from "@codenhub/error";
+
+const configErrors = defineErrors({
+  "config.port_missing": { message: "The config file has no port. Add one, then start again." },
+});
 
 const port = andThen(
   attempt(() => JSON.parse(text) as { port?: unknown } | null),
-  (config) => (typeof config?.port === "number" ? ok(config.port) : err({ code: "config.port_missing" })),
+  (config) => (typeof config?.port === "number" ? ok(config.port) : configErrors.err("config.port_missing")),
 );
 
 const label = match(
@@ -1345,6 +1349,7 @@ import { defineErrors } from "@codenhub/error";
 export const projectErrors = defineErrors({
   "project.name_missing": { messageKey: "error.project.nameMissing", message: "Give the project a name, then save again.", source: "my-app.projects" },
   "project.not_found": { messageKey: "error.project.notFound", message: "We couldn't find that project.", source: "my-app.projects" },
+  "project.save_failed": { messageKey: "error.project.saveFailed", message: "We couldn't save the project. Your changes are still here, so try saving again.", source: "my-app.projects" },
 });
 ```
 
@@ -1362,6 +1367,18 @@ if (projectErrors.is(error, "project.not_found")) {
 Merge the definition in the `setUpErrors` function from [Getting started](docs/getting-started.md#2-create-one-module-that-configures-errors), with `registry.merge(projectErrors.registry)`. The errors you raise do not need it, but a raw `{ code: "project.not_found" }` from somewhere else, such as a server response body, takes the same words through it.
 
 `is` checks the code, not who raised the error, so an error the global registry classified with the same code counts too. A bare `error.code === "project.not_fund"` still compiles, so compare through `is`.
+
+When your error stands for a failure you caught, pass that failure as `cause`, so your logs and error tracker still see the real one:
+
+```ts
+try {
+  await db.insert(project);
+} catch (caught) {
+  return projectErrors.err("project.save_failed", { cause: caught });
+}
+```
+
+The caught error becomes the `cause` and `originalError` of yours, and never decides its code or words: a layer that classifies your error again with its own registry, such as `attemptAsync(run, { registry })`, reads `project.save_failed`, not the database's `23505`. Without a `cause`, `originalError` is a plain `{ code }` object with no stack.
 
 ## Retry safely
 
@@ -1440,7 +1457,7 @@ if (shouldReport(error)) {
 }
 ```
 
-Report `originalError`, not the `AppError`: the original carries the real message and stack. Most trackers also follow an error's `cause`, and an `AppError`'s `cause` is the same original value, so reporting the `AppError` itself works too. The one exception is the [HTTP recipe](#classify-http-responses): its `originalError` is a plain `{ code }` object with no stack.
+Report `originalError`, not the `AppError`: the original carries the real message and stack. Most trackers also follow an error's `cause`, and an `AppError`'s `cause` is the same original value, so reporting the `AppError` itself works too. The exceptions are the [HTTP recipe](#classify-http-responses) and an error you [raised yourself](#raise-your-own-errors) without a `cause`: their `originalError` is a plain `{ code }` object with no stack.
 
 Do not report on `type === "heuristic"` alone. A heuristic match is usually a network failure on the reader's side, and no deploy of yours is going to fix their train going into a tunnel.
 
@@ -1625,11 +1642,12 @@ That is the whole package. From here:
 
 ## Added
 
-- `defineErrors` declares an application's own error codes and their words in one object, and returns a frozen `registry` with `create`, `err`, and `is` checked against those codes. `projectErrors.create("project.not_found")` builds the `AppError`, a mistyped code fails to type-check and throws `TypeError` at runtime, and `projectErrors.is(error, "project.not_found")` narrows `error.code` to that code. The `DefinedErrors` type names what it returns.
+- `defineErrors` declares an application's own error codes and their words in one object, and returns a frozen `registry` with `create`, `err`, and `is` checked against those codes. `projectErrors.create("project.not_found")` builds the `AppError`, a mistyped code fails to type-check and throws `TypeError` at runtime, and `projectErrors.is(error, "project.not_found")` narrows `error.code` to that code. The `DefinedErrors` type names what it returns. `create` and `err` take a `cause`, such as the error a `catch` block caught, which becomes the new error's `cause` and `originalError` while its type, code, and words still come from the definition.
 - A registry entry, or an alias, can set `domExceptionOnly: true` so it matches only a `DOMException`, not any error that happens to carry the same `name`. The codes bucket rejects the flag with `TypeError`, since a code is never a `DOMException`'s.
 - The docs show how to send a `Result` that holds an `AppError` from a SvelteKit server to the page, which SvelteKit's serializer refuses without a `Transport` hook.
 
 ## Changed
 
+- `details` holds what `JSON.stringify` writes of it, the same form a client receives: a `Date` becomes its ISO text, `NaN` and `Infinity` become `null`, and a function is left out. These used to throw `TypeError`, so a `catch` block that recorded a timestamp lost the original error. Only a bigint, a cycle, or nesting deeper than eight levels still throws.
 - **Breaking.** When several patterns match the same text, the last one added wins, where the first one did before. A pattern an application adds now overrides one from a preset merged earlier, and adding a pattern again moves it to the end. A registry whose patterns overlap and that relied on the first match should add them in the opposite order.
 - **Breaking.** The browser preset's `DOMException` names, such as `NotAllowedError` and `QuotaExceededError`, and the Node.js preset's `TimeoutError` match only a real `DOMException`. A plain `Error` or object with one of those names now stays unknown unless another mapping matches it. `ChunkLoadError` and Node.js's `AbortError` still match by name alone, since the platform throws them as plain errors.

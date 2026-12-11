@@ -82,6 +82,7 @@ import { defineErrors } from "@codenhub/error";
 export const projectErrors = defineErrors({
   "project.name_missing": { messageKey: "error.project.nameMissing", message: "Give the project a name, then save again.", source: "my-app.projects" },
   "project.not_found": { messageKey: "error.project.notFound", message: "We couldn't find that project.", source: "my-app.projects" },
+  "project.save_failed": { messageKey: "error.project.saveFailed", message: "We couldn't save the project. Your changes are still here, so try saving again.", source: "my-app.projects" },
 });
 ```
 
@@ -99,6 +100,18 @@ if (projectErrors.is(error, "project.not_found")) {
 Merge the definition in the `setUpErrors` function from [Getting started](getting-started.md#2-create-one-module-that-configures-errors), with `registry.merge(projectErrors.registry)`. The errors you raise do not need it, but a raw `{ code: "project.not_found" }` from somewhere else, such as a server response body, takes the same words through it.
 
 `is` checks the code, not who raised the error, so an error the global registry classified with the same code counts too. A bare `error.code === "project.not_fund"` still compiles, so compare through `is`.
+
+When your error stands for a failure you caught, pass that failure as `cause`, so your logs and error tracker still see the real one:
+
+```ts
+try {
+  await db.insert(project);
+} catch (caught) {
+  return projectErrors.err("project.save_failed", { cause: caught });
+}
+```
+
+The caught error becomes the `cause` and `originalError` of yours, and never decides its code or words: a layer that classifies your error again with its own registry, such as `attemptAsync(run, { registry })`, reads `project.save_failed`, not the database's `23505`. Without a `cause`, `originalError` is a plain `{ code }` object with no stack.
 
 ## Retry safely
 
@@ -177,7 +190,7 @@ if (shouldReport(error)) {
 }
 ```
 
-Report `originalError`, not the `AppError`: the original carries the real message and stack. Most trackers also follow an error's `cause`, and an `AppError`'s `cause` is the same original value, so reporting the `AppError` itself works too. The one exception is the [HTTP recipe](#classify-http-responses): its `originalError` is a plain `{ code }` object with no stack.
+Report `originalError`, not the `AppError`: the original carries the real message and stack. Most trackers also follow an error's `cause`, and an `AppError`'s `cause` is the same original value, so reporting the `AppError` itself works too. The exceptions are the [HTTP recipe](#classify-http-responses) and an error you [raised yourself](#raise-your-own-errors) without a `cause`: their `originalError` is a plain `{ code }` object with no stack.
 
 Do not report on `type === "heuristic"` alone. A heuristic match is usually a network failure on the reader's side, and no deploy of yours is going to fix their train going into a tunnel.
 

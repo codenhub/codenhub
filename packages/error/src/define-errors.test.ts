@@ -92,7 +92,77 @@ describe("defineErrors", () => {
   it("should reject invalid details as createAppError does", () => {
     const projectErrors = defineProjectErrors();
 
-    expect(() => projectErrors.create("project.not_found", { details: { when: new Date() } })).toThrow(TypeError);
+    expect(() => projectErrors.create("project.not_found", { details: { id: 1n } })).toThrow(TypeError);
+  });
+
+  it("should keep details as JSON.stringify writes them, as createAppError does", () => {
+    const at = new Date("2026-12-10T12:00:00.000Z");
+
+    expect(defineProjectErrors().create("project.not_found", { details: { at } }).details).toEqual({
+      at: "2026-12-10T12:00:00.000Z",
+    });
+  });
+
+  describe("with a cause", () => {
+    const caught = Object.assign(new Error("duplicate key value violates unique constraint"), { code: "23505" });
+
+    it("should keep the cause as the error's cause and originalError, and its own code and words", () => {
+      const projectErrors = defineProjectErrors();
+
+      const error = projectErrors.create("project.not_found", { cause: caught, details: { id: 7 } });
+
+      expect(error.cause).toBe(caught);
+      expect(error.originalError).toBe(caught);
+      expect(error).toMatchObject({ type: "known", code: "project.not_found", message: NOT_FOUND.message });
+      expect(error.details).toEqual({ id: 7 });
+      expect(error.toJSON()).not.toHaveProperty("cause");
+      expect(projectErrors.err("project.not_found", { cause: caught }).error.cause).toBe(caught);
+    });
+
+    it("should keep a plain { code } as the cause when none is given", () => {
+      const error = defineProjectErrors().create("project.not_found");
+
+      expect(error.originalError).toEqual({ code: "project.not_found" });
+      expect(error.cause).toBe(error.originalError);
+    });
+
+    // A layer that classifies again with its own registry, as attemptAsync(run, { registry }) does,
+    // must not have the database error replace the code the application chose.
+    it("should be classified again from its code, not its cause, when a registry is supplied", () => {
+      const projectErrors = defineProjectErrors();
+      const registry = createErrorRegistry();
+      registry.codes.add("23505", { message: "That value already exists." });
+      const error = projectErrors.create("project.not_found", { cause: caught });
+
+      expect(createAppError(error, { registry })).toBe(error);
+      expect(createAppError(new Error("checkout failed", { cause: error }), { registry })).toMatchObject({
+        code: "project.not_found",
+      });
+    });
+
+    it("should take a supplied registry's words for its own code", () => {
+      const projectErrors = defineProjectErrors();
+      const registry = createErrorRegistry();
+      registry.codes.add("project.not_found", { message: "No such project." });
+      const reworded = createAppError(projectErrors.create("project.not_found", { cause: caught }), { registry });
+
+      expect(reworded).toMatchObject({ code: "project.not_found", message: "No such project." });
+    });
+
+    it("should keep its code when it passes through attemptAsync with a registry", async () => {
+      const projectErrors = defineProjectErrors();
+      const registry = createErrorRegistry();
+      registry.codes.add("23505", { message: "That value already exists." });
+
+      const result = await attemptAsync(
+        async () => {
+          throw projectErrors.create("project.not_found", { cause: caught });
+        },
+        { registry },
+      );
+
+      expect(!result.ok && result.error.code).toBe("project.not_found");
+    });
   });
 
   it("should tell its own errors apart by code", () => {

@@ -1234,14 +1234,50 @@ describe("createAppError — details", () => {
     ["a string", "email"],
     ["null", null],
     ["a class instance", new Date()],
-    ["a function value", { run: () => {} }],
-    ["an undefined list entry", { list: [undefined] }],
-    ["a non-finite number", { count: Number.NaN }],
     ["a bigint", { count: 1n }],
-    ["a nested class instance", { at: new Map() }],
-    ["a sparse list", { list: Object.assign([], { 2: 3 }) }],
+    ["a nested bigint", { list: [{ count: 1n }] }],
+    ["an object whose toJSON gives no object", { toJSON: () => "text" }],
+    ["an object whose toJSON gives undefined", { toJSON: () => undefined }],
+    [
+      "a proxy whose prototype trap throws",
+      new Proxy(
+        {},
+        {
+          getPrototypeOf() {
+            throw new Error("trap");
+          },
+        },
+      ),
+    ],
   ])("should reject details that are %s", (_label, details) => {
     expect(() => createAppError("x", { details } as never)).toThrow(TypeError);
+  });
+
+  // Details are often built in a `catch` from whatever is at hand, so what JSON can write is kept as
+  // it writes it, rather than the error being reported replaced by a TypeError.
+  it.each([
+    ["a Date", { at: new Date("2026-12-10T12:00:00.000Z") }, { at: "2026-12-10T12:00:00.000Z" }],
+    ["NaN and Infinity", { count: Number.NaN, limit: Infinity }, { count: null, limit: null }],
+    ["a function value", { run: () => {}, kept: 1 }, { kept: 1 }],
+    ["an undefined list entry", { list: [undefined, 1] }, { list: [null, 1] }],
+    ["a sparse list", { list: Object.assign([], { 2: 3 }) }, { list: [null, null, 3] }],
+    ["a nested class instance", { at: new Map([["a", 1]]) }, { at: {} }],
+    ["a value with its own toJSON", { price: { toJSON: () => "9.90" } }, { price: "9.90" }],
+  ])("should keep details holding %s as JSON.stringify writes them", (_label, details, expected) => {
+    const appError = createAppError("x", { details });
+
+    expect(appError.details).toStrictEqual(expected);
+    expect(appError.toJSON().details).toStrictEqual(JSON.parse(JSON.stringify(details)));
+    expect(Object.isFrozen(appError.details)).toBe(true);
+  });
+
+  it("should keep the error a catch block reports when its details hold a Date", () => {
+    const caught = Object.assign(new Error("relation does not exist"), { code: "42P01" });
+
+    const appError = createAppError(caught, { details: { at: new Date(0) } });
+
+    expect(appError.originalError).toBe(caught);
+    expect(appError.details).toStrictEqual({ at: "1970-01-01T00:00:00.000Z" });
   });
 
   it("should drop keys whose value is undefined, as JSON does", () => {

@@ -1,7 +1,7 @@
 ---
 title: Receitas
 description: Exemplos completos para fetch e códigos de status HTTP, chamadas ao Supabase, os seus próprios códigos de erro, novas tentativas seguras, traduções, envio para um error tracker e testes.
-source: b9ad565e42cc94cead1cfecd29688036185a307c
+source: 83216ecad08a4b0974d96bb5dbf4537ce63e8fe8
 order: 7
 ---
 
@@ -83,6 +83,7 @@ import { defineErrors } from "@codenhub/error";
 export const projectErrors = defineErrors({
   "project.name_missing": { messageKey: "error.project.nameMissing", message: "Dê um nome ao projeto e salve de novo.", source: "my-app.projects" },
   "project.not_found": { messageKey: "error.project.notFound", message: "Não encontramos esse projeto.", source: "my-app.projects" },
+  "project.save_failed": { messageKey: "error.project.saveFailed", message: "Não conseguimos salvar o projeto. As suas alterações continuam aqui, então tente salvar de novo.", source: "my-app.projects" },
 });
 ```
 
@@ -100,6 +101,18 @@ if (projectErrors.is(error, "project.not_found")) {
 Faça o merge da definição na função `setUpErrors` de [Primeiros passos](getting-started.md#2-crie-um-módulo-que-configura-os-erros), com `registry.merge(projectErrors.registry)`. Os erros que você lança não precisam disso, mas um `{ code: "project.not_found" }` cru vindo de outro lugar, como o corpo de uma resposta do servidor, ganha as mesmas palavras por ele.
 
 `is` confere o código, não quem lançou o erro, então um erro com o mesmo código classificado pelo registro global também conta. Um `error.code === "project.not_fund"` solto continua compilando, então compare por `is`.
+
+Quando o seu erro representa uma falha que você capturou, passe essa falha como `cause`, para que os seus logs e o seu error tracker continuem vendo a verdadeira:
+
+```ts
+try {
+  await db.insert(project);
+} catch (caught) {
+  return projectErrors.err("project.save_failed", { cause: caught });
+}
+```
+
+O erro capturado vira o `cause` e o `originalError` do seu, e nunca decide o código nem as palavras dele: uma camada que classifica o seu erro de novo com o próprio registro, como `attemptAsync(run, { registry })`, lê `project.save_failed`, não o `23505` do banco de dados. Sem um `cause`, o `originalError` é um objeto simples `{ code }`, sem stack.
 
 ## Tentar de novo com segurança
 
@@ -178,7 +191,7 @@ if (shouldReport(error)) {
 }
 ```
 
-Reporte o `originalError`, não o `AppError`: o original carrega a mensagem e a stack de verdade. A maioria dos trackers também segue o `cause` de um erro, e o `cause` de um `AppError` é esse mesmo valor original, então reportar o próprio `AppError` também funciona. A única exceção é a [receita de HTTP](#classificar-respostas-http): o `originalError` dela é um objeto simples `{ code }`, sem stack.
+Reporte o `originalError`, não o `AppError`: o original carrega a mensagem e a stack de verdade. A maioria dos trackers também segue o `cause` de um erro, e o `cause` de um `AppError` é esse mesmo valor original, então reportar o próprio `AppError` também funciona. As exceções são a [receita de HTTP](#classificar-respostas-http) e um erro que [você mesmo lançou](#lançar-os-seus-próprios-erros) sem um `cause`: o `originalError` deles é um objeto simples `{ code }`, sem stack.
 
 Não reporte só por `type === "heuristic"`. Uma correspondência heurística geralmente é uma falha de rede do lado de quem está usando, e nenhum deploy seu vai consertar o 4G de quem acabou de entrar no túnel do metrô.
 
