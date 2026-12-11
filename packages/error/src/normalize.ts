@@ -172,10 +172,10 @@ export const assertValidMaxDepth = (maxDepth: number): void => {
 
 /**
  * Collects the error value and every nested wrapper candidate found within `maxDepth`,
- * skipping objects already visited so cyclic wrappers terminate. At the maximum depth, a
- * `cause` chain alone is followed further. For a candidate `expand` returns a list for, that list
- * is looked into in place of its wrapper fields, under the same depth limits; an empty list leaves
- * the candidate collected but not looked into.
+ * skipping objects already visited so cyclic wrappers terminate. For a candidate `expand` returns
+ * a list for, that list is looked into in place of its wrapper fields; an empty list leaves the
+ * candidate collected but not looked into. At the maximum depth, only a `cause` chain, or a list
+ * `expand` returns, is followed further.
  *
  * @internal
  * @throws {TypeError} If `maxDepth` is not an integer from 0 through the supported maximum.

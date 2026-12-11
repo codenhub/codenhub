@@ -95,6 +95,14 @@ describe("defineErrors", () => {
     expect(() => projectErrors.create("project.not_found", { details: { id: 1n } })).toThrow(TypeError);
   });
 
+  it("should keep details as JSON.stringify writes them, as createAppError does", () => {
+    const at = new Date("2026-12-10T12:00:00.000Z");
+
+    expect(defineProjectErrors().create("project.not_found", { details: { at } }).details).toEqual({
+      at: "2026-12-10T12:00:00.000Z",
+    });
+  });
+
   describe("with a cause", () => {
     const caught = Object.assign(new Error("duplicate key value violates unique constraint"), { code: "23505" });
 
@@ -112,7 +120,10 @@ describe("defineErrors", () => {
     });
 
     it("should keep a plain { code } as the cause when none is given", () => {
-      expect(defineProjectErrors().create("project.not_found").originalError).toEqual({ code: "project.not_found" });
+      const error = defineProjectErrors().create("project.not_found");
+
+      expect(error.originalError).toEqual({ code: "project.not_found" });
+      expect(error.cause).toBe(error.originalError);
     });
 
     // A layer that classifies again with its own registry, as attemptAsync(run, { registry }) does,

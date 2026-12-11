@@ -1238,6 +1238,17 @@ describe("createAppError — details", () => {
     ["a nested bigint", { list: [{ count: 1n }] }],
     ["an object whose toJSON gives no object", { toJSON: () => "text" }],
     ["an object whose toJSON gives undefined", { toJSON: () => undefined }],
+    [
+      "a proxy whose prototype trap throws",
+      new Proxy(
+        {},
+        {
+          getPrototypeOf() {
+            throw new Error("trap");
+          },
+        },
+      ),
+    ],
   ])("should reject details that are %s", (_label, details) => {
     expect(() => createAppError("x", { details } as never)).toThrow(TypeError);
   });

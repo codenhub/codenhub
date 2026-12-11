@@ -140,13 +140,19 @@ const readDetails = (value: unknown): AppErrorDetails | null => {
 // write, a bigint or a cycle, makes them invalid. The parsed copy is what `readDetails` checks, so
 // the shape rules hold for both. `JSON.parse` defines its keys, so a `__proto__` key stays data.
 const readSuppliedDetails = (value: unknown): AppErrorDetails | null => {
-  if (typeof value !== "object" || value === null || !isPlainObject(value)) {
+  if (typeof value !== "object" || value === null) {
     return null;
   }
 
   let written: string | undefined;
 
+  // A proxy can throw from the prototype check, and `toJSON` from `JSON.stringify`; either makes
+  // the details invalid rather than escaping as another error.
   try {
+    if (!isPlainObject(value)) {
+      return null;
+    }
+
     written = JSON.stringify(value);
   } catch {
     return null;
