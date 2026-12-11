@@ -7,7 +7,7 @@ import { readTranslationDrift, type TranslationDriftReport } from "../documentat
 import { execute } from "../process/execute.ts";
 import { parseReleaseTag } from "../release/publish.ts";
 import { runGit, type GitRunner } from "../release/published-tags.ts";
-import { compareVersions } from "../release/readiness.ts";
+import { compareVersions, REGISTRY_TIMEOUT_MS } from "../release/readiness.ts";
 import { parseSizeReport, SIZE_FILE, type SizeReport } from "../release/size-report.ts";
 import { readUnreleasedChanges, type UnreleasedChanges, type UnreleasedCommit } from "../release/unreleased.ts";
 import type { WorkspacePackage } from "./discover.ts";
@@ -119,14 +119,18 @@ export interface PackageInfoSources {
  * Asks npm which version a package's `latest` tag serves.
  * @param workspacePackage Package to look up.
  * @returns The version, or `null` when npm answers that the name is unpublished.
- * @throws When npm fails for any other reason, such as being offline.
+ * @throws When npm fails for any other reason, such as being offline, or does not answer within
+ * {@link REGISTRY_TIMEOUT_MS}.
  */
 export const readRegistry: RegistryReader = async (workspacePackage) => {
   const outcome = await execute(
     { args: ["view", workspacePackage.name, "version", "--json"], command: "npm", cwd: workspacePackage.directory },
-    { stdio: "pipe" },
+    { stdio: "pipe", timeoutMs: REGISTRY_TIMEOUT_MS },
   );
   const stdout = outcome.stdout ?? "";
+  if (outcome.didTimeOut) {
+    throw new Error(`npm did not answer within ${REGISTRY_TIMEOUT_MS / 1000} seconds`);
+  }
   if (!outcome.isSuccess) {
     let code: unknown;
     try {

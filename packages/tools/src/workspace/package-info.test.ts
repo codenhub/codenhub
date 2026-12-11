@@ -1,8 +1,15 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
+import { execute } from "../process/execute.ts";
+import type * as ProcessExecution from "../process/execute.ts";
 import type { GitRunner } from "../release/published-tags.ts";
 import type { WorkspacePackage } from "./discover.ts";
-import { readPackageInfo, type PackageInfoSources } from "./package-info.ts";
+import { readPackageInfo, readRegistry, type PackageInfoSources } from "./package-info.ts";
+
+vi.mock("../process/execute.ts", async (importOriginal) => ({
+  ...(await importOriginal<typeof ProcessExecution>()),
+  execute: vi.fn(),
+}));
 
 function createPackage(overrides: Partial<WorkspacePackage> = {}): WorkspacePackage {
   return {
@@ -179,5 +186,13 @@ describe("readPackageInfo", () => {
   it("reports no size for a package without size.json", async () => {
     const info = await readPackageInfo(createPackage(), sources({ readSizeFile: async () => undefined }));
     expect(info).toMatchObject({ errors: [], size: null });
+  });
+});
+
+describe("readRegistry", () => {
+  it("gives npm a time limit, and says so when npm does not answer within it", async () => {
+    vi.mocked(execute).mockResolvedValue({ didTimeOut: true, durationMs: 30_000, isSuccess: false, stdout: "" });
+    await expect(readRegistry(createPackage())).rejects.toThrow("npm did not answer within 30 seconds");
+    expect(vi.mocked(execute).mock.calls[0]?.[1]).toMatchObject({ timeoutMs: 30_000 });
   });
 });

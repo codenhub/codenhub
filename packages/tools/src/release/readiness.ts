@@ -19,17 +19,24 @@ export interface ReadinessCheck {
   detail: string;
 }
 
-/** Runs a command and returns its outcome. Injected by tests. */
+/** Runs a command, killed after `timeoutMs` when given, and returns its outcome. Injected by tests. */
 export type ReleaseRunner = (
   command: string,
   args: readonly string[],
   cwd: string,
-) => Promise<{ isSuccess: boolean; stdout: string }>;
+  timeoutMs?: number,
+) => Promise<{ isSuccess: boolean; stdout: string; didTimeOut?: boolean }>;
 
-const runCommand: ReleaseRunner = async (command, args, cwd) => {
-  const outcome = await execute({ args, command, cwd }, { stdio: "pipe" });
-  return { isSuccess: outcome.isSuccess, stdout: outcome.stdout ?? "" };
+const runCommand: ReleaseRunner = async (command, args, cwd, timeoutMs) => {
+  const outcome = await execute({ args, command, cwd }, { stdio: "pipe", timeoutMs });
+  return { didTimeOut: outcome.didTimeOut, isSuccess: outcome.isSuccess, stdout: outcome.stdout ?? "" };
 };
+
+/**
+ * How long one question to the npm registry may take. It is a single small request, so a
+ * stalled network fails it rather than holding a run for npm's own retries, which last minutes.
+ */
+export const REGISTRY_TIMEOUT_MS = 30_000;
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -129,7 +136,19 @@ async function checkVersion(workspacePackage: WorkspacePackage, run: ReleaseRunn
   if (typeof local !== "string") {
     return { detail: `no "version" in the manifest`, name: "version", status: "blocked" };
   }
-  const result = await run("npm", ["view", workspacePackage.name, "version", "--json"], workspacePackage.directory);
+  const result = await run(
+    "npm",
+    ["view", workspacePackage.name, "version", "--json"],
+    workspacePackage.directory,
+    REGISTRY_TIMEOUT_MS,
+  );
+  if (result.didTimeOut === true) {
+    return {
+      detail: `npm did not answer within ${REGISTRY_TIMEOUT_MS / 1000} seconds`,
+      name: "version",
+      status: "unknown",
+    };
+  }
   if (!result.isSuccess) {
     // Only npm's own "not found" answer means the name is unpublished, and then
     // the first release has nothing to be newer than. Any other failure, such as

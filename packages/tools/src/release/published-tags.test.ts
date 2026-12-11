@@ -13,7 +13,8 @@ describe("fetchReleaseTags", () => {
   it("runs a forced tag fetch from origin", async () => {
     const git = vi.fn<GitRunner>().mockResolvedValue({ isSuccess: true, stdout: "" });
     await expect(fetchReleaseTags("/repo", git)).resolves.toBe(true);
-    expect(git).toHaveBeenCalledWith(["fetch", "--tags", "--force", "origin"], "/repo");
+    // Bounded, so a stalled network fails the fetch instead of holding the run for git's own minutes.
+    expect(git).toHaveBeenCalledWith(["fetch", "--tags", "--force", "origin"], "/repo", 120_000);
   });
 
   it("reports failure without throwing", async () => {

@@ -2,14 +2,24 @@ import { execute } from "../process/execute.ts";
 import { parseReleaseTag, type ReleaseTag } from "./publish.ts";
 import { compareVersions } from "./readiness.ts";
 
-/** Runs a git command and returns its outcome. Injected by tests. */
-export type GitRunner = (args: readonly string[], cwd: string) => Promise<{ isSuccess: boolean; stdout: string }>;
+/** Runs a git command, killed after `timeoutMs` when given, and returns its outcome. Injected by tests. */
+export type GitRunner = (
+  args: readonly string[],
+  cwd: string,
+  timeoutMs?: number,
+) => Promise<{ isSuccess: boolean; stdout: string }>;
 
 /** Runs a real `git` child process. */
-export const runGit: GitRunner = async (args, cwd) => {
-  const outcome = await execute({ args, command: "git", cwd }, { stdio: "pipe" });
+export const runGit: GitRunner = async (args, cwd, timeoutMs) => {
+  const outcome = await execute({ args, command: "git", cwd }, { stdio: "pipe", timeoutMs });
   return { isSuccess: outcome.isSuccess, stdout: outcome.stdout ?? "" };
 };
+
+/**
+ * How long fetching release tags may take. Longer than a registry question, since a fetch also
+ * brings the commits of branches that moved, but short of git's own wait on a stalled network.
+ */
+export const FETCH_TIMEOUT_MS = 120_000;
 
 /**
  * Fetches every release tag from `origin` into the local repository.
@@ -21,10 +31,10 @@ export const runGit: GitRunner = async (args, cwd) => {
  * no-op.
  * @param cwd Repository directory to run `git` in.
  * @param git Git runner, defaulting to a real `git fetch`.
- * @returns Whether the fetch succeeded.
+ * @returns Whether the fetch succeeded within {@link FETCH_TIMEOUT_MS}.
  */
 export async function fetchReleaseTags(cwd: string, git: GitRunner = runGit): Promise<boolean> {
-  const outcome = await git(["fetch", "--tags", "--force", "origin"], cwd);
+  const outcome = await git(["fetch", "--tags", "--force", "origin"], cwd, FETCH_TIMEOUT_MS);
   return outcome.isSuccess;
 }
 
