@@ -8,6 +8,7 @@ import { formatDuration, type SummaryRow } from "../reporting/reporter.ts";
 import {
   findServersDirectory,
   removeServerEntry,
+  removeServerEntryOnInterrupt,
   SERVER_ENTRY_VERSION,
   SERVER_SCRIPTS,
   type ServerEntry,
@@ -202,26 +203,33 @@ export async function runPackageBatch(
       reporter.step(`${workspacePackage.name} › ${script}`);
     }
     let entryFile: string | undefined;
-    const outcome = await execute(spec, {
-      onSpawn:
-        serversDirectory === undefined
-          ? undefined
-          : (pid) => {
-              entryFile = recordServer(context, serversDirectory, {
-                command: formatCommand(spec),
-                package: workspacePackage.name,
-                pid,
-                script,
-                startedAt: new Date().toISOString(),
-                version: SERVER_ENTRY_VERSION,
-                worktree: context.workspace.root.replaceAll("\\", "/"),
-              });
-            },
-      ...childOutput(context, settings.streams, workspacePackage.name),
-      timeoutMs: timeouts.get(workspacePackage.name),
-    });
-    if (entryFile !== undefined) {
-      removeServerEntry(entryFile);
+    let stopWatching: (() => void) | undefined;
+    let outcome: Awaited<ReturnType<typeof execute>>;
+    try {
+      outcome = await execute(spec, {
+        onSpawn:
+          serversDirectory === undefined
+            ? undefined
+            : (pid) => {
+                entryFile = recordServer(context, serversDirectory, {
+                  command: formatCommand(spec),
+                  package: workspacePackage.name,
+                  pid,
+                  script,
+                  startedAt: new Date().toISOString(),
+                  version: SERVER_ENTRY_VERSION,
+                  worktree: context.workspace.root.replaceAll("\\", "/"),
+                });
+                stopWatching = entryFile === undefined ? undefined : removeServerEntryOnInterrupt(entryFile);
+              },
+        ...childOutput(context, settings.streams, workspacePackage.name),
+        timeoutMs: timeouts.get(workspacePackage.name),
+      });
+    } finally {
+      stopWatching?.();
+      if (entryFile !== undefined) {
+        removeServerEntry(entryFile);
+      }
     }
     if (!outcome.isSuccess) {
       hasFailure = true;
@@ -362,6 +370,8 @@ export async function runPrerequisiteRuns(
     // A build feeds every run after it, so there is nothing to gain from
     // starting the rest once one has failed.
     bails: true,
+    // A build is not a server, whatever the script it runs for.
+    registersServers: false,
     respectsDependencies: true,
   });
   if (!rows.some(({ status }) => status !== "passed" && status !== "skipped")) {

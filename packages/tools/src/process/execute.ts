@@ -8,6 +8,8 @@ const WINDOWS_INVOCATION_VARIABLE = "CODENHUB_INVOCATION";
 const FORCE_KILL_GRACE_MS = 5000;
 const PROCESS_TABLE_TIMEOUT_MS = 2000;
 const PROCESS_TABLE_MAX_BYTES = 16 * 1024 * 1024;
+const STOPPED_CONFIRM_MS = 3000;
+const EXIT_POLL_MS = 100;
 
 /** A resolved child process invocation. */
 export interface CommandSpec {
@@ -240,7 +242,7 @@ function killProcessTree(processId: number, kill: (signal: NodeJS.Signals) => vo
   signalTree(processId, kill);
 }
 
-function signalTree(processId: number, kill: (signal: NodeJS.Signals) => void): void {
+function readDescendants(processId: number): number[] {
   // The tree is read before anything is signalled: once the root dies its
   // children are re-parented and no longer traceable to it. A child spawned in
   // its own process group would be simpler to kill, but would also stop
@@ -252,7 +254,11 @@ function signalTree(processId: number, kill: (signal: NodeJS.Signals) => void): 
     maxBuffer: PROCESS_TABLE_MAX_BYTES,
     timeout: PROCESS_TABLE_TIMEOUT_MS,
   });
-  const descendants = snapshot.status === 0 ? listDescendants(processId, snapshot.stdout) : [];
+  return snapshot.status === 0 ? listDescendants(processId, snapshot.stdout) : [];
+}
+
+function signalTree(processId: number, kill: (signal: NodeJS.Signals) => void): void {
+  const descendants = readDescendants(processId);
   kill("SIGTERM");
   signalAll(descendants, "SIGTERM");
   setTimeout(() => {
@@ -279,6 +285,50 @@ export async function stopProcessTree(processId: number): Promise<void> {
     return;
   }
   signalTree(processId, (signal) => signalAll([processId], signal));
+}
+
+function isRunning(processId: number): boolean {
+  try {
+    process.kill(processId, 0);
+    return true;
+  } catch (error) {
+    // Refused means it exists and belongs to someone else.
+    return (error as NodeJS.ErrnoException).code === "EPERM";
+  }
+}
+
+async function waitForExit(processIds: readonly number[], timeoutMs: number): Promise<boolean> {
+  const deadline = performance.now() + timeoutMs;
+  while (processIds.some(isRunning)) {
+    if (performance.now() >= deadline) {
+      return false;
+    }
+    // oxlint-disable-next-line no-await-in-loop -- each poll waits on the one before
+    await new Promise((resolve) => setTimeout(resolve, EXIT_POLL_MS));
+  }
+  return true;
+}
+
+/**
+ * Stops a process and every process it started, as {@link stopProcessTree} does, and waits
+ * for the process to exit, for a caller that ends as soon as it returns.
+ *
+ * Elsewhere than on Windows, what is still running after the grace period is killed
+ * before this returns, rather than by a timer the caller's exit would cancel.
+ * @param processId Root of the tree.
+ * @returns Whether the root process is gone, within a few seconds of being killed.
+ */
+export async function stopProcessTreeAndWait(processId: number): Promise<boolean> {
+  if (process.platform === "win32") {
+    await stopProcessTree(processId);
+    return waitForExit([processId], STOPPED_CONFIRM_MS);
+  }
+  const tree = [processId, ...readDescendants(processId)];
+  signalAll(tree, "SIGTERM");
+  if (!(await waitForExit(tree, FORCE_KILL_GRACE_MS))) {
+    signalAll(tree, "SIGKILL");
+  }
+  return waitForExit([processId], STOPPED_CONFIRM_MS);
 }
 
 /**

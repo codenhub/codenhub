@@ -1,8 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { parseArguments } from "../cli/parse-arguments.ts";
 import { createReporter } from "../reporting/reporter.ts";
 import type { SystemSnapshot } from "../servers/processes.ts";
+import { SERVER_ENTRY_VERSION, writeServerEntry, type ServerEntry } from "../servers/registry.ts";
 import type { CommandDefinition } from "./definition.ts";
 import { EXIT_FAILURE, EXIT_SUCCESS } from "./definition.ts";
 import { createServersCommand, createStopCommand, type ServerSources } from "./servers-command.ts";
@@ -26,6 +31,7 @@ function sources(stopped: number[] = []): Partial<ServerSources> {
     readWorktrees: async () => ["/repo"],
     stopProcessTree: async (pid) => {
       stopped.push(pid);
+      return true;
     },
   };
 }
@@ -101,5 +107,125 @@ describe("hub stop", () => {
   it("asks for one process ID", async () => {
     expect((await run(createStopCommand(sources()), [])).exitCode).toBe(EXIT_FAILURE);
     expect((await run(createStopCommand(sources()), ["abc"])).exitCode).toBe(EXIT_FAILURE);
+  });
+});
+
+const RECORDED_AT = "2026-12-09T10:00:00.000Z";
+
+function recordedEntry(pid: number): ServerEntry {
+  return {
+    command: "pnpm run dev",
+    package: "@codenhub/theme",
+    pid,
+    script: "dev",
+    startedAt: RECORDED_AT,
+    version: SERVER_ENTRY_VERSION,
+    worktree: "/repo",
+  };
+}
+
+/** A snapshot showing one process, started `offsetMs` after the entry for it was recorded. */
+function snapshotOf(pid: number, offsetMs: number | undefined): SystemSnapshot {
+  return {
+    listening: [],
+    processes: [
+      {
+        command: 'cmd.exe /d /s /c "vite"',
+        pid,
+        ppid: 1,
+        ...(offsetMs === undefined ? {} : { startedAt: Date.parse(RECORDED_AT) + offsetMs }),
+      },
+    ],
+  };
+}
+
+describe("recorded servers", () => {
+  let directory: string;
+
+  beforeEach(() => {
+    directory = join(mkdtempSync(join(tmpdir(), "hub-servers-command-")), "servers");
+  });
+
+  afterEach(() => {
+    rmSync(join(directory, ".."), { force: true, recursive: true });
+  });
+
+  function recordedSources(readSystem: () => Promise<SystemSnapshot>, stopped: boolean[] = [true]) {
+    return {
+      ...sources(),
+      findServersDirectory: () => directory,
+      readSystem,
+      stopProcessTree: async () => stopped.shift() ?? true,
+    };
+  }
+
+  it("lists an entry whose process started when it was recorded", async () => {
+    writeServerEntry(directory, recordedEntry(700));
+    const result = await run(createServersCommand(recordedSources(async () => snapshotOf(700, -20))), ["--json"]);
+    expect(JSON.parse(result.output).results).toMatchObject([{ isRegistered: true, pid: 700 }]);
+  });
+
+  it("removes the entry of a process that exited", async () => {
+    const file = writeServerEntry(directory, recordedEntry(700));
+    const result = await run(createServersCommand(recordedSources(async () => snapshotOf(701, -20))), ["--json"]);
+    expect(JSON.parse(result.output).results).toEqual([]);
+    expect(existsSync(file)).toBe(false);
+  });
+
+  it("removes an entry whose process ID now belongs to a process started after it", async () => {
+    const file = writeServerEntry(directory, recordedEntry(700));
+    const stopped: number[] = [];
+    const command = createStopCommand({
+      ...recordedSources(async () => snapshotOf(700, 60_000)),
+      stopProcessTree: async (pid) => {
+        stopped.push(pid);
+        return true;
+      },
+    });
+    const result = await run(command, ["700"]);
+    expect(result.exitCode).toBe(EXIT_FAILURE);
+    expect(stopped).toEqual([]);
+    expect(existsSync(file)).toBe(false);
+  });
+
+  it("removes an entry whose process start the system does not show", async () => {
+    const file = writeServerEntry(directory, recordedEntry(700));
+    const result = await run(createServersCommand(recordedSources(async () => snapshotOf(700, undefined))), ["--json"]);
+    expect(JSON.parse(result.output).results).toEqual([]);
+    expect(existsSync(file)).toBe(false);
+  });
+
+  it("keeps an entry recorded while the process list was being read", async () => {
+    let file = "";
+    // The server starts, and records itself, after the snapshot was taken.
+    const readSystem = async () => {
+      const snapshot = snapshotOf(1, -20);
+      file = writeServerEntry(directory, recordedEntry(800));
+      return snapshot;
+    };
+    await run(createServersCommand(recordedSources(readSystem)), ["--json"]);
+    expect(existsSync(file)).toBe(true);
+  });
+
+  it("stops a recorded server and removes its entry", async () => {
+    const file = writeServerEntry(directory, recordedEntry(700));
+    const result = await run(createStopCommand(recordedSources(async () => snapshotOf(700, -20))), ["700", "--json"]);
+    expect(result.exitCode).toBe(EXIT_SUCCESS);
+    expect(JSON.parse(result.output)).toMatchObject({ outcome: "passed", results: [{ pid: 700 }] });
+    expect(existsSync(file)).toBe(false);
+  });
+
+  it("fails and keeps the entry when the server survives being stopped", async () => {
+    const file = writeServerEntry(directory, recordedEntry(700));
+    const result = await run(createStopCommand(recordedSources(async () => snapshotOf(700, -20), [false])), [
+      "700",
+      "--json",
+    ]);
+    expect(result.exitCode).toBe(EXIT_FAILURE);
+    expect(JSON.parse(result.output)).toMatchObject({
+      error: expect.stringContaining("still running"),
+      outcome: "failed",
+    });
+    expect(existsSync(file)).toBe(true);
   });
 });

@@ -9,6 +9,11 @@ export interface ProcessInfo {
   ppid: number;
   /** Full command line, or an empty string when the system does not show it. */
   command: string;
+  /**
+   * When it started, in milliseconds since the epoch, absent when the system does not show it.
+   * A process ID is reused once its process exits; the start tells the two apart.
+   */
+  startedAt?: number;
 }
 
 /** A process listening for TCP connections on a port. */
@@ -95,24 +100,40 @@ export function parseLsof(output: string): ListeningSocket[] {
   return sockets;
 }
 
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
 /**
- * Parses `ps -A -ww -o pid=,ppid=,args=` (macOS and Linux).
+ * Parses `ps -A -ww -o pid=,ppid=,lstart=,args=` (macOS and Linux), run in the C locale,
+ * whose start reads as `Wed Dec  9 10:00:00 2026` in local time.
  * @param output What it printed.
- * @returns Processes.
+ * @returns Processes; one whose start does not read as a date has none.
  */
 export function parsePs(output: string): ProcessInfo[] {
   const processes: ProcessInfo[] = [];
   for (const line of output.split("\n")) {
-    const match = /^\s*(\d+)\s+(\d+)\s?(.*)$/.exec(line);
-    if (match !== null) {
-      processes.push({ command: match[3]!.trim(), pid: Number(match[1]), ppid: Number(match[2]) });
+    const match = /^\s*(\d+)\s+(\d+)\s+\S+\s+(\S+)\s+(\d+)\s+(\d+):(\d+):(\d+)\s+(\d+)\s?(.*)$/.exec(line);
+    if (match === null) {
+      continue;
     }
+    const [, pid, ppid, month, day, hours, minutes, seconds, year, command] = match;
+    const monthIndex = MONTHS.indexOf(month!);
+    const startedAt =
+      monthIndex === -1
+        ? undefined
+        : new Date(Number(year), monthIndex, Number(day), Number(hours), Number(minutes), Number(seconds)).getTime();
+    processes.push({
+      command: command!.trim(),
+      pid: Number(pid),
+      ppid: Number(ppid),
+      ...(startedAt === undefined || Number.isNaN(startedAt) ? {} : { startedAt }),
+    });
   }
   return processes;
 }
 
 /**
- * Parses the JSON PowerShell prints for `Win32_Process` (Windows).
+ * Parses the JSON PowerShell prints for `Win32_Process` (Windows), whose `StartedAt` is
+ * the process's creation in milliseconds since the epoch.
  * @param output What it printed: one object, or a list of them.
  * @returns Processes.
  * @throws When the output is not JSON.
@@ -123,19 +144,31 @@ export function parseWindowsProcesses(output: string): ProcessInfo[] {
   return items.flatMap((item: Record<string, unknown>) => {
     const pid = item.ProcessId;
     const ppid = item.ParentProcessId;
+    const startedAt = item.StartedAt;
     return typeof pid === "number" && typeof ppid === "number"
-      ? [{ command: typeof item.CommandLine === "string" ? item.CommandLine : "", pid, ppid }]
+      ? [
+          {
+            command: typeof item.CommandLine === "string" ? item.CommandLine : "",
+            pid,
+            ppid,
+            ...(typeof startedAt === "number" && Number.isFinite(startedAt) ? { startedAt } : {}),
+          },
+        ]
       : [];
   });
 }
 
 /** Runs a listing command. `lsof` exits with 1 when nothing listens, which is an empty listing, not a failure. */
-async function read(command: string, args: readonly string[], emptyExitCode?: number): Promise<string> {
+async function read(
+  command: string,
+  args: readonly string[],
+  { emptyExitCode, env }: { emptyExitCode?: number; env?: NodeJS.ProcessEnv } = {},
+): Promise<string> {
   return new Promise((resolve, reject) => {
     execFile(
       command,
       args,
-      { encoding: "utf8", maxBuffer: LISTING_MAX_BYTES, timeout: LISTING_TIMEOUT_MS, windowsHide: true },
+      { encoding: "utf8", env, maxBuffer: LISTING_MAX_BYTES, timeout: LISTING_TIMEOUT_MS, windowsHide: true },
       (error, stdout) => {
         if (error === null || (error.code === emptyExitCode && stdout === "")) {
           resolve(stdout);
@@ -147,9 +180,14 @@ async function read(command: string, args: readonly string[], emptyExitCode?: nu
   });
 }
 
+// PowerShell 5.1 writes in the console's code page, which turns a path outside ASCII into
+// one no worktree matches, unless told to write UTF-8, which Node reads.
 const WINDOWS_PROCESSES =
-  "Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,CommandLine" +
-  " | Select-Object ProcessId,ParentProcessId,CommandLine | ConvertTo-Json -Compress";
+  "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8;" +
+  " Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,CommandLine,CreationDate" +
+  " | Select-Object ProcessId,ParentProcessId,CommandLine," +
+  "@{n='StartedAt';e={if ($_.CreationDate) { ([DateTimeOffset]$_.CreationDate).ToUnixTimeMilliseconds() }}}" +
+  " | ConvertTo-Json -Compress";
 
 /**
  * Reads every process and every listening TCP socket on this machine.
@@ -170,8 +208,9 @@ export async function readSystem(): Promise<SystemSnapshot> {
   }
   const isMac = process.platform === "darwin";
   const [sockets, processes] = await Promise.all([
-    isMac ? read("lsof", ["-nP", "-iTCP", "-sTCP:LISTEN", "-Fpn"], 1) : read("ss", ["-ltnpH"]),
-    read("ps", ["-A", "-ww", "-o", "pid=,ppid=,args="]),
+    isMac ? read("lsof", ["-nP", "-iTCP", "-sTCP:LISTEN", "-Fpn"], { emptyExitCode: 1 }) : read("ss", ["-ltnpH"]),
+    // The C locale keeps the start in the English form the parser reads.
+    read("ps", ["-A", "-ww", "-o", "pid=,ppid=,lstart=,args="], { env: { ...process.env, LC_ALL: "C" } }),
   ]);
   return { listening: isMac ? parseLsof(sockets) : parseSs(sockets), processes: parsePs(processes) };
 }
