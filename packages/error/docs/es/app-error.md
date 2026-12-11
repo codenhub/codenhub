@@ -2,7 +2,7 @@
 title: El AppError
 description: Cada campo de un AppError, lo que promete cada uno, qué pasa cuando un error se normaliza dos veces y cómo enviar uno de un servidor a un cliente.
 order: 2
-source: d9f291b723abc73bcd516f86cfc20ed577b70dff
+source: 11e6e1f06737b0ddeb0b53bf3d564fc2d4f3c0fd
 ---
 
 # El AppError
@@ -80,12 +80,14 @@ Hay dos consecuencias fáciles de pasar por alto:
 
 ### `details`
 
-Datos que tu código adjuntó a propósito, como el campo del formulario que falló, o `null`. Pásalos con la opción `details` de `createAppError`, `err`, `attempt` o `attemptAsync`:
+Datos que tu código adjuntó a propósito, como el campo del formulario que falló, o `null`. Pásalos con la opción `details` de `createAppError`, `err`, `attempt` o `attemptAsync`, o de `create` y `err` de una [definición](recipes.md#crear-tus-propios-errores):
 
 ```ts
-getErrorRegistry().codes.add("project.name_missing", { message: "Ponle un nombre al proyecto y vuelve a guardar." });
+const projectErrors = defineErrors({
+  "project.name_missing": { message: "Ponle un nombre al proyecto y vuelve a guardar." },
+});
 
-const result = err({ code: "project.name_missing" }, { details: { field: "name" } });
+const result = projectErrors.err("project.name_missing", { details: { field: "name" } });
 
 result.error.details; // { field: "name" }
 ```
@@ -102,7 +104,7 @@ Cuando un error pasa por varias capas, cada una puede agregar claves, y un `AppE
 
 ### `originalError` y `cause`
 
-El valor que le pasaste a `createAppError`, intacto, para logs y depuración. También es el `cause` estándar del error, así que los trackers de errores y el `console.error` de Node.js lo muestran sin trabajo extra. No es enumerable y queda fuera de `JSON.stringify`, así que los detalles crudos no se filtran en una respuesta por accidente.
+El valor que le pasaste a `createAppError`, intacto, para logs y depuración, o el `cause` que le diste a un error que [definiste](recipes.md#crear-tus-propios-errores). También es el `cause` estándar del error, así que los trackers de errores y el `console.error` de Node.js lo muestran sin trabajo extra. No es enumerable y queda fuera de `JSON.stringify`, así que los detalles crudos no se filtran en una respuesta por accidente.
 
 ## Un AppError no se puede cambiar
 

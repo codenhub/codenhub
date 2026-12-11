@@ -77,12 +77,14 @@ Two consequences are easy to miss:
 
 ### `details`
 
-Data your code attached on purpose, such as the form field that failed, or `null`. Pass it with the `details` option of `createAppError`, `err`, `attempt`, or `attemptAsync`:
+Data your code attached on purpose, such as the form field that failed, or `null`. Pass it with the `details` option of `createAppError`, `err`, `attempt`, or `attemptAsync`, or of a [definition](recipes.md#raise-your-own-errors)'s `create` and `err`:
 
 ```ts
-getErrorRegistry().codes.add("project.name_missing", { message: "Give the project a name, then save again." });
+const projectErrors = defineErrors({
+  "project.name_missing": { message: "Give the project a name, then save again." },
+});
 
-const result = err({ code: "project.name_missing" }, { details: { field: "name" } });
+const result = projectErrors.err("project.name_missing", { details: { field: "name" } });
 
 result.error.details; // { field: "name" }
 ```
@@ -99,7 +101,7 @@ When an error passes through several layers, each one can add keys, and an `AppE
 
 ### `originalError` and `cause`
 
-The value you passed to `createAppError`, untouched, for logs and debugging. It is also the error's standard `cause`, so error trackers and Node.js's `console.error` show it without extra work. It is non-enumerable and left out of `JSON.stringify`, so raw details do not leak into a response by accident.
+The value you passed to `createAppError`, untouched, for logs and debugging, or the `cause` you gave an error you [defined](recipes.md#raise-your-own-errors). It is also the error's standard `cause`, so error trackers and Node.js's `console.error` show it without extra work. It is non-enumerable and left out of `JSON.stringify`, so raw details do not leak into a response by accident.
 
 ## An AppError cannot be changed
 

@@ -1,7 +1,7 @@
 ---
 title: O AppError
 description: Cada campo de um AppError, o que cada um promete, o que acontece quando um erro é normalizado duas vezes e como mandar um do servidor para o cliente.
-source: d9f291b723abc73bcd516f86cfc20ed577b70dff
+source: 11e6e1f06737b0ddeb0b53bf3d564fc2d4f3c0fd
 order: 2
 ---
 
@@ -80,12 +80,14 @@ Duas consequências passam batido com facilidade:
 
 ### `details`
 
-Dados que o seu código anexou de propósito, como o campo do formulário que falhou, ou `null`. Passe-os com a opção `details` de `createAppError`, `err`, `attempt` ou `attemptAsync`:
+Dados que o seu código anexou de propósito, como o campo do formulário que falhou, ou `null`. Passe-os com a opção `details` de `createAppError`, `err`, `attempt` ou `attemptAsync`, ou de `create` e `err` de uma [definição](recipes.md#lançar-os-seus-próprios-erros):
 
 ```ts
-getErrorRegistry().codes.add("project.name_missing", { message: "Dê um nome ao projeto e salve de novo." });
+const projectErrors = defineErrors({
+  "project.name_missing": { message: "Dê um nome ao projeto e salve de novo." },
+});
 
-const result = err({ code: "project.name_missing" }, { details: { field: "name" } });
+const result = projectErrors.err("project.name_missing", { details: { field: "name" } });
 
 result.error.details; // { field: "name" }
 ```
@@ -102,7 +104,7 @@ Quando um erro passa por várias camadas, cada uma pode acrescentar chaves, e um
 
 ### `originalError` e `cause`
 
-O valor que você passou para `createAppError`, intacto, para logs e depuração. Ele também é o `cause` padrão do erro, então error trackers e o `console.error` do Node.js o mostram sem trabalho extra. Ele não é enumerável e fica de fora do `JSON.stringify`, para que detalhes crus não vazem em uma resposta por acidente.
+O valor que você passou para `createAppError`, intacto, para logs e depuração, ou o `cause` que você deu a um erro que [definiu](recipes.md#lançar-os-seus-próprios-erros). Ele também é o `cause` padrão do erro, então error trackers e o `console.error` do Node.js o mostram sem trabalho extra. Ele não é enumerável e fica de fora do `JSON.stringify`, para que detalhes crus não vazem em uma resposta por acidente.
 
 ## Um AppError não pode ser alterado
 

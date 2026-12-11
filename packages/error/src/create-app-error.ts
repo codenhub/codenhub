@@ -47,6 +47,14 @@ export const DEFAULT_APP_ERROR_MESSAGE = "An unexpected error occurred.";
 
 const APP_ERROR_INSTANCES = new WeakSet<object>();
 
+// The value an AppError is classified from when that is not its `originalError`: an error a
+// definition raised with a `cause` is classified from its code, while its `cause` is the failure
+// behind it, which a registry must not classify in its place.
+const CLASSIFIED_FROM = new WeakMap<object, unknown>();
+
+const getClassifiedFrom = (appError: AppError): unknown =>
+  CLASSIFIED_FROM.has(appError) ? CLASSIFIED_FROM.get(appError) : appError.originalError;
+
 const DETAILS_MAX_DEPTH = 8;
 
 /** @internal */
@@ -337,12 +345,20 @@ const normalizeAppError = (error: unknown, options: AppErrorOptions): AppError =
   const existingAppError = isAppError(error) ? error : null;
   let rawError = error;
   while (isAppError(rawError)) {
-    rawError = rawError.originalError;
+    rawError = getClassifiedFrom(rawError);
   }
   // A nested AppError already says what a registry made of its raw value. Only a supplied
   // registry asks for that value to be classified again; without one, looking inside would let
   // the global registry replace a classification a per-service registry made, one wrapper up.
-  const errorCandidates = getErrorCandidates(rawError, maxDepth, hasCustomRegistry ? undefined : isAppError);
+  const errorCandidates = getErrorCandidates(rawError, maxDepth, (value) => {
+    if (!isAppError(value)) {
+      return undefined;
+    }
+
+    const classifiedFrom = hasCustomRegistry ? getClassifiedFrom(value) : undefined;
+
+    return classifiedFrom === undefined || classifiedFrom === null ? [] : [classifiedFrom];
+  });
 
   // Single pass over candidates resolving by priority tier:
   // known > heuristic > appError fallback (any type).
@@ -464,6 +480,32 @@ const normalizeAppError = (error: unknown, options: AppErrorOptions): AppError =
 export function createAppError(error: unknown, options: AppErrorOptions = {}): AppError {
   return normalizeAppError(error, options);
 }
+
+/**
+ * Builds the AppError a `defineErrors` definition raises for one of its codes. With a `cause`, the
+ * error keeps that failure as its `cause` and `originalError`, and is still classified from its code.
+ *
+ * @internal
+ * @throws {TypeError} If `details` is invalid.
+ */
+export const createDefinedAppError = (
+  code: string,
+  registry: ReadonlyErrorRegistry,
+  details: AppErrorDetails | undefined,
+  cause: unknown,
+): AppError => {
+  const raw = { code };
+  const classified = createAppError(raw, { registry, details });
+
+  if (cause === undefined) {
+    return classified;
+  }
+
+  const appError = new AppErrorImpl(resolveFromAppError(classified, cause));
+  CLASSIFIED_FROM.set(appError, raw);
+
+  return appError;
+};
 
 const APP_ERROR_TYPES: readonly unknown[] = ["known", "heuristic", "unknown"] satisfies readonly AppErrorType[];
 
