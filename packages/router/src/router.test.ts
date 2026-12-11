@@ -194,6 +194,25 @@ describe("intercepting navigations", () => {
     ]);
   });
 
+  it("keeps params and search values that did not change as the same objects", async () => {
+    const { navigation, router, start } = setup({ url: "https://app.test/users/1?q=a" });
+    start();
+    const [layout, leaf] = router.getState().matches;
+    const layoutSearch = layout?.search;
+    const leafSearch = leaf?.search;
+    await navigation.navigate("https://app.test/users/1?q=a#x").finished;
+    await navigation.navigate("https://app.test/users/1?q=a&tab=profile").finished;
+    const [nextLayout, nextLeaf] = router.getState().matches;
+    expect(nextLayout?.params).toBe(layout?.params);
+    expect(nextLayout?.search).toBe(layoutSearch);
+    expect(nextLeaf?.search).toBe(leafSearch);
+    await navigation.navigate("https://app.test/users/2?q=a&tab=posts").finished;
+    const [lastLayout, lastLeaf] = router.getState().matches;
+    expect(lastLayout?.search).toBe(layoutSearch);
+    expect(lastLeaf?.params).not.toBe(layout?.params);
+    expect(lastLeaf?.search).toEqual({ q: "a", tab: "posts" });
+  });
+
   it("notifies once per navigation", async () => {
     const { navigation, states, start } = setup();
     start();

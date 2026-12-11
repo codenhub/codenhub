@@ -1,3 +1,4 @@
+import { isEqual } from "./equal";
 import { RouterError } from "./errors";
 import { compileRoutes, type BranchMatch } from "./match";
 import { buildPathname, parsePattern } from "./pattern";
@@ -83,6 +84,10 @@ const parseTarget = (to: string): ReturnType<typeof parsePattern> => {
   }
 };
 
+// The search values of each match, as computed or as the match it replaced last had them, readable without
+// computing them, so the next state can share equal values even when a state in between never read them.
+const knownSearch = new WeakMap<RouteMatch, object>();
+
 const isAbortError = (error: unknown): boolean =>
   typeof error === "object" && error !== null && (error as { name?: unknown }).name === "AbortError";
 
@@ -142,27 +147,49 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     return { url, pathname, searchParams: url.searchParams, hash: url.hash };
   };
 
-  const toMatches = (found: BranchMatch | null, searchParams: URLSearchParams): readonly RouteMatch[] => {
+  // `previous` is the chain shown before: values equal to its own are returned as its objects, so code
+  // that depends on them, such as a React effect, runs again only when they change.
+  const toMatches = (
+    found: BranchMatch | null,
+    searchParams: URLSearchParams,
+    previous: readonly RouteMatch[] = [],
+  ): readonly RouteMatch[] => {
     if (found === null) {
       return [];
     }
+    const before = previous[0]?.params;
+    const params = before !== undefined && isEqual(before, found.params) ? before : found.params;
     const searches: object[] = [];
     // Each level's search merges its parents', computed on first read so an error reaches the reader.
     const searchAt = (index: number): object => {
       for (let level = searches.length; level <= index; level += 1) {
         const parse = found.levels[level]?.route.options.search;
-        searches.push({ ...searches[level - 1], ...parse?.(new URLSearchParams(searchParams)) });
+        const search = { ...searches[level - 1], ...parse?.(new URLSearchParams(searchParams)) };
+        const shown = previous[level];
+        const old =
+          shown !== undefined && shown.pattern === found.levels[level]?.pattern ? knownSearch.get(shown) : undefined;
+        searches.push(old !== undefined && isEqual(old, search) ? old : search);
       }
       return searches[index] ?? {};
     };
-    return found.levels.map((level, index) => ({
-      route: level.route,
-      pattern: level.pattern,
-      params: found.params,
-      get search() {
-        return searchAt(index);
-      },
-    })) as readonly RouteMatch[];
+    return found.levels.map((level, index) => {
+      const match = {
+        route: level.route,
+        pattern: level.pattern,
+        params,
+        get search() {
+          const search = searchAt(index);
+          knownSearch.set(match, search);
+          return search;
+        },
+      } as RouteMatch;
+      const shown = previous[index];
+      const known = shown?.pattern === level.pattern ? knownSearch.get(shown) : undefined;
+      if (known !== undefined) {
+        knownSearch.set(match, known);
+      }
+      return match;
+    });
   };
 
   // Calls every listener now; a throw becomes a rejection, so one failing listener does not skip the rest.
@@ -183,7 +210,8 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
       return false;
     }
     const location = toLocation(url);
-    const matches = location === null ? [] : toMatches(table.match(location.pathname), location.searchParams);
+    const matches =
+      location === null ? [] : toMatches(table.match(location.pathname), location.searchParams, state.matches);
     state = { location, matches, blocked: null };
     return true;
   };
