@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest";
 import { parseArguments } from "../cli/parse-arguments.ts";
 import { createReporter } from "../reporting/reporter.ts";
 import type { WorkspacePackage } from "../workspace/discover.ts";
-import type { CommandContext } from "./definition.ts";
-import { resolveCommand } from "./registry.ts";
+import type { CommandContext, CommandDefinition } from "./definition.ts";
+import { listCommands, loadCommand, resolveCommand } from "./registry.ts";
 
 function fixturePackage(name: string, scripts: Record<string, string>): WorkspacePackage {
   return {
@@ -92,5 +92,23 @@ describe("resolveCommand", () => {
 
     await expect(resolveCommand("status:npm").run(context)).resolves.toBe(0);
     expect(stderr.join("\n")).toMatch(/warn No selected package defines a "status:npm" script/);
+  });
+});
+
+describe("listCommands", () => {
+  it.each(listCommands().map(({ name }) => name))("shouldDescribe%sAsItsModuleDoes", async (name) => {
+    const listed = listCommands().find((command) => command.name === name)!;
+    const loaded = await loadCommand(name);
+    const describe = ({ name, selectsPackages, summary, supportsEvents, supportsJson, usage }: CommandDefinition) => ({
+      name,
+      selectsPackages,
+      summary,
+      supportsEvents,
+      supportsJson,
+      usage,
+    });
+
+    expect(loaded).toBeDefined();
+    expect(describe(listed)).toEqual(describe(loaded!));
   });
 });

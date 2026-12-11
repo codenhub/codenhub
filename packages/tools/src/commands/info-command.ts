@@ -104,6 +104,7 @@ export function createInfoCommand(sources: Partial<Omit<PackageInfoSources, "roo
       return outcome === "passed" ? EXIT_SUCCESS : EXIT_FAILURE;
     },
     summary: "Report what each selected package is: version, release position, translations, size, environments.",
+    supportsJson: true,
     usage: `hub info [targets...] [${REGISTRY_FLAG}] [--json]`,
   };
 }

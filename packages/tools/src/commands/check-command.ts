@@ -247,6 +247,7 @@ export function createCheckCommand(): CommandDefinition {
     },
     summary: "Check packages against the lifecycle and documentation specs.",
     supportsEvents: true,
+    supportsJson: true,
     usage: "hub check [targets...] [--pack] [--json]",
   };
 }

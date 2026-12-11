@@ -423,6 +423,7 @@ export function createReleaseCommand(
       return blocked ? EXIT_FAILURE : EXIT_SUCCESS;
     },
     summary: "Report whether the selected packages could be published, or what each would release next.",
+    supportsJson: true,
     usage: "hub release [targets...] [--cut=<version|major|minor|patch> | --unreleased] [--skip-verify] [--json]",
   };
 }
