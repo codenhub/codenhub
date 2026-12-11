@@ -235,6 +235,17 @@ export function useMatch<P extends RoutePattern>(pattern: P): ActiveRoute<P> | n
 }
 
 /**
+ * Reads the router state: the current location and the active route chain, such as for breadcrumbs or a
+ * document title built from route options. It follows the routes on screen, so it changes together with them.
+ *
+ * @returns The state: `location`, `matches` from the root route to the leaf, and the held navigation as `blocked`.
+ * @throws {RouterError} `router.missing_provider` outside `RouterProvider` or `Routes`.
+ */
+export function useRouterState(): RouterState {
+  return useStateContext("useRouterState()");
+}
+
+/**
  * Returns the router's `navigate`.
  *
  * @throws {RouterError} `router.missing_provider` outside `RouterProvider` or `Routes`.

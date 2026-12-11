@@ -288,6 +288,26 @@ function NoteList() {
 }
 ```
 
+A component that renders on many routes and cannot name one, such as breadcrumbs or a page title, reads the whole state with `useRouterState()`: `location`, and `matches`, the active route chain from the root route to the leaf. Fields an app adds to its routes are on each match's `route.options`:
+
+```tsx
+import type { AnyRoute } from "@codenhub/router";
+
+declare module "@codenhub/router" {
+  // A merged declaration repeats the type parameters of the one it extends.
+  interface RouteOptions<Children extends readonly AnyRoute[], Search extends object> {
+    readonly crumb?: string;
+  }
+}
+
+function Breadcrumbs() {
+  const { matches } = useRouterState();
+  return matches.flatMap((match) => (match.route.options.crumb ? [<span key={match.pattern}>{match.route.options.crumb}</span>] : []));
+}
+```
+
+It follows the routes on screen, so while a lazy page loads it still describes the page the user sees.
+
 Both hooks read `search` when they are called, so they throw whatever the route's `search` function throws, even in a component that only uses `params` or checks for `null`.
 
 ## Links

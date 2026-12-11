@@ -119,6 +119,18 @@ Reads a route of the active chain: the component's own route, or one of its pare
 - `RouterError` — `router.inactive_route` when the route is not active, which means the hook is called outside the components that route renders; use [`useMatch`](#usematch) where that is expected.
 - Whatever the route's search function throws.
 
+### useRouterState
+
+```ts
+export declare function useRouterState(): RouterState;
+```
+
+Reads the router state: the current location and the active route chain, such as for breadcrumbs or a document title built from route options. It follows the routes on screen, so it changes together with them.
+
+**Returns** — The state: `location`, `matches` from the root route to the leaf, and the held navigation as `blocked`.
+
+**Throws** — `RouterError` — `router.missing_provider` outside `RouterProvider` or `Routes`.
+
 ## Interfaces
 
 ### ActiveRoute

@@ -12,10 +12,10 @@ This design replaces the 0.0.x API (`createRouter().on()`, `notFound()`, `data-r
 
 ## Entry points
 
-| Import path              | Contents                                                                                                                    |
-| ------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
-| `@codenhub/router`       | Framework-free core: `createRouter`, `route`, matching, href building, navigation, blocking, `RouterError`, `routerErrors`. |
-| `@codenhub/router/react` | React bindings: `RouterProvider`, `Outlet`, `Link`, `useRoute`, `useMatch`, `useNavigate`, `useBlocker`, `Routes`, `Route`. |
+| Import path              | Contents                                                                                                                                      |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@codenhub/router`       | Framework-free core: `createRouter`, `route`, matching, href building, navigation, blocking, `RouterError`, `routerErrors`.                   |
+| `@codenhub/router/react` | React bindings: `RouterProvider`, `Outlet`, `Link`, `useRoute`, `useMatch`, `useRouterState`, `useNavigate`, `useBlocker`, `Routes`, `Route`. |
 
 React is an optional peer dependency, as in `@codenhub/error`. The package is marked `"sideEffects": false`, so an app drops every export it does not import, including `Routes` and `Route`.
 
@@ -97,6 +97,7 @@ Browser integration uses the Navigation API, which every major engine supports f
 - **React 19 is the peer range** (`>=19`): both consumers use it, and the bindings are tested only against it.
 - **`useRoute(pattern)`** returns typed `params`, `search`, `pathname`, and `hash`, and throws a `RouterError` when that route is not active. A component rendered by a route always has its route active, so a nullable result would force a check on every call for a case that only a misplaced hook reaches. Rejected: returning `null`.
 - **`useMatch(pattern)`** returns the match or `null`, for code that runs whether or not the route is active, such as navigation menus.
+- **`useRouterState()`** returns the router state, `location`, `matches`, and `blocked`, for components that cannot name a pattern, such as breadcrumbs or a title built from route options an app adds by augmenting `RouteOptions`. It reads the state the provider renders, so it changes together with the routes on screen. Rejected: leaving it to `useSyncExternalStore(router.subscribe, router.getState)`, which updates outside the router's transition, so while a lazy route loads a breadcrumb names the new page over the old one; and separate `useLocation` and `useMatches`, two names for one state.
 - **`Link`** renders an `<a>` whose `href` includes `basePath`, takes typed `to`, `params`, and `search`, and sets `aria-current="page"` when its target is the current location. `search` values are serialized with arrays as repeated keys and `undefined` omitted.
 - **`useNavigate()`** returns the router's typed `navigate`.
 

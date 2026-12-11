@@ -3,7 +3,18 @@ import { act, createElement, Fragment, lazy, type ComponentType, type ReactNode 
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { Link, Outlet, Route, RouterProvider, Routes, useBlocker, useMatch, useNavigate, useRoute } from "./react";
+import {
+  Link,
+  Outlet,
+  Route,
+  RouterProvider,
+  Routes,
+  useBlocker,
+  useMatch,
+  useNavigate,
+  useRoute,
+  useRouterState,
+} from "./react";
 import { createRouter, route } from "./router";
 import { asNavigation, FakeNavigation } from "./test-support";
 import type { AnyRoute, AnyRouter, BlockedNavigation } from "./types";
@@ -354,6 +365,24 @@ describe("useBlocker", () => {
     blockedOf(false);
     await go("/next");
     expect(text()).toBe("next");
+  });
+});
+
+describe("useRouterState", () => {
+  it("returns the location and the active route chain, following navigations", async () => {
+    const Crumbs = (): ReactNode => {
+      const { location, matches } = useRouterState();
+      return `${location?.pathname ?? "none"}: ${matches.map((match) => match.pattern).join(" > ")}`;
+    };
+    provide([route("/", { component: Crumbs, children: [route("/"), route("/users/:id")] })]);
+    expect(text()).toBe("/: / > /");
+    await go("https://app.test/users/1");
+    expect(text()).toBe("/users/1: / > /users/:id");
+  });
+
+  it("throws router.missing_provider outside RouterProvider", () => {
+    render(createElement(probe(() => useRouterState())));
+    expect(text()).toBe("error router.missing_provider");
   });
 });
 
