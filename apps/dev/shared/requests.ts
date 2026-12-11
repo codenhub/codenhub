@@ -9,9 +9,9 @@ const isText = (value: unknown): value is string => typeof value === "string";
 
 const READERS: { [Path in ActionPath]: (body: Fields) => ActionRequests[Path] | null } = {
   "/api/open": ({ worktree }) => (isText(worktree) ? { worktree } : null),
-  "/api/runs": ({ command, package: name = null, worktree }) =>
-    isText(worktree) && isText(command) && (name === null || isText(name))
-      ? { command, package: name, worktree }
+  "/api/runs": ({ command, packages = [], worktree }) =>
+    isText(worktree) && isText(command) && Array.isArray(packages) && packages.every(isText)
+      ? { command, packages, worktree }
       : null,
   "/api/runs/stop": ({ id }) => (isText(id) ? { id } : null),
   "/api/servers": ({ package: name, script, worktree }) =>
@@ -22,7 +22,8 @@ const READERS: { [Path in ActionPath]: (body: Fields) => ActionRequests[Path] | 
 /** What the app answers, with 400, a body an action cannot read. */
 export const INVALID_REQUEST: Record<ActionPath, string> = {
   "/api/open": "Send a JSON body with the path of the worktree to open.",
-  "/api/runs": "Send a JSON body with the worktree, the command, and the package or null for all of them.",
+  "/api/runs":
+    "Send a JSON body with the worktree, the command, and the packages to run it for, or none for all of them.",
   "/api/runs/stop": "Send a JSON body with the ID of the run to stop.",
   "/api/servers": "Send a JSON body with the worktree, package, and script to start.",
   "/api/servers/stop": "Send a JSON body with the process ID to stop.",

@@ -801,7 +801,7 @@ export function createTracker(sources: TrackerSources): Tracker {
     sizeRecord: (worktree, name) => packageDetails.get(worktree)?.sizes.get(name),
     unreleasedCommits: (worktree, name) => packageDetails.get(worktree)?.commits.get(name),
     releaseReport: (worktree, name) => releases.get(releaseKey(worktree, name))?.report ?? undefined,
-    startRun: async ({ command, package: name, worktree: path }) => {
+    startRun: async ({ command, packages: asked, worktree: path }) => {
       const worktree = worktrees.get(path);
       if (worktree === undefined) {
         return "No worktree here has that path.";
@@ -810,11 +810,14 @@ export function createTracker(sources: TrackerSources): Tracker {
       if (!isRelease && !(RUN_COMMANDS as readonly string[]).includes(command)) {
         return `The app does not run hub ${command}; it runs ${RUN_COMMANDS.join(", ")}, and ${RELEASE_COMMAND} for a public package.`;
       }
-      const info = name === null ? undefined : worktree.packages?.find(({ package: candidate }) => candidate === name);
-      if (name !== null && info === undefined) {
-        return `This worktree's hub does not report ${name}.`;
+      const names = [...new Set(asked)];
+      const unknown = names.find((name) => !worktree.packages?.some(({ package: candidate }) => candidate === name));
+      if (unknown !== undefined) {
+        return `This worktree's hub does not report ${unknown}.`;
       }
-      if (isRelease && (info === undefined || info.isPrivate)) {
+      const name = names.length === 1 ? names[0]! : null;
+      const isPublic = worktree.packages?.some((info) => info.package === name && !info.isPrivate) === true;
+      if (isRelease && !isPublic) {
         return `hub ${RELEASE_COMMAND} reports on one public package; name one this worktree's hub reports.`;
       }
       const running = runs.find((run) => run.worktree === path && run.exitedAt === null);
@@ -829,7 +832,7 @@ export function createTracker(sources: TrackerSources): Tracker {
         hasSteps: null,
         id: String(lastId),
         isStopped: false,
-        package: name,
+        packages: names,
         startedAt: now().toISOString(),
         steps: [],
         worktree: path,
@@ -870,7 +873,7 @@ export function createTracker(sources: TrackerSources): Tracker {
         startRelease(run, path, name, log, ended);
         return null;
       }
-      const [program, args] = runCommand(path, command, name, hasSteps);
+      const [program, args] = runCommand(path, command, names, hasSteps);
       const child = spawn(program, args, path);
       if (child.pid !== undefined) {
         runProcesses.set(run.id, child.pid);

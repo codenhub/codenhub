@@ -15,9 +15,12 @@ function released(tag: string): string {
   return tag.slice(tag.lastIndexOf("@") + 1);
 }
 
-/** Names a check: a command, for a package or the whole worktree, in one worktree. */
-export function checkKey(run: Pick<Run, "worktree" | "command" | "package">): string {
-  return `${run.worktree}:run:${run.command}:${run.package ?? ""}`;
+/**
+ * Names a check: a command, for a selection of packages or the whole worktree, in one worktree. The
+ * same packages asked in another order are the same check.
+ */
+export function checkKey(run: Pick<Run, "worktree" | "command" | "packages">): string {
+  return `${run.worktree}:run:${run.command}:${[...run.packages].sort().join(",")}`;
 }
 
 /**
@@ -122,7 +125,7 @@ function failedChecks(outcomes: readonly Run[], worktrees: readonly Worktree[]):
       if (worktree === undefined) {
         return [];
       }
-      const check = run.package === null ? `hub ${run.command}` : `hub ${run.command} ${run.package}`;
+      const check = ["hub", run.command, ...run.packages].join(" ");
       return [
         {
           detail:

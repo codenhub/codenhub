@@ -95,7 +95,7 @@ describe("actions", () => {
     const api = createApi({ fetch, token: "abc" });
     await api.startServer({ package: "a", script: "dev", worktree: "/repo" });
     await api.stopServer({ pid: 42 });
-    await api.startRun({ command: "test", package: null, worktree: "/repo" });
+    await api.startRun({ command: "test", packages: ["a", "b"], worktree: "/repo" });
     await api.open({ worktree: "/repo" });
     // @ts-expect-error -- a server is stopped by its process ID, which the app would refuse anything else for
     await api.stopServer({ id: "42" });
@@ -103,7 +103,7 @@ describe("actions", () => {
     expect(requests.map(({ init, url }) => `${url} ${String(init?.body)}`)).toEqual([
       '/api/servers {"package":"a","script":"dev","worktree":"/repo"}',
       '/api/servers/stop {"pid":42}',
-      '/api/runs {"command":"test","package":null,"worktree":"/repo"}',
+      '/api/runs {"command":"test","packages":["a","b"],"worktree":"/repo"}',
       '/api/open {"worktree":"/repo"}',
       '/api/servers/stop {"id":"42"}',
     ]);

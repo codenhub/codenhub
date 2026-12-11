@@ -200,7 +200,7 @@ describe("the app's HTTP interface", () => {
       worktree: "/repo",
     });
     expect(options.tracker.stopServer).toHaveBeenCalledWith(42);
-    expect(options.tracker.startRun).toHaveBeenCalledWith({ command: "test", package: null, worktree: "/repo" });
+    expect(options.tracker.startRun).toHaveBeenCalledWith({ command: "test", packages: [], worktree: "/repo" });
     expect(options.tracker.stopRun).toHaveBeenCalledWith("1");
     expect(options.tracker.openInEditor).toHaveBeenCalledWith("/repo");
   });

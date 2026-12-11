@@ -213,16 +213,24 @@ export function createFakeApp({ now = () => new Date(), scenario = DEFAULT_SCENA
     if (going !== undefined) {
       return `hub ${going.command} is still running in this worktree. Stop it or wait for it to end.`;
     }
-    const name = typeof body.package === "string" ? body.package : null;
+    const asked = [...new Set(body.packages)];
+    const unknown = asked.find((each) => !worktree.packages?.some(({ package: candidate }) => candidate === each));
+    if (unknown !== undefined) {
+      return `This worktree's hub does not report ${unknown}.`;
+    }
+    const info = asked.length === 1 ? worktree.packages?.find(({ package: each }) => each === asked[0]) : undefined;
+    if (command === RELEASE_COMMAND && (info === undefined || info.isPrivate)) {
+      return `hub ${RELEASE_COMMAND} reports on one public package; name one this worktree's hub reports.`;
+    }
     const id = String((nextId += 1));
-    const names = name === null ? (worktree.packages ?? []).slice(0, 3).map(({ package: each }) => each) : [name];
+    const names = asked.length === 0 ? (worktree.packages ?? []).slice(0, 3).map(({ package: each }) => each) : asked;
     const script = command === RELEASE_COMMAND ? "build" : (command as Run["command"]);
     let started: Run = fakeRun({
       command: command as Run["command"],
       exitCode: null,
       exitedAt: null,
       id,
-      package: name,
+      packages: asked,
       startedAt: now().toISOString(),
       steps: names.map((each) => ({ durationMs: null, package: each, script, status: "running" })),
       worktree: worktree.path,
@@ -233,7 +241,7 @@ export function createFakeApp({ now = () => new Date(), scenario = DEFAULT_SCENA
       changed();
     };
     data.state = { ...data.state, runs: [...data.state.runs, started] };
-    outputs.set(id, { lines: [`> hub ${String(command)} ${name ?? ""}`.trimEnd()], listeners: new Set() });
+    outputs.set(id, { lines: [["> hub", command, ...asked].join(" ")], listeners: new Set() });
     changed();
     every((count) => {
       if (started.exitedAt !== null) {
@@ -248,7 +256,6 @@ export function createFakeApp({ now = () => new Date(), scenario = DEFAULT_SCENA
         exitedAt: now().toISOString(),
         steps: started.steps.map((step) => ({ ...step, durationMs: RUN_TICKS * TICK_MS, status: "passed" })),
       });
-      const info = worktree.packages?.find(({ package: each }) => each === name);
       if (command === RELEASE_COMMAND && info !== undefined) {
         const { readiness, report } = releaseOf(info, started, false);
         const others = (each: { worktree: string; package: string }): boolean =>

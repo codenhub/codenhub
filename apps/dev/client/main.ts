@@ -1081,13 +1081,10 @@ function releaseGroup(context: Context, name: string): HTMLElement {
   );
   const running = context.state.runs.find(
     (run) =>
-      run.worktree === worktree.path &&
-      run.package === name &&
-      run.command === RELEASE_COMMAND &&
-      run.exitedAt === null,
+      run.worktree === worktree.path && isRunFor(run, name) && run.command === RELEASE_COMMAND && run.exitedAt === null,
   );
   const button = actionButton("Check release readiness", "ic-play", (target) => {
-    void act(() => api.startRun({ command: RELEASE_COMMAND, package: name, worktree: worktree.path }), target);
+    void act(() => api.startRun({ command: RELEASE_COMMAND, packages: [name], worktree: worktree.path }), target);
   });
   const content: Node[] = [
     element(
@@ -1638,7 +1635,12 @@ function renderOutput(context: Context, id: string): HTMLElement {
 /* Checks */
 
 function describeRun(run: Run): string {
-  return `hub ${run.command} ${run.package === null ? "(all packages)" : shortName(run.package)}`;
+  return `hub ${run.command} ${run.packages.length === 0 ? "(all packages)" : run.packages.map(shortName).join(" ")}`;
+}
+
+/** Whether a run is for one package alone, or for the whole worktree when `name` is `null`. */
+function isRunFor(run: Run, name: string | null): boolean {
+  return name === null ? run.packages.length === 0 : run.packages.length === 1 && run.packages[0] === name;
 }
 
 function runStateCell(run: Run): HTMLElement {
@@ -1688,7 +1690,7 @@ function openButton(worktree: Worktree): HTMLButtonElement {
 
 function runButton(worktree: Worktree, command: string, name: string | null): HTMLButtonElement {
   return actionButton(command, "ic-play", (button) => {
-    void act(() => api.startRun({ command, package: name, worktree: worktree.path }), button);
+    void act(() => api.startRun({ command, packages: name === null ? [] : [name], worktree: worktree.path }), button);
   });
 }
 
@@ -1737,7 +1739,7 @@ function runRows(context: Context, runs: readonly Run[]): HTMLElement {
 /** The checks that can run for a package, or the whole worktree, and the runs of them so far. */
 function checksGroup(context: Context, name: string | null): HTMLElement {
   const runs = context.state.runs
-    .filter((run) => run.worktree === context.worktree.path && run.package === name)
+    .filter((run) => run.worktree === context.worktree.path && isRunFor(run, name))
     .toReversed();
   return group(
     "Checks",

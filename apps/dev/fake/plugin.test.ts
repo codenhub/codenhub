@@ -90,14 +90,14 @@ describe("streams", () => {
 describe("actions", () => {
   it("starts a run and refuses a second in the same worktree, as the app does", async () => {
     const base = await serve();
-    const first = await post(base, "/api/runs", { command: "test", package: "@codenhub/styles", worktree: ROOT });
-    const second = await post(base, "/api/runs", { command: "lint", package: null, worktree: ROOT });
+    const first = await post(base, "/api/runs", { command: "test", packages: ["@codenhub/styles"], worktree: ROOT });
+    const second = await post(base, "/api/runs", { command: "lint", packages: [], worktree: ROOT });
 
     expect(first.status).toBe(202);
     expect(second.status).toBe(409);
     expect(await second.text()).toBe("hub test is still running in this worktree. Stop it or wait for it to end.");
     const [run] = (await state(base)).runs;
-    expect(run).toMatchObject({ command: "test", exitedAt: null, package: "@codenhub/styles", worktree: ROOT });
+    expect(run).toMatchObject({ command: "test", exitedAt: null, packages: ["@codenhub/styles"], worktree: ROOT });
 
     expect((await post(base, "/api/runs/stop", { id: run!.id })).status).toBe(200);
     expect((await state(base)).runs[0]).toMatchObject({ isStopped: true });
@@ -119,8 +119,13 @@ describe("actions", () => {
   });
 
   it.each([
-    ["/api/runs", { command: "rm", package: null, worktree: ROOT }, "The app does not run hub rm"],
-    ["/api/runs", { command: "test", package: null, worktree: "/elsewhere" }, "No worktree here has that path."],
+    ["/api/runs", { command: "rm", packages: [], worktree: ROOT }, "The app does not run hub rm"],
+    ["/api/runs", { command: "test", packages: [], worktree: "/elsewhere" }, "No worktree here has that path."],
+    [
+      "/api/runs",
+      { command: "test", packages: ["@codenhub/nope"], worktree: ROOT },
+      "This worktree's hub does not report @codenhub/nope.",
+    ],
     ["/api/servers", { package: "@codenhub/error", script: "dev", worktree: ROOT }, "has no dev environment"],
     ["/api/servers/stop", { pid: 1 }, "No server listed here has process ID 1."],
     ["/api/open", { worktree: "/elsewhere" }, "No worktree here has that path."],

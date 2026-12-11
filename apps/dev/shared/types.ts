@@ -272,8 +272,8 @@ export interface Run {
   /** Worktree path, as git prints it. */
   worktree: string;
   command: RunCommand;
-  /** Package it runs for, or `null` for the whole worktree. */
-  package: string | null;
+  /** Packages it runs for, each once and in the order asked; none for the whole worktree. */
+  packages: string[];
   /** ISO timestamp. */
   startedAt: string;
   /** ISO timestamp, or `null` while it runs. */
@@ -386,8 +386,11 @@ export interface StartRunRequest {
   worktree: string;
   /** A command of `RUN_COMMANDS`, or `RELEASE_COMMAND`; the app refuses any other. */
   command: string;
-  /** Package to run it for, or `null` for the whole worktree. */
-  package: string | null;
+  /**
+   * Packages to run it for, as `hub <command> <package>...` takes them; none for the whole worktree.
+   * `RELEASE_COMMAND` takes exactly one public package.
+   */
+  packages: string[];
 }
 
 /** `POST /api/runs/stop`: stops a run the app started. */

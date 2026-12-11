@@ -259,20 +259,17 @@ export async function readsEvents(worktree: string, run: Runner): Promise<boolea
  * The command that runs a check through a worktree's own `hub`, which knows that branch's checks.
  * @param worktree Absolute worktree path.
  * @param command `hub` command, from the app's fixed list.
- * @param name Package to run it for, or `null` for the whole worktree.
+ * @param names Packages to run it for; none for the whole worktree.
  * @param hasEvents Whether to ask for events, which the worktree's `hub` must support.
  * @returns The program and its arguments.
  */
 export function runCommand(
   worktree: string,
   command: string,
-  name: string | null,
+  names: readonly string[],
   hasEvents: boolean,
 ): [string, string[]] {
-  return [
-    process.execPath,
-    [join(worktree, HUB_ENTRY), command, ...(name === null ? [] : [name]), ...(hasEvents ? ["--events"] : [])],
-  ];
+  return [process.execPath, [join(worktree, HUB_ENTRY), command, ...names, ...(hasEvents ? ["--events"] : [])]];
 }
 
 /**

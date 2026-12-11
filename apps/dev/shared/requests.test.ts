@@ -12,7 +12,12 @@ describe("readActionRequest", () => {
     expect(readActionRequest("/api/servers/stop", { pid: 42 })).toEqual({ pid: 42 });
     expect(readActionRequest("/api/runs", { command: "test", worktree: "/repo" })).toEqual({
       command: "test",
-      package: null,
+      packages: [],
+      worktree: "/repo",
+    });
+    expect(readActionRequest("/api/runs", { command: "test", packages: ["a", "b"], worktree: "/repo" })).toEqual({
+      command: "test",
+      packages: ["a", "b"],
       worktree: "/repo",
     });
     expect(readActionRequest("/api/runs/stop", { id: "1" })).toEqual({ id: "1" });
@@ -30,7 +35,8 @@ describe("readActionRequest", () => {
     ["/api/servers/stop", { pid: 0 }],
     ["/api/servers/stop", { pid: 1.5 }],
     ["/api/runs", { command: "test" }],
-    ["/api/runs", { command: "test", package: 3, worktree: "/repo" }],
+    ["/api/runs", { command: "test", packages: "a", worktree: "/repo" }],
+    ["/api/runs", { command: "test", packages: ["a", 3], worktree: "/repo" }],
     ["/api/runs/stop", { id: 1 }],
     ["/api/open", null],
     ["/api/open", []],
