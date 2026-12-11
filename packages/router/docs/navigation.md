@@ -16,12 +16,13 @@ const isDone = await router.navigate("/notes/:id", { params: { id: "42" }, repla
 
 It resolves to `true` once the navigation finishes, after the new page has rendered, and to `false` when the navigation did not happen: a blocker held it, or a newer navigation replaced it. It rejects with a `RouterError` for a mistake in the call: `router.invalid_target` when the URL cannot be built, such as an empty required param or a search value that is an object, and `router.unsupported_browser` without the Navigation API. It also rejects with a `subscribe` listener's own error when that listener throws or rejects while the new page renders.
 
-To send someone back to a URL the app stored, such as the page they were on before signing in, navigate the Navigation API to it directly. The router handles it like a link to that URL. Check that the stored value is a path of your app first, so a crafted link cannot send users to another site:
+To send someone back to a URL the app stored, such as the page they were on before signing in, navigate the Navigation API to it directly. The router handles it like a link to that URL. Resolve the stored value and check where it leads first, so a crafted link cannot send users to another site. A prefix check is not enough: browsers read `/\evil.example` as another host.
 
 ```ts
-const returnTo = new URLSearchParams(location.search).get("returnTo") ?? "/";
-if (returnTo.startsWith("/") && !returnTo.startsWith("//")) {
-  navigation.navigate(router.basePath + returnTo);
+const stored = new URLSearchParams(location.search).get("returnTo") ?? "/";
+const returnTo = new URL(router.basePath + stored, location.origin);
+if (returnTo.origin === location.origin) {
+  navigation.navigate(returnTo.href);
 }
 ```
 
