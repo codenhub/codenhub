@@ -21,8 +21,8 @@ const MODULE_LOAD_FAILED = {
  *
  * Provides fallback messages, stable consumer translation keys, and source labels for typical browser DOMExceptions.
  * Each `DOMException` name is flagged `domExceptionOnly`, so an application's or a library's own
- * error class with the same name, such as a `NotFoundError` for a missing record, is not worded as
- * a browser failure. `ChunkLoadError` matches any error with that name.
+ * error class with the same name, such as a `NotFoundError` for a missing record, does not take
+ * these words by its name. `ChunkLoadError` matches any error with that name.
  */
 export const browserErrorNames = freezeFeedbackMap({
   AbortError: {

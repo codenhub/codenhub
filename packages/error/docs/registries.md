@@ -96,7 +96,7 @@ Adding an identifier that already exists replaces its feedback. For patterns, "t
 registry.names.add("NotAllowedError", { code: "files.permissionDenied", domExceptionOnly: true });
 ```
 
-The browser's `NotAllowedError` now reads as `files.permissionDenied`, and your own `class NotAllowedError` does not. The preset names carry the flag for the same reason; see [Presets](presets.md#browser). It works on feedback and on an alias, in every bucket except `codes`, which throws `TypeError` for it, since a `DOMException`'s code is never read.
+The browser's `NotAllowedError` now reads as `files.permissionDenied`, and your own `class NotAllowedError` does not. The browser preset's `DOMException` names and the Node.js preset's `TimeoutError` carry the flag for the same reason; see [Presets](presets.md#browser). It works on feedback and on an alias, in every bucket except `codes`, which throws `TypeError` for it, since a `DOMException`'s code is never read.
 
 ## Which match wins
 

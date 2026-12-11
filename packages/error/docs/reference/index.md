@@ -183,7 +183,7 @@ Optionally merges a list of preset registries into the newly created registry.
 ### defineErrors
 
 ```ts
-export declare function defineErrors<const Code extends string>(definitions: Readonly<Record<Code, ErrorFeedback>>): DefinedErrors<Code>;
+export declare function defineErrors<const Code extends string>(definitions: Readonly<Record<Code, Omit<ErrorFeedback, "domExceptionOnly">>>): DefinedErrors<Code>;
 ```
 
 Defines a set of error codes and their feedback in one place, and returns typed functions to raise and recognize them. A code outside the set is a type error wherever a code is passed, so a typo cannot raise an error that nothing classifies.
@@ -626,8 +626,11 @@ export interface DefinedErrors<Code extends string> {
     readonly registry: ReadonlyErrorRegistry;
     create(code: Code, options?: Pick<AppErrorOptions, "details">): AppError;
     err(code: Code, options?: Pick<AppErrorOptions, "details">): Err;
-    is<Matched extends Code = Code>(value: unknown, code?: Matched): value is AppError & {
+    is<Matched extends Code>(value: unknown, code: Matched): value is AppError & {
         readonly code: Matched;
+    };
+    is(value: unknown): value is AppError & {
+        readonly code: Code;
     };
 }
 ```
@@ -683,8 +686,11 @@ Same as `create`, wrapped in a failed `Result`.
 #### DefinedErrors › is
 
 ```ts
-is<Matched extends Code = Code>(value: unknown, code?: Matched): value is AppError & {
+is<Matched extends Code>(value: unknown, code: Matched): value is AppError & {
     readonly code: Matched;
+};
+is(value: unknown): value is AppError & {
+    readonly code: Code;
 };
 ```
 
@@ -866,7 +872,7 @@ A registry bucket for storing and matching error classifications heuristically u
 add(pattern: RegExp, feedback: ErrorMapping): void;
 ```
 
-Adds or replaces a RegExp pattern and its feedback mapping. The last pattern added that matches a message wins, and a pattern added again counts as the last one added.
+Adds or replaces a RegExp pattern and its feedback mapping. The last pattern added that matches a message wins, passing over an alias whose code resolves to nothing, and a pattern added again counts as the last one added.
 
 **Parameters**
 
@@ -1050,7 +1056,7 @@ Mappings for exact error names, typically found on native `Error.name` or `DOMEx
 readonly patterns: ErrorPatternRegistryBucket;
 ```
 
-Heuristic mappings for matching errors using RegExp patterns. Matches are classified as `"heuristic"`, and the last pattern added that matches wins.
+Heuristic mappings for matching errors using RegExp patterns. Matches are classified as `"heuristic"`, and the last pattern added that matches wins, passing over an alias whose code resolves to nothing.
 
 #### ErrorRegistry › prefixes
 

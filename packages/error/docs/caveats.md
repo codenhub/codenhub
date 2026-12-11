@@ -48,7 +48,7 @@ Everything on this page is deliberate, and every item on it has surprised someon
 
 ## Preset names match only the platform's own errors
 
-**What happens:** the browser preset's names, such as `NotFoundError` and `TimeoutError`, and the Node.js preset's `TimeoutError`, match only a `DOMException`. Your own `class NotFoundError`, or a library's `TimeoutError` such as the one ky throws, is `"unknown"` even with the preset merged. `ChunkLoadError`, and the Node.js preset's `AbortError`, still match any error with that name.
+**What happens:** the browser preset's names, such as `NotFoundError` and `TimeoutError`, and the Node.js preset's `TimeoutError`, match only a `DOMException`. Your own `class NotFoundError`, or a library's `TimeoutError` such as the one ky throws, is `"unknown"` even with the preset merged, unless another mapping matches it. `ChunkLoadError`, and the Node.js preset's `AbortError`, still match any error with that name.
 
 **Why:** the same name means different things in different places. An application's `NotFoundError` for a missing record would otherwise read "We couldn't find something this needs. Try again, and reload the page", and a library's timeout that fired before the request left would tell the reader to check whether it went through.
 

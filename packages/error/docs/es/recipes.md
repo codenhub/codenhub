@@ -2,7 +2,7 @@
 title: Recetas
 description: Ejemplos completos para fetch y los códigos de estado HTTP, llamadas a Supabase, tus propios códigos de error, reintentos seguros, traducciones, reporte de errores y pruebas.
 order: 7
-source: 19eb390747800118d46f8caf6d4ccd7c8e03f082
+source: b9ad565e42cc94cead1cfecd29688036185a307c
 ---
 
 # Recetas
@@ -87,11 +87,11 @@ export const projectErrors = defineErrors({
 ```
 
 ```ts
-return projectErrors.err("project.name_missing", { details: { field: "name" } }); // un Result fallido
-throw projectErrors.create("project.not_found"); // un AppError
+const failed = projectErrors.err("project.name_missing", { details: { field: "name" } }); // un Result fallido
+const error = projectErrors.create("project.not_found"); // un AppError
 
-if (!result.ok && projectErrors.is(result.error, "project.not_found")) {
-  // Aquí, result.error.code tiene el tipo "project.not_found".
+if (projectErrors.is(error, "project.not_found")) {
+  // Aquí, error.code tiene el tipo "project.not_found".
 }
 ```
 

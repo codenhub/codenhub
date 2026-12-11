@@ -2,7 +2,7 @@
 title: Salvedades y limitaciones
 description: Lo que ErrorKit no hace, las sorpresas que puede darte y cómo resolver cada una.
 order: 8
-source: 57b41a808fd8993088bcc718a98144144f58eea0
+source: d35b494ba0efe1df141429f6def1d1f614da9bde
 ---
 
 # Salvedades y limitaciones
@@ -49,7 +49,7 @@ Todo lo que hay en esta página es deliberado, y cada punto ya sorprendió a alg
 
 ## Los nombres de los presets solo coinciden con los errores de la propia plataforma
 
-**Qué pasa:** los nombres del preset del navegador, como `NotFoundError` y `TimeoutError`, y el `TimeoutError` del preset de Node.js, solo coinciden con un `DOMException`. Tu propia `class NotFoundError`, o el `TimeoutError` de una biblioteca como el que lanza ky, es `"unknown"` aunque el preset esté fusionado. `ChunkLoadError`, y el `AbortError` del preset de Node.js, siguen coincidiendo con cualquier error que tenga ese nombre.
+**Qué pasa:** los nombres del preset del navegador, como `NotFoundError` y `TimeoutError`, y el `TimeoutError` del preset de Node.js, solo coinciden con un `DOMException`. Tu propia `class NotFoundError`, o el `TimeoutError` de una biblioteca como el que lanza ky, es `"unknown"` aunque el preset esté fusionado, salvo que otro mapeo coincida con él. `ChunkLoadError`, y el `AbortError` del preset de Node.js, siguen coincidiendo con cualquier error que tenga ese nombre.
 
 **Por qué:** el mismo nombre significa cosas distintas en lugares distintos. De lo contrario, el `NotFoundError` de una aplicación para un registro que falta diría "We couldn't find something this needs. Try again, and reload the page", y el timeout de una biblioteca que saltó antes de que saliera la solicitud le pediría al lector que compruebe si se completó.
 

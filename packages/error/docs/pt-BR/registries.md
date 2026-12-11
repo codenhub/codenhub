@@ -1,7 +1,7 @@
 ---
 title: Registros
 description: Os cinco buckets, como os identificadores são comparados, qual correspondência vence e quando usar um registro próprio em vez do global.
-source: bbd41b5dcc1b1ebc089eb8634fd2d32ac638da7b
+source: 14a876eea915d7044dfcd0e09a38053dc7f66019
 order: 3
 ---
 
@@ -97,7 +97,7 @@ Adicionar um identificador que já existe substitui o feedback dele. Para patter
 registry.names.add("NotAllowedError", { code: "files.permissionDenied", domExceptionOnly: true });
 ```
 
-O `NotAllowedError` do navegador agora aparece como `files.permissionDenied`, e a sua própria `class NotAllowedError` não. Os nomes dos presets carregam a flag pelo mesmo motivo; veja [Presets](presets.md#navegador). Funciona em feedback e em um alias, em todos os buckets exceto `codes`, que lança `TypeError` para ela, já que o código de um `DOMException` nunca é lido.
+O `NotAllowedError` do navegador agora aparece como `files.permissionDenied`, e a sua própria `class NotAllowedError` não. Os nomes de `DOMException` do preset de navegador e o `TimeoutError` do preset do Node.js carregam a flag pelo mesmo motivo; veja [Presets](presets.md#navegador). Funciona em feedback e em um alias, em todos os buckets exceto `codes`, que lança `TypeError` para ela, já que o código de um `DOMException` nunca é lido.
 
 ## Qual correspondência vence
 

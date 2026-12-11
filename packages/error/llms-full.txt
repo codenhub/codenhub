@@ -540,13 +540,13 @@ To pass an error to a worker, through `postMessage`, `structuredClone`, or Index
 
 ### From a server to the page
 
-Frameworks that send data from the server to the page accept only plain data, and an `AppError` is not. SvelteKit throws `Cannot stringify arbitrary non-POJOs` for one, so a `load` function that returns a `Result` works every time its call succeeds and breaks the page the first time it fails. Sent as plain JSON, an `AppError` arrives as a bare object that `isAppError` rejects.
+SvelteKit sends data from the server to the page with a serializer that rejects class instances it does not know, such as an `AppError`. It throws `Cannot stringify arbitrary non-POJOs` for one, so a `load` function that returns a `Result` works every time its call succeeds and breaks the page the first time it fails. Sent as plain JSON, an `AppError` arrives as a bare object that `isAppError` rejects.
 
-In SvelteKit 2.11 or newer, describe the type once in the `transport` hook. Every `AppError` a `load` function or form action returns, including one inside a `Result`, then arrives on the page as an `AppError`:
+From SvelteKit 2.11, describe the type once in the `transport` hook. Every `AppError` a `load` function or form action returns, including one inside a `Result`, then arrives on the page as an `AppError`:
 
 ```ts
 // src/hooks.ts
-import type { Transport } from "@sveltejs/kit";
+import type { Transport } from "@sveltejs/kit/hooks"; // "@sveltejs/kit" in SvelteKit 2
 import { appErrorFromJSON, isAppError } from "@codenhub/error";
 
 export const transport: Transport = {
@@ -674,7 +674,7 @@ Adding an identifier that already exists replaces its feedback. For patterns, "t
 registry.names.add("NotAllowedError", { code: "files.permissionDenied", domExceptionOnly: true });
 ```
 
-The browser's `NotAllowedError` now reads as `files.permissionDenied`, and your own `class NotAllowedError` does not. The preset names carry the flag for the same reason; see [Presets](docs/presets.md#browser). It works on feedback and on an alias, in every bucket except `codes`, which throws `TypeError` for it, since a `DOMException`'s code is never read.
+The browser's `NotAllowedError` now reads as `files.permissionDenied`, and your own `class NotAllowedError` does not. The browser preset's `DOMException` names and the Node.js preset's `TimeoutError` carry the flag for the same reason; see [Presets](docs/presets.md#browser). It works on feedback and on an alias, in every bucket except `codes`, which throws `TypeError` for it, since a `DOMException`'s code is never read.
 
 ## Which match wins
 
@@ -1349,11 +1349,11 @@ export const projectErrors = defineErrors({
 ```
 
 ```ts
-return projectErrors.err("project.name_missing", { details: { field: "name" } }); // a failed Result
-throw projectErrors.create("project.not_found"); // an AppError
+const failed = projectErrors.err("project.name_missing", { details: { field: "name" } }); // a failed Result
+const error = projectErrors.create("project.not_found"); // an AppError
 
-if (!result.ok && projectErrors.is(result.error, "project.not_found")) {
-  // Here, result.error.code has the type "project.not_found".
+if (projectErrors.is(error, "project.not_found")) {
+  // Here, error.code has the type "project.not_found".
 }
 ```
 
@@ -1543,7 +1543,7 @@ Everything on this page is deliberate, and every item on it has surprised someon
 
 ## Preset names match only the platform's own errors
 
-**What happens:** the browser preset's names, such as `NotFoundError` and `TimeoutError`, and the Node.js preset's `TimeoutError`, match only a `DOMException`. Your own `class NotFoundError`, or a library's `TimeoutError` such as the one ky throws, is `"unknown"` even with the preset merged. `ChunkLoadError`, and the Node.js preset's `AbortError`, still match any error with that name.
+**What happens:** the browser preset's names, such as `NotFoundError` and `TimeoutError`, and the Node.js preset's `TimeoutError`, match only a `DOMException`. Your own `class NotFoundError`, or a library's `TimeoutError` such as the one ky throws, is `"unknown"` even with the preset merged, unless another mapping matches it. `ChunkLoadError`, and the Node.js preset's `AbortError`, still match any error with that name.
 
 **Why:** the same name means different things in different places. An application's `NotFoundError` for a missing record would otherwise read "We couldn't find something this needs. Try again, and reload the page", and a library's timeout that fired before the request left would tell the reader to check whether it went through.
 

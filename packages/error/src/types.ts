@@ -343,7 +343,8 @@ export interface ErrorPrefixRegistryBucket {
 export interface ErrorPatternRegistryBucket {
   /**
    * Adds or replaces a RegExp pattern and its feedback mapping. The last pattern added that matches
-   * a message wins, and a pattern added again counts as the last one added.
+   * a message wins, passing over an alias whose code resolves to nothing, and a pattern added again
+   * counts as the last one added.
    *
    * @param pattern - The regular expression to evaluate against error messages.
    * @param feedback - The feedback metadata to attach on pattern match.
@@ -414,7 +415,7 @@ export interface ErrorRegistry {
 
   /**
    * Heuristic mappings for matching errors using RegExp patterns. Matches are classified as `"heuristic"`,
-   * and the last pattern added that matches wins.
+   * and the last pattern added that matches wins, passing over an alias whose code resolves to nothing.
    */
   readonly patterns: ErrorPatternRegistryBucket;
 

@@ -86,11 +86,11 @@ export const projectErrors = defineErrors({
 ```
 
 ```ts
-return projectErrors.err("project.name_missing", { details: { field: "name" } }); // a failed Result
-throw projectErrors.create("project.not_found"); // an AppError
+const failed = projectErrors.err("project.name_missing", { details: { field: "name" } }); // a failed Result
+const error = projectErrors.create("project.not_found"); // an AppError
 
-if (!result.ok && projectErrors.is(result.error, "project.not_found")) {
-  // Here, result.error.code has the type "project.not_found".
+if (projectErrors.is(error, "project.not_found")) {
+  // Here, error.code has the type "project.not_found".
 }
 ```
 

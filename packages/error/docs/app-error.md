@@ -178,13 +178,13 @@ To pass an error to a worker, through `postMessage`, `structuredClone`, or Index
 
 ### From a server to the page
 
-Frameworks that send data from the server to the page accept only plain data, and an `AppError` is not. SvelteKit throws `Cannot stringify arbitrary non-POJOs` for one, so a `load` function that returns a `Result` works every time its call succeeds and breaks the page the first time it fails. Sent as plain JSON, an `AppError` arrives as a bare object that `isAppError` rejects.
+SvelteKit sends data from the server to the page with a serializer that rejects class instances it does not know, such as an `AppError`. It throws `Cannot stringify arbitrary non-POJOs` for one, so a `load` function that returns a `Result` works every time its call succeeds and breaks the page the first time it fails. Sent as plain JSON, an `AppError` arrives as a bare object that `isAppError` rejects.
 
-In SvelteKit 2.11 or newer, describe the type once in the `transport` hook. Every `AppError` a `load` function or form action returns, including one inside a `Result`, then arrives on the page as an `AppError`:
+From SvelteKit 2.11, describe the type once in the `transport` hook. Every `AppError` a `load` function or form action returns, including one inside a `Result`, then arrives on the page as an `AppError`:
 
 ```ts
 // src/hooks.ts
-import type { Transport } from "@sveltejs/kit";
+import type { Transport } from "@sveltejs/kit/hooks"; // "@sveltejs/kit" in SvelteKit 2
 import { appErrorFromJSON, isAppError } from "@codenhub/error";
 
 export const transport: Transport = {

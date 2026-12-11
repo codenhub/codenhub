@@ -2,7 +2,7 @@
 title: El AppError
 description: Cada campo de un AppError, lo que promete cada uno, qué pasa cuando un error se normaliza dos veces y cómo enviar uno de un servidor a un cliente.
 order: 2
-source: adeb5dca3e6f26bf24a4d78899ca6c5ac0d64683
+source: d9f291b723abc73bcd516f86cfc20ed577b70dff
 ---
 
 # El AppError
@@ -181,13 +181,13 @@ Para pasarle un error a un worker, mediante `postMessage`, `structuredClone` o I
 
 ### Del servidor a la página
 
-Los frameworks que envían datos del servidor a la página solo aceptan datos planos, y un `AppError` no lo es. SvelteKit lanza `Cannot stringify arbitrary non-POJOs` con uno, así que una función `load` que devuelve un `Result` funciona cada vez que su llamada sale bien y rompe la página la primera vez que falla. Enviado como JSON común, un `AppError` llega como un objeto pelado que `isAppError` rechaza.
+SvelteKit envía los datos del servidor a la página con un serializador que rechaza las instancias de clases que no conoce, como un `AppError`. Lanza `Cannot stringify arbitrary non-POJOs` con uno, así que una función `load` que devuelve un `Result` funciona cada vez que su llamada sale bien y rompe la página la primera vez que falla. Enviado como JSON común, un `AppError` llega como un objeto pelado que `isAppError` rechaza.
 
-En SvelteKit 2.11 o posterior, describe el tipo una vez en el hook `transport`. Así, cada `AppError` que devuelve una función `load` o una form action, incluido uno dentro de un `Result`, llega a la página como un `AppError`:
+Desde SvelteKit 2.11, describe el tipo una vez en el hook `transport`. Así, cada `AppError` que devuelve una función `load` o una form action, incluido uno dentro de un `Result`, llega a la página como un `AppError`:
 
 ```ts
 // src/hooks.ts
-import type { Transport } from "@sveltejs/kit";
+import type { Transport } from "@sveltejs/kit/hooks"; // "@sveltejs/kit" en SvelteKit 2
 import { appErrorFromJSON, isAppError } from "@codenhub/error";
 
 export const transport: Transport = {
