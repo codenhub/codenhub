@@ -48,21 +48,30 @@ declare module "./types" {
   }
 }
 
-interface RouterContextValue {
-  readonly router: AnyRouter;
-  readonly state: RouterState;
-}
-
-const RouterContext = createContext<RouterContextValue | null>(null);
+// Two contexts, so a component that only needs the router, such as one calling `useNavigate()`, does not
+// render again on every navigation.
+const RouterContext = createContext<AnyRouter | null>(null);
+const StateContext = createContext<RouterState | null>(null);
 // The index of the match the nearest route component renders; `-1` above the root route.
 const LevelContext = createContext(-1);
 
-const useRouterContext = (caller: string): RouterContextValue => {
-  const value = useContext(RouterContext);
-  if (value === null) {
-    throw new RouterError("router.missing_provider", `${caller} must be rendered inside <RouterProvider> or <Routes>.`);
+const missingProvider = (caller: string): RouterError =>
+  new RouterError("router.missing_provider", `${caller} must be rendered inside <RouterProvider> or <Routes>.`);
+
+const useRouter = (caller: string): AnyRouter => {
+  const router = useContext(RouterContext);
+  if (router === null) {
+    throw missingProvider(caller);
   }
-  return value;
+  return router;
+};
+
+const useStateContext = (caller: string): RouterState => {
+  const state = useContext(StateContext);
+  if (state === null) {
+    throw missingProvider(caller);
+  }
+  return state;
 };
 
 const renderLevel = (matches: readonly RouteMatch[], index: number): ReactNode => {
@@ -70,8 +79,19 @@ const renderLevel = (matches: readonly RouteMatch[], index: number): ReactNode =
   if (match === undefined) {
     return null;
   }
-  const component = match.route.options.component;
-  return createElement(LevelContext.Provider, { value: index }, createElement(component ?? Outlet));
+  return createElement(LevelContext.Provider, { value: index }, elementOf(match.route.options.component ?? Outlet));
+};
+
+// One element per component, so a navigation renders a route component again only when it reads the
+// router state through a hook, not because the level above it rendered.
+const elements = new WeakMap<ComponentType, ReactElement>();
+const elementOf = (component: ComponentType): ReactElement => {
+  let element = elements.get(component);
+  if (element === undefined) {
+    element = createElement(component);
+    elements.set(component, element);
+  }
+  return element;
 };
 
 interface PendingRender {
@@ -83,7 +103,7 @@ interface PendingRender {
  * Follows a router's state. A location change renders in a transition, so a lazy route keeps the current
  * page on screen while it loads, and the navigation finishes once the new route has committed.
  */
-const useRouterState = (router: AnyRouter): RouterState => {
+const useFollowedState = (router: AnyRouter): RouterState => {
   // Paired with its router, so a new router never renders with the last one's state before its effect runs.
   const [current, setCurrent] = useState(() => ({ router, state: router.getState() }));
   const state = current.router === router ? current.state : router.getState();
@@ -139,9 +159,12 @@ export interface RouterProviderProps {
  * @throws {RouterError} `router.unsupported_browser` when the browser has no Navigation API.
  */
 export function RouterProvider({ router }: RouterProviderProps): ReactNode {
-  const state = useRouterState(router);
-  const value = useMemo(() => ({ router, state }), [router, state]);
-  return createElement(RouterContext.Provider, { value }, renderLevel(state.matches, 0));
+  const state = useFollowedState(router);
+  return createElement(
+    RouterContext.Provider,
+    { value: router },
+    createElement(StateContext.Provider, { value: state }, renderLevel(state.matches, 0)),
+  );
 }
 
 /**
@@ -150,7 +173,7 @@ export function RouterProvider({ router }: RouterProviderProps): ReactNode {
  * @throws {RouterError} `router.missing_provider` outside `RouterProvider` or `Routes`.
  */
 export function Outlet(): ReactNode {
-  const { state } = useRouterContext("<Outlet>");
+  const state = useStateContext("<Outlet>");
   return renderLevel(state.matches, useContext(LevelContext) + 1);
 }
 
@@ -167,7 +190,7 @@ export interface ActiveRoute<P extends string> {
 }
 
 const useActiveRoute = <P extends string>(pattern: P, caller: string): ActiveRoute<P> | null => {
-  const { state } = useRouterContext(caller);
+  const state = useStateContext(caller);
   const match = state.matches.findLast((candidate) => candidate.pattern === pattern);
   const { location } = state;
   return useMemo(() => {
@@ -217,7 +240,7 @@ export function useMatch<P extends RoutePattern>(pattern: P): ActiveRoute<P> | n
  * @throws {RouterError} `router.missing_provider` outside `RouterProvider` or `Routes`.
  */
 export function useNavigate(): RegisteredRouter["navigate"] {
-  return useRouterContext("useNavigate()").router.navigate as RegisteredRouter["navigate"];
+  return useRouter("useNavigate()").navigate as RegisteredRouter["navigate"];
 }
 
 /**
@@ -229,7 +252,8 @@ export function useNavigate(): RegisteredRouter["navigate"] {
  * @returns The held navigation, with `proceed()` and `cancel()`, or `null`.
  */
 export function useBlocker(when: boolean | Blocker): BlockedNavigation | null {
-  const { router, state } = useRouterContext("useBlocker()");
+  const router = useRouter("useBlocker()");
+  const state = useStateContext("useBlocker()");
   const latest = useRef(when);
   useLayoutEffect(() => {
     latest.current = when;
@@ -280,10 +304,9 @@ const isPlainClick = (event: MouseEvent<HTMLAnchorElement>): boolean =>
  */
 export function Link<P extends RoutePattern>(props: LinkProps<P>): ReactNode {
   const { to, params, search, hash, replace, state, onClick, ...anchor } = props as LinkProps<string>;
-  const context = useRouterContext("<Link>");
-  const { router } = context;
+  const router = useRouter("<Link>");
+  const { location } = useStateContext("<Link>");
   const href = router.href(to, { params, search, hash });
-  const location = context.state.location;
   const isCurrent = location !== null && new URL(href, location.url).pathname === location.url.pathname;
   // Without `replace` or `state`, the browser's own navigation is the router's, so nothing is handled here.
   const isHandled = replace === true || state !== undefined;

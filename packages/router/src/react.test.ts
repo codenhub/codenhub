@@ -336,6 +336,23 @@ describe("useBlocker", () => {
   });
 });
 
+describe("useNavigate", () => {
+  it("does not render again when the location changes", async () => {
+    let renders = 0;
+    const Button = (): ReactNode => {
+      useNavigate();
+      renders += 1;
+      return null;
+    };
+    const Shell = (): ReactNode => createElement(Fragment, null, createElement(Button), createElement(Outlet));
+    provide([route("/", { component: Shell, children: [route("/"), route("/users/:id")] })]);
+    const before = renders;
+    await go("https://app.test/users/1");
+    await go("https://app.test/users/2");
+    expect(renders).toBe(before);
+  });
+});
+
 describe("Routes", () => {
   it("renders JSX routes, reading through fragments", async () => {
     render(

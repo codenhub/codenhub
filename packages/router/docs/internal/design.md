@@ -91,6 +91,7 @@ Browser integration uses the Navigation API, which every major engine supports f
 
 ## React bindings
 
+- **Two contexts**, one for the router and one for its state, and one element per route component, so a component that only calls `useNavigate()` and a route component that reads no router state do not render again on every navigation.
 - **`RouterProvider`** starts the router, subscribes with a listener that returns a promise resolved once React commits the new route, and renders the matched chain from the root; each layout renders the next level with **`Outlet`**.
 - **Navigations render in `startTransition`**, so a lazy route keeps the current page on screen instead of showing a Suspense fallback. Rejected: `useSyncExternalStore`, whose updates are always synchronous and so show the fallback.
 - **React 19 is the peer range** (`>=19`): both consumers use it, and the bindings are tested only against it.
