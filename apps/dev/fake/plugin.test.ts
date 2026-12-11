@@ -1,7 +1,7 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { AppState } from "../shared/types.ts";
 import { createFakeApp, type FakeApp } from "./plugin.ts";
@@ -113,9 +113,15 @@ describe("actions", () => {
     expect(started).toEqual([expect.objectContaining({ exitedAt: null, package: "@codenhub/icons" })]);
 
     expect((await post(base, "/api/servers/stop", { pid: servers.servers[0]!.pid })).status).toBe(200);
-    const after = await state(base);
-    expect(after.servers.servers).toEqual([]);
-    expect(after.started).toEqual([expect.objectContaining({ isStopped: true })]);
+    // As the app does, it is being stopped, still listed, until its process exits.
+    const stopping = await state(base);
+    expect(stopping.servers.servers).toHaveLength(1);
+    expect(stopping.started).toEqual([expect.objectContaining({ exitedAt: null, isStopped: true })]);
+    await vi.waitFor(async () => {
+      const after = await state(base);
+      expect(after.servers.servers).toEqual([]);
+      expect(after.started).toEqual([expect.objectContaining({ exitedAt: expect.any(String), isStopped: true })]);
+    });
   });
 
   it.each([

@@ -5,6 +5,7 @@ import type { Plugin } from "vite";
 import { findAttention, lastOutcomes } from "../server/attention.ts";
 import { server as listedServer, run as fakeRun } from "../server/fixtures.ts";
 import { INVALID_REQUEST, isActionPath, readActionRequest } from "../shared/requests.ts";
+import { isStartedAs } from "../shared/servers.ts";
 import type {
   ActionPath,
   ActionRequests,
@@ -31,6 +32,8 @@ export const TICK_MS = 400;
 const RUN_TICKS = 8;
 /** Ticks a started server takes to listen. */
 const LISTEN_TICKS = 4;
+/** Ticks a stopped server takes to exit. */
+const STOP_TICKS = 2;
 /** Lines kept of each output, as the app keeps. */
 const OUTPUT_LIMIT = 5_000;
 
@@ -328,7 +331,8 @@ export function createFakeApp({ now = () => new Date(), scenario = DEFAULT_SCENA
     changed();
     const port = 5_180 + (nextId % 20);
     every((count) => {
-      if (!data.state.servers.servers.some((each) => each.pid === pid)) {
+      const isStopping = data.state.started.some((each) => each.id === id && each.isStopped);
+      if (isStopping || !data.state.servers.servers.some((each) => each.pid === pid)) {
         return false;
       }
       if (count < LISTEN_TICKS) {
@@ -353,20 +357,24 @@ export function createFakeApp({ now = () => new Date(), scenario = DEFAULT_SCENA
     if (listed === undefined) {
       return `No server listed here has process ID ${String(body.pid)}.`;
     }
-    const exitedAt = now().toISOString();
-    data.state = {
-      ...data.state,
-      servers: { ...data.state.servers, servers: data.state.servers.servers.filter((each) => each !== listed) },
-      started: data.state.started.map((each) =>
-        each.exitedAt === null &&
-        each.worktree === listed.worktree &&
-        each.package === listed.package &&
-        each.script === listed.script
-          ? { ...each, exitedAt, isStopped: true }
-          : each,
-      ),
-    };
+    // As the app does: the start is marked stopped at once, and ends, leaving the list, once its process exits.
+    const stopping = data.state.started.filter((each) => isStartedAs(listed, each)).map(({ id }) => id);
+    const marked = (fields: Partial<StartedServer>) =>
+      data.state.started.map((each) => (stopping.includes(each.id) ? { ...each, ...fields } : each));
+    data.state = { ...data.state, started: marked({ isStopped: true }) };
     changed();
+    every((count) => {
+      if (count < STOP_TICKS) {
+        return true;
+      }
+      data.state = {
+        ...data.state,
+        servers: { ...data.state.servers, servers: data.state.servers.servers.filter(({ pid }) => pid !== listed.pid) },
+        started: marked({ exitedAt: now().toISOString() }),
+      };
+      changed();
+      return false;
+    });
     return null;
   }
 
