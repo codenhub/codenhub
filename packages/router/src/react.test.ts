@@ -3,6 +3,7 @@ import { act, createElement, Fragment, lazy, type ComponentType, type ReactNode 
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { asNavigation, FakeNavigation } from "./memory-navigation";
 import {
   Link,
   Outlet,
@@ -16,7 +17,6 @@ import {
   useRouterState,
 } from "./react";
 import { createRouter, route } from "./router";
-import { asNavigation, FakeNavigation } from "./test-support";
 import type { AnyRoute, AnyRouter, BlockedNavigation } from "./types";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

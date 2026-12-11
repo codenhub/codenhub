@@ -1,0 +1,45 @@
+// @vitest-environment jsdom
+import { act, createElement, type ComponentType, type ReactNode } from "react";
+import { createRoot } from "react-dom/client";
+import { expect, it } from "vitest";
+
+import { Link, RouterProvider, useRoute } from "./react";
+import { createRouter, route } from "./router";
+import { createMemoryNavigation } from "./testing";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+it("renders and navigates a React app in jsdom, which has no Navigation API", async () => {
+  const User = (): ReactNode => {
+    const { params } = useRoute("/users/:id");
+    return createElement(Link as ComponentType<{ to: string }>, { to: "/" }, `user ${params.id}`);
+  };
+  const navigation = createMemoryNavigation("/users/42");
+  const router = createRouter({
+    routes: [route("/", { component: () => "home" }), route("/users/:id", { component: User })],
+    navigation,
+  });
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  act(() => root.render(createElement(RouterProvider, { router })));
+  expect(container.innerHTML).toBe('<a href="/">user 42</a>');
+
+  let done: Promise<boolean> = Promise.resolve(false);
+  await act(async () => {
+    done = router.navigate("/users/:id", { params: { id: "7" } });
+  });
+  expect(await done).toBe(true);
+  expect(container.textContent).toBe("user 7");
+
+  await act(async () => {
+    await navigation.back().committed;
+  });
+  expect(container.textContent).toBe("user 42");
+  expect(navigation.canGoForward).toBe(true);
+  act(() => root.unmount());
+});
+
+it("resolves a path against http://localhost", () => {
+  expect(createMemoryNavigation("/a?b=1").currentEntry?.url).toBe("http://localhost/a?b=1");
+  expect(createMemoryNavigation().currentEntry?.url).toBe("http://localhost/");
+});

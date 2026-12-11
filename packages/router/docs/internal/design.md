@@ -12,10 +12,11 @@ This design replaces the 0.0.x API (`createRouter().on()`, `notFound()`, `data-r
 
 ## Entry points
 
-| Import path              | Contents                                                                                                                                      |
-| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@codenhub/router`       | Framework-free core: `createRouter`, `route`, matching, href building, navigation, blocking, `RouterError`, `routerErrors`.                   |
-| `@codenhub/router/react` | React bindings: `RouterProvider`, `Outlet`, `Link`, `useRoute`, `useMatch`, `useRouterState`, `useNavigate`, `useBlocker`, `Routes`, `Route`. |
+| Import path                | Contents                                                                                                                                      |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@codenhub/router`         | Framework-free core: `createRouter`, `route`, matching, href building, navigation, blocking, `RouterError`, `routerErrors`.                   |
+| `@codenhub/router/react`   | React bindings: `RouterProvider`, `Outlet`, `Link`, `useRoute`, `useMatch`, `useRouterState`, `useNavigate`, `useBlocker`, `Routes`, `Route`. |
+| `@codenhub/router/testing` | `createMemoryNavigation`, an in-memory Navigation API for component tests in jsdom.                                                           |
 
 React is an optional peer dependency, as in `@codenhub/error`. The package is marked `"sideEffects": false`, so an app drops every export it does not import, including `Routes` and `Route`.
 
@@ -116,4 +117,5 @@ The package follows [the errors spec](../../../../docs/specs/errors.md): a `Rout
 
 - **Unit tests** with Vitest cover pattern parsing, ranking, decoding, href building, and search serialization, and type tests with `expectTypeOf` cover param, search, and link inference.
 - **Browser tests** with Playwright run on Chromium, Firefox, and WebKit, because jsdom has no Navigation API. They cover interception, the full load on a miss, `basePath`, scroll and focus after a lazy route, blocking, and the traversal cancel behavior of each engine.
-- **A size budget** in `size.json`, written at release, guards each entry point. The targets are about 3 kB gzipped for the core and about 1.5 kB for `/react`. Measured on 2026-12-10 for an app importing `createRouter` and `route`: 3.5 kB for the core, 1.2 kB more for the React hooks and components, and 4.5 kB for `Routes` and `Route` with the core.
+- **A testing entry point**, `@codenhub/router/testing`, exports `createMemoryNavigation(url)`, the in-memory Navigation API the package's own unit tests use, because jsdom has none and `RouterProvider` throws without one. It does not follow link clicks, since jsdom does not navigate. Rejected: leaving every app to write its own fake, about 200 lines, before its first component test.
+- **A size budget** in `size.json`, written at release, guards each entry point. The targets are about 3 kB gzipped for the core and about 1.5 kB for `/react`. Measured on 2026-12-10 with Vite 8's default minifier and gzip, for an app importing `createRouter` and `route`: 4.5 kB for the core, and 5.7 kB with `RouterProvider`, `Outlet`, `Link`, and the hooks (4.1 kB and 5.3 kB before value sharing and the same-page scroll rule). The core is over its target; the developer-facing error messages are the first place to look.

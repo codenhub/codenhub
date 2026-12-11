@@ -151,3 +151,19 @@ createRoot(root).render(
 The trade-off is typing: TypeScript cannot read a route tree out of JSX, so with JSX routes, `<Link>`, `useRoute`, and `navigate` accept any pattern and type params and search values loosely. There are no `search` functions either. The other rules are the same: the patterns, the ranking, and the `router.invalid_route` errors when a route is not valid. `<Routes>` also takes a `basePath`.
 
 `<Routes>` creates a router from its children and creates a new one when they change. Pass components defined outside render, as above. An inline `component={() => <Home />}` is a new function every render and rebuilds the router each time. `<Route>` must sit inside `<Routes>` or another `<Route>`: rendered anywhere else, or holding a child that is not a `<Route>` (fragments are fine), it throws `router.invalid_route`.
+
+## Testing components
+
+jsdom has no Navigation API, so `@codenhub/router/testing` provides one that lives in memory. Pass it to `createRouter`:
+
+```tsx
+import { createMemoryNavigation } from "@codenhub/router/testing";
+
+const navigation = createMemoryNavigation("/notes/42");
+const router = createRouter({ routes, navigation });
+render(<RouterProvider router={router} />);
+
+await act(() => router.navigate("/notes/:id", { params: { id: "7" } }));
+```
+
+It starts at the given path on `http://localhost`, and its `navigate()`, `back()`, `forward()`, and `reload()` behave as the browser's do for the router. jsdom does not follow link clicks, so navigate from the test instead of clicking a `<Link>`.

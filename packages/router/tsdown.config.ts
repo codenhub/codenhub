@@ -5,7 +5,7 @@ import { defineConfig } from "tsdown";
 // the published code; it lets the release size measurement attribute bytes to source files
 // (docs/specs/packages-bundle-size.md).
 export default defineConfig({
-  entry: ["src/index.ts", "src/react.ts"],
+  entry: ["src/index.ts", "src/react.ts", "src/testing.ts"],
   format: "esm",
   dts: true,
   clean: true,

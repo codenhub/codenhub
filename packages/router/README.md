@@ -68,7 +68,7 @@ Links are plain `<a href>` elements: the router takes over clicks through the br
 
 - [Documentation overview](docs/index.md): what the router does and the reading path.
 - [Routes](docs/routes.md): patterns, params, search values, layouts, and how a URL picks its route.
-- [React](docs/react.md): rendering routes, links, hooks, lazy routes, and JSX routes.
+- [React](docs/react.md): rendering routes, links, hooks, lazy routes, JSX routes, and testing components with `@codenhub/router/testing`.
 - [Navigation and blocking](docs/navigation.md): navigating from code, base paths, unsaved-changes prompts, and using the core without React.
 - [Reference](docs/reference/index.md): every export.
 

@@ -2,8 +2,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { RouterError } from "./errors";
+import { asNavigation, FakeNavigation } from "./memory-navigation";
 import { createRouter, route } from "./router";
-import { asNavigation, FakeNavigation } from "./test-support";
 import type { AnyRoute, RouterState } from "./types";
 
 const routes = [

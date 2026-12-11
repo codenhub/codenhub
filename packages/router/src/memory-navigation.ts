@@ -1,6 +1,6 @@
-// A Navigation API stand-in for unit tests, since jsdom has none. It models what the router relies on:
-// the `navigate` event with `intercept()` and `preventDefault()`, `currententrychange` on commit, and the
-// `committed` and `finished` promises. Browser tests cover the real API.
+// An in-memory Navigation API for tests, since jsdom has none, published as `@codenhub/router/testing`. It models
+// what the router relies on: the `navigate` event with `intercept()` and `preventDefault()`, `currententrychange`
+// on commit, and the `committed` and `finished` promises. Browser tests cover the real API.
 
 interface Entry {
   readonly url: string;
@@ -118,6 +118,22 @@ export class FakeNavigation extends EventTarget {
       throw new Error("No entry to go back to.");
     }
     return this.traverseTo(entry.key);
+  }
+
+  forward(): FakeResult {
+    const entry = this.entries[this.index + 1];
+    if (entry === undefined) {
+      throw new Error("No entry to go forward to.");
+    }
+    return this.traverseTo(entry.key);
+  }
+
+  get canGoBack(): boolean {
+    return this.index > 0;
+  }
+
+  get canGoForward(): boolean {
+    return this.index < this.entries.length - 1;
   }
 
   traverseTo(key: string, options: { info?: unknown } = {}): FakeResult {
