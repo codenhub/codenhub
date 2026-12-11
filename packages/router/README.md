@@ -28,6 +28,7 @@ const router = createRouter({
           component: Note,
           search: (params) => ({ mode: params.get("mode") === "edit" ? "edit" : "view" }),
         }),
+        route("/*", { component: NotFound }),
       ],
     }),
   ],
@@ -41,6 +42,10 @@ declare module "@codenhub/router" {
 
 function Home() {
   return <h1>Notes</h1>;
+}
+
+function NotFound() {
+  return <h1>Page not found</h1>;
 }
 
 function Layout() {
@@ -62,7 +67,7 @@ function Note() {
 createRoot(document.querySelector("#root")!).render(<RouterProvider router={router} />);
 ```
 
-Links are plain `<a href>` elements: the router takes over clicks through the browser's Navigation API, so opening in a new tab, copying, and middle-clicking work as on any link. A URL no route matches loads from the server like any other page.
+Links are plain `<a href>` elements: the router takes over clicks through the browser's Navigation API, so opening in a new tab, copying, and middle-clicking work as on any link. The `/*` route renders every path the others do not match; without one, such a URL loads from the server like any other page.
 
 ## Documentation
 
