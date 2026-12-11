@@ -1,0 +1,59 @@
+---
+title: Bulma
+description: The keep list for Bulma 1, the is-active and is-clipped classes a project's scripts add to open a navbar menu, a modal, or a dropdown, and when no list is needed at all.
+order: 2
+---
+
+# Bulma
+
+Bulma ships no JavaScript. Its documentation gives short scripts to copy instead: one toggles `.is-active` on the navbar burger and its menu, one adds `.is-active` to a modal, and a dropdown you open by click takes `.is-active` the same way. Whether a trimmed Bulma keeps those rules depends on one thing: whether `frisket` reads the script that adds the class. Tried with Bulma 1.0.4, in Chromium, on a page with a navbar burger, a modal, and a dropdown, driven by the scripts of Bulma's documentation.
+
+## When `content` lists your script
+
+Then you need no list. The script writes `classList.toggle("is-active")`, the string `"is-active"` shows the class, and `.navbar-menu.is-active`, `.modal.is-active`, and `.dropdown.is-active .dropdown-menu` stay:
+
+```js
+// frisket.config.mjs
+import { css } from "frisket";
+
+export default {
+  sources: [css("./node_modules/bulma/css/bulma.css")],
+  content: ["templates/**/*.html", "src/**/*.js"],
+  output: "static/app.css",
+};
+```
+
+This is the usual case, since the scripts are yours: Bulma's documentation hands them over for you to paste into your own file.
+
+## When it does not
+
+A script `frisket` does not read shows nothing: one served from a CDN, a Bulma extension inside `node_modules`, or a file outside `content`. Name what it adds in `keep`:
+
+```js
+// frisket.config.mjs
+import { css } from "frisket";
+
+export default {
+  sources: [css("./node_modules/bulma/css/bulma.css")],
+  content: ["templates/**/*.html"],
+  output: "static/app.css",
+  keep: [".is-active", ".is-clipped"],
+};
+```
+
+| Entry         | Added by                                                                                                    | Without it                                                                                                                                            |
+| ------------- | ----------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `.is-active`  | The navbar burger script, on the burger and on its menu; the modal script; a dropdown opened by click       | On a screen narrower than 1024 px the burger never turns into a cross and its menu never shows; a modal never opens; a dropdown never shows its menu. |
+| `.is-clipped` | Your modal script, on `<html>`, as Bulma's documentation suggests to stop the page scrolling behind a modal | The page behind an open modal keeps its scroll bar and scrolls.                                                                                       |
+
+With the list, and with the script in `content` instead, the burger, the modal, and the dropdown each showed the computed styles of the untrimmed `bulma.css`; without either, each stayed closed. `bulma.css` is 763,923 bytes; the trimmed copy for that page, not minified, was 153,457 bytes without the list and 154,766 bytes with it.
+
+Other state classes, such as `.is-loading` on a button that waits for a request, are added by scripts of your own too. They follow the same rule: listed in `content`, they need nothing; served from elsewhere, they go in `keep`.
+
+## A theme switcher
+
+Bulma 1 follows the system's light or dark setting on its own, through `prefers-color-scheme`, which needs nothing kept. A switcher that forces one theme sets `data-theme="dark"` or the class `theme-dark` on `<html>`. When that switcher is a script `frisket` does not read, keep the one it sets, as `"[data-theme]"` or `".theme-dark"` and `".theme-light"`.
+
+## Next
+
+The [Bootstrap](bootstrap.md) page has the list for a framework whose own scripts add the names. [Configuration](../configuration.md#keep) describes every form a `keep` entry takes.

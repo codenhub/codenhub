@@ -1,0 +1,95 @@
+---
+title: Bootstrap
+description: The keep list for Bootstrap 5, the classes and attributes its scripts add at runtime, so a trimmed dropdown, modal, collapse, tooltip, offcanvas, or carousel still works.
+order: 1
+---
+
+# Bootstrap
+
+Bootstrap's scripts add a class or an attribute for every state a component passes through: `.show` on an open dropdown, `.modal-backdrop` on the layer that dims the page, `.collapsing` while a panel slides. No template writes them, so a trimmed Bootstrap loses their rules unless `keep` names them. Tried with Bootstrap 5.3.9 and its `bootstrap.bundle.min.js`, in Chromium, on a page with a dropdown, a dropdown in a navbar, a modal, a collapse, a tooltip, a popover, an offcanvas, a toast, and a carousel.
+
+## The list
+
+```js
+// frisket.config.mjs
+import { css } from "frisket";
+
+export default {
+  sources: [css("./node_modules/bootstrap/dist/css/bootstrap.css")],
+  content: ["templates/**/*.html"],
+  output: "static/app.css",
+  keep: [
+    // States every component passes through.
+    ".show",
+    ".showing",
+    ".hiding",
+    ".fade",
+    ".active",
+    ".collapsing",
+    ".collapsed",
+    // Layers and modifiers the scripts create.
+    ".modal-backdrop",
+    ".modal-static",
+    ".offcanvas-backdrop",
+    ".carousel-item-next",
+    ".carousel-item-prev",
+    ".carousel-item-start",
+    ".carousel-item-end",
+    ".pointer-event",
+    // Tooltips and popovers, built from a template inside the script.
+    ".tooltip",
+    ".tooltip-arrow",
+    ".tooltip-inner",
+    ".bs-tooltip-auto",
+    ".popover",
+    ".popover-arrow",
+    ".popover-header",
+    ".popover-body",
+    ".bs-popover-auto",
+    // Attributes set on dropdowns, tooltips, and popovers as they open.
+    "[data-bs-popper]",
+    "[data-popper-placement]",
+  ],
+};
+```
+
+The list is the same on every route: the command, as here, the [Vite plugin](../vite.md), and the [PostCSS plugin](../postcss.md). Each entry keeps only the rules that it alone was missing, so `.show` keeps `.dropdown-menu.show` on a page with a dropdown, and nothing of the carousel on a page without one.
+
+## What each entry keeps working
+
+The names come from Bootstrap's own source, `js/src`, and from the two templates its tooltip and popover scripts build their markup from.
+
+| Entry                                                                                | Added by                                                                  | Without it                                                                                                                                         |
+| ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `.show`                                                                              | Dropdown, modal, collapse, offcanvas, toast, tooltip, popover, tab, alert | A dropdown menu stays hidden, an offcanvas panel stays off the screen, and a modal's dialog stays 50 px above its place.                           |
+| `.showing`, `.hiding`                                                                | Offcanvas, toast                                                          | An offcanvas panel vanishes at once instead of sliding out, and a toast skips its fade-in.                                                         |
+| `.fade`                                                                              | Modal backdrop, tooltip, popover                                          | The backdrop and the tooltip appear at once instead of fading. Your markup usually writes `fade` already.                                          |
+| `.active`                                                                            | Carousel, tab, scrollspy, toggle button                                   | The tab, slide, or link that becomes current is not marked. The first slide's `active` is usually in your markup.                                  |
+| `.collapsing`                                                                        | Collapse                                                                  | A collapsing panel jumps open instead of sliding.                                                                                                  |
+| `.collapsed`                                                                         | Collapse, on its trigger                                                  | The last accordion item loses its rounded bottom corners once you close it again. Your markup usually writes `collapsed` on a closed item already. |
+| `.modal-backdrop`, `.offcanvas-backdrop`                                             | Modal, offcanvas                                                          | Nothing dims the page behind an open modal or panel: the backdrop is an unstyled element at the bottom of the page.                                |
+| `.modal-static`                                                                      | A modal with `data-bs-backdrop="static"`, clicked outside                 | The dialog does not bounce to show it cannot be closed that way.                                                                                   |
+| `.carousel-item-next`, `-prev`, `-start`, `-end`                                     | Carousel                                                                  | The next slide stays hidden while the current one leaves, so a carousel switches without sliding.                                                  |
+| `.pointer-event`                                                                     | Carousel, on a touch screen                                               | On a touch screen, the browser takes a sideways swipe for itself rather than leaving it to the carousel.                                           |
+| `.tooltip`, `.tooltip-arrow`, `.tooltip-inner`, `.bs-tooltip-auto`                   | Tooltip                                                                   | A tooltip shows as plain text with no dark bubble and no arrow.                                                                                    |
+| `.popover`, `.popover-arrow`, `.popover-header`, `.popover-body`, `.bs-popover-auto` | Popover                                                                   | A popover shows as plain text with no box, border, or arrow.                                                                                       |
+| `[data-bs-popper]`                                                                   | Dropdown inside a navbar                                                  | The menu loses its gap below the toggle.                                                                                                           |
+| `[data-popper-placement]`                                                            | Tooltip, popover, dropdown, through Popper                                | A tooltip's or popover's arrow points the wrong way.                                                                                               |
+
+The dropdown, navbar dropdown, modal, collapse, tooltip, popover, offcanvas, toast, and carousel were each opened in the browser, on a stylesheet built with the list and one built without it. With the list, each component's computed styles matched those of the untrimmed `bootstrap.css`; without it, every row's "Without it" above showed, except the toast, which shows and hides without the list as well. `.modal-static`, `.pointer-event`, `.collapsed`, tabs, scrollspy, and alerts come from reading the source, not from the page.
+
+Two names the scripts add are left out, because no rule of `bootstrap.css` 5.3.9 uses them: `.modal-open`, which the modal script still sets on `<body>` but no rule styles, and `.hide`, which the toast script still sets for old stylesheets. `.dropdown-menu-end` is left out too: `bootstrap.css` styles it, but the script only reads it from your markup, where `frisket` already finds it.
+
+On that page, the list kept about 11 KB more: `bootstrap.css` is 280,620 bytes, and the trimmed copy, not minified, 25,319 bytes without the list and 36,011 bytes with it.
+
+## Your own scripts
+
+The list covers what Bootstrap's scripts add. A script of your own adds its own names, as the form validation example in Bootstrap's documentation adds `.was-validated`, or a color mode switcher sets `data-bs-theme` on `<html>`. When `content` lists that script, the string `"was-validated"` in it is enough. When it does not, as a script served from a CDN, add the name, as `".was-validated"` or `"[data-bs-theme]"`, to `keep`.
+
+## Reading the bundle instead
+
+`content` can name Bootstrap's own script, as `"node_modules/bootstrap/dist/js/bootstrap.bundle.min.js"`, so that every name written in it as a string shows. On the same page, that kept every component working but two: a tooltip's arrow pointed the wrong way and a navbar dropdown lost its gap, since the script builds `bs-tooltip-auto` and `data-bs-popper` from parts at runtime. It also kept more, 39,802 bytes, since every class name a string in the bundle holds counts, for components your pages never use. The list is the smaller and the complete choice.
+
+## Next
+
+The [Bulma](bulma.md) page does the same for a framework that ships no script. [Configuration](../configuration.md#keep) describes every form a `keep` entry takes.
