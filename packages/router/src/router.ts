@@ -43,14 +43,16 @@ const normalizeBasePath = (basePath: string): string => {
   if (basePath === "" || basePath === "/") {
     return "";
   }
-  // One trailing slash is allowed, as bundlers spell a base, such as Vite's `import.meta.env.BASE_URL`.
-  const segments = parsePattern(basePath.endsWith("/") ? basePath.slice(0, -1) : basePath);
+  // One trailing slash after a segment is allowed, as bundlers spell a base, such as Vite's
+  // `import.meta.env.BASE_URL`; `//` and `/app//` keep theirs and fail as empty segments.
+  const trimmed = /[^/]\/$/.test(basePath) ? basePath.slice(0, -1) : basePath;
+  const segments = parsePattern(trimmed);
   if (segments.some((segment) => segment.kind !== "static")) {
     throw new RouterError("router.invalid_route", `basePath "${basePath}" may only hold static segments.`);
   }
   // Compared with `URL.pathname`, so spelled as the URL parser spells it, such as `/café` as `/caf%C3%A9`.
   // A static segment cannot hold `%`, so nothing gets encoded twice.
-  return new URL(basePath, "https://base.invalid").pathname.replace(/\/$/, "");
+  return new URL(trimmed, "https://base.invalid").pathname;
 };
 
 const appendSearch = (params: URLSearchParams, key: string, value: SearchValue, pattern: string): void => {

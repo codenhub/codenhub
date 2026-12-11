@@ -64,6 +64,12 @@ describe("createRouter", () => {
     expect(createRouter({ basePath: "/app/", routes: [] }).basePath).toBe("/app");
   });
 
+  it.each(["//", "/app//"])("rejects basePath %s, whose last segment is empty", (basePath) => {
+    expect(() => createRouter({ basePath, routes: [] })).toThrow(
+      expect.objectContaining({ code: "router.invalid_route" }),
+    );
+  });
+
   it('normalizes a basePath of "/" to the whole origin', () => {
     expect(createRouter({ routes: [], basePath: "/" }).basePath).toBe("");
   });
