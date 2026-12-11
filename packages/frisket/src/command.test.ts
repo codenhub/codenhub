@@ -1069,7 +1069,11 @@ export default {
     });
 
     expect(result.stderr).toBe("");
-    expect(await readOutput("out.css")).toContain(".cta{padding:1rem}.cta{color:red}");
+    // Lightning CSS, when installed, may merge the composed rule into the class's own.
+    const output = await readOutput("out.css");
+
+    expect(output).toMatch(/\.cta\{[^}]*padding:1rem/);
+    expect(output).toMatch(/\.cta\{[^}]*color:red/);
     expect(JSON.parse(await readOutput("report.json")).selectors).toContainEqual({
       source: "./app.css",
       selector: ".gone",
