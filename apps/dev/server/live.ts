@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
 import type { AppState } from "../shared/types.ts";
+import { samePath } from "./git.ts";
 import type { Tracker } from "./state.ts";
 
 /** How long the app waits after a change on disk before reading, so a burst of writes is read once. */
@@ -28,12 +29,6 @@ const IGNORED = new Set([
   ".wrangler",
 ]);
 
-/** A path in one spelling, since git writes forward slashes on Windows and a drive letter's case varies. */
-function samePath(path: string): string {
-  const slashed = path.replace(/\\/g, "/").replace(/\/+$/, "");
-  return process.platform === "win32" ? slashed.toLowerCase() : slashed;
-}
-
 function segments(file: string): string[] {
   return file.split(/[\\/]/).filter((part) => part !== "");
 }
@@ -58,8 +53,13 @@ export type CommonChange =
   | { kind: "worktree"; name: string }
   /** The main checkout's own HEAD or index. */
   | { kind: "main" }
-  /** Refs every worktree is compared with, such as `origin/main`. */
+  /** A local branch's ref, which moves the worktrees on that branch. */
+  | { kind: "branch"; name: string }
+  /** Refs every worktree is compared with, such as `origin/main`, and the tags every release position counts from. */
   | { kind: "all" };
+
+/** The branches every worktree is compared with: `origin/main`, or `main` in a clone without it. */
+const COMPARED_REFS = new Set(["refs/remotes/origin/main", "refs/heads/main"]);
 
 /**
  * Says what a change in the shared git folder touches, or `null` for one that touches nothing the app shows,
@@ -81,6 +81,16 @@ export function readCommonChange(file: string | null): CommonChange | null {
   if (first === "worktrees") {
     return second === undefined ? null : { kind: "worktree", name: second };
   }
+  const ref = parts.join("/");
+  if (first === "refs" && !COMPARED_REFS.has(ref)) {
+    if (second === "heads" && parts.length > 2) {
+      return { kind: "branch", name: parts.slice(2).join("/") };
+    }
+    // Another remote's branches: no worktree is compared with them, and no worktree is on one.
+    if (second === "remotes") {
+      return null;
+    }
+  }
   return first === "HEAD" || first === "index" ? { kind: "main" } : { kind: "all" };
 }
 
@@ -101,6 +111,11 @@ const watchTree: FolderWatcher = (path, onChange, onError) => {
 
 /** Keeps the tracker current from changes on disk. */
 export interface Live {
+  /**
+   * Reads everything again, forced, once the read under way ends, so it never races a read the watchers queued.
+   * @throws What the read threw.
+   */
+  refresh(): Promise<void>;
   /** Stops watching and polling. */
   close(): void;
 }
@@ -139,6 +154,8 @@ export function startLive(options: LiveOptions): Live {
   let isAllPending = false;
   let isPollPending = false;
   let isServersPending = false;
+  /** Manual refreshes waiting for the next forced read, which settles each of them. */
+  let forced: { resolve(): void; reject(error: unknown): void }[] = [];
   let isRunning = false;
   let settle: ReturnType<typeof setTimeout> | undefined;
 
@@ -149,8 +166,11 @@ export function startLive(options: LiveOptions): Live {
     }
     isRunning = true;
     try {
-      while (isAllPending || isPollPending || isServersPending || pending.size > 0) {
-        const isAll = isAllPending;
+      while (forced.length > 0 || isAllPending || isPollPending || isServersPending || pending.size > 0) {
+        const waiting = forced;
+        forced = [];
+        const isForced = waiting.length > 0;
+        const isAll = isAllPending || isForced;
         const only = new Set([...pending, ...(isPollPending ? unwatched : [])]);
         const isRead = isAll || isPollPending || pending.size > 0;
         const isServers = isServersPending;
@@ -163,11 +183,25 @@ export function startLive(options: LiveOptions): Live {
             lastFull = now();
           }
           // oxlint-disable-next-line no-await-in-loop -- reads run one after another by design
-          await (isRead ? tracker.refresh(isAll ? {} : { only }) : undefined);
+          await (isForced
+            ? tracker.refresh({ force: true })
+            : isRead
+              ? tracker.refresh(isAll ? {} : { only })
+              : undefined);
+          // A forced read lists servers again itself.
           // oxlint-disable-next-line no-await-in-loop -- reads run one after another by design
-          await (isServers ? tracker.refreshServers() : undefined);
+          await (isServers && !isForced ? tracker.refreshServers() : undefined);
+          for (const waiter of waiting) {
+            waiter.resolve();
+          }
         } catch (error) {
-          log(error instanceof Error ? error.message : String(error));
+          if (isForced) {
+            for (const waiter of waiting) {
+              waiter.reject(error);
+            }
+          } else {
+            log(error instanceof Error ? error.message : String(error));
+          }
         }
       }
     } finally {
@@ -220,6 +254,12 @@ export function startLive(options: LiveOptions): Live {
       isServersPending = true;
     } else if (change.kind === "all") {
       isAllPending = true;
+    } else if (change.kind === "branch") {
+      for (const listed of tracker.current().worktrees) {
+        if (listed.branch === change.name) {
+          pending.add(listed.path);
+        }
+      }
     } else if (change.kind === "main") {
       const main = tracker.current().worktrees.find(({ isMain }) => isMain);
       if (main !== undefined) {
@@ -297,6 +337,11 @@ export function startLive(options: LiveOptions): Live {
   poll.unref();
 
   return {
+    refresh: () =>
+      new Promise<void>((resolve, reject) => {
+        forced.push({ reject, resolve });
+        void pump();
+      }),
     close: () => {
       clearInterval(poll);
       clearTimeout(settle);

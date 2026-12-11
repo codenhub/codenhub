@@ -14,13 +14,13 @@ import type {
   Run,
   RunStep,
   Server,
-  SizeRecord,
   SourceBreakdown,
   StartedServer,
   UnreleasedCommit,
   Worktree,
 } from "../shared/types.ts";
 import { RELEASE_COMMAND, RUN_COMMANDS } from "../shared/types.ts";
+import { createApi, readToken } from "./api.ts";
 import {
   describeAge,
   describeChanges,
@@ -42,7 +42,9 @@ import {
   shortName,
   workByPackage,
 } from "./model.ts";
+import { createCommitLists, createSizeRecords } from "./records.ts";
 import { parseRoute, type Route, routeHref, type View } from "./route.ts";
+import { connect, followOutput } from "./streams.ts";
 
 const theme = createTheme(themeOptions).init();
 document.querySelector("#theme-toggle")?.addEventListener("click", theme.toggle);
@@ -58,28 +60,19 @@ const refresh = document.querySelector<HTMLButtonElement>("#refresh")!;
 
 let latest: AppState | undefined;
 
-/**
- * The token the app printed in its address, which every request that stops or starts something carries.
- * Kept so a reload or a link opened later still has it; taken out of the address so it is not shared with it.
- */
-const TOKEN_KEY = "codenhub-dev-token";
-const token = ((): string | null => {
-  const fromAddress = new URLSearchParams(location.search).get("token");
-  if (fromAddress !== null) {
-    history.replaceState(null, "", location.pathname + location.hash);
-    try {
-      localStorage.setItem(TOKEN_KEY, fromAddress);
-    } catch {
-      // Storage may be blocked; the token still works until the page reloads.
-    }
-    return fromAddress;
-  }
-  try {
-    return localStorage.getItem(TOKEN_KEY);
-  } catch {
-    return null;
-  }
-})();
+// Reading `localStorage` itself throws where storage is blocked, so it is read only inside the calls.
+const token = readToken({
+  history,
+  location,
+  storage: {
+    getItem: (key) => localStorage.getItem(key),
+    setItem: (key, value) => localStorage.setItem(key, value),
+  },
+});
+const api = createApi({ fetch: (url, init) => fetch(url, init), token });
+const openStream = (url: string): EventSource => new EventSource(url);
+const sizeRecords = createSizeRecords(api.sizeRecord, () => render());
+const commitLists = createCommitLists(api.commits, () => render());
 
 /* Building blocks */
 
@@ -955,7 +948,7 @@ function renderPackage(context: Context, name: string): HTMLElement {
       : [group("Environments", info.environments.length, environmentRows(context, info))]),
     ...(info === undefined ? [] : [checksGroup(context, info.package)]),
     ...(info === undefined || info.isPrivate ? [] : [releaseGroup(context, info.package)]),
-    ...(info?.release?.commits === undefined ? [] : [commitsGroup(context, info.release.commits)]),
+    ...(info?.release ? unreleasedGroup(context, info) : []),
     ...(info === undefined ? [] : [documentationGroup(info)]),
     ...(info?.size ? [sizeGroup(context, info)] : []),
     ...(info === undefined ? [] : [otherWorktreesGroup(context, info.package)]),
@@ -979,6 +972,11 @@ function isWebAddress(value: string | null | undefined): value is string {
 function registryCell(context: Context, info: PackageInfo): HTMLTableCellElement {
   const text = describeRegistry(info, context.state.registry.versions) ?? "";
   return element("td", text === info.version ? "" : "faint", text);
+}
+
+function unreleasedGroup(context: Context, info: PackageInfo): HTMLElement[] {
+  const commits = commitLists.get(context.worktree, info);
+  return commits ? [commitsGroup(context, commits)] : [];
 }
 
 function commitsGroup(context: Context, commits: readonly UnreleasedCommit[]): HTMLElement {
@@ -1179,27 +1177,6 @@ function releaseGroup(context: Context, name: string): HTMLElement {
   return group("Release", null, ...content);
 }
 
-/** Whole size records the page asked for, by worktree, package, and bundle hash; a string says why one failed. */
-const sizeRecords = new Map<string, SizeRecord | "loading" | string>();
-
-function sizeKey(worktree: Worktree, info: PackageInfo): string {
-  const hashes = Object.values(info.size?.entrypoints ?? {}).map(({ sha256 }) => sha256 ?? "");
-  return JSON.stringify([worktree.path, info.package, hashes]);
-}
-
-async function loadSizeRecord(worktree: Worktree, info: PackageInfo, key: string): Promise<void> {
-  sizeRecords.set(key, "loading");
-  render();
-  try {
-    const query = new URLSearchParams({ package: info.package, worktree: worktree.path });
-    const answer = await fetch(`/api/packages/size?${query}`);
-    sizeRecords.set(key, answer.ok ? ((await answer.json()) as SizeRecord) : await answer.text());
-  } catch {
-    sizeRecords.set(key, "The app could not be reached.");
-  }
-  render();
-}
-
 function breakdownText(files: SourceBreakdown | undefined): string {
   if (files === undefined) {
     return "";
@@ -1213,8 +1190,7 @@ function breakdownText(files: SourceBreakdown | undefined): string {
 
 function sizeGroup(context: Context, info: PackageInfo): HTMLElement {
   const entrypoints = Object.entries(info.size!.entrypoints);
-  const key = sizeKey(context.worktree, info);
-  const record = sizeRecords.get(key);
+  const record = sizeRecords.get(context.worktree, info);
   const content: Node[] = [
     element("p", "muted", `As the last release recorded it, measured with ${info.size!.bundler}.`),
     table(
@@ -1237,7 +1213,7 @@ function sizeGroup(context: Context, info: PackageInfo): HTMLElement {
   if (record === undefined) {
     const button = element("button", "text-button", icon("ic-list"), "Show each export and source file");
     button.type = "button";
-    button.addEventListener("click", () => void loadSizeRecord(context.worktree, info, key));
+    button.addEventListener("click", () => void sizeRecords.load(context.worktree, info));
     content.push(button);
   } else if (record === "loading") {
     content.push(element("p", "status-text", icon("ic-loader-circle", "spin"), "Reading the size record"));
@@ -1399,20 +1375,11 @@ const NO_TOKEN =
 /** Sends a request that starts or stops something, and says why when the app refuses it. */
 async function act(url: string, body: unknown, button: HTMLButtonElement): Promise<void> {
   button.disabled = true;
-  try {
-    const answer = await fetch(url, {
-      body: JSON.stringify(body),
-      headers: { "content-type": "application/json", "x-codenhub-token": token ?? "" },
-      method: "POST",
-    });
-    if (!answer.ok) {
-      alert(await answer.text());
-    }
-  } catch {
-    alert("The app could not be reached.");
-  } finally {
-    button.disabled = false;
+  const result = await api.act(url, body);
+  if (!result.ok) {
+    alert(result.refusal);
   }
+  button.disabled = false;
 }
 
 function actionButton(
@@ -1603,10 +1570,10 @@ function environmentRows(context: Context, info: PackageInfo): HTMLElement {
 /* Output */
 
 /** The output being followed, kept across renders so live state does not restart the stream. */
-let following: { id: string; source: EventSource; output: HTMLPreElement } | null = null;
+let following: { id: string; stop: () => void; output: HTMLPreElement } | null = null;
 
 function stopFollowing(): void {
-  following?.source.close();
+  following?.stop();
   following = null;
 }
 
@@ -1617,23 +1584,23 @@ function follow(id: string, kind: "servers" | "runs" = "servers"): HTMLPreElemen
   stopFollowing();
   const output = element("pre", "output");
   output.tabIndex = 0;
-  const lines: string[] = [];
-  const source = new EventSource(`/api/${kind}/output?${new URLSearchParams({ id })}`);
-  source.addEventListener("lines", (event) => {
-    const isAtEnd = output.scrollHeight - output.scrollTop - output.clientHeight < 8;
-    lines.push(...(JSON.parse((event as MessageEvent<string>).data) as string[]));
-    lines.splice(0, Math.max(0, lines.length - 5_000));
-    output.textContent = lines.join("\n");
-    if (isAtEnd) {
-      output.scrollTop = output.scrollHeight;
-    }
-  });
-  source.addEventListener("error", () => {
-    if (source.readyState === EventSource.CLOSED && lines.length === 0) {
-      output.textContent = "The app keeps no output by this ID; it keeps only what it started since it last started.";
-    }
-  });
-  following = { id: `${kind}/${id}`, output, source };
+  const stop = followOutput(
+    openStream,
+    { id, kind },
+    {
+      onLines: (lines) => {
+        const isAtEnd = output.scrollHeight - output.scrollTop - output.clientHeight < 8;
+        output.textContent = lines.join("\n");
+        if (isAtEnd) {
+          output.scrollTop = output.scrollHeight;
+        }
+      },
+      onMissing: () => {
+        output.textContent = "The app keeps no output by this ID; it keeps only what it started since it last started.";
+      },
+    },
+  );
+  following = { id: `${kind}/${id}`, output, stop };
   return output;
 }
 
@@ -1970,28 +1937,29 @@ window.addEventListener("hashchange", () => {
   }
 });
 
-const events = new EventSource("/api/events");
-events.addEventListener("state", (event) => {
-  latest = JSON.parse((event as MessageEvent<string>).data) as AppState;
-  setConnection("live", "Live");
-  render();
-});
-events.addEventListener("error", () => {
-  setConnection("lost", "Reconnecting");
+connect(openStream, {
+  onState: (state) => {
+    latest = state;
+    render();
+  },
+  onStatus: (status) => {
+    if (status === "live") {
+      setConnection("live", "Live");
+    } else {
+      setConnection("lost", "Reconnecting");
+    }
+  },
 });
 
 refresh.addEventListener("click", async () => {
   refresh.disabled = true;
-  try {
-    const answer = await fetch("/api/refresh", { method: "POST" });
-    if (!answer.ok) {
-      setConnection("lost", "Refresh refused");
-    }
-  } catch {
+  const outcome = await api.refresh();
+  if (outcome === "refused") {
+    setConnection("lost", "Refresh refused");
+  } else if (outcome === "unreachable") {
     setConnection("lost", "App unreachable");
-  } finally {
-    refresh.disabled = false;
   }
+  refresh.disabled = false;
 });
 
 // Ages such as "2 min ago" move on without new state.

@@ -68,21 +68,31 @@ describe("parseAheadBehind", () => {
 });
 
 describe("parseStatusPaths", () => {
-  it("reads plain, renamed, quoted, and untracked entries", () => {
+  it("reads plain, renamed, copied, untracked, and non-ASCII entries, the new path of a rename", () => {
     const status = [
       " M packages/a/x.ts",
-      "R  old.ts -> packages/b/y.ts",
-      '?? "packages/c/with space.ts"',
-      "?? packages/d/",
+      "R  packages/b/y.ts",
+      "old.ts",
+      "C  packages/b/z.ts",
+      "packages/b/y.ts",
+      "?? packages/c/with space.ts",
+      "?? packages/d/é.txt",
+      "?? packages/e/ -> f.ts",
       "",
-    ].join("\n");
+    ].join("\0");
 
     expect(parseStatusPaths(status)).toEqual([
       "packages/a/x.ts",
       "packages/b/y.ts",
+      "packages/b/z.ts",
       "packages/c/with space.ts",
-      "packages/d/",
+      "packages/d/é.txt",
+      "packages/e/ -> f.ts",
     ]);
+  });
+
+  it("reads nothing from a clean worktree", () => {
+    expect(parseStatusPaths("")).toEqual([]);
   });
 });
 
@@ -94,7 +104,7 @@ describe("readChangedFiles", () => {
       stdout: args.includes("origin/main...HEAD") ? "packages/a/x.ts\npackages/b/y.ts\n" : "",
     });
 
-    expect(await readChangedFiles("/wt", " M packages/a/x.ts\n?? notes.md\n", run)).toEqual([
+    expect(await readChangedFiles("/wt", " M packages/a/x.ts\0?? notes.md\0", run)).toEqual([
       "packages/a/x.ts",
       "packages/b/y.ts",
       "notes.md",
@@ -118,10 +128,15 @@ describe("readWorktreeStatus", () => {
     const calls: (readonly string[])[] = [];
     const run: Runner = async (_command, args) => {
       calls.push(args);
-      return { isSuccess: true, stderr: "", stdout: args.includes("status") ? " M a.ts\n" : "1\t2\n" };
+      return {
+        isSuccess: true,
+        stderr: "",
+        stdout: args.includes("status") ? " M a.ts\0R  b.ts\0a b.ts\0?? new/c.ts\0?? new/d.ts\0" : "1\t2\n",
+      };
     };
-    expect(await readWorktreeStatus("/repo", run)).toMatchObject({ ahead: 2, behind: 1, changes: 1 });
-    expect(calls[0]).toEqual(["--no-optional-locks", "status", "--porcelain"]);
+    expect(await readWorktreeStatus("/repo", run)).toMatchObject({ ahead: 2, behind: 1, changes: 4 });
+    // Every untracked file, not only its folder, so an edit inside a new folder changes the status.
+    expect(calls[0]).toEqual(["--no-optional-locks", "status", "--porcelain=v1", "-z", "--untracked-files=all"]);
   });
 });
 

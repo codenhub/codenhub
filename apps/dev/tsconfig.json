@@ -8,5 +8,13 @@
     "types": ["node", "vite/client"]
   },
   "extends": "../../tsconfig.json",
-  "include": ["client/**/*", "server/**/*", "shared/**/*", "vite.config.ts", "vitest.config.ts"]
+  "include": [
+    "client/**/*",
+    "fake/**/*",
+    "server/**/*",
+    "shared/**/*",
+    "vite.config.ts",
+    "vite.ui.config.ts",
+    "vitest.config.ts"
+  ]
 }

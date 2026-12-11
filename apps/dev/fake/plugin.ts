@@ -1,0 +1,490 @@
+import type { IncomingMessage, ServerResponse } from "node:http";
+
+import type { Plugin } from "vite";
+
+import { findAttention } from "../server/attention.ts";
+import { server as listedServer, run as fakeRun } from "../server/fixtures.ts";
+import type { AppState, PackageInfo, Run, SizeRecord, StartedServer, UnreleasedCommit } from "../shared/types.ts";
+import { RELEASE_COMMAND, RUN_COMMANDS } from "../shared/types.ts";
+import { CHECK_LINES, DEFAULT_SCENARIO, type FakeData, releaseOf, SCENARIOS } from "./scenarios.ts";
+
+// Serves fake data over the endpoints the page uses, for `dev:ui`. It runs only in Vite's dev server
+// and never checks the token or the origin: it acts on nothing but its own copy of a scenario.
+
+/** How often streamed output gains a line, and a started run or server moves on. */
+export const TICK_MS = 400;
+/** Ticks a started run takes to end. */
+const RUN_TICKS = 8;
+/** Ticks a started server takes to listen. */
+const LISTEN_TICKS = 4;
+/** Lines kept of each output, as the app keeps. */
+const OUTPUT_LIMIT = 5_000;
+
+type Next = (error?: unknown) => void;
+
+interface Output {
+  lines: string[];
+  listeners: Set<(lines: string[]) => void>;
+}
+
+export interface FakeApp {
+  handle: (request: IncomingMessage, response: ServerResponse, next: Next) => void;
+  /** The scenario shown. */
+  scenario: () => string;
+  /** Stops every timer and closes every stream. */
+  close: () => void;
+}
+
+/** Lists the scenarios, one per line, as the terminal and an unknown name's answer show them. */
+export function describeScenarios(): string {
+  return Object.entries(SCENARIOS)
+    .map(([name, { description }]) => `  ${name.padEnd(18)} ${description}`)
+    .join("\n");
+}
+
+function send(response: ServerResponse, status: number, body: string, type = "text/plain; charset=utf-8"): void {
+  response.writeHead(status, { "content-type": type });
+  response.end(body);
+}
+
+function openStream(response: ServerResponse): void {
+  response.writeHead(200, {
+    "cache-control": "no-store",
+    connection: "keep-alive",
+    "content-type": "text/event-stream; charset=utf-8",
+  });
+}
+
+async function readJson(request: IncomingMessage): Promise<Record<string, unknown> | null> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of request) {
+    chunks.push(chunk as Buffer);
+  }
+  try {
+    const body: unknown = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    return typeof body === "object" && body !== null && !Array.isArray(body) ? (body as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A size record with each export's cost and the bytes per source file, from the totals the state carries. */
+function sizeRecordOf(info: PackageInfo): SizeRecord | undefined {
+  if (info.size === null) {
+    return undefined;
+  }
+  const entrypoints = Object.fromEntries(
+    Object.entries(info.size.entrypoints).map(([subpath, totals]) => {
+      const share = (part: number): number => Math.round(totals.minified * part);
+      return [
+        subpath,
+        {
+          ...totals,
+          exports: {
+            create: {
+              files: { "src/create.ts": { bytes: share(0.4) } },
+              gzip: Math.round(totals.gzip * 0.5),
+              minified: share(0.5),
+            },
+            format: { gzip: Math.round(totals.gzip * 0.2), minified: share(0.2) },
+          },
+          files: {
+            "src/create.ts": { bytes: share(0.4), declarations: { create: share(0.3), defaults: share(0.1) } },
+            "src/format.ts": { bytes: share(0.2) },
+            "src/index.ts": { bytes: share(0.05) },
+          },
+        },
+      ];
+    }),
+  );
+  return { bundler: info.size.bundler, entrypoints };
+}
+
+function commitsOf(info: PackageInfo, now: Date): UnreleasedCommit[] | undefined {
+  if (info.release === null) {
+    return undefined;
+  }
+  const scope = info.package.slice(info.package.indexOf("/") + 1);
+  const kinds = ["fix", "feat", "docs", "refactor"];
+  return Array.from({ length: info.release.commitsSince }, (_, index) => ({
+    date: new Date(now.getTime() - (index + 1) * 5 * 3_600_000).toISOString(),
+    hash: (0xabc1230 + index).toString(16).padEnd(40, "0"),
+    subject: `${kinds[index % kinds.length]}(${scope}): change number ${info.release!.commitsSince - index}`,
+  }));
+}
+
+export function createFakeApp({ now = () => new Date(), scenario = DEFAULT_SCENARIO } = {}): FakeApp {
+  let shown = scenario;
+  let data: FakeData;
+  let nextId = 0;
+  let outputs = new Map<string, Output>();
+  const timers = new Set<NodeJS.Timeout>();
+  const streams = new Set<ServerResponse>();
+
+  const current = (): AppState => ({ ...data.state, attention: findAttention(data.state) });
+
+  function changed(): void {
+    const event = `event: state\ndata: ${JSON.stringify(current())}\n\n`;
+    streams.forEach((stream) => stream.write(event));
+  }
+
+  function append(id: string, lines: string[]): void {
+    const output = outputs.get(id);
+    if (output === undefined) {
+      return;
+    }
+    output.lines.push(...lines);
+    output.lines.splice(0, Math.max(0, output.lines.length - OUTPUT_LIMIT));
+    output.listeners.forEach((listener) => listener(lines));
+  }
+
+  function every(tick: (count: number) => boolean | void): void {
+    let count = 0;
+    const timer = setInterval(() => {
+      count += 1;
+      if (tick(count) === false) {
+        clearInterval(timer);
+        timers.delete(timer);
+      }
+    }, TICK_MS);
+    timers.add(timer);
+  }
+
+  function stopTimers(): void {
+    timers.forEach((timer) => clearInterval(timer));
+    timers.clear();
+  }
+
+  function show(name: string): void {
+    stopTimers();
+    shown = name;
+    data = SCENARIOS[name]!.build(now());
+    outputs = new Map(
+      Object.entries(data.output).map(([id, lines]) => [id, { lines: [...lines], listeners: new Set() }]),
+    );
+    nextId = 100;
+    for (const id of data.streaming) {
+      const isServer = data.state.started.some((started) => started.id === id);
+      every((count) => {
+        append(id, [
+          isServer
+            ? `${now().toLocaleTimeString("en-GB")} [vite] hmr update /src/table.css`
+            : CHECK_LINES[count % CHECK_LINES.length]!,
+        ]);
+      });
+    }
+    changed();
+  }
+
+  const worktreeAt = (path: unknown) => data.state.worktrees.find((worktree) => worktree.path === path);
+  const packageAt = (url: URL): PackageInfo | undefined =>
+    worktreeAt(url.searchParams.get("worktree"))?.packages?.find(
+      ({ package: name }) => name === url.searchParams.get("package"),
+    );
+
+  function startRun(body: Record<string, unknown>): string | null {
+    const worktree = worktreeAt(body.worktree);
+    if (worktree === undefined) {
+      return "No worktree here has that path.";
+    }
+    const command = body.command;
+    if (command !== RELEASE_COMMAND && !(RUN_COMMANDS as readonly unknown[]).includes(command)) {
+      return `The app does not run hub ${String(command)}; it runs ${RUN_COMMANDS.join(", ")}, and ${RELEASE_COMMAND} for a public package.`;
+    }
+    const going = data.state.runs.find(
+      (candidate) => candidate.worktree === worktree.path && candidate.exitedAt === null,
+    );
+    if (going !== undefined) {
+      return `hub ${going.command} is still running in this worktree. Stop it or wait for it to end.`;
+    }
+    const name = typeof body.package === "string" ? body.package : null;
+    const id = String((nextId += 1));
+    const names = name === null ? (worktree.packages ?? []).slice(0, 3).map(({ package: each }) => each) : [name];
+    const script = command === RELEASE_COMMAND ? "build" : (command as Run["command"]);
+    let started: Run = fakeRun({
+      command: command as Run["command"],
+      exitCode: null,
+      exitedAt: null,
+      id,
+      package: name,
+      startedAt: now().toISOString(),
+      steps: names.map((each) => ({ durationMs: null, package: each, script, status: "running" })),
+      worktree: worktree.path,
+    });
+    const update = (fields: Partial<Run>): void => {
+      started = { ...started, ...fields };
+      data.state = { ...data.state, runs: data.state.runs.map((each) => (each.id === id ? started : each)) };
+      changed();
+    };
+    data.state = { ...data.state, runs: [...data.state.runs, started] };
+    outputs.set(id, { lines: [`> hub ${String(command)} ${name ?? ""}`.trimEnd()], listeners: new Set() });
+    changed();
+    every((count) => {
+      if (started.exitedAt !== null) {
+        return false;
+      }
+      append(id, [CHECK_LINES[count % CHECK_LINES.length]!]);
+      if (count < RUN_TICKS) {
+        return true;
+      }
+      update({
+        exitCode: 0,
+        exitedAt: now().toISOString(),
+        steps: started.steps.map((step) => ({ ...step, durationMs: RUN_TICKS * TICK_MS, status: "passed" })),
+      });
+      const info = worktree.packages?.find(({ package: each }) => each === name);
+      if (command === RELEASE_COMMAND && info !== undefined) {
+        const { readiness, report } = releaseOf(info, started, false);
+        const others = (each: { worktree: string; package: string }): boolean =>
+          each.worktree !== worktree.path || each.package !== info.package;
+        data.releaseReports = [
+          ...data.releaseReports.filter((each) => others({ package: each.report.package, worktree: each.worktree })),
+          { report, worktree: worktree.path },
+        ];
+        data.state = { ...data.state, releases: [...data.state.releases.filter(others), readiness] };
+        changed();
+      }
+      return false;
+    });
+    return null;
+  }
+
+  function stopRun(body: Record<string, unknown>): string | null {
+    const going = data.state.runs.find(({ id }) => id === body.id);
+    if (going === undefined) {
+      return "The app has no run by that ID.";
+    }
+    if (going.exitedAt !== null) {
+      return "That run has already ended.";
+    }
+    const stopped: Run = { ...going, exitedAt: now().toISOString(), isStopped: true };
+    data.state = { ...data.state, runs: data.state.runs.map((each) => (each === going ? stopped : each)) };
+    changed();
+    return null;
+  }
+
+  function startServer(body: Record<string, unknown>): string | null {
+    const worktree = worktreeAt(body.worktree);
+    if (worktree === undefined) {
+      return "No worktree here has that path.";
+    }
+    const { package: name, script } = body;
+    const info = worktree.packages?.find(({ package: each }) => each === name);
+    if (info === undefined || typeof script !== "string") {
+      return `This worktree's hub does not report ${String(name)}.`;
+    }
+    if (!info.environments.includes(script)) {
+      return `${info.package} has no ${script} environment in this worktree.`;
+    }
+    const isSame = (each: StartedServer): boolean =>
+      each.worktree === worktree.path && each.package === info.package && each.script === script;
+    if (data.state.started.some((each) => isSame(each) && each.exitedAt === null)) {
+      return `${info.package} › ${script} is already starting or running from here.`;
+    }
+    nextId += 1;
+    const id = `s${nextId}`;
+    const pid = 20_000 + nextId;
+    const startedAt = now().toISOString();
+    const started: StartedServer = {
+      exitCode: null,
+      exitedAt: null,
+      id,
+      isStopped: false,
+      package: info.package,
+      script,
+      startedAt,
+      worktree: worktree.path,
+    };
+    const listed = listedServer({ package: info.package, pid, ports: [], script, startedAt, worktree: worktree.path });
+    data.state = {
+      ...data.state,
+      servers: { ...data.state.servers, servers: [...data.state.servers.servers, listed] },
+      started: [...data.state.started.filter((each) => !isSame(each)), started],
+    };
+    outputs.set(id, { lines: [], listeners: new Set() });
+    changed();
+    const port = 5_180 + (nextId % 20);
+    every((count) => {
+      if (!data.state.servers.servers.some((each) => each.pid === pid)) {
+        return false;
+      }
+      if (count < LISTEN_TICKS) {
+        return true;
+      }
+      data.state = {
+        ...data.state,
+        servers: {
+          ...data.state.servers,
+          servers: data.state.servers.servers.map((each) => (each.pid === pid ? { ...each, ports: [port] } : each)),
+        },
+      };
+      append(id, ["", "  VITE v7.2.2  ready in 412 ms", "", `  ➜  Local:   http://localhost:${port}/`, ""]);
+      changed();
+      return false;
+    });
+    return null;
+  }
+
+  function stopServer(body: Record<string, unknown>): string | null {
+    const listed = data.state.servers.servers.find(({ pid }) => pid === body.pid);
+    if (listed === undefined) {
+      return `No server listed here has process ID ${String(body.pid)}.`;
+    }
+    const exitedAt = now().toISOString();
+    data.state = {
+      ...data.state,
+      servers: { ...data.state.servers, servers: data.state.servers.servers.filter((each) => each !== listed) },
+      started: data.state.started.map((each) =>
+        each.exitedAt === null &&
+        each.worktree === listed.worktree &&
+        each.package === listed.package &&
+        each.script === listed.script
+          ? { ...each, exitedAt, isStopped: true }
+          : each,
+      ),
+    };
+    changed();
+    return null;
+  }
+
+  function streamOutput(request: IncomingMessage, response: ServerResponse, id: string | null): void {
+    const output = id === null ? undefined : outputs.get(id);
+    if (output === undefined) {
+      send(response, 404, "The app has no output by that ID; it keeps only what it started since it last started.");
+      return;
+    }
+    openStream(response);
+    const push = (lines: string[]): void => {
+      response.write(`event: lines\ndata: ${JSON.stringify(lines)}\n\n`);
+    };
+    push(output.lines);
+    output.listeners.add(push);
+    request.on("close", () => output.listeners.delete(push));
+  }
+
+  // Each with the status the app answers once it acted: 202 for what it started, 200 for what it stopped.
+  const ACTIONS: Record<string, [(body: Record<string, unknown>) => string | null, number]> = {
+    "/api/open": [(body) => (worktreeAt(body.worktree) === undefined ? "No worktree here has that path." : null), 202],
+    "/api/runs": [startRun, 202],
+    "/api/runs/stop": [stopRun, 200],
+    "/api/servers": [startServer, 202],
+    "/api/servers/stop": [stopServer, 200],
+  };
+
+  async function handleApi(request: IncomingMessage, response: ServerResponse, url: URL): Promise<void> {
+    const route = `${request.method} ${url.pathname}`;
+    if (route === "GET /api/state") {
+      send(response, 200, JSON.stringify(current()), "application/json");
+    } else if (route === "GET /api/events") {
+      openStream(response);
+      response.write(`event: state\ndata: ${JSON.stringify(current())}\n\n`);
+      streams.add(response);
+      request.on("close", () => streams.delete(response));
+    } else if (route === "GET /api/packages/size") {
+      const info = packageAt(url);
+      const record = info === undefined ? undefined : sizeRecordOf(info);
+      if (record === undefined) {
+        send(response, 404, "That worktree's hub reports no size record for that package.");
+      } else {
+        send(response, 200, JSON.stringify(record), "application/json");
+      }
+    } else if (route === "GET /api/packages/commits") {
+      const info = packageAt(url);
+      const commits = info === undefined ? undefined : commitsOf(info, now());
+      if (commits === undefined) {
+        send(response, 404, "That worktree's hub does not list the commits since that package's release.");
+      } else {
+        send(response, 200, JSON.stringify(commits), "application/json");
+      }
+    } else if (route === "GET /api/packages/release") {
+      const report = data.releaseReports.find(
+        (each) =>
+          each.worktree === url.searchParams.get("worktree") && each.report.package === url.searchParams.get("package"),
+      )?.report;
+      if (report === undefined) {
+        send(response, 404, "No release report was read for that package in that worktree.");
+      } else {
+        send(response, 200, JSON.stringify(report), "application/json");
+      }
+    } else if (route === "GET /api/runs/output" || route === "GET /api/servers/output") {
+      streamOutput(request, response, url.searchParams.get("id"));
+    } else if (route === "POST /api/refresh") {
+      data.state = { ...data.state, updatedAt: now().toISOString() };
+      changed();
+      send(response, 202, "");
+    } else if (request.method === "POST" && ACTIONS[url.pathname] !== undefined) {
+      const body = await readJson(request);
+      if (body === null) {
+        send(response, 400, "Send a JSON body naming what to act on.");
+        return;
+      }
+      const [act, status] = ACTIONS[url.pathname]!;
+      const refusal = act(body);
+      send(response, refusal === null ? status : 409, refusal ?? "");
+    } else {
+      send(response, 404, "Not found");
+    }
+  }
+
+  show(scenario);
+
+  return {
+    close: () => {
+      stopTimers();
+      streams.forEach((stream) => stream.end());
+      streams.clear();
+    },
+    handle: (request, response, next) => {
+      const url = new URL(request.url ?? "/", "http://fake");
+      if (url.pathname.startsWith("/api/")) {
+        void (async () => {
+          try {
+            await handleApi(request, response, url);
+          } catch (error) {
+            next(error);
+          }
+        })();
+        return;
+      }
+      const asked = url.searchParams.get("scenario");
+      if (asked !== null && asked !== shown) {
+        if (!Object.hasOwn(SCENARIOS, asked)) {
+          send(
+            response,
+            404,
+            `No scenario is named "${asked}". Choose one with ?scenario=<name>:\n\n${describeScenarios()}\n`,
+          );
+          return;
+        }
+        show(asked);
+      }
+      next();
+    },
+    scenario: () => shown,
+  };
+}
+
+/**
+ * Serves the page's endpoints with fake data in Vite's dev server, never in a build. The page's address
+ * chooses the scenario, as `?scenario=<name>`.
+ */
+export function fakeApi(): Plugin {
+  return {
+    apply: "serve",
+    configureServer(server) {
+      const app = createFakeApp();
+      server.middlewares.use(app.handle);
+      server.httpServer?.on("close", app.close);
+      // After Vite's own addresses, which are known only once it listens.
+      const printUrls = server.printUrls.bind(server);
+      server.printUrls = () => {
+        printUrls();
+        const address = server.resolvedUrls?.local[0] ?? "/";
+        server.config.logger.info(
+          `\n  Fake data. Open ${address}?token=fake&scenario=${app.scenario()}, or another scenario:\n\n${describeScenarios()}\n`,
+        );
+      };
+    },
+    name: "codenhub-dev-fake-api",
+  };
+}

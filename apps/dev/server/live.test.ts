@@ -35,8 +35,20 @@ describe("readCommonChange", () => {
     expect(readCommonChange("HEAD")).toEqual({ kind: "main" });
     expect(readCommonChange("index")).toEqual({ kind: "main" });
     expect(readCommonChange("refs/remotes/origin/main")).toEqual({ kind: "all" });
+    expect(readCommonChange("refs/heads/main")).toEqual({ kind: "all" });
+    expect(readCommonChange("refs/tags/@codenhub/error@0.4.1")).toEqual({ kind: "all" });
     expect(readCommonChange("packed-refs")).toEqual({ kind: "all" });
     expect(readCommonChange(null)).toEqual({ kind: "all" });
+  });
+
+  it("names the branch a change to a branch's ref moves, with either slash", () => {
+    expect(readCommonChange("refs/heads/feature")).toEqual({ kind: "branch", name: "feature" });
+    expect(readCommonChange("refs\\heads\\feat\\x")).toEqual({ kind: "branch", name: "feat/x" });
+  });
+
+  it("leaves out another remote branch, which no worktree is compared with", () => {
+    expect(readCommonChange("refs/remotes/origin/feature")).toBeNull();
+    expect(readCommonChange("refs/remotes/origin/HEAD")).toBeNull();
   });
 
   it("leaves out objects, logs, locks, and the rest of the app's own folder", () => {
@@ -58,7 +70,7 @@ describe("startLive", () => {
 
   function setup({ failing = [] as string[], commonDir = "/repo/.git" as string | null } = {}) {
     let state = {
-      worktrees: [worktree({ path: "/repo" }), worktree({ isMain: false, path: "/wt/feature" })],
+      worktrees: [worktree({ path: "/repo" }), worktree({ branch: "feature", isMain: false, path: "/wt/feature" })],
     } as AppState;
     const listeners = new Set<(state: AppState) => void>();
     const tracker = {
@@ -146,6 +158,48 @@ describe("startLive", () => {
     common.change("refs/remotes/origin/main");
     await tick(SETTLE_MS);
     expect(tracker.refresh.mock.calls[2]).toEqual([{}]);
+  });
+
+  it("reads only the worktree on a branch whose ref moved, and nothing for a branch no worktree has", async () => {
+    const { tick, tracker, watched } = setup();
+    const common = watched.get("/repo/.git")!;
+    common.change("refs/heads/feature");
+    await tick(SETTLE_MS);
+    expect(tracker.refresh.mock.calls).toEqual([[{ only: new Set(["/wt/feature"]) }]]);
+
+    common.change("refs/heads/elsewhere");
+    await tick(SETTLE_MS);
+    expect(tracker.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("runs a manual refresh after the read under way, forced, and settles once it ran", async () => {
+    const { live, tick, tracker, watched } = setup();
+    let finishFirst = (): void => {};
+    tracker.refresh.mockImplementationOnce(() => new Promise<void>((resolve) => (finishFirst = resolve)));
+    watched.get("/repo")!.change("a.ts");
+    await tick(SETTLE_MS);
+    expect(tracker.refresh).toHaveBeenCalledTimes(1);
+
+    let isSettled = false;
+    const manual = (async () => {
+      await live.refresh();
+      isSettled = true;
+    })();
+    await tick(0);
+    expect(tracker.refresh).toHaveBeenCalledTimes(1);
+    expect(isSettled).toBe(false);
+
+    finishFirst();
+    await manual;
+    expect(tracker.refresh.mock.calls.at(-1)).toEqual([{ force: true }]);
+    expect(tracker.refresh).toHaveBeenCalledTimes(2);
+  });
+
+  it("rejects a manual refresh whose read failed", async () => {
+    const { live, tracker } = setup();
+    tracker.refresh.mockRejectedValueOnce(new Error("git is gone"));
+
+    await expect(live.refresh()).rejects.toThrow("git is gone");
   });
 
   it("lists worktrees every five seconds, and reads every one each minute", async () => {

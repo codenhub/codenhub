@@ -32,6 +32,27 @@ describe("createEventReader", () => {
     expect(read(`plain\n${newer}\n\n`)).toEqual(["text plain", `text ${newer}`]);
   });
 
+  it("keeps as text an event whose fields this app does not read", () => {
+    const end = {
+      durationMs: 5,
+      event: "package-end",
+      package: "a",
+      schemaVersion: 1,
+      script: "test",
+      status: "passed",
+    };
+    const malformed = [
+      { ...end, status: "exploded" },
+      { ...end, durationMs: -1 },
+      { ...end, durationMs: "5" },
+      { ...end, package: 3 },
+      { event: "package-start", package: "a", schemaVersion: 1 },
+      { event: "output", schemaVersion: 1, text: 3 },
+    ].map((event) => JSON.stringify(event));
+
+    expect(read(`${malformed.join("\n")}\n`)).toEqual(malformed.map((line) => `text ${line}`));
+  });
+
   it("passes a child's output on with its package", () => {
     const output = JSON.stringify({ event: "output", schemaVersion: 1, stream: "stderr", text: "a\nb" });
     expect(read(`${output}\n`)).toEqual(['output - "a\\nb"']);

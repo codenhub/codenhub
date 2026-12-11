@@ -6,8 +6,10 @@ import type { GitHubResult } from "./github.ts";
 import type { EnvelopeResult, PackagesResult, RegistryResult } from "./hub.ts";
 import type { Child } from "./launch.ts";
 import type { RunResult } from "./run.ts";
+import { MAX_RUNS } from "./runs.ts";
 import {
   createTracker,
+  GIT_READS_AT_ONCE,
   GITHUB_MAX_AGE_MS,
   REGISTRY_MAX_AGE_MS,
   SERVERS_MAX_AGE_MS,
@@ -33,6 +35,7 @@ function fakeGit() {
     diffs: new Map<string, string>(),
     heads: new Map([["/repo", "aaa"]]),
     statuses: new Map([["/repo", ""]]),
+    tags: "1111 refs/tags/@codenhub/error@0.4.0\n",
   };
   const run = vi.fn(async (_command: string, args: readonly string[], cwd: string) => {
     if (args[0] === "worktree") {
@@ -45,6 +48,9 @@ function fakeGit() {
     }
     if (args[0] === "diff") {
       return ok(git.diffs.get(cwd) ?? "");
+    }
+    if (args[0] === "for-each-ref") {
+      return ok(git.tags);
     }
     return ok("0\t1\n");
   });
@@ -181,6 +187,16 @@ describe("createTracker running checks", () => {
     expect(tracker.output(run!.id)?.lines()).toEqual(['{"not":"an event"}']);
   });
 
+  it("runs plainly when reading the worktree's help throws, rather than holding the worktree", async () => {
+    const { children, readsEvents, tracker } = await ready();
+    readsEvents.mockRejectedValueOnce(new Error("spawn EMFILE"));
+
+    expect(await tracker.startRun({ command: "lint", package: null, worktree: "/repo" })).toBeNull();
+    expect(children[0]!.args.slice(1)).toEqual(["lint"]);
+    children[0]!.exit(0);
+    expect(tracker.current().runs[0]).toEqual(expect.objectContaining({ exitCode: 0, hasSteps: false }));
+  });
+
   it("refuses a command off its list, an unknown package or worktree, and a second run in a worktree", async () => {
     const { children, tracker } = await ready();
 
@@ -193,6 +209,31 @@ describe("createTracker running checks", () => {
     expect(await tracker.startRun({ command: "lint", package: null, worktree: "/repo" })).toMatch(/still running/);
     children[0]!.exit(0);
     expect(await tracker.startRun({ command: "lint", package: null, worktree: "/repo" })).toBeNull();
+  });
+
+  it("drops the oldest ended runs past the cap, never one still running", async () => {
+    const { children, git, stopTree, tracker } = await ready();
+    git.heads.set("/wt", "bbb");
+    await tracker.refresh();
+    await tracker.idle();
+    await tracker.startRun({ command: "test", package: null, worktree: "/repo" });
+    const [running] = tracker.current().runs;
+    for (let index = 0; index < MAX_RUNS + 2; index += 1) {
+      // oxlint-disable-next-line no-await-in-loop -- one run at a time in a worktree
+      await tracker.startRun({ command: "lint", package: null, worktree: "/wt" });
+      children.at(-1)!.exit(0);
+    }
+
+    const { runs } = tracker.current();
+    expect(runs).toHaveLength(MAX_RUNS);
+    expect(runs[0]).toEqual(running);
+    expect(runs.slice(1).map(({ id }) => Number(id))).toEqual(
+      Array.from({ length: MAX_RUNS - 1 }, (_, index) => Number(running!.id) + 4 + index),
+    );
+    expect(tracker.output(running!.id)).toBeDefined();
+    expect(await tracker.startRun({ command: "lint", package: null, worktree: "/repo" })).toMatch(/still running/);
+    expect(await tracker.stopRun(running!.id)).toBeNull();
+    expect(stopTree).toHaveBeenCalledWith(501);
   });
 
   it("stops a run's whole process tree and marks it stopped", async () => {
@@ -530,7 +571,7 @@ describe("createTracker", () => {
     await tracker.idle();
     expect(readPackages).toHaveBeenCalledTimes(1);
 
-    git.statuses.set("/repo", " M README.md\n");
+    git.statuses.set("/repo", " M README.md\0");
     await tracker.refresh();
     await tracker.idle();
     expect(readPackages).toHaveBeenCalledTimes(2);
@@ -543,7 +584,7 @@ describe("createTracker", () => {
 
   it("reads packages again when a file that already has changes is written again", async () => {
     const { git, readPackages, stamps, tracker } = setup();
-    git.statuses.set("/repo", " M packages/error/package.json\n");
+    git.statuses.set("/repo", " M packages/error/package.json\0");
     stamps.set("/repo/packages/error/package.json", "1000:200");
     await tracker.refresh();
     await tracker.idle();
@@ -562,6 +603,57 @@ describe("createTracker", () => {
     expect(readPackages).toHaveBeenCalledTimes(3);
   });
 
+  it("reads packages again in every worktree when a release tag is added, listing tags once per refresh", async () => {
+    const { git, readPackages, run, tracker } = setup();
+    git.heads.set("/wt", "bbb");
+    await tracker.refresh();
+    await tracker.idle();
+    expect(readPackages).toHaveBeenCalledTimes(2);
+
+    git.tags += "2222 refs/tags/@codenhub/error@0.4.1\n";
+    await tracker.refresh();
+    await tracker.idle();
+
+    expect(readPackages).toHaveBeenCalledTimes(4);
+    const tagReads = run.mock.calls.filter(([, args]) => args[0] === "for-each-ref");
+    expect(tagReads.map(([, args, cwd]) => [cwd, ...args])).toEqual([
+      ["/repo", "for-each-ref", "--format=%(objectname) %(refname)", "refs/tags"],
+      ["/repo", "for-each-ref", "--format=%(objectname) %(refname)", "refs/tags"],
+    ]);
+  });
+
+  it("reads git state in a few worktrees at a time, so a full refresh never starts dozens of git processes", async () => {
+    const { git, run, tracker } = setup();
+    for (let index = 0; index < 12; index += 1) {
+      git.heads.set(`/wt${index}`, `head${index}`);
+      git.statuses.set(`/wt${index}`, " M a.ts\0");
+    }
+    const fake = run.getMockImplementation()!;
+    const busy = new Map<string, number>();
+    let peak = 0;
+    run.mockImplementation(async (command, args, cwd) => {
+      if (args[0] === "worktree" || args[0] === "for-each-ref") {
+        return fake(command, args, cwd);
+      }
+      busy.set(cwd, (busy.get(cwd) ?? 0) + 1);
+      peak = Math.max(peak, busy.size);
+      await new Promise((resolve) => setTimeout(resolve, 2));
+      const count = busy.get(cwd)! - 1;
+      if (count === 0) {
+        busy.delete(cwd);
+      } else {
+        busy.set(cwd, count);
+      }
+      return fake(command, args, cwd);
+    });
+
+    await tracker.refresh();
+    await tracker.idle();
+
+    expect(peak).toBe(GIT_READS_AT_ONCE);
+    expect(tracker.current().worktrees.filter(({ changes }) => changes === 1)).toHaveLength(12);
+  });
+
   it("reads git state only for the worktrees named, a new one, and one whose HEAD moved", async () => {
     const { git, readPackages, run, tracker } = setup();
     git.heads.set("/wt", "bbb");
@@ -571,8 +663,8 @@ describe("createTracker", () => {
       run.mock.calls.filter(([, args]) => args.includes("status")).map(([, , cwd]) => cwd);
     expect(statusReads()).toEqual(["/repo", "/wt"]);
 
-    git.statuses.set("/wt", " M a.ts\n");
-    git.statuses.set("/repo", " M b.ts\n");
+    git.statuses.set("/wt", " M a.ts\0");
+    git.statuses.set("/repo", " M b.ts\0");
     await tracker.refresh({ only: new Set(["/wt"]) });
     await tracker.idle();
     expect(statusReads().slice(2)).toEqual(["/wt"]);
@@ -653,7 +745,7 @@ describe("createTracker", () => {
     const { git, readPackages, tracker } = setup();
     git.heads.set("/wt", "bbb");
     git.diffs.set("/wt", "packages/error/src/index.ts\nREADME.md\n");
-    git.statuses.set("/wt", "?? packages/new/a.ts\n");
+    git.statuses.set("/wt", "?? packages/new/a.ts\0");
     readPackages.mockImplementation(async (path?: unknown) =>
       path === "/wt" ? { unavailable: "This worktree's hub predates hub info." } : { packages: [packageInfo()] },
     );
@@ -739,6 +831,58 @@ describe("createTracker", () => {
     });
     expect(tracker.sizeRecord("/repo", "@codenhub/error")).toEqual(record);
     expect(tracker.sizeRecord("/repo", "@codenhub/kbd")).toBeUndefined();
+  });
+
+  it("keeps each package's unreleased commits apart, and sends the page only their count", async () => {
+    const { readPackages, tracker } = setup();
+    const commits = [{ date: "2026-12-01T10:00:00+01:00", hash: "abc1234", subject: "fix: x" }];
+    const release = { commitsSince: 1, isVersionRaised: false, tag: "@codenhub/error@0.4.0" };
+    readPackages.mockResolvedValue({
+      packages: [{ ...packageInfo(), release: { ...release, commits } }, packageInfo({ package: "@codenhub/kbd" })],
+    });
+    await tracker.refresh();
+    await tracker.idle();
+
+    expect(tracker.current().worktrees[0]!.packages![0]!.release).toEqual(release);
+    expect(tracker.unreleasedCommits("/repo", "@codenhub/error")).toEqual(commits);
+    expect(tracker.unreleasedCommits("/repo", "@codenhub/kbd")).toBeUndefined();
+    expect(tracker.unreleasedCommits("/elsewhere", "@codenhub/error")).toBeUndefined();
+  });
+
+  it("records a package read that throws as an error, and goes on reading", async () => {
+    const { git, readPackages, tracker } = setup();
+    readPackages.mockRejectedValueOnce(new Error("spawn EMFILE"));
+    await tracker.refresh();
+    await tracker.idle();
+
+    expect(tracker.current().worktrees[0]).toMatchObject({
+      isReading: false,
+      packages: null,
+      packagesError: "Reading packages failed: spawn EMFILE",
+    });
+
+    git.heads.set("/repo", "bbb");
+    await tracker.refresh();
+    await tracker.idle();
+    expect(readPackages).toHaveBeenCalledTimes(2);
+    expect(tracker.current().worktrees[0]).toMatchObject({ packages: [packageInfo()], packagesError: null });
+  });
+
+  it("records a GitHub, npm, or server read that throws, without failing the refresh", async () => {
+    const { readGitHub, readRegistry, readServers, tracker } = setup();
+    readGitHub.mockRejectedValueOnce(new Error("gh crashed"));
+    readRegistry.mockRejectedValueOnce(new Error("hub crashed"));
+    readServers.mockRejectedValueOnce(new Error("netstat crashed"));
+
+    await tracker.refresh();
+    await tracker.idle();
+
+    const { github, registry, servers } = tracker.current();
+    expect([github, registry, servers]).toEqual([
+      expect.objectContaining({ error: "Reading GitHub failed: gh crashed", isReading: false }),
+      expect.objectContaining({ error: "Asking npm failed: hub crashed", isReading: false }),
+      expect.objectContaining({ error: "Listing servers failed: netstat crashed", isReading: false }),
+    ]);
   });
 
   it("keeps the last issues when a GitHub read fails, and says why", async () => {

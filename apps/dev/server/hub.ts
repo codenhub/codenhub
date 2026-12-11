@@ -1,8 +1,9 @@
 import { access } from "node:fs/promises";
 import { join } from "node:path";
 
-import type { PackageInfo, ReleaseReport, Server } from "../shared/types.ts";
+import type { PackageInfo, ReleaseReport, Server, SizeRecord, UnreleasedCommit } from "../shared/types.ts";
 import type { Runner } from "./run.ts";
+import { badField, PACKAGE_FIELDS, registryEntry, REPORT_FIELDS, server, type Check, type Fields } from "./shapes.ts";
 
 /** Where `hub` lives in a worktree. Each worktree runs its own, since its branch may judge differently. */
 const HUB_ENTRY = join("packages", "tools", "src", "cli.ts");
@@ -16,7 +17,16 @@ const SUPPORTED_SCHEMA = 1;
  * fix here, such as a branch older than `hub info`); or why reading them failed
  * (`error`, something to look at).
  */
-export type PackagesResult = { packages: PackageInfo[] } | { unavailable: string } | { error: string };
+export type PackagesResult = { packages: HubPackageInfo[] } | { unavailable: string } | { error: string };
+
+/**
+ * One package as `hub info --json` reports it. The page receives less of it, as `PackageInfo`: each
+ * entrypoint's totals of the size record, and the release position without its list of commits.
+ */
+export type HubPackageInfo = Omit<PackageInfo, "release" | "size"> & {
+  release: (NonNullable<PackageInfo["release"]> & { commits?: UnreleasedCommit[] }) | null;
+  size: SizeRecord | null;
+};
 
 function lastLine(text: string): string {
   const lines = text
@@ -51,6 +61,9 @@ export function parseEnvelope<Result>(command: string, stdout: string, stderr: s
     }
     return { error: reason === "" ? `hub ${command} printed nothing.` : `hub ${command} failed: ${reason}` };
   }
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    return { error: "This branch's hub prints an output this app does not read." };
+  }
   const envelope = parsed as { schemaVersion?: unknown; results?: unknown; error?: unknown };
   if (typeof envelope.schemaVersion !== "number" || !Array.isArray(envelope.results)) {
     return { error: "This branch's hub prints an output this app does not read." };
@@ -63,7 +76,37 @@ export function parseEnvelope<Result>(command: string, stdout: string, stderr: s
   if (typeof envelope.error === "string") {
     return { error: envelope.error };
   }
-  return { results: envelope.results as Result[] };
+  return { results: envelope.results as unknown as Result[] };
+}
+
+/**
+ * Checks each result of an envelope against the fields this app reads.
+ * @param describe Says what is wrong with a result, from its name and the field that failed.
+ * @returns The results, or why one cannot be read.
+ */
+function checkResults<Result>(
+  result: EnvelopeResult<unknown>,
+  fields: Fields,
+  describe: (name: string | null, field: string) => string,
+): EnvelopeResult<Result> {
+  if (!("results" in result)) {
+    return result;
+  }
+  for (const entry of result.results) {
+    const field = badField(fields, entry);
+    if (field !== null) {
+      const name = typeof entry === "object" && entry !== null && "package" in entry ? entry.package : null;
+      return { error: describe(typeof name === "string" ? name : null, field) };
+    }
+  }
+  return { results: result.results as Result[] };
+}
+
+function checkEach<Result>(result: EnvelopeResult<unknown>, check: Check, error: string): EnvelopeResult<Result> {
+  if (!("results" in result)) {
+    return result;
+  }
+  return result.results.every(check) ? { results: result.results as Result[] } : { error };
 }
 
 /**
@@ -73,7 +116,11 @@ export function parseEnvelope<Result>(command: string, stdout: string, stderr: s
  * @returns The packages, or why they could not be read.
  */
 export function parseInfoOutput(stdout: string, stderr: string): PackagesResult {
-  const result = parseEnvelope<PackageInfo>("info", stdout, stderr);
+  const result = checkResults<HubPackageInfo>(parseEnvelope("info", stdout, stderr), PACKAGE_FIELDS, (name, field) =>
+    field === ""
+      ? "This branch's hub reported a package this app does not read."
+      : `This branch's hub reported ${name ?? "a package"} with a ${field} this app does not read.`,
+  );
   if ("unavailable" in result && result.unavailable.startsWith("This hub predates")) {
     return {
       unavailable:
@@ -116,10 +163,10 @@ export type RegistryResult = { versions: Record<string, string | null>; error: s
  * @returns The version of each package npm answered for.
  */
 export function parseRegistryOutput(stdout: string, stderr: string): RegistryResult {
-  const result = parseEnvelope<{ package: string; isPrivate: boolean; registry?: { version: string | null } | null }>(
-    "info",
-    stdout,
-    stderr,
+  const result = checkEach<{ package: string; isPrivate: boolean; registry?: { version: string | null } | null }>(
+    parseEnvelope("info", stdout, stderr),
+    registryEntry,
+    "This branch's hub reported npm's answer in a shape this app does not read.",
   );
   if (!("results" in result)) {
     return { error: "unavailable" in result ? result.unavailable : result.error };
@@ -164,7 +211,21 @@ export async function readRegistry(root: string, run: Runner): Promise<RegistryR
  */
 export async function readServers(root: string, run: Runner): Promise<EnvelopeResult<Server>> {
   const result = await run(process.execPath, [join(root, HUB_ENTRY), "servers", "--json"], root, 60_000);
-  return parseEnvelope<Server>("servers", result.stdout, result.stderr);
+  return parseServersOutput(result.stdout, result.stderr);
+}
+
+/**
+ * Parses `hub servers --json` output.
+ * @param stdout Standard output.
+ * @param stderr Standard error, for the reason when nothing parses.
+ * @returns The servers, or why they could not be listed.
+ */
+export function parseServersOutput(stdout: string, stderr: string): EnvelopeResult<Server> {
+  return checkEach<Server>(
+    parseEnvelope("servers", stdout, stderr),
+    server,
+    "hub servers listed a server this app does not read.",
+  );
 }
 
 /**
@@ -238,7 +299,14 @@ export function parseReleaseOutput(
   if (stdout.trim() !== "" && !stdout.trimStart().startsWith("{")) {
     return { error: "This worktree's hub predates hub release --json, so it cannot report readiness to the app." };
   }
-  const result = parseEnvelope<ReleaseReport>("release", stdout, stderr);
+  const result = checkResults<ReleaseReport>(
+    parseEnvelope("release", stdout, stderr),
+    REPORT_FIELDS,
+    (reported, field) =>
+      field === ""
+        ? "hub release reported a package this app does not read."
+        : `hub release reported ${reported ?? "a package"} with a ${field} this app does not read.`,
+  );
   if (!("results" in result)) {
     return { error: "unavailable" in result ? result.unavailable : result.error };
   }

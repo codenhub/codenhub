@@ -24,29 +24,30 @@ The Node and pnpm versions it runs under are pinned by `engines`, `packageManage
 
 Root scripts map directly onto it:
 
-| Root script          | Command             |
-| -------------------- | ------------------- |
-| `pnpm build`         | `hub build`         |
-| `pnpm check`         | `hub check`         |
-| `pnpm clean`         | `hub clean`         |
-| `pnpm cloc`          | `hub cloc`          |
-| `pnpm dev`           | `hub dev apps/dev`  |
-| `pnpm format`        | `hub format`        |
-| `pnpm format:check`  | `hub format`        |
-| `pnpm format:fix`    | `hub format --fix`  |
-| `pnpm generate`      | `hub generate`      |
-| `pnpm lint:check`    | `hub lint`          |
-| `pnpm lint:fix`      | `hub lint --fix`    |
-| `pnpm packages`      | `hub list`          |
-| `pnpm prepare`       | installs git hooks  |
-| `pnpm status:npm`    | `hub status:npm`    |
-| `pnpm status:pack`   | `hub status:pack`   |
-| `pnpm test`          | `hub test`          |
-| `pnpm test:browser`  | `hub test:browser`  |
-| `pnpm test:coverage` | `hub test:coverage` |
-| `pnpm test:watch`    | `hub test:watch`    |
-| `pnpm typecheck`     | `hub typecheck`     |
-| `pnpm verify`        | `hub verify`        |
+| Root script          | Command                                  |
+| -------------------- | ---------------------------------------- |
+| `pnpm build`         | `hub build`                              |
+| `pnpm check`         | `hub check`                              |
+| `pnpm clean`         | `hub clean`                              |
+| `pnpm cloc`          | `hub cloc`                               |
+| `pnpm dev`           | `hub dev apps/dev`                       |
+| `pnpm dev:ui`        | `hub dev:ui apps/dev`, after building it |
+| `pnpm format`        | `hub format`                             |
+| `pnpm format:check`  | `hub format`                             |
+| `pnpm format:fix`    | `hub format --fix`                       |
+| `pnpm generate`      | `hub generate`                           |
+| `pnpm lint:check`    | `hub lint`                               |
+| `pnpm lint:fix`      | `hub lint --fix`                         |
+| `pnpm packages`      | `hub list`                               |
+| `pnpm prepare`       | installs git hooks                       |
+| `pnpm status:npm`    | `hub status:npm`                         |
+| `pnpm status:pack`   | `hub status:pack`                        |
+| `pnpm test`          | `hub test`                               |
+| `pnpm test:browser`  | `hub test:browser`                       |
+| `pnpm test:coverage` | `hub test:coverage`                      |
+| `pnpm test:watch`    | `hub test:watch`                         |
+| `pnpm typecheck`     | `hub typecheck`                          |
+| `pnpm verify`        | `hub verify`                             |
 
 `pnpm dev` starts the [development app](#development-app) rather than every package's `dev` script, since `hub dev` runs one package at a time; a package's own server is `pnpm hub dev <package>`.
 
@@ -257,7 +258,7 @@ The entries are `Server` in `packages/tools/src/servers/list.ts`; [the developme
 pnpm dev
 ```
 
-It opens at `http://127.0.0.1:4300`, one instance for the machine: starting it again from another worktree prints the address of the one already running. Every worktree's packages are read with that worktree's own `hub info --json`, so a worktree needs its dependencies installed, and one whose branch predates `hub info` shows why its packages are missing. Its Overview opens the worktree in VS Code, or in Zed when `CODENHUB_EDITOR=zed` is set where the app starts. [Its architecture](../apps/dev/docs/internal/architecture.md) records how it is built and kept to the maintainer.
+It opens at `http://127.0.0.1:4300`, one instance for the machine: starting it again from another worktree prints the address of the one already running. Every worktree's packages are read with that worktree's own `hub info --json`, so a worktree needs its dependencies installed, and one whose branch predates `hub info` shows why its packages are missing. Its Overview opens the worktree in VS Code, or in Zed when `CODENHUB_EDITOR=zed` is set where the app starts. [Its architecture](../apps/dev/docs/internal/architecture.md) records how it is built and kept to the maintainer. To work on its page alone, `pnpm dev:ui` builds what the page imports and serves it with hot reload over fake data, in scenarios its address chooses with `?scenario=<name>`; [its architecture](../apps/dev/docs/internal/architecture.md#working-on-the-page) lists them.
 
 ## Repository-wide tools
 

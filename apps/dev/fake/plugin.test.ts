@@ -1,0 +1,163 @@
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+
+import { afterEach, describe, expect, it } from "vitest";
+
+import type { AppState } from "../shared/types.ts";
+import { createFakeApp, type FakeApp } from "./plugin.ts";
+import { ROOT, SCENARIOS } from "./scenarios.ts";
+
+let app: FakeApp;
+let server: Server;
+
+/** Serves the fake app as Vite would, answering what it passes on with the page. */
+async function serve(scenario?: string): Promise<string> {
+  app = createFakeApp({ now: () => new Date("2026-12-10T12:00:00Z"), scenario });
+  server = createServer((request, response) =>
+    app.handle(request, response, () => {
+      response.end("page");
+    }),
+  );
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+}
+
+afterEach(async () => {
+  app.close();
+  server.closeAllConnections();
+  await new Promise((resolve) => server.close(resolve));
+});
+
+const state = async (base: string): Promise<AppState> => (await (await fetch(`${base}/api/state`)).json()) as AppState;
+
+const post = (base: string, path: string, body: unknown): Promise<Response> =>
+  fetch(`${base}${path}`, { body: JSON.stringify(body), method: "POST" });
+
+/** Reads the first event of a stream, then stops reading it. */
+async function firstEvent(response: Response): Promise<string> {
+  const reader = response.body!.getReader();
+  const { value } = await reader.read();
+  await reader.cancel();
+  return new TextDecoder().decode(value);
+}
+
+describe("scenarios", () => {
+  it("switches to the scenario the page's address names, and reads what needs attention as the app does", async () => {
+    const base = await serve();
+    expect((await state(base)).attention).toEqual([]);
+
+    expect(await (await fetch(`${base}/?scenario=attention&token=x`)).text()).toBe("page");
+
+    const shown = await state(base);
+    expect(app.scenario()).toBe("attention");
+    expect(shown.attention.map(({ title }) => title)).toHaveLength(5);
+  });
+
+  it("answers a name it does not know with every scenario it has", async () => {
+    const base = await serve();
+    const answer = await fetch(`${base}/?scenario=nope`);
+    const text = await answer.text();
+    expect(answer.status).toBe(404);
+    expect(text).toContain('No scenario is named "nope"');
+    for (const name of Object.keys(SCENARIOS)) {
+      expect(text).toContain(name);
+    }
+    expect(app.scenario()).toBe("calm");
+  });
+
+  it.each(Object.keys(SCENARIOS))("serves %s", async (name) => {
+    const base = await serve(name);
+    const shown = await state(base);
+    expect(shown.worktrees.length).toBeGreaterThan(0);
+    expect(shown.worktrees.filter(({ isMain }) => isMain)).toHaveLength(1);
+  });
+});
+
+describe("streams", () => {
+  it("sends the state first on the events stream", async () => {
+    const base = await serve();
+    const event = await firstEvent(await fetch(`${base}/api/events`));
+    expect(event.startsWith("event: state\ndata: ")).toBe(true);
+  });
+
+  it("sends the output kept so far, and refuses an ID it does not keep", async () => {
+    const base = await serve("attention");
+    expect(await firstEvent(await fetch(`${base}/api/runs/output?id=1`))).toContain("eqeqeq");
+    expect((await fetch(`${base}/api/runs/output?id=9`)).status).toBe(404);
+  });
+});
+
+describe("actions", () => {
+  it("starts a run and refuses a second in the same worktree, as the app does", async () => {
+    const base = await serve();
+    const first = await post(base, "/api/runs", { command: "test", package: "@codenhub/styles", worktree: ROOT });
+    const second = await post(base, "/api/runs", { command: "lint", package: null, worktree: ROOT });
+
+    expect(first.status).toBe(202);
+    expect(second.status).toBe(409);
+    expect(await second.text()).toBe("hub test is still running in this worktree. Stop it or wait for it to end.");
+    const [run] = (await state(base)).runs;
+    expect(run).toMatchObject({ command: "test", exitedAt: null, package: "@codenhub/styles", worktree: ROOT });
+
+    expect((await post(base, "/api/runs/stop", { id: run!.id })).status).toBe(200);
+    expect((await state(base)).runs[0]).toMatchObject({ isStopped: true });
+  });
+
+  it("starts a server that shows as starting, and stops it", async () => {
+    const base = await serve();
+    expect(
+      (await post(base, "/api/servers", { package: "@codenhub/icons", script: "dev", worktree: ROOT })).status,
+    ).toBe(202);
+    const { servers, started } = await state(base);
+    expect(servers.servers).toEqual([expect.objectContaining({ package: "@codenhub/icons", ports: [] })]);
+    expect(started).toEqual([expect.objectContaining({ exitedAt: null, package: "@codenhub/icons" })]);
+
+    expect((await post(base, "/api/servers/stop", { pid: servers.servers[0]!.pid })).status).toBe(200);
+    const after = await state(base);
+    expect(after.servers.servers).toEqual([]);
+    expect(after.started).toEqual([expect.objectContaining({ isStopped: true })]);
+  });
+
+  it.each([
+    ["/api/runs", { command: "rm", package: null, worktree: ROOT }, "The app does not run hub rm"],
+    ["/api/runs", { command: "test", package: null, worktree: "/elsewhere" }, "No worktree here has that path."],
+    ["/api/servers", { package: "@codenhub/error", script: "dev", worktree: ROOT }, "has no dev environment"],
+    ["/api/servers/stop", { pid: 1 }, "No server listed here has process ID 1."],
+    ["/api/open", { worktree: "/elsewhere" }, "No worktree here has that path."],
+  ])("refuses %s with %j", async (path, body, refusal) => {
+    const base = await serve();
+    const answer = await post(base, path, body);
+    expect(answer.status).toBe(409);
+    expect(await answer.text()).toContain(refusal);
+  });
+
+  it("refuses a body that is not a JSON object", async () => {
+    const base = await serve();
+    expect((await fetch(`${base}/api/runs`, { body: "[]", method: "POST" })).status).toBe(400);
+  });
+});
+
+describe("on demand", () => {
+  it("serves a size record and the commits since a release for a package that has them", async () => {
+    const base = await serve("attention");
+    const query = (name: string): string => new URLSearchParams({ package: name, worktree: ROOT }).toString();
+
+    const size = await fetch(`${base}/api/packages/size?${query("@codenhub/icons")}`);
+    expect(size.status).toBe(200);
+    expect(await size.json()).toMatchObject({ entrypoints: { ".": { exports: {}, files: {} } } });
+    expect((await fetch(`${base}/api/packages/size?${query("@codenhub/tools")}`)).status).toBe(404);
+
+    const commits = await fetch(`${base}/api/packages/commits?${query("@codenhub/icons")}`);
+    expect(await commits.json()).toHaveLength(12);
+    expect((await fetch(`${base}/api/packages/commits?${query("@codenhub/tools")}`)).status).toBe(404);
+  });
+
+  it("serves the whole release report the state carries the totals of", async () => {
+    const base = await serve("release-blocked");
+    const query = new URLSearchParams({ package: "@codenhub/styles", worktree: ROOT });
+    const report = await fetch(`${base}/api/packages/release?${query}`);
+    expect(await report.json()).toMatchObject({ next: { stage: "fix" }, package: "@codenhub/styles" });
+    query.set("package", "@codenhub/icons");
+    expect((await fetch(`${base}/api/packages/release?${query}`)).status).toBe(404);
+  });
+});
