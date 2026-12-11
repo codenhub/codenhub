@@ -1042,4 +1042,38 @@ describe("the command", () => {
   it("prints the package version with --version", () => {
     expect(spawn("--version").stdout).toBe(`${manifest.version}\n`);
   });
+
+  /* An installed package runs `dist/cli.js`, and the config's `import "frisket"`
+     loads `dist/index.js`: the two must share one copy of the code that knows a
+     `css()` source, or the command treats it as a package's (#937). */
+  it("knows a css() source made by the built package", async () => {
+    const dist = path.resolve(import.meta.dirname, "../dist");
+    await writeFile(path.join(project, "app.css"), ".cta{@compose btn;color:red}.gone{color:blue}\n");
+    await writeFile(
+      path.join(project, "built.config.mjs"),
+      `import { css } from ${JSON.stringify(pathToFileURL(path.join(dist, "index.js")).href)};
+import { fixture } from "./fixtures.mjs";
+export default {
+  sources: [fixture("kit", [], "components", { compose: (name) => (name === "btn" ? "&{padding:1rem}" : undefined) }), css("./app.css")],
+  content: ["page.html"],
+  output: "out.css",
+  report: "report.json",
+};
+`,
+    );
+    await writeFile(path.join(project, "page.html"), '<a class="cta"></a>\n');
+
+    const result = spawnSync(process.execPath, [path.join(dist, "cli.js"), "build", "--config", "built.config.mjs"], {
+      cwd: project,
+      encoding: "utf8",
+    });
+
+    expect(result.stderr).toBe("");
+    expect(await readOutput("out.css")).toContain(".cta{padding:1rem}.cta{color:red}");
+    expect(JSON.parse(await readOutput("report.json")).selectors).toContainEqual({
+      source: "./app.css",
+      selector: ".gone",
+      missing: [".gone"],
+    });
+  });
 });

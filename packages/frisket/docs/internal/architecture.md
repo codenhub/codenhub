@@ -86,7 +86,7 @@ The command and both plugins need Node.js 24 or newer, `MIN_NODE_MAJOR` in `src/
 
 ## Build and development
 
-`pnpm build frisket` bundles `src/index.ts`, `src/postcss.ts`, and `src/vite.ts` into `dist/` with their declarations, and `src/cli.ts` into `dist/cli.js`, the file `bin` names, each with `@codenhub/file-scanner` inlined. `exports` and `bin` name those built files.
+`pnpm build frisket` bundles `src/index.ts`, `src/postcss.ts`, `src/vite.ts`, and `src/cli.ts`, the file `bin` names, into `dist/` with their declarations and `@codenhub/file-scanner` inlined, in one run. `exports` and `bin` name those built files. One run makes the four share their chunks, so a `css()` source a config makes through `import "frisket"` is the one the command knows: built apart, `dist/cli.js` held its own copy of `src/source.ts` and treated such a source as a package's ([#937](https://github.com/codenhub/codenhub/issues/937)), which the test that runs `dist/cli.js` in `src/command.test.ts` holds.
 
 The syntax stays erasable TypeScript only, because build scripts in the workspace import the source as it is, such as `scripts/build-classes.mjs` in `@codenhub/styles`.
 
