@@ -1,6 +1,6 @@
 ---
 status: IMPLEMENTED
-last_updated: 2026-12-05
+last_updated: 2026-12-10
 scope: Repository-wide developer tooling and root workspace scripts.
 ---
 
@@ -199,7 +199,7 @@ A package run whose script is still running when it exceeds its limit is killed,
 - `results` holds one entry per package, or per item for a command that selects none. Each command defines its entries.
 - `error` is present only when the command failed before producing results, and says why.
 
-A selection that matches no package prints the object with empty `results` and `passed`, rather than nothing. The shape is `MachineResult` in `packages/tools/src/reporting/machine-output.ts`. Every other command still prints its own output, or the underlying tool's, with `--json`, until it moves to this shape.
+A selection that matches no package prints the object with empty `results` and `passed`, rather than nothing. A command that fails before it can print its result, such as one whose target names no package, whose command line cannot be read, or that refuses the combination of flags it was given, prints the object with `failed`, empty `results` and `selection`, and the reason in `error`; standard error still carries the reason for a person reading the terminal. The shape is `MachineResult` in `packages/tools/src/reporting/machine-output.ts`. Every other command still prints its own output, or the underlying tool's, with `--json`, until it moves to this shape.
 
 ### Events
 
@@ -245,7 +245,7 @@ pnpm hub servers --json
 pnpm hub stop 28848
 ```
 
-A server started with `hub dev`, `hub debug`, `hub demo`, or `hub preview` is recorded while it runs, under the repository's shared Git directory, so every worktree sees it. The list adds every Node process listening on a port, which catches servers started any other way, and names the worktree whose path its command line contains. Its ports are the ones it listens on now, not the ones its configuration asks for, since a server whose port is taken moves to the next free one. Processes other than Node, such as a database, are never listed, and `hub stop` refuses a process ID the list does not show. On Windows the list takes a second or two, since its process list comes from PowerShell.
+A server started with `hub dev`, `hub debug`, `hub demo`, or `hub preview` is recorded while it runs, under the repository's shared Git directory, so every worktree sees it. The builds of its dependencies that run first are not. The record is removed when the server exits, and when `hub` itself is interrupted, by Ctrl+C, Ctrl+Break, a closed terminal, or a signal to stop; `hub` then exits with 128 plus the signal's number, as it would have without the record. A record whose process ID now belongs to a process that started after the record was written, which is how a reused ID shows, is not listed and is removed, so `hub stop` never stops the process that took the ID. The list adds every Node process listening on a port, which catches servers started any other way, and names the worktree whose path its command line contains. Its ports are the ones it listens on now, not the ones its configuration asks for, since a server whose port is taken moves to the next free one. Processes other than Node, such as a database, are never listed, and `hub stop` refuses a process ID the list does not show. `hub stop` waits for the process to exit: on Windows it ends the tree with `taskkill`, and elsewhere it asks the tree to stop and kills what is still running five seconds later. A process still running a few seconds after that fails the command, and a recorded server keeps its record. On Windows the list takes a second or two, since its process list comes from PowerShell.
 
 The entries are `Server` in `packages/tools/src/servers/list.ts`; [the development app's architecture](../apps/dev/docs/internal/architecture.md#servers) records why the list works this way.
 
@@ -580,7 +580,7 @@ A generator specific to one package, rather than the same logic applied uniforml
 
 ## Adding a command
 
-Commands are registered in `packages/tools/src/commands/registry.ts` and built from two factories:
+Commands are registered in `packages/tools/src/commands/registry.ts`, which holds what help and argument handling read about each command, its name, summary, usage, and whether it supports `--events` or `--json`, and imports the command's module only when it runs, since importing every command cost about a second on each call. A test checks that each entry describes its command as the module does. Commands are built from two factories:
 
 - `createScriptCommand` for anything that runs a package script per package.
 - `createRootToolCommand` for anything that runs one executable once from the repository root.

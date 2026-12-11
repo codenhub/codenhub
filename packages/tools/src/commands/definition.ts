@@ -43,6 +43,11 @@ export interface CommandDefinition {
    * terminal, which is the event stream in that mode. Defaults to `false`.
    */
   supportsEvents?: boolean;
+  /**
+   * Whether `--json` prints the shared machine-readable result, so a run that fails
+   * without printing one prints the failure envelope instead. Defaults to `false`.
+   */
+  supportsJson?: boolean;
   /** Runs the command. Resolves to the process exit code. */
   run(context: CommandContext): Promise<number>;
   /**

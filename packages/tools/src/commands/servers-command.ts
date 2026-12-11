@@ -1,10 +1,16 @@
 import { execFile } from "node:child_process";
 
-import { stopProcessTree } from "../process/execute.ts";
+import { stopProcessTreeAndWait } from "../process/execute.ts";
 import { writeMachineResult } from "../reporting/machine-output.ts";
 import { listServers, type Server } from "../servers/list.ts";
 import { readSystem, type SystemSnapshot } from "../servers/processes.ts";
-import { findServersDirectory, readServerEntries, removeServerEntry } from "../servers/registry.ts";
+import {
+  findServersDirectory,
+  isRecordedProcess,
+  readServerEntries,
+  removeServerEntry,
+  type ServerEntry,
+} from "../servers/registry.ts";
 import { EXIT_FAILURE, EXIT_SUCCESS, type CommandContext, type CommandDefinition } from "./definition.ts";
 
 /** Where the server list comes from, replaced in tests. */
@@ -14,7 +20,8 @@ export interface ServerSources {
   readWorktrees: (root: string) => Promise<string[]>;
   /** Folder of recorded servers, or `undefined` outside a Git repository. */
   findServersDirectory: (root: string) => string | undefined;
-  stopProcessTree: (pid: number) => Promise<void>;
+  /** Stops a process tree; resolves to whether its root process is gone. */
+  stopProcessTree: (pid: number) => Promise<boolean>;
 }
 
 async function readWorktrees(root: string): Promise<string[]> {
@@ -33,13 +40,28 @@ async function readWorktrees(root: string): Promise<string[]> {
   });
 }
 
-const DEFAULT_SOURCES: ServerSources = { findServersDirectory, readSystem, readWorktrees, stopProcessTree };
+const DEFAULT_SOURCES: ServerSources = {
+  findServersDirectory,
+  readSystem,
+  readWorktrees,
+  stopProcessTree: stopProcessTreeAndWait,
+};
 
 async function gatherServers(root: string, sources: ServerSources): Promise<Server[]> {
-  const [system, worktrees] = await Promise.all([sources.readSystem(), sources.readWorktrees(root)]);
-  const running = new Set(system.processes.map(({ pid }) => pid));
   const directory = sources.findServersDirectory(root);
-  const entries = directory === undefined ? [] : readServerEntries(directory, (pid) => running.has(pid));
+  // Read before the snapshot: an entry written while it is taken can name a process it
+  // does not show, and would be removed while its server runs.
+  const recorded = directory === undefined ? [] : readServerEntries(directory);
+  const [system, worktrees] = await Promise.all([sources.readSystem(), sources.readWorktrees(root)]);
+  const byPid = new Map(system.processes.map((info) => [info.pid, info]));
+  const entries: ServerEntry[] = [];
+  for (const { entry, file } of recorded) {
+    if (isRecordedProcess(entry, byPid.get(entry.pid))) {
+      entries.push(entry);
+    } else {
+      removeServerEntry(file);
+    }
+  }
   return listServers(entries, system, worktrees);
 }
 
@@ -105,6 +127,7 @@ export function createServersCommand(sources: Partial<ServerSources> = {}): Comm
     },
     selectsPackages: false,
     summary: "List the development servers running on this machine, in every worktree.",
+    supportsJson: true,
     usage: "hub servers [--json]",
   };
 }
@@ -139,7 +162,13 @@ export function createStopCommand(sources: Partial<ServerSources> = {}): Command
           `No server has process ID ${pid}; \`hub servers\` lists the ones that can be stopped.`,
         );
       }
-      await resolved.stopProcessTree(pid);
+      if (!(await resolved.stopProcessTree(pid))) {
+        return fail(
+          context,
+          "stop",
+          `Process ${pid} is still running after \`hub stop\` tried to stop it; stop it from the terminal that started it, or with the system's task manager.`,
+        );
+      }
       const directory = resolved.findServersDirectory(context.workspace.root);
       if (server.isRegistered && directory !== undefined) {
         // The run that recorded it removes it too when it notices, but it may be gone already.
@@ -154,6 +183,7 @@ export function createStopCommand(sources: Partial<ServerSources> = {}): Command
     },
     selectsPackages: false,
     summary: "Stop a server `hub servers` lists, with every process it started.",
+    supportsJson: true,
     usage: "hub stop <pid> [--json]",
   };
 }

@@ -1,4 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { describe, expect, it, vi } from "vitest";
 
 import { parseArguments } from "../cli/parse-arguments.ts";
 import { createEventOutput } from "../reporting/events.ts";
@@ -333,6 +338,118 @@ describe("createScriptCommand", () => {
 
     it.each([0, -1, "1800"])("shouldRejectAMalformedDeclarationOf%s", async (declared) => {
       await expect(runSlowPackage([], declared)).rejects.toThrow(/Invalid codenhub\.tools\.timeout in slow/);
+    });
+  });
+
+  describe("server records", () => {
+    /**
+     * Runs `hub dev` for a site in a fresh Git repository, whose build of a dependency and
+     * dev script each write down the server entries recorded while they run.
+     */
+    async function runDev(): Promise<{ seen: Record<string, unknown[]>; remaining: string[] }> {
+      const root = mkdtempSync(join(tmpdir(), "hub-records-"));
+      try {
+        execFileSync("git", ["init", "--quiet"], { cwd: root });
+        const servers = join(root, ".git", "codenhub", "servers");
+        const probe = join(root, "probe.mjs");
+        writeFileSync(
+          probe,
+          [
+            'import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";',
+            `const servers = ${JSON.stringify(servers)};`,
+            "const names = existsSync(servers) ? readdirSync(servers) : [];",
+            'const entries = names.map((name) => JSON.parse(readFileSync(`${servers}/${name}`, "utf8")));',
+            `writeFileSync(${JSON.stringify(root)} + "/" + process.argv[2] + ".json", JSON.stringify(entries));`,
+          ].join("\n"),
+        );
+        const run = (name: string): string => `"${process.execPath}" "${probe}" ${name}`;
+        const library: WorkspacePackage = {
+          ...createPackage("library", "packages/library", []),
+          directory: join(root, "packages", "library"),
+          scripts: { build: run("build") },
+        };
+        const site: WorkspacePackage = {
+          ...createPackage("site", "apps/site", ["library"]),
+          directory: join(root, "apps", "site"),
+          scripts: { dev: run("dev") },
+        };
+        for (const { directory } of [library, site]) {
+          mkdirSync(directory, { recursive: true });
+        }
+        const exitCode = await createScriptCommand({
+          buildsDependencies: true,
+          isInteractive: true,
+          name: "dev",
+          summary: "Run dev.",
+        }).run({
+          options: parseArguments(["dev"]).options,
+          passthrough: [],
+          reporter: createReporter({ useColor: false, write: () => undefined, writeError: () => undefined }),
+          selection: { isImplicit: false, targets: [{ package: site, paths: [] }], unownedPaths: [] },
+          tokens: [],
+          workspace: { packages: [library, site], root },
+        });
+        expect(exitCode).toBe(0);
+        return {
+          remaining: readdirSync(servers),
+          seen: {
+            build: JSON.parse(readFileSync(join(root, "build.json"), "utf8")),
+            dev: JSON.parse(readFileSync(join(root, "dev.json"), "utf8")),
+          },
+        };
+      } finally {
+        rmSync(root, { force: true, recursive: true });
+      }
+    }
+
+    it("shouldRecordTheServerButNotTheBuildOfItsDependencies", async () => {
+      const { seen } = await runDev();
+
+      expect(seen.build).toEqual([]);
+      expect(seen.dev).toMatchObject([{ package: "site", script: "dev" }]);
+    });
+
+    it("shouldRemoveTheRecordWhenTheServerExits", async () => {
+      expect((await runDev()).remaining).toEqual([]);
+    });
+
+    it("shouldRemoveTheRecordWhenHubIsInterrupted", async () => {
+      const root = mkdtempSync(join(tmpdir(), "hub-records-"));
+      const exit = vi.spyOn(process, "exit").mockImplementation((() => undefined) as typeof process.exit);
+      const listeners = process.listenerCount("SIGTERM");
+      let running: Promise<number> | undefined;
+      try {
+        execFileSync("git", ["init", "--quiet"], { cwd: root });
+        const servers = join(root, ".git", "codenhub", "servers");
+        const server = join(root, "server.mjs");
+        writeFileSync(server, "setTimeout(() => {}, 2000);");
+        const site: WorkspacePackage = {
+          ...createPackage("site", "apps/site", []),
+          directory: root,
+          scripts: { dev: `"${process.execPath}" "${server}"` },
+        };
+        running = createScriptCommand({ isInteractive: true, name: "dev", summary: "Run dev." }).run({
+          options: parseArguments(["dev"]).options,
+          passthrough: [],
+          reporter: createReporter({ useColor: false, write: () => undefined, writeError: () => undefined }),
+          selection: { isImplicit: false, targets: [{ package: site, paths: [] }], unownedPaths: [] },
+          tokens: [],
+          workspace: { packages: [site], root },
+        });
+        await vi.waitFor(() => expect(existsSync(servers) && readdirSync(servers).length).toBe(1));
+
+        process.emit("SIGTERM", "SIGTERM");
+
+        expect(readdirSync(servers)).toEqual([]);
+        expect(exit).toHaveBeenCalledWith(143);
+        await running;
+        expect(process.listenerCount("SIGTERM")).toBe(listeners);
+      } finally {
+        // The server holds its folder open on Windows until it exits.
+        await running?.catch(() => undefined);
+        exit.mockRestore();
+        rmSync(root, { force: true, recursive: true });
+      }
     });
   });
 });

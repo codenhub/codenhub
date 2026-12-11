@@ -49,6 +49,7 @@ export function createListCommand(): CommandDefinition {
       return EXIT_SUCCESS;
     },
     summary: "List the packages a selection resolves to.",
+    supportsJson: true,
     usage: "hub list [targets...] [--json]",
   };
 }

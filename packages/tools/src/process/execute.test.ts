@@ -1,6 +1,18 @@
+import { spawn } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 import { describe, expect, it } from "vitest";
 
-import { execute, formatCommand, listDescendants, quoteForWindows, resolveInvocation } from "./execute.ts";
+import {
+  execute,
+  formatCommand,
+  listDescendants,
+  quoteForWindows,
+  resolveInvocation,
+  stopProcessTreeAndWait,
+} from "./execute.ts";
 
 const isWindows = process.platform === "win32";
 
@@ -264,5 +276,54 @@ describe("listDescendants", () => {
   it("shouldReturnNothingForALeafOrAnUnreadableTable", () => {
     expect(listDescendants(12, " 12 11\n")).toEqual([]);
     expect(listDescendants(10, "PID PPID\ngarbage")).toEqual([]);
+  });
+});
+
+function isAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Starts a Node process from a file, which survives `cmd.exe` quoting, and resolves once it runs. */
+async function startNode(source: string): Promise<{ pid: number; cleanup: () => void }> {
+  const directory = mkdtempSync(join(tmpdir(), "hub-stop-"));
+  const file = join(directory, "probe.mjs");
+  writeFileSync(file, source);
+  const child = spawn(process.execPath, [file], { stdio: ["ignore", "pipe", "ignore"] });
+  await new Promise<void>((resolve) => child.stdout.once("data", () => resolve()));
+  return {
+    cleanup: () => {
+      child.kill("SIGKILL");
+      rmSync(directory, { force: true, recursive: true });
+    },
+    pid: child.pid as number,
+  };
+}
+
+describe("stopProcessTreeAndWait", () => {
+  it("shouldResolveOnceTheProcessIsGone", async () => {
+    const probe = await startNode("console.log('ready'); setInterval(() => {}, 1000);");
+    try {
+      await expect(stopProcessTreeAndWait(probe.pid)).resolves.toBe(true);
+      expect(isAlive(probe.pid)).toBe(false);
+    } finally {
+      probe.cleanup();
+    }
+  });
+
+  it.skipIf(isWindows)("shouldKillAProcessThatIgnoresTheRequestToStop", async () => {
+    const probe = await startNode(
+      "process.on('SIGTERM', () => {}); console.log('ready'); setInterval(() => {}, 1000);",
+    );
+    try {
+      await expect(stopProcessTreeAndWait(probe.pid)).resolves.toBe(true);
+      expect(isAlive(probe.pid)).toBe(false);
+    } finally {
+      probe.cleanup();
+    }
   });
 });

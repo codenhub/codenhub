@@ -14,14 +14,31 @@ import { findWorkspaceRoot } from "./workspace/find-root.ts";
 import { selectPackages } from "./workspace/select-packages.ts";
 
 const argv = process.argv.slice(2);
-// Read before the arguments are parsed, so a failure to parse them is reported as an event too.
-// Arguments after `--` belong to the tool, so an `--events` there is not this one.
-const wantsEvents = argv.slice(0, argv.includes("--") ? argv.indexOf("--") : undefined).includes("--events");
+// Read before the arguments are parsed, so a failure to parse them is reported in the
+// format asked for too. Arguments after `--` belong to the tool, so flags there are not these.
+const ownArguments = argv.slice(0, argv.includes("--") ? argv.indexOf("--") : undefined);
+const wantsEvents = ownArguments.includes("--events");
+const wantsJson = !wantsEvents && ownArguments.includes("--json");
 /** In an `--events` run every report is an event, failures included, so standard output stays one JSON object per line. */
 const output: { reporter: Reporter; events?: EventSink } = wantsEvents
   ? createEventOutput()
   : { reporter: createReporter() };
 let commandName = "";
+// What a `--json` run that fails without printing its result reports in the failure envelope instead.
+const errors: string[] = [];
+let hasPrinted = false;
+const { reporter: terminal } = output;
+output.reporter = {
+  ...terminal,
+  error: (message) => {
+    errors.push(message);
+    terminal.error(message);
+  },
+  info: (message) => {
+    hasPrinted = true;
+    terminal.info(message);
+  },
+};
 
 async function main(): Promise<number> {
   const { events, reporter } = output;
@@ -114,5 +131,21 @@ try {
 } catch (error) {
   output.reporter.error(error instanceof Error ? error.message : String(error));
   process.exitCode = EXIT_FAILURE;
+}
+// The command as typed, even when the command line could not be read past it.
+const jsonCommand = commandName || (ownArguments.find((argument) => !argument.startsWith("-")) ?? "");
+if (
+  wantsJson &&
+  process.exitCode !== EXIT_SUCCESS &&
+  !hasPrinted &&
+  listCommands().some(({ name, supportsJson }) => name === jsonCommand && supportsJson === true)
+) {
+  writeMachineResult(terminal, {
+    command: jsonCommand,
+    error: errors.join("\n"),
+    outcome: "failed",
+    results: [],
+    selection: [],
+  });
 }
 output.events?.end({ command: commandName, outcome: process.exitCode === EXIT_SUCCESS ? "passed" : "failed" });

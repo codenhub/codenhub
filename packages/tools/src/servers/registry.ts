@@ -1,6 +1,9 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { constants } from "node:os";
 import { join, resolve } from "node:path";
+
+import type { ProcessInfo } from "./processes.ts";
 
 /**
  * Version of {@link ServerEntry}. Every branch's `hub` reads and writes these files,
@@ -23,9 +26,24 @@ export interface ServerEntry {
   script: string;
   /** Command line as `hub` ran it. */
   command: string;
-  /** ISO timestamp. */
+  /**
+   * ISO timestamp, taken once the process had started, so the process it names started no later.
+   * It is also what tells that process from a later one that reused its ID.
+   */
   startedAt: string;
 }
+
+/** An entry and the file it was read from. */
+export interface RecordedServer {
+  entry: ServerEntry;
+  file: string;
+}
+
+/**
+ * How much later than its entry's `startedAt` a process may seem to have started and still be the
+ * one recorded: the system's process start and the clock `hub` reads can differ by a clock tick.
+ */
+const START_TOLERANCE_MS = 1000;
 
 /**
  * Finds the folder entries live in, shared by every worktree of the repository.
@@ -67,6 +85,39 @@ export function removeServerEntry(file: string): void {
   rmSync(file, { force: true });
 }
 
+/** What ends `hub` from outside: Ctrl+C, `kill`, a closed terminal, and Ctrl+Break on Windows. */
+const INTERRUPTIONS: readonly NodeJS.Signals[] =
+  process.platform === "win32" ? ["SIGINT", "SIGTERM", "SIGHUP", "SIGBREAK"] : ["SIGINT", "SIGTERM", "SIGHUP"];
+
+/**
+ * Removes a recorded server if `hub` is interrupted while it runs, which would otherwise
+ * end `hub` before it removes the entry, and leave one whose process ID a later process
+ * may take.
+ *
+ * Listening replaces Node's own exit on those signals, so `hub` then exits as it would
+ * have, with 128 plus the signal's number. The server receives the terminal's Ctrl+C
+ * itself, as before.
+ * @param file From {@link writeServerEntry}.
+ * @returns Stops listening, once the server has exited.
+ */
+export function removeServerEntryOnInterrupt(file: string): () => void {
+  const onSignal = (signal: NodeJS.Signals): void => {
+    try {
+      removeServerEntry(file);
+    } finally {
+      process.exit(128 + (constants.signals[signal] ?? 0));
+    }
+  };
+  for (const signal of INTERRUPTIONS) {
+    process.on(signal, onSignal);
+  }
+  return () => {
+    for (const signal of INTERRUPTIONS) {
+      process.off(signal, onSignal);
+    }
+  };
+}
+
 function parseEntry(text: string): ServerEntry | undefined {
   try {
     const value = JSON.parse(text) as Partial<ServerEntry>;
@@ -83,22 +134,21 @@ function parseEntry(text: string): ServerEntry | undefined {
 }
 
 /**
- * Reads the recorded servers and removes those whose process has exited.
+ * Reads the recorded servers, without judging whether they still run.
  *
  * An entry another version of `hub` wrote, or one that does not parse, is skipped
  * and left in place: a newer `hub` on another branch may read it.
  * @param directory From {@link findServersDirectory}.
- * @param isRunning Whether a process ID is still running.
- * @returns Entries of running servers.
+ * @returns Every entry this version reads, with its file.
  */
-export function readServerEntries(directory: string, isRunning: (pid: number) => boolean): ServerEntry[] {
+export function readServerEntries(directory: string): RecordedServer[] {
   let names: string[];
   try {
     names = readdirSync(directory).filter((name) => name.endsWith(".json"));
   } catch {
     return [];
   }
-  const entries: ServerEntry[] = [];
+  const recorded: RecordedServer[] = [];
   for (const name of names) {
     const file = join(directory, name);
     let text: string;
@@ -108,14 +158,30 @@ export function readServerEntries(directory: string, isRunning: (pid: number) =>
       continue;
     }
     const entry = parseEntry(text);
-    if (entry === undefined) {
-      continue;
-    }
-    if (isRunning(entry.pid)) {
-      entries.push(entry);
-    } else {
-      removeServerEntry(file);
+    if (entry !== undefined) {
+      recorded.push({ entry, file });
     }
   }
-  return entries;
+  return recorded;
+}
+
+/**
+ * Whether a running process is the one an entry recorded, rather than a later one that
+ * reused its process ID after the recorded one exited without removing its entry.
+ *
+ * The process must have started by the time the entry was written. A process whose start
+ * the system does not show is not taken for it: a server `hub` started belongs to the
+ * same user, whose processes always show it.
+ * @param entry A recorded server.
+ * @param running The process now holding the entry's process ID, if any.
+ * @returns Whether the entry's server is still running.
+ */
+export function isRecordedProcess(entry: ServerEntry, running: ProcessInfo | undefined): boolean {
+  const recordedAt = Date.parse(entry.startedAt);
+  return (
+    running !== undefined &&
+    running.startedAt !== undefined &&
+    Number.isFinite(recordedAt) &&
+    running.startedAt <= recordedAt + START_TOLERANCE_MS
+  );
 }

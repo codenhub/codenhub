@@ -74,6 +74,7 @@ export function createDeployAffectedCommand(
     },
     selectsPackages: false,
     summary: "Name the deployed sites changed since a commit.",
+    supportsJson: true,
     usage: "hub deploy:affected --changed=<ref> [--json]",
   };
 }
