@@ -130,7 +130,9 @@ describe("readSystem", () => {
       await new Promise<void>((resolve) => child.stdout.once("data", () => resolve()));
       const found = (await readSystem()).processes.find(({ pid }) => pid === child.pid);
       expect(found?.command).toContain(script);
-      expect(found?.startedAt).toBeGreaterThanOrEqual(before - 1000);
+      // Linux adds the process's age to a boot time cut to the second, then prints the sum cut
+      // to the second again, so the start can read up to two seconds early.
+      expect(found?.startedAt).toBeGreaterThanOrEqual(before - 2000);
       expect(found?.startedAt).toBeLessThanOrEqual(Date.now());
     } finally {
       child.kill();
