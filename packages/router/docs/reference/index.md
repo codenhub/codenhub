@@ -727,6 +727,14 @@ type RouteEntry<R extends AnyRouter> = IsAny<R["routes"]> extends true ? Untyped
 
 Not exported; declared in `src/types.ts`.
 
+### SearchInput
+
+```ts
+type SearchInput<T> = [T] extends [SearchValue] ? T : SearchValue;
+```
+
+Not exported; declared in `src/types.ts`.
+
 ### Segments
 
 ```ts
@@ -749,9 +757,12 @@ Not exported; declared in `src/pattern.ts`, `src/types.ts`.
 
 ```ts
 type TargetOptionsOf<R extends AnyRouter, P extends string> = {
-    /** Query values; each is optional, since a route's search function supplies defaults. */
+    /**
+     * Query values; each is optional, since a route's search function supplies defaults. A value has the
+     * type the search function returns for it, or any {@link SearchValue} when that type is not one.
+     */
     readonly search?: {
-        readonly [K in keyof RouteSearch<R, P>]?: SearchValue;
+        readonly [K in keyof RouteSearch<R, P>]?: SearchInput<RouteSearch<R, P>[K]> | undefined;
     } | undefined;
     /** The fragment, with or without the leading `#`. */
     readonly hash?: string | undefined;

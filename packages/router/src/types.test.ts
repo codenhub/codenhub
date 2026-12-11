@@ -56,6 +56,8 @@ describe("route types", () => {
       router.href("/user/:id", { params: { id: "1" } });
       // @ts-expect-error -- `page` is not a search value of this route.
       router.href("/users", { search: { page: 2 } });
+      // @ts-expect-error -- `tab` is "posts" or "profile".
+      router.href("/users/:id", { params: { id: "1" }, search: { tab: "post" } });
     };
     expectTypeOf(rejected).toBeFunction();
   });

@@ -101,13 +101,20 @@ export type RegisteredRouter = Register extends { router: infer R extends AnyRou
 /** A value `search` accepts when building a URL; arrays become repeated keys, and `undefined` and `null` are left out. */
 export type SearchValue = string | number | boolean | bigint | null | undefined | readonly SearchValue[];
 
+type SearchInput<T> = [T] extends [SearchValue] ? T : SearchValue;
+
 /** Where a link or navigation goes, besides the pattern itself. */
 export type TargetOptions<R extends AnyRouter, P extends string> = TargetOptionsOf<R, NoInfer<P>>;
 
 // Only the pattern decides which route a target is: inferring it from `params` as well widens it to a union.
 type TargetOptionsOf<R extends AnyRouter, P extends string> = {
-  /** Query values; each is optional, since a route's search function supplies defaults. */
-  readonly search?: { readonly [K in keyof RouteSearch<R, P>]?: SearchValue } | undefined;
+  /**
+   * Query values; each is optional, since a route's search function supplies defaults. A value has the
+   * type the search function returns for it, or any {@link SearchValue} when that type is not one.
+   */
+  readonly search?:
+    | { readonly [K in keyof RouteSearch<R, P>]?: SearchInput<RouteSearch<R, P>[K]> | undefined }
+    | undefined;
   /** The fragment, with or without the leading `#`. */
   readonly hash?: string | undefined;
 } & (HasRequiredParams<P> extends true
