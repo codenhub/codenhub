@@ -33,7 +33,7 @@ beforeEach(async () => {
   await writeFile(path.join(project, "app", "show.html"), '<button class="btn">Save</button>\n');
   await writeFile(
     path.join(project, "frisket.config.mjs"),
-    'export default { sources: [{ name: "x", delivery: { replaces: ["x"] }, isClass: (w) => w === "btn", css: (found) => [...found].map((c) => "." + c + "{}").join("") }] };\n',
+    'export default { sources: [{ name: "x", delivery: { replaces: ["x"] }, isClass: (w) => w === "btn", css: (found) => [...found].map((c) => "." + c + "{color:red}").join("") }] };\n',
   );
   stderr = [];
   opened = [];
@@ -87,7 +87,7 @@ describe("the temporary file", () => {
     expect(await build()).toBe(0);
     expect(temporaries()).toHaveLength(2);
     expect(await readFile(taken, "utf8")).toBe("someone else's");
-    expect(await readFile(path.join(project, "app.css"), "utf8")).toContain(".btn{}");
+    expect(await readFile(path.join(project, "app.css"), "utf8")).toContain(".btn{color:red}");
   });
 
   // The previous stylesheet stays whole, and the message names the --output, not the temporary file.

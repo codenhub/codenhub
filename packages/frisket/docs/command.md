@@ -34,7 +34,7 @@ On success it prints the output's full path and size on one line, `/home/me/site
 | `-o`, `--output <file>`  | The stylesheet to write, in place of the configuration's `output`. One of the two is required. Missing parent folders are created.           |
 | `--config <file>`        | The config file to read. By default, the first of `frisket.config.js`, `.mjs`, `.ts`, and `.mts` in the current folder.                      |
 | `--report <file>`        | Also write what was removed, and why, as JSON, in place of the configuration's [`report`](configuration.md#report).                          |
-| `--no-minify`            | Write one declaration to a line, for reading the output.                                                                                     |
+| `--no-minify`            | Write one declaration to a line, for reading the output, rather than minify it.                                                              |
 | `--help`                 | Print the usage and exit.                                                                                                                    |
 | `--version`              | Print the installed version of `frisket` and exit.                                                                                           |
 
@@ -53,7 +53,19 @@ The output holds, in order:
 
 It writes nothing else, and no cascade layer order of its own, so trimming a stylesheet leaves its layers as it ordered them. A package source that writes into layers states their order in its own CSS, as `@codenhub/styles` and `@codenhub/icons` do.
 
-The command writes each source's CSS as the source returns it: minified for `@codenhub/styles` and `@codenhub/icons`, and as written for a `css(file)` stylesheet, comments and spacing included. It does not minify anything itself; let your asset pipeline do that for a stylesheet of your own. `--no-minify` does the opposite: it lays out the whole file one declaration to a line, which helps when you want to see what was kept.
+The command minifies the whole file with [Lightning CSS](https://lightningcss.dev) when your project has installed it:
+
+```sh
+npm install -D lightningcss
+```
+
+`frisket` lists it as an optional peer rather than a dependency, so a project that builds through Vite or PostCSS, which minify on their own, never installs its native binary. Without it, the command writes each source's CSS as the source returns it, minified for `@codenhub/styles` and `@codenhub/icons` and as written for a `css(file)` stylesheet, and says so on stderr on every build, still exiting with `0`:
+
+```text
+frisket: the stylesheet is not minified, since lightningcss is not installed; add it to the project's dev dependencies to minify it.
+```
+
+A stylesheet Lightning CSS cannot parse fails the build with its error, rather than losing the rules it could not read. `--no-minify` does the opposite of minifying: it lays out the whole file one declaration to a line, which helps when you want to see what was kept, and leaves Lightning CSS out.
 
 A `css(file)` stylesheet's relative paths are rewritten to reach the same files from the output, as [Configuration](configuration.md#where-its-css-goes) explains.
 
@@ -109,12 +121,13 @@ It takes the configuration the command reads, checked the same way, and options 
 | `content` | Files or globs to read for classes, added to the configuration's `content`, as `--content` is.                                                                                                 |
 | `cwd`     | The folder `content` and `output` are read from. The working directory by default. A `css(file)` path is still read from the working directory.                                                |
 | `output`  | Where you will write the stylesheet. It is never read for classes, and a `css(file)` stylesheet's relative paths are rewritten to reach their files from it. Without it, they stay as written. |
-| `minify`  | `false` lays the stylesheet out one declaration to a line, as `--no-minify` does. `true` by default.                                                                                           |
+| `minify`  | `false` lays the stylesheet out one declaration to a line, as `--no-minify` does. `true`, the default, minifies it with Lightning CSS when it is installed.                                    |
 
-It returns an object with two fields:
+It returns an object with three fields:
 
 - **`css`**: the stylesheet the command would write. It starts with the same head comment, so no route reads it back for classes wherever you write it.
 - **`report`**: what the build removed and why, in the shape of the [report](configuration.md#report) file, whether or not the configuration names `report`.
+- **`notices`**: the lines the command would print on stderr without failing, such as the one for a missing `lightningcss`, so your script decides where they go. Empty when there is nothing to say.
 
 `build()` writes no file, so it never refuses one: checking what it overwrites is up to the script. It fails as the command does, by throwing the error the command prints, on a `content` entry that matches no file or one it cannot read.
 
@@ -169,6 +182,11 @@ Every failure prints one line to standard error, starting with `frisket:`, write
 - A package's source that rejects its options fails earlier, while the config loads, so its message follows `cannot load frisket.config.mjs:`, as in `cannot load frisket.config.mjs: unknown aesthetic "glas"; choose from …`.
 - `@acme/ui: its CSS is undefined, not a string.` — a source returned something other than CSS text, which is a bug in that source; report it to its package.
 - `./src/app.css:4: no source composes "btn"` — a `@compose` in a `css(file)` stylesheet the command cannot expand. [Composing classes](composing.md#errors) lists each message.
+
+**Minifying**
+
+- `lightningcss cannot minify the stylesheet: …` — followed by Lightning CSS's reason, usually a source that returned CSS it cannot parse. Build with `--no-minify` to read what the sources returned.
+- `cannot load lightningcss: …` — the package is installed but cannot load, as when its native binary for this platform is missing. Reinstall it, or remove it to write the stylesheet unminified.
 
 ## Next
 

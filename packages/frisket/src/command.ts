@@ -18,6 +18,7 @@ import {
   shownByKeep,
 } from "./claims.ts";
 import { CONFIG_FILES, loadConfig } from "./config.ts";
+import { minify } from "./minify.ts";
 import { createTemporary, replaceFile, systemReason } from "./output.ts";
 import { fileOf, rebase } from "./rebase.ts";
 import {
@@ -84,8 +85,12 @@ export async function run(argv: readonly string[], io: CliIo): Promise<number> {
     } else if (parsed === "version") {
       io.stdout(readVersion());
     } else {
-      const { output, report } = await buildFile(parsed, io);
+      const { output, report, notices } = await buildFile(parsed, io);
       const { size } = await fs.stat(output);
+
+      for (const notice of notices) {
+        io.stderr(`${BIN}: ${notice}`);
+      }
 
       io.stdout(`${output} ${size} bytes`);
       if (report !== undefined) {
@@ -240,7 +245,10 @@ export interface BuildOptions {
    * it. Without it, those paths stay as each stylesheet wrote them. `build()` writes no file.
    */
   readonly output?: string;
-  /** Whether to keep the CSS as the sources return it, rather than one declaration to a line. Defaults to `true`. */
+  /**
+   * Whether to minify the stylesheet with `lightningcss`, when the project has installed it, rather
+   * than lay it out one declaration to a line. Defaults to `true`.
+   */
   readonly minify?: boolean;
 }
 
@@ -250,6 +258,11 @@ export interface BuildResult {
   readonly css: string;
   /** What the build removed and why, as `--report` writes it, whether or not the configuration names `report`. */
   readonly report: Report;
+  /**
+   * What the command prints on stderr without failing, such as that the stylesheet is not minified
+   * since `lightningcss` is not installed. Empty when there is nothing to say.
+   */
+  readonly notices: readonly string[];
 }
 
 /**
@@ -263,7 +276,7 @@ export async function build(config: Config, options: BuildOptions = {}): Promise
   const cwd = options.cwd ?? process.cwd();
   const output = options.output === undefined ? undefined : path.resolve(cwd, options.output);
 
-  const { css, report } = await buildCss(checked, {
+  const { css, report, notices } = await buildCss(checked, {
     entries: [...(checked.content ?? []), ...(options.content ?? [])],
     cwd,
     output: output === undefined ? undefined : await resolvedOutput(output),
@@ -273,13 +286,17 @@ export async function build(config: Config, options: BuildOptions = {}): Promise
     nodeVersion: process.versions.node,
   });
 
-  return { css, report: report! };
+  return { css, report: report!, notices };
 }
 
 async function buildFile(
   options: CommandOptions,
   io: CliIo,
-): Promise<{ output: string; report: { file: string; summary: string } | undefined }> {
+): Promise<{
+  output: string;
+  report: { file: string; summary: string } | undefined;
+  notices: readonly string[];
+}> {
   assertNodeVersion(io.nodeVersion);
 
   const config = await loadConfig(options.config, io.cwd, "or name it with --config");
@@ -302,7 +319,7 @@ async function buildFile(
     await reportOrFail(reportGiven!, () => assertReportReplaceable(reportFile));
   }
 
-  const { css, report } = await buildCss(config, {
+  const { css, report, notices } = await buildCss(config, {
     entries,
     cwd: io.cwd,
     output: await resolvedOutput(output),
@@ -314,11 +331,11 @@ async function buildFile(
 
   await writeOutput(css, output, given);
   if (reportFile === undefined || report === undefined) {
-    return { output, report: undefined };
+    return { output, report: undefined, notices };
   }
   await reportOrFail(reportGiven!, () => writeReport(reportFile, report));
 
-  return { output, report: { file: reportFile, summary: report.summary } };
+  return { output, report: { file: reportFile, summary: report.summary }, notices };
 }
 
 // Runs `step` on the report file, failing with a message that names it as given.
@@ -352,7 +369,7 @@ async function buildCss(
     isReporting: boolean;
     nodeVersion: string;
   },
-): Promise<{ css: string; report: Report | undefined }> {
+): Promise<{ css: string; report: Report | undefined; notices: readonly string[] }> {
   const { entries, cwd, output, given } = options;
 
   assertNodeVersion(options.nodeVersion);
@@ -386,10 +403,12 @@ async function buildCss(
 
   const unreferenced = isDropping ? dropUnreferenced(written, names, keep.patterns) : { sheets: written, dropped: [] };
   const body = unreferenced.sheets.join("");
+  const minified = options.shouldMinify ? await minify(body) : { css: format(parse(body)), notice: undefined };
 
   return {
-    css: `${HEAD}\n${options.shouldMinify ? body : format(parse(body))}`,
+    css: `${HEAD}\n${minified.css}`,
     report: options.isReporting ? reportOf(selectors, unreferenced.dropped) : undefined,
+    notices: minified.notice === undefined ? [] : [minified.notice],
   };
 }
 

@@ -4,10 +4,19 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { build as buildCss, run } from "./command.ts";
+import type * as MinifyModule from "./minify.ts";
+import { minify, NOT_MINIFIED } from "./minify.ts";
 import { defineConfig } from "./source.ts";
+
+/* The tests read what was trimmed, so the stylesheet is left as the sources
+   wrote it unless a test asks Lightning CSS for it. */
+vi.mock(import("./minify.ts"), async (actual) => ({
+  ...(await actual()),
+  minify: vi.fn(async (css: string) => ({ css, notice: undefined })),
+}));
 
 const manifest = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8")) as {
   version: string;
@@ -67,6 +76,7 @@ const canSymlink = await (async () => {
 })();
 
 beforeEach(async () => {
+  vi.mocked(minify).mockClear();
   root = await mkdtemp(path.join(tmpdir(), "frisket-command-"));
   project = path.join(root, "project");
   await mkdir(path.join(project, "app", "views"), { recursive: true });
@@ -569,6 +579,34 @@ export default { sources: [css(${JSON.stringify(path.join(project, "app.src.css"
     expect(css).toContain("@layer components {\n  .btn {\n    --styles:1;\n  }\n");
   });
 
+  it("minifies with Lightning CSS, which merges what it can", async () => {
+    const { minify: real } = await vi.importActual<typeof MinifyModule>("./minify.ts");
+    vi.mocked(minify).mockImplementationOnce(real);
+
+    expect(await build("build", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(0);
+
+    expect(await readOutput()).toBe(`/*! frisket */\n@layer components{.btn,.primary{--styles:1}}@layer utilities;`);
+    expect(stderr).toEqual([]);
+  });
+
+  it("writes the stylesheet as the sources return it, and says why, without Lightning CSS", async () => {
+    vi.mocked(minify).mockImplementationOnce(async (css) => ({ css, notice: NOT_MINIFIED }));
+
+    expect(await build("build", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(0);
+
+    expect(await readOutput()).toBe(
+      `/*! frisket */\n@layer components{.btn{--styles:1}.primary{--styles:1}}@layer utilities{}`,
+    );
+    expect(stderr).toEqual([`frisket: ${NOT_MINIFIED}`]);
+  });
+
+  it("leaves Lightning CSS out with --no-minify", async () => {
+    expect(await build("build", "-c", "app/views/**/*.html", "-o", "app.css", "--no-minify")).toBe(0);
+
+    expect(minify).not.toHaveBeenCalled();
+    expect(stderr).toEqual([]);
+  });
+
   it("creates the output's parent directories", async () => {
     expect(await build("build", "-c", "app/views/**/*.html", "-o", "public/assets/app.css")).toBe(0);
     expect(await readOutput("public/assets/app.css")).toContain(".btn{");
@@ -631,6 +669,17 @@ describe("build()", () => {
 
     expect(css).toBe(`/*! frisket */\n@layer components{.btn{--api:1}.primary{--api:1}}`);
     expect(await readdir(project)).not.toContain("app.css");
+  });
+
+  it("returns what the command would print on stderr as notices", async () => {
+    vi.mocked(minify).mockImplementationOnce(async (css) => ({ css, notice: NOT_MINIFIED }));
+
+    const { notices } = await buildCss(
+      { sources: await sourcesOf("api") },
+      { cwd: project, content: ["app/views/**/*.html"] },
+    );
+
+    expect(notices).toEqual([NOT_MINIFIED]);
   });
 
   it("reads the configuration's content beside its own, and formats with minify: false", async () => {
