@@ -50,7 +50,7 @@ The data stays with each package: which classes exist, their bodies, and their r
 
 ## The command
 
-`frisket build -c <glob> -o <file>`, in `src/command.ts`, run from `src/cli.ts`, reads its sources from the first of `frisket.config.js`, `.mjs`, `.ts`, and `.mts` in the working directory, or the file `--config` names, reads the configuration's `content` and each `-c` entry, hands each source the words it claims, and writes one stylesheet: the head comment `/*! frisket */`, `LAYER_ORDER`, then each source's CSS in the configuration's order.
+`frisket build -c <glob> -o <file>`, in `src/command.ts`, run from `src/cli.ts`, reads its sources from the first of `frisket.config.js`, `.mjs`, `.ts`, and `.mts` in the working directory, or the file `--config` names, reads the configuration's `content` and each `-c` entry, hands each source the words it claims, and writes one stylesheet: the head comment `/*! frisket */`, then each source's CSS in the configuration's order.
 
 - It skips a file that starts with that head or that a source's `isCopy` claims, and never reads its output.
 - It rewrites a plain stylesheet's relative `@import` and `url()` paths to reach the same files from the output (`src/rebase.ts`).
