@@ -2,7 +2,7 @@
 title: Presets
 description: Cada fallo que reconocen los presets del navegador, de Node.js, de HTTP y de Supabase, con su clave de traducción, y lo que deja fuera cada preset.
 order: 4
-source: 176c43fc5f1b9ee9aa52b37c0b9ea5882e632a2d
+source: b41029ffeebcfcb4406a0a58cfa20a8779855c92
 ---
 
 # Presets
@@ -74,6 +74,7 @@ Notas:
 
 - **Nada es reintentable.** Un `fetch` fallido se ve igual si la conexión nunca se abrió que si la respuesta se perdió después de que el servidor procesó la solicitud, como pasa con un bloqueo de CORS o una conexión caída. Un `TimeoutError` de `AbortSignal.timeout()` puede dispararse después de que el servidor recibió la solicitud. Los mensajes le piden a quien lee que revise si la acción se completó antes de volver a intentarlo.
 - **Un chunk fallido suele ser una pestaña que quedó abierta durante un deploy**: la página pide un archivo que el nuevo deploy eliminó. El mensaje le dice a quien lee que recargue la página. Siempre hay alguien con esa pestaña abierta desde el jueves pasado. `ChunkLoadError` es lo que lanza webpack; Vite y otros bundlers que usan `import()` nativo producen el mensaje del navegador.
+- **Los nombres solo coinciden con un `DOMException`**, la clase que lanza el navegador, así que tu propia `class NotFoundError` o el `TimeoutError` de una biblioteca se quedan en `"unknown"`. `ChunkLoadError` es la excepción: webpack lanza su propia clase con ese nombre. Consulta [Salvedades](caveats.md#los-nombres-de-los-presets-solo-coinciden-con-los-errores-de-la-propia-plataforma).
 - **`AbortError` suele ser deliberado.** También se dispara cuando tu propio código cancela una solicitud, como la limpieza de un efecto o una búsqueda nueva que reemplaza a una anterior. Consulta [Salvedades](caveats.md#las-solicitudes-canceladas-también-son-errores).
 
 ## Node.js
@@ -110,6 +111,7 @@ Notas:
 - **Solo son reintentables los fallos anteriores a establecer una conexión**: conexión rechazada, una dirección que no se resolvió, un host inalcanzable, un timeout de conexión. Un reset, un socket cerrado o un timeout de respuesta pueden venir después de una solicitud que el otro lado ya procesó. `ETIMEDOUT` tampoco es reintentable, porque Node.js lo lanza tanto para un intento de conexión como para un socket que ya transportó la solicitud.
 - **No se cubren:** los códigos del sistema de archivos, como `ENOENT`, porque el mensaje correcto depende de lo que estaba haciendo la aplicación, ni los códigos de certificados TLS, que solo puede arreglar quien opera el servicio.
 - **`TimeoutError` y `AbortError` también son nombres del preset del navegador.** Son los nombres de `DOMException` que lanza un `AbortSignal`, como en `fetch(url, { signal: AbortSignal.timeout(5000) })`. El código de servidor debería usar este preset para ellos: el mensaje de `TimeoutError` del preset del navegador le dice a quien lee que revise su conexión a internet. Cuando fusionas los dos, gana el que se fusionó último.
+- **`TimeoutError` solo coincide con un `DOMException`**, así que el `TimeoutError` propio de una biblioteca, que puede saltar antes de que se envíe una solicitud, se queda en `"unknown"`. `AbortError` coincide con cualquier error que tenga ese nombre, porque el `AbortError` que lanza Node.js desde `timers/promises`, los streams y `fs` es un `Error` común.
 - Los códigos se observaron en Node.js 24 y 26. Otros runtimes de servidor, como Deno o Bun, pueden informar los fallos de red de otra manera.
 
 ## HTTP

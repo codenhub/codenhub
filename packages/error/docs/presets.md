@@ -73,6 +73,7 @@ Notes:
 
 - **Nothing is retryable.** A failed `fetch` looks the same whether the connection never opened or the response was lost after the server acted on the request, as a CORS block or a dropped connection does. A `TimeoutError` from `AbortSignal.timeout()` can fire after the server received the request. The messages ask the reader to check whether the action went through before trying again.
 - **A failed chunk is usually a tab left open across a deploy**: the page asks for a file the new deploy removed. The message tells the reader to reload. Somebody always has that tab open from last Thursday. `ChunkLoadError` is what webpack throws; Vite and other bundlers that use native `import()` produce the browser's message.
+- **The names match only a `DOMException`**, the class the browser raises, so your own `class NotFoundError` or a library's `TimeoutError` stays `"unknown"`. `ChunkLoadError` is the exception: webpack throws its own class with that name. See [Caveats](caveats.md#preset-names-match-only-the-platforms-own-errors).
 - **`AbortError` is often deliberate.** It also fires when your own code cancels a request, such as an effect cleanup or a newer search replacing an older one. See [Caveats](caveats.md#cancelled-requests-are-errors-too).
 
 ## Node.js
@@ -109,6 +110,7 @@ Notes:
 - **Only failures before a connection is made are retryable**: refused, an address that did not resolve, an unreachable host, a connection timeout. A reset, a closed socket, or a response timeout can follow a request the other side already acted on. `ETIMEDOUT` is not retryable either, because Node.js raises it both for a connection attempt and for a socket that already carried the request.
 - **Not covered:** filesystem codes such as `ENOENT`, because the right message depends on what the application was doing, and TLS certificate codes, which only an operator can fix.
 - **`TimeoutError` and `AbortError` are also browser preset names.** They are the `DOMException` names an `AbortSignal` raises, as in `fetch(url, { signal: AbortSignal.timeout(5000) })`. Server code should use this preset for them: the browser preset's `TimeoutError` message tells the reader to check their internet connection. When you merge both, the one merged last wins.
+- **`TimeoutError` matches only a `DOMException`**, so a library's own `TimeoutError`, which can fire before a request is sent, stays `"unknown"`. `AbortError` matches any error with that name, because the `AbortError` Node.js raises from `timers/promises`, streams, and `fs` is a plain `Error`.
 - The codes were observed on Node.js 24 and 26. Other server runtimes, such as Deno or Bun, may report network failures differently.
 
 ## HTTP

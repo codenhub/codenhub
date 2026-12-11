@@ -9,6 +9,18 @@ import type { ErrorRegistry, ReadonlyErrorRegistry } from "./types";
 
 type RegistryBuckets = Pick<ErrorRegistry, "codes" | "names" | "messages" | "prefixes" | "patterns">;
 
+// A DOMException's numeric code is never read, so a code that only a DOMException may match would never match.
+const createBuckets = (): RegistryBuckets => ({
+  codes: createFeedbackMapBucket({
+    normalizeIdentifier: normalizeExactErrorIdentifier,
+    acceptsDomExceptionOnly: false,
+  }),
+  names: createFeedbackMapBucket({ normalizeIdentifier: normalizeExactErrorIdentifier, acceptsDomExceptionOnly: true }),
+  messages: createFeedbackMapBucket({ normalizeIdentifier: normalizeErrorMessage, acceptsDomExceptionOnly: true }),
+  prefixes: createPrefixBucket(),
+  patterns: createPatternBucket(),
+});
+
 interface RegistryBucketMethods {
   /** Methods required on the identifier-keyed `codes`, `names`, and `messages` buckets. */
   readonly bucketMethods: readonly PropertyKey[];
@@ -113,11 +125,7 @@ const copyRegistryEntries = (
  * registry interface, or if any preset contains an invalid identifier, pattern, or feedback field.
  */
 export const createErrorRegistry = (presets?: readonly (ErrorRegistry | ReadonlyErrorRegistry)[]): ErrorRegistry => {
-  const codes = createFeedbackMapBucket(normalizeExactErrorIdentifier);
-  const names = createFeedbackMapBucket(normalizeExactErrorIdentifier);
-  const messages = createFeedbackMapBucket(normalizeErrorMessage);
-  const prefixes = createPrefixBucket();
-  const patterns = createPatternBucket();
+  const { codes, names, messages, prefixes, patterns } = createBuckets();
 
   const registry: ErrorRegistry = {
     codes,
@@ -137,13 +145,7 @@ export const createErrorRegistry = (presets?: readonly (ErrorRegistry | Readonly
         throw new TypeError("Error registry merge source must implement the readable registry interface.");
       }
 
-      const stagedRegistry: RegistryBuckets = {
-        codes: createFeedbackMapBucket(normalizeExactErrorIdentifier),
-        names: createFeedbackMapBucket(normalizeExactErrorIdentifier),
-        messages: createFeedbackMapBucket(normalizeErrorMessage),
-        prefixes: createPrefixBucket(),
-        patterns: createPatternBucket(),
-      };
+      const stagedRegistry = createBuckets();
 
       copyRegistryEntries(sourceRegistry, stagedRegistry);
       copyRegistryEntries(stagedRegistry, registry);

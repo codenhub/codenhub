@@ -1,7 +1,7 @@
 ---
 title: Registros
 description: Os cinco buckets, como os identificadores são comparados, qual correspondência vence e quando usar um registro próprio em vez do global.
-source: 3f52638c8f4bb0823cc07d373d4a510de2a64883
+source: 14a876eea915d7044dfcd0e09a38053dc7f66019
 order: 3
 ---
 
@@ -22,12 +22,13 @@ registry.codes.add("E_RATE_LIMIT", {
 });
 ```
 
-| Campo         | Obrigatório | Significado                                                                                                           |
-| ------------- | ----------- | --------------------------------------------------------------------------------------------------------------------- |
-| `message`     | Sim         | O texto que as pessoas veem. Escreva o que aconteceu e o que fazer em seguida.                                        |
-| `messageKey`  | Não         | Uma chave de tradução. Qualquer string não vazia, então dá para reaproveitar as chaves que o seu catálogo já tem.     |
-| `source`      | Não         | Um rótulo para a origem da falha. Qualquer string não vazia.                                                          |
-| `isRetryable` | Não         | Se a chamada que falhou pode ser repetida como está. O padrão é `false`; veja [O AppError](app-error.md#isretryable). |
+| Campo              | Obrigatório | Significado                                                                                                                  |
+| ------------------ | ----------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `message`          | Sim         | O texto que as pessoas veem. Escreva o que aconteceu e o que fazer em seguida.                                               |
+| `messageKey`       | Não         | Uma chave de tradução. Qualquer string não vazia, então dá para reaproveitar as chaves que o seu catálogo já tem.            |
+| `source`           | Não         | Um rótulo para a origem da falha. Qualquer string não vazia.                                                                 |
+| `isRetryable`      | Não         | Se a chamada que falhou pode ser repetida como está. O padrão é `false`; veja [O AppError](app-error.md#isretryable).        |
+| `domExceptionOnly` | Não         | Se a entrada só corresponde a um `DOMException`. O padrão é `false`; veja [mais abaixo](#corresponder-só-a-um-domexception). |
 
 As entradas são verificadas e copiadas quando você as adiciona. Uma `message` vazia, ou um campo do tipo errado, lança `TypeError` ali mesmo, na inicialização, e não mais tarde, no meio do tratamento de algum outro erro.
 
@@ -47,7 +48,7 @@ registry.patterns.add(/\(os error 5\)$/, { code: "files.permissionDenied" });
 
 Uma correspondência com um alias recebe o código que ele nomeia e o `message`, o `messageKey`, o `source` e o `isRetryable` desse código. O `type` continua sendo o que a correspondência merece: `"heuristic"` para o pattern, `"known"` para o nome. Assim, o `NotAllowedError` do navegador e um `Access is denied. (os error 5)` do Rust chegam à tela como `code: "files.permissionDenied"`, e uma decisão por esse código cobre os dois.
 
-- Um alias guarda só `code`. Um `messageKey`, `source` ou `isRetryable` ao lado dele lança `TypeError`, já que nunca seria usado. Uma entrada com `message` é feedback comum, e um `code` ao lado dela é ignorado, então uma linha lida de uma tabela que traz o próprio código continua sendo registrada como antes de os aliases existirem.
+- Um alias guarda só `code`, e `domExceptionOnly` quando ele deve corresponder só a um `DOMException`. Um `messageKey`, `source` ou `isRetryable` ao lado dele lança `TypeError`, já que nunca seria usado. Uma entrada com `message` é feedback comum, e um `code` ao lado dela é ignorado, então uma linha lida de uma tabela que traz o próprio código continua sendo registrada como antes de os aliases existirem.
 - O código é procurado quando um erro é criado, não quando o alias é adicionado, então os aliases e as palavras que eles nomeiam podem vir de registros diferentes, combinados em qualquer ordem.
 - Um alias cujo código não está registrado, ou que nomeia outro alias, não corresponde a nada. A busca segue como se ele não existisse: para a próxima regra daquele erro e depois para os erros embrulhados nele. Um alias nunca mostra texto bruto.
 
@@ -71,7 +72,7 @@ Todo bucket tem os mesmos métodos para escrever e ler:
 - `addList(entries)` adiciona uma lista de pares `[identifier, feedback]`. Ele verifica a lista inteira antes de adicionar qualquer coisa, então um erro na quinta entrada deixa o bucket como estava.
 - `delete(identifier)` remove uma entrada e devolve `true` se havia uma para remover.
 - `clear()` esvazia o bucket.
-- `values()` devolve todas as entradas. Os buckets `codes`, `names` e `messages` devolvem pares `[identifier, feedback]` na ordem em que foram adicionados. O bucket `prefixes` devolve objetos com um campo `prefix` ao lado do feedback, do prefixo mais longo para o mais curto. O bucket `patterns` devolve objetos com um campo `pattern`, na ordem em que foram adicionados.
+- `values()` devolve todas as entradas. Os buckets `codes`, `names` e `messages` devolvem pares `[identifier, feedback]` na ordem em que foram adicionados. O bucket `prefixes` devolve objetos com um campo `prefix` ao lado do feedback, do prefixo mais longo para o mais curto. O bucket `patterns` devolve objetos com um campo `pattern`, na ordem em que foram adicionados, com um pattern adicionado de novo movido para o fim.
 
 Os buckets `codes`, `names` e `messages` também têm `get(identifier)`, que devolve o feedback de um identificador, ou `undefined`.
 
@@ -82,11 +83,21 @@ Cada bucket dá uma pequena arrumada nos identificadores antes de compará-los, 
 - **Códigos e nomes** têm os espaços das pontas removidos e, fora isso, são comparados exatamente, incluindo maiúsculas e pontuação. Um `code` numérico, como um status HTTP, é comparado como texto, então `{ code: 404 }` corresponde a um `"404"` registrado.
 - **Mensagens e prefixos** têm os espaços das pontas removidos, e todo `.`, `!`, `?` e espaço no final é retirado, então `"Upload failed"`, `"Upload failed."` e `"Upload failed!! "` são o mesmo identificador. A comparação diferencia maiúsculas de minúsculas: `"upload failed"` não corresponde.
 - **Prefixos** correspondem quando a mensagem começa com o prefixo. Quando vários correspondem, o mais longo vence.
-- **Patterns** rodam contra a mensagem crua, na ordem em que foram adicionados, e o primeiro que corresponder vence. As flags `g` e `y` são removidas quando um pattern é adicionado, porque elas fazem o `test()` lembrar a última posição e dar respostas diferentes para o mesmo texto. Use a flag `i` para comparar sem diferenciar maiúsculas de minúsculas.
+- **Patterns** rodam contra a mensagem crua, e vence o último adicionado que corresponder, então um pattern que você adiciona depois do merge de um preset tem precedência sobre os do preset. As flags `g` e `y` são removidas quando um pattern é adicionado, porque elas fazem o `test()` lembrar a última posição e dar respostas diferentes para o mesmo texto. Use a flag `i` para comparar sem diferenciar maiúsculas de minúsculas.
 
 Um `DOMException` é comparado como qualquer outro erro, por nome, mensagem, prefixo e pattern, exceto pelo `code` numérico, que é pulado. Esse é um número legado (`20` para `AbortError`, por exemplo), da época em que as Web APIs numeravam os seus erros, e esse número, de outro modo, corresponderia a códigos que não têm nada a ver.
 
-Adicionar um identificador que já existe substitui o feedback dele. Para patterns, "o mesmo" quer dizer o mesmo source e as mesmas flags.
+Adicionar um identificador que já existe substitui o feedback dele. Para patterns, "o mesmo" quer dizer o mesmo source e as mesmas flags, e o pattern adicionado de novo conta como o último adicionado.
+
+### Corresponder só a um DOMException
+
+`domExceptionOnly: true` faz uma entrada corresponder só a um `DOMException`, a classe que navegadores e o Node.js lançam para falhas das Web APIs. Qualquer outro erro com o mesmo nome ou mensagem passa reto pela entrada, como se ela não estivesse registrada:
+
+```ts
+registry.names.add("NotAllowedError", { code: "files.permissionDenied", domExceptionOnly: true });
+```
+
+O `NotAllowedError` do navegador agora aparece como `files.permissionDenied`, e a sua própria `class NotAllowedError` não. Os nomes de `DOMException` do preset de navegador e o `TimeoutError` do preset do Node.js carregam a flag pelo mesmo motivo; veja [Presets](presets.md#navegador). Funciona em feedback e em um alias, em todos os buckets exceto `codes`, que lança `TypeError` para ela, já que o código de um `DOMException` nunca é lido.
 
 ## Qual correspondência vence
 

@@ -2,7 +2,7 @@
 title: Salvedades y limitaciones
 description: Lo que ErrorKit no hace, las sorpresas que puede darte y cómo resolver cada una.
 order: 8
-source: 4c367c180890188e093200e8d863a5e6d890279f
+source: d35b494ba0efe1df141429f6def1d1f614da9bde
 ---
 
 # Salvedades y limitaciones
@@ -23,7 +23,7 @@ Todo lo que hay en esta página es deliberado, y cada punto ya sorprendió a alg
 
 **Por qué:** `code` nombra el mapeo que clasificó el error, así que una rama que dependa de él solo ve códigos que alguien describió. Conservar el código crudo, además, enviaría al cliente en `toJSON()` cualquier código que haya producido una base de datos o un servicio.
 
-**En su lugar:** lanza tus propios errores a partir de un único objeto de códigos, para que una errata sea un error de tipos, o comprueba los códigos en una prueba; consulta [Recetas](recipes.md#crear-tus-propios-errores).
+**En su lugar:** define tus códigos con `defineErrors`, para que una errata sea un error de tipos y los errores que lanzas conserven su código sin ningún registro; consulta [Recetas](recipes.md#crear-tus-propios-errores).
 
 ## El registro global es estado compartido
 
@@ -47,11 +47,13 @@ Todo lo que hay en esta página es deliberado, y cada punto ya sorprendió a alg
 
 **En su lugar:** fusiona primero los presets y agrega tus propios mapeos al final. Cuando dos fuentes usan los mismos códigos para cosas distintas, dale a cada una su propio registro; consulta [Registros](registries.md#el-registro-global-o-uno-propio).
 
-## Los nombres coinciden con cualquier error que tenga ese nombre
+## Los nombres de los presets solo coinciden con los errores de la propia plataforma
 
-**Qué pasa:** con el preset del navegador o el de Node.js fusionado, cualquier error cuyo `name` sea `TimeoutError` se clasifica como el de ese preset, incluidos los errores de una biblioteca que casualmente usa el mismo nombre de clase. El preset del navegador hace lo mismo con `NotFoundError` y sus demás nombres.
+**Qué pasa:** los nombres del preset del navegador, como `NotFoundError` y `TimeoutError`, y el `TimeoutError` del preset de Node.js, solo coinciden con un `DOMException`. Tu propia `class NotFoundError`, o el `TimeoutError` de una biblioteca como el que lanza ky, es `"unknown"` aunque el preset esté fusionado, salvo que otro mapeo coincida con él. `ChunkLoadError`, y el `AbortError` del preset de Node.js, siguen coincidiendo con cualquier error que tenga ese nombre.
 
-**En su lugar:** clasifica los errores de esa biblioteca contra un registro sin el preset, o registra un código más específico para ellos.
+**Por qué:** el mismo nombre significa cosas distintas en lugares distintos. De lo contrario, el `NotFoundError` de una aplicación para un registro que falta diría "We couldn't find something this needs. Try again, and reload the page", y el timeout de una biblioteca que saltó antes de que saliera la solicitud le pediría al lector que compruebe si se completó.
+
+**En su lugar:** registra tus propias clases por nombre, como cualquier otro mapeo. Un nombre que agregas sin `domExceptionOnly` coincide con cualquier error que tenga ese nombre, así que agrégalo en un registro propio cuando también atraparía los errores del navegador; consulta [Registros](registries.md#el-registro-global-o-uno-propio).
 
 ## Las solicitudes canceladas también son errores
 
@@ -104,6 +106,12 @@ Cada mapeo de los presets tiene un `messageKey` estable, pero ErrorKit solo incl
 **Qué pasa:** enviar un `AppError` mediante `postMessage`, `structuredClone` o IndexedDB le entrega al otro lado un `Error` común sin `type`, `code` ni los demás campos, y en algunos motores con el `cause` crudo adjunto.
 
 **En su lugar:** envía `error.toJSON()` y reconstrúyelo con `appErrorFromJSON` del otro lado; consulta [El AppError](app-error.md#enviar-un-error-a-otro-entorno).
+
+## Un Result fallido no puede salir del servidor tal cual
+
+**Qué pasa:** una función `load` de SvelteKit que devuelve un `Result` funciona mientras su llamada sale bien, y rompe la página con `Cannot stringify arbitrary non-POJOs` la primera vez que devuelve un `Err`, porque el `AppError` de adentro no es un dato plano. Enviado como JSON común, llega como un objeto pelado que `isAppError` rechaza.
+
+**En su lugar:** describe `AppError` en el hook `transport` de SvelteKit, o envía `error.toJSON()`; consulta [El AppError](app-error.md#del-servidor-a-la-página).
 
 ## Los patrones que escribes pueden ser lentos
 

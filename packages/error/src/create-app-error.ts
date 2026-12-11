@@ -49,7 +49,8 @@ const APP_ERROR_INSTANCES = new WeakSet<object>();
 
 const DETAILS_MAX_DEPTH = 8;
 
-const isPlainObject = (value: object): boolean => {
+/** @internal */
+export const isPlainObject = (value: object): boolean => {
   const prototype: unknown = Object.getPrototypeOf(value);
 
   // A prototype whose own prototype is null is `Object.prototype` from any realm.

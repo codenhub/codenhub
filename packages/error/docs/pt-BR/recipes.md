@@ -1,7 +1,7 @@
 ---
 title: Receitas
 description: Exemplos completos para fetch e códigos de status HTTP, chamadas ao Supabase, os seus próprios códigos de erro, novas tentativas seguras, traduções, envio para um error tracker e testes.
-source: dafb18aafc4badff0516e1a1c33f780b45206f6d
+source: b9ad565e42cc94cead1cfecd29688036185a307c
 order: 7
 ---
 
@@ -74,25 +74,32 @@ Erros de banco funcionam do mesmo jeito: `supabase.from("projects").insert(row)`
 
 Um erro que você lança com um código é tão bom quanto o registro dele. `err({ code: "project.name_mising" })`, com um erro de digitação ou com um mapeamento que ninguém adicionou, é um erro `"unknown"` cujo `code` é `null`, e uma checagem `error.code === "project.name_missing"` nunca dispara. Nada te avisa, e um erro de digitação de uma letra passa batido pelo code review.
 
-Mantenha os seus códigos e o feedback deles em um único objeto, registre-os a partir dele e lance erros por uma função que só aceita as chaves desse objeto. Aí um erro de digitação vira erro de tipo, e todo código que você consegue lançar está registrado:
+Defina os seus códigos e o feedback deles num só lugar com `defineErrors`, e lance e confira os erros pelo que ele devolve. Um código que a definição não tem é um erro de tipo:
 
 ```ts
 // src/project-errors.ts
-import { err, type ErrorFeedback } from "@codenhub/error";
+import { defineErrors } from "@codenhub/error";
 
-export const projectErrors = {
+export const projectErrors = defineErrors({
   "project.name_missing": { messageKey: "error.project.nameMissing", message: "Dê um nome ao projeto e salve de novo.", source: "my-app.projects" },
   "project.not_found": { messageKey: "error.project.notFound", message: "Não encontramos esse projeto.", source: "my-app.projects" },
-} satisfies Record<string, ErrorFeedback>;
-
-export type ProjectErrorCode = keyof typeof projectErrors;
-
-export const projectError = (code: ProjectErrorCode, details?: Record<string, unknown>) => err({ code }, { details });
+});
 ```
 
-Registre o objeto na função `setUpErrors` de [Primeiros passos](getting-started.md#2-crie-um-módulo-que-configura-os-erros), com `registry.codes.addList(Object.entries(projectErrors))`. Assim, `projectError("project.name_missing", { field: "name" })` diz exatamente o que é, e `error.code` pode ser comparado com um `ProjectErrorCode`.
+```ts
+const failed = projectErrors.err("project.name_missing", { details: { field: "name" } }); // um Result com falha
+const error = projectErrors.create("project.not_found"); // um AppError
 
-Quando os códigos são registrados em mais de um lugar, confira-os em um teste; veja [Configurar erros nos testes](#configurar-erros-nos-testes).
+if (projectErrors.is(error, "project.not_found")) {
+  // Aqui, error.code tem o tipo "project.not_found".
+}
+```
+
+`create` e `err` tiram as palavras do erro da própria definição, então ele mantém o código e as palavras mesmo onde o registro global nunca foi configurado, como num teste unitário ou num módulo que roda antes da sua configuração. Para quem chama sem que os tipos alcancem, como JavaScript sem tipos, eles lançam `TypeError` para um código que a definição não tem.
+
+Faça o merge da definição na função `setUpErrors` de [Primeiros passos](getting-started.md#2-crie-um-módulo-que-configura-os-erros), com `registry.merge(projectErrors.registry)`. Os erros que você lança não precisam disso, mas um `{ code: "project.not_found" }` cru vindo de outro lugar, como o corpo de uma resposta do servidor, ganha as mesmas palavras por ele.
+
+`is` confere o código, não quem lançou o erro, então um erro com o mesmo código classificado pelo registro global também conta. Um `error.code === "project.not_fund"` solto continua compilando, então compare por `is`.
 
 ## Tentar de novo com segurança
 
@@ -209,7 +216,7 @@ A segunda linha é a que todo mundo esquece. Um registro novo começa vazio, ent
 
 Faça as asserções sobre `code`, `messageKey` ou `type`, e não sobre `message`. Mensagens são escritas para pessoas e acabam sendo reescritas; códigos e chaves são a parte estável. Um teste que quebra porque alguém corrigiu uma vírgula é um teste que o time aprende a ignorar.
 
-Para pegar um código que a sua aplicação lança mas nunca registrou, confira cada um contra o registro que a sua configuração monta. Com o hook acima no lugar, os códigos de [Lançar os seus próprios erros](#lançar-os-seus-próprios-erros) estão a um `Object.keys` de distância:
+Para pegar uma definição que a sua configuração esquece de juntar, confira os códigos dela contra o registro que a sua configuração monta. Com o hook acima no lugar, os códigos de [Lançar os seus próprios erros](#lançar-os-seus-próprios-erros) estão no próprio registro da definição:
 
 ```ts
 import { getErrorRegistry } from "@codenhub/error";
@@ -217,12 +224,12 @@ import { expect, it } from "vitest";
 
 import { projectErrors } from "../src/project-errors";
 
-it.each(Object.keys(projectErrors))("registers %s", (code) => {
+it.each(projectErrors.registry.codes.values().map(([code]) => code))("registers %s", (code) => {
   expect(getErrorRegistry().codes.get(code)).toBeDefined();
 });
 ```
 
-Isso confere cada código de `projectErrors`. Um código lançado sem `projectError`, como um `err({ code })` escrito à mão, fica de fora tanto do tipo quanto deste teste, então lance todo erro do projeto por essa função.
+Os erros que você lança por `projectErrors` mantêm o código sem o merge, então este teste protege só os códigos que chegam de outro lugar, como uma resposta do servidor.
 
 ## Próximos passos
 

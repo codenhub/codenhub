@@ -276,6 +276,43 @@ describe("createAppError — registry matching priority", () => {
     });
   });
 
+  it("should take the last added of several matching patterns", () => {
+    const registry = createErrorRegistry();
+    registry.patterns.add(/^request failed/i, { message: "Older pattern." });
+    registry.patterns.add(/failed$/i, { message: "Newer pattern." });
+
+    expect(createAppError(new Error("Request failed"), { registry }).message).toBe("Newer pattern.");
+  });
+
+  it("should let a pattern added again take precedence over one added after it the first time", () => {
+    const registry = createErrorRegistry();
+    registry.patterns.add(/^request failed/i, { message: "Re-added pattern, first words." });
+    registry.patterns.add(/failed$/i, { message: "Pattern in between." });
+    registry.patterns.add(/^request failed/i, { message: "Re-added pattern." });
+
+    expect(createAppError(new Error("Request failed"), { registry }).message).toBe("Re-added pattern.");
+  });
+
+  it("should let a pattern added after merging a preset win over the preset's pattern", () => {
+    const registry = createErrorRegistry([browserErrorRegistry]);
+    registry.patterns.add(/^failed to fetch/i, { message: "Our API is unreachable.", messageKey: "error.app.apiDown" });
+
+    expect(createAppError(new TypeError("Failed to fetch"), { registry })).toMatchObject({
+      type: "heuristic",
+      messageKey: "error.app.apiDown",
+    });
+  });
+
+  it("should let a merged registry's pattern win over one already in the target", () => {
+    const registry = createErrorRegistry();
+    registry.patterns.add(/^failed to fetch/i, { message: "Added before the merge." });
+    registry.merge(browserErrorRegistry);
+
+    expect(createAppError(new TypeError("Failed to fetch"), { registry }).messageKey).toBe(
+      "error.browser.requestFailed",
+    );
+  });
+
   it("should prioritize surface-level classification over nested wrapper classifications", () => {
     const registry = createErrorRegistry();
     registry.codes.add("nested_code", { message: "Nested failure." });
@@ -906,7 +943,9 @@ describe("createAppError — option validation", () => {
   });
 
   it("should accept a frozen read-only registry as a classification source", () => {
-    expect(createAppError({ name: "AbortError" }, { registry: browserErrorRegistry })).toMatchObject({
+    expect(
+      createAppError(new DOMException("The operation was aborted.", "AbortError"), { registry: browserErrorRegistry }),
+    ).toMatchObject({
       type: "known",
       source: "browser",
     });
@@ -976,7 +1015,7 @@ describe("appErrorFromJSON", () => {
 
   it.each([
     ["a code match", { code: "23505" }],
-    ["a name match", { name: "AbortError" }],
+    ["a name match", new DOMException("The operation was aborted.", "AbortError")],
     ["a pattern match", new TypeError("Failed to fetch")],
     ["a pattern match on a code alias", "Access is denied. (os error 5)"],
     ["an unknown error", { code: "unmapped" }],

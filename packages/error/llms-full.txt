@@ -538,6 +538,27 @@ Three rules apply:
 
 To pass an error to a worker, through `postMessage`, `structuredClone`, or IndexedDB, send `error.toJSON()` too. A structured clone copies an `AppError` as a plain `Error` without its fields, and on some engines it carries the raw `cause` along with it.
 
+### From a server to the page
+
+SvelteKit sends data from the server to the page with a serializer that rejects class instances it does not know, such as an `AppError`. It throws `Cannot stringify arbitrary non-POJOs` for one, so a `load` function that returns a `Result` works every time its call succeeds and breaks the page the first time it fails. Sent as plain JSON, an `AppError` arrives as a bare object that `isAppError` rejects.
+
+From SvelteKit 2.11, describe the type once in the `transport` hook. Every `AppError` a `load` function or form action returns, including one inside a `Result`, then arrives on the page as an `AppError`:
+
+```ts
+// src/hooks.ts
+import type { Transport } from "@sveltejs/kit/hooks"; // "@sveltejs/kit" in SvelteKit 2
+import { appErrorFromJSON, isAppError } from "@codenhub/error";
+
+export const transport: Transport = {
+  AppError: {
+    encode: (value) => isAppError(value) && value.toJSON(),
+    decode: (data) => appErrorFromJSON(data),
+  },
+};
+```
+
+Anywhere else, send `error.toJSON()` in place of the error and rebuild it on the page with `appErrorFromJSON`.
+
 ## Options
 
 `createAppError(error, options)` accepts an `AppErrorOptions` object:
@@ -578,12 +599,13 @@ registry.codes.add("E_RATE_LIMIT", {
 });
 ```
 
-| Field         | Required | Meaning                                                                                                                 |
-| ------------- | -------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `message`     | Yes      | The text people see. Write what happened and what to do next.                                                           |
-| `messageKey`  | No       | A translation key. Any non-empty string, so you can reuse the keys your catalog already has.                            |
-| `source`      | No       | A label for where the failure came from. Any non-empty string.                                                          |
-| `isRetryable` | No       | Whether the failing call is safe to repeat as it is. Defaults to `false`; see [The AppError](docs/app-error.md#isretryable). |
+| Field              | Required | Meaning                                                                                                                 |
+| ------------------ | -------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `message`          | Yes      | The text people see. Write what happened and what to do next.                                                           |
+| `messageKey`       | No       | A translation key. Any non-empty string, so you can reuse the keys your catalog already has.                            |
+| `source`           | No       | A label for where the failure came from. Any non-empty string.                                                          |
+| `isRetryable`      | No       | Whether the failing call is safe to repeat as it is. Defaults to `false`; see [The AppError](docs/app-error.md#isretryable). |
+| `domExceptionOnly` | No       | Whether the entry matches only a `DOMException`. Defaults to `false`; see [below](#matching-only-a-domexception).       |
 
 Entries are checked and copied when you add them. An empty `message`, or a field of the wrong type, throws `TypeError` right there, at startup, instead of later in the middle of handling some other error.
 
@@ -603,7 +625,7 @@ registry.patterns.add(/\(os error 5\)$/, { code: "files.permissionDenied" });
 
 A match on an alias takes the code it names, and that code's `message`, `messageKey`, `source`, and `isRetryable`. Its `type` is still the one the match earns: `"heuristic"` for the pattern, `"known"` for the name. So the browser's `NotAllowedError` and a Rust `Access is denied. (os error 5)` both reach the screen as `code: "files.permissionDenied"`, and a branch on that code covers both.
 
-- An alias holds only `code`. A `messageKey`, `source`, or `isRetryable` beside it throws `TypeError`, since it would never be used. An entry with a `message` is ordinary feedback, and a `code` beside it is ignored, so a row read from a table that carries its own code still registers as it did before aliases existed.
+- An alias holds only `code`, and `domExceptionOnly` when it should match only a `DOMException`. A `messageKey`, `source`, or `isRetryable` beside it throws `TypeError`, since it would never be used. An entry with a `message` is ordinary feedback, and a `code` beside it is ignored, so a row read from a table that carries its own code still registers as it did before aliases existed.
 - The code is looked up when an error is created, not when the alias is added, so aliases and the words they name can come from different registries, merged in any order.
 - An alias whose code is not registered, or names another alias, matches nothing. Matching moves on as if it were not there: to the next rule for that error, and then to the errors wrapped inside it. An alias never shows raw text.
 
@@ -627,7 +649,7 @@ Every bucket has the same methods for writing and reading:
 - `addList(entries)` adds a list of `[identifier, feedback]` pairs. It checks the whole list before adding anything, so a mistake in the fifth entry leaves the bucket unchanged.
 - `delete(identifier)` removes an entry and returns `true` if there was one to remove.
 - `clear()` empties the bucket.
-- `values()` returns every entry. The `codes`, `names`, and `messages` buckets return `[identifier, feedback]` pairs in the order they were added. The `prefixes` bucket returns objects with a `prefix` field next to the feedback, longest prefix first. The `patterns` bucket returns objects with a `pattern` field, in the order they were added.
+- `values()` returns every entry. The `codes`, `names`, and `messages` buckets return `[identifier, feedback]` pairs in the order they were added. The `prefixes` bucket returns objects with a `prefix` field next to the feedback, longest prefix first. The `patterns` bucket returns objects with a `pattern` field, in the order they were added, with a pattern added again moved to the end.
 
 The `codes`, `names`, and `messages` buckets also have `get(identifier)`, which returns the feedback for one identifier, or `undefined`.
 
@@ -638,11 +660,21 @@ Each bucket cleans up identifiers a little before comparing them, the same way w
 - **Codes and names** are trimmed of surrounding whitespace and otherwise compared exactly, including case and punctuation. A numeric `code`, such as an HTTP status, is compared as text, so `{ code: 404 }` matches a registered `"404"`.
 - **Messages and prefixes** are trimmed, and every trailing `.`, `!`, `?`, and space is removed, so `"Upload failed"`, `"Upload failed."`, and `"Upload failed!! "` are the same identifier. The comparison is case-sensitive: `"upload failed"` does not match.
 - **Prefixes** match when the message starts with the prefix. When several match, the longest wins.
-- **Patterns** run against the raw message, in the order they were added, and the first one that matches wins. The `g` and `y` flags are removed when a pattern is added, because they make `test()` remember its last position and give different answers on the same text. Use the `i` flag for case-insensitive matching.
+- **Patterns** run against the raw message, and the last one added that matches wins, so a pattern you add after merging a preset takes precedence over the preset's. The `g` and `y` flags are removed when a pattern is added, because they make `test()` remember its last position and give different answers on the same text. Use the `i` flag for case-insensitive matching.
 
 A `DOMException` is matched like any other error, by name, message, prefix, and pattern, except for its numeric `code`, which is skipped. That is a legacy number (`20` for `AbortError`, for instance) from the days when web APIs numbered their errors, and that number would otherwise match unrelated codes.
 
-Adding an identifier that already exists replaces its feedback. For patterns, "the same" means the same source and the same flags.
+Adding an identifier that already exists replaces its feedback. For patterns, "the same" means the same source and the same flags, and the pattern added again counts as the last one added.
+
+### Matching only a DOMException
+
+`domExceptionOnly: true` makes an entry match only a `DOMException`, the class browsers and Node.js raise for Web API failures. Any other error with the same name or message passes over the entry, as if it were not registered:
+
+```ts
+registry.names.add("NotAllowedError", { code: "files.permissionDenied", domExceptionOnly: true });
+```
+
+The browser's `NotAllowedError` now reads as `files.permissionDenied`, and your own `class NotAllowedError` does not. The browser preset's `DOMException` names and the Node.js preset's `TimeoutError` carry the flag for the same reason; see [Presets](docs/presets.md#browser). It works on feedback and on an alias, in every bucket except `codes`, which throws `TypeError` for it, since a `DOMException`'s code is never read.
 
 ## Which match wins
 
@@ -815,6 +847,7 @@ Notes:
 
 - **Nothing is retryable.** A failed `fetch` looks the same whether the connection never opened or the response was lost after the server acted on the request, as a CORS block or a dropped connection does. A `TimeoutError` from `AbortSignal.timeout()` can fire after the server received the request. The messages ask the reader to check whether the action went through before trying again.
 - **A failed chunk is usually a tab left open across a deploy**: the page asks for a file the new deploy removed. The message tells the reader to reload. Somebody always has that tab open from last Thursday. `ChunkLoadError` is what webpack throws; Vite and other bundlers that use native `import()` produce the browser's message.
+- **The names match only a `DOMException`**, the class the browser raises, so your own `class NotFoundError` or a library's `TimeoutError` stays `"unknown"`. `ChunkLoadError` is the exception: webpack throws its own class with that name. See [Caveats](docs/caveats.md#preset-names-match-only-the-platforms-own-errors).
 - **`AbortError` is often deliberate.** It also fires when your own code cancels a request, such as an effect cleanup or a newer search replacing an older one. See [Caveats](docs/caveats.md#cancelled-requests-are-errors-too).
 
 ## Node.js
@@ -851,6 +884,7 @@ Notes:
 - **Only failures before a connection is made are retryable**: refused, an address that did not resolve, an unreachable host, a connection timeout. A reset, a closed socket, or a response timeout can follow a request the other side already acted on. `ETIMEDOUT` is not retryable either, because Node.js raises it both for a connection attempt and for a socket that already carried the request.
 - **Not covered:** filesystem codes such as `ENOENT`, because the right message depends on what the application was doing, and TLS certificate codes, which only an operator can fix.
 - **`TimeoutError` and `AbortError` are also browser preset names.** They are the `DOMException` names an `AbortSignal` raises, as in `fetch(url, { signal: AbortSignal.timeout(5000) })`. Server code should use this preset for them: the browser preset's `TimeoutError` message tells the reader to check their internet connection. When you merge both, the one merged last wins.
+- **`TimeoutError` matches only a `DOMException`**, so a library's own `TimeoutError`, which can fire before a request is sent, stays `"unknown"`. `AbortError` matches any error with that name, because the `AbortError` Node.js raises from `timers/promises`, streams, and `fs` is a plain `Error`.
 - The codes were observed on Node.js 24 and 26. Other server runtimes, such as Deno or Bun, may report network failures differently.
 
 ## HTTP
@@ -1014,7 +1048,7 @@ function validateName(name: string): Result<string> {
 
 Both return frozen objects.
 
-Raise your own failures by code, as above, rather than by message. A string passed to `err` is matched as message text against the `messages`, `prefixes`, and `patterns` buckets, never against `codes`. And an unmatched string does not become the message: `err("Name is required")` gives you `"An unexpected error occurred."` unless a registered message, prefix, or pattern matches it. It is the same rule that keeps raw text off the screen, applied to your own strings too. ErrorKit does not play favorites, not even with you.
+Raise your own failures by code, as above, rather than by message. A string passed to `err` is matched as message text against the `messages`, `prefixes`, and `patterns` buckets, never against `codes`. And an unmatched string does not become the message: `err("Name is required")` gives you `"An unexpected error occurred."` unless a registered message, prefix, or pattern matches it. It is the same rule that keeps raw text off the screen, applied to your own strings too. ErrorKit does not play favorites, not even with you. To make a typo in a code a type error, define your codes with `defineErrors`, as [Raise your own errors](docs/recipes.md#raise-your-own-errors) shows.
 
 ## Reading results
 
@@ -1302,25 +1336,32 @@ Database errors work the same way: `supabase.from("projects").insert(row)` retur
 
 An error you raise with a code is only as good as its registration. `err({ code: "project.name_mising" })`, with a typo or a mapping nobody added, is an `"unknown"` error whose `code` is `null`, and a check for `error.code === "project.name_missing"` never fires. Nothing warns you, and a one-letter typo sails straight through code review.
 
-Keep your codes and their feedback in one object, register it from there, and raise errors through a function that only accepts its keys. A typo is then a type error, and every code you can raise is registered:
+Define your codes and their feedback in one place with `defineErrors`, then raise and check them through what it returns. A code the definition does not hold is a type error:
 
 ```ts
 // src/project-errors.ts
-import { err, type ErrorFeedback } from "@codenhub/error";
+import { defineErrors } from "@codenhub/error";
 
-export const projectErrors = {
+export const projectErrors = defineErrors({
   "project.name_missing": { messageKey: "error.project.nameMissing", message: "Give the project a name, then save again.", source: "my-app.projects" },
   "project.not_found": { messageKey: "error.project.notFound", message: "We couldn't find that project.", source: "my-app.projects" },
-} satisfies Record<string, ErrorFeedback>;
-
-export type ProjectErrorCode = keyof typeof projectErrors;
-
-export const projectError = (code: ProjectErrorCode, details?: Record<string, unknown>) => err({ code }, { details });
+});
 ```
 
-Register the object in the `setUpErrors` function from [Getting started](docs/getting-started.md#2-create-one-module-that-configures-errors), with `registry.codes.addList(Object.entries(projectErrors))`. Then `projectError("project.name_missing", { field: "name" })` reads like what it is, and `error.code` can be compared with a `ProjectErrorCode`.
+```ts
+const failed = projectErrors.err("project.name_missing", { details: { field: "name" } }); // a failed Result
+const error = projectErrors.create("project.not_found"); // an AppError
 
-When codes are registered in more than one place, check them in a test instead; see [Set up errors in tests](#set-up-errors-in-tests).
+if (projectErrors.is(error, "project.not_found")) {
+  // Here, error.code has the type "project.not_found".
+}
+```
+
+`create` and `err` word the error from the definition itself, so it keeps its code and words even where the global registry was never set up, such as a unit test or a module that runs before your setup. For a caller the types do not reach, such as plain JavaScript, they throw `TypeError` on a code the definition does not hold.
+
+Merge the definition in the `setUpErrors` function from [Getting started](docs/getting-started.md#2-create-one-module-that-configures-errors), with `registry.merge(projectErrors.registry)`. The errors you raise do not need it, but a raw `{ code: "project.not_found" }` from somewhere else, such as a server response body, takes the same words through it.
+
+`is` checks the code, not who raised the error, so an error the global registry classified with the same code counts too. A bare `error.code === "project.not_fund"` still compiles, so compare through `is`.
 
 ## Retry safely
 
@@ -1437,7 +1478,7 @@ The second line is the one people forget. A new registry starts empty, so withou
 
 Assert on `code`, `messageKey`, or `type` rather than on `message`. Messages are written for people and get reworded; codes and keys are the stable part. A test that breaks because someone fixed a comma is a test people learn to ignore.
 
-To catch a code your application raises but never registered, check each one against the registry your setup builds. With the hook above in place, the codes from [Raise your own errors](#raise-your-own-errors) are one `Object.keys` away:
+To catch a definition your setup forgets to merge, check its codes against the registry your setup builds. With the hook above in place, the codes from [Raise your own errors](#raise-your-own-errors) are in the definition's own registry:
 
 ```ts
 import { getErrorRegistry } from "@codenhub/error";
@@ -1445,12 +1486,12 @@ import { expect, it } from "vitest";
 
 import { projectErrors } from "../src/project-errors";
 
-it.each(Object.keys(projectErrors))("registers %s", (code) => {
+it.each(projectErrors.registry.codes.values().map(([code]) => code))("registers %s", (code) => {
   expect(getErrorRegistry().codes.get(code)).toBeDefined();
 });
 ```
 
-This checks every code in `projectErrors`. A code raised without `projectError`, such as a hand-written `err({ code })`, is outside both the type and this test, so raise every project error through it.
+The errors you raise through `projectErrors` keep their code without the merge, so this test guards only the codes that reach you from somewhere else, such as a server response.
 
 ## Next
 
@@ -1476,7 +1517,7 @@ Everything on this page is deliberate, and every item on it has surprised someon
 
 **Why:** `code` names the mapping that classified the error, so a branch on it only ever sees codes someone described. Keeping the raw code would also send whatever code a database or service produced to the client in `toJSON()`.
 
-**Instead:** raise your own errors through one object of codes, so a typo is a type error, or check the codes in a test; see [Recipes](docs/recipes.md#raise-your-own-errors).
+**Instead:** define your codes with `defineErrors`, so a typo is a type error and the errors you raise keep their code without any registration; see [Recipes](docs/recipes.md#raise-your-own-errors).
 
 ## The global registry is shared state
 
@@ -1500,11 +1541,13 @@ Everything on this page is deliberate, and every item on it has surprised someon
 
 **Instead:** merge presets first and add your own mappings last. When two sources use the same codes for different things, give each its own registry; see [Registries](docs/registries.md#the-global-registry-or-your-own).
 
-## Names match any error with that name
+## Preset names match only the platform's own errors
 
-**What happens:** with the browser or Node.js preset merged, any error whose `name` is `TimeoutError` is classified as that preset's, including errors from a library that happens to use the same class name. The browser preset does the same for `NotFoundError` and its other names.
+**What happens:** the browser preset's names, such as `NotFoundError` and `TimeoutError`, and the Node.js preset's `TimeoutError`, match only a `DOMException`. Your own `class NotFoundError`, or a library's `TimeoutError` such as the one ky throws, is `"unknown"` even with the preset merged, unless another mapping matches it. `ChunkLoadError`, and the Node.js preset's `AbortError`, still match any error with that name.
 
-**Instead:** classify that library's errors against a registry without the preset, or register a more specific code for them.
+**Why:** the same name means different things in different places. An application's `NotFoundError` for a missing record would otherwise read "We couldn't find something this needs. Try again, and reload the page", and a library's timeout that fired before the request left would tell the reader to check whether it went through.
+
+**Instead:** register your own classes by name, as you would any other mapping. A name you add without `domExceptionOnly` matches any error with that name, so add it in a registry of its own when it would also catch the browser's errors; see [Registries](docs/registries.md#the-global-registry-or-your-own).
 
 ## Cancelled requests are errors too
 
@@ -1557,6 +1600,12 @@ Every preset mapping has a stable `messageKey`, but ErrorKit includes only the E
 **What happens:** sending an `AppError` through `postMessage`, `structuredClone`, or IndexedDB gives the other side a plain `Error` without `type`, `code`, or the other fields, and on some engines with the raw `cause` attached.
 
 **Instead:** send `error.toJSON()` and rebuild it with `appErrorFromJSON` on the other side; see [The AppError](docs/app-error.md#sending-an-error-across-a-boundary).
+
+## A failed Result cannot leave the server as it is
+
+**What happens:** a SvelteKit `load` function that returns a `Result` works while its call succeeds, then breaks the page with `Cannot stringify arbitrary non-POJOs` the first time it returns an `Err`, because the `AppError` inside is not plain data. Sent as plain JSON, it arrives as a bare object that `isAppError` rejects.
+
+**Instead:** describe `AppError` in SvelteKit's `transport` hook, or send `error.toJSON()`; see [The AppError](docs/app-error.md#from-a-server-to-the-page).
 
 ## Patterns you write can be slow
 

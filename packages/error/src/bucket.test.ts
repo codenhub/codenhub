@@ -376,6 +376,32 @@ describe("pattern bucket", () => {
     expect(values[0]).toMatchObject({ message: "Second" });
   });
 
+  it("should move a pattern added again to the end of values", () => {
+    const registry = createErrorRegistry();
+    registry.patterns.add(/network/i, { message: "Network, first words" });
+    registry.patterns.add(/timeout/i, { message: "Timeout" });
+    registry.patterns.add(/network/i, { message: "Network" });
+
+    expect(registry.patterns.values().map(({ pattern, message }) => [pattern.source, message])).toEqual([
+      ["timeout", "Timeout"],
+      ["network", "Network"],
+    ]);
+  });
+
+  it("should keep the last of duplicate patterns in one addList, at its position", () => {
+    const registry = createErrorRegistry();
+    registry.patterns.addList([
+      [/network/i, { message: "Network, first words" }],
+      [/timeout/i, { message: "Timeout" }],
+      [/network/i, { message: "Network" }],
+    ]);
+
+    expect(registry.patterns.values().map(({ pattern, message }) => [pattern.source, message])).toEqual([
+      ["timeout", "Timeout"],
+      ["network", "Network"],
+    ]);
+  });
+
   it("should add multiple patterns with addList", () => {
     const registry = createErrorRegistry();
     registry.patterns.addList([

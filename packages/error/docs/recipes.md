@@ -73,25 +73,32 @@ Database errors work the same way: `supabase.from("projects").insert(row)` retur
 
 An error you raise with a code is only as good as its registration. `err({ code: "project.name_mising" })`, with a typo or a mapping nobody added, is an `"unknown"` error whose `code` is `null`, and a check for `error.code === "project.name_missing"` never fires. Nothing warns you, and a one-letter typo sails straight through code review.
 
-Keep your codes and their feedback in one object, register it from there, and raise errors through a function that only accepts its keys. A typo is then a type error, and every code you can raise is registered:
+Define your codes and their feedback in one place with `defineErrors`, then raise and check them through what it returns. A code the definition does not hold is a type error:
 
 ```ts
 // src/project-errors.ts
-import { err, type ErrorFeedback } from "@codenhub/error";
+import { defineErrors } from "@codenhub/error";
 
-export const projectErrors = {
+export const projectErrors = defineErrors({
   "project.name_missing": { messageKey: "error.project.nameMissing", message: "Give the project a name, then save again.", source: "my-app.projects" },
   "project.not_found": { messageKey: "error.project.notFound", message: "We couldn't find that project.", source: "my-app.projects" },
-} satisfies Record<string, ErrorFeedback>;
-
-export type ProjectErrorCode = keyof typeof projectErrors;
-
-export const projectError = (code: ProjectErrorCode, details?: Record<string, unknown>) => err({ code }, { details });
+});
 ```
 
-Register the object in the `setUpErrors` function from [Getting started](getting-started.md#2-create-one-module-that-configures-errors), with `registry.codes.addList(Object.entries(projectErrors))`. Then `projectError("project.name_missing", { field: "name" })` reads like what it is, and `error.code` can be compared with a `ProjectErrorCode`.
+```ts
+const failed = projectErrors.err("project.name_missing", { details: { field: "name" } }); // a failed Result
+const error = projectErrors.create("project.not_found"); // an AppError
 
-When codes are registered in more than one place, check them in a test instead; see [Set up errors in tests](#set-up-errors-in-tests).
+if (projectErrors.is(error, "project.not_found")) {
+  // Here, error.code has the type "project.not_found".
+}
+```
+
+`create` and `err` word the error from the definition itself, so it keeps its code and words even where the global registry was never set up, such as a unit test or a module that runs before your setup. For a caller the types do not reach, such as plain JavaScript, they throw `TypeError` on a code the definition does not hold.
+
+Merge the definition in the `setUpErrors` function from [Getting started](getting-started.md#2-create-one-module-that-configures-errors), with `registry.merge(projectErrors.registry)`. The errors you raise do not need it, but a raw `{ code: "project.not_found" }` from somewhere else, such as a server response body, takes the same words through it.
+
+`is` checks the code, not who raised the error, so an error the global registry classified with the same code counts too. A bare `error.code === "project.not_fund"` still compiles, so compare through `is`.
 
 ## Retry safely
 
@@ -208,7 +215,7 @@ The second line is the one people forget. A new registry starts empty, so withou
 
 Assert on `code`, `messageKey`, or `type` rather than on `message`. Messages are written for people and get reworded; codes and keys are the stable part. A test that breaks because someone fixed a comma is a test people learn to ignore.
 
-To catch a code your application raises but never registered, check each one against the registry your setup builds. With the hook above in place, the codes from [Raise your own errors](#raise-your-own-errors) are one `Object.keys` away:
+To catch a definition your setup forgets to merge, check its codes against the registry your setup builds. With the hook above in place, the codes from [Raise your own errors](#raise-your-own-errors) are in the definition's own registry:
 
 ```ts
 import { getErrorRegistry } from "@codenhub/error";
@@ -216,12 +223,12 @@ import { expect, it } from "vitest";
 
 import { projectErrors } from "../src/project-errors";
 
-it.each(Object.keys(projectErrors))("registers %s", (code) => {
+it.each(projectErrors.registry.codes.values().map(([code]) => code))("registers %s", (code) => {
   expect(getErrorRegistry().codes.get(code)).toBeDefined();
 });
 ```
 
-This checks every code in `projectErrors`. A code raised without `projectError`, such as a hand-written `err({ code })`, is outside both the type and this test, so raise every project error through it.
+The errors you raise through `projectErrors` keep their code without the merge, so this test guards only the codes that reach you from somewhere else, such as a server response.
 
 ## Next
 

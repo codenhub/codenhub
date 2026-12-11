@@ -172,6 +172,15 @@ export interface ErrorFeedback {
    * @defaultValue `false`
    */
   isRetryable?: boolean;
+
+  /**
+   * Whether this entry matches only a `DOMException`, the class browsers and Node.js raise for
+   * Web API failures, and not an application's or a library's own error that has the same name or
+   * message. The `codes` bucket rejects it, because a `DOMException`'s numeric `code` is never read.
+   *
+   * @defaultValue `false`
+   */
+  domExceptionOnly?: boolean;
 }
 
 /**
@@ -190,6 +199,14 @@ export interface ErrorCodeAlias {
   messageKey?: never;
   source?: never;
   isRetryable?: never;
+
+  /**
+   * Whether this entry matches only a `DOMException`, as `ErrorFeedback.domExceptionOnly`
+   * describes. It applies to the entry that names the code, not to the code it names.
+   *
+   * @defaultValue `false`
+   */
+  domExceptionOnly?: boolean;
 }
 
 /**
@@ -325,7 +342,9 @@ export interface ErrorPrefixRegistryBucket {
  */
 export interface ErrorPatternRegistryBucket {
   /**
-   * Adds or replaces a RegExp pattern and its feedback mapping.
+   * Adds or replaces a RegExp pattern and its feedback mapping. The last pattern added that matches
+   * a message wins, passing over an alias whose code resolves to nothing, and a pattern added again
+   * counts as the last one added.
    *
    * @param pattern - The regular expression to evaluate against error messages.
    * @param feedback - The feedback metadata to attach on pattern match.
@@ -356,7 +375,8 @@ export interface ErrorPatternRegistryBucket {
   delete(pattern: RegExp): boolean;
 
   /**
-   * Returns every registered pattern definition in insertion order.
+   * Returns every registered pattern definition in the order added, with a pattern added again at
+   * the end.
    *
    * The returned list, its definitions, and their RegExp instances are frozen. Sharing the
    * RegExp instances is safe because global and sticky flags are stripped on registration,
@@ -394,7 +414,8 @@ export interface ErrorRegistry {
   readonly prefixes: ErrorPrefixRegistryBucket;
 
   /**
-   * Heuristic mappings for matching errors using RegExp patterns. Matches are classified as `"heuristic"`.
+   * Heuristic mappings for matching errors using RegExp patterns. Matches are classified as `"heuristic"`,
+   * and the last pattern added that matches wins, passing over an alias whose code resolves to nothing.
    */
   readonly patterns: ErrorPatternRegistryBucket;
 

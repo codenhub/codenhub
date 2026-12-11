@@ -22,7 +22,7 @@ Everything on this page is deliberate, and every item on it has surprised someon
 
 **Why:** `code` names the mapping that classified the error, so a branch on it only ever sees codes someone described. Keeping the raw code would also send whatever code a database or service produced to the client in `toJSON()`.
 
-**Instead:** raise your own errors through one object of codes, so a typo is a type error, or check the codes in a test; see [Recipes](recipes.md#raise-your-own-errors).
+**Instead:** define your codes with `defineErrors`, so a typo is a type error and the errors you raise keep their code without any registration; see [Recipes](recipes.md#raise-your-own-errors).
 
 ## The global registry is shared state
 
@@ -46,11 +46,13 @@ Everything on this page is deliberate, and every item on it has surprised someon
 
 **Instead:** merge presets first and add your own mappings last. When two sources use the same codes for different things, give each its own registry; see [Registries](registries.md#the-global-registry-or-your-own).
 
-## Names match any error with that name
+## Preset names match only the platform's own errors
 
-**What happens:** with the browser or Node.js preset merged, any error whose `name` is `TimeoutError` is classified as that preset's, including errors from a library that happens to use the same class name. The browser preset does the same for `NotFoundError` and its other names.
+**What happens:** the browser preset's names, such as `NotFoundError` and `TimeoutError`, and the Node.js preset's `TimeoutError`, match only a `DOMException`. Your own `class NotFoundError`, or a library's `TimeoutError` such as the one ky throws, is `"unknown"` even with the preset merged, unless another mapping matches it. `ChunkLoadError`, and the Node.js preset's `AbortError`, still match any error with that name.
 
-**Instead:** classify that library's errors against a registry without the preset, or register a more specific code for them.
+**Why:** the same name means different things in different places. An application's `NotFoundError` for a missing record would otherwise read "We couldn't find something this needs. Try again, and reload the page", and a library's timeout that fired before the request left would tell the reader to check whether it went through.
+
+**Instead:** register your own classes by name, as you would any other mapping. A name you add without `domExceptionOnly` matches any error with that name, so add it in a registry of its own when it would also catch the browser's errors; see [Registries](registries.md#the-global-registry-or-your-own).
 
 ## Cancelled requests are errors too
 
@@ -103,6 +105,12 @@ Every preset mapping has a stable `messageKey`, but ErrorKit includes only the E
 **What happens:** sending an `AppError` through `postMessage`, `structuredClone`, or IndexedDB gives the other side a plain `Error` without `type`, `code`, or the other fields, and on some engines with the raw `cause` attached.
 
 **Instead:** send `error.toJSON()` and rebuild it with `appErrorFromJSON` on the other side; see [The AppError](app-error.md#sending-an-error-across-a-boundary).
+
+## A failed Result cannot leave the server as it is
+
+**What happens:** a SvelteKit `load` function that returns a `Result` works while its call succeeds, then breaks the page with `Cannot stringify arbitrary non-POJOs` the first time it returns an `Err`, because the `AppError` inside is not plain data. Sent as plain JSON, it arrives as a bare object that `isAppError` rejects.
+
+**Instead:** describe `AppError` in SvelteKit's `transport` hook, or send `error.toJSON()`; see [The AppError](app-error.md#from-a-server-to-the-page).
 
 ## Patterns you write can be slow
 

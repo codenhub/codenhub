@@ -180,6 +180,34 @@ Optionally merges a list of preset registries into the newly created registry.
 
 **Throws** — `TypeError` — If `presets` is not a list, if a preset does not implement the readable registry interface, or if any preset contains an invalid identifier, pattern, or feedback field.
 
+### defineErrors
+
+```ts
+export declare function defineErrors<const Code extends string>(definitions: Readonly<Record<Code, Omit<ErrorFeedback, "domExceptionOnly">>>): DefinedErrors<Code>;
+```
+
+Defines a set of error codes and their feedback in one place, and returns typed functions to raise and recognize them. A code outside the set is a type error wherever a code is passed, so a typo cannot raise an error that nothing classifies.
+
+The errors are worded from the definition itself, so they keep their code and words even when the global registry was never set up, as in a unit test.
+
+**Parameters**
+
+- `definitions` — A plain object from each code to its feedback. It is copied, so changing it later changes nothing. A code alias is not accepted: a code defined here carries its own words.
+
+**Returns** — The definition's registry and its `create`, `err`, and `is` functions.
+
+**Throws** — `TypeError` — If `definitions` is not a non-empty plain object, a code is empty or has whitespace around it, or a feedback is invalid.
+
+**Example**
+
+```ts
+export const projectErrors = defineErrors({
+  "project.name_missing": { message: "Give the project a name, then save again." },
+});
+
+return projectErrors.err("project.name_missing", { details: { field: "name" } });
+```
+
 ### err
 
 ```ts
@@ -591,6 +619,90 @@ The specific error registry to query for classifications. Must expose the read-f
 
 **Default** — The global registry retrieved by `getErrorRegistry()`.
 
+### DefinedErrors
+
+```ts
+export interface DefinedErrors<Code extends string> {
+    readonly registry: ReadonlyErrorRegistry;
+    create(code: Code, options?: Pick<AppErrorOptions, "details">): AppError;
+    err(code: Code, options?: Pick<AppErrorOptions, "details">): Err;
+    is<Matched extends Code>(value: unknown, code: Matched): value is AppError & {
+        readonly code: Matched;
+    };
+    is(value: unknown): value is AppError & {
+        readonly code: Code;
+    };
+}
+```
+
+The errors one `defineErrors` call defines: a way to raise each code, to recognize it, and the registry that words it.
+
+**Type parameters**
+
+- `Code` — The codes the definition holds.
+
+#### DefinedErrors › registry
+
+```ts
+readonly registry: ReadonlyErrorRegistry;
+```
+
+A read-only registry holding each code and its feedback. Merge it into the global registry so a raw `{ code }` from elsewhere, such as a server response, gets the same words.
+
+#### DefinedErrors › create
+
+```ts
+create(code: Code, options?: Pick<AppErrorOptions, "details">): AppError;
+```
+
+Creates a `"known"` AppError for a code this definition holds, worded from this definition whatever the global registry contains.
+
+**Parameters**
+
+- `code` — One of the definition's codes.
+- `options` — `details` to attach, as `createAppError` takes them.
+
+**Returns** — A new AppError whose `code` is `code`.
+
+**Throws** — `TypeError` — If `code` is not one of the definition's codes, or `details` is invalid.
+
+#### DefinedErrors › err
+
+```ts
+err(code: Code, options?: Pick<AppErrorOptions, "details">): Err;
+```
+
+Same as `create`, wrapped in a failed `Result`.
+
+**Parameters**
+
+- `code` — One of the definition's codes.
+- `options` — `details` to attach, as `createAppError` takes them.
+
+**Returns** — An `Err` holding a new AppError whose `code` is `code`.
+
+**Throws** — `TypeError` — If `code` is not one of the definition's codes, or `details` is invalid.
+
+#### DefinedErrors › is
+
+```ts
+is<Matched extends Code>(value: unknown, code: Matched): value is AppError & {
+    readonly code: Matched;
+};
+is(value: unknown): value is AppError & {
+    readonly code: Code;
+};
+```
+
+Tells whether a value is an AppError carrying one of this definition's codes, or the given one, and narrows its `code` to match. An AppError with the same code that another registry classified counts too, since the code is what identifies it.
+
+**Parameters**
+
+- `value` — Any value, such as `result.error` or a caught error.
+- `code` — One of the definition's codes. Without it, any of them matches.
+
+**Returns** — `true` when `value` is an AppError whose `code` is `code`, or any defined code.
+
 ### Err
 
 ```ts
@@ -623,6 +735,7 @@ export interface ErrorCodeAlias {
     messageKey?: never;
     source?: never;
     isRetryable?: never;
+    domExceptionOnly?: boolean;
 }
 ```
 
@@ -637,6 +750,16 @@ code: string;
 ```
 
 The registered code this mapping stands for; any non-empty string.
+
+#### ErrorCodeAlias › domExceptionOnly
+
+```ts
+domExceptionOnly?: boolean;
+```
+
+Whether this entry matches only a `DOMException`, as `ErrorFeedback.domExceptionOnly` describes. It applies to the entry that names the code, not to the code it names.
+
+**Default** — `false`
 
 #### ErrorCodeAlias › isRetryable
 
@@ -671,6 +794,7 @@ export interface ErrorFeedback {
     messageKey?: string;
     source?: string;
     isRetryable?: boolean;
+    domExceptionOnly?: boolean;
 }
 ```
 
@@ -683,6 +807,16 @@ code?: never;
 ```
 
 Only an `ErrorCodeAlias` names a code. At runtime a `code` beside a `message` is ignored, so the entry stays feedback with words of its own.
+
+#### ErrorFeedback › domExceptionOnly
+
+```ts
+domExceptionOnly?: boolean;
+```
+
+Whether this entry matches only a `DOMException`, the class browsers and Node.js raise for Web API failures, and not an application's or a library's own error that has the same name or message. The `codes` bucket rejects it, because a `DOMException`'s numeric `code` is never read.
+
+**Default** — `false`
 
 #### ErrorFeedback › isRetryable
 
@@ -738,7 +872,7 @@ A registry bucket for storing and matching error classifications heuristically u
 add(pattern: RegExp, feedback: ErrorMapping): void;
 ```
 
-Adds or replaces a RegExp pattern and its feedback mapping.
+Adds or replaces a RegExp pattern and its feedback mapping. The last pattern added that matches a message wins, passing over an alias whose code resolves to nothing, and a pattern added again counts as the last one added.
 
 **Parameters**
 
@@ -791,7 +925,7 @@ Removes a RegExp pattern and its feedback mapping.
 values(): readonly Readonly<ErrorPatternDefinition>[];
 ```
 
-Returns every registered pattern definition in insertion order.
+Returns every registered pattern definition in the order added, with a pattern added again at the end.
 
 The returned list, its definitions, and their RegExp instances are frozen. Sharing the RegExp instances is safe because global and sticky flags are stripped on registration, leaving them stateless.
 
@@ -922,7 +1056,7 @@ Mappings for exact error names, typically found on native `Error.name` or `DOMEx
 readonly patterns: ErrorPatternRegistryBucket;
 ```
 
-Heuristic mappings for matching errors using RegExp patterns. Matches are classified as `"heuristic"`.
+Heuristic mappings for matching errors using RegExp patterns. Matches are classified as `"heuristic"`, and the last pattern added that matches wins, passing over an alias whose code resolves to nothing.
 
 #### ErrorRegistry › prefixes
 

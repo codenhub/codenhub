@@ -1,7 +1,7 @@
 ---
 title: O AppError
 description: Cada campo de um AppError, o que cada um promete, o que acontece quando um erro é normalizado duas vezes e como mandar um do servidor para o cliente.
-source: 1618a89bbd85e4283ce167460c37f96d769dc3b3
+source: d9f291b723abc73bcd516f86cfc20ed577b70dff
 order: 2
 ---
 
@@ -178,6 +178,27 @@ Valem três regras:
 - **Qualquer coisa que não seja exatamente o formato serializado** é normalizada como entrada crua, como `createAppError` faria.
 
 Para passar um erro para um worker, por `postMessage`, `structuredClone` ou IndexedDB, mande `error.toJSON()` também. Um structured clone copia um `AppError` como um `Error` simples sem os campos dele, e em algumas engines leva junto o `cause` cru.
+
+### Do servidor para a página
+
+O SvelteKit manda os dados do servidor para a página com um serializador que rejeita instâncias de classes que ele não conhece, como um `AppError`. Ele lança `Cannot stringify arbitrary non-POJOs` para um, então uma função `load` que devolve um `Result` funciona toda vez que a chamada dá certo e quebra a página na primeira vez que ela falha. Mandado como JSON comum, um `AppError` chega como um objeto simples que `isAppError` rejeita.
+
+A partir do SvelteKit 2.11, descreva o tipo uma vez no hook `transport`. Assim, todo `AppError` que uma função `load` ou uma form action devolve, inclusive um dentro de um `Result`, chega à página como um `AppError`:
+
+```ts
+// src/hooks.ts
+import type { Transport } from "@sveltejs/kit/hooks"; // "@sveltejs/kit" no SvelteKit 2
+import { appErrorFromJSON, isAppError } from "@codenhub/error";
+
+export const transport: Transport = {
+  AppError: {
+    encode: (value) => isAppError(value) && value.toJSON(),
+    decode: (data) => appErrorFromJSON(data),
+  },
+};
+```
+
+Em qualquer outro lugar, mande `error.toJSON()` no lugar do erro e reconstrua-o na página com `appErrorFromJSON`.
 
 ## Opções
 

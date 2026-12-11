@@ -176,6 +176,27 @@ Three rules apply:
 
 To pass an error to a worker, through `postMessage`, `structuredClone`, or IndexedDB, send `error.toJSON()` too. A structured clone copies an `AppError` as a plain `Error` without its fields, and on some engines it carries the raw `cause` along with it.
 
+### From a server to the page
+
+SvelteKit sends data from the server to the page with a serializer that rejects class instances it does not know, such as an `AppError`. It throws `Cannot stringify arbitrary non-POJOs` for one, so a `load` function that returns a `Result` works every time its call succeeds and breaks the page the first time it fails. Sent as plain JSON, an `AppError` arrives as a bare object that `isAppError` rejects.
+
+From SvelteKit 2.11, describe the type once in the `transport` hook. Every `AppError` a `load` function or form action returns, including one inside a `Result`, then arrives on the page as an `AppError`:
+
+```ts
+// src/hooks.ts
+import type { Transport } from "@sveltejs/kit/hooks"; // "@sveltejs/kit" in SvelteKit 2
+import { appErrorFromJSON, isAppError } from "@codenhub/error";
+
+export const transport: Transport = {
+  AppError: {
+    encode: (value) => isAppError(value) && value.toJSON(),
+    decode: (data) => appErrorFromJSON(data),
+  },
+};
+```
+
+Anywhere else, send `error.toJSON()` in place of the error and rebuild it on the page with `appErrorFromJSON`.
+
 ## Options
 
 `createAppError(error, options)` accepts an `AppErrorOptions` object:

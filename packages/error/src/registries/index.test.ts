@@ -222,13 +222,17 @@ describe("ready registries", () => {
 
     expect(createAppError(new Error("Load failed"), { registry }).isRetryable).toBe(false);
     expect(createAppError(new Error("Failed to fetch"), { registry }).isRetryable).toBe(false);
-    expect(createAppError({ name: "NetworkError" }, { registry }).isRetryable).toBe(false);
+    expect(
+      createAppError(new DOMException("A network error occurred.", "NetworkError"), { registry }).isRetryable,
+    ).toBe(false);
   });
 
   it("should not mark a timeout that may follow a sent request as retryable", () => {
     const registry = createErrorRegistry([browserErrorRegistry, nodeErrorRegistry]);
 
-    expect(createAppError({ name: "TimeoutError" }, { registry }).isRetryable).toBe(false);
+    expect(createAppError(new DOMException("The operation timed out.", "TimeoutError"), { registry }).isRetryable).toBe(
+      false,
+    );
     expect(createAppError({ code: "UND_ERR_HEADERS_TIMEOUT" }, { registry }).isRetryable).toBe(false);
   });
 
@@ -239,7 +243,7 @@ describe("ready registries", () => {
     const failures = [
       new TypeError("Failed to fetch"),
       new TypeError("fetch failed"),
-      { name: "TimeoutError" },
+      new DOMException("The operation timed out.", "TimeoutError"),
       { name: "FunctionsFetchError" },
       { name: "FunctionsHttpError" },
     ];
@@ -276,7 +280,7 @@ describe("ready registries", () => {
       { code: "42P01" },
       { code: "42703" },
       { code: "unexpected_failure" },
-      { name: "InvalidStateError" },
+      new DOMException("The object is in an invalid state.", "InvalidStateError"),
     ].map((failure) => createAppError(failure, { registry }).message);
 
     expect(new Set(messages).size).toBe(1);
