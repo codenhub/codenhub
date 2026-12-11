@@ -74,7 +74,7 @@
         "appErrorFromJSON": {
           "files": {
             "dist/create-app-error.js": {
-              "bytes": 5070,
+              "bytes": 5086,
               "declarations": {
                 "normalizeAppError": 1038,
                 "resolveAppErrorOptions": 731,
@@ -85,7 +85,7 @@
                 "isSameClassification": 169,
                 "resolveFromAppError": 155,
                 "isPlainObject": 143,
-                "readSuppliedDetails": 124,
+                "readSuppliedDetails": 140,
                 "(top level)": 106,
                 "mergeDetails": 104,
                 "readDetails": 100,
@@ -162,8 +162,8 @@
               "bytes": 31
             }
           },
-          "gzip": 4309,
-          "minified": 13792
+          "gzip": 4314,
+          "minified": 13808
         },
         "attempt": {
           "files": {
@@ -186,7 +186,7 @@
               }
             },
             "dist/create-app-error.js": {
-              "bytes": 4272,
+              "bytes": 4288,
               "declarations": {
                 "normalizeAppError": 1039,
                 "resolveAppErrorOptions": 731,
@@ -196,7 +196,7 @@
                 "isSameClassification": 169,
                 "resolveFromAppError": 155,
                 "isPlainObject": 143,
-                "readSuppliedDetails": 124,
+                "readSuppliedDetails": 140,
                 "mergeDetails": 104,
                 "(top level)": 100,
                 "readDetails": 100,
@@ -263,8 +263,8 @@
               "bytes": 22
             }
           },
-          "gzip": 4300,
-          "minified": 13516
+          "gzip": 4305,
+          "minified": 13532
         },
         "attemptAsync": {
           "files": {
@@ -287,7 +287,7 @@
               }
             },
             "dist/create-app-error.js": {
-              "bytes": 4272,
+              "bytes": 4288,
               "declarations": {
                 "normalizeAppError": 1039,
                 "resolveAppErrorOptions": 731,
@@ -297,7 +297,7 @@
                 "isSameClassification": 169,
                 "resolveFromAppError": 155,
                 "isPlainObject": 143,
-                "readSuppliedDetails": 124,
+                "readSuppliedDetails": 140,
                 "mergeDetails": 104,
                 "(top level)": 100,
                 "readDetails": 100,
@@ -363,8 +363,8 @@
               "bytes": 27
             }
           },
-          "gzip": 4229,
-          "minified": 13263
+          "gzip": 4235,
+          "minified": 13279
         },
         "createAppError": {
           "files": {
@@ -387,7 +387,7 @@
               }
             },
             "dist/create-app-error.js": {
-              "bytes": 4272,
+              "bytes": 4288,
               "declarations": {
                 "normalizeAppError": 1039,
                 "resolveAppErrorOptions": 731,
@@ -397,7 +397,7 @@
                 "isSameClassification": 169,
                 "resolveFromAppError": 155,
                 "isPlainObject": 143,
-                "readSuppliedDetails": 124,
+                "readSuppliedDetails": 140,
                 "mergeDetails": 104,
                 "(top level)": 100,
                 "readDetails": 100,
@@ -453,8 +453,8 @@
               "bytes": 28
             }
           },
-          "gzip": 4138,
-          "minified": 12988
+          "gzip": 4143,
+          "minified": 13004
         },
         "createErrorRegistry": {
           "files": {
@@ -503,7 +503,7 @@
         "defineErrors": {
           "files": {
             "dist/create-app-error.js": {
-              "bytes": 4403,
+              "bytes": 4419,
               "declarations": {
                 "normalizeAppError": 1039,
                 "resolveAppErrorOptions": 731,
@@ -513,8 +513,8 @@
                 "isSameClassification": 169,
                 "resolveFromAppError": 155,
                 "isPlainObject": 143,
+                "readSuppliedDetails": 140,
                 "createDefinedAppError": 124,
-                "readSuppliedDetails": 124,
                 "(top level)": 106,
                 "mergeDetails": 104,
                 "readDetails": 100,
@@ -602,8 +602,8 @@
               "bytes": 27
             }
           },
-          "gzip": 4512,
-          "minified": 14240
+          "gzip": 4518,
+          "minified": 14256
         },
         "err": {
           "files": {
@@ -626,7 +626,7 @@
               }
             },
             "dist/create-app-error.js": {
-              "bytes": 4272,
+              "bytes": 4288,
               "declarations": {
                 "normalizeAppError": 1039,
                 "resolveAppErrorOptions": 731,
@@ -636,7 +636,7 @@
                 "isSameClassification": 169,
                 "resolveFromAppError": 155,
                 "isPlainObject": 143,
-                "readSuppliedDetails": 124,
+                "readSuppliedDetails": 140,
                 "mergeDetails": 104,
                 "(top level)": 100,
                 "readDetails": 100,
@@ -699,8 +699,8 @@
               "bytes": 18
             }
           },
-          "gzip": 4155,
-          "minified": 13033
+          "gzip": 4160,
+          "minified": 13049
         },
         "freezeRegistry": {
           "files": {
@@ -995,7 +995,7 @@
       },
       "files": {
         "dist/create-app-error.js": {
-          "bytes": 5238,
+          "bytes": 5254,
           "declarations": {
             "normalizeAppError": 1041,
             "resolveAppErrorOptions": 732,
@@ -1006,7 +1006,7 @@
             "isSameClassification": 169,
             "resolveFromAppError": 155,
             "isPlainObject": 143,
-            "readSuppliedDetails": 125,
+            "readSuppliedDetails": 141,
             "createDefinedAppError": 124,
             "(top level)": 106,
             "mergeDetails": 105,
@@ -1119,9 +1119,9 @@
           "bytes": 397
         }
       },
-      "gzip": 5298,
-      "minified": 16997,
-      "sha256": "6a9028dbd0f28714a563898a4d59339dd777db9acc85aa21a2cff92ea2e9c032"
+      "gzip": 5303,
+      "minified": 17013,
+      "sha256": "159f7a8cdbd7da20ed03a544ecf4c587133ad6be2676fe203f1aa8096d7e9bff"
     },
     "./registries": {
       "exports": {
@@ -2928,7 +2928,7 @@
               }
             },
             "dist/create-app-error.js": {
-              "bytes": 4272,
+              "bytes": 4288,
               "declarations": {
                 "normalizeAppError": 1038,
                 "resolveAppErrorOptions": 731,
@@ -2938,7 +2938,7 @@
                 "isSameClassification": 169,
                 "resolveFromAppError": 155,
                 "isPlainObject": 143,
-                "readSuppliedDetails": 124,
+                "readSuppliedDetails": 140,
                 "mergeDetails": 104,
                 "(top level)": 100,
                 "readDetails": 100,
@@ -3002,8 +3002,8 @@
               "bytes": 65
             }
           },
-          "gzip": 4429,
-          "minified": 13790
+          "gzip": 4435,
+          "minified": 13806
         }
       },
       "files": {
@@ -3026,7 +3026,7 @@
           }
         },
         "dist/create-app-error.js": {
-          "bytes": 4272,
+          "bytes": 4288,
           "declarations": {
             "normalizeAppError": 1038,
             "resolveAppErrorOptions": 731,
@@ -3036,7 +3036,7 @@
             "isSameClassification": 169,
             "resolveFromAppError": 155,
             "isPlainObject": 143,
-            "readSuppliedDetails": 124,
+            "readSuppliedDetails": 140,
             "mergeDetails": 104,
             "(top level)": 100,
             "readDetails": 100,
@@ -3100,9 +3100,9 @@
           "bytes": 65
         }
       },
-      "gzip": 4429,
-      "minified": 13790,
-      "sha256": "2129f676dc75a1f2144d9d8f4eaa2e632bd4daf47c086f413103d515f8842f13"
+      "gzip": 4435,
+      "minified": 13806,
+      "sha256": "4b1ed6acbff86178295dfa96c0965b03db7c9f6c25e30c2f87a7e5eac46fafe9"
     },
     "./svelte": {
       "exports": {
@@ -3127,7 +3127,7 @@
               }
             },
             "dist/create-app-error.js": {
-              "bytes": 4272,
+              "bytes": 4288,
               "declarations": {
                 "normalizeAppError": 1039,
                 "resolveAppErrorOptions": 731,
@@ -3137,7 +3137,7 @@
                 "isSameClassification": 169,
                 "resolveFromAppError": 155,
                 "isPlainObject": 143,
-                "readSuppliedDetails": 124,
+                "readSuppliedDetails": 140,
                 "mergeDetails": 104,
                 "(top level)": 100,
                 "readDetails": 100,
@@ -3199,8 +3199,8 @@
               "bytes": 37
             }
           },
-          "gzip": 4248,
-          "minified": 13328
+          "gzip": 4254,
+          "minified": 13344
         }
       },
       "files": {
@@ -3223,7 +3223,7 @@
           }
         },
         "dist/create-app-error.js": {
-          "bytes": 4272,
+          "bytes": 4288,
           "declarations": {
             "normalizeAppError": 1039,
             "resolveAppErrorOptions": 731,
@@ -3233,7 +3233,7 @@
             "isSameClassification": 169,
             "resolveFromAppError": 155,
             "isPlainObject": 143,
-            "readSuppliedDetails": 124,
+            "readSuppliedDetails": 140,
             "mergeDetails": 104,
             "(top level)": 100,
             "readDetails": 100,
@@ -3295,9 +3295,9 @@
           "bytes": 37
         }
       },
-      "gzip": 4248,
-      "minified": 13328,
-      "sha256": "b072a075f2848c15eb9aab9c01d4d2e7b821be2a1393e445c242755fd70fbf02"
+      "gzip": 4254,
+      "minified": 13344,
+      "sha256": "db8c0f46892a51077ddd5417254d0ffe4a91c334eba4215b8fe3ef3323dac628"
     }
   }
 }

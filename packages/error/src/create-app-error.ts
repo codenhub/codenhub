@@ -144,7 +144,7 @@ const readSuppliedDetails = (value: unknown): AppErrorDetails | null => {
     return null;
   }
 
-  let written: string;
+  let written: string | undefined;
 
   try {
     written = JSON.stringify(value);
@@ -152,7 +152,8 @@ const readSuppliedDetails = (value: unknown): AppErrorDetails | null => {
     return null;
   }
 
-  return readDetails(JSON.parse(written));
+  // A `toJSON` that returns `undefined` leaves nothing written, which `JSON.parse` would reject.
+  return written === undefined ? null : readDetails(JSON.parse(written));
 };
 
 // An existing AppError keeps the details it has; a later layer only adds keys it lacks, so no

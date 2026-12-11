@@ -1237,6 +1237,7 @@ describe("createAppError — details", () => {
     ["a bigint", { count: 1n }],
     ["a nested bigint", { list: [{ count: 1n }] }],
     ["an object whose toJSON gives no object", { toJSON: () => "text" }],
+    ["an object whose toJSON gives undefined", { toJSON: () => undefined }],
   ])("should reject details that are %s", (_label, details) => {
     expect(() => createAppError("x", { details } as never)).toThrow(TypeError);
   });
