@@ -162,6 +162,8 @@ Read these in order the first time. Each page builds on the one before it:
 
 [Build tools](docs/build-tools/index.md) has a page for each common build tool, from Astro and Next.js to Django and Eleventy, with the setup that tool reads, tried with the version it names.
 
+[CSS frameworks](docs/frameworks/index.md) has the `keep` list for Bootstrap and Bulma, whose scripts add classes no template names, such as the `.show` that opens a dropdown.
+
 When you need the exact signature of an export, the [API reference](docs/reference/index.md) lists every export of `frisket`, `frisket/vite`, and `frisket/postcss`.
 
 <!-- Source: docs/configuration.md -->
@@ -282,6 +284,8 @@ A pattern is tested against each bare name, without `.`, `#`, or `[ ]`, in every
 A custom property, as `"--brand"`, keeps it from [`dropUnreferenced`](#dropunreferenced), and a pattern keeps each custom property, keyframes name, and font family it matches there too.
 
 `keep` must be an array of such names and patterns. A whole selector, as `"table td"`, or an attribute with a value, as `"[data-theme=dark]"`, fails naming the entry.
+
+[CSS frameworks](docs/frameworks/index.md) lists, for Bootstrap and Bulma, every name their scripts add, tried in a browser.
 
 ## `dropUnreferenced`
 
@@ -2188,6 +2192,177 @@ Avoid `frisket build --watch & eleventy --serve` in a script: npm runs scripts t
 ## Next
 
 [The command](docs/command.md) lists every option and error. [Troubleshooting](docs/troubleshooting.md) starts from a rule that is missing or one that should be gone.
+
+<!-- Source: docs/frameworks/index.md -->
+
+# CSS frameworks
+
+A CSS framework's components move. A dropdown opens, a modal dims the page behind it, a burger menu folds out, and each of those is a class or an attribute a script adds while the page runs. Your templates write `class="dropdown-menu"`, never `class="dropdown-menu show"`, so `frisket` reads your files, finds no `show`, and drops `.dropdown-menu.show { display: block }`. The page builds, the button is there, and the menu never opens.
+
+`keep` is the way out: it names what to treat as found though no file shows it, as [Configuration](docs/configuration.md#keep) describes. The hard part is knowing what to name, and that is what these pages hold: the names each framework's scripts add, read from the framework's own source, and tried in a browser on a page that opens each component, built once with the list and once without.
+
+| Framework | Its scripts                                                        | Tried with      | Page                      |
+| --------- | ------------------------------------------------------------------ | --------------- | ------------------------- |
+| Bootstrap | Its own, `bootstrap.bundle.js`                                     | Bootstrap 5.3.9 | [Bootstrap](docs/frameworks/bootstrap.md) |
+| Bulma     | None; the ones in Bulma's documentation, which your project copies | Bulma 1.0.4     | [Bulma](docs/frameworks/bulma.md)         |
+
+Each list was checked against the version it names. A new minor version of the framework can add a component, or a state class to an old one: when you upgrade, open each component once and compare with the untrimmed stylesheet.
+
+## A script `frisket` reads
+
+A name a script adds shows in a file only when `frisket` reads that script. Your own `app.js`, listed in `content`, shows `"is-active"` in `classList.add("is-active")`, since [a string shows every role](docs/finding-classes.md#each-file-by-its-language), and its rules stay without any `keep`. A script `frisket` does not read shows nothing: a framework's bundle in `node_modules`, a script from a CDN, or one outside `content`. Each page says which of the two its framework's scripts are.
+
+## Next
+
+Open the page of your framework. When a component still looks wrong, [Troubleshooting](docs/troubleshooting.md) works back from the missing rule to the name to keep.
+
+<!-- Source: docs/frameworks/bootstrap.md -->
+
+# Bootstrap
+
+Bootstrap's scripts add a class or an attribute for every state a component passes through: `.show` on an open dropdown, `.modal-backdrop` on the layer that dims the page, `.collapsing` while a panel slides. No template writes them, so a trimmed Bootstrap loses their rules unless `keep` names them. Tried with Bootstrap 5.3.9 and its `bootstrap.bundle.min.js`, in Chromium, on a page with a dropdown, a dropdown in a navbar, a modal, a collapse, a tooltip, a popover, an offcanvas, a toast, and a carousel.
+
+## The list
+
+```js
+// frisket.config.mjs
+import { css } from "frisket";
+
+export default {
+  sources: [css("./node_modules/bootstrap/dist/css/bootstrap.css")],
+  content: ["templates/**/*.html"],
+  output: "static/app.css",
+  keep: [
+    // States every component passes through.
+    ".show",
+    ".showing",
+    ".hiding",
+    ".fade",
+    ".active",
+    ".collapsing",
+    ".collapsed",
+    // Layers and modifiers the scripts create.
+    ".modal-backdrop",
+    ".modal-static",
+    ".offcanvas-backdrop",
+    ".carousel-item-next",
+    ".carousel-item-prev",
+    ".carousel-item-start",
+    ".carousel-item-end",
+    ".pointer-event",
+    // Tooltips and popovers, built from a template inside the script.
+    ".tooltip",
+    ".tooltip-arrow",
+    ".tooltip-inner",
+    ".bs-tooltip-auto",
+    ".popover",
+    ".popover-arrow",
+    ".popover-header",
+    ".popover-body",
+    ".bs-popover-auto",
+    // Attributes set on dropdowns, tooltips, and popovers as they open.
+    "[data-bs-popper]",
+    "[data-popper-placement]",
+  ],
+};
+```
+
+The list is the same on every route: the command, as here, the [Vite plugin](docs/vite.md), and the [PostCSS plugin](docs/postcss.md). Each entry keeps only the rules that it alone was missing, so `.show` keeps `.dropdown-menu.show` on a page with a dropdown, and nothing of the carousel on a page without one.
+
+## What each entry keeps working
+
+The names come from Bootstrap's own source, `js/src`, and from the two templates its tooltip and popover scripts build their markup from.
+
+| Entry                                                                                | Added by                                                                  | Without it                                                                                                                                         |
+| ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `.show`                                                                              | Dropdown, modal, collapse, offcanvas, toast, tooltip, popover, tab, alert | A dropdown menu stays hidden, an offcanvas panel stays off the screen, and a modal's dialog stays 50 px above its place.                           |
+| `.showing`, `.hiding`                                                                | Offcanvas, toast                                                          | An offcanvas panel vanishes at once instead of sliding out, and a toast skips its fade-in.                                                         |
+| `.fade`                                                                              | Modal backdrop, tooltip, popover                                          | The backdrop and the tooltip appear at once instead of fading. Your markup usually writes `fade` already.                                          |
+| `.active`                                                                            | Carousel, tab, scrollspy, toggle button                                   | The tab, slide, or link that becomes current is not marked. The first slide's `active` is usually in your markup.                                  |
+| `.collapsing`                                                                        | Collapse                                                                  | A collapsing panel jumps open instead of sliding.                                                                                                  |
+| `.collapsed`                                                                         | Collapse, on its trigger                                                  | The last accordion item loses its rounded bottom corners once you close it again. Your markup usually writes `collapsed` on a closed item already. |
+| `.modal-backdrop`, `.offcanvas-backdrop`                                             | Modal, offcanvas                                                          | Nothing dims the page behind an open modal or panel: the backdrop is an unstyled element at the bottom of the page.                                |
+| `.modal-static`                                                                      | A modal with `data-bs-backdrop="static"`, clicked outside                 | The dialog does not bounce to show it cannot be closed that way.                                                                                   |
+| `.carousel-item-next`, `-prev`, `-start`, `-end`                                     | Carousel                                                                  | The next slide stays hidden while the current one leaves, so a carousel switches without sliding.                                                  |
+| `.pointer-event`                                                                     | Carousel, on a touch screen                                               | On a touch screen, the browser takes a sideways swipe for itself rather than leaving it to the carousel.                                           |
+| `.tooltip`, `.tooltip-arrow`, `.tooltip-inner`, `.bs-tooltip-auto`                   | Tooltip                                                                   | A tooltip shows as plain text with no dark bubble and no arrow.                                                                                    |
+| `.popover`, `.popover-arrow`, `.popover-header`, `.popover-body`, `.bs-popover-auto` | Popover                                                                   | A popover shows as plain text with no box, border, or arrow.                                                                                       |
+| `[data-bs-popper]`                                                                   | Dropdown inside a navbar                                                  | The menu loses its gap below the toggle.                                                                                                           |
+| `[data-popper-placement]`                                                            | Tooltip, popover, dropdown, through Popper                                | A tooltip's or popover's arrow points the wrong way.                                                                                               |
+
+The dropdown, navbar dropdown, modal, collapse, tooltip, popover, offcanvas, toast, and carousel were each opened in the browser, on a stylesheet built with the list and one built without it. With the list, each component's computed styles matched those of the untrimmed `bootstrap.css`; without it, every row's "Without it" above showed, except the toast, which shows and hides without the list as well. `.modal-static`, `.pointer-event`, `.collapsed`, tabs, scrollspy, and alerts come from reading the source, not from the page.
+
+Three names you may expect are left out, because no rule of `bootstrap.css` 5.3.9 uses them: `.modal-open`, which the modal script still sets on `<body>` but no rule styles, `.hide`, which the toast script still sets for old stylesheets, and `.dropdown-menu-end`, which the script only reads from your markup.
+
+On that page, the list kept about 11 KB more: `bootstrap.css` is 280,620 bytes, and the trimmed copy, not minified, 25,319 bytes without the list and 36,011 bytes with it.
+
+## Your own scripts
+
+The list covers what Bootstrap's scripts add. A script of your own adds its own names, as the form validation example in Bootstrap's documentation adds `.was-validated`, or a color mode switcher sets `data-bs-theme` on `<html>`. When `content` lists that script, the string `"was-validated"` in it is enough. When it does not, as a script served from a CDN, add the name, as `".was-validated"` or `"[data-bs-theme]"`, to `keep`.
+
+## Reading the bundle instead
+
+`content` can name Bootstrap's own script, as `"node_modules/bootstrap/dist/js/bootstrap.bundle.min.js"`, so that every name written in it as a string shows. On the same page, that kept every component working but two: a tooltip's arrow pointed the wrong way and a navbar dropdown lost its gap, since the script builds `bs-tooltip-auto` and `data-bs-popper` from parts at runtime. It also kept more, 39,802 bytes, since every class name a string in the bundle holds counts, for components your pages never use. The list is the smaller and the complete choice.
+
+## Next
+
+The [Bulma](docs/frameworks/bulma.md) page does the same for a framework that ships no script. [Configuration](docs/configuration.md#keep) describes every form a `keep` entry takes.
+
+<!-- Source: docs/frameworks/bulma.md -->
+
+# Bulma
+
+Bulma ships no JavaScript. Its documentation gives short scripts to copy instead: one toggles `.is-active` on the navbar burger and its menu, one adds `.is-active` to a modal, and a dropdown you open by click takes `.is-active` the same way. Whether a trimmed Bulma keeps those rules depends on one thing: whether `frisket` reads the script that adds the class. Tried with Bulma 1.0.4, in Chromium, on a page with a navbar burger, a modal, and a dropdown, driven by the scripts of Bulma's documentation.
+
+## When `content` lists your script
+
+Then you need no list. The script writes `classList.toggle("is-active")`, the string `"is-active"` shows the class, and `.navbar-menu.is-active`, `.modal.is-active`, and `.dropdown.is-active .dropdown-menu` stay:
+
+```js
+// frisket.config.mjs
+import { css } from "frisket";
+
+export default {
+  sources: [css("./node_modules/bulma/css/bulma.css")],
+  content: ["templates/**/*.html", "src/**/*.js"],
+  output: "static/app.css",
+};
+```
+
+This is the usual case, since the scripts are yours: Bulma's documentation hands them over for you to paste into your own file.
+
+## When it does not
+
+A script `frisket` does not read shows nothing: one served from a CDN, a Bulma extension inside `node_modules`, or a file outside `content`. Name what it adds in `keep`:
+
+```js
+// frisket.config.mjs
+import { css } from "frisket";
+
+export default {
+  sources: [css("./node_modules/bulma/css/bulma.css")],
+  content: ["templates/**/*.html"],
+  output: "static/app.css",
+  keep: [".is-active", ".is-clipped"],
+};
+```
+
+| Entry         | Added by                                                                                                    | Without it                                                                                                                                            |
+| ------------- | ----------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `.is-active`  | The navbar burger script, on the burger and on its menu; the modal script; a dropdown opened by click       | On a screen narrower than 1024 px the burger never turns into a cross and its menu never shows; a modal never opens; a dropdown never shows its menu. |
+| `.is-clipped` | Your modal script, on `<html>`, as Bulma's documentation suggests to stop the page scrolling behind a modal | The page behind an open modal keeps its scroll bar and scrolls.                                                                                       |
+
+With the list, and with the script in `content` instead, the burger, the modal, and the dropdown each showed the computed styles of the untrimmed `bulma.css`; without either, each stayed closed. `bulma.css` is 763,923 bytes; the trimmed copy for that page, not minified, was 153,457 bytes without the list and 154,766 bytes with it.
+
+Other state classes, such as `.is-loading` on a button that waits for a request, are added by scripts of your own too. They follow the same rule: listed in `content`, they need nothing; served from elsewhere, they go in `keep`.
+
+## A theme switcher
+
+Bulma 1 follows the system's light or dark setting on its own, through `prefers-color-scheme`, which needs nothing kept. A switcher that forces one theme sets `data-theme="dark"` or the class `theme-dark` on `<html>`. When that switcher is a script `frisket` does not read, keep the one it sets, as `"[data-theme]"` or `".theme-dark"` and `".theme-light"`.
+
+## Next
+
+The [Bootstrap](docs/frameworks/bootstrap.md) page has the list for a framework whose own scripts add the names. [Configuration](docs/configuration.md#keep) describes every form a `keep` entry takes.
 
 <!-- Source: docs/changelog/0.5.2.md -->
 

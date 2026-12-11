@@ -89,4 +89,6 @@ Read these in order the first time. Each page builds on the one before it:
 
 [Build tools](build-tools/index.md) has a page for each common build tool, from Astro and Next.js to Django and Eleventy, with the setup that tool reads, tried with the version it names.
 
+[CSS frameworks](frameworks/index.md) has the `keep` list for Bootstrap and Bulma, whose scripts add classes no template names, such as the `.show` that opens a dropdown.
+
 When you need the exact signature of an export, the [API reference](reference/index.md) lists every export of `frisket`, `frisket/vite`, and `frisket/postcss`.

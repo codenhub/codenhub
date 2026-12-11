@@ -121,6 +121,8 @@ A custom property, as `"--brand"`, keeps it from [`dropUnreferenced`](#dropunref
 
 `keep` must be an array of such names and patterns. A whole selector, as `"table td"`, or an attribute with a value, as `"[data-theme=dark]"`, fails naming the entry.
 
+[CSS frameworks](frameworks/index.md) lists, for Bootstrap and Bulma, every name their scripts add, tried in a browser.
+
 ## `dropUnreferenced`
 
 `dropUnreferenced: true` also drops the custom properties, `@property`, `@keyframes`, and `@font-face` rules nothing reads. It is off by default, and every route reads it.
