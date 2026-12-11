@@ -1,6 +1,8 @@
 # frisket
 
-Writes only the CSS a project uses. List the stylesheets and packages a project draws on as _sources_, and `frisket` reads the project's files, finds the classes they name, and writes just the rules those classes need: as a command (`frisket build`), a Vite plugin (`frisket/vite`), or a PostCSS plugin (`frisket/postcss`). It is the build behind `@codenhub/styles` and `@codenhub/icons` without Tailwind CSS, and it trims a project's own stylesheet the same way.
+A CSS trimmer that does not break your pages. Give it any stylesheet, Bootstrap's, Bulma's, or your own, and `frisket` reads your project's files, finds the classes, elements, ids, and attributes they use, and drops each rule that needs one they do not. It reads each file by its language and judges escaped names such as `.md\:grid`, nested rules, `:has()`, and selectors that can never match, and it keeps a rule whenever it cannot tell. It runs as a command (`frisket build`), a Vite plugin (`frisket/vite`), or a PostCSS plugin (`frisket/postcss`).
+
+A package can also plug in as a _source_ that writes its CSS on demand, only for the classes a project names, as `@codenhub/styles` and `@codenhub/icons` do. [Compared with PurgeCSS](docs/comparison.md) shows what each tool keeps and drops on the same stylesheets, and [Build tools](docs/build-tools/index.md) has the setup for each common build tool.
 
 It is named after the frisket of a printing press, the sheet cut open only where the page should print: ink reaches only those parts, and only the CSS your classes use reaches your stylesheet.
 
@@ -48,6 +50,8 @@ The command refuses to overwrite a file it did not write, and every route fails 
 - [The command](docs/command.md): `frisket build`, its options, and its errors.
 - [Vite plugin](docs/vite.md) and [PostCSS plugin](docs/postcss.md): setup, import rules, and live update.
 - [Build tools](docs/build-tools/index.md): the setup for Astro, SvelteKit, Nuxt, React Router, Qwik City, Next.js, webpack, Rspack, Rsbuild, Parcel, `postcss-cli`, Django, and Eleventy.
+- [CSS frameworks](docs/frameworks/index.md): the `keep` list for Bootstrap and Bulma, whose scripts add classes no template names.
+- [Compared with PurgeCSS](docs/comparison.md): what each keeps and drops on the same stylesheets, how long each takes, and where PurgeCSS is the better choice.
 - [Composing classes](docs/composing.md): `@compose`, for a class of your own built from your sources' classes.
 - [Writing a source](docs/writing-a-source.md): the `Source` interface and the helpers, for package authors.
 - [Troubleshooting](docs/troubleshooting.md): a missing rule, a rule that should be gone, and every error message.
