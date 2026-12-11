@@ -11,8 +11,12 @@ import type { ProcessInfo } from "./processes.ts";
  */
 export const SERVER_ENTRY_VERSION = 1;
 
-/** Package scripts that start a server, which `hub` records while they run. */
-export const SERVER_SCRIPTS: ReadonlySet<string> = new Set(["dev", "debug", "demo", "preview"]);
+/**
+ * Package scripts that start a server, which `hub` runs attached to the terminal, without a time limit,
+ * after building what the package imports, and records while they run. `dev:ui` serves the development
+ * app's page over fake data.
+ */
+export const SERVER_SCRIPTS: ReadonlySet<string> = new Set(["dev", "debug", "demo", "preview", "dev:ui"]);
 
 /** A server started through `hub`, as recorded while it runs. */
 export interface ServerEntry {

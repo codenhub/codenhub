@@ -11,7 +11,7 @@
     "check": "hub check",
     "clean": "hub clean",
     "dev": "hub dev apps/dev",
-    "dev:ui": "hub build apps/dev && hub dev:ui apps/dev --no-timeout --verbose --parallel=1",
+    "dev:ui": "hub dev:ui apps/dev",
     "format": "hub format",
     "format:check": "hub format",
     "format:fix": "hub format --fix",
