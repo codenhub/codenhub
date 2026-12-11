@@ -1,5 +1,5 @@
 {
-  "bundler": "rolldown@1.2.16",
+  "bundler": "rolldown@1.4.0",
   "entrypoints": {
     ".": {
       "exports": {
@@ -74,7 +74,7 @@
         "appErrorFromJSON": {
           "files": {
             "dist/create-app-error.js": {
-              "bytes": 4826,
+              "bytes": 4827,
               "declarations": {
                 "normalizeAppError": 997,
                 "resolveAppErrorOptions": 726,
@@ -89,7 +89,7 @@
                 "mergeDetails": 104,
                 "readDetails": 100,
                 "isAppError": 84,
-                "appErrorFromJSON": 72,
+                "appErrorFromJSON": 73,
                 "isNonEmptyStringOrNull": 53,
                 "APP_ERROR_TYPES": 34,
                 "createAppError": 33,
@@ -97,13 +97,14 @@
               }
             },
             "dist/bucket.js": {
-              "bytes": 3785,
+              "bytes": 4341,
               "declarations": {
-                "freezeFeedback": 912,
-                "freezeMapping": 721,
-                "createPatternBucket": 682,
-                "createFeedbackMapBucket": 624,
-                "createPrefixBucket": 547,
+                "freezeFeedback": 975,
+                "createFeedbackMapBucket": 851,
+                "freezeMapping": 848,
+                "createPatternBucket": 688,
+                "createPrefixBucket": 545,
+                "assertValidDomExceptionOnly": 135,
                 "isRegExp": 94,
                 "normalizeErrorMessage": 78,
                 "REGEXP_SOURCE_GETTER": 66,
@@ -114,14 +115,14 @@
               }
             },
             "dist/normalize.js": {
-              "bytes": 2629,
+              "bytes": 2853,
               "declarations": {
                 "toClassification": 418,
                 "getErrorCandidates": 365,
-                "getKnownMessageFeedback": 313,
-                "resolveDeterministicKnownError": 288,
-                "normalizeError": 255,
-                "resolveHeuristicUnexpectedError": 158,
+                "getKnownMessageFeedback": 338,
+                "resolveDeterministicKnownError": 328,
+                "normalizeError": 312,
+                "resolveHeuristicUnexpectedError": 209,
                 "getWrappedErrorCandidates": 150,
                 "assertValidMaxDepth": 115,
                 "getAliasCode": 102,
@@ -131,20 +132,22 @@
                 "getCauseCandidate": 60,
                 "isRecord": 58,
                 "getStringField": 57,
+                "appliesTo": 51,
                 "getRecordField": 41
               }
             },
             "dist/registry.js": {
-              "bytes": 1322,
+              "bytes": 1504,
               "declarations": {
-                "createErrorRegistry": 615,
+                "createErrorRegistry": 576,
                 "copyRegistryEntries": 275,
-                "hasRegistryBuckets": 154,
+                "createBuckets": 219,
+                "hasRegistryBuckets": 155,
                 "isObject": 58,
                 "hasMethods": 55,
                 "getSafeProperty": 53,
                 "READABLE_REGISTRY_METHODS": 48,
-                "isReadableErrorRegistry": 18,
+                "isReadableErrorRegistry": 19,
                 "READABLE_BUCKET_METHODS": 14,
                 "(top level)": 10,
                 "READABLE_DEFINITION_BUCKET_METHODS": 8,
@@ -153,14 +156,32 @@
               }
             },
             "(unattributed)": {
-              "bytes": 30
+              "bytes": 31
             }
           },
-          "gzip": 4007,
-          "minified": 12592
+          "gzip": 4247,
+          "minified": 13556
         },
         "attempt": {
           "files": {
+            "dist/bucket.js": {
+              "bytes": 4341,
+              "declarations": {
+                "freezeFeedback": 975,
+                "createFeedbackMapBucket": 851,
+                "freezeMapping": 848,
+                "createPatternBucket": 688,
+                "createPrefixBucket": 545,
+                "assertValidDomExceptionOnly": 135,
+                "isRegExp": 94,
+                "normalizeErrorMessage": 78,
+                "REGEXP_SOURCE_GETTER": 66,
+                "isTrailingNoise": 34,
+                "normalizeExactErrorIdentifier": 14,
+                "WHITESPACE": 7,
+                "(top level)": 6
+              }
+            },
             "dist/create-app-error.js": {
               "bytes": 4032,
               "declarations": {
@@ -180,32 +201,15 @@
                 "APP_ERROR_INSTANCES": 30
               }
             },
-            "dist/bucket.js": {
-              "bytes": 3785,
-              "declarations": {
-                "freezeFeedback": 912,
-                "freezeMapping": 721,
-                "createPatternBucket": 682,
-                "createFeedbackMapBucket": 624,
-                "createPrefixBucket": 547,
-                "isRegExp": 94,
-                "normalizeErrorMessage": 78,
-                "REGEXP_SOURCE_GETTER": 66,
-                "isTrailingNoise": 34,
-                "normalizeExactErrorIdentifier": 14,
-                "WHITESPACE": 7,
-                "(top level)": 6
-              }
-            },
             "dist/normalize.js": {
-              "bytes": 2629,
+              "bytes": 2853,
               "declarations": {
                 "toClassification": 418,
                 "getErrorCandidates": 365,
-                "getKnownMessageFeedback": 313,
-                "resolveDeterministicKnownError": 288,
-                "normalizeError": 255,
-                "resolveHeuristicUnexpectedError": 158,
+                "getKnownMessageFeedback": 338,
+                "resolveDeterministicKnownError": 328,
+                "normalizeError": 312,
+                "resolveHeuristicUnexpectedError": 209,
                 "getWrappedErrorCandidates": 150,
                 "assertValidMaxDepth": 115,
                 "getAliasCode": 102,
@@ -215,14 +219,16 @@
                 "getCauseCandidate": 60,
                 "isRecord": 58,
                 "getStringField": 57,
+                "appliesTo": 51,
                 "getRecordField": 41
               }
             },
             "dist/registry.js": {
-              "bytes": 1322,
+              "bytes": 1502,
               "declarations": {
-                "createErrorRegistry": 615,
+                "createErrorRegistry": 576,
                 "copyRegistryEntries": 275,
+                "createBuckets": 219,
                 "hasRegistryBuckets": 154,
                 "isObject": 58,
                 "hasMethods": 55,
@@ -237,25 +243,43 @@
               }
             },
             "dist/result.js": {
-              "bytes": 525,
+              "bytes": 530,
               "declarations": {
-                "attempt": 210,
-                "isThenable": 123,
-                "assertCallback": 86,
+                "attempt": 213,
+                "isThenable": 124,
+                "assertCallback": 87,
                 "ok": 52,
                 "err": 48,
                 "(top level)": 6
               }
             },
             "(unattributed)": {
-              "bytes": 21
+              "bytes": 22
             }
           },
-          "gzip": 3998,
-          "minified": 12314
+          "gzip": 4236,
+          "minified": 13280
         },
         "attemptAsync": {
           "files": {
+            "dist/bucket.js": {
+              "bytes": 4341,
+              "declarations": {
+                "freezeFeedback": 975,
+                "createFeedbackMapBucket": 851,
+                "freezeMapping": 848,
+                "createPatternBucket": 688,
+                "createPrefixBucket": 545,
+                "assertValidDomExceptionOnly": 135,
+                "isRegExp": 94,
+                "normalizeErrorMessage": 78,
+                "REGEXP_SOURCE_GETTER": 66,
+                "isTrailingNoise": 34,
+                "normalizeExactErrorIdentifier": 14,
+                "WHITESPACE": 7,
+                "(top level)": 6
+              }
+            },
             "dist/create-app-error.js": {
               "bytes": 4032,
               "declarations": {
@@ -275,32 +299,15 @@
                 "APP_ERROR_INSTANCES": 30
               }
             },
-            "dist/bucket.js": {
-              "bytes": 3785,
-              "declarations": {
-                "freezeFeedback": 912,
-                "freezeMapping": 721,
-                "createPatternBucket": 682,
-                "createFeedbackMapBucket": 624,
-                "createPrefixBucket": 547,
-                "isRegExp": 94,
-                "normalizeErrorMessage": 78,
-                "REGEXP_SOURCE_GETTER": 66,
-                "isTrailingNoise": 34,
-                "normalizeExactErrorIdentifier": 14,
-                "WHITESPACE": 7,
-                "(top level)": 6
-              }
-            },
             "dist/normalize.js": {
-              "bytes": 2629,
+              "bytes": 2853,
               "declarations": {
                 "toClassification": 418,
                 "getErrorCandidates": 365,
-                "getKnownMessageFeedback": 313,
-                "resolveDeterministicKnownError": 288,
-                "normalizeError": 255,
-                "resolveHeuristicUnexpectedError": 158,
+                "getKnownMessageFeedback": 338,
+                "resolveDeterministicKnownError": 328,
+                "normalizeError": 312,
+                "resolveHeuristicUnexpectedError": 209,
                 "getWrappedErrorCandidates": 150,
                 "assertValidMaxDepth": 115,
                 "getAliasCode": 102,
@@ -310,14 +317,16 @@
                 "getCauseCandidate": 60,
                 "isRecord": 58,
                 "getStringField": 57,
+                "appliesTo": 51,
                 "getRecordField": 41
               }
             },
             "dist/registry.js": {
-              "bytes": 1322,
+              "bytes": 1502,
               "declarations": {
-                "createErrorRegistry": 615,
+                "createErrorRegistry": 576,
                 "copyRegistryEntries": 275,
+                "createBuckets": 219,
                 "hasRegistryBuckets": 154,
                 "isObject": 58,
                 "hasMethods": 55,
@@ -332,24 +341,42 @@
               }
             },
             "dist/result.js": {
-              "bytes": 269,
+              "bytes": 272,
               "declarations": {
-                "assertCallback": 86,
-                "attemptAsync": 77,
+                "assertCallback": 87,
+                "attemptAsync": 79,
                 "ok": 52,
                 "err": 48,
                 "(top level)": 6
               }
             },
             "(unattributed)": {
-              "bytes": 26
+              "bytes": 27
             }
           },
-          "gzip": 3921,
-          "minified": 12063
+          "gzip": 4165,
+          "minified": 13027
         },
         "createAppError": {
           "files": {
+            "dist/bucket.js": {
+              "bytes": 4341,
+              "declarations": {
+                "freezeFeedback": 975,
+                "createFeedbackMapBucket": 851,
+                "freezeMapping": 848,
+                "createPatternBucket": 688,
+                "createPrefixBucket": 545,
+                "assertValidDomExceptionOnly": 135,
+                "isRegExp": 94,
+                "normalizeErrorMessage": 78,
+                "REGEXP_SOURCE_GETTER": 66,
+                "isTrailingNoise": 34,
+                "normalizeExactErrorIdentifier": 14,
+                "WHITESPACE": 7,
+                "(top level)": 6
+              }
+            },
             "dist/create-app-error.js": {
               "bytes": 4032,
               "declarations": {
@@ -369,32 +396,15 @@
                 "APP_ERROR_INSTANCES": 30
               }
             },
-            "dist/bucket.js": {
-              "bytes": 3785,
-              "declarations": {
-                "freezeFeedback": 912,
-                "freezeMapping": 721,
-                "createPatternBucket": 682,
-                "createFeedbackMapBucket": 624,
-                "createPrefixBucket": 547,
-                "isRegExp": 94,
-                "normalizeErrorMessage": 78,
-                "REGEXP_SOURCE_GETTER": 66,
-                "isTrailingNoise": 34,
-                "normalizeExactErrorIdentifier": 14,
-                "WHITESPACE": 7,
-                "(top level)": 6
-              }
-            },
             "dist/normalize.js": {
-              "bytes": 2629,
+              "bytes": 2853,
               "declarations": {
                 "toClassification": 418,
                 "getErrorCandidates": 365,
-                "getKnownMessageFeedback": 313,
-                "resolveDeterministicKnownError": 288,
-                "normalizeError": 255,
-                "resolveHeuristicUnexpectedError": 158,
+                "getKnownMessageFeedback": 338,
+                "resolveDeterministicKnownError": 328,
+                "normalizeError": 312,
+                "resolveHeuristicUnexpectedError": 209,
                 "getWrappedErrorCandidates": 150,
                 "assertValidMaxDepth": 115,
                 "getAliasCode": 102,
@@ -404,14 +414,16 @@
                 "getCauseCandidate": 60,
                 "isRecord": 58,
                 "getStringField": 57,
+                "appliesTo": 51,
                 "getRecordField": 41
               }
             },
             "dist/registry.js": {
-              "bytes": 1322,
+              "bytes": 1502,
               "declarations": {
-                "createErrorRegistry": 615,
+                "createErrorRegistry": 576,
                 "copyRegistryEntries": 275,
+                "createBuckets": 219,
                 "hasRegistryBuckets": 154,
                 "isObject": 58,
                 "hasMethods": 55,
@@ -429,19 +441,20 @@
               "bytes": 28
             }
           },
-          "gzip": 3826,
-          "minified": 11796
+          "gzip": 4072,
+          "minified": 12756
         },
         "createErrorRegistry": {
           "files": {
             "dist/bucket.js": {
-              "bytes": 3785,
+              "bytes": 4341,
               "declarations": {
-                "freezeFeedback": 912,
-                "freezeMapping": 721,
-                "createPatternBucket": 682,
-                "createFeedbackMapBucket": 624,
-                "createPrefixBucket": 547,
+                "freezeFeedback": 975,
+                "createFeedbackMapBucket": 851,
+                "freezeMapping": 848,
+                "createPatternBucket": 688,
+                "createPrefixBucket": 545,
+                "assertValidDomExceptionOnly": 135,
                 "isRegExp": 94,
                 "normalizeErrorMessage": 78,
                 "REGEXP_SOURCE_GETTER": 66,
@@ -452,10 +465,11 @@
               }
             },
             "dist/registry.js": {
-              "bytes": 1304,
+              "bytes": 1484,
               "declarations": {
-                "createErrorRegistry": 617,
+                "createErrorRegistry": 578,
                 "copyRegistryEntries": 275,
+                "createBuckets": 219,
                 "hasRegistryBuckets": 154,
                 "isObject": 58,
                 "hasMethods": 55,
@@ -471,11 +485,29 @@
               "bytes": 33
             }
           },
-          "gzip": 1692,
-          "minified": 5122
+          "gzip": 1849,
+          "minified": 5858
         },
-        "err": {
+        "defineErrors": {
           "files": {
+            "dist/bucket.js": {
+              "bytes": 4341,
+              "declarations": {
+                "freezeFeedback": 975,
+                "createFeedbackMapBucket": 851,
+                "freezeMapping": 848,
+                "createPatternBucket": 688,
+                "createPrefixBucket": 545,
+                "assertValidDomExceptionOnly": 135,
+                "isRegExp": 94,
+                "normalizeErrorMessage": 78,
+                "REGEXP_SOURCE_GETTER": 66,
+                "isTrailingNoise": 34,
+                "normalizeExactErrorIdentifier": 14,
+                "WHITESPACE": 7,
+                "(top level)": 6
+              }
+            },
             "dist/create-app-error.js": {
               "bytes": 4032,
               "declarations": {
@@ -495,32 +527,15 @@
                 "APP_ERROR_INSTANCES": 30
               }
             },
-            "dist/bucket.js": {
-              "bytes": 3785,
-              "declarations": {
-                "freezeFeedback": 912,
-                "freezeMapping": 721,
-                "createPatternBucket": 682,
-                "createFeedbackMapBucket": 624,
-                "createPrefixBucket": 547,
-                "isRegExp": 94,
-                "normalizeErrorMessage": 78,
-                "REGEXP_SOURCE_GETTER": 66,
-                "isTrailingNoise": 34,
-                "normalizeExactErrorIdentifier": 14,
-                "WHITESPACE": 7,
-                "(top level)": 6
-              }
-            },
             "dist/normalize.js": {
-              "bytes": 2629,
+              "bytes": 2853,
               "declarations": {
                 "toClassification": 418,
                 "getErrorCandidates": 365,
-                "getKnownMessageFeedback": 313,
-                "resolveDeterministicKnownError": 288,
-                "normalizeError": 255,
-                "resolveHeuristicUnexpectedError": 158,
+                "getKnownMessageFeedback": 338,
+                "resolveDeterministicKnownError": 328,
+                "normalizeError": 312,
+                "resolveHeuristicUnexpectedError": 209,
                 "getWrappedErrorCandidates": 150,
                 "assertValidMaxDepth": 115,
                 "getAliasCode": 102,
@@ -530,14 +545,117 @@
                 "getCauseCandidate": 60,
                 "isRecord": 58,
                 "getStringField": 57,
+                "appliesTo": 51,
                 "getRecordField": 41
               }
             },
             "dist/registry.js": {
-              "bytes": 1322,
+              "bytes": 1842,
               "declarations": {
-                "createErrorRegistry": 615,
+                "createErrorRegistry": 578,
+                "freezeRegistry": 338,
                 "copyRegistryEntries": 275,
+                "createBuckets": 219,
+                "hasRegistryBuckets": 154,
+                "isObject": 58,
+                "hasMethods": 55,
+                "getSafeProperty": 53,
+                "READABLE_REGISTRY_METHODS": 48,
+                "isReadableErrorRegistry": 18,
+                "READABLE_BUCKET_METHODS": 14,
+                "(top level)": 10,
+                "READABLE_DEFINITION_BUCKET_METHODS": 8,
+                "getErrorRegistry": 8,
+                "activeRegistry": 6
+              }
+            },
+            "dist/define-errors.js": {
+              "bytes": 741,
+              "declarations": {
+                "defineErrors": 741
+              }
+            },
+            "dist/result.js": {
+              "bytes": 55,
+              "declarations": {
+                "err": 49,
+                "(top level)": 6
+              }
+            },
+            "(unattributed)": {
+              "bytes": 27
+            }
+          },
+          "gzip": 4407,
+          "minified": 13891
+        },
+        "err": {
+          "files": {
+            "dist/bucket.js": {
+              "bytes": 4341,
+              "declarations": {
+                "freezeFeedback": 975,
+                "createFeedbackMapBucket": 851,
+                "freezeMapping": 848,
+                "createPatternBucket": 688,
+                "createPrefixBucket": 545,
+                "assertValidDomExceptionOnly": 135,
+                "isRegExp": 94,
+                "normalizeErrorMessage": 78,
+                "REGEXP_SOURCE_GETTER": 66,
+                "isTrailingNoise": 34,
+                "normalizeExactErrorIdentifier": 14,
+                "WHITESPACE": 7,
+                "(top level)": 6
+              }
+            },
+            "dist/create-app-error.js": {
+              "bytes": 4032,
+              "declarations": {
+                "normalizeAppError": 997,
+                "resolveAppErrorOptions": 726,
+                "AppErrorImpl": 650,
+                "copyJsonValue": 548,
+                "lockOwnProperties": 193,
+                "isSameClassification": 169,
+                "resolveFromAppError": 155,
+                "isPlainObject": 143,
+                "mergeDetails": 104,
+                "(top level)": 100,
+                "readDetails": 100,
+                "isAppError": 84,
+                "createAppError": 33,
+                "APP_ERROR_INSTANCES": 30
+              }
+            },
+            "dist/normalize.js": {
+              "bytes": 2853,
+              "declarations": {
+                "toClassification": 418,
+                "getErrorCandidates": 365,
+                "getKnownMessageFeedback": 338,
+                "resolveDeterministicKnownError": 328,
+                "normalizeError": 312,
+                "resolveHeuristicUnexpectedError": 209,
+                "getWrappedErrorCandidates": 150,
+                "assertValidMaxDepth": 115,
+                "getAliasCode": 102,
+                "isDomException": 94,
+                "classifyErrorCandidate": 92,
+                "ERROR_WRAPPER_FIELD_NAMES": 63,
+                "getCauseCandidate": 60,
+                "isRecord": 58,
+                "getStringField": 57,
+                "appliesTo": 51,
+                "getRecordField": 41
+              }
+            },
+            "dist/registry.js": {
+              "bytes": 1502,
+              "declarations": {
+                "createErrorRegistry": 576,
+                "copyRegistryEntries": 275,
+                "createBuckets": 219,
                 "hasRegistryBuckets": 154,
                 "isObject": 58,
                 "hasMethods": 55,
@@ -562,19 +680,20 @@
               "bytes": 17
             }
           },
-          "gzip": 3844,
-          "minified": 11839
+          "gzip": 4089,
+          "minified": 12799
         },
         "freezeRegistry": {
           "files": {
             "dist/bucket.js": {
-              "bytes": 3785,
+              "bytes": 4341,
               "declarations": {
-                "freezeFeedback": 912,
-                "freezeMapping": 721,
-                "createPatternBucket": 682,
-                "createFeedbackMapBucket": 624,
-                "createPrefixBucket": 547,
+                "freezeFeedback": 975,
+                "createFeedbackMapBucket": 851,
+                "freezeMapping": 848,
+                "createPatternBucket": 688,
+                "createPrefixBucket": 545,
+                "assertValidDomExceptionOnly": 135,
                 "isRegExp": 94,
                 "normalizeErrorMessage": 78,
                 "REGEXP_SOURCE_GETTER": 66,
@@ -585,11 +704,12 @@
               }
             },
             "dist/registry.js": {
-              "bytes": 1648,
+              "bytes": 1828,
               "declarations": {
-                "createErrorRegistry": 617,
+                "createErrorRegistry": 578,
                 "freezeRegistry": 338,
                 "copyRegistryEntries": 275,
+                "createBuckets": 219,
                 "hasRegistryBuckets": 154,
                 "isObject": 58,
                 "hasMethods": 55,
@@ -606,19 +726,20 @@
               "bytes": 28
             }
           },
-          "gzip": 1765,
-          "minified": 5461
+          "gzip": 1920,
+          "minified": 6197
         },
         "getErrorRegistry": {
           "files": {
             "dist/bucket.js": {
-              "bytes": 3785,
+              "bytes": 4341,
               "declarations": {
-                "freezeFeedback": 912,
-                "freezeMapping": 721,
-                "createPatternBucket": 682,
-                "createFeedbackMapBucket": 624,
-                "createPrefixBucket": 547,
+                "freezeFeedback": 975,
+                "createFeedbackMapBucket": 851,
+                "freezeMapping": 848,
+                "createPatternBucket": 688,
+                "createPrefixBucket": 545,
+                "assertValidDomExceptionOnly": 135,
                 "isRegExp": 94,
                 "normalizeErrorMessage": 78,
                 "REGEXP_SOURCE_GETTER": 66,
@@ -629,10 +750,11 @@
               }
             },
             "dist/registry.js": {
-              "bytes": 1322,
+              "bytes": 1502,
               "declarations": {
-                "createErrorRegistry": 615,
+                "createErrorRegistry": 576,
                 "copyRegistryEntries": 275,
+                "createBuckets": 219,
                 "hasRegistryBuckets": 154,
                 "isObject": 58,
                 "hasMethods": 55,
@@ -650,8 +772,8 @@
               "bytes": 30
             }
           },
-          "gzip": 1702,
-          "minified": 5137
+          "gzip": 1858,
+          "minified": 5873
         },
         "isAppError": {
           "files": {
@@ -772,13 +894,14 @@
         "setErrorRegistry": {
           "files": {
             "dist/bucket.js": {
-              "bytes": 3785,
+              "bytes": 4341,
               "declarations": {
-                "freezeFeedback": 912,
-                "freezeMapping": 721,
-                "createPatternBucket": 682,
-                "createFeedbackMapBucket": 624,
-                "createPrefixBucket": 547,
+                "freezeFeedback": 975,
+                "createFeedbackMapBucket": 851,
+                "freezeMapping": 848,
+                "createPatternBucket": 688,
+                "createPrefixBucket": 545,
+                "assertValidDomExceptionOnly": 135,
                 "isRegExp": 94,
                 "normalizeErrorMessage": 78,
                 "REGEXP_SOURCE_GETTER": 66,
@@ -789,10 +912,11 @@
               }
             },
             "dist/registry.js": {
-              "bytes": 1643,
+              "bytes": 1823,
               "declarations": {
-                "createErrorRegistry": 615,
+                "createErrorRegistry": 576,
                 "copyRegistryEntries": 276,
+                "createBuckets": 219,
                 "hasRegistryBuckets": 154,
                 "setErrorRegistry": 97,
                 "isMutableErrorRegistry": 86,
@@ -814,8 +938,8 @@
               "bytes": 30
             }
           },
-          "gzip": 1777,
-          "minified": 5458
+          "gzip": 1933,
+          "minified": 6194
         },
         "unwrap": {
           "files": {
@@ -852,9 +976,9 @@
       },
       "files": {
         "dist/create-app-error.js": {
-          "bytes": 4868,
+          "bytes": 4869,
           "declarations": {
-            "normalizeAppError": 999,
+            "normalizeAppError": 1000,
             "resolveAppErrorOptions": 726,
             "AppErrorImpl": 650,
             "readSerializedAppError": 631,
@@ -876,13 +1000,14 @@
           }
         },
         "dist/bucket.js": {
-          "bytes": 3785,
+          "bytes": 4341,
           "declarations": {
-            "freezeFeedback": 912,
-            "freezeMapping": 721,
-            "createPatternBucket": 682,
-            "createFeedbackMapBucket": 624,
-            "createPrefixBucket": 547,
+            "freezeFeedback": 975,
+            "createFeedbackMapBucket": 851,
+            "freezeMapping": 848,
+            "createPatternBucket": 688,
+            "createPrefixBucket": 545,
+            "assertValidDomExceptionOnly": 135,
             "isRegExp": 94,
             "normalizeErrorMessage": 78,
             "REGEXP_SOURCE_GETTER": 66,
@@ -893,44 +1018,46 @@
           }
         },
         "dist/normalize.js": {
-          "bytes": 2634,
+          "bytes": 2863,
           "declarations": {
             "toClassification": 418,
             "getErrorCandidates": 367,
-            "getKnownMessageFeedback": 313,
-            "resolveDeterministicKnownError": 288,
-            "normalizeError": 255,
-            "resolveHeuristicUnexpectedError": 158,
-            "getWrappedErrorCandidates": 151,
+            "getKnownMessageFeedback": 338,
+            "resolveDeterministicKnownError": 329,
+            "normalizeError": 313,
+            "resolveHeuristicUnexpectedError": 210,
+            "getWrappedErrorCandidates": 150,
             "assertValidMaxDepth": 115,
             "getAliasCode": 102,
+            "classifyErrorCandidate": 96,
             "isDomException": 94,
-            "classifyErrorCandidate": 93,
             "ERROR_WRAPPER_FIELD_NAMES": 63,
             "getCauseCandidate": 61,
             "isRecord": 58,
             "getStringField": 57,
+            "appliesTo": 51,
             "getRecordField": 41
           }
         },
         "dist/registry.js": {
-          "bytes": 2013,
+          "bytes": 2190,
           "declarations": {
-            "createErrorRegistry": 617,
+            "createErrorRegistry": 578,
             "freezeRegistry": 338,
             "copyRegistryEntries": 275,
+            "createBuckets": 219,
             "hasRegistryBuckets": 154,
-            "setErrorRegistry": 101,
-            "isMutableErrorRegistry": 87,
+            "setErrorRegistry": 102,
+            "isMutableErrorRegistry": 86,
             "isObject": 58,
             "hasMethods": 55,
             "MUTABLE_BUCKET_METHODS": 53,
             "getSafeProperty": 53,
-            "MUTABLE_REGISTRY_METHODS": 49,
-            "READABLE_REGISTRY_METHODS": 49,
+            "MUTABLE_REGISTRY_METHODS": 48,
+            "READABLE_REGISTRY_METHODS": 48,
             "MUTABLE_DEFINITION_BUCKET_METHODS": 47,
             "READABLE_BUCKET_METHODS": 20,
-            "isReadableErrorRegistry": 19,
+            "isReadableErrorRegistry": 18,
             "READABLE_DEFINITION_BUCKET_METHODS": 14,
             "(top level)": 10,
             "getErrorRegistry": 8,
@@ -938,7 +1065,7 @@
           }
         },
         "dist/result.js": {
-          "bytes": 1254,
+          "bytes": 1255,
           "declarations": {
             "all": 335,
             "attempt": 212,
@@ -955,30 +1082,37 @@
             "map": 31,
             "andThen": 28,
             "orElse": 28,
-            "unwrapOr": 24,
+            "unwrapOr": 25,
             "(top level)": 6
           }
         },
+        "dist/define-errors.js": {
+          "bytes": 740,
+          "declarations": {
+            "defineErrors": 740
+          }
+        },
         "(unattributed)": {
-          "bytes": 375
+          "bytes": 396
         }
       },
-      "gzip": 4714,
-      "minified": 14929,
-      "sha256": "feb54809fec28a668d16e6a2171830a78b07befb45574fce13e40492253fb4d0"
+      "gzip": 5186,
+      "minified": 16654,
+      "sha256": "e2128daff6f19a811fc38670883f21ce1e193bc3196034dd4d7160f889328323"
     },
     "./registries": {
       "exports": {
         "browserErrorNames": {
           "files": {
             "dist/bucket.js": {
-              "bytes": 3883,
+              "bytes": 4439,
               "declarations": {
-                "freezeFeedback": 912,
-                "freezeMapping": 721,
-                "createPatternBucket": 682,
-                "createFeedbackMapBucket": 624,
-                "createPrefixBucket": 547,
+                "freezeFeedback": 975,
+                "createFeedbackMapBucket": 851,
+                "freezeMapping": 848,
+                "createPatternBucket": 688,
+                "createPrefixBucket": 545,
+                "assertValidDomExceptionOnly": 135,
                 "freezeFeedbackMap": 98,
                 "isRegExp": 94,
                 "normalizeErrorMessage": 78,
@@ -990,9 +1124,9 @@
               }
             },
             "dist/registries/browser.js": {
-              "bytes": 2882,
+              "bytes": 3102,
               "declarations": {
-                "browserErrorNames": 2083,
+                "browserErrorNames": 2303,
                 "browserErrorPatterns": 509,
                 "MODULE_LOAD_FAILED": 222,
                 "(top level)": 57,
@@ -1001,11 +1135,12 @@
               }
             },
             "dist/registry.js": {
-              "bytes": 1648,
+              "bytes": 1828,
               "declarations": {
-                "createErrorRegistry": 617,
+                "createErrorRegistry": 578,
                 "freezeRegistry": 338,
                 "copyRegistryEntries": 275,
+                "createBuckets": 219,
                 "hasRegistryBuckets": 154,
                 "isObject": 58,
                 "hasMethods": 55,
@@ -1022,19 +1157,20 @@
               "bytes": 31
             }
           },
-          "gzip": 2743,
-          "minified": 8444
+          "gzip": 2906,
+          "minified": 9400
         },
         "browserErrorPatterns": {
           "files": {
             "dist/bucket.js": {
-              "bytes": 3883,
+              "bytes": 4439,
               "declarations": {
-                "freezeFeedback": 912,
-                "freezeMapping": 721,
-                "createPatternBucket": 682,
-                "createFeedbackMapBucket": 624,
-                "createPrefixBucket": 547,
+                "freezeFeedback": 975,
+                "createFeedbackMapBucket": 851,
+                "freezeMapping": 848,
+                "createPatternBucket": 688,
+                "createPrefixBucket": 545,
+                "assertValidDomExceptionOnly": 135,
                 "freezeFeedbackMap": 98,
                 "isRegExp": 94,
                 "normalizeErrorMessage": 78,
@@ -1046,9 +1182,9 @@
               }
             },
             "dist/registries/browser.js": {
-              "bytes": 2882,
+              "bytes": 3102,
               "declarations": {
-                "browserErrorNames": 2083,
+                "browserErrorNames": 2303,
                 "browserErrorPatterns": 509,
                 "MODULE_LOAD_FAILED": 222,
                 "(top level)": 57,
@@ -1057,11 +1193,12 @@
               }
             },
             "dist/registry.js": {
-              "bytes": 1648,
+              "bytes": 1828,
               "declarations": {
-                "createErrorRegistry": 617,
+                "createErrorRegistry": 578,
                 "freezeRegistry": 338,
                 "copyRegistryEntries": 275,
+                "createBuckets": 219,
                 "hasRegistryBuckets": 154,
                 "isObject": 58,
                 "hasMethods": 55,
@@ -1078,19 +1215,20 @@
               "bytes": 34
             }
           },
-          "gzip": 2741,
-          "minified": 8447
+          "gzip": 2907,
+          "minified": 9403
         },
         "browserErrorRegistry": {
           "files": {
             "dist/bucket.js": {
-              "bytes": 3883,
+              "bytes": 4439,
               "declarations": {
-                "freezeFeedback": 912,
-                "freezeMapping": 721,
-                "createPatternBucket": 682,
-                "createFeedbackMapBucket": 624,
-                "createPrefixBucket": 547,
+                "freezeFeedback": 975,
+                "createFeedbackMapBucket": 851,
+                "freezeMapping": 848,
+                "createPatternBucket": 688,
+                "createPrefixBucket": 545,
+                "assertValidDomExceptionOnly": 135,
                 "freezeFeedbackMap": 98,
                 "isRegExp": 94,
                 "normalizeErrorMessage": 78,
@@ -1102,9 +1240,9 @@
               }
             },
             "dist/registries/browser.js": {
-              "bytes": 2890,
+              "bytes": 3110,
               "declarations": {
-                "browserErrorNames": 2083,
+                "browserErrorNames": 2303,
                 "browserErrorPatterns": 509,
                 "MODULE_LOAD_FAILED": 222,
                 "(top level)": 63,
@@ -1113,11 +1251,12 @@
               }
             },
             "dist/registry.js": {
-              "bytes": 1648,
+              "bytes": 1828,
               "declarations": {
-                "createErrorRegistry": 617,
+                "createErrorRegistry": 578,
                 "freezeRegistry": 338,
                 "copyRegistryEntries": 275,
+                "createBuckets": 219,
                 "hasRegistryBuckets": 154,
                 "isObject": 58,
                 "hasMethods": 55,
@@ -1134,19 +1273,20 @@
               "bytes": 34
             }
           },
-          "gzip": 2745,
-          "minified": 8455
+          "gzip": 2910,
+          "minified": 9411
         },
         "httpErrorCodes": {
           "files": {
             "dist/bucket.js": {
-              "bytes": 3883,
+              "bytes": 4439,
               "declarations": {
-                "freezeFeedback": 912,
-                "freezeMapping": 721,
-                "createPatternBucket": 682,
-                "createFeedbackMapBucket": 624,
-                "createPrefixBucket": 547,
+                "freezeFeedback": 975,
+                "createFeedbackMapBucket": 851,
+                "freezeMapping": 848,
+                "createPatternBucket": 688,
+                "createPrefixBucket": 545,
+                "assertValidDomExceptionOnly": 135,
                 "freezeFeedbackMap": 98,
                 "isRegExp": 94,
                 "normalizeErrorMessage": 78,
@@ -1155,6 +1295,25 @@
                 "normalizeExactErrorIdentifier": 14,
                 "WHITESPACE": 7,
                 "(top level)": 6
+              }
+            },
+            "dist/registry.js": {
+              "bytes": 1828,
+              "declarations": {
+                "createErrorRegistry": 578,
+                "freezeRegistry": 338,
+                "copyRegistryEntries": 275,
+                "createBuckets": 219,
+                "hasRegistryBuckets": 154,
+                "isObject": 58,
+                "hasMethods": 55,
+                "getSafeProperty": 53,
+                "READABLE_REGISTRY_METHODS": 48,
+                "isReadableErrorRegistry": 18,
+                "READABLE_BUCKET_METHODS": 14,
+                "READABLE_DEFINITION_BUCKET_METHODS": 8,
+                "(top level)": 6,
+                "activeRegistry": 4
               }
             },
             "dist/registries/http.js": {
@@ -1166,12 +1325,41 @@
                 "httpErrorRegistry": 5
               }
             },
-            "dist/registry.js": {
-              "bytes": 1648,
+            "(unattributed)": {
+              "bytes": 28
+            }
+          },
+          "gzip": 2538,
+          "minified": 7964
+        },
+        "httpErrorRegistry": {
+          "files": {
+            "dist/bucket.js": {
+              "bytes": 4439,
               "declarations": {
-                "createErrorRegistry": 617,
+                "freezeFeedback": 975,
+                "createFeedbackMapBucket": 851,
+                "freezeMapping": 848,
+                "createPatternBucket": 688,
+                "createPrefixBucket": 545,
+                "assertValidDomExceptionOnly": 135,
+                "freezeFeedbackMap": 98,
+                "isRegExp": 94,
+                "normalizeErrorMessage": 78,
+                "REGEXP_SOURCE_GETTER": 66,
+                "isTrailingNoise": 34,
+                "normalizeExactErrorIdentifier": 14,
+                "WHITESPACE": 7,
+                "(top level)": 6
+              }
+            },
+            "dist/registry.js": {
+              "bytes": 1828,
+              "declarations": {
+                "createErrorRegistry": 578,
                 "freezeRegistry": 338,
                 "copyRegistryEntries": 275,
+                "createBuckets": 219,
                 "hasRegistryBuckets": 154,
                 "isObject": 58,
                 "hasMethods": 55,
@@ -1182,33 +1370,6 @@
                 "READABLE_DEFINITION_BUCKET_METHODS": 8,
                 "(top level)": 6,
                 "activeRegistry": 4
-              }
-            },
-            "(unattributed)": {
-              "bytes": 28
-            }
-          },
-          "gzip": 2381,
-          "minified": 7228
-        },
-        "httpErrorRegistry": {
-          "files": {
-            "dist/bucket.js": {
-              "bytes": 3883,
-              "declarations": {
-                "freezeFeedback": 912,
-                "freezeMapping": 721,
-                "createPatternBucket": 682,
-                "createFeedbackMapBucket": 624,
-                "createPrefixBucket": 547,
-                "freezeFeedbackMap": 98,
-                "isRegExp": 94,
-                "normalizeErrorMessage": 78,
-                "REGEXP_SOURCE_GETTER": 66,
-                "isTrailingNoise": 34,
-                "normalizeExactErrorIdentifier": 14,
-                "WHITESPACE": 7,
-                "(top level)": 6
               }
             },
             "dist/registries/http.js": {
@@ -1220,41 +1381,24 @@
                 "registry": 6
               }
             },
-            "dist/registry.js": {
-              "bytes": 1648,
-              "declarations": {
-                "createErrorRegistry": 617,
-                "freezeRegistry": 338,
-                "copyRegistryEntries": 275,
-                "hasRegistryBuckets": 154,
-                "isObject": 58,
-                "hasMethods": 55,
-                "getSafeProperty": 53,
-                "READABLE_REGISTRY_METHODS": 48,
-                "isReadableErrorRegistry": 18,
-                "READABLE_BUCKET_METHODS": 14,
-                "READABLE_DEFINITION_BUCKET_METHODS": 8,
-                "(top level)": 6,
-                "activeRegistry": 4
-              }
-            },
             "(unattributed)": {
               "bytes": 31
             }
           },
-          "gzip": 2385,
-          "minified": 7239
+          "gzip": 2541,
+          "minified": 7975
         },
         "nodeErrorCodes": {
           "files": {
             "dist/bucket.js": {
-              "bytes": 3883,
+              "bytes": 4439,
               "declarations": {
-                "freezeFeedback": 912,
-                "freezeMapping": 721,
-                "createPatternBucket": 682,
-                "createFeedbackMapBucket": 624,
-                "createPrefixBucket": 547,
+                "freezeFeedback": 975,
+                "createFeedbackMapBucket": 851,
+                "freezeMapping": 848,
+                "createPatternBucket": 688,
+                "createPrefixBucket": 545,
+                "assertValidDomExceptionOnly": 135,
                 "freezeFeedbackMap": 98,
                 "isRegExp": 94,
                 "normalizeErrorMessage": 78,
@@ -1266,10 +1410,10 @@
               }
             },
             "dist/registries/node.js": {
-              "bytes": 3203,
+              "bytes": 3223,
               "declarations": {
                 "nodeErrorCodes": 2479,
-                "nodeErrorNames": 320,
+                "nodeErrorNames": 340,
                 "nodeErrorPatterns": 301,
                 "(top level)": 92,
                 "registry": 6,
@@ -1277,11 +1421,12 @@
               }
             },
             "dist/registry.js": {
-              "bytes": 1648,
+              "bytes": 1828,
               "declarations": {
-                "createErrorRegistry": 617,
+                "createErrorRegistry": 578,
                 "freezeRegistry": 338,
                 "copyRegistryEntries": 275,
+                "createBuckets": 219,
                 "hasRegistryBuckets": 154,
                 "isObject": 58,
                 "hasMethods": 55,
@@ -1298,19 +1443,20 @@
               "bytes": 28
             }
           },
-          "gzip": 2421,
-          "minified": 8762
+          "gzip": 2582,
+          "minified": 9518
         },
         "nodeErrorNames": {
           "files": {
             "dist/bucket.js": {
-              "bytes": 3883,
+              "bytes": 4439,
               "declarations": {
-                "freezeFeedback": 912,
-                "freezeMapping": 721,
-                "createPatternBucket": 682,
-                "createFeedbackMapBucket": 624,
-                "createPrefixBucket": 547,
+                "freezeFeedback": 975,
+                "createFeedbackMapBucket": 851,
+                "freezeMapping": 848,
+                "createPatternBucket": 688,
+                "createPrefixBucket": 545,
+                "assertValidDomExceptionOnly": 135,
                 "freezeFeedbackMap": 98,
                 "isRegExp": 94,
                 "normalizeErrorMessage": 78,
@@ -1322,10 +1468,10 @@
               }
             },
             "dist/registries/node.js": {
-              "bytes": 3203,
+              "bytes": 3223,
               "declarations": {
                 "nodeErrorCodes": 2479,
-                "nodeErrorNames": 320,
+                "nodeErrorNames": 340,
                 "nodeErrorPatterns": 301,
                 "(top level)": 92,
                 "registry": 6,
@@ -1333,11 +1479,12 @@
               }
             },
             "dist/registry.js": {
-              "bytes": 1648,
+              "bytes": 1828,
               "declarations": {
-                "createErrorRegistry": 617,
+                "createErrorRegistry": 578,
                 "freezeRegistry": 338,
                 "copyRegistryEntries": 275,
+                "createBuckets": 219,
                 "hasRegistryBuckets": 154,
                 "isObject": 58,
                 "hasMethods": 55,
@@ -1354,19 +1501,20 @@
               "bytes": 28
             }
           },
-          "gzip": 2421,
-          "minified": 8762
+          "gzip": 2582,
+          "minified": 9518
         },
         "nodeErrorPatterns": {
           "files": {
             "dist/bucket.js": {
-              "bytes": 3883,
+              "bytes": 4439,
               "declarations": {
-                "freezeFeedback": 912,
-                "freezeMapping": 721,
-                "createPatternBucket": 682,
-                "createFeedbackMapBucket": 624,
-                "createPrefixBucket": 547,
+                "freezeFeedback": 975,
+                "createFeedbackMapBucket": 851,
+                "freezeMapping": 848,
+                "createPatternBucket": 688,
+                "createPrefixBucket": 545,
+                "assertValidDomExceptionOnly": 135,
                 "freezeFeedbackMap": 98,
                 "isRegExp": 94,
                 "normalizeErrorMessage": 78,
@@ -1378,10 +1526,10 @@
               }
             },
             "dist/registries/node.js": {
-              "bytes": 3203,
+              "bytes": 3223,
               "declarations": {
                 "nodeErrorCodes": 2479,
-                "nodeErrorNames": 320,
+                "nodeErrorNames": 340,
                 "nodeErrorPatterns": 301,
                 "(top level)": 92,
                 "registry": 6,
@@ -1389,11 +1537,12 @@
               }
             },
             "dist/registry.js": {
-              "bytes": 1648,
+              "bytes": 1828,
               "declarations": {
-                "createErrorRegistry": 617,
+                "createErrorRegistry": 578,
                 "freezeRegistry": 338,
                 "copyRegistryEntries": 275,
+                "createBuckets": 219,
                 "hasRegistryBuckets": 154,
                 "isObject": 58,
                 "hasMethods": 55,
@@ -1410,19 +1559,20 @@
               "bytes": 31
             }
           },
-          "gzip": 2421,
-          "minified": 8765
+          "gzip": 2582,
+          "minified": 9521
         },
         "nodeErrorRegistry": {
           "files": {
             "dist/bucket.js": {
-              "bytes": 3883,
+              "bytes": 4439,
               "declarations": {
-                "freezeFeedback": 912,
-                "freezeMapping": 721,
-                "createPatternBucket": 682,
-                "createFeedbackMapBucket": 624,
-                "createPrefixBucket": 547,
+                "freezeFeedback": 975,
+                "createFeedbackMapBucket": 851,
+                "freezeMapping": 848,
+                "createPatternBucket": 688,
+                "createPrefixBucket": 545,
+                "assertValidDomExceptionOnly": 135,
                 "freezeFeedbackMap": 98,
                 "isRegExp": 94,
                 "normalizeErrorMessage": 78,
@@ -1434,10 +1584,10 @@
               }
             },
             "dist/registries/node.js": {
-              "bytes": 3211,
+              "bytes": 3231,
               "declarations": {
                 "nodeErrorCodes": 2479,
-                "nodeErrorNames": 320,
+                "nodeErrorNames": 340,
                 "nodeErrorPatterns": 301,
                 "(top level)": 98,
                 "nodeErrorRegistry": 7,
@@ -1445,11 +1595,12 @@
               }
             },
             "dist/registry.js": {
-              "bytes": 1648,
+              "bytes": 1828,
               "declarations": {
-                "createErrorRegistry": 617,
+                "createErrorRegistry": 578,
                 "freezeRegistry": 338,
                 "copyRegistryEntries": 275,
+                "createBuckets": 219,
                 "hasRegistryBuckets": 154,
                 "isObject": 58,
                 "hasMethods": 55,
@@ -1466,8 +1617,8 @@
               "bytes": 31
             }
           },
-          "gzip": 2425,
-          "minified": 8773
+          "gzip": 2586,
+          "minified": 9529
         },
         "supabaseErrorCodes": {
           "files": {
@@ -1485,13 +1636,14 @@
               }
             },
             "dist/bucket.js": {
-              "bytes": 3883,
+              "bytes": 4439,
               "declarations": {
-                "freezeFeedback": 912,
-                "freezeMapping": 721,
-                "createPatternBucket": 682,
-                "createFeedbackMapBucket": 624,
-                "createPrefixBucket": 547,
+                "freezeFeedback": 975,
+                "createFeedbackMapBucket": 851,
+                "freezeMapping": 848,
+                "createPatternBucket": 688,
+                "createPrefixBucket": 545,
+                "assertValidDomExceptionOnly": 135,
                 "freezeFeedbackMap": 98,
                 "isRegExp": 94,
                 "normalizeErrorMessage": 78,
@@ -1503,11 +1655,12 @@
               }
             },
             "dist/registry.js": {
-              "bytes": 1648,
+              "bytes": 1828,
               "declarations": {
-                "createErrorRegistry": 617,
+                "createErrorRegistry": 578,
                 "freezeRegistry": 338,
                 "copyRegistryEntries": 275,
+                "createBuckets": 219,
                 "hasRegistryBuckets": 154,
                 "isObject": 58,
                 "hasMethods": 55,
@@ -1530,8 +1683,8 @@
               "bytes": 32
             }
           },
-          "gzip": 3878,
-          "minified": 13755
+          "gzip": 4034,
+          "minified": 14491
         },
         "supabaseErrorNames": {
           "files": {
@@ -1549,13 +1702,14 @@
               }
             },
             "dist/bucket.js": {
-              "bytes": 3883,
+              "bytes": 4439,
               "declarations": {
-                "freezeFeedback": 912,
-                "freezeMapping": 721,
-                "createPatternBucket": 682,
-                "createFeedbackMapBucket": 624,
-                "createPrefixBucket": 547,
+                "freezeFeedback": 975,
+                "createFeedbackMapBucket": 851,
+                "freezeMapping": 848,
+                "createPatternBucket": 688,
+                "createPrefixBucket": 545,
+                "assertValidDomExceptionOnly": 135,
                 "freezeFeedbackMap": 98,
                 "isRegExp": 94,
                 "normalizeErrorMessage": 78,
@@ -1567,11 +1721,12 @@
               }
             },
             "dist/registry.js": {
-              "bytes": 1648,
+              "bytes": 1828,
               "declarations": {
-                "createErrorRegistry": 617,
+                "createErrorRegistry": 578,
                 "freezeRegistry": 338,
                 "copyRegistryEntries": 275,
+                "createBuckets": 219,
                 "hasRegistryBuckets": 154,
                 "isObject": 58,
                 "hasMethods": 55,
@@ -1594,8 +1749,8 @@
               "bytes": 32
             }
           },
-          "gzip": 3879,
-          "minified": 13755
+          "gzip": 4032,
+          "minified": 14491
         },
         "supabaseErrorRegistry": {
           "files": {
@@ -1613,13 +1768,14 @@
               }
             },
             "dist/bucket.js": {
-              "bytes": 3883,
+              "bytes": 4439,
               "declarations": {
-                "freezeFeedback": 912,
-                "freezeMapping": 721,
-                "createPatternBucket": 682,
-                "createFeedbackMapBucket": 624,
-                "createPrefixBucket": 547,
+                "freezeFeedback": 975,
+                "createFeedbackMapBucket": 851,
+                "freezeMapping": 848,
+                "createPatternBucket": 688,
+                "createPrefixBucket": 545,
+                "assertValidDomExceptionOnly": 135,
                 "freezeFeedbackMap": 98,
                 "isRegExp": 94,
                 "normalizeErrorMessage": 78,
@@ -1631,11 +1787,12 @@
               }
             },
             "dist/registry.js": {
-              "bytes": 1648,
+              "bytes": 1828,
               "declarations": {
-                "createErrorRegistry": 617,
+                "createErrorRegistry": 578,
                 "freezeRegistry": 338,
                 "copyRegistryEntries": 275,
+                "createBuckets": 219,
                 "hasRegistryBuckets": 154,
                 "isObject": 58,
                 "hasMethods": 55,
@@ -1658,8 +1815,8 @@
               "bytes": 35
             }
           },
-          "gzip": 3883,
-          "minified": 13766
+          "gzip": 4039,
+          "minified": 14502
         }
       },
       "files": {
@@ -1677,13 +1834,14 @@
           }
         },
         "dist/bucket.js": {
-          "bytes": 3883,
+          "bytes": 4439,
           "declarations": {
-            "freezeFeedback": 912,
-            "freezeMapping": 721,
-            "createPatternBucket": 682,
-            "createFeedbackMapBucket": 624,
-            "createPrefixBucket": 547,
+            "freezeFeedback": 975,
+            "createFeedbackMapBucket": 851,
+            "freezeMapping": 848,
+            "createPatternBucket": 688,
+            "createPrefixBucket": 545,
+            "assertValidDomExceptionOnly": 135,
             "freezeFeedbackMap": 98,
             "isRegExp": 94,
             "normalizeErrorMessage": 78,
@@ -1695,10 +1853,10 @@
           }
         },
         "dist/registries/node.js": {
-          "bytes": 3211,
+          "bytes": 3231,
           "declarations": {
             "nodeErrorCodes": 2479,
-            "nodeErrorNames": 320,
+            "nodeErrorNames": 340,
             "nodeErrorPatterns": 301,
             "(top level)": 98,
             "nodeErrorRegistry": 7,
@@ -1706,9 +1864,9 @@
           }
         },
         "dist/registries/browser.js": {
-          "bytes": 2776,
+          "bytes": 2996,
           "declarations": {
-            "browserErrorNames": 1969,
+            "browserErrorNames": 2189,
             "browserErrorPatterns": 509,
             "MODULE_LOAD_FAILED": 222,
             "(top level)": 63,
@@ -1717,11 +1875,12 @@
           }
         },
         "dist/registry.js": {
-          "bytes": 1648,
+          "bytes": 1828,
           "declarations": {
-            "createErrorRegistry": 617,
+            "createErrorRegistry": 578,
             "freezeRegistry": 338,
             "copyRegistryEntries": 275,
+            "createBuckets": 219,
             "hasRegistryBuckets": 154,
             "isObject": 58,
             "hasMethods": 55,
@@ -1753,22 +1912,23 @@
           }
         }
       },
-      "gzip": 5468,
-      "minified": 21568,
-      "sha256": "865dff9ca42735fc850390ae60bbe92406b5c468dfe3a1e1c3d19636e8c4dc48"
+      "gzip": 5635,
+      "minified": 22544,
+      "sha256": "6fde46740737bac6ffed5ab4900898b004d53182eaf53c92699fcf1c7f2a171e"
     },
     "./registries/browser": {
       "exports": {
         "browserErrorNames": {
           "files": {
             "dist/bucket.js": {
-              "bytes": 3883,
+              "bytes": 4439,
               "declarations": {
-                "freezeFeedback": 912,
-                "freezeMapping": 721,
-                "createPatternBucket": 682,
-                "createFeedbackMapBucket": 624,
-                "createPrefixBucket": 547,
+                "freezeFeedback": 975,
+                "createFeedbackMapBucket": 851,
+                "freezeMapping": 848,
+                "createPatternBucket": 688,
+                "createPrefixBucket": 545,
+                "assertValidDomExceptionOnly": 135,
                 "freezeFeedbackMap": 98,
                 "isRegExp": 94,
                 "normalizeErrorMessage": 78,
@@ -1780,9 +1940,9 @@
               }
             },
             "dist/registries/browser.js": {
-              "bytes": 2882,
+              "bytes": 3102,
               "declarations": {
-                "browserErrorNames": 2083,
+                "browserErrorNames": 2303,
                 "browserErrorPatterns": 509,
                 "MODULE_LOAD_FAILED": 222,
                 "(top level)": 57,
@@ -1791,11 +1951,12 @@
               }
             },
             "dist/registry.js": {
-              "bytes": 1648,
+              "bytes": 1828,
               "declarations": {
-                "createErrorRegistry": 617,
+                "createErrorRegistry": 578,
                 "freezeRegistry": 338,
                 "copyRegistryEntries": 275,
+                "createBuckets": 219,
                 "hasRegistryBuckets": 154,
                 "isObject": 58,
                 "hasMethods": 55,
@@ -1812,19 +1973,20 @@
               "bytes": 31
             }
           },
-          "gzip": 2743,
-          "minified": 8444
+          "gzip": 2906,
+          "minified": 9400
         },
         "browserErrorPatterns": {
           "files": {
             "dist/bucket.js": {
-              "bytes": 3883,
+              "bytes": 4439,
               "declarations": {
-                "freezeFeedback": 912,
-                "freezeMapping": 721,
-                "createPatternBucket": 682,
-                "createFeedbackMapBucket": 624,
-                "createPrefixBucket": 547,
+                "freezeFeedback": 975,
+                "createFeedbackMapBucket": 851,
+                "freezeMapping": 848,
+                "createPatternBucket": 688,
+                "createPrefixBucket": 545,
+                "assertValidDomExceptionOnly": 135,
                 "freezeFeedbackMap": 98,
                 "isRegExp": 94,
                 "normalizeErrorMessage": 78,
@@ -1836,9 +1998,9 @@
               }
             },
             "dist/registries/browser.js": {
-              "bytes": 2882,
+              "bytes": 3102,
               "declarations": {
-                "browserErrorNames": 2083,
+                "browserErrorNames": 2303,
                 "browserErrorPatterns": 509,
                 "MODULE_LOAD_FAILED": 222,
                 "(top level)": 57,
@@ -1847,11 +2009,12 @@
               }
             },
             "dist/registry.js": {
-              "bytes": 1648,
+              "bytes": 1828,
               "declarations": {
-                "createErrorRegistry": 617,
+                "createErrorRegistry": 578,
                 "freezeRegistry": 338,
                 "copyRegistryEntries": 275,
+                "createBuckets": 219,
                 "hasRegistryBuckets": 154,
                 "isObject": 58,
                 "hasMethods": 55,
@@ -1868,19 +2031,20 @@
               "bytes": 34
             }
           },
-          "gzip": 2741,
-          "minified": 8447
+          "gzip": 2907,
+          "minified": 9403
         },
         "browserErrorRegistry": {
           "files": {
             "dist/bucket.js": {
-              "bytes": 3883,
+              "bytes": 4439,
               "declarations": {
-                "freezeFeedback": 912,
-                "freezeMapping": 721,
-                "createPatternBucket": 682,
-                "createFeedbackMapBucket": 624,
-                "createPrefixBucket": 547,
+                "freezeFeedback": 975,
+                "createFeedbackMapBucket": 851,
+                "freezeMapping": 848,
+                "createPatternBucket": 688,
+                "createPrefixBucket": 545,
+                "assertValidDomExceptionOnly": 135,
                 "freezeFeedbackMap": 98,
                 "isRegExp": 94,
                 "normalizeErrorMessage": 78,
@@ -1892,9 +2056,9 @@
               }
             },
             "dist/registries/browser.js": {
-              "bytes": 2890,
+              "bytes": 3110,
               "declarations": {
-                "browserErrorNames": 2083,
+                "browserErrorNames": 2303,
                 "browserErrorPatterns": 509,
                 "MODULE_LOAD_FAILED": 222,
                 "(top level)": 63,
@@ -1903,11 +2067,12 @@
               }
             },
             "dist/registry.js": {
-              "bytes": 1648,
+              "bytes": 1828,
               "declarations": {
-                "createErrorRegistry": 617,
+                "createErrorRegistry": 578,
                 "freezeRegistry": 338,
                 "copyRegistryEntries": 275,
+                "createBuckets": 219,
                 "hasRegistryBuckets": 154,
                 "isObject": 58,
                 "hasMethods": 55,
@@ -1924,19 +2089,20 @@
               "bytes": 34
             }
           },
-          "gzip": 2745,
-          "minified": 8455
+          "gzip": 2910,
+          "minified": 9411
         }
       },
       "files": {
         "dist/bucket.js": {
-          "bytes": 3883,
+          "bytes": 4439,
           "declarations": {
-            "freezeFeedback": 912,
-            "freezeMapping": 721,
-            "createPatternBucket": 682,
-            "createFeedbackMapBucket": 624,
-            "createPrefixBucket": 547,
+            "freezeFeedback": 975,
+            "createFeedbackMapBucket": 851,
+            "freezeMapping": 848,
+            "createPatternBucket": 688,
+            "createPrefixBucket": 545,
+            "assertValidDomExceptionOnly": 135,
             "freezeFeedbackMap": 98,
             "isRegExp": 94,
             "normalizeErrorMessage": 78,
@@ -1948,9 +2114,9 @@
           }
         },
         "dist/registries/browser.js": {
-          "bytes": 2890,
+          "bytes": 3110,
           "declarations": {
-            "browserErrorNames": 2083,
+            "browserErrorNames": 2303,
             "browserErrorPatterns": 509,
             "MODULE_LOAD_FAILED": 222,
             "(top level)": 63,
@@ -1959,11 +2125,12 @@
           }
         },
         "dist/registry.js": {
-          "bytes": 1648,
+          "bytes": 1828,
           "declarations": {
-            "createErrorRegistry": 617,
+            "createErrorRegistry": 578,
             "freezeRegistry": 338,
             "copyRegistryEntries": 275,
+            "createBuckets": 219,
             "hasRegistryBuckets": 154,
             "isObject": 58,
             "hasMethods": 55,
@@ -1980,22 +2147,23 @@
           "bytes": 83
         }
       },
-      "gzip": 2760,
-      "minified": 8504,
-      "sha256": "8d056495e35e17ec362e9c43347256cfc3b9e18885acd9a412c8011d9f56930d"
+      "gzip": 2923,
+      "minified": 9460,
+      "sha256": "c115f898d040e2853ac5da38485fbaac86e1953db65f640deb0392c1a1236385"
     },
     "./registries/http": {
       "exports": {
         "httpErrorCodes": {
           "files": {
             "dist/bucket.js": {
-              "bytes": 3883,
+              "bytes": 4439,
               "declarations": {
-                "freezeFeedback": 912,
-                "freezeMapping": 721,
-                "createPatternBucket": 682,
-                "createFeedbackMapBucket": 624,
-                "createPrefixBucket": 547,
+                "freezeFeedback": 975,
+                "createFeedbackMapBucket": 851,
+                "freezeMapping": 848,
+                "createPatternBucket": 688,
+                "createPrefixBucket": 545,
+                "assertValidDomExceptionOnly": 135,
                 "freezeFeedbackMap": 98,
                 "isRegExp": 94,
                 "normalizeErrorMessage": 78,
@@ -2004,6 +2172,25 @@
                 "normalizeExactErrorIdentifier": 14,
                 "WHITESPACE": 7,
                 "(top level)": 6
+              }
+            },
+            "dist/registry.js": {
+              "bytes": 1828,
+              "declarations": {
+                "createErrorRegistry": 578,
+                "freezeRegistry": 338,
+                "copyRegistryEntries": 275,
+                "createBuckets": 219,
+                "hasRegistryBuckets": 154,
+                "isObject": 58,
+                "hasMethods": 55,
+                "getSafeProperty": 53,
+                "READABLE_REGISTRY_METHODS": 48,
+                "isReadableErrorRegistry": 18,
+                "READABLE_BUCKET_METHODS": 14,
+                "READABLE_DEFINITION_BUCKET_METHODS": 8,
+                "(top level)": 6,
+                "activeRegistry": 4
               }
             },
             "dist/registries/http.js": {
@@ -2015,12 +2202,41 @@
                 "httpErrorRegistry": 5
               }
             },
-            "dist/registry.js": {
-              "bytes": 1648,
+            "(unattributed)": {
+              "bytes": 28
+            }
+          },
+          "gzip": 2538,
+          "minified": 7964
+        },
+        "httpErrorRegistry": {
+          "files": {
+            "dist/bucket.js": {
+              "bytes": 4439,
               "declarations": {
-                "createErrorRegistry": 617,
+                "freezeFeedback": 975,
+                "createFeedbackMapBucket": 851,
+                "freezeMapping": 848,
+                "createPatternBucket": 688,
+                "createPrefixBucket": 545,
+                "assertValidDomExceptionOnly": 135,
+                "freezeFeedbackMap": 98,
+                "isRegExp": 94,
+                "normalizeErrorMessage": 78,
+                "REGEXP_SOURCE_GETTER": 66,
+                "isTrailingNoise": 34,
+                "normalizeExactErrorIdentifier": 14,
+                "WHITESPACE": 7,
+                "(top level)": 6
+              }
+            },
+            "dist/registry.js": {
+              "bytes": 1828,
+              "declarations": {
+                "createErrorRegistry": 578,
                 "freezeRegistry": 338,
                 "copyRegistryEntries": 275,
+                "createBuckets": 219,
                 "hasRegistryBuckets": 154,
                 "isObject": 58,
                 "hasMethods": 55,
@@ -2031,33 +2247,6 @@
                 "READABLE_DEFINITION_BUCKET_METHODS": 8,
                 "(top level)": 6,
                 "activeRegistry": 4
-              }
-            },
-            "(unattributed)": {
-              "bytes": 28
-            }
-          },
-          "gzip": 2381,
-          "minified": 7228
-        },
-        "httpErrorRegistry": {
-          "files": {
-            "dist/bucket.js": {
-              "bytes": 3883,
-              "declarations": {
-                "freezeFeedback": 912,
-                "freezeMapping": 721,
-                "createPatternBucket": 682,
-                "createFeedbackMapBucket": 624,
-                "createPrefixBucket": 547,
-                "freezeFeedbackMap": 98,
-                "isRegExp": 94,
-                "normalizeErrorMessage": 78,
-                "REGEXP_SOURCE_GETTER": 66,
-                "isTrailingNoise": 34,
-                "normalizeExactErrorIdentifier": 14,
-                "WHITESPACE": 7,
-                "(top level)": 6
               }
             },
             "dist/registries/http.js": {
@@ -2069,41 +2258,24 @@
                 "registry": 6
               }
             },
-            "dist/registry.js": {
-              "bytes": 1648,
-              "declarations": {
-                "createErrorRegistry": 617,
-                "freezeRegistry": 338,
-                "copyRegistryEntries": 275,
-                "hasRegistryBuckets": 154,
-                "isObject": 58,
-                "hasMethods": 55,
-                "getSafeProperty": 53,
-                "READABLE_REGISTRY_METHODS": 48,
-                "isReadableErrorRegistry": 18,
-                "READABLE_BUCKET_METHODS": 14,
-                "READABLE_DEFINITION_BUCKET_METHODS": 8,
-                "(top level)": 6,
-                "activeRegistry": 4
-              }
-            },
             "(unattributed)": {
               "bytes": 31
             }
           },
-          "gzip": 2385,
-          "minified": 7239
+          "gzip": 2541,
+          "minified": 7975
         }
       },
       "files": {
         "dist/bucket.js": {
-          "bytes": 3883,
+          "bytes": 4439,
           "declarations": {
-            "freezeFeedback": 912,
-            "freezeMapping": 721,
-            "createPatternBucket": 682,
-            "createFeedbackMapBucket": 624,
-            "createPrefixBucket": 547,
+            "freezeFeedback": 975,
+            "createFeedbackMapBucket": 851,
+            "freezeMapping": 848,
+            "createPatternBucket": 688,
+            "createPrefixBucket": 545,
+            "assertValidDomExceptionOnly": 135,
             "freezeFeedbackMap": 98,
             "isRegExp": 94,
             "normalizeErrorMessage": 78,
@@ -2114,21 +2286,13 @@
             "(top level)": 6
           }
         },
-        "dist/registries/http.js": {
-          "bytes": 1677,
-          "declarations": {
-            "httpErrorCodes": 1623,
-            "(top level)": 41,
-            "httpErrorRegistry": 7,
-            "registry": 6
-          }
-        },
         "dist/registry.js": {
-          "bytes": 1648,
+          "bytes": 1828,
           "declarations": {
-            "createErrorRegistry": 617,
+            "createErrorRegistry": 578,
             "freezeRegistry": 338,
             "copyRegistryEntries": 275,
+            "createBuckets": 219,
             "hasRegistryBuckets": 154,
             "isObject": 58,
             "hasMethods": 55,
@@ -2141,26 +2305,36 @@
             "activeRegistry": 4
           }
         },
+        "dist/registries/http.js": {
+          "bytes": 1677,
+          "declarations": {
+            "httpErrorCodes": 1623,
+            "(top level)": 41,
+            "httpErrorRegistry": 7,
+            "registry": 6
+          }
+        },
         "(unattributed)": {
           "bytes": 51
         }
       },
-      "gzip": 2391,
-      "minified": 7259,
-      "sha256": "cff6c5424bea03e61bc99f3dcbb6a195e57d8c1b0c504bc5b77c2bbfbb4c12ef"
+      "gzip": 2548,
+      "minified": 7995,
+      "sha256": "93668caccc19f31ea5f02e0006393180b2631322710400b5f63f25e054194151"
     },
     "./registries/node": {
       "exports": {
         "nodeErrorCodes": {
           "files": {
             "dist/bucket.js": {
-              "bytes": 3883,
+              "bytes": 4439,
               "declarations": {
-                "freezeFeedback": 912,
-                "freezeMapping": 721,
-                "createPatternBucket": 682,
-                "createFeedbackMapBucket": 624,
-                "createPrefixBucket": 547,
+                "freezeFeedback": 975,
+                "createFeedbackMapBucket": 851,
+                "freezeMapping": 848,
+                "createPatternBucket": 688,
+                "createPrefixBucket": 545,
+                "assertValidDomExceptionOnly": 135,
                 "freezeFeedbackMap": 98,
                 "isRegExp": 94,
                 "normalizeErrorMessage": 78,
@@ -2172,10 +2346,10 @@
               }
             },
             "dist/registries/node.js": {
-              "bytes": 3203,
+              "bytes": 3223,
               "declarations": {
                 "nodeErrorCodes": 2479,
-                "nodeErrorNames": 320,
+                "nodeErrorNames": 340,
                 "nodeErrorPatterns": 301,
                 "(top level)": 92,
                 "registry": 6,
@@ -2183,11 +2357,12 @@
               }
             },
             "dist/registry.js": {
-              "bytes": 1648,
+              "bytes": 1828,
               "declarations": {
-                "createErrorRegistry": 617,
+                "createErrorRegistry": 578,
                 "freezeRegistry": 338,
                 "copyRegistryEntries": 275,
+                "createBuckets": 219,
                 "hasRegistryBuckets": 154,
                 "isObject": 58,
                 "hasMethods": 55,
@@ -2204,19 +2379,20 @@
               "bytes": 28
             }
           },
-          "gzip": 2421,
-          "minified": 8762
+          "gzip": 2582,
+          "minified": 9518
         },
         "nodeErrorNames": {
           "files": {
             "dist/bucket.js": {
-              "bytes": 3883,
+              "bytes": 4439,
               "declarations": {
-                "freezeFeedback": 912,
-                "freezeMapping": 721,
-                "createPatternBucket": 682,
-                "createFeedbackMapBucket": 624,
-                "createPrefixBucket": 547,
+                "freezeFeedback": 975,
+                "createFeedbackMapBucket": 851,
+                "freezeMapping": 848,
+                "createPatternBucket": 688,
+                "createPrefixBucket": 545,
+                "assertValidDomExceptionOnly": 135,
                 "freezeFeedbackMap": 98,
                 "isRegExp": 94,
                 "normalizeErrorMessage": 78,
@@ -2228,10 +2404,10 @@
               }
             },
             "dist/registries/node.js": {
-              "bytes": 3203,
+              "bytes": 3223,
               "declarations": {
                 "nodeErrorCodes": 2479,
-                "nodeErrorNames": 320,
+                "nodeErrorNames": 340,
                 "nodeErrorPatterns": 301,
                 "(top level)": 92,
                 "registry": 6,
@@ -2239,11 +2415,12 @@
               }
             },
             "dist/registry.js": {
-              "bytes": 1648,
+              "bytes": 1828,
               "declarations": {
-                "createErrorRegistry": 617,
+                "createErrorRegistry": 578,
                 "freezeRegistry": 338,
                 "copyRegistryEntries": 275,
+                "createBuckets": 219,
                 "hasRegistryBuckets": 154,
                 "isObject": 58,
                 "hasMethods": 55,
@@ -2260,19 +2437,20 @@
               "bytes": 28
             }
           },
-          "gzip": 2421,
-          "minified": 8762
+          "gzip": 2582,
+          "minified": 9518
         },
         "nodeErrorPatterns": {
           "files": {
             "dist/bucket.js": {
-              "bytes": 3883,
+              "bytes": 4439,
               "declarations": {
-                "freezeFeedback": 912,
-                "freezeMapping": 721,
-                "createPatternBucket": 682,
-                "createFeedbackMapBucket": 624,
-                "createPrefixBucket": 547,
+                "freezeFeedback": 975,
+                "createFeedbackMapBucket": 851,
+                "freezeMapping": 848,
+                "createPatternBucket": 688,
+                "createPrefixBucket": 545,
+                "assertValidDomExceptionOnly": 135,
                 "freezeFeedbackMap": 98,
                 "isRegExp": 94,
                 "normalizeErrorMessage": 78,
@@ -2284,10 +2462,10 @@
               }
             },
             "dist/registries/node.js": {
-              "bytes": 3203,
+              "bytes": 3223,
               "declarations": {
                 "nodeErrorCodes": 2479,
-                "nodeErrorNames": 320,
+                "nodeErrorNames": 340,
                 "nodeErrorPatterns": 301,
                 "(top level)": 92,
                 "registry": 6,
@@ -2295,11 +2473,12 @@
               }
             },
             "dist/registry.js": {
-              "bytes": 1648,
+              "bytes": 1828,
               "declarations": {
-                "createErrorRegistry": 617,
+                "createErrorRegistry": 578,
                 "freezeRegistry": 338,
                 "copyRegistryEntries": 275,
+                "createBuckets": 219,
                 "hasRegistryBuckets": 154,
                 "isObject": 58,
                 "hasMethods": 55,
@@ -2316,19 +2495,20 @@
               "bytes": 31
             }
           },
-          "gzip": 2421,
-          "minified": 8765
+          "gzip": 2582,
+          "minified": 9521
         },
         "nodeErrorRegistry": {
           "files": {
             "dist/bucket.js": {
-              "bytes": 3883,
+              "bytes": 4439,
               "declarations": {
-                "freezeFeedback": 912,
-                "freezeMapping": 721,
-                "createPatternBucket": 682,
-                "createFeedbackMapBucket": 624,
-                "createPrefixBucket": 547,
+                "freezeFeedback": 975,
+                "createFeedbackMapBucket": 851,
+                "freezeMapping": 848,
+                "createPatternBucket": 688,
+                "createPrefixBucket": 545,
+                "assertValidDomExceptionOnly": 135,
                 "freezeFeedbackMap": 98,
                 "isRegExp": 94,
                 "normalizeErrorMessage": 78,
@@ -2340,10 +2520,10 @@
               }
             },
             "dist/registries/node.js": {
-              "bytes": 3211,
+              "bytes": 3231,
               "declarations": {
                 "nodeErrorCodes": 2479,
-                "nodeErrorNames": 320,
+                "nodeErrorNames": 340,
                 "nodeErrorPatterns": 301,
                 "(top level)": 98,
                 "nodeErrorRegistry": 7,
@@ -2351,11 +2531,12 @@
               }
             },
             "dist/registry.js": {
-              "bytes": 1648,
+              "bytes": 1828,
               "declarations": {
-                "createErrorRegistry": 617,
+                "createErrorRegistry": 578,
                 "freezeRegistry": 338,
                 "copyRegistryEntries": 275,
+                "createBuckets": 219,
                 "hasRegistryBuckets": 154,
                 "isObject": 58,
                 "hasMethods": 55,
@@ -2372,19 +2553,20 @@
               "bytes": 31
             }
           },
-          "gzip": 2425,
-          "minified": 8773
+          "gzip": 2586,
+          "minified": 9529
         }
       },
       "files": {
         "dist/bucket.js": {
-          "bytes": 3883,
+          "bytes": 4439,
           "declarations": {
-            "freezeFeedback": 912,
-            "freezeMapping": 721,
-            "createPatternBucket": 682,
-            "createFeedbackMapBucket": 624,
-            "createPrefixBucket": 547,
+            "freezeFeedback": 975,
+            "createFeedbackMapBucket": 851,
+            "freezeMapping": 848,
+            "createPatternBucket": 688,
+            "createPrefixBucket": 545,
+            "assertValidDomExceptionOnly": 135,
             "freezeFeedbackMap": 98,
             "isRegExp": 94,
             "normalizeErrorMessage": 78,
@@ -2396,10 +2578,10 @@
           }
         },
         "dist/registries/node.js": {
-          "bytes": 3211,
+          "bytes": 3231,
           "declarations": {
             "nodeErrorCodes": 2479,
-            "nodeErrorNames": 320,
+            "nodeErrorNames": 340,
             "nodeErrorPatterns": 301,
             "(top level)": 98,
             "nodeErrorRegistry": 7,
@@ -2407,11 +2589,12 @@
           }
         },
         "dist/registry.js": {
-          "bytes": 1648,
+          "bytes": 1828,
           "declarations": {
-            "createErrorRegistry": 617,
+            "createErrorRegistry": 578,
             "freezeRegistry": 338,
             "copyRegistryEntries": 275,
+            "createBuckets": 219,
             "hasRegistryBuckets": 154,
             "isObject": 58,
             "hasMethods": 55,
@@ -2428,9 +2611,9 @@
           "bytes": 94
         }
       },
-      "gzip": 2443,
-      "minified": 8836,
-      "sha256": "3ef098d9650705911c52725b94a0e899ce61becc58d8454e764e44fb3f1f67d3"
+      "gzip": 2605,
+      "minified": 9592,
+      "sha256": "7559eaeff880c08a3f47e40cd2286751246a1383c388b6c91ab1ccb4f02ee283"
     },
     "./registries/supabase": {
       "exports": {
@@ -2450,13 +2633,14 @@
               }
             },
             "dist/bucket.js": {
-              "bytes": 3883,
+              "bytes": 4439,
               "declarations": {
-                "freezeFeedback": 912,
-                "freezeMapping": 721,
-                "createPatternBucket": 682,
-                "createFeedbackMapBucket": 624,
-                "createPrefixBucket": 547,
+                "freezeFeedback": 975,
+                "createFeedbackMapBucket": 851,
+                "freezeMapping": 848,
+                "createPatternBucket": 688,
+                "createPrefixBucket": 545,
+                "assertValidDomExceptionOnly": 135,
                 "freezeFeedbackMap": 98,
                 "isRegExp": 94,
                 "normalizeErrorMessage": 78,
@@ -2468,11 +2652,12 @@
               }
             },
             "dist/registry.js": {
-              "bytes": 1648,
+              "bytes": 1828,
               "declarations": {
-                "createErrorRegistry": 617,
+                "createErrorRegistry": 578,
                 "freezeRegistry": 338,
                 "copyRegistryEntries": 275,
+                "createBuckets": 219,
                 "hasRegistryBuckets": 154,
                 "isObject": 58,
                 "hasMethods": 55,
@@ -2495,8 +2680,8 @@
               "bytes": 32
             }
           },
-          "gzip": 3878,
-          "minified": 13755
+          "gzip": 4034,
+          "minified": 14491
         },
         "supabaseErrorNames": {
           "files": {
@@ -2514,13 +2699,14 @@
               }
             },
             "dist/bucket.js": {
-              "bytes": 3883,
+              "bytes": 4439,
               "declarations": {
-                "freezeFeedback": 912,
-                "freezeMapping": 721,
-                "createPatternBucket": 682,
-                "createFeedbackMapBucket": 624,
-                "createPrefixBucket": 547,
+                "freezeFeedback": 975,
+                "createFeedbackMapBucket": 851,
+                "freezeMapping": 848,
+                "createPatternBucket": 688,
+                "createPrefixBucket": 545,
+                "assertValidDomExceptionOnly": 135,
                 "freezeFeedbackMap": 98,
                 "isRegExp": 94,
                 "normalizeErrorMessage": 78,
@@ -2532,11 +2718,12 @@
               }
             },
             "dist/registry.js": {
-              "bytes": 1648,
+              "bytes": 1828,
               "declarations": {
-                "createErrorRegistry": 617,
+                "createErrorRegistry": 578,
                 "freezeRegistry": 338,
                 "copyRegistryEntries": 275,
+                "createBuckets": 219,
                 "hasRegistryBuckets": 154,
                 "isObject": 58,
                 "hasMethods": 55,
@@ -2559,8 +2746,8 @@
               "bytes": 32
             }
           },
-          "gzip": 3879,
-          "minified": 13755
+          "gzip": 4032,
+          "minified": 14491
         },
         "supabaseErrorRegistry": {
           "files": {
@@ -2578,13 +2765,14 @@
               }
             },
             "dist/bucket.js": {
-              "bytes": 3883,
+              "bytes": 4439,
               "declarations": {
-                "freezeFeedback": 912,
-                "freezeMapping": 721,
-                "createPatternBucket": 682,
-                "createFeedbackMapBucket": 624,
-                "createPrefixBucket": 547,
+                "freezeFeedback": 975,
+                "createFeedbackMapBucket": 851,
+                "freezeMapping": 848,
+                "createPatternBucket": 688,
+                "createPrefixBucket": 545,
+                "assertValidDomExceptionOnly": 135,
                 "freezeFeedbackMap": 98,
                 "isRegExp": 94,
                 "normalizeErrorMessage": 78,
@@ -2596,11 +2784,12 @@
               }
             },
             "dist/registry.js": {
-              "bytes": 1648,
+              "bytes": 1828,
               "declarations": {
-                "createErrorRegistry": 617,
+                "createErrorRegistry": 578,
                 "freezeRegistry": 338,
                 "copyRegistryEntries": 275,
+                "createBuckets": 219,
                 "hasRegistryBuckets": 154,
                 "isObject": 58,
                 "hasMethods": 55,
@@ -2623,8 +2812,8 @@
               "bytes": 35
             }
           },
-          "gzip": 3883,
-          "minified": 13766
+          "gzip": 4039,
+          "minified": 14502
         }
       },
       "files": {
@@ -2642,13 +2831,14 @@
           }
         },
         "dist/bucket.js": {
-          "bytes": 3883,
+          "bytes": 4439,
           "declarations": {
-            "freezeFeedback": 912,
-            "freezeMapping": 721,
-            "createPatternBucket": 682,
-            "createFeedbackMapBucket": 624,
-            "createPrefixBucket": 547,
+            "freezeFeedback": 975,
+            "createFeedbackMapBucket": 851,
+            "freezeMapping": 848,
+            "createPatternBucket": 688,
+            "createPrefixBucket": 545,
+            "assertValidDomExceptionOnly": 135,
             "freezeFeedbackMap": 98,
             "isRegExp": 94,
             "normalizeErrorMessage": 78,
@@ -2660,11 +2850,12 @@
           }
         },
         "dist/registry.js": {
-          "bytes": 1648,
+          "bytes": 1828,
           "declarations": {
-            "createErrorRegistry": 617,
+            "createErrorRegistry": 578,
             "freezeRegistry": 338,
             "copyRegistryEntries": 275,
+            "createBuckets": 219,
             "hasRegistryBuckets": 154,
             "isObject": 58,
             "hasMethods": 55,
@@ -2687,14 +2878,32 @@
           "bytes": 83
         }
       },
-      "gzip": 3897,
-      "minified": 13814,
-      "sha256": "8d67007f0debc130e3c1876e0097aeef0210ede72cc0f2c879d507fd6e17170a"
+      "gzip": 4052,
+      "minified": 14550,
+      "sha256": "5c2c85609219613a63e7f532b932b8fdd0b1d1ca92d178cb8299f26f44dabfe3"
     },
     "./react": {
       "exports": {
         "AppErrorBoundary": {
           "files": {
+            "dist/bucket.js": {
+              "bytes": 4341,
+              "declarations": {
+                "freezeFeedback": 975,
+                "createFeedbackMapBucket": 851,
+                "freezeMapping": 848,
+                "createPatternBucket": 688,
+                "createPrefixBucket": 545,
+                "assertValidDomExceptionOnly": 135,
+                "isRegExp": 94,
+                "normalizeErrorMessage": 78,
+                "REGEXP_SOURCE_GETTER": 66,
+                "isTrailingNoise": 34,
+                "normalizeExactErrorIdentifier": 14,
+                "WHITESPACE": 7,
+                "(top level)": 6
+              }
+            },
             "dist/create-app-error.js": {
               "bytes": 4032,
               "declarations": {
@@ -2714,32 +2923,15 @@
                 "APP_ERROR_INSTANCES": 30
               }
             },
-            "dist/bucket.js": {
-              "bytes": 3785,
-              "declarations": {
-                "freezeFeedback": 912,
-                "freezeMapping": 721,
-                "createPatternBucket": 682,
-                "createFeedbackMapBucket": 624,
-                "createPrefixBucket": 547,
-                "isRegExp": 94,
-                "normalizeErrorMessage": 78,
-                "REGEXP_SOURCE_GETTER": 66,
-                "isTrailingNoise": 34,
-                "normalizeExactErrorIdentifier": 14,
-                "WHITESPACE": 7,
-                "(top level)": 6
-              }
-            },
             "dist/normalize.js": {
-              "bytes": 2629,
+              "bytes": 2853,
               "declarations": {
                 "toClassification": 418,
                 "getErrorCandidates": 365,
-                "getKnownMessageFeedback": 313,
-                "resolveDeterministicKnownError": 288,
-                "normalizeError": 255,
-                "resolveHeuristicUnexpectedError": 158,
+                "getKnownMessageFeedback": 338,
+                "resolveDeterministicKnownError": 328,
+                "normalizeError": 312,
+                "resolveHeuristicUnexpectedError": 209,
                 "getWrappedErrorCandidates": 150,
                 "assertValidMaxDepth": 115,
                 "getAliasCode": 102,
@@ -2749,14 +2941,16 @@
                 "getCauseCandidate": 60,
                 "isRecord": 58,
                 "getStringField": 57,
+                "appliesTo": 51,
                 "getRecordField": 41
               }
             },
             "dist/registry.js": {
-              "bytes": 1322,
+              "bytes": 1502,
               "declarations": {
-                "createErrorRegistry": 615,
+                "createErrorRegistry": 576,
                 "copyRegistryEntries": 275,
+                "createBuckets": 219,
                 "hasRegistryBuckets": 154,
                 "isObject": 58,
                 "hasMethods": 55,
@@ -2771,22 +2965,40 @@
               }
             },
             "dist/react.js": {
-              "bytes": 760,
+              "bytes": 761,
               "declarations": {
-                "AppErrorBoundary": 680,
+                "AppErrorBoundary": 681,
                 "haveKeysChanged": 70,
                 "(top level)": 10
               }
             },
             "(unattributed)": {
-              "bytes": 64
+              "bytes": 65
             }
           },
-          "gzip": 4137,
-          "minified": 12592
+          "gzip": 4366,
+          "minified": 13554
         }
       },
       "files": {
+        "dist/bucket.js": {
+          "bytes": 4341,
+          "declarations": {
+            "freezeFeedback": 975,
+            "createFeedbackMapBucket": 851,
+            "freezeMapping": 848,
+            "createPatternBucket": 688,
+            "createPrefixBucket": 545,
+            "assertValidDomExceptionOnly": 135,
+            "isRegExp": 94,
+            "normalizeErrorMessage": 78,
+            "REGEXP_SOURCE_GETTER": 66,
+            "isTrailingNoise": 34,
+            "normalizeExactErrorIdentifier": 14,
+            "WHITESPACE": 7,
+            "(top level)": 6
+          }
+        },
         "dist/create-app-error.js": {
           "bytes": 4032,
           "declarations": {
@@ -2806,32 +3018,15 @@
             "APP_ERROR_INSTANCES": 30
           }
         },
-        "dist/bucket.js": {
-          "bytes": 3785,
-          "declarations": {
-            "freezeFeedback": 912,
-            "freezeMapping": 721,
-            "createPatternBucket": 682,
-            "createFeedbackMapBucket": 624,
-            "createPrefixBucket": 547,
-            "isRegExp": 94,
-            "normalizeErrorMessage": 78,
-            "REGEXP_SOURCE_GETTER": 66,
-            "isTrailingNoise": 34,
-            "normalizeExactErrorIdentifier": 14,
-            "WHITESPACE": 7,
-            "(top level)": 6
-          }
-        },
         "dist/normalize.js": {
-          "bytes": 2629,
+          "bytes": 2853,
           "declarations": {
             "toClassification": 418,
             "getErrorCandidates": 365,
-            "getKnownMessageFeedback": 313,
-            "resolveDeterministicKnownError": 288,
-            "normalizeError": 255,
-            "resolveHeuristicUnexpectedError": 158,
+            "getKnownMessageFeedback": 338,
+            "resolveDeterministicKnownError": 328,
+            "normalizeError": 312,
+            "resolveHeuristicUnexpectedError": 209,
             "getWrappedErrorCandidates": 150,
             "assertValidMaxDepth": 115,
             "getAliasCode": 102,
@@ -2841,14 +3036,16 @@
             "getCauseCandidate": 60,
             "isRecord": 58,
             "getStringField": 57,
+            "appliesTo": 51,
             "getRecordField": 41
           }
         },
         "dist/registry.js": {
-          "bytes": 1322,
+          "bytes": 1502,
           "declarations": {
-            "createErrorRegistry": 615,
+            "createErrorRegistry": 576,
             "copyRegistryEntries": 275,
+            "createBuckets": 219,
             "hasRegistryBuckets": 154,
             "isObject": 58,
             "hasMethods": 55,
@@ -2863,25 +3060,43 @@
           }
         },
         "dist/react.js": {
-          "bytes": 760,
+          "bytes": 761,
           "declarations": {
-            "AppErrorBoundary": 680,
+            "AppErrorBoundary": 681,
             "haveKeysChanged": 70,
             "(top level)": 10
           }
         },
         "(unattributed)": {
-          "bytes": 64
+          "bytes": 65
         }
       },
-      "gzip": 4137,
-      "minified": 12592,
-      "sha256": "a87b60f0dfcb8be342e6499c6448a095e6b87880c65a2ccf3627eb9115be05c6"
+      "gzip": 4366,
+      "minified": 13554,
+      "sha256": "ffcabbbab9d745923ee8d5562ac89c853f75228b0b6fb272395379123c7c1557"
     },
     "./svelte": {
       "exports": {
         "createAppErrorBoundary": {
           "files": {
+            "dist/bucket.js": {
+              "bytes": 4341,
+              "declarations": {
+                "freezeFeedback": 975,
+                "createFeedbackMapBucket": 851,
+                "freezeMapping": 848,
+                "createPatternBucket": 688,
+                "createPrefixBucket": 545,
+                "assertValidDomExceptionOnly": 135,
+                "isRegExp": 94,
+                "normalizeErrorMessage": 78,
+                "REGEXP_SOURCE_GETTER": 66,
+                "isTrailingNoise": 34,
+                "normalizeExactErrorIdentifier": 14,
+                "WHITESPACE": 7,
+                "(top level)": 6
+              }
+            },
             "dist/create-app-error.js": {
               "bytes": 4032,
               "declarations": {
@@ -2901,32 +3116,15 @@
                 "APP_ERROR_INSTANCES": 30
               }
             },
-            "dist/bucket.js": {
-              "bytes": 3785,
-              "declarations": {
-                "freezeFeedback": 912,
-                "freezeMapping": 721,
-                "createPatternBucket": 682,
-                "createFeedbackMapBucket": 624,
-                "createPrefixBucket": 547,
-                "isRegExp": 94,
-                "normalizeErrorMessage": 78,
-                "REGEXP_SOURCE_GETTER": 66,
-                "isTrailingNoise": 34,
-                "normalizeExactErrorIdentifier": 14,
-                "WHITESPACE": 7,
-                "(top level)": 6
-              }
-            },
             "dist/normalize.js": {
-              "bytes": 2629,
+              "bytes": 2853,
               "declarations": {
                 "toClassification": 418,
                 "getErrorCandidates": 365,
-                "getKnownMessageFeedback": 313,
-                "resolveDeterministicKnownError": 288,
-                "normalizeError": 255,
-                "resolveHeuristicUnexpectedError": 158,
+                "getKnownMessageFeedback": 338,
+                "resolveDeterministicKnownError": 328,
+                "normalizeError": 312,
+                "resolveHeuristicUnexpectedError": 209,
                 "getWrappedErrorCandidates": 150,
                 "assertValidMaxDepth": 115,
                 "getAliasCode": 102,
@@ -2936,14 +3134,16 @@
                 "getCauseCandidate": 60,
                 "isRecord": 58,
                 "getStringField": 57,
+                "appliesTo": 51,
                 "getRecordField": 41
               }
             },
             "dist/registry.js": {
-              "bytes": 1322,
+              "bytes": 1502,
               "declarations": {
-                "createErrorRegistry": 615,
+                "createErrorRegistry": 576,
                 "copyRegistryEntries": 275,
+                "createBuckets": 219,
                 "hasRegistryBuckets": 154,
                 "isObject": 58,
                 "hasMethods": 55,
@@ -2967,11 +3167,29 @@
               "bytes": 36
             }
           },
-          "gzip": 3938,
-          "minified": 12134
+          "gzip": 4184,
+          "minified": 13094
         }
       },
       "files": {
+        "dist/bucket.js": {
+          "bytes": 4341,
+          "declarations": {
+            "freezeFeedback": 975,
+            "createFeedbackMapBucket": 851,
+            "freezeMapping": 848,
+            "createPatternBucket": 688,
+            "createPrefixBucket": 545,
+            "assertValidDomExceptionOnly": 135,
+            "isRegExp": 94,
+            "normalizeErrorMessage": 78,
+            "REGEXP_SOURCE_GETTER": 66,
+            "isTrailingNoise": 34,
+            "normalizeExactErrorIdentifier": 14,
+            "WHITESPACE": 7,
+            "(top level)": 6
+          }
+        },
         "dist/create-app-error.js": {
           "bytes": 4032,
           "declarations": {
@@ -2991,32 +3209,15 @@
             "APP_ERROR_INSTANCES": 30
           }
         },
-        "dist/bucket.js": {
-          "bytes": 3785,
-          "declarations": {
-            "freezeFeedback": 912,
-            "freezeMapping": 721,
-            "createPatternBucket": 682,
-            "createFeedbackMapBucket": 624,
-            "createPrefixBucket": 547,
-            "isRegExp": 94,
-            "normalizeErrorMessage": 78,
-            "REGEXP_SOURCE_GETTER": 66,
-            "isTrailingNoise": 34,
-            "normalizeExactErrorIdentifier": 14,
-            "WHITESPACE": 7,
-            "(top level)": 6
-          }
-        },
         "dist/normalize.js": {
-          "bytes": 2629,
+          "bytes": 2853,
           "declarations": {
             "toClassification": 418,
             "getErrorCandidates": 365,
-            "getKnownMessageFeedback": 313,
-            "resolveDeterministicKnownError": 288,
-            "normalizeError": 255,
-            "resolveHeuristicUnexpectedError": 158,
+            "getKnownMessageFeedback": 338,
+            "resolveDeterministicKnownError": 328,
+            "normalizeError": 312,
+            "resolveHeuristicUnexpectedError": 209,
             "getWrappedErrorCandidates": 150,
             "assertValidMaxDepth": 115,
             "getAliasCode": 102,
@@ -3026,14 +3227,16 @@
             "getCauseCandidate": 60,
             "isRecord": 58,
             "getStringField": 57,
+            "appliesTo": 51,
             "getRecordField": 41
           }
         },
         "dist/registry.js": {
-          "bytes": 1322,
+          "bytes": 1502,
           "declarations": {
-            "createErrorRegistry": 615,
+            "createErrorRegistry": 576,
             "copyRegistryEntries": 275,
+            "createBuckets": 219,
             "hasRegistryBuckets": 154,
             "isObject": 58,
             "hasMethods": 55,
@@ -3057,9 +3260,9 @@
           "bytes": 36
         }
       },
-      "gzip": 3938,
-      "minified": 12134,
-      "sha256": "f45d426c0dab143924cb234f1657c2d790a6ac1bb1c1e308d921cb2d13970af0"
+      "gzip": 4184,
+      "minified": 13094,
+      "sha256": "12b9e67e0b86a919a216531c505918d0ceae3635d01faf08661c68e1fa63439b"
     }
   }
 }
