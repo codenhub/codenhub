@@ -5,7 +5,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 
-import { LAYERS } from "frisket";
+import { LAYERS } from "@codenhub/style-system";
 import postcss, { type AtRule } from "postcss";
 import ts from "typescript";
 import { expect, test } from "vitest";

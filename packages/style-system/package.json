@@ -1,0 +1,22 @@
+{
+  "name": "@codenhub/style-system",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The cascade layers and the variants @codenhub/styles and @codenhub/icons share, and the order that places a class under a variant among the rest.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "test:watch": "vitest",
+    "typecheck": "tsc -b"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "@vitest/coverage-v8": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

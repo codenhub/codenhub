@@ -1,4 +1,4 @@
-import { VARIANTS } from "frisket";
+import { VARIANTS } from "@codenhub/style-system";
 
 import type { IconRegistry } from "./registry.js";
 import type { ResolvedIcon } from "./types.js";

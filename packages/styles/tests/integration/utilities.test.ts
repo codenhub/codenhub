@@ -2,7 +2,8 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { classSelector, VARIANTS } from "frisket";
+import { VARIANTS } from "@codenhub/style-system";
+import { classSelector } from "frisket";
 import postcss, { type AtRule } from "postcss";
 import { describe, expect, test } from "vitest";
 

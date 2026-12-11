@@ -261,6 +261,7 @@
   },
   "devDependencies": {
     "@codenhub/file-scanner": "workspace:*",
+    "@codenhub/style-system": "workspace:*",
     "@codenhub/tools": "workspace:*",
     "@playwright/test": "catalog:",
     "@tailwindcss/cli": "catalog:",

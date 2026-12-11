@@ -36,6 +36,7 @@ Shared packages, apps, and project standards for and by [coden.agency](https://c
 
 - `packages/app-shell`: Shared chrome, theme handling, and SEO helpers for the CodenHub deploy surfaces.
 - `packages/file-scanner`: Finds, reads, and watches the files of a project that a build reads as text: globs, .gitignore rules, binaries, and encodings.
+- `packages/style-system`: The cascade layers and the variants @codenhub/styles and @codenhub/icons share, and the order that places a class under a variant among the rest.
 - `packages/tools`: Workspace-aware repository tooling behind the root pnpm scripts.
 
 ### Plugins
