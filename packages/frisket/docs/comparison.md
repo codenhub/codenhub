@@ -336,10 +336,13 @@ For the second size, `frisket.config.mjs` adds `dropUnreferenced: true`, and Pur
 ```js
 // time.mjs: node time.mjs <runs> <stylesheet> <content>...
 import { spawnSync } from "node:child_process";
+import { writeFileSync } from "node:fs";
 
 const [runs, sheet, ...content] = [Number(process.argv[2]), process.argv[3], ...process.argv.slice(4)];
+// Both tools trim the same stylesheet: frisket reads it from a config, PurgeCSS from --css.
+writeFileSync("time.config.mjs", `import { css } from "frisket";\nexport default { sources: [css(${JSON.stringify(`./${sheet}`)})] };\n`);
 const commands = {
-  frisket: ["node_modules/frisket/dist/cli.js", "build", ...content.flatMap((file) => ["-c", file]), "-o", "frisket.css"],
+  frisket: ["node_modules/frisket/dist/cli.js", "build", "--config", "time.config.mjs", ...content.flatMap((file) => ["-c", file]), "-o", "frisket.css"],
   purgecss: ["node_modules/purgecss/bin/purgecss.js", "--css", sheet, "--content", ...content, "--output", "purgecss.css"],
 };
 const times = { frisket: [], purgecss: [] };
