@@ -8,6 +8,7 @@ export interface Child {
   /** Process ID, or `undefined` when it could not start. */
   pid: number | undefined;
   onText(listener: (text: string, stream: "stdout" | "stderr") => void): void;
+  /** Called once, when it ends or could not start, after the reason it could not start is passed to `onText`. */
   onExit(listener: (code: number | null) => void): void;
 }
 
@@ -32,15 +33,34 @@ export const spawnChild: Spawner = (command, args, cwd) => {
   });
   child.stdout.setEncoding("utf8");
   child.stderr.setEncoding("utf8");
+  const textListeners: ((text: string, stream: "stdout" | "stderr") => void)[] = [];
+  const exitListeners: ((code: number | null) => void)[] = [];
+  let hasExited = false;
+  const exit = (code: number | null): void => {
+    if (hasExited) {
+      return;
+    }
+    hasExited = true;
+    exitListeners.forEach((listener) => listener(code));
+  };
+  // A program that cannot start, such as in a folder since removed, reports an error and then closes:
+  // it ends once, its reason written first as what it printed, since nothing else will say why.
+  child.on("error", (error) => {
+    if (!hasExited) {
+      textListeners.forEach((listener) => listener(`${error.message}\n`, "stderr"));
+    }
+    exit(null);
+  });
+  child.on("close", exit);
+  child.stdout.on("data", (text: string) => textListeners.forEach((listener) => listener(text, "stdout")));
+  child.stderr.on("data", (text: string) => textListeners.forEach((listener) => listener(text, "stderr")));
   return {
     pid: child.pid,
     onExit: (listener) => {
-      child.on("error", () => listener(null));
-      child.on("close", (code) => listener(code));
+      exitListeners.push(listener);
     },
     onText: (listener) => {
-      child.stdout.on("data", (text: string) => listener(text, "stdout"));
-      child.stderr.on("data", (text: string) => listener(text, "stderr"));
+      textListeners.push(listener);
     },
   };
 };
