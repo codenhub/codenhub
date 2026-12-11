@@ -139,6 +139,8 @@ describe("defineErrors", () => {
 
     // @ts-expect-error - a code outside the definition is a type error.
     expect(projectErrors.is(error, "project.not_fund")).toBe(false);
+    // @ts-expect-error - a narrower type than the code checked would claim more than is true.
+    expect(projectErrors.is<"project.not_found">(projectErrors.create("project.name_missing"))).toBe(true);
   });
 
   it("should expose a read-only registry that merges into another", () => {
@@ -162,9 +164,20 @@ describe("defineErrors", () => {
     expect(() => projectErrors.create("project.added_later")).toThrow(TypeError);
   });
 
+  it("should not accept domExceptionOnly, which a code can never use", () => {
+    // @ts-expect-error - a DOMException's code is never read, so the flag cannot apply to a code.
+    expect(() => defineErrors({ "project.not_found": { ...NOT_FOUND, domExceptionOnly: true } })).toThrow(TypeError);
+  });
+
   it.each([
     ["null", null],
     ["an array", [["project.not_found", NOT_FOUND]]],
+    [
+      "a class instance",
+      new (class Definitions {
+        "project.not_found" = NOT_FOUND;
+      })(),
+    ],
     ["an empty object", {}],
     ["a mapping without a message", { "project.not_found": { messageKey: "error.project.notFound" } }],
     ["a code alias", { "project.not_found": { code: "project.missing" } }],

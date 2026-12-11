@@ -1,5 +1,5 @@
 import { freezeFeedback } from "./bucket";
-import { createAppError, isAppError } from "./create-app-error";
+import { createAppError, isAppError, isPlainObject } from "./create-app-error";
 import { createErrorRegistry, freezeRegistry } from "./registry";
 import { err as toErr, type Err } from "./result";
 import type { AppError, AppErrorOptions, ErrorFeedback, ReadonlyErrorRegistry } from "./types";
@@ -47,7 +47,16 @@ export interface DefinedErrors<Code extends string> {
    * @param code - One of the definition's codes. Without it, any of them matches.
    * @returns `true` when `value` is an AppError whose `code` is `code`, or any defined code.
    */
-  is<Matched extends Code = Code>(value: unknown, code?: Matched): value is AppError & { readonly code: Matched };
+  is<Matched extends Code>(value: unknown, code: Matched): value is AppError & { readonly code: Matched };
+
+  /**
+   * Tells whether a value is an AppError carrying any of this definition's codes, and narrows its
+   * `code` to them.
+   *
+   * @param value - Any value, such as `result.error` or a caught error.
+   * @returns `true` when `value` is an AppError whose `code` is one of the definition's codes.
+   */
+  is(value: unknown): value is AppError & { readonly code: Code };
 }
 
 /**
@@ -75,9 +84,9 @@ export interface DefinedErrors<Code extends string> {
  * whitespace around it, or a feedback is invalid.
  */
 export function defineErrors<const Code extends string>(
-  definitions: Readonly<Record<Code, ErrorFeedback>>,
+  definitions: Readonly<Record<Code, Omit<ErrorFeedback, "domExceptionOnly">>>,
 ): DefinedErrors<Code> {
-  if (typeof definitions !== "object" || definitions === null || Array.isArray(definitions)) {
+  if (typeof definitions !== "object" || definitions === null || !isPlainObject(definitions)) {
     throw new TypeError("defineErrors expects a plain object from each code to its feedback.");
   }
 
@@ -107,11 +116,15 @@ export function defineErrors<const Code extends string>(
     return createAppError({ code }, { registry, details: options.details });
   };
 
-  return Object.freeze({
+  const is = (value: unknown, code?: Code): value is AppError & { readonly code: Code } =>
+    isAppError(value) && value.code !== null && (code === undefined ? codes.has(value.code) : value.code === code);
+
+  const defined: DefinedErrors<Code> = {
     registry,
     create,
     err: (code: Code, options?: Pick<AppErrorOptions, "details">): Err => toErr(create(code, options)),
-    is: <Matched extends Code = Code>(value: unknown, code?: Matched): value is AppError & { readonly code: Matched } =>
-      isAppError(value) && value.code !== null && (code === undefined ? codes.has(value.code) : value.code === code),
-  });
+    is: is as DefinedErrors<Code>["is"],
+  };
+
+  return Object.freeze(defined);
 }
