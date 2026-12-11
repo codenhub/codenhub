@@ -1,7 +1,7 @@
 ---
 status: APPROVED
-last_updated: 2026-12-09
-scope: "`frisket`, the public package that builds a project's CSS without Tailwind: its inputs, its command and its Vite and PostCSS plugins, the source interface through which `@codenhub/styles` and `@codenhub/icons` take part, and how projects move to it."
+last_updated: 2026-12-10
+scope: "`frisket`, the public package that builds a project's CSS without Tailwind: its inputs, its command, `build()`, its Vite and PostCSS plugins, the build tools they reach, the source interface through which `@codenhub/styles` and `@codenhub/icons` take part, and how projects move to it."
 ---
 
 # CSS build
@@ -136,9 +136,36 @@ The root is read whole at startup and followed by the watcher, so the stylesheet
 frisket build -c "templates/**/*.html" -o static/app.css
 ```
 
-Run as `npx frisket build …` outside a script. It reads its inputs from the first of `frisket.config.js`, `.mjs`, `.ts`, and `.mts` in the working directory, or the file `--config` names, which exports what the plugins take: `sources` and, optionally, `content`. `-c` adds to that `content`. It writes one file: a head comment, then each input's CSS, in the order the configuration lists them, since the layers order them in the cascade. It writes no layer statement of its own: each package's source states the order of [CSS packages](./css-packages.md#one-order-stated-first) in its CSS, and a project's own stylesheet keeps the order it gives its layers. Rejected: **the command stating the four layers at the top of every output**, as it did up to 0.5, which a project trimming a stylesheet of its own never asked for, and which fixes that project's layers in this repository's order. It writes each input's CSS as the input returns it, minified for both packages' sources and as written for a CSS file's, and `--no-minify` formats it one declaration to a line. Rejected: minifying the output, which needs Lightning CSS or another minifier in every install for the one input, a project's own stylesheet, that its own build can minify. It replaces an existing output only when that file starts with a head comment `chs` or this command wrote; `chi` wrote none, so its old output is replaced only once it is deleted or moved.
+Run as `npx frisket build …` outside a script. It reads its inputs from the first of `frisket.config.js`, `.mjs`, `.ts`, and `.mts` in the working directory, or the file `--config` names, which exports what the plugins take: `sources` and, optionally, `content`. `-c` adds to that `content`. It writes one file: a head comment, then each input's CSS, in the order the configuration lists them, since the layers order them in the cascade. It writes no layer statement of its own: each package's source states the order of [CSS packages](./css-packages.md#one-order-stated-first) in its CSS, and a project's own stylesheet keeps the order it gives its layers. Rejected: **the command stating the four layers at the top of every output**, as it did up to 0.5, which a project trimming a stylesheet of its own never asked for, and which fixes that project's layers in this repository's order. It replaces an existing output only when that file starts with a head comment `chs` or this command wrote; `chi` wrote none, so its old output is replaced only once it is deleted or moved.
 
 The options of `chs` and `chi` become options of the sources: `aesthetic` as `aesthetics` of `styles()`, a list since the flag repeats, and `families`, `defaultPrefix`, `prefix`, `strokeWidth`, `injectBase`, and `attribution` of `icons()`, each meaning what it means today. A family is a JavaScript import, which is why the command reads a configuration file rather than flags.
+
+#### Minifying
+
+The command minifies what it writes with Lightning CSS, which `frisket` lists as an optional peer, `lightningcss`, and loads from the project only when it writes. A project that has not installed it gets each input's CSS as the input returns it, minified for both packages' sources and as written for a CSS file's, and the command says so in one line on stderr, naming the package to install, on every build: the output is still correct, only larger. `--no-minify` formats the whole stylesheet one declaration to a line instead, for reading what was kept, and prints no notice. The plugins do not minify: Vite minifies a build itself, and a PostCSS pipeline has its own minifier.
+
+Rejected: **writing the CSS as the inputs return it, with no minifier**, as up to 0.6. It assumed a project's own stylesheet goes through a build that minifies it, but the command serves the projects that have none, as a Django or Rails site, which then needed a second tool for every stylesheet it writes. Rejected: **Lightning CSS as a dependency**, which installs a native binary for every project, the Vite and PostCSS ones that never use it among them. Rejected: **minifying only when `lightningcss` is installed, without a word otherwise**, where the same command writes different bytes on two machines and nothing says why. Rejected: **minifying only when asked**, as `minify: "lightningcss"`, which leaves the default output unminified though the option is named `minify` and is on by default.
+
+#### Watching
+
+`frisket build --watch` builds, then builds again each time a file it read changes: a `content` file, a `css(file)` stylesheet or a file it imports, or a new file a `content` glob matches. It is for a project with no bundler during development, run beside the framework's own server, as `python manage.py runserver`.
+
+- It watches the folders the `content` entries and the stylesheets sit in, and waits for changes to settle for a moment before it builds, so saving several files builds once.
+- A build that fails prints its error and keeps watching, leaving the last stylesheet it wrote in place, so a typo in a template does not stop the session. Only a failure before the first build exits, as without `--watch`.
+- The config file is loaded once. A change to it, or to a module it imports, prints a line asking for a restart, since Node.js keeps a loaded module and a source may hold state.
+- It ends on `Ctrl+C` with status 0.
+
+Rejected: **no watch mode**, which the packages it replaced held until a consumer needed one: the command's users, projects without a bundler, have no other watcher that knows which files a build read, and the framework's reloader restarts the server rather than the build. Rejected: **reloading the config on change**, which reloads the file but not what it imports, so a source's own options would keep their old values with no sign of it.
+
+#### `build()`
+
+`build(config, options)`, exported from the root, is the command's build without the command line or the write, for a script or another tool's plugin. It takes the command's options (`content`, `cwd`, `output`, `minify`) and returns an object rather than the stylesheet alone:
+
+- `css`: the stylesheet, as the command would write it.
+- `report`: what the build removed and why, in the shape of the [report](./css-trim.md#the-report) file, whether or not the configuration names `report`, which `build()` does not write.
+- `notices`: the lines the command prints on stderr without failing, such as the one for a missing `lightningcss`, so a caller decides where they go.
+
+Rejected: **returning the stylesheet alone**, as `build()` did before its first release, which leaves a tool built on it no way to say why a rule went, or that the stylesheet is not minified.
 
 Rejected: **each source declaring command-line flags that `frisket` passes through**, such as `--family`. Every source would carry a second, string-typed form of its options to document and keep equal to the first, and a flag could not name a family a project built itself.
 
@@ -162,9 +189,21 @@ The options are the Vite plugin's. The plugin goes before `postcss-import`, so t
 
 A replaced import becomes the source's rules where it stood, so the output is plain CSS whether or not an import inliner runs after it. An `@import` after a rule is ignored, by `postcss-import` and by browsers alike, so the plugin fails naming an `@import` that follows a replaced one and the import to move it above. Layers fix the cascade of both packages' rules, so moving a replaced import below the others changes no rule's weight. An import with conditions, such as `layer(vendor)`, fails too, since wrapping its rules would nest the layers they declare. A stylesheet that imports nothing a source replaces or follows is left alone and reads no file.
 
+With no argument, `frisket()` from `frisket/postcss` loads the config file the command reads, from the working directory, when it first runs. Next.js and Angular take a PostCSS plugin only by its name, with options from JSON or from an object they pass on, as `{ "frisket/postcss": {} }`, where a configuration that holds sources cannot be written. `require("frisket/postcss")` returns the plugin, as `postcss-load-config` and Next.js's webpack build call it, besides the ES module's default export.
+
 The plugin reads the project again for each stylesheet it changes, on every run. PostCSS tells a plugin nothing about which file changed, so a scan kept between runs could miss a class added since, and a project usually has one or two stylesheets that import a package. The working directory has no build output or cache folder the plugin knows of, as Vite's `outDir` and `cacheDir` are, so it leaves out only what `.gitignore` does: a project whose build output is not ignored has the classes in it read, and should ignore it.
 
 Rejected: **writing each replaced copy to a cache file and pointing the import at it**, as the Vite plugin does. Any import order would work, but without an inliner after it, as with plain `postcss-cli`, the shipped stylesheet would import a file under `node_modules/.cache`. Rejected too: **moving the later imports above the replaced one**, which would let an import that declares layers fix their order before the packages' own statement does.
+
+### Build tools
+
+A build tool reaches `frisket` through one of the two plugins, and each tool `frisket` names as supported has a page in the package's documentation with a working configuration, tried with the version it names:
+
+- **Through Vite**: Astro, SvelteKit, Nuxt, Remix and React Router, Qwik, and Vite itself.
+- **Through PostCSS**: Next.js, with Turbopack or webpack; webpack and Rspack through `postcss-loader`, and Rsbuild; Angular; Parcel; and `postcss-cli`.
+- **Through the command**: a project with no bundler, as Django, Rails, Laravel, Hugo, or Eleventy.
+
+Rejected: **a webpack and Rspack plugin of `frisket`'s own.** `postcss-loader` already runs `frisket/postcss` in both, and the `dir-dependency` messages it sends make a watching build run again when a template changes, so such a plugin would repeat the PostCSS plugin's delivery for no case it misses. Rejected: **`unplugin`, one plugin for every bundler**, which would be `frisket`'s first runtime dependency, for bundlers the two plugins already reach. A plugin of its own for a tool waits for a case neither plugin serves.
 
 ## Delivery
 
@@ -196,7 +235,7 @@ Each package's optional peer range names `frisket` 0.1.
 - **The Tailwind route.** `/tw` and the icons Tailwind plugin are adapters to Tailwind's own build and read files by Tailwind's rules.
 - **One delivery for both packages.** One import bringing both packages' CSS would undo the icons import rule settled in 0.2.0 and the trimmed entrypoints of styles. `frisket` unifies the code, the reading, and the configuration, not what a project imports.
 - **The final utility boundary**, work for `@codenhub/styles` that shipped in its 0.14.0.
-- **A watch mode for the command, and other commands.** Both packages rejected them until a consumer needs them.
+- **Other commands than `build`.** Each waits for a consumer that needs it.
 - **Finding sources.** A project names its sources; `frisket` looks for none in `node_modules`.
 - **Moving the repository's apps to the route**, done since, as [the roadmap](../roadmap.md#notes) records.
 
