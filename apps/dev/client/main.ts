@@ -1496,12 +1496,12 @@ function renderServers(context: Context): HTMLElement {
   const read = servers.isReading
     ? element("span", "status-text", icon("ic-loader-circle", "spin"), "Listing now")
     : describeAge(servers.readAt, context.now);
-  const byPath = new Map(context.state.worktrees.map((worktree) => [worktree.path.toLowerCase(), worktree]));
+  const byPath = new Map(context.state.worktrees.map((worktree) => [worktree.path, worktree]));
   const rows = serverRowsOf(context.state);
   const groups = new Map<string, ServerRow[]>();
   for (const row of rows) {
     const path = row.server?.worktree ?? row.started?.worktree ?? null;
-    const worktree = path === null ? undefined : byPath.get(path.toLowerCase());
+    const worktree = path === null ? undefined : byPath.get(path);
     const name = worktree === undefined ? (path ?? "Worktree unknown") : nameOf(worktree);
     groups.set(name, [...(groups.get(name) ?? []), row]);
   }
@@ -1538,7 +1538,7 @@ function environmentRows(context: Context, info: PackageInfo): HTMLElement {
         ({ server, started }) =>
           (server !== null &&
             server.isRegistered &&
-            server.worktree?.toLowerCase() === context.worktree.path.toLowerCase() &&
+            server.worktree === context.worktree.path &&
             server.package === info.package &&
             server.script === script) ||
           (started !== null &&

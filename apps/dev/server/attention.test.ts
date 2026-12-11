@@ -144,12 +144,8 @@ describe("findAttention on servers", () => {
     ]);
   });
 
-  it("leaves out a server in a worktree it lists, however the path is spelled, and one it cannot place", () => {
-    const servers = [
-      server({ worktree: "/repo/" }),
-      server({ pid: 2, worktree: "\\repo" }),
-      server({ pid: 3, worktree: null }),
-    ];
+  it("leaves out a server in a worktree it lists, and one it cannot place", () => {
+    const servers = [server({ worktree: "/repo" }), server({ pid: 3, worktree: null })];
 
     expect(findAttention(listed(servers))).toEqual([]);
   });

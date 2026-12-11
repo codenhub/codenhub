@@ -6,7 +6,6 @@ import {
   type Server,
   type Worktree,
 } from "../shared/types.ts";
-import { samePath } from "./git.ts";
 
 function worktreeName(worktree: Worktree): string {
   return worktree.branch ?? `detached at ${worktree.head.slice(0, 7)}`;
@@ -124,9 +123,10 @@ function failedChecks(runs: readonly Run[], worktrees: readonly Worktree[]): Att
  * that cannot be placed in a worktree is left out: whether anyone uses it cannot be told.
  */
 function leftoverServers(servers: readonly Server[], worktrees: readonly Worktree[]): AttentionItem[] {
-  const paths = new Set(worktrees.map(({ path }) => samePath(path)));
+  // The tracker names a server's worktree as the worktree list does, so paths compare as they are.
+  const paths = new Set(worktrees.map(({ path }) => path));
   return servers.flatMap((server) => {
-    if (server.worktree === null || paths.has(samePath(server.worktree))) {
+    if (server.worktree === null || paths.has(server.worktree)) {
       return [];
     }
     const name =

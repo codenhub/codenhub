@@ -31,6 +31,7 @@ import {
   readChangedFiles,
   readTagsStamp,
   readWorktreeStatus,
+  samePath,
   touchedPackages,
   type WorktreeStatus,
 } from "./git.ts";
@@ -545,6 +546,20 @@ export function createTracker(sources: TrackerSources): Tracker {
     }
   };
 
+  /**
+   * Names a server's worktree as the worktree list does, when they are the same folder: `hub` may record a
+   * path with backslashes or a drive letter in another case than git prints. Paths are then compared as they
+   * are everywhere else, on the page included.
+   */
+  const placeServer = (server: Server): Server => {
+    if (server.worktree === null) {
+      return server;
+    }
+    const folder = samePath(server.worktree);
+    const listed = [...worktrees.keys()].find((path) => samePath(path) === folder);
+    return listed === undefined || listed === server.worktree ? server : { ...server, worktree: listed };
+  };
+
   let readingServers: Promise<void> | undefined;
   const refreshServers = async (): Promise<void> => {
     servers = { ...servers, isReading: true };
@@ -560,9 +575,9 @@ export function createTracker(sources: TrackerSources): Tracker {
               error: null,
               isReading: false,
               readAt,
-              servers: result.results.filter(
-                ({ ports }) => sources.ownPort === undefined || !ports.includes(sources.ownPort),
-              ),
+              servers: result.results
+                .filter(({ ports }) => sources.ownPort === undefined || !ports.includes(sources.ownPort))
+                .map(placeServer),
               unavailable: null,
             }
           : "unavailable" in result
@@ -709,6 +724,8 @@ export function createTracker(sources: TrackerSources): Tracker {
       }
       updatedAt = now().toISOString();
       if (changed) {
+        // A server listed before its worktree was takes that worktree's spelling now.
+        servers = { ...servers, servers: servers.servers.map(placeServer) };
         emit();
       }
     },

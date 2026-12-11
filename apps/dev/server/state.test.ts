@@ -435,7 +435,7 @@ describe("createTracker starting servers", () => {
     );
 
     listed.servers = [
-      { ...server(20, [5185]), isRegistered: true, package: "@codenhub/error", script: "debug", worktree: "/REPO" },
+      { ...server(20, [5185]), isRegistered: true, package: "@codenhub/error", script: "debug", worktree: "/repo/" },
     ];
     await tracker.refresh({ force: true });
     await tracker.idle();
@@ -544,6 +544,44 @@ describe("createTracker servers", () => {
     await tracker.refresh({ force: true });
     await tracker.idle();
     expect(readServers).toHaveBeenCalledTimes(3);
+  });
+
+  it("names a server's worktree as the worktree list does, however hub spelled it", async () => {
+    const { git, listed, tracker } = setup();
+    git.heads.set("C:/wt", "bbb");
+    // hub may write a drive letter in another case, or backslashes, than git prints.
+    const spelled = process.platform === "win32" ? "c:\\WT\\" : "C:\\wt\\";
+    listed.servers = [
+      { ...server(20, [5185]), worktree: spelled },
+      { ...server(21, [5186]), worktree: "/gone" },
+    ];
+    await tracker.refresh();
+    await tracker.idle();
+
+    expect(tracker.current().servers.servers.map(({ worktree }) => worktree)).toEqual(["C:/wt", "/gone"]);
+    expect(tracker.current().attention.map(({ worktree }) => worktree)).toEqual(["/gone"]);
+  });
+
+  it("names a server's worktree as the list does once that worktree is listed after the server", async () => {
+    const { git, listed, tracker } = setup();
+    listed.servers = [{ ...server(20, [5185]), worktree: "/wt/" }];
+    await tracker.refresh();
+    await tracker.idle();
+
+    git.heads.set("/wt", "bbb");
+    await tracker.refresh();
+    await tracker.idle();
+
+    expect(tracker.current().servers.servers[0]?.worktree).toBe("/wt");
+  });
+
+  it("keeps a case it cannot tell apart on Linux and macOS, where paths differ by case", async () => {
+    const { listed, tracker } = setup();
+    listed.servers = [{ ...server(20, [5185]), worktree: "/REPO" }];
+    await tracker.refresh();
+    await tracker.idle();
+
+    expect(tracker.current().servers.servers[0]?.worktree).toBe(process.platform === "win32" ? "/repo" : "/REPO");
   });
 
   it("stops a listed server and lists again, and refuses one it does not list", async () => {
