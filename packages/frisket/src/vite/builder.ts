@@ -6,7 +6,9 @@ import { waitUntilWritten } from "@codenhub/file-scanner";
 import { type Claims, cssOf, foundIn } from "../claims.ts";
 import type { FileEvent, ProjectScan } from "../plugins/scan.ts";
 import { rebase } from "../rebase.ts";
+import { collectInto, type DroppedSelector, reportOf, writeReport } from "../report.ts";
 import { loadStylesheets, type Source, stylesheetOf } from "../source.ts";
+import { type Dropped, dropUnreferenced } from "../unreferenced.ts";
 import { writeIfChanged } from "./output.ts";
 
 /**
@@ -34,11 +36,16 @@ export interface Written {
   modules: string[];
 }
 
+// A stylesheet a write produces: a file an import resolves to, or an own module's CSS.
+type Target = { file: string; css: string } | { id: string; css: string };
+
 interface BuilderOptions {
   imports: readonly ReplacedImport[];
   modules: readonly OwnModule[];
   scan: ProjectScan;
   claims: Claims;
+  // The report to write after each write, resolved, or none.
+  report?: string;
 }
 
 /* The CSS of one configuration, written again as the files the scan reads
@@ -54,6 +61,9 @@ export class Builder {
   // The elements, ids, and attributes every source was last written for.
   #namesWritten: ReadonlySet<string> | undefined;
   readonly #moduleCss = new Map<string, string>();
+  // For the report: the selectors each source last dropped, and what `dropUnreferenced` last dropped.
+  readonly #droppedBy = new Map<Source, DroppedSelector[]>();
+  #unreferenced: readonly Dropped[] = [];
   // What a failed write changed, so the next write that succeeds still reports it.
   readonly #changed: Written = { files: [], modules: [] };
 
@@ -126,8 +136,8 @@ export class Builder {
   }
 
   async #write(): Promise<Written> {
-    const { claims, imports, modules, scan } = this.#options;
-    const found = claims.split(scan.classes());
+    const { claims, imports, modules, scan, report } = this.#options;
+    const found = claims.split(scan.classes(), scan.patterns());
     const names = scan.names();
 
     if (!isSame(this.#namesWritten, names)) {
@@ -135,39 +145,80 @@ export class Builder {
       this.#namesWritten = names;
     }
 
-    const roles = foundIn(names);
-    const stale = claims.sources.filter((source) => !isSame(this.#writtenFor.get(source), found.get(source)!));
+    const roles = foundIn(names, scan.patterns());
+    const isStale = (source: Source): boolean => !isSame(this.#writtenFor.get(source), found.get(source)!);
+    /* With `dropUnreferenced`, what one source declares another may read, so every
+       source is written again when one is. */
+    const stale = claims.isMentioning
+      ? claims.sources.some(isStale)
+        ? claims.sources
+        : []
+      : claims.sources.filter(isStale);
 
-    // Every write settles before the next change starts one, even when another fails.
+    // Every source's CSS settles before the next change starts a write, even when another fails.
     const results = await Promise.allSettled(
       stale.map(async (source) => {
         this.#writtenFor.delete(source);
 
         const classes = found.get(source)!;
+        const targets: Target[] = [];
+        const selectors: DroppedSelector[] = [];
+        const onDrop = report === undefined ? undefined : collectInto(selectors, source.name);
 
         for (const { specifier, file, from } of imports.filter((replaced) => replaced.source === source)) {
           // oxlint-disable-next-line no-await-in-loop -- one entry at a time, so a failure names the first that failed
-          const css = await cssOf(source, classes, roles, specifier);
+          const css = await cssOf(source, classes, roles, specifier, onDrop);
 
-          // oxlint-disable-next-line no-await-in-loop -- as above
-          if (await writeIfChanged(file, from === undefined ? css : rebase(css, from, file))) {
-            this.#changed.files.push(file);
-          }
+          targets.push({ file, css: from === undefined ? css : rebase(css, from, file) });
         }
         for (const { id } of modules.filter((own) => own.source === source)) {
           // oxlint-disable-next-line no-await-in-loop -- as above
-          const css = await cssOf(source, classes, roles);
-
-          if (this.#moduleCss.get(id) !== css) {
-            this.#moduleCss.set(id, css);
-            this.#changed.modules.push(id);
-          }
+          targets.push({ id, css: await cssOf(source, classes, roles, undefined, onDrop) });
         }
-        this.#writtenFor.set(source, classes);
+
+        return { source, classes, targets, selectors };
       }),
     );
     const failed = results.find((result) => result.status === "rejected");
 
+    // Without `dropUnreferenced`, each source that succeeded is still written; with it, none is judged without the rest.
+    if (failed !== undefined && claims.isMentioning) {
+      throw failed.reason;
+    }
+
+    const written = results.flatMap((result) => (result.status === "fulfilled" ? [result.value] : []));
+    const targets = written.flatMap(({ targets: each }) => each);
+
+    if (claims.isMentioning) {
+      const { sheets, dropped } = dropUnreferenced(
+        targets.map(({ css }) => css),
+        names,
+        scan.patterns(),
+      );
+
+      for (const [index, target] of targets.entries()) {
+        target.css = sheets[index]!;
+      }
+      this.#unreferenced = dropped;
+    }
+    for (const target of targets) {
+      if ("file" in target) {
+        // oxlint-disable-next-line no-await-in-loop -- one file at a time, so a failure names the first that failed
+        if (await writeIfChanged(target.file, target.css)) {
+          this.#changed.files.push(target.file);
+        }
+      } else if (this.#moduleCss.get(target.id) !== target.css) {
+        this.#moduleCss.set(target.id, target.css);
+        this.#changed.modules.push(target.id);
+      }
+    }
+    for (const { source, classes, selectors } of written) {
+      this.#writtenFor.set(source, classes);
+      this.#droppedBy.set(source, selectors);
+    }
+    if (report !== undefined && written.length > 0) {
+      await this.#writeReport(report);
+    }
     if (failed !== undefined) {
       throw failed.reason;
     }
@@ -178,6 +229,26 @@ export class Builder {
     this.#changed.modules = [];
 
     return changed;
+  }
+
+  // The report of every source, in the configuration's order, each selector once though a source writes several entries.
+  async #writeReport(file: string): Promise<void> {
+    const selectors = this.#options.claims.sources.flatMap((source) => {
+      const seen = new Set<string>();
+
+      return (this.#droppedBy.get(source) ?? []).filter((dropped) => {
+        const key = `${dropped.selector}\n${dropped.missing.join(" ")}`;
+
+        if (seen.has(key)) {
+          return false;
+        }
+        seen.add(key);
+
+        return true;
+      });
+    });
+
+    await writeReport(file, reportOf(selectors, this.#unreferenced));
   }
 }
 

@@ -51,6 +51,9 @@ interface Judge {
   readonly element?: (name: string) => boolean;
   readonly id?: (name: string) => boolean;
   readonly attribute?: (name: string) => boolean;
+  // For a judge that records what is missing: forgets what was recorded since `at`, once an `:is()` matched without it.
+  readonly forgetSince?: (at: number) => void;
+  readonly recorded?: () => number;
 }
 
 const byClasses = (used: ClassSet): Judge => ({ class: (name) => used.has(name) });
@@ -281,10 +284,13 @@ export function canMatch(selector: string, used: ClassSet, onClass?: (name: stri
   return matches(selector, byClasses(used), onClass);
 }
 
-function matches(selector: string, judge: Judge, onClass?: (name: string) => void): boolean {
+/* `isThorough` judges every name even once one is missing, so a judge that
+   records sees them all. */
+function matches(selector: string, judge: Judge, onClass?: (name: string) => void, isThorough = false): boolean {
   let isMatch = !excludesItself(selector);
+  const isStopping = onClass === undefined && !isThorough;
 
-  if (!isMatch && onClass === undefined) {
+  if (!isMatch && isStopping) {
     return false;
   }
 
@@ -305,7 +311,7 @@ function matches(selector: string, judge: Judge, onClass?: (name: string) => voi
       const name = attributeName(selector.slice(i + 1, close));
 
       if (name !== undefined && judge.attribute !== undefined) {
-        isMatch &&= judge.attribute(name);
+        isMatch = judge.attribute(name) && isMatch;
       }
       i = close;
     } else if (char === "." || char === "#") {
@@ -319,7 +325,7 @@ function matches(selector: string, judge: Judge, onClass?: (name: string) => voi
           onClass?.(name);
         }
         if (isFound !== undefined) {
-          isMatch &&= isFound(name);
+          isMatch = isFound(name) && isMatch;
         }
         i += raw.length;
       }
@@ -333,9 +339,13 @@ function matches(selector: string, judge: Judge, onClass?: (name: string) => voi
 
         if (ANY_OF.has(pseudo[1]!)) {
           // Every branch is read even after one matches, so `onClass` sees them all.
-          const results = branches.map((branch) => matches(branch, judge, onClass));
+          const at = judge.recorded?.();
+          const results = branches.map((branch) => matches(branch, judge, onClass, isThorough));
 
           isMatch &&= results.includes(true);
+          if (results.includes(true) && at !== undefined) {
+            judge.forgetSince?.(at);
+          }
         } else if (onClass !== undefined) {
           for (const branch of branches) {
             matches(branch, judge, onClass);
@@ -355,12 +365,12 @@ function matches(selector: string, judge: Judge, onClass?: (name: string) => voi
 
         // A namespace prefix, as `svg` in `svg|circle`, names no element.
         if (selector[i + 1] !== "|" && judge.element !== undefined) {
-          isMatch &&= judge.element(unescapeIdent(raw));
+          isMatch = judge.element(unescapeIdent(raw)) && isMatch;
         }
       }
     }
 
-    if (!isMatch && onClass === undefined) {
+    if (!isMatch && isStopping) {
       return false;
     }
   }
@@ -449,8 +459,8 @@ export function classesOf(nodes: readonly Node[], names = new Set<string>()): Se
   return names;
 }
 
-// Whether a style rule's body holds a nested rule or at-rule, rather than declarations alone.
-function hasNested(body: string): boolean {
+/** Whether a style rule's body holds a nested rule or at-rule, rather than declarations alone. */
+export function hasNested(body: string): boolean {
   return findTop(body, 0, body.length, "{") < body.length;
 }
 
@@ -497,23 +507,66 @@ export function purge(nodes: readonly Node[], used: ClassSet): Node[] {
  * `found` lacks, judged as {@link purge} judges classes. Classes are left to
  * each source, which knows which of its own a script outside the project sets.
  */
-export function trimFound(nodes: readonly Node[], found: Found): Node[] {
-  return purgeIn(nodes, byFound(found), undefined);
+export function trimFound(nodes: readonly Node[], found: Found, onDrop?: OnDrop): Node[] {
+  return purgeIn(nodes, byFound(found), undefined, onDrop);
+}
+
+/**
+ * {@link purge}, telling `onDrop` each selector it removes and the class names it lacks, for
+ * the report.
+ */
+export function purgeReporting(nodes: readonly Node[], used: ClassSet, onDrop: OnDrop): Node[] {
+  return purgeIn(nodes, byClasses(used), undefined, onDrop);
+}
+
+/**
+ * Told of each selector a trim removes, as written, and the names it lacks, as a selector
+ * writes them (`.card`, `table`, `#main`, `[data-state]`); none when it can never match.
+ */
+export type OnDrop = (selector: string, missing: readonly string[]) => void;
+
+// The names in `selector` that `judge` does not find, as a selector writes them.
+function missingIn(selector: string, judge: Judge): string[] {
+  const missing: string[] = [];
+  const noting =
+    (role: "class" | "element" | "id" | "attribute", mark: (name: string) => string) =>
+    (name: string): boolean => {
+      const isFound = judge[role]!(name);
+
+      if (!isFound) {
+        missing.push(mark(name));
+      }
+
+      return isFound;
+    };
+  const recording: Judge = {
+    recorded: () => missing.length,
+    forgetSince: (at) => missing.splice(at),
+    ...(judge.class && { class: noting("class", classSelector) }),
+    ...(judge.element && { element: noting("element", (name) => name) }),
+    ...(judge.id && { id: noting("id", (name) => `#${name}`) }),
+    ...(judge.attribute && { attribute: noting("attribute", (name) => `[${name}]`) }),
+  };
+
+  // Every name is judged, so the ones a selector inside `:is()` lacks are seen too.
+  matches(selector, recording, undefined, true);
+
+  return [...new Set(missing)];
 }
 
 // `parent` is the selector of the style rule the nodes are nested in, as `:is(…)`, and none at the top level.
-function purgeIn(nodes: readonly Node[], judge: Judge, parent: string | undefined): Node[] {
+function purgeIn(nodes: readonly Node[], judge: Judge, parent: string | undefined, onDrop?: OnDrop): Node[] {
   const kept: Node[] = [];
 
   for (const node of nodes) {
     if (node.kind === "group") {
-      const children = purgeIn(node.children, judge, parent);
+      const children = purgeIn(node.children, judge, parent, onDrop);
 
       if (isLayer(node) ? true : children.some((child) => !isHollow(child))) {
         kept.push({ ...node, children });
       }
     } else if (node.kind === "block" && node.isRule) {
-      const rule = purgeRule(node, judge, parent);
+      const rule = purgeRule(node, judge, parent, onDrop);
 
       if (rule !== undefined) {
         kept.push(rule);
@@ -526,22 +579,45 @@ function purgeIn(nodes: readonly Node[], judge: Judge, parent: string | undefine
   return kept;
 }
 
-function purgeRule(node: Node & { kind: "block" }, judge: Judge, parent: string | undefined): Node | undefined {
+function purgeRule(
+  node: Node & { kind: "block" },
+  judge: Judge,
+  parent: string | undefined,
+  onDrop: OnDrop | undefined,
+): Node | undefined {
   const selectors = splitTop(node.prelude, ",");
   const resolved = parent === undefined ? selectors : selectors.map((selector) => resolveNesting(selector, parent));
-  const matching = selectors.filter((_, index) => matches(resolved[index]!, judge));
+  const isMatching = selectors.map((_, index) => matches(resolved[index]!, judge));
+  const matching = selectors.filter((_, index) => isMatching[index]);
+  // The selectors that cannot match, told to `onDrop` once they are removed.
+  const reportDropped = (): void => {
+    for (const [index, selector] of selectors.entries()) {
+      if (!isMatching[index]) {
+        onDrop?.(selector.trim(), missingIn(resolved[index]!, judge));
+      }
+    }
+  };
 
   if (!hasNested(node.body)) {
+    reportDropped();
+
     return matching.length > 0 ? { ...node, prelude: matching.join(",") } : undefined;
   }
 
   /* Nested rules are judged by the whole selector, not only the selectors that
      can match: `:not(&)` matches where the parent's classes are missing. */
-  const children = purgeIn(parse(node.body), judge, `:is(${resolved.join(",")})`);
+  const children = purgeIn(parse(node.body), judge, `:is(${resolved.join(",")})`, onDrop);
   const hasNestedKept = children.some((child) => child.kind !== "statement");
 
   if (matching.length === 0 ? !hasNestedKept : children.every(isHollow)) {
+    if (matching.length === 0) {
+      reportDropped();
+    }
+
     return undefined;
+  }
+  if (!hasNestedKept) {
+    reportDropped();
   }
 
   /* A parent with a nested rule left keeps its whole selector list, which `&`

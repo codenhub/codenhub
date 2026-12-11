@@ -7,15 +7,31 @@ import { pluginError } from "./errors.ts";
 export function readOptions(
   label: string,
   config: Config,
-): { sources: Config["sources"]; content: readonly string[]; keep: Shown } {
+): {
+  sources: Config["sources"];
+  content: readonly string[];
+  keep: Shown;
+  dropUnreferenced: boolean;
+  report: string | undefined;
+} {
   assertNodeVersion(label, process.versions.node);
 
   const content = readContentOption(label, (config ?? {}) as Config);
 
   try {
-    const { sources, keep } = checkConfig(config, "the configuration", "pass frisket({ sources: [...] })");
+    const { sources, keep, dropUnreferenced, report } = checkConfig(
+      config,
+      "the configuration",
+      "pass frisket({ sources: [...] })",
+    );
 
-    return { sources, content, keep: shownByKeep(keep ?? [], "the configuration") };
+    return {
+      sources,
+      content,
+      keep: shownByKeep(keep ?? [], "the configuration"),
+      dropUnreferenced: dropUnreferenced === true,
+      report: report?.trim(),
+    };
   } catch (error) {
     throw pluginError(label, (error as Error).message);
   }

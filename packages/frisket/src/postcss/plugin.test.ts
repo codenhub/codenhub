@@ -1,5 +1,5 @@
 import { realpathSync } from "node:fs";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -163,6 +163,66 @@ describe("frisket/postcss: a plain stylesheet", () => {
     });
 
     expect(css).toBe(`.widget{color:red}.gadget{color:blue}table{margin:0}#app{color:red}`);
+  });
+
+  it("keeps each class and name a keep pattern matches", async () => {
+    await writeFiles({
+      "index.html": `<p class="widget">Hi</p>`,
+      "src/vendor/widgets.css": `${WIDGETS}.gizmo{color:green}[data-gadget]{margin:0}`,
+    });
+
+    const { css } = await run(`@import "./vendor/widgets.css";`, {
+      sources: [cssFile("src/vendor/widgets.css")],
+      keep: [/gadget/],
+    });
+
+    expect(css).toBe(`.widget{color:red}.gadget{color:blue}[data-gadget]{margin:0}`);
+  });
+
+  it("drops, with dropUnreferenced, the custom properties and keyframes nothing reads, a project stylesheet included", async () => {
+    await writeFiles({
+      "index.html": `<p class="widget">Hi</p>`,
+      "src/theme.css": `.banner{color:var(--accent)}`,
+      "src/vendor/widgets.css": `:root{--accent:teal;--unused:red}.widget{animation:pulse 1s}@keyframes pulse{to{opacity:0}}@keyframes gone{to{opacity:1}}`,
+    });
+
+    const { css } = await run(`@import "./vendor/widgets.css";`, {
+      sources: [cssFile("src/vendor/widgets.css")],
+      dropUnreferenced: true,
+    });
+
+    expect(css).toBe(`:root{--accent:teal}.widget{animation:pulse 1s}@keyframes pulse{to{opacity:0}}`);
+  });
+
+  it("writes a report of each selector dropped and the names it lacks", async () => {
+    await writeFiles({
+      "index.html": `<p class="widget">Hi</p>`,
+      "src/vendor/widgets.css": `${WIDGETS}table td{margin:0}`,
+    });
+
+    await run(`@import "./vendor/widgets.css";`, {
+      sources: [cssFile("src/vendor/widgets.css")],
+      report: "out/report.json",
+    });
+
+    const report = JSON.parse(await readFile(path.join(project, "out", "report.json"), "utf8"));
+
+    expect(report.selectors).toContainEqual({
+      source: "src/vendor/widgets.css",
+      selector: "table td",
+      missing: ["table", "td"],
+    });
+    expect(report.selectors).not.toContainEqual(expect.objectContaining({ selector: ".widget" }));
+    expect(report.summary).toBe(`Dropped ${report.selectors.length} selectors.`);
+  });
+
+  it("refuses to write the report over a file that is not a report", async () => {
+    await writeFiles({ "index.html": `<p class="widget">Hi</p>`, "src/vendor/widgets.css": WIDGETS });
+
+    await expect(
+      run(`@import "./vendor/widgets.css";`, { sources: [cssFile("src/vendor/widgets.css")], report: "index.html" }),
+    ).rejects.toThrow(/it holds something other than a report frisket wrote/);
+    expect(await readFile(path.join(project, "index.html"), "utf8")).toBe(`<p class="widget">Hi</p>`);
   });
 
   it("reads the stylesheet again on each run, so an edit to it reaches the next", async () => {

@@ -20,9 +20,17 @@ import {
 } from "./claims.ts";
 import { createTemporary, replaceFile, systemReason } from "./output.ts";
 import { fileOf, rebase } from "./rebase.ts";
+import {
+  assertReportReplaceable,
+  collectInto,
+  type DroppedSelector,
+  type Report,
+  reportOf,
+  writeReport,
+} from "./report.ts";
 import { type Config, loadStylesheets, type Source } from "./source.ts";
 import { format, parse } from "./tree.ts";
-import { LAYER_ORDER } from "./variants.ts";
+import { dropUnreferenced } from "./unreferenced.ts";
 
 export interface CliIo {
   cwd: string;
@@ -33,7 +41,8 @@ export interface CliIo {
 }
 
 const BIN = "frisket";
-const CONFIG_FILES = ["frisket.config.js", "frisket.config.mjs"];
+/* A TypeScript config loads through Node.js's type stripping, on by default from Node.js 23.6. */
+const CONFIG_FILES = ["frisket.config.js", "frisket.config.mjs", "frisket.config.ts", "frisket.config.mts"];
 /* What `chs build` of `@codenhub/styles` wrote, before this command took its
    place: the package's head, after Tailwind's banner. */
 const CHS_HEAD = /^\s*(?:\/\*! tailwindcss [^*]*\*\/\s*)?\/\*! @codenhub\/styles\b/;
@@ -49,17 +58,22 @@ Options:
                          more globs. Quote each glob.
   -o, --output <file>    Stylesheet to write, in place of the config's output.
                          Parent directories are created.
-  --config <file>        Config file to read. Defaults to ${CONFIG_FILES.join(" or ")}
+  --report <file>        Also write what was removed, and why, as JSON, in
+                         place of the config's report.
+  --config <file>        Config file to read. Defaults to the first of
+                         ${CONFIG_FILES.join(", ")}
                          in the current directory.
   --no-minify            Write readable CSS instead of minified CSS.
   --help                 Show this help.
   --version              Show the version.`;
 
-interface BuildOptions {
+interface CommandOptions {
   content: string[];
   /** `--output`, which takes the place of the config's `output`. */
   output: string | undefined;
   config: string | undefined;
+  /** `--report`, which takes the place of the config's `report`. */
+  report: string | undefined;
   shouldMinify: boolean;
 }
 
@@ -72,10 +86,13 @@ export async function run(argv: readonly string[], io: CliIo): Promise<number> {
     } else if (parsed === "version") {
       io.stdout(readVersion());
     } else {
-      const output = await build(parsed, io);
+      const { output, report } = await buildFile(parsed, io);
       const { size } = await fs.stat(output);
 
       io.stdout(`${output} ${size} bytes`);
+      if (report !== undefined) {
+        io.stdout(`${report.file}: ${report.summary}`);
+      }
     }
 
     return 0;
@@ -90,7 +107,7 @@ function readVersion(): string {
   return (JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string }).version;
 }
 
-function parseCommandLine(argv: readonly string[]): BuildOptions | "help" | "version" {
+function parseCommandLine(argv: readonly string[]): CommandOptions | "help" | "version" {
   const { values, positionals, tokens } = parseFlags(argv);
 
   if (values.help) {
@@ -123,6 +140,15 @@ function parseCommandLine(argv: readonly string[]): BuildOptions | "help" | "ver
   if (count("config") > 1) {
     throw new Error("--config is given more than once; name one config file.");
   }
+  if (count("report") > 1) {
+    throw new Error("--report is given more than once; name one file to write.");
+  }
+
+  const report = values.report?.trim();
+
+  if (report === "" || report === "-") {
+    throw new Error("--report is not a file to write; name one, as in --report frisket-report.json.");
+  }
 
   const output = values.output?.trim();
 
@@ -139,6 +165,7 @@ function parseCommandLine(argv: readonly string[]): BuildOptions | "help" | "ver
     content: values.content ?? [],
     output,
     config: values.config,
+    report,
     shouldMinify: !values["no-minify"],
   };
 }
@@ -150,6 +177,7 @@ const OPTIONS = {
   content: { type: "string", short: "c", multiple: true },
   output: { type: "string", short: "o" },
   config: { type: "string" },
+  report: { type: "string" },
   "no-minify": { type: "boolean" },
   help: { type: "boolean" },
   version: { type: "boolean" },
@@ -202,13 +230,127 @@ function parseFlags(argv: readonly string[]) {
   }
 }
 
-async function build(options: BuildOptions, io: CliIo): Promise<string> {
+/** What `build()` takes besides the configuration. */
+export interface BuildOptions {
+  /** Files to read for classes, as paths or globs, added to the configuration's `content`. */
+  readonly content?: readonly string[];
+  /** The folder `content` is read from. Defaults to the working directory. */
+  readonly cwd?: string;
+  /**
+   * Where the stylesheet will be written, relative to `cwd`. It is never read for classes, and a
+   * plain stylesheet's relative `@import` and `url()` paths are rewritten to reach their files from
+   * it. Without it, those paths stay as each stylesheet wrote them. `build()` writes no file.
+   */
+  readonly output?: string;
+  /** Whether to keep the CSS as the sources return it, rather than one declaration to a line. Defaults to `true`. */
+  readonly minify?: boolean;
+}
+
+/**
+ * Builds the stylesheet `frisket build` writes, from a configuration and the files it names, and
+ * returns it rather than writing it: the head comment `/*! frisket *\/`, then each source's CSS in
+ * the configuration's order. It fails as the command does, on a `content` entry that matches no file
+ * or a file it cannot read.
+ */
+export async function build(config: Config, options: BuildOptions = {}): Promise<string> {
+  const checked = checkConfig(config, "build()", "build({ sources: [...] })");
+  const cwd = options.cwd ?? process.cwd();
+  const output = options.output === undefined ? undefined : path.resolve(cwd, options.output);
+
+  const { css } = await buildCss(checked, {
+    entries: [...(checked.content ?? []), ...(options.content ?? [])],
+    cwd,
+    output: output === undefined ? undefined : await resolvedOutput(output),
+    given: options.output,
+    shouldMinify: options.minify ?? true,
+    isReporting: false,
+    nodeVersion: process.versions.node,
+  });
+
+  return css;
+}
+
+async function buildFile(
+  options: CommandOptions,
+  io: CliIo,
+): Promise<{ output: string; report: { file: string; summary: string } | undefined }> {
   assertNodeVersion(io.nodeVersion);
 
   const config = await loadConfig(options.config, io.cwd);
-
-  await loadStylesheets(config.sources);
   const entries = [...(config.content ?? []), ...options.content];
+  const given = options.output ?? config.output?.trim();
+
+  if (given === undefined) {
+    throw new Error(MISSING_OUTPUT);
+  }
+
+  const output = path.resolve(io.cwd, given);
+  const reportGiven = options.report ?? config.report?.trim();
+  const reportFile = reportGiven === undefined ? undefined : path.resolve(io.cwd, reportGiven);
+
+  if (reportFile === output) {
+    throw new Error(`the report and the output are both ${given}; name another file for the report.`);
+  }
+  await assertReplaceable(entries, given, io.cwd, output);
+  if (reportFile !== undefined) {
+    await reportOrFail(reportGiven!, () => assertReportReplaceable(reportFile));
+  }
+
+  const { css, report } = await buildCss(config, {
+    entries,
+    cwd: io.cwd,
+    output: await resolvedOutput(output),
+    given,
+    shouldMinify: options.shouldMinify,
+    isReporting: reportFile !== undefined,
+    nodeVersion: io.nodeVersion,
+  });
+
+  await writeOutput(css, output, given);
+  if (reportFile === undefined || report === undefined) {
+    return { output, report: undefined };
+  }
+  await reportOrFail(reportGiven!, () => writeReport(reportFile, report));
+
+  return { output, report: { file: reportFile, summary: report.summary } };
+}
+
+// Runs `step` on the report file, failing with a message that names it as given.
+async function reportOrFail(given: string, step: () => Promise<void>): Promise<void> {
+  try {
+    await step();
+  } catch (error) {
+    throw new Error(`cannot write --report ${given}: ${describeWriteError(error)}`, { cause: error });
+  }
+}
+
+/* The output's folder as the system resolves it, as each content file is, so
+   a glob that reaches the output by another spelling, such as a Windows 8.3
+   short name, still leaves it out. The output itself is not followed: a link
+   there is replaced, as other build tools replace one. */
+async function resolvedOutput(output: string): Promise<string> {
+  return path.join(await realPathOf(path.dirname(output)), path.basename(output));
+}
+
+async function buildCss(
+  config: Config,
+  options: {
+    entries: readonly string[];
+    cwd: string;
+    /** The output, resolved, or nothing when the CSS is returned. */
+    output: string | undefined;
+    /** The output as given, for messages. */
+    given: string | undefined;
+    shouldMinify: boolean;
+    /** Whether to note what is removed, for the report. */
+    isReporting: boolean;
+    nodeVersion: string;
+  },
+): Promise<{ css: string; report: Report | undefined }> {
+  const { entries, cwd, output, given } = options;
+
+  assertNodeVersion(options.nodeVersion);
+  await loadStylesheets(config.sources);
 
   // A quoted variable left empty, as in `-c "$TEMPLATES"`, would name the working directory.
   if (entries.length === 0 || entries.some((entry) => entry.trim() === "")) {
@@ -217,45 +359,32 @@ async function build(options: BuildOptions, io: CliIo): Promise<string> {
     );
   }
 
-  const given = options.output ?? config.output?.trim();
-
-  if (given === undefined) {
-    throw new Error(MISSING_OUTPUT);
-  }
-
-  const output = path.resolve(io.cwd, given);
-
-  await assertReplaceable(entries, given, io.cwd, output);
-
-  /* The output's folder as the system resolves it, as each content file is, so
-     a glob that reaches the output by another spelling, such as a Windows 8.3
-     short name, still leaves it out. The output itself is not followed: a link
-     there is replaced, as other build tools replace one. */
-  const resolved = path.join(await realPathOf(path.dirname(output)), path.basename(output));
-  const { classes, names } = await findUsed(
-    config.sources,
-    readContent(entries, io.cwd, resolved, given),
-    shownByKeep(config.keep ?? [], "the config"),
-  );
-  const found = foundIn(names);
+  const keep = shownByKeep(config.keep ?? [], "the config");
+  const isDropping = config.dropUnreferenced === true;
+  const { classes, names } = await findUsed(config.sources, readContent(entries, cwd, output, given), keep, isDropping);
+  const found = foundIn(names, keep.patterns);
 
   const written: string[] = [];
+  const selectors: DroppedSelector[] = [];
 
   for (const source of config.sources) {
+    const onDrop = options.isReporting ? collectInto(selectors, source.name) : undefined;
     // oxlint-disable-next-line no-await-in-loop -- one source at a time, so a failure names the first that failed
-    const css = await cssOf(source, classes.get(source)!, found);
+    const css = await cssOf(source, classes.get(source)!, found, undefined, onDrop);
     // A plain stylesheet's relative paths, rewritten to reach the same files from the output.
     const { replaces } = source.delivery as { replaces?: readonly string[] };
     const from = replaces?.map(fileOf).find(Boolean);
 
-    written.push(from === undefined ? css : rebase(css, from, resolved));
+    written.push(from === undefined || output === undefined ? css : rebase(css, from, output));
   }
 
-  const body = `${LAYER_ORDER}${written.join("")}`;
+  const unreferenced = isDropping ? dropUnreferenced(written, names, keep.patterns) : { sheets: written, dropped: [] };
+  const body = unreferenced.sheets.join("");
 
-  await writeOutput(`${HEAD}\n${options.shouldMinify ? body : format(parse(body))}`, output, given);
-
-  return output;
+  return {
+    css: `${HEAD}\n${options.shouldMinify ? body : format(parse(body))}`,
+    report: options.isReporting ? reportOf(selectors, unreferenced.dropped) : undefined,
+  };
 }
 
 /* The classes each source claimed in the files, and the elements, ids, and
@@ -267,8 +396,9 @@ async function findUsed(
   sources: readonly Source[],
   contents: Iterable<{ file: string; text: string }>,
   keep: Shown,
+  isMentioning: boolean,
 ): Promise<{ classes: Map<Source, Set<string>>; names: Set<string> }> {
-  const claims = new Claims(sources);
+  const claims = new Claims(sources, { isMentioning });
   const classes = new Set(keep.classes);
   const names = new Set(keep.names);
 
@@ -285,7 +415,7 @@ async function findUsed(
     }
   }
 
-  return { classes: claims.split(classes), names };
+  return { classes: claims.split(classes, keep.patterns), names };
 }
 
 /* The config `--config` names, or the first of `CONFIG_FILES` in the working
@@ -300,7 +430,7 @@ async function loadConfig(given: string | undefined, cwd: string): Promise<Confi
 
     if (name === undefined) {
       throw new Error(
-        `no ${CONFIG_FILES.join(" or ")} in ${cwd}; write one that lists the sources, or name it with --config.`,
+        `no ${CONFIG_FILES.slice(0, -1).join(", ")}, or ${CONFIG_FILES.at(-1)} in ${cwd}; write one that lists the sources, or name it with --config.`,
       );
     }
     file = path.join(cwd, name);
@@ -493,8 +623,8 @@ function kindOf(stats: { isDirectory(): boolean; isFIFO(): boolean; isSocket(): 
 function* readContent(
   entries: readonly string[],
   cwd: string,
-  output: string,
-  given: string,
+  output: string | undefined,
+  given: string | undefined,
 ): Generator<{ file: string; text: string }, void, undefined> {
   const files = new Set<string>();
 
@@ -507,7 +637,8 @@ function* readContent(
       throw error instanceof UnmatchedEntryError ? new Error(`--content ${error.message}`) : error;
     }
 
-    const content = matched.filter((file) => path.relative(realPathSyncOf(file), output) !== "");
+    const content =
+      output === undefined ? matched : matched.filter((file) => path.relative(realPathSyncOf(file), output) !== "");
 
     if (content.length === 0) {
       throw new Error(

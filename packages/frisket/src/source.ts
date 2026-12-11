@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 
 import { expandCompose, hasCompose } from "./compose.ts";
-import { classesOf, type Node, parse, purge, serialize } from "./tree.ts";
+import { classesOf, type Node, type OnDrop, parse, purge, purgeReporting, serialize } from "./tree.ts";
 
 /**
  * Where a source's CSS is delivered: in place of the imports it names, or as a stylesheet of its
@@ -45,9 +45,24 @@ export interface Config {
   readonly content?: readonly string[];
   /**
    * What to treat as found though no file shows it, each entry one element, class, id, or
-   * attribute name written as in a selector: `"table"`, `".prose"`, `"#app"`, or `"[data-theme]"`.
+   * attribute name written as in a selector: `"table"`, `".prose"`, `"#app"`, or `"[data-theme]"`,
+   * or a custom property, as `"--brand"`, which `dropUnreferenced` then keeps, or a regular expression,
+   * as `/^modal-/`, which keeps every element, id, attribute, custom property, keyframes, and font
+   * family name it matches, and each class of a `css()` stylesheet it matches.
    */
-  readonly keep?: readonly string[];
+  readonly keep?: readonly (string | RegExp)[];
+  /**
+   * Whether to drop the custom properties, `@property`, `@keyframes`, and `@font-face` rules
+   * nothing reads: no CSS that stays, and no project file, stylesheets and `<style>` blocks
+   * included, mentions them. Defaults to `false`.
+   */
+  readonly dropUnreferenced?: boolean;
+  /**
+   * A JSON file to write what the build removed to, and why: each selector dropped, with the
+   * names it lacks, and what `dropUnreferenced` dropped. The command's `--report` takes its place.
+   * `build()` ignores it.
+   */
+  readonly report?: string;
   /**
    * The stylesheet `frisket build` writes, relative to the folder it runs in, when no `--output` is given.
    * The plugins write no file, so they ignore it.
@@ -55,10 +70,22 @@ export interface Config {
   readonly output?: string;
 }
 
+/**
+ * Returns `config` as given, typed as a `Config`, so an editor checks a config file and completes
+ * its keys: `export default defineConfig({ sources: [css("./src/app.css")] })`.
+ */
+export function defineConfig(config: Config): Config {
+  return config;
+}
+
 interface Stylesheet {
   readonly file: string;
+  /** The classes the stylesheet defines, read the first time they are needed. */
+  classes(): ReadonlySet<string>;
   /** Reads the file again, with each `@compose` in it expanded from `sources`. */
   load(sources: readonly Source[]): Promise<void>;
+  /** The source's CSS for `found`, telling `onDrop` each selector it removes, for the report. */
+  cssReporting(found: ReadonlySet<string>, onDrop: OnDrop): string;
 }
 
 // Each `css()` source's stylesheet, and how to have it read the file again; the command and the plugins use it.
@@ -137,10 +164,18 @@ export function css(file: string): Source {
 
   stylesheets.set(source, {
     file: path.resolve(file),
+    classes() {
+      read();
+
+      return classes;
+    },
     async load(sources) {
       const read = readText();
 
       use(read, await expandCompose(read, { file, sources }));
+    },
+    cssReporting(found, onDrop) {
+      return serialize(purgeReporting(read(), found, onDrop));
     },
   });
 

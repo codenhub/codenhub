@@ -30,15 +30,11 @@ A hand-written stylesheet parses too, which is what `css(file)` relies on. A nes
 
 `Claims` in `src/claims.ts` asks each source's `isClass` once per word, hands each source only the words it claimed, and gives a word two sources claim to both. `read` returns both for a file, the classes and the names, each marked with its role (`<table`, `#main`, `[data-state`) in one set. It skips a file that starts with the head `/*! frisket */`, within its first 1,024 bytes, and one that a source's `isCopy` claims. It also checks a configuration (`checkConfig`) and wraps a source's failure in an error that names the source.
 
-## The layers and the variants
-
-`LAYERS` holds Tailwind's four layers in their order, `LAYER_ORDER` the statement that fixes them whichever stylesheet loads first, naming no package's sublayer, and `VARIANTS` the fourteen variants both CSS packages take, in the order Tailwind writes one class under each, with the CSS each wraps a rule in, as [CSS packages](../../../../docs/specs/css-packages.md#variants) settles. `splitVariant` reads a candidate such as `md:flex` into its variant and class, and `sortKey` places it within its layer from its class's rank.
-
 ## Writing rules into a layer
 
-`writeRule` writes a rule plain or in a variant's template, and `insertByKey` merges written rules among a layer's own by sort key, as [Where a utility sits in the cascade](../../../styles/docs/internal/generator.md#where-a-utility-sits-in-the-cascade) records. `writeCandidate` writes a candidate such as `md:ic-lg` from its class's plain rules, for a class whose rules are more than one selector and body: a selector list, several rules, or a rule inside a reduced-motion `@media`, as an icon class's are.
+`writeRule` writes a rule plain or in a variant's template, and `insertByKey` merges written rules among a layer's own by sort key, as [Where a utility sits in the cascade](../../../styles/docs/internal/generator.md#where-a-utility-sits-in-the-cascade) records. `writeCandidate` writes a candidate such as `md:ic-lg` from its class's plain rules and a variant table its caller passes, for a class whose rules are more than one selector and body: a selector list, several rules, or a rule inside a reduced-motion `@media`, as an icon class's are.
 
-The data stays with each package: which classes exist, their bodies, and their ranks, which `@codenhub/styles` reads from Tailwind at its build, failing when that Tailwind writes a variant otherwise than `VARIANTS` holds it. Each package writes its own classes' plain rules and wraps them in its own layer; this package gives it the variants, through `writeRule` or `writeCandidate`, and the statement of the four layers, `LAYER_ORDER`; a package states its own sublayers, as [What a package gives `frisket`](../../../../docs/specs/css-packages.md#what-a-package-gives-frisket) settles.
+The data stays with each package: which classes exist, their bodies, and their ranks, which `@codenhub/styles` reads from Tailwind at its build, failing when that Tailwind writes a variant otherwise than `VARIANTS` holds it, and the layers and variants themselves, which both CSS packages take from the private `@codenhub/style-system`. Each package writes its own classes' plain rules and wraps them in its own layer; this package writes them under a variant, through `writeRule` or `writeCandidate`; a package states its layers and sublayers, as [What a package gives `frisket`](../../../../docs/specs/css-packages.md#what-a-package-gives-frisket) settles.
 
 ## The source interface
 
@@ -54,12 +50,13 @@ The data stays with each package: which classes exist, their bodies, and their r
 
 ## The command
 
-`frisket build -c <glob> -o <file>`, in `src/command.ts`, run from `src/cli.ts`, reads its sources from `frisket.config.js` or `frisket.config.mjs` in the working directory, or the file `--config` names, reads the configuration's `content` and each `-c` entry, hands each source the words it claims, and writes one stylesheet: the head comment `/*! frisket */`, `LAYER_ORDER`, then each source's CSS in the configuration's order.
+`frisket build -c <glob> -o <file>`, in `src/command.ts`, run from `src/cli.ts`, reads its sources from the first of `frisket.config.js`, `.mjs`, `.ts`, and `.mts` in the working directory, or the file `--config` names, reads the configuration's `content` and each `-c` entry, hands each source the words it claims, and writes one stylesheet: the head comment `/*! frisket */`, `LAYER_ORDER`, then each source's CSS in the configuration's order.
 
 - It skips a file that starts with that head or that a source's `isCopy` claims, and never reads its output.
 - It rewrites a plain stylesheet's relative `@import` and `url()` paths to reach the same files from the output (`src/rebase.ts`).
 - It replaces an output only when it starts with the head this command or `chs build` wrote, or holds only whitespace, and refuses a folder, pipe, socket, or device. The output is written to a temporary file beside it and renamed over it (`src/output.ts`), keeping the old file's permission bits outside Windows.
 - `--no-minify` formats what the sources return; it does not minify what they return unminified.
+- `build()`, exported from the root, is the same build without the command line or the write: it returns the stylesheet, and `buildFile` behind the command checks the output, builds, and writes. A TypeScript config loads through Node.js's type stripping, so the command compiles nothing itself.
 
 ## The Vite plugin
 

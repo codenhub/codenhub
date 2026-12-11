@@ -24,7 +24,7 @@ Both options can live in the [configuration](configuration.md#output) instead, a
 
 Inside a script, `frisket` is on the path already; outside one, `npx frisket` runs the copy installed in the project. Run it from the project root: the config file, each `--content` entry, `--output`, and every `css(file)` path are read from the folder it runs in.
 
-On success it prints the output's full path and size on one line, `/home/me/site/static/app.css 4127 bytes`, and exits with `0`.
+On success it prints the output's full path and size on one line, `/home/me/site/static/app.css 4127 bytes`, and exits with `0`. With a [report](configuration.md#report), a second line gives its path and what was removed: `/home/me/site/frisket-report.json: Dropped 812 selectors and 34 custom properties.`
 
 ## Options
 
@@ -32,7 +32,8 @@ On success it prints the output's full path and size on one line, `/home/me/site
 | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | `-c`, `--content <glob>` | A file or glob to read for classes, added to the configuration's `content`. Repeat it for more: `-c "templates/**/*.html" -c "app/**/*.py"`. |
 | `-o`, `--output <file>`  | The stylesheet to write, in place of the configuration's `output`. One of the two is required. Missing parent folders are created.           |
-| `--config <file>`        | The config file to read. By default, `frisket.config.js` or else `frisket.config.mjs` in the current folder.                                 |
+| `--config <file>`        | The config file to read. By default, the first of `frisket.config.js`, `.mjs`, `.ts`, and `.mts` in the current folder.                      |
+| `--report <file>`        | Also write what was removed, and why, as JSON, in place of the configuration's [`report`](configuration.md#report).                          |
 | `--no-minify`            | Write one declaration to a line, for reading the output.                                                                                     |
 | `--help`                 | Print the usage and exit.                                                                                                                    |
 | `--version`              | Print the installed version of `frisket` and exit.                                                                                           |
@@ -48,8 +49,9 @@ There is one command, `build`, and no watch mode. Rerun it after your templates 
 The output holds, in order:
 
 1. **The head comment `/*! frisket */`.** It marks the file as one this command wrote, so a later build may replace it, and so no route reads it back for classes. The `!` keeps a minifier from removing it.
-2. **The layer order**: `@layer theme,base,components,utilities;`. It fixes the order of the four cascade layers the CSS packages of this repository write into, before any of their rules can. A source that writes into a sublayer, as `@codenhub/icons` does into `utilities.icons`, states that sublayer's place in its own CSS.
-3. **Each source's CSS**, in the order `sources` lists them.
+2. **Each source's CSS**, in the order `sources` lists them.
+
+It writes nothing else, and no cascade layer order of its own, so trimming a stylesheet leaves its layers as it ordered them. A package source that writes into layers states their order in its own CSS, as `@codenhub/styles` and `@codenhub/icons` do.
 
 The command writes each source's CSS as the source returns it: minified for `@codenhub/styles` and `@codenhub/icons`, and as written for a `css(file)` stylesheet, comments and spacing included. It does not minify anything itself; let your asset pipeline do that for a stylesheet of your own. `--no-minify` does the opposite: it lays out the whole file one declaration to a line, which helps when you want to see what was kept.
 
@@ -84,6 +86,32 @@ Anything else is refused with `--output static/app.css holds something this comm
 
 A folder, a pipe, a socket, or a device at the output path is refused as well, and so is an output that is also one of the `--content` files.
 
+## From code: `build()`
+
+`build(config, options)`, exported from `frisket`, runs the same build from a script of your own, or from a plugin for a tool `frisket` has none for, and returns the stylesheet instead of writing it:
+
+```js
+import { writeFile } from "node:fs/promises";
+import { build } from "frisket";
+
+import config from "./frisket.config.mjs";
+
+const css = await build(config, { content: ["templates/**/*.html"], output: "static/app.css" });
+
+await writeFile("static/app.css", css);
+```
+
+It takes the configuration the command reads, checked the same way, and options in place of the command's:
+
+| Option    | What it does                                                                                                                                                                                   |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `content` | Files or globs to read for classes, added to the configuration's `content`, as `--content` is.                                                                                                 |
+| `cwd`     | The folder `content` and `output` are read from. The working directory by default. A `css(file)` path is still read from the working directory.                                                |
+| `output`  | Where you will write the stylesheet. It is never read for classes, and a `css(file)` stylesheet's relative paths are rewritten to reach their files from it. Without it, they stay as written. |
+| `minify`  | `false` lays the stylesheet out one declaration to a line, as `--no-minify` does. `true` by default.                                                                                           |
+
+The stylesheet starts with the same head comment, so no route reads it back for classes wherever you write it. `build()` writes no file, so it never refuses one: checking what it overwrites is up to the script. It fails as the command does, by throwing the error the command prints, on a `content` entry that matches no file or one it cannot read.
+
 ## Errors
 
 Every failure prints one line to standard error, starting with `frisket:`, writes nothing, and exits with `1`. Each message says what to do; here is each one with its cause.
@@ -102,7 +130,7 @@ Every failure prints one line to standard error, starting with `frisket:`, write
 
 **The configuration**
 
-- `no frisket.config.js or frisket.config.mjs in /home/me/site; write one that lists the sources, or name it with --config.` — you ran it from another folder, or have not written one yet.
+- `no frisket.config.js, frisket.config.mjs, frisket.config.ts, or frisket.config.mts in /home/me/site; write one that lists the sources, or name it with --config.` — you ran it from another folder, or have not written one yet.
 - `--config build/frisket.mjs names no file in /home/me/site.`
 - `cannot load frisket.config.mjs: …` — Node.js could not import it, followed by Node.js's reason: a syntax error, an import it cannot resolve, or ES module syntax in a `.js` file of a project without `"type": "module"`. Rename it `.mjs` for the last.
 - `frisket.config.mjs exports no default object; export default { sources: [...] }.`
@@ -110,7 +138,7 @@ Every failure prints one line to standard error, starting with `frisket:`, write
 - `frisket.config.mjs: source 2 is not a source; it needs a name, isClass, and css.` — usually a package's source function listed without calling it, as `styles` where `styles()` was meant.
 - `frisket.config.mjs: source 1, @acme/badges, has no delivery; give it { replaces: ["…"] } or { module: "…", after: "…" }.` — a source written without a [`delivery`](writing-a-source.md#delivery).
 - `frisket.config.mjs: content is not a list of paths or globs.`
-- `frisket.config.mjs: keep holds "table td", which is not one element, class, id, or attribute name; …` — an entry is a whole selector, or an attribute with a value. Write each name on its own, as `"table"` or `"[data-theme]"`.
+- `frisket.config.mjs: keep holds "table td", which is not one element, class, id, attribute, or custom property name; …` — an entry is a whole selector, or an attribute with a value. Write each name on its own, as `"table"` or `"[data-theme]"`.
 - `frisket.config.mjs: output is not a file to write; name a stylesheet, as in output: "static/app.css".` — `output` is not a string, is empty, or is `-`.
 
 **The files**
@@ -126,6 +154,7 @@ Every failure prints one line to standard error, starting with `frisket:`, write
 - `--output static is a folder, not a file; name a stylesheet to write.` — or a pipe, a socket, or a device.
 - `--output templates/home.html is also a --content file; name a stylesheet to write.`
 - `cannot read --output static/app.css to check it is a stylesheet this command wrote: …`
+- `cannot write --report app/views/show.html: it holds something other than a report frisket wrote; name another file, or delete it first.` — the report names a file a build did not write. The check runs before the build, so nothing is written.
 - `cannot write --output static/app.css: permission denied (EACCES); check that you can write to it and to its folder, or name another file.` — or, for a full disk, `free some space, or name a file on another disk.`
 
 **A source**

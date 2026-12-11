@@ -6,8 +6,8 @@ import { pathToFileURL } from "node:url";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { run } from "./command.ts";
-import { LAYER_ORDER } from "./variants.ts";
+import { build as buildCss, run } from "./command.ts";
+import { defineConfig } from "./source.ts";
 
 const manifest = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8")) as {
   version: string;
@@ -107,11 +107,11 @@ async function writeConfig(name: string, sources: string, content?: string[]): P
 }
 
 describe("build", () => {
-  it("writes the head, the layer order, then each source's CSS in the order the config lists them", async () => {
+  it("writes the head, then each source's CSS in the order the config lists them, and no layer order of its own", async () => {
     expect(await build("build", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(0);
 
     expect(await readOutput()).toBe(
-      `/*! frisket */\n${LAYER_ORDER}@layer components{.btn{--styles:1}.primary{--styles:1}}@layer utilities{}`,
+      `/*! frisket */\n@layer components{.btn{--styles:1}.primary{--styles:1}}@layer utilities{}`,
     );
   });
 
@@ -125,7 +125,7 @@ describe("build", () => {
       0,
     );
 
-    expect(await readOutput()).toBe(`/*! frisket */\n${LAYER_ORDER}button{color:red}.card{color:navy}`);
+    expect(await readOutput()).toBe(`/*! frisket */\nbutton{color:red}.card{color:navy}`);
   });
 
   it("keeps what keep names as though a file showed it, a class handed to the source that claims it", async () => {
@@ -144,8 +144,110 @@ export default {
     expect(await build("build", "--config", "keep.config.mjs", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(0);
 
     expect(await readOutput()).toBe(
-      `/*! frisket */\n${LAYER_ORDER}.btn{color:red}.md:flex{color:red}.prose{color:red}TABLE{color:blue}#app{color:green}[data-theme]{color:teal}`,
+      `/*! frisket */\n.btn{color:red}.md:flex{color:red}.prose{color:red}TABLE{color:blue}#app{color:green}[data-theme]{color:teal}`,
     );
+  });
+
+  it("keeps each stylesheet class, element, id, and attribute a keep pattern matches, and no package class", async () => {
+    await writeFile(
+      path.join(project, "widgets.css"),
+      ".modal-open{color:red}.modal-backdrop{color:blue}.btn{color:navy}.card{color:gray}[data-modal]{color:teal}#modal-root{margin:0}#nav{margin:1px}\n",
+    );
+    await writeFile(
+      path.join(project, "pattern.config.mjs"),
+      `import { css } from ${JSON.stringify(pathToFileURL(path.resolve("src/index.ts")).href)};
+import { fixture } from "./fixtures.mjs";
+export default {
+  sources: [
+    css(${JSON.stringify(path.join(project, "widgets.css"))}),
+    fixture("kit", ["modal-kit"], "components"),
+  ],
+  keep: [/^modal-/g, /^data-modal$/],
+};
+`,
+    );
+
+    expect(await build("build", "--config", "pattern.config.mjs", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(
+      0,
+    );
+
+    expect(await readOutput()).toBe(
+      `/*! frisket */\n.modal-open{color:red}.modal-backdrop{color:blue}.btn{color:navy}[data-modal]{color:teal}#modal-root{margin:0}\n@layer components{}`,
+    );
+  });
+
+  it("drops, with dropUnreferenced, the custom properties, keyframes, and fonts no file or kept rule reads, across sources", async () => {
+    await writeFile(
+      path.join(project, "tokens.css"),
+      ":root{--brand:navy;--unused:red;--kept:teal;--mentioned:gray}@keyframes spin{to{rotate:1turn}}@keyframes fade{to{opacity:0}}@font-face{font-family:Inter;src:url(inter.woff2)}@font-face{font-family:Gone;src:url(gone.woff2)}\n",
+    );
+    await writeFile(path.join(project, "widgets.css"), ".btn{color:var(--brand);animation:spin 1s;font:1rem Inter}\n");
+    await writeFile(path.join(project, "app", "views", "note.html"), '<p style="color: var(--mentioned)">Note</p>\n');
+    await writeFile(
+      path.join(project, "unused.config.mjs"),
+      `import { css } from ${JSON.stringify(pathToFileURL(path.resolve("src/index.ts")).href)};
+export default {
+  sources: [css(${JSON.stringify(path.join(project, "tokens.css"))}), css(${JSON.stringify(path.join(project, "widgets.css"))})],
+  keep: ["--kept"],
+  dropUnreferenced: true,
+};
+`,
+    );
+
+    expect(await build("build", "--config", "unused.config.mjs", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(0);
+
+    expect(await readOutput()).toBe(
+      "/*! frisket */\n:root{--brand:navy;--kept:teal;--mentioned:gray}@keyframes spin{to{rotate:1turn}}@font-face{font-family:Inter;src:url(./inter.woff2)}\n.btn{color:var(--brand);animation:spin 1s;font:1rem Inter}\n",
+    );
+  });
+
+  it("writes a report of each selector dropped, the names it lacks, and what dropUnreferenced dropped", async () => {
+    await writeFile(
+      path.join(project, "widgets.css"),
+      ":root{--brand:navy;--unused:red}.btn{color:var(--brand)}.card{color:gray}table td{margin:0}@keyframes fade{to{opacity:0}}\n",
+    );
+    await writeFile(
+      path.join(project, "report.config.mjs"),
+      `import { css } from ${JSON.stringify(pathToFileURL(path.resolve("src/index.ts")).href)};
+export default { sources: [css(${JSON.stringify(path.join(project, "widgets.css"))})], dropUnreferenced: true, report: "reports/frisket.json" };
+`,
+    );
+
+    expect(await build("build", "--config", "report.config.mjs", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(0);
+
+    const file = path.join(project, "reports", "frisket.json");
+
+    expect(JSON.parse(await readFile(file, "utf8"))).toEqual({
+      frisket: "report",
+      summary: "Dropped 2 selectors, 1 custom property and 1 @keyframes rule.",
+      selectors: [
+        { source: path.join(project, "widgets.css"), selector: ".card", missing: [".card"] },
+        { source: path.join(project, "widgets.css"), selector: "table td", missing: ["table", "td"] },
+      ],
+      unreferenced: [
+        { kind: "property", name: "--unused" },
+        { kind: "keyframes", name: "fade" },
+      ],
+    });
+    expect(stdout.at(-1)).toBe(`${file}: Dropped 2 selectors, 1 custom property and 1 @keyframes rule.`);
+
+    // A report the content names is never read back for the names it lists, and --report takes the config's place.
+    expect(
+      await build(
+        "build",
+        "--config",
+        "report.config.mjs",
+        "-c",
+        "app/views/**/*.html",
+        "-c",
+        "reports/*.json",
+        "-o",
+        "app.css",
+        "--report",
+        "again.json",
+      ),
+    ).toBe(0);
+    expect(JSON.parse(await readFile(path.join(project, "again.json"), "utf8")).selectors).toHaveLength(2);
   });
 
   // The reproduction in #869, with a stylesheet shaped as @codenhub/styles' is.
@@ -190,7 +292,7 @@ export default { sources: [css(${JSON.stringify(path.join(project, "app.css"))})
     ).toBe(0);
 
     expect(await readOutput("app.out.css")).toBe(
-      `/*! frisket */\n${LAYER_ORDER}table{border-collapse:collapse}\n.btn{color:red}.primary{color:blue}.quote{color:teal}\n.card{color:red;}\n`,
+      `/*! frisket */\ntable{border-collapse:collapse}\n.btn{color:red}.primary{color:blue}.quote{color:teal}\n.card{color:red;}\n`,
     );
   });
 
@@ -211,7 +313,7 @@ export default { sources: [css(${JSON.stringify(path.join(project, "app.css"))})
 
     expect(await readOutput()).toBe(
       `/*! frisket */
-${LAYER_ORDER}@import "./vendor/reset.css";.btn{background:url(./vendor/badge.svg)}`,
+@import "./vendor/reset.css";.btn{background:url(./vendor/badge.svg)}`,
     );
   });
 
@@ -236,7 +338,7 @@ export default { sources: [fixture("kit", [], "components", { compose: (name) =>
 
     expect(await readOutput()).toBe(
       `/*! frisket */
-${LAYER_ORDER}@layer components{}@layer components{.btn-save{padding:1rem}}.btn-save:hover{color:blue}.btn-save{margin:0}
+@layer components{}@layer components{.btn-save{padding:1rem}}.btn-save:hover{color:blue}.btn-save{margin:0}
 @layer components{}`,
     );
   });
@@ -371,6 +473,17 @@ export default { sources: [css(${JSON.stringify(path.join(project, "app.src.css"
     expect(await readOutput()).toContain(".btn{--named:1}");
   });
 
+  it.each(["frisket.config.ts", "frisket.config.mts"])("reads %s, a TypeScript config", async (name) => {
+    await rm(path.join(project, "frisket.config.mjs"));
+    await writeFile(
+      path.join(project, name),
+      'import { fixture } from "./fixtures.mjs";\nconst sources: unknown[] = [fixture("typed", ["btn"], "components")];\nexport default { sources };\n',
+    );
+
+    expect(await build("build", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(0);
+    expect(await readOutput()).toContain(".btn{--typed:1}");
+  });
+
   it("reads the config --config names, relative to the working directory", async () => {
     await mkdir(path.join(project, "config"));
     await writeFile(path.join(project, "config", "fixtures.mjs"), FIXTURES);
@@ -501,6 +614,66 @@ export default { sources: [css(${JSON.stringify(path.join(project, "app.src.css"
   });
 });
 
+describe("build()", () => {
+  async function sourcesOf(name: string): Promise<Parameters<typeof buildCss>[0]["sources"]> {
+    const { fixture } = (await import(pathToFileURL(path.join(project, "fixtures.mjs")).href)) as {
+      fixture: (name: string, classes: string[], layer: string) => Parameters<typeof buildCss>[0]["sources"][number];
+    };
+
+    return [fixture(name, ["btn", "primary", "px-1"], "components")];
+  }
+
+  it("returns the stylesheet the command writes, and writes no file", async () => {
+    const css = await buildCss({ sources: await sourcesOf("api") }, { cwd: project, content: ["app/views/**/*.html"] });
+
+    expect(css).toBe(`/*! frisket */\n@layer components{.btn{--api:1}.primary{--api:1}}`);
+    expect(await readdir(project)).not.toContain("app.css");
+  });
+
+  it("reads the configuration's content beside its own, and formats with minify: false", async () => {
+    await writeFile(path.join(project, "extra.html"), '<i class="px-1"></i>\n');
+
+    const css = await buildCss(
+      { sources: await sourcesOf("api"), content: ["extra.html"] },
+      { cwd: project, content: ["app/views/**/*.html"], minify: false },
+    );
+
+    expect(css).toContain(".px-1 {");
+    expect(css).toContain(".btn {");
+  });
+
+  it("never reads its output for classes", async () => {
+    await writeFile(path.join(project, "app", "views", "built.html"), '<i class="px-1"></i>\n');
+
+    const css = await buildCss(
+      { sources: await sourcesOf("api") },
+      { cwd: project, content: ["app/views/**/*.html"], output: "app/views/built.html" },
+    );
+
+    expect(css).not.toContain("px-1");
+  });
+
+  it("fails on a content entry that matches no file", async () => {
+    await expect(
+      buildCss({ sources: await sourcesOf("api") }, { cwd: project, content: ["missing/**/*.html"] }),
+    ).rejects.toThrow(/missing\/\*\*\/\*\.html/);
+  });
+
+  it("checks the configuration it is given", async () => {
+    await expect(buildCss({} as never, { cwd: project, content: ["app/views/**/*.html"] })).rejects.toThrow(
+      /^build\(\)/,
+    );
+  });
+});
+
+describe("defineConfig", () => {
+  it("returns the configuration it is given", () => {
+    const config = { sources: [] };
+
+    expect(defineConfig(config)).toBe(config);
+  });
+});
+
 describe("failures", () => {
   /* Runs a build that has to fail, and returns its one line on stderr. */
   async function failureOf(...argv: string[]): Promise<string> {
@@ -576,6 +749,36 @@ describe("failures", () => {
     );
   });
 
+  it.each([
+    [["--report", "a.json", "--report=b.json"], "--report is given more than once; name one file to write."],
+    [["--report", "-"], "--report is not a file to write; name one, as in --report frisket-report.json."],
+    [["--report", " "], "--report is not a file to write; name one, as in --report frisket-report.json."],
+  ])("refuses the report options %j", async (args, message) => {
+    expect(await failureOf("build", "-c", "app/views/**/*.html", "-o", "a.css", ...args)).toBe(`frisket: ${message}`);
+  });
+
+  it("refuses a report that is the output", async () => {
+    expect(await failureOf("build", "-c", "app/views/**/*.html", "-o", "app.css", "--report", "./app.css")).toBe(
+      "frisket: the report and the output are both app.css; name another file for the report.",
+    );
+  });
+
+  it("refuses to write the report over a file that is not a report, and replaces an earlier report", async () => {
+    const page = path.join(project, "app", "views", "show.html");
+
+    expect(
+      await failureOf("build", "-c", "app/views/**/*.html", "-o", "app.css", "--report", "app/views/show.html"),
+    ).toBe(
+      "frisket: cannot write --report app/views/show.html: it holds something other than a report frisket wrote; name another file, or delete it first.",
+    );
+    expect(await readFile(page, "utf8")).toBe('<button class="btn primary">Save</button>\n');
+    await expect(readFile(path.join(project, "app.css"), "utf8")).rejects.toThrow(/ENOENT/);
+
+    await writeFile(path.join(project, "old.json"), '{ "frisket": "report", "summary": "Dropped 0 selectors." }\n');
+    expect(await build("build", "-c", "app/views/**/*.html", "-o", "app.css", "--report", "old.json")).toBe(0);
+    expect(JSON.parse(await readFile(path.join(project, "old.json"), "utf8"))).toMatchObject({ frisket: "report" });
+  });
+
   it("refuses - as the output, which would name a file -", async () => {
     expect(await failureOf("build", "-c", "app/views/**/*.html", "-o", "-")).toMatch(
       /^frisket: --output - would write/,
@@ -609,7 +812,7 @@ describe("failures", () => {
     await rm(path.join(project, "frisket.config.mjs"));
 
     expect(await failureOf("build", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(
-      `frisket: no frisket.config.js or frisket.config.mjs in ${project}; write one that lists the sources, or name it with --config.`,
+      `frisket: no frisket.config.js, frisket.config.mjs, frisket.config.ts, or frisket.config.mts in ${project}; write one that lists the sources, or name it with --config.`,
     );
   });
 
@@ -650,12 +853,27 @@ describe("failures", () => {
     [
       "a keep entry that is a whole selector",
       'export default { sources: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "" }], keep: ["table td"] };',
-      'keep holds "table td", which is not one element, class, id, or attribute name',
+      'keep holds "table td", which is not one element, class, id, attribute, or custom property name',
     ],
     [
       "a keep entry with an attribute value",
       'export default { sources: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "" }], keep: ["[data-theme=dark]"] };',
       'keep holds "[data-theme=dark]"',
+    ],
+    [
+      "a report that is not a file name",
+      'export default { sources: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "" }], report: 42 };',
+      'report is not a file to write; name one, as in report: "frisket-report.json".',
+    ],
+    [
+      "a dropUnreferenced that is not a boolean",
+      'export default { sources: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "" }], dropUnreferenced: "yes" };',
+      "dropUnreferenced is not true or false.",
+    ],
+    [
+      "a keep entry that is neither a name nor a pattern",
+      'export default { sources: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "" }], keep: [42] };',
+      'keep holds 42, which is not one element, class, id, attribute, or custom property name; write each as "table", ".prose", "#app", "[data-theme]", or "--brand", or as a pattern, as /^modal-/.',
     ],
   ])("rejects a config with %s", async (_, text, message) => {
     const name = `${_.replaceAll(" ", "-")}.mjs`;

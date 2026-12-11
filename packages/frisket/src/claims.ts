@@ -1,7 +1,12 @@
+import fs from "node:fs";
+import path from "node:path";
+
 import { findClasses } from "./classes.ts";
 import { readByLanguage } from "./readers.ts";
-import type { Config, Source } from "./source.ts";
-import { type Found, parse, serialize, trimFound, unescapeIdent } from "./tree.ts";
+import { REPORT_HEAD } from "./report.ts";
+import { type Config, type Source, stylesheetOf } from "./source.ts";
+import { type Found, type OnDrop, parse, serialize, trimFound, unescapeIdent } from "./tree.ts";
+import { mentionsIn } from "./unreferenced.ts";
 
 /** What every stylesheet the command writes starts with. */
 export const HEAD = "/*! frisket */";
@@ -10,6 +15,13 @@ export const HEAD_BYTES = 1024;
 /** A file the command wrote, which names every class an earlier build kept. */
 export const OWN_HEAD = /^\s*\/\*! frisket[\s*]/;
 
+// Whether `text` is a stylesheet or report this package wrote.
+function isOwnOutput(text: string): boolean {
+  const head = text.slice(0, HEAD_BYTES);
+
+  return OWN_HEAD.test(head) || REPORT_HEAD.test(head);
+}
+
 /**
  * What a project file shows: the classes sources claimed in it, and the elements, ids, and
  * attributes it names, each marked with its role, as `<table`, `#main`, and `[data-state`.
@@ -17,9 +29,11 @@ export const OWN_HEAD = /^\s*\/\*! frisket[\s*]/;
 export interface Shown {
   readonly classes: ReadonlySet<string>;
   readonly names: ReadonlySet<string>;
+  /** The `keep` patterns, which keep each name they match, in any role; a file shows none. */
+  readonly patterns: readonly RegExp[];
 }
 
-export const NOTHING: Shown = { classes: new Set(), names: new Set() };
+export const NOTHING: Shown = { classes: new Set(), names: new Set(), patterns: [] };
 /** The lowest Node.js line the command and the plugins run on, as `engines.node` states it. */
 export const MIN_NODE_MAJOR = 24;
 
@@ -29,16 +43,45 @@ export const MIN_NODE_MAJOR = 24;
 export class Claims {
   readonly sources: readonly Source[];
   readonly #claims = new Map<string, Source[]>();
+  /** Whether a file's mentions of custom properties and words count, for `dropUnreferenced`. */
+  readonly isMentioning: boolean;
+  // The files `css()` sources read, whose own mentions keep nothing of theirs.
+  #ownFiles: Set<string> | undefined;
   /** The words any source claims, as `findClasses` asks. */
   readonly known = { has: (word: string) => this.claimants(word).length > 0 };
 
-  constructor(sources: readonly Source[]) {
+  constructor(sources: readonly Source[], { isMentioning = false }: { isMentioning?: boolean } = {}) {
     this.sources = sources;
+    this.isMentioning = isMentioning;
   }
 
   /** Forgets which sources claim which words, after a source's classes changed. */
   forget(): void {
     this.#claims.clear();
+    this.#ownFiles = undefined;
+  }
+
+  /**
+   * What a project stylesheet, which no route reads for classes, shows for `dropUnreferenced`: the
+   * custom properties and words it mentions, or nothing when `dropUnreferenced` is off or a `css()`
+   * source reads the file.
+   */
+  mentions(file: string, text: string): Shown {
+    return this.isMentioning && !isOwnOutput(text) && !this.#isOwnFile(file)
+      ? { classes: new Set(), names: mentionsIn(text), patterns: [] }
+      : NOTHING;
+  }
+
+  #isOwnFile(file: string): boolean {
+    this.#ownFiles ??= new Set(
+      this.sources.flatMap((source) => {
+        const own = stylesheetOf(source)?.file;
+
+        return own === undefined ? [] : [realPathOf(own)];
+      }),
+    );
+
+    return this.#ownFiles.has(realPathOf(file));
   }
 
   /** The sources that claim `word`. */
@@ -58,7 +101,7 @@ export class Claims {
    * package wrote or a source takes for a copy of its own.
    */
   async read(file: string, text: string): Promise<Shown> {
-    if (OWN_HEAD.test(text.slice(0, HEAD_BYTES)) || (await this.#isCopy(text))) {
+    if (isOwnOutput(text) || (await this.#isCopy(text))) {
       return NOTHING;
     }
 
@@ -76,16 +119,35 @@ export class Claims {
       names.add(`[${attribute.toLowerCase()}`);
     }
 
-    return { classes: new Set(findClasses(reading.classText.join("\n"), this.known)), names };
+    if (this.isMentioning && !this.#isOwnFile(file)) {
+      mentionsIn(text, names);
+    }
+
+    return { classes: new Set(findClasses(reading.classText.join("\n"), this.known)), names, patterns: [] };
   }
 
-  /** The classes each source claimed among `words`. */
-  split(words: Iterable<string>): Map<Source, Set<string>> {
+  /**
+   * The classes each source claimed among `words`, with each class of a `css()` source's
+   * stylesheet that one of `patterns` matches. A package source's classes are not listed, so a
+   * pattern keeps none of them.
+   */
+  split(words: Iterable<string>, patterns: readonly RegExp[] = []): Map<Source, Set<string>> {
     const found = new Map(this.sources.map((source) => [source, new Set<string>()]));
 
     for (const word of words) {
       for (const source of this.claimants(word)) {
         found.get(source)!.add(word);
+      }
+    }
+    if (patterns.length > 0) {
+      for (const source of this.sources) {
+        const stylesheet = stylesheetOf(source);
+
+        for (const name of stylesheet === undefined ? [] : ask(source, () => stylesheet.classes())) {
+          if (patterns.some((pattern) => pattern.test(name))) {
+            found.get(source)!.add(name);
+          }
+        }
       }
     }
 
@@ -101,6 +163,14 @@ export class Claims {
     }
 
     return false;
+  }
+}
+
+function realPathOf(file: string): string {
+  try {
+    return fs.realpathSync.native(file);
+  } catch {
+    return path.resolve(file);
   }
 }
 
@@ -127,21 +197,37 @@ export async function askAsync<T>(source: Source, call: () => T | Promise<T>): P
 const KEEP_ELEMENT = /^[a-z][\w-]*$/i;
 const KEEP_CLASS_OR_ID = /^([.#])([^\s#[\]>+~,(){}"']+)$/;
 const KEEP_ATTRIBUTE = /^\[\s*([a-z_][\w:.-]*)\s*\]$/i;
+const KEEP_PROPERTY = /^--[\w-]+$/;
+
+// Whether `value` is a regular expression, from this realm or another, as a config loaded in a VM context holds.
+function isPattern(value: unknown): value is RegExp {
+  return Object.prototype.toString.call(value) === "[object RegExp]";
+}
 
 /**
  * What the `keep` option shows, as a file would show it, or an error naming the first entry
- * that is not one element, class, id, or attribute name. `label` names the configuration.
+ * that is not one element, class, id, attribute, or custom property name, or a regular expression. `label` names
+ * the configuration.
  */
-export function shownByKeep(keep: readonly string[], label: string): Shown {
+export function shownByKeep(keep: readonly (string | RegExp)[], label: string): Shown {
   const classes = new Set<string>();
   const names = new Set<string>();
+  const patterns: RegExp[] = [];
 
   for (const entry of keep) {
+    if (isPattern(entry)) {
+      // Without `g` and `y`, whose `test` starts where the last match ended, so a name would match every other time.
+      patterns.push(new RegExp(entry.source, entry.flags.replaceAll(/[gy]/g, "")));
+      continue;
+    }
+
     const trimmed = typeof entry === "string" ? entry.trim() : "";
     const marked = KEEP_CLASS_OR_ID.exec(trimmed);
     const attribute = KEEP_ATTRIBUTE.exec(trimmed)?.[1];
 
-    if (KEEP_ELEMENT.test(trimmed)) {
+    if (KEEP_PROPERTY.test(trimmed)) {
+      names.add(trimmed);
+    } else if (KEEP_ELEMENT.test(trimmed)) {
       names.add(`<${trimmed.toLowerCase()}`);
     } else if (marked?.[1] === ".") {
       classes.add(unescapeIdent(marked[2]!));
@@ -151,20 +237,26 @@ export function shownByKeep(keep: readonly string[], label: string): Shown {
       names.add(`[${attribute.toLowerCase()}`);
     } else {
       throw new Error(
-        `${label}: keep holds ${JSON.stringify(entry)}, which is not one element, class, id, or attribute name; write each as "table", ".prose", "#app", or "[data-theme]".`,
+        `${label}: keep holds ${JSON.stringify(entry)}, which is not one element, class, id, attribute, or custom property name; write each as "table", ".prose", "#app", "[data-theme]", or "--brand", or as a pattern, as /^modal-/.`,
       );
     }
   }
 
-  return { classes, names };
+  return { classes, names, patterns };
 }
 
-/** The elements, ids, and attributes the project's files name, from their names marked as {@link Shown} marks them. */
-export function foundIn(names: ReadonlySet<string>): Found {
+/**
+ * The elements, ids, and attributes the project's files name, from their names marked as
+ * {@link Shown} marks them, with those a `keep` pattern matches.
+ */
+export function foundIn(names: ReadonlySet<string>, patterns: readonly RegExp[] = []): Found {
+  const has = (marked: string, name: string): boolean =>
+    names.has(marked) || patterns.some((pattern) => pattern.test(name));
+
   return {
-    elements: { has: (name) => names.has(`<${name}`) },
-    ids: { has: (name) => names.has(`#${name}`) },
-    attributes: { has: (name) => names.has(`[${name}`) },
+    elements: { has: (name) => has(`<${name}`, name) },
+    ids: { has: (name) => has(`#${name}`, name) },
+    attributes: { has: (name) => has(`[${name}`, name) },
   };
 }
 
@@ -177,14 +269,18 @@ export async function cssOf(
   classes: ReadonlySet<string>,
   found: Found,
   entry?: string,
+  onDrop?: OnDrop,
 ): Promise<string> {
-  const css = await askAsync(source, () => source.css(classes, entry));
+  const stylesheet = onDrop === undefined ? undefined : stylesheetOf(source);
+  const css = await askAsync(source, () =>
+    stylesheet === undefined ? source.css(classes, entry) : stylesheet.cssReporting(classes, onDrop!),
+  );
 
   if (typeof css !== "string") {
     throw new Error(`${source.name}: its CSS is ${css === null ? "null" : typeof css}, not a string.`);
   }
 
-  return serialize(trimFound(parse(css), found));
+  return serialize(trimFound(parse(css), found, onDrop));
 }
 
 function failureOf(source: Source, error: unknown): Error {
@@ -213,11 +309,13 @@ export function checkConfig(config: unknown, label: string, shape: string): Conf
     throw new Error(`${label} is no object; ${shape}.`);
   }
 
-  const { sources, content, output, keep } = config as {
+  const { sources, content, output, keep, dropUnreferenced, report } = config as {
     sources?: unknown;
     content?: unknown;
     output?: unknown;
     keep?: unknown;
+    dropUnreferenced?: unknown;
+    report?: unknown;
   };
 
   if (!Array.isArray(sources) || sources.length === 0) {
@@ -240,9 +338,17 @@ export function checkConfig(config: unknown, label: string, shape: string): Conf
   }
   if (keep !== undefined) {
     if (!Array.isArray(keep)) {
-      throw new Error(`${label}: keep is not a list; write it as keep: ["table", ".prose", "#app", "[data-theme]"].`);
+      throw new Error(
+        `${label}: keep is not a list; write it as keep: ["table", ".prose", "#app", "[data-theme]", /^modal-/].`,
+      );
     }
     shownByKeep(keep, label);
+  }
+  if (report !== undefined && (typeof report !== "string" || report.trim() === "" || report.trim() === "-")) {
+    throw new Error(`${label}: report is not a file to write; name one, as in report: "frisket-report.json".`);
+  }
+  if (dropUnreferenced !== undefined && typeof dropUnreferenced !== "boolean") {
+    throw new Error(`${label}: dropUnreferenced is not true or false.`);
   }
   // `-` would name a file `-`, as `--output -` would, so it is refused the same way.
   if (output !== undefined && (typeof output !== "string" || output.trim() === "" || output.trim() === "-")) {

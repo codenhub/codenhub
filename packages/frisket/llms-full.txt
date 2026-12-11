@@ -56,12 +56,12 @@ The command refuses to overwrite a file it did not write, and every route fails 
 
 ## Requirements
 
-| Requirement | Details                                                                                                  |
-| ----------- | -------------------------------------------------------------------------------------------------------- |
-| Node.js     | 24 or newer, for the command and both plugins.                                                           |
-| Vite        | `vite` >= 5.0.0, an optional peer, only for `frisket/vite`.                                              |
-| PostCSS     | `postcss` >= 8.0.0, an optional peer, only for `frisket/postcss`, which goes before `postcss-import`.    |
-| Config file | An ES module: `frisket.config.mjs`, or `frisket.config.js` where `package.json` sets `"type": "module"`. |
+| Requirement | Details                                                                                                                       |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Node.js     | 24 or newer, for the command and both plugins.                                                                                |
+| Vite        | `vite` >= 5.0.0, an optional peer, only for `frisket/vite`.                                                                   |
+| PostCSS     | `postcss` >= 8.0.0, an optional peer, only for `frisket/postcss`, which goes before `postcss-import`.                         |
+| Config file | An ES module: `frisket.config.mjs`, `frisket.config.js` where `package.json` sets `"type": "module"`, or `frisket.config.ts`. |
 
 ## Notes
 
@@ -169,7 +169,7 @@ Every route reads the same configuration: which sources take part, and, optional
 
 ## The config file
 
-The command reads `frisket.config.js` or `frisket.config.mjs` from the folder you run it in, in that order, or the file `--config` names. The file is an ES module whose default export is the configuration:
+The command reads the first of `frisket.config.js`, `frisket.config.mjs`, `frisket.config.ts`, and `frisket.config.mts` it finds in the folder you run it in, or the file `--config` names. The file is an ES module whose default export is the configuration:
 
 ```js
 // frisket.config.mjs
@@ -182,6 +182,20 @@ export default {
 ```
 
 Name it `.mjs` unless your `package.json` sets `"type": "module"`, in which case `.js` works too. Node.js loads it, so it may import anything your project can: a package's source, a family of icons, a helper of your own. A file that fails to load stops the build with `cannot load frisket.config.mjs:` and Node.js's own reason.
+
+A TypeScript config, `frisket.config.ts` or `.mts`, loads the same way: Node.js removes its types and runs the rest, as it does for any `.ts` file from Node.js 23.6 on. Node.js only removes types, so the file may not use what TypeScript compiles to code, such as an `enum` or a `namespace`. Wrap the configuration in `defineConfig` to have your editor check it and complete its keys, in a `.ts` or a `.mjs` file alike:
+
+```ts
+// frisket.config.ts
+import { css, defineConfig } from "frisket";
+
+export default defineConfig({
+  sources: [css("./src/widgets.css")],
+  content: ["templates/**/*.html"],
+});
+```
+
+`defineConfig` returns the configuration as given; it changes nothing at run time. Vite exports a `defineConfig` of its own, so import one under another name, as `import { defineConfig as frisketConfig } from "frisket"`, in a file that needs both.
 
 The plugins take the same object as their argument. Keep it in the config file and import it, so the command and the plugin can never disagree:
 
@@ -251,7 +265,56 @@ export default {
 
 Each entry is one name, written as a selector writes it: an element (`table`), a class (`.prose`), an id (`#app`), or an attribute (`[data-theme]`, without a value). An escape reads as in a selector, so `".md\\:flex"` keeps the class `md:flex`, and elements and attributes ignore case. An entry keeps every rule that only it was missing, so `table` keeps `table { … }`, `table td { … }` when a file shows `td`, and every other rule a missing `table` would have dropped. A class goes to the source that claims it, as a class a file names does.
 
-`keep` must be an array of such names. A whole selector, as `"table td"`, or an attribute with a value, as `"[data-theme=dark]"`, fails naming the entry.
+An entry may also be a regular expression, for names a script adds at runtime, such as Bootstrap's `.modal-backdrop` and `.collapsing`:
+
+```js
+export default {
+  sources: [css("./vendor/bootstrap.css")],
+  keep: [/^modal-/, /^collaps/],
+};
+```
+
+A pattern is tested against each bare name, without `.`, `#`, or `[ ]`, in every role: `/^modal-/` keeps the class `modal-open`, the id `modal-root`, and the attribute `modal-x` alike. It keeps the classes of a [`css(file)`](#a-stylesheet-of-your-own-cssfile) stylesheet, but not of a package source, which claims the words it is asked about rather than listing what it can write; name those in full. Its `g` and `y` flags are ignored.
+
+A custom property, as `"--brand"`, keeps it from [`dropUnreferenced`](#dropunreferenced), and a pattern keeps each custom property, keyframes name, and font family it matches there too.
+
+`keep` must be an array of such names and patterns. A whole selector, as `"table td"`, or an attribute with a value, as `"[data-theme=dark]"`, fails naming the entry.
+
+## `dropUnreferenced`
+
+`dropUnreferenced: true` also drops the custom properties, `@property`, `@keyframes`, and `@font-face` rules nothing reads. It is off by default, and every route reads it.
+
+```js
+export default {
+  sources: [css("./vendor/bootstrap.css")],
+  dropUnreferenced: true,
+};
+```
+
+One stays when a project file mentions it, or CSS that stays reads it: `var(--brand)` or the name `--brand` anywhere keeps `--brand`, and the word `spin` keeps `@keyframes spin`, as does a kept `.loader { animation: spin 1s }`. What stays reads in turn, so `--brand: var(--blue-600)` keeps `--blue-600`. The project's own stylesheets and `<style>` blocks count, for this and not for classes, and every source's CSS is judged together, so a token one source declares and another reads stays.
+
+What reads a token can be out of sight: a stylesheet in `node_modules`, a CMS's inline style, or a name a script builds, as `` `--${tone}` ``. Name those in `keep`, as `"--tone-info"` or `/^--tone-/`, or leave the option off. `dropUnreferenced` must be `true` or `false`.
+
+## `report`
+
+`report` names a JSON file to write what a build removed to, and why, so "where did my rule go?" has an answer. It is optional, relative to the folder the command runs in, the Vite root, or the working directory for PostCSS, and missing folders are created. The command's `--report` takes its place.
+
+```json
+{
+  "frisket": "report",
+  "summary": "Dropped 2 selectors and 1 custom property.",
+  "selectors": [
+    { "source": "./vendor/bootstrap.css", "selector": ".modal-backdrop", "missing": [".modal-backdrop"] },
+    { "source": "./vendor/bootstrap.css", "selector": "table td", "missing": ["table", "td"] }
+  ],
+  "unreferenced": [{ "kind": "property", "name": "--bs-gutter-y" }]
+}
+```
+
+- **`selectors`** lists each selector removed, as the stylesheet writes it, with every name in it that no file shows: a class as `.name`, an element as `name`, an id as `#name`, and an attribute as `[name]`. A selector that can never match, as `.btn:not(.btn)`, lacks none. A selector list loses only the selectors that cannot match, so a rule can show here and still stand with the rest of its list. The name to add to `keep`, or to a file, is in `missing`.
+- **`unreferenced`** lists what [`dropUnreferenced`](#dropunreferenced) removed, each `kind` one of `property`, `keyframes`, or `font-face`.
+
+A package source, such as `@codenhub/styles`, writes only the classes it was asked for, so the classes it never wrote are not listed; the rules `frisket` trims from what it wrote are. The Vite plugin writes the report again after each rebuild in the dev server, and the PostCSS plugin after each stylesheet it changes. No route reads a report back for the names it lists, wherever it is written. A build replaces an earlier report, or an empty file, and refuses any other, so a `report` that names a page by mistake fails rather than overwriting it. `build()` ignores `report`.
 
 ## `output`
 
@@ -368,7 +431,7 @@ The command reads only what you name. The plugins read the whole project and let
 
 - **What `.gitignore` excludes**, with git's own rules: the `.gitignore` in the root, in every folder below it, and in every folder above it up to the one that holds `.git`, each relative to its own folder; the last matching line wins, and a deeper file overrides a higher one. The root itself is always read, even when a `.gitignore` above it ignores its folder. `.git/info/exclude` and your global excludes file are not read, so a build writes the same stylesheet on every machine. Matching is case-sensitive everywhere.
 - **`node_modules` and `.git`**, at any depth.
-- **Stylesheets**: `.css`, `.less`, `.sass`, `.scss`, `.styl`, `.stylus`, `.pcss`, `.postcss`, and `.sss`. A property value is a word too, and `border: 1px solid` would keep a `.solid` rule. The `<style>` block of a Vue or Svelte file is skipped for the same reason.
+- **Stylesheets**: `.css`, `.less`, `.sass`, `.scss`, `.styl`, `.stylus`, `.pcss`, `.postcss`, and `.sss`. A property value is a word too, and `border: 1px solid` would keep a `.solid` rule. The `<style>` block of a Vue or Svelte file is skipped for the same reason. With [`dropUnreferenced`](docs/configuration.md#dropunreferenced), both are read too, for the custom properties and animation and font names they mention, never for classes.
 - **Binary files**: a file with a NUL byte in its first 8,000 bytes, unless it starts with a UTF-16 byte order mark. Only those bytes are read, so a video in `public/` costs nothing.
 - **Under Vite only, the build output and the cache**: `build.outDir` (and each environment's on Vite 6 and newer), Vite's cache folder, and the plugin's own. The PostCSS plugin has no way to know your build output, so it leaves it out only when `.gitignore` does. Ignore your build output, or its classes keep their rules.
 
@@ -411,7 +474,7 @@ Both options can live in the [configuration](docs/configuration.md#output) inste
 
 Inside a script, `frisket` is on the path already; outside one, `npx frisket` runs the copy installed in the project. Run it from the project root: the config file, each `--content` entry, `--output`, and every `css(file)` path are read from the folder it runs in.
 
-On success it prints the output's full path and size on one line, `/home/me/site/static/app.css 4127 bytes`, and exits with `0`.
+On success it prints the output's full path and size on one line, `/home/me/site/static/app.css 4127 bytes`, and exits with `0`. With a [report](docs/configuration.md#report), a second line gives its path and what was removed: `/home/me/site/frisket-report.json: Dropped 812 selectors and 34 custom properties.`
 
 ## Options
 
@@ -419,7 +482,8 @@ On success it prints the output's full path and size on one line, `/home/me/site
 | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | `-c`, `--content <glob>` | A file or glob to read for classes, added to the configuration's `content`. Repeat it for more: `-c "templates/**/*.html" -c "app/**/*.py"`. |
 | `-o`, `--output <file>`  | The stylesheet to write, in place of the configuration's `output`. One of the two is required. Missing parent folders are created.           |
-| `--config <file>`        | The config file to read. By default, `frisket.config.js` or else `frisket.config.mjs` in the current folder.                                 |
+| `--config <file>`        | The config file to read. By default, the first of `frisket.config.js`, `.mjs`, `.ts`, and `.mts` in the current folder.                      |
+| `--report <file>`        | Also write what was removed, and why, as JSON, in place of the configuration's [`report`](docs/configuration.md#report).                          |
 | `--no-minify`            | Write one declaration to a line, for reading the output.                                                                                     |
 | `--help`                 | Print the usage and exit.                                                                                                                    |
 | `--version`              | Print the installed version of `frisket` and exit.                                                                                           |
@@ -435,8 +499,9 @@ There is one command, `build`, and no watch mode. Rerun it after your templates 
 The output holds, in order:
 
 1. **The head comment `/*! frisket */`.** It marks the file as one this command wrote, so a later build may replace it, and so no route reads it back for classes. The `!` keeps a minifier from removing it.
-2. **The layer order**: `@layer theme,base,components,utilities;`. It fixes the order of the four cascade layers the CSS packages of this repository write into, before any of their rules can. A source that writes into a sublayer, as `@codenhub/icons` does into `utilities.icons`, states that sublayer's place in its own CSS.
-3. **Each source's CSS**, in the order `sources` lists them.
+2. **Each source's CSS**, in the order `sources` lists them.
+
+It writes nothing else, and no cascade layer order of its own, so trimming a stylesheet leaves its layers as it ordered them. A package source that writes into layers states their order in its own CSS, as `@codenhub/styles` and `@codenhub/icons` do.
 
 The command writes each source's CSS as the source returns it: minified for `@codenhub/styles` and `@codenhub/icons`, and as written for a `css(file)` stylesheet, comments and spacing included. It does not minify anything itself; let your asset pipeline do that for a stylesheet of your own. `--no-minify` does the opposite: it lays out the whole file one declaration to a line, which helps when you want to see what was kept.
 
@@ -471,6 +536,32 @@ Anything else is refused with `--output static/app.css holds something this comm
 
 A folder, a pipe, a socket, or a device at the output path is refused as well, and so is an output that is also one of the `--content` files.
 
+## From code: `build()`
+
+`build(config, options)`, exported from `frisket`, runs the same build from a script of your own, or from a plugin for a tool `frisket` has none for, and returns the stylesheet instead of writing it:
+
+```js
+import { writeFile } from "node:fs/promises";
+import { build } from "frisket";
+
+import config from "./frisket.config.mjs";
+
+const css = await build(config, { content: ["templates/**/*.html"], output: "static/app.css" });
+
+await writeFile("static/app.css", css);
+```
+
+It takes the configuration the command reads, checked the same way, and options in place of the command's:
+
+| Option    | What it does                                                                                                                                                                                   |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `content` | Files or globs to read for classes, added to the configuration's `content`, as `--content` is.                                                                                                 |
+| `cwd`     | The folder `content` and `output` are read from. The working directory by default. A `css(file)` path is still read from the working directory.                                                |
+| `output`  | Where you will write the stylesheet. It is never read for classes, and a `css(file)` stylesheet's relative paths are rewritten to reach their files from it. Without it, they stay as written. |
+| `minify`  | `false` lays the stylesheet out one declaration to a line, as `--no-minify` does. `true` by default.                                                                                           |
+
+The stylesheet starts with the same head comment, so no route reads it back for classes wherever you write it. `build()` writes no file, so it never refuses one: checking what it overwrites is up to the script. It fails as the command does, by throwing the error the command prints, on a `content` entry that matches no file or one it cannot read.
+
 ## Errors
 
 Every failure prints one line to standard error, starting with `frisket:`, writes nothing, and exits with `1`. Each message says what to do; here is each one with its cause.
@@ -489,7 +580,7 @@ Every failure prints one line to standard error, starting with `frisket:`, write
 
 **The configuration**
 
-- `no frisket.config.js or frisket.config.mjs in /home/me/site; write one that lists the sources, or name it with --config.` — you ran it from another folder, or have not written one yet.
+- `no frisket.config.js, frisket.config.mjs, frisket.config.ts, or frisket.config.mts in /home/me/site; write one that lists the sources, or name it with --config.` — you ran it from another folder, or have not written one yet.
 - `--config build/frisket.mjs names no file in /home/me/site.`
 - `cannot load frisket.config.mjs: …` — Node.js could not import it, followed by Node.js's reason: a syntax error, an import it cannot resolve, or ES module syntax in a `.js` file of a project without `"type": "module"`. Rename it `.mjs` for the last.
 - `frisket.config.mjs exports no default object; export default { sources: [...] }.`
@@ -497,7 +588,7 @@ Every failure prints one line to standard error, starting with `frisket:`, write
 - `frisket.config.mjs: source 2 is not a source; it needs a name, isClass, and css.` — usually a package's source function listed without calling it, as `styles` where `styles()` was meant.
 - `frisket.config.mjs: source 1, @acme/badges, has no delivery; give it { replaces: ["…"] } or { module: "…", after: "…" }.` — a source written without a [`delivery`](docs/writing-a-source.md#delivery).
 - `frisket.config.mjs: content is not a list of paths or globs.`
-- `frisket.config.mjs: keep holds "table td", which is not one element, class, id, or attribute name; …` — an entry is a whole selector, or an attribute with a value. Write each name on its own, as `"table"` or `"[data-theme]"`.
+- `frisket.config.mjs: keep holds "table td", which is not one element, class, id, attribute, or custom property name; …` — an entry is a whole selector, or an attribute with a value. Write each name on its own, as `"table"` or `"[data-theme]"`.
 - `frisket.config.mjs: output is not a file to write; name a stylesheet, as in output: "static/app.css".` — `output` is not a string, is empty, or is `-`.
 
 **The files**
@@ -513,6 +604,7 @@ Every failure prints one line to standard error, starting with `frisket:`, write
 - `--output static is a folder, not a file; name a stylesheet to write.` — or a pipe, a socket, or a device.
 - `--output templates/home.html is also a --content file; name a stylesheet to write.`
 - `cannot read --output static/app.css to check it is a stylesheet this command wrote: …`
+- `cannot write --report app/views/show.html: it holds something other than a report frisket wrote; name another file, or delete it first.` — the report names a file a build did not write. The check runs before the build, so nothing is written.
 - `cannot write --output static/app.css: permission denied (EACCES); check that you can write to it and to its folder, or name another file.` — or, for a full disk, `free some space, or name a file on another disk.`
 
 **A source**
@@ -627,7 +719,7 @@ Every error starts with `frisket/vite:`, so you can tell which plugin stopped th
 - `frisket/vite: the configuration lists no sources; pass frisket({ sources: [...] }), as in sources: [css("./app.css")].`
 - `frisket/vite: the configuration: source 1 is not a source; it needs a name, isClass, and css.` — usually a package's source function listed without calling it.
 - `frisket/vite: the configuration: source 1, @acme/badges, has no delivery; give it { replaces: ["…"] } or { module: "…", after: "…" }.` — a source written without a [`delivery`](docs/writing-a-source.md#delivery).
-- `frisket/vite: the configuration: keep holds "table td", which is not one element, class, id, or attribute name; …` — a `keep` entry that is a whole selector, or an attribute with a value. Write each name on its own.
+- `frisket/vite: the configuration: keep holds "table td", which is not one element, class, id, attribute, or custom property name; …` — a `keep` entry that is a whole selector, or an attribute with a value. Write each name on its own.
 - `frisket/vite: content must be an array of paths or globs, as in content: ["../shared/**/*.html"].` and `frisket/vite: content holds an empty entry; remove it or name a path or glob.`
 - `frisket/vite: content "../shared/**/*.htm" matches no file in /home/me/app; check the path, which is read from the Vite root.` — or a likelier cause when it can tell: a folder, a wildcard into `node_modules`, or a `[` in a name. [Troubleshooting](docs/troubleshooting.md#a-content-entry-matches-no-file) has the fixes.
 - `frisket/vite: cannot read "src/secret.txt" (EACCES); fix its permissions or add it to .gitignore.` — for a `content` file, the advice is to remove it from `content`; for an unreadable `.gitignore`, to remove it.
@@ -942,32 +1034,30 @@ As a peer, `frisket` is the copy the project installed, so your source and the b
 
 ### Layers and variants
 
-- **`LAYERS`** is Tailwind's four layers in their order: `theme`, `base`, `components`, `utilities`. **`LAYER_ORDER`** is the statement that fixes them, `@layer theme,base,components,utilities;`, whichever stylesheet loads first. `frisket build` writes it at the top of its output; the plugins do not, so a source whose CSS may be the first to use these layers in a page starts its CSS with it, as `@codenhub/icons` does. It names no sublayer: a source that writes into one, such as `utilities.icons`, states where it goes, as in `@layer utilities.families,utilities.icons;`, since a browser otherwise places a sublayer where it first meets it.
-- **`VARIANTS`** maps each variant a class may take to the CSS it wraps a rule in, where `$s` is the selector and `$b` the body: `group-hover`, which applies while an ancestor with the class `group` is hovered (inside `@media (hover:hover)`), `focus-within`, `hover` (inside `@media (hover:hover)`), `focus`, `focus-visible`, `active`, `disabled`, `motion-reduce`, which applies under `data-motion="reduce"` or `data-motion="none"` on the root element and under the system's reduced-motion setting unless the root has `data-motion="full"`, the widths `sm` 40rem, `md` 48rem, `lg` 64rem, `xl` 80rem, and `2xl` 96rem, and `dark`, which applies under a `dark` class on the root element, under a `.theme-dark` or `[data-theme=dark]` element, and under the system's dark setting unless a `.theme-light` or `[data-theme=light]` element says otherwise. Each template is Tailwind's, so a variant means the same in every package. Text before `$s`, as in `group-hover`'s `:is(:where(.group):hover $s)`, wraps each selector of a list on its own when `writeCandidate` writes it.
-- **`splitVariant(candidate)`** splits `md:flex` into `["md", "flex"]`, and a plain class into `[undefined, "flex"]`. It throws a `RangeError` for a prefix that is not one of `VARIANTS`, such as `class:active`, so check the prefix first, or catch, inside `isClass`.
-- **`sortKey(candidate, rank, stride)`** places a candidate in its layer from its class's rank among `stride` ranked classes, so every class under a variant sorts after every plain class, in the order of `VARIANTS`, as Tailwind orders them.
+`frisket` holds no layer order and no variant table: which layers a source writes into, and what `md:` or `dark:` means, are the source's to say. A source whose CSS may be the first to use its layers in a page states their order first, as `@layer theme,base,components,utilities;`, since a browser ranks layers in the order it first meets them, and names its sublayers too, as `@layer utilities.families,utilities.icons;`. Neither the command nor the plugins write a layer statement.
+
+A variant is a name and the CSS it wraps a rule in, where `$s` is the selector and `$b` the body, as `{ hover: "@media (hover:hover){$s:hover{$b}}", md: "@media (min-width:48rem){$s{$b}}" }`. Text before `$s`, as in `:is(:where(.group):hover $s)`, wraps each selector of a list on its own when `writeCandidate` writes it. `@codenhub/styles` and `@codenhub/icons` share one table, so a variant means the same in both.
 
 ### Writing rules
 
 - **`writeRule(selector, body, template?)`** writes `selector{body}`, or, with a variant's template, the rule wrapped in it.
-- **`writeCandidate(candidate, css)`** writes a candidate such as `md:badge-hot` from the plain rules of its class, `.badge-hot{…}`: it renames the class in each selector and wraps each rule in the variant, keeping a rule inside a grouping at-rule, such as a reduced-motion `@media`, inside it. A plain candidate's rules come back unchanged. It throws a `RangeError` when a selector does not name the class, or for an at-rule with no rules inside, such as `@keyframes`, which no variant applies to: write those once, outside the candidate.
+- **`writeCandidate(candidate, css, variants)`** writes a candidate such as `md:badge-hot` from the plain rules of its class, `.badge-hot{…}`, and `variants`, the table above: the text before the first `:` names the variant. It renames the class in each selector and wraps each rule in the variant, keeping a rule inside a grouping at-rule, such as a reduced-motion `@media`, inside it. A plain candidate's rules come back unchanged. It throws a `RangeError` for a variant the table lacks, when a selector does not name the class, or for an at-rule with no rules inside, such as `@keyframes`, which no variant applies to: write those once, outside the candidate.
 - **`insertByKey(children, keys, written)`** merges written rules, each a `KeyedRule` of `key` and `css`, among a layer's own rules by sort key, without changing `children`. `keys` holds one key per child, or `null` for a child whose place does not matter. It throws a `RangeError` when the counts differ.
 
 With those, the badges source above gains variants in a few lines:
 
 ```js
 // @acme/badges/frisket.js
-import { classSelector, splitVariant, writeCandidate } from "frisket";
+import { classSelector, writeCandidate } from "frisket";
 
 const COLORS = { new: "gold", hot: "tomato", sale: "seagreen" };
+const VARIANTS = { hover: "@media (hover:hover){$s:hover{$b}}", md: "@media (min-width:48rem){$s{$b}}" };
 
 // The class a candidate names, or "" for a prefix that is no variant, such as `class:`.
 function classOf(word) {
-  try {
-    return splitVariant(word)[1];
-  } catch {
-    return "";
-  }
+  const colon = word.indexOf(":");
+
+  return colon === -1 ? word : Object.hasOwn(VARIANTS, word.slice(0, colon)) ? word.slice(colon + 1) : "";
 }
 
 export default function badges() {
@@ -985,7 +1075,7 @@ export default function badges() {
         .map((candidate) => {
           const name = classOf(candidate);
 
-          return writeCandidate(candidate, `${classSelector(name)}{background:${COLORS[name.slice(6)]}}`);
+          return writeCandidate(candidate, `${classSelector(name)}{background:${COLORS[name.slice(6)]}}`, VARIANTS);
         })
         .join("");
     },
@@ -993,7 +1083,7 @@ export default function badges() {
 }
 ```
 
-`md:badge-hot` now writes `@media (min-width:48rem){.md\:badge-hot{background:tomato}}`. A real source also orders its rules so a variant's come after the plain ones, which is what `sortKey` is for.
+`md:badge-hot` now writes `@media (min-width:48rem){.md\:badge-hot{background:tomato}}`. A real source also orders its rules so a variant's come after the plain ones, which `insertByKey` helps with.
 
 ## Next
 
@@ -1061,7 +1151,7 @@ Under Vite, an entry that matched at startup and later matches nothing, because 
 
 ## Still stuck
 
-Build with `frisket build --no-minify` and read the output: it holds exactly what was kept, one declaration to a line, which shows whether a class was found. The [API reference](docs/reference/index.md) has the exact signature of every export.
+Write a [report](docs/configuration.md#report), as `frisket build --report frisket-report.json`: it lists each selector removed and the names it lacks, so searching it for the rule's selector says which name to show in a file or add to `keep`. Or build with `frisket build --no-minify` and read the output: it holds exactly what was kept, one declaration to a line, which shows whether a class was found. The [API reference](docs/reference/index.md) has the exact signature of every export.
 
 <!-- Source: docs/changelog/0.5.2.md -->
 

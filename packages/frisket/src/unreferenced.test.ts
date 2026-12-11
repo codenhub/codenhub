@@ -1,0 +1,109 @@
+import { describe, expect, it } from "vitest";
+
+import { dropUnreferenced, mentionsIn } from "./unreferenced.ts";
+
+const none = new Set<string>();
+
+describe("dropUnreferenced", () => {
+  it("drops a custom property nothing reads and keeps one a kept rule reads", () => {
+    const { sheets, dropped } = dropUnreferenced([":root{--used:1px;--unused:2px}.a{margin:var(--used)}"], none, []);
+
+    expect(sheets).toEqual([":root{--used:1px}.a{margin:var(--used)}"]);
+    expect(dropped).toEqual([{ kind: "property", name: "--unused" }]);
+  });
+
+  it("keeps what a kept custom property reads, however deep, and drops a rule left empty", () => {
+    const { sheets } = dropUnreferenced(
+      [":root{--a:var(--b);--b:var(--c);--c:red}.x{--lone:1}.y{color:var(--a)}"],
+      none,
+      [],
+    );
+
+    expect(sheets).toEqual([":root{--a:var(--b);--b:var(--c);--c:red}.y{color:var(--a)}"]);
+  });
+
+  it("keeps a custom property a container style query reads", () => {
+    const css = ":root{--theme:dark;--gone:1}@container style(--theme: dark){.card{color:red}}";
+
+    expect(dropUnreferenced([css], none, []).sheets).toEqual([
+      ":root{--theme:dark}@container style(--theme: dark){.card{color:red}}",
+    ]);
+  });
+
+  it("judges every sheet together, so one sheet's rule keeps another's property", () => {
+    const { sheets } = dropUnreferenced([":root{--brand:navy}", ".ic{color:var(--brand)}"], none, []);
+
+    expect(sheets).toEqual([":root{--brand:navy}", ".ic{color:var(--brand)}"]);
+  });
+
+  it("keeps what the project's files mention, and what keep names or matches", () => {
+    const css = ":root{--from-script:1;--kept:2;--theme-x:3;--gone:4}";
+    const names = mentionsIn('el.style.setProperty("--from-script", "2")', new Set(["--kept"]));
+
+    expect(dropUnreferenced([css], names, [/^--theme-/]).sheets).toEqual([
+      ":root{--from-script:1;--kept:2;--theme-x:3}",
+    ]);
+  });
+
+  it("drops keyframes no animation names, and keeps those a kept rule or a file names", () => {
+    const css =
+      "@keyframes spin{to{transform:rotate(1turn)}}@keyframes pulse{50%{opacity:.5}}@keyframes fade{to{opacity:0}}.s{animation:spin 1s}";
+    const { sheets, dropped } = dropUnreferenced([css], mentionsIn('<div style="animation: fade 1s">'), []);
+
+    expect(sheets).toEqual([
+      "@keyframes spin{to{transform:rotate(1turn)}}@keyframes fade{to{opacity:0}}.s{animation:spin 1s}",
+    ]);
+    expect(dropped).toEqual([{ kind: "keyframes", name: "pulse" }]);
+  });
+
+  it("keeps a property only a kept keyframes rule reads, and drops one only a dropped rule reads", () => {
+    const css =
+      ":root{--turn:1turn;--fade:0}@keyframes spin{to{transform:rotate(var(--turn))}}@keyframes fade{to{opacity:var(--fade)}}.s{animation:spin 1s}";
+
+    expect(dropUnreferenced([css], none, []).sheets).toEqual([
+      ":root{--turn:1turn}@keyframes spin{to{transform:rotate(var(--turn))}}.s{animation:spin 1s}",
+    ]);
+  });
+
+  it("drops a font face whose family nothing uses, matching a family of several words by each", () => {
+    const css =
+      '@font-face{font-family:"Open Sans";src:url(a.woff2)}@font-face{font-family:Lobster;src:url(b.woff2)}body{font-family:"Open Sans",sans-serif}';
+
+    expect(dropUnreferenced([css], none, []).sheets).toEqual([
+      '@font-face{font-family:"Open Sans";src:url(a.woff2)}body{font-family:"Open Sans",sans-serif}',
+    ]);
+  });
+
+  it("drops an @property nothing reads", () => {
+    const css =
+      '@property --angle{syntax:"<angle>";inherits:false;initial-value:0deg}@property --spare{syntax:"*";inherits:true}.a{rotate:var(--angle)}';
+
+    expect(dropUnreferenced([css], none, []).sheets).toEqual([
+      '@property --angle{syntax:"<angle>";inherits:false;initial-value:0deg}.a{rotate:var(--angle)}',
+    ]);
+  });
+
+  it("works inside layers and media, keeping an emptied layer where it stands", () => {
+    const css = "@layer theme{:root{--gone:1}}@media (min-width:1px){.a{--gone2:1;color:red}}";
+
+    expect(dropUnreferenced([css], none, []).sheets).toEqual(["@layer theme{}@media (min-width:1px){.a{color:red}}"]);
+  });
+
+  it("drops a custom property in a nested rule, keeping the rest of it", () => {
+    const css = ".card{--x:1;color:red;.title{--y:2;margin:var(--x)}}";
+
+    expect(dropUnreferenced([css], none, []).sheets).toEqual([".card{--x:1;color:red;.title{margin:var(--x)}}"]);
+  });
+
+  it("returns the sheets unchanged when nothing goes", () => {
+    const css = ":root { --a: 1px; }\n.a { margin: var(--a); }\n";
+
+    expect(dropUnreferenced([css], none, [])).toEqual({ sheets: [css], dropped: [] });
+  });
+});
+
+describe("mentionsIn", () => {
+  it("marks each custom property and each word, in lowercase", () => {
+    expect([...mentionsIn("Spin var(--Brand)")].toSorted()).toEqual(["--Brand", "~--brand", "~spin", "~var"]);
+  });
+});

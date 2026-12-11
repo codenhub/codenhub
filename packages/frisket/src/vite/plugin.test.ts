@@ -217,6 +217,53 @@ describe("frisket/vite: an import a source replaces", () => {
     expect(hasRuleFor(css, "alert")).toBe(false);
   });
 
+  it("keeps each element a keep pattern matches", async () => {
+    await writeFiles({ "index.html": PAGE(`<button class="btn">Save</button>`), "main.js": `import "fixture-kit";\n` });
+
+    const { css } = await build(undefined, {
+      plugins: [frisket({ sources: [kit(`${KIT}table{color:navy}thead{color:teal}`)], keep: [/^tab/] })],
+    });
+
+    expect(css).toContain("table{color:navy}");
+    expect(css).not.toContain("thead{");
+  });
+
+  it("drops, with dropUnreferenced, the custom properties nothing reads, a project stylesheet included", async () => {
+    await writeFiles({
+      "index.html": PAGE(`<button class="btn">Save</button>`),
+      "main.js": `import "fixture-kit";\nimport "./theme.css";\n`,
+      "theme.css": `.banner{color:var(--accent)}\n`,
+    });
+
+    const { css } = await build(undefined, {
+      plugins: [
+        frisket({
+          sources: [kit(`:root{--accent:teal;--unused:red;--brand:navy}.btn{color:var(--brand)}`)],
+          dropUnreferenced: true,
+        }),
+      ],
+    });
+
+    expect(css).toContain("--accent:teal");
+    expect(css).toContain("--brand:navy");
+    expect(css).not.toContain("--unused");
+  });
+
+  it("writes a report of each selector dropped and the names it lacks", async () => {
+    await writeFiles({ "index.html": PAGE(`<button class="btn">Save</button>`), "main.js": `import "fixture-kit";\n` });
+
+    await build(undefined, {
+      plugins: [frisket({ sources: [kit(`${KIT}table td{margin:0}`)], report: "report.json" })],
+    });
+
+    expect(JSON.parse(await readFile(path.join(project, "report.json"), "utf8"))).toEqual({
+      frisket: "report",
+      summary: "Dropped 1 selector.",
+      selectors: [{ source: "fixture-kit", selector: "table td", missing: ["table", "td"] }],
+      unreferenced: [],
+    });
+  });
+
   it("writes each entry the source names for that entry", async () => {
     await writeFiles({
       "index.html": PAGE(`<button class="btn badge">Save</button>`),

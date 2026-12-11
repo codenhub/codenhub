@@ -10,7 +10,7 @@ Every route reads the same configuration: which sources take part, and, optional
 
 ## The config file
 
-The command reads `frisket.config.js` or `frisket.config.mjs` from the folder you run it in, in that order, or the file `--config` names. The file is an ES module whose default export is the configuration:
+The command reads the first of `frisket.config.js`, `frisket.config.mjs`, `frisket.config.ts`, and `frisket.config.mts` it finds in the folder you run it in, or the file `--config` names. The file is an ES module whose default export is the configuration:
 
 ```js
 // frisket.config.mjs
@@ -23,6 +23,20 @@ export default {
 ```
 
 Name it `.mjs` unless your `package.json` sets `"type": "module"`, in which case `.js` works too. Node.js loads it, so it may import anything your project can: a package's source, a family of icons, a helper of your own. A file that fails to load stops the build with `cannot load frisket.config.mjs:` and Node.js's own reason.
+
+A TypeScript config, `frisket.config.ts` or `.mts`, loads the same way: Node.js removes its types and runs the rest, as it does for any `.ts` file from Node.js 23.6 on. Node.js only removes types, so the file may not use what TypeScript compiles to code, such as an `enum` or a `namespace`. Wrap the configuration in `defineConfig` to have your editor check it and complete its keys, in a `.ts` or a `.mjs` file alike:
+
+```ts
+// frisket.config.ts
+import { css, defineConfig } from "frisket";
+
+export default defineConfig({
+  sources: [css("./src/widgets.css")],
+  content: ["templates/**/*.html"],
+});
+```
+
+`defineConfig` returns the configuration as given; it changes nothing at run time. Vite exports a `defineConfig` of its own, so import one under another name, as `import { defineConfig as frisketConfig } from "frisket"`, in a file that needs both.
 
 The plugins take the same object as their argument. Keep it in the config file and import it, so the command and the plugin can never disagree:
 
@@ -92,7 +106,56 @@ export default {
 
 Each entry is one name, written as a selector writes it: an element (`table`), a class (`.prose`), an id (`#app`), or an attribute (`[data-theme]`, without a value). An escape reads as in a selector, so `".md\\:flex"` keeps the class `md:flex`, and elements and attributes ignore case. An entry keeps every rule that only it was missing, so `table` keeps `table { … }`, `table td { … }` when a file shows `td`, and every other rule a missing `table` would have dropped. A class goes to the source that claims it, as a class a file names does.
 
-`keep` must be an array of such names. A whole selector, as `"table td"`, or an attribute with a value, as `"[data-theme=dark]"`, fails naming the entry.
+An entry may also be a regular expression, for names a script adds at runtime, such as Bootstrap's `.modal-backdrop` and `.collapsing`:
+
+```js
+export default {
+  sources: [css("./vendor/bootstrap.css")],
+  keep: [/^modal-/, /^collaps/],
+};
+```
+
+A pattern is tested against each bare name, without `.`, `#`, or `[ ]`, in every role: `/^modal-/` keeps the class `modal-open`, the id `modal-root`, and the attribute `modal-x` alike. It keeps the classes of a [`css(file)`](#a-stylesheet-of-your-own-cssfile) stylesheet, but not of a package source, which claims the words it is asked about rather than listing what it can write; name those in full. Its `g` and `y` flags are ignored.
+
+A custom property, as `"--brand"`, keeps it from [`dropUnreferenced`](#dropunreferenced), and a pattern keeps each custom property, keyframes name, and font family it matches there too.
+
+`keep` must be an array of such names and patterns. A whole selector, as `"table td"`, or an attribute with a value, as `"[data-theme=dark]"`, fails naming the entry.
+
+## `dropUnreferenced`
+
+`dropUnreferenced: true` also drops the custom properties, `@property`, `@keyframes`, and `@font-face` rules nothing reads. It is off by default, and every route reads it.
+
+```js
+export default {
+  sources: [css("./vendor/bootstrap.css")],
+  dropUnreferenced: true,
+};
+```
+
+One stays when a project file mentions it, or CSS that stays reads it: `var(--brand)` or the name `--brand` anywhere keeps `--brand`, and the word `spin` keeps `@keyframes spin`, as does a kept `.loader { animation: spin 1s }`. What stays reads in turn, so `--brand: var(--blue-600)` keeps `--blue-600`. The project's own stylesheets and `<style>` blocks count, for this and not for classes, and every source's CSS is judged together, so a token one source declares and another reads stays.
+
+What reads a token can be out of sight: a stylesheet in `node_modules`, a CMS's inline style, or a name a script builds, as `` `--${tone}` ``. Name those in `keep`, as `"--tone-info"` or `/^--tone-/`, or leave the option off. `dropUnreferenced` must be `true` or `false`.
+
+## `report`
+
+`report` names a JSON file to write what a build removed to, and why, so "where did my rule go?" has an answer. It is optional, relative to the folder the command runs in, the Vite root, or the working directory for PostCSS, and missing folders are created. The command's `--report` takes its place.
+
+```json
+{
+  "frisket": "report",
+  "summary": "Dropped 2 selectors and 1 custom property.",
+  "selectors": [
+    { "source": "./vendor/bootstrap.css", "selector": ".modal-backdrop", "missing": [".modal-backdrop"] },
+    { "source": "./vendor/bootstrap.css", "selector": "table td", "missing": ["table", "td"] }
+  ],
+  "unreferenced": [{ "kind": "property", "name": "--bs-gutter-y" }]
+}
+```
+
+- **`selectors`** lists each selector removed, as the stylesheet writes it, with every name in it that no file shows: a class as `.name`, an element as `name`, an id as `#name`, and an attribute as `[name]`. A selector that can never match, as `.btn:not(.btn)`, lacks none. A selector list loses only the selectors that cannot match, so a rule can show here and still stand with the rest of its list. The name to add to `keep`, or to a file, is in `missing`.
+- **`unreferenced`** lists what [`dropUnreferenced`](#dropunreferenced) removed, each `kind` one of `property`, `keyframes`, or `font-face`.
+
+A package source, such as `@codenhub/styles`, writes only the classes it was asked for, so the classes it never wrote are not listed; the rules `frisket` trims from what it wrote are. The Vite plugin writes the report again after each rebuild in the dev server, and the PostCSS plugin after each stylesheet it changes. No route reads a report back for the names it lists, wherever it is written. A build replaces an earlier report, or an empty file, and refuses any other, so a `report` that names a page by mistake fails rather than overwriting it. `build()` ignores `report`.
 
 ## `output`
 

@@ -46,8 +46,8 @@ interface ModuleGraphOf<Module> {
  *   write; a stylesheet fails to load for a `@compose` it cannot expand.
  */
 export function frisket(config: Config): Plugin {
-  const { sources, content, keep } = readOptions(LABEL, config);
-  const claims = new Claims(sources);
+  const { sources, content, keep, dropUnreferenced, report } = readOptions(LABEL, config);
+  const claims = new Claims(sources, { isMentioning: dropUnreferenced });
   const modules: OwnModule[] = sources.flatMap((source) =>
     "module" in source.delivery ? [{ source, name: source.delivery.module, id: cssIdOf(source.delivery.module) }] : [],
   );
@@ -223,6 +223,7 @@ export function frisket(config: Config): Plugin {
         imports,
         modules,
         claims,
+        ...(report !== undefined && { report: path.resolve(config.root, report) }),
         scan: new ProjectScan({
           label: LABEL,
           rootName: "the Vite root",
