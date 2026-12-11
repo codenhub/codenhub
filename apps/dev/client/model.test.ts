@@ -8,7 +8,6 @@ import {
   packagesOfIssue,
   packagesOfPullRequest,
   pullRequestOf,
-  shortName,
   workByPackage,
 } from "./model.ts";
 
@@ -40,12 +39,6 @@ const github = (fields: Partial<GitHubState>): GitHubState => ({
   pullRequests: [],
   readAt: null,
   ...fields,
-});
-
-describe("shortName", () => {
-  it("drops the scope, and leaves an unscoped name alone", () => {
-    expect([shortName("@codenhub/styles"), shortName("frisket")]).toEqual(["styles", "frisket"]);
-  });
 });
 
 describe("packagesOfIssue", () => {

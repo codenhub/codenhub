@@ -12,6 +12,7 @@ import {
   describeTranslations,
   describeSizeChange,
   formatBytes,
+  shortName,
 } from "./describe.ts";
 
 describe("describeDivergence", () => {
@@ -125,5 +126,11 @@ describe("describeSizeChange", () => {
     expect(describeSizeChange(null, 1000)).toBe("Not measured now");
     expect(describeSizeChange(1000, null)).toBe("Not recorded at release");
     expect(describeSizeChange(null, null)).toBe("");
+  });
+});
+
+describe("shortName", () => {
+  it("drops the scope, and leaves an unscoped name alone", () => {
+    expect([shortName("@codenhub/styles"), shortName("frisket")]).toEqual(["styles", "frisket"]);
   });
 });

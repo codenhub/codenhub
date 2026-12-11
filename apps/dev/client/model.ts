@@ -1,9 +1,17 @@
-import type { AppState, Issue, PullRequest, Worktree } from "../shared/types.ts";
-
-/** A package's name without its scope, as labels and commit scopes write it: `@codenhub/styles` is `styles`. */
-export function shortName(name: string): string {
-  return name.slice(name.indexOf("/") + 1);
-}
+import { isStartedAs } from "../shared/servers.ts";
+import type {
+  AppState,
+  Issue,
+  PackageInfo,
+  PullRequest,
+  ReleaseReadiness,
+  Run,
+  Server,
+  StartedServer,
+  Worktree,
+} from "../shared/types.ts";
+import { RELEASE_COMMAND } from "../shared/types.ts";
+import { describeWorktree, shortName } from "./describe.ts";
 
 /** Packages a set of labels names with `pkg:<short name>`. */
 function fromLabels(labels: readonly string[], byShortName: ReadonlyMap<string, string>): string[] {
@@ -118,4 +126,144 @@ export function pullRequestOf(
 export function knownPackageNames(worktree: Worktree, worktrees: readonly Worktree[]): string[] {
   const packages = worktree.packages ?? worktrees.find(({ isMain }) => isMain)?.packages ?? [];
   return packages.map(({ package: name }) => name);
+}
+
+/** The worktree a view is seen from, with the package names to match work against and the work on each. */
+export interface Selection {
+  worktree: Worktree;
+  /** Package names to match branches, pull requests, and issues against. */
+  names: string[];
+  work: Map<string, PackageWork>;
+}
+
+/**
+ * The worktree an address selects, by its path, or the main checkout when it names none; `undefined`
+ * when no worktree has that path.
+ */
+export function selectWorktree(
+  state: Pick<AppState, "worktrees" | "github">,
+  path: string | null,
+): Selection | undefined {
+  const worktree =
+    path === null
+      ? state.worktrees.find(({ isMain }) => isMain)
+      : state.worktrees.find(({ path: candidate }) => candidate === path);
+  if (worktree === undefined) {
+    return undefined;
+  }
+  const names = knownPackageNames(worktree, state.worktrees);
+  return { names, work: workByPackage(state, names), worktree };
+}
+
+/** Sorted the way the list should hold still: main checkout first, then by name. */
+export function sortWorktrees(worktrees: readonly Worktree[]): Worktree[] {
+  return [...worktrees].sort(
+    (a, b) => Number(b.isMain) - Number(a.isMain) || describeWorktree(a).localeCompare(describeWorktree(b)),
+  );
+}
+
+/** Whether an address from a manifest is a web page, so a link never runs a `javascript:` address. */
+export function isWebAddress(value: string | null | undefined): value is string {
+  try {
+    return typeof value === "string" && ["http:", "https:"].includes(new URL(value).protocol);
+  } catch {
+    return false;
+  }
+}
+
+/** The package as every worktree other than the one seen from reports it, main checkout first. */
+export function otherReports(
+  worktrees: readonly Worktree[],
+  seenFrom: string,
+  name: string,
+): { info: PackageInfo; worktree: Worktree }[] {
+  return sortWorktrees(worktrees).flatMap((worktree) => {
+    const info =
+      worktree.path === seenFrom ? undefined : worktree.packages?.find((candidate) => candidate.package === name);
+    return info === undefined ? [] : [{ info, worktree }];
+  });
+}
+
+/** A server as one row shows it: listed, started by the app, or both. */
+export interface ServerRow {
+  server: Server | null;
+  started: StartedServer | null;
+}
+
+/** Every listed server, with the app's start it came from, then the app's starts the list does not show. */
+export function serverRowsOf(state: Pick<AppState, "servers" | "started">): ServerRow[] {
+  const rows: ServerRow[] = state.servers.servers.map((server) => ({
+    server,
+    started: state.started.find((started) => isStartedAs(server, started)) ?? null,
+  }));
+  for (const started of state.started) {
+    if (!rows.some((row) => row.started === started)) {
+      rows.push({ server: null, started });
+    }
+  }
+  return rows;
+}
+
+/**
+ * Server rows grouped by the worktree they run in, by its name, or its path when the app does not list
+ * it, in the order of the rows.
+ */
+export function serverGroups(rows: readonly ServerRow[], worktrees: readonly Worktree[]): [string, ServerRow[]][] {
+  const byPath = new Map(worktrees.map((worktree) => [worktree.path, worktree]));
+  const groups = new Map<string, ServerRow[]>();
+  for (const row of rows) {
+    const path = row.server?.worktree ?? row.started?.worktree ?? null;
+    const worktree = path === null ? undefined : byPath.get(path);
+    const name = worktree === undefined ? (path ?? "Worktree unknown") : describeWorktree(worktree);
+    groups.set(name, [...(groups.get(name) ?? []), row]);
+  }
+  return [...groups];
+}
+
+/** The row of a package's environment in a worktree: listed by `hub`, or started by the app. */
+export function environmentRow(
+  rows: readonly ServerRow[],
+  { worktree, package: name, script }: { worktree: string; package: string; script: string },
+): ServerRow | undefined {
+  return rows.find(
+    ({ server, started }) =>
+      (server !== null &&
+        server.isRegistered &&
+        server.worktree === worktree &&
+        server.package === name &&
+        server.script === script) ||
+      (started !== null && started.worktree === worktree && started.package === name && started.script === script),
+  );
+}
+
+/** Whether a row's server runs: listed, or started by the app and not yet ended. */
+export function isRunning(row: ServerRow): boolean {
+  return row.server !== null || row.started?.exitedAt === null;
+}
+
+/** Whether a run is for one package alone, or for the whole worktree when `name` is `null`. */
+export function isRunFor(run: Pick<Run, "packages">, name: string | null): boolean {
+  return name === null ? run.packages.length === 0 : run.packages.length === 1 && run.packages[0] === name;
+}
+
+/** The runs in a worktree for one package alone, or for the whole worktree when `name` is `null`, newest first. */
+export function runsFor(runs: readonly Run[], worktree: string, name: string | null): Run[] {
+  return runs.filter((run) => run.worktree === worktree && isRunFor(run, name)).toReversed();
+}
+
+/** The last release readiness report of a package in a worktree. */
+export function releaseOf(
+  releases: readonly ReleaseReadiness[],
+  worktree: string,
+  name: string,
+): ReleaseReadiness | undefined {
+  return releases.find((candidate) => candidate.worktree === worktree && candidate.package === name);
+}
+
+/** The release readiness check running for a package in a worktree, if any. */
+export function runningReleaseOf(runs: readonly Run[], worktree: string, name: string): Run | undefined {
+  return runs.find(
+    (run) =>
+      run.worktree === worktree && isRunFor(run, name) && run.command === RELEASE_COMMAND && run.exitedAt === null,
+  );
 }
