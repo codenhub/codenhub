@@ -1,7 +1,9 @@
 import { realpathSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 
 import postcss, { type AcceptedPlugin } from "postcss";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -361,7 +363,42 @@ describe("frisket/postcss: @compose", () => {
 
 describe("frisket/postcss: the configuration", () => {
   it("fails naming the plugin for a configuration with no sources", () => {
-    expect(() => frisket({} as Config)).toThrow(/^frisket\/postcss: /);
+    expect(() => frisket({ content: [] } as unknown as Config)).toThrow(/^frisket\/postcss: /);
+  });
+
+  /* Next.js and Angular take a plugin by its name, with options from JSON or an
+     object they pass on, so a configuration holding sources cannot be written there. */
+  it.each([
+    ["no argument", undefined],
+    ["an empty object", {}],
+  ])("loads frisket.config.mjs from the working directory, given %s", async (_, given) => {
+    await writeFiles({
+      "frisket.config.mjs": `import { css } from ${JSON.stringify(pathToFileURL(path.resolve(cwd, "src/index.ts")).href)};
+export default { sources: [css("./vendor/widgets.css")] };
+`,
+      "vendor/widgets.css": ".used{color:red}.unused{color:blue}",
+      "index.html": `<p class="used"></p>`,
+    });
+
+    const { css } = await postcss([frisket(given as Config)]).process(`@import "../vendor/widgets.css";`, {
+      from: path.join(project, "src", "app.css"),
+    });
+
+    expect(css).toBe(".used{color:red}");
+  });
+
+  it("fails naming the plugin, given no configuration and no config file", async () => {
+    await expect(run(`@import "fixture-kit";`, undefined as unknown as Config)).rejects.toThrow(
+      /^frisket\/postcss: no frisket\.config\.js, frisket\.config\.mjs, frisket\.config\.ts, or frisket\.config\.mts in /,
+    );
+  });
+
+  /* postcss-load-config and Next.js's webpack build call require(name)(options). */
+  it("is what require() returns from the built package", () => {
+    const required = createRequire(import.meta.url)("../../dist/postcss.js") as unknown;
+
+    expect(typeof required).toBe("function");
+    expect((required as { postcss?: boolean }).postcss).toBe(true);
   });
 
   it("fails naming the plugin and the source for a source with no delivery", () => {

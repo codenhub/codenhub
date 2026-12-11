@@ -1,7 +1,6 @@
-import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import * as fs from "node:fs/promises";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
 import { findFiles, readFiles, UnmatchedEntryError } from "@codenhub/file-scanner";
@@ -18,6 +17,7 @@ import {
   type Shown,
   shownByKeep,
 } from "./claims.ts";
+import { CONFIG_FILES, loadConfig } from "./config.ts";
 import { createTemporary, replaceFile, systemReason } from "./output.ts";
 import { fileOf, rebase } from "./rebase.ts";
 import {
@@ -41,8 +41,6 @@ export interface CliIo {
 }
 
 const BIN = "frisket";
-/* A TypeScript config loads through Node.js's type stripping, on by default from Node.js 23.6. */
-const CONFIG_FILES = ["frisket.config.js", "frisket.config.mjs", "frisket.config.ts", "frisket.config.mts"];
 /* What `chs build` of `@codenhub/styles` wrote, before this command took its
    place: the package's head, after Tailwind's banner. */
 const CHS_HEAD = /^\s*(?:\/\*! tailwindcss [^*]*\*\/\s*)?\/\*! @codenhub\/styles\b/;
@@ -276,7 +274,7 @@ async function buildFile(
 ): Promise<{ output: string; report: { file: string; summary: string } | undefined }> {
   assertNodeVersion(io.nodeVersion);
 
-  const config = await loadConfig(options.config, io.cwd);
+  const config = await loadConfig(options.config, io.cwd, "or name it with --config");
   const entries = [...(config.content ?? []), ...options.content];
   const given = options.output ?? config.output?.trim();
 
@@ -416,48 +414,6 @@ async function findUsed(
   }
 
   return { classes: claims.split(classes, keep.patterns), names };
-}
-
-/* The config `--config` names, or the first of `CONFIG_FILES` in the working
-   directory. It exports what the plugins take, and is checked here, so a
-   mistake in it reads as one rather than as a call to a missing method. */
-async function loadConfig(given: string | undefined, cwd: string): Promise<Config> {
-  let file: string;
-  let label: string;
-
-  if (given === undefined) {
-    const name = CONFIG_FILES.find((candidate) => existsSync(path.join(cwd, candidate)));
-
-    if (name === undefined) {
-      throw new Error(
-        `no ${CONFIG_FILES.slice(0, -1).join(", ")}, or ${CONFIG_FILES.at(-1)} in ${cwd}; write one that lists the sources, or name it with --config.`,
-      );
-    }
-    file = path.join(cwd, name);
-    label = name;
-  } else {
-    file = path.resolve(cwd, given);
-    label = `--config ${given}`;
-    if (!existsSync(file)) {
-      throw new Error(`${label} names no file in ${cwd}.`);
-    }
-  }
-
-  let config: unknown;
-
-  try {
-    ({ default: config } = (await import(pathToFileURL(file).href)) as { default?: unknown });
-  } catch (error) {
-    throw new Error(`cannot load ${label}: ${error instanceof Error ? error.message : String(error)}`, {
-      cause: error,
-    });
-  }
-
-  if (typeof config !== "object" || config === null) {
-    throw new Error(`${label} exports no default object; export default { sources: [...] }.`);
-  }
-
-  return checkConfig(config, label, "export default { sources: [...] }");
 }
 
 /* Written beside the output and renamed over it, so a write that fails partway,

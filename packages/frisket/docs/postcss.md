@@ -39,6 +39,19 @@ Then import as before:
 
 With `css("./src/vendor/widgets.css")` among the sources, the `@import` becomes the rules of `widgets.css` that your files use.
 
+### A framework that names plugins
+
+Next.js and Angular take a PostCSS plugin by its name, with options they read from JSON or pass on as given, so a configuration holding sources cannot be written there. Name the plugin with empty options, and it loads the [config file](configuration.md#the-config-file) the command reads, from the working directory, when it first runs:
+
+```js
+// postcss.config.mjs, in Next.js
+export default {
+  plugins: { "frisket/postcss": {} },
+};
+```
+
+`frisket()` with no argument does the same anywhere. A config file that is missing fails the stylesheet, naming the files it looked for. `require("frisket/postcss")` returns the plugin itself, as `postcss-load-config` and Next.js's webpack build call it, so it works whether the host imports or requires it.
+
 ## Which imports it replaces
 
 - **A package's import** by its exact name: `@import "@codenhub/styles";` is replaced, `@import "@codenhub/styles/tw";` is not, unless the source lists it too. Both `@import "…"` and `@import url("…")` count.

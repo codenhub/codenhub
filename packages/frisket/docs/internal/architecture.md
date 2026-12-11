@@ -71,12 +71,14 @@ The data stays with each package: which classes exist, their bodies, and their r
 
 ## The PostCSS plugin
 
-`frisket(config)` from `frisket/postcss`, in `src/postcss/plugin.ts`, takes the same configuration, goes before `postcss-import`, and reads every file under the working directory, by the Vite plugin's rules with no output or cache folder to leave out, and the files `content` names.
+`frisket(config)` from `frisket/postcss`, in `src/postcss/plugin.ts`, takes the same configuration, or none, or an empty object, and then loads the config file through `loadConfig` in `src/config.ts`, which the command uses too, on its first run. It goes before `postcss-import`, and reads every file under the working directory, by the Vite plugin's rules with no output or cache folder to leave out, and the files `content` names.
 
 - Each `@import` a `{ replaces }` source names, a package's by its exact name and a file's by the path it reaches from the importing stylesheet, becomes the CSS the source writes for it, a plain stylesheet's relative paths rewritten to reach the same files from the importer.
 - It fails naming an `@import` that follows a replaced one, which would be ignored after its rules, and one with conditions, as [CSS build → PostCSS](../../../../docs/specs/css-build.md#postcss) records.
 - A `{ module, after }` source's CSS is appended to each stylesheet that imports `after`. A stylesheet that imports neither is left alone and reads no file.
 - It reads the project again for each stylesheet it changes, on every run, and reports the working directory and each `content` folder to the bundler as `dir-dependency` messages, and each other file it read, such as a `.gitignore` above the root, as a `dependency`.
+
+`src/postcss.ts` also exports the plugin as `"module.exports"`, which Node.js returns for `require()` of the ES module, as `postcss-load-config` and Next.js's webpack build call it.
 
 `postcss` is an optional peer, `>=8.0.0`.
 
