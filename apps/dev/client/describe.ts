@@ -253,9 +253,13 @@ export function describeServerState({ server, started }: ServerRow): Status {
   if (started !== null && started.exitedAt !== null) {
     return started.isStopped
       ? { kind: "muted", text: "Stopped" }
-      : started.exitCode === 0 || started.exitCode === null
+      : started.exitCode === 0
         ? { kind: "muted", text: "Ended" }
-        : { kind: "danger", text: `Ended with code ${started.exitCode}` };
+        : // No exit code means it could not start or a signal ended it, which a stop from the app never reports.
+          {
+            kind: "danger",
+            text: started.exitCode === null ? "Ended without an exit code" : `Ended with code ${started.exitCode}`,
+          };
   }
   return { kind: "pending", text: "Starting" };
 }

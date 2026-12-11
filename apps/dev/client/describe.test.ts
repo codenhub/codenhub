@@ -258,7 +258,7 @@ describe("describeServerState", () => {
     ]).toEqual([
       { kind: "muted", text: "Stopped" },
       { kind: "muted", text: "Ended" },
-      { kind: "muted", text: "Ended" },
+      { kind: "danger", text: "Ended without an exit code" },
       { kind: "danger", text: "Ended with code 1" },
     ]);
   });
