@@ -121,7 +121,7 @@ A custom property, as `"--brand"`, keeps it from [`dropUnreferenced`](#dropunref
 
 `keep` must be an array of such names and patterns. A whole selector, as `"table td"`, or an attribute with a value, as `"[data-theme=dark]"`, fails naming the entry.
 
-[CSS frameworks](frameworks/index.md) lists, for Bootstrap and Bulma, every name their scripts add, tried in a browser.
+[CSS frameworks](frameworks/index.md) lists, for Bootstrap and Bulma, the names their scripts add that the framework's stylesheet styles, and which components were tried in a browser.
 
 ## `dropUnreferenced`
 

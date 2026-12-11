@@ -78,7 +78,7 @@ The names come from Bootstrap's own source, `js/src`, and from the two templates
 
 The dropdown, navbar dropdown, modal, collapse, tooltip, popover, offcanvas, toast, and carousel were each opened in the browser, on a stylesheet built with the list and one built without it. With the list, each component's computed styles matched those of the untrimmed `bootstrap.css`; without it, every row's "Without it" above showed, except the toast, which shows and hides without the list as well. `.modal-static`, `.pointer-event`, `.collapsed`, tabs, scrollspy, and alerts come from reading the source, not from the page.
 
-Three names you may expect are left out, because no rule of `bootstrap.css` 5.3.9 uses them: `.modal-open`, which the modal script still sets on `<body>` but no rule styles, `.hide`, which the toast script still sets for old stylesheets, and `.dropdown-menu-end`, which the script only reads from your markup.
+Two names the scripts add are left out, because no rule of `bootstrap.css` 5.3.9 uses them: `.modal-open`, which the modal script still sets on `<body>` but no rule styles, and `.hide`, which the toast script still sets for old stylesheets. `.dropdown-menu-end` is left out too: `bootstrap.css` styles it, but the script only reads it from your markup, where `frisket` already finds it.
 
 On that page, the list kept about 11 KB more: `bootstrap.css` is 280,620 bytes, and the trimmed copy, not minified, 25,319 bytes without the list and 36,011 bytes with it.
 
