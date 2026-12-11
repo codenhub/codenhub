@@ -91,4 +91,6 @@ Read these in order the first time. Each page builds on the one before it:
 
 [CSS frameworks](frameworks/index.md) has the `keep` list for Bootstrap and Bulma, whose scripts add classes no template names, such as the `.show` that opens a dropdown.
 
+[Compared with PurgeCSS](comparison.md) runs both on Bootstrap, Bulma, and a stylesheet of edge cases, with what each kept, what each dropped, and how long each took.
+
 When you need the exact signature of an export, the [API reference](reference/index.md) lists every export of `frisket`, `frisket/vite`, and `frisket/postcss`.
