@@ -130,6 +130,9 @@ export function parseInfoOutput(stdout: string, stderr: string): PackagesResult 
   return "results" in result ? { packages: result.results } : result;
 }
 
+/** Why a worktree's packages cannot be read before `pnpm install`, which the app reads again for until it ends. */
+export const DEPENDENCIES_MISSING = "Dependencies are not installed. Run pnpm install in this worktree.";
+
 /**
  * Asks a worktree's own `hub` for every package it holds.
  * @param worktree Absolute worktree path.
@@ -146,7 +149,7 @@ export async function readPackages(worktree: string, run: Runner): Promise<Packa
   try {
     await access(join(worktree, "node_modules"));
   } catch {
-    return { unavailable: "Dependencies are not installed. Run pnpm install in this worktree." };
+    return { unavailable: DEPENDENCIES_MISSING };
   }
   const result = await run(process.execPath, [entry, "info", "--json"], worktree, 120_000);
   return parseInfoOutput(result.stdout, result.stderr);

@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { AppState, Server } from "../shared/types.ts";
 import { packageInfo } from "./fixtures.ts";
 import type { GitHubResult } from "./github.ts";
-import type { EnvelopeResult, PackagesResult, RegistryResult } from "./hub.ts";
+import { DEPENDENCIES_MISSING, type EnvelopeResult, type PackagesResult, type RegistryResult } from "./hub.ts";
 import type { Child } from "./launch.ts";
 import type { RunResult } from "./run.ts";
 import { MAX_RUNS } from "./runs.ts";
@@ -601,6 +601,34 @@ describe("createTracker", () => {
     await tracker.refresh();
     await tracker.idle();
     expect(readPackages).toHaveBeenCalledTimes(3);
+  });
+
+  it("reads packages again on the next refresh after a read failed or found dependencies missing", async () => {
+    const { readPackages, tracker } = setup();
+    readPackages.mockResolvedValueOnce({ unavailable: DEPENDENCIES_MISSING });
+    readPackages.mockResolvedValueOnce({ error: "hub info timed out" });
+    readPackages.mockResolvedValueOnce({ unavailable: "This worktree has no hub." });
+    for (let refresh = 0; refresh < 4; refresh += 1) {
+      // oxlint-disable-next-line no-await-in-loop -- refreshes follow one another
+      await tracker.refresh();
+      // oxlint-disable-next-line no-await-in-loop -- refreshes follow one another
+      await tracker.idle();
+    }
+
+    // A worktree without hub stays so until its files change, so it is not read again for nothing.
+    expect(readPackages).toHaveBeenCalledTimes(3);
+  });
+
+  it("reads packages again once an install finishes, which changes nothing git or the watcher sees", async () => {
+    const { readPackages, stamps, tracker } = setup();
+    await tracker.refresh();
+    await tracker.idle();
+
+    stamps.set("/repo/node_modules/.modules.yaml", "3000:512");
+    await tracker.refresh();
+    await tracker.idle();
+
+    expect(readPackages).toHaveBeenCalledTimes(2);
   });
 
   it("reads packages again in every worktree when a release tag is added, listing tags once per refresh", async () => {

@@ -36,6 +36,7 @@ import {
 } from "./git.ts";
 import { readGitHub, type GitHubResult } from "./github.ts";
 import {
+  DEPENDENCIES_MISSING,
   parseReleaseOutput,
   readPackages,
   readRegistry,
@@ -84,6 +85,9 @@ async function stampFile(path: string): Promise<string | null> {
     return null;
   }
 }
+
+/** The file `pnpm install` writes last, whose stamp tells that an install finished. */
+const INSTALL_STAMP = "node_modules/.modules.yaml";
 
 /** How long issues and pull requests are kept before a refresh reads them again; a forced refresh always does. */
 export const GITHUB_MAX_AGE_MS = 3 * 60_000;
@@ -337,13 +341,23 @@ export function createTracker(sources: TrackerSources): Tracker {
   const statuses = new Map<string, WorktreeStatus>();
   /**
    * What identifies a worktree's state: its HEAD, its uncommitted changes, when each changed file was
-   * last written, and the repository's tags. The status alone misses a second edit to a file that already
-   * has changes, and a new release tag moves every package's release position without changing a file.
+   * last written, the repository's tags, and when `pnpm install` last finished. The status alone misses a
+   * second edit to a file that already has changes, a new release tag moves every package's release position
+   * without changing a file, and an install changes only `node_modules`, which git and the watcher leave out.
    */
   const fingerprintOf = async (path: string, head: string, status: string, tags: string): Promise<string> => {
     const files = parseStatusPaths(status);
-    const stamps = await Promise.all(files.map((file) => stampOf(join(path, file))));
-    return [head, tags, status, ...files.map((file, index) => `${file} ${stamps[index] ?? "gone"}`)].join("\n");
+    const [installed, ...stamps] = await Promise.all([
+      stampOf(join(path, INSTALL_STAMP)),
+      ...files.map((file) => stampOf(join(path, file))),
+    ]);
+    return [
+      head,
+      tags,
+      `${INSTALL_STAMP} ${installed ?? "gone"}`,
+      status,
+      ...files.map((file, index) => `${file} ${stamps[index] ?? "gone"}`),
+    ].join("\n");
   };
   const listeners = new Set<(state: AppState) => void>();
   const queue: string[] = [];
@@ -447,6 +461,11 @@ export function createTracker(sources: TrackerSources): Tracker {
         const latest = worktrees.get(path);
         if (latest === undefined) {
           continue;
+        }
+        // A read that failed, such as one timed out or in a half-installed worktree, or one that found no
+        // dependencies, is read again on the next refresh: an install ends without changing the fingerprint.
+        if ("error" in result || ("unavailable" in result && result.unavailable === DEPENDENCIES_MISSING)) {
+          fingerprints.delete(path);
         }
         const split = "packages" in result ? splitPackages(result.packages) : undefined;
         if (split !== undefined) {
