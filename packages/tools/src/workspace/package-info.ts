@@ -7,14 +7,17 @@ import { readTranslationDrift, type TranslationDriftReport } from "../documentat
 import { execute } from "../process/execute.ts";
 import { parseReleaseTag } from "../release/publish.ts";
 import { runGit, type GitRunner } from "../release/published-tags.ts";
-import { compareVersions } from "../release/readiness.ts";
+import { compareVersions, REGISTRY_TIMEOUT_MS } from "../release/readiness.ts";
 import { parseSizeReport, SIZE_FILE, type SizeReport } from "../release/size-report.ts";
 import { readUnreleasedChanges, type UnreleasedChanges, type UnreleasedCommit } from "../release/unreleased.ts";
 import type { WorkspacePackage } from "./discover.ts";
 import { isDocumentedPackage } from "./package-policy.ts";
 
-/** Scripts that start one of a package's development environments, as `docs/specs/packages-development.md` names them. */
-const ENVIRONMENT_SCRIPTS = ["dev", "debug", "demo"] as const;
+/**
+ * Scripts that start one of a package's development environments, as `docs/specs/packages-development.md` names them,
+ * and `preview`, which serves a site's production build, as `docs/specs/dev-app.md` asks the development app to start.
+ */
+const ENVIRONMENT_SCRIPTS = ["dev", "debug", "demo", "preview"] as const;
 
 /** Where a package stands between its source and its last release. */
 export interface ReleasePosition {
@@ -80,7 +83,7 @@ export interface PackageInfo {
   metadata: PackageMetadata | null;
   /** `null` for a package `hub check` does not hold to documentation rules: a private one without `codenhub.docs`. */
   documentation: DocumentationState | null;
-  /** Development environments the package can start, among `dev`, `debug`, and `demo`. */
+  /** Development environments the package can start, among `dev`, `debug`, `demo`, and `preview`. */
   environments: string[];
   /** `null` for a private package, or when it could not be read; the reason is then in `errors`. */
   release: ReleasePosition | null;
@@ -116,14 +119,18 @@ export interface PackageInfoSources {
  * Asks npm which version a package's `latest` tag serves.
  * @param workspacePackage Package to look up.
  * @returns The version, or `null` when npm answers that the name is unpublished.
- * @throws When npm fails for any other reason, such as being offline.
+ * @throws When npm fails for any other reason, such as being offline, or does not answer within
+ * {@link REGISTRY_TIMEOUT_MS}.
  */
 export const readRegistry: RegistryReader = async (workspacePackage) => {
   const outcome = await execute(
     { args: ["view", workspacePackage.name, "version", "--json"], command: "npm", cwd: workspacePackage.directory },
-    { stdio: "pipe" },
+    { stdio: "pipe", timeoutMs: REGISTRY_TIMEOUT_MS },
   );
   const stdout = outcome.stdout ?? "";
+  if (outcome.didTimeOut) {
+    throw new Error(`npm did not answer within ${REGISTRY_TIMEOUT_MS / 1000} seconds`);
+  }
   if (!outcome.isSuccess) {
     let code: unknown;
     try {

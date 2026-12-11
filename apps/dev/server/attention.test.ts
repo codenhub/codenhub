@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import type { Worktree } from "../shared/types.ts";
-import { findAttention } from "./attention.ts";
+import { findAttention, lastOutcomes } from "./attention.ts";
 import { appState, packageInfo, run, server, worktree } from "./fixtures.ts";
 
-const findIn = (worktrees: Worktree[]) => findAttention(appState({ worktrees }));
+const findIn = (worktrees: Worktree[]) => findAttention(appState({ worktrees }), []);
 
 const unreleased = packageInfo({ release: { commitsSince: 3, isVersionRaised: false, tag: "@codenhub/error@0.4.0" } });
 
@@ -61,10 +61,10 @@ describe("findAttention", () => {
 
 describe("findAttention on checks", () => {
   const feature = worktree({ branch: "feat/x", isMain: false, path: "/wt" });
-  const failed = run({ exitCode: 1, id: "1", package: "@codenhub/error", worktree: "/wt" });
+  const failed = run({ exitCode: 1, id: "1", packages: ["@codenhub/error"], worktree: "/wt" });
 
   it("reports the last run of a check that failed, with where and what to do", () => {
-    expect(findAttention(appState({ runs: [failed], worktrees: [worktree(), feature] }))).toEqual([
+    expect(findAttention(appState({ worktrees: [worktree(), feature] }), lastOutcomes([failed]))).toEqual([
       {
         detail:
           "Its output on the Checks page says what failed. Fix it and run the check again; the item clears once it passes.",
@@ -79,41 +79,61 @@ describe("findAttention on checks", () => {
   it("names a check of the whole worktree, and one that ended without an exit code", () => {
     const whole = run({ command: "lint", exitCode: null, worktree: "/wt" });
 
-    expect(findAttention(appState({ runs: [whole], worktrees: [feature] }))).toEqual([
+    expect(findAttention(appState({ worktrees: [feature] }), lastOutcomes([whole]))).toEqual([
       expect.objectContaining({ id: "/wt:run:lint:", title: "hub lint failed in feat/x" }),
     ]);
   });
 
-  it("clears once the same check passes or runs again, and not when another one passes", () => {
+  it("names a selection of packages, and takes the same packages in another order for the same check", () => {
+    const selection = run({ exitCode: 1, id: "1", packages: ["@codenhub/kbd", "@codenhub/error"], worktree: "/wt" });
+    const reordered = run({ ...selection, exitCode: 0, id: "2", packages: ["@codenhub/error", "@codenhub/kbd"] });
+
+    expect(findAttention(appState({ worktrees: [feature] }), lastOutcomes([selection]))).toEqual([
+      expect.objectContaining({
+        id: "/wt:run:test:@codenhub/error,@codenhub/kbd",
+        title: "hub test @codenhub/kbd @codenhub/error failed in feat/x",
+      }),
+    ]);
+    expect(findAttention(appState({ worktrees: [feature] }), lastOutcomes([selection, reordered]))).toEqual([]);
+  });
+
+  it("clears once the same check passes, and not while it runs again or when another one passes", () => {
     const worktrees = [feature];
     const passed = run({ ...failed, exitCode: 0, id: "2" });
     const again = run({ ...failed, exitCode: null, exitedAt: null, id: "2" });
     const otherScope = run({ id: "2", worktree: "/wt" });
-    const otherCommand = run({ command: "lint", id: "2", package: "@codenhub/error", worktree: "/wt" });
+    const otherCommand = run({ command: "lint", id: "2", packages: ["@codenhub/error"], worktree: "/wt" });
 
-    expect(findAttention(appState({ runs: [failed, passed], worktrees }))).toEqual([]);
-    expect(findAttention(appState({ runs: [failed, again], worktrees }))).toEqual([]);
-    expect(findAttention(appState({ runs: [failed, otherScope], worktrees }))).toHaveLength(1);
-    expect(findAttention(appState({ runs: [failed, otherCommand], worktrees }))).toHaveLength(1);
+    expect(findAttention(appState({ worktrees }), lastOutcomes([failed, passed]))).toEqual([]);
+    expect(findAttention(appState({ worktrees }), lastOutcomes([failed, again]))).toHaveLength(1);
+    expect(findAttention(appState({ worktrees }), lastOutcomes([failed, otherScope]))).toHaveLength(1);
+    expect(findAttention(appState({ worktrees }), lastOutcomes([failed, otherCommand]))).toHaveLength(1);
   });
 
   it("leaves out a stopped run, a release report, and a run in a worktree that is gone", () => {
     const runs = [
       run({ exitCode: 1, isStopped: true, worktree: "/wt" }),
-      run({ command: "release", exitCode: 1, id: "2", package: "@codenhub/error", worktree: "/wt" }),
+      run({ command: "release", exitCode: 1, id: "2", packages: ["@codenhub/error"], worktree: "/wt" }),
       run({ exitCode: 1, id: "3", worktree: "/gone" }),
     ];
 
-    expect(findAttention(appState({ runs, worktrees: [feature] }))).toEqual([]);
+    expect(findAttention(appState({ worktrees: [feature] }), lastOutcomes(runs))).toEqual([]);
+    expect(
+      findAttention(
+        appState({ worktrees: [feature] }),
+        lastOutcomes([failed, run({ ...failed, id: "4", isStopped: true })]),
+      ),
+    ).toHaveLength(1);
   });
 });
 
 describe("findAttention on servers", () => {
+  const findAttentionIn = (state: ReturnType<typeof appState>) => findAttention(state, []);
   const listed = (servers: ReturnType<typeof server>[]) =>
     appState({ servers: { error: null, isReading: false, readAt: null, servers, unavailable: null } });
 
   it("warns about a server running from a worktree that no longer exists", () => {
-    expect(findAttention(listed([server({ pid: 77, ports: [5185, 5186], worktree: "/gone" })]))).toEqual([
+    expect(findAttentionIn(listed([server({ pid: 77, ports: [5185, 5186], worktree: "/gone" })]))).toEqual([
       {
         detail:
           "It runs from /gone, which is no longer a worktree here, so no branch is using it. Stop it from the Servers page to free port 5185, 5186.",
@@ -135,7 +155,7 @@ describe("findAttention on servers", () => {
       worktree: "/gone",
     });
 
-    expect(findAttention(listed([found]))).toEqual([
+    expect(findAttentionIn(listed([found]))).toEqual([
       expect.objectContaining({
         detail:
           "It runs from /gone, which is no longer a worktree here, so no branch is using it. Stop it from the Servers page.",
@@ -144,13 +164,9 @@ describe("findAttention on servers", () => {
     ]);
   });
 
-  it("leaves out a server in a worktree it lists, however the path is spelled, and one it cannot place", () => {
-    const servers = [
-      server({ worktree: "/repo/" }),
-      server({ pid: 2, worktree: "\\repo" }),
-      server({ pid: 3, worktree: null }),
-    ];
+  it("leaves out a server in a worktree it lists, and one it cannot place", () => {
+    const servers = [server({ worktree: "/repo" }), server({ pid: 3, worktree: null })];
 
-    expect(findAttention(listed(servers))).toEqual([]);
+    expect(findAttentionIn(listed(servers))).toEqual([]);
   });
 });

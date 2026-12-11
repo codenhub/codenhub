@@ -20,10 +20,12 @@ import {
   type ServersState,
   type SizeRecord,
   type StartedServer,
+  type StartRunRequest,
+  type StartServerRequest,
   type UnreleasedCommit,
   type Worktree,
 } from "../shared/types.ts";
-import { findAttention } from "./attention.ts";
+import { checkKey, findAttention, isCheckOutcome } from "./attention.ts";
 import { createFolderOpener, type FolderOpener } from "./editor.ts";
 import {
   listWorktrees,
@@ -31,11 +33,13 @@ import {
   readChangedFiles,
   readTagsStamp,
   readWorktreeStatus,
+  samePath,
   touchedPackages,
   type WorktreeStatus,
 } from "./git.ts";
 import { readGitHub, type GitHubResult } from "./github.ts";
 import {
+  DEPENDENCIES_MISSING,
   parseReleaseOutput,
   readPackages,
   readRegistry,
@@ -84,6 +88,9 @@ async function stampFile(path: string): Promise<string | null> {
     return null;
   }
 }
+
+/** The file `pnpm install` writes last, whose stamp tells that an install finished. */
+const INSTALL_STAMP = "node_modules/.modules.yaml";
 
 /** How long issues and pull requests are kept before a refresh reads them again; a forced refresh always does. */
 export const GITHUB_MAX_AGE_MS = 3 * 60_000;
@@ -201,42 +208,27 @@ function summarizeRelease(report: ReleaseReport): NonNullable<ReleaseReadiness["
  */
 export const STARTING_SERVERS_MAX_AGE_MS = 3_000;
 
-/** What starting a server names: an environment of a package, in a worktree. */
-export interface StartRequest {
-  worktree: string;
-  package: string;
-  script: string;
-}
-
 /**
- * Which packages each worktree's changes touch, by the folders packages live in. A worktree's own
- * packages say where a package it adds lives; the main checkout's say it for a branch whose `hub`
- * cannot report packages, so an old branch still shows what it works on.
+ * Which packages a worktree's changes touch, by the folders packages live in. The worktree's own packages
+ * say where a package it adds lives; the main checkout's say it for a branch whose `hub` cannot report
+ * packages, so an old branch still shows what it works on.
  */
-function withTouched(worktrees: readonly Worktree[], changedFiles: ReadonlyMap<string, string[] | null>): Worktree[] {
-  const mainPackages = worktrees.find(({ isMain }) => isMain)?.packages ?? null;
-  return worktrees.map((worktree) => {
-    const files = changedFiles.get(worktree.path) ?? null;
-    if (files === null || (mainPackages === null && worktree.packages === null)) {
-      return { ...worktree, touched: null };
-    }
-    const folders = new Map<string, Pick<PackageInfo, "package" | "location">>();
-    for (const info of [...(mainPackages ?? []), ...(worktree.packages ?? [])]) {
-      folders.set(info.package, info);
-    }
-    return { ...worktree, touched: touchedPackages(files, [...folders.values()]) };
-  });
+function touchedBy(
+  files: readonly string[] | null,
+  own: readonly PackageInfo[] | null,
+  main: readonly PackageInfo[] | null,
+): string[] | null {
+  if (files === null || (main === null && own === null)) {
+    return null;
+  }
+  const folders = new Map<string, Pick<PackageInfo, "package" | "location">>();
+  for (const info of [...(main ?? []), ...(own ?? [])]) {
+    folders.set(info.package, info);
+  }
+  return touchedPackages(files, [...folders.values()]);
 }
 
-/** What running a check names: a command, for a package or the whole worktree, in a worktree. */
-export interface RunRequest {
-  worktree: string;
-  command: string;
-  /** Package to run it for, or `null` for the whole worktree. */
-  package: string | null;
-}
-
-function sameStart(a: StartRequest, b: StartRequest): boolean {
+function sameStart(a: StartServerRequest, b: StartServerRequest): boolean {
   return a.worktree === b.worktree && a.package === b.package && a.script === b.script;
 }
 
@@ -260,13 +252,13 @@ export interface Tracker {
    * Starts a package's environment in a worktree, through that worktree's `hub`.
    * @returns `null` once started, or why it was not.
    */
-  startServer(request: StartRequest): string | null;
+  startServer(request: StartServerRequest): string | null;
   /**
    * Runs a check in a worktree, through that worktree's `hub`. One run at a time per worktree,
    * since two would build the same packages at once.
    * @returns `null` once started, or why it was not.
    */
-  startRun(request: RunRequest): Promise<string | null>;
+  startRun(request: StartRunRequest): Promise<string | null>;
   /**
    * Stops a run the app started, and every process it started.
    * @returns `null` once stopped, or why it was not.
@@ -324,6 +316,11 @@ export function createTracker(sources: TrackerSources): Tracker {
   let servers: ServersState = { error: null, isReading: false, readAt: null, servers: [], unavailable: null };
   let started: StartedServer[] = [];
   let runs: Run[] = [];
+  /**
+   * The last run of each check that ended with an outcome, by `checkKey`. Kept apart from `runs`, which drops
+   * old runs, so a check that failed needs attention until it passes, however many other runs follow.
+   */
+  const outcomes = new Map<string, Run>();
   /** The last release readiness of each package checked, by worktree and package, with its whole report. */
   const releases = new Map<string, { readiness: ReleaseReadiness; report: ReleaseReport | null }>();
   const releaseKey = (worktree: string, name: string): string => `${worktree}\n${name}`;
@@ -337,21 +334,49 @@ export function createTracker(sources: TrackerSources): Tracker {
   const statuses = new Map<string, WorktreeStatus>();
   /**
    * What identifies a worktree's state: its HEAD, its uncommitted changes, when each changed file was
-   * last written, and the repository's tags. The status alone misses a second edit to a file that already
-   * has changes, and a new release tag moves every package's release position without changing a file.
+   * last written, the repository's tags, and when `pnpm install` last finished. The status alone misses a
+   * second edit to a file that already has changes, a new release tag moves every package's release position
+   * without changing a file, and an install changes only `node_modules`, which git and the watcher leave out.
    */
   const fingerprintOf = async (path: string, head: string, status: string, tags: string): Promise<string> => {
     const files = parseStatusPaths(status);
-    const stamps = await Promise.all(files.map((file) => stampOf(join(path, file))));
-    return [head, tags, status, ...files.map((file, index) => `${file} ${stamps[index] ?? "gone"}`)].join("\n");
+    const [installed, ...stamps] = await Promise.all([
+      stampOf(join(path, INSTALL_STAMP)),
+      ...files.map((file) => stampOf(join(path, file))),
+    ]);
+    return [
+      head,
+      tags,
+      `${INSTALL_STAMP} ${installed ?? "gone"}`,
+      status,
+      ...files.map((file, index) => `${file} ${stamps[index] ?? "gone"}`),
+    ].join("\n");
   };
   const listeners = new Set<(state: AppState) => void>();
   const queue: string[] = [];
   let updatedAt = now().toISOString();
   let draining: Promise<void> | undefined;
 
+  /**
+   * Assigns a worktree's changed files to packages again, or every worktree's when `path` is the main
+   * checkout, whose folders the others fall back on. It runs only when those files or folders change, since
+   * a branch can carry thousands of changed files and the state is built on every change.
+   */
+  const retouch = (path: string): void => {
+    const mainPackages = [...worktrees.values()].find(({ isMain }) => isMain)?.packages ?? null;
+    const isAll = worktrees.get(path)?.isMain === true;
+    for (const worktree of worktrees.values()) {
+      if (isAll || worktree.path === path) {
+        worktrees.set(worktree.path, {
+          ...worktree,
+          touched: touchedBy(changedFiles.get(worktree.path) ?? null, worktree.packages, mainPackages),
+        });
+      }
+    }
+  };
+
   const current = (): AppState => {
-    const list = withTouched([...worktrees.values()], changedFiles);
+    const list = [...worktrees.values()];
     const state = {
       github,
       registry,
@@ -362,7 +387,7 @@ export function createTracker(sources: TrackerSources): Tracker {
       updatedAt,
       worktrees: list,
     };
-    return { ...state, attention: findAttention(state) };
+    return { ...state, attention: findAttention(state, [...outcomes.values()]) };
   };
   const emit = (): void => {
     const state = current();
@@ -448,6 +473,11 @@ export function createTracker(sources: TrackerSources): Tracker {
         if (latest === undefined) {
           continue;
         }
+        // A read that failed, such as one timed out or in a half-installed worktree, or one that found no
+        // dependencies, is read again on the next refresh: an install ends without changing the fingerprint.
+        if ("error" in result || ("unavailable" in result && result.unavailable === DEPENDENCIES_MISSING)) {
+          fingerprints.delete(path);
+        }
         const split = "packages" in result ? splitPackages(result.packages) : undefined;
         if (split !== undefined) {
           packageDetails.set(path, split.details);
@@ -463,6 +493,7 @@ export function createTracker(sources: TrackerSources): Tracker {
           packagesUnavailable: "unavailable" in result ? result.unavailable : null,
           packagesReadAt: now().toISOString(),
         });
+        retouch(path);
         emit();
       }
     } finally {
@@ -507,6 +538,20 @@ export function createTracker(sources: TrackerSources): Tracker {
     }
   };
 
+  /**
+   * Names a server's worktree as the worktree list does, when they are the same folder: `hub` may record a
+   * path with backslashes or a drive letter in another case than git prints. Paths are then compared as they
+   * are everywhere else, on the page included.
+   */
+  const placeServer = (server: Server): Server => {
+    if (server.worktree === null) {
+      return server;
+    }
+    const folder = samePath(server.worktree);
+    const listed = [...worktrees.keys()].find((path) => samePath(path) === folder);
+    return listed === undefined || listed === server.worktree ? server : { ...server, worktree: listed };
+  };
+
   let readingServers: Promise<void> | undefined;
   const refreshServers = async (): Promise<void> => {
     servers = { ...servers, isReading: true };
@@ -522,9 +567,9 @@ export function createTracker(sources: TrackerSources): Tracker {
               error: null,
               isReading: false,
               readAt,
-              servers: result.results.filter(
-                ({ ports }) => sources.ownPort === undefined || !ports.includes(sources.ownPort),
-              ),
+              servers: result.results
+                .filter(({ ports }) => sources.ownPort === undefined || !ports.includes(sources.ownPort))
+                .map(placeServer),
               unavailable: null,
             }
           : "unavailable" in result
@@ -549,6 +594,14 @@ export function createTracker(sources: TrackerSources): Tracker {
         entry.exitedAt === null &&
         !servers.servers.some((server) => isStartedAs(server, entry) && server.ports.length > 0),
     );
+
+  /** Drops servers the app started, and their output. */
+  const forgetStarted = (isForgotten: (entry: StartedServer) => boolean): void => {
+    for (const entry of started.filter(isForgotten)) {
+      outputs.delete(entry.id);
+    }
+    started = started.filter((entry) => !isForgotten(entry));
+  };
 
   const updateRun = (id: string, change: (run: Run) => Run): void => {
     runs = runs.map((run) => (run.id === id ? change(run) : run));
@@ -615,7 +668,7 @@ export function createTracker(sources: TrackerSources): Tracker {
           behind: status.behind,
           branch: entry.branch,
           changes: status.changes,
-          touched: null,
+          touched: previous?.touched ?? null,
           head: entry.head,
           isMain: entry.isMain,
           isReading: previous?.isReading ?? false,
@@ -641,6 +694,7 @@ export function createTracker(sources: TrackerSources): Tracker {
       );
       moved.forEach(({ path }, index) => {
         changedFiles.set(path, files[index]!);
+        retouch(path);
         changed = true;
       });
       for (const path of worktrees.keys()) {
@@ -655,11 +709,20 @@ export function createTracker(sources: TrackerSources): Tracker {
               releases.delete(key);
             }
           }
+          for (const [key, outcome] of outcomes) {
+            if (outcome.worktree === path) {
+              outcomes.delete(key);
+            }
+          }
+          // A server still running there stays listed, to be followed and stopped, until it exits.
+          forgetStarted((entry) => entry.worktree === path && entry.exitedAt !== null);
           changed = true;
         }
       }
       updatedAt = now().toISOString();
       if (changed) {
+        // A server listed before its worktree was takes that worktree's spelling now.
+        servers = { ...servers, servers: servers.servers.map(placeServer) };
         emit();
       }
     },
@@ -719,6 +782,10 @@ export function createTracker(sources: TrackerSources): Tracker {
         started = started.map((candidate) =>
           candidate.id === entry.id ? { ...candidate, exitCode: code, exitedAt: now().toISOString() } : candidate,
         );
+        // Started in a worktree removed since, it has nothing left to show.
+        if (!worktrees.has(path)) {
+          forgetStarted(({ id }) => id === entry.id);
+        }
         emit();
         void listServersAgain();
       });
@@ -734,7 +801,7 @@ export function createTracker(sources: TrackerSources): Tracker {
     sizeRecord: (worktree, name) => packageDetails.get(worktree)?.sizes.get(name),
     unreleasedCommits: (worktree, name) => packageDetails.get(worktree)?.commits.get(name),
     releaseReport: (worktree, name) => releases.get(releaseKey(worktree, name))?.report ?? undefined,
-    startRun: async ({ command, package: name, worktree: path }) => {
+    startRun: async ({ command, packages: asked, worktree: path }) => {
       const worktree = worktrees.get(path);
       if (worktree === undefined) {
         return "No worktree here has that path.";
@@ -743,11 +810,14 @@ export function createTracker(sources: TrackerSources): Tracker {
       if (!isRelease && !(RUN_COMMANDS as readonly string[]).includes(command)) {
         return `The app does not run hub ${command}; it runs ${RUN_COMMANDS.join(", ")}, and ${RELEASE_COMMAND} for a public package.`;
       }
-      const info = name === null ? undefined : worktree.packages?.find(({ package: candidate }) => candidate === name);
-      if (name !== null && info === undefined) {
-        return `This worktree's hub does not report ${name}.`;
+      const names = [...new Set(asked)];
+      const unknown = names.find((name) => !worktree.packages?.some(({ package: candidate }) => candidate === name));
+      if (unknown !== undefined) {
+        return `This worktree's hub does not report ${unknown}.`;
       }
-      if (isRelease && (info === undefined || info.isPrivate)) {
+      const name = names.length === 1 ? names[0]! : null;
+      const isPublic = worktree.packages?.some((info) => info.package === name && !info.isPrivate) === true;
+      if (isRelease && !isPublic) {
         return `hub ${RELEASE_COMMAND} reports on one public package; name one this worktree's hub reports.`;
       }
       const running = runs.find((run) => run.worktree === path && run.exitedAt === null);
@@ -762,7 +832,7 @@ export function createTracker(sources: TrackerSources): Tracker {
         hasSteps: null,
         id: String(lastId),
         isStopped: false,
-        package: name,
+        packages: names,
         startedAt: now().toISOString(),
         steps: [],
         worktree: path,
@@ -784,7 +854,15 @@ export function createTracker(sources: TrackerSources): Tracker {
       const hasSteps = isRelease ? false : await checkEvents(path, sources.run).catch(() => false);
       const ended = (code: number | null): void => {
         runProcesses.delete(run.id);
-        updateRun(run.id, (latest) => ({ ...latest, exitCode: code, exitedAt: now().toISOString() }));
+        runs = runs.map((latest) =>
+          latest.id === run.id ? { ...latest, exitCode: code, exitedAt: now().toISOString() } : latest,
+        );
+        const last = runs.find(({ id }) => id === run.id);
+        if (last !== undefined && isCheckOutcome(last)) {
+          outcomes.delete(checkKey(last));
+          outcomes.set(checkKey(last), last);
+        }
+        emit();
       };
       if (runs.find(({ id }) => id === run.id)?.isStopped === true) {
         log.end();
@@ -795,7 +873,7 @@ export function createTracker(sources: TrackerSources): Tracker {
         startRelease(run, path, name, log, ended);
         return null;
       }
-      const [program, args] = runCommand(path, command, name, hasSteps);
+      const [program, args] = runCommand(path, command, names, hasSteps);
       const child = spawn(program, args, path);
       if (child.pid !== undefined) {
         runProcesses.set(run.id, child.pid);

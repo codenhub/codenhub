@@ -1,6 +1,6 @@
 import { mapConcurrent, mapSeries } from "../process/concurrency.ts";
 import { cutRelease } from "../release/cut.ts";
-import { fetchReleaseTags, listTags, runGit, type GitRunner } from "../release/published-tags.ts";
+import { FETCH_TIMEOUT_MS, fetchReleaseTags, listTags, runGit, type GitRunner } from "../release/published-tags.ts";
 import {
   checkSize,
   readPackageReadiness,
@@ -205,7 +205,9 @@ async function runCut(context: CommandContext, requested: string, git: GitRunner
     // a released version, or take a released package for a first release. Read
     // before the cut writes anything, so a failure leaves the package untouched.
     if (!(await fetchReleaseTags(workspacePackage.directory, git))) {
-      context.reporter.warn("Could not fetch release tags from origin; checking local tags.");
+      context.reporter.warn(
+        `Could not fetch release tags from origin within ${FETCH_TIMEOUT_MS / 60_000} minutes; checking local tags.`,
+      );
     }
     const tags = await listTags(workspacePackage.directory, git);
     isFirstRelease = !tags.some((tag) => tag.startsWith(`${workspacePackage.name}@`));
@@ -260,7 +262,9 @@ async function runUnreleased(
     return EXIT_FAILURE;
   }
   if (!(await fetchReleaseTags(root, git))) {
-    context.reporter.warn("Could not fetch release tags from origin; reporting against local tags.");
+    context.reporter.warn(
+      `Could not fetch release tags from origin within ${FETCH_TIMEOUT_MS / 60_000} minutes; reporting against local tags.`,
+    );
   }
 
   const results = await mapConcurrent(packages, context.options.concurrency, async (workspacePackage) => {
@@ -386,7 +390,9 @@ export function createReleaseCommand(
       // would take a released version for one waiting to be tagged.
       const root = context.workspace.root;
       if (!(await fetchReleaseTags(root, git))) {
-        context.reporter.warn("Could not fetch release tags from origin; using local tags.");
+        context.reporter.warn(
+          `Could not fetch release tags from origin within ${FETCH_TIMEOUT_MS / 60_000} minutes; using local tags.`,
+        );
       }
       const tags = await listTags(root, git).catch(() => undefined);
       const plans = results.map(({ checks, workspacePackage }) => planNext(workspacePackage, checks, tags));

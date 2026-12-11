@@ -1,7 +1,7 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { AppState } from "../shared/types.ts";
 import { createFakeApp, type FakeApp } from "./plugin.ts";
@@ -50,7 +50,7 @@ describe("scenarios", () => {
 
     const shown = await state(base);
     expect(app.scenario()).toBe("attention");
-    expect(shown.attention.map(({ title }) => title)).toHaveLength(5);
+    expect(shown.attention.map(({ title }) => title)).toHaveLength(6);
   });
 
   it("answers a name it does not know with every scenario it has", async () => {
@@ -90,14 +90,14 @@ describe("streams", () => {
 describe("actions", () => {
   it("starts a run and refuses a second in the same worktree, as the app does", async () => {
     const base = await serve();
-    const first = await post(base, "/api/runs", { command: "test", package: "@codenhub/styles", worktree: ROOT });
-    const second = await post(base, "/api/runs", { command: "lint", package: null, worktree: ROOT });
+    const first = await post(base, "/api/runs", { command: "test", packages: ["@codenhub/styles"], worktree: ROOT });
+    const second = await post(base, "/api/runs", { command: "lint", packages: [], worktree: ROOT });
 
     expect(first.status).toBe(202);
     expect(second.status).toBe(409);
     expect(await second.text()).toBe("hub test is still running in this worktree. Stop it or wait for it to end.");
     const [run] = (await state(base)).runs;
-    expect(run).toMatchObject({ command: "test", exitedAt: null, package: "@codenhub/styles", worktree: ROOT });
+    expect(run).toMatchObject({ command: "test", exitedAt: null, packages: ["@codenhub/styles"], worktree: ROOT });
 
     expect((await post(base, "/api/runs/stop", { id: run!.id })).status).toBe(200);
     expect((await state(base)).runs[0]).toMatchObject({ isStopped: true });
@@ -113,14 +113,25 @@ describe("actions", () => {
     expect(started).toEqual([expect.objectContaining({ exitedAt: null, package: "@codenhub/icons" })]);
 
     expect((await post(base, "/api/servers/stop", { pid: servers.servers[0]!.pid })).status).toBe(200);
-    const after = await state(base);
-    expect(after.servers.servers).toEqual([]);
-    expect(after.started).toEqual([expect.objectContaining({ isStopped: true })]);
+    // As the app does, it is being stopped, still listed, until its process exits.
+    const stopping = await state(base);
+    expect(stopping.servers.servers).toHaveLength(1);
+    expect(stopping.started).toEqual([expect.objectContaining({ exitedAt: null, isStopped: true })]);
+    await vi.waitFor(async () => {
+      const after = await state(base);
+      expect(after.servers.servers).toEqual([]);
+      expect(after.started).toEqual([expect.objectContaining({ exitedAt: expect.any(String), isStopped: true })]);
+    });
   });
 
   it.each([
-    ["/api/runs", { command: "rm", package: null, worktree: ROOT }, "The app does not run hub rm"],
-    ["/api/runs", { command: "test", package: null, worktree: "/elsewhere" }, "No worktree here has that path."],
+    ["/api/runs", { command: "rm", packages: [], worktree: ROOT }, "The app does not run hub rm"],
+    ["/api/runs", { command: "test", packages: [], worktree: "/elsewhere" }, "No worktree here has that path."],
+    [
+      "/api/runs",
+      { command: "test", packages: ["@codenhub/nope"], worktree: ROOT },
+      "This worktree's hub does not report @codenhub/nope.",
+    ],
     ["/api/servers", { package: "@codenhub/error", script: "dev", worktree: ROOT }, "has no dev environment"],
     ["/api/servers/stop", { pid: 1 }, "No server listed here has process ID 1."],
     ["/api/open", { worktree: "/elsewhere" }, "No worktree here has that path."],
@@ -134,6 +145,13 @@ describe("actions", () => {
   it("refuses a body that is not a JSON object", async () => {
     const base = await serve();
     expect((await fetch(`${base}/api/runs`, { body: "[]", method: "POST" })).status).toBe(400);
+  });
+
+  it("refuses a body that is not what the action names with 400, in the app's words", async () => {
+    const base = await serve();
+    const answer = await post(base, "/api/servers/stop", { id: "1" });
+    expect(answer.status).toBe(400);
+    expect(await answer.text()).toBe("Send a JSON body with the process ID to stop.");
   });
 });
 

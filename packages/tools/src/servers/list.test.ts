@@ -83,6 +83,25 @@ describe("listServers", () => {
     ]);
   });
 
+  it("does not count a process older than the one now holding its parent's ID, as Windows never re-parents", () => {
+    const started = Date.parse(entry.startedAt);
+    const system: SystemSnapshot = {
+      listening: [
+        { pid: 102, port: 5186 },
+        { pid: 400, port: 9000 },
+      ],
+      processes: [
+        { command: "cmd /c pnpm run dev", pid: 100, ppid: 1, startedAt: started - 50 },
+        { command: "node C:/repo/node_modules/vite/bin/vite.js", pid: 102, ppid: 100, startedAt: started + 500 },
+        // Started hours before 100, by an earlier process that held ID 100 and has exited.
+        { command: "node C:/tools/agent.js", pid: 400, ppid: 100, startedAt: started - 3_600_000 },
+      ],
+    };
+    const [registered, ...found] = listServers([entry], system, ["C:/repo"]);
+    expect(registered?.ports).toEqual([5186]);
+    expect(found).toMatchObject([{ isRegistered: false, pid: 400, ports: [9000] }]);
+  });
+
   it("shows a recorded server with no ports while it is starting", () => {
     const system: SystemSnapshot = { listening: [], processes: [{ command: "pnpm run dev", pid: 100, ppid: 1 }] };
     expect(listServers([entry], system, [])[0]?.ports).toEqual([]);

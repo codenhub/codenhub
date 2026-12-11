@@ -2,8 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { AppState, Server } from "../shared/types.ts";
 import { packageInfo } from "./fixtures.ts";
+import { touchedPackages } from "./git.ts";
 import type { GitHubResult } from "./github.ts";
-import type { EnvelopeResult, PackagesResult, RegistryResult } from "./hub.ts";
+import { DEPENDENCIES_MISSING, type EnvelopeResult, type PackagesResult, type RegistryResult } from "./hub.ts";
 import type { Child } from "./launch.ts";
 import type { RunResult } from "./run.ts";
 import { MAX_RUNS } from "./runs.ts";
@@ -15,6 +16,12 @@ import {
   SERVERS_MAX_AGE_MS,
   STARTING_SERVERS_MAX_AGE_MS,
 } from "./state.ts";
+
+// The real assignment, counted, so a test can tell when the tracker assigns files to packages again.
+vi.mock(import("./git.ts"), async (actual) => {
+  const git = await actual();
+  return { ...git, touchedPackages: vi.fn(git.touchedPackages) };
+});
 
 const ok = (stdout: string): RunResult => ({ isSuccess: true, stderr: "", stdout });
 
@@ -150,7 +157,7 @@ describe("createTracker running checks", () => {
 
   it("runs a check through the worktree's own hub, and follows each package and its output", async () => {
     const { children, tracker } = await ready();
-    expect(await tracker.startRun({ command: "test", package: "@codenhub/error", worktree: "/repo" })).toBeNull();
+    expect(await tracker.startRun({ command: "test", packages: ["@codenhub/error"], worktree: "/repo" })).toBeNull();
 
     expect(children[0]!.args.slice(1)).toEqual(["test", "@codenhub/error", "--events"]);
     children[0]!.print(event({ event: "package-start", package: "@codenhub/error", script: "test" }));
@@ -174,10 +181,41 @@ describe("createTracker running checks", () => {
     expect(tracker.output(run!.id)?.lines()).toEqual(["ok 1", "@codenhub/kbd │ built", "ok 2", "(node) a warning"]);
   });
 
+  it("runs a check over a selection of packages, each named once, marking every package's output", async () => {
+    const { children, readPackages, tracker } = setup();
+    readPackages.mockResolvedValue({
+      packages: [packageInfo(), packageInfo({ location: "packages/kbd", package: "@codenhub/kbd" })],
+    });
+    await tracker.refresh();
+    await tracker.idle();
+
+    expect(
+      await tracker.startRun({
+        command: "test",
+        packages: ["@codenhub/kbd", "@codenhub/error", "@codenhub/kbd"],
+        worktree: "/repo",
+      }),
+    ).toBeNull();
+    expect(children[0]!.args.slice(1)).toEqual(["test", "@codenhub/kbd", "@codenhub/error", "--events"]);
+    expect(tracker.current().runs[0]!.packages).toEqual(["@codenhub/kbd", "@codenhub/error"]);
+    children[0]!.print(event({ event: "output", package: "@codenhub/error", stream: "stdout", text: "ok\n" }));
+    children[0]!.exit(0);
+    expect(tracker.output(tracker.current().runs[0]!.id)?.lines()).toEqual(["@codenhub/error │ ok"]);
+  });
+
+  it("refuses a selection naming a package the worktree's hub does not report, and names it", async () => {
+    const { children, tracker } = await ready();
+
+    expect(
+      await tracker.startRun({ command: "test", packages: ["@codenhub/error", "@codenhub/nope"], worktree: "/repo" }),
+    ).toBe("This worktree's hub does not report @codenhub/nope.");
+    expect(children).toEqual([]);
+  });
+
   it("runs plainly, as output alone, in a worktree whose hub predates --events", async () => {
     const { children, readsEvents, tracker } = await ready();
     readsEvents.mockResolvedValue(false);
-    await tracker.startRun({ command: "lint", package: null, worktree: "/repo" });
+    await tracker.startRun({ command: "lint", packages: [], worktree: "/repo" });
 
     expect(children[0]!.args.slice(1)).toEqual(["lint"]);
     children[0]!.print('{"not":"an event"}\n');
@@ -191,7 +229,7 @@ describe("createTracker running checks", () => {
     const { children, readsEvents, tracker } = await ready();
     readsEvents.mockRejectedValueOnce(new Error("spawn EMFILE"));
 
-    expect(await tracker.startRun({ command: "lint", package: null, worktree: "/repo" })).toBeNull();
+    expect(await tracker.startRun({ command: "lint", packages: [], worktree: "/repo" })).toBeNull();
     expect(children[0]!.args.slice(1)).toEqual(["lint"]);
     children[0]!.exit(0);
     expect(tracker.current().runs[0]).toEqual(expect.objectContaining({ exitCode: 0, hasSteps: false }));
@@ -200,15 +238,15 @@ describe("createTracker running checks", () => {
   it("refuses a command off its list, an unknown package or worktree, and a second run in a worktree", async () => {
     const { children, tracker } = await ready();
 
-    expect(await tracker.startRun({ command: "publish", package: null, worktree: "/repo" })).toMatch(/does not run/);
-    expect(await tracker.startRun({ command: "test", package: "@codenhub/nope", worktree: "/repo" })).toMatch(
+    expect(await tracker.startRun({ command: "publish", packages: [], worktree: "/repo" })).toMatch(/does not run/);
+    expect(await tracker.startRun({ command: "test", packages: ["@codenhub/nope"], worktree: "/repo" })).toMatch(
       /does not report/,
     );
-    expect(await tracker.startRun({ command: "test", package: null, worktree: "/elsewhere" })).toMatch(/No worktree/);
-    expect(await tracker.startRun({ command: "test", package: null, worktree: "/repo" })).toBeNull();
-    expect(await tracker.startRun({ command: "lint", package: null, worktree: "/repo" })).toMatch(/still running/);
+    expect(await tracker.startRun({ command: "test", packages: [], worktree: "/elsewhere" })).toMatch(/No worktree/);
+    expect(await tracker.startRun({ command: "test", packages: [], worktree: "/repo" })).toBeNull();
+    expect(await tracker.startRun({ command: "lint", packages: [], worktree: "/repo" })).toMatch(/still running/);
     children[0]!.exit(0);
-    expect(await tracker.startRun({ command: "lint", package: null, worktree: "/repo" })).toBeNull();
+    expect(await tracker.startRun({ command: "lint", packages: [], worktree: "/repo" })).toBeNull();
   });
 
   it("drops the oldest ended runs past the cap, never one still running", async () => {
@@ -216,11 +254,11 @@ describe("createTracker running checks", () => {
     git.heads.set("/wt", "bbb");
     await tracker.refresh();
     await tracker.idle();
-    await tracker.startRun({ command: "test", package: null, worktree: "/repo" });
+    await tracker.startRun({ command: "test", packages: [], worktree: "/repo" });
     const [running] = tracker.current().runs;
     for (let index = 0; index < MAX_RUNS + 2; index += 1) {
       // oxlint-disable-next-line no-await-in-loop -- one run at a time in a worktree
-      await tracker.startRun({ command: "lint", package: null, worktree: "/wt" });
+      await tracker.startRun({ command: "lint", packages: [], worktree: "/wt" });
       children.at(-1)!.exit(0);
     }
 
@@ -231,14 +269,59 @@ describe("createTracker running checks", () => {
       Array.from({ length: MAX_RUNS - 1 }, (_, index) => Number(running!.id) + 4 + index),
     );
     expect(tracker.output(running!.id)).toBeDefined();
-    expect(await tracker.startRun({ command: "lint", package: null, worktree: "/repo" })).toMatch(/still running/);
+    expect(await tracker.startRun({ command: "lint", packages: [], worktree: "/repo" })).toMatch(/still running/);
     expect(await tracker.stopRun(running!.id)).toBeNull();
     expect(stopTree).toHaveBeenCalledWith(501);
   });
 
+  it("keeps a failed check needing attention until it passes, however many other runs follow", async () => {
+    const { children, git, tracker } = await ready();
+    git.heads.set("/wt", "bbb");
+    await tracker.refresh();
+    await tracker.idle();
+    const failedChecks = () => tracker.current().attention.map(({ id }) => id);
+    await tracker.startRun({ command: "lint", packages: [], worktree: "/wt" });
+    children.at(-1)!.exit(1);
+    for (let index = 0; index < MAX_RUNS + 2; index += 1) {
+      // oxlint-disable-next-line no-await-in-loop -- one run at a time in a worktree
+      await tracker.startRun({ command: "test", packages: [], worktree: "/wt" });
+      children.at(-1)!.exit(0);
+    }
+    expect(failedChecks()).toEqual(["/wt:run:lint:"]);
+
+    // A run stopped, or still going, says nothing about the code.
+    await tracker.startRun({ command: "lint", packages: [], worktree: "/wt" });
+    expect(failedChecks()).toEqual(["/wt:run:lint:"]);
+    await tracker.stopRun(tracker.current().runs.at(-1)!.id);
+    children.at(-1)!.exit(1);
+    expect(failedChecks()).toEqual(["/wt:run:lint:"]);
+
+    await tracker.startRun({ command: "lint", packages: [], worktree: "/wt" });
+    children.at(-1)!.exit(0);
+    expect(failedChecks()).toEqual([]);
+  });
+
+  it("forgets a failed check once its worktree is removed", async () => {
+    const { children, git, tracker } = await ready();
+    git.heads.set("/wt", "bbb");
+    await tracker.refresh();
+    await tracker.idle();
+    await tracker.startRun({ command: "lint", packages: [], worktree: "/wt" });
+    children.at(-1)!.exit(1);
+
+    git.heads.delete("/wt");
+    await tracker.refresh();
+    await tracker.idle();
+    git.heads.set("/wt", "ccc");
+    await tracker.refresh();
+    await tracker.idle();
+
+    expect(tracker.current().attention).toEqual([]);
+  });
+
   it("stops a run's whole process tree and marks it stopped", async () => {
     const { children, stopTree, tracker } = await ready();
-    await tracker.startRun({ command: "test", package: null, worktree: "/repo" });
+    await tracker.startRun({ command: "test", packages: [], worktree: "/repo" });
     const [run] = tracker.current().runs;
 
     expect(await tracker.stopRun(run!.id)).toBeNull();
@@ -290,7 +373,7 @@ describe("createTracker release readiness", () => {
     const { children, readsEvents, tracker } = await ready();
     readsEvents.mockClear();
 
-    expect(await tracker.startRun({ command: "release", package: "@codenhub/error", worktree: "/repo" })).toBeNull();
+    expect(await tracker.startRun({ command: "release", packages: ["@codenhub/error"], worktree: "/repo" })).toBeNull();
     expect(children[0]!.args.slice(1)).toEqual(["release", "@codenhub/error", "--skip-verify", "--json"]);
     expect(readsEvents).not.toHaveBeenCalled();
     children[0]!.print(envelope.slice(0, 40));
@@ -329,14 +412,14 @@ describe("createTracker release readiness", () => {
 
   it("records why there is no report, and keeps the last one when a run is stopped", async () => {
     const { children, tracker } = await ready();
-    await tracker.startRun({ command: "release", package: "@codenhub/error", worktree: "/repo" });
+    await tracker.startRun({ command: "release", packages: ["@codenhub/error"], worktree: "/repo" });
     children[0]!.print("ok   version\n");
     children[0]!.exit(0);
     expect(tracker.current().releases[0]).toEqual(
       expect.objectContaining({ error: expect.stringMatching(/predates hub release --json/), report: null }),
     );
 
-    await tracker.startRun({ command: "release", package: "@codenhub/error", worktree: "/repo" });
+    await tracker.startRun({ command: "release", packages: ["@codenhub/error"], worktree: "/repo" });
     await tracker.stopRun(tracker.current().runs[1]!.id);
     children[1]!.exit(1);
     expect(tracker.current().releases).toHaveLength(1);
@@ -346,14 +429,21 @@ describe("createTracker release readiness", () => {
   it("refuses a private package, the whole worktree, and a second run in the worktree", async () => {
     const { tracker } = await ready();
 
-    expect(await tracker.startRun({ command: "release", package: "@codenhub/tools", worktree: "/repo" })).toMatch(
+    expect(await tracker.startRun({ command: "release", packages: ["@codenhub/tools"], worktree: "/repo" })).toMatch(
       /one public package/,
     );
-    expect(await tracker.startRun({ command: "release", package: null, worktree: "/repo" })).toMatch(
+    expect(await tracker.startRun({ command: "release", packages: [], worktree: "/repo" })).toMatch(
       /one public package/,
     );
-    expect(await tracker.startRun({ command: "test", package: null, worktree: "/repo" })).toBeNull();
-    expect(await tracker.startRun({ command: "release", package: "@codenhub/error", worktree: "/repo" })).toMatch(
+    expect(
+      await tracker.startRun({
+        command: "release",
+        packages: ["@codenhub/error", "@codenhub/tools"],
+        worktree: "/repo",
+      }),
+    ).toMatch(/one public package/);
+    expect(await tracker.startRun({ command: "test", packages: [], worktree: "/repo" })).toBeNull();
+    expect(await tracker.startRun({ command: "release", packages: ["@codenhub/error"], worktree: "/repo" })).toMatch(
       /still running/,
     );
   });
@@ -428,7 +518,7 @@ describe("createTracker starting servers", () => {
     );
 
     listed.servers = [
-      { ...server(20, [5185]), isRegistered: true, package: "@codenhub/error", script: "debug", worktree: "/REPO" },
+      { ...server(20, [5185]), isRegistered: true, package: "@codenhub/error", script: "debug", worktree: "/repo/" },
     ];
     await tracker.refresh({ force: true });
     await tracker.idle();
@@ -457,6 +547,30 @@ describe("createTracker starting servers", () => {
     expect(tracker.startServer(request)).toBeNull();
     expect(tracker.current().started).toHaveLength(1);
     expect(tracker.output(ended!.id)).toBeUndefined();
+  });
+
+  it("forgets the servers of a removed worktree and their output, each once it has exited", async () => {
+    const { children, git, tracker } = await ready();
+    git.heads.set("/wt", "bbb");
+    await tracker.refresh();
+    await tracker.idle();
+    tracker.startServer({ ...request, worktree: "/wt" });
+    tracker.startServer({ ...request, script: "debug", worktree: "/wt" });
+    tracker.startServer(request);
+    const [ended, running, kept] = tracker.current().started;
+    children[0]!.exit(0);
+
+    git.heads.delete("/wt");
+    await tracker.refresh();
+    await tracker.idle();
+    expect(tracker.current().started.map(({ id }) => id)).toEqual([running!.id, kept!.id]);
+    expect(tracker.output(ended!.id)).toBeUndefined();
+
+    children[1]!.exit(0);
+    await tracker.idle();
+    expect(tracker.current().started.map(({ id }) => id)).toEqual([kept!.id]);
+    expect(tracker.output(running!.id)).toBeUndefined();
+    expect(tracker.output(kept!.id)).toBeDefined();
   });
 
   it("lists servers sooner while one it started has no port yet", async () => {
@@ -513,6 +627,44 @@ describe("createTracker servers", () => {
     await tracker.refresh({ force: true });
     await tracker.idle();
     expect(readServers).toHaveBeenCalledTimes(3);
+  });
+
+  it("names a server's worktree as the worktree list does, however hub spelled it", async () => {
+    const { git, listed, tracker } = setup();
+    git.heads.set("C:/wt", "bbb");
+    // hub may write a drive letter in another case, or backslashes, than git prints.
+    const spelled = process.platform === "win32" ? "c:\\WT\\" : "C:\\wt\\";
+    listed.servers = [
+      { ...server(20, [5185]), worktree: spelled },
+      { ...server(21, [5186]), worktree: "/gone" },
+    ];
+    await tracker.refresh();
+    await tracker.idle();
+
+    expect(tracker.current().servers.servers.map(({ worktree }) => worktree)).toEqual(["C:/wt", "/gone"]);
+    expect(tracker.current().attention.map(({ worktree }) => worktree)).toEqual(["/gone"]);
+  });
+
+  it("names a server's worktree as the list does once that worktree is listed after the server", async () => {
+    const { git, listed, tracker } = setup();
+    listed.servers = [{ ...server(20, [5185]), worktree: "/wt/" }];
+    await tracker.refresh();
+    await tracker.idle();
+
+    git.heads.set("/wt", "bbb");
+    await tracker.refresh();
+    await tracker.idle();
+
+    expect(tracker.current().servers.servers[0]?.worktree).toBe("/wt");
+  });
+
+  it("keeps a case it cannot tell apart on Linux and macOS, where paths differ by case", async () => {
+    const { listed, tracker } = setup();
+    listed.servers = [{ ...server(20, [5185]), worktree: "/REPO" }];
+    await tracker.refresh();
+    await tracker.idle();
+
+    expect(tracker.current().servers.servers[0]?.worktree).toBe(process.platform === "win32" ? "/repo" : "/REPO");
   });
 
   it("stops a listed server and lists again, and refuses one it does not list", async () => {
@@ -601,6 +753,34 @@ describe("createTracker", () => {
     await tracker.refresh();
     await tracker.idle();
     expect(readPackages).toHaveBeenCalledTimes(3);
+  });
+
+  it("reads packages again on the next refresh after a read failed or found dependencies missing", async () => {
+    const { readPackages, tracker } = setup();
+    readPackages.mockResolvedValueOnce({ unavailable: DEPENDENCIES_MISSING });
+    readPackages.mockResolvedValueOnce({ error: "hub info timed out" });
+    readPackages.mockResolvedValueOnce({ unavailable: "This worktree has no hub." });
+    for (let refresh = 0; refresh < 4; refresh += 1) {
+      // oxlint-disable-next-line no-await-in-loop -- refreshes follow one another
+      await tracker.refresh();
+      // oxlint-disable-next-line no-await-in-loop -- refreshes follow one another
+      await tracker.idle();
+    }
+
+    // A worktree without hub stays so until its files change, so it is not read again for nothing.
+    expect(readPackages).toHaveBeenCalledTimes(3);
+  });
+
+  it("reads packages again once an install finishes, which changes nothing git or the watcher sees", async () => {
+    const { readPackages, stamps, tracker } = setup();
+    await tracker.refresh();
+    await tracker.idle();
+
+    stamps.set("/repo/node_modules/.modules.yaml", "3000:512");
+    await tracker.refresh();
+    await tracker.idle();
+
+    expect(readPackages).toHaveBeenCalledTimes(2);
   });
 
   it("reads packages again in every worktree when a release tag is added, listing tags once per refresh", async () => {
@@ -744,7 +924,7 @@ describe("createTracker", () => {
   it("names the packages a branch changes, by the main checkout's folders when its own hub cannot say", async () => {
     const { git, readPackages, tracker } = setup();
     git.heads.set("/wt", "bbb");
-    git.diffs.set("/wt", "packages/error/src/index.ts\nREADME.md\n");
+    git.diffs.set("/wt", "packages/error/src/index.ts\0README.md\0");
     git.statuses.set("/wt", "?? packages/new/a.ts\0");
     readPackages.mockImplementation(async (path?: unknown) =>
       path === "/wt" ? { unavailable: "This worktree's hub predates hub info." } : { packages: [packageInfo()] },
@@ -755,6 +935,40 @@ describe("createTracker", () => {
 
     const touched = Object.fromEntries(tracker.current().worktrees.map(({ path, touched: names }) => [path, names]));
     expect(touched).toEqual({ "/repo": [], "/wt": ["@codenhub/error"] });
+  });
+
+  it("assigns a branch's files to packages again only when its files or the folders packages live in change", async () => {
+    const { git, readPackages, tracker } = setup();
+    git.heads.set("/wt", "bbb");
+    git.diffs.set("/wt", "packages/error/src/index.ts\0");
+    // The branch's own hub cannot say, so the main checkout's folders decide.
+    let mainLocation = "packages/error";
+    readPackages.mockImplementation(async (path?: unknown) =>
+      path === "/wt" ? { unavailable: "no hub" } : { packages: [packageInfo({ location: mainLocation })] },
+    );
+    await tracker.refresh();
+    await tracker.idle();
+    vi.mocked(touchedPackages).mockClear();
+
+    // States sent for other reasons, and a refresh where nothing changed, reuse what was assigned.
+    tracker.current();
+    await tracker.refreshServers();
+    await tracker.refresh({ force: false });
+    await tracker.idle();
+    expect(touchedPackages).not.toHaveBeenCalled();
+    expect(tracker.current().worktrees.map(({ touched }) => touched)).toEqual([[], ["@codenhub/error"]]);
+
+    git.statuses.set("/wt", "?? packages/error/b.ts\0");
+    await tracker.refresh({ only: new Set(["/wt"]) });
+    await tracker.idle();
+    expect(vi.mocked(touchedPackages).mock.calls.length).toBeGreaterThan(0);
+
+    vi.mocked(touchedPackages).mockClear();
+    mainLocation = "libs/error";
+    git.heads.set("/repo", "ccc");
+    await tracker.refresh({ only: new Set() });
+    await tracker.idle();
+    expect(tracker.current().worktrees.map(({ touched }) => touched)).toEqual([[], []]);
   });
 
   it("reads GitHub on the first refresh, again once it is old, and whenever forced", async () => {

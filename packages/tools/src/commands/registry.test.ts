@@ -69,6 +69,33 @@ describe("resolveCommand", () => {
     await expect(resolveCommand("dev").run(context)).resolves.toBe(0);
   });
 
+  it("shouldServeDevUiLikeDevBuildingOnlyWhatItImportsWithoutTheDefaultTimeout", async () => {
+    const library = fixturePackage("library", { build: "echo library-build" });
+    const app: WorkspacePackage = {
+      ...fixturePackage("app", {
+        build: "echo app-build",
+        "dev:ui": `"${process.execPath}" -e "setTimeout(() => {}, 50)"`,
+      }),
+      workspaceDependencies: [library.name],
+    };
+    const output: string[] = [];
+    const dryRun = fixtureContext([library, app], [app]).context;
+    dryRun.options = parseArguments(["dev:ui", "--dry-run"]).options;
+    dryRun.reporter = createReporter({
+      useColor: false,
+      write: (line) => output.push(line),
+      writeError: () => undefined,
+    });
+
+    await expect(resolveCommand("dev:ui").run(dryRun)).resolves.toBe(0);
+    expect(output.join("\n")).toContain("library-build");
+    expect(output.join("\n")).not.toContain("app-build");
+
+    const run = fixtureContext([library, app], [app]).context;
+    run.options = parseArguments(["dev:ui", "--timeout=0.001", "--no-build"]).options;
+    await expect(resolveCommand("dev:ui").run(run)).resolves.toBe(0);
+  });
+
   it("shouldFailAnUnknownNameThatNoWorkspacePackageDefines", async () => {
     const built = fixturePackage("built", { build: "tsc" });
     const { context, stderr } = fixtureContext([built], [built]);

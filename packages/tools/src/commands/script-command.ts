@@ -1,5 +1,5 @@
 import { mapConcurrent, mapSeries } from "../process/concurrency.ts";
-import { formatCommand, type CommandSpec, execute } from "../process/execute.ts";
+import { formatCommand, type CommandSpec, execute, stopProcessTreeAndWait } from "../process/execute.ts";
 import { buildScriptSpec } from "../process/script-runner.ts";
 import { shareWorkers, type WorkerPool } from "../process/worker-budget.ts";
 import { prepareCapturedOutput } from "../reporting/captured-output.ts";
@@ -220,7 +220,10 @@ export async function runPackageBatch(
                   version: SERVER_ENTRY_VERSION,
                   worktree: context.workspace.root.replaceAll("\\", "/"),
                 });
-                stopWatching = entryFile === undefined ? undefined : removeServerEntryOnInterrupt(entryFile);
+                stopWatching =
+                  entryFile === undefined
+                    ? undefined
+                    : removeServerEntryOnInterrupt(entryFile, async () => stopProcessTreeAndWait(pid));
               },
         ...childOutput(context, settings.streams, workspacePackage.name),
         timeoutMs: timeouts.get(workspacePackage.name),
@@ -527,7 +530,15 @@ async function runScriptCommand(
     return EXIT_FAILURE;
   }
 
-  if (!(await runPrerequisiteRuns(context, prerequisite ?? "", script, prerequisiteRuns, settings))) {
+  // A server holds the terminal one package at a time, but the builds before it
+  // do not need to: they run at the requested width and report as `hub build`
+  // does, saying nothing unless one fails. `--verbose` keeps them streaming, one
+  // at a time, since streaming two at once interleaves their output.
+  const buildSettings: RunSettings =
+    isInteractive && !isVerbose && context.events === undefined
+      ? { ...settings, concurrency: context.options.concurrency, showsPassing: false, streams: false }
+      : settings;
+  if (!(await runPrerequisiteRuns(context, prerequisite ?? "", script, prerequisiteRuns, buildSettings))) {
     return EXIT_FAILURE;
   }
 

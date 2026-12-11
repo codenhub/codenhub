@@ -1,7 +1,6 @@
 import "./style.css";
 import { createTheme } from "@codenhub/theme";
 
-import { isStartedAs } from "../shared/servers.ts";
 import { themeOptions } from "../shared/theme-options.ts";
 import type {
   AppState,
@@ -10,37 +9,62 @@ import type {
   PackageInfo,
   PullRequest,
   ReleaseCheck,
-  ReleaseReadiness,
   Run,
   RunStep,
   Server,
   SourceBreakdown,
-  StartedServer,
   UnreleasedCommit,
   Worktree,
 } from "../shared/types.ts";
 import { RELEASE_COMMAND, RUN_COMMANDS } from "../shared/types.ts";
-import { createApi, readToken } from "./api.ts";
+import { createApi, readToken, type ActResult } from "./api.ts";
 import {
   describeAge,
   describeChanges,
   describeDivergence,
+  describeDocumentation,
   describeDuration,
+  describePackageStatus,
   describeRegistry,
   describeRelease,
+  describeReleaseCheck,
+  describeReleaseStage,
+  describeReleaseStatus,
+  describeReleaseStep,
+  describeReview,
+  describeRun,
+  describeRunState,
+  describeServer,
+  describeServerRow,
+  describeServerState,
   describeSize,
   describeSizeChange,
+  describeStepStatus,
   describeTranslations,
+  describeWorktree,
   formatBytes,
+  NO_TOKEN,
+  shortName,
+  type Status,
 } from "./describe.ts";
 import {
-  knownPackageNames,
+  environmentRow,
+  isRunning,
+  isWebAddress,
+  otherReports,
   packagesOfIssue,
   packagesChangedBy,
   type PackageWork,
   pullRequestOf,
-  shortName,
-  workByPackage,
+  releaseOf,
+  runningReleaseOf,
+  runsFor,
+  type Selection,
+  selectWorktree,
+  serverGroups,
+  type ServerRow,
+  serverRowsOf,
+  sortWorktrees,
 } from "./model.ts";
 import { createCommitLists, createSizeRecords } from "./records.ts";
 import { parseRoute, type Route, routeHref, type View } from "./route.ts";
@@ -96,6 +120,25 @@ function icon(name: string, className = ""): HTMLElement {
   return node;
 }
 
+/** A status as its words, toned, with the icon its tone carries; a `live` one is shown by its caller. */
+function statusNode({ kind, text }: Status): HTMLElement {
+  const words = text === "" ? [] : [text];
+  switch (kind) {
+    case "success":
+      return element("span", "status-text success", icon("ic-circle-check"), ...words);
+    case "warning":
+      return element("span", "status-text warning", icon("ic-triangle-alert"), ...words);
+    case "danger":
+      return element("span", "status-text danger", icon("ic-circle-alert"), ...words);
+    case "pending":
+      return element("span", "status-text muted", icon("ic-loader-circle", "spin"), ...words);
+    case "plain":
+      return element("span", "", ...words);
+    default:
+      return element("span", kind, ...words);
+  }
+}
+
 function link(href: string, className: string, ...children: (Node | string)[]): HTMLAnchorElement {
   const node = element("a", className, ...children);
   node.href = href;
@@ -114,10 +157,6 @@ function path(text: string): HTMLElement {
   const node = element("span", "path", element("span", undefined, text));
   node.title = text;
   return node;
-}
-
-function nameOf(worktree: Worktree): string {
-  return worktree.branch ?? `Detached at ${worktree.head.slice(0, 7)}`;
 }
 
 function packageName(name: string): HTMLElement {
@@ -177,21 +216,12 @@ function countCell(count: number): HTMLTableCellElement {
   return element("td", count === 0 ? "number faint" : "number", String(count));
 }
 
-/** Sorted the way the list should hold still: main checkout first, then by branch name. */
-function sorted(worktrees: readonly Worktree[]): Worktree[] {
-  return [...worktrees].sort((a, b) => Number(b.isMain) - Number(a.isMain) || nameOf(a).localeCompare(nameOf(b)));
-}
-
 /* What one render needs */
 
-interface Context {
+/** The worktree the hub is seen from, with what it needs. */
+interface Context extends Selection {
   state: AppState;
   route: Route;
-  /** The worktree the hub is seen from. */
-  worktree: Worktree;
-  /** Package names to match branches, pull requests, and issues against. */
-  names: string[];
-  work: Map<string, PackageWork>;
   now: Date;
 }
 
@@ -214,9 +244,9 @@ function branchLink(worktree: Worktree, view: View): HTMLAnchorElement {
     from(worktree, view),
     "chip",
     icon(worktree.isMain ? "ic-house" : "ic-git-branch"),
-    nameOf(worktree),
+    describeWorktree(worktree),
   );
-  node.title = `See the hub from ${nameOf(worktree)}`;
+  node.title = `See the hub from ${describeWorktree(worktree)}`;
   return node;
 }
 
@@ -243,20 +273,7 @@ function packageChips(context: Context, names: readonly string[]): Node {
 }
 
 function review(pull: PullRequest): HTMLElement {
-  if (pull.isDraft) {
-    return element("span", "muted", "Draft");
-  }
-  switch (pull.reviewDecision) {
-    case "APPROVED":
-      return element("span", "status-text success", icon("ic-circle-check"), "Approved");
-    case "CHANGES_REQUESTED":
-      return element("span", "status-text warning", icon("ic-triangle-alert"), "Changes requested");
-    case "REVIEW_REQUIRED":
-      return element("span", "muted", "Review required");
-    default:
-      // The repository requires no review, so saying so on every pull request says nothing.
-      return element("span", "faint");
-  }
+  return statusNode(describeReview(pull));
 }
 
 /* Sidebar */
@@ -286,7 +303,7 @@ function renderSidebar(context: Context | null, route: Route): void {
     return;
   }
   const { state, worktree } = context;
-  worktreeName.textContent = nameOf(worktree);
+  worktreeName.textContent = describeWorktree(worktree);
   worktreeButton.title = worktree.path;
   worktreeIcon.className = worktree.isMain ? "ic-house" : "ic-git-branch";
 
@@ -320,7 +337,7 @@ function renderSidebar(context: Context | null, route: Route): void {
 
 function renderMenu(context: Context): void {
   const flagged = new Set(context.state.attention.map(({ worktree }) => worktree));
-  const items = sorted(context.state.worktrees).map((worktree) => {
+  const items = sortWorktrees(context.state.worktrees).map((worktree) => {
     const meta = [worktree.isMain ? "Main checkout" : describeDivergence(worktree)];
     if (worktree.changes > 0) {
       meta.push(`${describeChanges(worktree.changes)} uncommitted`);
@@ -337,7 +354,7 @@ function renderMenu(context: Context): void {
       element(
         "span",
         "menu-text",
-        element("span", "menu-name", nameOf(worktree)),
+        element("span", "menu-name", describeWorktree(worktree)),
         element("span", "menu-meta", meta.join(" · ")),
       ),
       icon(isSelected ? "ic-check" : "", "menu-check"),
@@ -523,7 +540,7 @@ function renderTiles(context: Context): HTMLElement {
       "Changed since release",
       packages === null ? "–" : String(unreleased),
       unreleased === 0 ? "Every version carries its changes" : "Commits the version does not carry yet",
-      unreleased > 0 && worktree.isMain ? "warning" : "",
+      published.some((info) => describeReleaseStatus(info, worktree.isMain).kind === "warning") ? "warning" : "",
     ),
     tile(
       packagesView,
@@ -621,7 +638,7 @@ function renderOverview(context: Context): HTMLElement {
   }
   return page(
     header(
-      ["Overview", element("span", "page-tag", worktree.isMain ? "Main checkout" : nameOf(worktree))],
+      ["Overview", element("span", "page-tag", worktree.isMain ? "Main checkout" : describeWorktree(worktree))],
       element(
         "p",
         "lede",
@@ -653,21 +670,17 @@ function renderOverview(context: Context): HTMLElement {
 /* Packages */
 
 function statusCell(info: PackageInfo): HTMLTableCellElement {
-  if (info.errors.length > 0) {
-    const problem = element("span", "status-text danger", icon("ic-circle-alert"), "Fact unreadable");
+  const status = describePackageStatus(info);
+  if (status.kind === "danger") {
+    const problem = statusNode(status);
     problem.title = info.errors.join("\n");
     return element("td", undefined, problem);
   }
-  const status = info.status ?? "";
-  return element("td", "muted", status.charAt(0).toUpperCase() + status.slice(1));
+  return element("td", "muted", status.text);
 }
 
 function releaseText(info: PackageInfo, isMain: boolean): HTMLElement {
-  const release = describeRelease(info);
-  // Every branch carries commits since the last release by design; only on main is that something to act on.
-  return release.isPending && isMain
-    ? element("span", "status-text warning", icon("ic-triangle-alert"), release.text)
-    : element("span", release.text === "Nothing new" ? "faint" : "", release.text);
+  return statusNode(describeReleaseStatus(info, isMain));
 }
 
 /** Branches, pull requests, and issues on a package, as icon counts; only what there is. */
@@ -762,7 +775,7 @@ function renderPackages(context: Context): HTMLElement {
   }
   return page(
     header(
-      ["Packages", element("span", "page-tag", worktree.isMain ? "Main checkout" : nameOf(worktree))],
+      ["Packages", element("span", "page-tag", worktree.isMain ? "Main checkout" : describeWorktree(worktree))],
       element("p", "lede", "Versions and release state as this worktree's hub reports them, with the work on each."),
     ),
     ...packageNotices(context),
@@ -933,7 +946,7 @@ function renderPackage(context: Context, name: string): HTMLElement {
         ...(info.metadata ? [["Catalogs", info.metadata.listed ? "Listed" : "Not listed"] as const] : []),
         ...(links.length === 0 ? [] : [["Links", chips(...links)] as const]),
         ["Status", statusCell(info).textContent || "Unknown"],
-        ["Seen from", context.worktree.isMain ? "Main checkout" : nameOf(context.worktree)],
+        ["Seen from", context.worktree.isMain ? "Main checkout" : describeWorktree(context.worktree)],
       ]),
     );
   }
@@ -959,15 +972,6 @@ function renderPackage(context: Context, name: string): HTMLElement {
 }
 
 /* Package facts */
-
-/** Whether an address from a manifest is a web page, so a link never runs a `javascript:` address. */
-function isWebAddress(value: string | null | undefined): value is string {
-  try {
-    return typeof value === "string" && ["http:", "https:"].includes(new URL(value).protocol);
-  } catch {
-    return false;
-  }
-}
 
 function registryCell(context: Context, info: PackageInfo): HTMLTableCellElement {
   const text = describeRegistry(info, context.state.registry.versions) ?? "";
@@ -1005,20 +1009,7 @@ function commitsGroup(context: Context, commits: readonly UnreleasedCommit[]): H
 }
 
 function documentationGroup(info: PackageInfo): HTMLElement {
-  const missing = info.documentation?.missing ?? [];
-  const stale = info.translations?.stale ?? [];
-  const unsourced = info.translations?.unsourced ?? [];
-  const rows = [
-    ...missing.map((file) => [file, "Missing; hub check requires it", ""] as const),
-    ...stale.map((file) => [file, "Behind its English", info.translations?.staleSources?.[file] ?? ""] as const),
-    ...unsourced.map((file) => [file, "Records no English source, so its drift cannot be judged", ""] as const),
-  ];
-  const summary =
-    info.documentation === undefined
-      ? "This worktree's hub does not report missing documentation files."
-      : info.documentation === null
-        ? "No rule asks this package for documentation files."
-        : "Every required file is present, and every translation follows its English.";
+  const { rows, summary } = describeDocumentation(info);
   return group(
     "Documentation",
     rows.length,
@@ -1030,44 +1021,29 @@ function documentationGroup(info: PackageInfo): HTMLElement {
             ["State", ""],
             ["Follows", ""],
           ],
-          rows.map(([file, state, english]) =>
+          rows.map(({ file, follows, state }) =>
             element(
               "tr",
               undefined,
               rowHeader(element("code", undefined, file)),
               element("td", undefined, state),
-              element("td", "muted", english),
+              element("td", "muted", follows),
             ),
           ),
         ),
   );
 }
 
-const RELEASE_STAGES: Record<NonNullable<ReleaseReadiness["report"]>["next"]["stage"], string> = {
-  cut: "This version is released. The next release starts with a new version:",
-  fix: "Not ready to publish. Fix each of these first:",
-  tag: "Ready. To publish it:",
-  unknown: "The next step cannot be told:",
-};
-
 function releaseCheckCell(check: ReleaseCheck): HTMLElement {
-  switch (check.status) {
-    case "ready":
-      return element("span", "status-text success", icon("ic-circle-check"), "Ready");
-    case "blocked":
-      return element("span", "status-text danger", icon("ic-circle-alert"), "Blocked");
-    default:
-      return element("span", "status-text warning", icon("ic-triangle-alert"), "Unresolved");
-  }
+  return statusNode(describeReleaseCheck(check));
 }
 
-/** A step as text, with the command after its colon set as code, so it reads as something to copy. */
+/** A step as text, with its command set as code, so it reads as something to copy. */
 function stepItem(step: string): HTMLElement {
-  const colon = step.indexOf(": ");
-  const command = colon === -1 ? "" : step.slice(colon + 2);
-  return /^(pnpm|git) /.test(command)
-    ? element("li", undefined, step.slice(0, colon + 1), " ", element("code", undefined, command))
-    : element("li", undefined, step);
+  const { command, text } = describeReleaseStep(step);
+  return command === null
+    ? element("li", undefined, text)
+    : element("li", undefined, text, " ", element("code", undefined, command));
 }
 
 /**
@@ -1076,18 +1052,10 @@ function stepItem(step: string): HTMLElement {
  */
 function releaseGroup(context: Context, name: string): HTMLElement {
   const worktree = context.worktree;
-  const readiness = context.state.releases.find(
-    (candidate) => candidate.worktree === worktree.path && candidate.package === name,
-  );
-  const running = context.state.runs.find(
-    (run) =>
-      run.worktree === worktree.path &&
-      run.package === name &&
-      run.command === RELEASE_COMMAND &&
-      run.exitedAt === null,
-  );
+  const readiness = releaseOf(context.state.releases, worktree.path, name);
+  const running = runningReleaseOf(context.state.runs, worktree.path, name);
   const button = actionButton("Check release readiness", "ic-play", (target) => {
-    void act("/api/runs", { command: RELEASE_COMMAND, package: name, worktree: worktree.path }, target);
+    void act(() => api.startRun({ command: RELEASE_COMMAND, packages: [name], worktree: worktree.path }), target);
   });
   const content: Node[] = [
     element(
@@ -1122,7 +1090,7 @@ function releaseGroup(context: Context, name: string): HTMLElement {
   const report = readiness?.report;
   if (report) {
     content.push(
-      element("p", undefined, RELEASE_STAGES[report.next.stage]),
+      element("p", undefined, describeReleaseStage(report.next.stage)),
       element("ol", undefined, ...report.next.steps.map(stepItem)),
       table(
         [
@@ -1279,13 +1247,7 @@ function sizeGroup(context: Context, info: PackageInfo): HTMLElement {
 
 /** The package as every other worktree's hub reports it, so a branch's change to it reads at a glance. */
 function otherWorktreesGroup(context: Context, name: string): HTMLElement {
-  const others = sorted(context.state.worktrees).flatMap((worktree) => {
-    const info =
-      worktree.path === context.worktree.path
-        ? undefined
-        : worktree.packages?.find((candidate) => candidate.package === name);
-    return info === undefined ? [] : [{ info, worktree }];
-  });
+  const others = otherReports(context.state.worktrees, context.worktree.path, name);
   return group(
     "In other worktrees",
     others.length,
@@ -1302,7 +1264,7 @@ function otherWorktreesGroup(context: Context, name: string): HTMLElement {
             element(
               "tr",
               undefined,
-              rowHeader(link(from(worktree, { name: "package", package: name }), "", nameOf(worktree))),
+              rowHeader(link(from(worktree, { name: "package", package: name }), "", describeWorktree(worktree))),
               element(
                 "td",
                 info.version === context.worktree.packages?.find((p) => p.package === name)?.version ? "muted" : "",
@@ -1364,18 +1326,10 @@ function serversNotice(context: Context): HTMLElement[] {
   return [];
 }
 
-/** What a server runs, as people know it: the package and script `hub` recorded, or the command found. */
-function describeServer(server: Server): string {
-  return server.package === null ? server.command : `${server.package} › ${server.script ?? "?"}`;
-}
-
-const NO_TOKEN =
-  "Open the app from the address it printed, which carries its token, to start or stop servers and checks, or open the editor.";
-
 /** Sends a request that starts or stops something, and says why when the app refuses it. */
-async function act(url: string, body: unknown, button: HTMLButtonElement): Promise<void> {
+async function act(request: () => Promise<ActResult>, button: HTMLButtonElement): Promise<void> {
   button.disabled = true;
-  const result = await api.act(url, body);
+  const result = await request();
   if (!result.ok) {
     alert(result.refusal);
   }
@@ -1402,49 +1356,22 @@ function stopButton(server: Server, where: string): HTMLButtonElement {
     const ports = server.ports.length === 0 ? "" : ` on ${server.ports.map((port) => `:${port}`).join(", ")}`;
     const question = `Stop ${describeServer(server)}${ports} in ${where}?\n\nThis ends process ${server.pid} and every process it started.`;
     if (confirm(question)) {
-      void act("/api/servers/stop", { pid: server.pid }, button);
+      void act(() => api.stopServer({ pid: server.pid }), button);
     }
   });
 }
 
 function startButton(worktree: Worktree, name: string, script: string): HTMLButtonElement {
   return actionButton("Start", "ic-play", (button) => {
-    void act("/api/servers", { package: name, script, worktree: worktree.path }, button);
+    void act(() => api.startServer({ package: name, script, worktree: worktree.path }), button);
   });
 }
 
-/** A server as one row shows it: listed, started by the app, or both. */
-interface ServerRow {
-  server: Server | null;
-  started: StartedServer | null;
-}
-
-/** Every listed server, with the app's start it came from, then the app's starts the list does not show. */
-function serverRowsOf(state: AppState): ServerRow[] {
-  const rows: ServerRow[] = state.servers.servers.map((server) => ({
-    server,
-    started: state.started.find((started) => isStartedAs(server, started)) ?? null,
-  }));
-  for (const started of state.started) {
-    if (!rows.some((row) => row.started === started)) {
-      rows.push({ server: null, started });
-    }
-  }
-  return rows;
-}
-
-function stateCell({ server, started }: ServerRow): HTMLElement {
-  if (server !== null && server.ports.length > 0) {
-    return chips(...server.ports.map((port) => external(`http://localhost:${port}/`, "chip", `:${port}`)));
-  }
-  if (started !== null && started.exitedAt !== null) {
-    return started.isStopped
-      ? element("span", "muted", "Stopped")
-      : started.exitCode === 0 || started.exitCode === null
-        ? element("span", "muted", "Ended")
-        : element("span", "status-text danger", icon("ic-circle-alert"), `Ended with code ${started.exitCode}`);
-  }
-  return element("span", "status-text muted", icon("ic-loader-circle", "spin"), "Starting");
+function stateCell(row: ServerRow): HTMLElement {
+  const status = describeServerState(row);
+  return status.kind === "live"
+    ? chips(...row.server!.ports.map((port) => external(`http://localhost:${port}/`, "chip", `:${port}`)))
+    : statusNode(status);
 }
 
 function rowActions(context: Context, { server, started }: ServerRow, where: string): HTMLElement {
@@ -1466,11 +1393,7 @@ function serverRows(context: Context, rows: readonly ServerRow[], where: string)
     ],
     rows.map((row) => {
       const { server, started } = row;
-      const runs = element(
-        "div",
-        "cell-main",
-        server === null ? `${started!.package} › ${started!.script}` : describeServer(server),
-      );
+      const runs = element("div", "cell-main", describeServerRow(row));
       if (server !== null) {
         runs.title = `${server.command}\nProcess ${server.pid}`;
       }
@@ -1496,15 +1419,8 @@ function renderServers(context: Context): HTMLElement {
   const read = servers.isReading
     ? element("span", "status-text", icon("ic-loader-circle", "spin"), "Listing now")
     : describeAge(servers.readAt, context.now);
-  const byPath = new Map(context.state.worktrees.map((worktree) => [worktree.path.toLowerCase(), worktree]));
   const rows = serverRowsOf(context.state);
-  const groups = new Map<string, ServerRow[]>();
-  for (const row of rows) {
-    const path = row.server?.worktree ?? row.started?.worktree ?? null;
-    const worktree = path === null ? undefined : byPath.get(path.toLowerCase());
-    const name = worktree === undefined ? (path ?? "Worktree unknown") : nameOf(worktree);
-    groups.set(name, [...(groups.get(name) ?? []), row]);
-  }
+  const groups = serverGroups(rows, context.state.worktrees);
   return page(
     header(
       ["Servers"],
@@ -1519,13 +1435,13 @@ function renderServers(context: Context): HTMLElement {
     ...(rows.length === 0 && servers.readAt !== null && servers.unavailable === null
       ? [element("p", "empty", "No development server is running.")]
       : []),
-    ...[...groups].map(([name, list]) => group(name, list.length, serverRows(context, list, name))),
+    ...groups.map(([name, list]) => group(name, list.length, serverRows(context, list, name))),
   );
 }
 
 /** A package's environments in the worktree seen from, each with whether it runs and how to start it. */
 function environmentRows(context: Context, info: PackageInfo): HTMLElement {
-  const where = nameOf(context.worktree);
+  const where = describeWorktree(context.worktree);
   const rows = serverRowsOf(context.state);
   return table(
     [
@@ -1534,19 +1450,8 @@ function environmentRows(context: Context, info: PackageInfo): HTMLElement {
       ["", ""],
     ],
     info.environments.map((script) => {
-      const row = rows.find(
-        ({ server, started }) =>
-          (server !== null &&
-            server.isRegistered &&
-            server.worktree?.toLowerCase() === context.worktree.path.toLowerCase() &&
-            server.package === info.package &&
-            server.script === script) ||
-          (started !== null &&
-            started.worktree === context.worktree.path &&
-            started.package === info.package &&
-            started.script === script),
-      );
-      const isRunning = row !== undefined && (row.server !== null || row.started?.exitedAt === null);
+      const row = environmentRow(rows, { package: info.package, script, worktree: context.worktree.path });
+      const isOn = row !== undefined && isRunning(row);
       return element(
         "tr",
         undefined,
@@ -1559,7 +1464,7 @@ function environmentRows(context: Context, info: PackageInfo): HTMLElement {
             "span",
             "row-actions",
             ...(row === undefined ? [] : [rowActions(context, row, where)]),
-            ...(isRunning ? [] : [startButton(context.worktree, info.package, script)]),
+            ...(isOn ? [] : [startButton(context.worktree, info.package, script)]),
           ),
         ),
       );
@@ -1588,7 +1493,7 @@ function follow(id: string, kind: "servers" | "runs" = "servers"): HTMLPreElemen
     openStream,
     { id, kind },
     {
-      onLines: (lines) => {
+      onLines: ({ lines }) => {
         const isAtEnd = output.scrollHeight - output.scrollTop - output.clientHeight < 8;
         output.textContent = lines.join("\n");
         if (isAtEnd) {
@@ -1625,11 +1530,15 @@ function renderOutput(context: Context, id: string): HTMLElement {
   const title = header(
     [packageName(started.package), element("span", "page-tag", started.script)],
     facts([
-      ["Worktree", worktree === undefined ? started.worktree : nameOf(worktree)],
+      ["Worktree", worktree === undefined ? started.worktree : describeWorktree(worktree)],
       ["Started", describeAge(started.startedAt, context.now)],
       ["State", stateCell(row)],
     ]),
-    rowActions(context, { ...row, started: null }, worktree === undefined ? started.worktree : nameOf(worktree)),
+    rowActions(
+      context,
+      { ...row, started: null },
+      worktree === undefined ? started.worktree : describeWorktree(worktree),
+    ),
   );
   title.prepend(crumb);
   return page(title, follow(id));
@@ -1637,65 +1546,30 @@ function renderOutput(context: Context, id: string): HTMLElement {
 
 /* Checks */
 
-function describeRun(run: Run): string {
-  return `hub ${run.command} ${run.package === null ? "(all packages)" : shortName(run.package)}`;
-}
-
 function runStateCell(run: Run): HTMLElement {
-  if (run.exitedAt === null) {
-    const done = run.steps.filter(({ status }) => status !== "running").length;
-    const progress = run.steps.length === 0 ? "" : `, ${done} of ${run.steps.length} done`;
-    return element("span", "status-text muted", icon("ic-loader-circle", "spin"), `Running${progress}`);
-  }
-  if (run.isStopped) {
-    return element("span", "muted", "Stopped");
-  }
-  return run.exitCode === 0
-    ? element("span", "status-text success", icon("ic-circle-check"), "Passed")
-    : element(
-        "span",
-        "status-text danger",
-        icon("ic-circle-alert"),
-        run.exitCode === null ? "Failed" : `Failed with code ${run.exitCode}`,
-      );
+  return statusNode(describeRunState(run));
 }
 
 function stepStatusCell(step: RunStep): HTMLElement {
-  switch (step.status) {
-    case "running":
-      return element("span", "status-text muted", icon("ic-loader-circle", "spin"), "Running");
-    case "passed":
-      return element("span", "status-text success", icon("ic-circle-check"), "Passed");
-    case "skipped":
-      return element("span", "muted", "Skipped");
-    case "warned":
-      return element("span", "status-text warning", icon("ic-triangle-alert"), "Warned");
-    default:
-      return element(
-        "span",
-        "status-text danger",
-        icon("ic-circle-alert"),
-        step.status === "timed-out" ? "Timed out" : "Failed",
-      );
-  }
+  return statusNode(describeStepStatus(step));
 }
 
 function openButton(worktree: Worktree): HTMLButtonElement {
   return actionButton("Open in editor", "ic-folder-open", (button) => {
-    void act("/api/open", { worktree: worktree.path }, button);
+    void act(() => api.open({ worktree: worktree.path }), button);
   });
 }
 
 function runButton(worktree: Worktree, command: string, name: string | null): HTMLButtonElement {
   return actionButton(command, "ic-play", (button) => {
-    void act("/api/runs", { command, package: name, worktree: worktree.path }, button);
+    void act(() => api.startRun({ command, packages: name === null ? [] : [name], worktree: worktree.path }), button);
   });
 }
 
 function stopRunButton(run: Run): HTMLButtonElement {
   return actionButton("Stop", "ic-square", (button) => {
     if (confirm(`Stop ${describeRun(run)}?\n\nThis ends the run and every process it started.`)) {
-      void act("/api/runs/stop", { id: run.id }, button);
+      void act(() => api.stopRun({ id: run.id }), button);
     }
   });
 }
@@ -1717,7 +1591,7 @@ function runRows(context: Context, runs: readonly Run[]): HTMLElement {
         undefined,
         rowHeader(runStateCell(run)),
         element("td", undefined, element("div", "cell-main", describeRun(run))),
-        element("td", "muted", worktree === undefined ? run.worktree : nameOf(worktree)),
+        element("td", "muted", worktree === undefined ? run.worktree : describeWorktree(worktree)),
         element("td", "muted", describeAge(run.startedAt, context.now)),
         element(
           "td",
@@ -1736,9 +1610,7 @@ function runRows(context: Context, runs: readonly Run[]): HTMLElement {
 
 /** The checks that can run for a package, or the whole worktree, and the runs of them so far. */
 function checksGroup(context: Context, name: string | null): HTMLElement {
-  const runs = context.state.runs
-    .filter((run) => run.worktree === context.worktree.path && run.package === name)
-    .toReversed();
+  const runs = runsFor(context.state.runs, context.worktree.path, name);
   return group(
     "Checks",
     null,
@@ -1755,11 +1627,11 @@ function renderRuns(context: Context): HTMLElement {
       element(
         "p",
         "lede",
-        `Run a check on every package of ${nameOf(context.worktree)}, through its own hub, or on one package from its page. One check runs at a time in each worktree. The app keeps the last runs until it stops.`,
+        `Run a check on every package of ${describeWorktree(context.worktree)}, through its own hub, or on one package from its page. One check runs at a time in each worktree. The app keeps the last runs until it stops.`,
       ),
     ),
     group(
-      `Run in ${nameOf(context.worktree)}`,
+      `Run in ${describeWorktree(context.worktree)}`,
       null,
       element("div", "row-actions", ...RUN_COMMANDS.map((command) => runButton(context.worktree, command, null))),
     ),
@@ -1785,7 +1657,7 @@ function renderRun(context: Context, id: string): HTMLElement {
   const title = header(
     [describeRun(run)],
     facts([
-      ["Worktree", worktree === undefined ? run.worktree : nameOf(worktree)],
+      ["Worktree", worktree === undefined ? run.worktree : describeWorktree(worktree)],
       ["Started", describeAge(run.startedAt, context.now)],
       ["State", runStateCell(run)],
     ]),
@@ -1863,15 +1735,10 @@ function render(): void {
     return;
   }
   const route = parseRoute(location.hash);
-  const worktree =
-    route.worktree === null
-      ? latest.worktrees.find(({ isMain }) => isMain)
-      : latest.worktrees.find(({ path: candidate }) => candidate === route.worktree);
-  let context: Context | null = null;
-  if (worktree !== undefined) {
-    const names = knownPackageNames(worktree, latest.worktrees);
-    context = { names, now: new Date(), route, state: latest, work: workByPackage(latest, names), worktree };
-  }
+  const selection = selectWorktree(latest, route.worktree);
+  const context: Context | null =
+    selection === undefined ? null : { ...selection, now: new Date(), route, state: latest };
+  const worktree = selection?.worktree;
   renderSidebar(context, route);
   const view =
     context === null
@@ -1919,7 +1786,7 @@ function render(): void {
           : route.view.name === "run"
             ? "Check"
             : TITLES[route.view.name];
-    const where = worktree === undefined || worktree.isMain ? "" : `, ${nameOf(worktree)}`;
+    const where = worktree === undefined || worktree.isMain ? "" : `, ${describeWorktree(worktree)}`;
     document.title = `${subject}${where}, CodenHub dev`;
   }
   shownView = key;
@@ -1954,8 +1821,10 @@ connect(openStream, {
 refresh.addEventListener("click", async () => {
   refresh.disabled = true;
   const outcome = await api.refresh();
-  if (outcome === "refused") {
+  if (outcome === "origin") {
     setConnection("lost", "Refresh refused");
+  } else if (outcome === "failed") {
+    setConnection("lost", "Refresh failed");
   } else if (outcome === "unreachable") {
     setConnection("lost", "App unreachable");
   }

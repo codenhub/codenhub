@@ -38,25 +38,48 @@ export function connect(
 }
 
 /**
- * Follows the output of a run or a server the app started, handing on every line kept so far with each
- * batch; `onMissing` runs when the app has no output by that ID. Returns what closes the stream.
+ * What changed in a followed output. A view may render `lines` whole, or apply the change to what it
+ * shows: remove the first `dropped` lines, then add the last `appended` lines of `lines`. A reconnection
+ * drops every line handed on before, since the app answers it with all it kept.
+ */
+export interface OutputUpdate {
+  /** Every line kept, oldest first: a new, frozen array with each update. */
+  lines: readonly string[];
+  /** How many lines at the end of `lines` are new. */
+  appended: number;
+  /** How many lines from the start of the last update's `lines` are no longer kept. */
+  dropped: number;
+}
+
+/**
+ * Follows the output of a run or a server the app started, handing on with each batch every line kept
+ * so far and what changed; `onMissing` runs when the app has no output by that ID. Returns what closes
+ * the stream.
  */
 export function followOutput(
   open: OpenStream,
   { id, kind }: { id: string; kind: "runs" | "servers" },
-  handlers: { onLines: (lines: readonly string[]) => void; onMissing: () => void },
+  handlers: { onLines: (update: OutputUpdate) => void; onMissing: () => void },
 ): () => void {
   const lines: string[] = [];
+  /** How many lines the last update handed on. */
+  let shown = 0;
   const source = open(`/api/${kind}/output?${new URLSearchParams({ id })}`);
+  // The app answers every connection, a reconnection too, with all it kept, so each one starts over.
+  source.addEventListener("open", () => {
+    lines.length = 0;
+  });
   source.addEventListener("lines", (event) => {
-    for (const line of dataOf(event) as string[]) {
-      lines.push(line);
-    }
+    const batch = dataOf(event) as string[];
+    lines.push(...batch);
     lines.splice(0, Math.max(0, lines.length - OUTPUT_LINE_LIMIT));
-    handlers.onLines(lines);
+    const appended = Math.min(batch.length, lines.length);
+    const update = { appended, dropped: shown - (lines.length - appended), lines: Object.freeze([...lines]) };
+    shown = lines.length;
+    handlers.onLines(update);
   });
   source.addEventListener("error", () => {
-    if (source.readyState === CLOSED && lines.length === 0) {
+    if (source.readyState === CLOSED && shown === 0) {
       handlers.onMissing();
     }
   });

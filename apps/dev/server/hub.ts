@@ -130,6 +130,9 @@ export function parseInfoOutput(stdout: string, stderr: string): PackagesResult 
   return "results" in result ? { packages: result.results } : result;
 }
 
+/** Why a worktree's packages cannot be read before `pnpm install`, which the app reads again for until it ends. */
+export const DEPENDENCIES_MISSING = "Dependencies are not installed. Run pnpm install in this worktree.";
+
 /**
  * Asks a worktree's own `hub` for every package it holds.
  * @param worktree Absolute worktree path.
@@ -146,7 +149,7 @@ export async function readPackages(worktree: string, run: Runner): Promise<Packa
   try {
     await access(join(worktree, "node_modules"));
   } catch {
-    return { unavailable: "Dependencies are not installed. Run pnpm install in this worktree." };
+    return { unavailable: DEPENDENCIES_MISSING };
   }
   const result = await run(process.execPath, [entry, "info", "--json"], worktree, 120_000);
   return parseInfoOutput(result.stdout, result.stderr);
@@ -256,20 +259,17 @@ export async function readsEvents(worktree: string, run: Runner): Promise<boolea
  * The command that runs a check through a worktree's own `hub`, which knows that branch's checks.
  * @param worktree Absolute worktree path.
  * @param command `hub` command, from the app's fixed list.
- * @param name Package to run it for, or `null` for the whole worktree.
+ * @param names Packages to run it for; none for the whole worktree.
  * @param hasEvents Whether to ask for events, which the worktree's `hub` must support.
  * @returns The program and its arguments.
  */
 export function runCommand(
   worktree: string,
   command: string,
-  name: string | null,
+  names: readonly string[],
   hasEvents: boolean,
 ): [string, string[]] {
-  return [
-    process.execPath,
-    [join(worktree, HUB_ENTRY), command, ...(name === null ? [] : [name]), ...(hasEvents ? ["--events"] : [])],
-  ];
+  return [process.execPath, [join(worktree, HUB_ENTRY), command, ...names, ...(hasEvents ? ["--events"] : [])]];
 }
 
 /**

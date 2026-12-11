@@ -4,7 +4,6 @@ import type { ScriptCommandOptions } from "./script-command.ts";
 
 const CLOC_EXCLUDED_DIRECTORIES = "node_modules,dist,coverage,test-results,.git";
 const CLOC_EXCLUDED_EXTENSIONS = "md,yaml,json";
-const INTERACTIVE_PACKAGE_SCRIPTS = new Set(["debug", "demo", "preview"]);
 
 /**
  * What help, argument resolution, and the checks before a run read about a command,
@@ -286,7 +285,7 @@ export function resolveCommand(name: string): CommandDefinition {
 
   const fallback = scriptCommand(name, `Run the "${name}" package script.`, async () => ({
     buildsDependencies: SERVER_SCRIPTS.has(name),
-    isInteractive: INTERACTIVE_PACKAGE_SCRIPTS.has(name),
+    isInteractive: SERVER_SCRIPTS.has(name),
   }));
   const definition = toDefinition(fallback);
   return {

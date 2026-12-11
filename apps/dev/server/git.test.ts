@@ -1,3 +1,7 @@
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 import { describe, expect, it } from "vitest";
 
 import {
@@ -9,7 +13,7 @@ import {
   readWorktreeStatus,
   touchedPackages,
 } from "./git.ts";
-import type { Runner } from "./run.ts";
+import { run as runCommand, type Runner } from "./run.ts";
 
 describe("parseWorktreeList", () => {
   it("lists the main checkout first and strips refs/heads/", () => {
@@ -94,6 +98,16 @@ describe("parseStatusPaths", () => {
   it("reads nothing from a clean worktree", () => {
     expect(parseStatusPaths("")).toEqual([]);
   });
+
+  it("also reads the path a rename came from when asked, but never a copy's", () => {
+    const status = ["R  packages/b/y.ts", "packages/a/y.ts", "C  packages/b/z.ts", "packages/a/z.ts", ""].join("\0");
+
+    expect(parseStatusPaths(status, { withSources: true })).toEqual([
+      "packages/b/y.ts",
+      "packages/a/y.ts",
+      "packages/b/z.ts",
+    ]);
+  });
 });
 
 describe("readChangedFiles", () => {
@@ -101,7 +115,7 @@ describe("readChangedFiles", () => {
     const run: Runner = async (_command, args) => ({
       isSuccess: true,
       stderr: "",
-      stdout: args.includes("origin/main...HEAD") ? "packages/a/x.ts\npackages/b/y.ts\n" : "",
+      stdout: args.includes("origin/main...HEAD") ? "packages/a/x.ts\0packages/b/y.ts\0" : "",
     });
 
     expect(await readChangedFiles("/wt", " M packages/a/x.ts\0?? notes.md\0", run)).toEqual([
@@ -110,6 +124,46 @@ describe("readChangedFiles", () => {
       "notes.md",
     ]);
   });
+
+  // About ten git processes, which take seconds on a loaded Windows machine, hence its own timeout.
+  it("lists both sides of a file moved between packages, committed or staged, and non-ASCII names as they are", async () => {
+    const repo = await mkdtemp(join(tmpdir(), "codenhub-dev-git-"));
+    const git = async (...args: string[]): Promise<string> => {
+      const result = await runCommand("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], repo);
+      expect(result.stderr).not.toMatch(/fatal/);
+      return result.stdout;
+    };
+    try {
+      await git("init", "-q", "-b", "main");
+      await mkdir(join(repo, "packages/a"), { recursive: true });
+      await mkdir(join(repo, "packages/b"), { recursive: true });
+      await mkdir(join(repo, "packages/c"), { recursive: true });
+      await writeFile(join(repo, "packages/a/moved.ts"), "export const moved = 'a long enough line to be a rename';\n");
+      await writeFile(
+        join(repo, "packages/a/staged.ts"),
+        "export const staged = 'a long enough line to be a rename';\n",
+      );
+      await git("add", ".");
+      await git("commit", "-q", "-m", "base");
+      await git("switch", "-q", "-c", "feature");
+      await git("mv", "packages/a/moved.ts", "packages/b/moved.ts");
+      await writeFile(join(repo, "packages/c/é.ts"), "export {};\n");
+      await git("add", ".");
+      await git("commit", "-q", "-m", "move");
+      await git("mv", "packages/a/staged.ts", "packages/c/staged.ts");
+      const status = await git("--no-optional-locks", "status", "--porcelain=v1", "-z", "--untracked-files=all");
+
+      expect((await readChangedFiles(repo, status, runCommand))?.toSorted()).toEqual([
+        "packages/a/moved.ts",
+        "packages/a/staged.ts",
+        "packages/b/moved.ts",
+        "packages/c/staged.ts",
+        "packages/c/é.ts",
+      ]);
+    } finally {
+      await rm(repo, { force: true, recursive: true });
+    }
+  }, 60_000);
 
   it("falls back to the local main, and gives up when neither compares", async () => {
     const calls: string[] = [];

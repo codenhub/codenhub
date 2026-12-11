@@ -125,6 +125,21 @@ describe("readPackageReadiness", () => {
     expect(check.detail).toContain("could not report the published version");
   });
 
+  it("gives npm a time limit, and says so when npm does not answer within it", async () => {
+    const run = vi.fn<ReleaseRunner>(async (command) =>
+      command === "npm" ? { didTimeOut: true, isSuccess: false, stdout: "" } : { isSuccess: true, stdout: "" },
+    );
+    const check = await checkFor(createPackage(), { readPack: packed, run }, "version");
+
+    expect(check).toEqual({ detail: "npm did not answer within 30 seconds", status: "unknown" });
+    expect(run).toHaveBeenCalledWith(
+      "npm",
+      ["view", "@fixture/example", "version", "--json"],
+      expect.any(String),
+      30_000,
+    );
+  });
+
   it("reports a failed lookup with non-JSON output as unknown", async () => {
     const run = createFailingRunner("npm error network request to https://registry.npmjs.org failed");
     const check = await checkFor(createPackage(), { readPack: packed, run }, "version");

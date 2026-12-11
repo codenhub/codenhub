@@ -24,30 +24,30 @@ The Node and pnpm versions it runs under are pinned by `engines`, `packageManage
 
 Root scripts map directly onto it:
 
-| Root script          | Command                                  |
-| -------------------- | ---------------------------------------- |
-| `pnpm build`         | `hub build`                              |
-| `pnpm check`         | `hub check`                              |
-| `pnpm clean`         | `hub clean`                              |
-| `pnpm cloc`          | `hub cloc`                               |
-| `pnpm dev`           | `hub dev apps/dev`                       |
-| `pnpm dev:ui`        | `hub dev:ui apps/dev`, after building it |
-| `pnpm format`        | `hub format`                             |
-| `pnpm format:check`  | `hub format`                             |
-| `pnpm format:fix`    | `hub format --fix`                       |
-| `pnpm generate`      | `hub generate`                           |
-| `pnpm lint:check`    | `hub lint`                               |
-| `pnpm lint:fix`      | `hub lint --fix`                         |
-| `pnpm packages`      | `hub list`                               |
-| `pnpm prepare`       | installs git hooks                       |
-| `pnpm status:npm`    | `hub status:npm`                         |
-| `pnpm status:pack`   | `hub status:pack`                        |
-| `pnpm test`          | `hub test`                               |
-| `pnpm test:browser`  | `hub test:browser`                       |
-| `pnpm test:coverage` | `hub test:coverage`                      |
-| `pnpm test:watch`    | `hub test:watch`                         |
-| `pnpm typecheck`     | `hub typecheck`                          |
-| `pnpm verify`        | `hub verify`                             |
+| Root script          | Command               |
+| -------------------- | --------------------- |
+| `pnpm build`         | `hub build`           |
+| `pnpm check`         | `hub check`           |
+| `pnpm clean`         | `hub clean`           |
+| `pnpm cloc`          | `hub cloc`            |
+| `pnpm dev`           | `hub dev apps/dev`    |
+| `pnpm dev:ui`        | `hub dev:ui apps/dev` |
+| `pnpm format`        | `hub format`          |
+| `pnpm format:check`  | `hub format`          |
+| `pnpm format:fix`    | `hub format --fix`    |
+| `pnpm generate`      | `hub generate`        |
+| `pnpm lint:check`    | `hub lint`            |
+| `pnpm lint:fix`      | `hub lint --fix`      |
+| `pnpm packages`      | `hub list`            |
+| `pnpm prepare`       | installs git hooks    |
+| `pnpm status:npm`    | `hub status:npm`      |
+| `pnpm status:pack`   | `hub status:pack`     |
+| `pnpm test`          | `hub test`            |
+| `pnpm test:browser`  | `hub test:browser`    |
+| `pnpm test:coverage` | `hub test:coverage`   |
+| `pnpm test:watch`    | `hub test:watch`      |
+| `pnpm typecheck`     | `hub typecheck`       |
+| `pnpm verify`        | `hub verify`          |
 
 `pnpm dev` starts the [development app](#development-app) rather than every package's `dev` script, since `hub dev` runs one package at a time; a package's own server is `pnpm hub dev <package>`.
 
@@ -55,7 +55,7 @@ Root scripts map directly onto it:
 
 `hub browsers`, `hub assets`, `hub new`, `hub info`, `hub servers`, `hub stop`, `hub release`, `hub publish`, `hub preview:deploy`, and `hub labels` have no root script of their own. They are occasional commands rather than part of a change loop, and they read as what they are through `pnpm hub <command>`. `hub deploy:affected` has none either: `.github/workflows/deploy.yml` runs it, not a contributor.
 
-A command name without its own definition runs the package script of that name, so package-specific scripts such as `dev` and `debug` work without registration. A name that no workspace package defines fails rather than succeeding; see "How a package script is run". Package scripts also accept the package-first form, such as `hub styles dev`, when the first token identifies one package and the second names one of its scripts. `dev`, `debug`, and `preview` keep that package attached to the terminal, stream output as it arrives, and run without the default timeout.
+A command name without its own definition runs the package script of that name, so package-specific scripts such as `dev` and `debug` work without registration. A name that no workspace package defines fails rather than succeeding; see "How a package script is run". Package scripts also accept the package-first form, such as `hub styles dev`, when the first token identifies one package and the second names one of its scripts. `dev`, `debug`, `demo`, `preview`, and `dev:ui` keep that package attached to the terminal, stream output as it arrives, and run without the default timeout.
 
 ## Targets
 
@@ -97,7 +97,7 @@ Every command narrows to one package, including `check` and `generate`. Two gene
 
 Prerequisite builds cover the selected packages and their workspace dependencies. Depending on a package means type-checking against its built declarations, so a run that skipped them would pass on a tree holding stale output and fail on a fresh clone — which is exactly the failure CI reports and a laptop hides. `--no-deps` narrows the build to the selected packages when their dependencies are known to be built, and `--no-build` skips the step entirely. `--deps` is still accepted and now asks for the default.
 
-`hub dev`, `hub debug`, `hub demo`, and `hub preview` build what the selected package imports first, and what the environments nested in it import, but not the package itself or those environments: a server builds or serves its own package from source, and a `debug` script already builds it. A dependency's own nested environments, such as its demo site, are left out too, since the server imports none of them. Without that step a server fails on a fresh clone, or after a pull changes a dependency, with the dependency's `dist` missing or stale. It costs seconds on every start, which `--no-build` skips when the dependencies are known to be built.
+`hub dev`, `hub debug`, `hub demo`, `hub preview`, and `hub dev:ui` build what the selected package imports first, and what the environments nested in it import, but not the package itself or those environments: a server builds or serves its own package from source, and a `debug` script already builds it. A dependency's own nested environments, such as its demo site, are left out too, since the server imports none of them. Without that step a server fails on a fresh clone, or after a pull changes a dependency, with the dependency's `dist` missing or stale. Those builds run at the `--parallel` width and report as `hub build` does, captured and shown only when one fails, since only the server itself needs the terminal; `--verbose` streams them one at a time instead, since two streaming at once would interleave. The step still costs seconds on every start, which `--no-build` skips when the dependencies are known to be built.
 
 `hub build` expands and orders the same way, because a dependency has to be built before the package that imports it whether the build was asked for directly or reached as a prerequisite. `hub build docs` therefore builds what `docs` consumes first, and an unnarrowed `hub build` runs dependency-first rather than in workspace order.
 
@@ -177,7 +177,7 @@ Captured diagnostic output is limited to 12,000 JavaScript string characters per
 
 A package whose scripts legitimately outlast the default declares its own limit as `codenhub.tools.timeout`, a positive number of seconds, up to about 24 days. It replaces the default for that package's script runs, so one slow package does not lengthen the wait on a hung run in every other. It never overrides the command line: `--timeout` and `--no-timeout` apply to every package as typed. `hub check` reports a malformed value as `scripts/timeout`. `@codenhub/styles` declares one, because its local browser step runs three engines in one run, where CI runs one engine per job, and `@codenhub/docs` declares one, because its browser run builds the whole site before its first test. Rejected: raising the default, which lengthens the wait on a hung run everywhere; and a flag-only workaround, which the documented gate, `pnpm verify`, would still fail without.
 
-A package run whose script is still running when it exceeds its limit is killed, together with every process it started: a script runs under a shell, and it is the shell's children that hold the output open, so killing the shell alone would leave the run waiting on them. When the script has already exited but a process it left behind still holds its output pipes, the run is reported with the script's own result once the limit elapses, and that leftover process is not stopped, because it can no longer be found through the script that started it. Reporting it as timed out would misreport a script that finished well inside the limit; waiting for the leftover process would leave the call without an upper bound, which is what the limit is for; and a grace period after exit would be a new timing constant that either truncates slow output or waits needlessly. On Windows `taskkill` ends the tree; elsewhere the tree is read from one `ps` snapshot taken just before the kill, so a process started after that instant is not in it and can outlive the run. This is what keeps one hanging browser-test worker from blocking a whole workspace run. Interactive `dev`, `debug`, `demo`, `preview`, and watch commands stream through one attached terminal and have no timeout or output cap. Native machine-readable results such as `check --json` and `list --json` are not shortened; a captured run requested with `--json` also preserves its complete output. Valid JSON emitted by an underlying tool remains complete even without a hub flag.
+A package run whose script is still running when it exceeds its limit is killed, together with every process it started: a script runs under a shell, and it is the shell's children that hold the output open, so killing the shell alone would leave the run waiting on them. When the script has already exited but a process it left behind still holds its output pipes, the run is reported with the script's own result once the limit elapses, and that leftover process is not stopped, because it can no longer be found through the script that started it. Reporting it as timed out would misreport a script that finished well inside the limit; waiting for the leftover process would leave the call without an upper bound, which is what the limit is for; and a grace period after exit would be a new timing constant that either truncates slow output or waits needlessly. On Windows `taskkill` ends the tree; elsewhere the tree is read from one `ps` snapshot taken just before the kill, so a process started after that instant is not in it and can outlive the run. This is what keeps one hanging browser-test worker from blocking a whole workspace run. Interactive `dev`, `debug`, `demo`, `preview`, `dev:ui`, and watch commands stream through one attached terminal and have no timeout or output cap. Native machine-readable results such as `check --json` and `list --json` are not shortened; a captured run requested with `--json` also preserves its complete output. Valid JSON emitted by an underlying tool remains complete even without a hub flag.
 
 ## Machine-readable output
 
@@ -217,7 +217,7 @@ A selection that matches no package prints the object with empty `results` and `
 - `output` is a chunk a child process printed, as it printed it, with the `stream` it came from and the `package` it runs for, when it runs for one. A chunk need not end at a line break. Packages that run at once interleave their chunks, each naming its own package; a type-check batch covering several packages names none, since each diagnostic names its file.
 - `package-start` and `package-end` bracket a package's script, including the builds that run first, so a run of `test` reports `build` and then `test` for a package. `status` is `passed`, `failed`, `timed-out`, or `skipped`: a package an earlier failure kept from starting, under `--bail` or among the builds, which always stop at the first failure, or a package of a failed type-check batch that no diagnostic names. When the builds fail, the script itself does not run, and its packages report nothing.
 - `summary` holds the rows of the table a terminal run prints for what did not pass.
-- `end` is always the last line. `command` is the command as typed, empty when the command line could not be read, and `outcome` is the same answer as the exit code.
+- `end` is the last line of a run that ends on its own, failed or not. A run that is stopped from outside, by a signal or `taskkill`, or that crashes before it can report, ends without one, so a reader takes a stream that closes without `end` as a run that did not finish. `command` is the command as typed, empty when the command line could not be read, and `outcome` is the same answer as the exit code.
 
 `schemaVersion` follows the rule of the machine-readable result above. A run with `--events` never lets a child write to the terminal, so its output is never shortened and nothing a child prints breaks the line format; a child that would have streamed to the terminal, such as one asked for with `--fix` or `--verbose`, has its output sent as events instead. The shapes are `HubEvent` in `packages/tools/src/reporting/events.ts`.
 
@@ -230,9 +230,9 @@ pnpm hub info error
 pnpm hub info --json --registry
 ```
 
-For each package it reports the manifest version, `description`, and `homepage`, whether it is public, its `codenhub` metadata with defaults applied (status, label, slug, whether catalogs list it, logo, demo address, documented versions), and whether it is on the documentation site. It also reports the development environments it can start (`dev`, `debug`, and `demo`, as `docs/specs/packages-development.md` names them), its translated documents and which have fallen behind their English, with the English each follows, the documentation files `hub check` requires that it lacks, and everything `size.json` records, each export's cost and the bytes per source file included. For a public package, it adds the release position: the newest release tag, the commits that touched the package's directory since, as `hub release --unreleased` lists them, with their hash, date, and subject, and whether the version was raised past that tag. It reports everything it reads, so a consumer never needs a second source for a fact `hub` already holds.
+For each package it reports the manifest version, `description`, and `homepage`, whether it is public, its `codenhub` metadata with defaults applied (status, label, slug, whether catalogs list it, logo, demo address, documented versions), and whether it is on the documentation site. It also reports the development environments it can start (`dev`, `debug`, and `demo`, as `docs/specs/packages-development.md` names them, and `preview`, which serves a site's production build), its translated documents and which have fallen behind their English, with the English each follows, the documentation files `hub check` requires that it lacks, and everything `size.json` records, each export's cost and the bytes per source file included. For a public package, it adds the release position: the newest release tag, the commits that touched the package's directory since, as `hub release --unreleased` lists them, with their hash, date, and subject, and whether the version was raised past that tag. It reports everything it reads, so a consumer never needs a second source for a fact `hub` already holds.
 
-It reads local release tags without fetching them, so it is quick enough to run whenever a view opens; `hub release --unreleased` fetches first and is the answer to trust before a release. It asks npm which version `latest` serves only with `--registry`, because the registry is slow, rate-limits requests, and is unreachable offline.
+It reads local release tags without fetching them, so it is quick enough to run whenever a view opens; `hub release --unreleased` fetches first and is the answer to trust before a release. It asks npm which version `latest` serves only with `--registry`, because the registry is slow, rate-limits requests, and is unreachable offline. A lookup that npm does not answer within 30 seconds is reported as unavailable, saying so, rather than waiting on npm's own retries, which last minutes on a stalled network; `hub release` bounds its version check the same way, and every fetch of release tags from `origin` to two minutes, after which it fails like a fetch that could not reach `origin`.
 
 A fact that cannot be read is reported as unavailable, with the reason in the package's `errors`, and the others are still reported. The run then fails, so a script notices. The entries are `PackageInfo` in `packages/tools/src/workspace/package-info.ts`.
 
@@ -246,7 +246,7 @@ pnpm hub servers --json
 pnpm hub stop 28848
 ```
 
-A server started with `hub dev`, `hub debug`, `hub demo`, or `hub preview` is recorded while it runs, under the repository's shared Git directory, so every worktree sees it. The builds of its dependencies that run first are not. The record is removed when the server exits, and when `hub` itself is interrupted, by Ctrl+C, Ctrl+Break, a closed terminal, or a signal to stop; `hub` then exits with 128 plus the signal's number, as it would have without the record. A record whose process ID now belongs to a process that started after the record was written, which is how a reused ID shows, is not listed and is removed, so `hub stop` never stops the process that took the ID. The list adds every Node process listening on a port, which catches servers started any other way, and names the worktree whose path its command line contains. Its ports are the ones it listens on now, not the ones its configuration asks for, since a server whose port is taken moves to the next free one. Processes other than Node, such as a database, are never listed, and `hub stop` refuses a process ID the list does not show. `hub stop` waits for the process to exit: on Windows it ends the tree with `taskkill`, and elsewhere it asks the tree to stop and kills what is still running five seconds later. A process still running a few seconds after that fails the command, and a recorded server keeps its record. On Windows the list takes a second or two, since its process list comes from PowerShell.
+A server started with `hub dev`, `hub debug`, `hub demo`, `hub preview`, or `hub dev:ui` is recorded while it runs, under the repository's shared Git directory, so every worktree sees it. The builds of its dependencies that run first are not. The record is removed when the server exits, and when `hub` itself is interrupted, by Ctrl+C, Ctrl+Break, a closed terminal, or a signal to stop; `hub` then exits with 128 plus the signal's number, as it would have without the record. Elsewhere than on Windows, it stops the server's process tree before removing the record, as `hub stop` would, since a signal sent to `hub` alone, such as `kill <pid>`, does not reach the server, which would keep running without its record. On Windows these signals are console events the server receives itself. Ending `hub` by force there, with `Stop-Process -Force` or the task manager, cannot be noticed: it ends `hub` and the shell it started, but the server under them keeps running, its record is removed as stale on the next listing, and it is listed again as found once it listens, from where `hub stop` stops it. A record whose process ID now belongs to a process that started after the record was written, which is how a reused ID shows, is not listed and is removed, so `hub stop` never stops the process that took the ID. The list adds every Node process listening on a port, which catches servers started any other way, and names the worktree whose path its command line contains. Its ports are the ones it listens on now, not the ones its configuration asks for, since a server whose port is taken moves to the next free one. Processes other than Node, such as a database, are never listed, and `hub stop` refuses a process ID the list does not show. A Node process found listening whose command line names no worktree is listed, under "worktree unknown", but `hub stop` refuses it too, with the reason in its error: it may be another project's server or a program started for something else, and nothing in the listing says it is this repository's. `hub stop` waits for the process to exit: on Windows it ends the tree with `taskkill`, and elsewhere it asks the tree to stop and kills what is still running five seconds later. A process still running a few seconds after that fails the command, and a recorded server keeps its record. On Windows the list takes a second or two, since its process list comes from PowerShell.
 
 The entries are `Server` in `packages/tools/src/servers/list.ts`; [the development app's architecture](../apps/dev/docs/internal/architecture.md#servers) records why the list works this way.
 

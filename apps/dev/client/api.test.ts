@@ -74,10 +74,10 @@ const unreachable: Fetch = async () => {
   throw new TypeError("Failed to fetch");
 };
 
-describe("act", () => {
+describe("actions", () => {
   it("posts the body as JSON with the token", async () => {
     const { fetch, requests } = fetchWith(() => new Response("", { status: 202 }));
-    expect(await createApi({ fetch, token: "abc" }).act("/api/runs/stop", { id: "7" })).toEqual({ ok: true });
+    expect(await createApi({ fetch, token: "abc" }).stopRun({ id: "7" })).toEqual({ ok: true });
     expect(requests).toEqual([
       {
         init: {
@@ -90,23 +90,50 @@ describe("act", () => {
     ]);
   });
 
+  it("posts each action to its own address, with the body its type names", async () => {
+    const { fetch, requests } = fetchWith(() => new Response("", { status: 202 }));
+    const api = createApi({ fetch, token: "abc" });
+    await api.startServer({ package: "a", script: "dev", worktree: "/repo" });
+    await api.stopServer({ pid: 42 });
+    await api.startRun({ command: "test", packages: ["a", "b"], worktree: "/repo" });
+    await api.open({ worktree: "/repo" });
+    // @ts-expect-error -- a server is stopped by its process ID, which the app would refuse anything else for
+    await api.stopServer({ id: "42" });
+
+    expect(requests.map(({ init, url }) => `${url} ${String(init?.body)}`)).toEqual([
+      '/api/servers {"package":"a","script":"dev","worktree":"/repo"}',
+      '/api/servers/stop {"pid":42}',
+      '/api/runs {"command":"test","packages":["a","b"],"worktree":"/repo"}',
+      '/api/open {"worktree":"/repo"}',
+      '/api/servers/stop {"id":"42"}',
+    ]);
+  });
+
   it("sends an empty token when the page has none, so the app answers why", async () => {
     const { fetch, requests } = fetchWith(() => new Response("", { status: 202 }));
-    await createApi({ fetch, token: null }).act("/api/open", {});
+    await createApi({ fetch, token: null }).open({ worktree: "/repo" });
     expect(requests[0]?.init?.headers).toEqual({ "content-type": "application/json", "x-codenhub-token": "" });
   });
 
   it.each([
-    [401, "Open the app from the address it printed, which carries its token."],
-    [409, "A check is already running in that worktree."],
-  ])("answers a %i with the app's own words", async (status, text) => {
+    [401, "token", "Open the app from the address it printed, which carries its token."],
+    [403, "origin", "Requests that change something are accepted only from the app's own page."],
+    [409, "refused", "A check is already running in that worktree."],
+    [400, "refused", "Send a JSON body with the ID of the run to stop."],
+    [500, "refused", "Something failed; the terminal running the app says what."],
+  ] as const)("answers a %i with the app's own words, and why as %s", async (status, reason, text) => {
     const { fetch } = fetchWith(() => new Response(text, { status }));
-    expect(await createApi({ fetch, token: "abc" }).act("/api/runs", {})).toEqual({ ok: false, refusal: text });
+    expect(await createApi({ fetch, token: "abc" }).stopRun({ id: "1" })).toEqual({
+      ok: false,
+      reason,
+      refusal: text,
+    });
   });
 
   it("says the app could not be reached when the request fails", async () => {
-    expect(await createApi({ fetch: unreachable, token: "abc" }).act("/api/runs", {})).toEqual({
+    expect(await createApi({ fetch: unreachable, token: "abc" }).stopRun({ id: "1" })).toEqual({
       ok: false,
+      reason: "unreachable",
       refusal: "The app could not be reached.",
     });
   });
@@ -115,7 +142,8 @@ describe("act", () => {
 describe("refresh", () => {
   it.each([
     [202, "accepted"],
-    [403, "refused"],
+    [403, "origin"],
+    [500, "failed"],
   ] as const)("answers a %i as %s", async (status, outcome) => {
     const { fetch, requests } = fetchWith(() => new Response("", { status }));
     expect(await createApi({ fetch, token: null }).refresh()).toBe(outcome);

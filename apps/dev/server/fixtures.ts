@@ -47,7 +47,7 @@ export function run(fields: Partial<Run> = {}): Run {
     hasSteps: true,
     id: "1",
     isStopped: false,
-    package: null,
+    packages: [],
     startedAt: "2026-12-09T12:00:00.000Z",
     steps: [],
     worktree: "/repo",

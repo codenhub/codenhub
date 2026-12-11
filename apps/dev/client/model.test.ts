@@ -1,14 +1,25 @@
 import { describe, expect, it } from "vitest";
 
-import { packageInfo, worktree } from "../server/fixtures.ts";
-import type { GitHubState, Issue, PullRequest } from "../shared/types.ts";
+import { appState, packageInfo, run, server, worktree } from "../server/fixtures.ts";
+import type { GitHubState, Issue, PullRequest, ReleaseReadiness, StartedServer } from "../shared/types.ts";
 import {
+  environmentRow,
+  isRunFor,
+  isRunning,
+  isWebAddress,
   knownPackageNames,
+  otherReports,
   packagesChangedBy,
   packagesOfIssue,
   packagesOfPullRequest,
   pullRequestOf,
-  shortName,
+  releaseOf,
+  runningReleaseOf,
+  runsFor,
+  selectWorktree,
+  serverGroups,
+  serverRowsOf,
+  sortWorktrees,
   workByPackage,
 } from "./model.ts";
 
@@ -40,12 +51,6 @@ const github = (fields: Partial<GitHubState>): GitHubState => ({
   pullRequests: [],
   readAt: null,
   ...fields,
-});
-
-describe("shortName", () => {
-  it("drops the scope, and leaves an unscoped name alone", () => {
-    expect([shortName("@codenhub/styles"), shortName("frisket")]).toEqual(["styles", "frisket"]);
-  });
 });
 
 describe("packagesOfIssue", () => {
@@ -167,5 +172,210 @@ describe("knownPackageNames", () => {
 
     expect(knownPackageNames(branch, [branch, worktree({ packages: null })])).toEqual([]);
     expect(knownPackageNames(branch, [branch])).toEqual([]);
+  });
+});
+
+const started = (fields: Partial<StartedServer> = {}): StartedServer => ({
+  exitCode: null,
+  exitedAt: null,
+  id: "s1",
+  isStopped: false,
+  package: "@codenhub/error",
+  script: "dev",
+  startedAt: "2026-12-09T12:00:00.000Z",
+  worktree: "/repo",
+  ...fields,
+});
+
+describe("selectWorktree", () => {
+  const main = worktree({ packages: [packageInfo({ package: "@codenhub/styles" })] });
+  const branch = worktree({
+    branch: "feat/x",
+    isMain: false,
+    packages: [packageInfo({ package: "@codenhub/icons" })],
+    path: "/wt",
+    touched: ["@codenhub/icons"],
+  });
+  const state = { github: github({}), worktrees: [branch, main] };
+
+  it("selects the main checkout when the address names no worktree", () => {
+    expect(selectWorktree(state, null)?.worktree).toBe(main);
+  });
+
+  it("selects the worktree the address names, with its package names and the work on each", () => {
+    const selection = selectWorktree(state, "/wt");
+    expect(selection?.worktree).toBe(branch);
+    expect(selection?.names).toEqual(["@codenhub/icons"]);
+    expect(selection?.work.get("@codenhub/icons")?.branches).toEqual([branch]);
+  });
+
+  it("selects nothing when no worktree has that path", () => {
+    expect(selectWorktree(state, "/gone")).toBeUndefined();
+  });
+});
+
+describe("sortWorktrees", () => {
+  it("puts the main checkout first, then the others by name, detached ones by their commit", () => {
+    const main = worktree({ branch: "main" });
+    const b = worktree({ branch: "feat/b", isMain: false, path: "/b" });
+    const a = worktree({ branch: "feat/a", isMain: false, path: "/a" });
+    const detached = worktree({ branch: null, head: "1234567890", isMain: false, path: "/d" });
+    expect(sortWorktrees([b, detached, a, main])).toEqual([main, detached, a, b]);
+  });
+});
+
+describe("isWebAddress", () => {
+  it("takes only http and https addresses", () => {
+    expect(["https://coden.agency", "http://localhost:4321/"].map(isWebAddress)).toEqual([true, true]);
+    expect(["javascript:alert(1)", "data:text/html,x", "not a url", null, undefined].map(isWebAddress)).toEqual([
+      false,
+      false,
+      false,
+      false,
+      false,
+    ]);
+  });
+});
+
+describe("otherReports", () => {
+  it("lists the package as every other worktree reports it, main checkout first, skipping those without it", () => {
+    const info = packageInfo({ version: "1.0.0" });
+    const main = worktree({ packages: [info] });
+    const seen = worktree({ branch: "feat/a", isMain: false, packages: [info], path: "/a" });
+    const other = worktree({
+      branch: "feat/b",
+      isMain: false,
+      packages: [packageInfo({ version: "1.1.0" })],
+      path: "/b",
+    });
+    const without = worktree({ branch: "feat/c", isMain: false, packages: null, path: "/c" });
+    expect(otherReports([other, without, seen, main], "/a", "@codenhub/error")).toEqual([
+      { info, worktree: main },
+      { info: other.packages![0], worktree: other },
+    ]);
+  });
+});
+
+describe("serverRowsOf", () => {
+  it("joins each listed server with the app's running start of it, then adds starts the list lacks", () => {
+    const listed = server();
+    const found = server({ isRegistered: false, package: null, pid: 9, script: null, worktree: null });
+    const running = started();
+    const ended = started({ exitCode: 1, exitedAt: "2026-12-09T12:05:00.000Z", id: "s2", script: "preview" });
+    const state = appState({
+      servers: { error: null, isReading: false, readAt: null, servers: [listed, found], unavailable: null },
+      started: [ended, running],
+    });
+    expect(serverRowsOf(state)).toEqual([
+      { server: listed, started: running },
+      { server: found, started: null },
+      { server: null, started: ended },
+    ]);
+  });
+
+  it("leaves a start that ended apart from a server listed for the same environment", () => {
+    const listed = server();
+    const ended = started({ exitCode: 0, exitedAt: "2026-12-09T12:05:00.000Z" });
+    const state = appState({
+      servers: { error: null, isReading: false, readAt: null, servers: [listed], unavailable: null },
+      started: [ended],
+    });
+    expect(serverRowsOf(state)).toEqual([
+      { server: listed, started: null },
+      { server: null, started: ended },
+    ]);
+  });
+});
+
+describe("serverGroups", () => {
+  it("groups rows by their worktree's name, its path when not listed, or as unknown", () => {
+    const branch = worktree({ branch: "feat/a", isMain: false, path: "/a" });
+    const inMain = { server: server(), started: null };
+    const inBranch = { server: null, started: started({ worktree: "/a" }) };
+    const removed = { server: server({ pid: 2, worktree: "/gone" }), started: null };
+    const unknown = { server: server({ isRegistered: false, pid: 3, worktree: null }), started: null };
+    const again = { server: server({ pid: 4 }), started: null };
+    expect(serverGroups([inMain, inBranch, removed, unknown, again], [worktree(), branch])).toEqual([
+      ["main", [inMain, again]],
+      ["feat/a", [inBranch]],
+      ["/gone", [removed]],
+      ["Worktree unknown", [unknown]],
+    ]);
+  });
+});
+
+describe("environmentRow", () => {
+  const where = { package: "@codenhub/error", script: "dev", worktree: "/repo" };
+
+  it("finds the environment's registered server, or the app's start of it", () => {
+    const listed = { server: server(), started: null };
+    const start = { server: null, started: started() };
+    expect(environmentRow([listed], where)).toBe(listed);
+    expect(environmentRow([start], where)).toBe(start);
+  });
+
+  it("does not take a found server, another script, or another worktree", () => {
+    const rows = [
+      { server: server({ isRegistered: false }), started: null },
+      { server: server({ script: "preview" }), started: null },
+      { server: null, started: started({ worktree: "/a" }) },
+    ];
+    expect(environmentRow(rows, where)).toBeUndefined();
+  });
+});
+
+describe("isRunning", () => {
+  it("counts a listed server and a start that has not ended", () => {
+    expect(isRunning({ server: server(), started: null })).toBe(true);
+    expect(isRunning({ server: null, started: started() })).toBe(true);
+    expect(isRunning({ server: null, started: started({ exitedAt: "2026-12-09T12:05:00.000Z" }) })).toBe(false);
+  });
+});
+
+describe("runs of a package", () => {
+  const whole = run({ id: "1" });
+  const alone = run({ id: "2", packages: ["@codenhub/error"] });
+  const several = run({ id: "3", packages: ["@codenhub/error", "@codenhub/icons"] });
+  const elsewhere = run({ id: "4", packages: ["@codenhub/error"], worktree: "/a" });
+
+  it("takes a run that covers a package, or one for the whole worktree", () => {
+    expect([whole, alone, several].map((candidate) => isRunFor(candidate, "@codenhub/error"))).toEqual([
+      false,
+      true,
+      true,
+    ]);
+    expect([whole, alone, several].map((candidate) => isRunFor(candidate, null))).toEqual([true, false, false]);
+  });
+
+  it("lists a worktree's runs for it, newest first", () => {
+    const later = run({ id: "5", packages: ["@codenhub/error"] });
+    expect(runsFor([whole, alone, several, elsewhere, later], "/repo", "@codenhub/error")).toEqual([
+      later,
+      several,
+      alone,
+    ]);
+  });
+
+  it("finds the release readiness check running for a package in a worktree", () => {
+    const check = run({ command: "release", exitCode: null, exitedAt: null, id: "6", packages: ["@codenhub/error"] });
+    const done = run({ command: "release", id: "7", packages: ["@codenhub/error"] });
+    const test = run({ exitCode: null, exitedAt: null, id: "8", packages: ["@codenhub/error"] });
+    expect(runningReleaseOf([done, test, check], "/repo", "@codenhub/error")).toBe(check);
+    expect(runningReleaseOf([done, test], "/repo", "@codenhub/error")).toBeUndefined();
+  });
+
+  it("finds a package's last release readiness report in a worktree", () => {
+    const report = (worktreePath: string, name: string): ReleaseReadiness => ({
+      error: null,
+      package: name,
+      readAt: "2026-12-09T12:00:00.000Z",
+      report: null,
+      runId: "1",
+      worktree: worktreePath,
+    });
+    const mine = report("/repo", "@codenhub/error");
+    expect(releaseOf([report("/a", "@codenhub/error"), report("/repo", "x"), mine], "/repo", "@codenhub/error")).toBe(
+      mine,
+    );
   });
 });
