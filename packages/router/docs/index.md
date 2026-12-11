@@ -38,12 +38,13 @@ function Layout() {
 
 const Home = () => <h1>Welcome back</h1>;
 const Notes = () => <h1>All notes</h1>;
+const NotFound = () => <h1>Page not found</h1>;
 
 const router = createRouter({
   routes: [
     route("/", {
       component: Layout,
-      children: [route("/", { component: Home }), route("/notes", { component: Notes })],
+      children: [route("/", { component: Home }), route("/notes", { component: Notes }), route("/*", { component: NotFound })],
     }),
   ],
 });
@@ -57,7 +58,7 @@ declare module "@codenhub/router" {
 createRoot(document.querySelector("#root")!).render(<RouterProvider router={router} />);
 ```
 
-`RouterProvider` starts the router, renders the layout, and renders the matching page where the layout puts `<Outlet />`. The `Register` declaration is what makes `<Link to="/nots">` a type error. Declare it once, next to the router.
+`RouterProvider` starts the router, renders the layout, and renders the matching page where the layout puts `<Outlet />`. The `/*` route catches every path the others do not match. Without it, a URL no route matches is left to the server; when the server answers every path with the app's page, as most static hosts do, that page then renders nothing. The `Register` declaration is what makes `<Link to="/nots">` a type error. Declare it once, next to the router.
 
 ## Requirements
 

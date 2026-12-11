@@ -21,6 +21,7 @@ export type {
   RouteOptions,
   RoutePattern,
   RouteSearch,
+  RouteTarget,
   Router,
   RouterListener,
   RouterLocation,

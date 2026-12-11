@@ -2,8 +2,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { RouterError } from "./errors";
+import { asNavigation, FakeNavigation } from "./memory-navigation";
 import { createRouter, route } from "./router";
-import { asNavigation, FakeNavigation } from "./test-support";
 import type { AnyRoute, RouterState } from "./types";
 
 const routes = [
@@ -56,6 +56,16 @@ describe("createRouter", () => {
 
   it("rejects a basePath that is not a path", () => {
     expect(() => createRouter({ routes: [], basePath: "app" })).toThrow(
+      expect.objectContaining({ code: "router.invalid_route" }),
+    );
+  });
+
+  it("drops a trailing slash from basePath, as Vite's BASE_URL spells it", () => {
+    expect(createRouter({ basePath: "/app/", routes: [] }).basePath).toBe("/app");
+  });
+
+  it.each(["//", "/app//"])("rejects basePath %s, whose last segment is empty", (basePath) => {
+    expect(() => createRouter({ basePath, routes: [] })).toThrow(
       expect.objectContaining({ code: "router.invalid_route" }),
     );
   });
@@ -164,6 +174,49 @@ describe("intercepting navigations", () => {
     expect(navigation.loads).toEqual([]);
     expect(patternsOf(router.getState())).toEqual(["/users", "/users/:id"]);
     expect(states.at(-1)).toBe(router.getState());
+  });
+
+  it("keeps scroll and focus where they are when only the query changes, so a filter input keeps working", async () => {
+    const { navigation, start } = setup({ url: "https://app.test/users?q=a" });
+    start();
+    await navigation.navigate("https://app.test/users?q=ab", { history: "replace" }).finished;
+    await navigation.navigate("https://app.test/users/?q=abc").finished;
+    expect(navigation.interceptions.map(({ scroll, focusReset }) => [scroll, focusReset])).toEqual([
+      ["manual", "manual"],
+      ["manual", "manual"],
+    ]);
+  });
+
+  it("lets the browser scroll to a new fragment and restore scroll on back and forward on the same page", async () => {
+    const { navigation, start } = setup({ url: "https://app.test/users?q=a" });
+    start();
+    await navigation.navigate("https://app.test/users?q=b#top").finished;
+    await navigation.navigate("https://app.test/users?q=c").finished;
+    await navigation.back().finished;
+    expect(navigation.interceptions.map(({ scroll }) => scroll)).toEqual([
+      "after-transition",
+      "after-transition",
+      "after-transition",
+    ]);
+  });
+
+  it("keeps params and search values that did not change as the same objects", async () => {
+    const { navigation, router, start } = setup({ url: "https://app.test/users/1?q=a" });
+    start();
+    const [layout, leaf] = router.getState().matches;
+    const layoutSearch = layout?.search;
+    const leafSearch = leaf?.search;
+    await navigation.navigate("https://app.test/users/1?q=a#x").finished;
+    await navigation.navigate("https://app.test/users/1?q=a&tab=profile").finished;
+    const [nextLayout, nextLeaf] = router.getState().matches;
+    expect(nextLayout?.params).toBe(layout?.params);
+    expect(nextLayout?.search).toBe(layoutSearch);
+    expect(nextLeaf?.search).toBe(leafSearch);
+    await navigation.navigate("https://app.test/users/2?q=a&tab=posts").finished;
+    const [lastLayout, lastLeaf] = router.getState().matches;
+    expect(lastLayout?.search).toBe(layoutSearch);
+    expect(lastLeaf?.params).not.toBe(layout?.params);
+    expect(lastLeaf?.search).toEqual({ q: "a", tab: "posts" });
   });
 
   it("notifies once per navigation", async () => {
@@ -628,6 +681,16 @@ describe("block", () => {
     const unload = new Event("beforeunload", { cancelable: true });
     globalThis.dispatchEvent(unload);
     expect(unload.defaultPrevented).toBe(true);
+  });
+
+  it("asks every blocker, so each knows whether it is the one holding", async () => {
+    const { navigation, router, start } = setup();
+    start();
+    const second = vi.fn(() => false);
+    router.block(() => true);
+    router.block(second);
+    await navigation.navigate("https://app.test/users").committed.catch(() => {});
+    expect(second).toHaveBeenCalledOnce();
   });
 
   it("removes each registration of the same blocker separately", async () => {

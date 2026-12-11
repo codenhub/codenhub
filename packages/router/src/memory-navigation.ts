@@ -1,6 +1,6 @@
-// A Navigation API stand-in for unit tests, since jsdom has none. It models what the router relies on:
-// the `navigate` event with `intercept()` and `preventDefault()`, `currententrychange` on commit, and the
-// `committed` and `finished` promises. Browser tests cover the real API.
+// An in-memory Navigation API for tests, since jsdom has none, published as `@codenhub/router/testing`. It models
+// what the router relies on: the `navigate` event with `intercept()` and `preventDefault()`, `currententrychange`
+// on commit, and the `committed` and `finished` promises. Browser tests cover the real API.
 
 interface Entry {
   readonly url: string;
@@ -48,6 +48,8 @@ export class FakeNavigation extends EventTarget {
   private entries: Entry[];
   private index = 0;
   private nextKey = 1;
+  // Aborts the navigation whose handlers are still running, as a newer navigation does in browsers.
+  private abortOngoing: (() => void) | null = null;
 
   constructor(url = "https://app.test/") {
     super();
@@ -120,6 +122,22 @@ export class FakeNavigation extends EventTarget {
     return this.traverseTo(entry.key);
   }
 
+  forward(): FakeResult {
+    const entry = this.entries[this.index + 1];
+    if (entry === undefined) {
+      throw new Error("No entry to go forward to.");
+    }
+    return this.traverseTo(entry.key);
+  }
+
+  get canGoBack(): boolean {
+    return this.index > 0;
+  }
+
+  get canGoForward(): boolean {
+    return this.index < this.entries.length - 1;
+  }
+
   traverseTo(key: string, options: { info?: unknown } = {}): FakeResult {
     const entry = this.entries.find((candidate) => candidate.key === key);
     if (entry === undefined) {
@@ -172,6 +190,9 @@ export class FakeNavigation extends EventTarget {
   }
 
   private run(init: FakeNavigateEventInit): FakeResult {
+    this.abortOngoing?.();
+    this.abortOngoing = null;
+    const controller = new AbortController();
     const handlers: NavigationInterceptHandler[] = [];
     let isPrevented = false;
     const event = Object.assign(new Event("navigate", { cancelable: init.isCancelable }), {
@@ -183,6 +204,7 @@ export class FakeNavigation extends EventTarget {
       formData: init.formData ?? null,
       info: init.info,
       userInitiated: false,
+      signal: controller.signal,
       intercept: (options: NavigationInterceptOptions = {}) => {
         this.interceptions.push({ url: init.url, scroll: options.scroll, focusReset: options.focusReset });
         if (options.handler !== undefined) {
@@ -210,10 +232,27 @@ export class FakeNavigation extends EventTarget {
     }
     this.commit(init);
     const entry = this.currentEntry as unknown as NavigationHistoryEntry;
-    const finished = (async (): Promise<NavigationHistoryEntry> => {
-      await Promise.all(handlers.map((handler) => handler()));
-      return entry;
-    })();
+    const finished = new Promise<NavigationHistoryEntry>((resolve, reject) => {
+      const abort = (): void => {
+        controller.abort(abortError());
+        reject(abortError());
+      };
+      this.abortOngoing = abort;
+      // A handler that settles after a newer navigation began neither settles this one again nor clears
+      // the newer one.
+      void (async () => {
+        try {
+          await Promise.all(handlers.map((handler) => handler()));
+          resolve(entry);
+        } catch (error) {
+          reject(error);
+        } finally {
+          if (this.abortOngoing === abort) {
+            this.abortOngoing = null;
+          }
+        }
+      })();
+    });
     return { committed: Promise.resolve(entry), finished: handled(finished) };
   }
 }

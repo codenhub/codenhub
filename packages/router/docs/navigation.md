@@ -16,6 +16,18 @@ const isDone = await router.navigate("/notes/:id", { params: { id: "42" }, repla
 
 It resolves to `true` once the navigation finishes, after the new page has rendered, and to `false` when the navigation did not happen: a blocker held it, or a newer navigation replaced it. It rejects with a `RouterError` for a mistake in the call: `router.invalid_target` when the URL cannot be built, such as an empty required param or a search value that is an object, and `router.unsupported_browser` without the Navigation API. It also rejects with a `subscribe` listener's own error when that listener throws or rejects while the new page renders.
 
+To send someone back to a URL the app stored, such as the page they were on before signing in, navigate the Navigation API to it directly. The router handles it like a link to that URL. Resolve the stored value and check where it leads first, so a crafted link cannot send users to another site. A prefix check is not enough: browsers read `/\evil.example` as another host.
+
+```ts
+const stored = new URLSearchParams(location.search).get("returnTo") ?? "/";
+const returnTo = new URL(router.basePath + stored, location.origin);
+if (returnTo.origin === location.origin) {
+  navigation.navigate(returnTo.href);
+}
+```
+
+`router.navigate` takes patterns, not URLs, so a typo in a pattern stays a type error.
+
 `router.href(pattern, options)` builds the same URL as a string, without navigating, and `router.match(path)` returns the route chain an app-local path such as `/notes/42?mode=edit` would render, or an empty array when nothing matches.
 
 ## Apps under a base path
@@ -25,6 +37,8 @@ When the app lives under a path such as `https://example.com/app/`, pass `basePa
 ```ts
 const router = createRouter({ routes, basePath: "/app" });
 ```
+
+A trailing slash is accepted, so `basePath: import.meta.env.BASE_URL` works with Vite's `base: "/app/"`.
 
 Patterns stay relative to it: `/notes/:id` matches `/app/notes/42`, every href includes the prefix, and `useRoute(...).pathname` leaves it out. URLs outside the base path are not routed, so links to the rest of the site are ordinary page loads. `href("/")` is `/app`.
 
@@ -47,7 +61,7 @@ function NoteEditor() {
 }
 ```
 
-`proceed()` runs the navigation again past every blocker; `cancel()` drops it. Either way, `blocked` goes back to `null`. Without React, `router.block(blocker)` registers a blocker, returns a function that removes it, and the held navigation is `router.getState().blocked`.
+`proceed()` runs the navigation again past every blocker; `cancel()` drops it. Either way, `blocked` goes back to `null`. Each `useBlocker` returns only the navigations its own `when` held, so two forms on one page each show their dialog only when they are the one with unsaved changes. Without React, `router.block(blocker)` registers a blocker, returns a function that removes it, and the held navigation is `router.getState().blocked`.
 
 Instead of a boolean, `when` can be a function of the destination `URL`, deciding per navigation, such as letting the editor's own tabs through:
 
@@ -78,5 +92,7 @@ const unsubscribe = router.subscribe(async (state) => {
   await render(state.matches);
 });
 ```
+
+A route's own fields, such as a view to render, are added by augmenting `RouteOptions`, as `@codenhub/router/react` adds `component`; [Reading the route](react.md#reading-the-route) shows the declaration. Each match exposes them as `match.route.options`.
 
 When a listener returns a promise, as above, the navigation finishes only once it settles, so the browser restores scroll and moves focus after the new page is on screen. `start()` calls may nest, and handling stops when each returned function has been called. Without the Navigation API, `start()` throws `router.unsupported_browser`.

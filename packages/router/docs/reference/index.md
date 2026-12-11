@@ -285,8 +285,8 @@ export interface Router<Routes extends readonly AnyRoute[] = readonly AnyRoute[]
     start(): () => void;
     getState(): RouterState;
     subscribe(listener: RouterListener): () => void;
-    navigate<P extends RoutePattern<Router<Routes>>>(to: P, ...args: TargetArgs<NavigateOptions<Router<Routes>, P>, P>): Promise<boolean>;
-    href<P extends RoutePattern<Router<Routes>>>(to: P, ...args: TargetArgs<TargetOptions<Router<Routes>, P>, P>): string;
+    navigate<P extends RouteTarget<Router<Routes>>>(to: P, ...args: TargetArgs<NavigateOptions<Router<Routes>, P>, P>): Promise<boolean>;
+    href<P extends RouteTarget<Router<Routes>>>(to: P, ...args: TargetArgs<TargetOptions<Router<Routes>, P>, P>): string;
     match(path: string): readonly RouteMatch[];
     block(blocker: Blocker): () => void;
 }
@@ -331,7 +331,7 @@ The current state. The same object is returned until the state changes. Before `
 #### Router › href
 
 ```ts
-href<P extends RoutePattern<Router<Routes>>>(to: P, ...args: TargetArgs<TargetOptions<Router<Routes>, P>, P>): string;
+href<P extends RouteTarget<Router<Routes>>>(to: P, ...args: TargetArgs<TargetOptions<Router<Routes>, P>, P>): string;
 ```
 
 Builds the href of a route, including `basePath`.
@@ -351,7 +351,7 @@ Matches an app-local path, such as `/users/42?tab=posts`, without navigating.
 #### Router › navigate
 
 ```ts
-navigate<P extends RoutePattern<Router<Routes>>>(to: P, ...args: TargetArgs<NavigateOptions<Router<Routes>, P>, P>): Promise<boolean>;
+navigate<P extends RouteTarget<Router<Routes>>>(to: P, ...args: TargetArgs<NavigateOptions<Router<Routes>, P>, P>): Promise<boolean>;
 ```
 
 Navigates to a route.
@@ -519,16 +519,18 @@ Param values a match exposes for a pattern: optional params may be `undefined`, 
 ### PathParamsInput
 
 ```ts
-export type PathParamsInput<P extends string> = string extends P ? Readonly<Record<string, string | undefined>> : Simplify<{
-    readonly [K in RequiredName<Segments<P>>]: string;
+export type PathParamsInput<P extends string> = string extends P ? Readonly<Record<string, string | number | undefined> & {
+    "*"?: string | undefined;
+}> : Simplify<{
+    readonly [K in RequiredName<Segments<P>>]: string | number;
 } & {
-    readonly [K in OptionalName<Segments<P>>]?: string | undefined;
+    readonly [K in OptionalName<Segments<P>>]?: string | number | undefined;
 } & ("*" extends Segments<P> ? {
     readonly "*"?: string | undefined;
 } : unknown)>;
 ```
 
-Param values accepted to build a path for a pattern: optional params and `*` may be left out.
+Param values accepted to build a path for a pattern: optional params and `*` may be left out, and a named param may be a finite number, written as its decimal string.
 
 ### RegisteredRouter
 
@@ -583,6 +585,16 @@ export type RouteSearch<R extends AnyRouter, P extends string> = string extends 
 ```
 
 The merged search values of a route and its parents.
+
+### RouteTarget
+
+```ts
+export type RouteTarget<R extends AnyRouter = RegisteredRouter> = Extract<RouteEntry<R>, {
+    isTarget: true;
+}>["pattern"];
+```
+
+Every full pattern a URL can match, which links and navigations accept: a route without children, or one whose `"/"` child shares its URL. `string` for an untyped router.
 
 ### SearchValue
 
@@ -648,12 +660,10 @@ Not exported; declared in `src/types.ts`.
 ### Entries
 
 ```ts
-type Entries<R, Prefix extends string, ParentSearch> = IsAny<R> extends true ? {
-    readonly pattern: string;
-    readonly search: Readonly<Record<string, unknown>>;
-} : R extends Route<infer Pattern, infer Children, infer Search> ? {
+type Entries<R, Prefix extends string, ParentSearch> = IsAny<R> extends true ? UntypedEntry : R extends Route<infer Pattern, infer Children, infer Search> ? {
     readonly pattern: JoinPatterns<Prefix, Pattern>;
     readonly search: MergeSearch<ParentSearch, Search>;
+    readonly isTarget: [Children[number]] extends [never] ? true : false;
 } | Entries<Children[number], JoinPatterns<Prefix, Pattern>, MergeSearch<ParentSearch, Search>> : never;
 ```
 
@@ -714,10 +724,15 @@ Not exported; declared in `src/pattern.ts`.
 ### RouteEntry
 
 ```ts
-type RouteEntry<R extends AnyRouter> = IsAny<R["routes"]> extends true ? {
-    readonly pattern: string;
-    readonly search: Readonly<Record<string, unknown>>;
-} : Entries<R["routes"][number], "", EmptyObject>;
+type RouteEntry<R extends AnyRouter> = IsAny<R["routes"]> extends true ? UntypedEntry : Entries<R["routes"][number], "", EmptyObject>;
+```
+
+Not exported; declared in `src/types.ts`.
+
+### SearchInput
+
+```ts
+type SearchInput<T> = [T] extends [SearchValue] ? T : SearchValue;
 ```
 
 Not exported; declared in `src/types.ts`.
@@ -744,9 +759,12 @@ Not exported; declared in `src/pattern.ts`, `src/types.ts`.
 
 ```ts
 type TargetOptionsOf<R extends AnyRouter, P extends string> = {
-    /** Query values; each is optional, since a route's search function supplies defaults. */
+    /**
+     * Query values; each is optional, since a route's search function supplies defaults. A value has the
+     * type the search function returns for it, or any {@link SearchValue} when that type is not one.
+     */
     readonly search?: {
-        readonly [K in keyof RouteSearch<R, P>]?: SearchValue;
+        readonly [K in keyof RouteSearch<R, P>]?: SearchInput<RouteSearch<R, P>[K]> | undefined;
     } | undefined;
     /** The fragment, with or without the leading `#`. */
     readonly hash?: string | undefined;
@@ -755,6 +773,18 @@ type TargetOptionsOf<R extends AnyRouter, P extends string> = {
 } : {
     readonly params?: PathParamsInput<P> | undefined;
 });
+```
+
+Not exported; declared in `src/types.ts`.
+
+### UntypedEntry
+
+```ts
+type UntypedEntry = {
+    readonly pattern: string;
+    readonly search: Readonly<Record<string, unknown>>;
+    readonly isTarget: true;
+};
 ```
 
 Not exported; declared in `src/types.ts`.

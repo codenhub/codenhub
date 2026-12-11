@@ -2,7 +2,7 @@ import { describe, expectTypeOf, it } from "vitest";
 
 import type { PathParams, PathParamsInput } from "./pattern";
 import { createRouter, route } from "./router";
-import type { AnyRouter, RoutePattern, RouteSearch, TargetOptions } from "./types";
+import type { AnyRouter, RoutePattern, RouteSearch, RouteTarget, TargetOptions } from "./types";
 
 const router = createRouter({
   routes: [
@@ -39,7 +39,10 @@ describe("route types", () => {
     expectTypeOf<PathParams<"/users/:id">>().toEqualTypeOf<{ readonly id: string }>();
     expectTypeOf<PathParams<"/:lang?/about">>().toEqualTypeOf<{ readonly lang: string | undefined }>();
     expectTypeOf<PathParams<"/files/*">>().toEqualTypeOf<{ readonly "*": string }>();
-    expectTypeOf<PathParamsInput<"/:lang?/about">>().toEqualTypeOf<{ readonly lang?: string | undefined }>();
+    expectTypeOf<PathParamsInput<"/:lang?/about">>().toEqualTypeOf<{ readonly lang?: string | number | undefined }>();
+    expectTypeOf<PathParamsInput<"/users/:id">>().toEqualTypeOf<{ readonly id: string | number }>();
+    expectTypeOf<{ "*": number }>().not.toExtend<PathParamsInput<string>>();
+    expectTypeOf<{ "*": string; id: number }>().toExtend<PathParamsInput<string>>();
   });
 
   it("requires params only for patterns that have required ones", () => {
@@ -56,8 +59,30 @@ describe("route types", () => {
       router.href("/user/:id", { params: { id: "1" } });
       // @ts-expect-error -- `page` is not a search value of this route.
       router.href("/users", { search: { page: 2 } });
+      // @ts-expect-error -- `tab` is "posts" or "profile".
+      router.href("/users/:id", { params: { id: "1" }, search: { tab: "post" } });
     };
     expectTypeOf(rejected).toBeFunction();
+  });
+
+  it('accepts as a target only patterns a URL can match, not a layout without a "/" child', () => {
+    const layouts = createRouter({
+      routes: [route("/settings", { children: [route("/profile")] }), route("/users", { children: [route("/")] })],
+    });
+    expectTypeOf<RouteTarget<typeof layouts>>().toEqualTypeOf<"/settings/profile" | "/users">();
+    expectTypeOf<RoutePattern<typeof layouts>>().toEqualTypeOf<"/settings" | "/settings/profile" | "/users">();
+    const rejected = (): void => {
+      // @ts-expect-error -- No URL matches "/settings" on its own.
+      layouts.href("/settings");
+    };
+    expectTypeOf(rejected).toBeFunction();
+  });
+
+  it("types a search value as the route's own value, and any search value when the route's is not one", () => {
+    const typed = createRouter({
+      routes: [route("/d", { search: () => ({ page: 1, tags: [] as string[], from: new Date() }) })],
+    });
+    expectTypeOf(typed.href("/d", { search: { page: 2, tags: ["a"], from: "2026-01-01" } })).toEqualTypeOf<string>();
   });
 
   it("accepts any pattern on an untyped router", () => {
@@ -68,7 +93,7 @@ describe("route types", () => {
   it("infers the route from the pattern alone, not from the params given", () => {
     const mixed = createRouter({ routes: [route("/", { children: [route("/users/:id"), route("/files/*")] })] });
     expectTypeOf(mixed.href("/files/*", { params: { "*": "a/b" } })).toEqualTypeOf<string>();
-    const link = <P extends RoutePattern<typeof mixed>>(_props: TargetOptions<typeof mixed, P> & { to: P }): void => {};
+    const link = <P extends RouteTarget<typeof mixed>>(_props: TargetOptions<typeof mixed, P> & { to: P }): void => {};
     link({ to: "/files/*", params: { "*": "a/b" } });
     link({ to: "/users/:id", params: { id: "1" } });
   });

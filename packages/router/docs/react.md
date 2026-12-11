@@ -48,6 +48,26 @@ function NoteList() {
 }
 ```
 
+A component that renders on many routes and cannot name one, such as breadcrumbs or a page title, reads the whole state with `useRouterState()`: `location`, and `matches`, the active route chain from the root route to the leaf. Fields an app adds to its routes are on each match's `route.options`:
+
+```tsx
+import type { AnyRoute } from "@codenhub/router";
+
+declare module "@codenhub/router" {
+  // A merged declaration repeats the type parameters of the one it extends.
+  interface RouteOptions<Children extends readonly AnyRoute[], Search extends object> {
+    readonly crumb?: string;
+  }
+}
+
+function Breadcrumbs() {
+  const { matches } = useRouterState();
+  return matches.flatMap((match) => (match.route.options.crumb ? [<span key={match.pattern}>{match.route.options.crumb}</span>] : []));
+}
+```
+
+It follows the routes on screen, so while a lazy page loads it still describes the page the user sees.
+
 Both hooks read `search` when they are called, so they throw whatever the route's `search` function throws, even in a component that only uses `params` or checks for `null`.
 
 ## Links
@@ -60,7 +80,9 @@ Both hooks read `search` when they are called, so they throw whatever the route'
 </Link>
 ```
 
-`params` is required exactly when the pattern has a required param. Search values may be strings, numbers, booleans, bigints, or arrays of them (repeated keys); `undefined` and `null` are left out. Any other `<a>` attribute passes through. While the link points at the current pathname, it carries `aria-current="page"`, which is also a handy styling hook: `.note-link[aria-current="page"]`.
+`params` is required exactly when the pattern has a required param. `to` accepts the patterns a URL can match, so a layout whose children are all under their own path, such as `/settings` with only `/settings/profile` below it, is not a link target. Search values may be strings, numbers, booleans, bigints, or arrays of them (repeated keys); `undefined` and `null` are left out. Each one is typed as the route's `search` function returns it, so `search={{ mode: "edt" }}` is a type error when `mode` is `"edit" | "view"`. Any other `<a>` attribute passes through. While the link points at the current pathname, ignoring a trailing slash, and the `search` values it names are the current ones, it carries `aria-current="page"`. Search values are compared as the route's `search` function reads them, so in a row of tab links only the open tab is current, including a default tab whose key the URL leaves out. A link without `search` is current on its page whatever the query. The attribute is also a handy styling hook: `.note-link[aria-current="page"]`.
+
+Building the `href` throws `router.invalid_target` while rendering when a param cannot be part of a URL: `.` and `..`, which browsers read as "this folder" and "the parent folder", and text with unpaired UTF-16 surrogates. When param values come from users, such as usernames, reject those values where you accept them, or the page showing the link fails up to the nearest error boundary.
 
 A `<Link>` is a real link: the router handles a click on it the way it handles a click on any `<a>` in the page, through the Navigation API. A middle-click, a Ctrl- or Cmd-click, "open in new tab", and copying the address all work as users expect. `replace` (replace the current history entry instead of adding one) and `state` (stored with the entry) are the two props that make `<Link>` handle a plain click itself. Modified clicks still go to the browser.
 
@@ -102,6 +124,9 @@ A navigation finishes only once the new page has rendered. Only then does the br
 
 - A new page scrolls to the top, or to the element its `#fragment` names. Back and forward restore the position the user left.
 - Focus moves to the start of the document, or to an element with `autofocus`, so keyboard and screen reader users start reading the new page from the top.
+- A navigation that stays on the same path, such as a filter writing `?q=` as the user types, keeps the scroll position and focus, so the input being typed in stays focused.
+
+`params` and `search` keep their identity while their values stay the same, so an effect that depends on them, such as one that fetches the filtered list, runs again only when they change.
 
 The router does not announce the new page or change `document.title`. Set the title in each page, for example with React 19's `<title>` element, so screen readers and the browser history name the page.
 
@@ -128,3 +153,25 @@ createRoot(root).render(
 The trade-off is typing: TypeScript cannot read a route tree out of JSX, so with JSX routes, `<Link>`, `useRoute`, and `navigate` accept any pattern and type params and search values loosely. There are no `search` functions either. The other rules are the same: the patterns, the ranking, and the `router.invalid_route` errors when a route is not valid. `<Routes>` also takes a `basePath`.
 
 `<Routes>` creates a router from its children and creates a new one when they change. Pass components defined outside render, as above. An inline `component={() => <Home />}` is a new function every render and rebuilds the router each time. `<Route>` must sit inside `<Routes>` or another `<Route>`: rendered anywhere else, or holding a child that is not a `<Route>` (fragments are fine), it throws `router.invalid_route`.
+
+## Testing components
+
+jsdom has no Navigation API, so `@codenhub/router/testing` provides one that lives in memory. Pass it to `createRouter`:
+
+```tsx
+import { createMemoryNavigation } from "@codenhub/router/testing";
+
+const navigation = createMemoryNavigation("/notes/42");
+const router = createRouter({ routes, navigation });
+render(<RouterProvider router={router} />);
+
+// The navigation finishes once React renders the new page, which `act` does only after its callback
+// returns, so start it inside `act` and await it afterwards. Returning it from `act` never settles.
+let done: Promise<boolean> = Promise.resolve(false);
+await act(async () => {
+  done = router.navigate("/notes/:id", { params: { id: "7" } });
+});
+expect(await done).toBe(true);
+```
+
+It starts at the given path on `http://localhost`, and its `navigate()`, `back()`, `forward()`, and `reload()` behave as the browser's do for the router. jsdom does not follow link clicks, so navigate from the test instead of clicking a `<Link>`.

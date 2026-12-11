@@ -30,6 +30,7 @@ const router = createRouter({
           component: Note,
           search: (params) => ({ mode: params.get("mode") === "edit" ? "edit" : "view" }),
         }),
+        route("/*", { component: NotFound }),
       ],
     }),
   ],
@@ -43,6 +44,10 @@ declare module "@codenhub/router" {
 
 function Home() {
   return <h1>Notes</h1>;
+}
+
+function NotFound() {
+  return <h1>Page not found</h1>;
 }
 
 function Layout() {
@@ -64,13 +69,13 @@ function Note() {
 createRoot(document.querySelector("#root")!).render(<RouterProvider router={router} />);
 ```
 
-Links are plain `<a href>` elements: the router takes over clicks through the browser's Navigation API, so opening in a new tab, copying, and middle-clicking work as on any link. A URL no route matches loads from the server like any other page.
+Links are plain `<a href>` elements: the router takes over clicks through the browser's Navigation API, so opening in a new tab, copying, and middle-clicking work as on any link. The `/*` route renders every path the others do not match; without one, such a URL loads from the server like any other page.
 
 ## Documentation
 
 - [Documentation overview](docs/index.md): what the router does and the reading path.
 - [Routes](docs/routes.md): patterns, params, search values, layouts, and how a URL picks its route.
-- [React](docs/react.md): rendering routes, links, hooks, lazy routes, and JSX routes.
+- [React](docs/react.md): rendering routes, links, hooks, lazy routes, JSX routes, and testing components with `@codenhub/router/testing`.
 - [Navigation and blocking](docs/navigation.md): navigating from code, base paths, unsaved-changes prompts, and using the core without React.
 - [Reference](docs/reference/index.md): every export.
 
@@ -127,12 +132,13 @@ function Layout() {
 
 const Home = () => <h1>Welcome back</h1>;
 const Notes = () => <h1>All notes</h1>;
+const NotFound = () => <h1>Page not found</h1>;
 
 const router = createRouter({
   routes: [
     route("/", {
       component: Layout,
-      children: [route("/", { component: Home }), route("/notes", { component: Notes })],
+      children: [route("/", { component: Home }), route("/notes", { component: Notes }), route("/*", { component: NotFound })],
     }),
   ],
 });
@@ -146,7 +152,7 @@ declare module "@codenhub/router" {
 createRoot(document.querySelector("#root")!).render(<RouterProvider router={router} />);
 ```
 
-`RouterProvider` starts the router, renders the layout, and renders the matching page where the layout puts `<Outlet />`. The `Register` declaration is what makes `<Link to="/nots">` a type error. Declare it once, next to the router.
+`RouterProvider` starts the router, renders the layout, and renders the matching page where the layout puts `<Outlet />`. The `/*` route catches every path the others do not match. Without it, a URL no route matches is left to the server; when the server answers every path with the app's page, as most static hosts do, that page then renders nothing. The `Register` declaration is what makes `<Link to="/nots">` a type error. Declare it once, next to the router.
 
 ## Requirements
 
@@ -213,6 +219,8 @@ Param names are letters, digits, and `_`, starting with a letter or `_`, and app
 The params of a match are decoded: `/notes/caf%C3%A9` gives `id` the value `"café"`. The `*` value is the one exception. It stays percent-encoded, as it appears in the URL, so a `%2F` inside a file name is not confused with a `/` between folders. Decode it yourself where you need the parts.
 
 The types follow the pattern: on `/notes/:id`, `params.id` is a `string`; on `/settings/:section?`, `params.section` is `string | undefined`; on a splat, `params["*"]` is a `string`.
+
+To build a URL, a named param also accepts a finite number, so `params={{ id: note.id }}` works with numeric ids; it is written as its decimal string, and read back as a string.
 
 Params are user input. Anyone can type any URL, so check that `groceries` is a note that exists, and that the user may see it, before showing it.
 
@@ -288,6 +296,26 @@ function NoteList() {
 }
 ```
 
+A component that renders on many routes and cannot name one, such as breadcrumbs or a page title, reads the whole state with `useRouterState()`: `location`, and `matches`, the active route chain from the root route to the leaf. Fields an app adds to its routes are on each match's `route.options`:
+
+```tsx
+import type { AnyRoute } from "@codenhub/router";
+
+declare module "@codenhub/router" {
+  // A merged declaration repeats the type parameters of the one it extends.
+  interface RouteOptions<Children extends readonly AnyRoute[], Search extends object> {
+    readonly crumb?: string;
+  }
+}
+
+function Breadcrumbs() {
+  const { matches } = useRouterState();
+  return matches.flatMap((match) => (match.route.options.crumb ? [<span key={match.pattern}>{match.route.options.crumb}</span>] : []));
+}
+```
+
+It follows the routes on screen, so while a lazy page loads it still describes the page the user sees.
+
 Both hooks read `search` when they are called, so they throw whatever the route's `search` function throws, even in a component that only uses `params` or checks for `null`.
 
 ## Links
@@ -300,7 +328,9 @@ Both hooks read `search` when they are called, so they throw whatever the route'
 </Link>
 ```
 
-`params` is required exactly when the pattern has a required param. Search values may be strings, numbers, booleans, bigints, or arrays of them (repeated keys); `undefined` and `null` are left out. Any other `<a>` attribute passes through. While the link points at the current pathname, it carries `aria-current="page"`, which is also a handy styling hook: `.note-link[aria-current="page"]`.
+`params` is required exactly when the pattern has a required param. `to` accepts the patterns a URL can match, so a layout whose children are all under their own path, such as `/settings` with only `/settings/profile` below it, is not a link target. Search values may be strings, numbers, booleans, bigints, or arrays of them (repeated keys); `undefined` and `null` are left out. Each one is typed as the route's `search` function returns it, so `search={{ mode: "edt" }}` is a type error when `mode` is `"edit" | "view"`. Any other `<a>` attribute passes through. While the link points at the current pathname, ignoring a trailing slash, and the `search` values it names are the current ones, it carries `aria-current="page"`. Search values are compared as the route's `search` function reads them, so in a row of tab links only the open tab is current, including a default tab whose key the URL leaves out. A link without `search` is current on its page whatever the query. The attribute is also a handy styling hook: `.note-link[aria-current="page"]`.
+
+Building the `href` throws `router.invalid_target` while rendering when a param cannot be part of a URL: `.` and `..`, which browsers read as "this folder" and "the parent folder", and text with unpaired UTF-16 surrogates. When param values come from users, such as usernames, reject those values where you accept them, or the page showing the link fails up to the nearest error boundary.
 
 A `<Link>` is a real link: the router handles a click on it the way it handles a click on any `<a>` in the page, through the Navigation API. A middle-click, a Ctrl- or Cmd-click, "open in new tab", and copying the address all work as users expect. `replace` (replace the current history entry instead of adding one) and `state` (stored with the entry) are the two props that make `<Link>` handle a plain click itself. Modified clicks still go to the browser.
 
@@ -342,6 +372,9 @@ A navigation finishes only once the new page has rendered. Only then does the br
 
 - A new page scrolls to the top, or to the element its `#fragment` names. Back and forward restore the position the user left.
 - Focus moves to the start of the document, or to an element with `autofocus`, so keyboard and screen reader users start reading the new page from the top.
+- A navigation that stays on the same path, such as a filter writing `?q=` as the user types, keeps the scroll position and focus, so the input being typed in stays focused.
+
+`params` and `search` keep their identity while their values stay the same, so an effect that depends on them, such as one that fetches the filtered list, runs again only when they change.
 
 The router does not announce the new page or change `document.title`. Set the title in each page, for example with React 19's `<title>` element, so screen readers and the browser history name the page.
 
@@ -369,6 +402,28 @@ The trade-off is typing: TypeScript cannot read a route tree out of JSX, so with
 
 `<Routes>` creates a router from its children and creates a new one when they change. Pass components defined outside render, as above. An inline `component={() => <Home />}` is a new function every render and rebuilds the router each time. `<Route>` must sit inside `<Routes>` or another `<Route>`: rendered anywhere else, or holding a child that is not a `<Route>` (fragments are fine), it throws `router.invalid_route`.
 
+## Testing components
+
+jsdom has no Navigation API, so `@codenhub/router/testing` provides one that lives in memory. Pass it to `createRouter`:
+
+```tsx
+import { createMemoryNavigation } from "@codenhub/router/testing";
+
+const navigation = createMemoryNavigation("/notes/42");
+const router = createRouter({ routes, navigation });
+render(<RouterProvider router={router} />);
+
+// The navigation finishes once React renders the new page, which `act` does only after its callback
+// returns, so start it inside `act` and await it afterwards. Returning it from `act` never settles.
+let done: Promise<boolean> = Promise.resolve(false);
+await act(async () => {
+  done = router.navigate("/notes/:id", { params: { id: "7" } });
+});
+expect(await done).toBe(true);
+```
+
+It starts at the given path on `http://localhost`, and its `navigate()`, `back()`, `forward()`, and `reload()` behave as the browser's do for the router. jsdom does not follow link clicks, so navigate from the test instead of clicking a `<Link>`.
+
 <!-- Source: docs/navigation.md -->
 
 # Navigation and blocking
@@ -383,6 +438,18 @@ const isDone = await router.navigate("/notes/:id", { params: { id: "42" }, repla
 
 It resolves to `true` once the navigation finishes, after the new page has rendered, and to `false` when the navigation did not happen: a blocker held it, or a newer navigation replaced it. It rejects with a `RouterError` for a mistake in the call: `router.invalid_target` when the URL cannot be built, such as an empty required param or a search value that is an object, and `router.unsupported_browser` without the Navigation API. It also rejects with a `subscribe` listener's own error when that listener throws or rejects while the new page renders.
 
+To send someone back to a URL the app stored, such as the page they were on before signing in, navigate the Navigation API to it directly. The router handles it like a link to that URL. Resolve the stored value and check where it leads first, so a crafted link cannot send users to another site. A prefix check is not enough: browsers read `/\evil.example` as another host.
+
+```ts
+const stored = new URLSearchParams(location.search).get("returnTo") ?? "/";
+const returnTo = new URL(router.basePath + stored, location.origin);
+if (returnTo.origin === location.origin) {
+  navigation.navigate(returnTo.href);
+}
+```
+
+`router.navigate` takes patterns, not URLs, so a typo in a pattern stays a type error.
+
 `router.href(pattern, options)` builds the same URL as a string, without navigating, and `router.match(path)` returns the route chain an app-local path such as `/notes/42?mode=edit` would render, or an empty array when nothing matches.
 
 ## Apps under a base path
@@ -392,6 +459,8 @@ When the app lives under a path such as `https://example.com/app/`, pass `basePa
 ```ts
 const router = createRouter({ routes, basePath: "/app" });
 ```
+
+A trailing slash is accepted, so `basePath: import.meta.env.BASE_URL` works with Vite's `base: "/app/"`.
 
 Patterns stay relative to it: `/notes/:id` matches `/app/notes/42`, every href includes the prefix, and `useRoute(...).pathname` leaves it out. URLs outside the base path are not routed, so links to the rest of the site are ordinary page loads. `href("/")` is `/app`.
 
@@ -414,7 +483,7 @@ function NoteEditor() {
 }
 ```
 
-`proceed()` runs the navigation again past every blocker; `cancel()` drops it. Either way, `blocked` goes back to `null`. Without React, `router.block(blocker)` registers a blocker, returns a function that removes it, and the held navigation is `router.getState().blocked`.
+`proceed()` runs the navigation again past every blocker; `cancel()` drops it. Either way, `blocked` goes back to `null`. Each `useBlocker` returns only the navigations its own `when` held, so two forms on one page each show their dialog only when they are the one with unsaved changes. Without React, `router.block(blocker)` registers a blocker, returns a function that removes it, and the held navigation is `router.getState().blocked`.
 
 Instead of a boolean, `when` can be a function of the destination `URL`, deciding per navigation, such as letting the editor's own tabs through:
 
@@ -445,5 +514,7 @@ const unsubscribe = router.subscribe(async (state) => {
   await render(state.matches);
 });
 ```
+
+A route's own fields, such as a view to render, are added by augmenting `RouteOptions`, as `@codenhub/router/react` adds `component`; [Reading the route](docs/react.md#reading-the-route) shows the declaration. Each match exposes them as `match.route.options`.
 
 When a listener returns a promise, as above, the navigation finishes only once it settles, so the browser restores scroll and moves focus after the new page is on screen. `start()` calls may nest, and handling stops when each returned function has been called. Without the Navigation API, `start()` throws `router.unsupported_browser`.

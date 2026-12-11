@@ -12,10 +12,11 @@ This design replaces the 0.0.x API (`createRouter().on()`, `notFound()`, `data-r
 
 ## Entry points
 
-| Import path              | Contents                                                                                                                    |
-| ------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
-| `@codenhub/router`       | Framework-free core: `createRouter`, `route`, matching, href building, navigation, blocking, `RouterError`, `routerErrors`. |
-| `@codenhub/router/react` | React bindings: `RouterProvider`, `Outlet`, `Link`, `useRoute`, `useMatch`, `useNavigate`, `useBlocker`, `Routes`, `Route`. |
+| Import path                | Contents                                                                                                                                      |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@codenhub/router`         | Framework-free core: `createRouter`, `route`, matching, href building, navigation, blocking, `RouterError`, `routerErrors`.                   |
+| `@codenhub/router/react`   | React bindings: `RouterProvider`, `Outlet`, `Link`, `useRoute`, `useMatch`, `useRouterState`, `useNavigate`, `useBlocker`, `Routes`, `Route`. |
+| `@codenhub/router/testing` | `createMemoryNavigation`, an in-memory Navigation API for component tests in jsdom.                                                           |
 
 React is an optional peer dependency, as in `@codenhub/error`. The package is marked `"sideEffects": false`, so an app drops every export it does not import, including `Routes` and `Route`.
 
@@ -45,8 +46,10 @@ declare module "@codenhub/router" {
 }
 ```
 
+- **Link and navigation targets are the patterns a URL can match** (`RouteTarget`): routes without children, and layouts with a `/` child. Hooks take every pattern (`RoutePattern`), layouts included. A layout whose children all add a path matches no URL, so a link to it would load a page no route renders.
 - **Routes are identified by their full pattern**, such as `"/users/:id"`. Rejected: a separate route name, which gives every route two identifiers to keep in step, where the pattern already reads like the URL.
 - **`Register` types the whole app.** One module augmentation types every `Link`, `useRoute`, `useMatch`, and `navigate` without per-file imports. Rejected: a `bindRouter(router)` factory returning typed components, which needs no augmentation but makes the app import `Link` from its own module and breaks the package's own components and examples, which must import from the package.
+- **Search values given to a link are typed as the search function returns them**, falling back to any search value for a type a URL cannot hold, such as a `Date`. A typo such as `tab: "post"` for `"posts" | "profile"` is a type error instead of a link that silently opens the default. Rejected: any search value for every key, which the first version shipped and which checks the keys but not the values.
 - **`search` is a plain function** from `URLSearchParams` to the route's search type. Any validator fits, including `@codenhub/validation` and zod, and hand-written parsing needs no library. Rejected: accepting a schema type, such as Standard Schema, which adds a contract for something one line of glue already does.
 - **There is no `notFound` API.** A `/*` route is the catch-all, at any level of the tree.
 - **Lazy routes need no API.** `component: lazy(() => import("./User"))` works because navigations render in a transition.
@@ -60,6 +63,7 @@ declare module "@codenhub/router" {
 
 Matching is a pure function of the route tree and a pathname. It needs no browser, so it runs unchanged in tests and in Node.
 
+- **Number params:** a named param accepts a finite number when building a URL, written as its decimal string, as search values do; `NaN` and infinities are rejected. Matching still yields strings. Rejected: strings only, which makes every app with numeric ids write `String(id)` at each link.
 - **Syntax:** static segments, `:name`, optional `:name?`, and a trailing `*` splat, exposed as `params["*"]`. Any other syntax throws when the router is created. The same grammar is parsed at the type level to infer params, so a pattern has the same params in the types as at runtime. Validation happens only at runtime: `route("/bad//route")` type-checks, and `createRouter` throws for it. Rejected: `URLPattern`, whose regex groups and modifiers cannot be typed, and which would make the types and the runtime disagree about what a pattern matches.
 - **Specificity decides, not declaration order.** At each segment, static beats `:param`, which beats optional, which beats `*`. `/users/new` beats `/users/:id` whichever is declared first. Rejected: first match in declaration order, as in wouter, where reordering routes silently changes which one renders.
 - **Trailing slash:** a pathname with a trailing slash matches the route without one. Built hrefs never end in a slash, except the root.
@@ -77,10 +81,13 @@ Browser integration uses the Navigation API, which every major engine supports f
 - **`navigate(to, options)`** calls `navigation.navigate()` with `history: "push"` or `"replace"` and `state`, and resolves `true` when the navigation finishes or `false` when a blocker or a newer navigation cancelled it. Rejected: rejecting on cancellation, which turns an expected outcome, the user staying on a dirty form, into an error every caller must catch.
 - **The core is usable alone.** `start()`, `getState()`, `subscribe()`, `match()`, and `block()` are public, so other bindings and apps without a framework use the same router. A listener may return a promise, and the intercept handler waits for it, so an adapter decides when the new page is on screen.
 - **Scroll and focus** use the Navigation API's `scroll: "after-transition"` and `focusReset: "after-transition"`: the browser restores scroll on back and forward, scrolls to the top or to the fragment on a new entry, and resets focus. The intercept handler resolves only after the adapter has rendered the new route, so both happen against the new content. Titles and route-change announcements stay with the app.
+- **A push or replace that keeps the path and fragment keeps scroll and focus** (`"manual"` for both), ignoring a trailing slash. A filter that writes `?q=` as the user types otherwise lost focus on every keystroke in Chromium, Firefox, and WebKit, and jumped to the top in Chromium (Playwright 1.63). A new fragment and every traversal still use `"after-transition"`. Rejected: a per-navigation option such as TanStack's `resetScroll`, which every filter would have to remember; it can be added if an app needs a reset on a query change.
+- **Unchanged values keep their identity.** A new state reuses the previous `params` and each level's `search` object when they are deeply equal, so a React effect that depends on them runs again only when they change.
+- **Navigating to a stored URL** uses the platform's `navigation.navigate(url)`, which the router intercepts like a link. Rejected: letting `navigate()` take any string, which would make a pattern typo compile again.
 
 ## Blocking
 
-`router.block(fn)` and React's `useBlocker(when)` cancel a navigation while a condition holds and expose the held navigation as `{ url, proceed(), cancel() }`, `null` when none is held, so the app shows its own dialog. `proceed()` re-issues the cancelled navigation, using `traverseTo(key)` for back and forward.
+`router.block(fn)` and React's `useBlocker(when)` cancel a navigation while a condition holds and expose the held navigation as `{ url, proceed(), cancel() }`, `null` when none is held, so the app shows its own dialog. Every blocker is asked for every navigation, and `useBlocker` returns a held navigation only when its own `when` held it, so two forms on a page never both show a dialog for one form's changes. `proceed()` re-issues the cancelled navigation, using `traverseTo(key)` for back and forward.
 
 - Link clicks, `navigate()`, and reloads are always cancelable.
 - A link leaving the app is held like any other navigation, with its URL. Leaving without a `navigate` event, such as closing the tab, calls blockers with `null` and is guarded with `beforeunload`, which shows the browser's own prompt. The router listens for `beforeunload` only while a blocker is registered, so other pages stay eligible for the back-forward cache, and a `proceed()` that leaves the document does not prompt again.
@@ -89,12 +96,14 @@ Browser integration uses the Navigation API, which every major engine supports f
 
 ## React bindings
 
+- **Two contexts**, one for the router and one for its state, and one element per route component, so a component that only calls `useNavigate()` and a route component that reads no router state do not render again on every navigation.
 - **`RouterProvider`** starts the router, subscribes with a listener that returns a promise resolved once React commits the new route, and renders the matched chain from the root; each layout renders the next level with **`Outlet`**.
 - **Navigations render in `startTransition`**, so a lazy route keeps the current page on screen instead of showing a Suspense fallback. Rejected: `useSyncExternalStore`, whose updates are always synchronous and so show the fallback.
 - **React 19 is the peer range** (`>=19`): both consumers use it, and the bindings are tested only against it.
 - **`useRoute(pattern)`** returns typed `params`, `search`, `pathname`, and `hash`, and throws a `RouterError` when that route is not active. A component rendered by a route always has its route active, so a nullable result would force a check on every call for a case that only a misplaced hook reaches. Rejected: returning `null`.
 - **`useMatch(pattern)`** returns the match or `null`, for code that runs whether or not the route is active, such as navigation menus.
-- **`Link`** renders an `<a>` whose `href` includes `basePath`, takes typed `to`, `params`, and `search`, and sets `aria-current="page"` when its target is the current location. `search` values are serialized with arrays as repeated keys and `undefined` omitted.
+- **`useRouterState()`** returns the router state, `location`, `matches`, and `blocked`, for components that cannot name a pattern, such as breadcrumbs or a title built from route options an app adds by augmenting `RouteOptions`. It reads the state the provider renders, so it changes together with the routes on screen. Rejected: leaving it to `useSyncExternalStore(router.subscribe, router.getState)`, which updates outside the router's transition, so while a lazy route loads a breadcrumb names the new page over the old one; and separate `useLocation` and `useMatches`, two names for one state.
+- **`Link`** renders an `<a>` whose `href` includes `basePath`, takes typed `to`, `params`, and `search`, and sets `aria-current="page"` when its target is the current pathname, compared decoded and without a trailing slash, as matching reads it. When the link names `search` values, each must also be the current one, compared as the route's search functions read it, so a link to a default such as `tab: "profile"` is current when the query leaves `tab` out, and a key no search function reads is compared as the query has it. Without this, every tab link of a page was marked current at once. A search function that throws marks no link current. `search` values are serialized with arrays as repeated keys and `undefined` omitted.
 - **`useNavigate()`** returns the router's typed `navigate`.
 
 ## Errors
@@ -109,4 +118,5 @@ The package follows [the errors spec](../../../../docs/specs/errors.md): a `Rout
 
 - **Unit tests** with Vitest cover pattern parsing, ranking, decoding, href building, and search serialization, and type tests with `expectTypeOf` cover param, search, and link inference.
 - **Browser tests** with Playwright run on Chromium, Firefox, and WebKit, because jsdom has no Navigation API. They cover interception, the full load on a miss, `basePath`, scroll and focus after a lazy route, blocking, and the traversal cancel behavior of each engine.
-- **A size budget** in `size.json`, written at release, guards each entry point. The targets are about 3 kB gzipped for the core and about 1.5 kB for `/react`. Measured on 2026-12-10 for an app importing `createRouter` and `route`: 3.5 kB for the core, 1.2 kB more for the React hooks and components, and 4.5 kB for `Routes` and `Route` with the core.
+- **A testing entry point**, `@codenhub/router/testing`, exports `createMemoryNavigation(url)`, the in-memory Navigation API the package's own unit tests use, because jsdom has none and `RouterProvider` throws without one. It does not follow link clicks, since jsdom does not navigate. Rejected: leaving every app to write its own fake, about 200 lines, before its first component test.
+- **A size budget** in `size.json`, written at release, guards each entry point. The targets are about 3 kB gzipped for the core and about 1.5 kB for `/react`. Measured on 2026-12-10 with Vite 8's default minifier and gzip, for an app importing `createRouter` and `route`: 4.5 kB for the core, and 5.7 kB with `RouterProvider`, `Outlet`, `Link`, and the hooks (4.1 kB and 5.3 kB before value sharing and the same-page scroll rule). The core is over its target; the developer-facing error messages are the first place to look.

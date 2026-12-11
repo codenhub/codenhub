@@ -110,10 +110,14 @@ export function buildPathname(
       }
       continue;
     }
-    if (typeof value !== "string") {
-      throw invalidTarget(pattern, `the param "${name}" is not a string`);
-    }
     if (segment.kind === "param") {
+      if (typeof value === "number" && Number.isFinite(value)) {
+        pathname += `/${String(value)}`;
+        continue;
+      }
+      if (typeof value !== "string") {
+        throw invalidTarget(pattern, `the param "${name}" is not a string or a finite number`);
+      }
       if (DOT_SEGMENT.test(value)) {
         throw invalidTarget(pattern, `the param "${name}" is a dot segment`);
       }
@@ -124,6 +128,9 @@ export function buildPathname(
         throw invalidTarget(pattern, `the param "${name}" is not well-formed UTF-16`);
       }
       continue;
+    }
+    if (typeof value !== "string") {
+      throw invalidTarget(pattern, `the param "${name}" is not a string`);
     }
     const parts = value.split("/");
     // The URL parser drops tabs and newlines, so ".\t." would become a dot segment after this check.
@@ -158,12 +165,15 @@ export type PathParams<P extends string> = string extends P
       } & ("*" extends Segments<P> ? { readonly "*": string } : unknown)
     >;
 
-/** Param values accepted to build a path for a pattern: optional params and `*` may be left out. */
+/**
+ * Param values accepted to build a path for a pattern: optional params and `*` may be left out, and a
+ * named param may be a finite number, written as its decimal string.
+ */
 export type PathParamsInput<P extends string> = string extends P
-  ? Readonly<Record<string, string | undefined>>
+  ? Readonly<Record<string, string | number | undefined> & { "*"?: string | undefined }>
   : Simplify<
-      { readonly [K in RequiredName<Segments<P>>]: string } & {
-        readonly [K in OptionalName<Segments<P>>]?: string | undefined;
+      { readonly [K in RequiredName<Segments<P>>]: string | number } & {
+        readonly [K in OptionalName<Segments<P>>]?: string | number | undefined;
       } & ("*" extends Segments<P> ? { readonly "*"?: string | undefined } : unknown)
     >;
 

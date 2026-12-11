@@ -1,3 +1,4 @@
+import { isEqual } from "./equal";
 import { RouterError } from "./errors";
 import { compileRoutes, type BranchMatch } from "./match";
 import { buildPathname, parsePattern } from "./pattern";
@@ -15,6 +16,9 @@ import type {
   RouterState,
   SearchValue,
 } from "./types";
+
+// A pathname as matching reads it: without a trailing slash, so `/users/` and `/users` are the same page.
+const appPath = (pathname: string): string => (pathname.length > 1 ? pathname.replace(/\/$/, "") : pathname);
 
 // The base URL `match()` parses an app-local path against; any origin works, since only the path is read.
 const LOCAL_ORIGIN = "http://router.invalid";
@@ -39,13 +43,16 @@ const normalizeBasePath = (basePath: string): string => {
   if (basePath === "" || basePath === "/") {
     return "";
   }
-  const segments = parsePattern(basePath);
+  // One trailing slash after a segment is allowed, as bundlers spell a base, such as Vite's
+  // `import.meta.env.BASE_URL`; `//` and `/app//` keep theirs and fail as empty segments.
+  const trimmed = /[^/]\/$/.test(basePath) ? basePath.slice(0, -1) : basePath;
+  const segments = parsePattern(trimmed);
   if (segments.some((segment) => segment.kind !== "static")) {
     throw new RouterError("router.invalid_route", `basePath "${basePath}" may only hold static segments.`);
   }
   // Compared with `URL.pathname`, so spelled as the URL parser spells it, such as `/café` as `/caf%C3%A9`.
   // A static segment cannot hold `%`, so nothing gets encoded twice.
-  return new URL(basePath, "https://base.invalid").pathname;
+  return new URL(trimmed, "https://base.invalid").pathname;
 };
 
 const appendSearch = (params: URLSearchParams, key: string, value: SearchValue, pattern: string): void => {
@@ -78,6 +85,10 @@ const parseTarget = (to: string): ReturnType<typeof parsePattern> => {
     throw error;
   }
 };
+
+// The search values of each match, as computed or as the match it replaced last had them, readable without
+// computing them, so the next state can share equal values even when a state in between never read them.
+const knownSearch = new WeakMap<RouteMatch, object>();
 
 const isAbortError = (error: unknown): boolean =>
   typeof error === "object" && error !== null && (error as { name?: unknown }).name === "AbortError";
@@ -138,27 +149,49 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     return { url, pathname, searchParams: url.searchParams, hash: url.hash };
   };
 
-  const toMatches = (found: BranchMatch | null, searchParams: URLSearchParams): readonly RouteMatch[] => {
+  // `previous` is the chain shown before: values equal to its own are returned as its objects, so code
+  // that depends on them, such as a React effect, runs again only when they change.
+  const toMatches = (
+    found: BranchMatch | null,
+    searchParams: URLSearchParams,
+    previous: readonly RouteMatch[] = [],
+  ): readonly RouteMatch[] => {
     if (found === null) {
       return [];
     }
+    const before = previous[0]?.params;
+    const params = before !== undefined && isEqual(before, found.params) ? before : found.params;
     const searches: object[] = [];
     // Each level's search merges its parents', computed on first read so an error reaches the reader.
     const searchAt = (index: number): object => {
       for (let level = searches.length; level <= index; level += 1) {
         const parse = found.levels[level]?.route.options.search;
-        searches.push({ ...searches[level - 1], ...parse?.(new URLSearchParams(searchParams)) });
+        const search = { ...searches[level - 1], ...parse?.(new URLSearchParams(searchParams)) };
+        const shown = previous[level];
+        const old =
+          shown !== undefined && shown.pattern === found.levels[level]?.pattern ? knownSearch.get(shown) : undefined;
+        searches.push(old !== undefined && isEqual(old, search) ? old : search);
       }
       return searches[index] ?? {};
     };
-    return found.levels.map((level, index) => ({
-      route: level.route,
-      pattern: level.pattern,
-      params: found.params,
-      get search() {
-        return searchAt(index);
-      },
-    })) as readonly RouteMatch[];
+    return found.levels.map((level, index) => {
+      const match = {
+        route: level.route,
+        pattern: level.pattern,
+        params,
+        get search() {
+          const search = searchAt(index);
+          knownSearch.set(match, search);
+          return search;
+        },
+      } as RouteMatch;
+      const shown = previous[index];
+      const known = shown?.pattern === level.pattern ? knownSearch.get(shown) : undefined;
+      if (known !== undefined) {
+        knownSearch.set(match, known);
+      }
+      return match;
+    });
   };
 
   // Calls every listener now; a throw becomes a rejection, so one failing listener does not skip the rest.
@@ -179,7 +212,8 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
       return false;
     }
     const location = toLocation(url);
-    const matches = location === null ? [] : toMatches(table.match(location.pathname), location.searchParams);
+    const matches =
+      location === null ? [] : toMatches(table.match(location.pathname), location.searchParams, state.matches);
     state = { location, matches, blocked: null };
     return true;
   };
@@ -204,8 +238,8 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     }
   };
 
-  const hold = (event: NavigateEvent, navigation: Navigation): void => {
-    const url = new URL(event.destination.url);
+  // `url` is the object the blockers received, so a blocker can tell the navigation it held by identity.
+  const hold = (event: NavigateEvent, url: URL, navigation: Navigation): void => {
     const { navigationType } = event;
     const destination = event.destination;
     const blocked: BlockedNavigation = {
@@ -282,19 +316,30 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
       // A replay cannot resend a form's body, so a submission is left to the browser's own prompt.
       event.formData === null &&
       event.cancelable &&
-      [...blockers].some((blocker) => blocker(url))
+      // Every blocker is asked, so each one learns whether it is among those holding the navigation.
+      [...blockers].map((blocker) => blocker(url)).includes(true)
     ) {
       event.preventDefault();
-      hold(event, navigation);
+      hold(event, url, navigation);
       return;
     }
     if (!isIntercepted) {
       return;
     }
     interceptedUrl = url.href;
+    // A push or replace that stays on the page, such as a filter writing the query, keeps scroll and focus,
+    // so an input being typed in stays focused. A new fragment scrolls to it, and a traversal restores scroll.
+    const current = currentUrl();
+    const reset =
+      event.navigationType === "traverse" ||
+      current === null ||
+      url.hash !== current.hash ||
+      appPath(url.pathname) !== appPath(current.pathname)
+        ? "after-transition"
+        : "manual";
     event.intercept({
-      scroll: "after-transition",
-      focusReset: "after-transition",
+      scroll: reset,
+      focusReset: reset,
       handler: async () => {
         await setLocation(url);
       },

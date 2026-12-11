@@ -13,7 +13,7 @@ order: 1
 ### Link
 
 ```ts
-export declare function Link<P extends RoutePattern>(props: LinkProps<P>): ReactNode;
+export declare function Link<P extends RouteTarget>(props: LinkProps<P>): ReactNode;
 ```
 
 An `<a>` to a route. The router intercepts the click as it does for any link, so a link opened in a new tab or copied works as a plain one. Sets `aria-current="page"` while its pathname is the current one.
@@ -118,6 +118,18 @@ Reads a route of the active chain: the component's own route, or one of its pare
 
 - `RouterError` — `router.inactive_route` when the route is not active, which means the hook is called outside the components that route renders; use [`useMatch`](#usematch) where that is expected.
 - Whatever the route's search function throws.
+
+### useRouterState
+
+```ts
+export declare function useRouterState(): RouterState;
+```
+
+Reads the router state: the current location and the active route chain, such as for breadcrumbs or a document title built from route options. It follows the routes on screen, so it changes together with them.
+
+**Returns** — The state: `location`, `matches` from the root route to the leaf, and the held navigation as `blocked`.
+
+**Throws** — `RouterError` — `router.missing_provider` outside `RouterProvider` or `Routes`.
 
 ## Interfaces
 

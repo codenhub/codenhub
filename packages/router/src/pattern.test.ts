@@ -100,6 +100,11 @@ describe("buildPathname", () => {
     expect(build("/files/*", {})).toBe("/files");
   });
 
+  it("writes a number param as its decimal string", () => {
+    expect(build("/users/:id/:page?", { id: 42, page: -1.5 })).toBe("/users/42/-1.5");
+    expect(build("/users/:id", { id: 0 })).toBe("/users/0");
+  });
+
   it("ignores params the pattern does not name, including inherited keys", () => {
     expect(build("/users/:id", { id: "1", other: "2" })).toBe("/users/1");
     expect(() => build("/:toString")).toThrow(RouterError);
@@ -108,7 +113,9 @@ describe("buildPathname", () => {
   it.each([
     ["/users/:id", {}, 'the param "id" is empty'],
     ["/users/:id", { id: "" }, 'the param "id" is empty'],
-    ["/users/:id", { id: 42 }, 'the param "id" is not a string'],
+    ["/users/:id", { id: true }, 'the param "id" is not a string or a finite number'],
+    ["/users/:id", { id: Number.NaN }, 'the param "id" is not a string or a finite number'],
+    ["/users/:id", { id: Number.POSITIVE_INFINITY }, 'the param "id" is not a string or a finite number'],
     ["/users/:id", { id: "." }, 'the param "id" is a dot segment'],
     ["/users/:id", { id: ".." }, 'the param "id" is a dot segment'],
   ])("rejects %j with %j: %s", (pattern, params, reason) => {

@@ -3,9 +3,20 @@ import { act, createElement, Fragment, lazy, type ComponentType, type ReactNode 
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { Link, Outlet, Route, RouterProvider, Routes, useBlocker, useMatch, useNavigate, useRoute } from "./react";
+import { asNavigation, FakeNavigation } from "./memory-navigation";
+import {
+  Link,
+  Outlet,
+  Route,
+  RouterProvider,
+  Routes,
+  useBlocker,
+  useMatch,
+  useNavigate,
+  useRoute,
+  useRouterState,
+} from "./react";
 import { createRouter, route } from "./router";
-import { asNavigation, FakeNavigation } from "./test-support";
 import type { AnyRoute, AnyRouter, BlockedNavigation } from "./types";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -233,11 +244,123 @@ describe("Link", () => {
   };
 
   it("renders the route's href, marking the current page", () => {
-    linkTo({ to: "/users/:id", params: { id: "1" }, search: { tab: "a" }, className: "nav" });
+    linkTo({ to: "/users/:id", params: { id: "1" }, search: { tab: "profile" }, className: "nav" });
     const anchor = container.querySelector("a");
-    expect(anchor?.getAttribute("href")).toBe("/app/users/1?tab=a");
+    expect(anchor?.getAttribute("href")).toBe("/app/users/1?tab=profile");
     expect(anchor?.getAttribute("aria-current")).toBe("page");
     expect(anchor?.className).toBe("nav");
+  });
+
+  it.each(["https://app.test/app/", "https://app.test/app"])("marks the root link as current at %s", (url) => {
+    navigation = new FakeNavigation(url);
+    vi.stubGlobal("navigation", asNavigation(navigation));
+    const Page = (): ReactNode => createElement(Link as ComponentType<Record<string, unknown>>, { to: "/" }, "home");
+    render(
+      createElement(RouterProvider, {
+        router: createRouter({ routes: [route("/", { component: Page })], basePath: "/app" }),
+      }),
+    );
+    expect(container.querySelector("a")?.getAttribute("aria-current")).toBe("page");
+  });
+
+  it("marks a link as current whatever the URL's trailing slash or percent-encoding", () => {
+    navigation = new FakeNavigation("https://app.test/tags/a%3Ab/");
+    vi.stubGlobal("navigation", asNavigation(navigation));
+    const Page = (): ReactNode =>
+      createElement(
+        Link as ComponentType<Record<string, unknown>>,
+        { to: "/tags/:tag", params: { tag: "a:b" } },
+        "tag",
+      );
+    render(
+      createElement(RouterProvider, { router: createRouter({ routes: [route("/tags/:tag", { component: Page })] }) }),
+    );
+    expect(container.querySelector("a")?.getAttribute("aria-current")).toBe("page");
+  });
+
+  it("does not take a param's encoded slash for a segment boundary", () => {
+    navigation = new FakeNavigation("https://app.test/files/a%2Fb");
+    vi.stubGlobal("navigation", asNavigation(navigation));
+    const Links = (): ReactNode =>
+      createElement(
+        Fragment,
+        null,
+        createElement(Link as ComponentType<Record<string, unknown>>, {
+          key: "one",
+          to: "/files/:name",
+          params: { name: "a/b" },
+        }),
+        createElement(Link as ComponentType<Record<string, unknown>>, {
+          key: "two",
+          to: "/files/:folder/:name",
+          params: { folder: "a", name: "b" },
+        }),
+      );
+    render(
+      createElement(RouterProvider, {
+        router: createRouter({
+          routes: [route("/files/:name", { component: Links }), route("/files/:folder/:name", { component: Links })],
+        }),
+      }),
+    );
+    expect([...container.querySelectorAll("a")].map((anchor) => anchor.getAttribute("aria-current"))).toEqual([
+      "page",
+      null,
+    ]);
+  });
+
+  it("marks only the tab link whose search values are the current ones, defaults included", async () => {
+    navigation = new FakeNavigation("https://app.test/users/7");
+    vi.stubGlobal("navigation", asNavigation(navigation));
+    const Tabs = (): ReactNode =>
+      createElement(
+        Fragment,
+        null,
+        ["profile", "posts"].map((tab) =>
+          createElement(Link as ComponentType<Record<string, unknown>>, {
+            key: tab,
+            to: "/users/:id",
+            params: { id: "7" },
+            search: { tab },
+          }),
+        ),
+        createElement(Link as ComponentType<Record<string, unknown>>, {
+          key: "any",
+          to: "/users/:id",
+          params: { id: "7" },
+        }),
+      );
+    const router = createRouter({
+      routes: [
+        route("/users/:id", {
+          component: Tabs,
+          search: (s) => ({ tab: s.get("tab") === "posts" ? "posts" : "profile" }),
+        }),
+      ],
+    });
+    render(createElement(RouterProvider, { router }));
+    const current = (): (string | null)[] =>
+      [...container.querySelectorAll("a")].map((anchor) => anchor.getAttribute("aria-current"));
+    expect(current()).toEqual(["page", null, "page"]);
+    await go("https://app.test/users/7?tab=posts");
+    expect(current()).toEqual([null, "page", "page"]);
+  });
+
+  it("compares a search key no search function reads as the query has it", () => {
+    navigation = new FakeNavigation("https://app.test/list?q=a");
+    vi.stubGlobal("navigation", asNavigation(navigation));
+    const Links = (): ReactNode =>
+      createElement(
+        Fragment,
+        null,
+        createElement(Link as ComponentType<Record<string, unknown>>, { key: "a", to: "/list", search: { q: "a" } }),
+        createElement(Link as ComponentType<Record<string, unknown>>, { key: "b", to: "/list", search: { q: "b" } }),
+      );
+    render(createElement(RouterProvider, { router: createRouter({ routes: [route("/list", { component: Links })] }) }));
+    expect([...container.querySelectorAll("a")].map((anchor) => anchor.getAttribute("aria-current"))).toEqual([
+      "page",
+      null,
+    ]);
   });
 
   it("does not mark a link to another page as current", () => {
@@ -296,6 +419,27 @@ describe("useBlocker", () => {
     return seen;
   };
 
+  it("returns a held navigation only to the blockers that held it", async () => {
+    const seen: Record<string, boolean> = {};
+    const Form = ({ name, isDirty }: { name: string; isDirty: boolean }): ReactNode => {
+      seen[name] = useBlocker(isDirty) !== null;
+      return null;
+    };
+    const Page = (): ReactNode =>
+      createElement(
+        Fragment,
+        null,
+        createElement(Form, { name: "dirty", isDirty: true }),
+        createElement(Form, { name: "clean", isDirty: false }),
+        createElement(Form, { name: "other", isDirty: false }),
+      );
+    provide([route("/", { component: Page }), route("/next")]);
+    await act(async () => {
+      void navigation.navigate("https://app.test/next").committed.catch(() => {});
+    });
+    expect(seen).toEqual({ dirty: true, clean: false, other: false });
+  });
+
   it("holds a navigation while true, and returns it so the page can ask", async () => {
     const seen = blockedOf(true);
     await act(async () => {
@@ -333,6 +477,41 @@ describe("useBlocker", () => {
     blockedOf(false);
     await go("/next");
     expect(text()).toBe("next");
+  });
+});
+
+describe("useRouterState", () => {
+  it("returns the location and the active route chain, following navigations", async () => {
+    const Crumbs = (): ReactNode => {
+      const { location, matches } = useRouterState();
+      return `${location?.pathname ?? "none"}: ${matches.map((match) => match.pattern).join(" > ")}`;
+    };
+    provide([route("/", { component: Crumbs, children: [route("/"), route("/users/:id")] })]);
+    expect(text()).toBe("/: / > /");
+    await go("https://app.test/users/1");
+    expect(text()).toBe("/users/1: / > /users/:id");
+  });
+
+  it("throws router.missing_provider outside RouterProvider", () => {
+    render(createElement(probe(() => useRouterState())));
+    expect(text()).toBe("error router.missing_provider");
+  });
+});
+
+describe("useNavigate", () => {
+  it("does not render again when the location changes", async () => {
+    let renders = 0;
+    const Button = (): ReactNode => {
+      useNavigate();
+      renders += 1;
+      return null;
+    };
+    const Shell = (): ReactNode => createElement(Fragment, null, createElement(Button), createElement(Outlet));
+    provide([route("/", { component: Shell, children: [route("/"), route("/users/:id")] })]);
+    const before = renders;
+    await go("https://app.test/users/1");
+    await go("https://app.test/users/2");
+    expect(renders).toBe(before);
   });
 });
 
