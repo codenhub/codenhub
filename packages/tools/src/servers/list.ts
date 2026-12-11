@@ -20,10 +20,21 @@ export interface Server {
   ports: number[];
 }
 
+/**
+ * Whether a process can be the child of the one now holding its listed parent's ID. Windows never
+ * re-parents a process whose parent exited, so its parent ID can name a later process that took the
+ * ID; a child never starts before its parent. When either start is unknown, the link is trusted.
+ */
+function isChildOf(child: ProcessInfo, parent: ProcessInfo | undefined): boolean {
+  return parent?.startedAt === undefined || child.startedAt === undefined || child.startedAt >= parent.startedAt;
+}
+
 function descendantsOf(pid: number, processes: readonly ProcessInfo[]): Set<number> {
+  const byPid = new Map(processes.map((info) => [info.pid, info]));
   const children = new Map<number, number[]>();
-  for (const { pid: child, ppid } of processes) {
-    if (child !== ppid) {
+  for (const info of processes) {
+    const { pid: child, ppid } = info;
+    if (child !== ppid && isChildOf(info, byPid.get(ppid))) {
       children.set(ppid, [...(children.get(ppid) ?? []), child]);
     }
   }
