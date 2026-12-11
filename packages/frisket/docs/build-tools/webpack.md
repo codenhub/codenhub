@@ -1,0 +1,94 @@
+---
+title: webpack
+description: Run frisket/postcss in webpack through postcss-loader, and keep the build output out of webpack's watcher.
+order: 7
+---
+
+# webpack
+
+webpack runs PostCSS through `postcss-loader`, so `frisket` joins it as [the PostCSS plugin](../postcss.md), with no webpack plugin of its own. Tried with webpack 5.113.0, `postcss-loader` 8.2.2, `css-loader` 7.1.5, and `mini-css-extract-plugin` 2.10.2.
+
+## Setup
+
+Install `frisket` beside the loaders:
+
+```sh
+npm install -D frisket postcss postcss-loader css-loader mini-css-extract-plugin
+```
+
+List your stylesheet in `frisket.config.mjs`, at the project root:
+
+```js
+// frisket.config.mjs
+import { css } from "frisket";
+
+export default {
+  sources: [css("./src/widgets.css")],
+};
+```
+
+Add the plugin to `postcss.config.mjs`, which `postcss-loader` finds on its own:
+
+```js
+// postcss.config.mjs
+import frisket from "frisket/postcss";
+
+import config from "./frisket.config.mjs";
+
+export default {
+  plugins: [frisket(config)],
+};
+```
+
+Put `postcss-loader` last in the rule for CSS, so it runs first, and keep the build output out of the watcher. The `.cjs` extension keeps this config CommonJS in a project whose `package.json` sets `"type": "module"`, and webpack finds it on its own:
+
+```js
+// webpack.config.cjs
+const path = require("node:path");
+const MiniCssExtractPlugin = require("mini-css-extract-plugin");
+
+module.exports = {
+  entry: "./src/index.js",
+  output: { path: path.resolve(__dirname, "dist"), clean: true },
+  module: {
+    rules: [
+      {
+        test: /\.css$/,
+        use: [MiniCssExtractPlugin.loader, "css-loader", "postcss-loader"],
+      },
+    ],
+  },
+  watchOptions: { ignored: "**/dist" },
+  plugins: [new MiniCssExtractPlugin()],
+};
+```
+
+Import the stylesheet from a stylesheet your JavaScript imports:
+
+```css
+/* src/app.css */
+@import "./widgets.css";
+```
+
+```js
+// src/index.js
+import "./app.css";
+```
+
+## Check it
+
+Run `npx webpack --mode production`. `dist/main.css` holds the `.widget` rule and no `.gadget`.
+
+`npx webpack --watch` builds again when a file that names a class changes, and a class you add gets its rule in the next build.
+
+## What to know
+
+**Keep the output out of the watcher, or the watch never stops.** The plugin tells webpack it depends on the whole project folder, so that a template you edit starts a build. `dist` is inside that folder, so each build's output starts the next one. `watchOptions: { ignored: "**/dist" }` breaks the loop; name your own output folder if it is not `dist`. `.gitignore` does not help here, since webpack's watcher does not read it.
+
+**Add the output to `.gitignore` too.** The plugin reads every file under the project that `.gitignore` does not exclude, and an old bundle in `dist` that names a class keeps its rule.
+
+**A CommonJS config works as well.** `postcss.config.js` or `.cjs` may `require("frisket/postcss")`, and the string form, `plugins: { "frisket/postcss": {} }`, loads `frisket.config.mjs` itself.
+
+## Next
+
+[Rspack](rspack.md) takes the same loader with its built-in CSS. [Troubleshooting](../troubleshooting.md) starts from a rule that is missing or one that should be gone.

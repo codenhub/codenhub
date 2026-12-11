@@ -49,6 +49,7 @@ The command refuses to overwrite a file it did not write, and every route fails 
 - [Finding classes](docs/finding-classes.md): how each file is read by its language, and which files each route reads.
 - [The command](docs/command.md): `frisket build`, its options, and its errors.
 - [Vite plugin](docs/vite.md) and [PostCSS plugin](docs/postcss.md): setup, import rules, and live update.
+- [Build tools](docs/build-tools/index.md): the setup for Astro, SvelteKit, Nuxt, React Router, Qwik City, Next.js, webpack, Rspack, Rsbuild, Parcel, `postcss-cli`, Django, and Eleventy.
 - [Composing classes](docs/composing.md): `@compose`, for a class of your own built from your sources' classes.
 - [Writing a source](docs/writing-a-source.md): the `Source` interface and the helpers, for package authors.
 - [Troubleshooting](docs/troubleshooting.md): a missing rule, a rule that should be gone, and every error message.
@@ -158,6 +159,8 @@ Read these in order the first time. Each page builds on the one before it:
 6. [Composing classes](docs/composing.md): `@compose`, for a class of your own built from the classes your sources write.
 7. [Writing a source](docs/writing-a-source.md): the `Source` interface and the helpers, for an author whose package takes part in a build.
 8. [Troubleshooting](docs/troubleshooting.md): a rule that is missing, a rule that should be gone, and every error message with its fix.
+
+[Build tools](docs/build-tools/index.md) has a page for each common build tool, from Astro and Next.js to Django and Eleventy, with the setup that tool reads, tried with the version it names.
 
 When you need the exact signature of an export, the [API reference](docs/reference/index.md) lists every export of `frisket`, `frisket/vite`, and `frisket/postcss`.
 
@@ -1216,6 +1219,975 @@ Under Vite, an entry that matched at startup and later matches nothing, because 
 ## Still stuck
 
 Write a [report](docs/configuration.md#report), as `frisket build --report frisket-report.json`: it lists each selector removed and the names it lacks, so searching it for the rule's selector says which name to show in a file or add to `keep`. Or build with `frisket build --no-minify` and read the output: it holds exactly what was kept, one declaration to a line, which shows whether a class was found. The [API reference](docs/reference/index.md) has the exact signature of every export.
+
+<!-- Source: docs/build-tools/index.md -->
+
+# Build tools
+
+Your build tool already runs Vite, runs PostCSS, or runs neither. That decides how `frisket` joins it, and the pages here show the setup for each tool, down to the file names it reads. Each one was tried on a fresh project made with the tool's own starter: a production build kept the rule of a class a page uses and dropped one no file names, and a build without `frisket` shipped both, so the test meant something.
+
+Every page uses the running example of [the overview](docs/index.md#quick-start): a stylesheet of your own, `widgets.css`, holding `.widget` and `.gadget`, and a page that shows only `widget`.
+
+| Tool                         | Route             | Tried with           | Page                            |
+| ---------------------------- | ----------------- | -------------------- | ------------------------------- |
+| Vite                         | `frisket/vite`    | Vite 8.4.2           | [Vite plugin](docs/vite.md#setup) |
+| Astro                        | `frisket/vite`    | Astro 7.5.0          | [Astro](docs/build-tools/astro.md)               |
+| SvelteKit                    | `frisket/vite`    | SvelteKit 3.5.2      | [SvelteKit](docs/build-tools/sveltekit.md)       |
+| Nuxt                         | `frisket/vite`    | Nuxt 4.7.1           | [Nuxt](docs/build-tools/nuxt.md)                 |
+| React Router, formerly Remix | `frisket/vite`    | React Router 8.5.4   | [React Router](docs/build-tools/react-router.md) |
+| Qwik City                    | `frisket/vite`    | Qwik City 1.20.5     | [Qwik City](docs/build-tools/qwik.md)            |
+| Next.js                      | `frisket/postcss` | Next.js 16.5.1       | [Next.js](docs/build-tools/nextjs.md)            |
+| webpack                      | `frisket/postcss` | webpack 5.113.0      | [webpack](docs/build-tools/webpack.md)           |
+| Rspack                       | `frisket/postcss` | Rspack 2.3.7         | [Rspack](docs/build-tools/rspack.md)             |
+| Rsbuild                      | `frisket/postcss` | Rsbuild 2.3.10       | [Rsbuild](docs/build-tools/rsbuild.md)           |
+| Parcel                       | `frisket/postcss` | Parcel 2.16.4        | [Parcel](docs/build-tools/parcel.md)             |
+| `postcss-cli`                | `frisket/postcss` | `postcss-cli` 12.0.0 | [postcss-cli](docs/build-tools/postcss-cli.md)   |
+| Django                       | `frisket build`   | Django 6.1.4         | [Django](docs/build-tools/django.md)             |
+| Eleventy                     | `frisket build`   | Eleventy 3.1.8       | [Eleventy](docs/build-tools/eleventy.md)         |
+
+A tool missing from the table still takes one of the three routes. One built on Vite takes [the Vite plugin](docs/vite.md), one whose build runs PostCSS takes [the PostCSS plugin](docs/postcss.md), and a server framework or static site generator with no bundler, such as Rails, Laravel, or Hugo, takes [the command](docs/command.md), whose [Linking the stylesheet](docs/command.md#linking-the-stylesheet) shows the link tag for Rails and Laravel.
+
+## Next
+
+Open the page of your tool. When a rule is missing or one should be gone, [Troubleshooting](docs/troubleshooting.md) works back from the symptom.
+
+<!-- Source: docs/build-tools/astro.md -->
+
+# Astro
+
+Astro builds with Vite, so `frisket` joins it as [the Vite plugin](docs/vite.md), passed through the `vite` key of Astro's config. Tried with Astro 7.5.0, which ran Vite 8.4.2, on the `minimal` starter.
+
+## Setup
+
+Install `frisket` beside Astro:
+
+```sh
+npm install -D frisket
+```
+
+List your stylesheet in `frisket.config.mjs`, at the project root:
+
+```js
+// frisket.config.mjs
+import { css } from "frisket";
+
+export default {
+  sources: [css("./src/widgets.css")],
+};
+```
+
+Add the plugin to Astro's Vite config:
+
+```js
+// astro.config.mjs
+import { defineConfig } from "astro/config";
+import frisket from "frisket/vite";
+
+import frisketConfig from "./frisket.config.mjs";
+
+export default defineConfig({
+  vite: {
+    plugins: [frisket(frisketConfig)],
+  },
+});
+```
+
+Import the stylesheet where you did before, as in a page's or a layout's frontmatter:
+
+```astro
+---
+// src/pages/index.astro
+import "../widgets.css";
+---
+
+<p class="widget">Hello</p>
+```
+
+## Check it
+
+Run `npm run build`. Astro inlines a small stylesheet into the page, so look in `dist/index.html`: it holds the `.widget` rule and no `.gadget`.
+
+`npm run dev` trims too, and a class you add to a page while the server runs gets its rule on the page a moment later. The HTML the server sends inlines the stylesheet as it was when the server started, and Vite's client script swaps in the updated one once the page loads, so a page you reload may show the old styles for an instant.
+
+## Next
+
+[Troubleshooting](docs/troubleshooting.md) starts from a rule that is missing or one that should be gone. A package that ships a stylesheet of its own, such as `@codenhub/icons`, is covered by [A source's own stylesheet](docs/vite.md#a-sources-own-stylesheet).
+
+<!-- Source: docs/build-tools/sveltekit.md -->
+
+# SvelteKit
+
+SvelteKit is a Vite plugin itself, so `frisket` goes next to it in `vite.config.ts`, as [the Vite plugin](docs/vite.md). Tried with SvelteKit 3.5.2 and Svelte 5.60.2, on Vite 8.4.2, with the `minimal` template of `sv create`.
+
+## Setup
+
+Install `frisket`:
+
+```sh
+npm install -D frisket
+```
+
+List your stylesheet in `frisket.config.mjs`, at the project root:
+
+```js
+// frisket.config.mjs
+import { css } from "frisket";
+
+export default {
+  sources: [css("./src/widgets.css")],
+};
+```
+
+Add the plugin before `sveltekit()`, keeping the options your template passes to `sveltekit()`, such as its adapter:
+
+```ts
+// vite.config.ts
+import adapter from "@sveltejs/adapter-auto";
+import { sveltekit } from "@sveltejs/kit/vite";
+import frisket from "frisket/vite";
+import { defineConfig } from "vite";
+
+import frisketConfig from "./frisket.config.mjs";
+
+export default defineConfig({
+  plugins: [frisket(frisketConfig), sveltekit({ adapter: adapter() })],
+});
+```
+
+Import the stylesheet from the root layout, so every page gets it:
+
+```svelte
+<!-- src/routes/+layout.svelte -->
+<script>
+  import "../widgets.css";
+
+  let { children } = $props();
+</script>
+
+{@render children()}
+```
+
+## Check it
+
+Run `npm run build`. Both the client stylesheet under `.svelte-kit/output/client/_app/immutable/assets/` and the server's copy hold the `.widget` rule and no `.gadget`.
+
+`npm run dev` trims too, and a class you add to a component gets its rule a moment later. The server-rendered HTML inlines the stylesheet as it was when the server started, and Vite's client script swaps in the updated one once the page loads.
+
+## What to know
+
+SvelteKit prints this warning on every build and every start of the dev server:
+
+```text
+transform_index_html_unsupported
+The following plugins may not work correctly because they use the `transformIndexHtml` hook which is not supported:
+  - frisket
+```
+
+SvelteKit writes its own HTML, so `frisket` cannot add a `<link>` to it. That changes nothing for a stylesheet of your own, which you import. A package that ships a stylesheet of its own, such as `@codenhub/icons`, gets no automatic link here: import its module from the root layout, as `import "virtual:icons.css";`, as [A source's own stylesheet](docs/vite.md#a-sources-own-stylesheet) explains.
+
+## Next
+
+[Troubleshooting](docs/troubleshooting.md) starts from a rule that is missing or one that should be gone.
+
+<!-- Source: docs/build-tools/nuxt.md -->
+
+# Nuxt
+
+Nuxt builds with Vite, so `frisket` joins it as [the Vite plugin](docs/vite.md), passed through the `vite` key of `nuxt.config.ts`. Tried with Nuxt 4.7.1, which ran Vite 8.4.2, on the `minimal` template of `create-nuxt`.
+
+## Setup
+
+Install `frisket`:
+
+```sh
+npm install -D frisket
+```
+
+List your stylesheet in `frisket.config.mjs`, at the project root. The path is read from the folder you run Nuxt in, the project root, so it includes `app/`:
+
+```js
+// frisket.config.mjs
+import { css } from "frisket";
+
+export default {
+  sources: [css("./app/assets/widgets.css")],
+};
+```
+
+Add the plugin to Nuxt's Vite config:
+
+```ts
+// nuxt.config.ts
+import frisket from "frisket/vite";
+
+import frisketConfig from "./frisket.config.mjs";
+
+export default defineNuxtConfig({
+  compatibilityDate: "2025-07-15",
+  vite: {
+    plugins: [frisket(frisketConfig)],
+  },
+});
+```
+
+Import the stylesheet from a component, such as `app.vue` or a layout:
+
+```vue
+<!-- app/app.vue -->
+<script setup lang="ts">
+import "~/assets/widgets.css";
+</script>
+
+<template>
+  <p class="widget">Hello</p>
+</template>
+```
+
+## Check it
+
+Run `npm run build`. The stylesheet under `.output/public/_nuxt/`, named `entry.<hash>.css`, holds the `.widget` rule and no `.gadget`.
+
+## What to know
+
+**Import the stylesheet from a component, not from the `css` option.** A stylesheet listed in `nuxt.config.ts` as `css: ["~/assets/widgets.css"]` is trimmed in a build, but in dev Nuxt links the file itself, without asking Vite, so the dev server serves it whole beside the trimmed copy.
+
+**Files outside `app/` are not read.** Nuxt gives Vite the `app/` folder as its root, and the plugin reads the files under the Vite root. A class named only in `shared/` or `server/` loses its rule, so name those folders in `content`, which is read from `app/` too:
+
+```js
+export default {
+  sources: [css("./app/assets/widgets.css")],
+  content: ["../shared/**/*.ts"],
+};
+```
+
+**In dev, restart the server after you start using a class.** Nuxt runs the client and the server through two Vite builds, each with its own cache, and while the server runs, only the server's copy of the stylesheet is rewritten, so a class you add may not get its rule on the page until you restart `npm run dev`. The build is not affected.
+
+## Next
+
+[Troubleshooting](docs/troubleshooting.md) starts from a rule that is missing or one that should be gone.
+
+<!-- Source: docs/build-tools/react-router.md -->
+
+# React Router
+
+React Router in framework mode builds with Vite, so `frisket` goes next to `reactRouter()` in `vite.config.ts`, as [the Vite plugin](docs/vite.md). Tried with React Router 8.5.4, on Vite 8.4.2, with the default template of `create-react-router`, which turns on server rendering and Tailwind CSS.
+
+**Coming from Remix?** Remix 2 merged into React Router: `create-remix` now points you to `create-react-router`, and a Remix 2 app upgrades to React Router, then follows this page. Remix 3 is a different framework that does not build with Vite, so this page does not cover it.
+
+## Setup
+
+Install `frisket`:
+
+```sh
+npm install -D frisket
+```
+
+List your stylesheet in `frisket.config.mjs`, at the project root:
+
+```js
+// frisket.config.mjs
+import { css } from "frisket";
+
+export default {
+  sources: [css("./app/widgets.css")],
+};
+```
+
+Add the plugin first in `vite.config.ts`, keeping the plugins your template already has:
+
+```ts
+// vite.config.ts
+import { reactRouter } from "@react-router/dev/vite";
+import tailwindcss from "@tailwindcss/vite";
+import frisket from "frisket/vite";
+import { defineConfig } from "vite";
+
+import frisketConfig from "./frisket.config.mjs";
+
+export default defineConfig({
+  plugins: [frisket(frisketConfig), tailwindcss(), reactRouter()],
+  // …the template's other options…
+});
+```
+
+Import the stylesheet from `app/root.tsx`, beside the template's own:
+
+```tsx
+// app/root.tsx
+import "./app.css";
+import "./widgets.css";
+```
+
+A stylesheet linked through `links` with a `?url` import, as `import widgetsHref from "./widgets.css?url"`, is trimmed the same way. The file a build writes for it is named after the plugin's copy, as `0-0-._app_widgets.css-<hash>.css`, rather than `widgets-<hash>.css`.
+
+## Check it
+
+Run `npm run build`. The client stylesheet under `build/client/assets/` holds the `.widget` rule and no `.gadget`, and so does the server build: both run through the plugin, with nothing to set up for either.
+
+`npm run dev` trims too. A class you add to a route gets its rule a moment later, with no restart.
+
+Tailwind CSS keeps doing its own work beside `frisket`: it writes the utilities the project uses into `app.css`, and `frisket` trims `widgets.css`.
+
+## Next
+
+[Troubleshooting](docs/troubleshooting.md) starts from a rule that is missing or one that should be gone.
+
+<!-- Source: docs/build-tools/qwik.md -->
+
+# Qwik City
+
+Qwik City builds with Vite, so `frisket` goes next to its plugins in `vite.config.ts`, as [the Vite plugin](docs/vite.md). Tried with Qwik and Qwik City 1.20.5, on Vite 7.3.7, with the `empty` starter of `create-qwik`.
+
+## Setup
+
+Install `frisket`:
+
+```sh
+npm install -D frisket
+```
+
+List your stylesheet in `frisket.config.mjs`, at the project root:
+
+```js
+// frisket.config.mjs
+import { css } from "frisket";
+
+export default {
+  sources: [css("./src/widgets.css")],
+};
+```
+
+Add the plugin first in the `plugins` of `vite.config.ts`, and leave the rest of the starter's file as it is:
+
+```ts
+// vite.config.ts
+import frisket from "frisket/vite";
+
+import frisketConfig from "./frisket.config.mjs";
+
+// …the starter's imports and checks…
+
+export default defineConfig(({ command, mode }): UserConfig => {
+  return {
+    plugins: [frisket(frisketConfig), qwikCity(), qwikVite(), tsconfigPaths({ root: "." })],
+    // …the starter's other options…
+  };
+});
+```
+
+Import the stylesheet from `src/root.tsx`, or from a layout:
+
+```tsx
+// src/root.tsx
+import "./global.css";
+import "./widgets.css";
+```
+
+## Check it
+
+Run `npm run build`. The stylesheet under `dist/assets/` holds the `.widget` rule and no `.gadget`, and so does the server build an adapter writes, as `npm run build.preview` does into `server/`.
+
+`npm run dev` trims too. A class you add to a route gets its rule a moment later, with no restart.
+
+## Next
+
+[Troubleshooting](docs/troubleshooting.md) starts from a rule that is missing or one that should be gone.
+
+<!-- Source: docs/build-tools/nextjs.md -->
+
+# Next.js
+
+Next.js runs PostCSS on every stylesheet, with Turbopack or with webpack, so `frisket` joins it as [the PostCSS plugin](docs/postcss.md). Next.js takes a PostCSS plugin only by its name, so the plugin loads your `frisket.config.mjs` itself. Tried with Next.js 16.5.1, with `next build` on Turbopack and `next build --webpack`, on the App Router template of `create-next-app` without Tailwind CSS.
+
+## Setup
+
+Install `frisket`. Next.js brings its own `postcss`, so nothing else is needed:
+
+```sh
+npm install -D frisket
+```
+
+List your stylesheet in `frisket.config.mjs`, at the project root:
+
+```js
+// frisket.config.mjs
+import { css } from "frisket";
+
+export default {
+  sources: [css("./app/widgets.css")],
+};
+```
+
+Name the plugin in `postcss.config.mjs`, with empty options:
+
+```js
+// postcss.config.mjs
+export default {
+  plugins: { "frisket/postcss": {} },
+};
+```
+
+Import the stylesheet from a stylesheet, as the first line of `app/globals.css`:
+
+```css
+/* app/globals.css */
+@import "./widgets.css";
+```
+
+Keep importing `globals.css` from `app/layout.tsx`, as the template does.
+
+## Check it
+
+Run `npm run build`. The stylesheet under `.next/static/chunks/` holds the `.widget` rule and no `.gadget`. `next build --webpack` gives the same.
+
+`npm run dev` trims too, with Turbopack or `--webpack`, and a class you add to a page gets its rule a moment later, even from a file no page imports.
+
+## What to know
+
+**Import it from CSS, not from JavaScript.** The plugin replaces an `@import` inside a stylesheet PostCSS processes. An `import "./widgets.css"` in `layout.tsx` hands Next.js the file itself, which ships whole, `.gadget` included.
+
+**Keep `.next` ignored.** The plugin reads every file under the project that `.gitignore` does not exclude. The template's `.gitignore` already lists `/.next/`; keep it there.
+
+## Next
+
+[Troubleshooting](docs/troubleshooting.md) starts from a rule that is missing or one that should be gone.
+
+<!-- Source: docs/build-tools/webpack.md -->
+
+# webpack
+
+webpack runs PostCSS through `postcss-loader`, so `frisket` joins it as [the PostCSS plugin](docs/postcss.md), with no webpack plugin of its own. Tried with webpack 5.113.0, `postcss-loader` 8.2.2, `css-loader` 7.1.5, and `mini-css-extract-plugin` 2.10.2.
+
+## Setup
+
+Install `frisket` beside the loaders:
+
+```sh
+npm install -D frisket postcss postcss-loader css-loader mini-css-extract-plugin
+```
+
+List your stylesheet in `frisket.config.mjs`, at the project root:
+
+```js
+// frisket.config.mjs
+import { css } from "frisket";
+
+export default {
+  sources: [css("./src/widgets.css")],
+};
+```
+
+Add the plugin to `postcss.config.mjs`, which `postcss-loader` finds on its own:
+
+```js
+// postcss.config.mjs
+import frisket from "frisket/postcss";
+
+import config from "./frisket.config.mjs";
+
+export default {
+  plugins: [frisket(config)],
+};
+```
+
+Put `postcss-loader` last in the rule for CSS, so it runs first, and keep the build output out of the watcher. The `.cjs` extension keeps this config CommonJS in a project whose `package.json` sets `"type": "module"`, and webpack finds it on its own:
+
+```js
+// webpack.config.cjs
+const path = require("node:path");
+const MiniCssExtractPlugin = require("mini-css-extract-plugin");
+
+module.exports = {
+  entry: "./src/index.js",
+  output: { path: path.resolve(__dirname, "dist"), clean: true },
+  module: {
+    rules: [
+      {
+        test: /\.css$/,
+        use: [MiniCssExtractPlugin.loader, "css-loader", "postcss-loader"],
+      },
+    ],
+  },
+  watchOptions: { ignored: "**/dist" },
+  plugins: [new MiniCssExtractPlugin()],
+};
+```
+
+Import the stylesheet from a stylesheet your JavaScript imports:
+
+```css
+/* src/app.css */
+@import "./widgets.css";
+```
+
+```js
+// src/index.js
+import "./app.css";
+```
+
+## Check it
+
+Run `npx webpack --mode production`. `dist/main.css` holds the `.widget` rule and no `.gadget`.
+
+`npx webpack --watch` builds again when a file that names a class changes, and a class you add gets its rule in the next build.
+
+## What to know
+
+**Keep the output out of the watcher, or the watch never stops.** The plugin tells webpack it depends on the whole project folder, so that a template you edit starts a build. `dist` is inside that folder, so each build's output starts the next one. `watchOptions: { ignored: "**/dist" }` breaks the loop; name your own output folder if it is not `dist`. `.gitignore` does not help here, since webpack's watcher does not read it.
+
+**Add the output to `.gitignore` too.** The plugin reads every file under the project that `.gitignore` does not exclude, and an old bundle in `dist` that names a class keeps its rule.
+
+**A CommonJS config works as well.** `postcss.config.js` or `.cjs` may `require("frisket/postcss")`, and the string form, `plugins: { "frisket/postcss": {} }`, loads `frisket.config.mjs` itself.
+
+## Next
+
+[Rspack](docs/build-tools/rspack.md) takes the same loader with its built-in CSS. [Troubleshooting](docs/troubleshooting.md) starts from a rule that is missing or one that should be gone.
+
+<!-- Source: docs/build-tools/rspack.md -->
+
+# Rspack
+
+Rspack takes webpack's `postcss-loader`, so `frisket` joins it as [the PostCSS plugin](docs/postcss.md), with Rspack's built-in CSS support in place of `css-loader`. Tried with Rspack 2.3.7 and `postcss-loader` 8.2.2. For a project made with Rsbuild, which wraps Rspack, see [Rsbuild](docs/build-tools/rsbuild.md) instead.
+
+## Setup
+
+Install `frisket` beside the loader:
+
+```sh
+npm install -D frisket postcss postcss-loader
+```
+
+List your stylesheet in `frisket.config.mjs`, at the project root:
+
+```js
+// frisket.config.mjs
+import { css } from "frisket";
+
+export default {
+  sources: [css("./src/widgets.css")],
+};
+```
+
+Add the plugin to `postcss.config.mjs`, which `postcss-loader` finds on its own:
+
+```js
+// postcss.config.mjs
+import frisket from "frisket/postcss";
+
+import config from "./frisket.config.mjs";
+
+export default {
+  plugins: [frisket(config)],
+};
+```
+
+Give CSS the `css` type with `postcss-loader`, and keep the build output out of the watcher:
+
+```js
+// rspack.config.mjs
+import { defineConfig } from "@rspack/cli";
+
+export default defineConfig({
+  entry: "./src/index.js",
+  output: { clean: true },
+  watchOptions: { ignored: "**/dist" },
+  module: {
+    rules: [{ test: /\.css$/, use: ["postcss-loader"], type: "css" }],
+  },
+});
+```
+
+Import the stylesheet from a stylesheet your JavaScript imports:
+
+```css
+/* src/app.css */
+@import "./widgets.css";
+```
+
+```js
+// src/index.js
+import "./app.css";
+```
+
+## Check it
+
+Run `npx rspack build --mode production`. `dist/main.css` holds the `.widget` rule and no `.gadget`.
+
+`npx rspack build --watch` builds again when a file that names a class changes, and a class you add gets its rule in the next build.
+
+## What to know
+
+**Keep the output out of the watcher, or the watch never stops.** The plugin tells Rspack it depends on the whole project folder, so that a template you edit starts a build. `dist` is inside that folder, so each build's output starts the next one. `watchOptions: { ignored: "**/dist" }` breaks the loop. `.gitignore` does not help here, since Rspack's watcher does not read it.
+
+**Add the output to `.gitignore` too.** The plugin reads every file under the project that `.gitignore` does not exclude, and an old bundle in `dist` that names a class keeps its rule.
+
+## Next
+
+[Troubleshooting](docs/troubleshooting.md) starts from a rule that is missing or one that should be gone.
+
+<!-- Source: docs/build-tools/rsbuild.md -->
+
+# Rsbuild
+
+Rsbuild runs PostCSS on every stylesheet and reads `postcss.config.mjs` on its own, so `frisket` joins it as [the PostCSS plugin](docs/postcss.md) without a change to `rsbuild.config.js`. Tried with Rsbuild 2.3.10, which ran Rspack 2.3.7, on the `vanilla` template of `create-rsbuild`.
+
+## Setup
+
+Install `frisket`:
+
+```sh
+npm install -D frisket postcss
+```
+
+List your stylesheet in `frisket.config.mjs`, at the project root:
+
+```js
+// frisket.config.mjs
+import { css } from "frisket";
+
+export default {
+  sources: [css("./src/widgets.css")],
+};
+```
+
+Add the plugin to `postcss.config.mjs`:
+
+```js
+// postcss.config.mjs
+import frisket from "frisket/postcss";
+
+import config from "./frisket.config.mjs";
+
+export default {
+  plugins: [frisket(config)],
+};
+```
+
+Import the stylesheet from the template's stylesheet:
+
+```css
+/* src/index.css */
+@import "./widgets.css";
+```
+
+## Check it
+
+Run `npm run build`. The stylesheet under `dist/static/css/` holds the `.widget` rule and no `.gadget`.
+
+`npm run dev` trims too, and a class you add gets its rule a moment later. `rsbuild build --watch` rebuilds on such a change as well, and settles after a build or two: unlike plain [Rspack](docs/build-tools/rspack.md), it needs no `watchOptions`. A watching build leaves the stylesheets of earlier builds in `dist/static/css/`, so look in the one `dist/index.html` links.
+
+## Next
+
+[Troubleshooting](docs/troubleshooting.md) starts from a rule that is missing or one that should be gone.
+
+<!-- Source: docs/build-tools/parcel.md -->
+
+# Parcel
+
+Parcel runs PostCSS when the project has a PostCSS config, so `frisket` joins it as [the PostCSS plugin](docs/postcss.md). Parcel prefers a JSON config, which names the plugin, and the plugin then loads your `frisket.config.mjs` itself. Tried with Parcel 2.16.4, building an HTML page.
+
+## Setup
+
+Install `frisket` and `postcss`, which Parcel does not bring for your config:
+
+```sh
+npm install -D frisket postcss
+```
+
+List your stylesheet in `frisket.config.mjs`, at the project root:
+
+```js
+// frisket.config.mjs
+import { css } from "frisket";
+
+export default {
+  sources: [css("./src/widgets.css")],
+};
+```
+
+Name the plugin in `.postcssrc.json`, with empty options:
+
+```json
+{
+  "plugins": {
+    "frisket/postcss": {}
+  }
+}
+```
+
+Import the stylesheet from the stylesheet your page links:
+
+```css
+/* src/styles.css */
+@import "./widgets.css";
+```
+
+```html
+<!-- src/index.html -->
+<link rel="stylesheet" href="./styles.css" />
+<p class="widget">Hello</p>
+```
+
+## Check it
+
+Run `npx parcel build src/index.html`. The stylesheet in `dist/` holds the `.widget` rule and no `.gadget`.
+
+`npx parcel serve src/index.html` trims too, and a class you add gets its rule a moment later, from a file you edit or one you create.
+
+## What to know
+
+**Parcel warns about the plugin on every build.** Both lines are about how Parcel caches a plugin written as an ES module, and the stylesheet is correct either way:
+
+```text
+@parcel/package-manager: ES module dependencies are experimental.
+@parcel/package-manager: …node_modules/frisket/dist/postcss.js contains non-statically analyzable dependencies in its module graph. This causes Parcel to invalidate the cache on startup.
+```
+
+**A `postcss.config.mjs` works too,** as `plugins: [frisket(config)]`, but Parcel then warns that a JavaScript config loses its caching, and suggests `.postcssrc.json`.
+
+**Keep `dist` and `.parcel-cache` in `.gitignore`.** The plugin reads every file under the project that `.gitignore` does not exclude, and Parcel keeps the files of earlier builds in `dist`.
+
+## Next
+
+[Troubleshooting](docs/troubleshooting.md) starts from a rule that is missing or one that should be gone.
+
+<!-- Source: docs/build-tools/postcss-cli.md -->
+
+# postcss-cli
+
+`postcss-cli` runs PostCSS from the command line, for a project that has a stylesheet to build and no bundler. It reads `postcss.config.mjs`, so `frisket` joins it as [the PostCSS plugin](docs/postcss.md). Tried with `postcss-cli` 12.0.0 and `postcss-import` 17.0.1.
+
+[The command](docs/command.md), `frisket build`, does the same job with no PostCSS at all. Reach for `postcss-cli` when the stylesheet has other PostCSS plugins to run.
+
+## Setup
+
+Install `frisket` beside `postcss-cli`, and `postcss-import` to inline the imports `frisket` does not replace:
+
+```sh
+npm install -D frisket postcss postcss-cli postcss-import
+```
+
+List your stylesheet in `frisket.config.mjs`, at the project root. The plugin reads every file under the folder you run `postcss` in for classes, so there is no `content` to list:
+
+```js
+// frisket.config.mjs
+import { css } from "frisket";
+
+export default {
+  sources: [css("./src/widgets.css")],
+};
+```
+
+Add the plugin to `postcss.config.mjs`, before `postcss-import`:
+
+```js
+// postcss.config.mjs
+import frisket from "frisket/postcss";
+import postcssImport from "postcss-import";
+
+import config from "./frisket.config.mjs";
+
+export default {
+  plugins: [frisket(config), postcssImport()],
+};
+```
+
+Import the stylesheet from the one you build:
+
+```css
+/* src/app.css */
+@import "./widgets.css";
+```
+
+## Check it
+
+Run `npx postcss src/app.css -o dist/app.css`. `dist/app.css` holds the `.widget` rule and no `.gadget`.
+
+## What to know
+
+**The order matters, and nothing warns.** With `postcss-import` first, it inlines `widgets.css` whole before `frisket` sees the import, and the whole stylesheet ships without an error.
+
+**`--watch` follows edits, not new files.** `npx postcss src/app.css -o dist/app.css --watch` builds again when a file that names a class changes, but not when you create or delete one, since `postcss-cli` 12 reacts only to changes. Save a file it already follows, or restart it.
+
+## Next
+
+[Troubleshooting](docs/troubleshooting.md) starts from a rule that is missing or one that should be gone.
+
+<!-- Source: docs/build-tools/django.md -->
+
+# Django
+
+A Django project has no bundler, so `frisket` joins it as [the command](docs/command.md): `frisket build` reads your templates and writes one stylesheet into a folder Django serves. Node.js runs the command and Django never knows it is there. Tried with Django 6.1.4, on a project from `django-admin startproject` with a project-level `templates/` folder.
+
+## Setup
+
+`frisket` is a Node.js package, so the project needs a `package.json` beside `manage.py`. Install `frisket`, and `lightningcss` to minify what it writes:
+
+```sh
+npm init -y
+npm install -D frisket lightningcss
+```
+
+Keep the stylesheet you trim out of the folders Django serves, as in `assets/`, and write the trimmed one into `static/`:
+
+```js
+// frisket.config.mjs
+import { css } from "frisket";
+
+export default {
+  sources: [css("./assets/widgets.css")],
+  content: ["templates/**/*.html"],
+  output: "static/app.css",
+};
+```
+
+Tell Django about both folders in `settings.py`:
+
+```py
+# settings.py
+TEMPLATES = [
+    {
+        "BACKEND": "django.template.backends.django.DjangoTemplates",
+        "DIRS": [BASE_DIR / "templates"],
+        "APP_DIRS": True,
+        # …the template's options…
+    },
+]
+
+STATICFILES_DIRS = [BASE_DIR / "static"]
+```
+
+Link the stylesheet from the layout every page extends:
+
+```django
+{# templates/base.html #}
+{% load static %}
+<link rel="stylesheet" href="{% static 'app.css' %}">
+{% block content %}{% endblock %}
+```
+
+A page that extends it uses the class:
+
+```django
+{# templates/home.html #}
+{% extends "base.html" %}
+{% block content %}
+  <p class="widget">Hello</p>
+{% endblock %}
+```
+
+Templates inside an app, as `blog/templates/`, are read only when `content` names them too, as `"blog/templates/**/*.html"`.
+
+## Check it
+
+Run `npx frisket build`. It prints the path and size of `static/app.css`, which holds the `.widget` rule and no `.gadget`. `python manage.py runserver` serves it at `/static/app.css`.
+
+## While you work
+
+Run the command with `--watch` in a second terminal, beside the server:
+
+```sh
+npx frisket build --watch
+```
+
+```sh
+python manage.py runserver
+```
+
+A class you add to a template gets its rule as soon as you save, and the next page load picks it up, with no restart of either. [Watching](docs/command.md#watching) explains what it follows.
+
+## Deploying
+
+Run `npx frisket build` before `python manage.py collectstatic`, so the copy Django collects is the current one. The collected copy in `STATIC_ROOT` starts with the comment `frisket` writes, so a `content` glob that reaches it skips it rather than keeping last build's classes.
+
+## Next
+
+[The command](docs/command.md) lists every option and error. [Troubleshooting](docs/troubleshooting.md) starts from a rule that is missing or one that should be gone.
+
+<!-- Source: docs/build-tools/eleventy.md -->
+
+# Eleventy
+
+Eleventy writes HTML and leaves stylesheets to you, so `frisket` joins it as [the command](docs/command.md): `frisket build` reads your templates and writes one stylesheet, and Eleventy copies it into the site. Tried with Eleventy 3.1.8, with Nunjucks templates under `src/`.
+
+## Setup
+
+Install `frisket`, and `lightningcss` to minify what it writes:
+
+```sh
+npm install -D frisket lightningcss
+```
+
+Read your templates and write the stylesheet outside the folder Eleventy writes, as `public/app.css`:
+
+```js
+// frisket.config.mjs
+import { css } from "frisket";
+
+export default {
+  sources: [css("./assets/widgets.css")],
+  content: ["src/**/*.{njk,md,html}"],
+  output: "public/app.css",
+};
+```
+
+Copy it into the site:
+
+```js
+// eleventy.config.mjs
+export default function (eleventyConfig) {
+  eleventyConfig.addPassthroughCopy({ "public/app.css": "app.css" });
+}
+
+export const config = {
+  dir: { input: "src" },
+};
+```
+
+Link it from your layout:
+
+```html
+<!-- src/_includes/base.njk -->
+<link rel="stylesheet" href="/app.css" />
+```
+
+Then build the stylesheet before the site:
+
+```json
+{
+  "scripts": {
+    "build": "frisket build && eleventy"
+  }
+}
+```
+
+## Check it
+
+Run `npm run build`. `_site/app.css` holds the `.widget` rule and no `.gadget`.
+
+## While you work
+
+Run `npx frisket build --watch` beside `npx eleventy --serve`. Eleventy follows the stylesheet it copies, so each new stylesheet reaches the browser on its own. Two terminals work, or one script with [`concurrently`](https://www.npmjs.com/package/concurrently), which runs both on every system:
+
+```sh
+npm install -D concurrently
+```
+
+```json
+{
+  "scripts": {
+    "dev": "concurrently \"frisket build --watch\" \"eleventy --serve\""
+  }
+}
+```
+
+A class you add to a template gets its rule as soon as you save. Eleventy builds twice for that save, once for the template and once for the stylesheet. [Watching](docs/command.md#watching) explains what the command follows.
+
+Avoid `frisket build --watch & eleventy --serve` in a script: npm runs scripts through `cmd.exe` on Windows, where `&` runs the two one after the other, and the watch never ends.
+
+## Next
+
+[The command](docs/command.md) lists every option and error. [Troubleshooting](docs/troubleshooting.md) starts from a rule that is missing or one that should be gone.
 
 <!-- Source: docs/changelog/0.5.2.md -->
 

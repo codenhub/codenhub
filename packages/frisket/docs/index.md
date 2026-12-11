@@ -87,4 +87,6 @@ Read these in order the first time. Each page builds on the one before it:
 7. [Writing a source](writing-a-source.md): the `Source` interface and the helpers, for an author whose package takes part in a build.
 8. [Troubleshooting](troubleshooting.md): a rule that is missing, a rule that should be gone, and every error message with its fix.
 
+[Build tools](build-tools/index.md) has a page for each common build tool, from Astro and Next.js to Django and Eleventy, with the setup that tool reads, tried with the version it names.
+
 When you need the exact signature of an export, the [API reference](reference/index.md) lists every export of `frisket`, `frisket/vite`, and `frisket/postcss`.

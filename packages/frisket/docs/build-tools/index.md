@@ -1,0 +1,35 @@
+---
+title: Build tools
+description: Which route each build tool takes to frisket, the version each setup was tried with, and a page per tool.
+group: Build tools
+order: 9
+---
+
+# Build tools
+
+Your build tool already runs Vite, runs PostCSS, or runs neither. That decides how `frisket` joins it, and the pages here show the setup for each tool, down to the file names it reads. Each one was tried on a fresh project made with the tool's own starter: a production build kept the rule of a class a page uses and dropped one no file names, and a build without `frisket` shipped both, so the test meant something.
+
+Every page uses the running example of [the overview](../index.md#quick-start): a stylesheet of your own, `widgets.css`, holding `.widget` and `.gadget`, and a page that shows only `widget`.
+
+| Tool                         | Route             | Tried with           | Page                            |
+| ---------------------------- | ----------------- | -------------------- | ------------------------------- |
+| Vite                         | `frisket/vite`    | Vite 8.4.2           | [Vite plugin](../vite.md#setup) |
+| Astro                        | `frisket/vite`    | Astro 7.5.0          | [Astro](astro.md)               |
+| SvelteKit                    | `frisket/vite`    | SvelteKit 3.5.2      | [SvelteKit](sveltekit.md)       |
+| Nuxt                         | `frisket/vite`    | Nuxt 4.7.1           | [Nuxt](nuxt.md)                 |
+| React Router, formerly Remix | `frisket/vite`    | React Router 8.5.4   | [React Router](react-router.md) |
+| Qwik City                    | `frisket/vite`    | Qwik City 1.20.5     | [Qwik City](qwik.md)            |
+| Next.js                      | `frisket/postcss` | Next.js 16.5.1       | [Next.js](nextjs.md)            |
+| webpack                      | `frisket/postcss` | webpack 5.113.0      | [webpack](webpack.md)           |
+| Rspack                       | `frisket/postcss` | Rspack 2.3.7         | [Rspack](rspack.md)             |
+| Rsbuild                      | `frisket/postcss` | Rsbuild 2.3.10       | [Rsbuild](rsbuild.md)           |
+| Parcel                       | `frisket/postcss` | Parcel 2.16.4        | [Parcel](parcel.md)             |
+| `postcss-cli`                | `frisket/postcss` | `postcss-cli` 12.0.0 | [postcss-cli](postcss-cli.md)   |
+| Django                       | `frisket build`   | Django 6.1.4         | [Django](django.md)             |
+| Eleventy                     | `frisket build`   | Eleventy 3.1.8       | [Eleventy](eleventy.md)         |
+
+A tool missing from the table still takes one of the three routes. One built on Vite takes [the Vite plugin](../vite.md), one whose build runs PostCSS takes [the PostCSS plugin](../postcss.md), and a server framework or static site generator with no bundler, such as Rails, Laravel, or Hugo, takes [the command](../command.md), whose [Linking the stylesheet](../command.md#linking-the-stylesheet) shows the link tag for Rails and Laravel.
+
+## Next
+
+Open the page of your tool. When a rule is missing or one should be gone, [Troubleshooting](../troubleshooting.md) works back from the symptom.
