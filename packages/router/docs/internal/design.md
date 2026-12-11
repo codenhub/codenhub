@@ -83,6 +83,7 @@ Browser integration uses the Navigation API, which every major engine supports f
 - **Scroll and focus** use the Navigation API's `scroll: "after-transition"` and `focusReset: "after-transition"`: the browser restores scroll on back and forward, scrolls to the top or to the fragment on a new entry, and resets focus. The intercept handler resolves only after the adapter has rendered the new route, so both happen against the new content. Titles and route-change announcements stay with the app.
 - **A push or replace that keeps the path and fragment keeps scroll and focus** (`"manual"` for both), ignoring a trailing slash. A filter that writes `?q=` as the user types otherwise lost focus on every keystroke in Chromium, Firefox, and WebKit, and jumped to the top in Chromium (Playwright 1.63). A new fragment and every traversal still use `"after-transition"`. Rejected: a per-navigation option such as TanStack's `resetScroll`, which every filter would have to remember; it can be added if an app needs a reset on a query change.
 - **Unchanged values keep their identity.** A new state reuses the previous `params` and each level's `search` object when they are deeply equal, so a React effect that depends on them runs again only when they change.
+- **Navigating to a stored URL** uses the platform's `navigation.navigate(url)`, which the router intercepts like a link. Rejected: letting `navigate()` take any string, which would make a pattern typo compile again.
 
 ## Blocking
 
