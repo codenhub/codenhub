@@ -74,26 +74,29 @@
         "appErrorFromJSON": {
           "files": {
             "dist/create-app-error.js": {
-              "bytes": 4827,
+              "bytes": 5070,
               "declarations": {
-                "normalizeAppError": 997,
-                "resolveAppErrorOptions": 726,
+                "normalizeAppError": 1038,
+                "resolveAppErrorOptions": 731,
                 "AppErrorImpl": 650,
-                "readSerializedAppError": 629,
+                "readSerializedAppError": 631,
                 "copyJsonValue": 548,
                 "lockOwnProperties": 193,
                 "isSameClassification": 169,
                 "resolveFromAppError": 155,
                 "isPlainObject": 143,
+                "readSuppliedDetails": 124,
                 "(top level)": 106,
                 "mergeDetails": 104,
                 "readDetails": 100,
                 "isAppError": 84,
-                "appErrorFromJSON": 73,
+                "appErrorFromJSON": 74,
                 "isNonEmptyStringOrNull": 53,
-                "APP_ERROR_TYPES": 34,
+                "getClassifiedFrom": 39,
+                "APP_ERROR_TYPES": 35,
                 "createAppError": 33,
-                "APP_ERROR_INSTANCES": 30
+                "APP_ERROR_INSTANCES": 30,
+                "CLASSIFIED_FROM": 30
               }
             },
             "dist/bucket.js": {
@@ -115,12 +118,12 @@
               }
             },
             "dist/normalize.js": {
-              "bytes": 2853,
+              "bytes": 2846,
               "declarations": {
                 "toClassification": 418,
-                "getErrorCandidates": 365,
-                "getKnownMessageFeedback": 338,
-                "resolveDeterministicKnownError": 328,
+                "getErrorCandidates": 356,
+                "getKnownMessageFeedback": 339,
+                "resolveDeterministicKnownError": 329,
                 "normalizeError": 312,
                 "resolveHeuristicUnexpectedError": 209,
                 "getWrappedErrorCandidates": 150,
@@ -142,25 +145,25 @@
                 "createErrorRegistry": 576,
                 "copyRegistryEntries": 275,
                 "createBuckets": 219,
-                "hasRegistryBuckets": 155,
+                "hasRegistryBuckets": 154,
                 "isObject": 58,
                 "hasMethods": 55,
                 "getSafeProperty": 53,
                 "READABLE_REGISTRY_METHODS": 48,
-                "isReadableErrorRegistry": 19,
+                "isReadableErrorRegistry": 18,
                 "READABLE_BUCKET_METHODS": 14,
                 "(top level)": 10,
+                "getErrorRegistry": 9,
                 "READABLE_DEFINITION_BUCKET_METHODS": 8,
-                "getErrorRegistry": 8,
-                "activeRegistry": 6
+                "activeRegistry": 7
               }
             },
             "(unattributed)": {
               "bytes": 31
             }
           },
-          "gzip": 4247,
-          "minified": 13556
+          "gzip": 4309,
+          "minified": 13792
         },
         "attempt": {
           "files": {
@@ -183,29 +186,32 @@
               }
             },
             "dist/create-app-error.js": {
-              "bytes": 4032,
+              "bytes": 4272,
               "declarations": {
-                "normalizeAppError": 997,
-                "resolveAppErrorOptions": 726,
+                "normalizeAppError": 1039,
+                "resolveAppErrorOptions": 731,
                 "AppErrorImpl": 650,
                 "copyJsonValue": 548,
                 "lockOwnProperties": 193,
                 "isSameClassification": 169,
                 "resolveFromAppError": 155,
                 "isPlainObject": 143,
+                "readSuppliedDetails": 124,
                 "mergeDetails": 104,
                 "(top level)": 100,
                 "readDetails": 100,
                 "isAppError": 84,
+                "getClassifiedFrom": 39,
                 "createAppError": 33,
-                "APP_ERROR_INSTANCES": 30
+                "APP_ERROR_INSTANCES": 30,
+                "CLASSIFIED_FROM": 30
               }
             },
             "dist/normalize.js": {
-              "bytes": 2853,
+              "bytes": 2845,
               "declarations": {
                 "toClassification": 418,
-                "getErrorCandidates": 365,
+                "getErrorCandidates": 357,
                 "getKnownMessageFeedback": 338,
                 "resolveDeterministicKnownError": 328,
                 "normalizeError": 312,
@@ -243,13 +249,13 @@
               }
             },
             "dist/result.js": {
-              "bytes": 530,
+              "bytes": 534,
               "declarations": {
-                "attempt": 213,
+                "attempt": 215,
                 "isThenable": 124,
                 "assertCallback": 87,
-                "ok": 52,
-                "err": 48,
+                "ok": 53,
+                "err": 49,
                 "(top level)": 6
               }
             },
@@ -257,8 +263,8 @@
               "bytes": 22
             }
           },
-          "gzip": 4236,
-          "minified": 13280
+          "gzip": 4300,
+          "minified": 13516
         },
         "attemptAsync": {
           "files": {
@@ -281,29 +287,32 @@
               }
             },
             "dist/create-app-error.js": {
-              "bytes": 4032,
+              "bytes": 4272,
               "declarations": {
-                "normalizeAppError": 997,
-                "resolveAppErrorOptions": 726,
+                "normalizeAppError": 1039,
+                "resolveAppErrorOptions": 731,
                 "AppErrorImpl": 650,
                 "copyJsonValue": 548,
                 "lockOwnProperties": 193,
                 "isSameClassification": 169,
                 "resolveFromAppError": 155,
                 "isPlainObject": 143,
+                "readSuppliedDetails": 124,
                 "mergeDetails": 104,
                 "(top level)": 100,
                 "readDetails": 100,
                 "isAppError": 84,
+                "getClassifiedFrom": 39,
                 "createAppError": 33,
-                "APP_ERROR_INSTANCES": 30
+                "APP_ERROR_INSTANCES": 30,
+                "CLASSIFIED_FROM": 30
               }
             },
             "dist/normalize.js": {
-              "bytes": 2853,
+              "bytes": 2845,
               "declarations": {
                 "toClassification": 418,
-                "getErrorCandidates": 365,
+                "getErrorCandidates": 357,
                 "getKnownMessageFeedback": 338,
                 "resolveDeterministicKnownError": 328,
                 "normalizeError": 312,
@@ -341,12 +350,12 @@
               }
             },
             "dist/result.js": {
-              "bytes": 272,
+              "bytes": 276,
               "declarations": {
                 "assertCallback": 87,
-                "attemptAsync": 79,
-                "ok": 52,
-                "err": 48,
+                "attemptAsync": 81,
+                "ok": 53,
+                "err": 49,
                 "(top level)": 6
               }
             },
@@ -354,8 +363,8 @@
               "bytes": 27
             }
           },
-          "gzip": 4165,
-          "minified": 13027
+          "gzip": 4229,
+          "minified": 13263
         },
         "createAppError": {
           "files": {
@@ -378,29 +387,32 @@
               }
             },
             "dist/create-app-error.js": {
-              "bytes": 4032,
+              "bytes": 4272,
               "declarations": {
-                "normalizeAppError": 997,
-                "resolveAppErrorOptions": 726,
+                "normalizeAppError": 1039,
+                "resolveAppErrorOptions": 731,
                 "AppErrorImpl": 650,
                 "copyJsonValue": 548,
                 "lockOwnProperties": 193,
                 "isSameClassification": 169,
                 "resolveFromAppError": 155,
                 "isPlainObject": 143,
+                "readSuppliedDetails": 124,
                 "mergeDetails": 104,
                 "(top level)": 100,
                 "readDetails": 100,
                 "isAppError": 84,
+                "getClassifiedFrom": 39,
                 "createAppError": 33,
-                "APP_ERROR_INSTANCES": 30
+                "APP_ERROR_INSTANCES": 30,
+                "CLASSIFIED_FROM": 30
               }
             },
             "dist/normalize.js": {
-              "bytes": 2853,
+              "bytes": 2845,
               "declarations": {
                 "toClassification": 418,
-                "getErrorCandidates": 365,
+                "getErrorCandidates": 357,
                 "getKnownMessageFeedback": 338,
                 "resolveDeterministicKnownError": 328,
                 "normalizeError": 312,
@@ -441,8 +453,8 @@
               "bytes": 28
             }
           },
-          "gzip": 4072,
-          "minified": 12756
+          "gzip": 4138,
+          "minified": 12988
         },
         "createErrorRegistry": {
           "files": {
@@ -490,6 +502,29 @@
         },
         "defineErrors": {
           "files": {
+            "dist/create-app-error.js": {
+              "bytes": 4403,
+              "declarations": {
+                "normalizeAppError": 1039,
+                "resolveAppErrorOptions": 731,
+                "AppErrorImpl": 650,
+                "copyJsonValue": 548,
+                "lockOwnProperties": 193,
+                "isSameClassification": 169,
+                "resolveFromAppError": 155,
+                "isPlainObject": 143,
+                "createDefinedAppError": 124,
+                "readSuppliedDetails": 124,
+                "(top level)": 106,
+                "mergeDetails": 104,
+                "readDetails": 100,
+                "isAppError": 84,
+                "getClassifiedFrom": 39,
+                "createAppError": 34,
+                "APP_ERROR_INSTANCES": 30,
+                "CLASSIFIED_FROM": 30
+              }
+            },
             "dist/bucket.js": {
               "bytes": 4341,
               "declarations": {
@@ -508,39 +543,20 @@
                 "(top level)": 6
               }
             },
-            "dist/create-app-error.js": {
-              "bytes": 4032,
-              "declarations": {
-                "normalizeAppError": 997,
-                "resolveAppErrorOptions": 726,
-                "AppErrorImpl": 650,
-                "copyJsonValue": 548,
-                "lockOwnProperties": 193,
-                "isSameClassification": 169,
-                "resolveFromAppError": 155,
-                "isPlainObject": 143,
-                "mergeDetails": 104,
-                "(top level)": 100,
-                "readDetails": 100,
-                "isAppError": 84,
-                "createAppError": 33,
-                "APP_ERROR_INSTANCES": 30
-              }
-            },
             "dist/normalize.js": {
-              "bytes": 2853,
+              "bytes": 2848,
               "declarations": {
                 "toClassification": 418,
-                "getErrorCandidates": 365,
-                "getKnownMessageFeedback": 338,
-                "resolveDeterministicKnownError": 328,
+                "getErrorCandidates": 356,
+                "getKnownMessageFeedback": 339,
+                "resolveDeterministicKnownError": 330,
                 "normalizeError": 312,
                 "resolveHeuristicUnexpectedError": 209,
                 "getWrappedErrorCandidates": 150,
                 "assertValidMaxDepth": 115,
                 "getAliasCode": 102,
                 "isDomException": 94,
-                "classifyErrorCandidate": 92,
+                "classifyErrorCandidate": 93,
                 "ERROR_WRAPPER_FIELD_NAMES": 63,
                 "getCauseCandidate": 60,
                 "isRecord": 58,
@@ -570,9 +586,9 @@
               }
             },
             "dist/define-errors.js": {
-              "bytes": 741,
+              "bytes": 724,
               "declarations": {
-                "defineErrors": 741
+                "defineErrors": 724
               }
             },
             "dist/result.js": {
@@ -586,8 +602,8 @@
               "bytes": 27
             }
           },
-          "gzip": 4407,
-          "minified": 13891
+          "gzip": 4512,
+          "minified": 14240
         },
         "err": {
           "files": {
@@ -610,29 +626,32 @@
               }
             },
             "dist/create-app-error.js": {
-              "bytes": 4032,
+              "bytes": 4272,
               "declarations": {
-                "normalizeAppError": 997,
-                "resolveAppErrorOptions": 726,
+                "normalizeAppError": 1039,
+                "resolveAppErrorOptions": 731,
                 "AppErrorImpl": 650,
                 "copyJsonValue": 548,
                 "lockOwnProperties": 193,
                 "isSameClassification": 169,
                 "resolveFromAppError": 155,
                 "isPlainObject": 143,
+                "readSuppliedDetails": 124,
                 "mergeDetails": 104,
                 "(top level)": 100,
                 "readDetails": 100,
                 "isAppError": 84,
+                "getClassifiedFrom": 39,
                 "createAppError": 33,
-                "APP_ERROR_INSTANCES": 30
+                "APP_ERROR_INSTANCES": 30,
+                "CLASSIFIED_FROM": 30
               }
             },
             "dist/normalize.js": {
-              "bytes": 2853,
+              "bytes": 2845,
               "declarations": {
                 "toClassification": 418,
-                "getErrorCandidates": 365,
+                "getErrorCandidates": 357,
                 "getKnownMessageFeedback": 338,
                 "resolveDeterministicKnownError": 328,
                 "normalizeError": 312,
@@ -670,18 +689,18 @@
               }
             },
             "dist/result.js": {
-              "bytes": 54,
+              "bytes": 55,
               "declarations": {
-                "err": 48,
+                "err": 49,
                 "(top level)": 6
               }
             },
             "(unattributed)": {
-              "bytes": 17
+              "bytes": 18
             }
           },
-          "gzip": 4089,
-          "minified": 12799
+          "gzip": 4155,
+          "minified": 13033
         },
         "freezeRegistry": {
           "files": {
@@ -976,27 +995,31 @@
       },
       "files": {
         "dist/create-app-error.js": {
-          "bytes": 4869,
+          "bytes": 5238,
           "declarations": {
-            "normalizeAppError": 1000,
-            "resolveAppErrorOptions": 726,
-            "AppErrorImpl": 650,
+            "normalizeAppError": 1041,
+            "resolveAppErrorOptions": 732,
+            "AppErrorImpl": 651,
             "readSerializedAppError": 631,
             "copyJsonValue": 548,
-            "lockOwnProperties": 193,
+            "lockOwnProperties": 194,
             "isSameClassification": 169,
             "resolveFromAppError": 155,
             "isPlainObject": 143,
+            "readSuppliedDetails": 125,
+            "createDefinedAppError": 124,
             "(top level)": 106,
-            "mergeDetails": 104,
+            "mergeDetails": 105,
             "readDetails": 100,
             "isAppError": 84,
             "appErrorFromJSON": 74,
             "isNonEmptyStringOrNull": 53,
+            "getClassifiedFrom": 39,
             "APP_ERROR_TYPES": 35,
-            "DEFAULT_APP_ERROR_MESSAGE": 34,
+            "DEFAULT_APP_ERROR_MESSAGE": 35,
             "createAppError": 34,
-            "APP_ERROR_INSTANCES": 30
+            "APP_ERROR_INSTANCES": 30,
+            "CLASSIFIED_FROM": 30
           }
         },
         "dist/bucket.js": {
@@ -1018,21 +1041,21 @@
           }
         },
         "dist/normalize.js": {
-          "bytes": 2863,
+          "bytes": 2849,
           "declarations": {
             "toClassification": 418,
-            "getErrorCandidates": 367,
+            "getErrorCandidates": 356,
             "getKnownMessageFeedback": 338,
-            "resolveDeterministicKnownError": 329,
+            "resolveDeterministicKnownError": 328,
             "normalizeError": 313,
             "resolveHeuristicUnexpectedError": 210,
             "getWrappedErrorCandidates": 150,
             "assertValidMaxDepth": 115,
             "getAliasCode": 102,
-            "classifyErrorCandidate": 96,
+            "classifyErrorCandidate": 95,
             "isDomException": 94,
             "ERROR_WRAPPER_FIELD_NAMES": 63,
-            "getCauseCandidate": 61,
+            "getCauseCandidate": 60,
             "isRecord": 58,
             "getStringField": 57,
             "appliesTo": 51,
@@ -1040,7 +1063,7 @@
           }
         },
         "dist/registry.js": {
-          "bytes": 2190,
+          "bytes": 2194,
           "declarations": {
             "createErrorRegistry": 578,
             "freezeRegistry": 338,
@@ -1048,16 +1071,16 @@
             "createBuckets": 219,
             "hasRegistryBuckets": 154,
             "setErrorRegistry": 102,
-            "isMutableErrorRegistry": 86,
+            "isMutableErrorRegistry": 87,
             "isObject": 58,
             "hasMethods": 55,
             "MUTABLE_BUCKET_METHODS": 53,
             "getSafeProperty": 53,
-            "MUTABLE_REGISTRY_METHODS": 48,
-            "READABLE_REGISTRY_METHODS": 48,
+            "MUTABLE_REGISTRY_METHODS": 49,
+            "READABLE_REGISTRY_METHODS": 49,
             "MUTABLE_DEFINITION_BUCKET_METHODS": 47,
             "READABLE_BUCKET_METHODS": 20,
-            "isReadableErrorRegistry": 18,
+            "isReadableErrorRegistry": 19,
             "READABLE_DEFINITION_BUCKET_METHODS": 14,
             "(top level)": 10,
             "getErrorRegistry": 8,
@@ -1087,18 +1110,18 @@
           }
         },
         "dist/define-errors.js": {
-          "bytes": 740,
+          "bytes": 723,
           "declarations": {
-            "defineErrors": 740
+            "defineErrors": 723
           }
         },
         "(unattributed)": {
-          "bytes": 396
+          "bytes": 397
         }
       },
-      "gzip": 5186,
-      "minified": 16654,
-      "sha256": "e2128daff6f19a811fc38670883f21ce1e193bc3196034dd4d7160f889328323"
+      "gzip": 5298,
+      "minified": 16997,
+      "sha256": "6a9028dbd0f28714a563898a4d59339dd777db9acc85aa21a2cff92ea2e9c032"
     },
     "./registries": {
       "exports": {
@@ -2905,34 +2928,37 @@
               }
             },
             "dist/create-app-error.js": {
-              "bytes": 4032,
+              "bytes": 4272,
               "declarations": {
-                "normalizeAppError": 997,
-                "resolveAppErrorOptions": 726,
+                "normalizeAppError": 1038,
+                "resolveAppErrorOptions": 731,
                 "AppErrorImpl": 650,
                 "copyJsonValue": 548,
                 "lockOwnProperties": 193,
                 "isSameClassification": 169,
                 "resolveFromAppError": 155,
                 "isPlainObject": 143,
+                "readSuppliedDetails": 124,
                 "mergeDetails": 104,
                 "(top level)": 100,
                 "readDetails": 100,
                 "isAppError": 84,
-                "createAppError": 33,
-                "APP_ERROR_INSTANCES": 30
+                "getClassifiedFrom": 39,
+                "createAppError": 34,
+                "APP_ERROR_INSTANCES": 30,
+                "CLASSIFIED_FROM": 30
               }
             },
             "dist/normalize.js": {
-              "bytes": 2853,
+              "bytes": 2846,
               "declarations": {
                 "toClassification": 418,
-                "getErrorCandidates": 365,
+                "getErrorCandidates": 357,
                 "getKnownMessageFeedback": 338,
                 "resolveDeterministicKnownError": 328,
                 "normalizeError": 312,
                 "resolveHeuristicUnexpectedError": 209,
-                "getWrappedErrorCandidates": 150,
+                "getWrappedErrorCandidates": 151,
                 "assertValidMaxDepth": 115,
                 "getAliasCode": 102,
                 "isDomException": 94,
@@ -2965,10 +2991,10 @@
               }
             },
             "dist/react.js": {
-              "bytes": 761,
+              "bytes": 764,
               "declarations": {
-                "AppErrorBoundary": 681,
-                "haveKeysChanged": 70,
+                "AppErrorBoundary": 683,
+                "haveKeysChanged": 71,
                 "(top level)": 10
               }
             },
@@ -2976,8 +3002,8 @@
               "bytes": 65
             }
           },
-          "gzip": 4366,
-          "minified": 13554
+          "gzip": 4429,
+          "minified": 13790
         }
       },
       "files": {
@@ -3000,34 +3026,37 @@
           }
         },
         "dist/create-app-error.js": {
-          "bytes": 4032,
+          "bytes": 4272,
           "declarations": {
-            "normalizeAppError": 997,
-            "resolveAppErrorOptions": 726,
+            "normalizeAppError": 1038,
+            "resolveAppErrorOptions": 731,
             "AppErrorImpl": 650,
             "copyJsonValue": 548,
             "lockOwnProperties": 193,
             "isSameClassification": 169,
             "resolveFromAppError": 155,
             "isPlainObject": 143,
+            "readSuppliedDetails": 124,
             "mergeDetails": 104,
             "(top level)": 100,
             "readDetails": 100,
             "isAppError": 84,
-            "createAppError": 33,
-            "APP_ERROR_INSTANCES": 30
+            "getClassifiedFrom": 39,
+            "createAppError": 34,
+            "APP_ERROR_INSTANCES": 30,
+            "CLASSIFIED_FROM": 30
           }
         },
         "dist/normalize.js": {
-          "bytes": 2853,
+          "bytes": 2846,
           "declarations": {
             "toClassification": 418,
-            "getErrorCandidates": 365,
+            "getErrorCandidates": 357,
             "getKnownMessageFeedback": 338,
             "resolveDeterministicKnownError": 328,
             "normalizeError": 312,
             "resolveHeuristicUnexpectedError": 209,
-            "getWrappedErrorCandidates": 150,
+            "getWrappedErrorCandidates": 151,
             "assertValidMaxDepth": 115,
             "getAliasCode": 102,
             "isDomException": 94,
@@ -3060,10 +3089,10 @@
           }
         },
         "dist/react.js": {
-          "bytes": 761,
+          "bytes": 764,
           "declarations": {
-            "AppErrorBoundary": 681,
-            "haveKeysChanged": 70,
+            "AppErrorBoundary": 683,
+            "haveKeysChanged": 71,
             "(top level)": 10
           }
         },
@@ -3071,9 +3100,9 @@
           "bytes": 65
         }
       },
-      "gzip": 4366,
-      "minified": 13554,
-      "sha256": "ffcabbbab9d745923ee8d5562ac89c853f75228b0b6fb272395379123c7c1557"
+      "gzip": 4429,
+      "minified": 13790,
+      "sha256": "2129f676dc75a1f2144d9d8f4eaa2e632bd4daf47c086f413103d515f8842f13"
     },
     "./svelte": {
       "exports": {
@@ -3098,29 +3127,32 @@
               }
             },
             "dist/create-app-error.js": {
-              "bytes": 4032,
+              "bytes": 4272,
               "declarations": {
-                "normalizeAppError": 997,
-                "resolveAppErrorOptions": 726,
+                "normalizeAppError": 1039,
+                "resolveAppErrorOptions": 731,
                 "AppErrorImpl": 650,
                 "copyJsonValue": 548,
                 "lockOwnProperties": 193,
                 "isSameClassification": 169,
                 "resolveFromAppError": 155,
                 "isPlainObject": 143,
+                "readSuppliedDetails": 124,
                 "mergeDetails": 104,
                 "(top level)": 100,
                 "readDetails": 100,
                 "isAppError": 84,
+                "getClassifiedFrom": 39,
                 "createAppError": 33,
-                "APP_ERROR_INSTANCES": 30
+                "APP_ERROR_INSTANCES": 30,
+                "CLASSIFIED_FROM": 30
               }
             },
             "dist/normalize.js": {
-              "bytes": 2853,
+              "bytes": 2845,
               "declarations": {
                 "toClassification": 418,
-                "getErrorCandidates": 365,
+                "getErrorCandidates": 357,
                 "getKnownMessageFeedback": 338,
                 "resolveDeterministicKnownError": 328,
                 "normalizeError": 312,
@@ -3158,17 +3190,17 @@
               }
             },
             "dist/svelte.js": {
-              "bytes": 330,
+              "bytes": 331,
               "declarations": {
-                "createAppErrorBoundary": 330
+                "createAppErrorBoundary": 331
               }
             },
             "(unattributed)": {
-              "bytes": 36
+              "bytes": 37
             }
           },
-          "gzip": 4184,
-          "minified": 13094
+          "gzip": 4248,
+          "minified": 13328
         }
       },
       "files": {
@@ -3191,29 +3223,32 @@
           }
         },
         "dist/create-app-error.js": {
-          "bytes": 4032,
+          "bytes": 4272,
           "declarations": {
-            "normalizeAppError": 997,
-            "resolveAppErrorOptions": 726,
+            "normalizeAppError": 1039,
+            "resolveAppErrorOptions": 731,
             "AppErrorImpl": 650,
             "copyJsonValue": 548,
             "lockOwnProperties": 193,
             "isSameClassification": 169,
             "resolveFromAppError": 155,
             "isPlainObject": 143,
+            "readSuppliedDetails": 124,
             "mergeDetails": 104,
             "(top level)": 100,
             "readDetails": 100,
             "isAppError": 84,
+            "getClassifiedFrom": 39,
             "createAppError": 33,
-            "APP_ERROR_INSTANCES": 30
+            "APP_ERROR_INSTANCES": 30,
+            "CLASSIFIED_FROM": 30
           }
         },
         "dist/normalize.js": {
-          "bytes": 2853,
+          "bytes": 2845,
           "declarations": {
             "toClassification": 418,
-            "getErrorCandidates": 365,
+            "getErrorCandidates": 357,
             "getKnownMessageFeedback": 338,
             "resolveDeterministicKnownError": 328,
             "normalizeError": 312,
@@ -3251,18 +3286,18 @@
           }
         },
         "dist/svelte.js": {
-          "bytes": 330,
+          "bytes": 331,
           "declarations": {
-            "createAppErrorBoundary": 330
+            "createAppErrorBoundary": 331
           }
         },
         "(unattributed)": {
-          "bytes": 36
+          "bytes": 37
         }
       },
-      "gzip": 4184,
-      "minified": 13094,
-      "sha256": "12b9e67e0b86a919a216531c505918d0ceae3635d01faf08661c68e1fa63439b"
+      "gzip": 4248,
+      "minified": 13328,
+      "sha256": "b072a075f2848c15eb9aab9c01d4d2e7b821be2a1393e445c242755fd70fbf02"
     }
   }
 }
