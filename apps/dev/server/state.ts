@@ -213,23 +213,23 @@ export interface StartRequest {
 }
 
 /**
- * Which packages each worktree's changes touch, by the folders packages live in. A worktree's own
- * packages say where a package it adds lives; the main checkout's say it for a branch whose `hub`
- * cannot report packages, so an old branch still shows what it works on.
+ * Which packages a worktree's changes touch, by the folders packages live in. The worktree's own packages
+ * say where a package it adds lives; the main checkout's say it for a branch whose `hub` cannot report
+ * packages, so an old branch still shows what it works on.
  */
-function withTouched(worktrees: readonly Worktree[], changedFiles: ReadonlyMap<string, string[] | null>): Worktree[] {
-  const mainPackages = worktrees.find(({ isMain }) => isMain)?.packages ?? null;
-  return worktrees.map((worktree) => {
-    const files = changedFiles.get(worktree.path) ?? null;
-    if (files === null || (mainPackages === null && worktree.packages === null)) {
-      return { ...worktree, touched: null };
-    }
-    const folders = new Map<string, Pick<PackageInfo, "package" | "location">>();
-    for (const info of [...(mainPackages ?? []), ...(worktree.packages ?? [])]) {
-      folders.set(info.package, info);
-    }
-    return { ...worktree, touched: touchedPackages(files, [...folders.values()]) };
-  });
+function touchedBy(
+  files: readonly string[] | null,
+  own: readonly PackageInfo[] | null,
+  main: readonly PackageInfo[] | null,
+): string[] | null {
+  if (files === null || (main === null && own === null)) {
+    return null;
+  }
+  const folders = new Map<string, Pick<PackageInfo, "package" | "location">>();
+  for (const info of [...(main ?? []), ...(own ?? [])]) {
+    folders.set(info.package, info);
+  }
+  return touchedPackages(files, [...folders.values()]);
 }
 
 /** What running a check names: a command, for a package or the whole worktree, in a worktree. */
@@ -364,8 +364,26 @@ export function createTracker(sources: TrackerSources): Tracker {
   let updatedAt = now().toISOString();
   let draining: Promise<void> | undefined;
 
+  /**
+   * Assigns a worktree's changed files to packages again, or every worktree's when `path` is the main
+   * checkout, whose folders the others fall back on. It runs only when those files or folders change, since
+   * a branch can carry thousands of changed files and the state is built on every change.
+   */
+  const retouch = (path: string): void => {
+    const mainPackages = [...worktrees.values()].find(({ isMain }) => isMain)?.packages ?? null;
+    const isAll = worktrees.get(path)?.isMain === true;
+    for (const worktree of worktrees.values()) {
+      if (isAll || worktree.path === path) {
+        worktrees.set(worktree.path, {
+          ...worktree,
+          touched: touchedBy(changedFiles.get(worktree.path) ?? null, worktree.packages, mainPackages),
+        });
+      }
+    }
+  };
+
   const current = (): AppState => {
-    const list = withTouched([...worktrees.values()], changedFiles);
+    const list = [...worktrees.values()];
     const state = {
       github,
       registry,
@@ -482,6 +500,7 @@ export function createTracker(sources: TrackerSources): Tracker {
           packagesUnavailable: "unavailable" in result ? result.unavailable : null,
           packagesReadAt: now().toISOString(),
         });
+        retouch(path);
         emit();
       }
     } finally {
@@ -634,7 +653,7 @@ export function createTracker(sources: TrackerSources): Tracker {
           behind: status.behind,
           branch: entry.branch,
           changes: status.changes,
-          touched: null,
+          touched: previous?.touched ?? null,
           head: entry.head,
           isMain: entry.isMain,
           isReading: previous?.isReading ?? false,
@@ -660,6 +679,7 @@ export function createTracker(sources: TrackerSources): Tracker {
       );
       moved.forEach(({ path }, index) => {
         changedFiles.set(path, files[index]!);
+        retouch(path);
         changed = true;
       });
       for (const path of worktrees.keys()) {

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { AppState, Server } from "../shared/types.ts";
 import { packageInfo } from "./fixtures.ts";
+import { touchedPackages } from "./git.ts";
 import type { GitHubResult } from "./github.ts";
 import { DEPENDENCIES_MISSING, type EnvelopeResult, type PackagesResult, type RegistryResult } from "./hub.ts";
 import type { Child } from "./launch.ts";
@@ -15,6 +16,12 @@ import {
   SERVERS_MAX_AGE_MS,
   STARTING_SERVERS_MAX_AGE_MS,
 } from "./state.ts";
+
+// The real assignment, counted, so a test can tell when the tracker assigns files to packages again.
+vi.mock(import("./git.ts"), async (actual) => {
+  const git = await actual();
+  return { ...git, touchedPackages: vi.fn(git.touchedPackages) };
+});
 
 const ok = (stdout: string): RunResult => ({ isSuccess: true, stderr: "", stdout });
 
@@ -783,6 +790,40 @@ describe("createTracker", () => {
 
     const touched = Object.fromEntries(tracker.current().worktrees.map(({ path, touched: names }) => [path, names]));
     expect(touched).toEqual({ "/repo": [], "/wt": ["@codenhub/error"] });
+  });
+
+  it("assigns a branch's files to packages again only when its files or the folders packages live in change", async () => {
+    const { git, readPackages, tracker } = setup();
+    git.heads.set("/wt", "bbb");
+    git.diffs.set("/wt", "packages/error/src/index.ts\0");
+    // The branch's own hub cannot say, so the main checkout's folders decide.
+    let mainLocation = "packages/error";
+    readPackages.mockImplementation(async (path?: unknown) =>
+      path === "/wt" ? { unavailable: "no hub" } : { packages: [packageInfo({ location: mainLocation })] },
+    );
+    await tracker.refresh();
+    await tracker.idle();
+    vi.mocked(touchedPackages).mockClear();
+
+    // States sent for other reasons, and a refresh where nothing changed, reuse what was assigned.
+    tracker.current();
+    await tracker.refreshServers();
+    await tracker.refresh({ force: false });
+    await tracker.idle();
+    expect(touchedPackages).not.toHaveBeenCalled();
+    expect(tracker.current().worktrees.map(({ touched }) => touched)).toEqual([[], ["@codenhub/error"]]);
+
+    git.statuses.set("/wt", "?? packages/error/b.ts\0");
+    await tracker.refresh({ only: new Set(["/wt"]) });
+    await tracker.idle();
+    expect(vi.mocked(touchedPackages).mock.calls.length).toBeGreaterThan(0);
+
+    vi.mocked(touchedPackages).mockClear();
+    mainLocation = "libs/error";
+    git.heads.set("/repo", "ccc");
+    await tracker.refresh({ only: new Set() });
+    await tracker.idle();
+    expect(tracker.current().worktrees.map(({ touched }) => touched)).toEqual([[], []]);
   });
 
   it("reads GitHub on the first refresh, again once it is old, and whenever forced", async () => {
