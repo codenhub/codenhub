@@ -2,7 +2,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 
 import type { Plugin } from "vite";
 
-import { findAttention } from "../server/attention.ts";
+import { findAttention, lastOutcomes } from "../server/attention.ts";
 import { server as listedServer, run as fakeRun } from "../server/fixtures.ts";
 import type { AppState, PackageInfo, Run, SizeRecord, StartedServer, UnreleasedCommit } from "../shared/types.ts";
 import { RELEASE_COMMAND, RUN_COMMANDS } from "../shared/types.ts";
@@ -121,7 +121,10 @@ export function createFakeApp({ now = () => new Date(), scenario = DEFAULT_SCENA
   const timers = new Set<NodeJS.Timeout>();
   const streams = new Set<ServerResponse>();
 
-  const current = (): AppState => ({ ...data.state, attention: findAttention(data.state) });
+  const current = (): AppState => ({
+    ...data.state,
+    attention: findAttention(data.state, lastOutcomes(data.state.runs)),
+  });
 
   function changed(): void {
     const event = `event: state\ndata: ${JSON.stringify(current())}\n\n`;

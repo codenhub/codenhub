@@ -243,6 +243,51 @@ describe("createTracker running checks", () => {
     expect(stopTree).toHaveBeenCalledWith(501);
   });
 
+  it("keeps a failed check needing attention until it passes, however many other runs follow", async () => {
+    const { children, git, tracker } = await ready();
+    git.heads.set("/wt", "bbb");
+    await tracker.refresh();
+    await tracker.idle();
+    const failedChecks = () => tracker.current().attention.map(({ id }) => id);
+    await tracker.startRun({ command: "lint", package: null, worktree: "/wt" });
+    children.at(-1)!.exit(1);
+    for (let index = 0; index < MAX_RUNS + 2; index += 1) {
+      // oxlint-disable-next-line no-await-in-loop -- one run at a time in a worktree
+      await tracker.startRun({ command: "test", package: null, worktree: "/wt" });
+      children.at(-1)!.exit(0);
+    }
+    expect(failedChecks()).toEqual(["/wt:run:lint:"]);
+
+    // A run stopped, or still going, says nothing about the code.
+    await tracker.startRun({ command: "lint", package: null, worktree: "/wt" });
+    expect(failedChecks()).toEqual(["/wt:run:lint:"]);
+    await tracker.stopRun(tracker.current().runs.at(-1)!.id);
+    children.at(-1)!.exit(1);
+    expect(failedChecks()).toEqual(["/wt:run:lint:"]);
+
+    await tracker.startRun({ command: "lint", package: null, worktree: "/wt" });
+    children.at(-1)!.exit(0);
+    expect(failedChecks()).toEqual([]);
+  });
+
+  it("forgets a failed check once its worktree is removed", async () => {
+    const { children, git, tracker } = await ready();
+    git.heads.set("/wt", "bbb");
+    await tracker.refresh();
+    await tracker.idle();
+    await tracker.startRun({ command: "lint", package: null, worktree: "/wt" });
+    children.at(-1)!.exit(1);
+
+    git.heads.delete("/wt");
+    await tracker.refresh();
+    await tracker.idle();
+    git.heads.set("/wt", "ccc");
+    await tracker.refresh();
+    await tracker.idle();
+
+    expect(tracker.current().attention).toEqual([]);
+  });
+
   it("stops a run's whole process tree and marks it stopped", async () => {
     const { children, stopTree, tracker } = await ready();
     await tracker.startRun({ command: "test", package: null, worktree: "/repo" });

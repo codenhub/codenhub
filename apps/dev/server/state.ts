@@ -23,7 +23,7 @@ import {
   type UnreleasedCommit,
   type Worktree,
 } from "../shared/types.ts";
-import { findAttention } from "./attention.ts";
+import { checkKey, findAttention, isCheckOutcome } from "./attention.ts";
 import { createFolderOpener, type FolderOpener } from "./editor.ts";
 import {
   listWorktrees,
@@ -329,6 +329,11 @@ export function createTracker(sources: TrackerSources): Tracker {
   let servers: ServersState = { error: null, isReading: false, readAt: null, servers: [], unavailable: null };
   let started: StartedServer[] = [];
   let runs: Run[] = [];
+  /**
+   * The last run of each check that ended with an outcome, by `checkKey`. Kept apart from `runs`, which drops
+   * old runs, so a check that failed needs attention until it passes, however many other runs follow.
+   */
+  const outcomes = new Map<string, Run>();
   /** The last release readiness of each package checked, by worktree and package, with its whole report. */
   const releases = new Map<string, { readiness: ReleaseReadiness; report: ReleaseReport | null }>();
   const releaseKey = (worktree: string, name: string): string => `${worktree}\n${name}`;
@@ -395,7 +400,7 @@ export function createTracker(sources: TrackerSources): Tracker {
       updatedAt,
       worktrees: list,
     };
-    return { ...state, attention: findAttention(state) };
+    return { ...state, attention: findAttention(state, [...outcomes.values()]) };
   };
   const emit = (): void => {
     const state = current();
@@ -717,6 +722,11 @@ export function createTracker(sources: TrackerSources): Tracker {
               releases.delete(key);
             }
           }
+          for (const [key, outcome] of outcomes) {
+            if (outcome.worktree === path) {
+              outcomes.delete(key);
+            }
+          }
           // A server still running there stays listed, to be followed and stopped, until it exits.
           forgetStarted((entry) => entry.worktree === path && entry.exitedAt !== null);
           changed = true;
@@ -854,7 +864,15 @@ export function createTracker(sources: TrackerSources): Tracker {
       const hasSteps = isRelease ? false : await checkEvents(path, sources.run).catch(() => false);
       const ended = (code: number | null): void => {
         runProcesses.delete(run.id);
-        updateRun(run.id, (latest) => ({ ...latest, exitCode: code, exitedAt: now().toISOString() }));
+        runs = runs.map((latest) =>
+          latest.id === run.id ? { ...latest, exitCode: code, exitedAt: now().toISOString() } : latest,
+        );
+        const last = runs.find(({ id }) => id === run.id);
+        if (last !== undefined && isCheckOutcome(last)) {
+          outcomes.delete(checkKey(last));
+          outcomes.set(checkKey(last), last);
+        }
+        emit();
       };
       if (runs.find(({ id }) => id === run.id)?.isStopped === true) {
         log.end();
