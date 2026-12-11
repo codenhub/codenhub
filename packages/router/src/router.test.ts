@@ -170,6 +170,30 @@ describe("intercepting navigations", () => {
     expect(states.at(-1)).toBe(router.getState());
   });
 
+  it("keeps scroll and focus where they are when only the query changes, so a filter input keeps working", async () => {
+    const { navigation, start } = setup({ url: "https://app.test/users?q=a" });
+    start();
+    await navigation.navigate("https://app.test/users?q=ab", { history: "replace" }).finished;
+    await navigation.navigate("https://app.test/users/?q=abc").finished;
+    expect(navigation.interceptions.map(({ scroll, focusReset }) => [scroll, focusReset])).toEqual([
+      ["manual", "manual"],
+      ["manual", "manual"],
+    ]);
+  });
+
+  it("lets the browser scroll to a new fragment and restore scroll on back and forward on the same page", async () => {
+    const { navigation, start } = setup({ url: "https://app.test/users?q=a" });
+    start();
+    await navigation.navigate("https://app.test/users?q=b#top").finished;
+    await navigation.navigate("https://app.test/users?q=c").finished;
+    await navigation.back().finished;
+    expect(navigation.interceptions.map(({ scroll }) => scroll)).toEqual([
+      "after-transition",
+      "after-transition",
+      "after-transition",
+    ]);
+  });
+
   it("notifies once per navigation", async () => {
     const { navigation, states, start } = setup();
     start();

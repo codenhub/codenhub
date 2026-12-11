@@ -16,6 +16,9 @@ import type {
   SearchValue,
 } from "./types";
 
+// A pathname as matching reads it: without a trailing slash, so `/users/` and `/users` are the same page.
+const appPath = (pathname: string): string => (pathname.length > 1 ? pathname.replace(/\/$/, "") : pathname);
+
 // The base URL `match()` parses an app-local path against; any origin works, since only the path is read.
 const LOCAL_ORIGIN = "http://router.invalid";
 
@@ -293,9 +296,19 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
       return;
     }
     interceptedUrl = url.href;
+    // A push or replace that stays on the page, such as a filter writing the query, keeps scroll and focus,
+    // so an input being typed in stays focused. A new fragment scrolls to it, and a traversal restores scroll.
+    const current = currentUrl();
+    const reset =
+      event.navigationType === "traverse" ||
+      current === null ||
+      url.hash !== current.hash ||
+      appPath(url.pathname) !== appPath(current.pathname)
+        ? "after-transition"
+        : "manual";
     event.intercept({
-      scroll: "after-transition",
-      focusReset: "after-transition",
+      scroll: reset,
+      focusReset: reset,
       handler: async () => {
         await setLocation(url);
       },
