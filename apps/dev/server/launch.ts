@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { constants } from "node:os";
 
 /** Lines of output kept for each server the app started, so a page opened later shows what came before. */
 export const MAX_LINES = 5_000;
@@ -18,11 +19,12 @@ export type Spawner = (command: string, args: readonly string[], cwd: string) =>
 /**
  * Starts a program as a child of the app, its output piped back.
  *
- * It is not detached, so it stops with the app. On Linux and macOS it shares the app's process
- * group, so Ctrl+C in the app's terminal reaches it too. On Windows it gets its own hidden console,
- * which Ctrl+C does not reach; it stops because Node puts every child that is not detached in a job
- * object that ends them when the app exits. Stopping the app's process tree stops it everywhere.
- * Color is turned off, since the page shows plain text.
+ * It is not detached. On Linux and macOS it shares the app's process group, so Ctrl+C in the app's
+ * terminal reaches it too; on Windows it gets its own hidden console, which Ctrl+C does not reach. What it
+ * starts in turn, such as a server or test workers, outlives it either way, so the app stops each tree it
+ * started when it is asked to stop, through `stopOnSignals`. Ended by force, such as with `taskkill /f` or
+ * the task manager, the app cannot notice, and they keep running. Color is turned off, since the page shows
+ * plain text.
  */
 export const spawnChild: Spawner = (command, args, cwd) => {
   const child = spawn(command, args, {
@@ -118,4 +120,40 @@ export function createOutputLog(limit = MAX_LINES): OutputLog {
       return () => listeners.delete(listener);
     },
   };
+}
+
+/** What `stopOnSignals` needs of the process; replaced in tests. */
+interface SignalHost {
+  platform: NodeJS.Platform;
+  on(signal: NodeJS.Signals, listener: (signal: NodeJS.Signals) => void): unknown;
+  exit(code: number): void;
+}
+
+/**
+ * Runs `stop` when the app is asked to stop: by Ctrl+C, a signal to stop, its terminal closing, and on
+ * Windows Ctrl+Break, then exits with 128 plus the signal's number. A second signal meanwhile exits at once.
+ */
+export function stopOnSignals(stop: () => Promise<void>, host: SignalHost = process): void {
+  const signals: NodeJS.Signals[] = ["SIGINT", "SIGTERM", "SIGHUP"];
+  if (host.platform === "win32") {
+    signals.push("SIGBREAK");
+  }
+  let isStopping = false;
+  const onSignal = async (signal: NodeJS.Signals): Promise<void> => {
+    const code = 128 + (constants.signals[signal] ?? 0);
+    if (isStopping) {
+      host.exit(code);
+      return;
+    }
+    isStopping = true;
+    try {
+      await stop();
+    } catch (error) {
+      console.error(`Could not stop what the app started: ${error instanceof Error ? error.message : String(error)}`);
+    }
+    host.exit(code);
+  };
+  for (const signal of signals) {
+    host.on(signal, (received) => void onSignal(received));
+  }
 }

@@ -284,6 +284,11 @@ export interface Tracker {
   output(id: string): OutputLog | undefined;
   /** Calls `listener` after every change; returns a function that stops it. */
   subscribe(listener: (state: AppState) => void): () => void;
+  /**
+   * Stops every run and server the app started that still runs, each with every process it started, for the
+   * app's own exit. A tree that cannot be stopped is reported in the terminal, and the rest are still stopped.
+   */
+  stopAll(): Promise<void>;
   /** Resolves once no package read is queued or running. Used by tests. */
   idle(): Promise<void>;
 }
@@ -331,6 +336,8 @@ export function createTracker(sources: TrackerSources): Tracker {
   const releaseKey = (worktree: string, name: string): string => `${worktree}\n${name}`;
   /** Process ID of each run while it runs. */
   const runProcesses = new Map<string, number>();
+  /** Process ID of each server the app started while it runs. */
+  const serverProcesses = new Map<string, number>();
   const outputs = new Map<string, OutputLog>();
   let lastId = 0;
   /** What each worktree looked like when its packages were last read, but the tags. */
@@ -893,8 +900,12 @@ export function createTracker(sources: TrackerSources): Tracker {
       outputs.set(entry.id, log);
       const [command, args] = startCommand(path, name, script);
       const child = spawn(command, args, path);
+      if (child.pid !== undefined) {
+        serverProcesses.set(entry.id, child.pid);
+      }
       child.onText((text) => log.append(text));
       child.onExit((code) => {
+        serverProcesses.delete(entry.id);
         log.end();
         started = started.map((candidate) =>
           candidate.id === entry.id ? { ...candidate, exitCode: code, exitedAt: now().toISOString() } : candidate,
@@ -1029,6 +1040,15 @@ export function createTracker(sources: TrackerSources): Tracker {
         await stopTree(pid);
       }
       return null;
+    },
+    stopAll: async () => {
+      const pids = [...runProcesses.values(), ...serverProcesses.values()];
+      const results = await Promise.allSettled(pids.map(async (pid) => stopTree(pid)));
+      results.forEach((result, index) => {
+        if (result.status === "rejected") {
+          console.error(`Could not stop process ${pids[index]}: ${messageOf(result.reason)}`);
+        }
+      });
     },
     output: (id) => outputs.get(id),
     subscribe: (listener) => {

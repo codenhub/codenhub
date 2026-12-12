@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { readCommonDir } from "./git.ts";
 import { createToken, HOST, PORT } from "./guard.ts";
 import { APP_ID, createRequestHandler } from "./http.ts";
+import { stopOnSignals } from "./launch.ts";
 import { startLive, type Live } from "./live.ts";
 import { run } from "./run.ts";
 import { createTracker } from "./state.ts";
@@ -14,6 +15,9 @@ const root = resolve(here, "../../..");
 const dist = resolve(here, "../dist");
 
 const tracker = createTracker({ ownPort: PORT, root, run });
+
+// What the app started outlives it otherwise, as a run's test workers or a server's dev server.
+stopOnSignals(() => tracker.stopAll());
 
 /** Required on every request that starts or stops something; printed in the app's address only. */
 const token = createToken();

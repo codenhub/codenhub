@@ -67,7 +67,7 @@ function fakeGit() {
 
 function setup() {
   const { git, run } = fakeGit();
-  const readPackages = vi.fn(async (): Promise<PackagesResult> => ({ packages: [packageInfo()] }));
+  const readPackages = vi.fn(async (_path?: string): Promise<PackagesResult> => ({ packages: [packageInfo()] }));
   const readGitHub = vi.fn(async (): Promise<GitHubResult> => ({ issues: [], pullRequests: [] }));
   const readRegistry = vi.fn(async (): Promise<RegistryResult> => ({
     error: null,
@@ -102,7 +102,7 @@ function setup() {
     };
   });
   const readsEvents = vi.fn(async () => true);
-  const stopTree = vi.fn(async () => {});
+  const stopTree = vi.fn(async (_pid: number) => {});
   const openFolder = vi.fn(async (_folder: string): Promise<string | null> => null);
   const clock = { now: new Date("2026-12-09T12:00:00Z") };
   /** When each file was last written, by its path; a file left out is gone. */
@@ -588,6 +588,37 @@ describe("createTracker starting servers", () => {
     expect(tracker.current().started.map(({ id }) => id)).toEqual([kept!.id]);
     expect(tracker.output(running!.id)).toBeUndefined();
     expect(tracker.output(kept!.id)).toBeDefined();
+  });
+
+  it("stops every run and server it started that still runs, each with its whole tree, when the app stops", async () => {
+    const { children, git, stopTree, tracker } = await ready();
+    git.heads.set("/wt", "bbb");
+    await tracker.refresh();
+    await tracker.idle();
+    tracker.startServer(request);
+    tracker.startServer({ ...request, script: "debug" });
+    await tracker.startRun({ command: "test", packages: [], worktree: "/repo" });
+    await tracker.startRun({ command: "lint", packages: [], worktree: "/wt" });
+    children[1]!.exit(0);
+    children[3]!.exit(1);
+    stopTree.mockClear();
+
+    await tracker.stopAll();
+
+    expect(stopTree.mock.calls.map(([pid]) => pid).sort()).toEqual([501, 503]);
+  });
+
+  it("stops the rest when one tree cannot be stopped", async () => {
+    const { stopTree, tracker } = await ready();
+    tracker.startServer(request);
+    await tracker.startRun({ command: "test", packages: [], worktree: "/repo" });
+    stopTree.mockRejectedValueOnce(new Error("taskkill failed"));
+    const printed = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    await expect(tracker.stopAll()).resolves.toBeUndefined();
+    expect(stopTree).toHaveBeenCalledTimes(2);
+    expect(printed).toHaveBeenCalledWith("Could not stop process 502: taskkill failed");
+    printed.mockRestore();
   });
 
   it("lists servers sooner while one it started has no port yet", async () => {
