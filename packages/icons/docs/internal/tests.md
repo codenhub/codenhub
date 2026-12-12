@@ -69,7 +69,7 @@ Rejected: a Playwright suite in this package. It would add a configuration, a se
   "test:coverage": "vitest run --coverage",
   "test:watch": "vitest",
   "dev": "pnpm --filter=@codenhub/icons-dev dev",
-  "debug": "pnpm build && pnpm --filter=@codenhub/icons-debug dev",
+  "debug": "pnpm --filter=@codenhub/icons-debug dev",
   "demo": "pnpm --filter=@codenhub/icons-demo dev"
 }
 ```

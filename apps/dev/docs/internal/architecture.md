@@ -56,7 +56,7 @@ The ports are read from the running process, not from configuration. Environment
 
 Rejected: writing the ports into the entry once the server listens. `hub` would have to watch the server after starting it, and the entry would still be wrong if the server moved later; reading them on each listing costs nothing the listing does not already read.
 
-Rejected: reading the port from configuration, which is wrong whenever it collides. Rejected: parsing the address the server prints, which differs between Vite, Astro, and wrangler and changes with their versions. Rejected: having `hub` choose a free port and pass it down, which every script between `hub` and the server, such as `pnpm build && pnpm --filter … dev`, would have to forward.
+Rejected: reading the port from configuration, which is wrong whenever it collides. Rejected: parsing the address the server prints, which differs between Vite, Astro, and wrangler and changes with their versions. Rejected: having `hub` choose a free port and pass it down, which every script between `hub` and the server, such as `pnpm --filter … dev`, would have to forward.
 
 `hub` gains:
 

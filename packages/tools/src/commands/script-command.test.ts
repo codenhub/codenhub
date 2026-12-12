@@ -110,21 +110,21 @@ describe("createScriptCommand", () => {
     const plugin = createPackage("plugin", "packages/plugin", []);
     const site = {
       ...createPackage("site", "apps/site", ["styles", "kbd"]),
-      scripts: { build: "vite build", dev: "vite" },
+      scripts: { build: "vite build", debug: "vite --mode debug", demo: "vite --mode demo", dev: "vite" },
     };
     const environment = createPackage("site-dev", "apps/site/dev", ["site", "plugin"]);
     const stylesDemo = createPackage("styles-demo", "packages/styles/demo", ["styles"]);
 
-    /** Plans `dev` for the site and returns each command it would run, as `location: command`. */
-    async function planDev(flags: readonly string[] = []): Promise<string[]> {
+    /** Plans a server script for the site and returns each command it would run, as `location: command`. */
+    async function planDev(flags: readonly string[] = [], script = "dev"): Promise<string[]> {
       const lines: string[] = [];
       await createScriptCommand({
         buildsDependencies: true,
         isInteractive: true,
-        name: "dev",
-        summary: "Run dev.",
+        name: script,
+        summary: `Run ${script}.`,
       }).run({
-        options: parseArguments(["dev", "--dry-run", ...flags]).options,
+        options: parseArguments([script, "--dry-run", ...flags]).options,
         passthrough: [],
         reporter: createReporter({
           useColor: false,
@@ -139,7 +139,7 @@ describe("createScriptCommand", () => {
         .filter((line) => line.includes("/repo/"))
         .map((line) => {
           const [directory] = line.trim().split(":");
-          return `${directory!.replace("/repo/", "")}: ${line.includes("vite build") ? "build" : "dev"}`;
+          return `${directory!.replace("/repo/", "")}: ${line.includes("vite build") ? "build" : script}`;
         });
     }
 
@@ -155,6 +155,23 @@ describe("createScriptCommand", () => {
     it("shouldBuildNothingFirstWithNoBuildOrNoDeps", async () => {
       expect(await planDev(["--no-build"])).toEqual(["apps/site: dev"]);
       expect(await planDev(["--no-deps"])).toEqual(["apps/site: dev"]);
+    });
+
+    // `debug` and `demo` run against the package's built output, so `hub` builds it, under the
+    // build lock, rather than the script building it outside the lock.
+    it.each(["debug", "demo"])("shouldBuildThePackageItselfLastBefore%s", async (script) => {
+      expect(await planDev([], script)).toEqual([
+        "packages/styles: build",
+        "packages/kbd: build",
+        "packages/plugin: build",
+        "apps/site: build",
+        `apps/site: ${script}`,
+      ]);
+    });
+
+    it.each(["debug", "demo"])("shouldBuildOnlyThePackageItselfBefore%sWithNoDeps", async (script) => {
+      expect(await planDev(["--no-deps"], script)).toEqual(["apps/site: build", `apps/site: ${script}`]);
+      expect(await planDev(["--no-build"], script)).toEqual([`apps/site: ${script}`]);
     });
   });
 

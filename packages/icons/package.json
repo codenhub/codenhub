@@ -169,7 +169,7 @@
     "build:frisket": "tsdown src/frisket.ts --format esm --no-clean --no-fixed-extension --dts --deps.never-bundle frisket",
     "clean": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",
     "dev": "pnpm --filter=@codenhub/icons-dev dev",
-    "debug": "pnpm build && pnpm --filter=@codenhub/icons-debug dev",
+    "debug": "pnpm --filter=@codenhub/icons-debug dev",
     "demo": "pnpm --filter=@codenhub/icons-demo dev",
     "generate": "node scripts/generate-icon-data.ts",
     "prepublishOnly": "pnpm build && pnpm typecheck",

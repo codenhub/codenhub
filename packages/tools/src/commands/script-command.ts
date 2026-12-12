@@ -309,21 +309,43 @@ export function buildPrerequisiteRuns(
 }
 
 /**
+ * Server scripts that run against the selected package's built output rather than its source, as
+ * `docs/specs/packages-development.md` requires of `debug` and `demo`.
+ */
+const BUILT_OUTPUT_SCRIPTS: ReadonlySet<string> = new Set(["debug", "demo"]);
+
+/**
  * Builds the runs that build what the packages asked for import, and what the environments nested in
- * them import, without those packages and environments themselves. A dependency's own nested
+ * them import, without those environments. The packages themselves are built last, and only for a
+ * script that runs against their built output, such as `debug`. A dependency's own nested
  * environments, such as its demo site, are left out: nothing the server runs imports them.
  * @param context Command invocation.
  * @param targets Packages the command was asked to act on.
+ * @param script Server script the builds run for.
  * @param root Absolute repository root.
- * @returns Runs in dependency order, empty when `--no-build` or `--no-deps` was passed.
+ * @returns Runs in dependency order, empty when `--no-build` was passed; with `--no-deps`, only the
+ * packages themselves when the script runs against their built output.
  */
 export function buildDependencyRuns(
   context: CommandContext,
   targets: readonly PackageSelection[],
+  script: string,
   root: string,
 ): PackageRun[] {
-  if (!context.options.shouldBuild || !context.options.shouldBuildDependencies) {
+  if (!context.options.shouldBuild) {
     return [];
+  }
+  const ownBuilds = BUILT_OUTPUT_SCRIPTS.has(script)
+    ? targets
+        .map(({ package: workspacePackage }) => workspacePackage)
+        .filter((workspacePackage) => workspacePackage.scripts.build !== undefined)
+        .map<PackageRun>((workspacePackage) => ({
+          spec: buildScriptSpec(workspacePackage, "build", [], root),
+          workspacePackage,
+        }))
+    : [];
+  if (!context.options.shouldBuildDependencies) {
+    return ownBuilds;
   }
   const workspace = context.workspace.packages;
   const byName = new Map(workspace.map((workspacePackage) => [workspacePackage.name, workspacePackage]));
@@ -341,12 +363,15 @@ export function buildDependencyRuns(
     }
   };
   workspace.filter(isOwn).forEach(collect);
-  return orderByDependencies([...collected.values()])
-    .filter((workspacePackage) => !isOwn(workspacePackage) && workspacePackage.scripts.build !== undefined)
-    .map<PackageRun>((workspacePackage) => ({
-      spec: buildScriptSpec(workspacePackage, "build", [], root),
-      workspacePackage,
-    }));
+  return [
+    ...orderByDependencies([...collected.values()])
+      .filter((workspacePackage) => !isOwn(workspacePackage) && workspacePackage.scripts.build !== undefined)
+      .map<PackageRun>((workspacePackage) => ({
+        spec: buildScriptSpec(workspacePackage, "build", [], root),
+        workspacePackage,
+      })),
+    ...ownBuilds,
+  ];
 }
 
 /**
@@ -491,7 +516,7 @@ async function runScriptCommand(
   const prerequisite = options.buildsDependencies === true ? "build" : options.prerequisite;
   const prerequisiteRuns =
     options.buildsDependencies === true
-      ? buildDependencyRuns(context, runnable, root)
+      ? buildDependencyRuns(context, runnable, script, root)
       : prerequisite === undefined
         ? []
         : buildPrerequisiteRuns(context, prerequisite, runnable, root);
