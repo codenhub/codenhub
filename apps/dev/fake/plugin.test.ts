@@ -343,6 +343,55 @@ describe("live pace", () => {
     expect(await timed()).toBeGreaterThanOrEqual(ACTION_DELAY_MS - 50);
   });
 
+  const reading = (current: AppState): boolean[] => [
+    ...current.worktrees.map(({ isReading }) => isReading),
+    current.servers.isReading,
+    current.github.isReading,
+    current.registry.isReading,
+  ];
+
+  it("shows each listing as read while a refresh works, and answers once it is done", async () => {
+    const base = await serve();
+    await fetch(`${base}/?pace=live`);
+    expect(reading(await state(base)).some(Boolean)).toBe(false);
+    const start = Date.now();
+    const answered = fetch(`${base}/api/refresh`, { method: "POST" });
+    await vi.waitFor(async () => expect(reading(await state(base)).every(Boolean)).toBe(true), { interval: 50 });
+
+    expect((await answered).status).toBe(202);
+    expect(Date.now() - start).toBeGreaterThanOrEqual(ACTION_DELAY_MS - 50);
+    expect(reading(await state(base)).some(Boolean)).toBe(false);
+  });
+
+  it("shows nothing as read once two refreshes asked together are done", async () => {
+    const base = await serve();
+    await fetch(`${base}/?pace=live`);
+    const first = fetch(`${base}/api/refresh`, { method: "POST" });
+    await vi.waitFor(async () => expect(reading(await state(base)).every(Boolean)).toBe(true), { interval: 50 });
+    await fetch(`${base}/api/refresh`, { method: "POST" });
+    await first;
+
+    expect(reading(await state(base)).some(Boolean)).toBe(false);
+  });
+
+  it("leaves a listing the scenario shows as read still read once a refresh is done", async () => {
+    const base = await serve("reading");
+    await fetch(`${base}/?pace=live`);
+    await fetch(`${base}/api/refresh`, { method: "POST" });
+
+    expect(reading(await state(base)).every(Boolean)).toBe(true);
+  });
+
+  it("refreshes at once, reading nothing, at the instant pace", async () => {
+    const base = await serve("reading");
+    const before = await state(base);
+    const start = Date.now();
+
+    expect((await fetch(`${base}/api/refresh`, { method: "POST" })).status).toBe(202);
+    expect(Date.now() - start).toBeLessThan(ACTION_DELAY_MS / 2);
+    expect(reading(await state(base))).toEqual(reading(before));
+  });
+
   it("goes back to answering at once when the address asks for it", async () => {
     const base = await serve();
     await fetch(`${base}/?pace=live`);
