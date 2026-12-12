@@ -43,6 +43,7 @@ function fakeGit() {
     heads: new Map([["/repo", "aaa"]]),
     statuses: new Map([["/repo", ""]]),
     tags: "1111 refs/tags/@codenhub/error@0.4.0\n",
+    compared: "3333 refs/remotes/origin/main\n",
   };
   const run = vi.fn(async (_command: string, args: readonly string[], cwd: string) => {
     if (args[0] === "worktree") {
@@ -57,7 +58,7 @@ function fakeGit() {
       return ok(git.diffs.get(cwd) ?? "");
     }
     if (args[0] === "for-each-ref") {
-      return ok(git.tags);
+      return ok(args.includes("refs/tags") ? git.tags : git.compared);
     }
     return ok("0\t1\n");
   });
@@ -811,7 +812,7 @@ describe("createTracker", () => {
     await tracker.idle();
 
     expect(readPackages).toHaveBeenCalledTimes(4);
-    const tagReads = run.mock.calls.filter(([, args]) => args[0] === "for-each-ref");
+    const tagReads = run.mock.calls.filter(([, args]) => args[0] === "for-each-ref" && args.includes("refs/tags"));
     expect(tagReads.map(([, args, cwd]) => [cwd, ...args])).toEqual([
       ["/repo", "for-each-ref", "--format=%(objectname) %(refname)", "refs/tags"],
       ["/repo", "for-each-ref", "--format=%(objectname) %(refname)", "refs/tags"],
@@ -968,6 +969,29 @@ describe("createTracker", () => {
 
     const touched = Object.fromEntries(tracker.current().worktrees.map(({ path, touched: names }) => [path, names]));
     expect(touched).toEqual({ "/repo": [], "/wt": ["@codenhub/error"] });
+  });
+
+  it("names the packages a branch changes again once main moves, as when the branch is merged and fetched", async () => {
+    const { git, readPackages, run, tracker } = setup();
+    git.heads.set("/wt", "bbb");
+    git.diffs.set("/wt", "packages/error/src/index.ts\0");
+    await tracker.refresh();
+    await tracker.idle();
+    expect(tracker.current().worktrees[1]?.touched).toEqual(["@codenhub/error"]);
+    const comparedReads = (): number =>
+      run.mock.calls.filter(([, args]) => args[0] === "for-each-ref" && !args.includes("refs/tags")).length;
+    expect(comparedReads()).toBe(1);
+
+    // The merge base is now the branch's HEAD: nothing on it differs from main.
+    git.diffs.set("/wt", "");
+    git.compared = "4444 refs/remotes/origin/main\n";
+    await tracker.refresh();
+    await tracker.idle();
+
+    expect(tracker.current().worktrees[1]?.touched).toEqual([]);
+    expect(comparedReads()).toBe(2);
+    // Which files changed moved, not what hub info reads.
+    expect(readPackages).toHaveBeenCalledTimes(2);
   });
 
   it("assigns a branch's files to packages again only when its files or the folders packages live in change", async () => {

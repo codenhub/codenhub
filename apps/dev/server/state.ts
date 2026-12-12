@@ -31,6 +31,7 @@ import {
   listWorktrees,
   parseStatusPaths,
   readChangedFiles,
+  readComparedStamp,
   readTagsStamp,
   readWorktreeStatus,
   samePath,
@@ -307,8 +308,10 @@ export function createTracker(sources: TrackerSources): Tracker {
   const now = sources.now ?? (() => new Date());
   const stampOf = sources.stampFile ?? stampFile;
   const worktrees = new Map<string, Worktree>();
-  /** Files each worktree changed, read again only when its fingerprint moves. */
+  /** Files each worktree changed, read again only when its fingerprint or the branches it is compared with move. */
   const changedFiles = new Map<string, string[] | null>();
+  /** The branches each worktree was compared with when its changed files were last read, by `readComparedStamp`. */
+  const comparedWith = new Map<string, string>();
   let github: GitHubState = { error: null, isReading: false, issues: [], pullRequests: [], readAt: null };
   let registry: RegistryState = { error: null, isReading: false, readAt: null, versions: {} };
   /** What each worktree's `hub info` reported that the page asks for apart, by package. */
@@ -648,7 +651,10 @@ export function createTracker(sources: TrackerSources): Tracker {
         ({ path, head }) =>
           force || only === undefined || only.has(path) || !statuses.has(path) || worktrees.get(path)?.head !== head,
       );
-      const tags = reading.length === 0 ? "" : await readTagsStamp(sources.root, sources.run);
+      const [tags, compared] =
+        reading.length === 0
+          ? ["", ""]
+          : await Promise.all([readTagsStamp(sources.root, sources.run), readComparedStamp(sources.root, sources.run)]);
       const read = await mapAtMost(reading, GIT_READS_AT_ONCE, async ({ path, head }) => {
         const status = await readWorktreeStatus(path, sources.run);
         return { fingerprint: await fingerprintOf(path, head, status.status, tags), path, status };
@@ -697,6 +703,9 @@ export function createTracker(sources: TrackerSources): Tracker {
           fingerprints.set(entry.path, fingerprint);
           moved.push({ path: entry.path, status: status.status });
           enqueue(entry.path);
+        } else if (fingerprint !== undefined && comparedWith.get(entry.path) !== compared) {
+          // `hub info` reads nothing from them, so only the changed files are read again.
+          moved.push({ path: entry.path, status: status.status });
         }
       });
       const files = await mapAtMost(moved, GIT_READS_AT_ONCE, ({ path, status }) =>
@@ -704,6 +713,7 @@ export function createTracker(sources: TrackerSources): Tracker {
       );
       moved.forEach(({ path }, index) => {
         changedFiles.set(path, files[index]!);
+        comparedWith.set(path, compared);
         retouch(path);
         changed = true;
       });
@@ -713,6 +723,7 @@ export function createTracker(sources: TrackerSources): Tracker {
           fingerprints.delete(path);
           statuses.delete(path);
           changedFiles.delete(path);
+          comparedWith.delete(path);
           packageDetails.delete(path);
           for (const [key, { readiness }] of releases) {
             if (readiness.worktree === path) {
