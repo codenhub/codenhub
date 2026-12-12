@@ -96,6 +96,12 @@ export function stylesheetOf(source: Source): Stylesheet | undefined {
   return stylesheets.get(source);
 }
 
+/** Options for `css()`. */
+export interface CssOptions {
+  /** The stylesheet's text, read in place of the file, for a stylesheet held in memory. */
+  readonly text?: string;
+}
+
 /** Reads each `css()` source's file again, with each `@compose` in it expanded from `sources`. */
 export async function loadStylesheets(sources: readonly Source[]): Promise<void> {
   await Promise.all(sources.map((source) => stylesheetOf(source)?.load(sources)));
@@ -110,14 +116,26 @@ export async function loadStylesheets(sources: readonly Source[]): Promise<void>
  * The file is read the first time it is needed, and again after the plugins see it change. The
  * command and the plugins expand each `@compose` in it from the configuration's sources; read
  * directly, a stylesheet that holds one fails.
+ *
+ * With `options.text`, that text is the stylesheet, and the file is never read: it need not exist,
+ * and still names the source, the imports it replaces, and where its relative paths start.
  */
-export function css(file: string): Source {
+export function css(file: string, options: CssOptions = {}): Source {
+  const given = options.text;
+
+  if (given !== undefined && typeof given !== "string") {
+    throw new TypeError(`css(${file}): text is not a string.`);
+  }
+
   let tree: readonly Node[] | undefined;
   // The file as read, which a copy of it matches, and as expanded.
   let text = "";
   let classes = new Set<string>();
 
   const readText = (): string => {
+    if (given !== undefined) {
+      return given;
+    }
     try {
       return readFileSync(path.resolve(file), "utf8");
     } catch (error) {

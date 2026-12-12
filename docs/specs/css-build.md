@@ -160,11 +160,13 @@ Rejected: **no watch mode**, which the packages it replaced held until a consume
 
 #### `build()`
 
-`build(config, options)`, exported from the root, is the command's build without the command line or the write, for a script or another tool's plugin. It takes the command's options (`content`, `cwd`, `output`, `minify`) and returns an object rather than the stylesheet alone:
+`build(config, options)`, exported from the root, is the command's build without the command line or the write, for a script or another tool's plugin. It takes the command's options (`content`, `cwd`, `output`, `minify`), and `files`, each a `{ path, text }` held in memory and read beside `content` by the language its path names, and returns an object rather than the stylesheet alone:
 
 - `css`: the stylesheet, as the command would write it.
 - `report`: what the build removed and why, in the shape of the [report](./css-trim.md#the-report) file, whether or not the configuration names `report`, which `build()` does not write.
 - `notices`: the lines the command prints on stderr without failing, such as the one for a missing `lightningcss`, so a caller decides where they go.
+
+With `files`, and each stylesheet given as `css(file, { text })`, a build reads nothing from disk, for a playground, a test, or a tool whose files are in memory. The path still names each file, so the reader and every message follow it as they would on disk. Rejected: **files only, with stylesheets still read from disk**, which leaves those same callers writing a stylesheet to a temporary file to trim it.
 
 Rejected: **returning the stylesheet alone**, as `build()` did before its first release, which leaves a tool built on it no way to say why a rule went, or that the stylesheet is not minified.
 

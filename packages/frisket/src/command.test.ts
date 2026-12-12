@@ -912,6 +912,58 @@ describe("build()", () => {
     expect(await readdir(project)).not.toContain("frisket-report.json");
   });
 
+  it("reads the files it is given as text, each by the language its path names, with no content", async () => {
+    const { css } = await buildCss(
+      { sources: await sourcesOf("api") },
+      {
+        cwd: project,
+        files: [
+          { path: "views/page.html", text: '<b class="btn">' },
+          { path: "widget.ts", text: 'el.classList.add("px-1"); // primary' },
+        ],
+      },
+    );
+
+    expect(css).toBe(`/*! frisket */\n@layer components{.btn{--api:1}.px-1{--api:1}}`);
+  });
+
+  it("reads the files it is given beside its content", async () => {
+    const { css } = await buildCss(
+      { sources: await sourcesOf("api") },
+      { cwd: project, content: ["app/views/**/*.html"], files: [{ path: "x.html", text: '<i class="px-1">' }] },
+    );
+
+    expect(css).toContain(".px-1{");
+    expect(css).toContain(".btn{");
+  });
+
+  it("trims a stylesheet given as text, from text alone", async () => {
+    const { css: cssOf } = await import("./source.ts");
+
+    const { css } = await buildCss(
+      { sources: [cssOf(path.join(project, "in-memory.css"), { text: ".btn{color:red}.gone{color:blue}" })] },
+      { cwd: project, files: [{ path: "page.html", text: '<b class="btn">' }] },
+    );
+
+    expect(css).toBe("/*! frisket */\n.btn{color:red}");
+  });
+
+  it.each([
+    [[{ path: "", text: "" }], "build(): files[0] needs a path, the file's name, which picks how its text is read."],
+    [[{ path: "a.html" }], "build(): files[0] needs a text, the file's content as a string."],
+    [{ path: "a.html", text: "" }, "build(): files is not a list of { path, text }."],
+  ])("refuses files of %j", async (files, message) => {
+    await expect(
+      buildCss({ sources: await sourcesOf("api") }, { cwd: project, files: files as never }),
+    ).rejects.toThrow(new TypeError(message));
+  });
+
+  it("still fails with neither content nor files", async () => {
+    await expect(buildCss({ sources: await sourcesOf("api") }, { cwd: project, files: [] })).rejects.toThrow(
+      /^missing --content;/,
+    );
+  });
+
   it("fails on a content entry that matches no file", async () => {
     await expect(
       buildCss({ sources: await sourcesOf("api") }, { cwd: project, content: ["missing/**/*.html"] }),

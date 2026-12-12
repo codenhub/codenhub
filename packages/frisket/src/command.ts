@@ -322,11 +322,24 @@ function parseFlags(argv: readonly string[]) {
   }
 }
 
+/** A file held in memory, for `build()` to read for classes. */
+export interface BuildFile {
+  /** The file's name, relative to `cwd`, whose extension picks how `text` is read. */
+  readonly path: string;
+  /** The file's content. */
+  readonly text: string;
+}
+
 /** What `build()` takes besides the configuration. */
 export interface BuildOptions {
   /** Files to read for classes, as paths or globs, added to the configuration's `content`. */
   readonly content?: readonly string[];
-  /** The folder `content` is read from. Defaults to the working directory. */
+  /**
+   * Files held in memory, read for classes beside `content`. Each `path`, relative to `cwd`, picks
+   * how its `text` is read, as a file's extension does. With files, `content` may be left out.
+   */
+  readonly files?: readonly BuildFile[];
+  /** The folder `content` and `files` are relative to. Defaults to the working directory. */
   readonly cwd?: string;
   /**
    * Where the stylesheet will be written, relative to `cwd`. It is never read for classes, and a
@@ -367,6 +380,7 @@ export async function build(config: Config, options: BuildOptions = {}): Promise
 
   const { css, report, notices } = await buildCss(checked, {
     entries: [...(checked.content ?? []), ...(options.content ?? [])],
+    files: checkFiles(options.files ?? []).map((file) => ({ file: path.resolve(cwd, file.path), text: file.text })),
     cwd,
     output: output === undefined ? undefined : await resolvedOutput(output),
     given: options.output,
@@ -376,6 +390,25 @@ export async function build(config: Config, options: BuildOptions = {}): Promise
   });
 
   return { css, report: report!, notices };
+}
+
+/* Checked here, so a mistake reads as one rather than as a file read wrongly. */
+function checkFiles(files: unknown): readonly BuildFile[] {
+  if (!Array.isArray(files)) {
+    throw new TypeError("build(): files is not a list of { path, text }.");
+  }
+  files.forEach((file: unknown, index) => {
+    const { path: name, text } = (file ?? {}) as Partial<BuildFile>;
+
+    if (typeof name !== "string" || name.trim() === "") {
+      throw new TypeError(`build(): files[${index}] needs a path, the file's name, which picks how its text is read.`);
+    }
+    if (typeof text !== "string") {
+      throw new TypeError(`build(): files[${index}] needs a text, the file's content as a string.`);
+    }
+  });
+
+  return files as readonly BuildFile[];
 }
 
 async function buildFile(
@@ -410,6 +443,7 @@ async function buildFile(
 
   const { css, report, notices } = await buildCss(config, {
     entries,
+    files: [],
     cwd: io.cwd,
     output: await resolvedOutput(output),
     given,
@@ -452,6 +486,8 @@ async function buildCss(
   config: Config,
   options: {
     entries: readonly string[];
+    /** Files held in memory, read beside the entries'. */
+    files: readonly { file: string; text: string }[];
     cwd: string;
     /** The output, resolved, or nothing when the CSS is returned. */
     output: string | undefined;
@@ -467,13 +503,13 @@ async function buildCss(
   report: Report | undefined;
   notices: readonly string[];
 }> {
-  const { entries, cwd, output, given } = options;
+  const { entries, files, cwd, output, given } = options;
 
   assertNodeVersion(options.nodeVersion);
   await loadStylesheets(config.sources);
 
   // A quoted variable left empty, as in `-c "$TEMPLATES"`, would name the working directory.
-  if (entries.length === 0 || entries.some((entry) => entry.trim() === "")) {
+  if ((entries.length === 0 && files.length === 0) || entries.some((entry) => entry.trim() === "")) {
     throw new Error(
       'missing --content; name the files to read, as in --content "templates/**/*.html", or list them as content in the config.',
     );
@@ -481,7 +517,12 @@ async function buildCss(
 
   const keep = shownByKeep(config.keep ?? [], "the config");
   const isDropping = config.dropUnreferenced === true;
-  const { classes, names } = await findUsed(config.sources, readContent(entries, cwd, output, given), keep, isDropping);
+  const { classes, names } = await findUsed(
+    config.sources,
+    contentOf(entries, files, cwd, output, given),
+    keep,
+    isDropping,
+  );
   const found = foundIn(names, keep.patterns);
 
   const written: string[] = [];
@@ -700,6 +741,18 @@ function kindOf(stats: { isDirectory(): boolean; isFIFO(): boolean; isSocket(): 
    case Windows ignores. A wildcard stays out of `node_modules` unless the
    entry names it: a dependency's demo page would keep classes no template
    uses. */
+/* The files held in memory after the content's, which is read one file at a time. */
+function* contentOf(
+  entries: readonly string[],
+  files: readonly { file: string; text: string }[],
+  cwd: string,
+  output: string | undefined,
+  given: string | undefined,
+): Generator<{ file: string; text: string }, void, undefined> {
+  yield* readContent(entries, cwd, output, given);
+  yield* files;
+}
+
 function* readContent(
   entries: readonly string[],
   cwd: string,

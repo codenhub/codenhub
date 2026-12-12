@@ -6,7 +6,7 @@
  * @packageDocumentation
  */
 export { build } from "./command.ts";
-export type { BuildOptions, BuildResult } from "./command.ts";
+export type { BuildFile, BuildOptions, BuildResult } from "./command.ts";
 export type { DroppedSelector, Report } from "./report.ts";
 export { css, defineConfig } from "./source.ts";
-export type { Config, Delivery, Source } from "./source.ts";
+export type { Config, CssOptions, Delivery, Source } from "./source.ts";

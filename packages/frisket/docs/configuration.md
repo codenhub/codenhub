@@ -202,6 +202,12 @@ How a rule is judged:
 
 `file` is read relative to the working directory: where you run `frisket build`, `vite`, or the PostCSS build. Run them from the project root, or the path names another file. The source is named after `file` in every message, as in `./src/vendor/widgets.css: cannot read ./src/vendor/widgets.css: ENOENT: …`.
 
+`css(file, { text })` takes the stylesheet as text instead, for one held in memory, as a playground or a test has it. The file is never read and need not exist; it still names the source, the imports a plugin replaces, and where the stylesheet's relative paths start:
+
+```js
+css("./src/widgets.css", { text: ".card{padding:1rem}" });
+```
+
 Elements, ids, and attributes are judged the same way in every source's CSS, a package's too, after the source writes it. Classes stay each source's to judge, since a package knows which of its classes a script outside the project sets.
 
 ### Where its CSS goes
