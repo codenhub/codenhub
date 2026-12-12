@@ -12,6 +12,7 @@ import {
   type ServerEntry,
 } from "../servers/registry.ts";
 import { EXIT_FAILURE, EXIT_SUCCESS, type CommandContext, type CommandDefinition } from "./definition.ts";
+import { listCommands } from "./registry.ts";
 
 /** Where the server list comes from, replaced in tests. */
 export interface ServerSources {
@@ -62,7 +63,7 @@ async function gatherServers(root: string, sources: ServerSources): Promise<Serv
       removeServerEntry(file);
     }
   }
-  return listServers(entries, system, worktrees);
+  return listServers(entries, system, worktrees, new Set(listCommands().map(({ name }) => name)));
 }
 
 function describe(server: Server): string {

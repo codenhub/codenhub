@@ -73,6 +73,19 @@ describe("hub servers", () => {
     });
   });
 
+  it("leaves out a server a `hub` test run started, reading the package-first form by the command names", async () => {
+    const underTests: SystemSnapshot = {
+      listening: [{ pid: 202, port: 5185 }],
+      processes: [
+        // `dev` is the selector of a package here, not the script.
+        { command: "node /repo/node_modules/@codenhub/tools/src/cli.ts test:browser dev", pid: 201, ppid: 1 },
+        { command: "node /repo/node_modules/vite/bin/vite.js", pid: 202, ppid: 201 },
+      ],
+    };
+    const result = await run(createServersCommand({ ...sources(), readSystem: async () => underTests }), ["--json"]);
+    expect(JSON.parse(result.output)).toMatchObject({ outcome: "passed", results: [] });
+  });
+
   it("fails with the reason when the system cannot be listed", async () => {
     const result = await run(
       createServersCommand({
