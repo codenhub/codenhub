@@ -356,6 +356,20 @@ describe("frisket/postcss: a plain stylesheet", () => {
     expect(css).toBe(WIDGETS);
   });
 
+  it("keeps the classes braces give, and everything inside a name followed by *", async () => {
+    await writeFiles({
+      "index.html": `<p class="widget">Hi</p>`,
+      "src/vendor/widgets.css": `${WIDGETS}.gap-x{margin:0}.gap-y{margin:1px}.gap-z{margin:2px}.cms td .cell{color:red}.cms+aside{color:blue}`,
+    });
+
+    const { css } = await run(`@import "./vendor/widgets.css";`, {
+      sources: [cssFile("src/vendor/widgets.css")],
+      keep: [".gap-{x,y}", ".cms *"],
+    });
+
+    expect(css).toBe(`.widget{color:red}.gap-x{margin:0}.gap-y{margin:1px}.cms td .cell{color:red}`);
+  });
+
   it("keeps each class and name a keep pattern matches", async () => {
     await writeFiles({
       "index.html": `<p class="widget">Hi</p>`,

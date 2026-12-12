@@ -164,7 +164,7 @@ export class Builder {
       this.#namesWritten = names;
     }
 
-    const roles = foundIn(names, scan.patterns());
+    const roles = foundIn(names, scan.patterns(), scan.inside());
     const isStale = (source: Source): boolean => !isSame(this.#writtenFor.get(source), found.get(source)!);
     /* With `dropUnreferenced`, what one source declares another may read, so every
        source is written again when one is. */

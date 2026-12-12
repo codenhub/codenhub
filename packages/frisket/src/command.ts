@@ -528,7 +528,7 @@ async function buildCss(
     contentOf(entries, files, cwd, output, given),
     keep,
   );
-  const found = foundIn(names, keep.patterns);
+  const found = foundIn(names, keep.patterns, keep.inside);
 
   const written: string[] = [];
   const selectors: DroppedSelector[] = [];

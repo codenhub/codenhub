@@ -16,6 +16,7 @@ import {
 } from "@codenhub/file-scanner";
 
 import { type Claims, NOTHING, type Shown } from "../claims.ts";
+import type { Inside } from "../tree.ts";
 import { cannotRead, pluginError } from "./errors.ts";
 
 export interface ScanOptions {
@@ -135,6 +136,11 @@ export class ProjectScan {
   // The `keep` patterns, which keep each name they match.
   patterns(): readonly RegExp[] {
     return this.#options.keep.patterns;
+  }
+
+  // The names `keep` keeps everything inside of, as `.prose *`.
+  inside(): Inside | undefined {
+    return this.#options.keep.inside;
   }
 
   // The files read, which a build in watch mode watches, each `.gitignore` above the root included.

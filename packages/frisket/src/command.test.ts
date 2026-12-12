@@ -173,6 +173,40 @@ export default {
     );
   });
 
+  it("offers each class expanded from braces to a package source", async () => {
+    await writeFile(
+      path.join(project, "braces.config.mjs"),
+      'import { fixture } from "./fixtures.mjs";\n' +
+        'export default { sources: [fixture("kit", ["btn-primary", "btn-danger", "btn-other"], "components")], keep: [".btn-{primary,danger}"] };\n',
+    );
+
+    expect(await build("build", "--config", "braces.config.mjs", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(0);
+    expect(await readOutput()).toBe("/*! frisket */\n@layer components{.btn-danger{--kit:1}.btn-primary{--kit:1}}");
+  });
+
+  it("keeps each stylesheet class braces give, and everything inside a name followed by *", async () => {
+    await writeFile(
+      path.join(project, "prose.css"),
+      ".col-1{order:1}.col-2{order:2}.col-3{order:3}.col-4{order:4}" +
+        ".prose{margin:0}.prose h1{color:red}.prose>ul .tag[data-x]{color:blue}.prose+.aside{color:gray}.panel h1{color:teal}\n",
+    );
+    await writeFile(
+      path.join(project, "prose.config.mjs"),
+      `import { css } from ${JSON.stringify(pathToFileURL(path.resolve("src/index.ts")).href)};
+export default {
+  sources: [css(${JSON.stringify(path.join(project, "prose.css"))})],
+  keep: [".col-{1..3}", ".prose *"],
+};
+`,
+    );
+
+    expect(await build("build", "--config", "prose.config.mjs", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(0);
+
+    expect(await readOutput()).toBe(
+      "/*! frisket */\n.col-1{order:1}.col-2{order:2}.col-3{order:3}.prose{margin:0}.prose h1{color:red}.prose>ul .tag[data-x]{color:blue}\n",
+    );
+  });
+
   it("keeps each stylesheet class, element, id, and attribute a keep pattern matches, and no package class", async () => {
     await writeFile(
       path.join(project, "widgets.css"),
@@ -1295,6 +1329,16 @@ describe("failures", () => {
       'keep holds "[data-theme=dark]"',
     ],
     [
+      "a keep entry with unclosed braces",
+      'export default { sources: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "" }], keep: [".btn-{a,b"] };',
+      'keep holds ".btn-{a,b"',
+    ],
+    [
+      "a keep entry whose braces give too many names",
+      'export default { sources: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "" }], keep: [".x-{1..200}-{1..200}"] };',
+      'keep holds ".x-{1..200}-{1..200}"',
+    ],
+    [
       "a report that is not a file name",
       'export default { sources: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "" }], report: 42 };',
       'report is not a file to write; name one, as in report: "frisket-report.json".',
@@ -1342,7 +1386,7 @@ describe("failures", () => {
     [
       "a keep entry that is neither a name nor a pattern",
       'export default { sources: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "" }], keep: [42] };',
-      'keep holds 42, which is not one element, class, id, attribute, or custom property name; write each as "table", ".prose", "#app", "[data-theme]", or "--brand", or as a pattern, as /^modal-/.',
+      'keep holds 42, which is not one element, class, id, attribute, or custom property name; write each as "table", ".prose", "#app", "[data-theme]", or "--brand", with " *" after it to keep everything inside it too, as ".prose *", or as a pattern, as /^modal-/.',
     ],
   ])("rejects a config with %s", async (_, text, message) => {
     const name = `${_.replaceAll(" ", "-")}.mjs`;

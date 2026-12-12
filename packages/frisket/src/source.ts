@@ -6,11 +6,12 @@ import { Edits, Positions } from "./positions.ts";
 import type { LanguageName, Reader } from "./readers.ts";
 import {
   classesOf,
+  type Inside,
   type Node,
   type OnDrop,
   parse,
   purge,
-  purgeReporting,
+  purgeWithin,
   serialize,
   unclosedBlockLines,
 } from "./tree.ts";
@@ -61,6 +62,10 @@ export interface Config {
    * or a custom property, as `"--brand"`, which `dropUnreferenced` then keeps, or a regular expression,
    * as `/^modal-/`, which keeps every element, id, attribute, custom property, keyframes, and font
    * family name it matches, and each class of a `css()` stylesheet it matches.
+   * Braces give every combination, as `".btn-{primary,danger}"` or `".gap-{x,y}-{0..4}"`,
+   * up to 10,000 names per entry. Each class goes to package sources too.
+   * A name with `" *"` after it, as `".prose *"`, also keeps every rule in which a space or `>`
+   * follows it, whatever comes after.
    */
   readonly keep?: readonly (string | RegExp)[];
   /**
@@ -108,8 +113,11 @@ interface Stylesheet {
    * processes, with each `@compose` in it expanded from `sources`.
    */
   load(sources: readonly Source[], onNotice?: (notice: string) => void, text?: string): Promise<void>;
-  /** The source's CSS for `found`, telling `onDrop` each selector it removes, for the report. */
-  cssReporting(found: ReadonlySet<string>, onDrop?: OnDrop, edits?: Edits): string;
+  /**
+   * The source's CSS for `found`, with everything inside each of `inside`'s names, telling
+   * `onDrop`, when given, each selector it removes, for the report, and `edits` what it changed.
+   */
+  cssFor(found: ReadonlySet<string>, inside: Inside | undefined, onDrop: OnDrop | undefined, edits?: Edits): string;
   positions(): Positions;
 }
 
@@ -225,8 +233,8 @@ export function css(file: string, options: CssOptions = {}): Source {
       use(read, await expandCompose(read, { file, sources, edits }));
       expansion = edits;
     },
-    cssReporting(found, onDrop, edits) {
-      return serialize(purgeReporting(read(), found, onDrop, edits));
+    cssFor(found, inside, onDrop, edits) {
+      return serialize(purgeWithin(read(), found, inside ?? new Set(), onDrop, edits));
     },
   });
 

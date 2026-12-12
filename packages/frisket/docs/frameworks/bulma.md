@@ -37,7 +37,7 @@ export default {
   sources: [css("./node_modules/bulma/css/bulma.css")],
   content: ["templates/**/*.html"],
   output: "static/app.css",
-  keep: [".is-active", ".is-clipped"],
+  keep: [".is-{active,clipped}"],
 };
 ```
 

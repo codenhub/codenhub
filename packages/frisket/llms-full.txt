@@ -274,6 +274,28 @@ export default {
 
 Each entry is one name, written as a selector writes it: an element (`table`), a class (`.prose`), an id (`#app`), or an attribute (`[data-theme]`, without a value). An escape reads as in a selector, so `".md\\:flex"` keeps the class `md:flex`, and elements and attributes ignore case. An entry keeps every rule that only it was missing, so `table` keeps `table { … }`, `table td { … }` when a file shows `td`, and every other rule a missing `table` would have dropped. A class goes to the source that claims it, as a class a file names does.
 
+For a class built at runtime, give the parts that vary in braces:
+
+```js
+export default {
+  sources: [css("./src/widgets.css")],
+  keep: [".btn-{primary,danger}", ".col-{1..12}", ".gap-{x,y}-{0..4}"],
+};
+```
+
+That gives both buttons, all twelve columns, and ten gaps, `gap-x-0` through `gap-y-4`. Each name goes to the sources just as if you had written it out, so this works for package sources too. Ranges take integers, count either way, keep leading zeros (`{03..01}`), and take a step as a third number, as `".w-{100..900..100}"` or `".w-{900..100..100}"`. A list can hold another pair of braces, as `".btn-{plain,tone-{1..3}}"`, and an empty choice, as `".btn{,-lg}"`, gives `btn` and `btn-lg`. Write `"\\{"`, `"\\}"`, and `"\\,"` for a literal brace or comma in a name. Unfinished or empty braces, a step that is zero or not a whole number, or more than 10,000 names from one entry, stop the build and name the entry.
+
+For markup written somewhere you cannot list, as an article a CMS puts inside `<div class="prose">`, put ` *` after the name to keep everything inside it:
+
+```js
+export default {
+  sources: [css("./src/widgets.css")],
+  keep: [".prose *"],
+};
+```
+
+That keeps `.prose` and every rule in which a space or `>` follows it, whatever comes after: `.prose h2`, `.prose > ul li`, and `.prose a.footnote` all stay. A `+` or `~` after it is judged as usual, since a sibling is not inside, so `.prose + .aside` still needs a file to show `aside`. What comes before it, as `.dark` in `.dark .prose h2`, is judged as usual too. It works with an element, an id, or an attribute as well, as `"article *"`, and with braces. A package source writes only the classes it is asked about, so it is asked about `prose` alone: name the classes it writes inside in full or with braces, while the elements, ids, and attributes inside are kept for every source.
+
 An entry may also be a regular expression, for names a script adds at runtime, such as Bootstrap's `.modal-backdrop` and `.collapsing`:
 
 ```js
@@ -283,11 +305,11 @@ export default {
 };
 ```
 
-A pattern is tested against each bare name, without `.`, `#`, or `[ ]`, in every role: `/^modal-/` keeps the class `modal-open`, the id `modal-root`, and the attribute `modal-x` alike. It keeps the classes of a [`css(file)`](#a-stylesheet-of-your-own-cssfile) stylesheet, but not of a package source, which claims the words it is asked about rather than listing what it can write; name those in full. Its `g` and `y` flags are ignored.
+A pattern is tested against each bare name, without `.`, `#`, or `[ ]`, in every role: `/^modal-/` keeps the class `modal-open`, the id `modal-root`, and the attribute `modal-x` alike. It keeps the classes of a [`css(file)`](#a-stylesheet-of-your-own-cssfile) stylesheet. A package source claims the words it is asked about without listing what it can write, so name its classes in full or with braces. The pattern's `g` and `y` flags are ignored.
 
 A custom property, as `"--brand"`, keeps it from [`dropUnreferenced`](#dropunreferenced), and a pattern keeps each custom property, keyframes name, and font family it matches there too.
 
-`keep` must be an array of such names and patterns. A whole selector, as `"table td"`, or an attribute with a value, as `"[data-theme=dark]"`, fails naming the entry.
+`keep` must be an array of such names and patterns. A whole selector, as `"table td"` or `".prose > *"`, or an attribute with a value, as `"[data-theme=dark]"`, fails naming the entry.
 
 [CSS frameworks](docs/frameworks/index.md) lists, for Bootstrap and Bulma, the names their scripts add that the framework's stylesheet styles, and which components were tried in a browser.
 
@@ -1340,7 +1362,7 @@ Something shipped that should not have, or did not ship that should. This page s
 The class is in your markup, the rule is in the source's stylesheet, and the output has nothing for it. Check, in order:
 
 1. **Is the file read?** The command reads only the files `--content` and `content` name; a template folder you forgot is invisible to it. The plugins read the project root but skip what `.gitignore` excludes, `node_modules`, stylesheets, and everything outside the root. Add the file or its folder to `content`. [Finding classes](docs/finding-classes.md#the-routes-read-different-files) lists every rule.
-2. **Is the name written out whole?** A class assembled at runtime, such as `` `btn-${size}` ``, is never found, because `frisket` reads text and runs nothing. Write each full name somewhere in your files.
+2. **Is the name written out whole?** A class assembled at runtime, such as `` `btn-${size}` ``, is never found, because `frisket` reads text and runs nothing. Name the sizes in [`keep`](docs/configuration.md#keep), as `keep: [".btn-{sm,lg}"]`, or write each full name in your files.
 3. **Is the source in `sources`?** Installing a package does nothing until the configuration lists its source.
 4. **Is it a variant `css(file)` cannot write?** `md:card` gets a rule from a plain stylesheet only when that stylesheet compiles `.md\:card` itself. [Configuration](docs/configuration.md#what-it-does-not-do) explains why.
 5. **Is it inside a nested rule?** A rule nested in another needs the outer rule's classes too: `.card { .title { … } }` is `.card .title`, so a template naming only `title` keeps nothing. That is what the browser does too; the rule could never apply.
@@ -2404,23 +2426,16 @@ export default {
     ".collapsing",
     ".collapsed",
     // Layers and modifiers the scripts create.
-    ".modal-backdrop",
-    ".modal-static",
+    ".modal-{backdrop,static}",
     ".offcanvas-backdrop",
-    ".carousel-item-next",
-    ".carousel-item-prev",
-    ".carousel-item-start",
-    ".carousel-item-end",
+    ".carousel-item-{next,prev,start,end}",
     ".pointer-event",
     // Tooltips and popovers, built from a template inside the script.
     ".tooltip",
-    ".tooltip-arrow",
-    ".tooltip-inner",
+    ".tooltip-{arrow,inner}",
     ".bs-tooltip-auto",
     ".popover",
-    ".popover-arrow",
-    ".popover-header",
-    ".popover-body",
+    ".popover-{arrow,header,body}",
     ".bs-popover-auto",
     // Attributes set on dropdowns, tooltips, and popovers as they open.
     "[data-bs-popper]",
@@ -2505,7 +2520,7 @@ export default {
   sources: [css("./node_modules/bulma/css/bulma.css")],
   content: ["templates/**/*.html"],
   output: "static/app.css",
-  keep: [".is-active", ".is-clipped"],
+  keep: [".is-{active,clipped}"],
 };
 ```
 
@@ -2602,7 +2617,7 @@ Each command run 15 times, alternating between the two, counting the whole proce
 
 - **It plugs into more tools.** PurgeCSS publishes plugins for PostCSS, webpack, Rollup, Gulp, and Grunt. `frisket` has a Vite plugin, a PostCSS plugin, and a command, and reaches webpack, Rspack, and Next.js through PostCSS, as [Build tools](docs/build-tools/index.md) shows.
 - **It publishes extractors.** An extractor is a function you give PurgeCSS for a file type, and it publishes extractors for HTML and Pug. `frisket` reads the languages [Finding classes](docs/finding-classes.md) lists, and takes a reader of your own for any other through [`languages`](docs/configuration.md#languages), but publishes none, so a Pug project writes its own, as [A language of your own](docs/finding-classes.md#a-language-of-your-own) shows.
-- **Its safelist does more.** Beside names and patterns, PurgeCSS's `safelist` keeps every selector under a match (`deep`), or any selector a pattern matches anywhere in it (`greedy`), and `blocklist` removes selectors even when they are used. `frisket`'s `keep` takes names and patterns of names only, as [Configuration](docs/configuration.md#keep) describes.
+- **Its safelist does more.** PurgeCSS's `safelist` keeps any selector a pattern matches anywhere in it (`greedy`), and `blocklist` removes selectors even when they are used. `frisket`'s `keep` takes names, patterns of names, braces that expand to names, as `.col-{1..12}`, and a name with ` *` after it, as `.prose *`, which keeps everything inside it much as PurgeCSS's `deep` does, as [Configuration](docs/configuration.md#keep) describes. It leaves out the other two on purpose: a pattern over the whole selector keeps rules whose other names no file shows, and a blocklist removes rules a page uses.
 - **It checks attribute values.** PurgeCSS drops `[type=submit]` when no file writes `submit`; `frisket` keeps it whenever a `type` attribute appears, on purpose, since a script can change the value.
 - **It runs on older Node.js.** PurgeCSS 9.1.0 runs on Node.js 22 from 22.12 on, while `frisket` needs Node.js 24 or newer.
 - **It is established.** PurgeCSS has been published since 2017 and is at its ninth major version; `frisket` is below 1.0, and its options can still change between minor versions.

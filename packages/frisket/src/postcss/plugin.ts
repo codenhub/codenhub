@@ -125,7 +125,7 @@ export const frisket = (config?: Config): Plugin => {
       await scan.scanAll({ isStartup: true });
 
       const classes = claims.split(scan.classes(), scan.patterns());
-      const found = foundIn(scan.names(), scan.patterns());
+      const found = foundIn(scan.names(), scan.patterns(), scan.inside());
 
       const written: string[] = [];
       const positions = matched.map(({ match }) => stylesheetOf(match.source)?.positions());

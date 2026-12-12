@@ -1,0 +1,115 @@
+import { describe, expect, it } from "vitest";
+
+import { shownByKeep } from "./claims.ts";
+
+describe("braces in keep", () => {
+  it("reads every combination, including a list inside another and a descending range", () => {
+    const { classes, names } = shownByKeep(
+      [".gap-{x,y}-{0..2}", ".btn-{primary,danger-{01..03}}", "#item-{1..-1}", "[data-{a,b}]", "h{1..2}", "--{x,y}"],
+      "config",
+    );
+
+    expect([...classes]).toEqual([
+      "gap-x-0",
+      "gap-x-1",
+      "gap-x-2",
+      "gap-y-0",
+      "gap-y-1",
+      "gap-y-2",
+      "btn-primary",
+      "btn-danger-01",
+      "btn-danger-02",
+      "btn-danger-03",
+    ]);
+    expect([...names]).toEqual(["#item-1", "#item-0", "#item--1", "[data-a", "[data-b", "<h1", "<h2", "--x", "--y"]);
+  });
+
+  it("reads a range's step, up or down, padded or not, as Tailwind CSS's @source inline does", () => {
+    const { classes } = shownByKeep(
+      [".w-{100..900..200}", ".z-{50..0..20}", ".m-{1..3..-1}", ".p-{000..010..5}", ".t-{-4..4..4}"],
+      "config",
+    );
+
+    expect([...classes]).toEqual([
+      "w-100",
+      "w-300",
+      "w-500",
+      "w-700",
+      "w-900",
+      "z-50",
+      "z-30",
+      "z-10",
+      "m-1",
+      "m-2",
+      "m-3",
+      "p-000",
+      "p-005",
+      "p-010",
+      "t--4",
+      "t-0",
+      "t-4",
+    ]);
+  });
+
+  it.each([".x{1..9..0}", ".x{1..9..-0}", ".x{1..9..1.5}", ".x{1..9..two}", ".x{1..9..}"])(
+    "names the entry when %s has a step that is not a whole number other than zero",
+    (entry) => {
+      expect(() => shownByKeep([entry], "config")).toThrow(entry);
+      expect(() => shownByKeep([entry], "config")).toThrow("whose step is not a whole number other than zero");
+    },
+  );
+
+  it("leaves escaped braces to the selector reader", () => {
+    const { classes, names } = shownByKeep([".x\\{a\\}-{b,c}", "#\\{x\\}"], "config");
+    expect([...classes]).toEqual(["x{a}-b", "x{a}-c"]);
+    expect([...names]).toEqual(["#{x}"]);
+  });
+
+  it.each([".x{a", ".x}", ".x{}", ".x{a}", ".x{1..two}", ".x{a,b{c,d}", "{.ok,table td}"])(
+    "names the entry when %s cannot expand to names",
+    (entry) => {
+      expect(() => shownByKeep([entry], "config")).toThrow(entry);
+    },
+  );
+
+  it("limits the product per entry before building a large range", () => {
+    expect(shownByKeep([".x{1..10000}", ".y{1..2}"], "config").classes.size).toBe(10_002);
+    expect(shownByKeep([".x{0..99999..10}"], "config").classes.size).toBe(10_000);
+    for (const entry of [".x{1..101}-{1..100}", ".x{1..99999999999999999999}", ".x{0..100000..10}"]) {
+      expect(() => shownByKeep([entry], "config")).toThrow(entry);
+      expect(() => shownByKeep([entry], "config")).toThrow("10,000");
+    }
+  });
+});
+
+describe("braces in keep, literally", () => {
+  it("reads an escaped comma as part of a choice, and an empty choice as nothing", () => {
+    const { classes } = shownByKeep([".a-{b\\,c,d}", ".btn{,-lg}"], "config");
+
+    expect([...classes]).toEqual(["a-b,c", "a-d", "btn", "btn-lg"]);
+  });
+
+  it("names the entry a brace gave a name that is not one", () => {
+    expect(() => shownByKeep([".ok-{a,b c}"], "config")).toThrow('keep holds ".ok-{a,b c}", whose ".ok-b c" is not');
+  });
+});
+
+describe("everything inside in keep", () => {
+  it("reads a name and a * after it as that name and everything inside it", () => {
+    const { classes, names, inside } = shownByKeep(
+      [".prose *", "Article  *", "#cms *", "[ data-cms ] *", ".x-{a,b} *"],
+      "config",
+    );
+
+    expect([...classes]).toEqual(["prose", "x-a", "x-b"]);
+    expect([...names]).toEqual(["<article", "#cms", "[data-cms"]);
+    expect([...inside]).toEqual([".prose", "<article", "#cms", "[data-cms", ".x-a", ".x-b"]);
+  });
+
+  it.each(["*", " *", ".prose > *", ".prose + *", "--x *", ".prose * *", ".a .b *", ".prose\\ *"])(
+    "names the entry when %j is not a name followed by *",
+    (entry) => {
+      expect(() => shownByKeep([entry], "config")).toThrow(JSON.stringify(entry));
+    },
+  );
+});

@@ -8,6 +8,7 @@ import {
   parse,
   purge,
   purgeReporting,
+  purgeWithin,
   serialize,
   trimFound,
 } from "./tree.ts";
@@ -272,6 +273,82 @@ describe("trimFound", () => {
 
   it("drops a selector that excludes what it requires", () => {
     expect(trimmed("table:not(table){color:red}", "table")).toBe("");
+  });
+});
+
+describe("everything inside a kept name", () => {
+  const isKept = (selector: string, words: readonly string[], inside: readonly string[]) =>
+    serialize(
+      trimFound(parse(`${selector}{color:red}`), {
+        elements: new Set(words.map((word) => word.toLowerCase())),
+        ids: new Set(words),
+        attributes: new Set(words.map((word) => word.toLowerCase())),
+        inside: new Set(inside),
+      }),
+    ) !== "";
+
+  it.each([
+    // After a descendant or child combinator, nothing is required.
+    ["article h1", ["article"], ["<article"], true],
+    ["ARTICLE H1", ["article"], ["<article"], true],
+    ["article > ul li[data-x]#y", ["article"], ["<article"], true],
+    ["article:hover h1", ["article"], ["<article"], true],
+    ["article /* c */ > h1", ["article"], ["<article"], true],
+    ["#cms td", ["cms"], ["#cms"], true],
+    ["[data-cms] td", ["data-cms"], ["[data-cms"], true],
+    [".prose h1", [], [".prose"], true],
+    [".prose.lead h1", [], [".prose"], true],
+    // The name itself, and what comes before it, are judged as usual.
+    ["article h1", [], ["<article"], false],
+    ["article[data-x] h1", ["article"], ["<article"], false],
+    ["main article h1", ["article"], ["<article"], false],
+    ["p + article h1", ["article"], ["<article"], false],
+    ["p + article h1", ["article", "p"], ["<article"], true],
+    ["h1 article", ["article"], ["<article"], false],
+    // A sibling combinator after it is judged as usual.
+    ["article + p", ["article"], ["<article"], false],
+    ["article ~ p", ["article"], ["<article"], false],
+    ["article + p", ["article", "p"], ["<article"], true],
+    ["article+p h1", ["article", "p"], ["<article"], false],
+    // A nested rule's parent, which `:is()` wraps, holds it; `:not()` does not.
+    [":is(article) h1", ["article"], ["<article"], true],
+    [":where(main article) h1", ["main", "article"], ["<article"], true],
+    [":not(article) h1", [], ["<article"], false],
+    [":is(article h1)", ["article"], ["<article"], true],
+    // Without `inside`, as before.
+    ["article h1", ["article"], [], false],
+  ] as const)("%s, found %j, inside %j -> %s", (selector, words, inside, expected) => {
+    expect(isKept(selector, words, inside)).toBe(expected);
+  });
+
+  it("keeps a rule nested in the name's", () => {
+    expect(
+      serialize(
+        trimFound(parse("article{margin:0;h1{color:red}}"), {
+          elements: new Set(["article"]),
+          ids: new Set(),
+          attributes: new Set(),
+          inside: new Set(["<article"]),
+        }),
+      ),
+    ).toBe("article{margin:0;h1{color:red}}");
+  });
+
+  it("frees the classes after it, and reports only what the rest lacks", () => {
+    const seen: [string, readonly string[]][] = [];
+    const css = ".prose .lead{color:red}.prose>.x .y{color:red}.prose+.note{color:red}.panel .lead{color:red}";
+
+    expect(
+      serialize(
+        purgeWithin(parse(css), new Set(["prose"]), new Set([".prose"]), (selector, missing) =>
+          seen.push([selector, missing]),
+        ),
+      ),
+    ).toBe(".prose .lead{color:red}.prose>.x .y{color:red}");
+    expect(seen).toEqual([
+      [".prose+.note", [".note"]],
+      [".panel .lead", [".panel", ".lead"]],
+    ]);
   });
 });
 
