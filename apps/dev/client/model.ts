@@ -346,6 +346,22 @@ export function inProgress(work: ReadonlyMap<string, PackageWork>): [string, Pac
   return [...work].filter(([, { branches, pullRequests }]) => branches.length > 0 || pullRequests.length > 0);
 }
 
+/** What runs in a worktree: the servers that run there, and the runs under way there, newest first. */
+export interface WorktreeWork {
+  servers: ServerRow[];
+  runs: Run[];
+}
+
+/** What runs in a worktree, such as to say what removing or switching it would stop. */
+export function workInWorktree(state: Pick<AppState, "runs" | "servers" | "started">, path: string): WorktreeWork {
+  return {
+    runs: state.runs.filter((run) => run.worktree === path && run.exitedAt === null).toReversed(),
+    servers: serverRowsOf(state).filter(
+      (row) => (row.server?.worktree ?? row.started?.worktree) === path && isRunning(row),
+    ),
+  };
+}
+
 /** Whether to say no development server runs: listed, none listed, and none started by the app. */
 export function hasNoServers(state: Pick<AppState, "servers" | "started">): boolean {
   return state.servers.readAt !== null && state.servers.unavailable === null && serverRowsOf(state).length === 0;

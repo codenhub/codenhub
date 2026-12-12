@@ -31,6 +31,7 @@ import {
   serverRowsOf,
   sortWorktrees,
   workByPackage,
+  workInWorktree,
 } from "./model.ts";
 
 const names = ["@codenhub/styles", "@codenhub/icons", "frisket", "@codenhub/vite-plugin-add-loader"];
@@ -528,6 +529,45 @@ describe("hasNoServers", () => {
     expect(hasNoServers(appState({ servers: servers({ ...listed, unavailable: "Too old." }) }))).toBe(false);
     expect(hasNoServers(appState({ servers: servers({ ...listed, servers: [server()] }) }))).toBe(false);
     expect(hasNoServers(appState({ servers: servers(listed), started: [started()] }))).toBe(false);
+  });
+});
+
+describe("workInWorktree", () => {
+  const listed = (servers: ReturnType<typeof server>[]) => ({
+    error: null,
+    isReading: false,
+    readAt: "2026-12-09T12:00:00.000Z",
+    servers,
+    unavailable: null,
+  });
+
+  it("lists the servers that run in a worktree and its runs under way, newest run first", () => {
+    const state = appState({
+      runs: [
+        run({ exitedAt: null, id: "1" }),
+        run({ id: "2" }),
+        run({ exitedAt: null, id: "3", worktree: "/wt" }),
+        run({ exitedAt: null, id: "4" }),
+      ],
+      servers: listed([server({ pid: 1 }), server({ pid: 2, worktree: "/wt" }), server({ pid: 3, worktree: null })]),
+      started: [
+        started({ exitedAt: "2026-12-09T12:05:00.000Z", id: "s1", script: "debug" }),
+        started({ id: "s2", script: "demo" }),
+        started({ id: "s3", worktree: "/wt" }),
+      ],
+    });
+
+    const work = workInWorktree(state, "/repo");
+
+    expect(work.servers.map(({ server: listedServer, started: start }) => listedServer?.pid ?? start?.id)).toEqual([
+      1,
+      "s2",
+    ]);
+    expect(work.runs.map(({ id }) => id)).toEqual(["4", "1"]);
+  });
+
+  it("finds nothing in a worktree where nothing runs", () => {
+    expect(workInWorktree(appState({ runs: [run()] }), "/repo")).toEqual({ runs: [], servers: [] });
   });
 });
 
