@@ -374,6 +374,20 @@ describe("live pace", () => {
     expect(reading(await state(base)).some(Boolean)).toBe(false);
   });
 
+  it("keeps a server started while one refresh works through a second refresh", async () => {
+    const base = await serve();
+    await fetch(`${base}/?pace=live`);
+    const first = fetch(`${base}/api/refresh`, { method: "POST" });
+    await vi.waitFor(async () => expect(reading(await state(base)).every(Boolean)).toBe(true), { interval: 50 });
+    const starting = post(base, "/api/servers", { package: "@codenhub/icons", script: "dev", worktree: ROOT });
+    await vi.waitFor(async () => expect((await state(base)).started).toHaveLength(1), { interval: 50 });
+    const second = fetch(`${base}/api/refresh`, { method: "POST" });
+
+    expect((await state(base)).started).toHaveLength(1);
+    await Promise.all([first, second, starting]);
+    expect((await state(base)).started).toHaveLength(1);
+  });
+
   it("leaves a listing the scenario shows as read still read once a refresh is done", async () => {
     const base = await serve("reading");
     await fetch(`${base}/?pace=live`);

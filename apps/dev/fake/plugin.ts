@@ -576,17 +576,18 @@ export function createFakeApp({
    */
   async function refresh(): Promise<void> {
     const shownData = data;
-    // A refresh asked while another works ends with it, from the state before the first.
+    // A refresh asked while another works ends with it, with the listings read as before the first.
     unread ??= data.state;
     const before = unread;
     refreshing += 1;
     if (pace === "live") {
+      const { github, registry, servers, worktrees } = data.state;
       data.state = {
-        ...before,
-        github: { ...before.github, isReading: true },
-        registry: { ...before.registry, isReading: true },
-        servers: { ...before.servers, isReading: true },
-        worktrees: before.worktrees.map((worktree) => ({ ...worktree, isReading: true })),
+        ...data.state,
+        github: { ...github, isReading: true },
+        registry: { ...registry, isReading: true },
+        servers: { ...servers, isReading: true },
+        worktrees: worktrees.map((worktree) => ({ ...worktree, isReading: true })),
       };
       changed();
       await wait(ACTION_DELAY_MS);
