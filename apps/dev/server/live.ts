@@ -1,6 +1,6 @@
-import { watch as watchFolder } from "node:fs";
+import { existsSync, watch as watchFolder } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { dirname, join, posix, win32 } from "node:path";
 
 import type { AppState } from "../shared/types.ts";
 import { samePath } from "./git.ts";
@@ -95,6 +95,14 @@ export function readCommonChange(file: string | null): CommonChange | null {
   return null;
 }
 
+/**
+ * Whether a change says its watcher has ended: on Windows, a recursively watched folder that is deleted floods
+ * its watcher with the folder's own absolute path, such as `\\?\C:\wt`, and never reports an error.
+ */
+function isWatcherEnded(file: string | null, root: string, exists: (path: string) => boolean): boolean {
+  return (file !== null && (win32.isAbsolute(file) || posix.isAbsolute(file))) || !exists(root);
+}
+
 /** Folders of the shared git folder whose changes `readCommonChange` leaves out, and which are never watched. */
 const IGNORED_COMMON = new Set(["objects", "logs"]);
 
@@ -142,6 +150,8 @@ export interface LiveOptions {
   watch?: FolderWatcher;
   /** Reads a linked worktree's `gitdir` file, which names its folder; replaced in tests. */
   readGitDir?: (file: string) => Promise<string>;
+  /** Whether a watched folder is still there; replaced in tests. */
+  exists?: (path: string) => boolean;
   /** Where to say that a folder could not be watched. */
   log?: (message: string) => void;
   now?: () => number;
@@ -157,6 +167,7 @@ export function startLive(options: LiveOptions): Live {
   const { tracker, commonDir } = options;
   const watch = options.watch ?? createTreeWatcher();
   const readGitDir = options.readGitDir ?? ((file: string) => readFile(file, "utf8"));
+  const exists = options.exists ?? existsSync;
   const log = options.log ?? ((message: string) => console.error(message));
   const now = options.now ?? Date.now;
   const watchers = new Map<string, { close(): void }>();
@@ -244,7 +255,12 @@ export function startLive(options: LiveOptions): Live {
         watch(
           path,
           (file) => {
-            if (isWorktreeChange(file)) {
+            if (isWatcherEnded(file, path, exists)) {
+              // Watched again on the next poll while the worktree is listed, and read then.
+              watchers.get(path)?.close();
+              watchers.delete(path);
+              pending.add(path);
+            } else if (isWorktreeChange(file)) {
               pending.add(path);
               soon();
             }
@@ -304,7 +320,13 @@ export function startLive(options: LiveOptions): Live {
       common = watch(
         commonDir,
         (file) => {
-          const change = readCommonChange(file);
+          if (isCommonWatched && isWatcherEnded(file, commonDir, exists)) {
+            log(`Stopped watching ${commonDir}, which is gone; reading every worktree every five seconds instead.`);
+            common?.close();
+            isCommonWatched = false;
+            return;
+          }
+          const change = isCommonWatched ? readCommonChange(file) : null;
           if (change !== null) {
             void onCommonChange(change);
           }
@@ -344,6 +366,7 @@ export function startLive(options: LiveOptions): Live {
   sync(tracker.current());
 
   const poll = setInterval(() => {
+    sync(tracker.current());
     if (!isCommonWatched || now() - lastFull >= SAFETY_MS) {
       isAllPending = true;
     } else {
