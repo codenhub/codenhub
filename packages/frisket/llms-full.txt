@@ -421,7 +421,7 @@ This shows the element `button`, the attribute names `class`, `id`, and `data-st
 
 ### Words and their parts
 
-A word is a run of the characters a class name can hold: letters, digits, `_`, `-`, `:`, `.`, and `/`. Each source then says which class words are its classes, and each source gets only the words it claimed. A `css("./src/widgets.css")` source claims the classes `widgets.css` defines; `@codenhub/styles` claims its own classes and the utilities it knows.
+Each run of text between spaces is tried whole first, without the quotes, commas, semicolons, and braces around it, as a `class` attribute separates its classes, so `w-[calc(100%-2rem)]`, `!mt-0`, `@lg:flex`, and `café` are found. Otherwise a word is a run of the characters a class name commonly holds: letters, digits, `_`, `-`, `:`, `.`, and `/`. Each source then says which class words are its classes, and each source gets only the words it claimed. A `css("./src/widgets.css")` source claims the classes `widgets.css` defines; `@codenhub/styles` claims its own classes and the utilities it knows.
 
 A word no source claims is read again by its parts:
 

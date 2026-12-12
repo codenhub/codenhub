@@ -948,6 +948,25 @@ describe("build()", () => {
     expect(css).toBe("/*! frisket */\n.btn{color:red}");
   });
 
+  it("keeps a class whose name holds brackets, parentheses, `!`, `@`, or a letter outside ASCII", async () => {
+    const { css: cssOf } = await import("./source.ts");
+    const text = String.raw`.w-\[calc\(100\%-2rem\)\]{a:1}.bg-\(--brand\){a:2}.\!mt-0{a:3}.\@lg\:flex{a:4}.café{a:5}.\[\&\>svg\]\:size-4>svg{a:6}.gone-\[1px\]{a:7}`;
+
+    const { css } = await buildCss(
+      { sources: [cssOf(path.join(project, "in-memory.css"), { text })] },
+      {
+        cwd: project,
+        files: [
+          { path: "page.html", text: '<b class="w-[calc(100%-2rem)] bg-(--brand) !mt-0 @lg:flex café">' },
+          { path: "icon.tsx", text: 'export const I = () => <span className="[&>svg]:size-4"><svg /></span>;' },
+        ],
+      },
+    );
+
+    expect(css).not.toContain("gone");
+    expect(css.match(/\{a:\d\}/g)).toEqual(["{a:1}", "{a:2}", "{a:3}", "{a:4}", "{a:5}", "{a:6}"]);
+  });
+
   it.each([
     [[{ path: "", text: "" }], "build(): files[0] needs a path, the file's name, which picks how its text is read."],
     [[{ path: "a.html" }], "build(): files[0] needs a text, the file's content as a string."],

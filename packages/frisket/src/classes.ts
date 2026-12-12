@@ -5,8 +5,11 @@ import type { ClassSet } from "./tree.ts";
 /**
  * Yields each class `known` holds that the content names, as often as it names it.
  *
- * Content is read as text and never run, as Tailwind reads it: every run of characters a class
- * name can hold is a word, and a word counts when it is a known class. A word that is not one is
+ * Content is read as text and never run, as Tailwind reads it. Each run of text between spaces
+ * counts first, whole, without the quotes, commas, semicolons, and braces around it, as a `class`
+ * attribute separates its classes, so `w-[calc(100%-2rem)]`, `!mt-0`, `@lg:flex`, and `café` are
+ * found. Otherwise every run of characters a class name commonly holds is a word, and a word counts
+ * when it is a known class. A word that is not one is
  * read again by its parts around each colon, so Svelte's `class:primary={isPrimary}` and a Ruby
  * `btn: true` are found. A word may hold a dot or a slash, for a class such as `px-1.5` or `w-1/2`;
  * one that is not a class is read again by its parts around each, so `styles.btn` finds `btn`. No
@@ -16,6 +19,38 @@ import type { ClassSet } from "./tree.ts";
  * @yields Each known class the content names, in the order it appears.
  */
 export function* findClasses(content: string, known: ClassSet): Generator<string, void, undefined> {
+  for (const [token] of content.matchAll(/\S+/g)) {
+    const whole = trimEdges(token);
+
+    if (whole !== "" && known.has(whole)) {
+      yield whole;
+    } else {
+      yield* findWordClasses(token, known);
+    }
+  }
+}
+
+// What separates classes around a run of text, as the quotes and braces of `class={"btn"}`.
+const EDGES = new Set(['"', "'", "`", ",", ";", "{", "}"]);
+
+/* `token` without the separators at its ends. A loop rather than a regular expression, whose
+   `[…]+$` would backtrack over every run of separators inside a long token. */
+function trimEdges(token: string): string {
+  let start = 0;
+  let end = token.length;
+
+  while (start < end && EDGES.has(token[start]!)) {
+    start += 1;
+  }
+  while (end > start && EDGES.has(token[end - 1]!)) {
+    end -= 1;
+  }
+
+  return token.slice(start, end);
+}
+
+// The known classes in a run of text between spaces that is not one whole, read word by word.
+function* findWordClasses(content: string, known: ClassSet): Generator<string, void, undefined> {
   for (const raw of splitWords(content, String.raw`\w:\-./`)) {
     const word = trimDotsAndSlashes(raw);
 
