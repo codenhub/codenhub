@@ -1,6 +1,6 @@
 ---
 status: APPROVED
-last_updated: 2026-12-10
+last_updated: 2026-12-12
 scope: The public surface and behavior of `@codenhub/router` and `@codenhub/router/react`, with the reason for each choice and the alternatives it rejected.
 ---
 
@@ -12,11 +12,11 @@ This design replaces the 0.0.x API (`createRouter().on()`, `notFound()`, `data-r
 
 ## Entry points
 
-| Import path                | Contents                                                                                                                                      |
-| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@codenhub/router`         | Framework-free core: `createRouter`, `route`, matching, href building, navigation, blocking, `RouterError`, `routerErrors`.                   |
-| `@codenhub/router/react`   | React bindings: `RouterProvider`, `Outlet`, `Link`, `useRoute`, `useMatch`, `useRouterState`, `useNavigate`, `useBlocker`, `Routes`, `Route`. |
-| `@codenhub/router/testing` | `createMemoryNavigation`, an in-memory Navigation API for component tests in jsdom.                                                           |
+| Import path                | Contents                                                                                                                                                            |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@codenhub/router`         | Framework-free core: `createRouter`, `route`, matching, href building, navigation, blocking, `RouterError`, `routerErrors`.                                         |
+| `@codenhub/router/react`   | React bindings: `RouterProvider`, `Outlet`, `Link`, `useRoute`, `useMatch`, `useRouterState`, `usePendingLocation`, `useNavigate`, `useBlocker`, `Routes`, `Route`. |
+| `@codenhub/router/testing` | `createMemoryNavigation`, an in-memory Navigation API for component tests in jsdom.                                                                                 |
 
 React is an optional peer dependency, as in `@codenhub/error`. The package is marked `"sideEffects": false`, so an app drops every export it does not import, including `Routes` and `Route`.
 
@@ -99,6 +99,9 @@ Browser integration uses the Navigation API, which every major engine supports f
 - **Two contexts**, one for the router and one for its state, and one element per route component, so a component that only calls `useNavigate()` and a route component that reads no router state do not render again on every navigation.
 - **`RouterProvider`** starts the router, subscribes with a listener that returns a promise resolved once React commits the new route, and renders the matched chain from the root; each layout renders the next level with **`Outlet`**.
 - **Navigations render in `startTransition`**, so a lazy route keeps the current page on screen instead of showing a Suspense fallback. Rejected: `useSyncExternalStore`, whose updates are always synchronous and so show the fallback.
+- **The browser's loading indicator shows while a navigation renders**, because the intercept handler resolves once React commits. For a page rendered from memory that is too short to see; for a lazy route it lasts as long as the route's code downloads, as it would for a page loaded from the server, and the browser's stop button cancels it.
+- **`usePendingLocation()`** returns the location being rendered, `null` once its route is on screen, so a page shows its own progress. It is set urgently when the navigation starts and cleared inside the navigation's own transition, so it clears in the commit that shows the new route, and a newer navigation's location survives an older one's commit. It has its own context, so only components that show progress render again when a navigation starts. Rejected: a `pending` field on the core's `RouterState`, which the core cannot clear without a second notification, and which an app without React can read from the Navigation API's `navigation.transition`; and React's `useTransition`, whose `isPending` only the provider that starts the transition sees.
+- **Animated page changes use React's `<ViewTransition>`** (React 19.3 and later), which animates updates rendered in a transition, as every navigation is. The router adds no API for it; the browser tests wrap the playground's outlet in one.
 - **React 19 is the peer range** (`>=19`): both consumers use it, and the bindings are tested only against it.
 - **`useRoute(pattern)`** returns typed `params`, `search`, `pathname`, and `hash`, and throws a `RouterError` when that route is not active. A component rendered by a route always has its route active, so a nullable result would force a check on every call for a case that only a misplaced hook reaches. Rejected: returning `null`.
 - **`useMatch(pattern)`** returns the match or `null`, for code that runs whether or not the route is active, such as navigation menus.

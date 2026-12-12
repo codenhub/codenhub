@@ -136,6 +136,39 @@ for (const { port, label } of servers) {
       expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
     });
 
+    test("tells the page where a navigation is going while its route loads", async ({ page }) => {
+      await page.evaluate(() => {
+        window.slowGate = new Promise((resolve) => {
+          window.releaseSlow = () => resolve(undefined);
+        });
+      });
+      expect(await page.locator("#pending").count()).toBe(0);
+      await page.locator("#link-slow").click(HELD);
+      await expect
+        .poll(() => page.evaluate(() => document.querySelector("#pending")?.textContent))
+        .toBe(" Loading /slow…");
+      await page.evaluate(() => window.releaseSlow?.());
+      await expect(page.locator("#title")).toHaveText("Slow page");
+      expect(await page.locator("#pending").count()).toBe(0);
+    });
+
+    test("animates a navigation through React's <ViewTransition>", async ({ page }) => {
+      await page.evaluate(() => {
+        const start = document.startViewTransition.bind(document);
+        Object.assign(window, { viewTransitions: 0 });
+        document.startViewTransition = ((...args: Parameters<typeof start>) => {
+          (window as unknown as { viewTransitions: number }).viewTransitions += 1;
+          return start(...args);
+        }) as typeof start;
+      });
+      await page.locator("#link-users").click();
+      await expect(page.locator("#title")).toHaveText("Users");
+      expect(await page.evaluate(() => (window as unknown as { viewTransitions: number }).viewTransitions)).toBe(1);
+      await page.goBack();
+      await expect(page.locator("#title")).toHaveText("Home");
+      expect(await page.evaluate(() => (window as unknown as { viewTransitions: number }).viewTransitions)).toBe(2);
+    });
+
     test.describe("blocking", () => {
       test.beforeEach(async ({ page }) => {
         await page.locator("#link-form").click();

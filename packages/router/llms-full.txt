@@ -366,7 +366,20 @@ const Settings = lazy(() => import("./settings"));
 route("/settings/:section?", { component: Settings });
 ```
 
-The router renders each navigation in a transition. While the settings page loads, the current page stays on screen instead of flashing a fallback, and React's `useTransition` or a pending indicator of your own can show that something is happening. The first page load is not a transition, so put a `<Suspense>` boundary around `RouterProvider`, or inside a layout around its `<Outlet />`, to show something while the first page loads.
+The router renders each navigation in a transition. While the settings page loads, the current page stays on screen instead of flashing a fallback, and the browser shows its own loading indicator, as it does for a page loaded from the server. The first page load is not a transition, so put a `<Suspense>` boundary around `RouterProvider`, or inside a layout around its `<Outlet />`, to show something while the first page loads.
+
+To show progress in the page as well, `usePendingLocation()` returns where a navigation is going while its page renders, and `null` otherwise:
+
+```tsx
+import { usePendingLocation } from "@codenhub/router/react";
+
+function Progress() {
+  const pending = usePendingLocation();
+  return <div className="progress" hidden={pending === null} />;
+}
+```
+
+Most navigations render at once, so delay the indicator, for example with a CSS `transition-delay`, or it flashes on every click.
 
 A navigation finishes only once the new page has rendered. Only then does the browser restore the scroll position and focus:
 
@@ -377,6 +390,26 @@ A navigation finishes only once the new page has rendered. Only then does the br
 `params` and `search` keep their identity while their values stay the same, so an effect that depends on them, such as one that fetches the filtered list, runs again only when they change.
 
 The router does not announce the new page or change `document.title`. Set the title in each page, for example with React 19's `<title>` element, so screen readers and the browser history name the page.
+
+## Animated page changes
+
+Because each navigation renders in a transition, React's `<ViewTransition>` animates it. Wrap the outlet, and the old page cross-fades into the new one:
+
+```tsx
+import { ViewTransition } from "react";
+
+function Layout() {
+  return (
+    <main>
+      <ViewTransition>
+        <Outlet />
+      </ViewTransition>
+    </main>
+  );
+}
+```
+
+`<ViewTransition>` needs React 19.3 or later, and a browser with view transitions; a browser without them changes the page at once. Its props and CSS customize the animation, as React's documentation describes.
 
 ## Routes as JSX
 
