@@ -30,6 +30,8 @@ export default {
 };
 ```
 
+The `.html` glob picks up Django templates. If you use Jinja and name them `base.html.j2` and `home.html.j2`, include `"templates/**/*.j2"` in `content` too. Both kinds of template are [read as markup](../finding-classes.md#each-file-by-its-language).
+
 Tell Django about both folders in `settings.py`:
 
 ```py

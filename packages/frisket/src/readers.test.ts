@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { findWords } from "./classes.ts";
-import { LANGUAGES, readByLanguage } from "./readers.ts";
+import { LANGUAGES, languageOf, readByLanguage } from "./readers.ts";
 
 // What `text`, as the file `file`, shows in each role; class-role text is split into its words.
 function shown(file: string, text: string) {
@@ -41,6 +41,18 @@ describe("markup", () => {
 
   it("names no element for a component", () => {
     expect([...shown("page.vue", `<DataTable :rows="rows" />`).elements]).toEqual([]);
+  });
+
+  it.each([
+    ["Page.razor", "InputText"],
+    ["form.heex", ".input"],
+    ["form.heex", "Form.input"],
+  ])("reads attributes in %s on <%s> without naming an element", (file, tag) => {
+    const read = shown(file, `<${tag} class="field" value="search" />`);
+
+    expect(read.classes.has("field")).toBe(true);
+    expect(read.attributes.has("value")).toBe(true);
+    expect(read.elements.size).toBe(0);
   });
 
   it.each([
@@ -90,6 +102,24 @@ describe("markup", () => {
     expect(read.classes.has("open")).toBe(true);
     expect(read.classes.has("switch")).toBe(false);
     expect(read.elements.has("table")).toBe(true);
+  });
+
+  it("keeps EJS trim markers out of the words they touch", () => {
+    const read = shown("page.ejs", `<%=size_%><%-badge-%>`);
+
+    expect(read.classes).toEqual(new Set(["size", "badge"]));
+  });
+
+  it("reads an explicit Razor expression immediately after literal text", () => {
+    const read = shown(
+      "Page.razor",
+      `<a title="Total@(Order.Count)" class="link@(Count > 1 ? " many" : " single") item">table</a>`,
+    );
+
+    expect(read.classes.has("Order")).toBe(true);
+    expect(read.elements.has("many")).toBe(true);
+    expect(read.classes.has("item")).toBe(true);
+    expect(read.classes.has("table")).toBe(false);
   });
 
   it("reads Astro's front matter as script", () => {
@@ -317,6 +347,85 @@ const PAGES: Record<string, { file: string; text: string; shows: string[]; hides
 </div>`,
     shows: [".card", ".is-open", ".btn", ".badge", "<span"],
   },
+  EJS: {
+    file: "menu.ejs",
+    text: `<%_ if (items.length > 1) { _%>
+  <button <% if (count > 2) { %>disabled<% } %> class="<%= open ? "active" : "" %> toggle">table</button>
+  <%# menu %><%-include("item", { cls: "menu-item" })%>
+<% } %>`,
+    shows: ["[disabled", ".active", ".toggle", ".menu-item", ".include", "<button"],
+    hides: [".table", "<table", ".button"],
+  },
+  Jinja: {
+    file: "base.html.j2",
+    text: `{# navigation #}{% set link_class = "nav-link" %}
+<nav {% if count > 1 %}data-many{% endif %} class="{{ "dark" if dark_mode else "" }} bar">table</nav>`,
+    shows: [".nav-link", "[data-many", ".dark", ".bar", "<nav"],
+    hides: [".table", "<table"],
+  },
+  Razor: {
+    file: "Index.cshtml",
+    text: `@{ var tone = Model.On ? "success" : "warning"; }
+@* badge *@
+@if (Model.Count > 1) { var size = "many"; <span class="@size">@Model.Count</span> }
+<a asp-controller="Home" asp-action="Index" asp-route-id="@Model.Key"
+   class="@(Model.Count > 1 ? "a" : "b") link">@Model.Title</a>
+<input @Html.Raw(Model.Count > 1 ? "disabled" : "") class="field">table`,
+    shows: [
+      ".success",
+      ".warning",
+      ".badge",
+      ".many",
+      "[asp-action",
+      ".Key",
+      ".a",
+      ".b",
+      ".link",
+      ".Title",
+      "[disabled",
+      ".field",
+    ],
+    hides: [".table", "<table", ".Home"],
+  },
+  Mustache: {
+    file: "card.mustache",
+    text: `{{! card }}<article {{#featured}}data-featured{{/featured}} class="{{kind}} panel">
+  {{{body}}}{{> badge}}table
+</article>`,
+    shows: ["[data-featured", ".kind", ".panel", ".body", ".badge", "<article"],
+    hides: [".table", "<table"],
+  },
+  JSP: {
+    file: "item.jsp",
+    text: `<%@ page contentType="text/html" %><%-- skip %> here --%>
+<input <% if (count > 1) { %>disabled<% } %> class="\${count > 1 ? "many" : "single"} field">
+<%= render("badge") %>table`,
+    shows: [".contentType", ".here", "[disabled", ".many", ".single", ".field", ".badge"],
+    hides: [".table", "<table"],
+  },
+  Go: {
+    file: "list.gohtml",
+    text: `{{- $item := "list-item" -}}
+<ul {{if gt .Count 1}}data-many{{end}} class="{{if .Open}}{{ "expanded" }}{{end}} list">table</ul>`,
+    shows: [".list-item", "[data-many", ".expanded", ".list", "<ul"],
+    hides: [".table", "<table"],
+  },
+  EEx: {
+    file: "form.html.eex",
+    text: `<input <%= if count > 1, do: "disabled" %> class="<%= if on, do: "active" %> field">
+<%= render("button.html", class: "btn") %>table`,
+    shows: ["[disabled", ".active", ".field", ".btn"],
+    hides: [".table", "<table"],
+  },
+  HEEx: {
+    file: "button.html.heex",
+    text: `<button {@rest} title={if @count > 1, do: gettext("many %{items}", items: @count)}
+        class={["btn", @active && "active"]} id="save">
+  {render_slot(@inner_block, "btn-label")}<%= @label %>table
+</button>`,
+    shows: [".rest", ".count", ".many", ".btn", ".active", "#save", ".btn-label", ".label"],
+    hides: [".table", "<table"],
+  },
   Nunjucks: {
     file: "base.njk",
     text: `<body class="{{ 'home' if page.home }} layout" {% if dark %}data-theme="dark"{% endif %}><main class="content"></main></body>`,
@@ -395,17 +504,20 @@ describe("each language", () => {
     expect(Object.keys(PAGES).toSorted()).toEqual(LANGUAGES.map((language) => language.name).toSorted());
   });
 
-  it.each(LANGUAGES.map((language) => [language.name, language] as const))(
-    "reads %s by the language its file name says",
-    (name, language) => {
-      const page = PAGES[name]!;
-      const read = shown(page.file, page.text);
+  it.each(Object.entries(PAGES))("reads %s by the language its file name says", (name, page) => {
+    const read = shown(page.file, page.text);
 
-      expect(language.extensions.some((extension) => page.file.endsWith(extension))).toBe(true);
-      expect(page.shows.filter((expected) => !isShown(read, expected))).toEqual([]);
-      expect((page.hides ?? []).filter((hidden) => isShown(read, hidden))).toEqual([]);
-    },
-  );
+    expect(page.shows.filter((expected) => !isShown(read, expected))).toEqual([]);
+    expect((page.hides ?? []).filter((hidden) => isShown(read, hidden))).toEqual([]);
+    expect(languageOf(page.file)?.name).toBe(name);
+  });
+
+  it.each(["page.jinja", "page.jinja2", "page.razor", "page.tmpl", "page.html.leex"])("reads %s as markup", (file) => {
+    const read = shown(file, "<p class='lead'>table</p>");
+
+    expect(read.classes).toEqual(new Set(["lead"]));
+    expect(read.elements).toEqual(new Set(["p"]));
+  });
 
   /* Template code may hold `>`, quotes, and spaces, which a tag otherwise
      ends at or splits on. Wherever a language's code stands, its words count
@@ -428,7 +540,10 @@ describe("each language", () => {
     const missed = places.filter((text) => {
       const read = shown(file, text);
 
-      return !read.classes.has("after") || !read.classes.has("code-word");
+      return (
+        !read.classes.has("after") ||
+        ![read.classes, read.elements, read.ids, read.attributes].every((role) => role.has("code-word"))
+      );
     });
 
     expect(missed).toEqual([]);

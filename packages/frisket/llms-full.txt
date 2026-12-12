@@ -414,10 +414,37 @@ A rule ships when a class it needs is found in your project's files. This page e
 
 This shows the element `button`, the attribute names `class`, `id`, and `data-state`, the id `save`, and the class words `btn`, `md:btn-lg`, and `px-1.5`. `Save` and `idle` show nothing.
 
-- **Markup**: `.html`, `.htm`, `.vue`, `.svelte`, `.astro`, and HTML templates (`.njk`, `.hbs`, `.liquid`, `.erb`, `.twig`, `.php`, and Blade's `.blade.php`). Vue's `:class`, Svelte's `class:active`, Astro's `class:list`, and Angular's `[ngClass]` and `[class.active]` hold classes too. A tag that starts with a capital letter in a component file, as `<DataTable>`, is a component and names no element. Template code, as `{{ }}`, `{% %}`, `<% %>`, `<?php ?>`, Blade's `@class([...])`, or a `{…}` expression in a component file, may print anything, so its words count in every role, wherever it stands: between tags, inside a tag, or inside an attribute's value. So `<input <?php checked($on); ?> class="form-check-input">` shows `form-check-input`. Anything else in a tag that the reader does not recognize is read as words too, never skipped. `<script>` is read as script and `<style>` is skipped.
+- **Markup** includes `.html`, `.htm`, `.vue`, `.svelte`, `.astro`, and the [templates below](#html-templates). Vue's `:class`, Svelte's `class:active`, Astro's `class:list`, and Angular's `[ngClass]` and `[class.active]` hold classes too. A tag that starts with a capital letter in a component file, as `<DataTable>`, is a component and names no element. `<script>` is read as script and `<style>` is skipped.
 - **Script**: `.js`, `.mjs`, `.cjs`, `.ts`, `.mts`, `.cts`, `.jsx`, and `.tsx`. A string counts in every role, since `"table"` may be `createElement("table")` or `classList.add("table")`. An object key holds a class, as in `clsx({ active: isOn })`, and so does a property after a dot, as a CSS module's `styles.card`. `el.dataset.state` and `el.dataset["state"]` show the attribute `data-state`, and a few properties show the attribute they set: `el.hidden` shows `hidden`, `el.inert` shows `inert`, `el.className` and `el.classList` show `class`, `el.readOnly` shows `readonly`, `el.popover` shows `popover`, and an ARIA property such as `el.ariaDisabled` shows `aria-disabled`. Other properties, such as `el.disabled` and `el.checked`, show no attribute, since a stylesheet matches those states with `:disabled` and `:checked`. A JSX tag is read as markup, in any of these files, and the text between JSX tags shows nothing. Comments, regular expressions, and other identifiers show nothing.
 - **Markdown**: `.md`, `.markdown`, and `.mdx`. A Markdown file shows every element Markdown can render, `table`, `pre`, `code`, and `blockquote` among them, since `| a | b |` never writes `<table>`. HTML in it is read as markup, and prose shows nothing.
 - **Words**: every other file, `.json`, `.yaml`, `.pug`, `.haml`, `.py`, and `.rb` among them. Every word counts in every role, since Pug's `table.data` writes an element and a class without markup.
+
+### HTML templates
+
+`frisket` reads these files as markup. The longest matching ending wins, so `base.html.j2` is Jinja and `card.blade.php` is Blade.
+
+| Templates                                    | File endings                                    |
+| -------------------------------------------- | ----------------------------------------------- |
+| Django                                       | `.html`, `.htm`                                 |
+| Jinja                                        | `.jinja`, `.jinja2`, `.j2`                      |
+| Nunjucks, Handlebars, Liquid, Twig, Mustache | `.njk`, `.hbs`, `.liquid`, `.twig`, `.mustache` |
+| PHP and Blade                                | `.php`, `.blade.php`                            |
+| ERB, EJS, JSP                                | `.erb`, `.ejs`, `.jsp`                          |
+| Razor                                        | `.cshtml`, `.razor`                             |
+| Go                                           | `.gohtml`, `.tmpl`                              |
+| Phoenix HEEx and EEx                         | `.heex`, `.eex`, `.leex`                        |
+
+Template code can print anything. Its words count in every role, whether the code stands between tags, inside a tag, or inside an attribute value. This includes `{{ }}`, `{% %}`, `<% %>`, `<?php ?>`, Blade's `@class([...])`, JSP's `${…}`, and HEEx expressions such as `class={["btn", @active && "active"]}`. Anything unfamiliar inside a tag is read as words too.
+
+A component still shows its attributes. In HEEx, `<.input class="field" />` shows the class `field`. Only the component knows whether it will render an `<input>`.
+
+In this Razor link, the comparison and quotes inside `@(…)` leave the tag and its class value open. Both `many` and `single` count, as does `link`. The word `table` in the link text keeps no rule.
+
+```html
+<a asp-action="Index" class="@(Model.Count > 1 ? "many" : "single") link">View table</a>
+```
+
+If you used prose or HTML comments to list classes added at runtime, move those names into `keep` or write them in a string in your code.
 
 ### Words and their parts
 
@@ -2072,6 +2099,8 @@ export default {
   output: "static/app.css",
 };
 ```
+
+The `.html` glob picks up Django templates. If you use Jinja and name them `base.html.j2` and `home.html.j2`, include `"templates/**/*.j2"` in `content` too. Both kinds of template are [read as markup](docs/finding-classes.md#each-file-by-its-language).
 
 Tell Django about both folders in `settings.py`:
 
