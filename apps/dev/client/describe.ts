@@ -271,6 +271,10 @@ export function describeRun(run: Pick<Run, "command" | "packages">): string {
 
 /** Whether a run is under way, with its progress, or how it ended. */
 export function describeRunState(run: Pick<Run, "exitedAt" | "exitCode" | "isStopped" | "steps">): Status {
+  if (run.exitedAt === null && run.isStopped) {
+    // The app marks a run stopped at once, and ends it when its process exits.
+    return { kind: "pending", text: "Stopping" };
+  }
   if (run.exitedAt === null) {
     const done = run.steps.filter(({ status }) => status !== "running").length;
     const progress = run.steps.length === 0 ? "" : `, ${done} of ${run.steps.length} done`;

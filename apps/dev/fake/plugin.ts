@@ -33,7 +33,7 @@ export const TICK_MS = 400;
 const RUN_TICKS = 8;
 /** Ticks a started server takes to listen. */
 const LISTEN_TICKS = 4;
-/** Ticks a stopped server takes to exit. */
+/** Ticks a stopped run or server takes to exit. */
 const STOP_TICKS = 2;
 /** Lines kept of each output, as the app keeps. */
 const OUTPUT_LIMIT = 5_000;
@@ -186,6 +186,12 @@ export function createFakeApp({ now = () => new Date(), scenario = DEFAULT_SCENA
     for (const id of data.streaming) {
       const isServer = data.state.started.some((started) => started.id === id);
       every((count) => {
+        const isOver = [...data.state.runs, ...data.state.started].some(
+          (each) => each.id === id && each.exitedAt !== null,
+        );
+        if (isOver) {
+          return false;
+        }
         append(id, [
           isServer
             ? `${now().toLocaleTimeString("en-GB")} [vite] hmr update /src/table.css`
@@ -248,7 +254,8 @@ export function createFakeApp({ now = () => new Date(), scenario = DEFAULT_SCENA
     outputs.set(id, { lines: [["> hub", command, ...asked].join(" ")], listeners: new Set() });
     changed();
     every((count) => {
-      if (started.exitedAt !== null) {
+      // A run asked to stop is ended by `stopRun`.
+      if (data.state.runs.find((each) => each.id === id)?.isStopped !== false) {
         return false;
       }
       append(id, [CHECK_LINES[count % CHECK_LINES.length]!]);
@@ -284,9 +291,25 @@ export function createFakeApp({ now = () => new Date(), scenario = DEFAULT_SCENA
     if (going.exitedAt !== null) {
       return "That run has already ended.";
     }
-    const stopped: Run = { ...going, exitedAt: now().toISOString(), isStopped: true };
-    data.state = { ...data.state, runs: data.state.runs.map((each) => (each === going ? stopped : each)) };
-    changed();
+    if (going.isStopped) {
+      return null;
+    }
+    // As the app does: the run is marked stopped at once, and ends once its process exits.
+    const update = (fields: Partial<Run>): void => {
+      data.state = {
+        ...data.state,
+        runs: data.state.runs.map((each) => (each.id === going.id ? { ...each, ...fields } : each)),
+      };
+      changed();
+    };
+    update({ isStopped: true });
+    every((count) => {
+      if (count < STOP_TICKS) {
+        return true;
+      }
+      update({ exitCode: null, exitedAt: now().toISOString() });
+      return false;
+    });
     return null;
   }
 

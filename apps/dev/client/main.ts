@@ -49,6 +49,7 @@ import {
 } from "./describe.ts";
 import {
   canStop,
+  canStopRun,
   environmentRow,
   isRunning,
   isWebAddress,
@@ -1601,7 +1602,7 @@ function runRows(context: Context, runs: readonly Run[]): HTMLElement {
             "span",
             "row-actions",
             link(at(context, { name: "run", id: run.id }), "text-button", "Output"),
-            ...(run.exitedAt === null ? [stopRunButton(run)] : []),
+            ...(canStopRun(run) ? [stopRunButton(run)] : []),
           ),
         ),
       );
@@ -1662,7 +1663,7 @@ function renderRun(context: Context, id: string): HTMLElement {
       ["Started", describeAge(run.startedAt, context.now)],
       ["State", runStateCell(run)],
     ]),
-    ...(run.exitedAt === null ? [element("span", "row-actions", stopRunButton(run))] : []),
+    ...(canStopRun(run) ? [element("span", "row-actions", stopRunButton(run))] : []),
   );
   title.prepend(crumb);
   const steps =

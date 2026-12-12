@@ -284,6 +284,14 @@ describe("describeRunState", () => {
     });
   });
 
+  it("says a run asked to stop is stopping until its process exits", () => {
+    const steps = [{ durationMs: null, package: "a", script: "test", status: "running" as const }];
+    expect(describeRunState(run({ exitCode: null, exitedAt: null, isStopped: true, steps }))).toEqual({
+      kind: "pending",
+      text: "Stopping",
+    });
+  });
+
   it("says how a run ended", () => {
     expect([
       describeRunState(run({ exitCode: 1, isStopped: true })),

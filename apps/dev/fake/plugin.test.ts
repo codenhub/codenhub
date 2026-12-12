@@ -4,7 +4,7 @@ import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { AppState } from "../shared/types.ts";
-import { createFakeApp, type FakeApp } from "./plugin.ts";
+import { createFakeApp, type FakeApp, TICK_MS } from "./plugin.ts";
 import { ROOT, SCENARIOS } from "./scenarios.ts";
 
 let app: FakeApp;
@@ -100,7 +100,23 @@ describe("actions", () => {
     expect(run).toMatchObject({ command: "test", exitedAt: null, packages: ["@codenhub/styles"], worktree: ROOT });
 
     expect((await post(base, "/api/runs/stop", { id: run!.id })).status).toBe(200);
-    expect((await state(base)).runs[0]).toMatchObject({ isStopped: true });
+    // As the app does, it is stopping, not ended, until its process exits.
+    expect((await state(base)).runs[0]).toMatchObject({ exitedAt: null, isStopped: true });
+    await vi.waitFor(async () => {
+      expect((await state(base)).runs[0]).toMatchObject({ exitedAt: expect.any(String), isStopped: true });
+    });
+    // Past the ticks a run takes to pass, which must not end it again.
+    await new Promise((resolve) => setTimeout(resolve, 9 * TICK_MS));
+    expect((await state(base)).runs[0]).toMatchObject({ exitCode: null, isStopped: true });
+  }, 10_000);
+
+  it("ends a run of a scenario that is asked to stop, a moment later", async () => {
+    const base = await serve("running");
+    expect((await post(base, "/api/runs/stop", { id: "2" })).status).toBe(200);
+    expect((await state(base)).runs.find(({ id }) => id === "2")).toMatchObject({ exitedAt: null, isStopped: true });
+    await vi.waitFor(async () => {
+      expect((await state(base)).runs.find(({ id }) => id === "2")).toMatchObject({ exitedAt: expect.any(String) });
+    });
   });
 
   it("starts a server that shows as starting, and stops it", async () => {

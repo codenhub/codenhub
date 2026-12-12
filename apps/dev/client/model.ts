@@ -249,6 +249,11 @@ export function canStop(server: Pick<Server, "isRegistered" | "worktree">): bool
   return server.isRegistered || server.worktree !== null;
 }
 
+/** Whether a run can be stopped: it is under way, and was not asked to stop already. */
+export function canStopRun(run: Pick<Run, "exitedAt" | "isStopped">): boolean {
+  return run.exitedAt === null && !run.isStopped;
+}
+
 /**
  * Whether a run covers a package, alone or in a selection, or is for the whole worktree when `name` is `null`.
  * A run over the whole worktree is not counted for each package, since its page would list every check.

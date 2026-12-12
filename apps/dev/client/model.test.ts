@@ -4,6 +4,7 @@ import { appState, packageInfo, run, server, worktree } from "../server/fixtures
 import type { GitHubState, Issue, PullRequest, ReleaseReadiness, StartedServer } from "../shared/types.ts";
 import {
   canStop,
+  canStopRun,
   environmentRow,
   isRunFor,
   isRunning,
@@ -342,6 +343,14 @@ describe("canStop", () => {
 
   it("refuses a server found running outside every worktree, which hub stop leaves running", () => {
     expect(canStop(server({ isRegistered: false, worktree: null }))).toBe(false);
+  });
+});
+
+describe("canStopRun", () => {
+  it("offers to stop a run under way, but not one stopping or ended", () => {
+    expect(canStopRun(run({ exitCode: null, exitedAt: null }))).toBe(true);
+    expect(canStopRun(run({ exitCode: null, exitedAt: null, isStopped: true }))).toBe(false);
+    expect(canStopRun(run())).toBe(false);
   });
 });
 
