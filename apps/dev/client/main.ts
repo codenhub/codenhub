@@ -88,7 +88,9 @@ import {
 } from "./model.ts";
 import { createCommitLists, createSizeRecords } from "./records.ts";
 import { parseRoute, type Route, routeHref, type View } from "./route.ts";
-import { connect, type Connection, type Transport } from "./streams.ts";
+import { connectThroughPort } from "./shared-connection.ts";
+import { connect, type Connection, type ConnectionStatus } from "./streams.ts";
+import { transport } from "./transport.ts";
 
 const theme = createTheme(themeOptions).init();
 document.querySelector("#theme-toggle")?.addEventListener("click", theme.toggle);
@@ -114,10 +116,6 @@ const token = readToken({
   },
 });
 const api = createApi({ fetch: (url, init) => fetch(url, init), token });
-const transport: Transport = {
-  open: (url) => new EventSource(url),
-  post: (request) => fetch("/api/events/follow", { body: JSON.stringify(request), method: "POST" }),
-};
 const sizeRecords = createSizeRecords(api.sizeRecord, () => render());
 const commitLists = createCommitLists(api.commits, () => render());
 
@@ -1695,7 +1693,19 @@ window.addEventListener("hashchange", () => {
   }
 });
 
-const appStream: Connection = connect(transport, {
+/** Follows the app through the events stream every tab shares, or one of this tab's own where shared workers are missing. */
+function openConnection(handlers: {
+  onState: (state: AppState) => void;
+  onStatus: (status: ConnectionStatus) => void;
+}): Connection {
+  if (typeof SharedWorker === "undefined") {
+    return connect(transport, handlers);
+  }
+  const worker = new SharedWorker(new URL("./connection-worker.ts", import.meta.url), { type: "module" });
+  return connectThroughPort(worker.port, handlers);
+}
+
+const appStream = openConnection({
   onState: (state) => {
     latest = state;
     render();
@@ -1707,6 +1717,15 @@ const appStream: Connection = connect(transport, {
       setConnection("lost", "Reconnecting");
     }
   },
+});
+
+// A tab cannot say reliably that it closed, so it says so as it is hidden; one restored from the
+// back-forward cache has left the shared stream, and loads again to join it.
+window.addEventListener("pagehide", () => appStream.close());
+window.addEventListener("pageshow", (event) => {
+  if (event.persisted) {
+    location.reload();
+  }
 });
 
 refresh.addEventListener("click", async () => {
