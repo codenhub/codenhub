@@ -23,6 +23,8 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
+// Read through the namespace, so React 19.0 to 19.2, which lack `addTransitionType`, still load the module.
+import * as React from "react";
 
 import { isEqual } from "./equal";
 import { RouterError } from "./errors";
@@ -33,6 +35,7 @@ import type {
   AnyRouter,
   BlockedNavigation,
   Blocker,
+  NavigationKind,
   RegisteredRouter,
   RouteMatch,
   RoutePattern,
@@ -100,6 +103,16 @@ const elementOf = (component: ComponentType): ReactElement => {
   return element;
 };
 
+const addTransitionType = (React as { addTransitionType?: (type: string) => void }).addTransitionType;
+
+// Names the navigation's transition, so a `<ViewTransition>` can animate a step back differently from a
+// step forward. Called inside `startTransition`, as React requires.
+const tagTransition = (kind: NavigationKind | undefined): void => {
+  if (kind !== undefined) {
+    addTransitionType?.(`navigation-${kind}`);
+  }
+};
+
 interface PendingRender {
   readonly state: RouterState;
   readonly resolve: () => void;
@@ -126,7 +139,7 @@ const useFollowedState = (router: AnyRouter): FollowedState => {
   const seen = useRef(state);
 
   useEffect(() => {
-    const unsubscribe = router.subscribe((next) => {
+    const unsubscribe = router.subscribe((next, kind) => {
       const isNewLocation = next.location !== seen.current.location;
       seen.current = next;
       if (!isNewLocation) {
@@ -137,6 +150,7 @@ const useFollowedState = (router: AnyRouter): FollowedState => {
         pending.current.push({ state: next, resolve });
         setPendingAt({ router, location: next.location });
         startTransition(() => {
+          tagTransition(kind);
           setCurrent({ router, state: next });
           setPendingAt(null);
         });

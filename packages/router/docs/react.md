@@ -163,6 +163,24 @@ function Layout() {
 
 `<ViewTransition>` needs React 19.3 or later, and a browser with view transitions; a browser without them changes the page at once. Its props and CSS customize the animation, as React's documentation describes.
 
+Each navigation's transition is named after how it moved through the history: `navigation-push` for a new page, `navigation-replace`, `navigation-back`, and `navigation-forward`. Map them to your own classes to slide pages the way the user went:
+
+```tsx
+<ViewTransition default={{ "navigation-back": "slide-back", "navigation-forward": "slide-forward", default: "auto" }}>
+  <Outlet />
+</ViewTransition>
+```
+
+```css
+::view-transition-old(.slide-back) {
+  animation: 200ms ease-out both slide-out-right;
+}
+::view-transition-new(.slide-back) {
+  animation: 200ms ease-out both slide-in-left;
+}
+/* ...and the mirror image for .slide-forward, with your own @keyframes. */
+```
+
 ## Routes as JSX
 
 If you'd rather declare routes in JSX, `<Routes>` and `<Route>` do that:
@@ -185,11 +203,11 @@ createRoot(root).render(
 
 The trade-off is typing: TypeScript cannot read a route tree out of JSX, so with JSX routes, `<Link>`, `useRoute`, and `navigate` accept any pattern and type params and search values loosely. There are no `search` functions either. The other rules are the same: the patterns, the ranking, and the `router.invalid_route` errors when a route is not valid. `<Routes>` also takes a `basePath`.
 
-`<Routes>` creates a router from its children and creates a new one when they change. Pass components defined outside render, as above. An inline `component={() => <Home />}` is a new function every render and rebuilds the router each time. `<Route>` must sit inside `<Routes>` or another `<Route>`: rendered anywhere else, or holding a child that is not a `<Route>` (fragments are fine), it throws `router.invalid_route`.
+`<Routes>` creates a router from its children and creates a new one when they change. Pass components defined outside render, as above. An inline `component={() => <Home />}` is a new function every render and rebuilds the router each time, which is a lot of routers for one page. `<Route>` must sit inside `<Routes>` or another `<Route>`: rendered anywhere else, or holding a child that is not a `<Route>` (fragments are fine), it throws `router.invalid_route`.
 
 ## Testing components
 
-jsdom has no Navigation API, so `@codenhub/router/testing` provides one that lives in memory. Pass it to `createRouter`:
+jsdom has no Navigation API, being a browser mostly in spirit, so `@codenhub/router/testing` provides one that lives in memory. Pass it to `createRouter`:
 
 ```tsx
 import { createMemoryNavigation } from "@codenhub/router/testing";

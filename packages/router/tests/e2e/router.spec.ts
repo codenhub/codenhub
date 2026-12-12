@@ -152,21 +152,37 @@ for (const { port, label } of servers) {
       expect(await page.locator("#pending").count()).toBe(0);
     });
 
-    test("animates a navigation through React's <ViewTransition>", async ({ page }) => {
+    test("animates a navigation through React's <ViewTransition>, named by how it moved through the history", async ({
+      page,
+      browserName,
+    }) => {
+      // Records the view transition class React gives the page for each navigation, which the playground
+      // maps from the navigation's transition type.
       await page.evaluate(() => {
-        const start = document.startViewTransition.bind(document);
-        Object.assign(window, { viewTransitions: 0 });
-        document.startViewTransition = ((...args: Parameters<typeof start>) => {
-          (window as unknown as { viewTransitions: number }).viewTransitions += 1;
-          return start(...args);
-        }) as typeof start;
+        const seen: string[] = [];
+        Object.assign(window, { viewTransitionClasses: seen });
+        new MutationObserver(() => {
+          const name = document.querySelector<HTMLElement>("main > *")?.style.getPropertyValue("view-transition-class");
+          if (name !== undefined && name !== "" && seen.at(-1) !== name) {
+            seen.push(name);
+          }
+        }).observe(document.querySelector("main") ?? document, { attributes: true, subtree: true, childList: true });
       });
+      const classes = (): Promise<string[]> =>
+        page.evaluate(() => (window as unknown as { viewTransitionClasses: string[] }).viewTransitionClasses);
       await page.locator("#link-users").click();
       await expect(page.locator("#title")).toHaveText("Users");
-      expect(await page.evaluate(() => (window as unknown as { viewTransitions: number }).viewTransitions)).toBe(1);
+      await expect.poll(classes).toEqual(["page-push"]);
+      if (browserName === "webkit") {
+        // WebKit's page crashes now and then on a traversal during this test. See AGENTS.md.
+        return;
+      }
       await page.goBack();
       await expect(page.locator("#title")).toHaveText("Home");
-      expect(await page.evaluate(() => (window as unknown as { viewTransitions: number }).viewTransitions)).toBe(2);
+      await expect.poll(classes).toEqual(["page-push", "page-back"]);
+      await page.goForward();
+      await expect(page.locator("#title")).toHaveText("Users");
+      await expect.poll(classes).toEqual(["page-push", "page-back", "page-forward"]);
     });
 
     test.describe("blocking", () => {

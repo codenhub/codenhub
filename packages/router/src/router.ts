@@ -7,6 +7,7 @@ import type {
   BlockedNavigation,
   Blocker,
   CreateRouterOptions,
+  NavigationKind,
   Route,
   RouteMatch,
   RouteOptions,
@@ -195,7 +196,8 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
   };
 
   // Calls every listener now; a throw becomes a rejection, so one failing listener does not skip the rest.
-  const notify = (): Promise<unknown> => Promise.all([...listeners].map(async (listener) => listener(state)));
+  const notify = (kind?: NavigationKind): Promise<unknown> =>
+    Promise.all([...listeners].map(async (listener) => listener(state, kind)));
 
   // For a notification nothing awaits, report a failure as an uncaught error would be.
   const report = async (pending: Promise<unknown>): Promise<void> => {
@@ -218,7 +220,8 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     return true;
   };
 
-  const setLocation = (url: URL): Promise<unknown> => (updateLocation(url) ? notify() : Promise.resolve());
+  const setLocation = (url: URL, kind?: NavigationKind): Promise<unknown> =>
+    updateLocation(url) ? notify(kind) : Promise.resolve();
 
   const setBlocked = (blocked: BlockedNavigation | null): void => {
     state = { ...state, blocked };
@@ -327,6 +330,14 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
       return;
     }
     interceptedUrl = url.href;
+    const kind: NavigationKind =
+      event.navigationType !== "traverse"
+        ? event.navigationType === "replace"
+          ? "replace"
+          : "push"
+        : event.destination.index < (navigation.currentEntry?.index ?? 0)
+          ? "back"
+          : "forward";
     // A push or replace that stays on the page, such as a filter writing the query, keeps scroll and focus,
     // so an input being typed in stays focused. A new fragment scrolls to it, and a traversal restores scroll.
     const current = currentUrl();
@@ -341,7 +352,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
       scroll: reset,
       focusReset: reset,
       handler: async () => {
-        await setLocation(url);
+        await setLocation(url, kind);
       },
     });
   };

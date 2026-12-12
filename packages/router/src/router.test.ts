@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { RouterError } from "./errors";
 import { asNavigation, FakeNavigation } from "./memory-navigation";
 import { createRouter, route } from "./router";
-import type { AnyRoute, RouterState } from "./types";
+import type { AnyRoute, NavigationKind, RouterState } from "./types";
 
 const routes = [
   route("/", {}),
@@ -273,6 +273,22 @@ describe("intercepting navigations", () => {
     await navigation.navigate("/users/1").finished;
     await navigation.back().finished;
     expect(patternsOf(router.getState())).toEqual(["/"]);
+  });
+
+  it("tells listeners how each navigation moved through the history", async () => {
+    const { navigation, router, start } = setup();
+    const kinds: (NavigationKind | undefined)[] = [];
+    router.subscribe((_state, kind) => {
+      kinds.push(kind);
+    });
+    start();
+    await navigation.navigate("/users/1").finished;
+    await navigation.navigate("/users/2", { history: "replace" }).finished;
+    await navigation.navigate("/users").finished;
+    await navigation.back().finished;
+    await navigation.forward().finished;
+    // The first state, read when the router starts, comes from no navigation.
+    expect(kinds).toEqual([undefined, "push", "replace", "push", "back", "forward"]);
   });
 
   it("finishes the navigation only once every listener's promise settles", async () => {

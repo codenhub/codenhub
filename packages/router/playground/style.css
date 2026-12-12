@@ -10,7 +10,52 @@
     @apply text-text-strong font-semibold;
   }
 
+  /* Slides a page in from the side the user went, after a back or forward. */
+  ::view-transition-old(.page-back) {
+    animation: 150ms ease-out both slide-to-right;
+  }
+
+  ::view-transition-new(.page-back) {
+    animation: 150ms ease-out both slide-from-left;
+  }
+
+  ::view-transition-old(.page-forward) {
+    animation: 150ms ease-out both slide-to-left;
+  }
+
+  ::view-transition-new(.page-forward) {
+    animation: 150ms ease-out both slide-from-right;
+  }
+
   .button {
     @apply border-border rounded border px-3 py-1 text-sm;
+  }
+}
+
+@keyframes slide-to-right {
+  to {
+    transform: translateX(2rem);
+    opacity: 0;
+  }
+}
+
+@keyframes slide-from-left {
+  from {
+    transform: translateX(-2rem);
+    opacity: 0;
+  }
+}
+
+@keyframes slide-to-left {
+  to {
+    transform: translateX(-2rem);
+    opacity: 0;
+  }
+}
+
+@keyframes slide-from-right {
+  from {
+    transform: translateX(2rem);
+    opacity: 0;
   }
 }

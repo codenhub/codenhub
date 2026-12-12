@@ -14,6 +14,7 @@ export type {
   Blocker,
   CreateRouterOptions,
   NavigateOptions,
+  NavigationKind,
   RegisteredRouter,
   Register,
   Route,

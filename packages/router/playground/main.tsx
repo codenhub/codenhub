@@ -72,8 +72,16 @@ function Layout() {
         </p>
       </header>
       <main>
-        {/* Each navigation renders in a transition, so the page cross-fades. */}
-        <ViewTransition>
+        {/* Each navigation renders in a transition, named by how it moved through the history. */}
+        <ViewTransition
+          default={{
+            "navigation-push": "page-push",
+            "navigation-replace": "page-replace",
+            "navigation-back": "page-back",
+            "navigation-forward": "page-forward",
+            default: "auto",
+          }}
+        >
           <Outlet />
         </ViewTransition>
       </main>

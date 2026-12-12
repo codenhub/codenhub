@@ -42,7 +42,7 @@ A trailing slash is accepted, so `basePath: import.meta.env.BASE_URL` works with
 
 Patterns stay relative to it: `/notes/:id` matches `/app/notes/42`, every href includes the prefix, and `useRoute(...).pathname` leaves it out. URLs outside the base path are not routed, so links to the rest of the site are ordinary page loads. `href("/")` is `/app`.
 
-The router only handles navigations inside a page that is already open. Opening `/app/notes/42` directly, or reloading it, asks the server, so configure the server to answer every path under the base path with the app's page.
+The router only handles navigations inside a page that is already open. Opening `/app/notes/42` directly, or reloading it, asks the server, so configure the server to answer every path under the base path with the app's page. It is the step that works in development and 404s on the first deploy, so set it up early.
 
 ## Unsaved changes
 
@@ -73,7 +73,7 @@ A link to another site or outside the base path is held too, with its URL as the
 
 ### Back and forward
 
-The router holds a back or forward navigation the same way, but only when the browser lets the page cancel it. Browsers allow that once per user interaction, so a page cannot trap someone who presses Back repeatedly. When it is not allowed, the navigation happens and the blocker is not asked.
+The router holds a back or forward navigation the same way, but only when the browser lets the page cancel it. Browsers allow that once per user interaction, so a page cannot trap someone who presses Back repeatedly, however much an editor full of unsaved changes might want to. When it is not allowed, the navigation happens and the blocker is not asked.
 
 ### Safari
 
@@ -94,5 +94,7 @@ const unsubscribe = router.subscribe(async (state) => {
 ```
 
 A route's own fields, such as a view to render, are added by augmenting `RouteOptions`, as `@codenhub/router/react` adds `component`; [Reading the route](react.md#reading-the-route) shows the declaration. Each match exposes them as `match.route.options`.
+
+A listener's second argument says how a navigation moved through the history: `"push"`, `"replace"`, `"back"`, or `"forward"`, such as to animate the page in the direction the user went. It is `undefined` for a change no navigation made, such as the first state when the router starts.
 
 When a listener returns a promise, as above, the navigation finishes only once it settles, so the browser restores scroll and moves focus after the new page is on screen. `start()` calls may nest, and handling stops when each returned function has been called. Without the Navigation API, `start()` throws `router.unsupported_browser`.
