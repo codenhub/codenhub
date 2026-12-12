@@ -242,6 +242,14 @@ export function isRunning(row: ServerRow): boolean {
 }
 
 /**
+ * Whether the app can stop a listed server. `hub stop` refuses a process found listening outside every
+ * worktree, since it may belong to another project, and the app answers with that refusal.
+ */
+export function canStop(server: Pick<Server, "isRegistered" | "worktree">): boolean {
+  return server.isRegistered || server.worktree !== null;
+}
+
+/**
  * Whether a run covers a package, alone or in a selection, or is for the whole worktree when `name` is `null`.
  * A run over the whole worktree is not counted for each package, since its page would list every check.
  */

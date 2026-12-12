@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { appState, packageInfo, run, server, worktree } from "../server/fixtures.ts";
 import type { GitHubState, Issue, PullRequest, ReleaseReadiness, StartedServer } from "../shared/types.ts";
 import {
+  canStop,
   environmentRow,
   isRunFor,
   isRunning,
@@ -329,6 +330,18 @@ describe("isRunning", () => {
     expect(isRunning({ server: server(), started: null })).toBe(true);
     expect(isRunning({ server: null, started: started() })).toBe(true);
     expect(isRunning({ server: null, started: started({ exitedAt: "2026-12-09T12:05:00.000Z" }) })).toBe(false);
+  });
+});
+
+describe("canStop", () => {
+  it("lets the app stop what hub stop takes: a recorded server, or one found in a worktree", () => {
+    expect(canStop(server())).toBe(true);
+    expect(canStop(server({ isRegistered: false }))).toBe(true);
+    expect(canStop(server({ worktree: null }))).toBe(true);
+  });
+
+  it("refuses a server found running outside every worktree, which hub stop leaves running", () => {
+    expect(canStop(server({ isRegistered: false, worktree: null }))).toBe(false);
   });
 });
 

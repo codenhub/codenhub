@@ -48,6 +48,7 @@ import {
   type Status,
 } from "./describe.ts";
 import {
+  canStop,
   environmentRow,
   isRunning,
   isWebAddress,
@@ -1379,7 +1380,7 @@ function rowActions(context: Context, { server, started }: ServerRow, where: str
     "span",
     "row-actions",
     ...(started === null ? [] : [link(at(context, { name: "output", id: started.id }), "text-button", "Output")]),
-    ...(server === null ? [] : [stopButton(server, where)]),
+    ...(server === null || !canStop(server) ? [] : [stopButton(server, where)]),
   );
 }
 

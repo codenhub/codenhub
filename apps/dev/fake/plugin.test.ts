@@ -124,6 +124,16 @@ describe("actions", () => {
     });
   });
 
+  it("refuses to stop a server found outside every worktree, in the words hub stop gives", async () => {
+    const base = await serve("servers");
+    const answer = await post(base, "/api/servers/stop", { pid: 9300 });
+    expect(answer.status).toBe(409);
+    expect(await answer.text()).toBe(
+      "Process 9300 belongs to no worktree of this repository, so `hub stop` leaves it running; stop it from the terminal that started it, or with the system's task manager.",
+    );
+    expect((await state(base)).servers.servers.map(({ pid }) => pid)).toContain(9300);
+  });
+
   it.each([
     ["/api/runs", { command: "rm", packages: [], worktree: ROOT }, "The app does not run hub rm"],
     ["/api/runs", { command: "test", packages: [], worktree: "/elsewhere" }, "No worktree here has that path."],

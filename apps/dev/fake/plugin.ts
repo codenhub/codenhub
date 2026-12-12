@@ -2,6 +2,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 
 import type { Plugin } from "vite";
 
+import { canStop } from "../client/model.ts";
 import { findAttention, lastOutcomes } from "../server/attention.ts";
 import { server as listedServer, run as fakeRun } from "../server/fixtures.ts";
 import { INVALID_REQUEST, isActionPath, readActionRequest } from "../shared/requests.ts";
@@ -356,6 +357,10 @@ export function createFakeApp({ now = () => new Date(), scenario = DEFAULT_SCENA
     const listed = data.state.servers.servers.find(({ pid }) => pid === body.pid);
     if (listed === undefined) {
       return `No server listed here has process ID ${String(body.pid)}.`;
+    }
+    if (!canStop(listed)) {
+      // As `hub stop` refuses it, and the app passes on.
+      return `Process ${listed.pid} belongs to no worktree of this repository, so \`hub stop\` leaves it running; stop it from the terminal that started it, or with the system's task manager.`;
     }
     // As the app does: the start is marked stopped at once, and ends, leaving the list, once its process exits.
     const stopping = data.state.started.filter((each) => isStartedAs(listed, each)).map(({ id }) => id);
