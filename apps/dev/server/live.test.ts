@@ -59,6 +59,33 @@ describe("readCommonChange", () => {
     expect(readCommonChange("worktrees/feature/index.lock")).toBeNull();
     expect(readCommonChange("codenhub/other.json")).toBeNull();
   });
+
+  // A no-op `git fetch` rewrites FETCH_HEAD; reading every worktree for it started dozens of git processes.
+  it.each([
+    "FETCH_HEAD",
+    "ORIG_HEAD",
+    "COMMIT_EDITMSG",
+    "config",
+    "description",
+    "hooks/pre-commit",
+    "info/exclude",
+    "rebase-merge/done",
+    "refs/stash",
+    "refs/notes/commits",
+    "refs",
+    "refs/heads",
+    "refs/remotes/origin",
+    "worktrees",
+  ])("leaves out %s, which moves no worktree", (file) => {
+    expect(readCommonChange(file)).toBeNull();
+  });
+
+  it.each(["refs/tags", "refs/tags/v1", "refs\\tags\\@codenhub\\error@0.4.1"])(
+    "reads every worktree for the tag change %s",
+    (file) => {
+      expect(readCommonChange(file)).toEqual({ kind: "all" });
+    },
+  );
 });
 
 describe("createTreeWatcher", () => {

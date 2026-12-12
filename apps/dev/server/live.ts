@@ -81,17 +81,18 @@ export function readCommonChange(file: string | null): CommonChange | null {
   if (first === "worktrees") {
     return second === undefined ? null : { kind: "worktree", name: second };
   }
-  const ref = parts.join("/");
-  if (first === "refs" && !COMPARED_REFS.has(ref)) {
-    if (second === "heads" && parts.length > 2) {
-      return { kind: "branch", name: parts.slice(2).join("/") };
-    }
-    // Another remote's branches: no worktree is compared with them, and no worktree is on one.
-    if (second === "remotes") {
-      return null;
-    }
+  if (first === "HEAD" || first === "index") {
+    return parts.length === 1 ? { kind: "main" } : null;
   }
-  return first === "HEAD" || first === "index" ? { kind: "main" } : { kind: "all" };
+  if (first === "packed-refs" || COMPARED_REFS.has(parts.join("/")) || (first === "refs" && second === "tags")) {
+    return { kind: "all" };
+  }
+  if (first === "refs" && second === "heads" && parts.length > 2) {
+    return { kind: "branch", name: parts.slice(2).join("/") };
+  }
+  // The rest moves no worktree: FETCH_HEAD, which every fetch rewrites, other remotes' branches, the stash,
+  // the config, hooks, and what a rebase or a commit keeps while it runs.
+  return null;
 }
 
 /** Folders of the shared git folder whose changes `readCommonChange` leaves out, and which are never watched. */
