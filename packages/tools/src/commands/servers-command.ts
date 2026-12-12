@@ -10,6 +10,7 @@ import {
   readServerEntries,
   removeServerEntry,
   type ServerEntry,
+  setServerStopping,
 } from "../servers/registry.ts";
 import { EXIT_FAILURE, EXIT_SUCCESS, type CommandContext, type CommandDefinition } from "./definition.ts";
 import { listCommands } from "./registry.ts";
@@ -88,6 +89,17 @@ function report(context: CommandContext, servers: readonly Server[]): void {
     for (const server of group) {
       context.reporter.info(`  ${describe(server)}`);
     }
+  }
+}
+
+// A record that cannot be marked, such as one its run removed meanwhile, leaves the server to be
+// stopped all the same, reported by its run as it would be without the mark.
+function markStopping(record: string, isStopping: boolean): boolean {
+  try {
+    setServerStopping(record, isStopping);
+    return true;
+  } catch {
+    return false;
   }
 }
 
@@ -180,17 +192,24 @@ export function createStopCommand(sources: Partial<ServerSources> = {}): Command
       // The tree as this listing read it, children first, so a process that took the ID of a
       // parent that exited is never reached by walking the tree again.
       const tree = [...descendantsOf(pid, listing.system.processes)].reverse();
+      const directory = server.isRegistered ? resolved.findServersDirectory(context.workspace.root) : undefined;
+      const record = directory === undefined ? undefined : `${directory}/${pid}.json`;
+      // Marked first, so the run that started it, which sees its server exit, reports it as
+      // stopped rather than failed, and removes the record itself.
+      const isMarked = record !== undefined && markStopping(record, true);
       if (!(await resolved.stopProcesses(tree))) {
+        if (isMarked) {
+          markStopping(record, false);
+        }
         return fail(
           context,
           "stop",
           `Process ${pid} is still running after \`hub stop\` tried to stop it; stop it from the terminal that started it, or with the system's task manager.`,
         );
       }
-      const directory = resolved.findServersDirectory(context.workspace.root);
-      if (server.isRegistered && directory !== undefined) {
-        // The run that recorded it removes it too when it notices, but it may be gone already.
-        removeServerEntry(`${directory}/${pid}.json`);
+      if (record !== undefined && !isMarked) {
+        // Without the mark, the run that recorded it may never remove it, or be gone already.
+        removeServerEntry(record);
       }
       if (context.options.wantsJson) {
         writeMachineResult(context.reporter, { command: "stop", outcome: "passed", results: [server], selection: [] });

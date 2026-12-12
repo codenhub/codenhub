@@ -496,6 +496,56 @@ describe("createScriptCommand", () => {
       expect((await runDev()).remaining).toEqual([]);
     });
 
+    it("shouldReportAServerStoppedByHubStopAsStoppedRatherThanFailed", async () => {
+      const root = mkdtempSync(join(tmpdir(), "hub-records-"));
+      try {
+        execFileSync("git", ["init", "--quiet"], { cwd: root });
+        const servers = join(root, ".git", "codenhub", "servers");
+        // Stands in for `hub stop`: marks its own record as stopping, then ends as a stopped process does.
+        const server = join(root, "server.mjs");
+        writeFileSync(
+          server,
+          [
+            'import { readdirSync, readFileSync, writeFileSync } from "node:fs";',
+            `const servers = ${JSON.stringify(servers)};`,
+            "for (const name of readdirSync(servers)) {",
+            "  const file = `${servers}/${name}`;",
+            '  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), stopping: true }));',
+            "}",
+            "process.exit(1);",
+          ].join("\n"),
+        );
+        const site: WorkspacePackage = {
+          ...createPackage("site", "apps/site", []),
+          directory: root,
+          scripts: { dev: `"${process.execPath}" "${server}"` },
+        };
+        const lines: string[] = [];
+        const ended: unknown[] = [];
+        const exitCode = await createScriptCommand({ isInteractive: true, name: "dev", summary: "Run dev." }).run({
+          events: { ...createEventOutput(() => undefined).events!, packageEnd: (event) => ended.push(event) },
+          options: parseArguments(["dev"]).options,
+          passthrough: [],
+          reporter: createReporter({
+            useColor: false,
+            write: (line) => lines.push(line),
+            writeError: (line) => lines.push(line),
+          }),
+          selection: { isImplicit: false, targets: [{ package: site, paths: [] }], unownedPaths: [] },
+          tokens: [],
+          workspace: { packages: [site], root },
+        });
+
+        expect(exitCode).toBe(0);
+        expect(lines.join("\n")).toContain("site › dev was stopped by `hub stop`.");
+        expect(lines.join("\n")).not.toMatch(/FAIL|failed/);
+        expect(ended).toMatchObject([{ package: "site", status: "passed" }]);
+        expect(readdirSync(servers)).toEqual([]);
+      } finally {
+        rmSync(root, { force: true, recursive: true });
+      }
+    });
+
     it("shouldRemoveTheRecordWhenHubIsInterrupted", async () => {
       const root = mkdtempSync(join(tmpdir(), "hub-records-"));
       const exit = vi.spyOn(process, "exit").mockImplementation((() => undefined) as typeof process.exit);

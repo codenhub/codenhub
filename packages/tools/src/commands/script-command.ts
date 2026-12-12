@@ -7,6 +7,7 @@ import { childOutput } from "../reporting/events.ts";
 import { formatDuration, type SummaryRow } from "../reporting/reporter.ts";
 import {
   findServersDirectory,
+  isServerStopping,
   removeServerEntry,
   removeServerEntryOnInterrupt,
   SERVER_ENTRY_VERSION,
@@ -204,6 +205,7 @@ export async function runPackageBatch(
     }
     let entryFile: string | undefined;
     let stopWatching: (() => void) | undefined;
+    let wasStopped = false;
     let outcome: Awaited<ReturnType<typeof execute>>;
     try {
       outcome = await execute(spec, {
@@ -231,8 +233,14 @@ export async function runPackageBatch(
     } finally {
       stopWatching?.();
       if (entryFile !== undefined) {
+        // A server `hub stop` ended exits as a failure would, by its exit code or a signal.
+        wasStopped = isServerStopping(entryFile);
         removeServerEntry(entryFile);
       }
+    }
+    if (wasStopped) {
+      reporter.info(`${workspacePackage.name} › ${script} was stopped by \`hub stop\`.`);
+      outcome = { ...outcome, didTimeOut: false, isSuccess: true };
     }
     if (!outcome.isSuccess) {
       hasFailure = true;

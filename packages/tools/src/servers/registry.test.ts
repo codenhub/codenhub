@@ -6,9 +6,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   isRecordedProcess,
+  isServerStopping,
   readServerEntries,
   removeServerEntryOnInterrupt,
   SERVER_ENTRY_VERSION,
+  setServerStopping,
   writeServerEntry,
   type ServerEntry,
 } from "./registry.ts";
@@ -46,6 +48,25 @@ describe("server registry", () => {
     expect(readServerEntries(directory)).toEqual([]);
     expect(existsSync(join(directory, "200.json"))).toBe(true);
     expect(existsSync(join(directory, "300.json"))).toBe(true);
+  });
+
+  it("marks a server as stopping, in the same version a reader without the field still reads", () => {
+    const file = writeServerEntry(directory, entry);
+    expect(isServerStopping(file)).toBe(false);
+
+    setServerStopping(file, true);
+    expect(isServerStopping(file)).toBe(true);
+    expect(readServerEntries(directory)).toEqual([{ entry: { ...entry, stopping: true }, file }]);
+
+    setServerStopping(file, false);
+    expect(isServerStopping(file)).toBe(false);
+  });
+
+  it("reads a record that is gone or does not parse as not stopping", () => {
+    expect(isServerStopping(join(directory, "missing.json"))).toBe(false);
+    mkdirSync(directory, { recursive: true });
+    writeFileSync(join(directory, "300.json"), "{");
+    expect(isServerStopping(join(directory, "300.json"))).toBe(false);
   });
 
   it("reads nothing when no server was ever recorded", () => {

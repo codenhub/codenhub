@@ -35,6 +35,11 @@ export interface ServerEntry {
    * It is also what tells that process from a later one that reused its ID.
    */
   startedAt: string;
+  /**
+   * Set by `hub stop` before it stops the server, so the run that started it reports the
+   * server as stopped rather than failed. Absent otherwise, and from an older `hub`'s records.
+   */
+  stopping?: boolean;
 }
 
 /** An entry and the file it was read from. */
@@ -87,6 +92,37 @@ export function writeServerEntry(directory: string, entry: ServerEntry): string 
  */
 export function removeServerEntry(file: string): void {
   rmSync(file, { force: true });
+}
+
+/**
+ * Marks a recorded server as being stopped by `hub stop`, or clears the mark.
+ * @param file From {@link writeServerEntry}.
+ * @param isStopping The mark to record.
+ * @throws When the record cannot be read or written.
+ */
+export function setServerStopping(file: string, isStopping: boolean): void {
+  const entry = parseEntry(readFileSync(file, "utf8"));
+  if (entry === undefined) {
+    throw new Error(`${file} is not a server record this version of \`hub\` reads.`);
+  }
+  const next: ServerEntry = { ...entry, stopping: true };
+  if (!isStopping) {
+    delete next.stopping;
+  }
+  writeFileSync(file, `${JSON.stringify(next, undefined, 2)}\n`);
+}
+
+/**
+ * Whether `hub stop` marked a recorded server as stopping.
+ * @param file From {@link writeServerEntry}.
+ * @returns `false` too when the record is gone or does not parse.
+ */
+export function isServerStopping(file: string): boolean {
+  try {
+    return parseEntry(readFileSync(file, "utf8"))?.stopping === true;
+  } catch {
+    return false;
+  }
 }
 
 /** What ends `hub` from outside: Ctrl+C, `kill`, a closed terminal, and Ctrl+Break on Windows. */

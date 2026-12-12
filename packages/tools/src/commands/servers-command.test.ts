@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { parseArguments } from "../cli/parse-arguments.ts";
 import { createReporter } from "../reporting/reporter.ts";
 import type { SystemSnapshot } from "../servers/processes.ts";
-import { SERVER_ENTRY_VERSION, writeServerEntry, type ServerEntry } from "../servers/registry.ts";
+import { isServerStopping, SERVER_ENTRY_VERSION, writeServerEntry, type ServerEntry } from "../servers/registry.ts";
 import type { CommandDefinition } from "./definition.ts";
 import { EXIT_FAILURE, EXIT_SUCCESS } from "./definition.ts";
 import { createServersCommand, createStopCommand, type ServerSources } from "./servers-command.ts";
@@ -269,15 +269,24 @@ describe("recorded servers", () => {
     expect(existsSync(file)).toBe(true);
   });
 
-  it("stops a recorded server and removes its entry", async () => {
+  it("marks a recorded server as stopping before it stops it, and leaves the record to the run that started it", async () => {
     const file = writeServerEntry(directory, recordedEntry(700));
-    const result = await run(createStopCommand(recordedSources(async () => snapshotOf(700, -20))), ["700", "--json"]);
+    const markedWhenStopped: boolean[] = [];
+    const command = createStopCommand({
+      ...recordedSources(async () => snapshotOf(700, -20)),
+      stopProcesses: async () => {
+        markedWhenStopped.push(isServerStopping(file));
+        return true;
+      },
+    });
+    const result = await run(command, ["700", "--json"]);
     expect(result.exitCode).toBe(EXIT_SUCCESS);
     expect(JSON.parse(result.output)).toMatchObject({ outcome: "passed", results: [{ pid: 700 }] });
-    expect(existsSync(file)).toBe(false);
+    expect(markedWhenStopped).toEqual([true]);
+    expect(isServerStopping(file)).toBe(true);
   });
 
-  it("fails and keeps the entry when the server survives being stopped", async () => {
+  it("fails, and keeps the entry without its stopping mark, when the server survives being stopped", async () => {
     const file = writeServerEntry(directory, recordedEntry(700));
     const result = await run(createStopCommand(recordedSources(async () => snapshotOf(700, -20), [false])), [
       "700",
@@ -289,5 +298,6 @@ describe("recorded servers", () => {
       outcome: "failed",
     });
     expect(existsSync(file)).toBe(true);
+    expect(isServerStopping(file)).toBe(false);
   });
 });
