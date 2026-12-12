@@ -32,7 +32,7 @@ import {
 } from "./report.ts";
 import { type Config, css as stylesheet, loadStylesheets, type Source, stylesheetOf } from "./source.ts";
 import { format, parse } from "./tree.ts";
-import { dropUnreferenced } from "./unreferenced.ts";
+import { dropUnreferenced, kindsOf } from "./unreferenced.ts";
 import { folderOf, watch } from "./watch.ts";
 
 export interface CliIo {
@@ -518,7 +518,8 @@ async function buildCss(
   }
 
   const keep = shownByKeep(config.keep ?? [], "the config");
-  const isDropping = config.dropUnreferenced === true;
+  const kinds = kindsOf(config.dropUnreferenced);
+  const isDropping = kinds.size > 0;
   const { classes, names } = await findUsed(
     new Claims(config.sources, {
       isMentioning: isDropping,
@@ -543,7 +544,9 @@ async function buildCss(
     written.push(from === undefined || output === undefined ? css : rebase(css, from, output));
   }
 
-  const unreferenced = isDropping ? dropUnreferenced(written, names, keep.patterns) : { sheets: written, dropped: [] };
+  const unreferenced = isDropping
+    ? dropUnreferenced(written, names, keep.patterns, kinds)
+    : { sheets: written, dropped: [] };
   const body = unreferenced.sheets.join("");
   const minified = options.shouldMinify ? await minify(body) : { css: format(parse(body)), notice: undefined };
 

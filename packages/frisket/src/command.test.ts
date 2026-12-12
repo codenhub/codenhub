@@ -226,6 +226,37 @@ export default {
     );
   });
 
+  it.each([
+    ["property", ["--unused", "@property --gone"]],
+    ["keyframes", ["@keyframes fade"]],
+    ["font-face", ["font-family:Gone"]],
+  ])("drops, with dropUnreferenced: [%j], only what nothing reads of that kind", async (kind, gone) => {
+    const everything = ["--unused", "@property --gone", "@keyframes fade", "font-family:Gone"];
+
+    await writeFile(
+      path.join(project, "tokens.css"),
+      '.btn{color:var(--brand);animation:spin 1s;font:1rem Inter}:root{--brand:navy;--unused:red}@property --gone{syntax:"*";inherits:false}@keyframes spin{to{rotate:1turn}}@keyframes fade{to{opacity:0}}@font-face{font-family:Inter;font-display:swap}@font-face{font-family:Gone;font-display:swap}\n',
+    );
+    await writeFile(path.join(project, "app", "views", "page.html"), '<button class="btn">Save</button>\n');
+    await writeFile(
+      path.join(project, "kinds.config.mjs"),
+      `import { css } from ${JSON.stringify(pathToFileURL(path.resolve("src/index.ts")).href)};
+export default { sources: [css(${JSON.stringify(path.join(project, "tokens.css"))})], dropUnreferenced: [${JSON.stringify(kind)}] };
+`,
+    );
+
+    expect(await build("build", "--config", "kinds.config.mjs", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(0);
+
+    const output = await readOutput();
+
+    expect(output).toContain("--brand:navy");
+    expect(output).toContain("@keyframes spin");
+    expect(output).toContain("font-family:Inter");
+    expect(everything.filter((text) => output.includes(text))).toEqual(
+      everything.filter((text) => !gone.includes(text)),
+    );
+  });
+
   it("writes a report of each selector dropped, the names it lacks, and what dropUnreferenced dropped", async () => {
     await writeFile(
       path.join(project, "widgets.css"),
@@ -1269,9 +1300,29 @@ describe("failures", () => {
       'report is not a file to write; name one, as in report: "frisket-report.json".',
     ],
     [
-      "a dropUnreferenced that is not a boolean",
+      "a dropUnreferenced that is neither a boolean nor a list",
       'export default { sources: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "" }], dropUnreferenced: "yes" };',
-      "dropUnreferenced is not true or false.",
+      'dropUnreferenced is not true, false, or a list of kinds; write it as dropUnreferenced: ["property", "keyframes", "font-face"].',
+    ],
+    [
+      "a dropUnreferenced that is an empty list",
+      'export default { sources: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "" }], dropUnreferenced: [] };',
+      'dropUnreferenced lists no kinds; name one, as in dropUnreferenced: ["keyframes"], or write false.',
+    ],
+    [
+      "a dropUnreferenced that lists an unknown kind",
+      'export default { sources: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "" }], dropUnreferenced: ["variables"] };',
+      'dropUnreferenced holds "variables", which is not a kind; name "property", "keyframes", or "font-face".',
+    ],
+    [
+      "a dropUnreferenced that lists a kind that is not a string",
+      'export default { sources: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "" }], dropUnreferenced: [true] };',
+      'dropUnreferenced holds true, which is not a kind; name "property", "keyframes", or "font-face".',
+    ],
+    [
+      "a dropUnreferenced that lists a kind twice",
+      'export default { sources: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "" }], dropUnreferenced: ["keyframes", "keyframes"] };',
+      'dropUnreferenced lists "keyframes" twice; name each kind once.',
     ],
     [
       "languages that is not an object",

@@ -261,6 +261,25 @@ describe("frisket/vite: an import a source replaces", () => {
     expect(hasRuleFor(css, "card")).toBe(true);
   });
 
+  it("drops, with dropUnreferenced listing kinds, only what nothing reads of those kinds", async () => {
+    await writeFiles({
+      "index.html": PAGE(`<button class="btn">Save</button>`),
+      "main.js": `import "fixture-kit";\n`,
+    });
+
+    const { css } = await build(undefined, {
+      plugins: [
+        frisket({
+          sources: [kit(`:root{--unused:red}.btn{color:navy}@keyframes gone{to{opacity:1}}`)],
+          dropUnreferenced: ["property"],
+        }),
+      ],
+    });
+
+    expect(css).not.toContain("--unused");
+    expect(css).toContain("@keyframes gone");
+  });
+
   it("drops, with dropUnreferenced, the custom properties nothing reads, a project stylesheet included", async () => {
     await writeFiles({
       "index.html": PAGE(`<button class="btn">Save</button>`),

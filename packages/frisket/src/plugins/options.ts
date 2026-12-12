@@ -1,6 +1,7 @@
 import { checkConfig, MIN_NODE_MAJOR, type Shown, shownByKeep } from "../claims.ts";
 import { type LanguageTable, languagesOf } from "../readers.ts";
 import type { Config } from "../source.ts";
+import { kindsOf, type UnreferencedKind } from "../unreferenced.ts";
 import { pluginError } from "./errors.ts";
 
 /* What both plugins take, checked the same way: the content first, so a
@@ -13,7 +14,7 @@ export function readOptions(
   content: readonly string[];
   keep: Shown;
   languages: LanguageTable;
-  dropUnreferenced: boolean;
+  dropUnreferenced: ReadonlySet<UnreferencedKind>;
   report: string | undefined;
 } {
   assertNodeVersion(label, process.versions.node);
@@ -32,7 +33,7 @@ export function readOptions(
       content,
       keep: shownByKeep(keep ?? [], "the configuration"),
       languages: languagesOf(languages ?? {}, "the configuration"),
-      dropUnreferenced: dropUnreferenced === true,
+      dropUnreferenced: kindsOf(dropUnreferenced),
       report: report?.trim(),
     };
   } catch (error) {

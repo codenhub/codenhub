@@ -385,6 +385,26 @@ describe("frisket/postcss: a plain stylesheet", () => {
     expect(css).toBe(`:root{--accent:teal}.widget{animation:pulse 1s}@keyframes pulse{to{opacity:0}}`);
   });
 
+  it("drops, with dropUnreferenced listing kinds, only what nothing reads of those kinds", async () => {
+    await writeFiles({
+      "index.html": `<p class="widget">Hi</p>`,
+      "src/vendor/widgets.css": `:root{--unused:red}.widget{color:red}@keyframes gone{to{opacity:1}}`,
+    });
+
+    const { css } = await run(`@import "./vendor/widgets.css";`, {
+      sources: [cssFile("src/vendor/widgets.css")],
+      dropUnreferenced: ["keyframes"],
+    });
+
+    expect(css).toBe(`:root{--unused:red}.widget{color:red}`);
+  });
+
+  it("rejects a dropUnreferenced that lists an unknown kind", async () => {
+    await expect(
+      run(`.own{color:teal}`, { sources: [kit()], dropUnreferenced: ["variables"] as never }),
+    ).rejects.toThrow('dropUnreferenced holds "variables", which is not a kind');
+  });
+
   it("writes a report of each selector dropped and the names it lacks", async () => {
     await writeFiles({
       "index.html": `<p class="widget">Hi</p>`,

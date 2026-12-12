@@ -14,6 +14,7 @@ import {
   serialize,
   unclosedBlockLines,
 } from "./tree.ts";
+import type { UnreferencedKind } from "./unreferenced.ts";
 
 /**
  * Where a source's CSS is delivered: in place of the imports it names, or as a stylesheet of its
@@ -73,9 +74,10 @@ export interface Config {
   /**
    * Whether to drop the custom properties, `@property`, `@keyframes`, and `@font-face` rules
    * nothing reads: no CSS that stays, and no project file, stylesheets and `<style>` blocks
-   * included, mentions them. Defaults to `false`.
+   * included, mentions them. `true` drops every kind, and a list drops only the kinds it names,
+   * as `["keyframes", "font-face"]`. Defaults to `false`.
    */
-  readonly dropUnreferenced?: boolean;
+  readonly dropUnreferenced?: boolean | readonly UnreferencedKind[];
   /**
    * A JSON file to write what the build removed to, and why: each selector dropped, with the
    * names it lacks, and what `dropUnreferenced` dropped. The command's `--report` takes its place.

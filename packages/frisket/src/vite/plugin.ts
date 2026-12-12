@@ -49,7 +49,7 @@ interface ModuleGraphOf<Module> {
  */
 export function frisket(config: Config): Plugin {
   const { sources, content, keep, languages, dropUnreferenced, report } = readOptions(LABEL, config);
-  const claims = new Claims(sources, { isMentioning: dropUnreferenced, languages });
+  const claims = new Claims(sources, { isMentioning: dropUnreferenced.size > 0, languages });
   const modules: OwnModule[] = sources.flatMap((source) =>
     "module" in source.delivery ? [{ source, name: source.delivery.module, id: cssIdOf(source.delivery.module) }] : [],
   );
@@ -234,6 +234,7 @@ export function frisket(config: Config): Plugin {
         imports,
         modules,
         claims,
+        kinds: dropUnreferenced,
         ...(report !== undefined && { report: path.resolve(config.root, report) }),
         scan: new ProjectScan({
           label: LABEL,

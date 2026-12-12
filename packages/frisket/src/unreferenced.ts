@@ -9,10 +9,24 @@
 import type { Edits, Positions } from "./positions.ts";
 import { hasNested, type Node, parse, serialize, splitTop } from "./tree.ts";
 
+/**
+ * A kind of CSS `dropUnreferenced` can drop: `"property"` for custom properties and `@property`
+ * rules, `"keyframes"` for `@keyframes` rules, and `"font-face"` for `@font-face` rules.
+ */
+export type UnreferencedKind = "property" | "keyframes" | "font-face";
+
+/** Every kind, in the order the report counts them, which `dropUnreferenced: true` drops. */
+export const UNREFERENCED_KINDS: readonly UnreferencedKind[] = ["property", "keyframes", "font-face"];
+
 /** What a build left out, by kind and name, as `{ kind: "keyframes", name: "spin" }`. */
 export interface Dropped {
-  readonly kind: "property" | "keyframes" | "font-face";
+  readonly kind: UnreferencedKind;
   readonly name: string;
+}
+
+/** The kinds a checked `dropUnreferenced` option drops: all for `true`, none for `false` or none given. */
+export function kindsOf(option: boolean | readonly UnreferencedKind[] | undefined): ReadonlySet<UnreferencedKind> {
+  return new Set(option === true ? UNREFERENCED_KINDS : option === false || option === undefined ? [] : option);
 }
 
 // A custom property's name, as `--brand-500`, and a word, as `spin` or `sans`.
@@ -54,13 +68,15 @@ interface Found {
 
 /**
  * `sheets` without what nothing reads, and what was dropped. `names` holds what the project's
- * files and the `keep` option mention, marked as {@link mentionsIn} marks them, and `patterns`
- * keeps each custom property, keyframes name, or font family it matches.
+ * files and the `keep` option mention, marked as {@link mentionsIn} marks them, `patterns`
+ * keeps each custom property, keyframes name, or font family it matches, and a kind missing
+ * from `kinds` all stays.
  */
 export function dropUnreferenced(
   sheets: readonly string[],
   names: ReadonlySet<string>,
   patterns: readonly RegExp[],
+  kinds: ReadonlySet<UnreferencedKind> = new Set(UNREFERENCED_KINDS),
   positions?: readonly (Positions | undefined)[],
 ): { sheets: string[]; dropped: Dropped[] } {
   const trees = sheets.map((css) => parse(css));
@@ -70,7 +86,7 @@ export function dropUnreferenced(
     collect(tree, found);
   }
 
-  const kept = keptOf(found, names, patterns);
+  const kept = keptOf(found, names, patterns, kinds);
   const dropped: Dropped[] = [
     ...[...found.properties]
       .filter((name) => !kept.isProperty(name))
@@ -97,16 +113,23 @@ interface Kept {
 }
 
 // What stays, grown from what the files mention until no kept declaration reads anything more.
-function keptOf(found: Found, names: ReadonlySet<string>, patterns: readonly RegExp[]): Kept {
+function keptOf(
+  found: Found,
+  names: ReadonlySet<string>,
+  patterns: readonly RegExp[],
+  kinds: ReadonlySet<UnreferencedKind>,
+): Kept {
   const properties = new Set([...names].filter((name) => name.startsWith("--")));
   const words = new Set([...names].filter((name) => name.startsWith("~")).map((name) => name.slice(1)));
   const isMatched = (name: string): boolean => patterns.some((pattern) => pattern.test(name));
   const kept: Kept = {
-    isProperty: (name) => properties.has(name) || isMatched(name),
-    isKeyframes: (name) => words.has(name.toLowerCase()) || isMatched(name),
+    isProperty: (name) => !kinds.has("property") || properties.has(name) || isMatched(name),
+    isKeyframes: (name) => !kinds.has("keyframes") || words.has(name.toLowerCase()) || isMatched(name),
     // A family of several words, as "Open Sans", stays when every word of it is read.
     isFont: (family) =>
-      isMatched(family) || [...family.toLowerCase().matchAll(WORD)].every(([word]) => words.has(word)),
+      !kinds.has("font-face") ||
+      isMatched(family) ||
+      [...family.toLowerCase().matchAll(WORD)].every(([word]) => words.has(word)),
   };
   const read = new Set<Declaration>();
   let isGrowing = true;

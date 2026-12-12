@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { dropUnreferenced, mentionsIn } from "./unreferenced.ts";
+import { dropUnreferenced, kindsOf, mentionsIn } from "./unreferenced.ts";
 
 const none = new Set<string>();
 
@@ -99,6 +99,49 @@ describe("dropUnreferenced", () => {
     const css = ":root { --a: 1px; }\n.a { margin: var(--a); }\n";
 
     expect(dropUnreferenced([css], none, [])).toEqual({ sheets: [css], dropped: [] });
+  });
+
+  it.each([
+    [
+      "property",
+      ":root{--used:1px}@keyframes spin{to{opacity:0}}@font-face{font-family:Gone}.a{margin:var(--used)}",
+      [
+        { kind: "property", name: "--unused" },
+        { kind: "property", name: "--gone" },
+      ],
+    ],
+    [
+      "keyframes",
+      ':root{--used:1px;--unused:2px}@property --gone{syntax:"*";inherits:false}@font-face{font-family:Gone}.a{margin:var(--used)}',
+      [{ kind: "keyframes", name: "spin" }],
+    ],
+    [
+      "font-face",
+      ':root{--used:1px;--unused:2px}@property --gone{syntax:"*";inherits:false}@keyframes spin{to{opacity:0}}.a{margin:var(--used)}',
+      [{ kind: "font-face", name: "Gone" }],
+    ],
+  ] as const)("drops only %s when that is the one kind listed", (kind, sheet, dropped) => {
+    const css =
+      ':root{--used:1px;--unused:2px}@property --gone{syntax:"*";inherits:false}@keyframes spin{to{opacity:0}}@font-face{font-family:Gone}.a{margin:var(--used)}';
+
+    expect(dropUnreferenced([css], none, [], new Set([kind]))).toEqual({ sheets: [sheet], dropped });
+  });
+
+  it("keeps what a custom property it keeps reads, when it drops no custom property", () => {
+    const css = ":root{--motion:spin 1s}@keyframes spin{to{opacity:0}}@keyframes fade{to{opacity:1}}";
+
+    expect(dropUnreferenced([css], none, [], new Set(["keyframes"])).sheets).toEqual([
+      ":root{--motion:spin 1s}@keyframes spin{to{opacity:0}}",
+    ]);
+  });
+});
+
+describe("kindsOf", () => {
+  it("reads true as every kind, false or nothing as none, and a list as its kinds", () => {
+    expect([...kindsOf(true)]).toEqual(["property", "keyframes", "font-face"]);
+    expect([...kindsOf(false)]).toEqual([]);
+    expect([...kindsOf(undefined)]).toEqual([]);
+    expect([...kindsOf(["font-face", "property"])]).toEqual(["font-face", "property"]);
   });
 });
 

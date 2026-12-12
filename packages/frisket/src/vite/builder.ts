@@ -9,7 +9,7 @@ import type { Positions } from "../positions.ts";
 import { rebase } from "../rebase.ts";
 import { collectInto, type DroppedSelector, reportOf, writeReport } from "../report.ts";
 import { loadStylesheets, type Source, stylesheetOf } from "../source.ts";
-import { type Dropped, dropUnreferenced } from "../unreferenced.ts";
+import { type Dropped, dropUnreferenced, type UnreferencedKind } from "../unreferenced.ts";
 import { sourceMap } from "./map.ts";
 import { writeIfChanged } from "./output.ts";
 
@@ -48,6 +48,8 @@ interface BuilderOptions {
   scan: ProjectScan;
   claims: Claims;
   maps: boolean;
+  // The kinds `dropUnreferenced` drops; none when it is off.
+  kinds: ReadonlySet<UnreferencedKind>;
   // The report to write after each write, resolved, or none.
   report?: string;
 }
@@ -153,7 +155,7 @@ export class Builder {
   }
 
   async #write(): Promise<Written> {
-    const { claims, imports, modules, scan, report } = this.#options;
+    const { claims, imports, modules, scan, report, kinds } = this.#options;
     const found = claims.split(scan.classes(), scan.patterns());
     const names = scan.names();
 
@@ -218,6 +220,7 @@ export class Builder {
         targets.map(({ css }) => css),
         names,
         scan.patterns(),
+        kinds,
         targets.map((target) => ("file" in target ? target.positions : undefined)),
       );
 
