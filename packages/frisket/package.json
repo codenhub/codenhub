@@ -83,7 +83,7 @@
   },
   "peerDependencies": {
     "lightningcss": ">=1.0.0",
-    "postcss": ">=8.0.0",
+    "postcss": ">=8.1.0",
     "vite": ">=5.0.0"
   },
   "peerDependenciesMeta": {

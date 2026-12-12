@@ -85,7 +85,7 @@ The data stays with each package: which classes exist, their bodies, and their r
 
 `src/postcss.ts` also exports the plugin as `"module.exports"`, which Node.js returns for `require()` of the ES module, as `postcss-load-config` and Next.js's webpack build call it.
 
-`postcss` is an optional peer, `>=8.0.0`.
+`postcss` is an optional peer, `>=8.1.0`: PostCSS 8.0 never runs the `Once` and `OnceExit` hooks the plugin works in ([#972](https://github.com/codenhub/codenhub/issues/972)).
 
 ## Node.js
 
