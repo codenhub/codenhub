@@ -186,6 +186,20 @@ describe("actions", () => {
     expect(await answer.text()).toContain(refusal);
   });
 
+  it("refuses a run for a package the worktree does not report before one for a busy worktree, as the app does", async () => {
+    const base = await serve("running");
+    const answer = await post(base, "/api/runs", { command: "lint", packages: ["@codenhub/nope"], worktree: ROOT });
+    expect(answer.status).toBe(409);
+    expect(await answer.text()).toBe("This worktree's hub does not report @codenhub/nope.");
+  });
+
+  it("refuses to start an environment hub already runs in the worktree, naming its process", async () => {
+    const base = await serve("servers");
+    const answer = await post(base, "/api/servers", { package: "@codenhub/theme", script: "demo", worktree: ROOT });
+    expect(answer.status).toBe(409);
+    expect(await answer.text()).toBe("@codenhub/theme › demo already runs in this worktree, as process 9103.");
+  });
+
   it("refuses a body that is not a JSON object", async () => {
     const base = await serve();
     expect((await fetch(`${base}/api/runs`, { body: "[]", method: "POST" })).status).toBe(400);

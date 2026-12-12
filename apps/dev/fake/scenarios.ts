@@ -643,6 +643,15 @@ export const SCENARIOS: Record<string, Scenario> = {
                 startedAt: starting.startedAt,
                 worktree: ROOT,
               }),
+              // Started from a terminal with hub, so the app neither started it nor keeps its output.
+              server({
+                package: "@codenhub/theme",
+                pid: 9103,
+                ports: [5190],
+                script: "demo",
+                startedAt: ago(now, 90),
+                worktree: ROOT,
+              }),
               server({
                 command: "node astro.js dev",
                 isRegistered: false,
@@ -673,7 +682,8 @@ export const SCENARIOS: Record<string, Scenario> = {
         streaming: ["s1"],
       };
     },
-    description: "Servers starting, running, stopped, failed, ended, found without hub, and from no worktree.",
+    description:
+      "Servers starting, running, stopped, failed, ended, started from a terminal, found without hub, and from no worktree.",
   },
   "release-blocked": {
     build: (now) => {

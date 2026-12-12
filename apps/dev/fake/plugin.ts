@@ -217,12 +217,6 @@ export function createFakeApp({ now = () => new Date(), scenario = DEFAULT_SCENA
     if (command !== RELEASE_COMMAND && !(RUN_COMMANDS as readonly unknown[]).includes(command)) {
       return `The app does not run hub ${String(command)}; it runs ${RUN_COMMANDS.join(", ")}, and ${RELEASE_COMMAND} for a public package.`;
     }
-    const going = data.state.runs.find(
-      (candidate) => candidate.worktree === worktree.path && candidate.exitedAt === null,
-    );
-    if (going !== undefined) {
-      return `hub ${going.command} is still running in this worktree. Stop it or wait for it to end.`;
-    }
     const asked = [...new Set(body.packages)];
     const unknown = asked.find((each) => !worktree.packages?.some(({ package: candidate }) => candidate === each));
     if (unknown !== undefined) {
@@ -231,6 +225,13 @@ export function createFakeApp({ now = () => new Date(), scenario = DEFAULT_SCENA
     const info = asked.length === 1 ? worktree.packages?.find(({ package: each }) => each === asked[0]) : undefined;
     if (command === RELEASE_COMMAND && (info === undefined || info.isPrivate)) {
       return `hub ${RELEASE_COMMAND} reports on one public package; name one this worktree's hub reports.`;
+    }
+    // Checked last, as the app checks it.
+    const going = data.state.runs.find(
+      (candidate) => candidate.worktree === worktree.path && candidate.exitedAt === null,
+    );
+    if (going !== undefined) {
+      return `hub ${going.command} is still running in this worktree. Stop it or wait for it to end.`;
     }
     const id = String((nextId += 1));
     const names = asked.length === 0 ? (worktree.packages ?? []).slice(0, 3).map(({ package: each }) => each) : asked;
@@ -334,6 +335,12 @@ export function createFakeApp({ now = () => new Date(), scenario = DEFAULT_SCENA
       each.worktree === worktree.path && each.package === info.package && each.script === script;
     if (data.state.started.some((each) => isSame(each) && each.exitedAt === null)) {
       return `${info.package} › ${script} is already starting or running from here.`;
+    }
+    const listedAs = data.state.servers.servers.find(
+      (each) => each.isRegistered && each.worktree === worktree.path && each.package === name && each.script === script,
+    );
+    if (listedAs !== undefined) {
+      return `${info.package} › ${script} already runs in this worktree, as process ${listedAs.pid}.`;
     }
     nextId += 1;
     const id = `s${nextId}`;
