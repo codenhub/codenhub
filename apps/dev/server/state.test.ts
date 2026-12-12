@@ -301,6 +301,22 @@ describe("createTracker running checks", () => {
     expect(failedChecks()).toEqual([]);
   });
 
+  it("clears a failed check once a run of the whole worktree passes, and not the reverse", async () => {
+    const { children, tracker } = await ready();
+    const failedChecks = () => tracker.current().attention.map(({ id }) => id);
+    await tracker.startRun({ command: "test", packages: ["@codenhub/error"], worktree: "/repo" });
+    children.at(-1)!.exit(1);
+    await tracker.startRun({ command: "test", packages: [], worktree: "/repo" });
+    children.at(-1)!.exit(0);
+    expect(failedChecks()).toEqual([]);
+
+    await tracker.startRun({ command: "test", packages: [], worktree: "/repo" });
+    children.at(-1)!.exit(1);
+    await tracker.startRun({ command: "test", packages: ["@codenhub/error"], worktree: "/repo" });
+    children.at(-1)!.exit(0);
+    expect(failedChecks()).toEqual(["/repo:run:test:"]);
+  });
+
   it("forgets a failed check once its worktree is removed", async () => {
     const { children, git, tracker } = await ready();
     git.heads.set("/wt", "bbb");

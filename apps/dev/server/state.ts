@@ -25,7 +25,7 @@ import {
   type UnreleasedCommit,
   type Worktree,
 } from "../shared/types.ts";
-import { checkKey, findAttention, isCheckOutcome } from "./attention.ts";
+import { findAttention, isCheckOutcome, recordOutcome } from "./attention.ts";
 import { createFolderOpener, type FolderOpener } from "./editor.ts";
 import {
   listWorktrees,
@@ -318,7 +318,8 @@ export function createTracker(sources: TrackerSources): Tracker {
   let runs: Run[] = [];
   /**
    * The last run of each check that ended with an outcome, by `checkKey`. Kept apart from `runs`, which drops
-   * old runs, so a check that failed needs attention until it passes, however many other runs follow.
+   * old runs, so a check that failed needs attention until it, or a run that covers it, passes, however many
+   * other runs follow.
    */
   const outcomes = new Map<string, Run>();
   /** The last release readiness of each package checked, by worktree and package, with its whole report. */
@@ -859,8 +860,7 @@ export function createTracker(sources: TrackerSources): Tracker {
         );
         const last = runs.find(({ id }) => id === run.id);
         if (last !== undefined && isCheckOutcome(last)) {
-          outcomes.delete(checkKey(last));
-          outcomes.set(checkKey(last), last);
+          recordOutcome(outcomes, last);
         }
         emit();
       };
