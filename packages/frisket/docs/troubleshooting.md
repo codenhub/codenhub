@@ -33,7 +33,7 @@ A rule such as `table { … }`, `#main { … }`, or `[data-state] { … }` ships
 - **A copy of a package's stylesheet is read.** A copy the source does not recognize, such as one you edited, names every class it holds. Leave that folder out of `--content`, or ignore it.
 - **The rule needs nothing `frisket` checks.** `body`, `:root`, `[open]`, `@font-face`, `@keyframes`, and `@property` always stay, since every page has a body and a root, and the browser sets `open` itself.
 - **A class inside `:not()` or `:where()`.** `.card:not(.flush)` needs only `card`. A rule is dropped only when a class it requires is missing.
-- **The stylesheet is not imported the way the source replaces.** Under Vite and PostCSS, a stylesheet ships trimmed only through an import the source lists: `@codenhub/styles` but not a path into its `dist/` folder, and a `css(file)` file by an import that reaches that same file. Import it by the name the source replaces, or, for a Sass `pkg:` URL, as a plain `@use "@codenhub/styles"`.
+- **The import misses the source.** Import a package by the name its source replaces, as `@codenhub/styles` or, for a Sass `pkg:` URL, a plain `@use "@codenhub/styles"`. A path into its `dist/` folder misses it. For `css(file)`, check that the import reaches that same file. If PostCSS processes the file directly, pass its path as `from` so the plugin can match it.
 
 ## A content entry matches no file
 

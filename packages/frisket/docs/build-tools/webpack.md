@@ -40,7 +40,9 @@ export default {
 };
 ```
 
-Put `postcss-loader` last in the rule for CSS, so it runs first, and keep the build output out of the watcher. The `.cjs` extension keeps this config CommonJS in a project whose `package.json` sets `"type": "module"`, and webpack finds it on its own:
+Put `postcss-loader` last in the rule for CSS, so it runs first, and keep the build output out of the watcher. The `.cjs` extension keeps this config CommonJS in a project whose `package.json` sets `"type": "module"`, and webpack finds it on its own.
+
+Replace your project's webpack config with this file. Delete a `webpack.config.js` if your project has one, such as the one `create-webpack-app` generates: webpack loads `webpack.config.js` before `webpack.config.cjs`, so this file would be ignored and the stylesheet would ship whole.
 
 ```js
 // webpack.config.cjs
@@ -63,16 +65,11 @@ module.exports = {
 };
 ```
 
-Import the stylesheet from a stylesheet your JavaScript imports:
-
-```css
-/* src/app.css */
-@import "./widgets.css";
-```
+Import the listed stylesheet directly from JavaScript. If your rules live in `src/app.css`, list `css("./src/app.css")` and keep your usual import of that file.
 
 ```js
 // src/index.js
-import "./app.css";
+import "./widgets.css";
 ```
 
 ## Check it

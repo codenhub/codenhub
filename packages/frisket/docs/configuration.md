@@ -250,7 +250,7 @@ A stylesheet's source _replaces_ the stylesheet: wherever it would have shipped,
 
 - **The command** writes the trimmed copy into its one output file, at the source's place in `sources`.
 - **The Vite plugin** resolves each import of the file, from JavaScript or from CSS, to the trimmed copy. An import is matched by the file it reaches, so `./vendor/widgets.css` from one folder and `../vendor/widgets.css` from another both get it, while a different file that happens to be named `widgets.css` is left alone.
-- **The PostCSS plugin** replaces each `@import` of the file, by the path it reaches from the importing stylesheet, with the trimmed rules.
+- **The PostCSS plugin** trims the file in place when PostCSS processes it directly. It also replaces each `@import` that reaches the file from another stylesheet with the trimmed rules.
 
 On every route, each relative path the stylesheet names in an `@import` or a `url()` is rewritten so it still reaches the same file from where the copy lands. A `url(./badge.svg)` beside `widgets.css` keeps finding `badge.svg` from `static/app.css`. A `data:` URL, a path from the root such as `/fonts/a.woff2`, and a full URL such as `https://…` are left as written.
 

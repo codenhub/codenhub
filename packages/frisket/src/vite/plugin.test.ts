@@ -9,6 +9,7 @@ import type * as Vite from "vite";
 import type { InlineConfig, Logger, Plugin, ViteDevServer } from "vite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { frisket as postcssFrisket } from "../postcss/plugin.ts";
 import { type Config, css as cssFile, type Source } from "../source.ts";
 import { parse, purge, serialize } from "../tree.ts";
 import frisket from "../vite.ts";
@@ -415,6 +416,22 @@ describe("frisket/vite: a plain stylesheet", () => {
     });
 
     const { css } = await build([cssFile("src/vendor/widgets.css")]);
+
+    expect(hasRuleFor(css, "widget")).toBe(true);
+    expect(hasRuleFor(css, "gadget")).toBe(false);
+  });
+
+  it("hands PostCSS the trimmed copy of a JavaScript import, so frisket/postcss does not scan again", async () => {
+    await writeFiles({
+      "index.html": PAGE(`<p class="widget">Hi</p>`, "/src/main.js"),
+      "src/main.js": `import "./vendor/widgets.css";`,
+      "src/vendor/widgets.css": WIDGETS,
+    });
+    const sources = [cssFile("src/vendor/widgets.css")];
+    // A second scan would fail on the unmatched content entry.
+    const { css } = await build(sources, {
+      css: { postcss: { plugins: [postcssFrisket({ sources, content: ["missing/*"] })] } },
+    });
 
     expect(hasRuleFor(css, "widget")).toBe(true);
     expect(hasRuleFor(css, "gadget")).toBe(false);

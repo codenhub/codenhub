@@ -418,7 +418,7 @@ A stylesheet's source _replaces_ the stylesheet: wherever it would have shipped,
 
 - **The command** writes the trimmed copy into its one output file, at the source's place in `sources`.
 - **The Vite plugin** resolves each import of the file, from JavaScript or from CSS, to the trimmed copy. An import is matched by the file it reaches, so `./vendor/widgets.css` from one folder and `../vendor/widgets.css` from another both get it, while a different file that happens to be named `widgets.css` is left alone.
-- **The PostCSS plugin** replaces each `@import` of the file, by the path it reaches from the importing stylesheet, with the trimmed rules.
+- **The PostCSS plugin** trims the file in place when PostCSS processes it directly. It also replaces each `@import` that reaches the file from another stylesheet with the trimmed rules.
 
 On every route, each relative path the stylesheet names in an `@import` or a `url()` is rewritten so it still reaches the same file from where the copy lands. A `url(./badge.svg)` beside `widgets.css` keeps finding `badge.svg` from `static/app.css`. A `data:` URL, a path from the root such as `/fonts/a.woff2`, and a full URL such as `https://…` are left as written.
 
@@ -947,7 +947,7 @@ A source that fails is named in the message, as described in [The command](docs/
 
 # PostCSS plugin
 
-`frisket/postcss` is for a build that runs PostCSS but not Vite: `postcss-cli`, a webpack `postcss-loader`, or a framework that reads `postcss.config.mjs`. It replaces each `@import` a source replaces with the trimmed rules, right where the import stood, so the output is plain CSS whether or not an import inliner runs after it.
+`frisket/postcss` is for a build that runs PostCSS but not Vite, such as `postcss-cli`, a webpack `postcss-loader`, or a framework that reads `postcss.config.mjs`. It trims a stylesheet you list with `css(file)` when PostCSS processes that file. It also puts the trimmed rules where an `@import` a source replaces stood, so the output is plain CSS whether or not an import inliner runs after it.
 
 ## Setup
 
@@ -967,7 +967,9 @@ export default {
 
 **It goes before `postcss-import`.** `postcss-import` inlines every `@import` it can resolve, so after it runs there is no import left for `frisket` to replace, and the full stylesheet ships. `postcss-import` itself is optional: without it, the imports `frisket` does not replace stay as `@import` rules for the browser or the next tool to load.
 
-Then import as before:
+If your JavaScript imports `./app.css`, list `css("./src/app.css")` in `sources` and keep that import. The plugin trims `src/app.css` in place. With the PostCSS API, pass the file's path as `from` so the plugin knows which file it has.
+
+The stylesheet can itself import another listed file.
 
 ```css
 /* src/app.css */
@@ -978,7 +980,7 @@ Then import as before:
 }
 ```
 
-With `css("./src/vendor/widgets.css")` among the sources, the `@import` becomes the rules of `widgets.css` that your files use.
+With `css("./src/vendor/widgets.css")` among the sources, the `@import` becomes the rules of `widgets.css` that your files use. List both files and the plugin trims each once, keeping `.page` only if your files use it or `keep` names it.
 
 ### A framework that names plugins
 
@@ -1004,7 +1006,7 @@ When you enable source maps in PostCSS, for example with `map: { inline: false }
 
 A source with a stylesheet of its own, such as `@codenhub/icons`, has its CSS appended to the end of each stylesheet that imports the import it follows, `@codenhub/icons` there. Import it from one stylesheet, and its CSS arrives once.
 
-A stylesheet that imports nothing any source replaces or follows is left alone, and the plugin reads no file for it.
+An unlisted stylesheet that imports nothing any source replaces or follows needs no project scan. Your global stylesheet can be trimmed while a component's CSS module stays whole.
 
 ## The import-order rules
 
@@ -1054,7 +1056,7 @@ It has no build output folder to leave out, as Vite's plugin does. If your build
 
 So that a watching bundler runs the stylesheet again when a template changes, the plugin reports the working directory and each `content` entry's folder to it as directory dependencies, and each other file it read, such as a `.gitignore` above the project, as a file dependency. A bundler that honors PostCSS dependency messages, as webpack's `postcss-loader` and Vite do, rebuilds on its own.
 
-A `css(file)` source reads its stylesheet again on every run, so an edit to that stylesheet shows up on the next run, as an edit to the files that name its classes does.
+For the file PostCSS is processing, the plugin trims the rules it receives, including changes an earlier plugin made. It reads imported stylesheets from disk again on each run.
 
 If a `css(file)` stylesheet ends with [an unclosed block](docs/troubleshooting.md#a-block-is-never-closed), the plugin adds a warning to `result.warnings()` and continues.
 
@@ -1347,7 +1349,7 @@ A rule such as `table { … }`, `#main { … }`, or `[data-state] { … }` ships
 - **A copy of a package's stylesheet is read.** A copy the source does not recognize, such as one you edited, names every class it holds. Leave that folder out of `--content`, or ignore it.
 - **The rule needs nothing `frisket` checks.** `body`, `:root`, `[open]`, `@font-face`, `@keyframes`, and `@property` always stay, since every page has a body and a root, and the browser sets `open` itself.
 - **A class inside `:not()` or `:where()`.** `.card:not(.flush)` needs only `card`. A rule is dropped only when a class it requires is missing.
-- **The stylesheet is not imported the way the source replaces.** Under Vite and PostCSS, a stylesheet ships trimmed only through an import the source lists: `@codenhub/styles` but not a path into its `dist/` folder, and a `css(file)` file by an import that reaches that same file. Import it by the name the source replaces, or, for a Sass `pkg:` URL, as a plain `@use "@codenhub/styles"`.
+- **The import misses the source.** Import a package by the name its source replaces, as `@codenhub/styles` or, for a Sass `pkg:` URL, a plain `@use "@codenhub/styles"`. A path into its `dist/` folder misses it. For `css(file)`, check that the import reaches that same file. If PostCSS processes the file directly, pass its path as `from` so the plugin can match it.
 
 ## A content entry matches no file
 
@@ -1396,7 +1398,7 @@ Write a [report](docs/configuration.md#report), as `frisket build --report frisk
 
 Your build tool already runs Vite, runs PostCSS, or runs neither. That decides how `frisket` joins it, and the pages here show the setup for each tool, down to the file names it reads. Each one was tried on a fresh project made with the tool's own starter: a production build kept the rule of a class a page uses and dropped one no file names, and a build without `frisket` shipped both, so the test meant something.
 
-Every page uses the running example of [the overview](docs/index.md#quick-start): a stylesheet of your own, `widgets.css`, holding `.widget` and `.gadget`, and a page that shows only `widget`.
+Every page uses the running example of [the overview](docs/index.md#quick-start), a stylesheet of your own holding `.widget` and `.gadget`, and a page that shows only `widget`. The stylesheet is `widgets.css` in most examples and `app/globals.css` in Next.js.
 
 | Tool                         | Route             | Tried with           | Page                            |
 | ---------------------------- | ----------------- | -------------------- | ------------------------------- |
@@ -1777,18 +1779,18 @@ Install `frisket`. Next.js brings its own `postcss`, so nothing else is needed:
 npm install -D frisket
 ```
 
-List your stylesheet in `frisket.config.mjs`, at the project root:
+List the global stylesheet in `frisket.config.mjs` at the project root. Put the example's `.widget` and `.gadget` rules in `app/globals.css`.
 
 ```js
 // frisket.config.mjs
 import { css } from "frisket";
 
 export default {
-  sources: [css("./app/widgets.css")],
+  sources: [css("./app/globals.css")],
 };
 ```
 
-Name the plugin in `postcss.config.mjs`, with empty options:
+Create `postcss.config.mjs`, which the template without Tailwind CSS does not have, and name the plugin with empty options:
 
 ```js
 // postcss.config.mjs
@@ -1797,24 +1799,22 @@ export default {
 };
 ```
 
-Import the stylesheet from a stylesheet, as the first line of `app/globals.css`:
+Keep the template's import in the root layout. Next.js passes `globals.css` to PostCSS, where `frisket` trims it in place.
 
-```css
-/* app/globals.css */
-@import "./widgets.css";
+```tsx
+// app/layout.tsx
+import "./globals.css";
 ```
-
-Keep importing `globals.css` from `app/layout.tsx`, as the template does.
 
 ## Check it
 
-Run `npm run build`. The stylesheet under `.next/static/chunks/` holds the `.widget` rule and no `.gadget`. `next build --webpack` gives the same.
+Run `npm run build`. The stylesheet under `.next/static/chunks/` holds the `.widget` rule and no `.gadget`. `next build --webpack` gives the same, with the stylesheet under `.next/static/css/`.
 
 `npm run dev` trims too, with Turbopack or `--webpack`, and a class you add to a page gets its rule a moment later, even from a file no page imports.
 
 ## What to know
 
-**Import it from CSS, not from JavaScript.** The plugin replaces an `@import` inside a stylesheet PostCSS processes. An `import "./widgets.css"` in `layout.tsx` hands Next.js the file itself, which ships whole, `.gadget` included.
+**Only list the stylesheets you want trimmed.** A component's CSS module stays whole unless you list it too.
 
 **Keep `.next` ignored.** The plugin reads every file under the project that `.gitignore` does not exclude. The template's `.gitignore` already lists `/.next/`; keep it there.
 
@@ -1860,7 +1860,9 @@ export default {
 };
 ```
 
-Put `postcss-loader` last in the rule for CSS, so it runs first, and keep the build output out of the watcher. The `.cjs` extension keeps this config CommonJS in a project whose `package.json` sets `"type": "module"`, and webpack finds it on its own:
+Put `postcss-loader` last in the rule for CSS, so it runs first, and keep the build output out of the watcher. The `.cjs` extension keeps this config CommonJS in a project whose `package.json` sets `"type": "module"`, and webpack finds it on its own.
+
+Replace your project's webpack config with this file. Delete a `webpack.config.js` if your project has one, such as the one `create-webpack-app` generates: webpack loads `webpack.config.js` before `webpack.config.cjs`, so this file would be ignored and the stylesheet would ship whole.
 
 ```js
 // webpack.config.cjs
@@ -1883,16 +1885,11 @@ module.exports = {
 };
 ```
 
-Import the stylesheet from a stylesheet your JavaScript imports:
-
-```css
-/* src/app.css */
-@import "./widgets.css";
-```
+Import the listed stylesheet directly from JavaScript. If your rules live in `src/app.css`, list `css("./src/app.css")` and keep your usual import of that file.
 
 ```js
 // src/index.js
-import "./app.css";
+import "./widgets.css";
 ```
 
 ## Check it
@@ -1917,11 +1914,11 @@ Run `npx webpack --mode production`. `dist/main.css` holds the `.widget` rule an
 
 # Rspack
 
-Rspack takes webpack's `postcss-loader`, so `frisket` joins it as [the PostCSS plugin](docs/postcss.md), with Rspack's built-in CSS support in place of `css-loader`. Tried with Rspack 2.3.7 and `postcss-loader` 8.2.2. For a project made with Rsbuild, which wraps Rspack, see [Rsbuild](docs/build-tools/rsbuild.md) instead.
+Rspack takes webpack's `postcss-loader`, so `frisket` joins it as [the PostCSS plugin](docs/postcss.md), with Rspack's built-in CSS support in place of `css-loader`. Tried with Rspack 2.3.7 and `postcss-loader` 8.2.2, on the `vanilla` template of `create-rspack`, with `rspack build`, `rspack build --watch`, and `rspack dev`. For a project made with Rsbuild, which wraps Rspack, see [Rsbuild](docs/build-tools/rsbuild.md) instead.
 
 ## Setup
 
-Install `frisket` beside the loader:
+Install `frisket` and `postcss` beside the loader:
 
 ```sh
 npm install -D frisket postcss postcss-loader
@@ -1951,32 +1948,23 @@ export default {
 };
 ```
 
-Give CSS the `css` type with `postcss-loader`, and keep the build output out of the watcher:
+Add `postcss-loader` to the CSS rule your config already has, and keep the build output out of the watcher. In a project from `create-rspack`, that is `rspack.config.js`:
 
 ```js
-// rspack.config.mjs
-import { defineConfig } from "@rspack/cli";
-
-export default defineConfig({
-  entry: "./src/index.js",
-  output: { clean: true },
-  watchOptions: { ignored: "**/dist" },
-  module: {
-    rules: [{ test: /\.css$/, use: ["postcss-loader"], type: "css" }],
-  },
-});
+// rspack.config.js
+watchOptions: { ignored: "**/dist" },
+module: {
+  rules: [{ test: /\.css$/, use: ["postcss-loader"], type: "css/auto" }, /* … */],
+},
 ```
 
-Import the stylesheet from a stylesheet your JavaScript imports:
+Rspack loads `rspack.config.js` before `rspack.config.mjs`, so a second config file beside it is ignored.
 
-```css
-/* src/app.css */
-@import "./widgets.css";
-```
+Import the listed stylesheet directly from JavaScript. If your rules live in `src/app.css`, list `css("./src/app.css")` and keep your usual import of that file.
 
 ```js
 // src/index.js
-import "./app.css";
+import "./widgets.css";
 ```
 
 ## Check it
@@ -2033,11 +2021,11 @@ export default {
 };
 ```
 
-Import the stylesheet from the template's stylesheet:
+Import the stylesheet directly from your JavaScript. To trim the template's `src/index.css` too, add `css("./src/index.css")` to `sources` and keep its usual import.
 
-```css
-/* src/index.css */
-@import "./widgets.css";
+```js
+// src/index.js
+import "./widgets.css";
 ```
 
 ## Check it
@@ -2054,7 +2042,7 @@ Run `npm run build`. The stylesheet under `dist/static/css/` holds the `.widget`
 
 # Parcel
 
-Parcel runs PostCSS when the project has a PostCSS config, so `frisket` joins it as [the PostCSS plugin](docs/postcss.md). Parcel prefers a JSON config, which names the plugin, and the plugin then loads your `frisket.config.mjs` itself. Tried with Parcel 2.16.4, building an HTML page.
+Parcel runs PostCSS when the project has a PostCSS config, so `frisket` joins it as [the PostCSS plugin](docs/postcss.md). Parcel prefers a JSON config, which names the plugin, and the plugin then loads your `frisket.config.mjs` itself. Tried with Parcel 2.16.4, on the `vanilla` template of `create-parcel`, building an HTML page.
 
 ## Setup
 
@@ -2085,16 +2073,11 @@ Name the plugin in `.postcssrc.json`, with empty options:
 }
 ```
 
-Import the stylesheet from the stylesheet your page links:
-
-```css
-/* src/styles.css */
-@import "./widgets.css";
-```
+Link the listed stylesheet directly from the page. An `import "./widgets.css"` in `src/index.js` works too if the page loads that script instead.
 
 ```html
 <!-- src/index.html -->
-<link rel="stylesheet" href="./styles.css" />
+<link rel="stylesheet" href="./widgets.css" />
 <p class="widget">Hello</p>
 ```
 

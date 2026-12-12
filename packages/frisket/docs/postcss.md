@@ -6,7 +6,7 @@ order: 5
 
 # PostCSS plugin
 
-`frisket/postcss` is for a build that runs PostCSS but not Vite: `postcss-cli`, a webpack `postcss-loader`, or a framework that reads `postcss.config.mjs`. It replaces each `@import` a source replaces with the trimmed rules, right where the import stood, so the output is plain CSS whether or not an import inliner runs after it.
+`frisket/postcss` is for a build that runs PostCSS but not Vite, such as `postcss-cli`, a webpack `postcss-loader`, or a framework that reads `postcss.config.mjs`. It trims a stylesheet you list with `css(file)` when PostCSS processes that file. It also puts the trimmed rules where an `@import` a source replaces stood, so the output is plain CSS whether or not an import inliner runs after it.
 
 ## Setup
 
@@ -26,7 +26,9 @@ export default {
 
 **It goes before `postcss-import`.** `postcss-import` inlines every `@import` it can resolve, so after it runs there is no import left for `frisket` to replace, and the full stylesheet ships. `postcss-import` itself is optional: without it, the imports `frisket` does not replace stay as `@import` rules for the browser or the next tool to load.
 
-Then import as before:
+If your JavaScript imports `./app.css`, list `css("./src/app.css")` in `sources` and keep that import. The plugin trims `src/app.css` in place. With the PostCSS API, pass the file's path as `from` so the plugin knows which file it has.
+
+The stylesheet can itself import another listed file.
 
 ```css
 /* src/app.css */
@@ -37,7 +39,7 @@ Then import as before:
 }
 ```
 
-With `css("./src/vendor/widgets.css")` among the sources, the `@import` becomes the rules of `widgets.css` that your files use.
+With `css("./src/vendor/widgets.css")` among the sources, the `@import` becomes the rules of `widgets.css` that your files use. List both files and the plugin trims each once, keeping `.page` only if your files use it or `keep` names it.
 
 ### A framework that names plugins
 
@@ -63,7 +65,7 @@ When you enable source maps in PostCSS, for example with `map: { inline: false }
 
 A source with a stylesheet of its own, such as `@codenhub/icons`, has its CSS appended to the end of each stylesheet that imports the import it follows, `@codenhub/icons` there. Import it from one stylesheet, and its CSS arrives once.
 
-A stylesheet that imports nothing any source replaces or follows is left alone, and the plugin reads no file for it.
+An unlisted stylesheet that imports nothing any source replaces or follows needs no project scan. Your global stylesheet can be trimmed while a component's CSS module stays whole.
 
 ## The import-order rules
 
@@ -113,7 +115,7 @@ It has no build output folder to leave out, as Vite's plugin does. If your build
 
 So that a watching bundler runs the stylesheet again when a template changes, the plugin reports the working directory and each `content` entry's folder to it as directory dependencies, and each other file it read, such as a `.gitignore` above the project, as a file dependency. A bundler that honors PostCSS dependency messages, as webpack's `postcss-loader` and Vite do, rebuilds on its own.
 
-A `css(file)` source reads its stylesheet again on every run, so an edit to that stylesheet shows up on the next run, as an edit to the files that name its classes does.
+For the file PostCSS is processing, the plugin trims the rules it receives, including changes an earlier plugin made. It reads imported stylesheets from disk again on each run.
 
 If a `css(file)` stylesheet ends with [an unclosed block](troubleshooting.md#a-block-is-never-closed), the plugin adds a warning to `result.warnings()` and continues.
 

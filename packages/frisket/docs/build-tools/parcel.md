@@ -6,7 +6,7 @@ order: 10
 
 # Parcel
 
-Parcel runs PostCSS when the project has a PostCSS config, so `frisket` joins it as [the PostCSS plugin](../postcss.md). Parcel prefers a JSON config, which names the plugin, and the plugin then loads your `frisket.config.mjs` itself. Tried with Parcel 2.16.4, building an HTML page.
+Parcel runs PostCSS when the project has a PostCSS config, so `frisket` joins it as [the PostCSS plugin](../postcss.md). Parcel prefers a JSON config, which names the plugin, and the plugin then loads your `frisket.config.mjs` itself. Tried with Parcel 2.16.4, on the `vanilla` template of `create-parcel`, building an HTML page.
 
 ## Setup
 
@@ -37,16 +37,11 @@ Name the plugin in `.postcssrc.json`, with empty options:
 }
 ```
 
-Import the stylesheet from the stylesheet your page links:
-
-```css
-/* src/styles.css */
-@import "./widgets.css";
-```
+Link the listed stylesheet directly from the page. An `import "./widgets.css"` in `src/index.js` works too if the page loads that script instead.
 
 ```html
 <!-- src/index.html -->
-<link rel="stylesheet" href="./styles.css" />
+<link rel="stylesheet" href="./widgets.css" />
 <p class="widget">Hello</p>
 ```
 

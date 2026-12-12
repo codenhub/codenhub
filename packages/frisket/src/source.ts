@@ -101,8 +101,11 @@ interface Stylesheet {
   readonly file: string;
   /** The classes the stylesheet defines, read the first time they are needed. */
   classes(): ReadonlySet<string>;
-  /** Reads the file again, with each `@compose` in it expanded from `sources`. */
-  load(sources: readonly Source[], onNotice?: (notice: string) => void): Promise<void>;
+  /**
+   * Reads the file again, or takes `text` in its place, as PostCSS hands the plugin the file it
+   * processes, with each `@compose` in it expanded from `sources`.
+   */
+  load(sources: readonly Source[], onNotice?: (notice: string) => void, text?: string): Promise<void>;
   /** The source's CSS for `found`, telling `onDrop` each selector it removes, for the report. */
   cssReporting(found: ReadonlySet<string>, onDrop?: OnDrop, edits?: Edits): string;
   positions(): Positions;
@@ -209,8 +212,8 @@ export function css(file: string, options: CssOptions = {}): Source {
       return classes;
     },
     positions: () => new Positions(text, expansion),
-    async load(sources, onNotice) {
-      const read = readText();
+    async load(sources, onNotice, given) {
+      const read = given ?? readText();
       const edits = new Edits();
 
       // Expansion can move the opening brace or supply the missing closing brace.
