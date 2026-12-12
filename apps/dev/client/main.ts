@@ -60,7 +60,7 @@ import {
   type Status,
 } from "./describe.ts";
 import {
-  canStop,
+  canStopRow,
   canStopRun,
   environmentRow,
   flaggedWorktrees,
@@ -1289,12 +1289,13 @@ function stateCell(row: ServerRow): HTMLElement {
     : statusNode(status);
 }
 
-function rowActions(context: Context, { server, started }: ServerRow, where: string): HTMLElement {
+function rowActions(context: Context, row: ServerRow, where: string): HTMLElement {
+  const { server, started } = row;
   return element(
     "span",
     "row-actions",
     ...(started === null ? [] : [link(at(context, { name: "output", id: started.id }), "text-button", "Output")]),
-    ...(server === null || !canStop(server) ? [] : [stopButton(server, where)]),
+    ...(server === null || !canStopRow(row) ? [] : [stopButton(server, where)]),
   );
 }
 

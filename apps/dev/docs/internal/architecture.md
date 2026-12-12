@@ -172,7 +172,7 @@ The address chooses the scenario, as `?scenario=<name>`, and the terminal lists 
 - `old-hub`: a worktree whose `hub` predates `hub info`, and servers that cannot be listed.
 - `reading`: the first seconds after the app starts, nothing read yet.
 - `running`: a check streaming output and a stopped one in the main checkout; in a branch, a release readiness check under way, which has no steps, a failed check, one that ended without an exit code, one over several packages whose steps warned, were skipped, and timed out, and one from a `hub` without step events; and one stopping in another branch.
-- `servers`: servers starting, running, stopped, failed, ended, ended by a signal without an exit code, started from a terminal, found without `hub`, and from no worktree.
+- `servers`: servers starting, running, stopping while still listening, stopped, failed, ended, ended by a signal without an exit code, started from a terminal, found without `hub`, and from no worktree.
 - `release-blocked`: a release readiness check with blocked preconditions.
 - `release-ready`: release readiness at every other stage, ready to tag, released, and release tags unreadable, a check that failed before it reported, and GitHub read with nothing open.
 - `many`: twenty worktrees, for density, one detached and one not compared with `main`.

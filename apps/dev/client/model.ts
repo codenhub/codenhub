@@ -12,7 +12,7 @@ import type {
   Worktree,
 } from "../shared/types.ts";
 import { RELEASE_COMMAND } from "../shared/types.ts";
-import { describeRelease, describeReleaseStatus, describeWorktree, shortName } from "./describe.ts";
+import { describeRelease, describeReleaseStatus, describeWorktree, serverStateOf, shortName } from "./describe.ts";
 
 /** Packages a set of labels names with `pkg:<short name>`. */
 function fromLabels(labels: readonly string[], byShortName: ReadonlyMap<string, string>): string[] {
@@ -256,6 +256,11 @@ export function isRunning(row: ServerRow): boolean {
  */
 export function canStop(server: Pick<Server, "isRegistered" | "worktree">): boolean {
   return server.isRegistered || server.worktree !== null;
+}
+
+/** Whether a server row offers Stop: `hub stop` takes its server, and the app was not asked to stop it already. */
+export function canStopRow(row: ServerRow): boolean {
+  return row.server !== null && canStop(row.server) && serverStateOf(row) !== "stopping";
 }
 
 /** Whether a run can be stopped: it is under way, and was not asked to stop already. */

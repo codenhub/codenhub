@@ -6,6 +6,7 @@ import type { AttentionItem } from "../shared/types.ts";
 import { describeWorktree } from "./describe.ts";
 import {
   canStop,
+  canStopRow,
   canStopRun,
   environmentRow,
   flaggedWorktrees,
@@ -362,6 +363,16 @@ describe("canStop", () => {
 
   it("refuses a server found running outside every worktree, which hub stop leaves running", () => {
     expect(canStop(server({ isRegistered: false, worktree: null }))).toBe(false);
+  });
+});
+
+describe("canStopRow", () => {
+  it("offers to stop a server hub stop takes, until it was asked to stop", () => {
+    expect(canStopRow({ server: server(), started: null })).toBe(true);
+    expect(canStopRow({ server: server(), started: started() })).toBe(true);
+    expect(canStopRow({ server: server(), started: started({ isStopped: true }) })).toBe(false);
+    expect(canStopRow({ server: server({ isRegistered: false, worktree: null }), started: null })).toBe(false);
+    expect(canStopRow({ server: null, started: started() })).toBe(false);
   });
 });
 
