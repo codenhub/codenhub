@@ -231,8 +231,16 @@ export default { sources: [css(${JSON.stringify(path.join(project, "widgets.css"
       frisket: "report",
       summary: "Dropped 2 selectors, 1 custom property and 1 @keyframes rule.",
       selectors: [
-        { source: path.join(project, "widgets.css"), selector: ".card", missing: [".card"] },
-        { source: path.join(project, "widgets.css"), selector: "table td", missing: ["table", "td"] },
+        {
+          source: path.join(project, "widgets.css"),
+          selector: ".card",
+          missing: [".card"],
+        },
+        {
+          source: path.join(project, "widgets.css"),
+          selector: "table td",
+          missing: ["table", "td"],
+        },
       ],
       unreferenced: [
         { kind: "property", name: "--unused" },
@@ -419,7 +427,11 @@ export default { sources: [css(${JSON.stringify(path.join(project, "app.src.css"
       log: { name: string; found: string[]; entry: unknown }[];
     };
 
-    expect(log.at(-2)).toEqual({ name: "styles", found: ["btn", "primary"], entry: undefined });
+    expect(log.at(-2)).toEqual({
+      name: "styles",
+      found: ["btn", "primary"],
+      entry: undefined,
+    });
     expect(log.at(-1)).toEqual({ name: "icons", found: [], entry: undefined });
   });
 
@@ -472,6 +484,27 @@ export default { sources: [css(${JSON.stringify(path.join(project, "app.src.css"
     expect(stderr[0]).toBe(
       `frisket: --config ${name}: output is not a file to write; name a stylesheet, as in output: "static/app.css".`,
     );
+  });
+
+  it("trims each stylesheet the command names, with no config", async () => {
+    await rm(path.join(project, "frisket.config.mjs"));
+    await mkdir(path.join(project, "vendor"));
+    await writeFile(path.join(project, "vendor", "kit.css"), ".btn{color:red}.card{color:blue}");
+    await writeFile(path.join(project, "site.css"), ".primary{color:green}.unused{color:gray}");
+
+    expect(await build("build", "vendor/kit.css", "site.css", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(0);
+
+    const css = await readOutput();
+
+    expect(css).toMatch(/\.btn\{color:red\}[^]*\.primary\{color:green\}/);
+    expect(css).not.toMatch(/card|unused/);
+  });
+
+  it("adds each stylesheet the command names after the config's sources", async () => {
+    await writeFile(path.join(project, "site.css"), ".primary{color:green}");
+
+    expect(await build("build", "site.css", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(0);
+    expect(await readOutput()).toMatch(/--styles:1[^]*\.primary\{color:green\}/);
   });
 
   it.each(["frisket.config.js", "frisket.config.mjs"])("reads %s from the working directory", async (name) => {
@@ -590,7 +623,10 @@ export default { sources: [css(${JSON.stringify(path.join(project, "app.src.css"
   });
 
   it("writes the stylesheet as the sources return it, and says why, without Lightning CSS", async () => {
-    vi.mocked(minify).mockImplementationOnce(async (css) => ({ css, notice: NOT_MINIFIED }));
+    vi.mocked(minify).mockImplementationOnce(async (css) => ({
+      css,
+      notice: NOT_MINIFIED,
+    }));
 
     expect(await build("build", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(0);
 
@@ -730,6 +766,22 @@ describe("--watch", () => {
     expect(await done).toBe(0);
   });
 
+  it("builds again when a stylesheet the command names changes, with no config", async () => {
+    const sheet = path.join(root, "vendor", "widgets.css");
+
+    await rm(path.join(project, "frisket.config.mjs"));
+    await mkdir(path.dirname(sheet));
+    await writeFile(sheet, ".btn{color:red}\n");
+    const { stop, done } = await watching(sheet, "-c", "app/views/**/*.html", "-o", "app.css");
+
+    await writeFile(sheet, ".btn{color:blue}\n");
+    await vi.waitFor(async () => expect(await readOutput()).toContain("color:blue"), { timeout: 5000 });
+
+    stop.abort();
+    expect(await done).toBe(0);
+    expect(stderr).toEqual([]);
+  });
+
   it("prints a failed build's error, keeps the last stylesheet, and keeps watching", async () => {
     const { stop, done } = await watching("-c", "app/views/*.html", "-o", "app.css");
     const page = path.join(project, "app", "views", "show.html");
@@ -790,7 +842,10 @@ describe("build()", () => {
   });
 
   it("returns what the command would print on stderr as notices", async () => {
-    vi.mocked(minify).mockImplementationOnce(async (css) => ({ css, notice: NOT_MINIFIED }));
+    vi.mocked(minify).mockImplementationOnce(async (css) => ({
+      css,
+      notice: NOT_MINIFIED,
+    }));
 
     const { notices } = await buildCss(
       { sources: await sourcesOf("api") },
@@ -817,7 +872,11 @@ describe("build()", () => {
 
     const { css } = await buildCss(
       { sources: await sourcesOf("api") },
-      { cwd: project, content: ["app/views/**/*.html"], output: "app/views/built.html" },
+      {
+        cwd: project,
+        content: ["app/views/**/*.html"],
+        output: "app/views/built.html",
+      },
     );
 
     expect(css).not.toContain("px-1");
@@ -837,8 +896,16 @@ describe("build()", () => {
       frisket: "report",
       summary: "Dropped 2 selectors.",
       selectors: [
-        { source: path.join(project, "widgets.css"), selector: ".gone", missing: [".gone"] },
-        { source: path.join(project, "widgets.css"), selector: "table td", missing: ["table", "td"] },
+        {
+          source: path.join(project, "widgets.css"),
+          selector: ".gone",
+          missing: [".gone"],
+        },
+        {
+          source: path.join(project, "widgets.css"),
+          selector: "table td",
+          missing: ["table", "td"],
+        },
       ],
       unreferenced: [],
     });
@@ -983,6 +1050,20 @@ describe("failures", () => {
     );
   });
 
+  it("names the stylesheet argument it cannot read", async () => {
+    expect(await failureOf("build", "missing.css", "-c", "app/views/**/*.html", "-o", "app.css")).toMatch(
+      /^frisket: cannot read \S*missing\.css: /,
+    );
+  });
+
+  it("fails on a --config that names no file, though a stylesheet is named", async () => {
+    await writeFile(path.join(project, "site.css"), ".primary{color:green}");
+
+    expect(
+      await failureOf("build", "site.css", "--config", "nope.mjs", "-c", "app/views/**/*.html", "-o", "app.css"),
+    ).toMatch(/^frisket: --config nope\.mjs names no file/);
+  });
+
   it("rejects a missing command", async () => {
     expect(await failureOf("-c", "app/views/**/*.html", "-o", "app.css")).toMatch(/^frisket: missing command;.*build/);
   });
@@ -1004,7 +1085,7 @@ describe("failures", () => {
     await rm(path.join(project, "frisket.config.mjs"));
 
     expect(await failureOf("build", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(
-      `frisket: no frisket.config.js, frisket.config.mjs, frisket.config.ts, or frisket.config.mts in ${project}; write one that lists the sources, or name it with --config.`,
+      `frisket: no frisket.config.js, frisket.config.mjs, frisket.config.ts, or frisket.config.mts in ${project}; write one that lists the sources, name it with --config, or name a stylesheet, as in frisket build app.css.`,
     );
   });
 
@@ -1204,7 +1285,11 @@ describe("replacing an output", () => {
    an installed package does. */
 describe("the command", () => {
   const cli = path.resolve(import.meta.dirname, "cli.ts");
-  const spawn = (...argv: string[]) => spawnSync(process.execPath, [cli, ...argv], { cwd: project, encoding: "utf8" });
+  const spawn = (...argv: string[]) =>
+    spawnSync(process.execPath, [cli, ...argv], {
+      cwd: project,
+      encoding: "utf8",
+    });
 
   it("builds and prints one line on stdout", async () => {
     const result = spawn("build", "-c", "app/views/**/*.html", "-o", "app.css");

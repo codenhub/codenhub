@@ -40,7 +40,7 @@ Then build, and link `static/app.css` from your layout once:
 npx frisket build
 ```
 
-`static/app.css` holds the rules of `src/widgets.css` whose classes, elements, ids, and attributes the templates show. With a bundler, pass the same configuration to `frisket/vite` or `frisket/postcss` instead, which read every file in the project and replace the import of the stylesheet with its trimmed copy.
+`static/app.css` holds the rules of `src/widgets.css` whose classes, elements, ids, and attributes the templates show. For a one-off trim, name the stylesheet on the command line and skip the config: `npx frisket build src/widgets.css -c "templates/**/*.html" -o static/app.css`. With a bundler, pass the same configuration to `frisket/vite` or `frisket/postcss` instead, which read every file in the project and replace the import of the stylesheet with its trimmed copy.
 
 The command refuses to overwrite a file it did not write, and every route fails on a `content` entry that matches no file, rather than ship a stylesheet missing its classes.
 
@@ -473,6 +473,14 @@ A copy that a source does not recognize, such as a stylesheet you edited after c
 npx frisket build --content "templates/**/*.html" --output static/app.css
 ```
 
+A stylesheet named on the command line is a source too, trimmed after the configuration's, as `css(file)` would be. With one named, the configuration is optional:
+
+```sh
+npx frisket build node_modules/bootstrap/dist/css/bootstrap.css -c "templates/**/*.html" -o static/app.css
+```
+
+An argument is taken for a stylesheet only when it ends in `.css`, so a `--content` glob your shell expanded still fails, as [Errors](#errors) shows.
+
 Both options can live in the [configuration](docs/configuration.md#output) instead, as `content` and `output`, which leaves the command bare:
 
 ```json
@@ -483,7 +491,7 @@ Both options can live in the [configuration](docs/configuration.md#output) inste
 }
 ```
 
-Inside a script, `frisket` is on the path already; outside one, `npx frisket` runs the copy installed in the project. Run it from the project root: the config file, each `--content` entry, `--output`, and every `css(file)` path are read from the folder it runs in.
+Inside a script, `frisket` is on the path already; outside one, `npx frisket` runs the copy installed in the project. Run it from the project root: the config file, each stylesheet argument, each `--content` entry, `--output`, and every `css(file)` path are read from the folder it runs in.
 
 On success it prints the output's full path and size on one line, `/home/me/site/static/app.css 4127 bytes`, and exits with `0`. With a [report](docs/configuration.md#report), a second line gives its path and what was removed: `/home/me/site/frisket-report.json: Dropped 812 selectors and 34 custom properties.`
 
@@ -535,7 +543,7 @@ The file is written to a temporary file beside the output and then renamed over 
 
 ## Watching
 
-`frisket build --watch` builds, then builds again each time a file the build read changes: a `content` file, a `css(file)` stylesheet, or a new file a `content` glob matches. Run it beside your framework's own server during development, in a second terminal:
+`frisket build --watch` builds, then builds again each time a file the build read changes: a `content` file, a `css(file)` stylesheet or one named on the command line, or a new file a `content` glob matches. Run it beside your framework's own server during development, in a second terminal:
 
 ```sh
 frisket build --watch
@@ -627,7 +635,7 @@ Every failure prints one line to standard error, starting with `frisket:`, write
 
 - `missing command; run "frisket build --content <glob> --output <file>".` — no `build` was given.
 - `unknown command "watch"; the only command is "build".`
-- `unexpected argument "templates/about.html"; quote each --content glob …` — an unquoted glob that your shell expanded. Quote it.
+- `unexpected argument "templates/about.html"; quote each --content glob …` — an unquoted glob that your shell expanded. Quote it. An argument that ends in `.css` is read as a stylesheet instead.
 - `unknown option "--minify"; run "frisket --help" for the options.`
 - `option "--output" is missing its value; run "frisket --help" for the options.` — the option is last, or followed by another option. When the value itself starts with a dash, the message says to write `--output=<value>`.
 - `--output is given more than once; name one stylesheet to write.` and the same for `--config`.
@@ -637,7 +645,7 @@ Every failure prints one line to standard error, starting with `frisket:`, write
 
 **The configuration**
 
-- `no frisket.config.js, frisket.config.mjs, frisket.config.ts, or frisket.config.mts in /home/me/site; write one that lists the sources, or name it with --config.` — you ran it from another folder, or have not written one yet.
+- `no frisket.config.js, frisket.config.mjs, frisket.config.ts, or frisket.config.mts in /home/me/site; write one that lists the sources, name it with --config, or name a stylesheet, as in frisket build app.css.` — you ran it from another folder, or have not written one yet.
 - `--config build/frisket.mjs names no file in /home/me/site.`
 - `cannot load frisket.config.mjs: …` — Node.js could not import it, followed by Node.js's reason: a syntax error, an import it cannot resolve, or ES module syntax in a `.js` file of a project without `"type": "module"`. Rename it `.mjs` for the last.
 - `frisket.config.mjs exports no default object; export default { sources: [...] }.`
