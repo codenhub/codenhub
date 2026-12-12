@@ -206,19 +206,27 @@ export function serverRowsOf(state: Pick<AppState, "servers" | "started">): Serv
 }
 
 /**
- * Server rows grouped by the worktree they run in, by its name, or its path when the app does not list
- * it, in the order of the rows.
+ * Server rows grouped by the worktree they run in, in the order of the rows, each named by the worktree's
+ * name, or its path when the app does not list it. Two worktrees with the same name, such as two detached
+ * at one commit, are each named with their path as well.
  */
 export function serverGroups(rows: readonly ServerRow[], worktrees: readonly Worktree[]): [string, ServerRow[]][] {
   const byPath = new Map(worktrees.map((worktree) => [worktree.path, worktree]));
-  const groups = new Map<string, ServerRow[]>();
+  const groups = new Map<string | null, ServerRow[]>();
   for (const row of rows) {
     const path = row.server?.worktree ?? row.started?.worktree ?? null;
-    const worktree = path === null ? undefined : byPath.get(path);
-    const name = worktree === undefined ? (path ?? "Worktree unknown") : describeWorktree(worktree);
-    groups.set(name, [...(groups.get(name) ?? []), row]);
+    groups.set(path, [...(groups.get(path) ?? []), row]);
   }
-  return [...groups];
+  const nameOf = (path: string | null): string => {
+    const worktree = path === null ? undefined : byPath.get(path);
+    return worktree === undefined ? (path ?? "Worktree unknown") : describeWorktree(worktree);
+  };
+  const names = [...groups.keys()].map(nameOf);
+  return [...groups].map(([path, list], index) => {
+    const name = names[index]!;
+    const isShared = names.indexOf(name) !== names.lastIndexOf(name);
+    return [isShared && path !== null ? `${name} (${path})` : name, list];
+  });
 }
 
 /** The row of a package's environment in a worktree: listed by `hub`, or started by the app. */

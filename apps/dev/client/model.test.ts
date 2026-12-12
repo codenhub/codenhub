@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { appState, packageInfo, run, server, worktree } from "../server/fixtures.ts";
 import type { GitHubState, Issue, PullRequest, ReleaseReadiness, StartedServer } from "../shared/types.ts";
 import type { AttentionItem } from "../shared/types.ts";
+import { describeWorktree } from "./describe.ts";
 import {
   canStop,
   canStopRun,
@@ -308,6 +309,18 @@ describe("serverGroups", () => {
       ["feat/a", [inBranch]],
       ["/gone", [removed]],
       ["Worktree unknown", [unknown]],
+    ]);
+  });
+
+  it("keeps two worktrees that read the same apart, naming each by its path too", () => {
+    const first = worktree({ branch: null, head: "abc1234", isMain: false, path: "/one" });
+    const second = worktree({ branch: null, head: "abc1234", isMain: false, path: "/two" });
+    const inFirst = { server: server({ pid: 2, worktree: "/one" }), started: null };
+    const inSecond = { server: server({ pid: 3, worktree: "/two" }), started: null };
+    const name = describeWorktree(first);
+    expect(serverGroups([inFirst, inSecond], [first, second])).toEqual([
+      [`${name} (/one)`, [inFirst]],
+      [`${name} (/two)`, [inSecond]],
     ]);
   });
 });
