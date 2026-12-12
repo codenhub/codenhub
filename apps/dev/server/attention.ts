@@ -92,6 +92,7 @@ export function findAttention(state: Omit<AppState, "attention">, outcomes: read
         detail: worktree.packagesError,
         id: `${worktree.path}:packages`,
         severity: "error",
+        target: null,
         title: `Packages in ${where} could not be read`,
         worktree: worktree.path,
       });
@@ -102,6 +103,7 @@ export function findAttention(state: Omit<AppState, "attention">, outcomes: read
           detail: error,
           id: `${worktree.path}:${info.package}:error:${error}`,
           severity: "error",
+          target: { kind: "package", package: info.package },
           title: `${info.package} in ${where}: a fact could not be read`,
           worktree: worktree.path,
         });
@@ -112,6 +114,7 @@ export function findAttention(state: Omit<AppState, "attention">, outcomes: read
           detail: `${behind} of ${info.translations?.count} translation(s) no longer match their English, and block its next release until updated.`,
           id: `${worktree.path}:${info.package}:translations`,
           severity: "warning",
+          target: { kind: "package", package: info.package },
           title: `${info.package} in ${where}: translations behind`,
           worktree: worktree.path,
         });
@@ -128,6 +131,7 @@ export function findAttention(state: Omit<AppState, "attention">, outcomes: read
           detail: `${release.commitsSince} commit(s) since ${released(release.tag)}, version not raised. Release it, or leave it if the changes don't reach consumers.`,
           id: `${worktree.path}:${info.package}:unreleased`,
           severity: "warning",
+          target: { kind: "package", package: info.package },
           title: `${info.package} has unreleased changes on main`,
           worktree: worktree.path,
         });
@@ -160,6 +164,7 @@ function failedChecks(outcomes: readonly Run[], worktrees: readonly Worktree[]):
             "Its output on the Checks page says what failed. Fix it and run the check again; the item clears once it passes.",
           id: checkKey(run),
           severity: "error",
+          target: { kind: "run", run: run.id },
           title: `${check} failed in ${worktreeName(worktree)}`,
           worktree: run.worktree,
         } satisfies AttentionItem,
@@ -186,6 +191,7 @@ function leftoverServers(servers: readonly Server[], worktrees: readonly Worktre
         detail: `It runs from ${server.worktree}, which is no longer a worktree here, so no branch is using it. Stop it from the Servers page${port}.`,
         id: `server:${server.pid}`,
         severity: "warning",
+        target: { kind: "server", pid: server.pid },
         title: `${name} is left running from a removed worktree`,
         worktree: server.worktree,
       } satisfies AttentionItem,

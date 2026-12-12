@@ -438,6 +438,7 @@ describe("flaggedWorktrees", () => {
       detail: "",
       id: worktreePath,
       severity: "warning",
+      target: null,
       title: "",
       worktree: worktreePath,
     });

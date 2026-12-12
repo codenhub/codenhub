@@ -506,6 +506,7 @@ describe("describeSidebar", () => {
     detail: "",
     id: severity,
     severity,
+    target: null,
     title: "",
     worktree: "/repo",
   });
