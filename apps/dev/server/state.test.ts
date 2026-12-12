@@ -1000,6 +1000,48 @@ describe("createTracker", () => {
     expect(states).toHaveLength(before);
   });
 
+  // An idle app sent its whole state to every tab each time it listed servers, twice.
+  it("stays silent when a scheduled read of servers, GitHub, npm, or packages finds nothing new", async () => {
+    const { clock, git, readGitHub, readPackages, readRegistry, readServers, states, tracker } = setup();
+    await tracker.refresh();
+    await tracker.idle();
+    const before = states.length;
+
+    clock.now = new Date(clock.now.getTime() + REGISTRY_MAX_AGE_MS);
+    git.tags += "2222 refs/tags/@codenhub/other@1.0.0\n";
+    await tracker.refresh();
+    await tracker.idle();
+    await tracker.refreshServers();
+
+    expect([readServers, readGitHub, readRegistry, readPackages].map((read) => read.mock.calls.length)).toEqual([
+      3, 2, 2, 2,
+    ]);
+    expect(states).toHaveLength(before);
+  });
+
+  it("sends what a scheduled read found once it changed, and a read the page asked for as it starts", async () => {
+    const { clock, listed, readGitHub, states, tracker } = setup();
+    await tracker.refresh();
+    await tracker.idle();
+
+    let before = states.length;
+    listed.servers = [server(12, [5190])];
+    clock.now = new Date(clock.now.getTime() + SERVERS_MAX_AGE_MS);
+    await tracker.refresh();
+    await tracker.idle();
+    expect(states.slice(before).map(({ servers }) => [servers.isReading, servers.servers.length])).toEqual([
+      [false, 1],
+    ]);
+
+    before = states.length;
+    readGitHub.mockResolvedValueOnce({ issues: [], pullRequests: [] });
+    await tracker.refresh({ force: true });
+    await tracker.idle();
+    expect(states.slice(before).some(({ github, servers }) => github.isReading && servers.isReading)).toBe(true);
+    expect(states.at(-1)).toMatchObject({ github: { isReading: false }, servers: { isReading: false } });
+    expect(states.at(-1)!.worktrees.every(({ isReading }) => !isReading)).toBe(true);
+  });
+
   it("tells listeners when a worktree's distance from main moves, though nothing else did", async () => {
     const { run, states, tracker } = setup();
     await tracker.refresh();

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { stat } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -400,7 +401,10 @@ export function createTracker(sources: TrackerSources): Tracker {
     };
     return { ...state, attention: findAttention(state, [...outcomes.values()]) };
   };
+  /** How many states were sent, so a read can tell whether one sent meanwhile showed it under way. */
+  let emits = 0;
   const emit = (): void => {
+    emits += 1;
     const state = current();
     for (const listener of listeners) {
       listener(state);
@@ -461,6 +465,27 @@ export function createTracker(sources: TrackerSources): Tracker {
     });
   };
 
+  /**
+   * Marks a read as under way, after its `isReading` is set. The page is told at once only when it asked for
+   * the read, so a scheduled read that finds nothing new sends nothing. Returns what ends the read, after its
+   * result is set: it sends the state when the result changed, or when a state sent meanwhile showed the read.
+   */
+  const beginRead = (isAsked: boolean): ((isChanged: boolean) => void) => {
+    const before = emits;
+    if (isAsked) {
+      emit();
+    }
+    return (isChanged) => {
+      if (isChanged || emits !== before) {
+        emit();
+      }
+    };
+  };
+  /** Worktrees whose packages a forced refresh queued, whose reads the page asked for. */
+  const askedReads = new Set<string>();
+  /** A hash of what each worktree's last package read returned, to tell a read that found nothing new. */
+  const readResults = new Map<string, string>();
+
   const readOne = async (path: string): Promise<PackagesResult> => {
     try {
       return await read(path, sources.run);
@@ -481,13 +506,16 @@ export function createTracker(sources: TrackerSources): Tracker {
           continue;
         }
         worktrees.set(path, { ...worktree, isReading: true });
-        emit();
+        const end = beginRead(askedReads.delete(path));
         // oxlint-disable-next-line no-await-in-loop -- one worktree at a time, so hub processes never pile up
         const result = await readOne(path);
         const latest = worktrees.get(path);
         if (latest === undefined) {
           continue;
         }
+        const hash = createHash("sha256").update(JSON.stringify(result)).digest("hex");
+        const isChanged = readResults.get(path) !== hash;
+        readResults.set(path, hash);
         // A read that failed, such as one timed out or in a half-installed worktree, or one that found no
         // dependencies, is read again on the next refresh: an install ends without changing the fingerprint.
         if ("error" in result || ("unavailable" in result && result.unavailable === DEPENDENCIES_MISSING)) {
@@ -509,45 +537,56 @@ export function createTracker(sources: TrackerSources): Tracker {
           packagesReadAt: now().toISOString(),
         });
         retouch(path);
-        emit();
+        end(isChanged);
       }
     } finally {
       draining = undefined;
     }
   };
   let readingGitHub: Promise<void> | undefined;
-  const refreshGitHub = async (): Promise<void> => {
+  const refreshGitHub = async (isAsked: boolean): Promise<void> => {
     github = { ...github, isReading: true };
-    emit();
+    const end = beginRead(isAsked);
     try {
       const result = await readIssues(sources.root, sources.run).catch((error: unknown): GitHubResult => ({
         error: `Reading GitHub failed: ${messageOf(error)}`,
       }));
+      const previous = github;
       github =
         "error" in result
           ? { ...github, error: result.error, isReading: false, readAt: now().toISOString() }
           : { ...result, error: null, isReading: false, readAt: now().toISOString() };
-      emit();
+      end(
+        previous.readAt === null ||
+          previous.error !== github.error ||
+          JSON.stringify([previous.issues, previous.pullRequests]) !==
+            JSON.stringify([github.issues, github.pullRequests]),
+      );
     } finally {
       readingGitHub = undefined;
     }
   };
 
   let readingRegistry: Promise<void> | undefined;
-  const refreshRegistry = async (): Promise<void> => {
+  const refreshRegistry = async (isAsked: boolean): Promise<void> => {
     registry = { ...registry, isReading: true };
-    emit();
+    const end = beginRead(isAsked);
     try {
       const result = await askRegistry(sources.root, sources.run).catch((error: unknown): RegistryResult => ({
         error: `Asking npm failed: ${messageOf(error)}`,
       }));
       const readAt = now().toISOString();
       // A package npm did not answer for keeps the version it last had.
+      const previous = registry;
       registry =
         "versions" in result
           ? { error: result.error, isReading: false, readAt, versions: { ...registry.versions, ...result.versions } }
           : { ...registry, error: result.error, isReading: false, readAt };
-      emit();
+      end(
+        previous.readAt === null ||
+          previous.error !== registry.error ||
+          JSON.stringify(previous.versions) !== JSON.stringify(registry.versions),
+      );
     } finally {
       readingRegistry = undefined;
     }
@@ -567,9 +606,10 @@ export function createTracker(sources: TrackerSources): Tracker {
     return listed === undefined || listed === server.worktree ? server : { ...server, worktree: listed };
   };
 
-  const refreshServers = async (): Promise<void> => {
+  const refreshServers = async (isAsked: boolean): Promise<void> => {
+    const previous = servers;
     servers = { ...servers, isReading: true };
-    emit();
+    const end = beginRead(isAsked);
     const result = await listServers(sources.root, sources.run).catch((error: unknown): EnvelopeResult<Server> => ({
       error: `Listing servers failed: ${messageOf(error)}`,
     }));
@@ -588,7 +628,12 @@ export function createTracker(sources: TrackerSources): Tracker {
         : "unavailable" in result
           ? { error: null, isReading: false, readAt, servers: [], unavailable: result.unavailable }
           : { ...servers, error: result.error, isReading: false, readAt };
-    emit();
+    end(
+      previous.readAt === null ||
+        previous.error !== servers.error ||
+        previous.unavailable !== servers.unavailable ||
+        JSON.stringify(previous.servers) !== JSON.stringify(servers.servers),
+    );
   };
 
   /**
@@ -597,10 +642,10 @@ export function createTracker(sources: TrackerSources): Tracker {
    */
   let readingServers: Promise<void> | undefined;
   let queuedServers: Promise<void> | undefined;
-  const startListing = (): Promise<void> => {
+  const startListing = (isAsked: boolean): Promise<void> => {
     const listing = (async () => {
       try {
-        await refreshServers();
+        await refreshServers(isAsked);
       } finally {
         readingServers = undefined;
       }
@@ -610,12 +655,12 @@ export function createTracker(sources: TrackerSources): Tracker {
   };
   const listServersAgain = (): Promise<void> => {
     if (readingServers === undefined && queuedServers === undefined) {
-      return startListing();
+      return startListing(false);
     }
     queuedServers ??= (async () => {
       await readingServers;
       queuedServers = undefined;
-      await startListing();
+      await startListing(false);
     })();
     return queuedServers;
   };
@@ -674,16 +719,16 @@ export function createTracker(sources: TrackerSources): Tracker {
     refresh: async ({ force = false, only } = {}) => {
       const githubAge = github.readAt === null ? Infinity : now().getTime() - Date.parse(github.readAt);
       if (readingGitHub === undefined && (force || githubAge >= GITHUB_MAX_AGE_MS)) {
-        readingGitHub = refreshGitHub();
+        readingGitHub = refreshGitHub(force);
       }
       const registryAge = registry.readAt === null ? Infinity : now().getTime() - Date.parse(registry.readAt);
       if (readingRegistry === undefined && (force || registryAge >= REGISTRY_MAX_AGE_MS)) {
-        readingRegistry = refreshRegistry();
+        readingRegistry = refreshRegistry(force);
       }
       const serversAge = servers.readAt === null ? Infinity : now().getTime() - Date.parse(servers.readAt);
       const serversMaxAge = isStarting() ? STARTING_SERVERS_MAX_AGE_MS : SERVERS_MAX_AGE_MS;
       if (readingServers === undefined && queuedServers === undefined && (force || serversAge >= serversMaxAge)) {
-        void startListing();
+        void startListing(force);
       }
       const listed = await listWorktrees(sources.root, sources.run);
       // A worktree not named is read anyway when it is new or its HEAD moved, which the list already shows.
@@ -746,6 +791,9 @@ export function createTracker(sources: TrackerSources): Tracker {
         if (isFilesMoved || fingerprintTags.get(entry.path) !== tags) {
           fingerprints.set(entry.path, fingerprint);
           fingerprintTags.set(entry.path, tags);
+          if (force) {
+            askedReads.add(entry.path);
+          }
           enqueue(entry.path, { isTagsOnly: !isFilesMoved });
         }
         // `hub info` reads nothing from the compared branches, and the changed files nothing from the tags.
@@ -767,6 +815,8 @@ export function createTracker(sources: TrackerSources): Tracker {
           worktrees.delete(path);
           fingerprints.delete(path);
           fingerprintTags.delete(path);
+          readResults.delete(path);
+          askedReads.delete(path);
           statuses.delete(path);
           changedFiles.delete(path);
           comparedWith.delete(path);
