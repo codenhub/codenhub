@@ -67,8 +67,11 @@ describe("scenarios", () => {
 });
 
 /** Opens the events stream and keeps each event it sends, by type, with its data. */
-async function listen(base: string): Promise<{ events: { type: string; data: unknown }[]; id: () => string }> {
+async function listen(
+  base: string,
+): Promise<{ events: { type: string; data: unknown }[]; id: () => string; isEnded: () => boolean }> {
   const events: { type: string; data: unknown }[] = [];
+  let isEnded = false;
   const response = await fetch(`${base}/api/events`);
   const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader();
   let text = "";
@@ -77,6 +80,7 @@ async function listen(base: string): Promise<{ events: { type: string; data: unk
       // oxlint-disable-next-line no-await-in-loop -- one chunk after another
       const { done, value } = await reader.read().catch(() => ({ done: true, value: undefined }));
       if (done) {
+        isEnded = true;
         return;
       }
       text += value;
@@ -89,7 +93,7 @@ async function listen(base: string): Promise<{ events: { type: string; data: unk
     }
   })();
   await vi.waitFor(() => expect(events.length).toBeGreaterThanOrEqual(2));
-  return { events, id: () => (events[0]!.data as { stream: string }).stream };
+  return { events, id: () => (events[0]!.data as { stream: string }).stream, isEnded: () => isEnded };
 }
 
 describe("streams", () => {
@@ -120,6 +124,18 @@ describe("streams", () => {
     expect(stream.events[2]).toMatchObject({ data: { id: "1", kind: "runs", reset: true }, type: "lines" });
     expect((stream.events[2]!.data as { lines: string[] }).lines.join("\n")).toContain("eqeqeq");
     expect(stream.events[3]).toEqual({ data: { id: "9", kind: "runs" }, type: "missing" });
+  });
+
+  it("ends every open stream when the scenario changes, as a restart of the app does", async () => {
+    const base = await serve("running");
+    const stream = await listen(base);
+    await fetch(`${base}/?scenario=running`);
+    expect(stream.isEnded()).toBe(false);
+
+    await fetch(`${base}/?scenario=attention`);
+
+    // `EventSource` then reconnects, and follows its outputs again from the new scenario.
+    await vi.waitFor(() => expect(stream.isEnded()).toBe(true));
   });
 
   it("refuses a follow request for a stream it does not have, or that it cannot read, in the app's words", async () => {

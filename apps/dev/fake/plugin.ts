@@ -223,8 +223,18 @@ export function createFakeApp({
     timers.clear();
   }
 
+  function endStreams(): void {
+    streams.forEach(({ follows, response }) => {
+      follows.forEach((stop) => stop());
+      response.end();
+    });
+    streams.clear();
+  }
+
   function show(name: string): void {
     stopTimers();
+    // As a restart of the app does: each page reconnects, and follows its outputs again from this scenario.
+    endStreams();
     shown = name;
     data = SCENARIOS[name]!.build(now());
     outputs = new Map(
@@ -632,8 +642,7 @@ export function createFakeApp({
     close: () => {
       stopTimers();
       clearInterval(liveTimer);
-      streams.forEach(({ response }) => response.end());
-      streams.clear();
+      endStreams();
     },
     handle: (request, response, next) => {
       const url = new URL(request.url ?? "/", "http://fake");
