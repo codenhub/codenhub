@@ -103,6 +103,7 @@ function setup() {
   });
   const readsEvents = vi.fn(async () => true);
   const stopTree = vi.fn(async (_pid: number) => {});
+  const stopTreeAndWait = vi.fn(async (_pid: number) => true);
   const openFolder = vi.fn(async (_folder: string): Promise<string | null> => null);
   const clock = { now: new Date("2026-12-09T12:00:00Z") };
   /** When each file was last written, by its path; a file left out is gone. */
@@ -123,6 +124,7 @@ function setup() {
     stampFile,
     stopServer,
     stopTree,
+    stopTreeAndWait,
   });
   const states: AppState[] = [];
   tracker.subscribe((state) => states.push(state));
@@ -143,6 +145,7 @@ function setup() {
     states,
     stopServer,
     stopTree,
+    stopTreeAndWait,
     tracker,
   };
 }
@@ -591,7 +594,7 @@ describe("createTracker starting servers", () => {
   });
 
   it("stops every run and server it started that still runs, each with its whole tree, when the app stops", async () => {
-    const { children, git, stopTree, tracker } = await ready();
+    const { children, git, stopTree, stopTreeAndWait, tracker } = await ready();
     git.heads.set("/wt", "bbb");
     await tracker.refresh();
     await tracker.idle();
@@ -605,18 +608,32 @@ describe("createTracker starting servers", () => {
 
     await tracker.stopAll();
 
-    expect(stopTree.mock.calls.map(([pid]) => pid).sort()).toEqual([501, 503]);
+    // Waiting, since the app exits once this resolves, and a kill left on a timer would never be sent.
+    expect(stopTreeAndWait.mock.calls.map(([pid]) => pid).sort()).toEqual([501, 503]);
+    expect(stopTree).not.toHaveBeenCalled();
+  });
+
+  it("says which process is still running after the app tried to stop it", async () => {
+    const { stopTreeAndWait, tracker } = await ready();
+    tracker.startServer(request);
+    stopTreeAndWait.mockResolvedValueOnce(false);
+    const printed = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    await tracker.stopAll();
+
+    expect(printed).toHaveBeenCalledWith("Process 501 is still running; stop it by hand.");
+    printed.mockRestore();
   });
 
   it("stops the rest when one tree cannot be stopped", async () => {
-    const { stopTree, tracker } = await ready();
+    const { stopTreeAndWait, tracker } = await ready();
     tracker.startServer(request);
     await tracker.startRun({ command: "test", packages: [], worktree: "/repo" });
-    stopTree.mockRejectedValueOnce(new Error("taskkill failed"));
+    stopTreeAndWait.mockRejectedValueOnce(new Error("taskkill failed"));
     const printed = vi.spyOn(console, "error").mockImplementation(() => {});
 
     await expect(tracker.stopAll()).resolves.toBeUndefined();
-    expect(stopTree).toHaveBeenCalledTimes(2);
+    expect(stopTreeAndWait).toHaveBeenCalledTimes(2);
     expect(printed).toHaveBeenCalledWith("Could not stop process 502: taskkill failed");
     printed.mockRestore();
   });

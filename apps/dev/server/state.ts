@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { stat } from "node:fs/promises";
 import { join } from "node:path";
 
-import { stopProcessTree } from "@codenhub/tools/process";
+import { stopProcessTree, stopProcessTreeAndWait } from "@codenhub/tools/process";
 
 import { isStartedAs } from "../shared/servers.ts";
 import {
@@ -73,6 +73,8 @@ export interface TrackerSources {
   readsEvents?: (worktree: string, run: Runner) => Promise<boolean>;
   /** Stops a process the app started and every process it started. */
   stopTree?: (pid: number) => Promise<void>;
+  /** Stops a process tree as `stopTree` does and waits for it to end; resolves whether it ended. */
+  stopTreeAndWait?: (pid: number) => Promise<boolean>;
   /** Opens a folder in the maintainer's editor. */
   openFolder?: FolderOpener;
   /** The app's own port, whose server is left out so the list never offers to stop the app. */
@@ -310,6 +312,7 @@ export function createTracker(sources: TrackerSources): Tracker {
   const spawn = sources.spawn ?? spawnChild;
   const checkEvents = sources.readsEvents ?? readsEvents;
   const stopTree = sources.stopTree ?? stopProcessTree;
+  const stopTreeAndWait = sources.stopTreeAndWait ?? stopProcessTreeAndWait;
   const openFolder = sources.openFolder ?? createFolderOpener();
   const now = sources.now ?? (() => new Date());
   const stampOf = sources.stampFile ?? stampFile;
@@ -1043,10 +1046,13 @@ export function createTracker(sources: TrackerSources): Tracker {
     },
     stopAll: async () => {
       const pids = [...runProcesses.values(), ...serverProcesses.values()];
-      const results = await Promise.allSettled(pids.map(async (pid) => stopTree(pid)));
+      // Waited on: the app exits once this resolves, which would cancel a kill left on a timer.
+      const results = await Promise.allSettled(pids.map(async (pid) => stopTreeAndWait(pid)));
       results.forEach((result, index) => {
         if (result.status === "rejected") {
           console.error(`Could not stop process ${pids[index]}: ${messageOf(result.reason)}`);
+        } else if (!result.value) {
+          console.error(`Process ${pids[index]} is still running; stop it by hand.`);
         }
       });
     },
