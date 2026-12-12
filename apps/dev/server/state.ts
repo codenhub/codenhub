@@ -332,17 +332,19 @@ export function createTracker(sources: TrackerSources): Tracker {
   const runProcesses = new Map<string, number>();
   const outputs = new Map<string, OutputLog>();
   let lastId = 0;
-  /** What each worktree looked like when its packages were last read. */
+  /** What each worktree looked like when its packages were last read, but the tags. */
   const fingerprints = new Map<string, string>();
+  /** The repository's tags when each worktree's packages were last read, by `readTagsStamp`. */
+  const fingerprintTags = new Map<string, string>();
   /** Each worktree's last git state, kept for a refresh that does not read it again. */
   const statuses = new Map<string, WorktreeStatus>();
   /**
-   * What identifies a worktree's state: its HEAD, its uncommitted changes, when each changed file was
-   * last written, the repository's tags, and when `pnpm install` last finished. The status alone misses a
-   * second edit to a file that already has changes, a new release tag moves every package's release position
-   * without changing a file, and an install changes only `node_modules`, which git and the watcher leave out.
+   * What identifies a worktree's state but the tags, which are kept apart: its HEAD, its uncommitted changes,
+   * when each changed file was last written, and when `pnpm install` last finished. The status alone misses a
+   * second edit to a file that already has changes, and an install changes only `node_modules`, which git
+   * and the watcher leave out.
    */
-  const fingerprintOf = async (path: string, head: string, status: string, tags: string): Promise<string> => {
+  const fingerprintOf = async (path: string, head: string, status: string): Promise<string> => {
     const files = parseStatusPaths(status);
     const [installed, ...stamps] = await Promise.all([
       stampOf(join(path, INSTALL_STAMP)),
@@ -350,14 +352,19 @@ export function createTracker(sources: TrackerSources): Tracker {
     ]);
     return [
       head,
-      tags,
       `${INSTALL_STAMP} ${installed ?? "gone"}`,
       status,
       ...files.map((file, index) => `${file} ${stamps[index] ?? "gone"}`),
     ].join("\n");
   };
   const listeners = new Set<(state: AppState) => void>();
+  /** Worktrees whose packages are read next, in order. */
   const queue: string[] = [];
+  /**
+   * Worktrees queued only because the tags moved, read after `queue`: a new release tag queues every worktree,
+   * and one edited meanwhile would otherwise wait for all of them.
+   */
+  const tagsQueue: string[] = [];
   let updatedAt = now().toISOString();
   let draining: Promise<void> | undefined;
 
@@ -464,7 +471,11 @@ export function createTracker(sources: TrackerSources): Tracker {
 
   const drain = async (): Promise<void> => {
     try {
-      for (let path = queue.shift(); path !== undefined; path = queue.shift()) {
+      for (
+        let path = queue.shift() ?? tagsQueue.shift();
+        path !== undefined;
+        path = queue.shift() ?? tagsQueue.shift()
+      ) {
         const worktree = worktrees.get(path);
         if (worktree === undefined) {
           continue;
@@ -612,8 +623,16 @@ export function createTracker(sources: TrackerSources): Tracker {
     emit();
   };
 
-  const enqueue = (path: string): void => {
-    if (!queue.includes(path)) {
+  const enqueue = (path: string, { isTagsOnly }: { isTagsOnly: boolean }): void => {
+    if (isTagsOnly) {
+      if (!queue.includes(path) && !tagsQueue.includes(path)) {
+        tagsQueue.push(path);
+      }
+    } else if (!queue.includes(path)) {
+      const index = tagsQueue.indexOf(path);
+      if (index !== -1) {
+        tagsQueue.splice(index, 1);
+      }
       queue.push(path);
     }
     draining ??= drain();
@@ -657,7 +676,7 @@ export function createTracker(sources: TrackerSources): Tracker {
           : await Promise.all([readTagsStamp(sources.root, sources.run), readComparedStamp(sources.root, sources.run)]);
       const read = await mapAtMost(reading, GIT_READS_AT_ONCE, async ({ path, head }) => {
         const status = await readWorktreeStatus(path, sources.run);
-        return { fingerprint: await fingerprintOf(path, head, status.status, tags), path, status };
+        return { fingerprint: await fingerprintOf(path, head, status.status), path, status };
       });
       const seen = new Set<string>();
       const moved: { path: string; status: string }[] = [];
@@ -699,12 +718,17 @@ export function createTracker(sources: TrackerSources): Tracker {
         }
         worktrees.set(entry.path, next);
         const fingerprint = fresh.get(entry.path);
-        if (fingerprint !== undefined && (force || fingerprints.get(entry.path) !== fingerprint)) {
+        if (fingerprint === undefined) {
+          return;
+        }
+        const isFilesMoved = force || fingerprints.get(entry.path) !== fingerprint;
+        if (isFilesMoved || fingerprintTags.get(entry.path) !== tags) {
           fingerprints.set(entry.path, fingerprint);
-          moved.push({ path: entry.path, status: status.status });
-          enqueue(entry.path);
-        } else if (fingerprint !== undefined && comparedWith.get(entry.path) !== compared) {
-          // `hub info` reads nothing from them, so only the changed files are read again.
+          fingerprintTags.set(entry.path, tags);
+          enqueue(entry.path, { isTagsOnly: !isFilesMoved });
+        }
+        // `hub info` reads nothing from the compared branches, and the changed files nothing from the tags.
+        if (isFilesMoved || comparedWith.get(entry.path) !== compared) {
           moved.push({ path: entry.path, status: status.status });
         }
       });
@@ -721,6 +745,7 @@ export function createTracker(sources: TrackerSources): Tracker {
         if (!seen.has(path)) {
           worktrees.delete(path);
           fingerprints.delete(path);
+          fingerprintTags.delete(path);
           statuses.delete(path);
           changedFiles.delete(path);
           comparedWith.delete(path);

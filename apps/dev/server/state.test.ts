@@ -819,6 +819,32 @@ describe("createTracker", () => {
     ]);
   });
 
+  it("reads packages where files changed before those queued only because a release tag was added", async () => {
+    const { git, readPackages, tracker } = setup();
+    for (const path of ["/wt1", "/wt2", "/wt3"]) {
+      git.heads.set(path, "bbb");
+    }
+    await tracker.refresh();
+    await tracker.idle();
+    readPackages.mockClear();
+    let release = (): void => {};
+    readPackages.mockImplementationOnce(
+      () => new Promise((resolve) => (release = () => resolve({ packages: [packageInfo()] }))),
+    );
+
+    git.tags += "2222 refs/tags/@codenhub/error@0.4.1\n";
+    await tracker.refresh();
+    git.statuses.set("/wt3", " M a.ts\0");
+    await tracker.refresh({ only: new Set(["/wt3"]) });
+    git.statuses.set("/wt2", " M a.ts\0");
+    git.tags += "3333 refs/tags/@codenhub/error@0.4.2\n";
+    await tracker.refresh();
+    release();
+    await tracker.idle();
+
+    expect(readPackages.mock.calls.map(([path]) => path)).toEqual(["/repo", "/wt3", "/wt2", "/wt1", "/repo"]);
+  });
+
   it("reads git state in a few worktrees at a time, so a full refresh never starts dozens of git processes", async () => {
     const { git, run, tracker } = setup();
     for (let index = 0; index < 12; index += 1) {
