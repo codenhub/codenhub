@@ -6,8 +6,8 @@ export interface WatchOptions {
   readonly folders: readonly string[];
   /** The files the build writes, whose own changes, and their temporary files', start no build. */
   readonly written: readonly string[];
-  /** The config file, whose change asks for a restart rather than a build. */
-  readonly configFile: string;
+  /** The config file, if any, whose change asks for a restart rather than a build. */
+  readonly configFile: string | undefined;
   readonly signal: AbortSignal;
   /** How long changes must settle, in milliseconds, before a build. */
   readonly delay?: number;
@@ -25,7 +25,7 @@ export async function watch(options: WatchOptions): Promise<void> {
   /* Each path as the system resolves it, so a folder reached through a link
      still knows the output it holds, which the event names by the link. */
   const written = options.written.map(realFileOf);
-  const configFile = realFileOf(options.configFile);
+  const configFile = options.configFile === undefined ? undefined : realFileOf(options.configFile);
   let timer: NodeJS.Timeout | undefined;
   let building: Promise<void> | undefined;
   let isDirty = false;
@@ -52,7 +52,7 @@ export async function watch(options: WatchOptions): Promise<void> {
     }
   };
   const changed = (file: string | undefined): void => {
-    if (file !== undefined && isSame(file, configFile)) {
+    if (file !== undefined && configFile !== undefined && isSame(file, configFile)) {
       hasConfigChanged = true;
     } else if (file === undefined || !isIgnored(file, written)) {
       isDirty = true;
@@ -69,13 +69,15 @@ export async function watch(options: WatchOptions): Promise<void> {
   );
 
   // The config's own folder alone, which is often the project's root, so as not to watch all it holds.
-  watchers.push(
-    watchFolder(path.dirname(configFile), (_event, name) => {
-      if (name !== null && isSame(path.join(path.dirname(configFile), name.toString()), configFile)) {
-        changed(configFile);
-      }
-    }),
-  );
+  if (configFile !== undefined) {
+    watchers.push(
+      watchFolder(path.dirname(configFile), (_event, name) => {
+        if (name !== null && isSame(path.join(path.dirname(configFile), name.toString()), configFile)) {
+          changed(configFile);
+        }
+      }),
+    );
+  }
 
   await new Promise<void>((resolve) => {
     if (signal.aborted) {
