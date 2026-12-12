@@ -567,39 +567,57 @@ export function createTracker(sources: TrackerSources): Tracker {
     return listed === undefined || listed === server.worktree ? server : { ...server, worktree: listed };
   };
 
-  let readingServers: Promise<void> | undefined;
   const refreshServers = async (): Promise<void> => {
     servers = { ...servers, isReading: true };
     emit();
-    try {
-      const result = await listServers(sources.root, sources.run).catch((error: unknown): EnvelopeResult<Server> => ({
-        error: `Listing servers failed: ${messageOf(error)}`,
-      }));
-      const readAt = now().toISOString();
-      servers =
-        "results" in result
-          ? {
-              error: null,
-              isReading: false,
-              readAt,
-              servers: result.results
-                .filter(({ ports }) => sources.ownPort === undefined || !ports.includes(sources.ownPort))
-                .map(placeServer),
-              unavailable: null,
-            }
-          : "unavailable" in result
-            ? { error: null, isReading: false, readAt, servers: [], unavailable: result.unavailable }
-            : { ...servers, error: result.error, isReading: false, readAt };
-      emit();
-    } finally {
-      readingServers = undefined;
-    }
+    const result = await listServers(sources.root, sources.run).catch((error: unknown): EnvelopeResult<Server> => ({
+      error: `Listing servers failed: ${messageOf(error)}`,
+    }));
+    const readAt = now().toISOString();
+    servers =
+      "results" in result
+        ? {
+            error: null,
+            isReading: false,
+            readAt,
+            servers: result.results
+              .filter(({ ports }) => sources.ownPort === undefined || !ports.includes(sources.ownPort))
+              .map(placeServer),
+            unavailable: null,
+          }
+        : "unavailable" in result
+          ? { error: null, isReading: false, readAt, servers: [], unavailable: result.unavailable }
+          : { ...servers, error: result.error, isReading: false, readAt };
+    emit();
   };
 
-  const listServersAgain = async (): Promise<void> => {
-    await readingServers;
-    readingServers = refreshServers();
-    await readingServers;
+  /**
+   * The listing of servers under way, and the one queued after it. Listing takes a second or two on Windows,
+   * with `hub`, `netstat`, and PowerShell, so requests made meanwhile share a single listing that follows.
+   */
+  let readingServers: Promise<void> | undefined;
+  let queuedServers: Promise<void> | undefined;
+  const startListing = (): Promise<void> => {
+    const listing = (async () => {
+      try {
+        await refreshServers();
+      } finally {
+        readingServers = undefined;
+      }
+    })();
+    readingServers = listing;
+    return listing;
+  };
+  const listServersAgain = (): Promise<void> => {
+    if (readingServers === undefined && queuedServers === undefined) {
+      return startListing();
+    }
+    queuedServers ??= (async () => {
+      await readingServers;
+      queuedServers = undefined;
+      await startListing();
+    })();
+    return queuedServers;
   };
 
   /** Whether a server the app started runs without a port the list shows yet. */
@@ -647,7 +665,10 @@ export function createTracker(sources: TrackerSources): Tracker {
       }
       await readingGitHub;
       await readingRegistry;
-      await readingServers;
+      while (readingServers !== undefined || queuedServers !== undefined) {
+        // oxlint-disable-next-line no-await-in-loop -- a listing can end while another is queued
+        await (queuedServers ?? readingServers);
+      }
     },
     refreshServers: listServersAgain,
     refresh: async ({ force = false, only } = {}) => {
@@ -661,8 +682,8 @@ export function createTracker(sources: TrackerSources): Tracker {
       }
       const serversAge = servers.readAt === null ? Infinity : now().getTime() - Date.parse(servers.readAt);
       const serversMaxAge = isStarting() ? STARTING_SERVERS_MAX_AGE_MS : SERVERS_MAX_AGE_MS;
-      if (readingServers === undefined && (force || serversAge >= serversMaxAge)) {
-        readingServers = refreshServers();
+      if (readingServers === undefined && queuedServers === undefined && (force || serversAge >= serversMaxAge)) {
+        void startListing();
       }
       const listed = await listWorktrees(sources.root, sources.run);
       // A worktree not named is read anyway when it is new or its HEAD moved, which the list already shows.

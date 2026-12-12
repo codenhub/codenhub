@@ -621,6 +621,42 @@ describe("createTracker servers", () => {
     expect(readServers).toHaveBeenCalledTimes(2);
   });
 
+  it("lists servers once at a time, and once more for every request made meanwhile", async () => {
+    const { readServers, tracker } = setup();
+    await tracker.refresh();
+    await tracker.idle();
+    readServers.mockClear();
+    let running = 0;
+    let peak = 0;
+    const releases: (() => void)[] = [];
+    readServers.mockImplementation(async () => {
+      running += 1;
+      peak = Math.max(peak, running);
+      await new Promise<void>((resolve) => releases.push(resolve));
+      running -= 1;
+      return { results: [] };
+    });
+
+    let settled = 0;
+    const requests = [tracker.refreshServers(), tracker.refreshServers(), tracker.refreshServers()].map(
+      async (request) => {
+        await request;
+        settled += 1;
+      },
+    );
+    await vi.waitFor(() => expect(releases).toHaveLength(1));
+    releases.shift()!();
+    await vi.waitFor(() => expect(releases).toHaveLength(1));
+    // The requests made during the first listing wait for one that started after it.
+    await vi.waitFor(() => expect(settled).toBe(1));
+    releases.shift()!();
+    await Promise.all(requests);
+    await tracker.idle();
+
+    expect(readServers).toHaveBeenCalledTimes(2);
+    expect(peak).toBe(1);
+  });
+
   it("lists servers, leaving out the app's own", async () => {
     const { tracker } = setup();
     await tracker.refresh();
