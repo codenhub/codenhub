@@ -33,9 +33,14 @@ function isChildOf(child: ProcessInfo, parent: ProcessInfo | undefined): boolean
  * Lists a process and every process it started, by the parent links {@link isChildOf} trusts.
  * @param pid Root of the tree.
  * @param processes Every process on the machine.
+ * @param isOutside Whether a descendant, and every process under it, is left out of the tree.
  * @returns The root first, then its descendants, each after its parent.
  */
-export function descendantsOf(pid: number, processes: readonly ProcessInfo[]): Set<number> {
+export function descendantsOf(
+  pid: number,
+  processes: readonly ProcessInfo[],
+  isOutside: (info: ProcessInfo) => boolean = () => false,
+): Set<number> {
   const byPid = new Map(processes.map((info) => [info.pid, info]));
   const children = new Map<number, number[]>();
   for (const info of processes) {
@@ -48,7 +53,7 @@ export function descendantsOf(pid: number, processes: readonly ProcessInfo[]): S
   const pending = [pid];
   while (pending.length > 0) {
     for (const child of children.get(pending.pop()!) ?? []) {
-      if (!tree.has(child)) {
+      if (!tree.has(child) && !isOutside(byPid.get(child)!)) {
         tree.add(child);
         pending.push(child);
       }
@@ -132,7 +137,9 @@ export function attributeWorktree(command: string, worktrees: readonly string[])
  * Merges recorded servers with the Node processes found listening.
  *
  * A recorded server's ports are those its process tree listens on now, so they are
- * right even when its configured port was taken and the server moved to another.
+ * right even when its configured port was taken and the server moved to another. The tree
+ * stops at a `hub` run of anything but a server script, such as a check the development app
+ * runs, whose servers are that run's and not the recorded server's.
  * A listening process inside a recorded tree belongs to that entry, not to the list
  * of servers found. A process a `hub` run of anything but a server script started, such as
  * the server a browser test run starts, is left out: it belongs to that run, which stopping it
@@ -154,11 +161,12 @@ export function listServers(
     portsByPid.set(pid, (portsByPid.get(pid) ?? new Set()).add(port));
   }
   const claimed = new Set<number>();
+  const isNonServerRun = ({ command }: ProcessInfo) => isNonServerHubRun(command, hubCommands);
   const registered = [...entries]
     .sort((a, b) => a.startedAt.localeCompare(b.startedAt))
     .map((entry): Server => {
       const ports = new Set<number>();
-      for (const pid of descendantsOf(entry.pid, system.processes)) {
+      for (const pid of descendantsOf(entry.pid, system.processes, isNonServerRun)) {
         claimed.add(pid);
         for (const port of portsByPid.get(pid) ?? []) {
           ports.add(port);
