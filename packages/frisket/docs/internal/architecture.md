@@ -1,6 +1,6 @@
 ---
 status: IMPLEMENTED
-last_updated: 2026-12-03
+last_updated: 2026-12-12
 scope: How `frisket` is built, which specification each part follows, and how a change to it is validated.
 ---
 
@@ -17,6 +17,8 @@ Each part below names the code that holds it and the document that settles it.
 `parse`, `serialize`, and `format` in `src/tree.ts` read and write minified CSS with no nesting, as Lightning CSS writes it. `classSelector` writes a class's selector escaped as Lightning CSS writes it. `@codenhub/styles` holds the round trip on every stylesheet it ships, in its `tests/integration/purge.test.ts`: parsing and writing one back gives the same bytes.
 
 A hand-written stylesheet parses too, which is what `css(file)` relies on. A nested rule stays in its parent's body as text, so the tree's shape is the same for nested and flat CSS; `purge` and `classesOf` parse a body that holds a nested rule and judge it with the parent's selector in place of `&`, as [Trimming CSS](../../../../docs/specs/css-trim.md#nesting) settles.
+
+For a plugin delivering `css(file)`, `Positions` in `src/positions.ts` follows offsets back through each pass over the text. Expansion, both selector trims, rebasing and `dropUnreferenced` record the ranges they replace or remove. This keeps repeated selectors distinct without adding fields to the public tree. Every rule an expansion writes points to the rule that held `@compose`.
 
 ## The tree-shaker
 
@@ -69,6 +71,7 @@ The data stays with each package: which classes exist, their bodies, and their r
 
 - Each import a `{ replaces }` source names resolves, through `resolve.alias`, to a file under `<cacheDir>/frisket/<key>/` holding the CSS the source writes for that import. The key hashes the root, `content`, and each source's name and delivery, so two configurations never share a file.
 - An import of the file a plain stylesheet's source reads is matched by its name and resolved from the importer, so `./vendor/widgets.css` reaches it from any folder, and each relative path its `@import` rules and `url()` values name is rewritten to reach the same file from the cache.
+- With CSS source maps enabled in dev, `src/vite/map.ts` writes a Source Map v3 entry at each rule and declaration start. The cache file carries the inline map because Vite reads CSS imports directly, bypassing the imported file's plugin hooks. Vite combines it with its own edits. The plugin blanks any input annotation left by inlining before Vite adds the combined one. Mapped files have a separate cache key so their original text stays out of ordinary builds.
 - A `{ module }` source's CSS is served as that virtual module, linked from every page: as the module in dev, and as an emitted asset in a build with pages. A module name without `.css`, such as `virtual:marks`, is served as `virtual:marks.css`, since Vite reads a module as CSS by its extension.
 - Which files are read, live update, `vite build --watch`, the cache folder, a project's own alias, and `vite preview` follow [the `@codenhub/styles` Vite plugin](../../../styles/docs/internal/vite.md), whose code it generalizes, with a source whose classes did not change left unasked (`src/vite/builder.ts`).
 
@@ -79,6 +82,7 @@ The data stays with each package: which classes exist, their bodies, and their r
 `frisket(config)` from `frisket/postcss`, in `src/postcss/plugin.ts`, takes the same configuration, or none, or an empty object, and then loads the config file through `loadConfig` in `src/config.ts`, which the command uses too, on its first run. It goes before `postcss-import`, and reads every file under the working directory, by the Vite plugin's rules with no output or cache folder to leave out, and the files `content` names.
 
 - Each `@import` a `{ replaces }` source names, a package's by its exact name and a file's by the path it reaches from the importing stylesheet, becomes the CSS the source writes for it, a plain stylesheet's relative paths rewritten to reach the same files from the importer.
+- In `OnceExit`, after other plugins have resolved the rebased paths from the importer, the plugin restores each inserted node's original PostCSS input and positions. If the importer also uses `@compose`, it carries those sources through the final reparse. PostCSS writes the map when the project asks for one.
 - It fails naming an `@import` that follows a replaced one, which would be ignored after its rules, and one with conditions, as [CSS build → PostCSS](../../../../docs/specs/css-build.md#postcss) records.
 - A `{ module, after }` source's CSS is appended to each stylesheet that imports `after`. A stylesheet that imports neither is left alone and reads no file.
 - It reads the project again for each stylesheet it changes, on every run, and reports the working directory and each `content` folder to the bundler as `dir-dependency` messages, and each other file it read, such as a `.gitignore` above the root, as a `dependency`.

@@ -2,6 +2,7 @@
    takes the rules of the classes it names, which the sources give through
    `compose`, with that class for `&` (docs/specs/css-compose.md). */
 import { askAsync } from "./claims.ts";
+import type { Edits } from "./positions.ts";
 import type { Source } from "./source.ts";
 import { IDENT, type Node, parse, serialize, splitTop, unescapeIdent } from "./tree.ts";
 
@@ -13,6 +14,7 @@ interface ComposeOptions {
   /** Named in messages, as the project wrote it. */
   file: string;
   sources: readonly Source[];
+  edits?: Edits;
 }
 
 interface Composed {
@@ -37,7 +39,7 @@ export function hasCompose(css: string): boolean {
  *   rule whose selector is one class, one that names no class, a variant, or a
  *   class no source composes, a class composed twice, or a cycle.
  */
-export async function expandCompose(css: string, { file, sources }: ComposeOptions): Promise<string> {
+export async function expandCompose(css: string, { file, sources, edits }: ComposeOptions): Promise<string> {
   const inert = blankInert(css);
   const directives = [...inert.matchAll(DIRECTIVE)].map((match) => match.index);
 
@@ -158,11 +160,15 @@ export async function expandCompose(css: string, { file, sources }: ComposeOptio
 
   let written = "";
 
+  offset = 0;
   for (const node of nodes) {
     const own = byNode.get(node);
+    const text = serialize([node]);
+    const start = offset;
 
+    offset += text.length;
     if (own === undefined) {
-      written += serialize([node]);
+      written += text;
       continue;
     }
 
@@ -175,10 +181,13 @@ export async function expandCompose(css: string, { file, sources }: ComposeOptio
       rules += await rulesOf(name, [unescapeIdent(ONE_CLASS.exec(own.selector)![1]!)], own.at);
     }
 
+    const before = written.length;
+
     written += `${whitespace}${withSubject(rules, own.selector)}`;
     if (own.rest.trim() !== "") {
       written += `${prelude.slice(whitespace.length)}{${own.rest}}`;
     }
+    edits?.replace(start, text.length, written.length - before, start + whitespace.length);
   }
 
   return written;

@@ -1,3 +1,5 @@
+import type { Edits } from "./positions.ts";
+
 /* A stylesheet as a tree, and the tree-shaker over it: it keeps the rules that
    can match the classes a project uses.
 
@@ -586,16 +588,16 @@ export function purge(nodes: readonly Node[], used: ClassSet): Node[] {
  * `found` lacks, judged as {@link purge} judges classes. Classes are left to
  * each source, which knows which of its own a script outside the project sets.
  */
-export function trimFound(nodes: readonly Node[], found: Found, onDrop?: OnDrop): Node[] {
-  return purgeIn(nodes, byFound(found), undefined, onDrop);
+export function trimFound(nodes: readonly Node[], found: Found, onDrop?: OnDrop, edits?: Edits): Node[] {
+  return purgeIn(nodes, byFound(found), undefined, onDrop, edits);
 }
 
 /**
  * {@link purge}, telling `onDrop` each selector it removes and the class names it lacks, for
  * the report.
  */
-export function purgeReporting(nodes: readonly Node[], used: ClassSet, onDrop: OnDrop): Node[] {
-  return purgeIn(nodes, byClasses(used), undefined, onDrop);
+export function purgeReporting(nodes: readonly Node[], used: ClassSet, onDrop?: OnDrop, edits?: Edits): Node[] {
+  return purgeIn(nodes, byClasses(used), undefined, onDrop, edits);
 }
 
 /**
@@ -634,24 +636,46 @@ function missingIn(selector: string, judge: Judge): string[] {
 }
 
 // `parent` is the selector of the style rule the nodes are nested in, as `:is(…)`, and none at the top level.
-function purgeIn(nodes: readonly Node[], judge: Judge, parent: string | undefined, onDrop?: OnDrop): Node[] {
+function purgeIn(
+  nodes: readonly Node[],
+  judge: Judge,
+  parent: string | undefined,
+  onDrop?: OnDrop,
+  edits?: Edits,
+  offset = 0,
+): Node[] {
   const kept: Node[] = [];
 
   for (const node of nodes) {
+    const before = kept.length;
+
     if (node.kind === "group") {
-      const children = purgeIn(node.children, judge, parent, onDrop);
+      const children = purgeIn(node.children, judge, parent, onDrop, edits, offset + node.prelude.length + 1);
 
       if (isLayer(node) ? true : children.some((child) => !isHollow(child))) {
         kept.push({ ...node, children });
       }
     } else if (node.kind === "block" && node.isRule) {
-      const rule = purgeRule(node, judge, parent, onDrop);
+      const rule = purgeRule(node, judge, parent, onDrop, edits, offset);
 
       if (rule !== undefined) {
         kept.push(rule);
+        if (edits && rule.prelude !== node.prelude) {
+          const space = node.prelude.length - node.prelude.trimStart().length;
+
+          edits.replace(offset, node.prelude.length, rule.prelude.length, offset + space);
+        }
       }
     } else {
       kept.push(node);
+    }
+    if (edits) {
+      const length = serialize([node]).length;
+
+      if (kept.length === before) {
+        edits.replace(offset, length);
+      }
+      offset += length;
     }
   }
 
@@ -663,7 +687,9 @@ function purgeRule(
   judge: Judge,
   parent: string | undefined,
   onDrop: OnDrop | undefined,
-): Node | undefined {
+  edits: Edits | undefined,
+  offset: number,
+): (Node & { kind: "block" }) | undefined {
   const selectors = splitTop(node.prelude, ",");
   const resolved = parent === undefined ? selectors : selectors.map((selector) => resolveNesting(selector, parent));
   const isMatching = selectors.map((_, index) => matches(resolved[index]!, judge));
@@ -685,7 +711,14 @@ function purgeRule(
 
   /* Nested rules are judged by the whole selector, not only the selectors that
      can match: `:not(&)` matches where the parent's classes are missing. */
-  const children = purgeIn(parse(node.body), judge, `:is(${resolved.join(",")})`, onDrop);
+  const children = purgeIn(
+    parse(node.body),
+    judge,
+    `:is(${resolved.join(",")})`,
+    onDrop,
+    edits,
+    offset + node.prelude.length + 1,
+  );
   const hasNestedKept = children.some((child) => child.kind !== "statement");
 
   if (matching.length === 0 ? !hasNestedKept : children.every(isHollow)) {

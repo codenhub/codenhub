@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { findClasses } from "./classes.ts";
+import type { Positions } from "./positions.ts";
 import { type LanguageTable, languagesOf, readWith } from "./readers.ts";
 import { REPORT_HEAD } from "./report.ts";
 import { type Config, type Source, stylesheetOf } from "./source.ts";
@@ -280,17 +281,18 @@ export async function cssOf(
   found: Found,
   entry?: string,
   onDrop?: OnDrop,
+  positions?: Positions,
 ): Promise<string> {
-  const stylesheet = onDrop === undefined ? undefined : stylesheetOf(source);
+  const stylesheet = onDrop === undefined && positions === undefined ? undefined : stylesheetOf(source);
   const css = await askAsync(source, () =>
-    stylesheet === undefined ? source.css(classes, entry) : stylesheet.cssReporting(classes, onDrop!),
+    stylesheet === undefined ? source.css(classes, entry) : stylesheet.cssReporting(classes, onDrop, positions?.pass()),
   );
 
   if (typeof css !== "string") {
     throw new Error(`${source.name}: its CSS is ${css === null ? "null" : typeof css}, not a string.`);
   }
 
-  return serialize(trimFound(parse(css), found, onDrop));
+  return serialize(trimFound(parse(css), found, onDrop, positions?.pass()));
 }
 
 function failureOf(source: Source, error: unknown): Error {

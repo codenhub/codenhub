@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 
 import { expandCompose, hasCompose } from "./compose.ts";
+import { Edits, Positions } from "./positions.ts";
 import type { LanguageName, Reader } from "./readers.ts";
 import {
   classesOf,
@@ -103,7 +104,8 @@ interface Stylesheet {
   /** Reads the file again, with each `@compose` in it expanded from `sources`. */
   load(sources: readonly Source[], onNotice?: (notice: string) => void): Promise<void>;
   /** The source's CSS for `found`, telling `onDrop` each selector it removes, for the report. */
-  cssReporting(found: ReadonlySet<string>, onDrop: OnDrop): string;
+  cssReporting(found: ReadonlySet<string>, onDrop?: OnDrop, edits?: Edits): string;
+  positions(): Positions;
 }
 
 // Each `css()` source's stylesheet, and how to have it read the file again; the command and the plugins use it.
@@ -148,6 +150,7 @@ export function css(file: string, options: CssOptions = {}): Source {
   let tree: readonly Node[] | undefined;
   // The file as read, which a copy of it matches, and as expanded.
   let text = "";
+  let expansion = new Edits();
   let classes = new Set<string>();
 
   const readText = (): string => {
@@ -205,17 +208,20 @@ export function css(file: string, options: CssOptions = {}): Source {
 
       return classes;
     },
+    positions: () => new Positions(text, expansion),
     async load(sources, onNotice) {
       const read = readText();
+      const edits = new Edits();
 
       // Expansion can move the opening brace or supply the missing closing brace.
       for (const line of unclosedBlockLines(read)) {
         onNotice?.(`${file}:${line}: a block opened here is never closed; frisket closed it at the end of the file.`);
       }
-      use(read, await expandCompose(read, { file, sources }));
+      use(read, await expandCompose(read, { file, sources, edits }));
+      expansion = edits;
     },
-    cssReporting(found, onDrop) {
-      return serialize(purgeReporting(read(), found, onDrop));
+    cssReporting(found, onDrop, edits) {
+      return serialize(purgeReporting(read(), found, onDrop, edits));
     },
   });
 

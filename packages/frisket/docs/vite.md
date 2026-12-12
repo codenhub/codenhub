@@ -42,6 +42,12 @@ A source that replaces imports, as `css(file)` and `@codenhub/styles` do, lists 
 
 The trimmed copy's relative `@import` and `url()` paths are rewritten to reach the same files from the cache folder, so its fonts and images still resolve and Vite still bundles them.
 
+### Source maps in development
+
+Enable CSS source maps in Vite with `dev: { sourcemap: { css: true } }` on Vite 8.4 and later, or `css: { devSourcemap: true }` on earlier versions. With `css("./src/widgets.css")`, clicking a rule in DevTools opens its original line in `src/widgets.css`, even when trimming removed rules above it. A rule produced by `@compose` points to the rule that asked for it.
+
+The map includes the original stylesheet, including the rules trimmed away. Sources that generate CSS from code have no original stylesheet to map. Vite's production build does not emit a map for the extracted CSS, even with `build.sourcemap` enabled.
+
 ### Your own alias wins
 
 When your `resolve.alias` already maps a package import a source would replace, the plugin keeps your alias and leaves that import alone. It warns once when Vite starts, and the build goes on with the untrimmed stylesheet:
