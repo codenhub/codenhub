@@ -10,7 +10,7 @@ Something shipped that should not have, or did not ship that should. This page s
 
 ## A class has no rule
 
-The class is in your markup, the rule is in the source's stylesheet, and the output has nothing for it. Check, in order:
+Start with [`frisket why .card`](command.md#why-a-rule-stayed-or-went), giving it the same config, stylesheets and content as your build. It shows who claimed the class and what each dropped selector lacked. If the rule never made it that far, check, in order:
 
 1. **Is the file read?** The command reads only the files `--content` and `content` name; a template folder you forgot is invisible to it. The plugins read the project root but skip what `.gitignore` excludes, `node_modules`, stylesheets, and everything outside the root. Add the file or its folder to `content`. [Finding classes](finding-classes.md#the-routes-read-different-files) lists every rule.
 2. **Is the name written out whole?** A class assembled at runtime, such as `` `btn-${size}` ``, is never found, because `frisket` reads text and runs nothing. Name the sizes in [`keep`](configuration.md#keep), as `keep: [".btn-{sm,lg}"]`, or write each full name in your files.
@@ -22,9 +22,13 @@ The class is in your markup, the rule is in the source's stylesheet, and the out
 
 ## An element's, id's, or attribute's rule is missing
 
+Try [`frisket why table`](command.md#why-a-rule-stayed-or-went), `frisket why "#main"` or `frisket why "[data-state]"` first, with your build's inputs.
+
 A rule such as `table { … }`, `#main { … }`, or `[data-state] { … }` ships only when a file `frisket` reads shows the name in its role: a `<table>` tag or a `"table"` string, an `id="main"`, a `data-state` attribute. HTML that only reaches the page at runtime, from a CMS, a database, or a component inside `node_modules`, is never read, and neither is an attribute set through `setAttribute` with a name built at runtime. A comment or prose no longer counts, as [Finding classes](finding-classes.md#each-file-by-its-language) explains. Name it in [`keep`](configuration.md#keep), as `keep: ["table", "#main", "[data-state]"]`, or write it as a string beside the code that renders it.
 
 ## A rule ships that nothing uses
+
+Start with [`frisket why .card`](command.md#why-a-rule-stayed-or-went) with your build's inputs. Follow the file and line it gives you, or check the `keep` entry it names. For a long guest list, ask about one selector, as in `frisket why ".nav .dropdown-menu"`.
 
 `frisket` keeps a rule whenever it cannot prove the rule unused. The usual reasons:
 

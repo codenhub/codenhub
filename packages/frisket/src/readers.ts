@@ -368,6 +368,17 @@ export function languagesOf(languages: unknown, label: string): LanguageTable {
   return [...configured, ...BUILT_IN].toSorted(([a], [b]) => b.length - a.length);
 }
 
+/**
+ * Reads `text`, the file `file`'s, as {@link readWith} does, or gives `undefined` when a reader of
+ * the project's reads that file.
+ */
+export function readBuiltIn(languages: LanguageTable, file: string, text: string): Reading | undefined {
+  const name = file.toLowerCase();
+  const reader = languages.find(([ending]) => name.endsWith(ending))?.[1];
+
+  return typeof reader === "function" ? undefined : readAs(reader === "words" ? undefined : reader, text);
+}
+
 /** Reads `text`, the file `file`'s, by the language `languages` gives its name's longest ending. */
 export async function readWith(languages: LanguageTable, file: string, text: string): Promise<Reading> {
   const name = file.toLowerCase();

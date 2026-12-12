@@ -779,6 +779,197 @@ export default { sources: [css(${JSON.stringify(path.join(project, "app.src.css"
   });
 });
 
+describe("why", () => {
+  it("shows where a class was used and every source that claimed it, without writing or changing the build", async () => {
+    await writeFile(path.join(project, "vendor.css"), ".btn{color:red}.btn-lg{color:blue}");
+    await writeFile(path.join(project, "page.html"), '<!-- btn -->\r\n<p id="btn" class="other\r\n btn btn">');
+    await writeFile(
+      path.join(project, "site.mjs"),
+      CONFIG.replace("sources:", 'output: "out.css", report: "log.json", content: ["page.html"], sources:'),
+    );
+    const inputs = ["vendor.css", "--config", "site.mjs", "-c", "app/views/*.html"];
+
+    expect(await build("why", ".btn", ...inputs)).toBe(0);
+    expect(stdout.join("\n")).toBe(
+      [
+        ".btn found in page.html:3, app/views/show.html:1",
+        "Claimed by styles, vendor.css",
+        "styles: .btn kept",
+        "  .btn from page.html:3",
+        "vendor.css: .btn kept",
+        "  .btn from page.html:3",
+      ].join("\n"),
+    );
+    expect(stderr).toEqual([]);
+    expect(await readdir(project)).not.toContain("out.css");
+    expect(await readdir(project)).not.toContain("log.json");
+    expect(minify).not.toHaveBeenCalled();
+    expect(await build("build", ...inputs)).toBe(0);
+    expect(await readOutput("out.css")).toBe(
+      "/*! frisket */\n@layer components{.btn{--styles:1}.primary{--styles:1}}@layer utilities{}.btn{color:red}",
+    );
+    expect(JSON.parse(await readOutput("log.json"))).toMatchObject({
+      selectors: [{ selector: ".btn-lg", missing: [".btn-lg"] }],
+    });
+  });
+
+  it("explains an element and a class kept by the config", async () => {
+    await writeFile(
+      path.join(project, "frisket.config.mjs"),
+      CONFIG.replace("sources:", 'keep: ["table", /^modal-/], sources:'),
+    );
+    await writeFile(path.join(project, "vendor.css"), "TABLE.modal-open{color:red}");
+
+    expect(await build("why", "table", "vendor.css", "-c", "app/views/*.html")).toBe(0);
+    expect(stdout.join("\n")).toBe(
+      'table from keep "table"\nvendor.css: TABLE.modal-open kept\n  table from keep "table"\n  .modal-open from keep /^modal-/',
+    );
+  });
+
+  it("reads each file as the config's languages say, for where a name shows and for a class no source claims", async () => {
+    await writeFile(
+      path.join(project, "frisket.config.mjs"),
+      CONFIG.replace(
+        "sources:",
+        'languages: { ".tpl": "HTML", ".pug": () => ({ classes: ["spare"], elements: [], ids: [], attributes: [] }) }, sources:',
+      ),
+    );
+    await writeFile(path.join(project, "vendor.css"), ".card{color:red}");
+    await writeFile(path.join(project, "page.tpl"), '<p>card</p>\n<p class="card"></p>');
+    await writeFile(path.join(project, "page.pug"), "p nothing here");
+
+    expect(await build("why", ".card", "vendor.css", "-c", "page.tpl")).toBe(0);
+    expect(stdout).toEqual([
+      ".card found in page.tpl:2",
+      "Claimed by vendor.css",
+      "vendor.css: .card kept",
+      "  .card from page.tpl:2",
+    ]);
+    stdout.length = 0;
+    expect(await build("why", ".spare", "vendor.css", "-c", "page.pug")).toBe(0);
+    expect(stdout).toEqual([".spare found in page.pug", ".spare appears in no stylesheet."]);
+  });
+
+  it("explains what braces and a name followed by * keep", async () => {
+    await writeFile(
+      path.join(project, "frisket.config.mjs"),
+      CONFIG.replace("sources:", 'keep: [".btn-{primary,danger}", ".prose *"], sources:'),
+    );
+    await writeFile(path.join(project, "vendor.css"), ".btn-danger{color:red}.prose td .cell{color:blue}");
+    await writeFile(path.join(project, "page.html"), '<article class="prose"></article>');
+
+    expect(await build("why", ".btn-danger", "vendor.css", "-c", "page.html")).toBe(0);
+    expect(stdout).toEqual([
+      '.btn-danger from keep ".btn-{primary,danger}"',
+      "Claimed by vendor.css",
+      "vendor.css: .btn-danger kept",
+      '  .btn-danger from keep ".btn-{primary,danger}"',
+    ]);
+    stdout.length = 0;
+    expect(await build("why", ".prose td .cell", "vendor.css", "-c", "page.html")).toBe(0);
+    expect(stdout).toEqual([
+      "vendor.css: .prose td .cell kept",
+      "  .prose from page.html:1",
+      '  td from keep ".prose *"',
+      '  .cell from keep ".prose *"',
+    ]);
+  });
+
+  it("lists missing names and distinguishes a selector that can never match", async () => {
+    await writeFile(
+      path.join(project, "vendor.css"),
+      ".btn:is(.primary,.off) #main[data-state]{color:red}.btn:not(.btn){color:blue}",
+    );
+    expect(await build("why", ".btn", "vendor.css", "-c", "app/views/*.html")).toBe(0);
+    expect(stdout).toContain(
+      "vendor.css: .btn:is(.primary,.off) #main[data-state] dropped (missing #main, [data-state])",
+    );
+    expect(stdout).toContain("vendor.css: .btn:not(.btn) dropped (can never match)");
+  });
+
+  it("matches a whole selector across whitespace and prints it as written", async () => {
+    await rm(path.join(project, "frisket.config.mjs"));
+    await writeFile(path.join(project, "vendor.css"), ".nav, .nav   .dropdown-menu{color:red}");
+    expect(await build("why", ".nav .dropdown-menu", "vendor.css", "-c", "app/views/*.html")).toBe(0);
+    expect(stdout).toEqual(["vendor.css: .nav   .dropdown-menu dropped (missing .nav, .dropdown-menu)"]);
+  });
+
+  it("reports a name even if no stylesheet uses it, limiting the files shown", async () => {
+    await Promise.all(
+      ["a", "b", "c", "d", "e"].map((name) =>
+        writeFile(path.join(project, `${name}.tsx`), '// spare\nconst view = <div>\n<span className="spare" /></div>'),
+      ),
+    );
+    expect(await build("why", ".spare", "-c", "*.tsx")).toBe(0);
+    expect(stdout[0]).toMatch(/^\.spare found in (?:[a-e]\.tsx:3, ){2}[a-e]\.tsx:3 and 2 more files$/);
+    expect(stdout).toContain(".spare appears in no stylesheet.");
+  });
+
+  it("finds escaped names and ignores the wrong role", async () => {
+    await writeFile(path.join(project, "vendor.css"), ".md\\:flex{display:flex}");
+    await writeFile(path.join(project, "page.html"), '<div id="md:flex">');
+    expect(await build("why", ".md\\:flex", "vendor.css", "-c", "page.html")).toBe(0);
+    expect(stdout).toEqual([
+      ".md\\:flex not found",
+      "Claimed by vendor.css",
+      "vendor.css: .md\\:flex dropped (missing .md\\:flex)",
+    ]);
+  });
+
+  it("tells a selector with a pseudo-class from an escaped class, and says how to ask about the class", async () => {
+    await writeFile(path.join(project, "vendor.css"), ".btn:hover{color:red}.md\\:flex{display:flex}");
+    expect(await build("why", ".btn:hover", "vendor.css", "-c", "app/views/*.html")).toBe(0);
+    expect(stdout).toEqual(["vendor.css: .btn:hover kept", "  .btn from app/views/show.html:1"]);
+
+    stdout.length = 0;
+    expect(await build("why", "md:flex", "vendor.css", "-c", "app/views/*.html")).toBe(0);
+    expect(stdout).toEqual(["No selector matches md:flex. To ask about the class md:flex, write '.md\\:flex'."]);
+  });
+
+  it("names the source that kept a class no file shows", async () => {
+    await writeConfig("own.mjs", 'fixture("styles", ["btn"], "components", { css: () => ".dark .btn{color:red}" })');
+    expect(await build("why", ".btn", "--config", "own.mjs", "-c", "app/views/*.html")).toBe(0);
+    expect(stdout).toEqual([
+      ".btn found in app/views/show.html:1",
+      "Claimed by styles",
+      "styles: .dark .btn kept",
+      "  .dark kept by styles",
+      "  .btn from app/views/show.html:1",
+    ]);
+  });
+
+  it("names no keep pattern for a package source's class, since patterns keep only css() stylesheets' classes", async () => {
+    await writeFile(
+      path.join(project, "own.mjs"),
+      'import { fixture } from "./fixtures.mjs";\nexport default { keep: [/^dark$/], sources: [fixture("styles", ["btn", "dark"], "components", { css: () => ".dark .btn{color:red}" })] };\n',
+    );
+    expect(await build("why", ".dark", "--config", "own.mjs", "-c", "app/views/*.html")).toBe(0);
+    expect(stdout).toEqual([
+      ".dark not found",
+      "Claimed by styles",
+      "styles: .dark .btn kept",
+      "  .dark kept by styles",
+      "  .btn from app/views/show.html:1",
+    ]);
+  });
+
+  it("reads no element name in a pseudo-class argument that is not a selector", async () => {
+    await writeFile(path.join(project, "vendor.css"), ":lang(en) .btn{color:red}li:nth-child(2n+1 of en){color:blue}");
+    expect(await build("why", "en", "vendor.css", "-c", "app/views/*.html")).toBe(0);
+    expect(stdout).toEqual(["en not found", "vendor.css: li:nth-child(2n+1 of en) dropped (missing li)"]);
+  });
+
+  it("refuses --watch", async () => {
+    expect(await build("why", ".btn", "-c", "app/views/*.html", "--watch")).toBe(1);
+    expect(stderr).toEqual(['frisket: --watch works only with build; run "frisket why" again after a change.']);
+  });
+
+  it.each([[], [" "], [".btn["]])("rejects a bad query %j", async (...args) => {
+    expect(await build("why", ...args)).toBe(1);
+    expect(stderr[0]).toMatch(/^frisket: .*query/);
+  });
+});
+
 describe("--watch", () => {
   const WATCHING = "watching for changes; press Ctrl+C to stop.";
   const settled = () => new Promise((resolve) => setTimeout(resolve, 400));
@@ -1264,7 +1455,9 @@ describe("failures", () => {
   });
 
   it("rejects an unknown command", async () => {
-    expect(await failureOf("watch", "-c", "app/views/**/*.html", "-o", "app.css")).toMatch(/"watch"/);
+    expect(await failureOf("watch", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(
+      'frisket: unknown command "watch"; use "build" or "why".',
+    );
   });
 
   it("rejects a Node.js older than the engines floor, naming both versions", async () => {

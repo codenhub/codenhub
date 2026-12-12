@@ -32,6 +32,11 @@ export interface ClassSet {
 
 // The pseudo-classes whose argument is a list of selectors, any one of which may match.
 const ANY_OF = new Set(["is", "where", "has"]);
+/* The pseudo-classes and pseudo-elements whose argument is no selector, as
+   `:lang(en)` or `:nth-child(2n+1)`, though `:nth-child()` and
+   `:nth-last-child()` may end in one, after `of`. */
+const NOT_SELECTOR =
+  /^(?:lang|dir|nth-(?:last-)?(?:child|of-type|col)|state|part|highlight|active-view-transition-type|view-transition-(?:group|image-pair|old|new))$/i;
 // The elements every page holds, which a selector never requires.
 const ALWAYS = new Set(["html", "body"]);
 // The attributes the browser sets itself, as `open` on a `<details>` the reader opens, which no file need write.
@@ -440,7 +445,8 @@ function matches(selector: string, judge: Judge, onClass?: (name: string) => voi
       if (pseudo?.[2] !== undefined) {
         const open = i + pseudo[0].length;
         const close = findTop(selector, open, selector.length, ")");
-        const branches = splitTop(selector.slice(open, close), ",");
+        const argument = selector.slice(open, close);
+        const branches = splitTop(argument, ",");
 
         if (ANY_OF.has(pseudo[1]!)) {
           // Every branch is read even after one matches, so `onClass` sees them all.
@@ -452,7 +458,10 @@ function matches(selector: string, judge: Judge, onClass?: (name: string) => voi
             judge.forgetSince?.(at);
           }
         } else if (onClass !== undefined) {
-          for (const branch of branches) {
+          const of = NOT_SELECTOR.test(pseudo[1]!) ? /\sof\s/i.exec(argument) : undefined;
+          const read = of === undefined ? branches : of === null ? [] : splitTop(argument.slice(of.index + 4), ",");
+
+          for (const branch of read) {
             matches(branch, judge, onClass);
           }
         }
@@ -522,10 +531,11 @@ function compoundsOf(selector: string): { text: string; end: number; combinator:
   return compounds;
 }
 
-/* Where the part of `selector` that requires something ends: the end of the
-   first compound that holds one of `inside`'s names and is followed by a
-   descendant or child combinator, or none. */
-function freeFrom(selector: string, inside: Inside): number | undefined {
+/**
+ * Where the part of `selector` that requires something ends: the end of the first compound that
+ * holds one of `inside`'s names and is followed by a descendant or child combinator, or none.
+ */
+export function freeFrom(selector: string, inside: Inside): number | undefined {
   return compoundsOf(selector).find(
     (compound) => (compound.combinator === " " || compound.combinator === ">") && holdsInside(compound.text, inside),
   )?.end;
@@ -679,6 +689,68 @@ export function classesOf(nodes: readonly Node[], names = new Set<string>()): Se
   }
 
   return names;
+}
+
+/** A name a selector reads, in its role: element and attribute names in lowercase, as HTML matches them. */
+export interface SelectorName {
+  readonly role: "class" | "element" | "id" | "attribute";
+  readonly name: string;
+}
+
+/**
+ * Every name `selector` reads, in order and once each. Names inside `:not()` and other
+ * pseudo-classes that take selectors count only when `isReadingAll` is set; those inside
+ * `:is()`, `:where()`, and `:has()` always count.
+ */
+export function namesIn(selector: string, isReadingAll = false): SelectorName[] {
+  const names = new Map<string, SelectorName>();
+  const note =
+    (role: SelectorName["role"]) =>
+    (name: string): boolean => {
+      const read = role === "element" || role === "attribute" ? name.toLowerCase() : name;
+
+      names.set(`${role} ${read}`, { role, name: read });
+
+      return true;
+    };
+  const judge: Judge = { class: note("class"), element: note("element"), id: note("id"), attribute: note("attribute") };
+
+  // `onClass` makes `matches` read the selectors inside `:not()` too; the judge notes their classes.
+  matches(selector, judge, isReadingAll ? () => undefined : undefined, true);
+
+  return [...names.values()];
+}
+
+/**
+ * The names `selector` needs that neither `classes` nor `found` holds, as a selector writes
+ * them and as the report lists them.
+ */
+export function missingFrom(selector: string, classes: ClassSet, found: Found): string[] {
+  return missingIn(selector, { ...byFound(found), ...byClasses(classes, found.inside) });
+}
+
+/**
+ * Tells `visit` each selector of every style rule in the tree, as written, and as it matches: a
+ * nested selector with its parent's in place of `&`.
+ */
+export function eachSelector(
+  nodes: readonly Node[],
+  visit: (selector: string, resolved: string) => void,
+  parent?: string,
+): void {
+  for (const node of nodes) {
+    if (node.kind === "group") {
+      eachSelector(node.children, visit, parent);
+    } else if (node.kind === "block" && node.isRule) {
+      const selectors = splitTop(node.prelude, ",");
+      const resolved = parent === undefined ? selectors : selectors.map((selector) => resolveNesting(selector, parent));
+
+      selectors.forEach((selector, index) => visit(selector.trim(), resolved[index]!));
+      if (hasNested(node.body)) {
+        eachSelector(parse(node.body), visit, `:is(${resolved.join(",")})`);
+      }
+    }
+  }
 }
 
 /** Whether a style rule's body holds a nested rule or at-rule, rather than declarations alone. */

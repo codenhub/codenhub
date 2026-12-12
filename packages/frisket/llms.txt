@@ -9,7 +9,7 @@ A configuration (`frisket.config.js` or `frisket.config.mjs`, default export) li
 - [Documentation overview](docs/index.md): What frisket does, installation, a quick start, and the reading path.
 - [Configuration](docs/configuration.md): The config file, `sources`, `content`, `keep`, and `css(file)`, with what it trims and what it does not do.
 - [Finding classes](docs/finding-classes.md): How each file is read by its language, which words count, which files each route reads, and how copies are skipped.
-- [The command](docs/command.md): `frisket build`, its options, its output, when it refuses to overwrite, and every error.
+- [The command](docs/command.md): `frisket build` and `frisket why`, their options, its output, when it refuses to overwrite, and every error.
 - [Vite plugin](docs/vite.md): Setup, replaced imports, a source's own stylesheet, live update, and errors.
 - [PostCSS plugin](docs/postcss.md): Setup before `postcss-import`, import-order rules, what it reads per run, and errors.
 - [Build tools](docs/build-tools/index.md): Setup per build tool (Astro, SvelteKit, Nuxt, React Router, Qwik City, Next.js, webpack, Rspack, Rsbuild, Parcel, postcss-cli, Django, Eleventy), each tried with the version it names.

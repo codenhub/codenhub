@@ -1,6 +1,6 @@
 ---
 title: The command
-description: frisket build, every option, what the stylesheet it writes holds, when it refuses to write, and its errors.
+description: Build a stylesheet with frisket build and find out why a rule stayed or went with frisket why.
 order: 3
 ---
 
@@ -33,6 +33,40 @@ Both options can live in the [configuration](configuration.md#output) instead, a
 Inside a script, `frisket` is on the path already; outside one, `npx frisket` runs the copy installed in the project. Run it from the project root: the config file, each stylesheet argument, each `--content` entry, `--output`, and every `css(file)` path are read from the folder it runs in.
 
 On success it prints the output's full path and size on one line, `/home/me/site/static/app.css 4127 bytes`, and exits with `0`. With a [report](configuration.md#report), a second line gives its path and what was removed: `/home/me/site/frisket-report.json: Dropped 812 selectors and 34 custom properties.`
+
+## Why a rule stayed or went
+
+Your site hasn't a single dropdown. What's that dropdown rule doing in the luggage? Ask about the class, with the same inputs you gave `build`:
+
+```sh
+npx frisket why .dropdown-menu bootstrap.css -c "templates/**/*.html"
+```
+
+```text
+.dropdown-menu found in templates/demo.html:14
+Claimed by bootstrap.css
+bootstrap.css: .dropdown-menu kept
+  .dropdown-menu from templates/demo.html:14
+bootstrap.css: .nav .dropdown-menu dropped (missing .nav)
+```
+
+There's the stowaway. Narrow the glob if the demo isn't part of the site. To ask about just the second selector, quote it so the shell hands it over in one piece:
+
+```sh
+npx frisket why ".nav .dropdown-menu" bootstrap.css -c "templates/**/*.html"
+```
+
+Write a name as a selector does. `table` asks about the element, `.table` the class, `"#main"` the id and `"[data-state]"` the attribute. Escape punctuation as in CSS, as in `'.md\:flex'`: unescaped, `.md:flex` is the class `md` with a `:flex` pseudo-class, and `.btn:hover` asks about that whole selector. When a selector like that matches nothing, `why` prints how to ask about the class instead.
+
+For a name, you'll see up to three files with the line where each first shows it, then how many more files did, or the [`keep`](configuration.md#keep) entry that supplied it, or `not found`. A file counts only where it shows the name in that role, so `id="btn"` doesn't count for `.btn`. A file read with a reader of your own, through [`languages`](configuration.md#languages), is listed without a line, since a reader may fail on part of a file. Then comes each selector that names it, `:not()` included, with what happened to it:
+
+- `kept`, followed by each name it needed and where that came from. `kept by styles` means the source kept the class itself, as `@codenhub/styles` keeps the classes a script outside your project sets. A name after one a `keep` entry such as `".prose *"` names shows that entry, as in `td from keep ".prose *"`.
+- `dropped (missing .nav)`, with the names no file showed, as the [report](configuration.md#report) lists them.
+- `dropped (can never match)`, for a selector such as `.btn:not(.btn)`.
+
+A whole selector matches with whitespace normalized, and prints only its rules.
+
+`why` checks each stylesheet and the CSS each package source actually wrote. It can't show a rule the package never sent. It reads the same config, stylesheets and content as `build`, including `--config` and extra `-c` globs, and leaves the output out of the files it reads, as `build` does. It writes no files, even with `output` and `report` in the config, and ignores `--report` and `--no-minify`. Whatever the answer, it exits with `0`.
 
 ## Options
 
@@ -193,7 +227,10 @@ Every failure prints one line to standard error, starting with `frisket:`, write
 **The command line**
 
 - `missing command; run "frisket build --content <glob> --output <file>".` — no `build` was given.
-- `unknown command "watch"; the only command is "build".`
+- `unknown command "watch"; use "build" or "why".`
+- `missing query; run "frisket why .card".` — give a name or quote a whole selector.
+- `the query ".btn[" is not a name or a selector; write one name, as in .card, or quote a whole selector, as in ".nav .dropdown-menu".` — a bracket, parenthesis, or quote is left open, or the query holds `{`, `}`, or `;`.
+- `--watch works only with build; run "frisket why" again after a change.`
 - `unexpected argument "templates/about.html"; quote each --content glob …` — an unquoted glob that your shell expanded. Quote it. An argument that ends in `.css` is read as a stylesheet instead.
 - `unknown option "--minify"; run "frisket --help" for the options.`
 - `option "--output" is missing its value; run "frisket --help" for the options.` — the option is last, or followed by another option. When the value itself starts with a dash, the message says to write `--output=<value>`.
