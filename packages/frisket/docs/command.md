@@ -74,7 +74,15 @@ npm install -D lightningcss
 frisket: the stylesheet is not minified, since lightningcss is not installed; add it to the project's dev dependencies to minify it.
 ```
 
-A stylesheet Lightning CSS cannot parse fails the build with its error, rather than losing the rules it could not read. `--no-minify` does the opposite of minifying: it lays out the whole file one declaration to a line, which helps when you want to see what was kept, and leaves Lightning CSS out.
+A stylesheet Lightning CSS cannot parse fails the build with its error. To see what was kept, use `--no-minify`. It leaves Lightning CSS out and writes one declaration per line, as in `color: red;`. It preserves the spacing after a custom property's colon because that space can be the value. It also indents blocks inside at-rules, so you can read each step of an animation.
+
+```css
+@keyframes fade {
+  to {
+    opacity: 0;
+  }
+}
+```
 
 A `css(file)` stylesheet's relative paths are rewritten to reach the same files from the output, as [Configuration](configuration.md#where-its-css-goes) explains.
 

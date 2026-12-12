@@ -345,7 +345,45 @@ describe("classSelector", () => {
 describe("format", () => {
   it("writes one declaration to a line", () => {
     expect(format(parse("@layer a{.btn,.card{color:red;margin:0}}"))).toBe(
-      "@layer a {\n  .btn,\n  .card {\n    color:red;\n    margin:0;\n  }\n}\n",
+      "@layer a {\n  .btn,\n  .card {\n    color: red;\n    margin: 0;\n  }\n}\n",
+    );
+  });
+
+  it("spaces only the declaration colon, leaving strings, URLs, comments and custom values alone", () => {
+    const css = '.a{color :  red;content:"a:b;c";src:url(data:x;y:z);--a:x;--b:  a:b;--c:;width:/* x:y */1px}';
+
+    expect(format(parse(css))).toBe(
+      '.a {\n  color: red;\n  content: "a:b;c";\n  src: url(data:x;y:z);\n  --a:x;\n  --b:  a:b;\n  --c:;\n  width: /* x:y */1px;\n}\n',
+    );
+  });
+
+  it.each(["@media print", "@layer a", "@container a", "@supports (a:b)", "@scope", "@starting-style"])(
+    "leaves no blank line where a rule was dropped from %s",
+    (group) => {
+      const tree = parse(group + " {\n  .a{x:y}\n  .gone{x:z}\n}\n");
+
+      expect(format(purge(tree, new Set(["a"])))).toBe(group + " {\n  .a {\n    x: y;\n  }\n}\n");
+    },
+  );
+
+  it("writes comments between declarations and at the end without a semicolon", () => {
+    expect(format(parse(".a{color:red;/* x:y; */ background:blue; /* } */ }"))).toBe(
+      ".a {\n  color: red;\n  /* x:y; */\n  background: blue;\n  /* } */\n}\n",
+    );
+  });
+
+  it("lays out declarations and nested blocks in at-rules kept whole", () => {
+    const css =
+      '@font-face { font-family: Unused; src: url(./a.woff2); }@property --x{syntax:"*";inherits:false}' +
+      '@counter-style dot{system:cyclic;symbols:"."}@keyframes fade{from{opacity:0}to{opacity:1}}' +
+      '@page{margin:0;@top-left{content:"a:b"}size:A4}';
+
+    expect(format(parse(css))).toBe(
+      "@font-face {\n  font-family: Unused;\n  src: url(./a.woff2);\n}\n" +
+        '@property --x {\n  syntax: "*";\n  inherits: false;\n}\n' +
+        '@counter-style dot {\n  system: cyclic;\n  symbols: ".";\n}\n' +
+        "@keyframes fade {\n  from {\n    opacity: 0;\n  }\n  to {\n    opacity: 1;\n  }\n}\n" +
+        '@page {\n  margin: 0;\n  @top-left {\n    content: "a:b";\n  }\n  size: A4;\n}\n',
     );
   });
 
@@ -353,6 +391,6 @@ describe("format", () => {
      keeps in the minified build; trimmed to `--x:;`, it became one whose value
      is empty, which the readable build should not change. */
   it("keeps a custom property whose value is whitespace as a single space", () => {
-    expect(format(parse(".box{--_d-holds-ink:  ;color:red}"))).toBe(".box {\n  --_d-holds-ink: ;\n  color:red;\n}\n");
+    expect(format(parse(".box{--_d-holds-ink:  ;color:red}"))).toBe(".box {\n  --_d-holds-ink: ;\n  color: red;\n}\n");
   });
 });

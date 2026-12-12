@@ -647,7 +647,15 @@ npm install -D lightningcss
 frisket: the stylesheet is not minified, since lightningcss is not installed; add it to the project's dev dependencies to minify it.
 ```
 
-A stylesheet Lightning CSS cannot parse fails the build with its error, rather than losing the rules it could not read. `--no-minify` does the opposite of minifying: it lays out the whole file one declaration to a line, which helps when you want to see what was kept, and leaves Lightning CSS out.
+A stylesheet Lightning CSS cannot parse fails the build with its error. To see what was kept, use `--no-minify`. It leaves Lightning CSS out and writes one declaration per line, as in `color: red;`. It preserves the spacing after a custom property's colon because that space can be the value. It also indents blocks inside at-rules, so you can read each step of an animation.
+
+```css
+@keyframes fade {
+  to {
+    opacity: 0;
+  }
+}
+```
 
 A `css(file)` stylesheet's relative paths are rewritten to reach the same files from the output, as [Configuration](docs/configuration.md#where-its-css-goes) explains.
 
@@ -1230,7 +1238,7 @@ As a peer, `frisket` is the copy the project installed, so your source and the b
 
 ### Reading and trimming CSS
 
-- **`parse(css)`** reads CSS into a tree of `Node` objects, and **`serialize(nodes)`** writes it back byte for byte. **`format(nodes)`** writes it one declaration to a line, as `frisket build --no-minify` does. The parser expects minified CSS with no nesting, as Lightning CSS writes it: each block is a rule, a grouping at-rule that holds rules (`@media`, `@supports`, `@layer`, `@container`, `@scope`, `@starting-style`), or an at-rule kept whole, such as `@keyframes`. Hand-written CSS parses too. A nested rule stays in its parent's body, where `purge` and `classesOf` read it on their own.
+- **`parse(css)`** reads CSS into a tree of `Node` objects, and **`serialize(nodes)`** writes it back byte for byte. **`format(nodes)`** writes one declaration per line and indents blocks inside at-rules, as [`frisket build --no-minify`](docs/command.md#what-it-writes) does. The parser expects minified CSS with no nesting, as Lightning CSS writes it: each block is a rule, a grouping at-rule that holds rules (`@media`, `@supports`, `@layer`, `@container`, `@scope`, `@starting-style`), or an at-rule kept whole, such as `@keyframes`. Hand-written CSS parses too. A nested rule stays in its parent's body, where `purge` and `classesOf` read it on their own.
 - **`purge(nodes, used)`** returns the tree without the rules that cannot match `used`, nested rules included, by the rules [Configuration](docs/configuration.md#a-stylesheet-of-your-own-cssfile) lists for `css(file)`. `used` is a `ClassSet`: a `Set`, or any object with a `has(name)` method.
 - **`canMatch(selector, used)`** tells whether one selector can match, and answers no for one that excludes what it requires, as `.btn:not(.btn)`, and **`classesOf(nodes)`** collects every class name the selectors of a tree read.
 - **`classSelector(name)`** writes a class's selector escaped, as `.\32 xl\:flex` for `2xl:flex`. Build every selector from a class name with it, since a class may hold `:`, `.`, or `/`.
