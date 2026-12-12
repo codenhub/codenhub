@@ -104,6 +104,14 @@ describe("scenarios", () => {
     expect(runs.some(({ packages }) => packages.length > 1)).toBe(true);
   });
 
+  it("show release readiness runs as the app keeps them, without steps", () => {
+    const releases = runs.filter(({ command }) => command === "release");
+    expect(releases.length).toBeGreaterThan(0);
+    for (const release of releases) {
+      expect(release).toMatchObject({ hasSteps: null, steps: [] });
+    }
+  });
+
   it("show worktrees detached and not compared with main", () => {
     const worktrees = states.flatMap((state) => state.worktrees);
     expect(worktrees.some(({ branch }) => branch === null)).toBe(true);

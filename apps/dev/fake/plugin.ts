@@ -234,7 +234,8 @@ export function createFakeApp({ now = () => new Date(), scenario = DEFAULT_SCENA
     }
     const id = String((nextId += 1));
     const names = asked.length === 0 ? (worktree.packages ?? []).slice(0, 3).map(({ package: each }) => each) : asked;
-    const script = command === RELEASE_COMMAND ? "build" : (command as Run["command"]);
+    // As the app does, a release readiness run reports no steps, and never learns whether it could.
+    const isRelease = command === RELEASE_COMMAND;
     let started: Run = fakeRun({
       command: command as Run["command"],
       exitCode: null,
@@ -242,7 +243,10 @@ export function createFakeApp({ now = () => new Date(), scenario = DEFAULT_SCENA
       id,
       packages: asked,
       startedAt: now().toISOString(),
-      steps: names.map((each) => ({ durationMs: null, package: each, script, status: "running" })),
+      hasSteps: isRelease ? null : true,
+      steps: isRelease
+        ? []
+        : names.map((each) => ({ durationMs: null, package: each, script: command, status: "running" })),
       worktree: worktree.path,
     });
     const update = (fields: Partial<Run>): void => {

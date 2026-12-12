@@ -683,9 +683,9 @@ export const SCENARIOS: Record<string, Scenario> = {
         exitCode: 1,
         exitedAt: ago(now, 2),
         id: "1",
+        hasSteps: null,
         packages: ["@codenhub/styles"],
         startedAt: ago(now, 3),
-        steps: [{ durationMs: 41_000, package: "@codenhub/styles", script: "build", status: "passed" }],
         worktree: ROOT,
       });
       const blocked = releaseOf(styles, check, "fix");
@@ -727,8 +727,8 @@ export const SCENARIOS: Record<string, Scenario> = {
           exitedAt: ago(now, minutes),
           id,
           packages: [name],
+          hasSteps: null,
           startedAt: ago(now, minutes + 1),
-          steps: [{ durationMs: 30_000, package: name, script: "build", status: "passed" }],
           worktree: ROOT,
         });
       const runs = [

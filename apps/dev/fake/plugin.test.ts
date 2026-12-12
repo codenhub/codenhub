@@ -119,6 +119,24 @@ describe("actions", () => {
     });
   });
 
+  it("runs a release readiness check without steps for its whole life, as the app does", async () => {
+    const base = await serve();
+    const answer = await post(base, "/api/runs", {
+      command: "release",
+      packages: ["@codenhub/styles"],
+      worktree: ROOT,
+    });
+    expect(answer.status).toBe(202);
+    expect((await state(base)).runs).toEqual([expect.objectContaining({ hasSteps: null, steps: [] })]);
+    await vi.waitFor(
+      async () => {
+        const [ended] = (await state(base)).runs;
+        expect(ended).toMatchObject({ exitCode: 0, exitedAt: expect.any(String), hasSteps: null, steps: [] });
+      },
+      { timeout: 6_000 },
+    );
+  }, 10_000);
+
   it("starts a server that shows as starting, and stops it", async () => {
     const base = await serve();
     expect(

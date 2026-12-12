@@ -284,10 +284,11 @@ export interface Run {
   isStopped: boolean;
   /**
    * Whether the worktree's `hub` reports each package as it runs; `null` until known. Without it,
-   * a run shows only its output.
+   * a run shows only its output. A release readiness run stays `null` for its whole life: it reports
+   * no step for each package, and its result is the report in `AppState.releases`.
    */
   hasSteps: boolean | null;
-  /** Each package's script, in the order they started. */
+  /** Each package's script, in the order they started; always empty for a release readiness run. */
   steps: RunStep[];
 }
 
