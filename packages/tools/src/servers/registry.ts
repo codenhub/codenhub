@@ -1,8 +1,8 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { constants } from "node:os";
 import { join, resolve } from "node:path";
 
+import { onInterruption } from "../process/interruptions.ts";
 import type { ProcessInfo } from "./processes.ts";
 
 /**
@@ -125,10 +125,6 @@ export function isServerStopping(file: string): boolean {
   }
 }
 
-/** What ends `hub` from outside: Ctrl+C, `kill`, a closed terminal, and Ctrl+Break on Windows. */
-const INTERRUPTIONS: readonly NodeJS.Signals[] =
-  process.platform === "win32" ? ["SIGINT", "SIGTERM", "SIGHUP", "SIGBREAK"] : ["SIGINT", "SIGTERM", "SIGHUP"];
-
 /**
  * Removes a recorded server if `hub` is interrupted while it runs, which would otherwise
  * end `hub` before it removes the entry, and leave one whose process ID a later process
@@ -149,31 +145,12 @@ export function removeServerEntryOnInterrupt(
   stopServer: () => Promise<unknown>,
   platform: NodeJS.Platform = process.platform,
 ): () => void {
-  let isStopping = false;
-  const onSignal = async (signal: NodeJS.Signals): Promise<void> => {
-    // A second Ctrl+C while the server stops changes nothing: the stop has its own time limit.
-    if (isStopping) {
-      return;
+  return onInterruption(async () => {
+    if (platform !== "win32") {
+      await stopServer().catch(() => undefined);
     }
-    isStopping = true;
-    try {
-      if (platform !== "win32") {
-        await stopServer().catch(() => undefined);
-      }
-      removeServerEntry(file);
-    } finally {
-      process.exit(128 + (constants.signals[signal] ?? 0));
-    }
-  };
-  const listener = (signal: NodeJS.Signals): void => void onSignal(signal);
-  for (const signal of INTERRUPTIONS) {
-    process.on(signal, listener);
-  }
-  return () => {
-    for (const signal of INTERRUPTIONS) {
-      process.off(signal, listener);
-    }
-  };
+    removeServerEntry(file);
+  });
 }
 
 function parseEntry(text: string): ServerEntry | undefined {
@@ -234,7 +211,7 @@ export function readServerEntries(directory: string): RecordedServer[] {
  * @param running The process now holding the entry's process ID, if any.
  * @returns Whether the entry's server is still running.
  */
-export function isRecordedProcess(entry: ServerEntry, running: ProcessInfo | undefined): boolean {
+export function isRecordedProcess(entry: Pick<ServerEntry, "startedAt">, running: ProcessInfo | undefined): boolean {
   const recordedAt = Date.parse(entry.startedAt);
   return (
     running !== undefined &&
