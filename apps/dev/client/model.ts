@@ -12,7 +12,7 @@ import type {
   Worktree,
 } from "../shared/types.ts";
 import { RELEASE_COMMAND } from "../shared/types.ts";
-import { describeRelease, describeReleaseStatus, describeWorktree, shortName } from "./describe.ts";
+import { describeRelease, describeReleaseStatus, describeWorktree, serverStateOf, shortName } from "./describe.ts";
 
 /** Packages a set of labels names with `pkg:<short name>`. */
 function fromLabels(labels: readonly string[], byShortName: ReadonlyMap<string, string>): string[] {
@@ -206,19 +206,27 @@ export function serverRowsOf(state: Pick<AppState, "servers" | "started">): Serv
 }
 
 /**
- * Server rows grouped by the worktree they run in, by its name, or its path when the app does not list
- * it, in the order of the rows.
+ * Server rows grouped by the worktree they run in, in the order of the rows, each named by the worktree's
+ * name, or its path when the app does not list it. Two worktrees with the same name, such as two detached
+ * at one commit, are each named with their path as well.
  */
 export function serverGroups(rows: readonly ServerRow[], worktrees: readonly Worktree[]): [string, ServerRow[]][] {
   const byPath = new Map(worktrees.map((worktree) => [worktree.path, worktree]));
-  const groups = new Map<string, ServerRow[]>();
+  const groups = new Map<string | null, ServerRow[]>();
   for (const row of rows) {
     const path = row.server?.worktree ?? row.started?.worktree ?? null;
-    const worktree = path === null ? undefined : byPath.get(path);
-    const name = worktree === undefined ? (path ?? "Worktree unknown") : describeWorktree(worktree);
-    groups.set(name, [...(groups.get(name) ?? []), row]);
+    groups.set(path, [...(groups.get(path) ?? []), row]);
   }
-  return [...groups];
+  const nameOf = (path: string | null): string => {
+    const worktree = path === null ? undefined : byPath.get(path);
+    return worktree === undefined ? (path ?? "Worktree unknown") : describeWorktree(worktree);
+  };
+  const names = [...groups.keys()].map(nameOf);
+  return [...groups].map(([path, list], index) => {
+    const name = names[index]!;
+    const isShared = names.indexOf(name) !== names.lastIndexOf(name);
+    return [isShared && path !== null ? `${name} (${path})` : name, list];
+  });
 }
 
 /** The row of a package's environment in a worktree: listed by `hub`, or started by the app. */
@@ -248,6 +256,11 @@ export function isRunning(row: ServerRow): boolean {
  */
 export function canStop(server: Pick<Server, "isRegistered" | "worktree">): boolean {
   return server.isRegistered || server.worktree !== null;
+}
+
+/** Whether a server row offers Stop: `hub stop` takes its server, and the app was not asked to stop it already. */
+export function canStopRow(row: ServerRow): boolean {
+  return row.server !== null && canStop(row.server) && serverStateOf(row) !== "stopping";
 }
 
 /** Whether a run can be stopped: it is under way, and was not asked to stop already. */
@@ -331,6 +344,22 @@ export function overviewCounts(selection: Selection, state: Pick<AppState, "gith
 /** The packages in progress: those a branch or a pull request changes. An open issue alone does not count. */
 export function inProgress(work: ReadonlyMap<string, PackageWork>): [string, PackageWork][] {
   return [...work].filter(([, { branches, pullRequests }]) => branches.length > 0 || pullRequests.length > 0);
+}
+
+/** What runs in a worktree: the servers that run there, and the runs under way there, newest first. */
+export interface WorktreeWork {
+  servers: ServerRow[];
+  runs: Run[];
+}
+
+/** What runs in a worktree, such as to say what removing or switching it would stop. */
+export function workInWorktree(state: Pick<AppState, "runs" | "servers" | "started">, path: string): WorktreeWork {
+  return {
+    runs: state.runs.filter((run) => run.worktree === path && run.exitedAt === null).toReversed(),
+    servers: serverRowsOf(state).filter(
+      (row) => (row.server?.worktree ?? row.started?.worktree) === path && isRunning(row),
+    ),
+  };
 }
 
 /** Whether to say no development server runs: listed, none listed, and none started by the app. */

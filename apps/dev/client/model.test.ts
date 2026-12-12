@@ -3,8 +3,10 @@ import { describe, expect, it } from "vitest";
 import { appState, packageInfo, run, server, worktree } from "../server/fixtures.ts";
 import type { GitHubState, Issue, PullRequest, ReleaseReadiness, StartedServer } from "../shared/types.ts";
 import type { AttentionItem } from "../shared/types.ts";
+import { describeWorktree } from "./describe.ts";
 import {
   canStop,
+  canStopRow,
   canStopRun,
   environmentRow,
   flaggedWorktrees,
@@ -29,6 +31,7 @@ import {
   serverRowsOf,
   sortWorktrees,
   workByPackage,
+  workInWorktree,
 } from "./model.ts";
 
 const names = ["@codenhub/styles", "@codenhub/icons", "frisket", "@codenhub/vite-plugin-add-loader"];
@@ -310,6 +313,18 @@ describe("serverGroups", () => {
       ["Worktree unknown", [unknown]],
     ]);
   });
+
+  it("keeps two worktrees that read the same apart, naming each by its path too", () => {
+    const first = worktree({ branch: null, head: "abc1234", isMain: false, path: "/one" });
+    const second = worktree({ branch: null, head: "abc1234", isMain: false, path: "/two" });
+    const inFirst = { server: server({ pid: 2, worktree: "/one" }), started: null };
+    const inSecond = { server: server({ pid: 3, worktree: "/two" }), started: null };
+    const name = describeWorktree(first);
+    expect(serverGroups([inFirst, inSecond], [first, second])).toEqual([
+      [`${name} (/one)`, [inFirst]],
+      [`${name} (/two)`, [inSecond]],
+    ]);
+  });
 });
 
 describe("environmentRow", () => {
@@ -349,6 +364,16 @@ describe("canStop", () => {
 
   it("refuses a server found running outside every worktree, which hub stop leaves running", () => {
     expect(canStop(server({ isRegistered: false, worktree: null }))).toBe(false);
+  });
+});
+
+describe("canStopRow", () => {
+  it("offers to stop a server hub stop takes, until it was asked to stop", () => {
+    expect(canStopRow({ server: server(), started: null })).toBe(true);
+    expect(canStopRow({ server: server(), started: started() })).toBe(true);
+    expect(canStopRow({ server: server(), started: started({ isStopped: true }) })).toBe(false);
+    expect(canStopRow({ server: server({ isRegistered: false, worktree: null }), started: null })).toBe(false);
+    expect(canStopRow({ server: null, started: started() })).toBe(false);
   });
 });
 
@@ -414,6 +439,7 @@ describe("flaggedWorktrees", () => {
       detail: "",
       id: worktreePath,
       severity: "warning",
+      target: null,
       title: "",
       worktree: worktreePath,
     });
@@ -503,6 +529,45 @@ describe("hasNoServers", () => {
     expect(hasNoServers(appState({ servers: servers({ ...listed, unavailable: "Too old." }) }))).toBe(false);
     expect(hasNoServers(appState({ servers: servers({ ...listed, servers: [server()] }) }))).toBe(false);
     expect(hasNoServers(appState({ servers: servers(listed), started: [started()] }))).toBe(false);
+  });
+});
+
+describe("workInWorktree", () => {
+  const listed = (servers: ReturnType<typeof server>[]) => ({
+    error: null,
+    isReading: false,
+    readAt: "2026-12-09T12:00:00.000Z",
+    servers,
+    unavailable: null,
+  });
+
+  it("lists the servers that run in a worktree and its runs under way, newest run first", () => {
+    const state = appState({
+      runs: [
+        run({ exitedAt: null, id: "1" }),
+        run({ id: "2" }),
+        run({ exitedAt: null, id: "3", worktree: "/wt" }),
+        run({ exitedAt: null, id: "4" }),
+      ],
+      servers: listed([server({ pid: 1 }), server({ pid: 2, worktree: "/wt" }), server({ pid: 3, worktree: null })]),
+      started: [
+        started({ exitedAt: "2026-12-09T12:05:00.000Z", id: "s1", script: "debug" }),
+        started({ id: "s2", script: "demo" }),
+        started({ id: "s3", worktree: "/wt" }),
+      ],
+    });
+
+    const work = workInWorktree(state, "/repo");
+
+    expect(work.servers.map(({ server: listedServer, started: start }) => listedServer?.pid ?? start?.id)).toEqual([
+      1,
+      "s2",
+    ]);
+    expect(work.runs.map(({ id }) => id)).toEqual(["4", "1"]);
+  });
+
+  it("finds nothing in a worktree where nothing runs", () => {
+    expect(workInWorktree(appState({ runs: [run()] }), "/repo")).toEqual({ runs: [], servers: [] });
   });
 });
 

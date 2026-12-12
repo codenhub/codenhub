@@ -69,7 +69,7 @@ Environment-specific setup belongs in `dev` or `debug`. The scenario should stay
 
 `debug` MUST NOT resolve the package under inspection to source files. It should use the same public imports as consumer code and run against the package exports and built output.
 
-Until every relevant package is published or external package installs are practical, `debug` MAY depend on the package under inspection with `workspace:*`. This is acceptable only when `debug` still resolves through package public exports and built output. Build the package before running `debug` when its exports point to `dist`.
+Until every relevant package is published or external package installs are practical, `debug` MAY depend on the package under inspection with `workspace:*`. This is acceptable only when `debug` still resolves through package public exports and built output. Build the package before running `debug` when its exports point to `dist`; `hub debug` does, as `docs/tooling.md` describes.
 
 `conformance` follows the same rule as `debug`: a suite that certified the package's source would certify something no consumer installs.
 

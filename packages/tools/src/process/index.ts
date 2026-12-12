@@ -1,1 +1,1 @@
-export { stopProcessTree } from "./execute.ts";
+export { stopProcessTree, stopProcessTreeAndWait } from "./execute.ts";

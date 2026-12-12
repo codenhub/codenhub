@@ -67,8 +67,11 @@ describe("scenarios", () => {
 });
 
 /** Opens the events stream and keeps each event it sends, by type, with its data. */
-async function listen(base: string): Promise<{ events: { type: string; data: unknown }[]; id: () => string }> {
+async function listen(
+  base: string,
+): Promise<{ events: { type: string; data: unknown }[]; id: () => string; isEnded: () => boolean }> {
   const events: { type: string; data: unknown }[] = [];
+  let isEnded = false;
   const response = await fetch(`${base}/api/events`);
   const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader();
   let text = "";
@@ -77,6 +80,7 @@ async function listen(base: string): Promise<{ events: { type: string; data: unk
       // oxlint-disable-next-line no-await-in-loop -- one chunk after another
       const { done, value } = await reader.read().catch(() => ({ done: true, value: undefined }));
       if (done) {
+        isEnded = true;
         return;
       }
       text += value;
@@ -89,7 +93,7 @@ async function listen(base: string): Promise<{ events: { type: string; data: unk
     }
   })();
   await vi.waitFor(() => expect(events.length).toBeGreaterThanOrEqual(2));
-  return { events, id: () => (events[0]!.data as { stream: string }).stream };
+  return { events, id: () => (events[0]!.data as { stream: string }).stream, isEnded: () => isEnded };
 }
 
 describe("streams", () => {
@@ -120,6 +124,18 @@ describe("streams", () => {
     expect(stream.events[2]).toMatchObject({ data: { id: "1", kind: "runs", reset: true }, type: "lines" });
     expect((stream.events[2]!.data as { lines: string[] }).lines.join("\n")).toContain("eqeqeq");
     expect(stream.events[3]).toEqual({ data: { id: "9", kind: "runs" }, type: "missing" });
+  });
+
+  it("ends every open stream when the scenario changes, as a restart of the app does", async () => {
+    const base = await serve("running");
+    const stream = await listen(base);
+    await fetch(`${base}/?scenario=running`);
+    expect(stream.isEnded()).toBe(false);
+
+    await fetch(`${base}/?scenario=attention`);
+
+    // `EventSource` then reconnects, and follows its outputs again from the new scenario.
+    await vi.waitFor(() => expect(stream.isEnded()).toBe(true));
   });
 
   it("refuses a follow request for a stream it does not have, or that it cannot read, in the app's words", async () => {
@@ -325,6 +341,69 @@ describe("live pace", () => {
     expect(await timed()).toBeLessThan(ACTION_DELAY_MS / 2);
     await fetch(`${base}/?pace=live`);
     expect(await timed()).toBeGreaterThanOrEqual(ACTION_DELAY_MS - 50);
+  });
+
+  const reading = (current: AppState): boolean[] => [
+    ...current.worktrees.map(({ isReading }) => isReading),
+    current.servers.isReading,
+    current.github.isReading,
+    current.registry.isReading,
+  ];
+
+  it("shows each listing as read while a refresh works, and answers once it is done", async () => {
+    const base = await serve();
+    await fetch(`${base}/?pace=live`);
+    expect(reading(await state(base)).some(Boolean)).toBe(false);
+    const start = Date.now();
+    const answered = fetch(`${base}/api/refresh`, { method: "POST" });
+    await vi.waitFor(async () => expect(reading(await state(base)).every(Boolean)).toBe(true), { interval: 50 });
+
+    expect((await answered).status).toBe(202);
+    expect(Date.now() - start).toBeGreaterThanOrEqual(ACTION_DELAY_MS - 50);
+    expect(reading(await state(base)).some(Boolean)).toBe(false);
+  });
+
+  it("shows nothing as read once two refreshes asked together are done", async () => {
+    const base = await serve();
+    await fetch(`${base}/?pace=live`);
+    const first = fetch(`${base}/api/refresh`, { method: "POST" });
+    await vi.waitFor(async () => expect(reading(await state(base)).every(Boolean)).toBe(true), { interval: 50 });
+    await fetch(`${base}/api/refresh`, { method: "POST" });
+    await first;
+
+    expect(reading(await state(base)).some(Boolean)).toBe(false);
+  });
+
+  it("keeps a server started while one refresh works through a second refresh", async () => {
+    const base = await serve();
+    await fetch(`${base}/?pace=live`);
+    const first = fetch(`${base}/api/refresh`, { method: "POST" });
+    await vi.waitFor(async () => expect(reading(await state(base)).every(Boolean)).toBe(true), { interval: 50 });
+    const starting = post(base, "/api/servers", { package: "@codenhub/icons", script: "dev", worktree: ROOT });
+    await vi.waitFor(async () => expect((await state(base)).started).toHaveLength(1), { interval: 50 });
+    const second = fetch(`${base}/api/refresh`, { method: "POST" });
+
+    expect((await state(base)).started).toHaveLength(1);
+    await Promise.all([first, second, starting]);
+    expect((await state(base)).started).toHaveLength(1);
+  });
+
+  it("leaves a listing the scenario shows as read still read once a refresh is done", async () => {
+    const base = await serve("reading");
+    await fetch(`${base}/?pace=live`);
+    await fetch(`${base}/api/refresh`, { method: "POST" });
+
+    expect(reading(await state(base)).every(Boolean)).toBe(true);
+  });
+
+  it("refreshes at once, reading nothing, at the instant pace", async () => {
+    const base = await serve("reading");
+    const before = await state(base);
+    const start = Date.now();
+
+    expect((await fetch(`${base}/api/refresh`, { method: "POST" })).status).toBe(202);
+    expect(Date.now() - start).toBeLessThan(ACTION_DELAY_MS / 2);
+    expect(reading(await state(base))).toEqual(reading(before));
   });
 
   it("goes back to answering at once when the address asks for it", async () => {

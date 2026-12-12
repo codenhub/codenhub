@@ -304,6 +304,67 @@ describe("the app's HTTP interface", () => {
     stream.close();
   });
 
+  it("keeps a stream that reads, though the kept output it follows at once is past the limit", async () => {
+    // Ten outputs, each with every line kept, are more than the limit in one burst, which the socket has
+    // not sent yet when the last is written, whatever pace the page reads at.
+    const logs = new Map(
+      Array.from({ length: 10 }, (_, index) => {
+        const log = createOutputLog();
+        log.append(`${"x".repeat(120)}\n`.repeat(5_000));
+        return [String(index), log] as const;
+      }),
+    );
+    options.tracker.output.mockImplementation((id: string) => logs.get(id));
+    const stream = await listen();
+    await wait(50);
+
+    await follow(
+      stream.id(),
+      [...logs.keys()].map((id) => ({ id, kind: "runs" })),
+    );
+
+    await vi.waitFor(() => expect(stream.events.filter(({ type }) => type === "lines")).toHaveLength(10));
+    logs.get("0")!.append("after\n");
+    await vi.waitFor(() => expect(stream.events.at(-1)).toMatchObject({ data: { lines: ["after"] }, type: "lines" }));
+    stream.close();
+  });
+
+  it("counts output written before a burst of kept lines against the limit, though the burst is not", async () => {
+    const live = createOutputLog();
+    const other = createOutputLog();
+    other.append("kept\n");
+    options.tracker.output.mockImplementation((id: string) => ({ "1": live, "2": other })[id]);
+    const stream = await listen({ paused: true });
+    await wait(50);
+    await follow(stream.id(), [{ id: "1", kind: "runs" }]);
+    const line = "x".repeat(64 * 1024);
+    const appendLines = async (count: number): Promise<void> => {
+      for (let index = 0; index < count; index += 1) {
+        live.append(`${line}\n`);
+        // oxlint-disable-next-line no-await-in-loop -- lets the socket fill
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+    };
+    let isClosed = false;
+    void (async () => {
+      await stream.closed;
+      isClosed = true;
+    })();
+
+    // Unsent before the burst, then as much again after it: more than the limit, the burst aside.
+    const half = Math.ceil((MAX_BUFFERED_BYTES * 7) / 8 / line.length);
+    await appendLines(half);
+    await follow(stream.id(), [
+      { id: "1", kind: "runs" },
+      { id: "2", kind: "runs" },
+    ]);
+    await appendLines(half + 1);
+
+    stream.resume();
+    await Promise.race([stream.closed, wait(2_000)]);
+    expect(isClosed).toBe(true);
+  });
+
   it("ends a stream whose reader stops reading, rather than keep what it cannot send", async () => {
     const stream = await listen({ paused: true });
     const healthy = await listen();

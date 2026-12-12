@@ -141,7 +141,15 @@ export interface AttentionItem {
   title: string;
   /** What it means or what can be done about it. */
   detail: string;
+  /** What it is about, for the page to link to or act on, or `null` when it is about the worktree as a whole. */
+  target: AttentionTarget | null;
 }
+
+/** What an attention item is about: a package in its worktree, a run of a check, or a running server. */
+export type AttentionTarget =
+  | { kind: "package"; package: string }
+  | { kind: "run"; run: string }
+  | { kind: "server"; pid: number };
 
 /** An open GitHub issue, reduced to what the page shows. */
 export interface Issue {

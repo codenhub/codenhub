@@ -60,7 +60,7 @@ import {
   type Status,
 } from "./describe.ts";
 import {
-  canStop,
+  canStopRow,
   canStopRun,
   environmentRow,
   flaggedWorktrees,
@@ -1289,13 +1289,18 @@ function stateCell(row: ServerRow): HTMLElement {
     : statusNode(status);
 }
 
-function rowActions(context: Context, { server, started }: ServerRow, where: string): HTMLElement {
+function rowActions(context: Context, row: ServerRow, where: string): HTMLElement {
+  const { started } = row;
   return element(
     "span",
     "row-actions",
     ...(started === null ? [] : [link(at(context, { name: "output", id: started.id }), "text-button", "Output")]),
-    ...(server === null || !canStop(server) ? [] : [stopButton(server, where)]),
+    ...stopAction(row, where),
   );
+}
+
+function stopAction(row: ServerRow, where: string): HTMLElement[] {
+  return row.server === null || !canStopRow(row) ? [] : [stopButton(row.server, where)];
 }
 
 function serverRows(context: Context, rows: readonly ServerRow[], where: string): HTMLElement {
@@ -1446,10 +1451,11 @@ function renderOutput(context: Context, id: string): HTMLElement {
       ["Started", describeAge(started.startedAt, context.now)],
       ["State", stateCell(row)],
     ]),
-    rowActions(
-      context,
-      { ...row, started: null },
-      worktree === undefined ? started.worktree : describeWorktree(worktree),
+    // The Output page leaves out the link to itself.
+    element(
+      "span",
+      "row-actions",
+      ...stopAction(row, worktree === undefined ? started.worktree : describeWorktree(worktree)),
     ),
   );
   title.prepend(crumb);

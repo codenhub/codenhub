@@ -41,7 +41,7 @@
   },
   "scripts": {
     "dev": "pnpm --filter=@codenhub/toaster-dev dev",
-    "debug": "pnpm build && pnpm --filter=@codenhub/toaster-debug dev",
+    "debug": "pnpm --filter=@codenhub/toaster-debug dev",
     "build": "pnpm build:scripts && pnpm build:styles",
     "build:scripts": "tsdown src/index.ts src/dialog.ts --format esm --dts --clean --no-fixed-extension",
     "build:styles": "tailwindcss -i ./src/styles/index.css -o ./dist/styles/index.css --minify",

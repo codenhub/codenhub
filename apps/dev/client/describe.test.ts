@@ -262,6 +262,15 @@ describe("describeServerState", () => {
     expect(describeServerState({ server: null, started: started() })).toEqual({ kind: "pending", text: "Starting" });
   });
 
+  it("says a server asked to stop is stopping until its process ends, whether it still listens or not", () => {
+    const stopping = started({ isStopped: true });
+    expect(describeServerState({ server: server({ ports: [5185] }), started: stopping })).toEqual({
+      kind: "pending",
+      text: "Stopping",
+    });
+    expect(describeServerState({ server: null, started: stopping })).toEqual({ kind: "pending", text: "Stopping" });
+  });
+
   it("says how a start ended", () => {
     const ended = (fields: Partial<StartedServer>) =>
       describeServerState({ server: null, started: started({ exitedAt: EXITED, ...fields }) });
@@ -497,6 +506,7 @@ describe("describeSidebar", () => {
     detail: "",
     id: severity,
     severity,
+    target: null,
     title: "",
     worktree: "/repo",
   });

@@ -61,7 +61,7 @@ interface Output {
 /** How fast the fake app moves, by name, with what it does. */
 const PACES = {
   instant: "Answers each action at once, and sends the state only when something is started or stopped.",
-  live: `Sends the state every ${LIVE_MS / 1_000} s with what moved on, and answers each action after ${ACTION_DELAY_MS / 1_000} s, as the app does.`,
+  live: `Sends the state every ${LIVE_MS / 1_000} s with what moved on, and answers each action and refresh after ${ACTION_DELAY_MS / 1_000} s, as the app does.`,
 } as const;
 
 export type Pace = keyof typeof PACES;
@@ -177,6 +177,9 @@ export function createFakeApp({
   let outputs = new Map<string, Output>();
   const timers = new Set<NodeJS.Timeout>();
   const streams = new Map<string, EventStream>();
+  /** Refreshes under way, and the state before the first of them, whose listings they show as read. */
+  let refreshing = 0;
+  let unread: FakeData["state"] | undefined;
   /** The state last sent, which each stream holds, as the app keeps it. */
   let sent: AppState | undefined;
 
@@ -223,8 +226,18 @@ export function createFakeApp({
     timers.clear();
   }
 
+  function endStreams(): void {
+    streams.forEach(({ follows, response }) => {
+      follows.forEach((stop) => stop());
+      response.end();
+    });
+    streams.clear();
+  }
+
   function show(name: string): void {
     stopTimers();
+    // As a restart of the app does: each page reconnects, and follows its outputs again from this scenario.
+    endStreams();
     shown = name;
     data = SCENARIOS[name]!.build(now());
     outputs = new Map(
@@ -232,6 +245,8 @@ export function createFakeApp({
     );
     nextId = 100;
     timed = new Set();
+    refreshing = 0;
+    unread = undefined;
     for (const id of data.streaming) {
       const isServer = data.state.started.some((started) => started.id === id);
       every((count) => {
@@ -555,6 +570,52 @@ export function createFakeApp({
     "/api/servers/stop": [stopServer, 200],
   };
 
+  /**
+   * Reads everything again, as a forced refresh of the app does: at the live pace, each listing shows as
+   * read until the delay ends, then as the scenario had it.
+   */
+  async function refresh(): Promise<void> {
+    const shownData = data;
+    // A refresh asked while another works ends with it, with the listings read as before the first.
+    unread ??= data.state;
+    const before = unread;
+    refreshing += 1;
+    if (pace === "live") {
+      const { github, registry, servers, worktrees } = data.state;
+      data.state = {
+        ...data.state,
+        github: { ...github, isReading: true },
+        registry: { ...registry, isReading: true },
+        servers: { ...servers, isReading: true },
+        worktrees: worktrees.map((worktree) => ({ ...worktree, isReading: true })),
+      };
+      changed();
+      await wait(ACTION_DELAY_MS);
+    }
+    // A scenario shown meanwhile starts from its own state.
+    if (data !== shownData) {
+      return;
+    }
+    refreshing -= 1;
+    if (refreshing > 0) {
+      return;
+    }
+    unread = undefined;
+    const wasReading = new Map(before.worktrees.map(({ isReading, path }) => [path, isReading]));
+    data.state = {
+      ...data.state,
+      github: { ...data.state.github, isReading: before.github.isReading },
+      registry: { ...data.state.registry, isReading: before.registry.isReading },
+      servers: { ...data.state.servers, isReading: before.servers.isReading },
+      updatedAt: now().toISOString(),
+      worktrees: data.state.worktrees.map((worktree) => ({
+        ...worktree,
+        isReading: wasReading.get(worktree.path) ?? false,
+      })),
+    };
+    changed();
+  }
+
   /** Reads an action's body as the app does, and acts on it, or answers why it cannot. */
   async function act<Path extends ActionPath>(path: Path, body: unknown, response: ServerResponse): Promise<void> {
     const read = readActionRequest(path, body);
@@ -615,8 +676,7 @@ export function createFakeApp({
         send(response, 200, JSON.stringify(report), "application/json");
       }
     } else if (route === "POST /api/refresh") {
-      data.state = { ...data.state, updatedAt: now().toISOString() };
-      changed();
+      await refresh();
       send(response, 202, "");
     } else if (request.method === "POST" && isActionPath(url.pathname)) {
       await act(url.pathname, await readJson(request), response);
@@ -632,8 +692,7 @@ export function createFakeApp({
     close: () => {
       stopTimers();
       clearInterval(liveTimer);
-      streams.forEach(({ response }) => response.end());
-      streams.clear();
+      endStreams();
     },
     handle: (request, response, next) => {
       const url = new URL(request.url ?? "/", "http://fake");

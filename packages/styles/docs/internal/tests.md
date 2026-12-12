@@ -192,8 +192,8 @@ Default package checks:
   "test:coverage": "vitest run --coverage",
   "test:watch": "vitest --watch",
   "dev": "pnpm --filter=@codenhub/styles-dev dev",
-  "debug": "pnpm build && pnpm --filter=@codenhub/styles-debug dev",
-  "demo": "pnpm build && pnpm --filter=@codenhub/styles-demo dev"
+  "debug": "pnpm --filter=@codenhub/styles-debug dev",
+  "demo": "pnpm --filter=@codenhub/styles-demo dev"
 }
 ```
 

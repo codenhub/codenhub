@@ -238,8 +238,8 @@
   "scripts": {
     "clean": "node -e \"for (const d of ['dist', 'tw']) fs.rmSync(d, { recursive: true, force: true })\"",
     "dev": "pnpm --filter=@codenhub/styles-dev dev",
-    "debug": "pnpm build && pnpm --filter=@codenhub/styles-debug dev",
-    "demo": "pnpm build && pnpm --filter=@codenhub/styles-demo dev",
+    "debug": "pnpm --filter=@codenhub/styles-debug dev",
+    "demo": "pnpm --filter=@codenhub/styles-demo dev",
     "generate": "node scripts/generate-palette.mjs",
     "build": "pnpm clean && node scripts/build-styles.mjs && pnpm build:tw && pnpm build:classes && pnpm build:utilities && pnpm build:compose && pnpm build:frisket",
     "build:styles": "node scripts/build-styles.mjs --styles",

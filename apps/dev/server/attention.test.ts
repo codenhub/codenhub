@@ -20,7 +20,11 @@ describe("findAttention", () => {
     ]);
 
     expect(items).toHaveLength(1);
-    expect(items[0]).toMatchObject({ severity: "warning", worktree: "/repo" });
+    expect(items[0]).toMatchObject({
+      severity: "warning",
+      target: { kind: "package", package: "@codenhub/error" },
+      worktree: "/repo",
+    });
     expect(items[0]?.detail).toContain("3 commit(s) since 0.4.0, version not raised");
   });
 
@@ -42,6 +46,15 @@ describe("findAttention", () => {
       "error /wt2",
       "warning /repo",
     ]);
+  });
+
+  it("points a package's item at the package, and an unreadable worktree's at nothing", () => {
+    const items = findIn([
+      worktree({ isMain: false, packages: null, packagesError: "no hub", path: "/wt" }),
+      worktree({ isMain: false, packages: [packageInfo({ errors: ["size: unreadable"] })], path: "/wt2" }),
+    ]);
+
+    expect(items.map(({ target }) => target)).toEqual([null, { kind: "package", package: "@codenhub/error" }]);
   });
 
   it("leaves out a worktree whose packages cannot be read as it stands", () => {
@@ -70,6 +83,7 @@ describe("findAttention on checks", () => {
           "Its output on the Checks page says what failed. Fix it and run the check again; the item clears once it passes.",
         id: "/wt:run:test:@codenhub/error",
         severity: "error",
+        target: { kind: "run", run: "1" },
         title: "hub test @codenhub/error failed in feat/x",
         worktree: "/wt",
       },
@@ -166,6 +180,7 @@ describe("findAttention on servers", () => {
           "It runs from /gone, which is no longer a worktree here, so no branch is using it. Stop it from the Servers page to free port 5185, 5186.",
         id: "server:77",
         severity: "warning",
+        target: { kind: "server", pid: 77 },
         title: "@codenhub/error › dev is left running from a removed worktree",
         worktree: "/gone",
       },

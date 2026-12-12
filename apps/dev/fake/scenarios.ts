@@ -133,6 +133,19 @@ function branch(now: Date, name: string, fields: Partial<Worktree> = {}): Worktr
   });
 }
 
+/** The branch with a denser table, which raises the version of styles and grows it. */
+function stylesDensity(now: Date): Worktree {
+  return branch(now, "feat/styles-density", {
+    packages: packages({
+      "@codenhub/styles": {
+        release: { commitsSince: 4, isVersionRaised: true, tag: "@codenhub/styles@0.9.2" },
+        size: sized(49_880, 10_120, "styles-2"),
+        version: "0.10.0",
+      },
+    }),
+  });
+}
+
 /** GitHub and npm read recently, with a little open work. */
 function fresh(now: Date): Pick<FakeData["state"], "github" | "registry"> {
   return {
@@ -351,7 +364,7 @@ export const SCENARIOS: Record<string, Scenario> = {
         appState({
           ...fresh(now),
           updatedAt: now.toISOString(),
-          worktrees: [mainCheckout(now), branch(now, "feat/styles-density")],
+          worktrees: [mainCheckout(now), stylesDensity(now)],
         }),
       ),
     description: "Everything read, nothing needs attention.",
@@ -648,6 +661,14 @@ export const SCENARIOS: Record<string, Scenario> = {
         script: "debug",
         startedAt: ago(now, 40),
       });
+      // Asked to stop from the app, and still listening until its process exits.
+      const stopping = startedServer({
+        id: "s7",
+        isStopped: true,
+        package: "@codenhub/router",
+        script: "debug",
+        startedAt: ago(now, 8),
+      });
       const ended = startedServer({
         exitCode: 0,
         exitedAt: ago(now, 20),
@@ -664,6 +685,7 @@ export const SCENARIOS: Record<string, Scenario> = {
           s3: SERVER_LINES,
           s4: ["Error: Port 5202 is already in use", "    at httpServerStart (vite/dist/node/chunks/dep.js:1:1)"],
           s6: SERVER_LINES,
+          s7: SERVER_LINES,
         },
         releaseReports: [],
         state: appState({
@@ -685,6 +707,14 @@ export const SCENARIOS: Record<string, Scenario> = {
                 pid: 9102,
                 ports: [],
                 startedAt: starting.startedAt,
+                worktree: ROOT,
+              }),
+              server({
+                package: "@codenhub/router",
+                pid: 9104,
+                ports: [5188],
+                script: "debug",
+                startedAt: stopping.startedAt,
                 worktree: ROOT,
               }),
               // Started from a terminal with hub, so the app neither started it nor keeps its output.
@@ -719,7 +749,7 @@ export const SCENARIOS: Record<string, Scenario> = {
             ],
             unavailable: null,
           },
-          started: [running, starting, stopped, failed, ended, killed],
+          started: [running, starting, stopping, stopped, failed, ended, killed],
           updatedAt: now.toISOString(),
           worktrees: [mainCheckout(now), branch(now, "feat/styles-density")],
         }),
@@ -727,7 +757,7 @@ export const SCENARIOS: Record<string, Scenario> = {
       };
     },
     description:
-      "Servers starting, running, stopped, failed, ended, ended by a signal, started from a terminal, found without hub, and from no worktree.",
+      "Servers starting, running, stopping, stopped, failed, ended, ended by a signal, started from a terminal, found without hub, and from no worktree.",
   },
   "release-blocked": {
     build: (now) => {

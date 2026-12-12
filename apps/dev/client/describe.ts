@@ -259,6 +259,7 @@ const SERVER_STATUS = {
     text: server!.ports.map((port) => `:${port}`).join(", "),
   }),
   starting: (): Status => ({ kind: "pending", text: "Starting" }),
+  stopping: (): Status => ({ kind: "pending", text: "Stopping" }),
   stopped: (): Status => ({ kind: "muted", text: "Stopped" }),
   ended: (): Status => ({ kind: "muted", text: "Ended" }),
   // No exit code means it could not start or a signal ended it, which a stop from the app never reports.
@@ -274,8 +275,12 @@ export type ServerState = keyof typeof SERVER_STATUS;
 /** Every state a server row can be in, so a check can ask that each one is shown somewhere. */
 export const SERVER_STATES = Object.keys(SERVER_STATUS) as ServerState[];
 
-/** Which state a server row is in: listening, starting, or ended, and how. */
+/** Which state a server row is in: listening, starting, stopping, or ended, and how. */
 export function serverStateOf({ server, started }: ServerRow): ServerState {
+  // Asked to stop, and its process has not exited yet, whether or not it still listens.
+  if (started !== null && started.isStopped && started.exitedAt === null) {
+    return "stopping";
+  }
   if (server !== null && server.ports.length > 0) {
     return "listening";
   }
@@ -291,7 +296,7 @@ export function serverStateOf({ server, started }: ServerRow): ServerState {
   return started.exitCode === null ? "ended without code" : "ended with code";
 }
 
-/** Whether a server listens, starts, or ended, and how. */
+/** Whether a server listens, starts, stops, or ended, and how. */
 export function describeServerState(row: ServerRow): Status {
   return SERVER_STATUS[serverStateOf(row)](row);
 }

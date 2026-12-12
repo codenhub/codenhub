@@ -106,6 +106,25 @@ describe("scenarios", () => {
     expect(worktrees.some(({ ahead, behind }) => ahead === null && behind === null)).toBe(true);
   });
 
+  it("show a branch that raises a package's version and changes its size from the main checkout's", () => {
+    const differs = states.some(({ worktrees }) => {
+      const main = worktrees.find(({ isMain }) => isMain)?.packages ?? [];
+      return worktrees
+        .filter(({ isMain }) => !isMain)
+        .flatMap(({ packages }) => packages ?? [])
+        .some((info) => {
+          const before = main.find(({ package: name }) => name === info.package);
+          return (
+            before !== undefined &&
+            info.release?.isVersionRaised === true &&
+            info.version !== before.version &&
+            JSON.stringify(info.size) !== JSON.stringify(before.size)
+          );
+        });
+    });
+    expect(differs).toBe(true);
+  });
+
   it("show GitHub read with nothing open, and pull requests in every review state", () => {
     const github = states.map((state) => state.github);
     expect(

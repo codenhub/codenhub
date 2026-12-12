@@ -103,6 +103,7 @@ function setup() {
   });
   const readsEvents = vi.fn(async () => true);
   const stopTree = vi.fn(async (_pid: number) => {});
+  const stopTreeAndWait = vi.fn(async (_pid: number) => true);
   const openFolder = vi.fn(async (_folder: string): Promise<string | null> => null);
   const clock = { now: new Date("2026-12-09T12:00:00Z") };
   /** When each file was last written, by its path; a file left out is gone. */
@@ -123,6 +124,7 @@ function setup() {
     stampFile,
     stopServer,
     stopTree,
+    stopTreeAndWait,
   });
   const states: AppState[] = [];
   tracker.subscribe((state) => states.push(state));
@@ -143,6 +145,7 @@ function setup() {
     states,
     stopServer,
     stopTree,
+    stopTreeAndWait,
     tracker,
   };
 }
@@ -257,18 +260,18 @@ describe("createTracker running checks", () => {
     await tracker.idle();
     await tracker.startRun({ command: "test", packages: [], worktree: "/repo" });
     const [running] = tracker.current().runs;
+    const ended: string[] = [];
     for (let index = 0; index < MAX_RUNS + 2; index += 1) {
       // oxlint-disable-next-line no-await-in-loop -- one run at a time in a worktree
       await tracker.startRun({ command: "lint", packages: [], worktree: "/wt" });
+      ended.push(tracker.current().runs.at(-1)!.id);
       children.at(-1)!.exit(0);
     }
 
     const { runs } = tracker.current();
     expect(runs).toHaveLength(MAX_RUNS);
     expect(runs[0]).toEqual(running);
-    expect(runs.slice(1).map(({ id }) => Number(id))).toEqual(
-      Array.from({ length: MAX_RUNS - 1 }, (_, index) => Number(running!.id) + 4 + index),
-    );
+    expect(runs.slice(1).map(({ id }) => id)).toEqual(ended.slice(-(MAX_RUNS - 1)));
     expect(tracker.output(running!.id)).toBeDefined();
     expect(await tracker.startRun({ command: "lint", packages: [], worktree: "/repo" })).toMatch(/still running/);
     expect(await tracker.stopRun(running!.id)).toBeNull();
@@ -495,6 +498,21 @@ describe("createTracker starting servers", () => {
   }
   const request = { package: "@codenhub/error", script: "dev", worktree: "/repo" };
 
+  it("gives runs and servers IDs no earlier start of the app gave, so an address kept open never names another", async () => {
+    const before = (await ready()).tracker;
+    const after = (await ready()).tracker;
+    await before.startRun({ command: "test", packages: [], worktree: "/repo" });
+    await after.startRun({ command: "test", packages: [], worktree: "/repo" });
+    expect(after.startServer(request)).toBeNull();
+
+    const [first] = before.current().runs;
+    const [second] = after.current().runs;
+    expect(first!.id).not.toBe(second!.id);
+    // Still fit for an address as they are.
+    expect(encodeURIComponent(second!.id)).toBe(second!.id);
+    expect(after.current().started[0]!.id).not.toBe(second!.id);
+  });
+
   it("starts an environment through the worktree's own hub, and keeps what it prints", async () => {
     const { children, tracker } = await ready();
     expect(tracker.startServer(request)).toBeNull();
@@ -522,6 +540,20 @@ describe("createTracker starting servers", () => {
     expect(await tracker.stopServer(30)).toBeNull();
     children[0]!.exit(1);
     expect(tracker.current().started[0]).toMatchObject({ exitCode: 1, isStopped: true });
+  });
+
+  it("offers to stop a server it started again once hub stop fails, rather than showing it stopping", async () => {
+    const { listed, stopServer, tracker } = await ready();
+    tracker.startServer(request);
+    listed.servers = [
+      { ...server(30, [5185]), isRegistered: true, package: "@codenhub/error", script: "dev", worktree: "/repo" },
+    ];
+    await tracker.refresh({ force: true });
+    await tracker.idle();
+    stopServer.mockResolvedValueOnce("Access is denied.");
+
+    expect(await tracker.stopServer(30)).toBe("Access is denied.");
+    expect(tracker.current().started[0]).toMatchObject({ exitedAt: null, isStopped: false });
   });
 
   it("refuses what the worktree does not hold, and an environment already running", async () => {
@@ -591,7 +623,7 @@ describe("createTracker starting servers", () => {
   });
 
   it("stops every run and server it started that still runs, each with its whole tree, when the app stops", async () => {
-    const { children, git, stopTree, tracker } = await ready();
+    const { children, git, stopTree, stopTreeAndWait, tracker } = await ready();
     git.heads.set("/wt", "bbb");
     await tracker.refresh();
     await tracker.idle();
@@ -605,18 +637,55 @@ describe("createTracker starting servers", () => {
 
     await tracker.stopAll();
 
-    expect(stopTree.mock.calls.map(([pid]) => pid).sort()).toEqual([501, 503]);
+    // Waiting, since the app exits once this resolves, and a kill left on a timer would never be sent.
+    expect(stopTreeAndWait.mock.calls.map(([pid]) => pid).sort()).toEqual([501, 503]);
+    expect(stopTree).not.toHaveBeenCalled();
+  });
+
+  it("starts nothing once the app is stopping, though stopping waits on a process", async () => {
+    const { children, git, readsEvents, stopTreeAndWait, tracker } = await ready();
+    git.heads.set("/wt", "bbb");
+    await tracker.refresh();
+    await tracker.idle();
+    tracker.startServer(request);
+    const help = Promise.withResolvers<boolean>();
+    readsEvents.mockReturnValueOnce(help.promise);
+    const starting = tracker.startRun({ command: "test", packages: [], worktree: "/wt" });
+    const exited = Promise.withResolvers<boolean>();
+    stopTreeAndWait.mockReturnValueOnce(exited.promise);
+
+    const stopping = tracker.stopAll();
+    expect(tracker.startServer({ ...request, script: "debug" })).toBe("The app is stopping.");
+    expect(await tracker.startRun({ command: "lint", packages: [], worktree: "/repo" })).toBe("The app is stopping.");
+    help.resolve(true);
+    await starting;
+    exited.resolve(true);
+    await stopping;
+
+    expect(children).toHaveLength(1);
+  });
+
+  it("says which process is still running after the app tried to stop it", async () => {
+    const { stopTreeAndWait, tracker } = await ready();
+    tracker.startServer(request);
+    stopTreeAndWait.mockResolvedValueOnce(false);
+    const printed = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    await tracker.stopAll();
+
+    expect(printed).toHaveBeenCalledWith("Process 501 is still running; stop it by hand.");
+    printed.mockRestore();
   });
 
   it("stops the rest when one tree cannot be stopped", async () => {
-    const { stopTree, tracker } = await ready();
+    const { stopTreeAndWait, tracker } = await ready();
     tracker.startServer(request);
     await tracker.startRun({ command: "test", packages: [], worktree: "/repo" });
-    stopTree.mockRejectedValueOnce(new Error("taskkill failed"));
+    stopTreeAndWait.mockRejectedValueOnce(new Error("taskkill failed"));
     const printed = vi.spyOn(console, "error").mockImplementation(() => {});
 
     await expect(tracker.stopAll()).resolves.toBeUndefined();
-    expect(stopTree).toHaveBeenCalledTimes(2);
+    expect(stopTreeAndWait).toHaveBeenCalledTimes(2);
     expect(printed).toHaveBeenCalledWith("Could not stop process 502: taskkill failed");
     printed.mockRestore();
   });

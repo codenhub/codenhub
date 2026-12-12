@@ -1,8 +1,8 @@
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { stat } from "node:fs/promises";
 import { join } from "node:path";
 
-import { stopProcessTree } from "@codenhub/tools/process";
+import { stopProcessTree, stopProcessTreeAndWait } from "@codenhub/tools/process";
 
 import { isStartedAs } from "../shared/servers.ts";
 import {
@@ -73,6 +73,8 @@ export interface TrackerSources {
   readsEvents?: (worktree: string, run: Runner) => Promise<boolean>;
   /** Stops a process the app started and every process it started. */
   stopTree?: (pid: number) => Promise<void>;
+  /** Stops a process tree as `stopTree` does and waits for it to end; resolves whether it ended. */
+  stopTreeAndWait?: (pid: number) => Promise<boolean>;
   /** Opens a folder in the maintainer's editor. */
   openFolder?: FolderOpener;
   /** The app's own port, whose server is left out so the list never offers to stop the app. */
@@ -93,6 +95,9 @@ async function stampFile(path: string): Promise<string | null> {
 
 /** The file `pnpm install` writes last, whose stamp tells that an install finished. */
 const INSTALL_STAMP = "node_modules/.modules.yaml";
+
+/** Why a start is refused while the app stops what it started. */
+const STOPPING = "The app is stopping.";
 
 /** How long issues and pull requests are kept before a refresh reads them again; a forced refresh always does. */
 export const GITHUB_MAX_AGE_MS = 3 * 60_000;
@@ -310,6 +315,7 @@ export function createTracker(sources: TrackerSources): Tracker {
   const spawn = sources.spawn ?? spawnChild;
   const checkEvents = sources.readsEvents ?? readsEvents;
   const stopTree = sources.stopTree ?? stopProcessTree;
+  const stopTreeAndWait = sources.stopTreeAndWait ?? stopProcessTreeAndWait;
   const openFolder = sources.openFolder ?? createFolderOpener();
   const now = sources.now ?? (() => new Date());
   const stampOf = sources.stampFile ?? stampFile;
@@ -340,6 +346,11 @@ export function createTracker(sources: TrackerSources): Tracker {
   const serverProcesses = new Map<string, number>();
   const outputs = new Map<string, OutputLog>();
   let lastId = 0;
+  // Each start of the app numbers its runs and servers apart from the last start's, so a page left open
+  // across a restart never takes a new run for the one its address names.
+  const idPrefix = randomBytes(3).toString("hex");
+  /** Whether the app is stopping what it started, before it exits. */
+  let isStopping = false;
   /** What each worktree looked like when its packages were last read, but the tags. */
   const fingerprints = new Map<string, string>();
   /** The repository's tags when each worktree's packages were last read, by `readTagsStamp`. */
@@ -855,12 +866,24 @@ export function createTracker(sources: TrackerSources): Tracker {
       if (listed === undefined) {
         return `No server listed here has process ID ${pid}.`;
       }
-      started = started.map((entry) => (isStartedAs(listed, entry) ? { ...entry, isStopped: true } : entry));
+      const marked = new Set(
+        started.filter((entry) => isStartedAs(listed, entry) && !entry.isStopped).map(({ id }) => id),
+      );
+      started = started.map((entry) => (marked.has(entry.id) ? { ...entry, isStopped: true } : entry));
       const failure = await stop(sources.root, pid, sources.run);
+      if (failure !== null) {
+        // A server still running after a failed stop can be stopped again, rather than shown as stopping.
+        started = started.map((entry) =>
+          marked.has(entry.id) && entry.exitedAt === null ? { ...entry, isStopped: false } : entry,
+        );
+      }
       await listServersAgain();
       return failure;
     },
     startServer: ({ worktree: path, package: name, script }) => {
+      if (isStopping) {
+        return STOPPING;
+      }
       const worktree = worktrees.get(path);
       if (worktree === undefined) {
         return "No worktree here has that path.";
@@ -887,7 +910,7 @@ export function createTracker(sources: TrackerSources): Tracker {
         ...request,
         exitCode: null,
         exitedAt: null,
-        id: String(lastId),
+        id: `${idPrefix}-${lastId}`,
         isStopped: false,
         startedAt: now().toISOString(),
       };
@@ -930,6 +953,9 @@ export function createTracker(sources: TrackerSources): Tracker {
     unreleasedCommits: (worktree, name) => packageDetails.get(worktree)?.commits.get(name),
     releaseReport: (worktree, name) => releases.get(releaseKey(worktree, name))?.report ?? undefined,
     startRun: async ({ command, packages: asked, worktree: path }) => {
+      if (isStopping) {
+        return STOPPING;
+      }
       const worktree = worktrees.get(path);
       if (worktree === undefined) {
         return "No worktree here has that path.";
@@ -958,7 +984,7 @@ export function createTracker(sources: TrackerSources): Tracker {
         exitCode: null,
         exitedAt: null,
         hasSteps: null,
-        id: String(lastId),
+        id: `${idPrefix}-${lastId}`,
         isStopped: false,
         packages: names,
         startedAt: now().toISOString(),
@@ -991,7 +1017,7 @@ export function createTracker(sources: TrackerSources): Tracker {
         }
         emit();
       };
-      if (runs.find(({ id }) => id === run.id)?.isStopped === true) {
+      if (isStopping || runs.find(({ id }) => id === run.id)?.isStopped === true) {
         log.end();
         ended(null);
         return null;
@@ -1042,11 +1068,16 @@ export function createTracker(sources: TrackerSources): Tracker {
       return null;
     },
     stopAll: async () => {
+      // Set first: a start accepted while the app waits on a process would outlive it.
+      isStopping = true;
       const pids = [...runProcesses.values(), ...serverProcesses.values()];
-      const results = await Promise.allSettled(pids.map(async (pid) => stopTree(pid)));
+      // Waited on: the app exits once this resolves, which would cancel a kill left on a timer.
+      const results = await Promise.allSettled(pids.map(async (pid) => stopTreeAndWait(pid)));
       results.forEach((result, index) => {
         if (result.status === "rejected") {
           console.error(`Could not stop process ${pids[index]}: ${messageOf(result.reason)}`);
+        } else if (!result.value) {
+          console.error(`Process ${pids[index]} is still running; stop it by hand.`);
         }
       });
     },
