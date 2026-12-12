@@ -35,6 +35,10 @@ const RUN_TICKS = 8;
 const LISTEN_TICKS = 4;
 /** Ticks a stopped run or server takes to exit. */
 const STOP_TICKS = 2;
+/** How often, at the live pace, the state is sent with what moved on, as the app sends it while worktrees change. */
+export const LIVE_MS = 1_500;
+/** How long, at the live pace, an action waits for its answer, as the app waits for `hub`. */
+export const ACTION_DELAY_MS = 1_000;
 /** Lines kept of each output, as the app keeps. */
 const OUTPUT_LIMIT = 5_000;
 
@@ -45,10 +49,20 @@ interface Output {
   listeners: Set<(lines: string[]) => void>;
 }
 
+/** How fast the fake app moves, by name, with what it does. */
+const PACES = {
+  instant: "Answers each action at once, and sends the state only when something is started or stopped.",
+  live: `Sends the state every ${LIVE_MS / 1_000} s with what moved on, and answers each action after ${ACTION_DELAY_MS / 1_000} s, as the app does.`,
+} as const;
+
+export type Pace = keyof typeof PACES;
+
 export interface FakeApp {
   handle: (request: IncomingMessage, response: ServerResponse, next: Next) => void;
   /** The scenario shown. */
   scenario: () => string;
+  /** The pace it moves at. */
+  pace: () => Pace;
   /** Stops every timer and closes every stream. */
   close: () => void;
 }
@@ -59,6 +73,15 @@ export function describeScenarios(): string {
     .map(([name, { description }]) => `  ${name.padEnd(18)} ${description}`)
     .join("\n");
 }
+
+/** Lists the paces, one per line, as the terminal and an unknown pace's answer show them. */
+export function describePaces(): string {
+  return Object.entries(PACES)
+    .map(([name, description]) => `  ${name.padEnd(18)} ${description}`)
+    .join("\n");
+}
+
+const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 function send(response: ServerResponse, status: number, body: string, type = "text/plain; charset=utf-8"): void {
   response.writeHead(status, { "content-type": type });
@@ -130,8 +153,16 @@ function commitsOf(info: PackageInfo, now: Date): UnreleasedCommit[] | undefined
   }));
 }
 
-export function createFakeApp({ now = () => new Date(), scenario = DEFAULT_SCENARIO } = {}): FakeApp {
+export function createFakeApp({
+  now = () => new Date(),
+  scenario = DEFAULT_SCENARIO,
+  pace: initialPace = "instant" as Pace,
+} = {}): FakeApp {
   let shown = scenario;
+  let pace = initialPace;
+  let liveTimer: NodeJS.Timeout | undefined;
+  /** Runs and servers, by run ID and process ID, that the fake started, whose own timers end them or let them listen. */
+  let timed = new Set<string | number>();
   let data: FakeData;
   let nextId = 0;
   let outputs = new Map<string, Output>();
@@ -183,6 +214,7 @@ export function createFakeApp({ now = () => new Date(), scenario = DEFAULT_SCENA
       Object.entries(data.output).map(([id, lines]) => [id, { lines: [...lines], listeners: new Set() }]),
     );
     nextId = 100;
+    timed = new Set();
     for (const id of data.streaming) {
       const isServer = data.state.started.some((started) => started.id === id);
       every((count) => {
@@ -200,6 +232,39 @@ export function createFakeApp({ now = () => new Date(), scenario = DEFAULT_SCENA
       });
     }
     changed();
+  }
+
+  /** Moves the scenario on as the app's state moves while it runs: a step ends, a server listens, a listing is read again. */
+  function moveOn(): void {
+    const at = now().toISOString();
+    const runs = data.state.runs.map((run) => {
+      const index = run.steps.findIndex(({ status }) => status === "running");
+      if (run.exitedAt !== null || run.isStopped || index === -1) {
+        return run;
+      }
+      const steps = run.steps.map((step, each) =>
+        each === index ? { ...step, durationMs: LIVE_MS, status: "passed" as const } : step,
+      );
+      const isDone = !timed.has(run.id) && steps.every(({ status }) => status !== "running");
+      return isDone ? { ...run, exitCode: 0, exitedAt: at, steps } : { ...run, steps };
+    });
+    const starting = data.state.servers.servers.find(({ pid, ports }) => ports.length === 0 && !timed.has(pid));
+    const servers = data.state.servers.servers.map((each) =>
+      each === starting ? { ...each, ports: [5_190 + (each.pid % 10)] } : each,
+    );
+    data.state = {
+      ...data.state,
+      runs,
+      servers: { ...data.state.servers, readAt: at, servers },
+      updatedAt: at,
+    };
+    changed();
+  }
+
+  function setPace(next: Pace): void {
+    clearInterval(liveTimer);
+    pace = next;
+    liveTimer = pace === "live" ? setInterval(moveOn, LIVE_MS) : undefined;
   }
 
   const worktreeAt = (path: unknown) => data.state.worktrees.find((worktree) => worktree.path === path);
@@ -234,6 +299,7 @@ export function createFakeApp({ now = () => new Date(), scenario = DEFAULT_SCENA
       return `hub ${going.command} is still running in this worktree. Stop it or wait for it to end.`;
     }
     const id = String((nextId += 1));
+    timed.add(id);
     const names = asked.length === 0 ? (worktree.packages ?? []).slice(0, 3).map(({ package: each }) => each) : asked;
     // As the app does, a release readiness run reports no steps, and never learns whether it could.
     const isRelease = command === RELEASE_COMMAND;
@@ -345,6 +411,7 @@ export function createFakeApp({ now = () => new Date(), scenario = DEFAULT_SCENA
     nextId += 1;
     const id = `s${nextId}`;
     const pid = 20_000 + nextId;
+    timed.add(pid);
     const startedAt = now().toISOString();
     const started: StartedServer = {
       exitCode: null,
@@ -442,7 +509,7 @@ export function createFakeApp({ now = () => new Date(), scenario = DEFAULT_SCENA
   };
 
   /** Reads an action's body as the app does, and acts on it, or answers why it cannot. */
-  function act<Path extends ActionPath>(path: Path, body: unknown, response: ServerResponse): void {
+  async function act<Path extends ActionPath>(path: Path, body: unknown, response: ServerResponse): Promise<void> {
     const read = readActionRequest(path, body);
     if (read === null) {
       send(response, 400, INVALID_REQUEST[path]);
@@ -450,6 +517,10 @@ export function createFakeApp({ now = () => new Date(), scenario = DEFAULT_SCENA
     }
     const [handler, status] = ACTIONS[path];
     const refusal = handler(read);
+    // The app answers once `hub` is done, which state events may come before.
+    if (pace === "live") {
+      await wait(ACTION_DELAY_MS);
+    }
     send(response, refusal === null ? status : 409, refusal ?? "");
   }
 
@@ -495,17 +566,19 @@ export function createFakeApp({ now = () => new Date(), scenario = DEFAULT_SCENA
       changed();
       send(response, 202, "");
     } else if (request.method === "POST" && isActionPath(url.pathname)) {
-      act(url.pathname, await readJson(request), response);
+      await act(url.pathname, await readJson(request), response);
     } else {
       send(response, 404, "Not found");
     }
   }
 
   show(scenario);
+  setPace(pace);
 
   return {
     close: () => {
       stopTimers();
+      clearInterval(liveTimer);
       streams.forEach((stream) => stream.end());
       streams.clear();
     },
@@ -522,26 +595,35 @@ export function createFakeApp({ now = () => new Date(), scenario = DEFAULT_SCENA
         return;
       }
       const asked = url.searchParams.get("scenario");
+      const askedPace = url.searchParams.get("pace");
+      if (asked !== null && !Object.hasOwn(SCENARIOS, asked)) {
+        send(
+          response,
+          404,
+          `No scenario is named "${asked}". Choose one with ?scenario=<name>:\n\n${describeScenarios()}\n`,
+        );
+        return;
+      }
+      if (askedPace !== null && !Object.hasOwn(PACES, askedPace)) {
+        send(response, 404, `No pace is named "${askedPace}". Choose one with &pace=<name>:\n\n${describePaces()}\n`);
+        return;
+      }
       if (asked !== null && asked !== shown) {
-        if (!Object.hasOwn(SCENARIOS, asked)) {
-          send(
-            response,
-            404,
-            `No scenario is named "${asked}". Choose one with ?scenario=<name>:\n\n${describeScenarios()}\n`,
-          );
-          return;
-        }
         show(asked);
+      }
+      if (askedPace !== null && askedPace !== pace) {
+        setPace(askedPace as Pace);
       }
       next();
     },
+    pace: () => pace,
     scenario: () => shown,
   };
 }
 
 /**
  * Serves the page's endpoints with fake data in Vite's dev server, never in a build. The page's address
- * chooses the scenario, as `?scenario=<name>`.
+ * chooses the scenario, as `?scenario=<name>`, and how fast it moves, as `&pace=<name>`.
  */
 export function fakeApi(): Plugin {
   return {
@@ -556,7 +638,7 @@ export function fakeApi(): Plugin {
         printUrls();
         const address = server.resolvedUrls?.local[0] ?? "/";
         server.config.logger.info(
-          `\n  Fake data. Open ${address}?token=fake&scenario=${app.scenario()}, or another scenario:\n\n${describeScenarios()}\n`,
+          `\n  Fake data. Open ${address}?token=fake&scenario=${app.scenario()}, or another scenario:\n\n${describeScenarios()}\n\n  Add &pace=<name> to any of them to choose how fast it moves:\n\n${describePaces()}\n`,
         );
       };
     },

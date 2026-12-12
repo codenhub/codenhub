@@ -1,10 +1,10 @@
-import { createServer, type Server } from "node:http";
+import { createServer, get, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { AppState } from "../shared/types.ts";
-import { createFakeApp, type FakeApp, TICK_MS } from "./plugin.ts";
+import { ACTION_DELAY_MS, createFakeApp, type FakeApp, LIVE_MS, TICK_MS } from "./plugin.ts";
 import { ROOT, SCENARIOS } from "./scenarios.ts";
 
 let app: FakeApp;
@@ -210,6 +210,89 @@ describe("actions", () => {
     const answer = await post(base, "/api/servers/stop", { id: "1" });
     expect(answer.status).toBe(400);
     expect(await answer.text()).toBe("Send a JSON body with the process ID to stop.");
+  });
+});
+
+describe("live pace", () => {
+  /** Counts the state events the events stream sends within a time. */
+  function countEvents(base: string, ms: number): Promise<number> {
+    return new Promise((resolve, reject) => {
+      let text = "";
+      const request = get(`${base}/api/events`, (response) => {
+        response.setEncoding("utf8");
+        response.on("data", (chunk: string) => {
+          text += chunk;
+        });
+      });
+      request.on("error", reject);
+      setTimeout(() => {
+        request.destroy();
+        resolve(text.split("event: state").length - 1);
+      }, ms);
+    });
+  }
+
+  it("sends the state every tick, with what changed, once the address asks for it", async () => {
+    const base = await serve("running");
+    expect(await countEvents(base, 2 * LIVE_MS + 500)).toBe(1);
+
+    expect(await (await fetch(`${base}/?pace=live`)).text()).toBe("page");
+    expect(app.pace()).toBe("live");
+    expect(app.scenario()).toBe("running");
+    expect(await countEvents(base, 2 * LIVE_MS + 500)).toBeGreaterThanOrEqual(3);
+  }, 15_000);
+
+  it("moves the streaming run's steps on, and ends it once each has passed", async () => {
+    const base = await serve("running");
+    await fetch(`${base}/?pace=live`);
+    await vi.waitFor(
+      async () => {
+        const going = (await state(base)).runs.find(({ id }) => id === "2")!;
+        expect(going).toMatchObject({ exitCode: 0, exitedAt: expect.any(String) });
+        expect(going.steps.every(({ status }) => status === "passed")).toBe(true);
+      },
+      { interval: 200, timeout: 4 * LIVE_MS },
+    );
+  }, 15_000);
+
+  it("lets a starting server listen, with the scenario the same address names", async () => {
+    const base = await serve();
+    await fetch(`${base}/?scenario=servers&pace=live`);
+    expect(app.scenario()).toBe("servers");
+    await vi.waitFor(
+      async () => {
+        const starting = (await state(base)).servers.servers.find(({ pid }) => pid === 9102)!;
+        expect(starting.ports.length).toBeGreaterThan(0);
+      },
+      { interval: 200, timeout: 3 * LIVE_MS },
+    );
+  }, 15_000);
+
+  it("answers actions after a delay, as the app does while hub works", async () => {
+    const base = await serve();
+    const timed = async (): Promise<number> => {
+      const start = Date.now();
+      expect((await post(base, "/api/open", { worktree: ROOT })).status).toBe(202);
+      return Date.now() - start;
+    };
+    expect(await timed()).toBeLessThan(ACTION_DELAY_MS / 2);
+    await fetch(`${base}/?pace=live`);
+    expect(await timed()).toBeGreaterThanOrEqual(ACTION_DELAY_MS - 50);
+  });
+
+  it("goes back to answering at once when the address asks for it", async () => {
+    const base = await serve();
+    await fetch(`${base}/?pace=live`);
+    await fetch(`${base}/?pace=instant`);
+    expect(app.pace()).toBe("instant");
+  });
+
+  it("answers a pace it does not know with the ones it has", async () => {
+    const base = await serve();
+    const answer = await fetch(`${base}/?pace=slow`);
+    expect(answer.status).toBe(404);
+    expect(await answer.text()).toContain('No pace is named "slow"');
+    expect(app.pace()).toBe("instant");
   });
 });
 
