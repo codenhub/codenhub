@@ -937,6 +937,23 @@ describe("createTracker", () => {
     expect(states).toHaveLength(before);
   });
 
+  it("tells listeners when a worktree's distance from main moves, though nothing else did", async () => {
+    const { run, states, tracker } = setup();
+    await tracker.refresh();
+    await tracker.idle();
+    const before = states.length;
+
+    const fake = run.getMockImplementation()!;
+    run.mockImplementation(async (command, args, cwd) =>
+      args[0] === "rev-list" ? ok("2\t1\n") : fake(command, args, cwd),
+    );
+    await tracker.refresh();
+    await tracker.idle();
+
+    expect(states.length).toBeGreaterThan(before);
+    expect(tracker.current().worktrees[0]).toMatchObject({ ahead: 1, behind: 2 });
+  });
+
   it("names the packages a branch changes, by the main checkout's folders when its own hub cannot say", async () => {
     const { git, readPackages, tracker } = setup();
     git.heads.set("/wt", "bbb");

@@ -679,7 +679,16 @@ export function createTracker(sources: TrackerSources): Tracker {
           packagesReadAt: previous?.packagesReadAt ?? null,
           path: entry.path,
         };
-        if (JSON.stringify(previous) !== JSON.stringify(next)) {
+        // Everything else is carried over from `previous`; packages, the largest part, by reference.
+        if (
+          previous === undefined ||
+          previous.ahead !== next.ahead ||
+          previous.behind !== next.behind ||
+          previous.branch !== next.branch ||
+          previous.changes !== next.changes ||
+          previous.head !== next.head ||
+          previous.isMain !== next.isMain
+        ) {
           changed = true;
         }
         worktrees.set(entry.path, next);
