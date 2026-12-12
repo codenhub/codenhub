@@ -8,7 +8,7 @@ A package can also plug in as a _source_ that writes its CSS on demand, only for
 
 It is named after the frisket of a printing press, the sheet cut open only where the page should print: ink reaches only those parts, and only the CSS your classes use reaches your stylesheet.
 
-> [!WARNING] This package is experimental. The source interface and the helpers a package's source uses to write its rules may change in a minor release, and so may how the plugins deliver CSS: which imports they replace, where a source's own stylesheet goes, and which files they read.
+> [!WARNING] This package is experimental until 1.0. Until then, a minor release may change the configuration, the command, and how the plugins deliver CSS: which imports they replace, where a source's own stylesheet goes, and which files they read. `frisket/source`, the interface and helpers a package's source writes its rules with, stays experimental after 1.0 too.
 
 ## Installation
 

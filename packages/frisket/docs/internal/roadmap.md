@@ -1,6 +1,6 @@
 ---
 status: APPROVED
-last_updated: 2026-12-10
+last_updated: 2026-12-12
 scope: Where `frisket` is going, what its next release holds, and what it does not plan to do.
 ---
 
@@ -28,6 +28,16 @@ The next minor release carries all of the following, as [Versioning](../../../..
 - **Trimming Bootstrap and Bulma without breaking them**: a documentation page per framework with the `keep` entries for the classes and attributes its scripts add at runtime, such as Bootstrap's `.show` and `.modal-backdrop`, without which a trimmed modal never opens.
 - **A comparison page**, with its cases as test fixtures: what `frisket` and PurgeCSS each keep and drop from the same stylesheets and files, and how long each takes, so the claim that `frisket` keeps what a page needs can be checked.
 - **Leading with the trimmer**: the README, the package description, and the documentation overview start from a project trimming its own or a third party's stylesheet, and name `@codenhub/styles` and `@codenhub/icons` as sources among others.
+- **Template code read wherever it stands**: a WordPress `<?php checked($on); ?>` or a Blade `@class([...])` inside a tag no longer hides the classes after it, and the languages `frisket` reads are one table, so a new one is an entry and a test page rather than a reader of its own ([#960](https://github.com/codenhub/codenhub/issues/960)).
+- **A command with no config**: `frisket build bootstrap.css -c "templates/**/*.html" -o app.css`, each stylesheet named on the command line trimmed as `css(file)` would be, for the first try and the one-off trim.
+- **The source-author helpers apart**: the tree, the tree-shaker, `findClasses`, and the rule writers move to `frisket/source`, so the root export holds only what a project's configuration and scripts use.
+- **A build from text in memory**: `build()` taking files and stylesheets as text, for a tool or a test that has no files on disk to point it at.
+
+## Toward 1.0
+
+1.0 makes the trimmer stable: the configuration, the command and its options, the Vite and PostCSS plugins and how they deliver CSS, and `build()`. A project that only trims stylesheets then upgrades within a major without reading the changelog for breaks.
+
+`frisket/source` stays experimental after 1.0: the `Source` interface and the helpers can change in a minor release, and a package that writes a source caps its peer range at the next minor. Rejected: holding 1.0 until the source interface is settled, which ties the trimmer's stability to the generator work under [Later / Possible](#later--possible) that no project outside this repository has asked for; and stabilizing both together, which would freeze an interface only two packages, both in this repository, have written against.
 
 ## Later / Possible
 
