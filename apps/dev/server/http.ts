@@ -40,6 +40,14 @@ export const MAX_BODY_BYTES = 4096;
 /** Shortest time between two state events: a burst of changes within it reaches the page as one event. */
 export const STATE_INTERVAL_MS = 150;
 
+/**
+ * Most bytes an events stream may hold unsent before the app ends it. A page that stops reading, such as
+ * a tab the browser froze, would otherwise make the app keep every event for it, without bound. Several
+ * whole states, about 0.6 MB each with twenty worktrees, and a followed output's 5,000 kept lines fit
+ * under it; `EventSource` reconnects by itself, and a reconnection gets the whole state and output again.
+ */
+export const MAX_BUFFERED_BYTES = 4 * 1024 * 1024;
+
 /** An open events stream, with what it follows: each output's key, with what stops following it. */
 interface EventStream {
   response: ServerResponse;
@@ -48,7 +56,15 @@ interface EventStream {
 
 const event = (type: string, data: unknown): string => `event: ${type}\ndata: ${JSON.stringify(data)}\n\n`;
 
+/** Writes to a stream, or ends it when its reader has left too much unread. */
 function write(response: ServerResponse, text: string): void {
+  if (response.destroyed) {
+    return;
+  }
+  if (response.writableLength > MAX_BUFFERED_BYTES) {
+    response.destroy();
+    return;
+  }
   response.write(text);
 }
 

@@ -11,7 +11,13 @@ import { MAX_FOLLOWED_OUTPUTS } from "../shared/requests.ts";
 import type { AppState, UnreleasedCommit } from "../shared/types.ts";
 import { appState } from "./fixtures.ts";
 import { TOKEN_HEADER } from "./guard.ts";
-import { createRequestHandler, MAX_BODY_BYTES, STATE_INTERVAL_MS, type HttpOptions } from "./http.ts";
+import {
+  createRequestHandler,
+  MAX_BODY_BYTES,
+  MAX_BUFFERED_BYTES,
+  STATE_INTERVAL_MS,
+  type HttpOptions,
+} from "./http.ts";
 import { createOutputLog } from "./launch.ts";
 
 const TOKEN = "test-token";
@@ -83,19 +89,32 @@ interface StreamEvent {
   data: unknown;
 }
 
-/** Opens the events stream and collects each event it sends. */
-function listen(): Promise<{
+/**
+ * Opens the events stream and collects each event it sends; `paused` stops reading it after its first
+ * chunk, as a page that hangs, until `resume`.
+ */
+function listen({ paused = false } = {}): Promise<{
   events: StreamEvent[];
   close: () => void;
+  closed: Promise<void>;
+  resume: () => void;
   id: () => string;
   state: () => AppState;
 }> {
+  let isPaused = paused;
   return new Promise((resolve, reject) => {
     const events: StreamEvent[] = [];
+    let onClosed: () => void = () => {};
+    const closed = new Promise<void>((resolveClosed) => (onClosed = resolveClosed));
     const outgoing = sendRequest({ headers: { host: OWN.host }, path: "/api/events", port }, (incoming) => {
       let text = "";
       incoming.setEncoding("utf8");
+      incoming.on("close", onClosed);
       incoming.on("data", (chunk: string) => {
+        // After the first chunk, which names the stream.
+        if (isPaused) {
+          incoming.pause();
+        }
         text += chunk;
         const blocks = text.split("\n\n");
         text = blocks.pop() ?? "";
@@ -106,7 +125,12 @@ function listen(): Promise<{
       });
       resolve({
         close: () => outgoing.destroy(),
+        closed,
         events,
+        resume: () => {
+          isPaused = false;
+          incoming.resume();
+        },
         id: () => (events.find(({ type }) => type === "hello")!.data as { stream: string }).stream,
         // The state the page holds: the whole state, then each patch applied to it.
         state: () =>
@@ -278,6 +302,33 @@ describe("the app's HTTP interface", () => {
     await wait(50);
     expect(stream.events.filter(({ type }) => type === "lines")).toHaveLength(1);
     stream.close();
+  });
+
+  it("ends a stream whose reader stops reading, rather than keep what it cannot send", async () => {
+    const stream = await listen({ paused: true });
+    const healthy = await listen();
+    await wait(50);
+    await follow(stream.id(), [{ id: "1", kind: "runs" }]);
+    const line = "x".repeat(64 * 1024);
+    let isClosed = false;
+    void (async () => {
+      await stream.closed;
+      isClosed = true;
+    })();
+    for (let sent = 0; !isClosed && sent < MAX_BUFFERED_BYTES * 8; sent += line.length) {
+      options.tracker.log.append(`${line}\n`);
+      // oxlint-disable-next-line no-await-in-loop -- lets the socket fill and the app notice
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    // Reading again, the page finds the stream ended, short of what was sent.
+    stream.resume();
+    await stream.closed;
+    const received = stream.events.filter(({ type }) => type === "lines").length;
+    expect(received).toBeLessThan(MAX_BUFFERED_BYTES / line.length + 32);
+    options.tracker.change({ updatedAt: "after" });
+    await wait(STATE_INTERVAL_MS * 3);
+    expect(healthy.state().updatedAt).toBe("after");
+    healthy.close();
   });
 
   it("refuses an action from another page with 403, and one without the token with 401", async () => {
