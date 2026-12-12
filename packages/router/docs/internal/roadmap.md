@@ -1,6 +1,6 @@
 ---
 status: DRAFT
-last_updated: 2026-12-09
+last_updated: 2026-12-12
 scope: `@codenhub/router` direction.
 ---
 
@@ -12,7 +12,7 @@ Durable direction for `@codenhub/router`. The repo-wide roadmap is `docs/roadmap
 
 ## Current Focus
 
-- **Replace the 0.0.x router with the design in [design.md](design.md)**: the typed route tree, the Navigation API integration, blocking, and the React bindings, proven by two React applications that need nested layouts, typed params and search, blocking, and scroll and focus handling.
+- **Prove 0.1.0 in two React applications** that need nested layouts, typed params and search, blocking, and scroll and focus handling. 0.1.0 replaces the 0.0.x router with the design in [design.md](design.md); what those applications find decides what changes before the package leaves experimental.
 
 ## Later / Possible
 
