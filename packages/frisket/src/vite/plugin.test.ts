@@ -228,6 +228,25 @@ describe("frisket/vite: an import a source replaces", () => {
     expect(css).not.toContain("thead{");
   });
 
+  it("reads a file with the reader languages maps its ending to", async () => {
+    await writeFiles({
+      "index.html": PAGE(`<button class="btn">Save</button>`),
+      "main.js": `import "fixture-kit";\n`,
+      "views/card.pug": "article\n",
+    });
+
+    const { css } = await build(undefined, {
+      plugins: [
+        frisket({
+          sources: [kit()],
+          languages: { ".pug": async () => ({ classes: ["card"], elements: [], ids: [], attributes: [] }) },
+        }),
+      ],
+    });
+
+    expect(hasRuleFor(css, "card")).toBe(true);
+  });
+
   it("drops, with dropUnreferenced, the custom properties nothing reads, a project stylesheet included", async () => {
     await writeFiles({
       "index.html": PAGE(`<button class="btn">Save</button>`),
@@ -1800,6 +1819,11 @@ describe("frisket/vite: the configuration", () => {
       "a keep entry that is a whole selector",
       { sources: [kit()], keep: [".card .title"] },
       'keep holds ".card .title"',
+    ],
+    [
+      "a languages ending without its dot",
+      { sources: [kit()], languages: { pug: "HTML" } },
+      'languages names "pug", which is not a file name ending',
     ],
   ])("fails when it holds %s", (_case, config, message) => {
     expect(() => frisket(config as never)).toThrow(new RegExp(`^frisket/vite: .*${message}`));

@@ -291,6 +291,40 @@ A custom property, as `"--brand"`, keeps it from [`dropUnreferenced`](#dropunref
 
 [CSS frameworks](docs/frameworks/index.md) lists, for Bootstrap and Bulma, the names their scripts add that the framework's stylesheet styles, and which components were tried in a browser.
 
+## `languages`
+
+`languages` says how to read the files whose name ends a certain way, for a template language `frisket` does not know or reads otherwise than you need. It is optional, and every route reads it.
+
+```js
+export default {
+  sources: [css("./src/widgets.css")],
+  languages: { ".tpl": "HTML", ".dat": "words", ".pug": readPug },
+};
+```
+
+Each key is a file name ending, in lowercase with its dot, as `".tpl"` or `".page.tpl"`; a file's own name matches it in any case. Each value is one of:
+
+- **A language `frisket` reads**, by its name: `HTML`, `PHP`, `Blade`, `ERB`, `EJS`, `Jinja`, `Razor`, `Mustache`, `JSP`, `Go`, `EEx`, `HEEx`, `Nunjucks`, `Twig`, `Liquid`, `Handlebars`, `Vue`, `Svelte`, `Astro`, `JavaScript`, `TypeScript`, `Markdown`, or `MDX`, written in that case. `".tpl": "HTML"` reads a `.tpl` file as HTML.
+- **`"words"`**, which reads every word in every role, as [Finding classes](docs/finding-classes.md#each-file-by-its-language) describes for a file of no language.
+- **A reader of your own**: a function that takes the file's text and its name and returns, or resolves to, what the file shows, as [A language of your own](docs/finding-classes.md#a-language-of-your-own) shows for Pug.
+
+```ts
+type Reader = (text: string, file: string) => ReaderResult | Promise<ReaderResult>;
+
+interface ReaderResult {
+  classes: string[]; // text in the class role, as a class attribute's value: "btn btn-primary"
+  elements: string[]; // tag names, as "table"
+  ids: string[]; // ids, as "main"
+  attributes: string[]; // attribute names, as "data-state"
+}
+```
+
+Each word of `classes` that a source claims is kept, read by its parts as a `class` value's words are. Element names are taken in lowercase. `frisket` exports both types, as `import type { Reader } from "frisket"`.
+
+The longest ending that matches a file's name picks how it is read, whether you gave it or `frisket` knows it: with `".php": "words"`, `card.blade.php` is still Blade, and `".html": "words"` takes the place of `frisket`'s own `.html`.
+
+A key that is not an ending, as `"tpl"` or `".TPL"`, or a value that names no language, fails naming the entry. A reader that throws or rejects, or returns anything but four lists of strings, fails the build naming the file and the ending, as `cannot read "views/page.pug" with the reader for ".pug": …`, with the reader's own message.
+
 ## `dropUnreferenced`
 
 `dropUnreferenced: true` also drops the custom properties, `@property`, `@keyframes`, and `@font-face` rules nothing reads. It is off by default, and every route reads it.
@@ -406,7 +440,7 @@ A rule ships when a class it needs is found in your project's files. This page e
 
 ## Each file by its language
 
-`frisket` reads each file as text and never runs it. It picks a reader by the file's extension, and each reader counts a word only in the role it plays: a tag name is an element, an attribute name an attribute, an `id` value an id, and a `class` value holds classes. So `<table>` keeps `table { … }` but not `.table`, and prose, comments, and keywords keep nothing.
+`frisket` reads each file as text and never runs it. It picks a reader by the file's extension, or by the [`languages`](docs/configuration.md#languages) you configure, and each reader counts a word only in the role it plays: a tag name is an element, an attribute name an attribute, an `id` value an id, and a `class` value holds classes. So `<table>` keeps `table { … }` but not `.table`, and prose, comments, and keywords keep nothing.
 
 ```html
 <button class="btn md:btn-lg px-1.5" id="save" data-state="idle">Save</button>
@@ -417,7 +451,7 @@ This shows the element `button`, the attribute names `class`, `id`, and `data-st
 - **Markup** includes `.html`, `.htm`, `.vue`, `.svelte`, `.astro`, and the [templates below](#html-templates). Vue's `:class`, Svelte's `class:active`, Astro's `class:list`, and Angular's `[ngClass]` and `[class.active]` hold classes too. A tag that starts with a capital letter in a component file, as `<DataTable>`, is a component and names no element. `<script>` is read as script and `<style>` is skipped.
 - **Script**: `.js`, `.mjs`, `.cjs`, `.ts`, `.mts`, `.cts`, `.jsx`, and `.tsx`. A string counts in every role, since `"table"` may be `createElement("table")` or `classList.add("table")`. An object key holds a class, as in `clsx({ active: isOn })`, and so does a property after a dot, as a CSS module's `styles.card`. `el.dataset.state` and `el.dataset["state"]` show the attribute `data-state`, and a few properties show the attribute they set: `el.hidden` shows `hidden`, `el.inert` shows `inert`, `el.className` and `el.classList` show `class`, `el.readOnly` shows `readonly`, `el.popover` shows `popover`, and an ARIA property such as `el.ariaDisabled` shows `aria-disabled`. Other properties, such as `el.disabled` and `el.checked`, show no attribute, since a stylesheet matches those states with `:disabled` and `:checked`. A JSX tag is read as markup, in any of these files, and the text between JSX tags shows nothing. Comments, regular expressions, and other identifiers show nothing.
 - **Markdown**: `.md`, `.markdown`, and `.mdx`. A Markdown file shows every element Markdown can render, `table`, `pre`, `code`, and `blockquote` among them, since `| a | b |` never writes `<table>`. HTML in it is read as markup, and prose shows nothing.
-- **Words**: every other file, `.json`, `.yaml`, `.pug`, `.haml`, `.py`, and `.rb` among them. Every word counts in every role, since Pug's `table.data` writes an element and a class without markup.
+- **Words**: every other file, `.json`, `.yaml`, `.pug`, `.haml`, `.py`, and `.rb` among them. Every word counts in every role, since Pug's `table.data` writes an element and a class without markup. A reader of [your own](#a-language-of-your-own) can read such a language by its roles.
 
 ### HTML templates
 
@@ -445,6 +479,51 @@ In this Razor link, the comparison and quotes inside `@(…)` leave the tag and 
 ```
 
 If you used prose or HTML comments to list classes added at runtime, move those names into `keep` or write them in a string in your code.
+
+### A language of your own
+
+[`languages`](docs/configuration.md#languages) maps a file name ending to a language `frisket` reads, as `{ ".tpl": "HTML" }`, or to a reader of your own. A reader is a function that takes a file's text and name and returns the classes, elements, ids, and attributes it shows. Read as words, a Pug template keeps the rules of the words in its prose too; a reader built on Pug's own lexer counts each word only in its role.
+
+`frisket` ships no Pug reader and needs no Pug package. This one uses `pug-lexer`, which you install yourself:
+
+```js
+// frisket.config.mjs
+import { css } from "frisket";
+import lex from "pug-lexer";
+
+// `table#main.data(data-state=state)` shows the element `table`, the id `main`, the class `data`, and the attribute `data-state`.
+function readPug(text, file) {
+  const shown = { classes: [], elements: [], ids: [], attributes: [] };
+
+  for (const token of lex(text, { filename: file })) {
+    if (token.type === "tag") {
+      shown.elements.push(token.val);
+    } else if (token.type === "id") {
+      shown.ids.push(token.val);
+    } else if (token.type === "class") {
+      shown.classes.push(token.val);
+    } else if (token.type === "attribute") {
+      shown.attributes.push(token.name);
+      // A class attribute's value is code, as `class=active ? "on" : "off"`, whose strings may be classes.
+      if (token.name === "class" && typeof token.val === "string") {
+        shown.classes.push(token.val);
+      }
+    } else if (token.type === "code" || token.type === "interpolated-code") {
+      // Code may build a class, as `- const kind = "btn-lg"`.
+      shown.classes.push(token.val);
+    }
+  }
+
+  return shown;
+}
+
+export default {
+  sources: [css("./src/app.css")],
+  languages: { ".pug": readPug },
+};
+```
+
+The prose in `p Save the table` shows nothing, and a mixin call such as `+card` names no element. A template the lexer cannot read fails the build with the lexer's message, naming the file. A reader may be `async`, as one that calls a compiler in another process would be.
 
 ### Words and their parts
 
@@ -2496,7 +2575,7 @@ Each command run 15 times, alternating between the two, counting the whole proce
 ## Where PurgeCSS is the better choice
 
 - **It plugs into more tools.** PurgeCSS publishes plugins for PostCSS, webpack, Rollup, Gulp, and Grunt. `frisket` has a Vite plugin, a PostCSS plugin, and a command, and reaches webpack, Rspack, and Next.js through PostCSS, as [Build tools](docs/build-tools/index.md) shows.
-- **It can learn a language.** An extractor is a function you give PurgeCSS for a file type, and it publishes extractors for HTML and Pug. `frisket` reads the languages [Finding classes](docs/finding-classes.md) lists and reads every other file as plain words, with no way to teach it another.
+- **It publishes extractors.** An extractor is a function you give PurgeCSS for a file type, and it publishes extractors for HTML and Pug. `frisket` reads the languages [Finding classes](docs/finding-classes.md) lists, and takes a reader of your own for any other through [`languages`](docs/configuration.md#languages), but publishes none, so a Pug project writes its own, as [A language of your own](docs/finding-classes.md#a-language-of-your-own) shows.
 - **Its safelist does more.** Beside names and patterns, PurgeCSS's `safelist` keeps every selector under a match (`deep`), or any selector a pattern matches anywhere in it (`greedy`), and `blocklist` removes selectors even when they are used. `frisket`'s `keep` takes names and patterns of names only, as [Configuration](docs/configuration.md#keep) describes.
 - **It checks attribute values.** PurgeCSS drops `[type=submit]` when no file writes `submit`; `frisket` keeps it whenever a `type` attribute appears, on purpose, since a script can change the value.
 - **It runs on older Node.js.** PurgeCSS 9.1.0 runs on Node.js 22 from 22.12 on, while `frisket` needs Node.js 24 or newer.

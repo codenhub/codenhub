@@ -164,6 +164,7 @@ export interface Config {
     readonly sources: readonly Source[];
     readonly content?: readonly string[];
     readonly keep?: readonly (string | RegExp)[];
+    readonly languages?: Readonly<Record<string, LanguageName | "words" | (string & {}) | Reader>>;
     readonly dropUnreferenced?: boolean;
     readonly report?: string;
     readonly output?: string;
@@ -195,6 +196,14 @@ readonly keep?: readonly (string | RegExp)[];
 ```
 
 What to treat as found though no file shows it, each entry one element, class, id, or attribute name written as in a selector: `"table"`, `".prose"`, `"#app"`, or `"[data-theme]"`, or a custom property, as `"--brand"`, which `dropUnreferenced` then keeps, or a regular expression, as `/^modal-/`, which keeps every element, id, attribute, custom property, keyframes, and font family name it matches, and each class of a `css()` stylesheet it matches.
+
+#### Config › languages
+
+```ts
+readonly languages?: Readonly<Record<string, LanguageName | "words" | (string & {}) | Reader>>;
+```
+
+How to read a file by the ending of its name, as `".tpl"`, in lowercase with its dot: as a language `frisket` reads, named as in `"HTML"` or `"Vue"`, as `"words"`, or with a [`Reader`](#reader) of your own. The longest ending that matches a file's name wins, and an ending given here takes the place of the same built-in one. Its type names each built-in language, so an editor offers them, and takes any other string too, which the build then refuses.
 
 #### Config › output
 
@@ -268,6 +277,43 @@ readonly selector: string;
 
 ```ts
 readonly source: string;
+```
+
+### ReaderResult
+
+```ts
+export interface ReaderResult {
+    readonly classes: readonly string[];
+    readonly elements: readonly string[];
+    readonly ids: readonly string[];
+    readonly attributes: readonly string[];
+}
+```
+
+What a reader of the `languages` option returns: the words a file shows in each role. `classes` holds text in the class role, as a `class` attribute's value, whose every word a source claims is kept; `elements` holds tag names, `ids` ids, and `attributes` attribute names, as `data-state`.
+
+#### ReaderResult › attributes
+
+```ts
+readonly attributes: readonly string[];
+```
+
+#### ReaderResult › classes
+
+```ts
+readonly classes: readonly string[];
+```
+
+#### ReaderResult › elements
+
+```ts
+readonly elements: readonly string[];
+```
+
+#### ReaderResult › ids
+
+```ts
+readonly ids: readonly string[];
 ```
 
 ### Report
@@ -390,6 +436,22 @@ export type Delivery = {
 ```
 
 Where a source's CSS is delivered: in place of the imports it names, or as a stylesheet of its own, the module it names, beside the import `after` names.
+
+### LanguageName
+
+```ts
+export type LanguageName = "HTML" | "PHP" | "Blade" | "ERB" | "EJS" | "Jinja" | "Razor" | "Mustache" | "JSP" | "Go" | "EEx" | "HEEx" | "Nunjucks" | "Twig" | "Liquid" | "Handlebars" | "Vue" | "Svelte" | "Astro" | "JavaScript" | "TypeScript" | "Markdown" | "MDX";
+```
+
+The name of a language `frisket` reads, as the `languages` option takes it, as `"HTML"` or `"Vue"`.
+
+### Reader
+
+```ts
+export type Reader = (text: string, file: string) => ReaderResult | Promise<ReaderResult>;
+```
+
+A reader of the `languages` option: given a file's text and its name, what it shows. It may return a promise. A failure, or a result of another shape, fails the build, naming the file.
 
 ## Internal types
 

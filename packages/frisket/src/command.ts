@@ -20,6 +20,7 @@ import {
 import { CONFIG_FILES, configFileOf, loadConfig } from "./config.ts";
 import { minify } from "./minify.ts";
 import { createTemporary, replaceFile, systemReason } from "./output.ts";
+import { languagesOf } from "./readers.ts";
 import { fileOf, rebase } from "./rebase.ts";
 import {
   assertReportReplaceable,
@@ -518,10 +519,12 @@ async function buildCss(
   const keep = shownByKeep(config.keep ?? [], "the config");
   const isDropping = config.dropUnreferenced === true;
   const { classes, names } = await findUsed(
-    config.sources,
+    new Claims(config.sources, {
+      isMentioning: isDropping,
+      languages: languagesOf(config.languages ?? {}, "the config"),
+    }),
     contentOf(entries, files, cwd, output, given),
     keep,
-    isDropping,
   );
   const found = foundIn(names, keep.patterns);
 
@@ -556,12 +559,10 @@ async function buildCss(
    that a source takes for a copy of its own, names every class it holds, so it
    is not read. */
 async function findUsed(
-  sources: readonly Source[],
+  claims: Claims,
   contents: Iterable<{ file: string; text: string }>,
   keep: Shown,
-  isMentioning: boolean,
 ): Promise<{ classes: Map<Source, Set<string>>; names: Set<string> }> {
-  const claims = new Claims(sources, { isMentioning });
   const classes = new Set(keep.classes);
   const names = new Set(keep.names);
 

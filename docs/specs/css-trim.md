@@ -1,7 +1,7 @@
 ---
 status: IMPLEMENTED
-last_updated: 2026-12-10
-scope: "How `frisket` decides which rules of a stylesheet a project needs: what it reads from the project's files, how it judges a selector against that, what it assumes it cannot see, and the `keep` option."
+last_updated: 2026-12-12
+scope: "How `frisket` decides which rules of a stylesheet a project needs: what it reads from the project's files, how it judges a selector against that, what it assumes it cannot see, and the `keep` and `languages` options."
 ---
 
 # Trimming CSS
@@ -87,6 +87,14 @@ Each reader is a tolerant tokenizer, not a parser. It never fails on a file it d
 
 A file of any other type is read as words: every word, read again by its parts around `:`, `.`, and `/`, counts in every role, and `dataset.state` shows `data-state` and `el.ariaDisabled` shows `aria-disabled`, as in a script. A CMS export or a site's YAML may hold the classes a template prints, unquoted as often as quoted, so data files are read this way too. Pug's `table.data` and Haml's `%table.data` write elements and classes without markup, and a Python or Ruby view may build HTML in its own syntax, so a reader that guessed would drop what they use. Rejected: **reading them as plain text with no roles**, which would keep no element they write.
 
+### A language of your own
+
+`languages` maps a file name ending to how a file is read: a language in the table above by its name, as `{ ".tpl": "HTML" }`, `"words"`, or a reader of the project's own, a function given the file's text and name that returns, or resolves to, `{ classes, elements, ids, attributes }`, each a list of strings. `classes` holds text in the class role, read as a `class` value's words are; the others hold names. That is what the built-in readers produce, so a project's reader is judged exactly as theirs are. Rejected: **a list of words with no roles**, as PurgeCSS's extractors return, which would read a Pug `table` as a class too, the mistake roles exist to avoid.
+
+- **The longest matching ending wins**, among configured and built-in endings together, and a configured ending takes the place of the same built-in one. `".php": "words"` leaves `.blade.php` to Blade. Endings are lowercase with their dot, matched against a file name in any case, so a key in capitals, without its dot, or holding a space or a slash fails at startup, as an unknown language name does.
+- **A reader that throws or rejects, or returns another shape, fails the build**, naming the file and the ending, with the reader's own message. Reading the file as words instead would hide a broken reader behind a stylesheet that keeps too much.
+- **`frisket` ships no reader for Pug, Haml, or Slim.** Each needs the language's own parser, a dependency every project would install for a language few use, and a project that uses one has it already. Rejected: **readers in this package for those languages**, for that reason, and since each parser's tokens change with its own major versions.
+
 ### Unreferenced at-rules and tokens
 
 With `dropUnreferenced: true`, a custom property, `@property`, `@keyframes`, or `@font-face` goes when nothing reads it:
@@ -153,6 +161,7 @@ This changes what a stylesheet holds, so it ships in a minor release while `fris
 ## Testing
 
 - **Each reader**, against fixtures of each file type, including what it must not miss: `clsx({ switch: on })`, `createElement("table")`, `dataset.state`, Svelte's `class:active`, Vue's `:class`, Astro's `class:list`, a Django template, a Markdown table, and Pug.
+- **The `languages` option**: its validation, the longest ending winning among configured and built-in ones, a built-in language by name, a reader that returns a promise, a reader failure naming the file, and a build that reads a file with a reader of its own.
 - **The judging**, with selectors of every kind, nesting, and never-matching selectors.
 - **The reproduction in [#869](https://github.com/codenhub/codenhub/issues/869)**, as a build test: the outputs it lists shrink, and a nested rule goes when its own class is not found, even while its parent stays.
 

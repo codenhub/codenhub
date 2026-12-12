@@ -196,9 +196,35 @@ const JSX = syntax([], true);
  * no language claims is read as words. Adding a language is one entry here and
  * one page in `readers.test.ts`, whose tests run every entry.
  */
+/** The name of a language `frisket` reads, as the `languages` option takes it, as `"HTML"` or `"Vue"`. */
+export type LanguageName =
+  | "HTML"
+  | "PHP"
+  | "Blade"
+  | "ERB"
+  | "EJS"
+  | "Jinja"
+  | "Razor"
+  | "Mustache"
+  | "JSP"
+  | "Go"
+  | "EEx"
+  | "HEEx"
+  | "Nunjucks"
+  | "Twig"
+  | "Liquid"
+  | "Handlebars"
+  | "Vue"
+  | "Svelte"
+  | "Astro"
+  | "JavaScript"
+  | "TypeScript"
+  | "Markdown"
+  | "MDX";
+
 export type Language = {
-  /** Named in tests and documentation. */
-  readonly name: string;
+  /** Named in tests, documentation, and the `languages` option. */
+  readonly name: LanguageName;
   /** The file name endings it claims, in lowercase. The longest that matches wins, so `.blade.php` is Blade, not PHP. */
   readonly extensions: readonly string[];
 } & (
@@ -277,8 +303,128 @@ export function languageOf(file: string): Language | undefined {
 
 /** Reads `text`, the file `file`'s, by its language. */
 export function readByLanguage(file: string, text: string): Reading {
+  return readAs(languageOf(file), text);
+}
+
+/**
+ * What a reader of the `languages` option returns: the words a file shows in each role. `classes`
+ * holds text in the class role, as a `class` attribute's value, whose every word a source claims is
+ * kept; `elements` holds tag names, `ids` ids, and `attributes` attribute names, as `data-state`.
+ */
+export interface ReaderResult {
+  readonly classes: readonly string[];
+  readonly elements: readonly string[];
+  readonly ids: readonly string[];
+  readonly attributes: readonly string[];
+}
+
+/**
+ * A reader of the `languages` option: given a file's text and its name, what it shows. It may
+ * return a promise. A failure, or a result of another shape, fails the build, naming the file.
+ */
+export type Reader = (text: string, file: string) => ReaderResult | Promise<ReaderResult>;
+
+/** The `languages` option, checked: each file name ending, longest first, with how a file with it is read. */
+export type LanguageTable = readonly (readonly [ending: string, reader: Language | "words" | Reader])[];
+
+const BUILT_IN: LanguageTable = BY_EXTENSION;
+const ENDING = /^\.[^\s/\\]+$/;
+const ROLES = ["classes", "elements", "ids", "attributes"] as const;
+
+/**
+ * The `languages` option, checked, merged with the built-in languages, or an error naming the first
+ * entry that is not a file name ending, in lowercase with its dot, mapped to a language's name,
+ * `"words"`, or a function. `label` names the configuration.
+ */
+export function languagesOf(languages: unknown, label: string): LanguageTable {
+  if (typeof languages !== "object" || languages === null || Array.isArray(languages)) {
+    throw new Error(
+      `${label}: languages is not an object of file name endings; write it as languages: { ".tpl": "HTML" }.`,
+    );
+  }
+
+  const configured = Object.entries(languages).map(([ending, value]: [string, unknown]) => {
+    if (!ENDING.test(ending) || ending !== ending.toLowerCase()) {
+      throw new Error(
+        `${label}: languages names ${JSON.stringify(ending)}, which is not a file name ending; write one in lowercase with its dot, as ".tpl".`,
+      );
+    }
+    if (typeof value === "function") {
+      return [ending, value as Reader] as const;
+    }
+
+    const language = value === "words" ? "words" : LANGUAGES.find(({ name }) => name === value);
+
+    if (language === undefined) {
+      throw new Error(
+        `${label}: languages maps ${JSON.stringify(ending)} to ${typeof value === "string" ? JSON.stringify(value) : String(value)}, which is no language; name one of ${LANGUAGES.map(({ name }) => name).join(", ")}, or "words", or give a function that reads the file.`,
+      );
+    }
+
+    return [ending, language] as const;
+  });
+
+  // A stable sort, so a configured ending goes before the built-in one it equals.
+  return [...configured, ...BUILT_IN].toSorted(([a], [b]) => b.length - a.length);
+}
+
+/** Reads `text`, the file `file`'s, by the language `languages` gives its name's longest ending. */
+export async function readWith(languages: LanguageTable, file: string, text: string): Promise<Reading> {
+  const name = file.toLowerCase();
+  const match = languages.find(([ending]) => name.endsWith(ending));
+  const reader = match?.[1];
+
+  if (typeof reader !== "function") {
+    return readAs(reader === "words" ? undefined : reader, text);
+  }
+
+  const ending = match![0];
+  const failure = (message: string, cause?: unknown) =>
+    new Error(`cannot read "${file}" with the reader for "${ending}": ${message}`, {
+      cause,
+    });
+  let result: unknown;
+
+  try {
+    result = await reader(text, file);
+  } catch (error) {
+    throw failure(error instanceof Error ? error.message : String(error), error);
+  }
+
+  const shape = "return { classes, elements, ids, attributes }, each a list of strings.";
+
+  if (typeof result !== "object" || result === null || Array.isArray(result)) {
+    throw failure(`it returned ${describe(result)}; ${shape}`);
+  }
+  for (const role of ROLES) {
+    const names = (result as Record<string, unknown>)[role];
+
+    if (!Array.isArray(names) || !names.every((each) => typeof each === "string")) {
+      throw failure(`its ${role} is not a list of strings; ${shape}`);
+    }
+  }
+
+  const { classes, elements, ids, attributes } = result as ReaderResult;
+
+  return {
+    classText: [...classes],
+    elements: new Set(elements.map((element) => element.toLowerCase())),
+    ids: new Set(ids),
+    attributes: new Set(attributes),
+  };
+}
+
+function describe(value: unknown): string {
+  if (value === null || value === undefined) {
+    return String(value);
+  }
+
+  return Array.isArray(value) ? "a list" : `a ${typeof value}`;
+}
+
+// Reads `text` by `language`, or as words without one.
+function readAs(language: Language | undefined, text: string): Reading {
   const reading: Reading = { classText: [], elements: new Set(), ids: new Set(), attributes: new Set() };
-  const language = languageOf(file);
 
   if (language === undefined) {
     readWords(text, reading);

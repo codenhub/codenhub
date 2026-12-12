@@ -218,7 +218,7 @@ interface Setup {
 }
 
 function setupOf(config: Config): Setup {
-  const { sources, content, keep, dropUnreferenced: isDropping, report } = readOptions(LABEL, config);
+  const { sources, content, keep, languages, dropUnreferenced: isDropping, report } = readOptions(LABEL, config);
 
   return {
     sources,
@@ -226,7 +226,7 @@ function setupOf(config: Config): Setup {
     keep,
     isDropping,
     report,
-    claims: new Claims(sources, { isMentioning: isDropping }),
+    claims: new Claims(sources, { isMentioning: isDropping, languages }),
     replaced: sources.flatMap((source) =>
       "replaces" in source.delivery
         ? source.delivery.replaces.map((specifier) => ({ source, specifier, file: fileOf(specifier) }))

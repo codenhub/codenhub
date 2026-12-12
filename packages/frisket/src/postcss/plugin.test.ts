@@ -167,6 +167,21 @@ describe("frisket/postcss: a plain stylesheet", () => {
     expect(css).toBe(`.widget{color:red}.gadget{color:blue}table{margin:0}#app{color:red}`);
   });
 
+  it("reads a file with the reader languages maps its ending to", async () => {
+    await writeFiles({
+      "index.html": `<p class="widget">Hi</p>`,
+      "views/gadget.pug": "aside\n",
+      "src/vendor/widgets.css": WIDGETS,
+    });
+
+    const { css } = await run(`@import "./vendor/widgets.css";`, {
+      sources: [cssFile("src/vendor/widgets.css")],
+      languages: { ".pug": () => ({ classes: ["gadget"], elements: [], ids: [], attributes: [] }) },
+    });
+
+    expect(css).toBe(WIDGETS);
+  });
+
   it("keeps each class and name a keep pattern matches", async () => {
     await writeFiles({
       "index.html": `<p class="widget">Hi</p>`,

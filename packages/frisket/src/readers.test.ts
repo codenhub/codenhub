@@ -1,12 +1,24 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, expectTypeOf, it } from "vitest";
 
 import { findWords } from "./classes.ts";
-import { LANGUAGES, languageOf, readByLanguage } from "./readers.ts";
+import {
+  LANGUAGES,
+  type LanguageName,
+  languageOf,
+  languagesOf,
+  type Reader,
+  type Reading,
+  readByLanguage,
+  readWith,
+} from "./readers.ts";
+import type { Config } from "./source.ts";
 
 // What `text`, as the file `file`, shows in each role; class-role text is split into its words.
 function shown(file: string, text: string) {
-  const read = readByLanguage(file, text);
+  return rolesOf(readByLanguage(file, text));
+}
 
+function rolesOf(read: Reading) {
   return {
     classes: new Set(read.classText.flatMap((part) => [...findWords(part)])),
     elements: read.elements,
@@ -559,5 +571,180 @@ describe("each language", () => {
   it("picks the longest file name ending, so Blade is not plain PHP", () => {
     expect(shown("x.blade.php", `@include('p', ['class' => 'badge'])`).classes.has("badge")).toBe(true);
     expect(shown("x.php", `<p>@media print</p>`).classes.has("print")).toBe(false);
+  });
+});
+
+describe("configured languages", () => {
+  // What `text`, as the file `file`, shows with `languages` configured.
+  async function shownWith(languages: Record<string, unknown>, file: string, text: string) {
+    return rolesOf(await readWith(languagesOf(languages, "the config"), file, text));
+  }
+
+  const PAGE = `<table class="lead">prose</table>`;
+
+  it("reads a configured ending as the built-in language it names", async () => {
+    const read = await shownWith({ ".tpl": "HTML" }, "views/page.tpl", PAGE);
+
+    expect(read.elements).toEqual(new Set(["table"]));
+    expect(read.classes).toEqual(new Set(["lead"]));
+  });
+
+  it("reads an ending named words as words, in place of the built-in language", async () => {
+    const read = await shownWith({ ".html": "words" }, "page.html", PAGE);
+
+    expect(read.classes.has("prose")).toBe(true);
+    expect(read.elements.has("prose")).toBe(true);
+  });
+
+  it("matches a configured ending without regard to the file name's case", async () => {
+    expect((await shownWith({ ".tpl": "HTML" }, "PAGE.TPL", PAGE)).classes).toEqual(new Set(["lead"]));
+  });
+
+  it("picks the longest ending, whether configured or built in", async () => {
+    // `.blade.php` is longer than a configured `.php`, so a Blade file stays Blade.
+    expect((await shownWith({ ".php": "words" }, "x.blade.php", "<p>prose</p>")).classes.has("prose")).toBe(false);
+    expect((await shownWith({ ".php": "words" }, "x.php", "<p>prose</p>")).classes.has("prose")).toBe(true);
+    // A configured `.page.tpl` is longer than a configured `.tpl`.
+    expect((await shownWith({ ".tpl": "HTML", ".page.tpl": "words" }, "x.page.tpl", PAGE)).classes.has("prose")).toBe(
+      true,
+    );
+    expect((await shownWith({ ".tpl": "HTML", ".page.tpl": "words" }, "x.tpl", PAGE)).classes.has("prose")).toBe(false);
+  });
+
+  it("leaves a file no configured ending matches to the built-in languages", async () => {
+    expect((await shownWith({ ".tpl": "words" }, "page.html", PAGE)).classes).toEqual(new Set(["lead"]));
+  });
+
+  it("reads a file with a reader function, given its text and its name, and takes element names in lowercase", async () => {
+    const calls: [string, string][] = [];
+    const read = await shownWith(
+      {
+        ".pug": (text: string, file: string) => {
+          calls.push([text, file]);
+
+          return { classes: ["card lead"], elements: ["TABLE"], ids: ["main"], attributes: ["data-state"] };
+        },
+      },
+      "views/page.pug",
+      "table#main.card.lead",
+    );
+
+    expect(calls).toEqual([["table#main.card.lead", "views/page.pug"]]);
+    expect(read).toEqual({
+      classes: new Set(["card", "lead"]),
+      elements: new Set(["table"]),
+      ids: new Set(["main"]),
+      attributes: new Set(["data-state"]),
+    });
+  });
+
+  it("waits for a reader that returns a promise", async () => {
+    const read = await shownWith(
+      { ".pug": async () => ({ classes: ["card"], elements: [], ids: [], attributes: [] }) },
+      "page.pug",
+      "",
+    );
+
+    expect(read.classes).toEqual(new Set(["card"]));
+  });
+
+  it("names the file and the ending when a reader fails, keeping its error as the cause", async () => {
+    const failure = new Error("unexpected token");
+    const reading = shownWith(
+      {
+        ".pug": async () => {
+          throw failure;
+        },
+      },
+      "views/page.pug",
+      "",
+    );
+
+    await expect(reading).rejects.toThrow('cannot read "views/page.pug" with the reader for ".pug": unexpected token');
+    await expect(reading).rejects.toHaveProperty("cause", failure);
+  });
+
+  it.each([
+    ["nothing", undefined, "it returned undefined"],
+    ["a string", "card", "it returned a string"],
+    ["a list", [], "it returned a list"],
+    ["no ids", { classes: [], elements: [], attributes: [] }, "its ids is not a list of strings"],
+    [
+      "classes as a string",
+      { classes: "card", elements: [], ids: [], attributes: [] },
+      "its classes is not a list of strings",
+    ],
+    [
+      "a number among the elements",
+      { classes: [], elements: [1], ids: [], attributes: [] },
+      "its elements is not a list of strings",
+    ],
+  ])("names the file and the ending when a reader returns %s", async (_case, result, message) => {
+    await expect(shownWith({ ".pug": () => result }, "views/page.pug", "")).rejects.toThrow(
+      `cannot read "views/page.pug" with the reader for ".pug": ${message}; return { classes, elements, ids, attributes }, each a list of strings.`,
+    );
+  });
+
+  it.each([
+    ["a list", [".tpl"], "languages is not an object"],
+    ["a string", ".tpl", "languages is not an object"],
+    ["null", null, "languages is not an object"],
+    ["an ending without its dot", { tpl: "HTML" }, 'languages names "tpl", which is not a file name ending'],
+    ["a dot alone", { ".": "HTML" }, 'languages names ".", which is not a file name ending'],
+    ["an ending in capitals", { ".TPL": "HTML" }, 'languages names ".TPL", which is not a file name ending'],
+    ["an ending with a slash", { ".d/x": "HTML" }, 'languages names ".d/x", which is not a file name ending'],
+    ["an ending with a space", { ". tpl": "HTML" }, 'languages names ". tpl", which is not a file name ending'],
+    ["a name no language has", { ".tpl": "html" }, 'languages maps ".tpl" to "html", which is no language'],
+    [
+      "a value that is neither a name nor a function",
+      { ".tpl": 42 },
+      'languages maps ".tpl" to 42, which is no language',
+    ],
+  ])("refuses languages that hold %s", (_case, languages, message) => {
+    expect(() => languagesOf(languages, "the config")).toThrow(`the config: ${message}`);
+  });
+
+  it("lists every language name a configured ending may take", () => {
+    expect(() => languagesOf({ ".tpl": "Htm" }, "the config")).toThrow(
+      `name one of ${LANGUAGES.map((language) => language.name).join(", ")}, or "words", or give a function that reads the file.`,
+    );
+  });
+
+  it("types an ending's language as a built-in name, still taking any string the config check judges", () => {
+    type Value = NonNullable<Config["languages"]>[string];
+
+    // Each name once: a language must have one of these names, and this list must name every language.
+    const names = Object.keys({
+      HTML: true,
+      PHP: true,
+      Blade: true,
+      ERB: true,
+      EJS: true,
+      Jinja: true,
+      Razor: true,
+      Mustache: true,
+      JSP: true,
+      Go: true,
+      EEx: true,
+      HEEx: true,
+      Nunjucks: true,
+      Twig: true,
+      Liquid: true,
+      Handlebars: true,
+      Vue: true,
+      Svelte: true,
+      Astro: true,
+      JavaScript: true,
+      TypeScript: true,
+      Markdown: true,
+      MDX: true,
+    } satisfies Record<LanguageName, true>);
+
+    expect(names.toSorted()).toEqual(LANGUAGES.map((language) => language.name).toSorted());
+    expectTypeOf<LanguageName>().not.toEqualTypeOf<string>();
+    expectTypeOf<LanguageName | "words" | Reader>().toExtend<Value>();
+    expectTypeOf<string>().toExtend<Value>();
+    // A plain string would swallow the names, and an editor would offer none of them.
+    expectTypeOf<Value>().not.toEqualTypeOf<string | Reader>();
   });
 });
