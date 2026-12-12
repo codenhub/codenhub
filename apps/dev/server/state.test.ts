@@ -260,18 +260,18 @@ describe("createTracker running checks", () => {
     await tracker.idle();
     await tracker.startRun({ command: "test", packages: [], worktree: "/repo" });
     const [running] = tracker.current().runs;
+    const ended: string[] = [];
     for (let index = 0; index < MAX_RUNS + 2; index += 1) {
       // oxlint-disable-next-line no-await-in-loop -- one run at a time in a worktree
       await tracker.startRun({ command: "lint", packages: [], worktree: "/wt" });
+      ended.push(tracker.current().runs.at(-1)!.id);
       children.at(-1)!.exit(0);
     }
 
     const { runs } = tracker.current();
     expect(runs).toHaveLength(MAX_RUNS);
     expect(runs[0]).toEqual(running);
-    expect(runs.slice(1).map(({ id }) => Number(id))).toEqual(
-      Array.from({ length: MAX_RUNS - 1 }, (_, index) => Number(running!.id) + 4 + index),
-    );
+    expect(runs.slice(1).map(({ id }) => id)).toEqual(ended.slice(-(MAX_RUNS - 1)));
     expect(tracker.output(running!.id)).toBeDefined();
     expect(await tracker.startRun({ command: "lint", packages: [], worktree: "/repo" })).toMatch(/still running/);
     expect(await tracker.stopRun(running!.id)).toBeNull();
@@ -542,6 +542,20 @@ describe("createTracker starting servers", () => {
     expect(tracker.current().started[0]).toMatchObject({ exitCode: 1, isStopped: true });
   });
 
+  it("offers to stop a server it started again once hub stop fails, rather than showing it stopping", async () => {
+    const { listed, stopServer, tracker } = await ready();
+    tracker.startServer(request);
+    listed.servers = [
+      { ...server(30, [5185]), isRegistered: true, package: "@codenhub/error", script: "dev", worktree: "/repo" },
+    ];
+    await tracker.refresh({ force: true });
+    await tracker.idle();
+    stopServer.mockResolvedValueOnce("Access is denied.");
+
+    expect(await tracker.stopServer(30)).toBe("Access is denied.");
+    expect(tracker.current().started[0]).toMatchObject({ exitedAt: null, isStopped: false });
+  });
+
   it("refuses what the worktree does not hold, and an environment already running", async () => {
     const { listed, spawn, tracker } = await ready();
     expect(tracker.startServer({ ...request, worktree: "/elsewhere" })).toBe("No worktree here has that path.");
@@ -626,6 +640,29 @@ describe("createTracker starting servers", () => {
     // Waiting, since the app exits once this resolves, and a kill left on a timer would never be sent.
     expect(stopTreeAndWait.mock.calls.map(([pid]) => pid).sort()).toEqual([501, 503]);
     expect(stopTree).not.toHaveBeenCalled();
+  });
+
+  it("starts nothing once the app is stopping, though stopping waits on a process", async () => {
+    const { children, git, readsEvents, stopTreeAndWait, tracker } = await ready();
+    git.heads.set("/wt", "bbb");
+    await tracker.refresh();
+    await tracker.idle();
+    tracker.startServer(request);
+    const help = Promise.withResolvers<boolean>();
+    readsEvents.mockReturnValueOnce(help.promise);
+    const starting = tracker.startRun({ command: "test", packages: [], worktree: "/wt" });
+    const exited = Promise.withResolvers<boolean>();
+    stopTreeAndWait.mockReturnValueOnce(exited.promise);
+
+    const stopping = tracker.stopAll();
+    expect(tracker.startServer({ ...request, script: "debug" })).toBe("The app is stopping.");
+    expect(await tracker.startRun({ command: "lint", packages: [], worktree: "/repo" })).toBe("The app is stopping.");
+    help.resolve(true);
+    await starting;
+    exited.resolve(true);
+    await stopping;
+
+    expect(children).toHaveLength(1);
   });
 
   it("says which process is still running after the app tried to stop it", async () => {
