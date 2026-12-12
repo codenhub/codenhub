@@ -242,6 +242,15 @@ export function startLive(options: LiveOptions): Live {
     }, SETTLE_MS);
   };
 
+  /** Every listed worktree's folder, as `samePath` spells it, so a worktree nested in another's is told apart. */
+  let listedFolders: string[] = [];
+  // A worktree nested in another's folder, such as an agent's under `.claude/worktrees`, has its own watcher.
+  const isInNested = (path: string, file: string): boolean => {
+    const folder = `${samePath(join(path, file))}/`;
+    const root = samePath(path);
+    return listedFolders.some((other) => other.startsWith(`${root}/`) && folder.startsWith(`${other}/`));
+  };
+
   const forget = (path: string): void => {
     watchers.get(path)?.close();
     watchers.delete(path);
@@ -260,7 +269,7 @@ export function startLive(options: LiveOptions): Live {
               watchers.get(path)?.close();
               watchers.delete(path);
               pending.add(path);
-            } else if (isWorktreeChange(file)) {
+            } else if (isWorktreeChange(file) && (file === null || !isInNested(path, file))) {
               pending.add(path);
               soon();
             }
@@ -269,7 +278,7 @@ export function startLive(options: LiveOptions): Live {
             log(`Stopped watching ${path} (${error.message}); reading it every five seconds instead.`);
             forget(path);
           },
-          (file) => !isWorktreeChange(file),
+          (file) => !isWorktreeChange(file) || isInNested(path, file),
         ),
       );
     } catch (error) {
@@ -349,6 +358,7 @@ export function startLive(options: LiveOptions): Live {
   // Watches what the tracker lists, as worktrees come and go.
   const sync = (state: AppState): void => {
     const paths = new Set(state.worktrees.map(({ path }) => path));
+    listedFolders = [...paths].map(samePath);
     for (const path of paths) {
       if (!watchers.has(path) && !unwatched.has(path)) {
         watchWorktree(path);

@@ -202,6 +202,36 @@ describe("startLive", () => {
     expect(only(tracker.refresh.mock.calls[0])).toEqual(["/wt/feature"]);
   });
 
+  it("leaves a worktree nested in another's folder to its own watcher", async () => {
+    const { setState, tick, tracker, watched } = setup();
+    setState({
+      worktrees: [
+        worktree({ path: "/repo" }),
+        worktree({ isMain: false, path: "/repo/.claude/worktrees/agent" }),
+        worktree({ isMain: false, path: "/wt/feature" }),
+      ],
+    } as AppState);
+    const main = watched.get("/repo")!;
+
+    expect(
+      [".claude/worktrees/agent", ".claude\\worktrees\\agent\\src", ".claude/worktrees/agent/node_modules"].map(
+        main.ignore,
+      ),
+    ).toEqual([true, true, true]);
+    expect([".claude", ".claude/worktrees", ".claude/worktrees/agent-2", "src"].map(main.ignore)).toEqual([
+      false,
+      false,
+      false,
+      false,
+    ]);
+
+    main.change(".claude/worktrees/agent/src/a.ts");
+    main.change(".claude\\worktrees\\agent\\src\\b.ts");
+    watched.get("/repo/.claude/worktrees/agent")!.change("src/a.ts");
+    await tick(SETTLE_MS);
+    expect(tracker.refresh.mock.calls.map(only)).toEqual([["/repo/.claude/worktrees/agent"]]);
+  });
+
   it("does not read for a change only to dependencies or build output", async () => {
     const { tick, tracker, watched } = setup();
     watched.get("/repo")!.change("node_modules/x.js");
