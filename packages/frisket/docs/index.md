@@ -25,7 +25,7 @@ Each stylesheet it trims is a _source_, listed through `css(file)`. A package ca
 pnpm add -D frisket
 ```
 
-`frisket` is a build tool, so it belongs in `devDependencies`. Install it in the project that builds, beside the packages whose sources the configuration lists: a package's source imports its helpers from `frisket`, so both have to resolve from your project.
+`frisket` is a build tool, so it belongs in `devDependencies`. Install it in the project that builds, beside the packages whose sources the configuration lists: a package's source imports its helpers from `frisket/source`, so both have to resolve from your project.
 
 ## Quick start
 
