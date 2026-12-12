@@ -28,6 +28,8 @@ describe("the WebAssembly core", () => {
     expect(toHex(key)).toBe(vector.expected);
   });
 
+  // About 0.2 s alone, but it took 6.7 s beside every other package's tests, past Vitest's
+  // default 5 s. Its own limit leaves a failure to the bytes, catching only a hang.
   it("gives node:crypto's bytes for random passwords, salts, costs and key lengths", async () => {
     const requests = Array.from({ length: 40 }, () => {
       const parallelism = randomInt(1, 5);
@@ -51,7 +53,7 @@ describe("the WebAssembly core", () => {
         return `${cost(request)} ${native.toString("hex")}`;
       }),
     );
-  });
+  }, 60_000);
 
   it("carries the same bytes as the committed argon2.wasm", () => {
     const file = readFileSync(new URL("./argon2.wasm", import.meta.url));
