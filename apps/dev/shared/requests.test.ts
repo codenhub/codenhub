@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { readActionRequest } from "./requests.ts";
+import { MAX_FOLLOWED_OUTPUTS, readActionRequest, readFollowRequest } from "./requests.ts";
 
 describe("readActionRequest", () => {
   it("reads each action's body as the type it names", () => {
@@ -43,5 +43,50 @@ describe("readActionRequest", () => {
     ["/api/open", "/repo"],
   ] as const)("refuses %s with %j", (path, body) => {
     expect(readActionRequest(path, body)).toBeNull();
+  });
+});
+
+describe("readFollowRequest", () => {
+  it("reads the stream and the outputs it follows, with only the fields they name", () => {
+    expect(
+      readFollowRequest({
+        outputs: [
+          { id: "1", kind: "runs", x: 1 },
+          { id: "s2", kind: "servers" },
+        ],
+        stream: "abc",
+      }),
+    ).toEqual({
+      outputs: [
+        { id: "1", kind: "runs" },
+        { id: "s2", kind: "servers" },
+      ],
+      stream: "abc",
+    });
+    expect(readFollowRequest({ outputs: [], stream: "abc" })).toEqual({ outputs: [], stream: "abc" });
+  });
+
+  it("reads as many outputs as it allows", () => {
+    const outputs = Array.from({ length: MAX_FOLLOWED_OUTPUTS }, (_, index) => ({ id: String(index), kind: "runs" }));
+    expect(readFollowRequest({ outputs, stream: "abc" })?.outputs).toHaveLength(MAX_FOLLOWED_OUTPUTS);
+  });
+
+  it.each([
+    null,
+    [],
+    { outputs: [] },
+    { outputs: [], stream: 1 },
+    { stream: "abc" },
+    { outputs: {}, stream: "abc" },
+    { outputs: [null], stream: "abc" },
+    { outputs: [{ id: "1" }], stream: "abc" },
+    { outputs: [{ id: "1", kind: "logs" }], stream: "abc" },
+    { outputs: [{ id: 1, kind: "runs" }], stream: "abc" },
+    {
+      outputs: Array.from({ length: MAX_FOLLOWED_OUTPUTS + 1 }, (_, index) => ({ id: String(index), kind: "runs" })),
+      stream: "abc",
+    },
+  ])("refuses %j", (body) => {
+    expect(readFollowRequest(body)).toBeNull();
   });
 });

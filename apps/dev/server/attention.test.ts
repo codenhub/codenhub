@@ -101,13 +101,40 @@ describe("findAttention on checks", () => {
     const worktrees = [feature];
     const passed = run({ ...failed, exitCode: 0, id: "2" });
     const again = run({ ...failed, exitCode: null, exitedAt: null, id: "2" });
-    const otherScope = run({ id: "2", worktree: "/wt" });
+    const otherPackage = run({ id: "2", packages: ["@codenhub/kbd"], worktree: "/wt" });
     const otherCommand = run({ command: "lint", id: "2", packages: ["@codenhub/error"], worktree: "/wt" });
+    const otherWorktree = run({ id: "2", worktree: "/repo" });
 
     expect(findAttention(appState({ worktrees }), lastOutcomes([failed, passed]))).toEqual([]);
     expect(findAttention(appState({ worktrees }), lastOutcomes([failed, again]))).toHaveLength(1);
-    expect(findAttention(appState({ worktrees }), lastOutcomes([failed, otherScope]))).toHaveLength(1);
+    expect(findAttention(appState({ worktrees }), lastOutcomes([failed, otherPackage]))).toHaveLength(1);
     expect(findAttention(appState({ worktrees }), lastOutcomes([failed, otherCommand]))).toHaveLength(1);
+    expect(findAttention(appState({ worktrees }), lastOutcomes([failed, otherWorktree]))).toHaveLength(1);
+  });
+
+  it("clears a failure once a run of the same command that covers its packages passes", () => {
+    const worktrees = [feature];
+    const wider = run({ id: "2", packages: ["@codenhub/kbd", "@codenhub/error"], worktree: "/wt" });
+    const whole = run({ id: "2", worktree: "/wt" });
+    const pair = run({ ...failed, packages: ["@codenhub/error", "@codenhub/kbd"] });
+    const part = run({ id: "2", packages: ["@codenhub/kbd"], worktree: "/wt" });
+
+    expect(findAttention(appState({ worktrees }), lastOutcomes([failed, wider]))).toEqual([]);
+    expect(findAttention(appState({ worktrees }), lastOutcomes([failed, whole]))).toEqual([]);
+    expect(findAttention(appState({ worktrees }), lastOutcomes([pair, part]))).toHaveLength(1);
+    // A failure after the covering pass is the newer outcome.
+    expect(findAttention(appState({ worktrees }), lastOutcomes([whole, { ...failed, id: "3" }]))).toHaveLength(1);
+  });
+
+  it("keeps a failed check of the whole worktree until the whole worktree passes", () => {
+    const worktrees = [feature];
+    const whole = run({ exitCode: 1, worktree: "/wt" });
+    const selection = run({ id: "2", packages: ["@codenhub/error"], worktree: "/wt" });
+
+    expect(findAttention(appState({ worktrees }), lastOutcomes([whole, selection]))).toHaveLength(1);
+    expect(findAttention(appState({ worktrees }), lastOutcomes([whole, run({ id: "3", worktree: "/wt" })]))).toEqual(
+      [],
+    );
   });
 
   it("leaves out a stopped run, a release report, and a run in a worktree that is gone", () => {

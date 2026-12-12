@@ -1,8 +1,23 @@
 import { describe, expect, it } from "vitest";
 
-import { packageInfo, run, server } from "../server/fixtures.ts";
-import type { StartedServer } from "../shared/types.ts";
+import { appState, packageInfo, run, server, worktree } from "../server/fixtures.ts";
+import type { AttentionItem, GitHubState, ServersState, SizeRecord, StartedServer } from "../shared/types.ts";
 import {
+  describeActionBlock,
+  describeGitHubNotice,
+  describeOverviewTiles,
+  describePackagesNotice,
+  describeRefresh,
+  describeRegistryStatus,
+  describeRunSteps,
+  describeServersNotice,
+  describeSidebar,
+  describeSizeRecord,
+  describeStopRun,
+  describeStopServer,
+  describeTitle,
+  describeVersionAgainst,
+  NO_TOKEN,
   describeAge,
   describeChanges,
   describeDivergence,
@@ -284,6 +299,14 @@ describe("describeRunState", () => {
     });
   });
 
+  it("says a run asked to stop is stopping until its process exits", () => {
+    const steps = [{ durationMs: null, package: "a", script: "test", status: "running" as const }];
+    expect(describeRunState(run({ exitCode: null, exitedAt: null, isStopped: true, steps }))).toEqual({
+      kind: "pending",
+      text: "Stopping",
+    });
+  });
+
   it("says how a run ended", () => {
     expect([
       describeRunState(run({ exitCode: 1, isStopped: true })),
@@ -375,5 +398,305 @@ describe("describeDocumentation", () => {
       "No rule asks this package for documentation files.",
       "Every required file is present, and every translation follows its English.",
     ]);
+  });
+});
+
+describe("notices", () => {
+  const LAST_READ = " What shows is what was last read.";
+
+  it("says why packages are unavailable, offering the main checkout from another worktree", () => {
+    const unavailable = { packagesUnavailable: "This branch's hub predates hub info." };
+    const branch = worktree({ ...unavailable, isMain: false, packages: null, path: "/b" });
+    expect(describePackagesNotice(branch, [worktree(), branch])).toEqual({
+      offersMainCheckout: true,
+      text: "This branch's hub predates hub info.",
+      title: null,
+      tone: "info",
+    });
+    expect(describePackagesNotice(branch, [branch])?.offersMainCheckout).toBe(false);
+    const main = worktree({ ...unavailable, packages: null });
+    expect(describePackagesNotice(main, [main])?.offersMainCheckout).toBe(false);
+  });
+
+  it("puts unavailable packages before an error, and an error before reading", () => {
+    const all = { isReading: true, packages: null, packagesError: "hub info failed.", packagesUnavailable: "Old." };
+    expect(describePackagesNotice(worktree(all), [])?.text).toBe("Old.");
+    expect(describePackagesNotice(worktree({ ...all, packagesUnavailable: null }), [])).toMatchObject({
+      text: "hub info failed.",
+      title: "Packages could not be read.",
+      tone: "danger",
+    });
+    expect(describePackagesNotice(worktree({ isReading: true, packages: null }), [])).toMatchObject({
+      text: "Reading packages",
+      title: null,
+      tone: "pending",
+    });
+  });
+
+  it("says the packages shown are the last read only when some are kept, and nothing when they read fine", () => {
+    const failed = { packagesError: "hub info failed." };
+    expect(describePackagesNotice(worktree({ ...failed, packages: [] }), [])?.text).toBe(
+      `hub info failed.${LAST_READ}`,
+    );
+    expect(describePackagesNotice(worktree({ ...failed, packages: null }), [])?.text).toBe("hub info failed.");
+    expect(describePackagesNotice(worktree({ isReading: true, packages: [] }), [])).toBeNull();
+  });
+
+  it("puts a GitHub error before the first read", () => {
+    const github = (fields: Partial<GitHubState>): GitHubState => ({
+      error: null,
+      isReading: false,
+      issues: [],
+      pullRequests: [],
+      readAt: null,
+      ...fields,
+    });
+    expect(describeGitHubNotice(github({ error: "gh is not signed in." }))).toEqual({
+      text: "gh is not signed in.",
+      title: "GitHub could not be read.",
+      tone: "danger",
+    });
+    const kept = github({
+      error: "gh failed.",
+      issues: [{ labels: [], number: 1, title: "", updatedAt: "", url: "" }],
+    });
+    expect(describeGitHubNotice(kept)?.text).toBe(`gh failed.${LAST_READ}`);
+    expect(describeGitHubNotice(github({}))).toEqual({ text: "Reading GitHub", title: null, tone: "pending" });
+    expect(describeGitHubNotice(github({ readAt: "2026-12-09T12:00:00.000Z" }))).toBeNull();
+  });
+
+  it("puts servers unavailable before an error, and an error before the first listing", () => {
+    const servers = (fields: Partial<ServersState>): ServersState => ({
+      error: null,
+      isReading: false,
+      readAt: null,
+      servers: [],
+      unavailable: null,
+      ...fields,
+    });
+    expect(describeServersNotice(servers({ error: "EPERM.", unavailable: "Too old." }))).toEqual({
+      text: "Too old.",
+      title: null,
+      tone: "info",
+    });
+    expect(describeServersNotice(servers({ error: "EPERM." }))).toEqual({
+      text: "EPERM.",
+      title: "Servers could not be listed.",
+      tone: "danger",
+    });
+    expect(describeServersNotice(servers({ error: "EPERM.", servers: [server()] }))?.text).toBe(
+      "EPERM. What shows is what was last listed.",
+    );
+    expect(describeServersNotice(servers({}))).toEqual({ text: "Listing servers", title: null, tone: "pending" });
+    expect(describeServersNotice(servers({ readAt: "2026-12-09T12:00:00.000Z" }))).toBeNull();
+  });
+});
+
+describe("describeSidebar", () => {
+  const item = (severity: AttentionItem["severity"]): AttentionItem => ({
+    detail: "",
+    id: severity,
+    severity,
+    title: "",
+    worktree: "/repo",
+  });
+
+  it("counts what needs attention, in danger when any item is an error", () => {
+    const state = { ...appState(), attention: [item("warning"), item("warning")] };
+    expect(describeSidebar(state, worktree()).overview).toEqual({
+      count: 2,
+      title: "2 item(s) need attention",
+      tone: "warning",
+    });
+    expect(describeSidebar({ ...state, attention: [item("warning"), item("error")] }, worktree()).overview.tone).toBe(
+      "danger",
+    );
+  });
+
+  it("counts the worktree's packages, open pull requests and issues, servers, and runs under way", () => {
+    const state = {
+      ...appState({
+        github: { error: null, isReading: false, issues: [], pullRequests: [], readAt: null },
+        runs: [run(), run({ exitCode: null, exitedAt: null, id: "2" })],
+        servers: { error: null, isReading: false, readAt: null, servers: [server(), server()], unavailable: null },
+      }),
+      attention: [],
+    };
+    state.github.issues.push({ labels: [], number: 1, title: "", updatedAt: "", url: "" });
+    const counts = describeSidebar(state, worktree({ packages: [packageInfo()] }));
+    expect(counts.packages).toEqual({ count: 1, title: "Packages this worktree's hub reports", tone: null });
+    expect(counts.github).toEqual({ count: 1, title: "0 pull requests and 1 issues open", tone: null });
+    expect(counts.servers).toEqual({ count: 2, title: "Development servers running on this machine", tone: null });
+    expect(counts.runs).toEqual({ count: 1, title: "1 check(s) running", tone: null });
+    expect(describeSidebar(state, worktree({ packages: null })).packages.count).toBe(0);
+  });
+});
+
+describe("describeOverviewTiles", () => {
+  it("words each count, toned only when a change since release needs acting on", () => {
+    const tiles = describeOverviewTiles({
+      branches: 2,
+      github: { drafts: 1, issues: 4, pullRequests: 3 },
+      isUnreleasedWarning: true,
+      packages: { published: 5, total: 7 },
+      unreleased: 1,
+      workedOn: 3,
+    });
+    expect(tiles).toEqual([
+      { detail: "5 published, 2 internal", label: "Packages", tone: null, value: "7", view: "packages" },
+      {
+        detail: "Commits the version does not carry yet",
+        label: "Changed since release",
+        tone: "warning",
+        value: "1",
+        view: "packages",
+      },
+      { detail: "By 2 branches", label: "Being worked on", tone: null, value: "3", view: "packages" },
+      { detail: "1 drafts", label: "Pull requests", tone: null, value: "3", view: "github" },
+      { detail: "Open on GitHub", label: "Issues", tone: null, value: "4", view: "github" },
+    ]);
+  });
+
+  it("words what is not read yet and what there is none of", () => {
+    const tiles = describeOverviewTiles({
+      branches: 0,
+      github: null,
+      isUnreleasedWarning: false,
+      packages: null,
+      unreleased: 0,
+      workedOn: 0,
+    });
+    expect(tiles.map(({ value, detail }) => [value, detail])).toEqual([
+      ["–", "Not read here"],
+      ["–", "Every version carries its changes"],
+      ["0", "No branch changes a package"],
+      ["–", "Not read yet"],
+      ["–", "Not read yet"],
+    ]);
+    expect(describeOverviewTiles({ ...nothingCounted(), branches: 1, workedOn: 1 })[2]!.detail).toBe("By 1 branch");
+  });
+});
+
+function nothingCounted(): Parameters<typeof describeOverviewTiles>[0] {
+  return { branches: 0, github: null, isUnreleasedWarning: false, packages: null, unreleased: 0, workedOn: 0 };
+}
+
+describe("stop confirmations", () => {
+  it("names a server's command, ports, worktree, and process, and that its children stop too", () => {
+    expect(describeStopServer(server({ pid: 9101, ports: [5183, 5184] }), "main")).toBe(
+      "Stop @codenhub/error › dev on :5183, :5184 in main?\n\nThis ends process 9101 and every process it started.",
+    );
+    expect(describeStopServer(server({ pid: 9102, ports: [] }), "feat/x")).toBe(
+      "Stop @codenhub/error › dev in feat/x?\n\nThis ends process 9102 and every process it started.",
+    );
+  });
+
+  it("names a run's command", () => {
+    expect(describeStopRun(run({ command: "lint", packages: ["@codenhub/styles"] }))).toBe(
+      "Stop hub lint styles?\n\nThis ends the run and every process it started.",
+    );
+  });
+});
+
+describe("describeSizeRecord", () => {
+  it("orders exports by gzipped size and sources by bytes, each with its three largest parts", () => {
+    const record: SizeRecord = {
+      bundler: "rolldown",
+      entrypoints: {
+        ".": {
+          exports: {
+            small: { gzip: 10, minified: 20 },
+            large: {
+              files: { "a.ts": { bytes: 1 }, "b.ts": { bytes: 4 }, "c.ts": { bytes: 3 }, "d.ts": { bytes: 2 } },
+              gzip: 30,
+              minified: 60,
+            },
+          },
+          files: {
+            "x.ts": { bytes: 100 },
+            "y.ts": { bytes: 300, declarations: { a: 1, b: 2, c: 3, d: 4 } },
+          },
+          gzip: 40,
+          minified: 80,
+        },
+      },
+    };
+    expect(describeSizeRecord(record)).toEqual([
+      {
+        exports: [
+          { gzip: 30, minified: 60, name: "large", sources: "b.ts 4 B, c.ts 3 B, d.ts 2 B" },
+          { gzip: 10, minified: 20, name: "small", sources: "" },
+        ],
+        sources: [
+          { bytes: 300, declarations: "a 1 B, b 2 B, c 3 B", file: "y.ts" },
+          { bytes: 100, declarations: "", file: "x.ts" },
+        ],
+        subpath: ".",
+      },
+    ]);
+  });
+});
+
+describe("versions against another", () => {
+  it("fades the version npm serves when it differs from this worktree's", () => {
+    const versions = { "@codenhub/error": "0.4.0" };
+    expect(describeRegistryStatus(packageInfo(), versions)).toEqual({ kind: "plain", text: "0.4.0" });
+    expect(describeRegistryStatus(packageInfo({ version: "0.5.0" }), versions)).toEqual({
+      kind: "faint",
+      text: "0.4.0",
+    });
+    expect(describeRegistryStatus(packageInfo(), {})).toEqual({ kind: "faint", text: "Unknown" });
+    expect(describeRegistryStatus(packageInfo({ isPrivate: true }), versions)).toBeNull();
+  });
+
+  it("mutes another worktree's version when it is the one seen from", () => {
+    expect(describeVersionAgainst("0.4.0", "0.4.0")).toEqual({ kind: "muted", text: "0.4.0" });
+    expect(describeVersionAgainst("0.5.0", "0.4.0")).toEqual({ kind: "plain", text: "0.5.0" });
+    expect(describeVersionAgainst(null, undefined)).toEqual({ kind: "plain", text: "" });
+  });
+});
+
+describe("describeRunSteps", () => {
+  const step = { durationMs: null, package: "a", script: "test", status: "running" as const };
+
+  it("says a run from a hub without step events shows only its output", () => {
+    expect(describeRunSteps(run({ hasSteps: false }))).toEqual({
+      notice: "This worktree's hub predates --events, so the run shows its output without each package's progress.",
+      showsSteps: false,
+    });
+  });
+
+  it("shows steps once there are some, and nothing for a run that reports none, such as a release check", () => {
+    expect(describeRunSteps(run({ steps: [step] }))).toEqual({ notice: null, showsSteps: true });
+    expect(describeRunSteps(run({ command: "release", hasSteps: null }))).toEqual({ notice: null, showsSteps: false });
+  });
+});
+
+describe("describeRefresh", () => {
+  it("says why a refresh did not happen, and nothing when it did", () => {
+    expect(["accepted", "origin", "failed", "unreachable"].map((outcome) => describeRefresh(outcome as never))).toEqual(
+      [null, "Refresh refused", "Refresh failed", "App unreachable"],
+    );
+  });
+});
+
+describe("describeActionBlock", () => {
+  it("says why actions are off without a token", () => {
+    expect(describeActionBlock(null)).toBe(NO_TOKEN);
+    expect(describeActionBlock("abc")).toBeNull();
+  });
+});
+
+describe("describeTitle", () => {
+  const branch = worktree({ branch: "feat/x", isMain: false });
+
+  it("names the view, then the worktree when it is not the main checkout", () => {
+    expect(describeTitle({ name: "overview" }, worktree())).toBe("Overview, CodenHub dev");
+    expect(describeTitle({ name: "github" }, branch)).toBe("Issues & PRs, feat/x, CodenHub dev");
+    expect(describeTitle({ name: "package", package: "@codenhub/styles" }, branch)).toBe(
+      "@codenhub/styles, feat/x, CodenHub dev",
+    );
+    expect(describeTitle({ id: "1", name: "run" }, undefined)).toBe("Check, CodenHub dev");
+    expect(describeTitle({ id: "s1", name: "output" }, worktree())).toBe("Output, CodenHub dev");
   });
 });

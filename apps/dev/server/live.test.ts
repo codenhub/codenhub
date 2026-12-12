@@ -59,6 +59,33 @@ describe("readCommonChange", () => {
     expect(readCommonChange("worktrees/feature/index.lock")).toBeNull();
     expect(readCommonChange("codenhub/other.json")).toBeNull();
   });
+
+  // A no-op `git fetch` rewrites FETCH_HEAD; reading every worktree for it started dozens of git processes.
+  it.each([
+    "FETCH_HEAD",
+    "ORIG_HEAD",
+    "COMMIT_EDITMSG",
+    "config",
+    "description",
+    "hooks/pre-commit",
+    "info/exclude",
+    "rebase-merge/done",
+    "refs/stash",
+    "refs/notes/commits",
+    "refs",
+    "refs/heads",
+    "refs/remotes/origin",
+    "worktrees",
+  ])("leaves out %s, which moves no worktree", (file) => {
+    expect(readCommonChange(file)).toBeNull();
+  });
+
+  it.each(["refs/tags", "refs/tags/v1", "refs\\tags\\@codenhub\\error@0.4.1"])(
+    "reads every worktree for the tag change %s",
+    (file) => {
+      expect(readCommonChange(file)).toEqual({ kind: "all" });
+    },
+  );
 });
 
 describe("createTreeWatcher", () => {
@@ -112,8 +139,10 @@ describe("startLive", () => {
       return { close: () => closed.push(path) };
     };
     const log = vi.fn();
+    const exists = vi.fn((_path: string) => true);
     const live = startLive({
       commonDir,
+      exists,
       log,
       readGitDir: async (file) => {
         expect(file.replace(/\\/g, "/")).toBe("/repo/.git/worktrees/feature/gitdir");
@@ -124,6 +153,7 @@ describe("startLive", () => {
     });
     return {
       closed,
+      exists,
       live,
       log,
       setState: (next: AppState) => {
@@ -170,6 +200,36 @@ describe("startLive", () => {
     await tick(1);
     expect(tracker.refresh).toHaveBeenCalledTimes(1);
     expect(only(tracker.refresh.mock.calls[0])).toEqual(["/wt/feature"]);
+  });
+
+  it("leaves a worktree nested in another's folder to its own watcher", async () => {
+    const { setState, tick, tracker, watched } = setup();
+    setState({
+      worktrees: [
+        worktree({ path: "/repo" }),
+        worktree({ isMain: false, path: "/repo/.claude/worktrees/agent" }),
+        worktree({ isMain: false, path: "/wt/feature" }),
+      ],
+    } as AppState);
+    const main = watched.get("/repo")!;
+
+    expect(
+      [".claude/worktrees/agent", ".claude\\worktrees\\agent\\src", ".claude/worktrees/agent/node_modules"].map(
+        main.ignore,
+      ),
+    ).toEqual([true, true, true]);
+    expect([".claude", ".claude/worktrees", ".claude/worktrees/agent-2", "src"].map(main.ignore)).toEqual([
+      false,
+      false,
+      false,
+      false,
+    ]);
+
+    main.change(".claude/worktrees/agent/src/a.ts");
+    main.change(".claude\\worktrees\\agent\\src\\b.ts");
+    watched.get("/repo/.claude/worktrees/agent")!.change("src/a.ts");
+    await tick(SETTLE_MS);
+    expect(tracker.refresh.mock.calls.map(only)).toEqual([["/repo/.claude/worktrees/agent"]]);
   });
 
   it("does not read for a change only to dependencies or build output", async () => {
@@ -265,6 +325,43 @@ describe("startLive", () => {
     const { tick, tracker } = setup({ commonDir: null });
     await tick(POLL_MS);
     expect(tracker.refresh.mock.calls[0]).toEqual([{}]);
+  });
+
+  // On Windows, a recursively watched folder that is deleted floods its watcher with its own absolute path and
+  // never errors; kept, it burned a core and missed every change once the folder was added again.
+  it.each(["\\\\?\\C:\\wt\\feature", "/wt/feature"])(
+    "ends a worktree's watcher that names an absolute path, %s, and watches the folder again while it is listed",
+    async (file) => {
+      const { closed, tick, tracker, watched } = setup();
+      const dead = watched.get("/wt/feature")!;
+      watched.delete("/wt/feature");
+      dead.change(file);
+      dead.change(file);
+      expect(closed).toEqual(["/wt/feature"]);
+
+      await tick(POLL_MS);
+      expect(watched.has("/wt/feature")).toBe(true);
+      expect(only(tracker.refresh.mock.calls[0])).toEqual(["/wt/feature"]);
+      watched.get("/wt/feature")!.change("src/a.ts");
+      await tick(SETTLE_MS);
+      expect(only(tracker.refresh.mock.calls[1])).toEqual(["/wt/feature"]);
+    },
+  );
+
+  it("ends a worktree's watcher once its folder is gone, though the change it names looks ordinary", async () => {
+    const { closed, exists, watched } = setup();
+    exists.mockImplementation((path: string) => path !== "/wt/feature");
+    watched.get("/wt/feature")!.change("feature");
+    expect(closed).toEqual(["/wt/feature"]);
+  });
+
+  it("ends the shared git folder's watcher that names an absolute path, and reads every worktree instead", async () => {
+    const { closed, log, tick, tracker, watched } = setup();
+    watched.get("/repo/.git")!.change("C:\\repo\\.git");
+    expect(closed).toEqual(["/repo/.git"]);
+    expect(log).toHaveBeenCalledWith(expect.stringContaining("Stopped watching /repo/.git"));
+    await tick(POLL_MS);
+    expect(tracker.refresh.mock.calls.at(-1)).toEqual([{}]);
   });
 
   it("watches worktrees as they come, stops as they go, and stops everything on close", async () => {

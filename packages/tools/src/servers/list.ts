@@ -1,5 +1,5 @@
 import type { ProcessInfo, SystemSnapshot } from "./processes.ts";
-import type { ServerEntry } from "./registry.ts";
+import { SERVER_SCRIPTS, type ServerEntry } from "./registry.ts";
 
 /** One server, as `hub servers` reports it. */
 export interface Server {
@@ -29,7 +29,13 @@ function isChildOf(child: ProcessInfo, parent: ProcessInfo | undefined): boolean
   return parent?.startedAt === undefined || child.startedAt === undefined || child.startedAt >= parent.startedAt;
 }
 
-function descendantsOf(pid: number, processes: readonly ProcessInfo[]): Set<number> {
+/**
+ * Lists a process and every process it started, by the parent links {@link isChildOf} trusts.
+ * @param pid Root of the tree.
+ * @param processes Every process on the machine.
+ * @returns The root first, then its descendants, each after its parent.
+ */
+export function descendantsOf(pid: number, processes: readonly ProcessInfo[]): Set<number> {
   const byPid = new Map(processes.map((info) => [info.pid, info]));
   const children = new Map<number, number[]>();
   for (const info of processes) {
@@ -49,6 +55,48 @@ function descendantsOf(pid: number, processes: readonly ProcessInfo[]): Set<numb
     }
   }
   return tree;
+}
+
+// The entry `hub` runs, whether through the pnpm shims in `node_modules/.bin` or by its path in the worktree.
+const HUB_ENTRY = /(?:^|[\s"'/])tools\/src\/cli\.ts["']?(?:\s+(.*))?$/;
+
+/**
+ * Whether a command line is a `hub` run of something other than a server script, such as tests,
+ * whose servers belong to that run and are not development servers.
+ * @param command Full command line.
+ * @param hubCommands Names of `hub` commands, which tell `hub test theme` from `hub theme dev`.
+ */
+function isNonServerHubRun(command: string, hubCommands: ReadonlySet<string>): boolean {
+  const match = HUB_ENTRY.exec(command.replaceAll("\\", "/"));
+  if (match === null) {
+    return false;
+  }
+  const [first, second] = (match[1] ?? "")
+    .split(/\s+/)
+    .map((token) => token.replace(/^["']|["']$/g, ""))
+    .filter((token) => token !== "" && !token.startsWith("-"));
+  // A first word that is no command is a package, followed by its script.
+  const script = first === undefined || SERVER_SCRIPTS.has(first) || hubCommands.has(first) ? first : second;
+  return script === undefined || !SERVER_SCRIPTS.has(script);
+}
+
+function isStartedByNonServerHubRun(
+  info: ProcessInfo,
+  byPid: ReadonlyMap<number, ProcessInfo>,
+  hubCommands: ReadonlySet<string>,
+): boolean {
+  const seen = new Set([info.pid]);
+  let child = info;
+  let parent = byPid.get(child.ppid);
+  while (parent !== undefined && !seen.has(parent.pid) && isChildOf(child, parent)) {
+    if (isNonServerHubRun(parent.command, hubCommands)) {
+      return true;
+    }
+    seen.add(parent.pid);
+    child = parent;
+    parent = byPid.get(child.ppid);
+  }
+  return false;
 }
 
 /**
@@ -86,16 +134,20 @@ export function attributeWorktree(command: string, worktrees: readonly string[])
  * A recorded server's ports are those its process tree listens on now, so they are
  * right even when its configured port was taken and the server moved to another.
  * A listening process inside a recorded tree belongs to that entry, not to the list
- * of servers found.
+ * of servers found. A process a `hub` run of anything but a server script started, such as
+ * the server a browser test run starts, is left out: it belongs to that run, which stopping it
+ * would break.
  * @param entries Recorded servers still running.
  * @param system Processes and listening sockets.
  * @param worktrees Worktree roots, with forward slashes, to attribute found servers.
+ * @param hubCommands Names of `hub` commands, to read a `hub` command line.
  * @returns Recorded servers first, oldest first, then found ones by port.
  */
 export function listServers(
   entries: readonly ServerEntry[],
   system: SystemSnapshot,
   worktrees: readonly string[],
+  hubCommands: ReadonlySet<string>,
 ): Server[] {
   const portsByPid = new Map<number, Set<number>>();
   for (const { pid, port } of system.listening) {
@@ -123,11 +175,19 @@ export function listServers(
         worktree: entry.worktree,
       };
     });
-  const commands = new Map(system.processes.map(({ command, pid }) => [pid, command]));
+  const byPid = new Map(system.processes.map((info) => [info.pid, info]));
   const found = [...portsByPid]
-    .filter(([pid]) => !claimed.has(pid) && isNodeCommand(commands.get(pid) ?? ""))
+    .filter(([pid]) => {
+      const info = byPid.get(pid);
+      return (
+        !claimed.has(pid) &&
+        info !== undefined &&
+        isNodeCommand(info.command) &&
+        !isStartedByNonServerHubRun(info, byPid, hubCommands)
+      );
+    })
     .map(([pid, ports]): Server => {
-      const command = commands.get(pid)!;
+      const { command } = byPid.get(pid)!;
       return {
         command,
         isRegistered: false,

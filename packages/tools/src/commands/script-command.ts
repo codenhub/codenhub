@@ -1,3 +1,4 @@
+import { withBuildLock, withHeldBuildLock } from "../process/build-lock.ts";
 import { mapConcurrent, mapSeries } from "../process/concurrency.ts";
 import { formatCommand, type CommandSpec, execute, stopProcessTreeAndWait } from "../process/execute.ts";
 import { buildScriptSpec } from "../process/script-runner.ts";
@@ -7,6 +8,7 @@ import { childOutput } from "../reporting/events.ts";
 import { formatDuration, type SummaryRow } from "../reporting/reporter.ts";
 import {
   findServersDirectory,
+  isServerStopping,
   removeServerEntry,
   removeServerEntryOnInterrupt,
   SERVER_ENTRY_VERSION,
@@ -23,6 +25,9 @@ import type { WorkspacePackage } from "../workspace/discover.ts";
 import { readPackageTimeoutMs } from "../workspace/package-timeout.ts";
 import type { PackageSelection } from "../workspace/select-packages.ts";
 import { EXIT_FAILURE, EXIT_SUCCESS, type CommandContext, type CommandDefinition } from "./definition.ts";
+
+/** The script whose runs hold the worktree's build lock, as a prerequisite or as the command itself. */
+const BUILD_SCRIPT = "build";
 
 /** How a package script is exposed as a command. */
 export interface ScriptCommandOptions {
@@ -204,9 +209,10 @@ export async function runPackageBatch(
     }
     let entryFile: string | undefined;
     let stopWatching: (() => void) | undefined;
+    let wasStopped = false;
     let outcome: Awaited<ReturnType<typeof execute>>;
     try {
-      outcome = await execute(spec, {
+      outcome = await execute(withHeldBuildLock(spec), {
         onSpawn:
           serversDirectory === undefined
             ? undefined
@@ -231,8 +237,14 @@ export async function runPackageBatch(
     } finally {
       stopWatching?.();
       if (entryFile !== undefined) {
+        // A server `hub stop` ended exits as a failure would, by its exit code or a signal.
+        wasStopped = isServerStopping(entryFile);
         removeServerEntry(entryFile);
       }
+    }
+    if (wasStopped) {
+      reporter.info(`${workspacePackage.name} › ${script} was stopped by \`hub stop\`.`);
+      outcome = { ...outcome, didTimeOut: false, isSuccess: true };
     }
     if (!outcome.isSuccess) {
       hasFailure = true;
@@ -368,15 +380,17 @@ export async function runPrerequisiteRuns(
     reporter.blank();
     reporter.step(`${prerequisite} › ${runs.length} package(s)`);
   }
-  const rows = await runPackageBatch(context, prerequisite, runs, {
-    ...settings,
-    // A build feeds every run after it, so there is nothing to gain from
-    // starting the rest once one has failed.
-    bails: true,
-    // A build is not a server, whatever the script it runs for.
-    registersServers: false,
-    respectsDependencies: true,
-  });
+  const rows = await withBuildLock(context.workspace.root, async () =>
+    runPackageBatch(context, prerequisite, runs, {
+      ...settings,
+      // A build feeds every run after it, so there is nothing to gain from
+      // starting the rest once one has failed.
+      bails: true,
+      // A build is not a server, whatever the script it runs for.
+      registersServers: false,
+      respectsDependencies: true,
+    }),
+  );
   if (!rows.some(({ status }) => status !== "passed" && status !== "skipped")) {
     return true;
   }
@@ -548,7 +562,9 @@ async function runScriptCommand(
   }
   const startedAt = performance.now();
   // Builds run at the requested width; only the script itself draws on the pool.
-  const rows = await runPackageBatch(context, script, runs, { ...settings, concurrency: share.concurrency });
+  const runBatch = async (): Promise<SummaryRow[]> =>
+    runPackageBatch(context, script, runs, { ...settings, concurrency: share.concurrency });
+  const rows = script === BUILD_SCRIPT ? await withBuildLock(root, runBatch) : await runBatch();
   const hasFailure = rows.some(({ status }) => status === "failed" || status === "timed-out");
 
   reporter.blank();

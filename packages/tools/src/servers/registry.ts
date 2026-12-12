@@ -1,8 +1,8 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { constants } from "node:os";
 import { join, resolve } from "node:path";
 
+import { onInterruption } from "../process/interruptions.ts";
 import type { ProcessInfo } from "./processes.ts";
 
 /**
@@ -35,6 +35,11 @@ export interface ServerEntry {
    * It is also what tells that process from a later one that reused its ID.
    */
   startedAt: string;
+  /**
+   * Set by `hub stop` before it stops the server, so the run that started it reports the
+   * server as stopped rather than failed. Absent otherwise, and from an older `hub`'s records.
+   */
+  stopping?: boolean;
 }
 
 /** An entry and the file it was read from. */
@@ -89,9 +94,36 @@ export function removeServerEntry(file: string): void {
   rmSync(file, { force: true });
 }
 
-/** What ends `hub` from outside: Ctrl+C, `kill`, a closed terminal, and Ctrl+Break on Windows. */
-const INTERRUPTIONS: readonly NodeJS.Signals[] =
-  process.platform === "win32" ? ["SIGINT", "SIGTERM", "SIGHUP", "SIGBREAK"] : ["SIGINT", "SIGTERM", "SIGHUP"];
+/**
+ * Marks a recorded server as being stopped by `hub stop`, or clears the mark.
+ * @param file From {@link writeServerEntry}.
+ * @param isStopping The mark to record.
+ * @throws When the record cannot be read or written.
+ */
+export function setServerStopping(file: string, isStopping: boolean): void {
+  const entry = parseEntry(readFileSync(file, "utf8"));
+  if (entry === undefined) {
+    throw new Error(`${file} is not a server record this version of \`hub\` reads.`);
+  }
+  const next: ServerEntry = { ...entry, stopping: true };
+  if (!isStopping) {
+    delete next.stopping;
+  }
+  writeFileSync(file, `${JSON.stringify(next, undefined, 2)}\n`);
+}
+
+/**
+ * Whether `hub stop` marked a recorded server as stopping.
+ * @param file From {@link writeServerEntry}.
+ * @returns `false` too when the record is gone or does not parse.
+ */
+export function isServerStopping(file: string): boolean {
+  try {
+    return parseEntry(readFileSync(file, "utf8"))?.stopping === true;
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Removes a recorded server if `hub` is interrupted while it runs, which would otherwise
@@ -113,31 +145,12 @@ export function removeServerEntryOnInterrupt(
   stopServer: () => Promise<unknown>,
   platform: NodeJS.Platform = process.platform,
 ): () => void {
-  let isStopping = false;
-  const onSignal = async (signal: NodeJS.Signals): Promise<void> => {
-    // A second Ctrl+C while the server stops changes nothing: the stop has its own time limit.
-    if (isStopping) {
-      return;
+  return onInterruption(async () => {
+    if (platform !== "win32") {
+      await stopServer().catch(() => undefined);
     }
-    isStopping = true;
-    try {
-      if (platform !== "win32") {
-        await stopServer().catch(() => undefined);
-      }
-      removeServerEntry(file);
-    } finally {
-      process.exit(128 + (constants.signals[signal] ?? 0));
-    }
-  };
-  const listener = (signal: NodeJS.Signals): void => void onSignal(signal);
-  for (const signal of INTERRUPTIONS) {
-    process.on(signal, listener);
-  }
-  return () => {
-    for (const signal of INTERRUPTIONS) {
-      process.off(signal, listener);
-    }
-  };
+    removeServerEntry(file);
+  });
 }
 
 function parseEntry(text: string): ServerEntry | undefined {
@@ -198,7 +211,7 @@ export function readServerEntries(directory: string): RecordedServer[] {
  * @param running The process now holding the entry's process ID, if any.
  * @returns Whether the entry's server is still running.
  */
-export function isRecordedProcess(entry: ServerEntry, running: ProcessInfo | undefined): boolean {
+export function isRecordedProcess(entry: Pick<ServerEntry, "startedAt">, running: ProcessInfo | undefined): boolean {
   const recordedAt = Date.parse(entry.startedAt);
   return (
     running !== undefined &&

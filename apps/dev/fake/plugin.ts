@@ -1,15 +1,25 @@
+import { randomUUID } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 
 import type { Plugin } from "vite";
 
+import { canStop } from "../client/model.ts";
 import { findAttention, lastOutcomes } from "../server/attention.ts";
 import { server as listedServer, run as fakeRun } from "../server/fixtures.ts";
-import { INVALID_REQUEST, isActionPath, readActionRequest } from "../shared/requests.ts";
+import { diffState } from "../shared/patch.ts";
+import {
+  INVALID_FOLLOW_REQUEST,
+  INVALID_REQUEST,
+  isActionPath,
+  readActionRequest,
+  readFollowRequest,
+} from "../shared/requests.ts";
 import { isStartedAs } from "../shared/servers.ts";
 import type {
   ActionPath,
   ActionRequests,
   AppState,
+  OutputRef,
   PackageInfo,
   Run,
   SizeRecord,
@@ -32,8 +42,12 @@ export const TICK_MS = 400;
 const RUN_TICKS = 8;
 /** Ticks a started server takes to listen. */
 const LISTEN_TICKS = 4;
-/** Ticks a stopped server takes to exit. */
+/** Ticks a stopped run or server takes to exit. */
 const STOP_TICKS = 2;
+/** How often, at the live pace, the state is sent with what moved on, as the app sends it while worktrees change. */
+export const LIVE_MS = 1_500;
+/** How long, at the live pace, an action waits for its answer, as the app waits for `hub`. */
+export const ACTION_DELAY_MS = 1_000;
 /** Lines kept of each output, as the app keeps. */
 const OUTPUT_LIMIT = 5_000;
 
@@ -44,10 +58,20 @@ interface Output {
   listeners: Set<(lines: string[]) => void>;
 }
 
+/** How fast the fake app moves, by name, with what it does. */
+const PACES = {
+  instant: "Answers each action at once, and sends the state only when something is started or stopped.",
+  live: `Sends the state every ${LIVE_MS / 1_000} s with what moved on, and answers each action after ${ACTION_DELAY_MS / 1_000} s, as the app does.`,
+} as const;
+
+export type Pace = keyof typeof PACES;
+
 export interface FakeApp {
   handle: (request: IncomingMessage, response: ServerResponse, next: Next) => void;
   /** The scenario shown. */
   scenario: () => string;
+  /** The pace it moves at. */
+  pace: () => Pace;
   /** Stops every timer and closes every stream. */
   close: () => void;
 }
@@ -59,17 +83,26 @@ export function describeScenarios(): string {
     .join("\n");
 }
 
+/** Lists the paces, one per line, as the terminal and an unknown pace's answer show them. */
+export function describePaces(): string {
+  return Object.entries(PACES)
+    .map(([name, description]) => `  ${name.padEnd(18)} ${description}`)
+    .join("\n");
+}
+
+const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
 function send(response: ServerResponse, status: number, body: string, type = "text/plain; charset=utf-8"): void {
   response.writeHead(status, { "content-type": type });
   response.end(body);
 }
 
-function openStream(response: ServerResponse): void {
-  response.writeHead(200, {
-    "cache-control": "no-store",
-    connection: "keep-alive",
-    "content-type": "text/event-stream; charset=utf-8",
-  });
+const event = (type: string, data: unknown): string => `event: ${type}\ndata: ${JSON.stringify(data)}\n\n`;
+
+/** An open events stream, with each output it follows and what stops following it. */
+interface EventStream {
+  response: ServerResponse;
+  follows: Map<string, () => void>;
 }
 
 async function readJson(request: IncomingMessage): Promise<unknown> {
@@ -129,22 +162,38 @@ function commitsOf(info: PackageInfo, now: Date): UnreleasedCommit[] | undefined
   }));
 }
 
-export function createFakeApp({ now = () => new Date(), scenario = DEFAULT_SCENARIO } = {}): FakeApp {
+export function createFakeApp({
+  now = () => new Date(),
+  scenario = DEFAULT_SCENARIO,
+  pace: initialPace = "instant" as Pace,
+} = {}): FakeApp {
   let shown = scenario;
+  let pace = initialPace;
+  let liveTimer: NodeJS.Timeout | undefined;
+  /** Runs and servers, by run ID and process ID, that the fake started, whose own timers end them or let them listen. */
+  let timed = new Set<string | number>();
   let data: FakeData;
   let nextId = 0;
   let outputs = new Map<string, Output>();
   const timers = new Set<NodeJS.Timeout>();
-  const streams = new Set<ServerResponse>();
+  const streams = new Map<string, EventStream>();
+  /** The state last sent, which each stream holds, as the app keeps it. */
+  let sent: AppState | undefined;
 
   const current = (): AppState => ({
     ...data.state,
     attention: findAttention(data.state, lastOutcomes(data.state.runs)),
   });
 
+  /** Sends what changed since the state last sent, at once rather than at the app's interval. */
   function changed(): void {
-    const event = `event: state\ndata: ${JSON.stringify(current())}\n\n`;
-    streams.forEach((stream) => stream.write(event));
+    const next = current();
+    const patch = sent === undefined ? null : diffState(sent, next);
+    sent = next;
+    if (patch !== null) {
+      const text = event("patch", patch);
+      streams.forEach(({ response }) => response.write(text));
+    }
   }
 
   function append(id: string, lines: string[]): void {
@@ -182,9 +231,16 @@ export function createFakeApp({ now = () => new Date(), scenario = DEFAULT_SCENA
       Object.entries(data.output).map(([id, lines]) => [id, { lines: [...lines], listeners: new Set() }]),
     );
     nextId = 100;
+    timed = new Set();
     for (const id of data.streaming) {
       const isServer = data.state.started.some((started) => started.id === id);
       every((count) => {
+        const isOver = [...data.state.runs, ...data.state.started].some(
+          (each) => each.id === id && each.exitedAt !== null,
+        );
+        if (isOver) {
+          return false;
+        }
         append(id, [
           isServer
             ? `${now().toLocaleTimeString("en-GB")} [vite] hmr update /src/table.css`
@@ -193,6 +249,39 @@ export function createFakeApp({ now = () => new Date(), scenario = DEFAULT_SCENA
       });
     }
     changed();
+  }
+
+  /** Moves the scenario on as the app's state moves while it runs: a step ends, a server listens, a listing is read again. */
+  function moveOn(): void {
+    const at = now().toISOString();
+    const runs = data.state.runs.map((run) => {
+      const index = run.steps.findIndex(({ status }) => status === "running");
+      if (run.exitedAt !== null || run.isStopped || index === -1) {
+        return run;
+      }
+      const steps = run.steps.map((step, each) =>
+        each === index ? { ...step, durationMs: LIVE_MS, status: "passed" as const } : step,
+      );
+      const isDone = !timed.has(run.id) && steps.every(({ status }) => status !== "running");
+      return isDone ? { ...run, exitCode: 0, exitedAt: at, steps } : { ...run, steps };
+    });
+    const starting = data.state.servers.servers.find(({ pid, ports }) => ports.length === 0 && !timed.has(pid));
+    const servers = data.state.servers.servers.map((each) =>
+      each === starting ? { ...each, ports: [5_190 + (each.pid % 10)] } : each,
+    );
+    data.state = {
+      ...data.state,
+      runs,
+      servers: { ...data.state.servers, readAt: at, servers },
+      updatedAt: at,
+    };
+    changed();
+  }
+
+  function setPace(next: Pace): void {
+    clearInterval(liveTimer);
+    pace = next;
+    liveTimer = pace === "live" ? setInterval(moveOn, LIVE_MS) : undefined;
   }
 
   const worktreeAt = (path: unknown) => data.state.worktrees.find((worktree) => worktree.path === path);
@@ -210,12 +299,6 @@ export function createFakeApp({ now = () => new Date(), scenario = DEFAULT_SCENA
     if (command !== RELEASE_COMMAND && !(RUN_COMMANDS as readonly unknown[]).includes(command)) {
       return `The app does not run hub ${String(command)}; it runs ${RUN_COMMANDS.join(", ")}, and ${RELEASE_COMMAND} for a public package.`;
     }
-    const going = data.state.runs.find(
-      (candidate) => candidate.worktree === worktree.path && candidate.exitedAt === null,
-    );
-    if (going !== undefined) {
-      return `hub ${going.command} is still running in this worktree. Stop it or wait for it to end.`;
-    }
     const asked = [...new Set(body.packages)];
     const unknown = asked.find((each) => !worktree.packages?.some(({ package: candidate }) => candidate === each));
     if (unknown !== undefined) {
@@ -225,9 +308,18 @@ export function createFakeApp({ now = () => new Date(), scenario = DEFAULT_SCENA
     if (command === RELEASE_COMMAND && (info === undefined || info.isPrivate)) {
       return `hub ${RELEASE_COMMAND} reports on one public package; name one this worktree's hub reports.`;
     }
+    // Checked last, as the app checks it.
+    const going = data.state.runs.find(
+      (candidate) => candidate.worktree === worktree.path && candidate.exitedAt === null,
+    );
+    if (going !== undefined) {
+      return `hub ${going.command} is still running in this worktree. Stop it or wait for it to end.`;
+    }
     const id = String((nextId += 1));
+    timed.add(id);
     const names = asked.length === 0 ? (worktree.packages ?? []).slice(0, 3).map(({ package: each }) => each) : asked;
-    const script = command === RELEASE_COMMAND ? "build" : (command as Run["command"]);
+    // As the app does, a release readiness run reports no steps, and never learns whether it could.
+    const isRelease = command === RELEASE_COMMAND;
     let started: Run = fakeRun({
       command: command as Run["command"],
       exitCode: null,
@@ -235,7 +327,10 @@ export function createFakeApp({ now = () => new Date(), scenario = DEFAULT_SCENA
       id,
       packages: asked,
       startedAt: now().toISOString(),
-      steps: names.map((each) => ({ durationMs: null, package: each, script, status: "running" })),
+      hasSteps: isRelease ? null : true,
+      steps: isRelease
+        ? []
+        : names.map((each) => ({ durationMs: null, package: each, script: command, status: "running" })),
       worktree: worktree.path,
     });
     const update = (fields: Partial<Run>): void => {
@@ -247,7 +342,8 @@ export function createFakeApp({ now = () => new Date(), scenario = DEFAULT_SCENA
     outputs.set(id, { lines: [["> hub", command, ...asked].join(" ")], listeners: new Set() });
     changed();
     every((count) => {
-      if (started.exitedAt !== null) {
+      // A run asked to stop is ended by `stopRun`.
+      if (data.state.runs.find((each) => each.id === id)?.isStopped !== false) {
         return false;
       }
       append(id, [CHECK_LINES[count % CHECK_LINES.length]!]);
@@ -283,9 +379,25 @@ export function createFakeApp({ now = () => new Date(), scenario = DEFAULT_SCENA
     if (going.exitedAt !== null) {
       return "That run has already ended.";
     }
-    const stopped: Run = { ...going, exitedAt: now().toISOString(), isStopped: true };
-    data.state = { ...data.state, runs: data.state.runs.map((each) => (each === going ? stopped : each)) };
-    changed();
+    if (going.isStopped) {
+      return null;
+    }
+    // As the app does: the run is marked stopped at once, and ends once its process exits.
+    const update = (fields: Partial<Run>): void => {
+      data.state = {
+        ...data.state,
+        runs: data.state.runs.map((each) => (each.id === going.id ? { ...each, ...fields } : each)),
+      };
+      changed();
+    };
+    update({ isStopped: true });
+    every((count) => {
+      if (count < STOP_TICKS) {
+        return true;
+      }
+      update({ exitCode: null, exitedAt: now().toISOString() });
+      return false;
+    });
     return null;
   }
 
@@ -307,9 +419,16 @@ export function createFakeApp({ now = () => new Date(), scenario = DEFAULT_SCENA
     if (data.state.started.some((each) => isSame(each) && each.exitedAt === null)) {
       return `${info.package} › ${script} is already starting or running from here.`;
     }
+    const listedAs = data.state.servers.servers.find(
+      (each) => each.isRegistered && each.worktree === worktree.path && each.package === name && each.script === script,
+    );
+    if (listedAs !== undefined) {
+      return `${info.package} › ${script} already runs in this worktree, as process ${listedAs.pid}.`;
+    }
     nextId += 1;
     const id = `s${nextId}`;
     const pid = 20_000 + nextId;
+    timed.add(pid);
     const startedAt = now().toISOString();
     const started: StartedServer = {
       exitCode: null,
@@ -357,6 +476,10 @@ export function createFakeApp({ now = () => new Date(), scenario = DEFAULT_SCENA
     if (listed === undefined) {
       return `No server listed here has process ID ${String(body.pid)}.`;
     }
+    if (!canStop(listed)) {
+      // As `hub stop` refuses it, and the app passes on.
+      return `Process ${listed.pid} belongs to no worktree of this repository, so \`hub stop\` leaves it running; stop it from the terminal that started it, or with the system's task manager.`;
+    }
     // As the app does: the start is marked stopped at once, and ends, leaving the list, once its process exits.
     const stopping = data.state.started.filter((each) => isStartedAs(listed, each)).map(({ id }) => id);
     const marked = (fields: Partial<StartedServer>) =>
@@ -378,19 +501,49 @@ export function createFakeApp({ now = () => new Date(), scenario = DEFAULT_SCENA
     return null;
   }
 
-  function streamOutput(request: IncomingMessage, response: ServerResponse, id: string | null): void {
-    const output = id === null ? undefined : outputs.get(id);
-    if (output === undefined) {
-      send(response, 404, "The app has no output by that ID; it keeps only what it started since it last started.");
-      return;
+  function streamEvents(request: IncomingMessage, response: ServerResponse): void {
+    const id = randomUUID();
+    response.writeHead(200, {
+      "cache-control": "no-store",
+      connection: "keep-alive",
+      "content-type": "text/event-stream; charset=utf-8",
+    });
+    response.write(event("hello", { stream: id }));
+    response.write(event("state", sent ?? current()));
+    const stream: EventStream = { follows: new Map(), response };
+    streams.set(id, stream);
+    request.on("close", () => {
+      stream.follows.forEach((stop) => stop());
+      streams.delete(id);
+    });
+  }
+
+  /** Sets the outputs a stream sends, as the app does: each newly followed with all kept, then each batch. */
+  function follow(stream: EventStream, followed: OutputRef[]): void {
+    const keys = new Map(followed.map((output) => [`${output.kind}/${output.id}`, output]));
+    for (const [key, stop] of stream.follows) {
+      if (!keys.has(key)) {
+        stop();
+        stream.follows.delete(key);
+      }
     }
-    openStream(response);
-    const push = (lines: string[]): void => {
-      response.write(`event: lines\ndata: ${JSON.stringify(lines)}\n\n`);
-    };
-    push(output.lines);
-    output.listeners.add(push);
-    request.on("close", () => output.listeners.delete(push));
+    for (const [key, { id, kind }] of keys) {
+      if (stream.follows.has(key)) {
+        continue;
+      }
+      const output = outputs.get(id);
+      if (output === undefined) {
+        stream.response.write(event("missing", { id, kind }));
+        stream.follows.set(key, () => {});
+        continue;
+      }
+      stream.response.write(event("lines", { id, kind, lines: output.lines, reset: true }));
+      const push = (lines: string[]): void => {
+        stream.response.write(event("lines", { id, kind, lines }));
+      };
+      output.listeners.add(push);
+      stream.follows.set(key, () => output.listeners.delete(push));
+    }
   }
 
   // Each with the status the app answers once it acted: 202 for what it started, 200 for what it stopped.
@@ -403,7 +556,7 @@ export function createFakeApp({ now = () => new Date(), scenario = DEFAULT_SCENA
   };
 
   /** Reads an action's body as the app does, and acts on it, or answers why it cannot. */
-  function act<Path extends ActionPath>(path: Path, body: unknown, response: ServerResponse): void {
+  async function act<Path extends ActionPath>(path: Path, body: unknown, response: ServerResponse): Promise<void> {
     const read = readActionRequest(path, body);
     if (read === null) {
       send(response, 400, INVALID_REQUEST[path]);
@@ -411,6 +564,10 @@ export function createFakeApp({ now = () => new Date(), scenario = DEFAULT_SCENA
     }
     const [handler, status] = ACTIONS[path];
     const refusal = handler(read);
+    // The app answers once `hub` is done, which state events may come before.
+    if (pace === "live") {
+      await wait(ACTION_DELAY_MS);
+    }
     send(response, refusal === null ? status : 409, refusal ?? "");
   }
 
@@ -419,10 +576,18 @@ export function createFakeApp({ now = () => new Date(), scenario = DEFAULT_SCENA
     if (route === "GET /api/state") {
       send(response, 200, JSON.stringify(current()), "application/json");
     } else if (route === "GET /api/events") {
-      openStream(response);
-      response.write(`event: state\ndata: ${JSON.stringify(current())}\n\n`);
-      streams.add(response);
-      request.on("close", () => streams.delete(response));
+      streamEvents(request, response);
+    } else if (route === "POST /api/events/follow") {
+      const read = readFollowRequest(await readJson(request));
+      const stream = read === null ? undefined : streams.get(read.stream);
+      if (read === null) {
+        send(response, 400, INVALID_FOLLOW_REQUEST);
+      } else if (stream === undefined) {
+        send(response, 404, "No events stream by that ID is open; the page names the one it opened last.");
+      } else {
+        follow(stream, read.outputs);
+        send(response, 204, "");
+      }
     } else if (route === "GET /api/packages/size") {
       const info = packageAt(url);
       const record = info === undefined ? undefined : sizeRecordOf(info);
@@ -449,25 +614,25 @@ export function createFakeApp({ now = () => new Date(), scenario = DEFAULT_SCENA
       } else {
         send(response, 200, JSON.stringify(report), "application/json");
       }
-    } else if (route === "GET /api/runs/output" || route === "GET /api/servers/output") {
-      streamOutput(request, response, url.searchParams.get("id"));
     } else if (route === "POST /api/refresh") {
       data.state = { ...data.state, updatedAt: now().toISOString() };
       changed();
       send(response, 202, "");
     } else if (request.method === "POST" && isActionPath(url.pathname)) {
-      act(url.pathname, await readJson(request), response);
+      await act(url.pathname, await readJson(request), response);
     } else {
       send(response, 404, "Not found");
     }
   }
 
   show(scenario);
+  setPace(pace);
 
   return {
     close: () => {
       stopTimers();
-      streams.forEach((stream) => stream.end());
+      clearInterval(liveTimer);
+      streams.forEach(({ response }) => response.end());
       streams.clear();
     },
     handle: (request, response, next) => {
@@ -483,26 +648,35 @@ export function createFakeApp({ now = () => new Date(), scenario = DEFAULT_SCENA
         return;
       }
       const asked = url.searchParams.get("scenario");
+      const askedPace = url.searchParams.get("pace");
+      if (asked !== null && !Object.hasOwn(SCENARIOS, asked)) {
+        send(
+          response,
+          404,
+          `No scenario is named "${asked}". Choose one with ?scenario=<name>:\n\n${describeScenarios()}\n`,
+        );
+        return;
+      }
+      if (askedPace !== null && !Object.hasOwn(PACES, askedPace)) {
+        send(response, 404, `No pace is named "${askedPace}". Choose one with &pace=<name>:\n\n${describePaces()}\n`);
+        return;
+      }
       if (asked !== null && asked !== shown) {
-        if (!Object.hasOwn(SCENARIOS, asked)) {
-          send(
-            response,
-            404,
-            `No scenario is named "${asked}". Choose one with ?scenario=<name>:\n\n${describeScenarios()}\n`,
-          );
-          return;
-        }
         show(asked);
+      }
+      if (askedPace !== null && askedPace !== pace) {
+        setPace(askedPace as Pace);
       }
       next();
     },
+    pace: () => pace,
     scenario: () => shown,
   };
 }
 
 /**
  * Serves the page's endpoints with fake data in Vite's dev server, never in a build. The page's address
- * chooses the scenario, as `?scenario=<name>`.
+ * chooses the scenario, as `?scenario=<name>`, and how fast it moves, as `&pace=<name>`.
  */
 export function fakeApi(): Plugin {
   return {
@@ -517,7 +691,7 @@ export function fakeApi(): Plugin {
         printUrls();
         const address = server.resolvedUrls?.local[0] ?? "/";
         server.config.logger.info(
-          `\n  Fake data. Open ${address}?token=fake&scenario=${app.scenario()}, or another scenario:\n\n${describeScenarios()}\n`,
+          `\n  Fake data. Open ${address}?token=fake&scenario=${app.scenario()}, or another scenario:\n\n${describeScenarios()}\n\n  Add &pace=<name> to any of them to choose how fast it moves:\n\n${describePaces()}\n`,
         );
       };
     },

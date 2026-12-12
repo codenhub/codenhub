@@ -424,6 +424,105 @@ describe("createScriptCommand", () => {
     });
   });
 
+  describe("the build lock", () => {
+    /**
+     * Runs a command in a fresh Git repository whose scripts each write down whether the worktree's
+     * build lock is held while they run, and the holder `hub` names to them.
+     */
+    async function runRecordingLock(
+      command: Parameters<typeof createScriptCommand>[0],
+      scripts: { library: Record<string, string>; site: Record<string, string> },
+    ): Promise<{
+      exitCode: number;
+      seen: Record<string, { lock: { pid: number; startedAt: string } | null; env: string | null }>;
+      remains: boolean;
+    }> {
+      const root = mkdtempSync(join(tmpdir(), "hub-build-lock-"));
+      try {
+        execFileSync("git", ["init", "--quiet"], { cwd: root });
+        const lock = join(root, ".git", "codenhub", "build-lock.json");
+        const probe = join(root, "probe.mjs");
+        writeFileSync(
+          probe,
+          [
+            'import { existsSync, readFileSync, writeFileSync } from "node:fs";',
+            `const lock = ${JSON.stringify(lock)};`,
+            'const seen = { env: process.env.CODENHUB_BUILD_LOCK ?? null, lock: existsSync(lock) ? JSON.parse(readFileSync(lock, "utf8")) : null };',
+            `writeFileSync(${JSON.stringify(root)} + "/" + process.argv[2] + ".json", JSON.stringify(seen));`,
+          ].join("\n"),
+        );
+        const run = (name: string): string => `"${process.execPath}" "${probe}" ${name}`;
+        const withProbes = (names: Record<string, string>) =>
+          Object.fromEntries(Object.entries(names).map(([script, name]) => [script, run(name)]));
+        const library: WorkspacePackage = {
+          ...createPackage("library", "packages/library", []),
+          directory: join(root, "packages", "library"),
+          scripts: withProbes(scripts.library),
+        };
+        const site: WorkspacePackage = {
+          ...createPackage("site", "apps/site", ["library"]),
+          directory: join(root, "apps", "site"),
+          scripts: withProbes(scripts.site),
+        };
+        for (const { directory } of [library, site]) {
+          mkdirSync(directory, { recursive: true });
+        }
+        const exitCode = await createScriptCommand(command).run({
+          options: parseArguments([command.name]).options,
+          passthrough: [],
+          reporter: createReporter({ useColor: false, write: () => undefined, writeError: () => undefined }),
+          selection: { isImplicit: false, targets: [{ package: site, paths: [] }], unownedPaths: [] },
+          tokens: [],
+          workspace: { packages: [library, site], root },
+        });
+        const names = [...Object.values(scripts.library), ...Object.values(scripts.site)];
+        return {
+          exitCode,
+          remains: existsSync(lock),
+          seen: Object.fromEntries(
+            names.map((name) => [name, JSON.parse(readFileSync(join(root, `${name}.json`), "utf8"))]),
+          ),
+        };
+      } finally {
+        rmSync(root, { force: true, recursive: true });
+      }
+    }
+
+    it("shouldHoldTheLockWhileBuildingAndNameItsHolderToTheBuilds", async () => {
+      const { exitCode, remains, seen } = await runRecordingLock(
+        { includesDependencies: true, name: "build", summary: "Build." },
+        { library: { build: "library-build" }, site: { build: "site-build" } },
+      );
+
+      expect(exitCode).toBe(0);
+      for (const name of ["library-build", "site-build"]) {
+        expect(seen[name]?.lock?.pid).toBe(process.pid);
+        expect(seen[name]?.env).toBe(`${seen[name]?.lock?.pid}@${seen[name]?.lock?.startedAt}`);
+      }
+      expect(remains).toBe(false);
+    });
+
+    it("shouldHoldTheLockForAServersDependencyBuildsButNotForTheServer", async () => {
+      const { seen } = await runRecordingLock(
+        { buildsDependencies: true, isInteractive: true, name: "dev", summary: "Run dev." },
+        { library: { build: "library-build" }, site: { dev: "site-dev" } },
+      );
+
+      expect(seen["library-build"]?.lock?.pid).toBe(process.pid);
+      expect(seen["site-dev"]).toEqual({ env: null, lock: null });
+    });
+
+    it("shouldHoldTheLockForATestRunsBuildsButNotForTheTests", async () => {
+      const { seen } = await runRecordingLock(
+        { name: "test", prerequisite: "build", summary: "Test." },
+        { library: { build: "library-build" }, site: { build: "site-build", test: "site-test" } },
+      );
+
+      expect(seen["site-build"]?.lock?.pid).toBe(process.pid);
+      expect(seen["site-test"]).toEqual({ env: null, lock: null });
+    });
+  });
+
   describe("server records", () => {
     /**
      * Runs `hub dev` for a site in a fresh Git repository, whose build of a dependency and
@@ -494,6 +593,56 @@ describe("createScriptCommand", () => {
 
     it("shouldRemoveTheRecordWhenTheServerExits", async () => {
       expect((await runDev()).remaining).toEqual([]);
+    });
+
+    it("shouldReportAServerStoppedByHubStopAsStoppedRatherThanFailed", async () => {
+      const root = mkdtempSync(join(tmpdir(), "hub-records-"));
+      try {
+        execFileSync("git", ["init", "--quiet"], { cwd: root });
+        const servers = join(root, ".git", "codenhub", "servers");
+        // Stands in for `hub stop`: marks its own record as stopping, then ends as a stopped process does.
+        const server = join(root, "server.mjs");
+        writeFileSync(
+          server,
+          [
+            'import { readdirSync, readFileSync, writeFileSync } from "node:fs";',
+            `const servers = ${JSON.stringify(servers)};`,
+            "for (const name of readdirSync(servers)) {",
+            "  const file = `${servers}/${name}`;",
+            '  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), stopping: true }));',
+            "}",
+            "process.exit(1);",
+          ].join("\n"),
+        );
+        const site: WorkspacePackage = {
+          ...createPackage("site", "apps/site", []),
+          directory: root,
+          scripts: { dev: `"${process.execPath}" "${server}"` },
+        };
+        const lines: string[] = [];
+        const ended: unknown[] = [];
+        const exitCode = await createScriptCommand({ isInteractive: true, name: "dev", summary: "Run dev." }).run({
+          events: { ...createEventOutput(() => undefined).events!, packageEnd: (event) => ended.push(event) },
+          options: parseArguments(["dev"]).options,
+          passthrough: [],
+          reporter: createReporter({
+            useColor: false,
+            write: (line) => lines.push(line),
+            writeError: (line) => lines.push(line),
+          }),
+          selection: { isImplicit: false, targets: [{ package: site, paths: [] }], unownedPaths: [] },
+          tokens: [],
+          workspace: { packages: [site], root },
+        });
+
+        expect(exitCode).toBe(0);
+        expect(lines.join("\n")).toContain("site › dev was stopped by `hub stop`.");
+        expect(lines.join("\n")).not.toMatch(/FAIL|failed/);
+        expect(ended).toMatchObject([{ package: "site", status: "passed" }]);
+        expect(readdirSync(servers)).toEqual([]);
+      } finally {
+        rmSync(root, { force: true, recursive: true });
+      }
     });
 
     it("shouldRemoveTheRecordWhenHubIsInterrupted", async () => {

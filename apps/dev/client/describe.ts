@@ -1,4 +1,6 @@
 import type {
+  AppState,
+  GitHubState,
   PackageInfo,
   PullRequest,
   ReleaseCheck,
@@ -6,9 +8,14 @@ import type {
   Run,
   RunStep,
   Server,
+  ServersState,
+  SizeRecord,
+  SourceBreakdown,
   Worktree,
 } from "../shared/types.ts";
-import type { ServerRow } from "./model.ts";
+import type { RefreshResult } from "./api.ts";
+import type { OverviewCounts, ServerRow } from "./model.ts";
+import type { View } from "./route.ts";
 
 /** A package's name without its scope, as labels and commit scopes write it: `@codenhub/styles` is `styles`. */
 export function shortName(name: string): string {
@@ -245,23 +252,48 @@ export function describeServerRow({ server, started }: ServerRow): string {
   return server === null ? `${started!.package} › ${started!.script}` : describeServer(server);
 }
 
-/** Whether a server listens, starts, or ended, and how. */
-export function describeServerState({ server, started }: ServerRow): Status {
+/** Each state a server row can be in, which `describeServerState` words. */
+const SERVER_STATUS = {
+  listening: ({ server }: ServerRow): Status => ({
+    kind: "live",
+    text: server!.ports.map((port) => `:${port}`).join(", "),
+  }),
+  starting: (): Status => ({ kind: "pending", text: "Starting" }),
+  stopped: (): Status => ({ kind: "muted", text: "Stopped" }),
+  ended: (): Status => ({ kind: "muted", text: "Ended" }),
+  // No exit code means it could not start or a signal ended it, which a stop from the app never reports.
+  "ended without code": (): Status => ({ kind: "danger", text: "Ended without an exit code" }),
+  "ended with code": ({ started }: ServerRow): Status => ({
+    kind: "danger",
+    text: `Ended with code ${started!.exitCode}`,
+  }),
+} as const;
+
+export type ServerState = keyof typeof SERVER_STATUS;
+
+/** Every state a server row can be in, so a check can ask that each one is shown somewhere. */
+export const SERVER_STATES = Object.keys(SERVER_STATUS) as ServerState[];
+
+/** Which state a server row is in: listening, starting, or ended, and how. */
+export function serverStateOf({ server, started }: ServerRow): ServerState {
   if (server !== null && server.ports.length > 0) {
-    return { kind: "live", text: server.ports.map((port) => `:${port}`).join(", ") };
+    return "listening";
   }
-  if (started !== null && started.exitedAt !== null) {
-    return started.isStopped
-      ? { kind: "muted", text: "Stopped" }
-      : started.exitCode === 0
-        ? { kind: "muted", text: "Ended" }
-        : // No exit code means it could not start or a signal ended it, which a stop from the app never reports.
-          {
-            kind: "danger",
-            text: started.exitCode === null ? "Ended without an exit code" : `Ended with code ${started.exitCode}`,
-          };
+  if (started === null || started.exitedAt === null) {
+    return "starting";
   }
-  return { kind: "pending", text: "Starting" };
+  if (started.isStopped) {
+    return "stopped";
+  }
+  if (started.exitCode === 0) {
+    return "ended";
+  }
+  return started.exitCode === null ? "ended without code" : "ended with code";
+}
+
+/** Whether a server listens, starts, or ended, and how. */
+export function describeServerState(row: ServerRow): Status {
+  return SERVER_STATUS[serverStateOf(row)](row);
 }
 
 /** A run as the command it is, such as `hub test styles`. */
@@ -269,19 +301,46 @@ export function describeRun(run: Pick<Run, "command" | "packages">): string {
   return `hub ${run.command} ${run.packages.length === 0 ? "(all packages)" : run.packages.map(shortName).join(" ")}`;
 }
 
-/** Whether a run is under way, with its progress, or how it ended. */
-export function describeRunState(run: Pick<Run, "exitedAt" | "exitCode" | "isStopped" | "steps">): Status {
+type RunFacts = Pick<Run, "exitedAt" | "exitCode" | "isStopped" | "steps">;
+
+/** Each state a run can be in, which `describeRunState` words. */
+const RUN_STATUS = {
+  // Before its first step, and for the whole of a run that reports none, such as a release readiness check.
+  running: (): Status => ({ kind: "pending", text: "Running" }),
+  "running steps": ({ steps }: RunFacts): Status => {
+    const done = steps.filter(({ status }) => status !== "running").length;
+    return { kind: "pending", text: `Running, ${done} of ${steps.length} done` };
+  },
+  // The app marks a run stopped at once, and ends it when its process exits.
+  stopping: (): Status => ({ kind: "pending", text: "Stopping" }),
+  stopped: (): Status => ({ kind: "muted", text: "Stopped" }),
+  passed: (): Status => ({ kind: "success", text: "Passed" }),
+  "failed without code": (): Status => ({ kind: "danger", text: "Failed" }),
+  "failed with code": ({ exitCode }: RunFacts): Status => ({ kind: "danger", text: `Failed with code ${exitCode}` }),
+} as const;
+
+export type RunState = keyof typeof RUN_STATUS;
+
+/** Every state a run can be in, so a check can ask that each one is shown somewhere. */
+export const RUN_STATES = Object.keys(RUN_STATUS) as RunState[];
+
+/** Which state a run is in: under way, stopping, or how it ended. */
+export function runStateOf(run: RunFacts): RunState {
   if (run.exitedAt === null) {
-    const done = run.steps.filter(({ status }) => status !== "running").length;
-    const progress = run.steps.length === 0 ? "" : `, ${done} of ${run.steps.length} done`;
-    return { kind: "pending", text: `Running${progress}` };
+    return run.isStopped ? "stopping" : run.steps.length === 0 ? "running" : "running steps";
   }
   if (run.isStopped) {
-    return { kind: "muted", text: "Stopped" };
+    return "stopped";
   }
-  return run.exitCode === 0
-    ? { kind: "success", text: "Passed" }
-    : { kind: "danger", text: run.exitCode === null ? "Failed" : `Failed with code ${run.exitCode}` };
+  if (run.exitCode === 0) {
+    return "passed";
+  }
+  return run.exitCode === null ? "failed without code" : "failed with code";
+}
+
+/** Whether a run is under way, with its progress, or how it ended. */
+export function describeRunState(run: RunFacts): Status {
+  return RUN_STATUS[runStateOf(run)](run);
 }
 
 /** How one package's script in a run stands. */
@@ -377,3 +436,297 @@ export function describeDocumentation(info: Pick<PackageInfo, "documentation" | 
 /** Why an action button is disabled when the page has no token. */
 export const NO_TOKEN =
   "Open the app from the address it printed, which carries its token, to start or stop servers and checks, or open the editor.";
+
+/** Turns actions off: why, when the page has no token, or `null` when it has one. */
+export function describeActionBlock(token: string | null): string | null {
+  return token === null ? NO_TOKEN : null;
+}
+
+/**
+ * Something a view says about a source of its data instead of, or above, what it read: why it cannot
+ * be read (`info`, expected), that its last read failed (`danger`, with `title` to set apart), or that
+ * the first read is under way (`pending`).
+ */
+export interface Notice {
+  tone: "info" | "danger" | "pending";
+  title: string | null;
+  text: string;
+}
+
+const LAST_READ = " What shows is what was last read.";
+
+/**
+ * Why a worktree shows no packages, or that it shows old ones; `null` when they read fine. Packages that
+ * cannot be read here can be seen from the main checkout, which `offersMainCheckout` says.
+ */
+export function describePackagesNotice(
+  worktree: Pick<Worktree, "isMain" | "isReading" | "packages" | "packagesError" | "packagesUnavailable">,
+  worktrees: readonly Pick<Worktree, "isMain">[],
+): (Notice & { offersMainCheckout: boolean }) | null {
+  const notice = packagesNotice(worktree);
+  return notice === null
+    ? null
+    : {
+        ...notice,
+        offersMainCheckout: notice.tone === "info" && !worktree.isMain && worktrees.some(({ isMain }) => isMain),
+      };
+}
+
+function packagesNotice(
+  worktree: Pick<Worktree, "isReading" | "packages" | "packagesError" | "packagesUnavailable">,
+): Notice | null {
+  if (worktree.packagesUnavailable !== null) {
+    return { text: worktree.packagesUnavailable, title: null, tone: "info" };
+  }
+  if (worktree.packagesError !== null) {
+    return {
+      text: `${worktree.packagesError}${worktree.packages === null ? "" : LAST_READ}`,
+      title: "Packages could not be read.",
+      tone: "danger",
+    };
+  }
+  if (worktree.packages === null && worktree.isReading) {
+    return { text: "Reading packages", title: null, tone: "pending" };
+  }
+  return null;
+}
+
+/** That GitHub could not be read, or is being read for the first time; `null` once it was read. */
+export function describeGitHubNotice(
+  github: Pick<GitHubState, "error" | "issues" | "pullRequests" | "readAt">,
+): Notice | null {
+  if (github.error !== null) {
+    const isKept = github.pullRequests.length + github.issues.length > 0;
+    return { text: `${github.error}${isKept ? LAST_READ : ""}`, title: "GitHub could not be read.", tone: "danger" };
+  }
+  return github.readAt === null ? { text: "Reading GitHub", title: null, tone: "pending" } : null;
+}
+
+/** Why servers cannot be listed, that the last listing failed, or that the first is under way; `null` once listed. */
+export function describeServersNotice(
+  servers: Pick<ServersState, "error" | "readAt" | "servers" | "unavailable">,
+): Notice | null {
+  if (servers.unavailable !== null) {
+    return { text: servers.unavailable, title: null, tone: "info" };
+  }
+  if (servers.error !== null) {
+    const kept = servers.servers.length === 0 ? "" : " What shows is what was last listed.";
+    return { text: `${servers.error}${kept}`, title: "Servers could not be listed.", tone: "danger" };
+  }
+  return servers.readAt === null ? { text: "Listing servers", title: null, tone: "pending" } : null;
+}
+
+/** What the server list says when `hasNoServers` holds. */
+export const NO_SERVERS = "No development server is running.";
+
+/** A count beside a view's name, hidden at zero, with what it counts and its tone. */
+export interface Count {
+  count: number;
+  title: string;
+  tone: "danger" | "warning" | null;
+}
+
+/** The count beside each view's name, from the whole state and the worktree selected. */
+export function describeSidebar(
+  state: Pick<AppState, "attention" | "github" | "runs" | "servers">,
+  worktree: Pick<Worktree, "packages">,
+): Record<"overview" | "packages" | "github" | "servers" | "runs", Count> {
+  const { attention, github } = state;
+  const running = state.runs.filter(({ exitedAt }) => exitedAt === null).length;
+  return {
+    github: {
+      count: github.pullRequests.length + github.issues.length,
+      title: `${github.pullRequests.length} pull requests and ${github.issues.length} issues open`,
+      tone: null,
+    },
+    overview: {
+      count: attention.length,
+      title: `${attention.length} item(s) need attention`,
+      tone: attention.some(({ severity }) => severity === "error") ? "danger" : "warning",
+    },
+    packages: { count: worktree.packages?.length ?? 0, title: "Packages this worktree's hub reports", tone: null },
+    runs: { count: running, title: `${running} check(s) running`, tone: null },
+    servers: {
+      count: state.servers.servers.length,
+      title: "Development servers running on this machine",
+      tone: null,
+    },
+  };
+}
+
+/** One figure of the overview, and the view that shows what it counts. */
+export interface Tile {
+  label: string;
+  value: string;
+  detail: string;
+  tone: "warning" | null;
+  view: "packages" | "github";
+}
+
+/** The overview's figures, as `overviewCounts` counts them. */
+export function describeOverviewTiles(counts: OverviewCounts): Tile[] {
+  const { github, packages } = counts;
+  const notRead = "–";
+  return [
+    {
+      detail:
+        packages === null
+          ? "Not read here"
+          : `${packages.published} published, ${packages.total - packages.published} internal`,
+      label: "Packages",
+      tone: null,
+      value: packages === null ? notRead : String(packages.total),
+      view: "packages",
+    },
+    {
+      detail: counts.unreleased === 0 ? "Every version carries its changes" : "Commits the version does not carry yet",
+      label: "Changed since release",
+      tone: counts.isUnreleasedWarning ? "warning" : null,
+      value: packages === null ? notRead : String(counts.unreleased),
+      view: "packages",
+    },
+    {
+      detail:
+        counts.workedOn === 0
+          ? "No branch changes a package"
+          : `By ${counts.branches} branch${counts.branches === 1 ? "" : "es"}`,
+      label: "Being worked on",
+      tone: null,
+      value: String(counts.workedOn),
+      view: "packages",
+    },
+    {
+      detail: github === null ? "Not read yet" : `${github.drafts} drafts`,
+      label: "Pull requests",
+      tone: null,
+      value: github === null ? notRead : String(github.pullRequests),
+      view: "github",
+    },
+    {
+      detail: github === null ? "Not read yet" : "Open on GitHub",
+      label: "Issues",
+      tone: null,
+      value: github === null ? notRead : String(github.issues),
+      view: "github",
+    },
+  ];
+}
+
+/**
+ * What to ask before stopping a server, naming what it runs, its ports, and its process.
+ * @param where The worktree it runs in, as the page names it.
+ */
+export function describeStopServer(server: Server, where: string): string {
+  const ports = server.ports.length === 0 ? "" : ` on ${server.ports.map((port) => `:${port}`).join(", ")}`;
+  return `Stop ${describeServer(server)}${ports} in ${where}?\n\nThis ends process ${server.pid} and every process it started.`;
+}
+
+/** What to ask before stopping a run. */
+export function describeStopRun(run: Pick<Run, "command" | "packages">): string {
+  return `Stop ${describeRun(run)}?\n\nThis ends the run and every process it started.`;
+}
+
+/** Bytes of each part, largest first and at most three, such as `a.ts 4 B, b.ts 3 B`. */
+function describeBreakdown(files: SourceBreakdown | undefined): string {
+  return Object.entries(files ?? {})
+    .sort(([, a], [, b]) => b.bytes - a.bytes)
+    .slice(0, 3)
+    .map(([file, { bytes }]) => `${file} ${formatBytes(bytes)}`)
+    .join(", ");
+}
+
+/** One entrypoint of a whole size record, as the page lists it. */
+export interface SizeRecordEntry {
+  subpath: string;
+  /** Each export imported alone, largest gzipped first, with its three largest sources. */
+  exports: { name: string; minified: number; gzip: number; sources: string }[];
+  /** Each source file, largest first, with its first three declarations as recorded. */
+  sources: { file: string; bytes: number; declarations: string }[];
+}
+
+/** A whole size record as the page lists it, entrypoint by entrypoint. */
+export function describeSizeRecord(record: SizeRecord): SizeRecordEntry[] {
+  return Object.entries(record.entrypoints).map(([subpath, entry]) => ({
+    exports: Object.entries(entry.exports ?? {})
+      .sort(([, a], [, b]) => b.gzip - a.gzip)
+      .map(([name, cost]) => ({
+        gzip: cost.gzip,
+        minified: cost.minified,
+        name,
+        sources: describeBreakdown(cost.files),
+      })),
+    sources: Object.entries(entry.files ?? {})
+      .sort(([, a], [, b]) => b.bytes - a.bytes)
+      .map(([file, { bytes, declarations }]) => ({
+        bytes,
+        // As recorded, which `hub` writes largest first.
+        declarations: Object.entries(declarations ?? {})
+          .slice(0, 3)
+          .map(([declaration, size]) => `${declaration} ${formatBytes(size)}`)
+          .join(", "),
+        file,
+      })),
+    subpath,
+  }));
+}
+
+/**
+ * The version npm serves for a public package, faint when it is not the worktree's own; `null` for a
+ * private package.
+ */
+export function describeRegistryStatus(
+  info: Pick<PackageInfo, "isPrivate" | "package" | "version">,
+  versions: Readonly<Record<string, string | null>>,
+): Status | null {
+  const text = describeRegistry(info, versions);
+  return text === null ? null : { kind: text === info.version ? "plain" : "faint", text };
+}
+
+/**
+ * Another worktree's version of a package, muted when it is the version of the worktree seen from, so a
+ * branch's change to it stands out.
+ * @param seen The version in the worktree seen from, or `undefined` when it does not report the package.
+ */
+export function describeVersionAgainst(version: string | null, seen: string | null | undefined): Status {
+  return { kind: version === seen ? "muted" : "plain", text: version ?? "" };
+}
+
+/** Whether a run's page lists its steps, or says why it cannot. */
+export function describeRunSteps(run: Pick<Run, "hasSteps" | "steps">): { notice: string | null; showsSteps: boolean } {
+  if (run.hasSteps === false) {
+    return {
+      notice: "This worktree's hub predates --events, so the run shows its output without each package's progress.",
+      showsSteps: false,
+    };
+  }
+  // A release readiness check reports no steps for its whole life, and says nothing about it.
+  return { notice: null, showsSteps: run.steps.length > 0 };
+}
+
+const REFRESH_FAILURES: Record<Exclude<RefreshResult, "accepted">, string> = {
+  failed: "Refresh failed",
+  origin: "Refresh refused",
+  unreachable: "App unreachable",
+};
+
+/** Why a refresh did not happen, for the connection's status; `null` when it did. */
+export function describeRefresh(outcome: RefreshResult): string | null {
+  return outcome === "accepted" ? null : REFRESH_FAILURES[outcome];
+}
+
+const VIEW_TITLES = {
+  github: "Issues & PRs",
+  output: "Output",
+  overview: "Overview",
+  packages: "Packages",
+  run: "Check",
+  runs: "Checks",
+  servers: "Servers",
+} as const;
+
+/** The document's title for a view: its subject, then the worktree when it is not the main checkout. */
+export function describeTitle(view: View, worktree: Pick<Worktree, "branch" | "head" | "isMain"> | undefined): string {
+  const subject = view.name === "package" ? view.package : VIEW_TITLES[view.name];
+  const where = worktree === undefined || worktree.isMain ? "" : `, ${describeWorktree(worktree)}`;
+  return `${subject}${where}, CodenHub dev`;
+}

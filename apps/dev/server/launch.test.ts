@@ -1,8 +1,10 @@
+import { EventEmitter } from "node:events";
+import { constants } from "node:os";
 import { join } from "node:path";
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-import { createOutputLog, spawnChild } from "./launch.ts";
+import { createOutputLog, spawnChild, stopOnSignals } from "./launch.ts";
 
 describe("spawnChild", () => {
   it("ends once, saying why, when the program cannot start", async () => {
@@ -64,5 +66,50 @@ describe("createOutputLog", () => {
     stop();
     log.append("c\n");
     expect(batches).toEqual([["a", "b"]]);
+  });
+});
+
+describe("stopOnSignals", () => {
+  function setup(platform: NodeJS.Platform) {
+    const host = Object.assign(new EventEmitter(), { exit: vi.fn(), platform });
+    let finish = (): void => {};
+    const stop = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)));
+    stopOnSignals(stop, host);
+    return { finish: () => finish(), host, stop };
+  }
+
+  it.each([
+    ["linux", ["SIGINT", "SIGTERM", "SIGHUP"]],
+    ["win32", ["SIGINT", "SIGTERM", "SIGHUP", "SIGBREAK"]],
+  ] as const)("listens on %s for %j", (platform, signals) => {
+    const { host } = setup(platform);
+    expect(host.eventNames().sort()).toEqual([...signals].sort());
+  });
+
+  it("stops what the app started, then exits with 128 plus the signal's number", async () => {
+    const { finish, host, stop } = setup("linux");
+    host.emit("SIGTERM", "SIGTERM");
+    expect(stop).toHaveBeenCalledTimes(1);
+    expect(host.exit).not.toHaveBeenCalled();
+
+    finish();
+    await vi.waitFor(() => expect(host.exit).toHaveBeenCalledWith(128 + constants.signals.SIGTERM));
+  });
+
+  it("exits at once on a second signal while stopping", () => {
+    const { host, stop } = setup("linux");
+    host.emit("SIGINT", "SIGINT");
+    host.emit("SIGINT", "SIGINT");
+    expect(stop).toHaveBeenCalledTimes(1);
+    expect(host.exit).toHaveBeenCalledWith(128 + constants.signals.SIGINT);
+  });
+
+  it("exits even when stopping fails", async () => {
+    const host = Object.assign(new EventEmitter(), { exit: vi.fn(), platform: "linux" as const });
+    stopOnSignals(async () => {
+      throw new Error("taskkill failed");
+    }, host);
+    host.emit("SIGHUP", "SIGHUP");
+    await vi.waitFor(() => expect(host.exit).toHaveBeenCalledWith(128 + constants.signals.SIGHUP));
   });
 });

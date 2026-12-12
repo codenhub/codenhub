@@ -184,6 +184,20 @@ export async function readTagsStamp(root: string, run: Runner): Promise<string> 
 }
 
 /**
+ * Identifies the branches every worktree is compared with, `origin/main` and `main`, whose moves change which
+ * files a branch changed though nothing in the worktree moved, such as once the branch is merged and fetched.
+ * @returns Each one's name and target, or `""` when git cannot list them.
+ */
+export async function readComparedStamp(root: string, run: Runner): Promise<string> {
+  const result = await run(
+    "git",
+    ["for-each-ref", "--format=%(objectname) %(refname)", "refs/remotes/origin/main", "refs/heads/main"],
+    root,
+  );
+  return result.isSuccess ? result.stdout : "";
+}
+
+/**
  * Finds the folder every worktree of a clone shares: refs, the linked worktrees' own git folders,
  * and the registry of servers `hub` started.
  * @returns Its absolute path, or `null` when git cannot say.

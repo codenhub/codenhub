@@ -6,6 +6,7 @@ import { gzipSync } from "node:zlib";
 
 import { rolldown, VERSION, type OutputChunk, type Plugin } from "rolldown";
 
+import { withBuildLock } from "../process/build-lock.ts";
 import { execute } from "../process/execute.ts";
 import type { WorkspacePackage } from "../workspace/discover.ts";
 import type { SizeCheck } from "./readiness.ts";
@@ -176,7 +177,9 @@ export async function measurePackage(
   workspacePackage: WorkspacePackage,
   options: MeasureOptions = {},
 ): Promise<SizeReport> {
-  const built = await (options.build ?? runBuild)(workspacePackage, options.timeoutMs);
+  const built = await withBuildLock(workspacePackage.directory, async () =>
+    (options.build ?? runBuild)(workspacePackage, options.timeoutMs),
+  );
   if (built.didTimeOut === true) {
     // A build killed at the timeout is not a compile failure, and its partial
     // output would read like one.

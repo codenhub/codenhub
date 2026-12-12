@@ -332,6 +332,23 @@ export async function stopProcessTreeAndWait(processId: number): Promise<boolean
 }
 
 /**
+ * Stops exactly the processes named, each by its ID, without asking the system to find their
+ * children, and waits for them to exit, for a caller that has already read which processes a
+ * tree holds. On Windows each is ended at once; elsewhere each is asked to stop, and what is
+ * still running after the grace period is killed.
+ * @param processIds Processes to stop, in the order to stop them, such as children first.
+ * @returns Whether every one of them is gone, within a few seconds of being killed.
+ */
+export async function stopProcessesAndWait(processIds: readonly number[]): Promise<boolean> {
+  // On Windows a signal ends the process outright, so there is no grace period to wait out.
+  signalAll(processIds, "SIGTERM");
+  if (process.platform !== "win32" && !(await waitForExit(processIds, FORCE_KILL_GRACE_MS))) {
+    signalAll(processIds, "SIGKILL");
+  }
+  return waitForExit(processIds, STOPPED_CONFIRM_MS);
+}
+
+/**
  * Runs a command to completion.
  *
  * The process tree is killed when `timeoutMs` elapses, which prevents a hanging
