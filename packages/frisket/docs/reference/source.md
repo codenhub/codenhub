@@ -42,7 +42,7 @@ export declare function findClasses(content: string, known: ClassSet): Generator
 
 Yields each class `known` holds that the content names, as often as it names it.
 
-Content is read as text and never run, as Tailwind reads it: every run of characters a class name can hold is a word, and a word counts when it is a known class. A word that is not one is read again by its parts around each colon, so Svelte's `class:primary={isPrimary}` and a Ruby `btn: true` are found. A word may hold a dot or a slash, for a class such as `px-1.5` or `w-1/2`; one that is not a class is read again by its parts around each, so `styles.btn` finds `btn`. No class starts or ends with either, so one at an end is punctuation, as the full stop in `// keeps px-1.5.`, and is left off first.
+Content is read as text and never run, as Tailwind reads it. Each run of text between spaces counts first, whole, without the quotes, commas, semicolons, and braces around it, as a `class` attribute separates its classes, so `w-[calc(100%-2rem)]`, `!mt-0`, `@lg:flex`, and `café` are found. Otherwise every run of characters a class name commonly holds is a word, and a word counts when it is a known class. A word that is not one is read again by its parts around each colon, so Svelte's `class:primary={isPrimary}` and a Ruby `btn: true` are found. A word may hold a dot or a slash, for a class such as `px-1.5` or `w-1/2`; one that is not a class is read again by its parts around each, so `styles.btn` finds `btn`. No class starts or ends with either, so one at an end is punctuation, as the full stop in `// keeps px-1.5.`, and is left off first.
 
 ### format
 

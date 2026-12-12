@@ -19,6 +19,22 @@ describe("findClasses", () => {
     expect(found(content)).toEqual(names);
   });
 
+  it.each([
+    ["an arbitrary value", "w-[calc(100%-2rem)]"],
+    ["an arbitrary variant", "[&>svg]:size-4"],
+    ["a custom property shorthand", "bg-(--brand)"],
+    ["a leading important modifier", "!mt-0"],
+    ["a trailing important modifier", "mt-1!"],
+    ["a container query variant", "@lg:flex"],
+    ["a variant with a value", "data-[state=open]:block"],
+    ["a name with a letter outside ASCII", "café"],
+  ])("finds %s, whole between spaces", (_case, name) => {
+    const classes = new Set([name, "btn"]);
+
+    expect([...findClasses(`btn ${name}\n${name}`, classes)]).toEqual(["btn", name, name]);
+    expect([...findClasses(`{"class": "${name}", 'x': '${name}'}`, classes)]).toEqual([name, name]);
+  });
+
   it("finds nothing in a word that only holds a known class", () => {
     expect(found("buttons btn-group")).toEqual([]);
   });
@@ -27,6 +43,13 @@ describe("findClasses", () => {
     const start = performance.now();
 
     expect(found(`${".".repeat(100_000)}x btn`)).toEqual(["btn"]);
+    expect(performance.now() - start).toBeLessThan(1000);
+  });
+
+  it("reads a long run of quotes inside a word in linear time", () => {
+    const start = performance.now();
+
+    expect(found(`a${'"'.repeat(100_000)}a btn`)).toEqual(["btn"]);
     expect(performance.now() - start).toBeLessThan(1000);
   });
 });
