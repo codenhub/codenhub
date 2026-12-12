@@ -29,8 +29,8 @@ function sources(stopped: number[] = []): Partial<ServerSources> {
     findServersDirectory: () => undefined,
     readSystem: async () => system,
     readWorktrees: async () => ["/repo"],
-    stopProcessTree: async (pid) => {
-      stopped.push(pid);
+    stopProcesses: async (pids) => {
+      stopped.push(...pids);
       return true;
     },
   };
@@ -107,6 +107,32 @@ describe("hub stop", () => {
     const result = await run(createStopCommand(sources(stopped)), ["200"]);
     expect(result.exitCode).toBe(EXIT_SUCCESS);
     expect(stopped).toEqual([200]);
+  });
+
+  it("stops exactly the processes the listing put in the server's tree, children first", async () => {
+    const tree: SystemSnapshot = {
+      listening: [{ pid: 202, port: 4321 }],
+      processes: [
+        { command: "cmd.exe /d /s /c pnpm run dev", pid: 200, ppid: 1, startedAt: 1000 },
+        { command: "pnpm run dev", pid: 201, ppid: 200, startedAt: 1100 },
+        { command: "node /repo/node_modules/vite/bin/vite.js", pid: 202, ppid: 201, startedAt: 1200 },
+        // Started before 200, by an earlier process that held its ID: not part of the tree.
+        { command: "node /repo/agent.js", pid: 203, ppid: 200, startedAt: 500 },
+        { command: "node /repo/agent-helper.js", pid: 204, ppid: 203, startedAt: 600 },
+      ],
+    };
+    const stopped: number[] = [];
+    const result = await run(createStopCommand({ ...sources(stopped), readSystem: async () => tree }), ["202"]);
+    expect(result.exitCode).toBe(EXIT_SUCCESS);
+    expect(stopped).toEqual([202]);
+
+    const recorded: number[] = [];
+    const root: SystemSnapshot = {
+      listening: [{ pid: 200, port: 4321 }],
+      processes: tree.processes.map((info) => (info.pid === 200 ? { ...info, command: "node /repo/serve.js" } : info)),
+    };
+    await run(createStopCommand({ ...sources(recorded), readSystem: async () => root }), ["200"]);
+    expect(recorded).toEqual([202, 201, 200]);
   });
 
   it("refuses a process the list does not show, such as a database", async () => {
@@ -191,7 +217,7 @@ describe("recorded servers", () => {
       ...sources(),
       findServersDirectory: () => directory,
       readSystem,
-      stopProcessTree: async () => stopped.shift() ?? true,
+      stopProcesses: async () => stopped.shift() ?? true,
     };
   }
 
@@ -213,8 +239,8 @@ describe("recorded servers", () => {
     const stopped: number[] = [];
     const command = createStopCommand({
       ...recordedSources(async () => snapshotOf(700, 60_000)),
-      stopProcessTree: async (pid) => {
-        stopped.push(pid);
+      stopProcesses: async (pids) => {
+        stopped.push(...pids);
         return true;
       },
     });

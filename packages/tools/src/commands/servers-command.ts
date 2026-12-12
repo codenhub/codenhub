@@ -1,8 +1,8 @@
 import { execFile } from "node:child_process";
 
-import { stopProcessTreeAndWait } from "../process/execute.ts";
+import { stopProcessesAndWait } from "../process/execute.ts";
 import { writeMachineResult } from "../reporting/machine-output.ts";
-import { listServers, type Server } from "../servers/list.ts";
+import { descendantsOf, listServers, type Server } from "../servers/list.ts";
 import { readSystem, type SystemSnapshot } from "../servers/processes.ts";
 import {
   findServersDirectory,
@@ -21,8 +21,8 @@ export interface ServerSources {
   readWorktrees: (root: string) => Promise<string[]>;
   /** Folder of recorded servers, or `undefined` outside a Git repository. */
   findServersDirectory: (root: string) => string | undefined;
-  /** Stops a process tree; resolves to whether its root process is gone. */
-  stopProcessTree: (pid: number) => Promise<boolean>;
+  /** Stops these processes, in this order; resolves to whether they are all gone. */
+  stopProcesses: (pids: readonly number[]) => Promise<boolean>;
 }
 
 async function readWorktrees(root: string): Promise<string[]> {
@@ -45,10 +45,13 @@ const DEFAULT_SOURCES: ServerSources = {
   findServersDirectory,
   readSystem,
   readWorktrees,
-  stopProcessTree: stopProcessTreeAndWait,
+  stopProcesses: stopProcessesAndWait,
 };
 
-async function gatherServers(root: string, sources: ServerSources): Promise<Server[]> {
+async function gatherServers(
+  root: string,
+  sources: ServerSources,
+): Promise<{ servers: Server[]; system: SystemSnapshot }> {
   const directory = sources.findServersDirectory(root);
   // Read before the snapshot: an entry written while it is taken can name a process it
   // does not show, and would be removed while its server runs.
@@ -63,7 +66,8 @@ async function gatherServers(root: string, sources: ServerSources): Promise<Serv
       removeServerEntry(file);
     }
   }
-  return listServers(entries, system, worktrees, new Set(listCommands().map(({ name }) => name)));
+  const servers = listServers(entries, system, worktrees, new Set(listCommands().map(({ name }) => name)));
+  return { servers, system };
 }
 
 function describe(server: Server): string {
@@ -110,7 +114,7 @@ export function createServersCommand(sources: Partial<ServerSources> = {}): Comm
     run: async (context) => {
       let servers: Server[];
       try {
-        servers = await gatherServers(context.workspace.root, resolved);
+        ({ servers } = await gatherServers(context.workspace.root, resolved));
       } catch (error) {
         return fail(context, "servers", `Could not list servers: ${(error as Error).message}`);
       }
@@ -150,13 +154,13 @@ export function createStopCommand(sources: Partial<ServerSources> = {}): Command
       if (token === undefined || rest.length > 0 || !Number.isInteger(pid) || pid <= 0) {
         return fail(context, "stop", "Name one process ID, as `hub servers` lists it: hub stop <pid>");
       }
-      let servers: Server[];
+      let listing: Awaited<ReturnType<typeof gatherServers>>;
       try {
-        servers = await gatherServers(context.workspace.root, resolved);
+        listing = await gatherServers(context.workspace.root, resolved);
       } catch (error) {
         return fail(context, "stop", `Could not list servers: ${(error as Error).message}`);
       }
-      const server = servers.find((candidate) => candidate.pid === pid);
+      const server = listing.servers.find((candidate) => candidate.pid === pid);
       if (server === undefined) {
         return fail(
           context,
@@ -173,7 +177,10 @@ export function createStopCommand(sources: Partial<ServerSources> = {}): Command
           `Process ${pid} belongs to no worktree of this repository, so \`hub stop\` leaves it running; stop it from the terminal that started it, or with the system's task manager.`,
         );
       }
-      if (!(await resolved.stopProcessTree(pid))) {
+      // The tree as this listing read it, children first, so a process that took the ID of a
+      // parent that exited is never reached by walking the tree again.
+      const tree = [...descendantsOf(pid, listing.system.processes)].reverse();
+      if (!(await resolved.stopProcesses(tree))) {
         return fail(
           context,
           "stop",

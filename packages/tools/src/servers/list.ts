@@ -29,7 +29,13 @@ function isChildOf(child: ProcessInfo, parent: ProcessInfo | undefined): boolean
   return parent?.startedAt === undefined || child.startedAt === undefined || child.startedAt >= parent.startedAt;
 }
 
-function descendantsOf(pid: number, processes: readonly ProcessInfo[]): Set<number> {
+/**
+ * Lists a process and every process it started, by the parent links {@link isChildOf} trusts.
+ * @param pid Root of the tree.
+ * @param processes Every process on the machine.
+ * @returns The root first, then its descendants, each after its parent.
+ */
+export function descendantsOf(pid: number, processes: readonly ProcessInfo[]): Set<number> {
   const byPid = new Map(processes.map((info) => [info.pid, info]));
   const children = new Map<number, number[]>();
   for (const info of processes) {
