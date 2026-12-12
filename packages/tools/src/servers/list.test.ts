@@ -142,6 +142,27 @@ describe("listServers", () => {
       expect(found(hubCommand)).toEqual([13]);
     });
 
+    it("does not credit a recorded server with the ports of a `hub` test run it started", () => {
+      // The development app, recorded as a server, runs a browser check as its child.
+      const devApp: ServerEntry = { ...entry, command: "hub dev apps/dev", package: "dev", pid: 20 };
+      const system: SystemSnapshot = {
+        listening: [
+          { pid: 21, port: 5173 },
+          { pid: 24, port: 5185 },
+        ],
+        processes: [
+          { command: "node C:/repo/node_modules/@codenhub/tools/src/cli.ts dev apps/dev", pid: 20, ppid: 1 },
+          { command: vite, pid: 21, ppid: 20 },
+          { command: "node C:\\repo\\packages\\tools\\src\\cli.ts test:browser @codenhub/theme", pid: 22, ppid: 20 },
+          { command: "node C:/repo/node_modules/@playwright/test/cli.js test", pid: 23, ppid: 22 },
+          { command: vite, pid: 24, ppid: 23 },
+        ],
+      };
+      expect(listServers([devApp], system, ["C:/repo"], HUB_COMMANDS)).toMatchObject([
+        { isRegistered: true, pid: 20, ports: [5173] },
+      ]);
+    });
+
     it("keeps a server whose recorded parent ID a `hub` run took only after it started", () => {
       const system = systemUnder("node C:/repo/node_modules/@codenhub/tools/src/cli.ts test");
       const reused = system.processes.map((info) => (info.pid === 11 ? { ...info, startedAt: 1250 } : info));
