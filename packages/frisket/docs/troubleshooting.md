@@ -26,6 +26,17 @@ Try [`frisket why table`](command.md#why-a-rule-stayed-or-went), `frisket why "#
 
 A rule such as `table { … }`, `#main { … }`, or `[data-state] { … }` ships only when a file `frisket` reads shows the name in its role: a `<table>` tag or a `"table"` string, an `id="main"`, a `data-state` attribute. HTML that only reaches the page at runtime, from a CMS, a database, or a component inside `node_modules`, is never read, and neither is an attribute set through `setAttribute` with a name built at runtime. A comment or prose no longer counts, as [Finding classes](finding-classes.md#each-file-by-its-language) explains. Name it in [`keep`](configuration.md#keep), as `keep: ["table", "#main", "[data-state]"]`, or write it as a string beside the code that renders it.
 
+## A rule is missing only on the built site
+
+If a CMS or a component writes HTML your templates never mention, [check the built pages](command.md#checking-the-built-pages). With `sources` and `content` in your config, run:
+
+```sh
+npm install -D htmlparser2 css-select
+npx frisket check --pages "dist/**/*.html"
+```
+
+If it lists `.article table` and says to keep `"table"`, open the page it names. If the table belongs there, add `"table"` to [`keep`](configuration.md#keep) and rebuild. If the check passes but the rule is still missing, look at the HTML on disk. A table a script inserts after the page loads needs `keep` too.
+
 ## A rule ships that nothing uses
 
 Start with [`frisket why .card`](command.md#why-a-rule-stayed-or-went) with your build's inputs. Follow the file and line it gives you, or check the `keep` entry it names. For a long guest list, ask about one selector, as in `frisket why ".nav .dropdown-menu"`.

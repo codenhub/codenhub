@@ -970,6 +970,163 @@ describe("why", () => {
   });
 });
 
+describe("check", () => {
+  const args = ["check", "site.css", "-c", "app/views/**/*.html"];
+
+  beforeEach(async () => {
+    await mkdir(path.join(project, "dist"));
+    await writeFile(path.join(project, "site.css"), ".btn{color:red}.note:hover{color:blue}.unused{color:gray}");
+    await writeFile(path.join(project, "dist", "index.html"), '<button class="btn note">Save</button>');
+  });
+
+  it("counts pages once, even with two matches and overlapping globs, and writes nothing", async () => {
+    await writeFile(path.join(project, "dist", "post.html"), '<p class="note"></p><p class="note"></p>');
+    await writeFile(
+      path.join(project, "check-writes.mjs"),
+      CONFIG.replace("sources:", 'output: "out.css", report: "report.json", sources:'),
+    );
+    const before = await readdir(project);
+
+    expect(
+      await build(...args, "--config", "check-writes.mjs", "--pages", "dist/index.html", "--pages", "dist/*.html"),
+    ).toBe(1);
+    expect(stderr).toEqual([]);
+    expect(stdout).toEqual([
+      // The source is named as the report names it, relative to the process's folder, which a test does not change.
+      expect.stringMatching(
+        /^\.note:hover \([^)]*site\.css\) matches dist[/\\]index\.html \(2 pages\)\. Add to keep: \["\.note"\]$/,
+      ),
+      "Checked 2 pages: 1 removed selector matches an element.",
+    ]);
+    expect(await readdir(project)).toEqual(before);
+    expect(minify).not.toHaveBeenCalled();
+  });
+
+  it("trims as the config's languages and keep say before it checks", async () => {
+    await writeFile(
+      path.join(project, "frisket.config.mjs"),
+      CONFIG.replace(
+        "sources:",
+        'languages: { ".pug": () => ({ classes: ["card", "prose"], elements: [], ids: [], attributes: [] }) }, keep: [".btn-{primary,danger}", ".prose *"], sources:',
+      ),
+    );
+    await writeFile(
+      path.join(project, "site.css"),
+      ".card{color:red}.btn-danger{color:red}.prose td .cell{color:blue}.gone{color:gray}",
+    );
+    await writeFile(path.join(project, "page.pug"), "p nothing here");
+    await writeFile(
+      path.join(project, "dist", "index.html"),
+      '<p class="card gone"></p><b class="btn-danger"></b><article class="prose"><table><tr><td><i class="cell"></i></td></tr></table></article>',
+    );
+
+    expect(await build("check", "site.css", "-c", "page.pug", "--pages", "dist/*.html")).toBe(1);
+    expect(stdout).toEqual([
+      expect.stringMatching(
+        /^\.gone \([^)]*site\.css\) matches dist[/\\]index\.html \(1 page\)\. Add to keep: \["\.gone"\]$/,
+      ),
+      "Checked 1 page: 1 removed selector matches an element.",
+    ]);
+  });
+
+  it("checks the full nested selector, including inside conditional rules", async () => {
+    await writeFile(
+      path.join(project, "site.css"),
+      ".btn{& > .icon:hover::before{color:red}}.other{.icon{color:blue}}@media print{.print{display:block}}",
+    );
+    await writeFile(path.join(project, "dist", "post.html"), '<div class="btn"><span class="icon print"></span></div>');
+
+    expect(await build(...args, "--pages", "dist/*.html")).toBe(1);
+    expect(stdout).toEqual([
+      expect.stringContaining(":is(.btn) > .icon:hover::before"),
+      expect.stringContaining(".print"),
+      "Checked 2 pages: 2 removed selectors match an element.",
+    ]);
+  });
+
+  it("ignores state, pseudo-elements and unsupported pseudos without losing structure, escapes or quoted values", async () => {
+    await writeFile(
+      path.join(project, "site.css"),
+      [
+        ".note:not(:hover):has(> :is(.tag:focus-visible))",
+        ".note:future-state(x)::part(label)",
+        ".note > :hover",
+        '.md\\:tag[data-label=":hover"]:first-child',
+        ".note:where(:empty)",
+        ".note:not(.note)",
+        '.note[data-label="other"]',
+        ".tag:nth-child(2)",
+        ".tag:disabled",
+        ".tag:checked",
+      ].join(",") + "{color:red}",
+    );
+    await writeFile(
+      path.join(project, "dist", "post.html"),
+      '<div class="note"><input type="checkbox" checked class="tag md:tag" data-label=":hover"></div>',
+    );
+
+    expect(await build(...args, "--pages", "dist/post.html")).toBe(1);
+    expect(stdout).toEqual([
+      expect.stringContaining(".note:not(:hover)"),
+      expect.stringContaining(".note:future-state"),
+      expect.stringContaining(".note > :hover"),
+      expect.stringContaining('.md\\:tag[data-label=":hover"]'),
+      expect.stringContaining(".tag:checked"),
+      "Checked 1 page: 5 removed selectors match an element.",
+    ]);
+  });
+
+  it("succeeds when no removed selector matches, honoring keep and config content", async () => {
+    await writeFile(
+      path.join(project, "check-keeps.mjs"),
+      CONFIG.replace("sources:", 'keep: [".note"], content: ["app/views/**/*.html"], sources:'),
+    );
+    expect(await build("check", "site.css", "--config", "check-keeps.mjs", "--pages", "dist/*.html")).toBe(0);
+    expect(stderr).toEqual([]);
+    expect(stdout).toEqual(["Checked 1 page: 0 removed selectors match an element."]);
+  });
+
+  it.each([
+    [["--output", "app.css"], "--output"],
+    [["--report", "r.json"], "--report"],
+    [["--watch"], "--watch"],
+    [["--no-minify"], "--no-minify"],
+  ])("refuses %j, which only build takes", async (option, name) => {
+    expect(await build(...args, "--pages", "dist/*.html", ...option)).toBe(1);
+    expect(stderr).toEqual([`frisket: ${name} is for frisket build; check writes nothing.`]);
+  });
+
+  it("refuses --pages for build", async () => {
+    expect(
+      await build("build", "site.css", "-c", "app/views/**/*.html", "-o", "app.css", "--pages", "dist/*.html"),
+    ).toBe(1);
+    expect(stderr).toEqual([
+      'frisket: --pages is for frisket check; run "frisket check --pages <glob>" after the build.',
+    ]);
+  });
+
+  it.each([[], ["--pages", " "], ["--pages", "dist/*.html", "--pages", "missing/*.html"]])(
+    "requires each --pages glob to name a file (%j)",
+    async (...pages) => {
+      expect(await build(...args, ...pages)).toBe(1);
+      expect(stderr[0]).toContain(pages.length > 2 ? "missing/*.html" : "--pages");
+      expect(stdout).toEqual([]);
+    },
+  );
+
+  it.each(["css-select", "htmlparser2"])("names the install command without %s", async (peer) => {
+    vi.doMock(peer, () => {
+      throw Object.assign(new Error(`Cannot find package '${peer}'`), { code: "ERR_MODULE_NOT_FOUND" });
+    });
+    try {
+      expect(await build(...args, "--pages", "dist/*.html")).toBe(1);
+      expect(stderr[0]).toContain("npm install -D htmlparser2 css-select");
+    } finally {
+      vi.doUnmock(peer);
+    }
+  });
+});
+
 describe("--watch", () => {
   const WATCHING = "watching for changes; press Ctrl+C to stop.";
   const settled = () => new Promise((resolve) => setTimeout(resolve, 400));
@@ -1456,7 +1613,7 @@ describe("failures", () => {
 
   it("rejects an unknown command", async () => {
     expect(await failureOf("watch", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(
-      'frisket: unknown command "watch"; use "build" or "why".',
+      'frisket: unknown command "watch"; use "build", "why" or "check".',
     );
   });
 
@@ -1772,6 +1929,7 @@ describe("the command", () => {
     expect(result.status).toBe(0);
     expect(result.stdout).toMatch(/^Usage: frisket build /);
     expect(result.stdout).toContain("--config <file>");
+    expect(result.stdout).toContain("frisket check [<stylesheet.css> ...] --pages <glob>");
   });
 
   it("prints the package version with --version", () => {

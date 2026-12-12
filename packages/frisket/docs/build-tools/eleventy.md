@@ -63,6 +63,23 @@ Then build the stylesheet before the site:
 
 Run `npm run build`. `_site/app.css` holds the `.widget` rule and no `.gadget`.
 
+## Check the built pages in CI
+
+A shortcode can write HTML that no template shows. Install the two optional peers once:
+
+```sh
+npm install -D htmlparser2 css-select
+```
+
+Then run [the check](../command.md#checking-the-built-pages) after Eleventy writes the site:
+
+```sh
+npm run build
+npx frisket check --pages "_site/**/*.html"
+```
+
+It reads the same `content` as `frisket build` above and leaves `public/app.css` alone. If a removed selector matches a page, it names the page and what to add to `keep`, and fails the CI step.
+
 ## While you work
 
 Run `npx frisket build --watch` beside `npx eleventy --serve`. Eleventy follows the stylesheet it copies, so each new stylesheet reaches the browser on its own. Two terminals work, or one script with [`concurrently`](https://www.npmjs.com/package/concurrently), which runs both on every system:

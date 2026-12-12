@@ -5,6 +5,7 @@ import { parseArgs } from "node:util";
 
 import { findFiles, readFiles, UnmatchedEntryError } from "@codenhub/file-scanner";
 
+import { loadPeers, type Match, matchPages, type RemovedSelector } from "./check.ts";
 import {
   ask,
   checkConfig,
@@ -32,7 +33,7 @@ import {
   writeReport,
 } from "./report.ts";
 import { type Config, css as stylesheet, loadStylesheets, type Source, stylesheetOf } from "./source.ts";
-import { eachSelector, type Found, format, parse } from "./tree.ts";
+import { eachSelector, type Found, format, type OnDrop, parse } from "./tree.ts";
 import { dropUnreferenced, kindsOf, type UnreferencedKind } from "./unreferenced.ts";
 import { folderOf, watch } from "./watch.ts";
 import { explain, type FileShown, parseQuery, type Query, showsUnclaimed, type SourceOutcome } from "./why.ts";
@@ -54,6 +55,7 @@ const CHS_HEAD = /^\s*(?:\/\*! tailwindcss [^*]*\*\/\s*)?\/\*! @codenhub\/styles
 
 const USAGE = `Usage: ${BIN} build [<stylesheet.css> ...] [--content <glob> ...] [--output <file>] [options]
        ${BIN} why <query> [<stylesheet.css> ...] [--content <glob> ...] [options]
+       ${BIN} check [<stylesheet.css> ...] --pages <glob> [--content <glob> ...] [options]
 
 build writes one stylesheet from the sources a config file lists, and the
 stylesheets the command names, holding only the classes the project's files
@@ -63,9 +65,15 @@ why reads the same inputs and writes nothing. It says where the project shows
 the query, a name such as .card, table, #main, or [data-state], or a whole
 quoted selector, and which rules naming it were kept or dropped, and why.
 
+check runs the same trim without writing anything, and fails if a selector it
+removes matches an element of a built page. It needs htmlparser2 and
+css-select installed.
+
 Options:
   -c, --content <glob>   Files to read for classes, relative to the current
                          directory, added to the config's content. Repeat for
+                         more globs. Quote each glob.
+  --pages <glob>         Built HTML pages to check, for check only. Repeat for
                          more globs. Quote each glob.
   -o, --output <file>    Stylesheet to write, in place of the config's output.
                          Parent directories are created.
@@ -81,8 +89,11 @@ Options:
   --version              Show the version.`;
 
 interface CommandOptions {
-  /** What `why` asks about, or nothing for `build`. */
+  command: "build" | "why" | "check";
+  /** What `why` asks about, or nothing for the other commands. */
   query: Query | undefined;
+  /** `--pages`, the built pages `check` reads. */
+  pages: string[];
   /** The stylesheets the command names, trimmed after the config's sources. */
   stylesheets: string[];
   content: string[];
@@ -103,6 +114,8 @@ export async function run(argv: readonly string[], io: CliIo): Promise<number> {
       io.stdout(USAGE);
     } else if (parsed === "version") {
       io.stdout(readVersion());
+    } else if (parsed.command === "check") {
+      return await checkAndTell(parsed, io);
     } else if (parsed.query !== undefined) {
       for (const line of await explainQuery(parsed, parsed.query, io)) {
         io.stdout(line);
@@ -216,8 +229,8 @@ function parseCommandLine(argv: readonly string[]): CommandOptions | "help" | "v
   if (command === undefined) {
     throw new Error(`missing command; run "${BIN} build --content <glob> --output <file>".`);
   }
-  if (command !== "build" && command !== "why") {
-    throw new Error(`unknown command "${command}"; use "build" or "why".`);
+  if (command !== "build" && command !== "why" && command !== "check") {
+    throw new Error(`unknown command "${command}"; use "build", "why" or "check".`);
   }
 
   const query = command === "why" ? parseQuery(args[0]) : undefined;
@@ -249,6 +262,36 @@ function parseCommandLine(argv: readonly string[]): CommandOptions | "help" | "v
     throw new Error("--report is given more than once; name one file to write.");
   }
 
+  if (command === "check") {
+    const buildOnly = ["output", "report", "watch", "no-minify"].find((name) => count(name) > 0);
+
+    if (buildOnly !== undefined) {
+      throw new Error(`--${buildOnly} is for ${BIN} build; check writes nothing.`);
+    }
+
+    const pages = values.pages ?? [];
+
+    // A quoted variable left empty, as in `--pages "$PAGES"`, would name the working directory.
+    if (pages.length === 0 || pages.some((entry) => entry.trim() === "")) {
+      throw new Error(
+        'missing --pages; name the HTML your build wrote, as in --pages "dist/**/*.html", after building the site.',
+      );
+    }
+
+    return {
+      ...BUILD_DEFAULTS,
+      command,
+      query: undefined,
+      pages,
+      stylesheets,
+      content: values.content ?? [],
+      config: values.config,
+    };
+  }
+  if (count("pages") > 0) {
+    throw new Error(`--pages is for ${BIN} check; run "${BIN} check --pages <glob>" after the build.`);
+  }
+
   const report = values.report?.trim();
 
   if (report === "" || report === "-") {
@@ -267,7 +310,9 @@ function parseCommandLine(argv: readonly string[]): CommandOptions | "help" | "v
   }
 
   return {
+    command,
     query,
+    pages: [],
     stylesheets,
     content: values.content ?? [],
     output,
@@ -278,11 +323,14 @@ function parseCommandLine(argv: readonly string[]): CommandOptions | "help" | "v
   };
 }
 
+const BUILD_DEFAULTS = { output: undefined, report: undefined, shouldMinify: false, isWatching: false } as const;
+
 const MISSING_OUTPUT =
   "missing --output; name the stylesheet to write, as in --output static/app.css, or set output in the config.";
 
 const OPTIONS = {
   content: { type: "string", short: "c", multiple: true },
+  pages: { type: "string", multiple: true },
   output: { type: "string", short: "o" },
   config: { type: "string" },
   report: { type: "string" },
@@ -487,6 +535,88 @@ async function buildFile(
   };
 }
 
+/* Runs the trim in memory, then tests each selector it removed against the
+   built pages, one page at a time. Exits with 1 when one matches, so CI can
+   stop a deploy. */
+async function checkAndTell(options: CommandOptions, io: CliIo): Promise<number> {
+  assertNodeVersion(io.nodeVersion);
+
+  const pages = findPages(options.pages, io.cwd);
+  const peers = await loadPeers();
+  const { config } = await configOf(options, io);
+  const removed: RemovedSelector[] = [];
+
+  await buildCss(config, {
+    entries: [...(config.content ?? []), ...options.content],
+    files: [],
+    cwd: io.cwd,
+    output: undefined,
+    given: undefined,
+    shouldMinify: false,
+    isReporting: false,
+    removed,
+    nodeVersion: io.nodeVersion,
+  });
+
+  const { matches, pageCount } = matchPages(
+    removed,
+    (function* () {
+      for (const file of pages) {
+        for (const text of readFiles([file], { cwd: io.cwd, failOnUnreadable: true })) {
+          yield { file: path.relative(io.cwd, file), text };
+        }
+      }
+    })(),
+    peers,
+  );
+
+  for (const match of matches) {
+    io.stdout(describeMatch(match));
+  }
+  io.stdout(
+    `Checked ${count(pageCount, "page")}: ${count(matches.length, "removed selector")} ${matches.length === 1 ? "matches" : "match"} an element.`,
+  );
+
+  return matches.length > 0 ? 1 : 0;
+}
+
+function describeMatch(match: Match & { reason?: string }): string {
+  const where = `${match.selector} (${match.source})`;
+  const keep = match.missing.length === 0 ? "" : ` Add to keep: ${JSON.stringify(match.missing)}`;
+
+  if (match.reason !== undefined) {
+    return `${where} cannot be checked, so it counts as a match: ${match.reason}.${keep}`;
+  }
+
+  return `${where} matches ${match.pages[0]!} (${count(match.pages.length, "page")}).${keep}`;
+}
+
+function count(n: number, one: string): string {
+  return `${n} ${n === 1 ? one : `${one}s`}`;
+}
+
+/* The files the --pages entries name, each once. Every entry has to name a file. */
+function findPages(entries: readonly string[], cwd: string): Set<string> {
+  const pages = new Set<string>();
+
+  for (const entry of entries) {
+    try {
+      for (const file of findFiles([entry], {
+        cwd,
+        failOnUnmatched: true,
+        failOnUnreadable: true,
+        skipNodeModules: true,
+      })) {
+        pages.add(file);
+      }
+    } catch (error) {
+      throw error instanceof UnmatchedEntryError ? new Error(`--pages ${error.message}`) : error;
+    }
+  }
+
+  return pages;
+}
+
 // Runs `step` on the report file, failing with a message that names it as given.
 async function reportOrFail(given: string, step: () => Promise<void>): Promise<void> {
   try {
@@ -510,6 +640,8 @@ async function buildCss(
     shouldMinify: boolean;
     /** Whether to note what is removed, for the report. */
     isReporting: boolean;
+    /** Where to note each selector removed, with nesting resolved, for `check`. */
+    removed?: RemovedSelector[];
   },
 ): Promise<{
   css: string;
@@ -527,7 +659,15 @@ async function buildCss(
   const selectors: DroppedSelector[] = [];
 
   for (const source of config.sources) {
-    const onDrop = options.isReporting ? collectInto(selectors, source.name) : undefined;
+    const report = options.isReporting ? collectInto(selectors, source.name) : undefined;
+    const { removed } = options;
+    const onDrop: OnDrop | undefined =
+      removed === undefined
+        ? report
+        : (selector, missing, resolved) => {
+            report?.(selector, missing, resolved);
+            removed.push({ source: source.name, selector: resolved, missing });
+          };
     // oxlint-disable-next-line no-await-in-loop -- one source at a time, so a failure names the first that failed
     const css = await cssOf(source, classes.get(source)!, found, undefined, onDrop);
     // A plain stylesheet's relative paths, rewritten to reach the same files from the output.

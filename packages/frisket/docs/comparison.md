@@ -85,14 +85,17 @@ Each command run 15 times, alternating between the two, counting the whole proce
 
 ## Other tools
 
+UnCSS and DropCSS read the built pages to decide which rules stay. `frisket` trims from source files, then [`frisket check`](command.md#checking-the-built-pages) can test the removed selectors against the HTML your build wrote.
+
 - **UnCSS** loads each page in jsdom and runs its scripts before it looks at the stylesheet, so it sees classes a script adds while the page loads, which neither PurgeCSS nor `frisket` can. Its own documentation notes that it cannot see what a script adds on a click, so a dropdown's `.show` still needs its `ignore` list. It needs the built pages or their URLs, so it runs after a build rather than inside one. Its latest release, 0.17.3, is from February 2020.
+- **DropCSS** takes HTML and CSS as strings and matches selectors against the HTML. Like `frisket check`, it runs no scripts.
 - **Tailwind CSS** does not trim a stylesheet: it [scans your files](https://tailwindcss.com/docs/detecting-classes-in-source-files) and generates only the utilities they name. A project that uses only Tailwind has nothing for a trimmer to do. A project that adds Bootstrap or a stylesheet of its own beside Tailwind can trim those with `frisket`, which keeps Tailwind-style names such as `md:grid` without an extractor.
 
 ## What `frisket` does not do
 
 - **See what a script adds.** No file names `show` until Bootstrap's script runs, so it needs `keep`, as in PurgeCSS. The [CSS frameworks](frameworks/index.md) pages list the names for Bootstrap and Bulma.
-- **Check structure.** `.menu > li` stays when `menu` and `li` are both used anywhere, whether or not an `li` sits inside a `.menu`: a page with an empty `<ul class="menu">` and an `<li>` in an `<ol>` keeps it. PurgeCSS keeps it too; only a tool that renders the page, as UnCSS does, can tell.
-- **Read the built page.** It reads your source files, so HTML that reaches the page from a CMS, a database, or a component inside `node_modules` is not seen until `content` or `keep` names it.
+- **Trim by structure.** A page with an empty `<ul class="menu">` and an `<li>` in an `<ol>` keeps `.menu > li`. PurgeCSS keeps it too. The check tests structure only for selectors the trim removed.
+- **Change the stylesheet after a build.** If a CMS writes the only `<table>` on the site, the check can flag a removed `table` rule. Add `"table"` to `keep` and rebuild to put it back.
 
 ## Inputs
 

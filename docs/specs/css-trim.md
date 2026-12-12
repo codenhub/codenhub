@@ -44,6 +44,8 @@ Rejected: **flattening nesting first**, with Lightning CSS or code of our own. L
 
 Each reader is a tolerant tokenizer, not a parser. It never fails on a file it does not fully understand, and template syntax inside HTML, such as Django's `{% if %}` or Svelte's `{#each}`, reads as text. Rejected: **real parsers** (parse5, a JavaScript parser, a Markdown parser), which add dependencies and fail on exactly the template syntax projects mix into their markup.
 
+[`frisket check`](./css-build.md#checking-the-built-pages) is the exception, and the rejection's two reasons do not reach it. By the time a site has written its HTML, the template syntax is gone, so a parser no longer meets the markup it would fail on. A parser can then tell whether a removed `.menu > li` matches a child of a menu, even when only the CMS wrote that list. And the dependencies stay out of the trim: `htmlparser2` and `css-select` are optional peers that only `check` loads, so `build`, the plugins and `build()` install and load nothing new. The check reads the built pages after the trim and never decides which rules stay.
+
 | Files                                                                                                                                         | Reader   |
 | --------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
 | `.html`, `.htm`, `.vue`, `.svelte`, `.astro`, `.razor`, `.cshtml`, `.heex`, `.eex`, `.leex`                                                   | Markup   |
@@ -188,4 +190,4 @@ This changes what a stylesheet holds, so it ships in a minor release while `fris
 
 - **Theme, contrast, and motion settings a project never sets.** Telling an unused `[data-theme=dark]` from one a switcher will set needs the project to say so, which is an option of the `@codenhub/styles` source.
 - **What `@codenhub/styles` and `@codenhub/icons` ship**, such as selectors in their `dist` that can never match and the icon base rules. The judging here drops the first kind anyway; each package's own issue covers the rest.
-- **Reading the built pages**, which would see everything a page holds but only after a build, never in the dev server.
+- **Reading the built pages to trim**, since they exist only after a build, never in the dev server. Only `frisket check` reads them to test the trim.

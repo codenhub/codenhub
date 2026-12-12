@@ -146,6 +146,20 @@ The options of `chs` and `chi` become options of the sources: `aesthetic` as `ae
 
 `frisket why <query>` takes the same inputs as `build`, including the config lookup, `--config`, positional stylesheets and each `-c` or `--content`. It runs the same scan and trimming, then prints [why a rule stayed or went](./css-trim.md#why-a-rule-stayed-or-went) as plain text on stdout. It needs no output path and writes neither a stylesheet nor a report, even when the configuration names them; an output, given or configured, is only left out of the files read, as in a build. `--watch` is refused. Finding nothing is an answer and exits with 0. A missing or malformed query, or a build input that fails, gives the same error on stderr and nonzero exit as a failed build.
 
+#### Checking the built pages
+
+```sh
+frisket check -c "src/**/*.njk" --pages "dist/**/*.html"
+```
+
+HTML from a CMS or a component inside `node_modules` can reach a page without ever appearing in a file the trim reads. After the site builds, `check` takes the same config, stylesheet arguments and `--content` entries as `build` and runs the same trim in memory. It writes neither stylesheet nor report, so it refuses `--output`, `--report`, `--watch` and `--no-minify`, and `build` refuses `--pages`. Each `--pages` names built HTML files, by the rules of `--content`. At least one is required, each must name a file, and a page counts once however many entries name it. Pages are read one at a time.
+
+For each selector in [the report](./css-trim.md#the-report), the check asks whether an element on any page matches the selector with nesting resolved. It drops enclosing conditions such as `@media`, `@container` and `@supports`, and pseudo-elements. It keeps structure: combinators, attribute values, `:not()`, `:is()`, `:where()`, `:has()`, the `:nth-*` and `-child` and `-of-type` pseudo-classes, `:empty`, `:root`, and the form attributes the HTML holds, such as `:disabled` and `:required`. Every other pseudo-class, a state such as `:hover`, `:focus` or `:checked`, which a reader can change, or one the check does not know, is left out in the direction that lets the selector match: taken as true, and as false inside a negation. `.note:not(:hover)` reads as `.note`, never as `.note:not(*)`, which no element matches, and `:nth-child(2 of .tab:hover)` is left out whole, since a state among the counted siblings moves each one's index. An extra match can be inspected; a missed one breaks a page silently. For the same reason, a selector `css-select` cannot read counts as a match, with its reason. No script runs.
+
+Each match gives the full selector, its source, the first matching page, the number of matching pages and the names the report found missing, for `keep`. The last line reads `Checked 3 pages: 2 removed selectors match an element.`, in the singular for one. A match exits with 1 so CI can stop the deploy. No matches exits with 0.
+
+Only `check` loads the optional peers `htmlparser2` to parse each page and `css-select` to match its elements. Without either it fails naming `npm install -D htmlparser2 css-select`. A project that trims during development needs neither a built page nor an HTML parser.
+
 #### Minifying
 
 The command minifies what it writes with Lightning CSS, which `frisket` lists as an optional peer, `lightningcss`, and loads from the project only when it writes. A project that has not installed it gets each input's CSS as the input returns it, minified for both packages' sources and as written for a CSS file's, and the command says so in one line on stderr, naming the package to install, on every build: the output is still correct, only larger. `--no-minify` formats the whole stylesheet one declaration to a line instead, for reading what was kept, and skips the notice about a missing `lightningcss`. The plugins do not minify: Vite minifies a build itself, and a PostCSS pipeline has its own minifier.

@@ -830,9 +830,10 @@ export function purgeWithin(
 
 /**
  * Told of each selector a trim removes, as written, and the names it lacks, as a selector
- * writes them (`.card`, `table`, `#main`, `[data-state]`); none when it can never match.
+ * writes them (`.card`, `table`, `#main`, `[data-state]`); none when it can never match. A nested
+ * selector also comes with `&` resolved, as `:is(.card) > .icon`.
  */
-export type OnDrop = (selector: string, missing: readonly string[]) => void;
+export type OnDrop = (selector: string, missing: readonly string[], resolved: string) => void;
 
 // The names in `selector` that `judge` does not find, as a selector writes them.
 function missingIn(selector: string, judge: Judge): string[] {
@@ -927,7 +928,7 @@ function purgeRule(
   const reportDropped = (): void => {
     for (const [index, selector] of selectors.entries()) {
       if (!isMatching[index]) {
-        onDrop?.(selector.trim(), missingIn(resolved[index]!, judge));
+        onDrop?.(selector.trim(), missingIn(resolved[index]!, judge), resolved[index]!.trim());
       }
     }
   };
