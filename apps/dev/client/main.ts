@@ -12,21 +12,25 @@ import type {
   Run,
   RunStep,
   Server,
-  SourceBreakdown,
   UnreleasedCommit,
   Worktree,
 } from "../shared/types.ts";
 import { RELEASE_COMMAND, RUN_COMMANDS } from "../shared/types.ts";
 import { createApi, readToken, type ActResult } from "./api.ts";
 import {
+  describeActionBlock,
   describeAge,
   describeChanges,
   describeDivergence,
   describeDocumentation,
   describeDuration,
+  describeGitHubNotice,
+  describeOverviewTiles,
+  describePackagesNotice,
   describePackageStatus,
+  describeRefresh,
   describeRegistry,
-  describeRelease,
+  describeRegistryStatus,
   describeReleaseCheck,
   describeReleaseStage,
   describeReleaseStatus,
@@ -34,16 +38,24 @@ import {
   describeReview,
   describeRun,
   describeRunState,
-  describeServer,
+  describeRunSteps,
   describeServerRow,
   describeServerState,
+  describeServersNotice,
+  describeSidebar,
   describeSize,
   describeSizeChange,
+  describeSizeRecord,
   describeStepStatus,
+  describeStopRun,
+  describeStopServer,
+  describeTitle,
   describeTranslations,
+  describeVersionAgainst,
   describeWorktree,
   formatBytes,
-  NO_TOKEN,
+  NO_SERVERS,
+  type Notice,
   shortName,
   type Status,
 } from "./describe.ts";
@@ -51,9 +63,15 @@ import {
   canStop,
   canStopRun,
   environmentRow,
+  flaggedWorktrees,
+  hasNoServers,
+  inProgress,
   isRunning,
   isWebAddress,
   otherReports,
+  overviewCounts,
+  type PackageSection,
+  packageSections,
   packagesOfIssue,
   packagesChangedBy,
   type PackageWork,
@@ -309,36 +327,19 @@ function renderSidebar(context: Context | null, route: Route): void {
   worktreeButton.title = worktree.path;
   worktreeIcon.className = worktree.isMain ? "ic-house" : "ic-git-branch";
 
-  const setCount = (id: string, count: number, title: string, tone = ""): void => {
+  for (const [id, { count, title, tone }] of Object.entries(describeSidebar(state, worktree))) {
     const node = document.querySelector<HTMLElement>(`#count-${id}`)!;
     node.hidden = count === 0;
     node.textContent = String(count);
     node.title = title;
-    node.className = `count ${tone}`.trim();
-  };
-  const errors = state.attention.filter(({ severity }) => severity === "error").length;
-  setCount(
-    "overview",
-    state.attention.length,
-    `${state.attention.length} item(s) need attention`,
-    errors > 0 ? "danger" : "warning",
-  );
-  setCount("packages", worktree.packages?.length ?? 0, "Packages this worktree's hub reports");
-  const open = state.github.pullRequests.length + state.github.issues.length;
-  setCount(
-    "github",
-    open,
-    `${state.github.pullRequests.length} pull requests and ${state.github.issues.length} issues open`,
-  );
-  setCount("servers", state.servers.servers.length, "Development servers running on this machine");
-  const running = state.runs.filter(({ exitedAt }) => exitedAt === null).length;
-  setCount("runs", running, `${running} check(s) running`);
+    node.className = `count ${tone ?? ""}`.trim();
+  }
 
   renderMenu(context);
 }
 
 function renderMenu(context: Context): void {
-  const flagged = new Set(context.state.attention.map(({ worktree }) => worktree));
+  const flagged = flaggedWorktrees(context.state.attention);
   const items = sortWorktrees(context.state.worktrees).map((worktree) => {
     const meta = [worktree.isMain ? "Main checkout" : describeDivergence(worktree)];
     if (worktree.changes > 0) {
@@ -418,66 +419,39 @@ worktreeMenu.addEventListener("click", (event) => {
 
 /* Notices */
 
+const NOTICE_ICONS = { danger: "ic-circle-alert", info: "ic-package", pending: "ic-loader-circle" } as const;
+
+function noticeNode(notice: Notice | null, infoIcon: string = NOTICE_ICONS.info): HTMLElement[] {
+  if (notice === null) {
+    return [];
+  }
+  const { text, title, tone } = notice;
+  if (tone === "pending") {
+    return [element("p", "empty status-text", icon(NOTICE_ICONS.pending, "spin"), text)];
+  }
+  return [
+    element(
+      "div",
+      tone === "danger" ? "notice danger" : "notice",
+      icon(tone === "danger" ? NOTICE_ICONS.danger : infoIcon),
+      element("div", undefined, ...(title === null ? [] : [element("strong", undefined, `${title} `)]), text),
+    ),
+  ];
+}
+
 /** Why this worktree shows no packages, or that it shows old ones; empty when they read fine. */
 function packageNotices(context: Context): HTMLElement[] {
-  const { worktree } = context;
-  if (worktree.packagesUnavailable !== null) {
-    const notice = element(
-      "div",
-      "notice",
-      icon("ic-package"),
-      element("div", undefined, worktree.packagesUnavailable),
-    );
-    const main = context.state.worktrees.find(({ isMain }) => isMain);
-    if (main !== undefined && main !== worktree) {
-      notice.lastElementChild!.append(" ", link(from(main, context.route.view), "", "See the main checkout"));
-    }
-    return [notice];
+  const notice = describePackagesNotice(context.worktree, context.state.worktrees);
+  const nodes = noticeNode(notice);
+  const main = context.state.worktrees.find(({ isMain }) => isMain);
+  if (notice?.offersMainCheckout === true && main !== undefined) {
+    nodes[0]!.lastElementChild!.append(" ", link(from(main, context.route.view), "", "See the main checkout"));
   }
-  if (worktree.packagesError !== null) {
-    return [
-      element(
-        "div",
-        "notice danger",
-        icon("ic-circle-alert"),
-        element(
-          "div",
-          undefined,
-          element("strong", undefined, "Packages could not be read. "),
-          worktree.packagesError,
-          worktree.packages === null ? "" : " What shows is what was last read.",
-        ),
-      ),
-    ];
-  }
-  if (worktree.packages === null && worktree.isReading) {
-    return [element("p", "empty status-text", icon("ic-loader-circle", "spin"), "Reading packages")];
-  }
-  return [];
+  return nodes;
 }
 
 function gitHubNotice(context: Context): HTMLElement[] {
-  const { github } = context.state;
-  if (github.error !== null) {
-    return [
-      element(
-        "div",
-        "notice danger",
-        icon("ic-circle-alert"),
-        element(
-          "div",
-          undefined,
-          element("strong", undefined, "GitHub could not be read. "),
-          github.error,
-          github.pullRequests.length + github.issues.length === 0 ? "" : " What shows is what was last read.",
-        ),
-      ),
-    ];
-  }
-  if (github.readAt === null) {
-    return [element("p", "empty status-text", icon("ic-loader-circle", "spin"), "Reading GitHub")];
-  }
-  return [];
+  return noticeNode(describeGitHubNotice(context.state.github));
 }
 
 /* Overview */
@@ -517,81 +491,39 @@ function tile(href: string, label: string, value: string, detail: string, tone =
 }
 
 function renderTiles(context: Context): HTMLElement {
-  const { worktree, work, state } = context;
-  const packages = worktree.packages;
-  const published = packages?.filter(({ isPrivate }) => !isPrivate) ?? [];
-  const unreleased = published.filter((info) => describeRelease(info).isPending).length;
-  const active = [...work.values()].filter(({ branches }) => branches.length > 0);
-  const branches = new Set(active.flatMap(({ branches: list }) => list.map(({ path: where }) => where)));
-  const github = state.github.readAt === null ? null : state.github;
-  const packagesView = at(context, { name: "packages" });
-  const githubView = at(context, { name: "github" });
+  const tiles = describeOverviewTiles(overviewCounts(context, context.state));
   return element(
     "div",
     "tiles",
-    tile(
-      packagesView,
-      "Packages",
-      packages === null ? "–" : String(packages.length),
-      packages === null
-        ? "Not read here"
-        : `${published.length} published, ${packages.length - published.length} internal`,
-    ),
-    tile(
-      packagesView,
-      "Changed since release",
-      packages === null ? "–" : String(unreleased),
-      unreleased === 0 ? "Every version carries its changes" : "Commits the version does not carry yet",
-      published.some((info) => describeReleaseStatus(info, worktree.isMain).kind === "warning") ? "warning" : "",
-    ),
-    tile(
-      packagesView,
-      "Being worked on",
-      String(active.length),
-      active.length === 0
-        ? "No branch changes a package"
-        : `By ${branches.size} branch${branches.size === 1 ? "" : "es"}`,
-    ),
-    tile(
-      githubView,
-      "Pull requests",
-      github === null ? "–" : String(github.pullRequests.length),
-      github === null ? "Not read yet" : `${github.pullRequests.filter(({ isDraft }) => isDraft).length} drafts`,
-    ),
-    tile(
-      githubView,
-      "Issues",
-      github === null ? "–" : String(github.issues.length),
-      github === null ? "Not read yet" : "Open on GitHub",
+    ...tiles.map(({ detail, label, tone, value, view }) =>
+      tile(at(context, { name: view }), label, value, detail, tone ?? ""),
     ),
   );
 }
 
 function renderInProgress(context: Context): HTMLElement {
   const versions = new Map(context.worktree.packages?.map((info) => [info.package, info.version]) ?? []);
-  const rows = [...context.work]
-    .filter(([, { branches, pullRequests }]) => branches.length > 0 || pullRequests.length > 0)
-    .map(([name, { branches, pullRequests, issues }]) =>
+  const rows = inProgress(context.work).map(([name, { branches, pullRequests, issues }]) =>
+    element(
+      "tr",
+      "row-link",
+      rowHeader(packageLink(context, name, "cover")),
+      element("td", undefined, versions.get(name) ?? ""),
       element(
-        "tr",
-        "row-link",
-        rowHeader(packageLink(context, name, "cover")),
-        element("td", undefined, versions.get(name) ?? ""),
-        element(
-          "td",
-          undefined,
-          branches.length === 0
-            ? element("span", "faint", "None here")
-            : chips(...branches.map((worktree) => branchLink(worktree, context.route.view))),
-        ),
-        element(
-          "td",
-          undefined,
-          pullRequests.length === 0 ? element("span", "faint", "None") : chips(...pullRequests.map(pullLink)),
-        ),
-        countCell(issues.length),
+        "td",
+        undefined,
+        branches.length === 0
+          ? element("span", "faint", "None here")
+          : chips(...branches.map((worktree) => branchLink(worktree, context.route.view))),
       ),
-    );
+      element(
+        "td",
+        undefined,
+        pullRequests.length === 0 ? element("span", "faint", "None") : chips(...pullRequests.map(pullLink)),
+      ),
+      countCell(issues.length),
+    ),
+  );
   return group(
     "In progress",
     rows.length,
@@ -952,32 +884,55 @@ function renderPackage(context: Context, name: string): HTMLElement {
       ]),
     );
   }
-  return page(
-    title,
-    ...(info === undefined ? packageNotices(context) : []),
-    ...(info !== undefined && info.errors.length > 0
-      ? [element("div", "notice danger", icon("ic-circle-alert"), element("div", undefined, info.errors.join(" ")))]
-      : []),
-    ...(info === undefined || info.environments.length === 0
-      ? []
-      : [group("Environments", info.environments.length, environmentRows(context, info))]),
-    ...(info === undefined ? [] : [checksGroup(context, info.package)]),
-    ...(info === undefined || info.isPrivate ? [] : [releaseGroup(context, info.package)]),
-    ...(info?.release ? unreleasedGroup(context, info) : []),
-    ...(info === undefined ? [] : [documentationGroup(info)]),
-    ...(info?.size ? [sizeGroup(context, info)] : []),
-    ...(info === undefined ? [] : [otherWorktreesGroup(context, info.package)]),
-    group("Branches changing it", work.branches.length, branchRows(context, work.branches)),
-    group("Pull requests", work.pullRequests.length, pullRows(context, work.pullRequests, false)),
-    group("Issues", work.issues.length, issueRows(context, work.issues, false)),
-  );
+  const section = (part: PackageSection): HTMLElement[] => {
+    switch (part) {
+      case "packages notice":
+        return packageNotices(context);
+      case "branches":
+        return [group("Branches changing it", work.branches.length, branchRows(context, work.branches))];
+      case "pull requests":
+        return [group("Pull requests", work.pullRequests.length, pullRows(context, work.pullRequests, false))];
+      case "issues":
+        return [group("Issues", work.issues.length, issueRows(context, work.issues, false))];
+    }
+    // packageSections names the rest only for a package the worktree's hub reports.
+    const reported = info!;
+    switch (part) {
+      case "errors":
+        return [
+          element(
+            "div",
+            "notice danger",
+            icon("ic-circle-alert"),
+            element("div", undefined, reported.errors.join(" ")),
+          ),
+        ];
+      case "environments":
+        return [group("Environments", reported.environments.length, environmentRows(context, reported))];
+      case "checks":
+        return [checksGroup(context, reported.package)];
+      case "release":
+        return [releaseGroup(context, reported.package)];
+      case "commits":
+        return unreleasedGroup(context, reported);
+      case "documentation":
+        return [documentationGroup(reported)];
+      case "size":
+        return [sizeGroup(context, reported)];
+      case "other worktrees":
+        return [otherWorktreesGroup(context, reported.package)];
+    }
+  };
+  return page(title, ...packageSections(info).flatMap(section));
 }
 
 /* Package facts */
 
 function registryCell(context: Context, info: PackageInfo): HTMLTableCellElement {
-  const text = describeRegistry(info, context.state.registry.versions) ?? "";
-  return element("td", text === info.version ? "" : "faint", text);
+  const status = describeRegistryStatus(info, context.state.registry.versions);
+  return status === null
+    ? element("td", "faint", "")
+    : element("td", status.kind === "plain" ? "" : status.kind, status.text);
 }
 
 function unreleasedGroup(context: Context, info: PackageInfo): HTMLElement[] {
@@ -1147,17 +1102,6 @@ function releaseGroup(context: Context, name: string): HTMLElement {
   return group("Release", null, ...content);
 }
 
-function breakdownText(files: SourceBreakdown | undefined): string {
-  if (files === undefined) {
-    return "";
-  }
-  return Object.entries(files)
-    .sort(([, a], [, b]) => b.bytes - a.bytes)
-    .slice(0, 3)
-    .map(([file, { bytes }]) => `${file} ${formatBytes(bytes)}`)
-    .join(", ");
-}
-
 function sizeGroup(context: Context, info: PackageInfo): HTMLElement {
   const entrypoints = Object.entries(info.size!.entrypoints);
   const record = sizeRecords.get(context.worktree, info);
@@ -1190,9 +1134,7 @@ function sizeGroup(context: Context, info: PackageInfo): HTMLElement {
   } else if (typeof record === "string") {
     content.push(element("div", "notice danger", icon("ic-circle-alert"), element("div", undefined, record)));
   } else {
-    for (const [subpath, entry] of Object.entries(record.entrypoints)) {
-      const exports = Object.entries(entry.exports ?? {}).sort(([, a], [, b]) => b.gzip - a.gzip);
-      const files = Object.entries(entry.files ?? {}).sort(([, a], [, b]) => b.bytes - a.bytes);
+    for (const { exports, sources, subpath } of describeSizeRecord(record)) {
       content.push(
         element("h3", "section-title", `Exports of ${subpath}, each imported alone`),
         exports.length === 0
@@ -1204,19 +1146,19 @@ function sizeGroup(context: Context, info: PackageInfo): HTMLElement {
                 ["Gzipped", "number"],
                 ["Largest sources", ""],
               ],
-              exports.map(([name, cost]) =>
+              exports.map(({ gzip, minified, name, sources: largest }) =>
                 element(
                   "tr",
                   undefined,
                   rowHeader(element("code", undefined, name)),
-                  element("td", "number", formatBytes(cost.minified)),
-                  element("td", "number", formatBytes(cost.gzip)),
-                  element("td", "muted", breakdownText(cost.files)),
+                  element("td", "number", formatBytes(minified)),
+                  element("td", "number", formatBytes(gzip)),
+                  element("td", "muted", largest),
                 ),
               ),
             ),
         element("h3", "section-title", `Sources of ${subpath}`),
-        files.length === 0
+        sources.length === 0
           ? element("p", "faint", "The last release recorded no source breakdown.")
           : table(
               [
@@ -1224,20 +1166,13 @@ function sizeGroup(context: Context, info: PackageInfo): HTMLElement {
                 ["Minified", "number"],
                 ["Largest declarations", ""],
               ],
-              files.map(([file, { bytes, declarations }]) =>
+              sources.map(({ bytes, declarations, file }) =>
                 element(
                   "tr",
                   undefined,
                   rowHeader(element("code", undefined, file)),
                   element("td", "number", formatBytes(bytes)),
-                  element(
-                    "td",
-                    "muted",
-                    Object.entries(declarations ?? {})
-                      .slice(0, 3)
-                      .map(([declaration, size]) => `${declaration} ${formatBytes(size)}`)
-                      .join(", "),
-                  ),
+                  element("td", "muted", declarations),
                 ),
               ),
             ),
@@ -1250,6 +1185,7 @@ function sizeGroup(context: Context, info: PackageInfo): HTMLElement {
 /** The package as every other worktree's hub reports it, so a branch's change to it reads at a glance. */
 function otherWorktreesGroup(context: Context, name: string): HTMLElement {
   const others = otherReports(context.state.worktrees, context.worktree.path, name);
+  const seen = context.worktree.packages?.find((info) => info.package === name)?.version;
   return group(
     "In other worktrees",
     others.length,
@@ -1267,17 +1203,17 @@ function otherWorktreesGroup(context: Context, name: string): HTMLElement {
               "tr",
               undefined,
               rowHeader(link(from(worktree, { name: "package", package: name }), "", describeWorktree(worktree))),
-              element(
-                "td",
-                info.version === context.worktree.packages?.find((p) => p.package === name)?.version ? "muted" : "",
-                info.version ?? "",
-              ),
+              versionCell(describeVersionAgainst(info.version, seen)),
               element("td", undefined, releaseText(info, worktree.isMain)),
               element("td", "number", describeSize(info) ?? "Not measured"),
             ),
           ),
         ),
   );
+}
+
+function versionCell({ kind, text }: Status): HTMLTableCellElement {
+  return element("td", kind === "plain" ? "" : kind, text);
 }
 
 /* Issues and pull requests */
@@ -1302,30 +1238,7 @@ function renderGitHub(context: Context): HTMLElement {
 /* Servers */
 
 function serversNotice(context: Context): HTMLElement[] {
-  const { servers } = context.state;
-  if (servers.unavailable !== null) {
-    return [element("div", "notice", icon("ic-info"), element("div", undefined, servers.unavailable))];
-  }
-  if (servers.error !== null) {
-    return [
-      element(
-        "div",
-        "notice danger",
-        icon("ic-circle-alert"),
-        element(
-          "div",
-          undefined,
-          element("strong", undefined, "Servers could not be listed. "),
-          servers.error,
-          servers.servers.length === 0 ? "" : " What shows is what was last listed.",
-        ),
-      ),
-    ];
-  }
-  if (servers.readAt === null) {
-    return [element("p", "empty status-text", icon("ic-loader-circle", "spin"), "Listing servers")];
-  }
-  return [];
+  return noticeNode(describeServersNotice(context.state.servers), "ic-info");
 }
 
 /** Sends a request that starts or stops something, and says why when the app refuses it. */
@@ -1346,18 +1259,17 @@ function actionButton(
   const button = element("button", "text-button", icon(iconName), label);
   button.type = "button";
   button.addEventListener("click", () => onClick(button));
-  if (token === null) {
+  const blocked = describeActionBlock(token);
+  if (blocked !== null) {
     button.disabled = true;
-    button.title = NO_TOKEN;
+    button.title = blocked;
   }
   return button;
 }
 
 function stopButton(server: Server, where: string): HTMLButtonElement {
   return actionButton("Stop", "ic-square", (button) => {
-    const ports = server.ports.length === 0 ? "" : ` on ${server.ports.map((port) => `:${port}`).join(", ")}`;
-    const question = `Stop ${describeServer(server)}${ports} in ${where}?\n\nThis ends process ${server.pid} and every process it started.`;
-    if (confirm(question)) {
+    if (confirm(describeStopServer(server, where))) {
       void act(() => api.stopServer({ pid: server.pid }), button);
     }
   });
@@ -1434,9 +1346,7 @@ function renderServers(context: Context): HTMLElement {
       facts([["Listed", read]]),
     ),
     ...serversNotice(context),
-    ...(rows.length === 0 && servers.readAt !== null && servers.unavailable === null
-      ? [element("p", "empty", "No development server is running.")]
-      : []),
+    ...(hasNoServers(context.state) ? [element("p", "empty", NO_SERVERS)] : []),
     ...groups.map(([name, list]) => group(name, list.length, serverRows(context, list, name))),
   );
 }
@@ -1570,7 +1480,7 @@ function runButton(worktree: Worktree, command: string, name: string | null): HT
 
 function stopRunButton(run: Run): HTMLButtonElement {
   return actionButton("Stop", "ic-square", (button) => {
-    if (confirm(`Stop ${describeRun(run)}?\n\nThis ends the run and every process it started.`)) {
+    if (confirm(describeStopRun(run))) {
       void act(() => api.stopRun({ id: run.id }), button);
     }
   });
@@ -1666,16 +1576,11 @@ function renderRun(context: Context, id: string): HTMLElement {
     ...(canStopRun(run) ? [element("span", "row-actions", stopRunButton(run))] : []),
   );
   title.prepend(crumb);
+  const { notice, showsSteps } = describeRunSteps(run);
   const steps =
-    run.hasSteps === false
-      ? [
-          element(
-            "p",
-            "empty",
-            "This worktree's hub predates --events, so the run shows its output without each package's progress.",
-          ),
-        ]
-      : run.steps.length === 0
+    notice !== null
+      ? [element("p", "empty", notice)]
+      : !showsSteps
         ? []
         : [
             group(
@@ -1720,15 +1625,6 @@ function renderMissing(state: AppState, route: Route): HTMLElement {
 }
 
 /* Rendering */
-
-const TITLES = {
-  github: "Issues & PRs",
-  overview: "Overview",
-  package: "Package",
-  packages: "Packages",
-  runs: "Checks",
-  servers: "Servers",
-} as const;
 
 let shownView = "";
 
@@ -1780,16 +1676,7 @@ function render(): void {
     }
   } else {
     main.scrollTop = 0;
-    const subject =
-      route.view.name === "package"
-        ? route.view.package
-        : route.view.name === "output"
-          ? "Output"
-          : route.view.name === "run"
-            ? "Check"
-            : TITLES[route.view.name];
-    const where = worktree === undefined || worktree.isMain ? "" : `, ${describeWorktree(worktree)}`;
-    document.title = `${subject}${where}, CodenHub dev`;
+    document.title = describeTitle(route.view, worktree);
   }
   shownView = key;
 }
@@ -1822,13 +1709,9 @@ connect(openStream, {
 
 refresh.addEventListener("click", async () => {
   refresh.disabled = true;
-  const outcome = await api.refresh();
-  if (outcome === "origin") {
-    setConnection("lost", "Refresh refused");
-  } else if (outcome === "failed") {
-    setConnection("lost", "Refresh failed");
-  } else if (outcome === "unreachable") {
-    setConnection("lost", "App unreachable");
+  const failure = describeRefresh(await api.refresh());
+  if (failure !== null) {
+    setConnection("lost", failure);
   }
   refresh.disabled = false;
 });
