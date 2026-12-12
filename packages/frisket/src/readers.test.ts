@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { findWords } from "./classes.ts";
-import { readByLanguage } from "./readers.ts";
+import { LANGUAGES, readByLanguage } from "./readers.ts";
 
 // What `text`, as the file `file`, shows in each role; class-role text is split into its words.
 function shown(file: string, text: string) {
@@ -275,5 +275,174 @@ describe("data and other files", () => {
     expect(read.elements.has("table")).toBe(true);
     expect(read.classes.has("data")).toBe(true);
     expect(read.ids.has("main")).toBe(true);
+  });
+});
+
+/* One page per language, written as projects in it write one: each class,
+   element, id, and attribute in `shows` has to be found, and each word in
+   `hides`, written only in prose or a comment, must not keep a class. A
+   language added to `LANGUAGES` without a page here fails the first test. */
+const PAGES: Record<string, { file: string; text: string; shows: string[]; hides?: string[] }> = {
+  HTML: {
+    file: "index.html",
+    text: `<!-- old-card --><nav class="navbar" id="top"><a class="nav-link" data-bs-toggle="dropdown">Menu</a></nav><p>Plain prose-word.</p>
+<input {{ 'checked' if on }} class="toggle" {% if a > 1 %}disabled{% endif %}>
+{% include "menu.html" with {"cls": "menu-lg"} %}<p class="lead">{{ title }}</p>`,
+    shows: [".navbar", ".nav-link", "<nav", "#top", "[data-bs-toggle", ".toggle", ".menu-lg", ".lead", "[disabled"],
+    hides: [".old-card", ".prose-word"],
+  },
+  PHP: {
+    file: "single.php",
+    text: `<article <?php post_class( 'entry' ); ?>>
+  <input type="checkbox" <?php checked( $on ); ?> class="form-check-input">
+  <select class="form-select"><option <?php selected( $v, 'a' ); ?> value="a">A</option></select>
+  <div class="<?php echo $on ? "is-active" : ""; ?> panel"></div>
+</article>`,
+    shows: [".entry", ".form-check-input", ".form-select", ".is-active", ".panel", "<option", "[value"],
+  },
+  Blade: {
+    file: "card.blade.php",
+    text: `<div @class(['p-4', 'font-bold' => $isActive]) class="card">
+  @include('partials.badge', ['class' => 'badge-lg'])
+  <span @style(['color: red' => $warn]) class="label">{!! $html !!}</span>
+  <input @if($count > 1) checked @endif class="form-input">
+</div>`,
+    shows: [".p-4", ".font-bold", ".card", ".badge-lg", ".label", ".form-input", "[checked"],
+  },
+  ERB: {
+    file: "show.html.erb",
+    text: `<div class="card <%= "is-open" if open? %>" <%= tag.attributes(data: { a: 1 }) %>>
+  <%= link_to "Edit", path, class: "btn" %>
+  <% if x > 1 %><span class="badge">1</span><% end %>
+</div>`,
+    shows: [".card", ".is-open", ".btn", ".badge", "<span"],
+  },
+  Nunjucks: {
+    file: "base.njk",
+    text: `<body class="{{ 'home' if page.home }} layout" {% if dark %}data-theme="dark"{% endif %}><main class="content"></main></body>`,
+    shows: [".home", ".layout", ".content", "[data-theme"],
+  },
+  Twig: {
+    file: "page.html.twig",
+    text: `<div class="{{ html_classes('card', { 'card--on': on }) }}" {% if a > 1 %}hidden{% endif %}><p class="text"></p></div>`,
+    shows: [".card", ".card--on", ".text", "[hidden"],
+  },
+  Liquid: {
+    file: "product.liquid",
+    text: `<div class="product {% if product.available %}in-stock{% endif %}" {% if x > 1 %}data-many{% endif %}><span class="price">{{ product.price | money }}</span></div>`,
+    shows: [".product", ".in-stock", ".price", "[data-many"],
+  },
+  Handlebars: {
+    file: "post.hbs",
+    text: `<article class="post {{#if featured}}post--featured{{/if}}" {{#if (gt a 1)}}hidden{{/if}}><h2 class="title">{{{title}}}</h2></article>`,
+    shows: [".post", ".post--featured", ".title", "[hidden"],
+  },
+  Vue: {
+    file: "Card.vue",
+    text: `<template><div class="card" :class="{ 'is-open': open }" @click="toggle"><DataTable /><p v-if="a > 1" class="hint">{{ label }}</p></div></template>
+<script setup>const kind = "warning";</script>`,
+    shows: [".card", ".is-open", ".hint", ".warning"],
+  },
+  Svelte: {
+    file: "Card.svelte",
+    text: `<div class="card {open ? 'is-open' : ''}" class:active={on}>{#if a > 1}<p class="hint">x</p>{/if}</div>`,
+    shows: [".card", ".is-open", ".active", ".hint"],
+  },
+  Astro: {
+    file: "Card.astro",
+    text: `---\nconst tone = "info";\n---\n<div class:list={["card", { active: on }]}><p class="hint">{a > 1 && "many"}</p></div>`,
+    shows: [".card", ".active", ".hint", ".info", ".many"],
+  },
+  JavaScript: {
+    file: "app.js",
+    text: `// old-card\nel.classList.add("show"); const v = <div className="card" />;`,
+    shows: [".show", ".card", "<div"],
+    hides: [".old-card"],
+  },
+  TypeScript: {
+    file: "app.tsx",
+    text: `const C = <T,>(x: T) => <div className={cn("btn", on && "active", { "is-x": y })} />;`,
+    shows: [".btn", ".active", ".is-x"],
+  },
+  Markdown: {
+    file: "post.md",
+    text: `---\nlayout: post\n---\n# Title\n\nSome prose-word.\n\n<div class="note">{% include "x.html" cls: "callout" %}</div>`,
+    shows: [".note", ".callout", "<table"],
+    hides: [".prose-word"],
+  },
+  MDX: {
+    file: "post.mdx",
+    text: `# Title\n\n<Note kind={"warning"} />\n\n<div className="aside" />`,
+    shows: [".warning", ".aside"],
+  },
+};
+
+// Whether `name`, written as a selector writes it (`.card`, `<nav`, `#top`, `[data-x`), is shown in its role.
+function isShown(read: ReturnType<typeof shown>, name: string): boolean {
+  const bare = name.slice(1);
+
+  return name[0] === "."
+    ? read.classes.has(bare)
+    : name[0] === "<"
+      ? read.elements.has(bare)
+      : name[0] === "#"
+        ? read.ids.has(bare)
+        : read.attributes.has(bare);
+}
+
+describe("each language", () => {
+  it("has a page for every language", () => {
+    expect(Object.keys(PAGES).toSorted()).toEqual(LANGUAGES.map((language) => language.name).toSorted());
+  });
+
+  it.each(LANGUAGES.map((language) => [language.name, language] as const))(
+    "reads %s by the language its file name says",
+    (name, language) => {
+      const page = PAGES[name]!;
+      const read = shown(page.file, page.text);
+
+      expect(language.extensions.some((extension) => page.file.endsWith(extension))).toBe(true);
+      expect(page.shows.filter((expected) => !isShown(read, expected))).toEqual([]);
+      expect((page.hides ?? []).filter((hidden) => isShown(read, hidden))).toEqual([]);
+    },
+  );
+
+  /* Template code may hold `>`, quotes, and spaces, which a tag otherwise
+     ends at or splits on. Wherever a language's code stands, its words count
+     and the tag goes on after it. */
+  const codeCases = LANGUAGES.flatMap((language) =>
+    (language.reader === "script" ? [] : language.syntax.code).map(
+      (code) => [language.name, code.example("'code-word' > \"q\", $x"), language] as const,
+    ),
+  );
+
+  it.each(codeCases)("reads %s's %s wherever it stands", (_name, example, language) => {
+    const file = `page${language.extensions[0]}`;
+    const places = [
+      `<div ${example} class="after">`,
+      `<div class="${example} after">`,
+      `<div data-x="${example}" class="after">`,
+      `<p>${example}</p><div class="after">`,
+    ];
+
+    const missed = places.filter((text) => {
+      const read = shown(file, text);
+
+      return !read.classes.has("after") || !read.classes.has("code-word");
+    });
+
+    expect(missed).toEqual([]);
+  });
+
+  it("reads what a tag holds that no attribute syntax explains as words, and goes on after it", () => {
+    const read = shown("page.html", `<div ~weird('a b', "c > d") class="after">`);
+
+    expect(read.classes.has("after")).toBe(true);
+    expect(read.classes.has("weird")).toBe(true);
+  });
+
+  it("picks the longest file name ending, so Blade is not plain PHP", () => {
+    expect(shown("x.blade.php", `@include('p', ['class' => 'badge'])`).classes.has("badge")).toBe(true);
+    expect(shown("x.php", `<p>@media print</p>`).classes.has("print")).toBe(false);
   });
 });
