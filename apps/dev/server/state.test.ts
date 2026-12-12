@@ -498,6 +498,21 @@ describe("createTracker starting servers", () => {
   }
   const request = { package: "@codenhub/error", script: "dev", worktree: "/repo" };
 
+  it("gives runs and servers IDs no earlier start of the app gave, so an address kept open never names another", async () => {
+    const before = (await ready()).tracker;
+    const after = (await ready()).tracker;
+    await before.startRun({ command: "test", packages: [], worktree: "/repo" });
+    await after.startRun({ command: "test", packages: [], worktree: "/repo" });
+    expect(after.startServer(request)).toBeNull();
+
+    const [first] = before.current().runs;
+    const [second] = after.current().runs;
+    expect(first!.id).not.toBe(second!.id);
+    // Still fit for an address as they are.
+    expect(encodeURIComponent(second!.id)).toBe(second!.id);
+    expect(after.current().started[0]!.id).not.toBe(second!.id);
+  });
+
   it("starts an environment through the worktree's own hub, and keeps what it prints", async () => {
     const { children, tracker } = await ready();
     expect(tracker.startServer(request)).toBeNull();

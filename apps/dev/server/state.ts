@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { stat } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -343,6 +343,9 @@ export function createTracker(sources: TrackerSources): Tracker {
   const serverProcesses = new Map<string, number>();
   const outputs = new Map<string, OutputLog>();
   let lastId = 0;
+  // Each start of the app numbers its runs and servers apart from the last start's, so a page left open
+  // across a restart never takes a new run for the one its address names.
+  const idPrefix = randomBytes(3).toString("hex");
   /** What each worktree looked like when its packages were last read, but the tags. */
   const fingerprints = new Map<string, string>();
   /** The repository's tags when each worktree's packages were last read, by `readTagsStamp`. */
@@ -890,7 +893,7 @@ export function createTracker(sources: TrackerSources): Tracker {
         ...request,
         exitCode: null,
         exitedAt: null,
-        id: String(lastId),
+        id: `${idPrefix}-${lastId}`,
         isStopped: false,
         startedAt: now().toISOString(),
       };
@@ -961,7 +964,7 @@ export function createTracker(sources: TrackerSources): Tracker {
         exitCode: null,
         exitedAt: null,
         hasSteps: null,
-        id: String(lastId),
+        id: `${idPrefix}-${lastId}`,
         isStopped: false,
         packages: names,
         startedAt: now().toISOString(),
