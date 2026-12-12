@@ -16,7 +16,7 @@ A source is a plain object. Your package exports a function that takes its optio
 
 ```js
 // @acme/badges/frisket.js
-import { classSelector } from "frisket";
+import { classSelector } from "frisket/source";
 
 const COLORS = { new: "gold", hot: "tomato", sale: "seagreen" };
 
@@ -103,16 +103,16 @@ Export the function from its own entry point, such as `@acme/badges/frisket`, so
 ```json
 {
   "exports": { "./frisket": "./dist/frisket.js" },
-  "peerDependencies": { "frisket": "^0.1.0" },
+  "peerDependencies": { "frisket": "^0.6.0" },
   "peerDependenciesMeta": { "frisket": { "optional": true } }
 }
 ```
 
-As a peer, `frisket` is the copy the project installed, so your source and the build share one set of helpers. Optional means a project that uses your stylesheets without `frisket` installs nothing extra, and a package manager warns when the project's `frisket` falls outside your range. While `frisket` is below 1.0, a minor release may change the source interface or the helpers, so cap the range at the next minor.
+As a peer, `frisket` is the copy the project installed, so your source and the build share one set of helpers. Optional means a project that uses your stylesheets without `frisket` installs nothing extra, and a package manager warns when the project's `frisket` falls outside your range. The source interface and the helpers are experimental, so a minor release may change them, even after 1.0: cap the range at the next minor.
 
 ## The helpers
 
-`frisket` exports the pieces it uses itself, so a source writes rules the way every other source does. Each is listed in the [API reference](reference/index.md) with its full signature.
+`frisket/source` exports the pieces `frisket` uses itself, so a source writes rules the way every other source does, and the `Source` type. Each is listed in the [API reference](reference/source.md) with its full signature. A project's configuration never needs them, which is why they live apart from `frisket` itself.
 
 ### Reading and trimming CSS
 
@@ -139,7 +139,7 @@ With those, the badges source above gains variants in a few lines:
 
 ```js
 // @acme/badges/frisket.js
-import { classSelector, writeCandidate } from "frisket";
+import { classSelector, writeCandidate } from "frisket/source";
 
 const COLORS = { new: "gold", hot: "tomato", sale: "seagreen" };
 const VARIANTS = { hover: "@media (hover:hover){$s:hover{$b}}", md: "@media (min-width:48rem){$s{$b}}" };

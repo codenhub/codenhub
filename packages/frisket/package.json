@@ -41,6 +41,11 @@
       "import": "./dist/index.js",
       "default": "./dist/index.js"
     },
+    "./source": {
+      "types": "./dist/source/index.d.ts",
+      "import": "./dist/source/index.js",
+      "default": "./dist/source/index.js"
+    },
     "./postcss": {
       "types": "./dist/postcss.d.ts",
       "import": "./dist/postcss.js",
@@ -56,7 +61,7 @@
     "access": "public"
   },
   "scripts": {
-    "build": "tsdown src/index.ts src/postcss.ts src/vite.ts src/cli.ts --format esm --dts --clean --no-fixed-extension --deps.always-bundle @codenhub/file-scanner",
+    "build": "tsdown src/index.ts src/source/index.ts src/postcss.ts src/vite.ts src/cli.ts --format esm --dts --clean --no-fixed-extension --deps.always-bundle @codenhub/file-scanner",
     "prepublishOnly": "pnpm build && pnpm typecheck",
     "status:npm": "npm view frisket version dist-tags time --json && npm dist-tag ls frisket && npm access get status frisket",
     "status:pack": "npm pack --dry-run --ignore-scripts",
@@ -105,6 +110,7 @@
       "reference": {
         "entrypoints": [
           ".",
+          "./source",
           "./postcss",
           "./vite"
         ],

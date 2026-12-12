@@ -8,8 +8,8 @@ import { pathToFileURL } from "node:url";
 import postcss, { type AcceptedPlugin } from "postcss";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { parse, purge, serialize } from "../index.ts";
 import { type Config, css as cssFile, type Source } from "../source.ts";
+import { parse, purge, serialize } from "../source/index.ts";
 import { frisket } from "./plugin.ts";
 
 let project: string;

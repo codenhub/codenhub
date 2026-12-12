@@ -8,6 +8,8 @@ scope: How `frisket` is built, which specification each part follows, and how a 
 
 `frisket` finds the classes a project's files name and writes the CSS they need, from the sources a configuration lists, as [CSS build](../../../../docs/specs/css-build.md) designs it. Reading files is `@codenhub/file-scanner`'s, which stays private and is inlined into this package's build (`codenhub.bundled`); this package starts from their text.
 
+`frisket` exports what a project needs: the configuration, `css()`, and `build()`. `frisket/source`, in `src/source/index.ts`, exports what a source author needs: the tree, the tree-shaker, `findClasses`, and the rule writers. It is kept apart so the trimmer's surface can be stable while the source interface stays experimental, as the [roadmap](roadmap.md) records. `src/source.ts`, beside it, is the internal module that holds `Source`, `Config`, and `css()`.
+
 Each part below names the code that holds it and the document that settles it.
 
 ## The stylesheet as a tree
