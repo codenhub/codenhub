@@ -34,7 +34,8 @@ export interface PortLike<Message> {
 /**
  * Holds one events stream, opened with the first tab, for every tab added: hands each the state and the
  * status, follows every output any tab follows, and hands each output's lines to the tabs following it.
- * A tab that says it closes, or whose port cannot be posted to, is dropped with what it followed.
+ * A tab that says it closes is dropped with what it followed. Posting to a port whose tab is gone does not
+ * fail, so a tab that ended without saying so stays until the worker ends.
  */
 export function createConnectionHub(openEvents: (handlers: EventHandlers) => Events): {
   add: (port: PortLike<HubMessage>) => void;
