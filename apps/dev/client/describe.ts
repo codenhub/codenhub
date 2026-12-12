@@ -245,23 +245,48 @@ export function describeServerRow({ server, started }: ServerRow): string {
   return server === null ? `${started!.package} › ${started!.script}` : describeServer(server);
 }
 
-/** Whether a server listens, starts, or ended, and how. */
-export function describeServerState({ server, started }: ServerRow): Status {
+/** Each state a server row can be in, which `describeServerState` words. */
+const SERVER_STATUS = {
+  listening: ({ server }: ServerRow): Status => ({
+    kind: "live",
+    text: server!.ports.map((port) => `:${port}`).join(", "),
+  }),
+  starting: (): Status => ({ kind: "pending", text: "Starting" }),
+  stopped: (): Status => ({ kind: "muted", text: "Stopped" }),
+  ended: (): Status => ({ kind: "muted", text: "Ended" }),
+  // No exit code means it could not start or a signal ended it, which a stop from the app never reports.
+  "ended without code": (): Status => ({ kind: "danger", text: "Ended without an exit code" }),
+  "ended with code": ({ started }: ServerRow): Status => ({
+    kind: "danger",
+    text: `Ended with code ${started!.exitCode}`,
+  }),
+} as const;
+
+export type ServerState = keyof typeof SERVER_STATUS;
+
+/** Every state a server row can be in, so a check can ask that each one is shown somewhere. */
+export const SERVER_STATES = Object.keys(SERVER_STATUS) as ServerState[];
+
+/** Which state a server row is in: listening, starting, or ended, and how. */
+export function serverStateOf({ server, started }: ServerRow): ServerState {
   if (server !== null && server.ports.length > 0) {
-    return { kind: "live", text: server.ports.map((port) => `:${port}`).join(", ") };
+    return "listening";
   }
-  if (started !== null && started.exitedAt !== null) {
-    return started.isStopped
-      ? { kind: "muted", text: "Stopped" }
-      : started.exitCode === 0
-        ? { kind: "muted", text: "Ended" }
-        : // No exit code means it could not start or a signal ended it, which a stop from the app never reports.
-          {
-            kind: "danger",
-            text: started.exitCode === null ? "Ended without an exit code" : `Ended with code ${started.exitCode}`,
-          };
+  if (started === null || started.exitedAt === null) {
+    return "starting";
   }
-  return { kind: "pending", text: "Starting" };
+  if (started.isStopped) {
+    return "stopped";
+  }
+  if (started.exitCode === 0) {
+    return "ended";
+  }
+  return started.exitCode === null ? "ended without code" : "ended with code";
+}
+
+/** Whether a server listens, starts, or ended, and how. */
+export function describeServerState(row: ServerRow): Status {
+  return SERVER_STATUS[serverStateOf(row)](row);
 }
 
 /** A run as the command it is, such as `hub test styles`. */
@@ -269,23 +294,46 @@ export function describeRun(run: Pick<Run, "command" | "packages">): string {
   return `hub ${run.command} ${run.packages.length === 0 ? "(all packages)" : run.packages.map(shortName).join(" ")}`;
 }
 
-/** Whether a run is under way, with its progress, or how it ended. */
-export function describeRunState(run: Pick<Run, "exitedAt" | "exitCode" | "isStopped" | "steps">): Status {
-  if (run.exitedAt === null && run.isStopped) {
-    // The app marks a run stopped at once, and ends it when its process exits.
-    return { kind: "pending", text: "Stopping" };
-  }
+type RunFacts = Pick<Run, "exitedAt" | "exitCode" | "isStopped" | "steps">;
+
+/** Each state a run can be in, which `describeRunState` words. */
+const RUN_STATUS = {
+  // Before its first step, and for the whole of a run that reports none, such as a release readiness check.
+  running: (): Status => ({ kind: "pending", text: "Running" }),
+  "running steps": ({ steps }: RunFacts): Status => {
+    const done = steps.filter(({ status }) => status !== "running").length;
+    return { kind: "pending", text: `Running, ${done} of ${steps.length} done` };
+  },
+  // The app marks a run stopped at once, and ends it when its process exits.
+  stopping: (): Status => ({ kind: "pending", text: "Stopping" }),
+  stopped: (): Status => ({ kind: "muted", text: "Stopped" }),
+  passed: (): Status => ({ kind: "success", text: "Passed" }),
+  "failed without code": (): Status => ({ kind: "danger", text: "Failed" }),
+  "failed with code": ({ exitCode }: RunFacts): Status => ({ kind: "danger", text: `Failed with code ${exitCode}` }),
+} as const;
+
+export type RunState = keyof typeof RUN_STATUS;
+
+/** Every state a run can be in, so a check can ask that each one is shown somewhere. */
+export const RUN_STATES = Object.keys(RUN_STATUS) as RunState[];
+
+/** Which state a run is in: under way, stopping, or how it ended. */
+export function runStateOf(run: RunFacts): RunState {
   if (run.exitedAt === null) {
-    const done = run.steps.filter(({ status }) => status !== "running").length;
-    const progress = run.steps.length === 0 ? "" : `, ${done} of ${run.steps.length} done`;
-    return { kind: "pending", text: `Running${progress}` };
+    return run.isStopped ? "stopping" : run.steps.length === 0 ? "running" : "running steps";
   }
   if (run.isStopped) {
-    return { kind: "muted", text: "Stopped" };
+    return "stopped";
   }
-  return run.exitCode === 0
-    ? { kind: "success", text: "Passed" }
-    : { kind: "danger", text: run.exitCode === null ? "Failed" : `Failed with code ${run.exitCode}` };
+  if (run.exitCode === 0) {
+    return "passed";
+  }
+  return run.exitCode === null ? "failed without code" : "failed with code";
+}
+
+/** Whether a run is under way, with its progress, or how it ended. */
+export function describeRunState(run: RunFacts): Status {
+  return RUN_STATUS[runStateOf(run)](run);
 }
 
 /** How one package's script in a run stands. */

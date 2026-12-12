@@ -553,6 +553,36 @@ export const SCENARIOS: Record<string, Scenario> = {
         ],
         worktree: `${ROOT}-wt/feat-styles-density`,
       });
+      const killed = run({
+        command: "format",
+        exitCode: null,
+        exitedAt: ago(now, 40),
+        id: "6",
+        startedAt: ago(now, 41),
+        steps: [{ durationMs: 900, package: "@codenhub/styles", script: "format", status: "passed" }],
+        worktree: `${ROOT}-wt/feat-styles-density`,
+      });
+      // Under way in the branch, before any step, as a release readiness check stays until it ends.
+      const checking = run({
+        command: "release",
+        exitCode: null,
+        exitedAt: null,
+        hasSteps: null,
+        id: "7",
+        packages: ["@codenhub/styles"],
+        startedAt: ago(now, 0.2),
+        worktree: `${ROOT}-wt/feat-styles-density`,
+      });
+      const stopping = run({
+        command: "verify",
+        exitCode: null,
+        exitedAt: null,
+        id: "8",
+        isStopped: true,
+        startedAt: ago(now, 2),
+        steps: [{ durationMs: null, package: "@codenhub/theme", script: "lint", status: "running" }],
+        worktree: `${ROOT}-wt/fix-theme-flash`,
+      });
       const stopped = run({
         command: "build",
         exitCode: null,
@@ -572,19 +602,26 @@ export const SCENARIOS: Record<string, Scenario> = {
           "3": ["> oxlint", "Found 0 warnings and 0 errors."],
           "4": ["[@codenhub/styles] Warning: README.md has no description.", "[frisket] Timed out after 120 s."],
           "5": ["> hub build", "[@codenhub/tools] built in 2.3 s"],
+          "6": ["> hub format", "[@codenhub/styles] formatted in 0.9 s"],
+          "7": [],
+          "8": ["> hub verify", "[@codenhub/theme] lint"],
         },
         releaseReports: [],
         state: appState({
           ...fresh(now),
-          runs: [withoutSteps, stopped, several, failed, going],
+          runs: [killed, withoutSteps, stopped, several, failed, going, checking, stopping],
           updatedAt: now.toISOString(),
-          worktrees: [mainCheckout(now), branch(now, "feat/styles-density")],
+          worktrees: [
+            mainCheckout(now),
+            branch(now, "feat/styles-density"),
+            branch(now, "fix/theme-flash", { touched: ["@codenhub/theme"] }),
+          ],
         }),
         streaming: ["2"],
       };
     },
     description:
-      "A check streaming output, a stopped one, and in a branch, failed checks, one over several packages, and one from a hub without steps.",
+      "A check streaming output and a stopped one; in a branch, a release check under way, failed checks, one ended without an exit code, one over several packages, and one from a hub without steps; and one stopping in another branch.",
   },
   servers: {
     build: (now) => {
@@ -605,6 +642,12 @@ export const SCENARIOS: Record<string, Scenario> = {
         script: "demo",
         startedAt: ago(now, 4),
       });
+      const killed = startedServer({
+        exitedAt: ago(now, 15),
+        id: "s6",
+        script: "debug",
+        startedAt: ago(now, 40),
+      });
       const ended = startedServer({
         exitCode: 0,
         exitedAt: ago(now, 20),
@@ -620,6 +663,7 @@ export const SCENARIOS: Record<string, Scenario> = {
           s2: [],
           s3: SERVER_LINES,
           s4: ["Error: Port 5202 is already in use", "    at httpServerStart (vite/dist/node/chunks/dep.js:1:1)"],
+          s6: SERVER_LINES,
         },
         releaseReports: [],
         state: appState({
@@ -675,7 +719,7 @@ export const SCENARIOS: Record<string, Scenario> = {
             ],
             unavailable: null,
           },
-          started: [running, starting, stopped, failed, ended],
+          started: [running, starting, stopped, failed, ended, killed],
           updatedAt: now.toISOString(),
           worktrees: [mainCheckout(now), branch(now, "feat/styles-density")],
         }),
@@ -683,7 +727,7 @@ export const SCENARIOS: Record<string, Scenario> = {
       };
     },
     description:
-      "Servers starting, running, stopped, failed, ended, started from a terminal, found without hub, and from no worktree.",
+      "Servers starting, running, stopped, failed, ended, ended by a signal, started from a terminal, found without hub, and from no worktree.",
   },
   "release-blocked": {
     build: (now) => {
