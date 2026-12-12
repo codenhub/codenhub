@@ -41,10 +41,11 @@ export const MAX_BODY_BYTES = 4096;
 export const STATE_INTERVAL_MS = 150;
 
 /**
- * Most bytes an events stream may hold unsent before the app ends it. A page that stops reading, such as
- * a tab the browser froze, would otherwise make the app keep every event for it, without bound. Several
- * whole states, about 0.6 MB each with twenty worktrees, and a followed output's 5,000 kept lines fit
- * under it; `EventSource` reconnects by itself, and a reconnection gets the whole state and output again.
+ * Most bytes an events stream may hold unsent, besides what it was sent at once on opening or on following
+ * an output, before the app ends it. A page that stops reading, such as a tab the browser froze, would
+ * otherwise make the app keep every event for it, without bound. Several whole states, about 0.6 MB each
+ * with twenty worktrees, fit under it; `EventSource` reconnects by itself, and a reconnection gets the whole
+ * state and output again.
  */
 export const MAX_BUFFERED_BYTES = 4 * 1024 * 1024;
 
@@ -52,20 +53,38 @@ export const MAX_BUFFERED_BYTES = 4 * 1024 * 1024;
 interface EventStream {
   response: ServerResponse;
   follows: Map<string, () => void>;
+  /** Bytes written to the stream so far. */
+  written: number;
+  /**
+   * Where the last backlog written ends, counted as `written` is: the state sent on opening, and each
+   * output's kept lines sent on following it. A page reading at any pace has not been sent a burst that
+   * large by the time it is written, so the limit counts only what is unsent beyond it.
+   */
+  backlogEnd: number;
 }
 
 const event = (type: string, data: unknown): string => `event: ${type}\ndata: ${JSON.stringify(data)}\n\n`;
 
-/** Writes to a stream, or ends it when its reader has left too much unread. */
-function write(response: ServerResponse, text: string): void {
+/** Writes to a stream, or ends it when its reader has left too much unread beyond the backlog. */
+function write(stream: EventStream, text: string): void {
+  const { response } = stream;
   if (response.destroyed) {
     return;
   }
-  if (response.writableLength > MAX_BUFFERED_BYTES) {
+  const unsent = response.writableLength;
+  const unsentBacklog = Math.max(0, stream.backlogEnd - (stream.written - unsent));
+  if (unsent - unsentBacklog > MAX_BUFFERED_BYTES) {
     response.destroy();
     return;
   }
   response.write(text);
+  stream.written += Buffer.byteLength(text);
+}
+
+/** Writes a backlog to a stream, which the limit leaves out until it is sent. */
+function writeBacklog(stream: EventStream, text: string): void {
+  write(stream, text);
+  stream.backlogEnd = stream.written;
 }
 
 /** What the app's HTTP interface acts on, replaceable in tests. */
@@ -171,7 +190,7 @@ export function createRequestHandler(
     sentEvent = null;
     if (patch !== null) {
       const text = event("patch", patch);
-      streams.forEach(({ response }) => write(response, text));
+      streams.forEach((stream) => write(stream, text));
     }
   }
 
@@ -189,9 +208,9 @@ export function createRequestHandler(
       });
     }
     sentEvent ??= event("state", sent);
-    write(response, event("hello", { stream: id }));
-    write(response, sentEvent);
-    const stream: EventStream = { follows: new Map(), response };
+    const stream: EventStream = { backlogEnd: 0, follows: new Map(), response, written: 0 };
+    write(stream, event("hello", { stream: id }));
+    writeBacklog(stream, sentEvent);
     streams.set(id, stream);
     response.on("close", () => {
       stream.follows.forEach((stop) => stop());
@@ -228,15 +247,15 @@ export function createRequestHandler(
       }
       const log = tracker.output(id);
       if (log === undefined) {
-        write(stream.response, event("missing", { id, kind }));
+        write(stream, event("missing", { id, kind }));
         stream.follows.set(key, () => {});
         continue;
       }
       const reset: LinesEvent = { id, kind, lines: log.lines(), reset: true };
-      write(stream.response, event("lines", reset));
+      writeBacklog(stream, event("lines", reset));
       stream.follows.set(
         key,
-        log.subscribe((lines) => write(stream.response, event("lines", { id, kind, lines }))),
+        log.subscribe((lines) => write(stream, event("lines", { id, kind, lines }))),
       );
     }
   }

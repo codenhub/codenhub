@@ -304,6 +304,31 @@ describe("the app's HTTP interface", () => {
     stream.close();
   });
 
+  it("keeps a stream that reads, though the kept output it follows at once is past the limit", async () => {
+    // Ten outputs, each with every line kept, are more than the limit in one burst, which the socket has
+    // not sent yet when the last is written, whatever pace the page reads at.
+    const logs = new Map(
+      Array.from({ length: 10 }, (_, index) => {
+        const log = createOutputLog();
+        log.append(`${"x".repeat(120)}\n`.repeat(5_000));
+        return [String(index), log] as const;
+      }),
+    );
+    options.tracker.output.mockImplementation((id: string) => logs.get(id));
+    const stream = await listen();
+    await wait(50);
+
+    await follow(
+      stream.id(),
+      [...logs.keys()].map((id) => ({ id, kind: "runs" })),
+    );
+
+    await vi.waitFor(() => expect(stream.events.filter(({ type }) => type === "lines")).toHaveLength(10));
+    logs.get("0")!.append("after\n");
+    await vi.waitFor(() => expect(stream.events.at(-1)).toMatchObject({ data: { lines: ["after"] }, type: "lines" }));
+    stream.close();
+  });
+
   it("ends a stream whose reader stops reading, rather than keep what it cannot send", async () => {
     const stream = await listen({ paused: true });
     const healthy = await listen();
