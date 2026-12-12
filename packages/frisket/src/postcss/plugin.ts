@@ -93,7 +93,7 @@ export const frisket = (config?: Config): Plugin => {
       }
       assertReplaceable(imports, new Set(matched.map(({ imported }) => imported)));
       // A plain stylesheet may have changed since the run before, and with it the classes it claims.
-      await loadStylesheets(sources);
+      await loadStylesheets(sources, (notice) => result.warn(notice, { plugin: "frisket" }));
       claims.forget();
 
       const cwd = process.cwd();

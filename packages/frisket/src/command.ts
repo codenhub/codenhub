@@ -362,8 +362,8 @@ export interface BuildResult {
   /** What the build removed and why, as `--report` writes it, whether or not the configuration names `report`. */
   readonly report: Report;
   /**
-   * What the command prints on stderr without failing, such as that the stylesheet is not minified
-   * since `lightningcss` is not installed. Empty when there is nothing to say.
+   * What the command prints on stderr without failing, such as an unclosed block in a stylesheet
+   * or a missing `lightningcss`. Empty when there is nothing to say.
    */
   readonly notices: readonly string[];
 }
@@ -505,9 +505,10 @@ async function buildCss(
   notices: readonly string[];
 }> {
   const { entries, files, cwd, output, given } = options;
+  const notices: string[] = [];
 
   assertNodeVersion(options.nodeVersion);
-  await loadStylesheets(config.sources);
+  await loadStylesheets(config.sources, (notice) => notices.push(notice));
 
   // A quoted variable left empty, as in `-c "$TEMPLATES"`, would name the working directory.
   if ((entries.length === 0 && files.length === 0) || entries.some((entry) => entry.trim() === "")) {
@@ -546,10 +547,14 @@ async function buildCss(
   const body = unreferenced.sheets.join("");
   const minified = options.shouldMinify ? await minify(body) : { css: format(parse(body)), notice: undefined };
 
+  if (minified.notice !== undefined) {
+    notices.push(minified.notice);
+  }
+
   return {
     css: `${HEAD}\n${minified.css}`,
     report: options.isReporting ? reportOf(selectors, unreferenced.dropped) : undefined,
-    notices: minified.notice === undefined ? [] : [minified.notice],
+    notices,
   };
 }
 

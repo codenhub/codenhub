@@ -46,6 +46,16 @@ Every route fails rather than build without the files you named, and the message
 
 Under Vite, an entry that matched at startup and later matches nothing, because its last file was deleted, does not stop the server; it reads nothing until a file appears.
 
+## A block is never closed
+
+```text
+frisket: src/widgets.css:4: a block opened here is never closed; frisket closed it at the end of the file.
+```
+
+Look for the opening `{` on line 4 of `src/widgets.css`. Add the matching `}` where the block should end. If the block is a `@media` query, for example, the rules that follow it may now apply only when the query matches.
+
+The build continues. For each open block in a [`css(file)` stylesheet](configuration.md#a-stylesheet-of-your-own-cssfile), the command prints a notice on stderr and [`build()`](command.md#from-code-build) returns it in `notices`. Vite logs a warning and PostCSS includes it in `result.warnings()`. The line refers to the original file, even if the rule is trimmed.
+
 ## The command will not write the output
 
 `holds something this command did not write` means the file at `--output` does not start with the head `frisket build` or `chs build` writes, and is not empty. The command will not replace a file it cannot tell is a build, so a mistyped path never wipes a template. If it is an old build, such as `chi build`'s output, which has no head, delete or move it once.

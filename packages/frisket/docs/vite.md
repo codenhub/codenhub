@@ -81,6 +81,8 @@ The dev server follows every file the plugin read, with no reload by hand:
 
 A `css(file)` source reads its stylesheet again when it changes, and the plugin then reads the project again, since the stylesheet decides which words are classes. An edit to it shows up live, as an edit to the files that name its classes does.
 
+The plugin [warns about an unclosed block](troubleshooting.md#a-block-is-never-closed) through Vite's logger when it reads a `css(file)` stylesheet, including when you edit it.
+
 ### `vite build --watch`
 
 A watching build follows every file the plugin read, so changing or deleting one rebuilds with the new classes, even a file no module imports, such as a template. A file created under the root while the build runs is read at the next rebuild, but creating it does not start one: save any file the build follows, or restart.

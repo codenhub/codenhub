@@ -40,6 +40,7 @@ export interface Written {
 type Target = { file: string; css: string } | { id: string; css: string };
 
 interface BuilderOptions {
+  warn: (notice: string) => void;
   imports: readonly ReplacedImport[];
   modules: readonly OwnModule[];
   scan: ProjectScan;
@@ -75,7 +76,7 @@ export class Builder {
   static async start(options: BuilderOptions): Promise<Builder> {
     const builder = new Builder(options);
 
-    await loadStylesheets(options.claims.sources);
+    await loadStylesheets(options.claims.sources, options.warn);
     await options.scan.scanAll({ isStartup: true });
     await builder.#write();
 
@@ -97,7 +98,7 @@ export class Builder {
       await waitUntilWritten(file);
       for (const source of changed) {
         // oxlint-disable-next-line no-await-in-loop -- one stylesheet at a time, so a failure names the first that failed
-        await stylesheetOf(source)!.load(claims.sources);
+        await stylesheetOf(source)!.load(claims.sources, this.#options.warn);
         this.#writtenFor.delete(source);
       }
       claims.forget();

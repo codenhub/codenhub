@@ -330,6 +330,23 @@ describe("frisket/vite: an import a source replaces", () => {
 describe("frisket/vite: a plain stylesheet", () => {
   const WIDGETS = ".widget{color:red}.gadget{color:blue}";
 
+  it("warns where an unclosed block opened and still builds the stylesheet", async () => {
+    const warnings: string[] = [];
+
+    await writeFiles({
+      "index.html": PAGE(`<p class="widget">Hi</p>`, "/src/main.js"),
+      "src/main.js": 'import "./widgets.css";',
+      "src/widgets.css": "\n.widget{color:red",
+    });
+
+    const { css } = await build([cssFile("src/widgets.css")], { customLogger: collectingLogger(warnings) });
+
+    expect(hasRuleFor(css, "widget")).toBe(true);
+    expect(warnings).toContain(
+      "frisket/vite: src/widgets.css:2: a block opened here is never closed; frisket closed it at the end of the file.",
+    );
+  });
+
   it.each([
     ["a script", { "src/main.js": `import "./vendor/widgets.css";\n` }],
     ["a stylesheet", { "src/main.js": `import "./app.css";\n`, "src/app.css": `@import "./vendor/widgets.css";\n` }],
@@ -1180,6 +1197,8 @@ describe("frisket/vite: live update", { timeout: 40_000 }, () => {
   });
 
   it("updates a plain stylesheet's trimmed copy when the stylesheet itself changes", async () => {
+    const warnings: string[] = [];
+
     await writeFiles({
       "index.html": PAGE(`<p>Hello</p>`),
       "main.js": `import "./vendor/widgets.css";
@@ -1196,7 +1215,7 @@ import "./view.js";
 
         const from = dev.messages.length;
 
-        await writeFiles({ "vendor/widgets.css": ".widget{color:green}.gadget{color:blue}.badge{color:teal}" });
+        await writeFiles({ "vendor/widgets.css": ".widget{color:green}.gadget{color:blue}\n.badge{color:teal" });
         await dev.waitFor((message) => updates(message, stylesheet), from);
 
         const css = await dev.fetch(stylesheet, "text/css");
@@ -1204,8 +1223,12 @@ import "./view.js";
         expect(hasRuleFor(css, "badge")).toBe(true);
         expect(css).toContain("color:green");
         expect(hasRuleFor(css, "gadget")).toBe(false);
+        expect(warnings).toContain(
+          "frisket/vite: vendor/widgets.css:2: a block opened here is never closed; frisket closed it at the end of the file.",
+        );
       },
       { sources: [cssFile("vendor/widgets.css")] },
+      { customLogger: collectingLogger(warnings) },
     );
   });
 

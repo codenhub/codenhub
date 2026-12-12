@@ -125,6 +125,34 @@ function findTop(css: string, from: number, end: number, stop: string): number {
   return end;
 }
 
+/** Lines where blocks still open at the end of the original stylesheet began. */
+export function unclosedBlockLines(css: string): number[] {
+  const open: number[] = [];
+  let start = 0;
+
+  while (start < css.length) {
+    const brace = findTop(css, start, css.length, "{}");
+
+    if (css[brace] === "{") {
+      open.push(brace);
+    } else if (css[brace] === "}") {
+      open.pop();
+    }
+    start = brace + 1;
+  }
+
+  // Count lines only for a malformed sheet, in source order even for nested blocks.
+  let line = 1;
+  let from = 0;
+
+  return open.map((index) => {
+    line += css.slice(from, index).split(/\r\n?|\n|\f/).length - 1;
+    from = index;
+
+    return line;
+  });
+}
+
 /** Splits `text` at each `separator` outside brackets, strings, and comments, as a selector list at its commas. */
 export function splitTop(text: string, separator: string): string[] {
   const parts: string[] = [];

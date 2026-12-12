@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { build as buildCss, run } from "./command.ts";
 import type * as MinifyModule from "./minify.ts";
 import { minify, NOT_MINIFIED } from "./minify.ts";
-import { defineConfig } from "./source.ts";
+import { css as cssFile, defineConfig } from "./source.ts";
 
 /* The tests read what was trimmed, so the stylesheet is left as the sources
    wrote it unless a test asks Lightning CSS for it. */
@@ -658,6 +658,17 @@ export default { sources: [css(${JSON.stringify(path.join(project, "app.src.css"
     expect(stderr).toEqual([]);
   });
 
+  it("reports the opening brace of an unclosed block and still writes the rule", async () => {
+    const file = path.join(project, "widgets.css");
+
+    await writeFile(file, '/* { */\n.btn\n{ content:"}"; color:red');
+    expect(await build("build", "widgets.css", "-c", "app/views/**/*.html", "-o", "app.css", "--no-minify")).toBe(0);
+    expect(await readOutput()).toContain('.btn {\n  content: "}";\n  color: red;\n}');
+    expect(stderr).toEqual([
+      `frisket: ${path.relative(process.cwd(), file)}:3: a block opened here is never closed; frisket closed it at the end of the file.`,
+    ]);
+  });
+
   it("creates the output's parent directories", async () => {
     expect(await build("build", "-c", "app/views/**/*.html", "-o", "public/assets/app.css")).toBe(0);
     expect(await readOutput("public/assets/app.css")).toContain(".btn{");
@@ -885,6 +896,22 @@ describe("build()", () => {
     );
 
     expect(notices).toEqual([NOT_MINIFIED]);
+  });
+
+  it("reports each open block before trimming, alongside the minifier notice", async () => {
+    vi.mocked(minify).mockImplementationOnce(async (css) => ({ css, notice: NOT_MINIFIED }));
+
+    const text = '/* } */\r\n.a{content:"{";background:url("}")}\r\n@media print {\r\n.gone {color:red';
+    const { notices } = await buildCss(
+      { sources: [cssFile("src/widgets.css", { text })] },
+      { files: [{ path: "index.html", text: "<p></p>" }] },
+    );
+
+    expect(notices).toEqual([
+      "src/widgets.css:3: a block opened here is never closed; frisket closed it at the end of the file.",
+      "src/widgets.css:4: a block opened here is never closed; frisket closed it at the end of the file.",
+      NOT_MINIFIED,
+    ]);
   });
 
   it("reads the configuration's content beside its own, and formats with minify: false", async () => {

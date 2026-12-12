@@ -86,6 +86,8 @@ A stylesheet Lightning CSS cannot parse fails the build with its error. To see w
 
 A `css(file)` stylesheet's relative paths are rewritten to reach the same files from the output, as [Configuration](configuration.md#where-its-css-goes) explains.
 
+If a block in that stylesheet is [still open at the end of the file](troubleshooting.md#a-block-is-never-closed), the command closes it there and prints the file and line of the opening brace on stderr. This notice also appears with `--no-minify`.
+
 The file is written to a temporary file beside the output and then renamed over it, so a build that fails halfway, on a full disk say, leaves the previous stylesheet whole rather than a truncated one your deploy would ship. Outside Windows, the new file keeps the old one's permissions.
 
 ## Watching
@@ -171,7 +173,7 @@ It returns an object with three fields:
 
 - **`css`**: the stylesheet the command would write. It starts with the same head comment, so no route reads it back for classes wherever you write it.
 - **`report`**: what the build removed and why, in the shape of the [report](configuration.md#report) file, whether or not the configuration names `report`.
-- **`notices`**: the lines the command would print on stderr without failing, such as the one for a missing `lightningcss`, so your script decides where they go. Empty when there is nothing to say.
+- **`notices`**: the lines the command would print on stderr without failing, such as those for an unclosed block or a missing `lightningcss`, so your script decides where they go. Empty when there is nothing to say.
 
 With `files`, and each stylesheet given as `css(file, { text })` as [Configuration](configuration.md#a-stylesheet-of-your-own-cssfile) shows, a build reads nothing from disk:
 

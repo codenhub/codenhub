@@ -147,7 +147,7 @@ The stylesheet `frisket build` would write.
 readonly notices: readonly string[];
 ```
 
-What the command prints on stderr without failing, such as that the stylesheet is not minified since `lightningcss` is not installed. Empty when there is nothing to say.
+What the command prints on stderr without failing, such as an unclosed block in a stylesheet or a missing `lightningcss`. Empty when there is nothing to say.
 
 #### BuildResult › report
 
