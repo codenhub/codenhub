@@ -74,7 +74,7 @@ npx frisket build --content "templates/**/*.html" --output static/app.css
 | ----------- | -------------------------------------------------------------------------------------------------------- |
 | Node.js     | 24 or newer, for the command and both plugins. Each fails at once on an older one, naming both versions. |
 | Vite        | `vite` >= 5.0.0, an optional peer, only for `frisket/vite`.                                              |
-| PostCSS     | `postcss` >= 8.0.0, an optional peer, only for `frisket/postcss`.                                        |
+| PostCSS     | `postcss` >= 8.1.0, an optional peer, only for `frisket/postcss`.                                        |
 
 ## Reading path
 

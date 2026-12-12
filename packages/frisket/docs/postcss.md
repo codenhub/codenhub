@@ -22,7 +22,7 @@ export default {
 };
 ```
 
-`frisket(config)` takes the same object a [config file](configuration.md) exports. `postcss` 8.0.0 or newer has to be installed in the project, on Node.js 24 or newer.
+`frisket(config)` takes the same object a [config file](configuration.md) exports. `postcss` 8.1.0 or newer has to be installed in the project, on Node.js 24 or newer.
 
 **It goes before `postcss-import`.** `postcss-import` inlines every `@import` it can resolve, so after it runs there is no import left for `frisket` to replace, and the full stylesheet ships. `postcss-import` itself is optional: without it, the imports `frisket` does not replace stay as `@import` rules for the browser or the next tool to load.
 
