@@ -8,6 +8,8 @@ scope: How `frisket` is built, which specification each part follows, and how a 
 
 `frisket` finds the classes a project's files name and writes the CSS they need, from the sources a configuration lists, as [CSS build](../../../../docs/specs/css-build.md) designs it. Reading files is `@codenhub/file-scanner`'s, which stays private and is inlined into this package's build (`codenhub.bundled`); this package starts from their text.
 
+`frisket` exports what a project needs: the configuration, `css()`, and `build()`. `frisket/source`, in `src/source/index.ts`, exports what a source author needs: the tree, the tree-shaker, `findClasses`, and the rule writers. It is kept apart so the trimmer's surface can be stable while the source interface stays experimental, as the [roadmap](roadmap.md) records. `src/source.ts`, beside it, is the internal module that holds `Source`, `Config`, and `css()`.
+
 Each part below names the code that holds it and the document that settles it.
 
 ## The stylesheet as a tree
@@ -27,6 +29,8 @@ A hand-written stylesheet parses too, which is what `css(file)` relies on. A nes
 `findClasses` in `src/classes.ts` reads text as words of the characters a class may hold, `:`, `.`, and `/` among them, and yields those a set of known classes holds, or anything that answers `has`, with the second readings around a colon, a dot, or a slash that [Generator](../../../styles/docs/internal/generator.md#decimals-and-fractions) in `@codenhub/styles` records. `findWords` yields every word and its parts, with `data-motion` for `dataset.motion`, for a file read as words.
 
 `readByLanguage` in `src/readers.ts` picks a reader by the file's extension, as [Trimming CSS](../../../../docs/specs/css-trim.md#what-a-file-shows) designs: markup, script, Markdown, or words. Each is a tolerant tokenizer that returns the text in the class role, which `findClasses` reads, and the element, id, and attribute names the file shows.
+
+`LANGUAGES` lists each language the readers know: its file name endings, the longest of which wins, so `.blade.php` is Blade and not PHP; its reader; and for markup, its syntax, which is the template code it writes and whether `{…}` is code. Each kind of template code is a `TemplateCode`, which finds where the code starts and ends. The markup reader tries it everywhere, between tags, inside a tag, and inside a value, so a `>` inside the code ends no tag. A language is one entry there and one page in `src/readers.test.ts`. The tests fail on an entry with no page, and run every kind of code each language lists in each place it can stand.
 
 `Claims` in `src/claims.ts` asks each source's `isClass` once per word, hands each source only the words it claimed, and gives a word two sources claim to both. `read` returns both for a file, the classes and the names, each marked with its role (`<table`, `#main`, `[data-state`) in one set. It skips a file that starts with the head `/*! frisket */`, within its first 1,024 bytes, and one that a source's `isCopy` claims. It also checks a configuration (`checkConfig`) and wraps a source's failure in an error that names the source.
 

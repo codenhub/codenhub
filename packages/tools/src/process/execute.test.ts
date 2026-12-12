@@ -11,6 +11,7 @@ import {
   listDescendants,
   quoteForWindows,
   resolveInvocation,
+  stopProcessesAndWait,
   stopProcessTreeAndWait,
 } from "./execute.ts";
 
@@ -321,6 +322,33 @@ describe("stopProcessTreeAndWait", () => {
     );
     try {
       await expect(stopProcessTreeAndWait(probe.pid)).resolves.toBe(true);
+      expect(isAlive(probe.pid)).toBe(false);
+    } finally {
+      probe.cleanup();
+    }
+  });
+});
+
+describe("stopProcessesAndWait", () => {
+  it("shouldStopEveryProcessNamedAndResolveOnceAllAreGone", async () => {
+    const probes = await Promise.all([
+      startNode("console.log('ready'); setInterval(() => {}, 1000);"),
+      startNode("console.log('ready'); setInterval(() => {}, 1000);"),
+    ]);
+    try {
+      await expect(stopProcessesAndWait(probes.map(({ pid }) => pid))).resolves.toBe(true);
+      expect(probes.map(({ pid }) => isAlive(pid))).toEqual([false, false]);
+    } finally {
+      probes.forEach(({ cleanup }) => cleanup());
+    }
+  });
+
+  it.skipIf(isWindows)("shouldKillAProcessThatIgnoresTheRequestToStop", async () => {
+    const probe = await startNode(
+      "process.on('SIGTERM', () => {}); console.log('ready'); setInterval(() => {}, 1000);",
+    );
+    try {
+      await expect(stopProcessesAndWait([probe.pid])).resolves.toBe(true);
       expect(isAlive(probe.pid)).toBe(false);
     } finally {
       probe.cleanup();

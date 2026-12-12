@@ -1,6 +1,6 @@
-import { watch as watchFolder } from "node:fs";
+import { existsSync, watch as watchFolder } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { dirname, join, posix, win32 } from "node:path";
 
 import type { AppState } from "../shared/types.ts";
 import { samePath } from "./git.ts";
@@ -81,17 +81,26 @@ export function readCommonChange(file: string | null): CommonChange | null {
   if (first === "worktrees") {
     return second === undefined ? null : { kind: "worktree", name: second };
   }
-  const ref = parts.join("/");
-  if (first === "refs" && !COMPARED_REFS.has(ref)) {
-    if (second === "heads" && parts.length > 2) {
-      return { kind: "branch", name: parts.slice(2).join("/") };
-    }
-    // Another remote's branches: no worktree is compared with them, and no worktree is on one.
-    if (second === "remotes") {
-      return null;
-    }
+  if (first === "HEAD" || first === "index") {
+    return parts.length === 1 ? { kind: "main" } : null;
   }
-  return first === "HEAD" || first === "index" ? { kind: "main" } : { kind: "all" };
+  if (first === "packed-refs" || COMPARED_REFS.has(parts.join("/")) || (first === "refs" && second === "tags")) {
+    return { kind: "all" };
+  }
+  if (first === "refs" && second === "heads" && parts.length > 2) {
+    return { kind: "branch", name: parts.slice(2).join("/") };
+  }
+  // The rest moves no worktree: FETCH_HEAD, which every fetch rewrites, other remotes' branches, the stash,
+  // the config, hooks, and what a rebase or a commit keeps while it runs.
+  return null;
+}
+
+/**
+ * Whether a change says its watcher has ended: on Windows, a recursively watched folder that is deleted floods
+ * its watcher with the folder's own absolute path, such as `\\?\C:\wt`, and never reports an error.
+ */
+function isWatcherEnded(file: string | null, root: string, exists: (path: string) => boolean): boolean {
+  return (file !== null && (win32.isAbsolute(file) || posix.isAbsolute(file))) || !exists(root);
 }
 
 /** Folders of the shared git folder whose changes `readCommonChange` leaves out, and which are never watched. */
@@ -141,6 +150,8 @@ export interface LiveOptions {
   watch?: FolderWatcher;
   /** Reads a linked worktree's `gitdir` file, which names its folder; replaced in tests. */
   readGitDir?: (file: string) => Promise<string>;
+  /** Whether a watched folder is still there; replaced in tests. */
+  exists?: (path: string) => boolean;
   /** Where to say that a folder could not be watched. */
   log?: (message: string) => void;
   now?: () => number;
@@ -156,6 +167,7 @@ export function startLive(options: LiveOptions): Live {
   const { tracker, commonDir } = options;
   const watch = options.watch ?? createTreeWatcher();
   const readGitDir = options.readGitDir ?? ((file: string) => readFile(file, "utf8"));
+  const exists = options.exists ?? existsSync;
   const log = options.log ?? ((message: string) => console.error(message));
   const now = options.now ?? Date.now;
   const watchers = new Map<string, { close(): void }>();
@@ -230,6 +242,15 @@ export function startLive(options: LiveOptions): Live {
     }, SETTLE_MS);
   };
 
+  /** Every listed worktree's folder, as `samePath` spells it, so a worktree nested in another's is told apart. */
+  let listedFolders: string[] = [];
+  // A worktree nested in another's folder, such as an agent's under `.claude/worktrees`, has its own watcher.
+  const isInNested = (path: string, file: string): boolean => {
+    const folder = `${samePath(join(path, file))}/`;
+    const root = samePath(path);
+    return listedFolders.some((other) => other.startsWith(`${root}/`) && folder.startsWith(`${other}/`));
+  };
+
   const forget = (path: string): void => {
     watchers.get(path)?.close();
     watchers.delete(path);
@@ -243,7 +264,12 @@ export function startLive(options: LiveOptions): Live {
         watch(
           path,
           (file) => {
-            if (isWorktreeChange(file)) {
+            if (isWatcherEnded(file, path, exists)) {
+              // Watched again on the next poll while the worktree is listed, and read then.
+              watchers.get(path)?.close();
+              watchers.delete(path);
+              pending.add(path);
+            } else if (isWorktreeChange(file) && (file === null || !isInNested(path, file))) {
               pending.add(path);
               soon();
             }
@@ -252,7 +278,7 @@ export function startLive(options: LiveOptions): Live {
             log(`Stopped watching ${path} (${error.message}); reading it every five seconds instead.`);
             forget(path);
           },
-          (file) => !isWorktreeChange(file),
+          (file) => !isWorktreeChange(file) || isInNested(path, file),
         ),
       );
     } catch (error) {
@@ -303,7 +329,13 @@ export function startLive(options: LiveOptions): Live {
       common = watch(
         commonDir,
         (file) => {
-          const change = readCommonChange(file);
+          if (isCommonWatched && isWatcherEnded(file, commonDir, exists)) {
+            log(`Stopped watching ${commonDir}, which is gone; reading every worktree every five seconds instead.`);
+            common?.close();
+            isCommonWatched = false;
+            return;
+          }
+          const change = isCommonWatched ? readCommonChange(file) : null;
           if (change !== null) {
             void onCommonChange(change);
           }
@@ -326,6 +358,7 @@ export function startLive(options: LiveOptions): Live {
   // Watches what the tracker lists, as worktrees come and go.
   const sync = (state: AppState): void => {
     const paths = new Set(state.worktrees.map(({ path }) => path));
+    listedFolders = [...paths].map(samePath);
     for (const path of paths) {
       if (!watchers.has(path) && !unwatched.has(path)) {
         watchWorktree(path);
@@ -343,6 +376,7 @@ export function startLive(options: LiveOptions): Live {
   sync(tracker.current());
 
   const poll = setInterval(() => {
+    sync(tracker.current());
     if (!isCommonWatched || now() - lastFull >= SAFETY_MS) {
       isAllPending = true;
     } else {

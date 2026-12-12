@@ -1,6 +1,6 @@
 ---
 title: "frisket"
-description: "`build()` and `defineConfig()` for a build run from code, and what a source needs to write a package's CSS for `frisket`: the `Source` and `Config` types, `css()` for a plain stylesheet, finding classes in text, the stylesheet tree and the tree-shaker, and writing a class under a variant."
+description: "The configuration, `css()` for a plain stylesheet, and `build()` for a build run from code. What a source needs to write a package's CSS is in `frisket/source`."
 group: "Reference"
 ---
 
@@ -17,30 +17,6 @@ export declare function build(config: Config, options?: BuildOptions): Promise<B
 ```
 
 Builds the stylesheet `frisket build` writes, from a configuration and the files it names, and returns it rather than writing it, with what it removed: the head comment `/*! frisket */`, then each source's CSS in the configuration's order. It writes no file, the report included. It fails as the command does, on a `content` entry that matches no file or a file it cannot read.
-
-### canMatch
-
-```ts
-export declare function canMatch(selector: string, used: ClassSet, onClass?: (name: string) => void): boolean;
-```
-
-Says whether a selector can match in markup whose classes are all in `used`. Every class the selector requires has to be there. A class inside `:not()` is never required, and of the selectors inside `:is()`, `:where()`, and `:has()` one is enough. `onClass`, when given, is told every class name it reads.
-
-### classesOf
-
-```ts
-export declare function classesOf(nodes: readonly Node[], names?: Set<string>): Set<string>;
-```
-
-Every class name a selector in the tree reads, required or not.
-
-### classSelector
-
-```ts
-export declare function classSelector(name: string): string;
-```
-
-The selector of the class `name`, escaped as Lightning CSS writes it: `2xl:flex` is `.\32 xl\:flex`.
 
 ### css
 
@@ -61,96 +37,6 @@ export declare function defineConfig(config: Config): Config;
 ```
 
 Returns `config` as given, typed as a `Config`, so an editor checks a config file and completes its keys: `export default defineConfig({ sources: [css("./src/app.css")] })`.
-
-### findClasses
-
-```ts
-export declare function findClasses(content: string, known: ClassSet): Generator<string, void, undefined>;
-```
-
-Yields each class `known` holds that the content names, as often as it names it.
-
-Content is read as text and never run, as Tailwind reads it: every run of characters a class name can hold is a word, and a word counts when it is a known class. A word that is not one is read again by its parts around each colon, so Svelte's `class:primary={isPrimary}` and a Ruby `btn: true` are found. A word may hold a dot or a slash, for a class such as `px-1.5` or `w-1/2`; one that is not a class is read again by its parts around each, so `styles.btn` finds `btn`. No class starts or ends with either, so one at an end is punctuation, as the full stop in `// keeps px-1.5.`, and is left off first.
-
-### format
-
-```ts
-export declare function format(nodes: readonly Node[], indent?: string): string;
-```
-
-Writes the tree one declaration to a line, for `--no-minify`.
-
-### insertByKey
-
-```ts
-export declare function insertByKey(children: readonly Node[], keys: readonly (number | null)[], written: readonly KeyedRule[]): Node[];
-```
-
-Returns `children` with each rule of `written`, in the order of their keys, before the first child whose key is larger, and the rest after the last child. `keys` holds one key per child, or `null` for a child whose place relative to a written rule does not matter, which a written rule never stops at. `children` itself is left as it was.
-
-### parse
-
-```ts
-export declare function parse(css: string, start?: number, end?: number): Node[];
-```
-
-Reads minified CSS with no nesting, as Lightning CSS writes it, into a tree. [`serialize`](#serialize) writes it back to the same bytes.
-
-**Parameters**
-
-- `css` — The stylesheet.
-- `start` — Where to start reading, `0` by default.
-- `end` — Where to stop reading, the end of `css` by default.
-
-**Returns** — The stylesheet's top-level nodes, in order.
-
-### purge
-
-```ts
-export declare function purge(nodes: readonly Node[], used: ClassSet): Node[];
-```
-
-Returns the tree without the rules that cannot match `used`. A selector list keeps only its selectors that can. A `@layer` block emptied this way stays, because where it first stands fixes the layer's place in the cascade, unless it is all that is left of a `@media` or `@supports` block: those hold a variant's rules, which come after the layer's first block. A nested rule is judged with its parent's selector in place of `&`, a parent that keeps a nested rule keeps its whole selector list, whose specificity `&` takes, and a parent left with neither a declaration nor a nested rule goes.
-
-### serialize
-
-```ts
-export declare function serialize(nodes: readonly Node[]): string;
-```
-
-Writes a tree back to CSS, minified as [`parse`](#parse) read it.
-
-**Parameters**
-
-- `nodes` — The nodes to write, in order.
-
-**Returns** — The CSS.
-
-### splitTop
-
-```ts
-export declare function splitTop(text: string, separator: string): string[];
-```
-
-Splits `text` at each `separator` outside brackets, strings, and comments, as a selector list at its commas.
-
-### writeCandidate
-
-```ts
-export declare function writeCandidate(candidate: string, css: string, variants: Readonly<Record<string, string>>): string;
-```
-
-The CSS of `candidate`, such as `md:ic-lg`, from `css`, the rules of its class written plain, as `.ic-lg{--ic-size:1.25rem}`, and `variants`, the CSS each variant wraps a rule in, by name: `$s` is the selector and `$b` the body, as in `{ md: "@media (min-width:48rem){$s{$b}}" }`. The text before the first `:` names the variant. A plain candidate's rules are returned as they are. Under a variant, each selector names the candidate's class in place of the plain one and takes the variant's template one selector at a time, so `i.x,.a.x` under `hover` writes `:hover` after both. A rule inside a grouping at-rule, such as a reduced-motion `@media`, is written inside it.
-
-**Throws** — `RangeError` — On a selector that does not name the class, and on an at-rule whose body is not rules, such as `@keyframes`, which no variant applies to.
-
-### writeRule
-
-```ts
-export declare function writeRule(selector: string, body: string, template?: string): string;
-```
-
-The CSS of one rule: `selector{body}`, or, under a variant, the variant's template with `$s` replaced by the selector and `$b` by the body, as in `@media (width>=48rem){$s{$b}}`.
 
 ## Interfaces
 
@@ -271,22 +157,6 @@ readonly report: Report;
 
 What the build removed and why, as `--report` writes it, whether or not the configuration names `report`.
 
-### ClassSet
-
-```ts
-export interface ClassSet {
-    has(name: string): boolean;
-}
-```
-
-The classes a project uses: anything that answers whether a class name is one of them.
-
-#### ClassSet › has
-
-```ts
-has(name: string): boolean;
-```
-
 ### Config
 
 ```ts
@@ -398,29 +268,6 @@ readonly selector: string;
 
 ```ts
 readonly source: string;
-```
-
-### KeyedRule
-
-```ts
-export interface KeyedRule {
-    readonly key: number;
-    readonly css: string;
-}
-```
-
-A rule to write into a layer, and the sort key that places it among the layer's own rules.
-
-#### KeyedRule › css
-
-```ts
-readonly css: string;
-```
-
-#### KeyedRule › key
-
-```ts
-readonly key: number;
 ```
 
 ### Report
@@ -543,26 +390,6 @@ export type Delivery = {
 ```
 
 Where a source's CSS is delivered: in place of the imports it names, or as a stylesheet of its own, the module it names, beside the import `after` names.
-
-### Node
-
-```ts
-export type Node = {
-    kind: "statement";
-    text: string;
-} | {
-    kind: "group";
-    prelude: string;
-    children: Node[];
-} | {
-    kind: "block";
-    prelude: string;
-    body: string;
-    isRule: boolean;
-};
-```
-
-One piece of a stylesheet that [`parse`](#parse) reads: a `statement` such as an `@import`, a `@layer` statement, or a comment, kept as its text; a `group`, an at-rule that holds rules (`@media`, `@supports`, `@layer`, `@container`, `@scope`, `@starting-style`), with its prelude and the nodes inside; or a `block`, a style rule (`isRule`) or an at-rule whose body is kept whole, such as `@keyframes` or `@property`.
 
 ## Internal types
 

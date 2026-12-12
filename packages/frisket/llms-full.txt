@@ -8,7 +8,7 @@ A package can also plug in as a _source_ that writes its CSS on demand, only for
 
 It is named after the frisket of a printing press, the sheet cut open only where the page should print: ink reaches only those parts, and only the CSS your classes use reaches your stylesheet.
 
-> [!WARNING] This package is experimental. The source interface and the helpers a package's source uses to write its rules may change in a minor release, and so may how the plugins deliver CSS: which imports they replace, where a source's own stylesheet goes, and which files they read.
+> [!WARNING] This package is experimental until 1.0. Until then, a minor release may change the configuration, the command, and how the plugins deliver CSS: which imports they replace, where a source's own stylesheet goes, and which files they read. `frisket/source`, the interface and helpers a package's source writes its rules with, stays experimental after 1.0 too.
 
 ## Installation
 
@@ -40,7 +40,7 @@ Then build, and link `static/app.css` from your layout once:
 npx frisket build
 ```
 
-`static/app.css` holds the rules of `src/widgets.css` whose classes, elements, ids, and attributes the templates show. With a bundler, pass the same configuration to `frisket/vite` or `frisket/postcss` instead, which read every file in the project and replace the import of the stylesheet with its trimmed copy.
+`static/app.css` holds the rules of `src/widgets.css` whose classes, elements, ids, and attributes the templates show. For a one-off trim, name the stylesheet on the command line and skip the config: `npx frisket build src/widgets.css -c "templates/**/*.html" -o static/app.css`. With a bundler, pass the same configuration to `frisket/vite` or `frisket/postcss` instead, which read every file in the project and replace the import of the stylesheet with its trimmed copy.
 
 The command refuses to overwrite a file it did not write, and every route fails on a `content` entry that matches no file, rather than ship a stylesheet missing its classes.
 
@@ -102,7 +102,7 @@ Each stylesheet it trims is a _source_, listed through `css(file)`. A package ca
 pnpm add -D frisket
 ```
 
-`frisket` is a build tool, so it belongs in `devDependencies`. Install it in the project that builds, beside the packages whose sources the configuration lists: a package's source imports its helpers from `frisket`, so both have to resolve from your project.
+`frisket` is a build tool, so it belongs in `devDependencies`. Install it in the project that builds, beside the packages whose sources the configuration lists: a package's source imports its helpers from `frisket/source`, so both have to resolve from your project.
 
 ## Quick start
 
@@ -414,7 +414,7 @@ A rule ships when a class it needs is found in your project's files. This page e
 
 This shows the element `button`, the attribute names `class`, `id`, and `data-state`, the id `save`, and the class words `btn`, `md:btn-lg`, and `px-1.5`. `Save` and `idle` show nothing.
 
-- **Markup**: `.html`, `.htm`, `.vue`, `.svelte`, `.astro`, and HTML templates (`.njk`, `.hbs`, `.liquid`, `.erb`, `.twig`, `.php`). Vue's `:class`, Svelte's `class:active`, Astro's `class:list`, and Angular's `[ngClass]` and `[class.active]` hold classes too. A tag that starts with a capital letter in a component file, as `<DataTable>`, is a component and names no element. Template code, as `{{ }}`, `{% %}`, `<% %>`, `<?php ?>`, or a `{…}` expression in a component file, may print anything, so its words count in every role. `<script>` is read as script and `<style>` is skipped.
+- **Markup**: `.html`, `.htm`, `.vue`, `.svelte`, `.astro`, and HTML templates (`.njk`, `.hbs`, `.liquid`, `.erb`, `.twig`, `.php`, and Blade's `.blade.php`). Vue's `:class`, Svelte's `class:active`, Astro's `class:list`, and Angular's `[ngClass]` and `[class.active]` hold classes too. A tag that starts with a capital letter in a component file, as `<DataTable>`, is a component and names no element. Template code, as `{{ }}`, `{% %}`, `<% %>`, `<?php ?>`, Blade's `@class([...])`, or a `{…}` expression in a component file, may print anything, so its words count in every role, wherever it stands: between tags, inside a tag, or inside an attribute's value. So `<input <?php checked($on); ?> class="form-check-input">` shows `form-check-input`. Anything else in a tag that the reader does not recognize is read as words too, never skipped. `<script>` is read as script and `<style>` is skipped.
 - **Script**: `.js`, `.mjs`, `.cjs`, `.ts`, `.mts`, `.cts`, `.jsx`, and `.tsx`. A string counts in every role, since `"table"` may be `createElement("table")` or `classList.add("table")`. An object key holds a class, as in `clsx({ active: isOn })`, and so does a property after a dot, as a CSS module's `styles.card`. `el.dataset.state` and `el.dataset["state"]` show the attribute `data-state`, and a few properties show the attribute they set: `el.hidden` shows `hidden`, `el.inert` shows `inert`, `el.className` and `el.classList` show `class`, `el.readOnly` shows `readonly`, `el.popover` shows `popover`, and an ARIA property such as `el.ariaDisabled` shows `aria-disabled`. Other properties, such as `el.disabled` and `el.checked`, show no attribute, since a stylesheet matches those states with `:disabled` and `:checked`. A JSX tag is read as markup, in any of these files, and the text between JSX tags shows nothing. Comments, regular expressions, and other identifiers show nothing.
 - **Markdown**: `.md`, `.markdown`, and `.mdx`. A Markdown file shows every element Markdown can render, `table`, `pre`, `code`, and `blockquote` among them, since `| a | b |` never writes `<table>`. HTML in it is read as markup, and prose shows nothing.
 - **Words**: every other file, `.json`, `.yaml`, `.pug`, `.haml`, `.py`, and `.rb` among them. Every word counts in every role, since Pug's `table.data` writes an element and a class without markup.
@@ -479,6 +479,14 @@ A copy that a source does not recognize, such as a stylesheet you edited after c
 npx frisket build --content "templates/**/*.html" --output static/app.css
 ```
 
+A stylesheet named on the command line is a source too, trimmed after the configuration's, as `css(file)` would be. With one named, the configuration is optional:
+
+```sh
+npx frisket build node_modules/bootstrap/dist/css/bootstrap.css -c "templates/**/*.html" -o static/app.css
+```
+
+An argument is taken for a stylesheet only when it ends in `.css`, so a `--content` glob your shell expanded still fails, as [Errors](#errors) shows.
+
 Both options can live in the [configuration](docs/configuration.md#output) instead, as `content` and `output`, which leaves the command bare:
 
 ```json
@@ -489,7 +497,7 @@ Both options can live in the [configuration](docs/configuration.md#output) inste
 }
 ```
 
-Inside a script, `frisket` is on the path already; outside one, `npx frisket` runs the copy installed in the project. Run it from the project root: the config file, each `--content` entry, `--output`, and every `css(file)` path are read from the folder it runs in.
+Inside a script, `frisket` is on the path already; outside one, `npx frisket` runs the copy installed in the project. Run it from the project root: the config file, each stylesheet argument, each `--content` entry, `--output`, and every `css(file)` path are read from the folder it runs in.
 
 On success it prints the output's full path and size on one line, `/home/me/site/static/app.css 4127 bytes`, and exits with `0`. With a [report](docs/configuration.md#report), a second line gives its path and what was removed: `/home/me/site/frisket-report.json: Dropped 812 selectors and 34 custom properties.`
 
@@ -541,7 +549,7 @@ The file is written to a temporary file beside the output and then renamed over 
 
 ## Watching
 
-`frisket build --watch` builds, then builds again each time a file the build read changes: a `content` file, a `css(file)` stylesheet, or a new file a `content` glob matches. Run it beside your framework's own server during development, in a second terminal:
+`frisket build --watch` builds, then builds again each time a file the build read changes: a `content` file, a `css(file)` stylesheet or one named on the command line, or a new file a `content` glob matches. Run it beside your framework's own server during development, in a second terminal:
 
 ```sh
 frisket build --watch
@@ -643,7 +651,7 @@ Every failure prints one line to standard error, starting with `frisket:`, write
 
 - `missing command; run "frisket build --content <glob> --output <file>".` — no `build` was given.
 - `unknown command "watch"; the only command is "build".`
-- `unexpected argument "templates/about.html"; quote each --content glob …` — an unquoted glob that your shell expanded. Quote it.
+- `unexpected argument "templates/about.html"; quote each --content glob …` — an unquoted glob that your shell expanded. Quote it. An argument that ends in `.css` is read as a stylesheet instead.
 - `unknown option "--minify"; run "frisket --help" for the options.`
 - `option "--output" is missing its value; run "frisket --help" for the options.` — the option is last, or followed by another option. When the value itself starts with a dash, the message says to write `--output=<value>`.
 - `--output is given more than once; name one stylesheet to write.` and the same for `--config`.
@@ -653,7 +661,7 @@ Every failure prints one line to standard error, starting with `frisket:`, write
 
 **The configuration**
 
-- `no frisket.config.js, frisket.config.mjs, frisket.config.ts, or frisket.config.mts in /home/me/site; write one that lists the sources, or name it with --config.` — you ran it from another folder, or have not written one yet.
+- `no frisket.config.js, frisket.config.mjs, frisket.config.ts, or frisket.config.mts in /home/me/site; write one that lists the sources, name it with --config, or name a stylesheet, as in frisket build app.css.` — you ran it from another folder, or have not written one yet.
 - `--config build/frisket.mjs names no file in /home/me/site.`
 - `cannot load frisket.config.mjs: …` — Node.js could not import it, followed by Node.js's reason: a syntax error, an import it cannot resolve, or ES module syntax in a `.js` file of a project without `"type": "module"`. Rename it `.mjs` for the last.
 - `frisket.config.mjs exports no default object; export default { sources: [...] }.`
@@ -1016,7 +1024,7 @@ A source is a plain object. Your package exports a function that takes its optio
 
 ```js
 // @acme/badges/frisket.js
-import { classSelector } from "frisket";
+import { classSelector } from "frisket/source";
 
 const COLORS = { new: "gold", hot: "tomato", sale: "seagreen" };
 
@@ -1103,16 +1111,16 @@ Export the function from its own entry point, such as `@acme/badges/frisket`, so
 ```json
 {
   "exports": { "./frisket": "./dist/frisket.js" },
-  "peerDependencies": { "frisket": "^0.1.0" },
+  "peerDependencies": { "frisket": "^0.6.0" },
   "peerDependenciesMeta": { "frisket": { "optional": true } }
 }
 ```
 
-As a peer, `frisket` is the copy the project installed, so your source and the build share one set of helpers. Optional means a project that uses your stylesheets without `frisket` installs nothing extra, and a package manager warns when the project's `frisket` falls outside your range. While `frisket` is below 1.0, a minor release may change the source interface or the helpers, so cap the range at the next minor.
+As a peer, `frisket` is the copy the project installed, so your source and the build share one set of helpers. Optional means a project that uses your stylesheets without `frisket` installs nothing extra, and a package manager warns when the project's `frisket` falls outside your range. The source interface and the helpers are experimental, so a minor release may change them, even after 1.0: cap the range at the next minor.
 
 ## The helpers
 
-`frisket` exports the pieces it uses itself, so a source writes rules the way every other source does. Each is listed in the [API reference](docs/reference/index.md) with its full signature.
+`frisket/source` exports the pieces `frisket` uses itself, so a source writes rules the way every other source does, and the `Source` type. Each is listed in the [API reference](docs/reference/source.md) with its full signature. A project's configuration never needs them, which is why they live apart from `frisket` itself.
 
 ### Reading and trimming CSS
 
@@ -1139,7 +1147,7 @@ With those, the badges source above gains variants in a few lines:
 
 ```js
 // @acme/badges/frisket.js
-import { classSelector, writeCandidate } from "frisket";
+import { classSelector, writeCandidate } from "frisket/source";
 
 const COLORS = { new: "gold", hot: "tomato", sale: "seagreen" };
 const VARIANTS = { hover: "@media (hover:hover){$s:hover{$b}}", md: "@media (min-width:48rem){$s{$b}}" };

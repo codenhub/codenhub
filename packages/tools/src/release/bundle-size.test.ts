@@ -1,3 +1,5 @@
+import { execFileSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -277,6 +279,26 @@ describe("measurePackage", () => {
     expect(order).toEqual(["build", "measure true peer"]);
     expect(packageDirectories).toEqual([workspacePackage.directory]);
     expect(report).toEqual({ bundler: BUNDLER, entrypoints: { ".": { gzip: 1, minified: 2, sha256: "aa" } } });
+  });
+
+  it("builds while holding the worktree's build lock, and only while building", async () => {
+    const directory = await createBuiltPackage();
+    execFileSync("git", ["init", "--quiet"], { cwd: directory });
+    const lock = join(directory, ".git", "codenhub", "build-lock.json");
+    const held: Record<string, boolean> = {};
+
+    await measurePackage(createPackage(directory), {
+      build: async () => {
+        held.build = existsSync(lock);
+        return { isSuccess: true, output: "" };
+      },
+      measure: async () => {
+        held.measure = existsSync(lock);
+        return { gzip: 1, minified: 2, sha256: "aa" };
+      },
+    });
+
+    expect(held).toEqual({ build: true, measure: false });
   });
 
   it("hands the build its timeout", async () => {

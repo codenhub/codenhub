@@ -43,6 +43,7 @@ function fakeGit() {
     heads: new Map([["/repo", "aaa"]]),
     statuses: new Map([["/repo", ""]]),
     tags: "1111 refs/tags/@codenhub/error@0.4.0\n",
+    compared: "3333 refs/remotes/origin/main\n",
   };
   const run = vi.fn(async (_command: string, args: readonly string[], cwd: string) => {
     if (args[0] === "worktree") {
@@ -57,7 +58,7 @@ function fakeGit() {
       return ok(git.diffs.get(cwd) ?? "");
     }
     if (args[0] === "for-each-ref") {
-      return ok(git.tags);
+      return ok(args.includes("refs/tags") ? git.tags : git.compared);
     }
     return ok("0\t1\n");
   });
@@ -66,7 +67,7 @@ function fakeGit() {
 
 function setup() {
   const { git, run } = fakeGit();
-  const readPackages = vi.fn(async (): Promise<PackagesResult> => ({ packages: [packageInfo()] }));
+  const readPackages = vi.fn(async (_path?: string): Promise<PackagesResult> => ({ packages: [packageInfo()] }));
   const readGitHub = vi.fn(async (): Promise<GitHubResult> => ({ issues: [], pullRequests: [] }));
   const readRegistry = vi.fn(async (): Promise<RegistryResult> => ({
     error: null,
@@ -101,7 +102,7 @@ function setup() {
     };
   });
   const readsEvents = vi.fn(async () => true);
-  const stopTree = vi.fn(async () => {});
+  const stopTree = vi.fn(async (_pid: number) => {});
   const openFolder = vi.fn(async (_folder: string): Promise<string | null> => null);
   const clock = { now: new Date("2026-12-09T12:00:00Z") };
   /** When each file was last written, by its path; a file left out is gone. */
@@ -299,6 +300,22 @@ describe("createTracker running checks", () => {
     await tracker.startRun({ command: "lint", packages: [], worktree: "/wt" });
     children.at(-1)!.exit(0);
     expect(failedChecks()).toEqual([]);
+  });
+
+  it("clears a failed check once a run of the whole worktree passes, and not the reverse", async () => {
+    const { children, tracker } = await ready();
+    const failedChecks = () => tracker.current().attention.map(({ id }) => id);
+    await tracker.startRun({ command: "test", packages: ["@codenhub/error"], worktree: "/repo" });
+    children.at(-1)!.exit(1);
+    await tracker.startRun({ command: "test", packages: [], worktree: "/repo" });
+    children.at(-1)!.exit(0);
+    expect(failedChecks()).toEqual([]);
+
+    await tracker.startRun({ command: "test", packages: [], worktree: "/repo" });
+    children.at(-1)!.exit(1);
+    await tracker.startRun({ command: "test", packages: ["@codenhub/error"], worktree: "/repo" });
+    children.at(-1)!.exit(0);
+    expect(failedChecks()).toEqual(["/repo:run:test:"]);
   });
 
   it("forgets a failed check once its worktree is removed", async () => {
@@ -573,6 +590,37 @@ describe("createTracker starting servers", () => {
     expect(tracker.output(kept!.id)).toBeDefined();
   });
 
+  it("stops every run and server it started that still runs, each with its whole tree, when the app stops", async () => {
+    const { children, git, stopTree, tracker } = await ready();
+    git.heads.set("/wt", "bbb");
+    await tracker.refresh();
+    await tracker.idle();
+    tracker.startServer(request);
+    tracker.startServer({ ...request, script: "debug" });
+    await tracker.startRun({ command: "test", packages: [], worktree: "/repo" });
+    await tracker.startRun({ command: "lint", packages: [], worktree: "/wt" });
+    children[1]!.exit(0);
+    children[3]!.exit(1);
+    stopTree.mockClear();
+
+    await tracker.stopAll();
+
+    expect(stopTree.mock.calls.map(([pid]) => pid).sort()).toEqual([501, 503]);
+  });
+
+  it("stops the rest when one tree cannot be stopped", async () => {
+    const { stopTree, tracker } = await ready();
+    tracker.startServer(request);
+    await tracker.startRun({ command: "test", packages: [], worktree: "/repo" });
+    stopTree.mockRejectedValueOnce(new Error("taskkill failed"));
+    const printed = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    await expect(tracker.stopAll()).resolves.toBeUndefined();
+    expect(stopTree).toHaveBeenCalledTimes(2);
+    expect(printed).toHaveBeenCalledWith("Could not stop process 502: taskkill failed");
+    printed.mockRestore();
+  });
+
   it("lists servers sooner while one it started has no port yet", async () => {
     const { clock, listed, readServers, tracker } = await ready();
     tracker.startServer(request);
@@ -602,6 +650,42 @@ describe("createTracker servers", () => {
     await tracker.idle();
     await tracker.refreshServers();
     expect(readServers).toHaveBeenCalledTimes(2);
+  });
+
+  it("lists servers once at a time, and once more for every request made meanwhile", async () => {
+    const { readServers, tracker } = setup();
+    await tracker.refresh();
+    await tracker.idle();
+    readServers.mockClear();
+    let running = 0;
+    let peak = 0;
+    const releases: (() => void)[] = [];
+    readServers.mockImplementation(async () => {
+      running += 1;
+      peak = Math.max(peak, running);
+      await new Promise<void>((resolve) => releases.push(resolve));
+      running -= 1;
+      return { results: [] };
+    });
+
+    let settled = 0;
+    const requests = [tracker.refreshServers(), tracker.refreshServers(), tracker.refreshServers()].map(
+      async (request) => {
+        await request;
+        settled += 1;
+      },
+    );
+    await vi.waitFor(() => expect(releases).toHaveLength(1));
+    releases.shift()!();
+    await vi.waitFor(() => expect(releases).toHaveLength(1));
+    // The requests made during the first listing wait for one that started after it.
+    await vi.waitFor(() => expect(settled).toBe(1));
+    releases.shift()!();
+    await Promise.all(requests);
+    await tracker.idle();
+
+    expect(readServers).toHaveBeenCalledTimes(2);
+    expect(peak).toBe(1);
   });
 
   it("lists servers, leaving out the app's own", async () => {
@@ -795,11 +879,37 @@ describe("createTracker", () => {
     await tracker.idle();
 
     expect(readPackages).toHaveBeenCalledTimes(4);
-    const tagReads = run.mock.calls.filter(([, args]) => args[0] === "for-each-ref");
+    const tagReads = run.mock.calls.filter(([, args]) => args[0] === "for-each-ref" && args.includes("refs/tags"));
     expect(tagReads.map(([, args, cwd]) => [cwd, ...args])).toEqual([
       ["/repo", "for-each-ref", "--format=%(objectname) %(refname)", "refs/tags"],
       ["/repo", "for-each-ref", "--format=%(objectname) %(refname)", "refs/tags"],
     ]);
+  });
+
+  it("reads packages where files changed before those queued only because a release tag was added", async () => {
+    const { git, readPackages, tracker } = setup();
+    for (const path of ["/wt1", "/wt2", "/wt3"]) {
+      git.heads.set(path, "bbb");
+    }
+    await tracker.refresh();
+    await tracker.idle();
+    readPackages.mockClear();
+    let release = (): void => {};
+    readPackages.mockImplementationOnce(
+      () => new Promise((resolve) => (release = () => resolve({ packages: [packageInfo()] }))),
+    );
+
+    git.tags += "2222 refs/tags/@codenhub/error@0.4.1\n";
+    await tracker.refresh();
+    git.statuses.set("/wt3", " M a.ts\0");
+    await tracker.refresh({ only: new Set(["/wt3"]) });
+    git.statuses.set("/wt2", " M a.ts\0");
+    git.tags += "3333 refs/tags/@codenhub/error@0.4.2\n";
+    await tracker.refresh();
+    release();
+    await tracker.idle();
+
+    expect(readPackages.mock.calls.map(([path]) => path)).toEqual(["/repo", "/wt3", "/wt2", "/wt1", "/repo"]);
   });
 
   it("reads git state in a few worktrees at a time, so a full refresh never starts dozens of git processes", async () => {
@@ -921,6 +1031,65 @@ describe("createTracker", () => {
     expect(states).toHaveLength(before);
   });
 
+  // An idle app sent its whole state to every tab each time it listed servers, twice.
+  it("stays silent when a scheduled read of servers, GitHub, npm, or packages finds nothing new", async () => {
+    const { clock, git, readGitHub, readPackages, readRegistry, readServers, states, tracker } = setup();
+    await tracker.refresh();
+    await tracker.idle();
+    const before = states.length;
+
+    clock.now = new Date(clock.now.getTime() + REGISTRY_MAX_AGE_MS);
+    git.tags += "2222 refs/tags/@codenhub/other@1.0.0\n";
+    await tracker.refresh();
+    await tracker.idle();
+    await tracker.refreshServers();
+
+    expect([readServers, readGitHub, readRegistry, readPackages].map((read) => read.mock.calls.length)).toEqual([
+      3, 2, 2, 2,
+    ]);
+    expect(states).toHaveLength(before);
+  });
+
+  it("sends what a scheduled read found once it changed, and a read the page asked for as it starts", async () => {
+    const { clock, listed, readGitHub, states, tracker } = setup();
+    await tracker.refresh();
+    await tracker.idle();
+
+    let before = states.length;
+    listed.servers = [server(12, [5190])];
+    clock.now = new Date(clock.now.getTime() + SERVERS_MAX_AGE_MS);
+    await tracker.refresh();
+    await tracker.idle();
+    expect(states.slice(before).map(({ servers }) => [servers.isReading, servers.servers.length])).toEqual([
+      [false, 1],
+    ]);
+
+    before = states.length;
+    readGitHub.mockResolvedValueOnce({ issues: [], pullRequests: [] });
+    await tracker.refresh({ force: true });
+    await tracker.idle();
+    expect(states.slice(before).some(({ github, servers }) => github.isReading && servers.isReading)).toBe(true);
+    expect(states.at(-1)).toMatchObject({ github: { isReading: false }, servers: { isReading: false } });
+    expect(states.at(-1)!.worktrees.every(({ isReading }) => !isReading)).toBe(true);
+  });
+
+  it("tells listeners when a worktree's distance from main moves, though nothing else did", async () => {
+    const { run, states, tracker } = setup();
+    await tracker.refresh();
+    await tracker.idle();
+    const before = states.length;
+
+    const fake = run.getMockImplementation()!;
+    run.mockImplementation(async (command, args, cwd) =>
+      args[0] === "rev-list" ? ok("2\t1\n") : fake(command, args, cwd),
+    );
+    await tracker.refresh();
+    await tracker.idle();
+
+    expect(states.length).toBeGreaterThan(before);
+    expect(tracker.current().worktrees[0]).toMatchObject({ ahead: 1, behind: 2 });
+  });
+
   it("names the packages a branch changes, by the main checkout's folders when its own hub cannot say", async () => {
     const { git, readPackages, tracker } = setup();
     git.heads.set("/wt", "bbb");
@@ -935,6 +1104,29 @@ describe("createTracker", () => {
 
     const touched = Object.fromEntries(tracker.current().worktrees.map(({ path, touched: names }) => [path, names]));
     expect(touched).toEqual({ "/repo": [], "/wt": ["@codenhub/error"] });
+  });
+
+  it("names the packages a branch changes again once main moves, as when the branch is merged and fetched", async () => {
+    const { git, readPackages, run, tracker } = setup();
+    git.heads.set("/wt", "bbb");
+    git.diffs.set("/wt", "packages/error/src/index.ts\0");
+    await tracker.refresh();
+    await tracker.idle();
+    expect(tracker.current().worktrees[1]?.touched).toEqual(["@codenhub/error"]);
+    const comparedReads = (): number =>
+      run.mock.calls.filter(([, args]) => args[0] === "for-each-ref" && !args.includes("refs/tags")).length;
+    expect(comparedReads()).toBe(1);
+
+    // The merge base is now the branch's HEAD: nothing on it differs from main.
+    git.diffs.set("/wt", "");
+    git.compared = "4444 refs/remotes/origin/main\n";
+    await tracker.refresh();
+    await tracker.idle();
+
+    expect(tracker.current().worktrees[1]?.touched).toEqual([]);
+    expect(comparedReads()).toBe(2);
+    // Which files changed moved, not what hub info reads.
+    expect(readPackages).toHaveBeenCalledTimes(2);
   });
 
   it("assigns a branch's files to packages again only when its files or the folders packages live in change", async () => {

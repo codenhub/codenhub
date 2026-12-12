@@ -1,6 +1,7 @@
 import { isStartedAs } from "../shared/servers.ts";
 import type {
   AppState,
+  AttentionItem,
   Issue,
   PackageInfo,
   PullRequest,
@@ -11,7 +12,7 @@ import type {
   Worktree,
 } from "../shared/types.ts";
 import { RELEASE_COMMAND } from "../shared/types.ts";
-import { describeWorktree, shortName } from "./describe.ts";
+import { describeRelease, describeReleaseStatus, describeWorktree, shortName } from "./describe.ts";
 
 /** Packages a set of labels names with `pkg:<short name>`. */
 function fromLabels(labels: readonly string[], byShortName: ReadonlyMap<string, string>): string[] {
@@ -242,6 +243,19 @@ export function isRunning(row: ServerRow): boolean {
 }
 
 /**
+ * Whether the app can stop a listed server. `hub stop` refuses a process found listening outside every
+ * worktree, since it may belong to another project, and the app answers with that refusal.
+ */
+export function canStop(server: Pick<Server, "isRegistered" | "worktree">): boolean {
+  return server.isRegistered || server.worktree !== null;
+}
+
+/** Whether a run can be stopped: it is under way, and was not asked to stop already. */
+export function canStopRun(run: Pick<Run, "exitedAt" | "isStopped">): boolean {
+  return run.exitedAt === null && !run.isStopped;
+}
+
+/**
  * Whether a run covers a package, alone or in a selection, or is for the whole worktree when `name` is `null`.
  * A run over the whole worktree is not counted for each package, since its page would list every check.
  */
@@ -269,4 +283,104 @@ export function runningReleaseOf(runs: readonly Run[], worktree: string, name: s
     (run) =>
       run.worktree === worktree && isRunFor(run, name) && run.command === RELEASE_COMMAND && run.exitedAt === null,
   );
+}
+
+/** The worktrees, by path, that have something needing attention, which the worktree menu flags. */
+export function flaggedWorktrees(attention: readonly AttentionItem[]): Set<string> {
+  return new Set(attention.map(({ worktree }) => worktree));
+}
+
+/** What the overview of a worktree counts; `null` where it was not read. */
+export interface OverviewCounts {
+  packages: { total: number; published: number } | null;
+  /** Public packages with commits their version does not carry yet. */
+  unreleased: number;
+  /** Whether one of them is something to act on, which only the main checkout says. */
+  isUnreleasedWarning: boolean;
+  /** Packages a branch changes. */
+  workedOn: number;
+  /** Branches, other than the main checkout, changing a package. */
+  branches: number;
+  github: { pullRequests: number; drafts: number; issues: number } | null;
+}
+
+/** Counts what the overview of the selected worktree shows. */
+export function overviewCounts(selection: Selection, state: Pick<AppState, "github">): OverviewCounts {
+  const { worktree, work } = selection;
+  const packages = worktree.packages;
+  const published = packages?.filter(({ isPrivate }) => !isPrivate) ?? [];
+  const active = [...work.values()].filter(({ branches }) => branches.length > 0);
+  const { github } = state;
+  return {
+    branches: new Set(active.flatMap(({ branches }) => branches.map(({ path }) => path))).size,
+    github:
+      github.readAt === null
+        ? null
+        : {
+            drafts: github.pullRequests.filter(({ isDraft }) => isDraft).length,
+            issues: github.issues.length,
+            pullRequests: github.pullRequests.length,
+          },
+    isUnreleasedWarning: published.some((info) => describeReleaseStatus(info, worktree.isMain).kind === "warning"),
+    packages: packages === null ? null : { published: published.length, total: packages.length },
+    unreleased: published.filter((info) => describeRelease(info).isPending).length,
+    workedOn: active.length,
+  };
+}
+
+/** The packages in progress: those a branch or a pull request changes. An open issue alone does not count. */
+export function inProgress(work: ReadonlyMap<string, PackageWork>): [string, PackageWork][] {
+  return [...work].filter(([, { branches, pullRequests }]) => branches.length > 0 || pullRequests.length > 0);
+}
+
+/** Whether to say no development server runs: listed, none listed, and none started by the app. */
+export function hasNoServers(state: Pick<AppState, "servers" | "started">): boolean {
+  return state.servers.readAt !== null && state.servers.unavailable === null && serverRowsOf(state).length === 0;
+}
+
+/** A part of a package's page. */
+export type PackageSection =
+  | "packages notice"
+  | "errors"
+  | "environments"
+  | "checks"
+  | "release"
+  | "commits"
+  | "documentation"
+  | "size"
+  | "other worktrees"
+  | "branches"
+  | "pull requests"
+  | "issues";
+
+/**
+ * The parts a package's page shows, in order, from what the worktree's hub reports of it, or `undefined`
+ * when it reports nothing: then only why the packages are not read, and the work on the package.
+ */
+export function packageSections(info: PackageInfo | undefined): PackageSection[] {
+  const work: PackageSection[] = ["branches", "pull requests", "issues"];
+  if (info === undefined) {
+    return ["packages notice", ...work];
+  }
+  const sections: PackageSection[] = [];
+  if (info.errors.length > 0) {
+    sections.push("errors");
+  }
+  if (info.environments.length > 0) {
+    sections.push("environments");
+  }
+  sections.push("checks");
+  // Release readiness asks npm and builds a tarball, which a private package never has.
+  if (!info.isPrivate) {
+    sections.push("release");
+  }
+  // Without a release, a worktree's hub lists no commits since one.
+  if (info.release !== null) {
+    sections.push("commits");
+  }
+  sections.push("documentation");
+  if (info.size !== null) {
+    sections.push("size");
+  }
+  return [...sections, "other worktrees", ...work];
 }

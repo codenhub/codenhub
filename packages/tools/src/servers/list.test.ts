@@ -59,7 +59,7 @@ describe("listServers", () => {
         { command: "postgres", pid: 300, ppid: 1 },
       ],
     };
-    expect(listServers([entry], system, ["C:/repo"])).toEqual([
+    expect(listServers([entry], system, ["C:/repo"], new Set())).toEqual([
       {
         command: "pnpm run dev",
         isRegistered: true,
@@ -97,13 +97,60 @@ describe("listServers", () => {
         { command: "node C:/tools/agent.js", pid: 400, ppid: 100, startedAt: started - 3_600_000 },
       ],
     };
-    const [registered, ...found] = listServers([entry], system, ["C:/repo"]);
+    const [registered, ...found] = listServers([entry], system, ["C:/repo"], new Set());
     expect(registered?.ports).toEqual([5186]);
     expect(found).toMatchObject([{ isRegistered: false, pid: 400, ports: [9000] }]);
   });
 
+  describe("servers a `hub` run starts for something other than serving", () => {
+    const HUB_COMMANDS = new Set(["dev", "preview", "test", "test:browser", "build"]);
+    const vite = "node C:/repo/node_modules/vite/bin/vite.js";
+    // The process table of a run started with `hubCommand`, whose test runner started a Vite server.
+    const systemUnder = (hubCommand: string): SystemSnapshot => ({
+      listening: [{ pid: 13, port: 5185 }],
+      processes: [
+        { command: "cmd.exe /d /s /c pnpm hub test:browser", pid: 10, ppid: 1, startedAt: 1000 },
+        { command: hubCommand, pid: 11, ppid: 10, startedAt: 1100 },
+        { command: "node C:/repo/node_modules/@playwright/test/cli.js test", pid: 12, ppid: 11, startedAt: 1200 },
+        { command: vite, pid: 13, ppid: 12, startedAt: 1300 },
+      ],
+    });
+    const found = (hubCommand: string): number[] =>
+      listServers([], systemUnder(hubCommand), ["C:/repo"], HUB_COMMANDS).map(({ pid }) => pid);
+
+    it.each([
+      // The pnpm shim on Windows, through `node_modules/.bin`.
+      'node  "C:\\repo\\node_modules\\.bin\\..\\@codenhub\\tools\\src\\cli.ts" test:browser @codenhub/theme',
+      // The POSIX shim, from Git Bash or elsewhere.
+      "node /repo/node_modules/@codenhub/tools/src/cli.ts test @codenhub/theme",
+      // The development app, which runs the entry by its path in the worktree.
+      "C:\\nodejs\\node.exe C:\\repo\\packages\\tools\\src\\cli.ts build @codenhub/theme --events",
+      // Flags before the command, and the package before its script.
+      "node C:/repo/packages/tools/src/cli.ts --verbose theme test",
+    ])("leaves out a server under `%s`", (hubCommand) => {
+      expect(found(hubCommand)).toEqual([]);
+    });
+
+    it.each([
+      "node C:/repo/node_modules/@codenhub/tools/src/cli.ts dev @codenhub/theme",
+      "node C:/repo/node_modules/@codenhub/tools/src/cli.ts dev:ui apps/dev",
+      // The package before its script.
+      "node C:/repo/node_modules/@codenhub/tools/src/cli.ts theme preview",
+      // A process that only mentions a file of the same name.
+      "node C:/repo/other/src/cli.ts test",
+    ])("keeps a server under `%s`", (hubCommand) => {
+      expect(found(hubCommand)).toEqual([13]);
+    });
+
+    it("keeps a server whose recorded parent ID a `hub` run took only after it started", () => {
+      const system = systemUnder("node C:/repo/node_modules/@codenhub/tools/src/cli.ts test");
+      const reused = system.processes.map((info) => (info.pid === 11 ? { ...info, startedAt: 1250 } : info));
+      expect(listServers([], { ...system, processes: reused }, ["C:/repo"], HUB_COMMANDS)).toHaveLength(1);
+    });
+  });
+
   it("shows a recorded server with no ports while it is starting", () => {
     const system: SystemSnapshot = { listening: [], processes: [{ command: "pnpm run dev", pid: 100, ppid: 1 }] };
-    expect(listServers([entry], system, [])[0]?.ports).toEqual([]);
+    expect(listServers([entry], system, [], new Set())[0]?.ports).toEqual([]);
   });
 });

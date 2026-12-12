@@ -31,6 +31,34 @@ export function isCheckOutcome(run: Run): boolean {
   return run.command !== RELEASE_COMMAND && run.exitedAt !== null && !run.isStopped;
 }
 
+/** Whether a run checks everything `other` checked: the same command in the same worktree, over its packages. */
+function covers(run: Run, other: Run): boolean {
+  if (run.command !== other.command || run.worktree !== other.worktree) {
+    return false;
+  }
+  // The whole worktree covers every selection; a selection never covers the whole worktree.
+  return (
+    run.packages.length === 0 ||
+    (other.packages.length > 0 && other.packages.every((name) => run.packages.includes(name)))
+  );
+}
+
+/**
+ * Records a run's outcome among the last outcomes of each check, by `checkKey`. A run that passed also
+ * clears the outcomes of the checks it covers, since it checked their packages again.
+ */
+export function recordOutcome(outcomes: Map<string, Run>, run: Run): void {
+  if (run.exitCode === 0) {
+    for (const [key, other] of outcomes) {
+      if (covers(run, other)) {
+        outcomes.delete(key);
+      }
+    }
+  }
+  outcomes.delete(checkKey(run));
+  outcomes.set(checkKey(run), run);
+}
+
 /**
  * The last outcome of each check among `runs`, oldest first; for a list that holds every run, such as the
  * fake app's. The app keeps them apart from its runs, which it drops past a limit.
@@ -38,7 +66,7 @@ export function isCheckOutcome(run: Run): boolean {
 export function lastOutcomes(runs: readonly Run[]): Run[] {
   const last = new Map<string, Run>();
   for (const run of runs.filter(isCheckOutcome)) {
-    last.set(checkKey(run), run);
+    recordOutcome(last, run);
   }
   return [...last.values()];
 }
@@ -114,8 +142,8 @@ export function findAttention(state: Omit<AppState, "attention">, outcomes: read
 }
 
 /**
- * The checks whose last outcome is a failure. Running a check again leaves the item until it passes,
- * since only an outcome says how the check stands.
+ * The checks whose last outcome is a failure. Running a check again leaves the item until it, or a run
+ * that covers it, passes, since only an outcome says how the check stands.
  */
 function failedChecks(outcomes: readonly Run[], worktrees: readonly Worktree[]): AttentionItem[] {
   return outcomes

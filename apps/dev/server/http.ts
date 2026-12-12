@@ -1,9 +1,17 @@
+import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { extname, join, normalize, sep } from "node:path";
 
-import { INVALID_REQUEST, isActionPath, readActionRequest } from "../shared/requests.ts";
-import type { ActionPath, ActionRequests } from "../shared/types.ts";
+import { diffState } from "../shared/patch.ts";
+import {
+  INVALID_FOLLOW_REQUEST,
+  INVALID_REQUEST,
+  isActionPath,
+  readActionRequest,
+  readFollowRequest,
+} from "../shared/requests.ts";
+import type { ActionPath, ActionRequests, AppState, LinesEvent, OutputRef } from "../shared/types.ts";
 import {
   contentSecurityPolicy,
   HOST,
@@ -31,6 +39,34 @@ export const MAX_BODY_BYTES = 4096;
 
 /** Shortest time between two state events: a burst of changes within it reaches the page as one event. */
 export const STATE_INTERVAL_MS = 150;
+
+/**
+ * Most bytes an events stream may hold unsent before the app ends it. A page that stops reading, such as
+ * a tab the browser froze, would otherwise make the app keep every event for it, without bound. Several
+ * whole states, about 0.6 MB each with twenty worktrees, and a followed output's 5,000 kept lines fit
+ * under it; `EventSource` reconnects by itself, and a reconnection gets the whole state and output again.
+ */
+export const MAX_BUFFERED_BYTES = 4 * 1024 * 1024;
+
+/** An open events stream, with what it follows: each output's key, with what stops following it. */
+interface EventStream {
+  response: ServerResponse;
+  follows: Map<string, () => void>;
+}
+
+const event = (type: string, data: unknown): string => `event: ${type}\ndata: ${JSON.stringify(data)}\n\n`;
+
+/** Writes to a stream, or ends it when its reader has left too much unread. */
+function write(response: ServerResponse, text: string): void {
+  if (response.destroyed) {
+    return;
+  }
+  if (response.writableLength > MAX_BUFFERED_BYTES) {
+    response.destroy();
+    return;
+  }
+  response.write(text);
+}
 
 /** What the app's HTTP interface acts on, replaceable in tests. */
 export interface HttpOptions {
@@ -119,37 +155,54 @@ export function createRequestHandler(
     }
   }
 
-  // One subscription for every open page: a burst of changes becomes one event, serialized once.
-  const streams = new Set<ServerResponse>();
+  // One subscription for every open stream: a burst of changes becomes one patch, serialized once. Every
+  // stream holds the state last sent, `sent`: a new stream is sent that one, then the patches from it.
+  const streams = new Map<string, EventStream>();
   let unsubscribe: (() => void) | null = null;
   let pending: NodeJS.Timeout | null = null;
+  let sent: AppState | null = null;
+  let sentEvent: string | null = null;
 
-  const stateEvent = (): string => `event: state\ndata: ${JSON.stringify(tracker.current())}\n\n`;
-
-  function sendLatest(): void {
+  function sendPatch(): void {
     pending = null;
-    const event = stateEvent();
-    streams.forEach((stream) => stream.write(event));
+    const next = tracker.current();
+    const patch = diffState(sent!, next);
+    sent = next;
+    sentEvent = null;
+    if (patch !== null) {
+      const text = event("patch", patch);
+      streams.forEach(({ response }) => write(response, text));
+    }
   }
 
-  function streamEvents(request: IncomingMessage, response: ServerResponse): void {
+  function streamEvents(response: ServerResponse): void {
+    const id = randomUUID();
     response.writeHead(200, {
       "cache-control": "no-store",
       connection: "keep-alive",
       "content-type": "text/event-stream; charset=utf-8",
     });
-    response.write(stateEvent());
-    streams.add(response);
-    unsubscribe ??= tracker.subscribe(() => {
-      pending ??= setTimeout(sendLatest, STATE_INTERVAL_MS);
-    });
-    request.on("close", () => {
-      streams.delete(response);
+    if (unsubscribe === null) {
+      sent = tracker.current();
+      unsubscribe = tracker.subscribe(() => {
+        pending ??= setTimeout(sendPatch, STATE_INTERVAL_MS);
+      });
+    }
+    sentEvent ??= event("state", sent);
+    write(response, event("hello", { stream: id }));
+    write(response, sentEvent);
+    const stream: EventStream = { follows: new Map(), response };
+    streams.set(id, stream);
+    response.on("close", () => {
+      stream.follows.forEach((stop) => stop());
+      streams.delete(id);
       if (streams.size > 0) {
         return;
       }
       unsubscribe?.();
       unsubscribe = null;
+      sent = null;
+      sentEvent = null;
       if (pending !== null) {
         clearTimeout(pending);
         pending = null;
@@ -157,24 +210,60 @@ export function createRequestHandler(
     });
   }
 
-  /** Streams the output of a server or run the app started: the lines kept so far, then each new batch. */
-  function streamOutput(request: IncomingMessage, response: ServerResponse, id: string): void {
-    const outputLog = tracker.output(id);
-    if (outputLog === undefined) {
-      send(response, 404, "The app has no output by that ID; it keeps only what it started since it last started.");
+  /**
+   * Sets the outputs a stream sends, replacing those it sent: each one newly followed with every line
+   * kept, then each new batch, or once as missing when the app keeps no output by that ID.
+   */
+  function follow(stream: EventStream, outputs: OutputRef[]): void {
+    const keys = new Map(outputs.map((output) => [`${output.kind}/${output.id}`, output]));
+    for (const [key, stop] of stream.follows) {
+      if (!keys.has(key)) {
+        stop();
+        stream.follows.delete(key);
+      }
+    }
+    for (const [key, { id, kind }] of keys) {
+      if (stream.follows.has(key)) {
+        continue;
+      }
+      const log = tracker.output(id);
+      if (log === undefined) {
+        write(stream.response, event("missing", { id, kind }));
+        stream.follows.set(key, () => {});
+        continue;
+      }
+      const reset: LinesEvent = { id, kind, lines: log.lines(), reset: true };
+      write(stream.response, event("lines", reset));
+      stream.follows.set(
+        key,
+        log.subscribe((lines) => write(stream.response, event("lines", { id, kind, lines }))),
+      );
+    }
+  }
+
+  async function setFollowed(request: IncomingMessage, response: ServerResponse): Promise<void> {
+    if (!isAllowedOrigin(request.headers.origin)) {
+      send(response, 403, "Requests that change something are accepted only from the app's own page.");
       return;
     }
-    response.writeHead(200, {
-      "cache-control": "no-store",
-      connection: "keep-alive",
-      "content-type": "text/event-stream; charset=utf-8",
-    });
-    const push = (lines: string[]): void => {
-      response.write(`event: lines\ndata: ${JSON.stringify(lines)}\n\n`);
-    };
-    push(outputLog.lines());
-    const stop = outputLog.subscribe(push);
-    request.on("close", stop);
+    let body: unknown;
+    try {
+      body = await readJson(request);
+    } catch {
+      body = null;
+    }
+    const read = readFollowRequest(body);
+    if (read === null) {
+      send(response, 400, INVALID_FOLLOW_REQUEST);
+      return;
+    }
+    const stream = streams.get(read.stream);
+    if (stream === undefined) {
+      send(response, 404, "No events stream by that ID is open; the page names the one it opened last.");
+      return;
+    }
+    follow(stream, read.outputs);
+    send(response, 204, "");
   }
 
   /**
@@ -241,7 +330,7 @@ export function createRequestHandler(
     } else if (request.method === "GET" && url.pathname === "/api/state") {
       send(response, 200, JSON.stringify(tracker.current()), "application/json");
     } else if (request.method === "GET" && url.pathname === "/api/events") {
-      streamEvents(request, response);
+      streamEvents(response);
     } else if (request.method === "GET" && url.pathname === "/api/packages/size") {
       const record = tracker.sizeRecord(url.searchParams.get("worktree") ?? "", url.searchParams.get("package") ?? "");
       if (record === undefined) {
@@ -276,11 +365,8 @@ export function createRequestHandler(
       }
       await options.refresh();
       send(response, 202, "");
-    } else if (
-      request.method === "GET" &&
-      (url.pathname === "/api/servers/output" || url.pathname === "/api/runs/output")
-    ) {
-      streamOutput(request, response, url.searchParams.get("id") ?? "");
+    } else if (request.method === "POST" && url.pathname === "/api/events/follow") {
+      await setFollowed(request, response);
     } else if (request.method === "POST" && isActionPath(url.pathname)) {
       if (!mayAct(request, response)) {
         return;

@@ -6,7 +6,7 @@ A package can also plug in as a _source_ that writes its CSS on demand, only for
 
 It is named after the frisket of a printing press, the sheet cut open only where the page should print: ink reaches only those parts, and only the CSS your classes use reaches your stylesheet.
 
-> [!WARNING] This package is experimental. The source interface and the helpers a package's source uses to write its rules may change in a minor release, and so may how the plugins deliver CSS: which imports they replace, where a source's own stylesheet goes, and which files they read.
+> [!WARNING] This package is experimental until 1.0. Until then, a minor release may change the configuration, the command, and how the plugins deliver CSS: which imports they replace, where a source's own stylesheet goes, and which files they read. `frisket/source`, the interface and helpers a package's source writes its rules with, stays experimental after 1.0 too.
 
 ## Installation
 
@@ -38,7 +38,7 @@ Then build, and link `static/app.css` from your layout once:
 npx frisket build
 ```
 
-`static/app.css` holds the rules of `src/widgets.css` whose classes, elements, ids, and attributes the templates show. With a bundler, pass the same configuration to `frisket/vite` or `frisket/postcss` instead, which read every file in the project and replace the import of the stylesheet with its trimmed copy.
+`static/app.css` holds the rules of `src/widgets.css` whose classes, elements, ids, and attributes the templates show. For a one-off trim, name the stylesheet on the command line and skip the config: `npx frisket build src/widgets.css -c "templates/**/*.html" -o static/app.css`. With a bundler, pass the same configuration to `frisket/vite` or `frisket/postcss` instead, which read every file in the project and replace the import of the stylesheet with its trimmed copy.
 
 The command refuses to overwrite a file it did not write, and every route fails on a `content` entry that matches no file, rather than ship a stylesheet missing its classes.
 

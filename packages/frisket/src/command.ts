@@ -1,4 +1,4 @@
-import { readFileSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import * as fs from "node:fs/promises";
 import path from "node:path";
 import { parseArgs } from "node:util";
@@ -29,7 +29,7 @@ import {
   reportOf,
   writeReport,
 } from "./report.ts";
-import { type Config, loadStylesheets, type Source, stylesheetOf } from "./source.ts";
+import { type Config, css as stylesheet, loadStylesheets, type Source, stylesheetOf } from "./source.ts";
 import { format, parse } from "./tree.ts";
 import { dropUnreferenced } from "./unreferenced.ts";
 import { folderOf, watch } from "./watch.ts";
@@ -49,10 +49,11 @@ const BIN = "frisket";
    place: the package's head, after Tailwind's banner. */
 const CHS_HEAD = /^\s*(?:\/\*! tailwindcss [^*]*\*\/\s*)?\/\*! @codenhub\/styles\b/;
 
-const USAGE = `Usage: ${BIN} build [--content <glob> ...] [--output <file>] [options]
+const USAGE = `Usage: ${BIN} build [<stylesheet.css> ...] [--content <glob> ...] [--output <file>] [options]
 
-Builds one stylesheet from the sources a config file lists, holding only the
-classes the project's files name.
+Builds one stylesheet from the sources a config file lists, and the
+stylesheets the command names, holding only the classes the project's files
+name. With a stylesheet named, the config is optional.
 
 Options:
   -c, --content <glob>   Files to read for classes, relative to the current
@@ -72,6 +73,8 @@ Options:
   --version              Show the version.`;
 
 interface CommandOptions {
+  /** The stylesheets the command names, trimmed after the config's sources. */
+  stylesheets: string[];
   content: string[];
   /** `--output`, which takes the place of the config's `output`. */
   output: string | undefined;
@@ -122,9 +125,7 @@ async function buildAndTell(options: CommandOptions, io: CliIo): Promise<void> {
    aborts. The config was loaded by the first build, and Node.js keeps it, so
    a change to it asks for a restart. */
 async function watchAndBuild(options: CommandOptions, io: CliIo): Promise<void> {
-  const other = "or name it with --config";
-  const { file: configFile, label } = configFileOf(options.config, io.cwd, other);
-  const config = await loadConfig(options.config, io.cwd, other);
+  const { config, file: configFile, label } = await configOf(options, io);
   const output = path.resolve(io.cwd, options.output ?? config.output!.trim());
   const report = options.report ?? config.report?.trim();
   const stylesheets = config.sources.flatMap((source) => stylesheetOf(source)?.file ?? []);
@@ -145,8 +146,41 @@ async function watchAndBuild(options: CommandOptions, io: CliIo): Promise<void> 
         io.stderr(`${BIN}: ${error instanceof Error ? error.message : String(error)}`);
       }
     },
-    configChanged: () => io.stderr(`${BIN}: ${label} changed; restart the command to use it.`),
+    configChanged: () => io.stderr(`${BIN}: ${label!} changed; restart the command to use it.`),
   });
+}
+
+/* The config, with a css() source after its own for each stylesheet the
+   command names, and its file, which a stylesheet named makes optional. A
+   stylesheet keeps the name it was given, relative to the directory css()
+   resolves it against. */
+async function configOf(
+  options: CommandOptions,
+  io: CliIo,
+): Promise<{
+  config: Config;
+  file: string | undefined;
+  label: string | undefined;
+}> {
+  const named = options.stylesheets.map((file) => stylesheet(path.relative(process.cwd(), path.resolve(io.cwd, file))));
+  const hasFile =
+    options.config !== undefined ||
+    named.length === 0 ||
+    CONFIG_FILES.some((name) => existsSync(path.join(io.cwd, name)));
+
+  if (!hasFile) {
+    return { config: { sources: named }, file: undefined, label: undefined };
+  }
+
+  const other = `name it with --config, or name a stylesheet, as in ${BIN} build app.css`;
+  const { file, label } = configFileOf(options.config, io.cwd, other);
+  const config = await loadConfig(options.config, io.cwd, other);
+
+  return {
+    config: { ...config, sources: [...config.sources, ...named] },
+    file,
+    label,
+  };
 }
 
 function readVersion(): string {
@@ -163,7 +197,11 @@ function parseCommandLine(argv: readonly string[]): CommandOptions | "help" | "v
     return "version";
   }
 
-  const [command, ...extra] = positionals;
+  const [command, ...rest] = positionals;
+  /* Only a stylesheet: a glob the shell expanded after --content names other
+     files, which are not sources. */
+  const stylesheets = rest.filter((arg) => arg.toLowerCase().endsWith(".css"));
+  const extra = rest.filter((arg) => !arg.toLowerCase().endsWith(".css"));
 
   if (command === undefined) {
     throw new Error(`missing command; run "${BIN} build --content <glob> --output <file>".`);
@@ -208,6 +246,7 @@ function parseCommandLine(argv: readonly string[]): CommandOptions | "help" | "v
   }
 
   return {
+    stylesheets,
     content: values.content ?? [],
     output,
     config: values.config,
@@ -243,7 +282,12 @@ function isOwnOption(arg: string): boolean {
 
 function parseFlags(argv: readonly string[]) {
   try {
-    return parseArgs({ args: [...argv], allowPositionals: true, tokens: true, options: OPTIONS });
+    return parseArgs({
+      args: [...argv],
+      allowPositionals: true,
+      tokens: true,
+      options: OPTIONS,
+    });
   } catch (error) {
     // parseArgs words its errors for programmers ("To specify a positional argument starting with a '-'..."), so keep only the part naming the flag.
     const flag = error instanceof Error ? /'([^']+)'/.exec(error.message)?.[1] : undefined;
@@ -377,7 +421,7 @@ async function buildFile(
 }> {
   assertNodeVersion(io.nodeVersion);
 
-  const config = await loadConfig(options.config, io.cwd, "or name it with --config");
+  const { config } = await configOf(options, io);
   const entries = [...(config.content ?? []), ...options.content];
   const given = options.output ?? config.output?.trim();
 
@@ -414,7 +458,11 @@ async function buildFile(
   }
   await reportOrFail(reportGiven!, () => writeReport(reportFile, report));
 
-  return { output, report: { file: reportFile, summary: report.summary }, notices };
+  return {
+    output,
+    report: { file: reportFile, summary: report.summary },
+    notices,
+  };
 }
 
 // Runs `step` on the report file, failing with a message that names it as given.
@@ -450,7 +498,11 @@ async function buildCss(
     isReporting: boolean;
     nodeVersion: string;
   },
-): Promise<{ css: string; report: Report | undefined; notices: readonly string[] }> {
+): Promise<{
+  css: string;
+  report: Report | undefined;
+  notices: readonly string[];
+}> {
   const { entries, files, cwd, output, given } = options;
 
   assertNodeVersion(options.nodeVersion);
@@ -713,7 +765,12 @@ function* readContent(
     let matched: string[];
 
     try {
-      matched = findFiles([entry], { cwd, failOnUnmatched: true, failOnUnreadable: true, skipNodeModules: true });
+      matched = findFiles([entry], {
+        cwd,
+        failOnUnmatched: true,
+        failOnUnreadable: true,
+        skipNodeModules: true,
+      });
     } catch (error) {
       throw error instanceof UnmatchedEntryError ? new Error(`--content ${error.message}`) : error;
     }

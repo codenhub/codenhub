@@ -2,8 +2,16 @@ import { describe, expect, it } from "vitest";
 
 import { appState, packageInfo, run, server, worktree } from "../server/fixtures.ts";
 import type { GitHubState, Issue, PullRequest, ReleaseReadiness, StartedServer } from "../shared/types.ts";
+import type { AttentionItem } from "../shared/types.ts";
 import {
+  canStop,
+  canStopRun,
   environmentRow,
+  flaggedWorktrees,
+  hasNoServers,
+  inProgress,
+  overviewCounts,
+  packageSections,
   isRunFor,
   isRunning,
   isWebAddress,
@@ -332,6 +340,26 @@ describe("isRunning", () => {
   });
 });
 
+describe("canStop", () => {
+  it("lets the app stop what hub stop takes: a recorded server, or one found in a worktree", () => {
+    expect(canStop(server())).toBe(true);
+    expect(canStop(server({ isRegistered: false }))).toBe(true);
+    expect(canStop(server({ worktree: null }))).toBe(true);
+  });
+
+  it("refuses a server found running outside every worktree, which hub stop leaves running", () => {
+    expect(canStop(server({ isRegistered: false, worktree: null }))).toBe(false);
+  });
+});
+
+describe("canStopRun", () => {
+  it("offers to stop a run under way, but not one stopping or ended", () => {
+    expect(canStopRun(run({ exitCode: null, exitedAt: null }))).toBe(true);
+    expect(canStopRun(run({ exitCode: null, exitedAt: null, isStopped: true }))).toBe(false);
+    expect(canStopRun(run())).toBe(false);
+  });
+});
+
 describe("runs of a package", () => {
   const whole = run({ id: "1" });
   const alone = run({ id: "2", packages: ["@codenhub/error"] });
@@ -377,5 +405,150 @@ describe("runs of a package", () => {
     expect(releaseOf([report("/a", "@codenhub/error"), report("/repo", "x"), mine], "/repo", "@codenhub/error")).toBe(
       mine,
     );
+  });
+});
+
+describe("flaggedWorktrees", () => {
+  it("flags each worktree that has something needing attention", () => {
+    const item = (worktreePath: string): AttentionItem => ({
+      detail: "",
+      id: worktreePath,
+      severity: "warning",
+      title: "",
+      worktree: worktreePath,
+    });
+    expect(flaggedWorktrees([item("/a"), item("/b"), item("/a")])).toEqual(new Set(["/a", "/b"]));
+  });
+});
+
+describe("overview", () => {
+  const styles = packageInfo({
+    package: "@codenhub/styles",
+    release: { commitsSince: 2, isVersionRaised: false, tag: "@codenhub/styles@1.0.0" },
+  });
+  const icons = packageInfo({ package: "@codenhub/icons" });
+  const tools = packageInfo({ isPrivate: true, package: "@codenhub/tools", release: null });
+  const branchA = worktree({
+    branch: "a",
+    isMain: false,
+    path: "/a",
+    touched: ["@codenhub/styles", "@codenhub/icons"],
+  });
+  const branchB = worktree({ branch: "b", isMain: false, path: "/b", touched: ["@codenhub/styles"] });
+
+  it("counts packages, those changed since release, the work on them, and what GitHub has open", () => {
+    const main = worktree({ packages: [styles, icons, tools] });
+    const state = appState({
+      github: github({
+        issues: [issue({ labels: ["pkg:icons"] })],
+        pullRequests: [pull({ isDraft: true }), pull({ number: 3 })],
+        readAt: "2026-12-09T12:00:00.000Z",
+      }),
+      worktrees: [main, branchA, branchB],
+    });
+    const selection = selectWorktree(state, null)!;
+    expect(overviewCounts(selection, state)).toEqual({
+      branches: 2,
+      github: { drafts: 1, issues: 1, pullRequests: 2 },
+      isUnreleasedWarning: true,
+      packages: { published: 2, total: 3 },
+      unreleased: 1,
+      workedOn: 2,
+    });
+  });
+
+  it("warns of a package changed since release only in the main checkout, and knows nothing unread", () => {
+    const branch = worktree({ branch: "c", isMain: false, packages: null, path: "/c" });
+    const state = appState({ worktrees: [worktree({ packages: [styles] }), branch] });
+    expect(overviewCounts(selectWorktree(state, "/c")!, state)).toMatchObject({
+      github: null,
+      isUnreleasedWarning: false,
+      packages: null,
+      unreleased: 0,
+    });
+    const own = appState({ worktrees: [worktree(), worktree({ ...branch, packages: [styles] })] });
+    expect(overviewCounts(selectWorktree(own, "/c")!, own)).toMatchObject({
+      isUnreleasedWarning: false,
+      unreleased: 1,
+    });
+  });
+
+  it("lists as in progress the packages a branch or a pull request changes, but not those with issues alone", () => {
+    const state = appState({
+      github: github({ issues: [issue({ labels: ["pkg:icons"] })], pullRequests: [pull({ labels: ["pkg:frisket"] })] }),
+      worktrees: [worktree({ packages: [] }), branchB],
+    });
+    const work = workByPackage(state, ["@codenhub/styles", "@codenhub/icons", "frisket"]);
+    expect(inProgress(work).map(([name]) => name)).toEqual(["@codenhub/styles", "frisket"]);
+  });
+});
+
+describe("hasNoServers", () => {
+  const listed = { readAt: "2026-12-09T12:00:00.000Z" };
+  const servers = (fields: object) => ({
+    error: null,
+    isReading: false,
+    readAt: null,
+    servers: [],
+    unavailable: null,
+    ...fields,
+  });
+
+  it("says no server runs once the list was read and holds none, and the app started none", () => {
+    expect(hasNoServers(appState({ servers: servers(listed) }))).toBe(true);
+  });
+
+  it("says nothing before the first listing, when servers cannot be listed, or while one shows", () => {
+    expect(hasNoServers(appState({ servers: servers({}) }))).toBe(false);
+    expect(hasNoServers(appState({ servers: servers({ ...listed, unavailable: "Too old." }) }))).toBe(false);
+    expect(hasNoServers(appState({ servers: servers({ ...listed, servers: [server()] }) }))).toBe(false);
+    expect(hasNoServers(appState({ servers: servers(listed), started: [started()] }))).toBe(false);
+  });
+});
+
+describe("packageSections", () => {
+  it("shows release readiness only for a public package, and its commits only when it has a release", () => {
+    expect(packageSections(packageInfo({ environments: [] }))).toEqual([
+      "checks",
+      "release",
+      "commits",
+      "documentation",
+      "other worktrees",
+      "branches",
+      "pull requests",
+      "issues",
+    ]);
+    expect(packageSections(packageInfo({ environments: [], isPrivate: true, release: null }))).toEqual([
+      "checks",
+      "documentation",
+      "other worktrees",
+      "branches",
+      "pull requests",
+      "issues",
+    ]);
+  });
+
+  it("adds what the package has: errors, environments, and a size", () => {
+    const info = packageInfo({
+      errors: ["size.json could not be read."],
+      size: { bundler: "rolldown", entrypoints: {} },
+    });
+    expect(packageSections(info)).toEqual([
+      "errors",
+      "environments",
+      "checks",
+      "release",
+      "commits",
+      "documentation",
+      "size",
+      "other worktrees",
+      "branches",
+      "pull requests",
+      "issues",
+    ]);
+  });
+
+  it("shows why the packages are not read, then the work, for a package this worktree does not report", () => {
+    expect(packageSections(undefined)).toEqual(["packages notice", "branches", "pull requests", "issues"]);
   });
 });

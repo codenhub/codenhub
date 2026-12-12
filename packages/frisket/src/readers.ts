@@ -15,12 +15,6 @@ export interface Reading {
   readonly attributes: Set<string>;
 }
 
-const MARKUP = /\.(?:html?|vue|svelte|astro|njk|hbs|liquid|erb|twig|php)$/i;
-// Where a tag that starts with a capital letter is a component, and `{…}` holds code.
-const COMPONENTS = /\.(?:vue|svelte|astro|mdx)$/i;
-const SCRIPT = /\.(?:[mc]?[jt]s|[jt]sx)$/i;
-const MARKDOWN = /\.(?:md|markdown|mdx)$/i;
-
 // Every element CommonMark and GitHub's tables, task lists, and strikethrough can render.
 const MARKDOWN_ELEMENTS =
   "h1 h2 h3 h4 h5 h6 p ul ol li table thead tbody tr th td pre code blockquote hr img a em strong del input br".split(
@@ -54,18 +48,162 @@ const JSX_BEFORE = new Set([
   "default",
 ]);
 
+/**
+ * Template code: a span a template engine runs, which may print anything, so its
+ * words count in every role wherever it stands: between tags, inside a tag, and
+ * inside an attribute's value.
+ */
+export interface TemplateCode {
+  /** The character every match starts with, which lets a reader skip the rest of the text quickly. */
+  readonly first: string;
+  /** Where the code that starts at `at` holds its text, and the index past it, or `undefined` when none starts there. */
+  match(text: string, at: number): { readonly from: number; readonly to: number; readonly end: number } | undefined;
+  /** The code holding `inner`, as a project writes it, for tests. */
+  example(inner: string): string;
+}
+
+// Code between `open` and `close`, as `{{ … }}`; code never closed runs to the end of the file.
+function delimited(open: string, close: string): TemplateCode {
+  return {
+    first: open[0]!,
+    match(text, at) {
+      if (!text.startsWith(open, at)) {
+        return undefined;
+      }
+
+      const from = at + open.length;
+      const to = text.indexOf(close, from);
+
+      return to === -1 ? { from, to: text.length, end: text.length } : { from, to, end: to + close.length };
+    },
+    example: (inner) => `${open} ${inner} ${close}`,
+  };
+}
+
+// Blade's directives with arguments, as `@class([...])` and `@include('x', [...])`, to the parenthesis that closes them.
+const directive: TemplateCode = {
+  first: "@",
+  match(text, at) {
+    if (text[at] !== "@" || /[\w@.-]/.test(text[at - 1] ?? "")) {
+      return undefined;
+    }
+
+    const head = /^@[A-Za-z]\w*\s*\(/.exec(text.slice(at, at + 64));
+
+    if (head === null) {
+      return undefined;
+    }
+
+    const open = at + head[0].length - 1;
+    const end = endOfParens(text, open);
+
+    return { from: open + 1, to: end === text.length && text[end - 1] !== ")" ? end : end - 1, end };
+  },
+  example: (inner) => `@class([${inner}])`,
+};
+
+// The template code a component file writes, where `{#if}` opens a Svelte block and `{…}` is code the script reader reads.
+const COMPONENT_CODE: readonly TemplateCode[] = [
+  delimited("<%", "%>"),
+  delimited("<?", "?>"),
+  delimited("{{", "}}"),
+  delimited("{%", "%}"),
+];
+/* The template code most HTML templates use, with `{# #}` comments. Every
+   template language reads all of it, since an `.html` file is a Django, Jinja,
+   Angular, or Hugo template as often as plain HTML, and code read where there
+   is none only keeps more. */
+const TEMPLATE_CODE: readonly TemplateCode[] = [...COMPONENT_CODE, delimited("{#", "#}")];
+
+/** How a markup reader reads a language's tags. */
+export interface MarkupSyntax {
+  /** The template code the language writes. */
+  readonly code: readonly TemplateCode[];
+  /** Whether a tag that starts with a capital letter is a component, and `{…}` holds code. */
+  readonly components: boolean;
+  /** The characters its code starts with, so a reader tries no code anywhere else. */
+  readonly firsts: ReadonlySet<string>;
+}
+
+function syntax(code: readonly TemplateCode[], components: boolean): MarkupSyntax {
+  return { code, components, firsts: new Set(code.map((each) => each.first)) };
+}
+
+const TEMPLATE = syntax(TEMPLATE_CODE, false);
+const COMPONENTS = syntax(COMPONENT_CODE, true);
+// A JSX tag inside a script, where `{{` is an object inside an expression, not template code.
+const JSX = syntax([], true);
+
+/**
+ * A language `frisket` reads by its roles: the file name endings written in it,
+ * the reader for it, and how its markup writes template code. A file whose name
+ * no language claims is read as words. Adding a language is one entry here and
+ * one page in `readers.test.ts`, whose tests run every entry.
+ */
+export type Language = {
+  /** Named in tests and documentation. */
+  readonly name: string;
+  /** The file name endings it claims, in lowercase. The longest that matches wins, so `.blade.php` is Blade, not PHP. */
+  readonly extensions: readonly string[];
+} & (
+  | { readonly reader: "script" }
+  | {
+      readonly reader: "markup" | "markdown";
+      /** How its markup writes tags and template code. */
+      readonly syntax: MarkupSyntax;
+      /** Whether a `---` block at the top holds script, as Astro's front matter does. */
+      readonly scriptFrontMatter?: boolean;
+    }
+);
+
+export const LANGUAGES: readonly Language[] = [
+  { name: "HTML", extensions: [".html", ".htm"], reader: "markup", syntax: TEMPLATE },
+  { name: "PHP", extensions: [".php"], reader: "markup", syntax: TEMPLATE },
+  {
+    name: "Blade",
+    extensions: [".blade.php"],
+    reader: "markup",
+    syntax: syntax([...TEMPLATE_CODE, delimited("{!!", "!!}"), directive], false),
+  },
+  { name: "ERB", extensions: [".erb"], reader: "markup", syntax: TEMPLATE },
+  { name: "Nunjucks", extensions: [".njk"], reader: "markup", syntax: TEMPLATE },
+  { name: "Twig", extensions: [".twig"], reader: "markup", syntax: TEMPLATE },
+  { name: "Liquid", extensions: [".liquid"], reader: "markup", syntax: TEMPLATE },
+  { name: "Handlebars", extensions: [".hbs"], reader: "markup", syntax: TEMPLATE },
+  { name: "Vue", extensions: [".vue"], reader: "markup", syntax: COMPONENTS },
+  { name: "Svelte", extensions: [".svelte"], reader: "markup", syntax: COMPONENTS },
+  { name: "Astro", extensions: [".astro"], reader: "markup", syntax: COMPONENTS, scriptFrontMatter: true },
+  { name: "JavaScript", extensions: [".js", ".mjs", ".cjs", ".jsx"], reader: "script" },
+  { name: "TypeScript", extensions: [".ts", ".mts", ".cts", ".tsx"], reader: "script" },
+  { name: "Markdown", extensions: [".md", ".markdown"], reader: "markdown", syntax: TEMPLATE },
+  { name: "MDX", extensions: [".mdx"], reader: "markdown", syntax: COMPONENTS },
+];
+
+// Each file name ending, longest first, with its language.
+const BY_EXTENSION = LANGUAGES.flatMap((language) =>
+  language.extensions.map((extension) => [extension, language] as const),
+).toSorted(([a], [b]) => b.length - a.length);
+
+/** The language of the file `file`, by the longest file name ending a language claims, or `undefined` for words. */
+export function languageOf(file: string): Language | undefined {
+  const name = file.toLowerCase();
+
+  return BY_EXTENSION.find(([extension]) => name.endsWith(extension))?.[1];
+}
+
 /** Reads `text`, the file `file`'s, by its language. */
 export function readByLanguage(file: string, text: string): Reading {
   const reading: Reading = { classText: [], elements: new Set(), ids: new Set(), attributes: new Set() };
+  const language = languageOf(file);
 
-  if (MARKDOWN.test(file)) {
-    readMarkdown(text, reading, COMPONENTS.test(file));
-  } else if (MARKUP.test(file)) {
-    readMarkup(text, reading, { components: COMPONENTS.test(file), astro: /\.astro$/i.test(file) });
-  } else if (SCRIPT.test(file)) {
-    readScript(text, reading);
-  } else {
+  if (language === undefined) {
     readWords(text, reading);
+  } else if (language.reader === "script") {
+    readScript(text, reading);
+  } else if (language.reader === "markdown") {
+    readMarkdown(text, reading, language.syntax);
+  } else {
+    readMarkup(text, reading, language.syntax, language.scriptFrontMatter === true);
   }
 
   return reading;
@@ -84,7 +222,7 @@ function readWords(text: string, reading: Reading): void {
   }
 }
 
-function readMarkdown(text: string, reading: Reading, isMdx: boolean): void {
+function readMarkdown(text: string, reading: Reading, syntax: MarkupSyntax): void {
   let body = text;
   const front = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text);
 
@@ -95,28 +233,29 @@ function readMarkdown(text: string, reading: Reading, isMdx: boolean): void {
   for (const element of MARKDOWN_ELEMENTS) {
     reading.elements.add(element);
   }
-  readMarkup(body, reading, { components: isMdx, astro: false });
+  readMarkup(body, reading, syntax, false);
 }
 
-interface MarkupOptions {
-  // Whether a capitalized tag is a component, and `{…}` holds code.
-  components: boolean;
-  astro: boolean;
+// The template code of `syntax` that starts at `at`, if any.
+function codeAt(text: string, at: number, syntax: MarkupSyntax) {
+  if (!syntax.firsts.has(text[at]!)) {
+    return undefined;
+  }
+  for (const code of syntax.code) {
+    const match = code.match(text, at);
+
+    if (match !== undefined) {
+      return match;
+    }
+  }
+
+  return undefined;
 }
 
-// Template code, read as words, by what opens it and what closes it.
-const TEMPLATE_CODE: readonly (readonly [string, string])[] = [
-  ["<%", "%>"],
-  ["<?", "?>"],
-  ["{{", "}}"],
-  ["{%", "%}"],
-  ["{#", "#}"],
-];
-
-function readMarkup(text: string, reading: Reading, options: MarkupOptions): void {
+function readMarkup(text: string, reading: Reading, syntax: MarkupSyntax, scriptFrontMatter: boolean): void {
   let i = 0;
 
-  if (options.astro) {
+  if (scriptFrontMatter) {
     const front = /^\s*---\r?\n([\s\S]*?)\r?\n---/.exec(text);
 
     if (front !== null) {
@@ -131,35 +270,40 @@ function readMarkup(text: string, reading: Reading, options: MarkupOptions): voi
       continue;
     }
 
-    const code = TEMPLATE_CODE.find(([open]) => text.startsWith(open, i));
+    const code = codeAt(text, i, syntax);
 
-    if (code !== undefined && !(options.components && code[0] === "{#")) {
-      const end = endOf(text, code[1], i + code[0].length);
-
-      readWords(text.slice(i + code[0].length, end - code[1].length), reading);
-      i = end;
-    } else if (options.components && text[i] === "{") {
+    if (code !== undefined) {
+      readWords(text.slice(code.from, code.to), reading);
+      i = code.end;
+    } else if (syntax.components && text[i] === "{") {
       const end = skipBraces(text, i);
 
       readWords(text.slice(i + 1, end - 1), reading);
       i = end;
     } else if (text[i] === "<" && /[A-Za-z/]/.test(text[i + 1] ?? "")) {
-      i = readTag(text, i, reading, options.components);
+      i = readTag(text, i, reading, syntax);
     } else {
       i++;
     }
   }
 }
 
-// Reads the tag at `start`, and a `<script>` or `<style>` element's content after it. Returns the index past what it read.
-function readTag(text: string, start: number, reading: Reading, components: boolean): number {
+// An attribute name as some syntax writes it: HTML's, and Vue's, Svelte's, Alpine's, Astro's, and Angular's bindings and directives.
+const ATTRIBUTE_NAME = /^[\w@:.#*|[\]()-]+$/;
+
+/* Reads the tag at `start`, and a `<script>` or `<style>` element's content
+   after it. Returns the index past what it read. Template code stands anywhere
+   in a tag and in its values, and is read as words. A name no attribute syntax
+   explains, as `@class(['p-4', 'bold' => $on])`, is read as words too, never
+   skipped, and the tag goes on after it. */
+function readTag(text: string, start: number, reading: Reading, syntax: MarkupSyntax): number {
   const isClosing = text[start + 1] === "/";
   const name = /^[A-Za-z][\w:.-]*/.exec(text.slice(start + (isClosing ? 2 : 1)))?.[0];
 
   if (name === undefined) {
     return start + 1;
   }
-  if (!(components && /^[A-Z]/.test(name))) {
+  if (!(syntax.components && /^[A-Z]/.test(name))) {
     reading.elements.add(name.toLowerCase());
   }
 
@@ -171,21 +315,34 @@ function readTag(text: string, start: number, reading: Reading, components: bool
       i++;
       continue;
     }
+
+    const code = codeAt(text, i, syntax);
+
+    if (code !== undefined) {
+      readWords(text.slice(code.from, code.to), reading);
+      i = code.end;
+      continue;
+    }
     if (text[i] === "{") {
       // A spread or a shorthand, as `{...props}` or Svelte's `{value}`.
       const end = skipBraces(text, i);
 
-      readScript(text.slice(i + 1, end - 1), reading);
+      if (syntax.components) {
+        readScript(text.slice(i + 1, end - 1), reading);
+      } else {
+        readWords(text.slice(i + 1, end - 1), reading);
+      }
       i = end;
       continue;
     }
 
-    const attribute = /^[^\s=>/]+/.exec(text.slice(i))?.[0] ?? text[i]!;
+    const nameEnd = endOfAttributeName(text, i, syntax);
+    const attribute = text.slice(i, nameEnd);
     let value: string | undefined;
     let isCode = false;
 
-    i += attribute.length;
-    if (/^\s*=/.test(text.slice(i))) {
+    i = nameEnd;
+    if (/^\s*=/.test(text.slice(i, i + 64))) {
       i = text.indexOf("=", i) + 1;
       while (/\s/.test(text[i] ?? "")) {
         i++;
@@ -193,24 +350,30 @@ function readTag(text: string, start: number, reading: Reading, components: bool
 
       const quote = text[i];
 
-      if (quote === '"' || quote === "'") {
-        const end = text.indexOf(quote, i + 1);
-
-        value = text.slice(i + 1, end === -1 ? text.length : end);
-        i = end === -1 ? text.length : end + 1;
-      } else if (quote === "{") {
+      if (quote === "{" && syntax.components) {
         const end = skipBraces(text, i);
 
         value = text.slice(i + 1, end - 1);
         isCode = true;
         i = end;
       } else {
-        value = /^[^\s>]*/.exec(text.slice(i))![0];
-        i += value.length;
+        const end = endOfValue(text, i, syntax);
+        const isQuoted = quote === '"' || quote === "'";
+
+        value = text.slice(isQuoted ? i + 1 : i, isQuoted && text[end - 1] === quote ? end - 1 : end);
+        readCodeIn(value, syntax, reading);
+        i = end;
       }
     }
 
-    readAttribute(attribute, value, isCode, reading);
+    if (ATTRIBUTE_NAME.test(attribute)) {
+      readAttribute(attribute, value, isCode, reading);
+    } else {
+      readWords(attribute, reading);
+      if (value !== undefined) {
+        readWords(value, reading);
+      }
+    }
     if (attribute.toLowerCase() === "type" && value !== undefined) {
       type = value.trim();
     }
@@ -235,6 +398,111 @@ function readTag(text: string, start: number, reading: Reading, components: bool
   }
 
   return i;
+}
+
+/* The index past the attribute name at `start`: to a space, `=`, `>`, or `/`,
+   or template code, and past each parenthesis to the one that closes it, with
+   the strings inside, so `@if($a > 1)` is one name. */
+function endOfAttributeName(text: string, start: number, syntax: MarkupSyntax): number {
+  const firsts = syntax.firsts;
+  let i = start;
+
+  while (i < text.length) {
+    const char = text[i]!;
+
+    if (char === " " || char === "=" || char === ">" || char === "/" || /\s/.test(char)) {
+      break;
+    }
+    if (i > start && firsts.has(char) && codeAt(text, i, syntax) !== undefined) {
+      break;
+    }
+    if (char === "(") {
+      i = endOfParens(text, i);
+    } else if (char === '"' || char === "'") {
+      i = endOfQuoted(text, i, syntax);
+    } else {
+      i++;
+    }
+  }
+
+  return i === start ? start + 1 : i;
+}
+
+/* The index past the attribute value at `start`, quoted or not, stepping over
+   template code inside it, so `class="<?php echo "a"; ?> b"` ends at its last quote. */
+function endOfValue(text: string, start: number, syntax: MarkupSyntax): number {
+  if (text[start] === '"' || text[start] === "'") {
+    return endOfQuoted(text, start, syntax);
+  }
+
+  let i = start;
+
+  while (i < text.length && text[i] !== ">" && !/\s/.test(text[i]!)) {
+    i = codeAt(text, i, syntax)?.end ?? i + 1;
+  }
+
+  return i;
+}
+
+// The index past the quoted text at `start`, stepping over template code inside it.
+function endOfQuoted(text: string, start: number, syntax: MarkupSyntax): number {
+  const quote = text[start]!;
+  const firsts = syntax.firsts;
+  let i = start + 1;
+
+  for (;;) {
+    const close = text.indexOf(quote, i);
+
+    if (close === -1) {
+      return text.length;
+    }
+
+    let code;
+
+    for (let at = i; at < close && code === undefined; at++) {
+      code = firsts.has(text[at]!) ? codeAt(text, at, syntax) : undefined;
+    }
+    if (code === undefined) {
+      return close + 1;
+    }
+    i = code.end;
+  }
+}
+
+// Reads the template code inside an attribute's value as words, as `href="<?= url('x') ?>"`.
+function readCodeIn(value: string, syntax: MarkupSyntax, reading: Reading): void {
+  if (![...syntax.firsts].some((first) => value.includes(first))) {
+    return;
+  }
+  for (let i = 0; i < value.length; i++) {
+    const code = codeAt(value, i, syntax);
+
+    if (code !== undefined) {
+      readWords(value.slice(code.from, code.to), reading);
+      i = code.end - 1;
+    }
+  }
+}
+
+// The index past the `)` that closes the `(` at `start`, past the strings inside, or the end of the text.
+function endOfParens(text: string, start: number): number {
+  let depth = 0;
+
+  for (let i = start; i < text.length; i++) {
+    const char = text[i];
+
+    if (char === '"' || char === "'") {
+      const close = text.indexOf(char, i + 1);
+
+      i = close === -1 ? text.length : close;
+    } else if (char === "(") {
+      depth++;
+    } else if (char === ")" && --depth === 0) {
+      return i + 1;
+    }
+  }
+
+  return text.length;
 }
 
 // The JSX props whose HTML attribute has another name.
@@ -349,7 +617,7 @@ function readScript(text: string, reading: Reading): void {
    as TypeScript's `<T,>(x: T) => x` or `<Foo>bar`, is read alone. */
 function readJsx(text: string, start: number, reading: Reading): number {
   const isFragment = text[start + 1] === ">";
-  const tagEnd = isFragment ? start + 2 : readTag(text, start, reading, true);
+  const tagEnd = isFragment ? start + 2 : readTag(text, start, reading, JSX);
 
   if (!isFragment && (text[start + 1] === "/" || text[tagEnd - 2] === "/")) {
     return tagEnd;
@@ -372,7 +640,7 @@ function readJsx(text: string, start: number, reading: Reading): number {
       depth--;
       i += 3;
     } else if (text[i] === "<" && /[A-Za-z/]/.test(text[i + 1] ?? "")) {
-      const end = readTag(text, i, children, true);
+      const end = readTag(text, i, children, JSX);
 
       if (text[i + 1] === "/") {
         depth--;

@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { describeServerState } from "../client/describe.ts";
+import { RUN_STATES, runStateOf, SERVER_STATES, serverStateOf } from "../client/describe.ts";
 import { serverRowsOf } from "../client/model.ts";
 import { findAttention, lastOutcomes } from "../server/attention.ts";
-import type { AttentionItem, ReleaseCheck, ReleaseNextStep, Run, RunStep } from "../shared/types.ts";
+import type { AttentionItem, ReleaseCheck, ReleaseNextStep, RunStep } from "../shared/types.ts";
 import { type FakeData, SCENARIOS } from "./scenarios.ts";
 
 // Every state the page must handle shows in at least one scenario. Where a state is a union of the
@@ -40,13 +40,6 @@ function attentionKind({ id }: AttentionItem): string {
   return `unknown kind, id ${id}`;
 }
 
-function runState(run: Run): string {
-  if (run.exitedAt === null) {
-    return "running";
-  }
-  return run.isStopped ? "stopped" : run.exitCode === 0 ? "passed" : "failed";
-}
-
 const shown = (values: Iterable<string>): string[] => [...new Set(values)].sort();
 
 describe("scenarios", () => {
@@ -78,13 +71,8 @@ describe("scenarios", () => {
   });
 
   it("show every server state, and servers that could not be listed", () => {
-    const texts = states.flatMap((state) =>
-      serverRowsOf(state).map((row) => {
-        const { kind, text } = describeServerState(row);
-        return kind === "live" ? "listening" : text.replace(/ \d+$/, "");
-      }),
-    );
-    expect(shown(texts)).toEqual(shown(["listening", "Starting", "Stopped", "Ended", "Ended with code"]));
+    // Every state the page words, as `describe.ts` lists them, so a new wording needs a scenario.
+    expect(shown(states.flatMap((state) => serverRowsOf(state).map(serverStateOf)))).toEqual(shown(SERVER_STATES));
     expect(states.some(({ servers }) => servers.unavailable !== null)).toBe(true);
     expect(states.some(({ servers }) => servers.error !== null && servers.servers.length > 0)).toBe(true);
   });
@@ -98,10 +86,18 @@ describe("scenarios", () => {
       "timed-out": true,
       warned: true,
     });
-    expect(shown(runs.map(runState))).toEqual(shown(["running", "passed", "failed", "stopped"]));
+    expect(shown(runs.map(runStateOf))).toEqual(shown(RUN_STATES));
     expect(shown(runs.flatMap((run) => run.steps.map(({ status }) => status)))).toEqual(shown(steps));
     expect(runs.some(({ hasSteps }) => hasSteps === false)).toBe(true);
     expect(runs.some(({ packages }) => packages.length > 1)).toBe(true);
+  });
+
+  it("show release readiness runs as the app keeps them, without steps", () => {
+    const releases = runs.filter(({ command }) => command === "release");
+    expect(releases.length).toBeGreaterThan(0);
+    for (const release of releases) {
+      expect(release).toMatchObject({ hasSteps: null, steps: [] });
+    }
   });
 
   it("show worktrees detached and not compared with main", () => {
