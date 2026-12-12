@@ -88,7 +88,7 @@ import {
 } from "./model.ts";
 import { createCommitLists, createSizeRecords } from "./records.ts";
 import { parseRoute, type Route, routeHref, type View } from "./route.ts";
-import { connect, followOutput } from "./streams.ts";
+import { connect, type Connection, type Transport } from "./streams.ts";
 
 const theme = createTheme(themeOptions).init();
 document.querySelector("#theme-toggle")?.addEventListener("click", theme.toggle);
@@ -114,7 +114,10 @@ const token = readToken({
   },
 });
 const api = createApi({ fetch: (url, init) => fetch(url, init), token });
-const openStream = (url: string): EventSource => new EventSource(url);
+const transport: Transport = {
+  open: (url) => new EventSource(url),
+  post: (request) => fetch("/api/events/follow", { body: JSON.stringify(request), method: "POST" }),
+};
 const sizeRecords = createSizeRecords(api.sizeRecord, () => render());
 const commitLists = createCommitLists(api.commits, () => render());
 
@@ -1401,8 +1404,7 @@ function follow(id: string, kind: "servers" | "runs" = "servers"): HTMLPreElemen
   stopFollowing();
   const output = element("pre", "output");
   output.tabIndex = 0;
-  const stop = followOutput(
-    openStream,
+  const stop = appStream.follow(
     { id, kind },
     {
       onLines: ({ lines }) => {
@@ -1693,7 +1695,7 @@ window.addEventListener("hashchange", () => {
   }
 });
 
-connect(openStream, {
+const appStream: Connection = connect(transport, {
   onState: (state) => {
     latest = state;
     render();

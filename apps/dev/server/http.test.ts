@@ -6,6 +6,8 @@ import { join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { applyPatch, type StatePatch } from "../shared/patch.ts";
+import { MAX_FOLLOWED_OUTPUTS } from "../shared/requests.ts";
 import type { AppState, UnreleasedCommit } from "../shared/types.ts";
 import { appState } from "./fixtures.ts";
 import { TOKEN_HEADER } from "./guard.ts";
@@ -30,6 +32,7 @@ let options: HttpOptions & { tracker: ReturnType<typeof fakeTracker> };
 function fakeTracker() {
   let state = { ...appState(), attention: [] } as AppState;
   const listeners = new Set<(state: AppState) => void>();
+  const log = createOutputLog();
   return {
     change: (next: Partial<AppState>) => {
       state = { ...state, ...next };
@@ -38,7 +41,8 @@ function fakeTracker() {
     current: () => state,
     listenerCount: () => listeners.size,
     openInEditor: vi.fn(async (_worktree: string): Promise<string | null> => null),
-    output: vi.fn((id: string) => (id === "1" ? createOutputLog() : undefined)),
+    log,
+    output: vi.fn((id: string) => (id === "1" ? log : undefined)),
     releaseReport: vi.fn(() => undefined),
     sizeRecord: vi.fn(() => undefined),
     unreleasedCommits: vi.fn((worktree: string, name: string): UnreleasedCommit[] | undefined =>
@@ -74,10 +78,20 @@ function ask(
   });
 }
 
-/** Opens the state stream and collects the data of each event it sends. */
-function listen(): Promise<{ events: AppState[]; close: () => void }> {
+interface StreamEvent {
+  type: string;
+  data: unknown;
+}
+
+/** Opens the events stream and collects each event it sends. */
+function listen(): Promise<{
+  events: StreamEvent[];
+  close: () => void;
+  id: () => string;
+  state: () => AppState;
+}> {
   return new Promise((resolve, reject) => {
-    const events: AppState[] = [];
+    const events: StreamEvent[] = [];
     const outgoing = sendRequest({ headers: { host: OWN.host }, path: "/api/events", port }, (incoming) => {
       let text = "";
       incoming.setEncoding("utf8");
@@ -86,15 +100,31 @@ function listen(): Promise<{ events: AppState[]; close: () => void }> {
         const blocks = text.split("\n\n");
         text = blocks.pop() ?? "";
         for (const block of blocks) {
-          events.push(JSON.parse(block.replace(/^event: state\ndata: /, "")) as AppState);
+          const [, type, data] = /^event: (\w+)\ndata: (.*)$/s.exec(block)!;
+          events.push({ data: JSON.parse(data!), type: type! });
         }
       });
-      resolve({ close: () => outgoing.destroy(), events });
+      resolve({
+        close: () => outgoing.destroy(),
+        events,
+        id: () => (events.find(({ type }) => type === "hello")!.data as { stream: string }).stream,
+        // The state the page holds: the whole state, then each patch applied to it.
+        state: () =>
+          events.reduce<AppState | undefined>(
+            (held, { type, data }) =>
+              type === "state" ? (data as AppState) : type === "patch" ? applyPatch(held!, data as StatePatch) : held,
+            undefined,
+          )!,
+      });
     });
     outgoing.on("error", (error) => (outgoing.destroyed ? undefined : reject(error)));
     outgoing.end();
   });
 }
+
+/** Sets what a stream follows, as the app's own page asks. */
+const follow = (stream: string, outputs: unknown, origin = OWN.origin): Promise<Answer> =>
+  ask("POST", "/api/events/follow", { body: JSON.stringify({ outputs, stream }), headers: { origin } });
 
 const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -145,11 +175,15 @@ describe("the app's HTTP interface", () => {
     expect((await ask("GET", "/..%2Fsecret.txt")).status).toBe(404);
   });
 
-  it("sends the state at once, then at most one event per interval with the latest state, to every stream", async () => {
-    const initial = options.tracker.current().updatedAt;
+  it("names each stream, sends it the state, then at most one patch per interval with what changed, to every stream", async () => {
     const [first, second] = await Promise.all([listen(), listen()]);
     await wait(50);
-    expect([first.events.length, second.events.length]).toEqual([1, 1]);
+    for (const stream of [first, second]) {
+      expect(stream.events.map(({ type }) => type)).toEqual(["hello", "state"]);
+      expect(stream.events[1]!.data).toEqual(options.tracker.current());
+    }
+    expect(first.id()).toMatch(/^[\da-f-]{36}$/);
+    expect(first.id()).not.toBe(second.id());
 
     for (const readAt of ["1", "2", "3"]) {
       options.tracker.change({ updatedAt: readAt });
@@ -157,16 +191,93 @@ describe("the app's HTTP interface", () => {
     await wait(STATE_INTERVAL_MS * 3);
 
     for (const stream of [first, second]) {
-      expect(stream.events.map((state) => state.updatedAt)).toEqual([initial, "3"]);
+      expect(stream.events.slice(2)).toEqual([{ data: { updatedAt: "3" }, type: "patch" }]);
     }
     options.tracker.change({ updatedAt: "4" });
     await wait(STATE_INTERVAL_MS * 3);
-    expect(first.events.at(-1)?.updatedAt).toBe("4");
+    expect(first.state()).toEqual(options.tracker.current());
 
     first.close();
     second.close();
     await wait(50);
     expect(options.tracker.listenerCount()).toBe(0);
+  });
+
+  it("sends nothing for a change that leaves the state as it was sent", async () => {
+    const stream = await listen();
+    const { updatedAt } = options.tracker.current();
+    options.tracker.change({ updatedAt: "1" });
+    options.tracker.change({ updatedAt });
+    await wait(STATE_INTERVAL_MS * 3);
+    expect(stream.events.map(({ type }) => type)).toEqual(["hello", "state"]);
+    stream.close();
+  });
+
+  it("brings a stream opened while a patch is due to the same state as the others", async () => {
+    const first = await listen();
+    await wait(50);
+    // A change undone before the patch is due: the second stream must not keep it.
+    const { updatedAt } = options.tracker.current();
+    options.tracker.change({ updatedAt: "1" });
+    const second = await listen();
+    options.tracker.change({ updatedAt });
+    await wait(STATE_INTERVAL_MS * 3);
+    expect(first.state()).toEqual(options.tracker.current());
+    expect(second.state()).toEqual(options.tracker.current());
+    first.close();
+    second.close();
+  });
+
+  it("sends the output a stream follows, from all it kept, and a missing ID once", async () => {
+    options.tracker.log.append("kept\n");
+    const stream = await listen();
+    await wait(50);
+
+    expect(
+      (
+        await follow(stream.id(), [
+          { id: "1", kind: "runs" },
+          { id: "9", kind: "servers" },
+        ])
+      ).status,
+    ).toBe(204);
+    options.tracker.log.append("new\n");
+    await wait(50);
+    expect(stream.events.slice(2)).toEqual([
+      { data: { id: "1", kind: "runs", lines: ["kept"], reset: true }, type: "lines" },
+      { data: { id: "9", kind: "servers" }, type: "missing" },
+      { data: { id: "1", kind: "runs", lines: ["new"] }, type: "lines" },
+    ]);
+
+    // Following the same outputs again sends nothing new; following none stops the output.
+    await follow(stream.id(), [
+      { id: "1", kind: "runs" },
+      { id: "9", kind: "servers" },
+    ]);
+    await follow(stream.id(), []);
+    options.tracker.log.append("unseen\n");
+    await wait(50);
+    expect(stream.events).toHaveLength(5);
+    stream.close();
+  });
+
+  it("refuses to set what a stream follows for another page, a stream it does not have, or a body it cannot read", async () => {
+    const stream = await listen();
+    await wait(50);
+    const outputs = [{ id: "1", kind: "runs" }];
+    expect((await follow(stream.id(), outputs, "https://evil.example")).status).toBe(403);
+    expect(
+      (await ask("POST", "/api/events/follow", { body: JSON.stringify({ outputs, stream: stream.id() }) })).status,
+    ).toBe(403);
+    expect((await follow("nope", outputs)).status).toBe(404);
+    expect((await follow(stream.id(), [{ id: "1", kind: "logs" }])).status).toBe(400);
+    expect((await follow(stream.id(), [{ id: 1, kind: "runs" }])).status).toBe(400);
+    const many = Array.from({ length: MAX_FOLLOWED_OUTPUTS + 1 }, (_, index) => ({ id: String(index), kind: "runs" }));
+    expect((await follow(stream.id(), many)).status).toBe(400);
+    expect((await follow(stream.id(), many.slice(1))).status).toBe(204);
+    await wait(50);
+    expect(stream.events.filter(({ type }) => type === "lines")).toHaveLength(1);
+    stream.close();
   });
 
   it("refuses an action from another page with 403, and one without the token with 401", async () => {
@@ -261,8 +372,7 @@ describe("the app's HTTP interface", () => {
     expect((await ask("GET", "/api/packages/commits?worktree=%2Frepo&package=other")).status).toBe(404);
   });
 
-  it("answers 404 for output it does not keep, and an address it does not serve", async () => {
-    expect((await ask("GET", "/api/runs/output?id=9")).status).toBe(404);
+  it("answers 404 for an address it does not serve", async () => {
     expect((await ask("GET", "/api/nothing")).status).toBe(404);
     expect((await ask("GET", "/missing.js")).status).toBe(404);
   });

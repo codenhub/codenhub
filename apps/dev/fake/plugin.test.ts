@@ -3,6 +3,7 @@ import type { AddressInfo } from "node:net";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { INVALID_FOLLOW_REQUEST } from "../shared/requests.ts";
 import type { AppState } from "../shared/types.ts";
 import { ACTION_DELAY_MS, createFakeApp, type FakeApp, LIVE_MS, TICK_MS } from "./plugin.ts";
 import { ROOT, SCENARIOS } from "./scenarios.ts";
@@ -11,8 +12,8 @@ let app: FakeApp;
 let server: Server;
 
 /** Serves the fake app as Vite would, answering what it passes on with the page. */
-async function serve(scenario?: string): Promise<string> {
-  app = createFakeApp({ now: () => new Date("2026-12-10T12:00:00Z"), scenario });
+async function serve(scenario?: string, now = () => new Date("2026-12-10T12:00:00Z")): Promise<string> {
+  app = createFakeApp({ now, scenario });
   server = createServer((request, response) =>
     app.handle(request, response, () => {
       response.end("page");
@@ -32,14 +33,6 @@ const state = async (base: string): Promise<AppState> => (await (await fetch(`${
 
 const post = (base: string, path: string, body: unknown): Promise<Response> =>
   fetch(`${base}${path}`, { body: JSON.stringify(body), method: "POST" });
-
-/** Reads the first event of a stream, then stops reading it. */
-async function firstEvent(response: Response): Promise<string> {
-  const reader = response.body!.getReader();
-  const { value } = await reader.read();
-  await reader.cancel();
-  return new TextDecoder().decode(value);
-}
 
 describe("scenarios", () => {
   it("switches to the scenario the page's address names, and reads what needs attention as the app does", async () => {
@@ -73,17 +66,70 @@ describe("scenarios", () => {
   });
 });
 
+/** Opens the events stream and keeps each event it sends, by type, with its data. */
+async function listen(base: string): Promise<{ events: { type: string; data: unknown }[]; id: () => string }> {
+  const events: { type: string; data: unknown }[] = [];
+  const response = await fetch(`${base}/api/events`);
+  const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader();
+  let text = "";
+  void (async () => {
+    for (;;) {
+      // oxlint-disable-next-line no-await-in-loop -- one chunk after another
+      const { done, value } = await reader.read().catch(() => ({ done: true, value: undefined }));
+      if (done) {
+        return;
+      }
+      text += value;
+      const blocks = text.split("\n\n");
+      text = blocks.pop() ?? "";
+      for (const block of blocks) {
+        const [, type, data] = /^event: (\w+)\ndata: (.*)$/s.exec(block)!;
+        events.push({ data: JSON.parse(data!), type: type! });
+      }
+    }
+  })();
+  await vi.waitFor(() => expect(events.length).toBeGreaterThanOrEqual(2));
+  return { events, id: () => (events[0]!.data as { stream: string }).stream };
+}
+
 describe("streams", () => {
-  it("sends the state first on the events stream", async () => {
+  it("names the events stream, sends the state, then what changed", async () => {
     const base = await serve();
-    const event = await firstEvent(await fetch(`${base}/api/events`));
-    expect(event.startsWith("event: state\ndata: ")).toBe(true);
+    const stream = await listen(base);
+    expect(stream.events.map(({ type }) => type)).toEqual(["hello", "state"]);
+    expect(stream.events[1]!.data).toEqual(await state(base));
+
+    expect((await post(base, "/api/runs", { command: "test", packages: [], worktree: ROOT })).status).toBe(202);
+    await vi.waitFor(() => expect(stream.events).toHaveLength(3));
+    expect(stream.events[2]!.type).toBe("patch");
+    expect(Object.keys(stream.events[2]!.data as object)).toEqual(["runs"]);
   });
 
-  it("sends the output kept so far, and refuses an ID it does not keep", async () => {
+  it("sends the output a stream follows from all it kept, and an ID it does not keep as missing", async () => {
     const base = await serve("attention");
-    expect(await firstEvent(await fetch(`${base}/api/runs/output?id=1`))).toContain("eqeqeq");
-    expect((await fetch(`${base}/api/runs/output?id=9`)).status).toBe(404);
+    const stream = await listen(base);
+    const answer = await post(base, "/api/events/follow", {
+      outputs: [
+        { id: "1", kind: "runs" },
+        { id: "9", kind: "runs" },
+      ],
+      stream: stream.id(),
+    });
+    expect(answer.status).toBe(204);
+    await vi.waitFor(() => expect(stream.events).toHaveLength(4));
+    expect(stream.events[2]).toMatchObject({ data: { id: "1", kind: "runs", reset: true }, type: "lines" });
+    expect((stream.events[2]!.data as { lines: string[] }).lines.join("\n")).toContain("eqeqeq");
+    expect(stream.events[3]).toEqual({ data: { id: "9", kind: "runs" }, type: "missing" });
+  });
+
+  it("refuses a follow request for a stream it does not have, or that it cannot read, in the app's words", async () => {
+    const base = await serve();
+    const stream = await listen(base);
+    const unknown = await post(base, "/api/events/follow", { outputs: [], stream: "nope" });
+    expect(unknown.status).toBe(404);
+    const invalid = await post(base, "/api/events/follow", { outputs: [{ id: "1" }], stream: stream.id() });
+    expect(invalid.status).toBe(400);
+    expect(await invalid.text()).toBe(INVALID_FOLLOW_REQUEST);
   });
 });
 
@@ -214,7 +260,7 @@ describe("actions", () => {
 });
 
 describe("live pace", () => {
-  /** Counts the state events the events stream sends within a time. */
+  /** Counts the state changes the events stream sends within a time. */
   function countEvents(base: string, ms: number): Promise<number> {
     return new Promise((resolve, reject) => {
       let text = "";
@@ -227,13 +273,14 @@ describe("live pace", () => {
       request.on("error", reject);
       setTimeout(() => {
         request.destroy();
-        resolve(text.split("event: state").length - 1);
+        resolve(text.split(/event: (?:state|patch)\n/).length - 1);
       }, ms);
     });
   }
 
-  it("sends the state every tick, with what changed, once the address asks for it", async () => {
-    const base = await serve("running");
+  it("sends what changed every tick, once the address asks for it", async () => {
+    // A clock that moves, as each tick reads the servers again at a new time.
+    const base = await serve("running", () => new Date());
     expect(await countEvents(base, 2 * LIVE_MS + 500)).toBe(1);
 
     expect(await (await fetch(`${base}/?pace=live`)).text()).toBe("page");

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 
 import type { Plugin } from "vite";
@@ -5,12 +6,20 @@ import type { Plugin } from "vite";
 import { canStop } from "../client/model.ts";
 import { findAttention, lastOutcomes } from "../server/attention.ts";
 import { server as listedServer, run as fakeRun } from "../server/fixtures.ts";
-import { INVALID_REQUEST, isActionPath, readActionRequest } from "../shared/requests.ts";
+import { diffState } from "../shared/patch.ts";
+import {
+  INVALID_FOLLOW_REQUEST,
+  INVALID_REQUEST,
+  isActionPath,
+  readActionRequest,
+  readFollowRequest,
+} from "../shared/requests.ts";
 import { isStartedAs } from "../shared/servers.ts";
 import type {
   ActionPath,
   ActionRequests,
   AppState,
+  OutputRef,
   PackageInfo,
   Run,
   SizeRecord,
@@ -88,12 +97,12 @@ function send(response: ServerResponse, status: number, body: string, type = "te
   response.end(body);
 }
 
-function openStream(response: ServerResponse): void {
-  response.writeHead(200, {
-    "cache-control": "no-store",
-    connection: "keep-alive",
-    "content-type": "text/event-stream; charset=utf-8",
-  });
+const event = (type: string, data: unknown): string => `event: ${type}\ndata: ${JSON.stringify(data)}\n\n`;
+
+/** An open events stream, with each output it follows and what stops following it. */
+interface EventStream {
+  response: ServerResponse;
+  follows: Map<string, () => void>;
 }
 
 async function readJson(request: IncomingMessage): Promise<unknown> {
@@ -167,16 +176,24 @@ export function createFakeApp({
   let nextId = 0;
   let outputs = new Map<string, Output>();
   const timers = new Set<NodeJS.Timeout>();
-  const streams = new Set<ServerResponse>();
+  const streams = new Map<string, EventStream>();
+  /** The state last sent, which each stream holds, as the app keeps it. */
+  let sent: AppState | undefined;
 
   const current = (): AppState => ({
     ...data.state,
     attention: findAttention(data.state, lastOutcomes(data.state.runs)),
   });
 
+  /** Sends what changed since the state last sent, at once rather than at the app's interval. */
   function changed(): void {
-    const event = `event: state\ndata: ${JSON.stringify(current())}\n\n`;
-    streams.forEach((stream) => stream.write(event));
+    const next = current();
+    const patch = sent === undefined ? null : diffState(sent, next);
+    sent = next;
+    if (patch !== null) {
+      const text = event("patch", patch);
+      streams.forEach(({ response }) => response.write(text));
+    }
   }
 
   function append(id: string, lines: string[]): void {
@@ -484,19 +501,49 @@ export function createFakeApp({
     return null;
   }
 
-  function streamOutput(request: IncomingMessage, response: ServerResponse, id: string | null): void {
-    const output = id === null ? undefined : outputs.get(id);
-    if (output === undefined) {
-      send(response, 404, "The app has no output by that ID; it keeps only what it started since it last started.");
-      return;
+  function streamEvents(request: IncomingMessage, response: ServerResponse): void {
+    const id = randomUUID();
+    response.writeHead(200, {
+      "cache-control": "no-store",
+      connection: "keep-alive",
+      "content-type": "text/event-stream; charset=utf-8",
+    });
+    response.write(event("hello", { stream: id }));
+    response.write(event("state", sent ?? current()));
+    const stream: EventStream = { follows: new Map(), response };
+    streams.set(id, stream);
+    request.on("close", () => {
+      stream.follows.forEach((stop) => stop());
+      streams.delete(id);
+    });
+  }
+
+  /** Sets the outputs a stream sends, as the app does: each newly followed with all kept, then each batch. */
+  function follow(stream: EventStream, followed: OutputRef[]): void {
+    const keys = new Map(followed.map((output) => [`${output.kind}/${output.id}`, output]));
+    for (const [key, stop] of stream.follows) {
+      if (!keys.has(key)) {
+        stop();
+        stream.follows.delete(key);
+      }
     }
-    openStream(response);
-    const push = (lines: string[]): void => {
-      response.write(`event: lines\ndata: ${JSON.stringify(lines)}\n\n`);
-    };
-    push(output.lines);
-    output.listeners.add(push);
-    request.on("close", () => output.listeners.delete(push));
+    for (const [key, { id, kind }] of keys) {
+      if (stream.follows.has(key)) {
+        continue;
+      }
+      const output = outputs.get(id);
+      if (output === undefined) {
+        stream.response.write(event("missing", { id, kind }));
+        stream.follows.set(key, () => {});
+        continue;
+      }
+      stream.response.write(event("lines", { id, kind, lines: output.lines, reset: true }));
+      const push = (lines: string[]): void => {
+        stream.response.write(event("lines", { id, kind, lines }));
+      };
+      output.listeners.add(push);
+      stream.follows.set(key, () => output.listeners.delete(push));
+    }
   }
 
   // Each with the status the app answers once it acted: 202 for what it started, 200 for what it stopped.
@@ -529,10 +576,18 @@ export function createFakeApp({
     if (route === "GET /api/state") {
       send(response, 200, JSON.stringify(current()), "application/json");
     } else if (route === "GET /api/events") {
-      openStream(response);
-      response.write(`event: state\ndata: ${JSON.stringify(current())}\n\n`);
-      streams.add(response);
-      request.on("close", () => streams.delete(response));
+      streamEvents(request, response);
+    } else if (route === "POST /api/events/follow") {
+      const read = readFollowRequest(await readJson(request));
+      const stream = read === null ? undefined : streams.get(read.stream);
+      if (read === null) {
+        send(response, 400, INVALID_FOLLOW_REQUEST);
+      } else if (stream === undefined) {
+        send(response, 404, "No events stream by that ID is open; the page names the one it opened last.");
+      } else {
+        follow(stream, read.outputs);
+        send(response, 204, "");
+      }
     } else if (route === "GET /api/packages/size") {
       const info = packageAt(url);
       const record = info === undefined ? undefined : sizeRecordOf(info);
@@ -559,8 +614,6 @@ export function createFakeApp({
       } else {
         send(response, 200, JSON.stringify(report), "application/json");
       }
-    } else if (route === "GET /api/runs/output" || route === "GET /api/servers/output") {
-      streamOutput(request, response, url.searchParams.get("id"));
     } else if (route === "POST /api/refresh") {
       data.state = { ...data.state, updatedAt: now().toISOString() };
       changed();
@@ -579,7 +632,7 @@ export function createFakeApp({
     close: () => {
       stopTimers();
       clearInterval(liveTimer);
-      streams.forEach((stream) => stream.end());
+      streams.forEach(({ response }) => response.end());
       streams.clear();
     },
     handle: (request, response, next) => {

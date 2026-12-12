@@ -212,7 +212,7 @@ export interface ServersState {
 
 /** A server the app started, through the worktree's own `hub`, whose output it keeps. */
 export interface StartedServer {
-  /** Names its output, at `/api/servers/output?id=`. */
+  /** Names its output, as the page follows it on the events stream. */
   id: string;
   /** Worktree path, as git prints it. */
   worktree: string;
@@ -267,7 +267,7 @@ export interface RunStep {
 
 /** A check the app ran, through the worktree's own `hub`, whose output it keeps. */
 export interface Run {
-  /** Names it and its output, at `/api/runs/output?id=`. */
+  /** Names it and its output, as the page follows it on the events stream. */
   id: string;
   /** Worktree path, as git prints it. */
   worktree: string;
@@ -402,6 +402,26 @@ export interface StopRunRequest {
 /** `POST /api/open`: opens a worktree the app lists in the editor. */
 export interface OpenRequest {
   worktree: string;
+}
+
+/** A run's or a server's output, as the page follows it. */
+export interface OutputRef {
+  kind: "runs" | "servers";
+  /** The run's ID, or the ID of the server's start. */
+  id: string;
+}
+
+/** `POST /api/events/follow`: sets the outputs an open events stream sends, replacing those it sent before. */
+export interface FollowRequest {
+  /** The stream's ID, as its `hello` event names it. */
+  stream: string;
+  outputs: OutputRef[];
+}
+
+/** The `lines` event of the events stream: new lines of a followed output, or, with `reset`, every line kept. */
+export interface LinesEvent extends OutputRef {
+  lines: string[];
+  reset?: true;
 }
 
 /** The body each action takes, by its address. */
