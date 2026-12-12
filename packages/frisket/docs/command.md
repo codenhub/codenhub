@@ -143,18 +143,28 @@ console.log(report.summary);
 
 It takes the configuration the command reads, checked the same way, and options in place of the command's:
 
-| Option    | What it does                                                                                                                                                                                   |
-| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `content` | Files or globs to read for classes, added to the configuration's `content`, as `--content` is.                                                                                                 |
-| `cwd`     | The folder `content` and `output` are read from. The working directory by default. A `css(file)` path is still read from the working directory.                                                |
-| `output`  | Where you will write the stylesheet. It is never read for classes, and a `css(file)` stylesheet's relative paths are rewritten to reach their files from it. Without it, they stay as written. |
-| `minify`  | `false` lays the stylesheet out one declaration to a line, as `--no-minify` does. `true`, the default, minifies it with Lightning CSS when it is installed.                                    |
+| Option    | What it does                                                                                                                                                                                                                     |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `content` | Files or globs to read for classes, added to the configuration's `content`, as `--content` is.                                                                                                                                   |
+| `files`   | Files held in memory, as `[{ path: "page.html", text: "<b class=\"btn\">" }]`, read for classes beside `content`. Each `path` picks how its `text` is read, as a file's extension does. With `files`, `content` may be left out. |
+| `cwd`     | The folder `content`, `files`, and `output` are read from. The working directory by default. A `css(file)` path is still read from the working directory.                                                                        |
+| `output`  | Where you will write the stylesheet. It is never read for classes, and a `css(file)` stylesheet's relative paths are rewritten to reach their files from it. Without it, they stay as written.                                   |
+| `minify`  | `false` lays the stylesheet out one declaration to a line, as `--no-minify` does. `true`, the default, minifies it with Lightning CSS when it is installed.                                                                      |
 
 It returns an object with three fields:
 
 - **`css`**: the stylesheet the command would write. It starts with the same head comment, so no route reads it back for classes wherever you write it.
 - **`report`**: what the build removed and why, in the shape of the [report](configuration.md#report) file, whether or not the configuration names `report`.
 - **`notices`**: the lines the command would print on stderr without failing, such as the one for a missing `lightningcss`, so your script decides where they go. Empty when there is nothing to say.
+
+With `files`, and each stylesheet given as `css(file, { text })` as [Configuration](configuration.md#a-stylesheet-of-your-own-cssfile) shows, a build reads nothing from disk:
+
+```js
+import { build, css } from "frisket";
+
+const { css: trimmed } = await build({ sources: [css("widgets.css", { text: ".card{padding:1rem}.unused{margin:0}" })] }, { files: [{ path: "page.html", text: '<div class="card"></div>' }] });
+// trimmed holds .card{padding:1rem} after the head comment.
+```
 
 `build()` writes no file, so it never refuses one: checking what it overwrites is up to the script. It fails as the command does, by throwing the error the command prints, on a `content` entry that matches no file or one it cannot read.
 

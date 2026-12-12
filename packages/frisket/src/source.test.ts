@@ -84,6 +84,36 @@ describe("css", () => {
     expect(css(relative).isClass("card")).toBe(true);
   });
 
+  it("reads the text it is given in place of the file, which need not exist", async () => {
+    const missing = path.join(folder, "missing.css");
+    const source = css(missing, { text: ".chip{color:red}.gone{color:blue}" });
+
+    expect(source.name).toBe(missing);
+    expect(source.isClass("chip")).toBe(true);
+    expect(source.isClass("card")).toBe(false);
+    expect(source.isCopy?.(".chip{color:red}.gone{color:blue}")).toBe(true);
+    expect(await source.css(new Set(["chip"]), undefined)).toBe(".chip{color:red}");
+  });
+
+  it("expands a @compose in the text it is given once loaded", async () => {
+    const kit: Source = {
+      name: "fixture-kit",
+      delivery: { replaces: ["fixture-kit"] },
+      isClass: () => false,
+      css: () => "",
+      compose: (name) => (name === "btn" ? "&{padding:1rem}" : undefined),
+    };
+    const source = css(path.join(folder, "missing.css"), { text: ".btn-save{@compose btn}" });
+
+    await loadStylesheets([kit, source]);
+
+    expect(await source.css(new Set(["btn-save"]), undefined)).toBe(".btn-save{padding:1rem}");
+  });
+
+  it("refuses a text that is not a string", () => {
+    expect(() => css(file, { text: 42 as never })).toThrow(new TypeError(`css(${file}): text is not a string.`));
+  });
+
   it("names the file it cannot read", () => {
     const missing = path.join(folder, "missing.css");
 

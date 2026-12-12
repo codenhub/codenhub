@@ -8,10 +8,10 @@
  */
 export { findClasses } from "./classes.ts";
 export { build } from "./command.ts";
-export type { BuildOptions, BuildResult } from "./command.ts";
+export type { BuildFile, BuildOptions, BuildResult } from "./command.ts";
 export type { DroppedSelector, Report } from "./report.ts";
 export { css, defineConfig } from "./source.ts";
-export type { Config, Delivery, Source } from "./source.ts";
+export type { Config, CssOptions, Delivery, Source } from "./source.ts";
 export { canMatch, classesOf, classSelector, format, parse, purge, serialize, splitTop } from "./tree.ts";
 export type { ClassSet, Node } from "./tree.ts";
 export { insertByKey, writeCandidate, writeRule } from "./write.ts";

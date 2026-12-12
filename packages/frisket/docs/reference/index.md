@@ -45,12 +45,14 @@ The selector of the class `name`, escaped as Lightning CSS writes it: `2xl:flex`
 ### css
 
 ```ts
-export declare function css(file: string): Source;
+export declare function css(file: string, options?: CssOptions): Source;
 ```
 
 The source of a plain stylesheet, `file`, relative to the working directory. It claims the classes the stylesheet defines and writes the rules that can match those found, with every rule that names no class. It writes no variant: a class under one is claimed only when the stylesheet compiles it, as `md:card` beside `card`.
 
 The file is read the first time it is needed, and again after the plugins see it change. The command and the plugins expand each `@compose` in it from the configuration's sources; read directly, a stylesheet that holds one fails.
+
+With `options.text`, that text is the stylesheet, and the file is never read: it need not exist, and still names the source, the imports it replaces, and where its relative paths start.
 
 ### defineConfig
 
@@ -152,11 +154,39 @@ The CSS of one rule: `selector{body}`, or, under a variant, the variant's templa
 
 ## Interfaces
 
+### BuildFile
+
+```ts
+export interface BuildFile {
+    readonly path: string;
+    readonly text: string;
+}
+```
+
+A file held in memory, for `build()` to read for classes.
+
+#### BuildFile › path
+
+```ts
+readonly path: string;
+```
+
+The file's name, relative to `cwd`, whose extension picks how `text` is read.
+
+#### BuildFile › text
+
+```ts
+readonly text: string;
+```
+
+The file's content.
+
 ### BuildOptions
 
 ```ts
 export interface BuildOptions {
     readonly content?: readonly string[];
+    readonly files?: readonly BuildFile[];
     readonly cwd?: string;
     readonly output?: string;
     readonly minify?: boolean;
@@ -179,7 +209,15 @@ Files to read for classes, as paths or globs, added to the configuration's `cont
 readonly cwd?: string;
 ```
 
-The folder `content` is read from. Defaults to the working directory.
+The folder `content` and `files` are relative to. Defaults to the working directory.
+
+#### BuildOptions › files
+
+```ts
+readonly files?: readonly BuildFile[];
+```
+
+Files held in memory, read for classes beside `content`. Each `path`, relative to `cwd`, picks how its `text` is read, as a file's extension does. With files, `content` may be left out.
 
 #### BuildOptions › minify
 
@@ -311,6 +349,24 @@ readonly sources: readonly Source[];
 ```
 
 The inputs, in the order their CSS is written.
+
+### CssOptions
+
+```ts
+export interface CssOptions {
+    readonly text?: string;
+}
+```
+
+Options for `css()`.
+
+#### CssOptions › text
+
+```ts
+readonly text?: string;
+```
+
+The stylesheet's text, read in place of the file, for a stylesheet held in memory.
 
 ### DroppedSelector
 
