@@ -56,11 +56,12 @@ interface EventStream {
   /** Bytes written to the stream so far. */
   written: number;
   /**
-   * Where the last backlog written ends, counted as `written` is: the state sent on opening, and each
-   * output's kept lines sent on following it. A page reading at any pace has not been sent a burst that
-   * large by the time it is written, so the limit counts only what is unsent beyond it.
+   * Where each backlog written and not yet sent starts and ends, counted as `written` is: the state sent on
+   * opening, and each output's kept lines sent on following it. A page reading at any pace has not been
+   * sent a burst that large by the time it is written, so the limit leaves those bytes out until they are
+   * sent, and counts what was written around them.
    */
-  backlogEnd: number;
+  backlogs: [start: number, end: number][];
 }
 
 const event = (type: string, data: unknown): string => `event: ${type}\ndata: ${JSON.stringify(data)}\n\n`;
@@ -72,7 +73,9 @@ function write(stream: EventStream, text: string): void {
     return;
   }
   const unsent = response.writableLength;
-  const unsentBacklog = Math.max(0, stream.backlogEnd - (stream.written - unsent));
+  const sent = stream.written - unsent;
+  stream.backlogs = stream.backlogs.filter(([, end]) => end > sent);
+  const unsentBacklog = stream.backlogs.reduce((total, [start, end]) => total + end - Math.max(start, sent), 0);
   if (unsent - unsentBacklog > MAX_BUFFERED_BYTES) {
     response.destroy();
     return;
@@ -83,8 +86,11 @@ function write(stream: EventStream, text: string): void {
 
 /** Writes a backlog to a stream, which the limit leaves out until it is sent. */
 function writeBacklog(stream: EventStream, text: string): void {
+  const start = stream.written;
   write(stream, text);
-  stream.backlogEnd = stream.written;
+  if (stream.written > start) {
+    stream.backlogs.push([start, stream.written]);
+  }
 }
 
 /** What the app's HTTP interface acts on, replaceable in tests. */
@@ -208,7 +214,7 @@ export function createRequestHandler(
       });
     }
     sentEvent ??= event("state", sent);
-    const stream: EventStream = { backlogEnd: 0, follows: new Map(), response, written: 0 };
+    const stream: EventStream = { backlogs: [], follows: new Map(), response, written: 0 };
     write(stream, event("hello", { stream: id }));
     writeBacklog(stream, sentEvent);
     streams.set(id, stream);
