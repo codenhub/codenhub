@@ -165,7 +165,7 @@ The plugin answers every endpoint the page uses from a scenario in `fake/scenari
 
 The address chooses the scenario, as `?scenario=<name>`, and the terminal lists them; an unknown name answers with the list. The scenario holds until another is chosen, so a reload after an edit keeps what was started. Choosing another ends every open events stream, as a restart of the app does, so each tab reconnects and follows its outputs again from the new scenario rather than the old one. `&pace=live` moves the fake at the app's pace until `&pace=instant` is chosen: it sends what changed every 1.5 seconds, with each run's next step passed and a starting server listening, and answers each action after a second, so a view shows what it does between updates and while a request is in flight. The scenarios are:
 
-- `calm`: everything read, nothing needs attention, with pull requests in each review state, a package never released, one with its description, demo, and catalog listing, one left out of catalogs, and a site with a `preview` environment.
+- `calm`: everything read, nothing needs attention, with pull requests in each review state, a package never released, one with its description, demo, and catalog listing, one left out of catalogs, a site with a `preview` environment, and a branch that raises the version of styles and grows it.
 - `attention`: a package to release, a stale translation, a fact `hub` could not read, a failed check, a server left in a removed worktree, failed reads of packages and of servers, and a package missing a documentation file.
 - `github-signed-out`: `gh` missing or signed out.
 - `npm-stale`: npm unreachable, with versions read three hours ago.

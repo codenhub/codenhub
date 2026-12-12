@@ -133,6 +133,19 @@ function branch(now: Date, name: string, fields: Partial<Worktree> = {}): Worktr
   });
 }
 
+/** The branch with a denser table, which raises the version of styles and grows it. */
+function stylesDensity(now: Date): Worktree {
+  return branch(now, "feat/styles-density", {
+    packages: packages({
+      "@codenhub/styles": {
+        release: { commitsSince: 4, isVersionRaised: true, tag: "@codenhub/styles@0.9.2" },
+        size: sized(49_880, 10_120, "styles-2"),
+        version: "0.10.0",
+      },
+    }),
+  });
+}
+
 /** GitHub and npm read recently, with a little open work. */
 function fresh(now: Date): Pick<FakeData["state"], "github" | "registry"> {
   return {
@@ -351,7 +364,7 @@ export const SCENARIOS: Record<string, Scenario> = {
         appState({
           ...fresh(now),
           updatedAt: now.toISOString(),
-          worktrees: [mainCheckout(now), branch(now, "feat/styles-density")],
+          worktrees: [mainCheckout(now), stylesDensity(now)],
         }),
       ),
     description: "Everything read, nothing needs attention.",
