@@ -1802,6 +1802,19 @@ describe("load and the search values it reads", () => {
     expect(load).toHaveBeenCalledTimes(2);
   });
 
+  it("loads again when the query changes, for a hook that read it from the location, though no route parses it", async () => {
+    const load = vi.fn(async ({ location }: { location: { searchParams: URLSearchParams } }) =>
+      location.searchParams.get("q"),
+    );
+    const tree = [route("/", {}), route("/items", { load: load as never })] as const;
+    const { navigation, router, start } = setup({ routes: tree });
+    start();
+    await navigation.navigate("/items?q=a").finished;
+    await expect(router.getState().matches[0]?.data).resolves.toBe("a");
+    await navigation.navigate("/items?q=b").finished;
+    await expect(router.getState().matches[0]?.data).resolves.toBe("b");
+  });
+
   it("loads again on any change when the hook read the location, which holds the query too", async () => {
     const load = vi.fn(async ({ location }: { location: { searchParams: URLSearchParams } }) =>
       location.searchParams.get("q"),

@@ -8,6 +8,8 @@ interface Slot {
   /** The route's own params and its search values, which decide whether the next page reuses the result. */
   readonly params: object;
   readonly search: unknown;
+  /** The query string the hook ran for, which decides alone once the hook read the location. */
+  readonly query: string;
   readonly controller: AbortController;
   /** Runs the hook the first time, then returns its result or throws its error. */
   readonly read: () => unknown;
@@ -15,11 +17,16 @@ interface Slot {
   readonly isDone: () => boolean;
   /** The search keys the hook read, or `true` when it read them all, such as by spreading `search`. */
   readonly reads: () => ReadonlySet<string> | true;
+  /** Whether the hook read the location, whose query holds values no search function parses. */
+  readonly readsQuery: () => boolean;
 }
 
 // Whether a result still holds for the search values of the next page: a finished hook depends only on the keys
 // it read, so a filter a child does not read leaves the child's result alone. A hook still running may read more.
-const holdsFor = (slot: Slot, search: unknown): boolean => {
+const holdsFor = (slot: Slot, search: unknown, query: string): boolean => {
+  if (slot.readsQuery() && slot.query !== query) {
+    return false;
+  }
   const reads = slot.reads();
   if (reads === true || !slot.isDone() || typeof slot.search !== "object" || typeof search !== "object") {
     return isEqual(slot.search, search);
@@ -33,15 +40,20 @@ const holdsFor = (slot: Slot, search: unknown): boolean => {
 };
 
 // The context a hook gets, whose `search` records the keys the hook reads.
-const tracking = (context: RouteContext, reads: Set<string>, readAll: () => void): RouteContext => {
+const tracking = (
+  context: RouteContext,
+  reads: Set<string>,
+  readAll: () => void,
+  readQuery: () => void,
+): RouteContext => {
   const tracked = Object.defineProperties({}, Object.getOwnPropertyDescriptors(context)) as RouteContext;
   let proxy: object | undefined;
-  // A hook that reads the location may read the query from it, so it depends on every value.
+  // A hook that reads the location may read the query from it, values no search function parses included.
   Object.defineProperty(tracked, "location", {
     configurable: true,
     enumerable: true,
     get() {
-      readAll();
+      readQuery();
       return context.location;
     },
   });
@@ -198,11 +210,17 @@ export function createLoadCache(table: RouteTable, contextOf: ContextOf): LoadCa
         search = Symbol("unreadable");
       }
       const old = shown === undefined ? undefined : slotOf.get(shown);
-      if (!isRefresh && old !== undefined && !stale.has(old) && isEqual(old.params, params) && holdsFor(old, search)) {
+      if (
+        !isRefresh &&
+        old !== undefined &&
+        !stale.has(old) &&
+        isEqual(old.params, params) &&
+        holdsFor(old, search, location.url.search)
+      ) {
         return old;
       }
       const kept = restored?.get(level.pattern);
-      if (kept !== undefined && isEqual(kept.params, params) && holdsFor(kept, search)) {
+      if (kept !== undefined && isEqual(kept.params, params) && holdsFor(kept, search, location.url.search)) {
         return kept;
       }
       const url = location.url;
@@ -217,20 +235,30 @@ export function createLoadCache(table: RouteTable, contextOf: ContextOf): LoadCa
       let isDone = false;
       const reads = new Set<string>();
       let readsAll = false;
+      let readsQuery = false;
       return {
         params,
         search,
         controller,
         isDone: () => isDone,
+        query: location.url.search,
         reads: () => readsAll || reads,
+        readsQuery: () => readsQuery,
         read() {
           if (result === undefined) {
             try {
               const context = contextOf(location, found, index, controller.signal);
               const value = load(
-                tracking(context, reads, () => {
-                  readsAll = true;
-                }),
+                tracking(
+                  context,
+                  reads,
+                  () => {
+                    readsAll = true;
+                  },
+                  () => {
+                    readsQuery = true;
+                  },
+                ),
               );
               result = { value };
               // A promise is done once it fulfills; one that rejects stays not done, so it is not kept.

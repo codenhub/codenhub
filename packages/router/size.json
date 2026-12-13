@@ -23,12 +23,12 @@
         "createRouter": {
           "files": {
             "src/router.ts": {
-              "bytes": 6947,
+              "bytes": 6946,
               "declarations": {
-                "createRouter": 6194,
-                "normalizeBasePath": 246,
+                "createRouter": 6195,
+                "normalizeBasePath": 245,
                 "settle": 106,
-                "parseTarget": 98,
+                "parseTarget": 97,
                 "kindOf": 96,
                 "isAbortError": 52,
                 "appPath": 38,
@@ -40,11 +40,11 @@
               }
             },
             "src/loads.ts": {
-              "bytes": 3077,
+              "bytes": 3199,
               "declarations": {
-                "createLoadCache": 2261,
-                "tracking": 572,
-                "holdsFor": 214,
+                "createLoadCache": 2339,
+                "tracking": 574,
+                "holdsFor": 256,
                 "slotOf": 30
               }
             },
@@ -103,10 +103,10 @@
               }
             },
             "src/route.ts": {
-              "bytes": 123,
+              "bytes": 124,
               "declarations": {
                 "Redirect.constructor": 68,
-                "Redirect": 28,
+                "Redirect": 29,
                 "Redirect.name": 16,
                 "Redirect.options": 8,
                 "Redirect.to": 3
@@ -124,8 +124,8 @@
               "bytes": 26
             }
           },
-          "gzip": 7026,
-          "minified": 18376
+          "gzip": 7068,
+          "minified": 18498
         },
         "redirect": {
           "files": {
@@ -198,11 +198,11 @@
           }
         },
         "src/loads.ts": {
-          "bytes": 3077,
+          "bytes": 3199,
           "declarations": {
-            "createLoadCache": 2261,
-            "tracking": 572,
-            "holdsFor": 214,
+            "createLoadCache": 2339,
+            "tracking": 574,
+            "holdsFor": 256,
             "slotOf": 30
           }
         },
@@ -286,9 +286,9 @@
           "bytes": 86
         }
       },
-      "gzip": 7257,
-      "minified": 18911,
-      "sha256": "41f37660a4b2922247a06f02c86ed556d1ad58747b2b3052b2228f6235b0e2f6"
+      "gzip": 7302,
+      "minified": 19033,
+      "sha256": "4a251d7095a7ecf9a89d539f43239db17fc6ea3f0a30bff6f2a7708c19e6161f"
     },
     "./react": {
       "exports": {
