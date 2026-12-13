@@ -154,6 +154,15 @@ A name is listed when it was not found, whether or not finding it alone would ke
 
 A package source writes only the classes it claimed, so the report lists what `frisket` trims from its CSS and never the classes it did not write. Rejected: **asking each source what it left out**, which needs a new method on `Source` that every source implements, for a list as long as the package's class list.
 
+## Why a rule stayed or went
+
+The report answers what a build removed. [`frisket why`](./css-build.md#asking-about-a-rule) answers both ways for one name or selector. Rejected: **a `kept` list in the report**, which runs to thousands of entries for Bootstrap and makes every build that writes a report track where names came from. Only `why` keeps what each file showed; `build` and the plugins pass no hook for it and pay nothing. The readers record no positions: `why` finds a line by reading the file again, cut at line ends, for the few files it prints.
+
+- One name is written as in a selector, with escapes read as in `keep`. For `.table`, `table`, `#main`, or `[data-state]`, show the first line in each of up to three files that show the name in that role and the number of further files, the `keep` entry that supplies it, or `not found`. For a class, name each stylesheet or package source that claims it.
+- List each selector that names it, including inside `:not()`. Anything else is a whole selector, as in `.nav .dropdown-menu`, matched after normalizing whitespace. Look in each `css(file)` stylesheet and in the CSS each package source wrote. Say when none matches.
+- Give the source, the selector as written and whether it stayed or went. For a selector kept, give the names it needed and the first file and line or `keep` entry for each, or that its source kept a class no file shows. For one dropped, give the same missing names as the report. Say when a selector can never match.
+- `.md:flex` is a selector, the class `md` with a pseudo-class. When a query with no whitespace, combinator, or bracket matches nothing, say how to write it as a class.
+
 ## Where the judging runs
 
 On every route, after a source returns its CSS, `frisket` drops the rules whose elements, ids, or attributes are not found. Classes stay the source's to judge. `@codenhub/styles` keeps classes that a script outside the project may set, such as `dark` on the root element, and only the source knows which of its classes those are. `css(file)` judges its classes with `purge`.

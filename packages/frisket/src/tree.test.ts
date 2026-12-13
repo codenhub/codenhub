@@ -5,6 +5,7 @@ import {
   classesOf,
   classSelector,
   format,
+  namesIn,
   parse,
   purge,
   purgeReporting,
@@ -469,5 +470,29 @@ describe("format", () => {
      is empty, which the readable build should not change. */
   it("keeps a custom property whose value is whitespace as a single space", () => {
     expect(format(parse(".box{--_d-holds-ink:  ;color:red}"))).toBe(".box {\n  --_d-holds-ink: ;\n  color: red;\n}\n");
+  });
+});
+
+describe("namesIn", () => {
+  it("reads no element in an argument that is not a selector, as :lang(en) or :nth-child(2n+1)", () => {
+    expect(namesIn("p:lang(en):dir(rtl):nth-child(2n+1):NTH-OF-TYPE(odd)::part(label)", true)).toEqual([
+      { role: "element", name: "p" },
+    ]);
+  });
+
+  it("reads the selectors in :is(), :where(), :not(), :has(), and after of in :nth-child()", () => {
+    expect(
+      namesIn("a:is(b,.c):where(d):not(#e):has([f]):nth-child(2n+1 of g, .h):nth-last-child(odd OF i)", true),
+    ).toEqual([
+      { role: "element", name: "a" },
+      { role: "element", name: "b" },
+      { role: "class", name: "c" },
+      { role: "element", name: "d" },
+      { role: "id", name: "e" },
+      { role: "attribute", name: "f" },
+      { role: "element", name: "g" },
+      { role: "class", name: "h" },
+      { role: "element", name: "i" },
+    ]);
   });
 });

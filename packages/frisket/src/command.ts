@@ -6,6 +6,7 @@ import { parseArgs } from "node:util";
 import { findFiles, readFiles, UnmatchedEntryError } from "@codenhub/file-scanner";
 
 import {
+  ask,
   checkConfig,
   Claims,
   cssOf,
@@ -31,9 +32,10 @@ import {
   writeReport,
 } from "./report.ts";
 import { type Config, css as stylesheet, loadStylesheets, type Source, stylesheetOf } from "./source.ts";
-import { format, parse } from "./tree.ts";
-import { dropUnreferenced, kindsOf } from "./unreferenced.ts";
+import { eachSelector, type Found, format, parse } from "./tree.ts";
+import { dropUnreferenced, kindsOf, type UnreferencedKind } from "./unreferenced.ts";
 import { folderOf, watch } from "./watch.ts";
+import { explain, type FileShown, parseQuery, type Query, showsUnclaimed, type SourceOutcome } from "./why.ts";
 
 export interface CliIo {
   cwd: string;
@@ -51,10 +53,15 @@ const BIN = "frisket";
 const CHS_HEAD = /^\s*(?:\/\*! tailwindcss [^*]*\*\/\s*)?\/\*! @codenhub\/styles\b/;
 
 const USAGE = `Usage: ${BIN} build [<stylesheet.css> ...] [--content <glob> ...] [--output <file>] [options]
+       ${BIN} why <query> [<stylesheet.css> ...] [--content <glob> ...] [options]
 
-Builds one stylesheet from the sources a config file lists, and the
+build writes one stylesheet from the sources a config file lists, and the
 stylesheets the command names, holding only the classes the project's files
 name. With a stylesheet named, the config is optional.
+
+why reads the same inputs and writes nothing. It says where the project shows
+the query, a name such as .card, table, #main, or [data-state], or a whole
+quoted selector, and which rules naming it were kept or dropped, and why.
 
 Options:
   -c, --content <glob>   Files to read for classes, relative to the current
@@ -74,6 +81,8 @@ Options:
   --version              Show the version.`;
 
 interface CommandOptions {
+  /** What `why` asks about, or nothing for `build`. */
+  query: Query | undefined;
   /** The stylesheets the command names, trimmed after the config's sources. */
   stylesheets: string[];
   content: string[];
@@ -94,6 +103,10 @@ export async function run(argv: readonly string[], io: CliIo): Promise<number> {
       io.stdout(USAGE);
     } else if (parsed === "version") {
       io.stdout(readVersion());
+    } else if (parsed.query !== undefined) {
+      for (const line of await explainQuery(parsed, parsed.query, io)) {
+        io.stdout(line);
+      }
     } else {
       await buildAndTell(parsed, io);
       if (parsed.isWatching) {
@@ -198,17 +211,24 @@ function parseCommandLine(argv: readonly string[]): CommandOptions | "help" | "v
     return "version";
   }
 
-  const [command, ...rest] = positionals;
+  const [command, ...args] = positionals;
+
+  if (command === undefined) {
+    throw new Error(`missing command; run "${BIN} build --content <glob> --output <file>".`);
+  }
+  if (command !== "build" && command !== "why") {
+    throw new Error(`unknown command "${command}"; use "build" or "why".`);
+  }
+
+  const query = command === "why" ? parseQuery(args[0]) : undefined;
+  const rest = command === "why" ? args.slice(1) : args;
   /* Only a stylesheet: a glob the shell expanded after --content names other
      files, which are not sources. */
   const stylesheets = rest.filter((arg) => arg.toLowerCase().endsWith(".css"));
   const extra = rest.filter((arg) => !arg.toLowerCase().endsWith(".css"));
 
-  if (command === undefined) {
-    throw new Error(`missing command; run "${BIN} build --content <glob> --output <file>".`);
-  }
-  if (command !== "build") {
-    throw new Error(`unknown command "${command}"; the only command is "build".`);
+  if (query !== undefined && values.watch === true) {
+    throw new Error(`--watch works only with build; run "${BIN} why" again after a change.`);
   }
   if (extra.length > 0) {
     throw new Error(
@@ -247,6 +267,7 @@ function parseCommandLine(argv: readonly string[]): CommandOptions | "help" | "v
   }
 
   return {
+    query,
     stylesheets,
     content: values.content ?? [],
     output,
@@ -485,50 +506,22 @@ async function resolvedOutput(output: string): Promise<string> {
 
 async function buildCss(
   config: Config,
-  options: {
-    entries: readonly string[];
-    /** Files held in memory, read beside the entries'. */
-    files: readonly { file: string; text: string }[];
-    cwd: string;
-    /** The output, resolved, or nothing when the CSS is returned. */
-    output: string | undefined;
-    /** The output as given, for messages. */
-    given: string | undefined;
+  options: ScanOptions & {
     shouldMinify: boolean;
     /** Whether to note what is removed, for the report. */
     isReporting: boolean;
-    nodeVersion: string;
   },
 ): Promise<{
   css: string;
   report: Report | undefined;
   notices: readonly string[];
 }> {
-  const { entries, files, cwd, output, given } = options;
+  const { output } = options;
   const notices: string[] = [];
-
-  assertNodeVersion(options.nodeVersion);
-  await loadStylesheets(config.sources, (notice) => notices.push(notice));
-
-  // A quoted variable left empty, as in `-c "$TEMPLATES"`, would name the working directory.
-  if ((entries.length === 0 && files.length === 0) || entries.some((entry) => entry.trim() === "")) {
-    throw new Error(
-      'missing --content; name the files to read, as in --content "templates/**/*.html", or list them as content in the config.',
-    );
-  }
-
-  const keep = shownByKeep(config.keep ?? [], "the config");
-  const kinds = kindsOf(config.dropUnreferenced);
-  const isDropping = kinds.size > 0;
-  const { classes, names } = await findUsed(
-    new Claims(config.sources, {
-      isMentioning: isDropping,
-      languages: languagesOf(config.languages ?? {}, "the config"),
-    }),
-    contentOf(entries, files, cwd, output, given),
-    keep,
+  const { keep, classes, names, found, kinds } = await scanProject(config, options, undefined, (notice) =>
+    notices.push(notice),
   );
-  const found = foundIn(names, keep.patterns, keep.inside);
+  const isDropping = kinds.size > 0;
 
   const written: string[] = [];
   const selectors: DroppedSelector[] = [];
@@ -561,6 +554,123 @@ async function buildCss(
   };
 }
 
+interface ScanOptions {
+  entries: readonly string[];
+  /** Files held in memory, read beside the entries'. */
+  files: readonly { file: string; text: string }[];
+  cwd: string;
+  /** The output, resolved, which is never read, or nothing when there is none. */
+  output: string | undefined;
+  /** The output as given, for messages. */
+  given: string | undefined;
+  nodeVersion: string;
+}
+
+/* Loads the stylesheets and reads the project's files, telling `onFile`, when
+   given, what each file showed. */
+async function scanProject(
+  config: Config,
+  options: ScanOptions,
+  onFile?: OnFile,
+  onNotice?: (notice: string) => void,
+): Promise<{
+  keep: Shown;
+  classes: Map<Source, Set<string>>;
+  names: Set<string>;
+  found: Found;
+  claims: Claims;
+  kinds: ReadonlySet<UnreferencedKind>;
+}> {
+  const { entries, files, cwd, output, given } = options;
+
+  assertNodeVersion(options.nodeVersion);
+  await loadStylesheets(config.sources, onNotice);
+
+  // A quoted variable left empty, as in `-c "$TEMPLATES"`, would name the working directory.
+  if ((entries.length === 0 && files.length === 0) || entries.some((entry) => entry.trim() === "")) {
+    throw new Error(
+      'missing --content; name the files to read, as in --content "templates/**/*.html", or list them as content in the config.',
+    );
+  }
+
+  const keep = shownByKeep(config.keep ?? [], "the config");
+  const kinds = kindsOf(config.dropUnreferenced);
+  const claims = new Claims(config.sources, {
+    isMentioning: kinds.size > 0,
+    languages: languagesOf(config.languages ?? {}, "the config"),
+  });
+  const { classes, names } = await findUsed(claims, contentOf(entries, files, cwd, output, given), keep, onFile);
+
+  return { keep, classes, names, found: foundIn(names, keep.patterns, keep.inside), claims, kinds };
+}
+
+/* Answers `frisket why`: the same scan and trimming as a build, with what each
+   file showed kept, and no stylesheet or report written. The output, when one
+   is named, is left out of the files read, as a build leaves it out. */
+async function explainQuery(options: CommandOptions, query: Query, io: CliIo): Promise<string[]> {
+  assertNodeVersion(io.nodeVersion);
+
+  const { config } = await configOf(options, io);
+  const given = options.output ?? config.output?.trim();
+  const shown: FileShown[] = [];
+  // Whether the query is a class no source claims, which the scan does not look for, so each file is read for it again.
+  let isUnclaimed: boolean | undefined;
+  const unclaimed = (): boolean =>
+    (isUnclaimed ??=
+      query.kind === "name" &&
+      query.name.role === "class" &&
+      !config.sources.some((source) => ask(source, () => source.isClass(query.name.name))));
+  const languages = languagesOf(config.languages ?? {}, "the config");
+  const { classes, found, claims } = await scanProject(
+    config,
+    {
+      entries: [...(config.content ?? []), ...options.content],
+      files: [],
+      cwd: io.cwd,
+      output: given === undefined ? undefined : await resolvedOutput(path.resolve(io.cwd, given)),
+      given,
+      nodeVersion: io.nodeVersion,
+    },
+    async (file, text, seen) => {
+      shown.push({
+        file,
+        shown: seen,
+        showsUnclaimed: unclaimed() && (await showsUnclaimed(query, file, text, seen, languages)),
+      });
+    },
+  );
+  const sources: SourceOutcome[] = [];
+  // A stylesheet as the command line or the config named it, relative to the folder the command runs in.
+  const nameOf = (source: Source): string => {
+    const file = stylesheetOf(source)?.file;
+
+    return file === undefined ? source.name : path.relative(io.cwd, file).replaceAll("\\", "/");
+  };
+
+  for (const source of config.sources) {
+    const dropped: DroppedSelector[] = [];
+    // oxlint-disable-next-line no-await-in-loop -- one source at a time, as a build asks them
+    const css = await cssOf(source, classes.get(source)!, found, undefined, collectInto(dropped, source.name));
+    const kept: { selector: string; resolved: string }[] = [];
+
+    eachSelector(parse(css), (selector, resolved) => kept.push({ selector, resolved }));
+    sources.push({ name: nameOf(source), isStylesheet: stylesheetOf(source) !== undefined, kept, dropped });
+  }
+
+  return explain(query, {
+    cwd: io.cwd,
+    files: shown,
+    keep: config.keep ?? [],
+    languages,
+    found,
+    claimants: (name) => claims.claimants(name).map(nameOf),
+    sources,
+  });
+}
+
+/** Told what each file a scan read showed, with its text. */
+type OnFile = (file: string, text: string, shown: Shown) => void | Promise<void>;
+
 /* The classes each source claimed in the files, and the elements, ids, and
    attributes they name. A
    file that starts with this command's head, which an earlier build wrote, or
@@ -570,6 +680,7 @@ async function findUsed(
   claims: Claims,
   contents: Iterable<{ file: string; text: string }>,
   keep: Shown,
+  onFile?: OnFile,
 ): Promise<{ classes: Map<Source, Set<string>>; names: Set<string> }> {
   const classes = new Set(keep.classes);
   const names = new Set(keep.names);
@@ -578,6 +689,9 @@ async function findUsed(
   for (const { file, text } of contents) {
     // oxlint-disable-next-line no-await-in-loop -- one file at a time, as the loop reads them
     const shown = await claims.read(file, text);
+
+    // oxlint-disable-next-line no-await-in-loop -- as above
+    await onFile?.(file, text, shown);
 
     for (const name of shown.classes) {
       classes.add(name);

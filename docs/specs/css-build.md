@@ -142,6 +142,10 @@ Run as `npx frisket build …` outside a script. It reads its inputs from the fi
 
 The options of `chs` and `chi` become options of the sources: `aesthetic` as `aesthetics` of `styles()`, a list since the flag repeats, and `families`, `defaultPrefix`, `prefix`, `strokeWidth`, `injectBase`, and `attribution` of `icons()`, each meaning what it means today. A family is a JavaScript import, which is why the command reads a configuration file rather than flags.
 
+#### Asking about a rule
+
+`frisket why <query>` takes the same inputs as `build`, including the config lookup, `--config`, positional stylesheets and each `-c` or `--content`. It runs the same scan and trimming, then prints [why a rule stayed or went](./css-trim.md#why-a-rule-stayed-or-went) as plain text on stdout. It needs no output path and writes neither a stylesheet nor a report, even when the configuration names them; an output, given or configured, is only left out of the files read, as in a build. `--watch` is refused. Finding nothing is an answer and exits with 0. A missing or malformed query, or a build input that fails, gives the same error on stderr and nonzero exit as a failed build.
+
 #### Minifying
 
 The command minifies what it writes with Lightning CSS, which `frisket` lists as an optional peer, `lightningcss`, and loads from the project only when it writes. A project that has not installed it gets each input's CSS as the input returns it, minified for both packages' sources and as written for a CSS file's, and the command says so in one line on stderr, naming the package to install, on every build: the output is still correct, only larger. `--no-minify` formats the whole stylesheet one declaration to a line instead, for reading what was kept, and skips the notice about a missing `lightningcss`. The plugins do not minify: Vite minifies a build itself, and a PostCSS pipeline has its own minifier.

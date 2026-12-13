@@ -22,6 +22,7 @@ The next minor release carries all of the following, as [Versioning](../../../..
 - **`keep` by pattern.** A regular expression in `keep`, as `/^modal-/`, keeps every class it matches, for classes a third-party script adds at runtime, such as Bootstrap's `.collapsing` and `.modal-backdrop`.
 - **Unused `@keyframes`, `@font-face`, and custom properties**, dropped when the project turns it on.
 - **A report** of what a build removed and why, so "where did my rule go?" has an answer other than the troubleshooting page.
+- **`frisket why`**, which answers for one name or selector both ways: where the files show it, and which of its rules stayed or went and why.
 - **Starting from code and TypeScript**: `build()` to run a build from a script or another tool's plugin, returning the stylesheet with what it removed, `defineConfig()`, and `frisket.config.ts`, as [CSS build](../../../../docs/specs/css-build.md#build) designs.
 - **A finished command**: `--watch` for a project with no bundler during development, and minifying with Lightning CSS when the project installs it, as [CSS build](../../../../docs/specs/css-build.md#the-command) designs.
 - **Every common build tool**, each with a documentation page and a configuration tried with the version it names, as [CSS build → Build tools](../../../../docs/specs/css-build.md#build-tools) lists: Next.js, webpack and Rspack, Angular, and Parcel through PostCSS, which loads the config file when it is given no argument and answers `require()`; and Astro, SvelteKit, Nuxt, and the rest through Vite.
