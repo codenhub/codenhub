@@ -5,6 +5,7 @@
  */
 
 import {
+  Component,
   createContext,
   createElement,
   lazy,
@@ -51,7 +52,20 @@ declare module "./types" {
   interface RouteOptions<Children extends readonly AnyRoute[], Search extends object> {
     /** The component rendered for this route. A layout renders its active child with `<Outlet />`. */
     readonly component?: ComponentType;
+    /**
+     * Rendered in place of the route, and the routes below it without their own, when one of them throws while
+     * rendering, such as a `load` that failed. It shows until the next navigation.
+     */
+    readonly errorComponent?: ComponentType<RouteErrorProps>;
   }
+}
+
+/** The props of a route's `errorComponent`. */
+export interface RouteErrorProps {
+  /** What was thrown. */
+  readonly error: unknown;
+  /** Loads the page again, running its `load` hooks, and renders it in place of the error. */
+  readonly retry: () => Promise<void>;
 }
 
 // Two contexts, so a component that only needs the router, such as one calling `useNavigate()`, does not
@@ -83,13 +97,71 @@ const useStateContext = (caller: string): RouterState => {
   return state;
 };
 
-const renderLevel = (matches: readonly RouteMatch[], index: number): ReactNode => {
-  const match = matches[index];
+const renderLevel = (state: RouterState, index: number): ReactNode => {
+  const match = state.matches[index];
   if (match === undefined) {
     return null;
   }
-  return createElement(LevelContext.Provider, { value: index }, elementOf(match.route.options.component ?? Outlet));
+  const { component = Outlet, errorComponent } = match.route.options;
+  const element = elementOf(component);
+  return createElement(
+    LevelContext.Provider,
+    { value: index },
+    errorComponent === undefined
+      ? element
+      : createElement(RouteErrorBoundary, { location: state.location, fallback: errorComponent }, element),
+  );
 };
+
+interface BoundaryProps {
+  readonly location: RouterLocation | null;
+  readonly fallback: ComponentType<RouteErrorProps>;
+  readonly children?: ReactNode;
+}
+
+interface BoundaryState {
+  readonly location: RouterLocation | null;
+  readonly failure: { readonly error: unknown } | null;
+}
+
+// Forgets its error on every new location, so leaving a failed page shows the next one.
+class RouteErrorBoundary extends Component<BoundaryProps, BoundaryState> {
+  override state: BoundaryState = { location: this.props.location, failure: null };
+
+  static getDerivedStateFromError(error: unknown): Partial<BoundaryState> {
+    return { failure: { error } };
+  }
+
+  static getDerivedStateFromProps(props: BoundaryProps, state: BoundaryState): Partial<BoundaryState> | null {
+    return props.location === state.location ? null : { location: props.location, failure: null };
+  }
+
+  retry = async (): Promise<void> => {
+    const { location } = this.props;
+    const navigation = globalThis.navigation;
+    if (location === null || navigation === undefined) {
+      globalThis.location?.reload();
+      return;
+    }
+    // The router loads the page again, and its new location clears the error. A page without `load` keeps its
+    // location, so the error is cleared here once the navigation is done.
+    try {
+      await navigation.navigate(location.url.href, { history: "replace" }).finished;
+    } catch {
+      // A blocker or a newer navigation cancelled it; the error stays until the next one.
+    }
+    if (this.props.location === location) {
+      this.setState({ failure: null });
+    }
+  };
+
+  override render(): ReactNode {
+    const { failure } = this.state;
+    return failure === null
+      ? this.props.children
+      : createElement(this.props.fallback, { error: failure.error, retry: this.retry });
+  }
+}
 
 // One element per component, so a navigation renders a route component again only when it reads the
 // router state through a hook, not because the level above it rendered.
@@ -198,7 +270,7 @@ export function RouterProvider({ router }: RouterProviderProps): ReactNode {
     createElement(
       PendingContext.Provider,
       { value: pendingLocation },
-      createElement(StateContext.Provider, { value: state }, renderLevel(state.matches, 0)),
+      createElement(StateContext.Provider, { value: state }, renderLevel(state, 0)),
     ),
   );
 }
@@ -210,7 +282,7 @@ export function RouterProvider({ router }: RouterProviderProps): ReactNode {
  */
 export function Outlet(): ReactNode {
   const state = useStateContext("<Outlet>");
-  return renderLevel(state.matches, useContext(LevelContext) + 1);
+  return renderLevel(state, useContext(LevelContext) + 1);
 }
 
 /** What {@link lazyRoute} returns, to spread into a route's options. */

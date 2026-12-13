@@ -26,7 +26,7 @@ import {
   useRoute,
   useRouterState,
 } from "./react";
-import type { LazyRoute } from "./react";
+import type { LazyRoute, RouteErrorProps } from "./react";
 import { createRouter, route } from "./router";
 import type { AnyRoute, AnyRouter, BlockedNavigation } from "./types";
 
@@ -365,6 +365,83 @@ describe("lazyRoute", () => {
     });
     expect(text()).toBe("error Error: missing chunk");
     expect(reportError).toHaveBeenCalledWith(new Error("missing chunk"));
+  });
+});
+
+describe("errorComponent", () => {
+  const Failed = ({ error, retry }: RouteErrorProps): ReactNode =>
+    createElement("button", { type: "button", onClick: retry }, `failed: ${(error as Error).message}`);
+
+  const failingTree = (load: () => string): readonly AnyRoute[] => [
+    route("/", {
+      component: Layout,
+      children: [
+        route("/", { component: Home }),
+        route("/notes", {
+          component: () => useRoute("/notes" as never).data as string,
+          errorComponent: Failed,
+          load,
+        }),
+      ],
+    }),
+  ];
+
+  beforeEach(() => {
+    // React logs every error a boundary catches.
+    vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+
+  it("renders in place of its route when the route throws, keeping the layouts above it", async () => {
+    provide(
+      failingTree(() => {
+        throw new Error("offline");
+      }),
+    );
+    await go("/notes");
+    expect(text()).toBe("layout:failed: offline");
+  });
+
+  it("shows the next page once the user navigates away", async () => {
+    provide(
+      failingTree(() => {
+        throw new Error("offline");
+      }),
+    );
+    await go("/notes");
+    await go("/");
+    expect(text()).toBe("layout:home");
+  });
+
+  it("loads the page again on retry", async () => {
+    let calls = 0;
+    provide(
+      failingTree(() => {
+        calls += 1;
+        if (calls === 1) {
+          throw new Error("offline");
+        }
+        return "notes";
+      }),
+    );
+    await go("/notes");
+    await act(async () => container.querySelector("button")?.click());
+    await vi.waitFor(() => expect(text()).toBe("layout:notes"));
+    expect(navigation.historyUrls).toEqual(["https://app.test/", "https://app.test/notes"]);
+  });
+
+  it("renders a route without load again on retry", async () => {
+    let isBroken = true;
+    const Flaky = (): ReactNode => {
+      if (isBroken) {
+        throw new Error("broken");
+      }
+      return "fixed";
+    };
+    provide([route("/", { component: Layout, children: [route("/", { component: Flaky, errorComponent: Failed })] })]);
+    expect(text()).toBe("layout:failed: broken");
+    isBroken = false;
+    await act(async () => container.querySelector("button")?.click());
+    await vi.waitFor(() => expect(text()).toBe("layout:fixed"));
   });
 });
 
