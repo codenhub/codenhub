@@ -5,3 +5,4 @@
  * @packageDocumentation
  */
 export { frisket, frisket as default } from "./vite/plugin.ts";
+export type { ViteOptions } from "./vite/plugin.ts";

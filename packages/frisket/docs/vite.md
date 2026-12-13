@@ -1,6 +1,6 @@
 ---
 title: Vite plugin
-description: Setup, how imports are replaced, a source's own stylesheet, live update, vite build --watch, and the plugin's errors.
+description: Setup, how imports are replaced, a source's own stylesheet, live update, catching what a script adds, vite build --watch, and the plugin's errors.
 order: 4
 ---
 
@@ -32,6 +32,8 @@ import "./vendor/widgets.css";
 ```
 
 With `css("./src/vendor/widgets.css")` among the sources, that import now loads the trimmed copy. `frisket` and `vite` both have to be installed in the project; `vite` 5.0.0 or newer works, on Node.js 24 or newer.
+
+A second argument holds what only the Vite plugin reads. Today that is `guard`, which [catches what a script adds](#catching-what-a-script-adds) in `vite dev`, on unless you pass `frisket(config, { guard: false })`.
 
 ## How an import is replaced
 
@@ -89,7 +91,27 @@ A `css(file)` source reads its stylesheet again when it changes, and the plugin 
 
 The plugin [warns about an unclosed block](troubleshooting.md#a-block-is-never-closed) through Vite's logger when it reads a `css(file)` stylesheet, including when you edit it.
 
-After a build, the plugin logs how much of each `css(file)` stylesheet it kept, once however many environments the build has, through Vite's logger: `frisket/vite: src/site.css: kept 5210 of 48900 bytes, 89% trimmed`. The sizes are before Vite minifies, as [the command](command.md) prints them. The dev server logs nothing, since it trims again on every change.
+After a build, the plugin logs how much of each `css(file)` stylesheet it kept, once however many environments the build has, through Vite's logger: `frisket/vite: src/site.css: kept 5210 of 48900 bytes, 89% trimmed`. The sizes are before Vite minifies, as [the command](command.md) prints them. The dev server logs no sizes, since it trims again on every change.
+
+## Catching what a script adds
+
+A class a script adds while the page runs, such as the `show` Bootstrap's script puts on an open dropdown, is written in none of your files, so the trim drops its rule and the dropdown never opens. In `vite dev`, the plugin watches each page for that: when an element matches a selector the trim removed, the terminal says so, the first time you open the dropdown.
+
+```text
+frisket/vite: .dropdown-menu.show (bootstrap.css) matched an element at /docs; add to keep: [".show"]
+```
+
+Add what it names to [`keep`](configuration.md#keep) and the rule comes back, in dev and in the build. The page's console shows the same line.
+
+- **It reports and changes nothing.** The rule stays dropped until `keep` names it, so the page in dev looks like the page a build ships.
+- **Each selector is reported once** while the server runs, from the first page that matches it. A selector the browser cannot test is reported as a match, with the reason, rather than skipped.
+- **It tests the page when it loads and whenever an element is added or an attribute changes**, so it also catches HTML a component in `node_modules` or a CMS puts on the page.
+- **It sees only what you do.** A menu no one opens in a session is never tested; [`frisket check`](command.md#checking-the-built-pages) on the built pages and the [CSS frameworks](frameworks/index.md) pages cover the rest.
+- **A build ships none of it**, and neither does `vite preview`. In dev it adds one module, holding the removed selectors: a few hundred kilobytes for all of Bootstrap.
+
+When Vite forwards the page's console to the terminal, as Vite 8 does when it detects an AI agent, it prints the page's line and the plugin prints none of its own.
+
+`frisket(config, { guard: false })` turns it off.
 
 ### `vite build --watch`
 
@@ -110,6 +132,7 @@ You never import from it, commit it, or clean it by hand. If Vite's cache folder
 Every error starts with `frisket/vite:`, so you can tell which plugin stopped the build. Vite prints it and stops the build or the server's start.
 
 - `frisket/vite: this plugin needs Node.js 24 or newer; this is Node.js 18.20.4.` — thrown when your Vite config calls `frisket()`. Upgrade Node.js.
+- `frisket/vite: guard must be true or false, as in frisket(config, { guard: false }); it is "false".` and `frisket/vite: the second argument must be an object, as in frisket(config, { guard: false }).`
 - `frisket/vite: the configuration lists no sources; pass frisket({ sources: [...] }), as in sources: [css("./app.css")].`
 - `frisket/vite: the configuration: source 1 is not a source; it needs a name, isClass, and css.` — usually a package's source function listed without calling it.
 - `frisket/vite: the configuration: source 1, @acme/badges, has no delivery; give it { replaces: ["…"] } or { module: "…", after: "…" }.` — a source written without a [`delivery`](writing-a-source.md#delivery).

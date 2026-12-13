@@ -4,6 +4,7 @@ import path from "node:path";
 import { waitUntilWritten } from "@codenhub/file-scanner";
 
 import { builtNotices } from "../built.ts";
+import type { RemovedSelector } from "../check.ts";
 import { type Claims, cssOf, foundIn } from "../claims.ts";
 import type { FileEvent, ProjectScan } from "../plugins/scan.ts";
 import type { Positions } from "../positions.ts";
@@ -11,7 +12,10 @@ import { rebase } from "../rebase.ts";
 import { collectInto, type DroppedSelector, reportOf, writeReport } from "../report.ts";
 import type { Kept } from "../savings.ts";
 import { loadStylesheets, type Source, stylesheetOf } from "../source.ts";
+import type { OnDrop } from "../tree.ts";
 import { type Dropped, dropUnreferenced, type UnreferencedKind } from "../unreferenced.ts";
+import type { GuardEntry } from "./guard-client.ts";
+import { GUARD_MODULE, guardEntriesOf } from "./guard.ts";
 import { sourceMap } from "./map.ts";
 import { writeIfChanged } from "./output.ts";
 
@@ -54,6 +58,8 @@ interface BuilderOptions {
   kinds: ReadonlySet<UnreferencedKind>;
   // The report to write after each write, resolved, or none.
   report?: string;
+  // Whether the dev server's guard tests the removed selectors in the page.
+  guard?: boolean;
 }
 
 /* The CSS of one configuration, written again as the files the scan reads
@@ -72,6 +78,9 @@ export class Builder {
   readonly #annotations = new Map<string, string>();
   // For the report: the selectors each source last dropped, and what `dropUnreferenced` last dropped.
   readonly #droppedBy = new Map<Source, DroppedSelector[]>();
+  // For the guard: the selectors each source last removed, with nesting resolved, and what the page tests.
+  readonly #removedBy = new Map<Source, RemovedSelector[]>();
+  #guardEntries: GuardEntry[] = [];
   // How much of each plain stylesheet its last write kept.
   readonly #kept = new Map<Source, Kept>();
   #unreferenced: readonly Dropped[] = [];
@@ -146,6 +155,11 @@ export class Builder {
     return this.#options.scan.files();
   }
 
+  // What the guard tests in the page, as last written.
+  guardEntries(): readonly GuardEntry[] {
+    return this.#guardEntries;
+  }
+
   // The CSS of the module `id`, as last written.
   moduleCss(id: string): string {
     return this.#moduleCss.get(id) ?? "";
@@ -200,7 +214,14 @@ export class Builder {
         const classes = found.get(source)!;
         const targets: Target[] = [];
         const selectors: DroppedSelector[] = [];
-        const onDrop = report === undefined ? undefined : collectInto(selectors, source.name);
+        const removed: RemovedSelector[] = [];
+        const collect = report === undefined ? undefined : collectInto(selectors, source.name);
+        const onDrop: OnDrop | undefined = this.#options.guard
+          ? (selector, missing, resolved) => {
+              collect?.(selector, missing, resolved);
+              removed.push({ source: source.name, selector: resolved, missing });
+            }
+          : collect;
 
         for (const { specifier, file, from } of imports.filter((replaced) => replaced.source === source)) {
           const sheet = this.#options.maps ? stylesheetOf(source) : undefined;
@@ -220,7 +241,7 @@ export class Builder {
           targets.push({ id, css: await cssOf(source, classes, roles, undefined, onDrop) });
         }
 
-        return { source, classes, targets, selectors };
+        return { source, classes, targets, selectors, removed };
       }),
     );
     const failed = results.find((result) => result.status === "rejected");
@@ -267,9 +288,10 @@ export class Builder {
         this.#changed.modules.push(target.id);
       }
     }
-    for (const { source, classes, selectors, targets: own } of written) {
+    for (const { source, classes, selectors, removed, targets: own } of written) {
       this.#writtenFor.set(source, classes);
       this.#droppedBy.set(source, selectors);
+      this.#removedBy.set(source, removed);
 
       const sheet = stylesheetOf(source);
       // Every import of a stylesheet gets the same rules, so the first tells. Only a build logs it, which maps nothing.
@@ -281,6 +303,14 @@ export class Builder {
     }
     if (report !== undefined && written.length > 0) {
       await this.#writeReport(report);
+    }
+    if (this.#options.guard && written.length > 0) {
+      const entries = guardEntriesOf(claims.sources.flatMap((source) => this.#removedBy.get(source) ?? []));
+
+      if (JSON.stringify(entries) !== JSON.stringify(this.#guardEntries)) {
+        this.#guardEntries = entries;
+        this.#changed.modules.push(GUARD_MODULE);
+      }
     }
     if (failed !== undefined) {
       throw failed.reason;

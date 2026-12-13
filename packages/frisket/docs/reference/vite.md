@@ -13,11 +13,33 @@ order: 3
 ### frisket
 
 ```ts
-export declare function frisket(config: Config): Plugin;
+export declare function frisket(config: Config, options?: ViteOptions): Plugin[];
 ```
 
 Returns a Vite plugin that writes the CSS of `config`'s sources for the classes the project's files under Vite's `root`, and the files `content` names, use. A source that replaces imports has each import it names resolve to the CSS it writes for it; a source with a stylesheet of its own has it served as the virtual module it names and linked from every HTML entry. Each `@compose` in a stylesheet becomes the rules of the classes it names.
 
-**Throws** — Error when Node.js is older than 24, or when `config` lists no sources or a `content` that is not an array of non-empty strings. Vite's start or build fails instead for a `content` entry that matches no file, a file the plugin cannot read, a source that fails, or a stylesheet it cannot write; a stylesheet fails to load for a `@compose` it cannot expand.
+In `vite dev`, it also watches each page for an element that matches a selector the trim removed, as Bootstrap's `.dropdown-menu.show` once a script opens the dropdown, and prints the selector and the `keep` entry that brings it back. `options.guard: false` turns that off.
+
+**Throws** — Error when Node.js is older than 24, or when `config` lists no sources or a `content` that is not an array of non-empty strings, or when `options` is not an object or its `guard` is not a boolean. Vite's start or build fails instead for a `content` entry that matches no file, a file the plugin cannot read, a source that fails, or a stylesheet it cannot write; a stylesheet fails to load for a `@compose` it cannot expand.
 
 Also exported as `default`.
+
+## Interfaces
+
+### ViteOptions
+
+```ts
+export interface ViteOptions {
+    readonly guard?: boolean;
+}
+```
+
+What only the Vite plugin reads, beside the configuration every route shares.
+
+#### ViteOptions › guard
+
+```ts
+readonly guard?: boolean;
+```
+
+Whether `vite dev` watches each page for an element that matches a selector the trim removed, and prints the selector and the `keep` entry that brings it back. A build ships no part of it. Defaults to `true`.
