@@ -497,6 +497,22 @@ describe("format", () => {
     );
   });
 
+  it("lays out rules nested in a style rule, adding no semicolon after them", () => {
+    const css =
+      ".card{padding:1rem;@media (min-width:40rem){padding:2rem}&.is-active{outline:1px solid;.x{color:red}}--v:{a}}";
+
+    expect(format(parse(css))).toBe(
+      ".card {\n  padding: 1rem;\n  @media (min-width:40rem) {\n    padding: 2rem;\n  }\n" +
+        "  &.is-active {\n    outline: 1px solid;\n    .x {\n      color: red;\n    }\n  }\n  --v:{a};\n}\n",
+    );
+  });
+
+  it("lays out a nested rule purge kept", () => {
+    const tree = purge(parse(".card { padding: 1rem; &.on { outline: 0; } .gone { x: y } }"), new Set(["card", "on"]));
+
+    expect(format(tree)).toBe(".card {\n  padding: 1rem;\n  &.on {\n    outline: 0;\n  }\n}\n");
+  });
+
   /* `--x: ;` is a custom property whose value is a space, which Lightning CSS
      keeps in the minified build; trimmed to `--x:;`, it became one whose value
      is empty, which the readable build should not change. */
