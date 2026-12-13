@@ -49,7 +49,7 @@ Renders the active child of the route whose component renders it, or nothing whe
 ### RouterProvider
 
 ```ts
-export declare function RouterProvider({ router }: RouterProviderProps): ReactNode;
+export declare function RouterProvider({ router, errorComponent }: RouterProviderProps): ReactNode;
 ```
 
 Starts the router and renders its active route chain, from the root route's component down, each layout rendering the next level with `<Outlet />`. Renders nothing when no route matches.
@@ -263,10 +263,19 @@ Loads the page again, as `router.reload()` does, and renders it in place of the 
 ```ts
 export interface RouterProviderProps {
     readonly router: AnyRouter;
+    readonly errorComponent?: ComponentType<RouteErrorProps> | undefined;
 }
 ```
 
 Props of [`RouterProvider`](#routerprovider).
+
+#### RouterProviderProps › errorComponent
+
+```ts
+readonly errorComponent?: ComponentType<RouteErrorProps> | undefined;
+```
+
+Rendered in place of every route when one throws while rendering and no route above it has its own `errorComponent`, until the next navigation.
 
 #### RouterProviderProps › router
 

@@ -247,22 +247,33 @@ const useFollowedState = (router: AnyRouter): FollowedState => {
 export interface RouterProviderProps {
   /** The router, from `createRouter`. */
   readonly router: AnyRouter;
+  /**
+   * Rendered in place of every route when one throws while rendering and no route above it has its own
+   * `errorComponent`, until the next navigation.
+   */
+  readonly errorComponent?: ComponentType<RouteErrorProps> | undefined;
 }
 
 /**
  * Starts the router and renders its active route chain, from the root route's component down, each layout
  * rendering the next level with `<Outlet />`. Renders nothing when no route matches.
- *
  */
-export function RouterProvider({ router }: RouterProviderProps): ReactNode {
+export function RouterProvider({ router, errorComponent }: RouterProviderProps): ReactNode {
   const { state, pendingLocation } = useFollowedState(router);
+  const routes = renderLevel(router, state, 0);
   return createElement(
     RouterContext.Provider,
     { value: router },
     createElement(
       PendingContext.Provider,
       { value: pendingLocation },
-      createElement(StateContext.Provider, { value: state }, renderLevel(router, state, 0)),
+      createElement(
+        StateContext.Provider,
+        { value: state },
+        errorComponent === undefined
+          ? routes
+          : createElement(RouteErrorBoundary, { router, location: state.location, fallback: errorComponent }, routes),
+      ),
     ),
   );
 }

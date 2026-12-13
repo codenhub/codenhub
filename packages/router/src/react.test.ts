@@ -452,6 +452,24 @@ describe("errorComponent", () => {
     expect(reload).not.toHaveBeenCalled();
   });
 
+  it("falls back to the provider's errorComponent for a route without its own", async () => {
+    const router = createRouter({
+      routes: [
+        route("/", { component: Home }),
+        route("/notes", {
+          component: () => {
+            throw new Error("broken");
+          },
+        }),
+      ],
+    });
+    render(createElement(RouterProvider, { router, errorComponent: Failed }));
+    await go("/notes");
+    expect(text()).toBe("failed: broken");
+    await go("/");
+    expect(text()).toBe("home");
+  });
+
   it("renders a route without load again on retry", async () => {
     let isBroken = true;
     const Flaky = (): ReactNode => {
