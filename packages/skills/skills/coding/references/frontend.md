@@ -26,7 +26,7 @@ When a view streams logs, polls status, or applies real-time patches:
 - **Preserve scroll position:** auto-scroll only when the container is already pinned near the bottom; pause auto-scroll immediately when the user scrolls up, and offer a quiet jump-to-latest cue.
 - **Preserve focus, selection, and drafts:** never replace an entire DOM subtree or remount inputs on a background refresh when patching changed nodes keeps keyboard focus, active text selection, and unsaved input intact.
 - **Label stale slow data:** when remote data lags behind local state, surface its age or sync status rather than pretending it is fresh.
-- **Session and view-preference persistence:** persist active workspace state (open tabs/panes, unsaved drafts, filters, collapsed panels, dismissed banners, annotations) in the URL or local storage so reloads and accidental closes do not destroy user context.
+- **Session and view-preference persistence:** persist active workspace state (open tabs/panes, filters, collapsed panels, dismissed banners, annotations) in the URL or local storage, and keep unsaved drafts out of URLs (use local storage or another client store) so reloads and accidental closes do not destroy user context.
 
 ## Unified Action Registry
 

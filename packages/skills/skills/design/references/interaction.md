@@ -29,7 +29,7 @@ Every view and component that shows data has more states than the one in the moc
 - **Signifier-behavior honesty:** never style static metadata like a clickable pill or button, and always give clickable rows unmistakable hover and focus affordance.
 - **Layout stability on interaction:** never change `font-weight` or border width on hover, active, or selected states, which causes adjacent labels and siblings to jitter sideways.
 - **Visual state differentiation:** define distinct, predictable styles across `rest`, `hover`, `active/pressed`, `focus-visible`, `selected`, `invalid`, `read-only`, and `disabled` (including compound states such as `selected + hover`), rather than reusing the same subtle tint for every state.
-- **Immediate toggles:** switches and toggles take effect immediately on press without a separate Save button or confirmation modal outside explicit multi-field forms.
+- **Immediate toggles:** reversible switches and toggles take effect immediately on press without a separate Save button or confirmation modal outside explicit multi-field forms; confirm a toggle whose effect cannot be undone, such as publishing private data.
 - Put feedback where the person is looking. A success message in a corner toast is missed when the change happened in the middle of the page; update the thing itself, and use a toast only for results with no visible place, such as "Link copied".
 - For actions that almost always succeed and are cheap to reverse, such as starring, reordering, or toggling, update the interface immediately and roll back with a message if the request fails.
 - Prevent double submission: a submit button shows progress and ignores further presses until the request settles.

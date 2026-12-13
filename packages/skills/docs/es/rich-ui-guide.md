@@ -59,19 +59,19 @@ No le pidas a un agente que implemente desde cero comboboxes complejos con tabin
 
 ### Pasada 1 — Criterio de producto, estructura y ancla
 
-> Use `brainstorming`, `design`, and `coding`. Before writing code, state 4 product opinions (daily user, target density, what stays hidden until needed, and primary flow) and commit to the visual traits from the attached reference screenshot(s) without copying its brand accent. Build the working local-first interface with synchronous first paint and empty, loading, error, overflowing, and keyboard-only states.
+> Usa `brainstorming`, `design` y `coding`. Antes de escribir código, define 4 criterios de producto (usuario diario, densidad objetivo, qué permanece oculto hasta hacer falta y flujo principal) y comprométete con los rasgos visuales de la(s) captura(s) de referencia adjunta(s) sin copiar su acento de marca. Construye la interfaz funcional local-first con primer pintado síncrono y estados vacío, de carga, de error, con desbordamiento y solo teclado.
 
 ### Pasada 2 — Sesión de calidad y pequeños roces
 
-> Run a dedicated UI craft pass on this screen using `design` and `coding`. Check and fix every item below without adding features:
+> Haz una pasada dedicada exclusivamente al acabado de interfaz en esta pantalla usando `design` y `coding`. Verifica y corrige cada punto sin añadir nuevas funciones:
 >
-> 1. Hover/selected states never shift `font-weight` or border width; adjacent menu/list items have zero dead click zones.
-> 2. Interactive chrome uses `user-select: none` and `touch-action: manipulation`; decorative overlays and input icons use `pointer-events: none`; scrollable panes keep `scrollbar-gutter: stable`.
-> 3. Pressing `Escape` dismisses only the topmost active layer (tooltip/popover → inline edit → nested menu → dialog).
-> 4. Tooltips use ~500ms initial delay with `0ms` sibling warmup and `<kbd>` hints; multi-select pickers group selected items on open only and stay put while toggling.
-> 5. Sticky headers reveal `1px` hairlines or translucency only after content scrolls underneath; dark mode uses tinted obsidian elevation with `inset 0 1px 0` top highlights; light mode uses optical rings + contact shadows.
-> 6. Static metadata never looks like a clickable pill; filtered totals mark excluded noise honestly; unsaved drafts and view preferences persist across reloads.
+> 1. Los estados hover y seleccionado nunca cambian `font-weight` ni el grosor del borde; los elementos adyacentes en menús o listas no tienen zonas muertas de clic.
+> 2. La interfaz de control usa `user-select: none` y `touch-action: manipulation`; las capas decorativas e iconos de entrada usan `pointer-events: none`; los paneles desplazables mantienen `scrollbar-gutter: stable`.
+> 3. Pulsar `Escape` cierra solo la capa activa superior (tooltip/popover → edición en línea → menú anidado → diálogo).
+> 4. Los tooltips esperan ~500ms al inicio con calentamiento de `0ms` entre controles hermanos y pistas `<kbd>`; los selectores múltiples agrupan los elementos elegidos solo al abrir y mantienen su posición al alternarlos.
+> 5. Las cabeceras fijas muestran líneas de `1px` o translucidez solo cuando el contenido se desplaza por debajo; el modo oscuro usa elevación en tonos obsidiana con reflejos superiores `inset 0 1px 0`; el modo claro usa anillos ópticos y sombras de contacto.
+> 6. Los metadatos estáticos nunca parecen píldoras clicables; los totales filtrados indican con honestidad el ruido excluido; los borradores sin guardar y las preferencias de vista persisten entre recargas.
 
 ### Pasada 3 — Renderizar, inspeccionar y corregir
 
-> Run `node scripts/inspect-ui.mjs <url-or-file>` from the installed `design` skill directory, open `contact-sheet.png` and `report.json`, list every visual, contrast, target-size, focus, and overflow defect most damaging first, fix them, and re-run `inspect-ui.mjs` until errors are zero.
+> Ejecuta `node scripts/inspect-ui.mjs <url-o-archivo>` desde el directorio instalado de la skill `design`, abre `contact-sheet.png` y `report.json`, enumera cada defecto visual, de contraste, de tamaño de objetivo, de foco y de desbordamiento de mayor a menor gravedad, corrígelos y vuelve a ejecutar `inspect-ui.mjs` hasta llegar a cero errores.

@@ -204,37 +204,62 @@ const inPageAudit = ({ theme, contrast, viewportWidth, themeAttrName }) => {
     "courier new",
   ]);
 
+  const hasDarkSelector = (rules) => {
+    for (const rule of rules) {
+      if (rule instanceof CSSStyleRule && /(?:^|\s|,)\.dark\b/.test(rule.selectorText)) {
+        return true;
+      }
+      if ("cssRules" in rule && rule.cssRules && hasDarkSelector(rule.cssRules)) {
+        return true;
+      }
+    }
+    return false;
+  };
+
+  const applyThemeWithNoTransition = (fn) => {
+    const style = document.createElement("style");
+    style.textContent = "*, *::before, *::after { transition: none !important; }";
+    document.head?.append(style);
+    try {
+      fn();
+      void document.documentElement.offsetHeight;
+    } finally {
+      style.remove();
+    }
+  };
+
   if (themeAttrName) {
-    document.documentElement.setAttribute(themeAttrName, theme);
+    applyThemeWithNoTransition(() => {
+      document.documentElement.setAttribute(themeAttrName, theme);
+    });
   } else {
     const root = document.documentElement;
     const current = root.getAttribute("data-theme");
-    if (current === "light" || current === "dark") {
-      root.setAttribute("data-theme", theme);
-    }
     let usesDarkClass = root.classList.contains("dark") || root.classList.contains("light");
     if (!usesDarkClass) {
       for (const sheet of document.styleSheets) {
         try {
-          for (const rule of sheet.cssRules) {
-            if (rule instanceof CSSStyleRule && /(?:^|\s|,)\.dark\b/.test(rule.selectorText)) {
-              usesDarkClass = true;
-              break;
-            }
+          if (hasDarkSelector(sheet.cssRules)) {
+            usesDarkClass = true;
+            break;
           }
         } catch {
           // Ignore cross-origin stylesheets.
         }
-        if (usesDarkClass) {
-          break;
-        }
       }
     }
-    if (usesDarkClass) {
-      root.classList.toggle("dark", theme === "dark");
-      if (root.classList.contains("light")) {
-        root.classList.toggle("light", theme === "light");
-      }
+    if (current === "light" || current === "dark" || usesDarkClass) {
+      applyThemeWithNoTransition(() => {
+        if (current === "light" || current === "dark") {
+          root.setAttribute("data-theme", theme);
+        }
+        if (usesDarkClass) {
+          root.classList.toggle("dark", theme === "dark");
+          if (root.classList.contains("light")) {
+            root.classList.toggle("light", theme === "light");
+          }
+        }
+      });
     }
   }
 
@@ -506,12 +531,38 @@ const inPageAudit = ({ theme, contrast, viewportWidth, themeAttrName }) => {
       undersized: !isInlineTextLink && (rect.width < 23.5 || rect.height < 23.5),
     });
 
+    const resolveAccessibleText = (node) => {
+      if (!node) {
+        return "";
+      }
+      const label = node.getAttribute("aria-label")?.trim();
+      if (label) {
+        return label;
+      }
+      const alt = node.getAttribute("alt")?.trim();
+      if (alt) {
+        return alt;
+      }
+      const innerText = node.textContent?.trim();
+      if (innerText) {
+        return innerText;
+      }
+      const nestedAlt = node.querySelector("img[alt]")?.getAttribute("alt")?.trim();
+      if (nestedAlt) {
+        return nestedAlt;
+      }
+      const nestedLabel = node.querySelector("[aria-label]")?.getAttribute("aria-label")?.trim();
+      if (nestedLabel) {
+        return nestedLabel;
+      }
+      return node.querySelector("svg title")?.textContent?.trim() || "";
+    };
     const ariaLabel = el.getAttribute("aria-label")?.trim();
     const labelledByAttr = el.getAttribute("aria-labelledby")?.trim() ?? "";
     const labelledBy = labelledByAttr
       ? labelledByAttr
           .split(/\s+/)
-          .map((id) => document.getElementById(id)?.textContent?.trim() ?? "")
+          .map((id) => resolveAccessibleText(document.getElementById(id)))
           .filter(Boolean)
           .join(" ")
       : "";
@@ -631,6 +682,31 @@ const inPageAudit = ({ theme, contrast, viewportWidth, themeAttrName }) => {
         maxBorderRatio = ratio;
       }
     }
+    if (fillRatio < 3.0 && maxBorderRatio < 3.0 && style.boxShadow && style.boxShadow !== "none") {
+      for (const token of style.boxShadow.split(/,(?![^(]*\))/)) {
+        const trimmed = token.trim();
+        const m = trimmed.match(
+          /^(.*?)\s+(-?\d+(?:\.\d+)?)px\s+(-?\d+(?:\.\d+)?)px\s+(-?\d+(?:\.\d+)?)px\s+(-?\d+(?:\.\d+)?)px(?:\s+(inset))?$/i,
+        );
+        if (!m) {
+          continue;
+        }
+        const spread = Number.parseFloat(m[5]);
+        if (spread < 1) {
+          continue;
+        }
+        const rgba = parseColorRgba(m[1].trim());
+        if (rgba[3] <= 0) {
+          continue;
+        }
+        const backing = m[6] ? ownBg : parentBg;
+        const composited = compositeOver(rgba, backing);
+        const ratio = contrastRatio(composited, backing);
+        if (ratio > maxBorderRatio) {
+          maxBorderRatio = ratio;
+        }
+      }
+    }
     if (fillRatio < 3.0 && maxBorderRatio < 3.0) {
       seenBorderContrast.add(sel);
       borderContrastFailures.push({
@@ -641,18 +717,26 @@ const inPageAudit = ({ theme, contrast, viewportWidth, themeAttrName }) => {
   }
 
   // 8. Broken images and clipped overflow text.
+  const isImageRendered = (img) => {
+    if (isAriaHidden(img)) {
+      return false;
+    }
+    let cur = img;
+    while (cur && cur.nodeType === 1) {
+      const s = getComputedStyle(cur);
+      if (s.display === "none" || s.visibility === "hidden" || Number.parseFloat(s.opacity) === 0) {
+        return false;
+      }
+      cur = cur.parentElement;
+    }
+    return true;
+  };
   const brokenImages = [];
   for (const img of document.images) {
     if (brokenImages.length >= 10) {
       break;
     }
-    const style = getComputedStyle(img);
-    if (
-      style.display === "none" ||
-      style.visibility === "hidden" ||
-      Number.parseFloat(style.opacity) === 0 ||
-      isAriaHidden(img)
-    ) {
+    if (!isImageRendered(img)) {
       continue;
     }
     if (img.complete && img.naturalWidth === 0) {
@@ -834,16 +918,92 @@ const probeFocus = async (page, theme) => {
       }
 
       let shadowPad = 0;
+      let maxShadowContrast = null;
       if (hasShadow) {
-        shadowPad = 2;
         for (const token of style.boxShadow.split(/,(?![^(]*\))/)) {
-          if (/\binset\b/i.test(token)) {
-            continue;
+          const trimmed = token.trim();
+          const m = trimmed.match(
+            /^(.*?)\s+(-?\d+(?:\.\d+)?)px\s+(-?\d+(?:\.\d+)?)px\s+(-?\d+(?:\.\d+)?)px\s+(-?\d+(?:\.\d+)?)px(?:\s+(inset))?$/i,
+          );
+          const isInset = Boolean(m?.[6]) || /\binset\b/i.test(trimmed);
+          if (!isInset) {
+            const blur = m ? Number.parseFloat(m[4]) : 0;
+            const spread = m ? Number.parseFloat(m[5]) : 0;
+            shadowPad = Math.max(shadowPad, 2, spread + Math.ceil(blur / 2));
           }
-          const pxMatches = [...token.matchAll(/(-?\d+(?:\.\d+)?)px/g)].map((m) => Number.parseFloat(m[1]));
-          const blur = pxMatches[2] ?? 0;
-          const spread = pxMatches[3] ?? 0;
-          shadowPad = Math.max(shadowPad, Math.max(0, spread + Math.ceil(blur / 2)));
+          if (m) {
+            const canvas = document.createElement("canvas");
+            canvas.width = 1;
+            canvas.height = 1;
+            const ctx = canvas.getContext("2d", { willReadFrequently: true });
+            if (ctx) {
+              const parseRgba = (cssColor) => {
+                if (!cssColor || cssColor === "transparent") {
+                  return [0, 0, 0, 0];
+                }
+                ctx.clearRect(0, 0, 1, 1);
+                ctx.fillStyle = "rgba(0, 0, 0, 0)";
+                ctx.fillStyle = cssColor;
+                ctx.fillRect(0, 0, 1, 1);
+                const data = ctx.getImageData(0, 0, 1, 1).data;
+                return [data[0], data[1], data[2], data[3] / 255];
+              };
+              const composite = (fg, bg) => {
+                const a = fg[3] + bg[3] * (1 - fg[3]);
+                if (a <= 0) {
+                  return [255, 255, 255, 1];
+                }
+                return [
+                  (fg[0] * fg[3] + bg[0] * bg[3] * (1 - fg[3])) / a,
+                  (fg[1] * fg[3] + bg[1] * bg[3] * (1 - fg[3])) / a,
+                  (fg[2] * fg[3] + bg[2] * bg[3] * (1 - fg[3])) / a,
+                  a,
+                ];
+              };
+              const lum = ([r, g, b]) => {
+                const ch = (v) => {
+                  const c = v / 255;
+                  return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+                };
+                return 0.2126 * ch(r) + 0.7152 * ch(g) + 0.0722 * ch(b);
+              };
+              let scheme = getComputedStyle(document.documentElement).colorScheme;
+              if (!scheme || scheme === "normal") {
+                scheme = document.querySelector('meta[name="color-scheme"]')?.getAttribute("content") ?? "";
+              }
+              const tokens = scheme.toLowerCase().split(/\s+/);
+              const isDarkCanvas = tokens.includes("dark") && (currentTheme === "dark" || !tokens.includes("light"));
+              let bg = isDarkCanvas ? [18, 18, 18, 1] : [255, 255, 255, 1];
+              const layers = [];
+              let cur = isInset ? el : el.parentElement;
+              let hasImageBg = false;
+              while (cur && cur.nodeType === 1) {
+                const cStyle = getComputedStyle(cur);
+                if (cStyle.backgroundImage && cStyle.backgroundImage !== "none") {
+                  hasImageBg = true;
+                  break;
+                }
+                const layer = parseRgba(cStyle.backgroundColor);
+                if (layer[3] > 0) {
+                  layers.push(layer);
+                  if (layer[3] >= 1) {
+                    break;
+                  }
+                }
+                cur = cur.parentElement;
+              }
+              if (!hasImageBg) {
+                for (let i = layers.length - 1; i >= 0; i -= 1) {
+                  bg = composite(layers[i], bg);
+                }
+                const fg = composite(parseRgba(m[1].trim()), bg);
+                const l1 = lum(fg);
+                const l2 = lum(bg);
+                const ratio = (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+                maxShadowContrast = maxShadowContrast === null ? ratio : Math.max(maxShadowContrast, ratio);
+              }
+            }
+          }
         }
       }
 
@@ -871,7 +1031,7 @@ const probeFocus = async (page, theme) => {
         parent = parent.parentElement;
       }
 
-      return { selector, hasOutline, hasShadow, clippedBy, outlineContrast };
+      return { selector, hasOutline, hasShadow, clippedBy, outlineContrast, maxShadowContrast };
     }, theme);
     if (!info) {
       break;
@@ -881,17 +1041,22 @@ const probeFocus = async (page, theme) => {
     if (reported.has(info.selector)) {
       continue;
     }
+    const bestContrast =
+      info.outlineContrast !== null && info.maxShadowContrast !== null
+        ? Math.max(info.outlineContrast, info.maxShadowContrast)
+        : (info.outlineContrast ?? info.maxShadowContrast);
+    const hasIndependentShadow = info.hasShadow && (info.maxShadowContrast === null || info.maxShadowContrast >= 3.0);
     if (!info.hasOutline && !info.hasShadow) {
       reported.add(info.selector);
       focusIssues.push({ selector: info.selector, issue: "no visible :focus-visible outline or ring" });
     } else if (info.clippedBy) {
       reported.add(info.selector);
       focusIssues.push({ selector: info.selector, issue: `focus ring clipped by ${info.clippedBy}` });
-    } else if (info.outlineContrast !== null && info.outlineContrast < 3.0) {
+    } else if (bestContrast !== null && bestContrast < 3.0 && !hasIndependentShadow) {
       reported.add(info.selector);
       focusIssues.push({
         selector: info.selector,
-        issue: `focus outline contrast ${Math.round(info.outlineContrast * 100) / 100}:1 < 3:1`,
+        issue: `focus indicator contrast ${Math.round(bestContrast * 100) / 100}:1 < 3:1`,
       });
     }
   }

@@ -200,4 +200,16 @@ test.describe("inspect-ui hardened checks", () => {
       expect.arrayContaining([expect.stringContaining("#clip")]),
     );
   });
+
+  test("handles @layer .dark transitions, aria-labelledby img alt, shadow borders, hidden broken images, inset focus, and mixed outline+shadow", async () => {
+    const captures = await inspect(
+      `<button id="b-img" aria-labelledby="lbl-img" style="width:40px;height:40px"></button><span id="lbl-img"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D'http://www.w3.org/2000/svg'%20width%3D'16'%20height%3D'16'/%3E" alt="Search"></span><input id="shadow-in" aria-label="Shadow input" style="background:#fff;border:0;box-shadow:0 0 0 1px #767676;height:36px"><div style="display:none"><img id="hidden-broken" src="does-not-exist.png" alt="Hidden"></div><div style="overflow:hidden"><button id="inset-focus" style="width:50px;height:40px">Inset</button></div><button id="mixed-focus" style="width:50px;height:40px">Mixed</button>`,
+      `<style>@layer base{body{background:#fff;color:#111;transition:background-color 300ms,color 300ms}}@layer theme{.dark{color-scheme:dark}.dark body{background:#111;color:#eee}.dark #inset-focus{background:#18181b;color:#eee}.dark #inset-focus:focus-visible{box-shadow:inset 0 0 0 3px #93c5fd}.dark #mixed-focus:focus-visible{outline:2px solid #333;box-shadow:0 0 0 4px #93c5fd}}#inset-focus{background:#fff}#inset-focus:focus{outline:none}#inset-focus:focus-visible{box-shadow:inset 0 0 0 3px #1d4ed8}#mixed-focus:focus-visible{outline:2px solid #eeeeee;box-shadow:0 0 0 4px #1d4ed8}</style>`,
+    );
+    expect(issuesOf(captures, "errors", "missing-name")).toEqual([]);
+    expect(issuesOf(captures, "errors", "border-contrast")).toEqual([]);
+    expect(issuesOf(captures, "errors", "broken-image")).toEqual([]);
+    expect(issuesOf(captures, "errors", "focus")).toEqual([]);
+    expect(issuesOf(captures, "warnings", "theme-unchanged")).toEqual([]);
+  });
 });

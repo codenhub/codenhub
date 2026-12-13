@@ -59,19 +59,19 @@ Não peça ao agente para recriar do zero comboboxes complexos com tabindex itin
 
 ### Passagem 1 — Opinião de produto, shell e âncora
 
-> Use `brainstorming`, `design`, and `coding`. Before writing code, state 4 product opinions (daily user, target density, what stays hidden until needed, and primary flow) and commit to the visual traits from the attached reference screenshot(s) without copying its brand accent. Build the working local-first interface with synchronous first paint and empty, loading, error, overflowing, and keyboard-only states.
+> Use `brainstorming`, `design` e `coding`. Antes de escrever código, defina 4 opiniões de produto (usuário diário, densidade alvo, o que fica oculto até ser necessário e fluxo principal) e siga os traços visuais das capturas de referência anexadas sem copiar a cor de destaque da marca. Construa a interface funcional local-first com primeira renderização síncrona e estados vazio, de carregamento, de erro, com estouro e apenas teclado.
 
 ### Passagem 2 — Sessão de qualidade e pequenos atritos
 
-> Run a dedicated UI craft pass on this screen using `design` and `coding`. Check and fix every item below without adding features:
+> Faça uma passagem dedicada ao acabamento de UI nesta tela usando `design` e `coding`. Verifique e corrija cada item abaixo sem adicionar recursos:
 >
-> 1. Hover/selected states never shift `font-weight` or border width; adjacent menu/list items have zero dead click zones.
-> 2. Interactive chrome uses `user-select: none` and `touch-action: manipulation`; decorative overlays and input icons use `pointer-events: none`; scrollable panes keep `scrollbar-gutter: stable`.
-> 3. Pressing `Escape` dismisses only the topmost active layer (tooltip/popover → inline edit → nested menu → dialog).
-> 4. Tooltips use ~500ms initial delay with `0ms` sibling warmup and `<kbd>` hints; multi-select pickers group selected items on open only and stay put while toggling.
-> 5. Sticky headers reveal `1px` hairlines or translucency only after content scrolls underneath; dark mode uses tinted obsidian elevation with `inset 0 1px 0` top highlights; light mode uses optical rings + contact shadows.
-> 6. Static metadata never looks like a clickable pill; filtered totals mark excluded noise honestly; unsaved drafts and view preferences persist across reloads.
+> 1. Estados hover/selecionado nunca alteram `font-weight` ou espessura de borda; itens adjacentes de menu ou lista têm zero zonas mortas de clique.
+> 2. Elementos de controle usam `user-select: none` e `touch-action: manipulation`; camadas decorativas e ícones de campos usam `pointer-events: none`; painéis roláveis mantêm `scrollbar-gutter: stable`.
+> 3. Pressionar `Escape` dispensa apenas a camada ativa superior (tooltip/popover → edição inline → menu aninhado → diálogo).
+> 4. Tooltips usam atraso inicial de ~500ms com aquecimento de `0ms` entre controles irmãos e dicas `<kbd>`; seletores múltiplos agrupam os itens selecionados apenas ao abrir e permanecem no lugar durante a alternância.
+> 5. Cabeçalhos fixos revelam linhas de `1px` ou translucidez apenas depois que o conteúdo rola por baixo; o modo escuro usa elevação em tons obsidiana com realces superiores `inset 0 1px 0`; o modo claro usa anéis ópticos e sombras de contato.
+> 6. Metadados estáticos nunca parecem pílulas clicáveis; totais filtrados sinalizam com honestidade o ruído excluído; rascunhos não salvos e preferências de visualização persistem entre recarregamentos.
 
 ### Passagem 3 — Renderizar, inspecionar e corrigir
 
-> Run `node scripts/inspect-ui.mjs <url-or-file>` from the installed `design` skill directory, open `contact-sheet.png` and `report.json`, list every visual, contrast, target-size, focus, and overflow defect most damaging first, fix them, and re-run `inspect-ui.mjs` until errors are zero.
+> Execute `node scripts/inspect-ui.mjs <url-ou-arquivo>` a partir do diretório instalado da skill `design`, abra `contact-sheet.png` e `report.json`, liste cada defeito visual, de contraste, tamanho de alvo, foco e estouro do mais grave ao menor, corrija-os e execute `inspect-ui.mjs` novamente até zerar os erros.
