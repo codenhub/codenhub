@@ -22,6 +22,7 @@ import {
 } from "./claims.ts";
 import { CONFIG_FILES, configFileOf, loadConfig } from "./config.ts";
 import { minify } from "./minify.ts";
+import { addReads } from "./modules.ts";
 import { createTemporary, replaceFile, systemReason } from "./output.ts";
 import { languagesOf } from "./readers.ts";
 import { fileOf, rebase } from "./rebase.ts";
@@ -765,6 +766,7 @@ async function scanProject(
   const claims = new Claims(config.sources, {
     isMentioning: kinds.size > 0,
     languages: languagesOf(config.languages ?? {}, "the config"),
+    kept: keep.classes,
   });
   const { classes, names, built } = await findUsed(claims, contentOf(entries, files, cwd, output, given), keep, onFile);
 
@@ -826,7 +828,19 @@ async function explainQuery(options: CommandOptions, query: Query, io: CliIo): P
 
       kept.push({ selector, resolved, ...(by && { comment: `${by.comment} at ${nameOf(source)}:${by.line}` }) });
     });
-    sources.push({ name: nameOf(source), isStylesheet: stylesheetOf(source) !== undefined, kept, dropped });
+    const importers = shown.flatMap(({ file, shown: { modules } }) => {
+      const reads = modules?.get(source);
+
+      return reads === undefined ? [] : [{ file, reads }];
+    });
+
+    sources.push({
+      name: nameOf(source),
+      isStylesheet: stylesheetOf(source) !== undefined,
+      kept,
+      dropped,
+      ...(importers.length > 0 && { importers }),
+    });
   }
 
   return explain(query, {
@@ -857,6 +871,7 @@ async function findUsed(
   const classes = new Set(keep.classes);
   const names = new Set(keep.names);
   const built: Built = new Map();
+  const modules = new Map<Source, Set<string> | "all">();
 
   // One file at a time, so a broad glob holds only the file being read and what was found so far.
   for (const { file, text } of contents) {
@@ -873,9 +888,10 @@ async function findUsed(
       names.add(name);
     }
     addBuilt(built, file, shown.prefixes);
+    addReads(modules, shown.modules);
   }
 
-  return { classes: claims.split(classes, keep.patterns), names, built };
+  return { classes: claims.split(classes, keep.patterns, modules), names, built };
 }
 
 /* Written beside the output and renamed over it, so a write that fails partway,

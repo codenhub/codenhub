@@ -167,7 +167,7 @@ export class Builder {
 
   async #write(): Promise<Written> {
     const { claims, imports, modules, scan, report, kinds } = this.#options;
-    const found = claims.split(scan.classes(), scan.patterns());
+    const found = claims.split(scan.classes(), scan.patterns(), scan.modules());
     const names = scan.names();
 
     for (const notice of builtNotices(scan.built(), claims.sources, found, scan.inside(), scan.root)) {

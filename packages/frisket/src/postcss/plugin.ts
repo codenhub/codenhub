@@ -160,7 +160,7 @@ export const frisket = (config?: Config): Plugin => {
 
         await scan.scanAll({ isStartup: true, claimed: claimedBy(sources) });
 
-        const classes = claims.split(scan.classes(), scan.patterns());
+        const classes = claims.split(scan.classes(), scan.patterns(), scan.modules());
         const found = foundIn(scan.names(), scan.patterns(), scan.inside());
 
         for (const notice of builtNotices(scan.built(), sources, classes, scan.inside(), cwd)) {
@@ -398,7 +398,7 @@ function setupOf(config: Config): Setup {
     keep,
     kinds,
     report,
-    claims: new Claims(sources, { isMentioning: kinds.size > 0, languages }),
+    claims: new Claims(sources, { isMentioning: kinds.size > 0, languages, kept: keep.classes }),
     replaced: sources.flatMap((source) =>
       "replaces" in source.delivery
         ? source.delivery.replaces.map((specifier) => ({ source, specifier, file: fileOf(specifier) }))

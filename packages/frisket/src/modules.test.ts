@@ -1,0 +1,109 @@
+import { describe, expect, it } from "vitest";
+
+import { camelCaseOf, moduleRulesOf, readImports } from "./modules.ts";
+import { parse } from "./tree.ts";
+
+// What `text`, a script beside `Button.module.css`, reads from it: its names, `"all"`, or nothing when it does not import it.
+function reads(text: string, isScript = true): string[] | "all" | undefined {
+  const read = readImports(text, isScript, (specifier) =>
+    specifier === "./Button.module.css" || specifier.endsWith("/Button.module.css") ? ["button"] : [],
+  ).get("button");
+
+  return read === "all" ? read : read && [...read].toSorted();
+}
+
+describe("readImports", () => {
+  it("reads the names read from the imported object, by a dot, a quoted key, or destructuring", () => {
+    expect(
+      reads(`import styles from "./Button.module.css";
+const a = styles.primary + styles?.ghost + styles!.bold;
+const b = styles["btn-primary"] + styles['x'] + styles[\`y\`];
+const { large, "with-dash": dash, small: s, tiny = "t" } = styles;
+export const C = () => <button className={styles.card}>Don't</button>;`),
+    ).toEqual(["bold", "btn-primary", "card", "ghost", "large", "primary", "small", "tiny", "with-dash", "x", "y"]);
+  });
+
+  it("reads named imports, and a default import named by default as", () => {
+    expect(
+      reads(`import { primary, ghost as g, default as styles } from "./Button.module.css";\nstyles.card;`),
+    ).toEqual(["card", "ghost", "primary"]);
+  });
+
+  it("reads a module imported for its side effects alone as reading nothing", () => {
+    expect(reads(`import "./Button.module.css";`)).toEqual([]);
+  });
+
+  it("matches a specifier that is no relative path by the last segment alone", () => {
+    expect(reads(`import s from "@/components/Button.module.css";\ns.primary;`)).toEqual(["primary"]);
+    expect(reads(`import s from "./Other.module.css";\ns.primary;`)).toBeUndefined();
+  });
+
+  it.each([
+    ["a computed key", "styles[variant]"],
+    ["the object passed", "f(styles)"],
+    ["the object returned", "return styles;"],
+    ["the object spread", "({ ...styles })"],
+    ["the object stored", "const all = styles;"],
+    ["a rest element", "const { primary, ...rest } = styles;"],
+    ["a nested pattern", "const { primary: { x } } = styles;"],
+  ])("reads every class for %s", (_use, code) => {
+    expect(reads(`import styles from "./Button.module.css";\n${code}`)).toBe("all");
+  });
+
+  it.each([
+    ["a namespace import", `import * as styles from "./Button.module.css";`],
+    ["a dynamic import", `const styles = await import("./Button.module.css");`],
+    ["a dynamic import of a template literal", "const styles = await import(`./Button.module.css`);"],
+    ["a require", `const styles = require("./Button.module.css");`],
+    ["a re-export", `export { default } from "./Button.module.css";`],
+    ["a re-export of every name", `export * from "./Button.module.css";`],
+  ])("reads every class for %s", (_use, code) => {
+    expect(reads(code)).toBe("all");
+  });
+
+  it("leaves out the binding where a comment or a property of another object names it", () => {
+    expect(
+      reads(`import styles from "./Button.module.css"; // the styles of a button
+/* styles here */ theme.styles; const url = "https://x//y"; styles.primary;`),
+    ).toEqual(["primary"]);
+  });
+
+  it("reads a template's text in a file that is no script, where an attribute's value is code", () => {
+    expect(
+      reads(
+        `<script setup>\nimport styles from "./Button.module.css";\n</script>\n<template><p :class="styles.primary">See https://x</p></template>`,
+        false,
+      ),
+    ).toEqual(["primary"]);
+  });
+
+  it("does not take a stylesheet's @import, a type import, or a mention for an import", () => {
+    expect(reads(`@import "./Button.module.css";`, false)).toBeUndefined();
+    expect(reads(`import type styles from "./Button.module.css";`)).toBeUndefined();
+    expect(reads(`const file = "./Button.module.css";`)).toBeUndefined();
+  });
+});
+
+describe("camelCaseOf", () => {
+  it("writes each dash and the character after it as that character in upper case", () => {
+    expect(camelCaseOf("btn-primary")).toBe("btnPrimary");
+    expect(camelCaseOf("a--b-c")).toBe("aBC");
+    expect(camelCaseOf("plain")).toBe("plain");
+  });
+});
+
+describe("moduleRulesOf", () => {
+  it("reads what each class composes, from its module or another, and the classes written globally", () => {
+    const rules = moduleRulesOf(
+      parse(`.a{composes:b c;color:red}.b{composes: d}.e{composes:x y from "./other.module.css"}
+.f{composes:g from global}:global(.top) .a{color:blue}:global .left .right{color:tan}.p :global(.q){}`),
+    );
+
+    expect(Object.fromEntries([...rules.composes].map(([name, names]) => [name, [...names]]))).toEqual({
+      a: ["b", "c"],
+      b: ["d"],
+    });
+    expect(rules.from).toEqual([{ names: ["x", "y"], specifier: "./other.module.css" }]);
+    expect([...rules.globals].toSorted()).toEqual(["left", "q", "right", "top"]);
+  });
+});

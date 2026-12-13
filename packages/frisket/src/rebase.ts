@@ -4,15 +4,19 @@ import path from "node:path";
 import type { Edits } from "./positions.ts";
 
 const STRING = String.raw`"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'`;
-/* An `@import` string, a `url()`, or any other string, which is matched so a
-   `url(` inside it, as in `content:"url(x)"`, is left alone. */
-const REFERENCE = new RegExp(String.raw`(@import\s*)(${STRING})|url\(\s*(${STRING}|[^)'"\s]*)\s*\)|${STRING}`, "g");
+/* An `@import` string, a `url()`, a CSS module's `composes: x from "…"`, or
+   any other string, which is matched so a `url(` inside it, as in
+   `content:"url(x)"`, is left alone. */
+const REFERENCE = new RegExp(
+  String.raw`(@import\s*)(${STRING})|url\(\s*(${STRING}|[^)'"\s]*)\s*\)|(\bcomposes\s*:[^;{}"']*?\bfrom\s*)(${STRING})|${STRING}`,
+  "g",
+);
 // A scheme, as `data:` or `https:`, a path from the root, or a fragment, which mean the same from any folder.
 const NOT_RELATIVE = /^(?:[a-z][\d+.a-z-]*:|[/\\#])/i;
 
 /**
  * Returns `css`, read from the file `from`, as it reads from the file `to`:
- * each relative path an `@import` or a `url()` names is rewritten to reach the
+ * each relative path an `@import`, a `url()`, or a `composes` names is rewritten to reach the
  * same file. A stylesheet written elsewhere than the one it trims keeps its
  * fonts, images, and imports.
  */
@@ -36,17 +40,27 @@ export function rebase(css: string, from: string, to: string, edits?: Edits): st
 
   return css.replace(
     REFERENCE,
-    (match, importAt: string, imported: string | undefined, url: string | undefined, offset: number) => {
+    (
+      match,
+      importAt: string,
+      imported: string | undefined,
+      url: string | undefined,
+      composesAt: string,
+      composed: string | undefined,
+      offset: number,
+    ) => {
       const rewrite = (text: string) => {
         edits?.replace(offset, match.length, text.length);
 
         return text;
       };
 
-      if (imported !== undefined) {
-        const moved = move(unquote(imported));
+      if (imported !== undefined || composed !== undefined) {
+        const moved = move(unquote(imported ?? composed!));
 
-        return moved === undefined ? match : rewrite(`${importAt}${quote(moved)}`);
+        return moved === undefined
+          ? match
+          : rewrite(`${imported === undefined ? composesAt : importAt}${quote(moved)}`);
       }
       if (url !== undefined) {
         const isQuoted = url.startsWith('"') || url.startsWith("'");
