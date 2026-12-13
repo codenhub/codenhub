@@ -113,6 +113,8 @@ So that a watching bundler runs the stylesheet again when a template changes, th
 
 A `css(file)` source reads its stylesheet again on every run, so an edit to that stylesheet shows up on the next run, as an edit to the files that name its classes does.
 
+If a `css(file)` stylesheet ends with [an unclosed block](troubleshooting.md#a-block-is-never-closed), the plugin adds a warning to `result.warnings()` and continues.
+
 ## Errors
 
 The configuration is checked when `frisket(config)` is called, with the same messages as the [Vite plugin](vite.md#errors), starting with `frisket/postcss:`: a Node.js older than 24, no sources, an entry that is not a source, a source with no `delivery`, a `content` that is not an array of non-empty strings, or a `keep` entry that is not one name.

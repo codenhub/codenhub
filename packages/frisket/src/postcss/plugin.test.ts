@@ -123,6 +123,17 @@ describe("frisket/postcss: an import a source replaces", () => {
 describe("frisket/postcss: a plain stylesheet", () => {
   const WIDGETS = ".widget{color:red}.gadget{color:blue}";
 
+  it("warns where an unclosed block opened and keeps its declarations", async () => {
+    await writeFiles({ "index.html": '<p class="widget">Hi</p>', "src/widgets.css": "\n.widget{color:red" });
+
+    const result = await run('@import "./widgets.css";', { sources: [cssFile("src/widgets.css")] });
+
+    expect(result.css).toBe("\n.widget{color:red}");
+    expect(result.warnings().map(({ plugin, text }) => [plugin, text])).toEqual([
+      ["frisket", "src/widgets.css:2: a block opened here is never closed; frisket closed it at the end of the file."],
+    ]);
+  });
+
   it("is trimmed where a stylesheet imports it, by a path relative to that stylesheet", async () => {
     await writeFiles({ "index.html": `<p class="widget">Hi</p>`, "src/vendor/widgets.css": WIDGETS });
 

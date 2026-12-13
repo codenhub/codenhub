@@ -220,6 +220,7 @@ export function frisket(config: Config): Plugin {
       hasBuilt = false;
       recent.clear();
       builder = await Builder.start({
+        warn: (notice) => config.logger.warn(pluginError(notice).message),
         imports,
         modules,
         claims,

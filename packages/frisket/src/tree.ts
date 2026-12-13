@@ -125,6 +125,34 @@ function findTop(css: string, from: number, end: number, stop: string): number {
   return end;
 }
 
+/** Lines where blocks still open at the end of the original stylesheet began. */
+export function unclosedBlockLines(css: string): number[] {
+  const open: number[] = [];
+  let start = 0;
+
+  while (start < css.length) {
+    const brace = findTop(css, start, css.length, "{}");
+
+    if (css[brace] === "{") {
+      open.push(brace);
+    } else if (css[brace] === "}") {
+      open.pop();
+    }
+    start = brace + 1;
+  }
+
+  // Count lines only for a malformed sheet, in source order even for nested blocks.
+  let line = 1;
+  let from = 0;
+
+  return open.map((index) => {
+    line += css.slice(from, index).split(/\r\n?|\n|\f/).length - 1;
+    from = index;
+
+    return line;
+  });
+}
+
 /** Splits `text` at each `separator` outside brackets, strings, and comments, as a selector list at its commas. */
 export function splitTop(text: string, separator: string): string[] {
   const parts: string[] = [];
@@ -224,18 +252,61 @@ export function format(nodes: readonly Node[], indent = ""): string {
 
   for (const node of nodes) {
     if (node.kind === "statement") {
-      css += `${indent}${node.text.trim()}\n`;
+      const text = node.text.trim();
+
+      if (text !== "") {
+        css += `${indent}${text}\n`;
+      }
     } else if (node.kind === "group") {
       css += `${indent}${node.prelude.trim()} {\n${format(node.children, `${indent}  `)}${indent}}\n`;
-    } else if (node.isRule) {
-      const selectors = splitTop(node.prelude, ",").map((selector) => selector.trim());
-      const declarations = splitTop(node.body, ";").filter((declaration) => declaration.trim() !== "");
-
-      css += `${indent}${selectors.join(`,\n${indent}`)} {\n`;
-      css += declarations.map((declaration) => `${indent}  ${trimDeclaration(declaration)};\n`).join("");
-      css += `${indent}}\n`;
     } else {
-      css += `${indent}${node.prelude.trim()} { ${node.body} }\n`;
+      const prelude = node.isRule
+        ? splitTop(node.prelude, ",")
+            .map((selector) => selector.trim())
+            .join(`,\n${indent}`)
+        : node.prelude.trim();
+
+      css += `${indent}${prelude} {\n`;
+      css += formatBody(node.body, `${indent}  `, !node.isRule);
+      css += `${indent}}\n`;
+    }
+  }
+
+  return css;
+}
+
+// An at-rule kept whole can mix declarations and blocks, as @page does with its margin boxes.
+function formatBody(body: string, indent: string, isAtRule: boolean): string {
+  let css = "";
+  let start = 0;
+
+  while (start < body.length) {
+    if (/\s/.test(body[start]!) || body[start] === ";") {
+      start++;
+      continue;
+    }
+    if (body.startsWith("/*", start)) {
+      const after = skipInert(body, start);
+
+      css += `${indent}${body.slice(start, after)}\n`;
+      start = after;
+      continue;
+    }
+
+    const stop = isAtRule && !body.startsWith("--", start) ? ";{" : ";";
+    const end = findTop(body, start, body.length, stop);
+    const text = body.slice(start, end);
+
+    if (body[end] === "{") {
+      const close = findTop(body, end + 1, body.length, "}");
+
+      css += `${indent}${text.trim()} {\n`;
+      css += formatBody(body.slice(end + 1, close), `${indent}  `, true);
+      css += `${indent}}\n`;
+      start = close + 1;
+    } else {
+      css += `${indent}${formatDeclaration(text)};\n`;
+      start = end + 1;
     }
   }
 
@@ -245,8 +316,16 @@ export function format(nodes: readonly Node[], indent = ""): string {
 /* A custom property whose value is whitespace, as `--_d-holds-ink: ;`, holds a
    space, which Lightning CSS keeps when it minifies; trimmed whole, it became
    `--_d-holds-ink:;`, a property whose value is empty. Its value stays one space. */
-function trimDeclaration(declaration: string): string {
+function formatDeclaration(declaration: string): string {
   const trimmed = declaration.trim();
+
+  if (!trimmed.startsWith("--") && !hasNested(trimmed)) {
+    const colon = findTop(trimmed, 0, trimmed.length, ":");
+
+    if (colon < trimmed.length) {
+      return `${trimmed.slice(0, colon).trimEnd()}: ${trimmed.slice(colon + 1).trimStart()}`;
+    }
+  }
 
   return trimmed.endsWith(":") && declaration.trimStart().length > trimmed.length ? `${trimmed} ` : trimmed;
 }

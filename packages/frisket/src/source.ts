@@ -3,7 +3,16 @@ import path from "node:path";
 
 import { expandCompose, hasCompose } from "./compose.ts";
 import type { LanguageName, Reader } from "./readers.ts";
-import { classesOf, type Node, type OnDrop, parse, purge, purgeReporting, serialize } from "./tree.ts";
+import {
+  classesOf,
+  type Node,
+  type OnDrop,
+  parse,
+  purge,
+  purgeReporting,
+  serialize,
+  unclosedBlockLines,
+} from "./tree.ts";
 
 /**
  * Where a source's CSS is delivered: in place of the imports it names, or as a stylesheet of its
@@ -92,7 +101,7 @@ interface Stylesheet {
   /** The classes the stylesheet defines, read the first time they are needed. */
   classes(): ReadonlySet<string>;
   /** Reads the file again, with each `@compose` in it expanded from `sources`. */
-  load(sources: readonly Source[]): Promise<void>;
+  load(sources: readonly Source[], onNotice?: (notice: string) => void): Promise<void>;
   /** The source's CSS for `found`, telling `onDrop` each selector it removes, for the report. */
   cssReporting(found: ReadonlySet<string>, onDrop: OnDrop): string;
 }
@@ -112,8 +121,8 @@ export interface CssOptions {
 }
 
 /** Reads each `css()` source's file again, with each `@compose` in it expanded from `sources`. */
-export async function loadStylesheets(sources: readonly Source[]): Promise<void> {
-  await Promise.all(sources.map((source) => stylesheetOf(source)?.load(sources)));
+export async function loadStylesheets(sources: readonly Source[], onNotice?: (notice: string) => void): Promise<void> {
+  await Promise.all(sources.map((source) => stylesheetOf(source)?.load(sources, onNotice)));
 }
 
 /**
@@ -196,9 +205,13 @@ export function css(file: string, options: CssOptions = {}): Source {
 
       return classes;
     },
-    async load(sources) {
+    async load(sources, onNotice) {
       const read = readText();
 
+      // Expansion can move the opening brace or supply the missing closing brace.
+      for (const line of unclosedBlockLines(read)) {
+        onNotice?.(`${file}:${line}: a block opened here is never closed; frisket closed it at the end of the file.`);
+      }
       use(read, await expandCompose(read, { file, sources }));
     },
     cssReporting(found, onDrop) {

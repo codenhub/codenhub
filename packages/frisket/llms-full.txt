@@ -647,9 +647,19 @@ npm install -D lightningcss
 frisket: the stylesheet is not minified, since lightningcss is not installed; add it to the project's dev dependencies to minify it.
 ```
 
-A stylesheet Lightning CSS cannot parse fails the build with its error, rather than losing the rules it could not read. `--no-minify` does the opposite of minifying: it lays out the whole file one declaration to a line, which helps when you want to see what was kept, and leaves Lightning CSS out.
+A stylesheet Lightning CSS cannot parse fails the build with its error. To see what was kept, use `--no-minify`. It leaves Lightning CSS out and writes one declaration per line, as in `color: red;`. It preserves the spacing after a custom property's colon because that space can be the value. It also indents blocks inside at-rules, so you can read each step of an animation.
+
+```css
+@keyframes fade {
+  to {
+    opacity: 0;
+  }
+}
+```
 
 A `css(file)` stylesheet's relative paths are rewritten to reach the same files from the output, as [Configuration](docs/configuration.md#where-its-css-goes) explains.
+
+If a block in that stylesheet is [still open at the end of the file](docs/troubleshooting.md#a-block-is-never-closed), the command closes it there and prints the file and line of the opening brace on stderr. This notice also appears with `--no-minify`.
 
 The file is written to a temporary file beside the output and then renamed over it, so a build that fails halfway, on a full disk say, leaves the previous stylesheet whole rather than a truncated one your deploy would ship. Outside Windows, the new file keeps the old one's permissions.
 
@@ -736,7 +746,7 @@ It returns an object with three fields:
 
 - **`css`**: the stylesheet the command would write. It starts with the same head comment, so no route reads it back for classes wherever you write it.
 - **`report`**: what the build removed and why, in the shape of the [report](docs/configuration.md#report) file, whether or not the configuration names `report`.
-- **`notices`**: the lines the command would print on stderr without failing, such as the one for a missing `lightningcss`, so your script decides where they go. Empty when there is nothing to say.
+- **`notices`**: the lines the command would print on stderr without failing, such as those for an unclosed block or a missing `lightningcss`, so your script decides where they go. Empty when there is nothing to say.
 
 With `files`, and each stylesheet given as `css(file, { text })` as [Configuration](docs/configuration.md#a-stylesheet-of-your-own-cssfile) shows, a build reads nothing from disk:
 
@@ -889,6 +899,8 @@ The dev server follows every file the plugin read, with no reload by hand:
 
 A `css(file)` source reads its stylesheet again when it changes, and the plugin then reads the project again, since the stylesheet decides which words are classes. An edit to it shows up live, as an edit to the files that name its classes does.
 
+The plugin [warns about an unclosed block](docs/troubleshooting.md#a-block-is-never-closed) through Vite's logger when it reads a `css(file)` stylesheet, including when you edit it.
+
 ### `vite build --watch`
 
 A watching build follows every file the plugin read, so changing or deleting one rebuilds with the new classes, even a file no module imports, such as a template. A file created under the root while the build runs is read at the next rebuild, but creating it does not start one: save any file the build follows, or restart.
@@ -1035,6 +1047,8 @@ It has no build output folder to leave out, as Vite's plugin does. If your build
 So that a watching bundler runs the stylesheet again when a template changes, the plugin reports the working directory and each `content` entry's folder to it as directory dependencies, and each other file it read, such as a `.gitignore` above the project, as a file dependency. A bundler that honors PostCSS dependency messages, as webpack's `postcss-loader` and Vite do, rebuilds on its own.
 
 A `css(file)` source reads its stylesheet again on every run, so an edit to that stylesheet shows up on the next run, as an edit to the files that name its classes does.
+
+If a `css(file)` stylesheet ends with [an unclosed block](docs/troubleshooting.md#a-block-is-never-closed), the plugin adds a warning to `result.warnings()` and continues.
 
 ## Errors
 
@@ -1230,7 +1244,7 @@ As a peer, `frisket` is the copy the project installed, so your source and the b
 
 ### Reading and trimming CSS
 
-- **`parse(css)`** reads CSS into a tree of `Node` objects, and **`serialize(nodes)`** writes it back byte for byte. **`format(nodes)`** writes it one declaration to a line, as `frisket build --no-minify` does. The parser expects minified CSS with no nesting, as Lightning CSS writes it: each block is a rule, a grouping at-rule that holds rules (`@media`, `@supports`, `@layer`, `@container`, `@scope`, `@starting-style`), or an at-rule kept whole, such as `@keyframes`. Hand-written CSS parses too. A nested rule stays in its parent's body, where `purge` and `classesOf` read it on their own.
+- **`parse(css)`** reads CSS into a tree of `Node` objects, and **`serialize(nodes)`** writes it back byte for byte. **`format(nodes)`** writes one declaration per line and indents blocks inside at-rules, as [`frisket build --no-minify`](docs/command.md#what-it-writes) does. The parser expects minified CSS with no nesting, as Lightning CSS writes it: each block is a rule, a grouping at-rule that holds rules (`@media`, `@supports`, `@layer`, `@container`, `@scope`, `@starting-style`), or an at-rule kept whole, such as `@keyframes`. Hand-written CSS parses too. A nested rule stays in its parent's body, where `purge` and `classesOf` read it on their own.
 - **`purge(nodes, used)`** returns the tree without the rules that cannot match `used`, nested rules included, by the rules [Configuration](docs/configuration.md#a-stylesheet-of-your-own-cssfile) lists for `css(file)`. `used` is a `ClassSet`: a `Set`, or any object with a `has(name)` method.
 - **`canMatch(selector, used)`** tells whether one selector can match, and answers no for one that excludes what it requires, as `.btn:not(.btn)`, and **`classesOf(nodes)`** collects every class name the selectors of a tree read.
 - **`classSelector(name)`** writes a class's selector escaped, as `.\32 xl\:flex` for `2xl:flex`. Build every selector from a class name with it, since a class may hold `:`, `.`, or `/`.
@@ -1337,6 +1351,16 @@ Every route fails rather than build without the files you named, and the message
 - **`check the path, or run from the project root`**, from the command, and **`check the path, which is read from the Vite root`** or **`… the working directory`**, from the plugins. The entry is relative to that folder, so the same entry works from one folder and not from another. Run from the project root, or fix the path.
 
 Under Vite, an entry that matched at startup and later matches nothing, because its last file was deleted, does not stop the server; it reads nothing until a file appears.
+
+## A block is never closed
+
+```text
+frisket: src/widgets.css:4: a block opened here is never closed; frisket closed it at the end of the file.
+```
+
+Look for the opening `{` on line 4 of `src/widgets.css`. Add the matching `}` where the block should end. If the block is a `@media` query, for example, the rules that follow it may now apply only when the query matches.
+
+The build continues. For each open block in a [`css(file)` stylesheet](docs/configuration.md#a-stylesheet-of-your-own-cssfile), the command prints a notice on stderr and [`build()`](docs/command.md#from-code-build) returns it in `notices`. Vite logs a warning and PostCSS includes it in `result.warnings()`. The line refers to the original file, even if the rule is trimmed.
 
 ## The command will not write the output
 

@@ -1,6 +1,6 @@
 ---
 status: APPROVED
-last_updated: 2026-12-10
+last_updated: 2026-12-12
 scope: "`frisket`, the public package that builds a project's CSS without Tailwind: its inputs, its command, `build()`, its Vite and PostCSS plugins, the build tools they reach, the source interface through which `@codenhub/styles` and `@codenhub/icons` take part, and how projects move to it."
 ---
 
@@ -70,6 +70,8 @@ Rejected:
 `frisket` trims a stylesheet to what the project's files show, by the rules [Trimming CSS](./css-trim.md) settles: a rule stays when its selector can match the elements, classes, ids, and attributes found. It writes no variant from a CSS file. A stylesheet whose classes take variants ships those rules compiled, as `md:card` beside `card`, and they are trimmed like the others.
 
 Rejected: **writing a class's variants from the rules that name it**, by renaming the class in each selector and wrapping the rule in the variant. A selector does not say which class a rule belongs to. `:where(.card:not(.flush))` is a rule of `card` that names `flush`, so `md:flush` would gain a rule `flush` does not have; and an intent such as `destructive`, listed in the `:not()` of every component's default, would rewrite those defaults. For the classes `@codenhub/styles` ships under variants, most come out unlike what Tailwind compiles from the same source. The rules of a utility, which name only their own class, are safe to write this way, which is what a source does for them.
+
+When a block in a `css(file)` stylesheet is still open at the end of the file, `frisket` closes it there and reports the file and line of the opening brace. Otherwise a missing brace can leave later rules inside a block without telling the author. The command prints a notice, `build()` returns it, and the plugins warn through Vite or PostCSS. The location comes from the original stylesheet, before expanding `@compose` or trimming rules.
 
 ### A source
 
@@ -142,7 +144,7 @@ The options of `chs` and `chi` become options of the sources: `aesthetic` as `ae
 
 #### Minifying
 
-The command minifies what it writes with Lightning CSS, which `frisket` lists as an optional peer, `lightningcss`, and loads from the project only when it writes. A project that has not installed it gets each input's CSS as the input returns it, minified for both packages' sources and as written for a CSS file's, and the command says so in one line on stderr, naming the package to install, on every build: the output is still correct, only larger. `--no-minify` formats the whole stylesheet one declaration to a line instead, for reading what was kept, and prints no notice. The plugins do not minify: Vite minifies a build itself, and a PostCSS pipeline has its own minifier.
+The command minifies what it writes with Lightning CSS, which `frisket` lists as an optional peer, `lightningcss`, and loads from the project only when it writes. A project that has not installed it gets each input's CSS as the input returns it, minified for both packages' sources and as written for a CSS file's, and the command says so in one line on stderr, naming the package to install, on every build: the output is still correct, only larger. `--no-minify` formats the whole stylesheet one declaration to a line instead, for reading what was kept, and skips the notice about a missing `lightningcss`. The plugins do not minify: Vite minifies a build itself, and a PostCSS pipeline has its own minifier.
 
 Rejected: **writing the CSS as the inputs return it, with no minifier**, as up to 0.6. It assumed a project's own stylesheet goes through a build that minifies it, but the command serves the projects that have none, as a Django or Rails site, which then needed a second tool for every stylesheet it writes. Rejected: **Lightning CSS as a dependency**, which installs a native binary for every project, the Vite and PostCSS ones that never use it among them. Rejected: **minifying only when `lightningcss` is installed, without a word otherwise**, where the same command writes different bytes on two machines and nothing says why. Rejected: **minifying only when asked**, as `minify: "lightningcss"`, which leaves the default output unminified though the option is named `minify` and is on by default.
 
