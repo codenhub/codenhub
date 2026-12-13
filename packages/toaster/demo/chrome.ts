@@ -13,9 +13,9 @@
  * the header and footer around `.playground-content`.
  */
 
-import { resolveNavLinks } from "@codenhub/app-shell/nav";
-import { packageDocsUrl, packageNpmUrl } from "@codenhub/app-shell/package-links";
-import { themeToggleAria } from "@codenhub/app-shell/theme";
+import { resolveNavLinks } from "@codenhub/site/nav";
+import { packageDocsUrl, packageNpmUrl } from "@codenhub/site/package-links";
+import { themeToggleAria } from "@codenhub/site/theme";
 
 import "virtual:icons.css";
 import "./chrome.css";
@@ -59,7 +59,7 @@ function toPill(button: HTMLElement): void {
  * playground's inline FOUC script and its own toggle handler, so reading it
  * directly is enough here -- unlike the theme demo, there is no named custom
  * theme to resolve, only light/dark. `data-shell-scheme` mirrors the result
- * onto an attribute app-shell's own CSS doesn't know about, for the
+ * onto an attribute the shared chrome's own CSS doesn't know about, for the
  * knob/icon overrides in `chrome.css`; `aria-checked`/`aria-label` are set
  * directly, since CSS can't touch those.
  */

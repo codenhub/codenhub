@@ -1,6 +1,7 @@
 /**
  * The cascade layers and the variants every stylesheet of the CSS packages shares, as
- * docs/specs/css-packages.md settles in "Cascade layers" and "Variants".
+ * docs/specs/css-packages.md settles in "Cascade layers" and "Variants". What a package does with
+ * them, such as sorting a class under a variant, is that package's own code.
  *
  * @packageDocumentation
  */
@@ -42,33 +43,36 @@ export const VARIANTS: Readonly<Record<string, string>> = Object.freeze({
     "@media (prefers-color-scheme:dark){$s:not(:where(.theme-light,.theme-light *,[data-theme=light],[data-theme=light] *)){$b}}",
 });
 
-const ORDER = Object.keys(VARIANTS);
-
-/** Splits a candidate such as `md:flex` into its variant and its class; a plain class has none. */
-export function splitVariant(candidate: string): [variant: string | undefined, name: string] {
-  const colon = candidate.indexOf(":");
-
-  if (colon === -1) {
-    return [undefined, candidate];
-  }
-
-  const variant = candidate.slice(0, colon);
-
-  if (!Object.hasOwn(VARIANTS, variant)) {
-    throw new RangeError(`${candidate} has a variant that is not one of ${ORDER.join(", ")}.`);
-  }
-
-  return [variant, candidate.slice(colon + 1)];
-}
-
 /**
- * The sort key of a candidate within its layer, from its class's `rank` among `stride` ranked
- * classes: the rank itself without a variant, and under one, the variant's place in `VARIANTS`,
- * counted from one, times `stride`, plus the rank. So every class under a variant sorts after every
- * class without one, as in Tailwind.
+ * The custom properties the CodenHub packages default to for type, layout, shape, motion, and
+ * stacking, each name with its value, in groups. A package that declares one of these names takes
+ * its value from here; what it builds on top, such as colour or an aesthetic, is its own.
  */
-export function sortKey(candidate: string, rank: number, stride: number): number {
-  const [variant] = splitVariant(candidate);
-
-  return variant === undefined ? rank : (ORDER.indexOf(variant) + 1) * stride + rank;
-}
+export const TOKENS: Readonly<Record<string, Readonly<Record<string, string>>>> = Object.freeze({
+  font: Object.freeze({
+    "--font-default": '"Segoe UI", system-ui, sans-serif',
+  }),
+  layout: Object.freeze({
+    "--container-narrow": "48rem",
+    "--container-max": "80rem",
+    "--container-wide": "90rem",
+    "--layout-gutter": "clamp(1rem, 4vw, 2rem)",
+    "--layout-section-block": "clamp(4rem, 9vw, 7rem)",
+    "--layout-gap": "1rem",
+    "--layout-grid-min": "16rem",
+  }),
+  radius: Object.freeze({
+    "--radius-small": "0.25rem",
+    "--radius-control": "0.5rem",
+    "--radius-surface": "0.875rem",
+  }),
+  motion: Object.freeze({
+    "--motion-duration-fast": "120ms",
+    "--motion-duration-normal": "200ms",
+    "--motion-duration-slow": "400ms",
+    "--motion-ease": "cubic-bezier(0.2, 0, 0, 1)",
+  }),
+  stacking: Object.freeze({
+    "--z-popover": "40",
+  }),
+});

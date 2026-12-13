@@ -1,6 +1,6 @@
 /* The demo shell. Preview-only scaffolding, never part of @codenhub/toaster. */
 
-@import "@codenhub/app-shell/styles.css";
+@import "@codenhub/style-system/site.css";
 
 body {
   margin: 0;
@@ -52,10 +52,10 @@ body > .playground-content {
   letter-spacing: normal;
 }
 
-/* app-shell's theme-switch pill and brand logo swap both key off
+/* the shared chrome's theme-switch pill and brand logo swap both key off
    `[data-theme="dark"]` literally. `chrome.ts` mirrors the playground's own
    `documentElement.style.colorScheme` onto `data-shell-scheme` on every
-   change; these repeat app-shell's own dark-state rules against that
+   change; these repeat the shared chrome's own dark-state rules against that
    attribute instead. */
 [data-shell-scheme="dark"] .shell-theme-switch-knob {
   translate: 1.125rem;

@@ -4,7 +4,10 @@
 
 interface Entry {
   readonly url: string;
+  /** The entry's slot in the history, which a replace keeps. */
   readonly key: string;
+  /** The entry itself, which a replace changes. */
+  readonly id: string;
   readonly state: unknown;
 }
 
@@ -38,6 +41,10 @@ export interface FakeResult {
   readonly finished: Promise<NavigationHistoryEntry>;
 }
 
+// Clicks a memory navigation followed, so another one, such as one a test left started, does not take the click
+// for one the page prevented.
+const followed = new WeakSet<Event>();
+
 const abortError = (): DOMException => new DOMException("The navigation was aborted.", "AbortError");
 
 export class FakeNavigation extends EventTarget {
@@ -48,24 +55,100 @@ export class FakeNavigation extends EventTarget {
   private list: Entry[];
   private index = 0;
   private nextKey = 1;
+  private nextId = 1;
   // Aborts the navigation whose handlers are still running, as a newer navigation does in browsers.
   private abortOngoing: (() => void) | null = null;
 
-  constructor(url = "https://app.test/") {
+  // Whether a plain click on a link in the document navigates, as in browsers, while something listens to `navigate`.
+  private readonly followsLinks: boolean;
+  private navigateListeners = 0;
+  private stopFollowing: (() => void) | null = null;
+
+  constructor(url = "https://app.test/", options: { followLinks?: boolean } = {}) {
     super();
-    this.list = [{ url, key: "0", state: undefined }];
+    this.list = [{ url, key: "0", id: "0", state: undefined }];
+    this.followsLinks = options.followLinks === true;
   }
 
-  get currentEntry(): { url: string; key: string; index: number; getState: () => unknown } {
+  override addEventListener(
+    type: string,
+    listener: EventListenerOrEventListenerObject | null,
+    options?: AddEventListenerOptions | boolean,
+  ): void {
+    super.addEventListener(type, listener, options);
+    if (type === "navigate" && listener !== null && this.followsLinks) {
+      this.navigateListeners += 1;
+      if (this.navigateListeners === 1) {
+        this.stopFollowing = this.followLinks();
+      }
+    }
+  }
+
+  override removeEventListener(
+    type: string,
+    listener: EventListenerOrEventListenerObject | null,
+    options?: EventListenerOptions | boolean,
+  ): void {
+    super.removeEventListener(type, listener, options);
+    if (type === "navigate" && listener !== null && this.followsLinks && this.navigateListeners > 0) {
+      this.navigateListeners -= 1;
+      if (this.navigateListeners === 0) {
+        this.stopFollowing?.();
+        this.stopFollowing = null;
+      }
+    }
+  }
+
+  // Listens after the page's own handlers, on the document, so a click a handler prevented, such as a `Link`
+  // with `replace`, is left to it.
+  private followLinks(): (() => void) | null {
+    const document = (globalThis as { document?: Document }).document;
+    if (document === undefined) {
+      return null;
+    }
+    const onClick = (event: MouseEvent): void => {
+      const anchor = event.target instanceof Element ? event.target.closest("a[href]") : null;
+      if (
+        anchor === null ||
+        (event.defaultPrevented && !followed.has(event)) ||
+        event.button !== 0 ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.shiftKey ||
+        event.altKey ||
+        anchor.hasAttribute("download") ||
+        !["", "_self"].includes(anchor.getAttribute("target") ?? "")
+      ) {
+        return;
+      }
+      const url = new URL(anchor.getAttribute("href") ?? "", this.currentEntry.url);
+      if (url.origin !== new URL(this.currentEntry.url).origin) {
+        return;
+      }
+      event.preventDefault();
+      followed.add(event);
+      this.navigate(url.href);
+    };
+    document.addEventListener("click", onClick);
+    return () => document.removeEventListener("click", onClick);
+  }
+
+  get currentEntry(): { url: string; key: string; id: string; index: number; getState: () => unknown } {
     const entry = this.list[this.index];
     if (entry === undefined) {
       throw new Error("No current entry.");
     }
-    return { url: entry.url, key: entry.key, index: this.index, getState: () => entry.state };
+    return { url: entry.url, key: entry.key, id: entry.id, index: this.index, getState: () => entry.state };
   }
 
-  entries(): { url: string; key: string; index: number; getState: () => unknown }[] {
-    return this.list.map((entry, index) => ({ url: entry.url, key: entry.key, index, getState: () => entry.state }));
+  entries(): { url: string; key: string; id: string; index: number; getState: () => unknown }[] {
+    return this.list.map((entry, index) => ({
+      url: entry.url,
+      key: entry.key,
+      id: entry.id,
+      index,
+      getState: () => entry.state,
+    }));
   }
 
   get historyUrls(): string[] {
@@ -83,7 +166,8 @@ export class FakeNavigation extends EventTarget {
     return this.run({
       url: destination,
       navigationType: isReplace ? "replace" : "push",
-      key: String(this.nextKey++),
+      // As in browsers, a replace keeps the entry's key and gives it a new id.
+      key: isReplace ? this.currentEntry.key : String(this.nextKey++),
       state: options.state,
       isCancelable: true,
       canIntercept: new URL(destination).origin === new URL(this.currentEntry.url).origin,
@@ -185,7 +269,8 @@ export class FakeNavigation extends EventTarget {
 
   private commit(init: FakeNavigateEventInit): void {
     const from = this.currentEntry;
-    const entry = { url: init.url, key: init.key, state: init.state };
+    const id = init.navigationType === "reload" ? from.id : String(this.nextId++);
+    const entry = { url: init.url, key: init.key, id, state: init.state };
     if (init.navigationType === "traverse") {
       this.index = this.list.findIndex((candidate) => candidate.key === init.key);
     } else if (init.navigationType === "replace" || init.navigationType === "reload") {

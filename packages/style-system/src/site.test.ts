@@ -3,9 +3,9 @@ import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
-const styles = readFileSync(fileURLToPath(new URL("./styles.css", import.meta.url)), "utf8");
+const styles = readFileSync(fileURLToPath(new URL("./site.css", import.meta.url)), "utf8");
 
-describe("app-shell chrome stylesheet", () => {
+describe("site chrome stylesheet", () => {
   it("gives every header action a 44px minimum hit area", () => {
     const rule = styles.match(/\.shell-action\s*\{([^}]*)\}/)?.[1];
 

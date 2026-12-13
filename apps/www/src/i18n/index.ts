@@ -1,18 +1,18 @@
+import { createI18n } from "@codenhub/i18n";
+import { createLocaleRouting } from "@codenhub/i18n/routing";
 /**
  * The site's languages. English lives at the root and every other locale under
  * its own prefix, as in `/pt-BR/packages/`, so every page is built once per
  * locale and each language has a URL to share and index.
  */
-import { DEFAULT_LOCALE, SITE_LOCALES, type SiteLocale } from "@codenhub/app-shell/locales";
-import type { ShellMessages } from "@codenhub/app-shell/messages";
-import { createI18n } from "@codenhub/i18n";
-import { createLocaleRouting } from "@codenhub/i18n/routing";
+import { DEFAULT_LOCALE, SITE_LOCALES, type SiteLocale } from "@codenhub/site/locales";
+import type { ShellMessages } from "@codenhub/site/messages";
 
 import { en, type Dictionary } from "./locales/en";
 import { es } from "./locales/es";
 import { ptBR } from "./locales/pt-br";
 
-export { LOCALE_NAMES as localeNames } from "@codenhub/app-shell/locales";
+export { LOCALE_NAMES as localeNames } from "@codenhub/site/locales";
 
 /** The site's languages, shared with the documentation site, English first. */
 export const locales = SITE_LOCALES;

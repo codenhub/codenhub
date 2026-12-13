@@ -1,4 +1,4 @@
-import { buildSitemapXml } from "@codenhub/app-shell/seo";
+import { buildSitemapXml } from "@codenhub/site/seo";
 import type { APIRoute } from "astro";
 
 import { routing } from "../i18n";

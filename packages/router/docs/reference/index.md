@@ -13,7 +13,9 @@ group: "Reference"
 ### createRouter
 
 ```ts
-export declare function createRouter<const Routes extends readonly AnyRoute[]>(options: CreateRouterOptions<Routes>): Router<Routes>;
+export declare function createRouter<const Routes extends readonly AnyRoute[]>(options: CreateRouterOptions<Routes> & (undefined extends RegisteredContext ? unknown : {
+    readonly context: RegisteredContext;
+})): Router<Routes>;
 ```
 
 Creates a router for a route tree. Creating it has no side effects; call `start()` to handle navigations, which `RouterProvider` does for a React app.
@@ -56,7 +58,7 @@ route("/account", {
 ### route
 
 ```ts
-export declare function route<const P extends string, const Children extends readonly AnyRoute[] = [], Search extends object = Record<never, never>, Data = undefined, Params extends object = Record<never, never>>(pattern: P, options?: RouteOptions<Children, Search> & RouteHooks<NoInfer<P>, NoInfer<Search>, Data, Params>): Route<P, NoInfer<Children>, NoInfer<Search>, NoInfer<Data>, NoInfer<Params>>;
+export declare function route<const P extends string, const Children extends readonly AnyRoute[] = [], const Search extends object = Record<never, never>, Data = undefined, Params extends object = Record<never, never>>(pattern: P, options?: RouteOptions<Children, Search> & RouteHooks<NoInfer<P>, NoInfer<Search>, Data, Params> & RouteChildren<Children, NoInfer<P>, NoInfer<Search>, NoInfer<Params>>): Route<P, NoInfer<Children>, NoInfer<Search>, NoInfer<Data>, NoInfer<Params>>;
 ```
 
 Defines a route. Patterns are made of static segments, `:name` params, optional `:name?` params, and a trailing `*` that matches the rest of the path. A child's pattern is relative to its parent's.
@@ -64,7 +66,7 @@ Defines a route. Patterns are made of static segments, `:name` params, optional 
 **Parameters**
 
 - `pattern` — The route's pattern, starting with `/`.
-- `options` — Child routes, the search function, the `params` parser, the `load`, `preload`, and `redirect` hooks, and adapter fields such as React's `component`.
+- `options` — Child routes, as a list or a function of `route` typed for them, the search function, the `params` parser, the `load`, `preload`, and `redirect` hooks, and adapter fields such as React's `component`.
 
 **Returns** — The route definition. Patterns are checked by [`createRouter`](#createrouter).
 
@@ -144,6 +146,7 @@ export interface CreateRouterOptions<Routes extends readonly AnyRoute[]> {
     readonly routes: Routes;
     readonly basePath?: string;
     readonly navigation?: Navigation;
+    readonly context?: RegisteredContext;
 }
 ```
 
@@ -158,6 +161,14 @@ readonly basePath?: string;
 The path the app lives under, such as `/app`. Only URLs under it are routed.
 
 **Default** — `""`, the whole origin
+
+#### CreateRouterOptions › context
+
+```ts
+readonly context?: RegisteredContext;
+```
+
+A value every hook receives as `context`, such as the session or a query client, so hooks need no module singletons and tests can pass their own. Its type is declared as `Register`'s `context`.
 
 #### CreateRouterOptions › navigation
 
@@ -214,7 +225,7 @@ export interface Register {
 }
 ```
 
-Declares the application's router, so every link, hook, and `navigate` call is typed with its routes.
+Declares the application's router, so every link, hook, and `navigate` call is typed with its routes, and optionally the type of the `context` every hook receives.
 
 **Example**
 
@@ -222,6 +233,7 @@ Declares the application's router, so every link, hook, and `navigate` call is t
 declare module "@codenhub/router" {
   interface Register {
     router: typeof router;
+    context: { session: Session; queryClient: QueryClient };
   }
 }
 ```
@@ -232,6 +244,7 @@ declare module "@codenhub/router" {
 export interface Route<Pattern extends string = string, Children extends readonly AnyRoute[] = readonly AnyRoute[], Search extends object = object, Data = unknown, Params extends object = EmptyObject> {
     readonly pattern: Pattern;
     readonly options: RouteOptions<Children, Search> & {
+        readonly children?: Children;
         readonly load?: ((context: never) => Data) | undefined;
         readonly params?: ((params: never) => Params | null | undefined) | StandardSchema<Params> | undefined;
     };
@@ -244,12 +257,13 @@ A route definition built by [`route`](#route).
 
 ```ts
 readonly options: RouteOptions<Children, Search> & {
+    readonly children?: Children;
     readonly load?: ((context: never) => Data) | undefined;
     readonly params?: ((params: never) => Params | null | undefined) | StandardSchema<Params> | undefined;
 };
 ```
 
-The options as given, including adapter fields and hooks.
+The options as given, including adapter fields and hooks, with `children` as a list.
 
 #### Route › pattern
 
@@ -266,11 +280,20 @@ export interface RouteContext<Pattern extends string = string, Search extends ob
     readonly location: RouterLocation;
     readonly params: string extends Pattern ? Readonly<Record<string, unknown>> : ParsedParams<PathParams<Pattern>, Params> & Readonly<Record<string, unknown>>;
     readonly search: Search;
+    readonly context: RegisteredContext;
     readonly signal: AbortSignal;
 }
 ```
 
-What a route's [`RouteHooks`](#routehooks) receive about the URL being entered. Every value is URL-derived input. `params` holds the whole URL's params, the route's own typed by its pattern; `search` holds the values of the route and its parents, computed on first read.
+What a route's [`RouteHooks`](#routehooks) receive about the URL being entered. Every value is URL-derived input. `params` holds the whole URL's params, typed by the route's pattern, its parents' included for a route built by a parent's `children` function; `search` holds the values of the route and its parents, computed on first read.
+
+#### RouteContext › context
+
+```ts
+readonly context: RegisteredContext;
+```
+
+The value given to `createRouter({ context })`, typed through `Register`'s `context`.
 
 #### RouteContext › location
 
@@ -307,23 +330,23 @@ Aborted when the navigation is cancelled, such as by a newer one, and for `load`
 ### RouteHooks
 
 ```ts
-export interface RouteHooks<Pattern extends string = string, Search extends object = object, Data = unknown, Params extends object = EmptyObject> {
+export interface RouteHooks<Pattern extends string = string, Search extends object = object, Data = unknown, Params extends object = EmptyObject, FullPattern extends string = Pattern, ParentParams extends object = EmptyObject> {
     readonly params?: ParamsParser<Pattern, Params> | undefined;
-    readonly load?: ((context: RouteContext<Pattern, Search, Params>) => Data) | undefined;
-    readonly preload?: ((context: RouteContext<Pattern, Search, Params>) => unknown) | undefined;
-    readonly redirect?: ((context: RouteContext<Pattern, Search, Params>) => RedirectTarget | Promise<RedirectTarget>) | undefined;
+    readonly load?: ((context: RouteContext<FullPattern, Search, Merge<ParentParams, Params>>) => Data) | undefined;
+    readonly preload?: ((context: RouteContext<FullPattern, Search, Merge<ParentParams, Params>>) => unknown) | undefined;
+    readonly redirect?: ((context: RouteContext<FullPattern, Search, Merge<ParentParams, Params>>) => RedirectTarget | Promise<RedirectTarget>) | undefined;
 }
 ```
 
-Functions [`route`](#route) calls as a URL is entered. Their `Pattern` is the route's own, relative one.
+Functions [`route`](#route) calls as a URL is entered. `Pattern` is the route's own, relative one, which `params` parses; the other hooks see the params of `FullPattern`, with the values `ParentParams` parsed.
 
 #### RouteHooks › load
 
 ```ts
-readonly load?: ((context: RouteContext<Pattern, Search, Params>) => Data) | undefined;
+readonly load?: ((context: RouteContext<FullPattern, Search, Merge<ParentParams, Params>>) => Data) | undefined;
 ```
 
-Loads what the route's page shows, such as its data, and returns it, typically as a promise that a component reads with React's `use()`, as `useRoute(pattern).data`. A navigation starts it before the page renders, and the router does not wait for it, so the page suspends where it reads the result while the current page stays on screen. A link to the page starts it when hovered or focused, and the navigation that follows takes that result. The result is kept while the page is on screen, and a navigation keeps it when the route's own params and search values are unchanged, as for a layout whose child changes; a navigation to the page on screen loads it again. An error it throws is thrown where the data is read.
+Loads what the route's page shows, such as its data, and returns it, typically as a promise that a component reads with React's `use()`, as `useRoute(pattern).data`. A navigation starts it before the page renders, and the router does not wait for it, so the page suspends where it reads the result while the current page stays on screen. A link to the page starts it when the mouse rests on it, or when it is touched or focused, and the navigation that follows takes that result; a navigation elsewhere aborts it. The result is kept while the page is on screen, and a navigation keeps it when the route's own params and the search values the hook read are unchanged, as for a layout whose child changes or a filter it does not read; a hook that reads every value, such as by spreading `search`, or that has not finished, loads again on any change, and one that reads `location` on any change of the query, values no route parses included. A navigation to the page on screen loads it again. An error it throws is thrown where the data is read.
 
 #### RouteHooks › params
 
@@ -336,15 +359,15 @@ Parses the params of the route's own pattern, such as an id as a number, and dec
 #### RouteHooks › preload
 
 ```ts
-readonly preload?: ((context: RouteContext<Pattern, Search, Params>) => unknown) | undefined;
+readonly preload?: ((context: RouteContext<FullPattern, Search, Merge<ParentParams, Params>>) => unknown) | undefined;
 ```
 
-Starts loading what the route needs without keeping the result, such as its code, when a link to it is hovered or focused and when a navigation enters it. The router does not wait for it. Errors are reported, as uncaught errors are, and never stop a navigation. It may be called more than once for one URL, so let a cache answer the second call, as the module loader does for `import()`. For data the page reads, use `load`.
+Starts loading what the route needs without keeping the result, such as its code, when the mouse rests on a link to it, or the link is touched or focused, and when a navigation enters it. The router does not wait for it. Errors are reported, as uncaught errors are, and never stop a navigation. It may be called more than once for one URL, so let a cache answer the second call, as the module loader does for `import()`. For data the page reads, use `load`.
 
 #### RouteHooks › redirect
 
 ```ts
-readonly redirect?: ((context: RouteContext<Pattern, Search, Params>) => RedirectTarget | Promise<RedirectTarget>) | undefined;
+readonly redirect?: ((context: RouteContext<FullPattern, Search, Merge<ParentParams, Params>>) => RedirectTarget | Promise<RedirectTarget>) | undefined;
 ```
 
 Decides, before the route is shown, whether to send the user elsewhere, such as to a sign-in page: return the href to go to, which replaces the current history entry, or `null` or `undefined` to show the route. Parents are asked before their children, and nothing is shown until every one has answered. An error makes the navigation fail, and the route stays hidden.
@@ -407,20 +430,11 @@ The search values of this route and its parents. Computed on first read, so an e
 
 ```ts
 export interface RouteOptions<Children extends readonly AnyRoute[] = readonly AnyRoute[], Search extends object = object> {
-    readonly children?: Children;
     readonly search?: ((params: URLSearchParams) => Search) | StandardSchema<Search>;
 }
 ```
 
 Options of a [`route`](#route). Rendering adapters add their own fields by augmenting this interface, as `@codenhub/router/react` adds `component`.
-
-#### RouteOptions › children
-
-```ts
-readonly children?: Children;
-```
-
-Child routes, whose patterns are relative to this one. A route with children matches only through one of them.
 
 #### RouteOptions › component
 
@@ -458,7 +472,12 @@ export interface Router<Routes extends readonly AnyRoute[] = readonly AnyRoute[]
     getState(): RouterState;
     subscribe(listener: RouterListener): () => void;
     navigate<P extends RouteTarget<Router<Routes>>>(to: P, ...args: TargetArgs<NavigateOptions<Router<Routes>, P>, P>): Promise<boolean>;
+    navigate(to: URL, options?: {
+        readonly replace?: boolean | undefined;
+        readonly state?: unknown;
+    }): Promise<boolean>;
     reload(): Promise<boolean>;
+    invalidate(): Promise<boolean>;
     href<P extends RouteTarget<Router<Routes>>>(to: P, ...args: TargetArgs<TargetOptions<Router<Routes>, P>, P>): string;
     preload<P extends RouteTarget<Router<Routes>>>(to: P, ...args: TargetArgs<TargetOptions<Router<Routes>, P>, P>): void;
     match(path: string): readonly RouteMatch[];
@@ -515,6 +534,16 @@ Builds the href of a route, including `basePath`.
 - `RouterError` — `router.invalid_target` when a required param is empty, or a value is not one the pattern or the query accepts.
 - Whatever a route's search function throws, when `search` is a function of the current values.
 
+#### Router › invalidate
+
+```ts
+invalidate(): Promise<boolean>;
+```
+
+Forgets every `load` result the router keeps, of the pages in the history and of the pages links preloaded, and loads the page on screen again, as `reload()` does, such as after the app changed data that several pages show. Back and Forward then load their pages again.
+
+**Returns** — What `reload()` returns.
+
 #### Router › match
 
 ```ts
@@ -529,6 +558,10 @@ Matches an app-local path, such as `/users/42?tab=posts`, without navigating.
 
 ```ts
 navigate<P extends RouteTarget<Router<Routes>>>(to: P, ...args: TargetArgs<NavigateOptions<Router<Routes>, P>, P>): Promise<boolean>;
+navigate(to: URL, options?: {
+    readonly replace?: boolean | undefined;
+    readonly state?: unknown;
+}): Promise<boolean>;
 ```
 
 Navigates to a route. A navigation to the URL on screen replaces its history entry, as a link to it does, and loads its routes again.
@@ -585,6 +618,7 @@ export interface RouterLocation {
     readonly pathname: string;
     readonly searchParams: URLSearchParams;
     readonly hash: string;
+    readonly state: unknown;
 }
 ```
 
@@ -613,6 +647,14 @@ readonly searchParams: URLSearchParams;
 ```
 
 The query.
+
+#### RouterLocation › state
+
+```ts
+readonly state: unknown;
+```
+
+The state stored with the history entry, as `navigate({ state })` or a link's `state` gave it, or `undefined`. Without the Navigation API, and for a location that is not the current entry's, such as `match()`'s, it is `undefined`.
 
 #### RouterLocation › url
 
@@ -971,7 +1013,7 @@ getErrorRegistry().codes.addList(Object.entries(routerErrors));
 
 ```ts
 type DataByPattern<R extends AnyRouter> = {
-    [E in RouteEntry<R> as E["pattern"]]: E["data"];
+    [P in keyof LoadedByPattern<R>]: OrUndefined<LoadedByPattern<R>[P]>;
 };
 ```
 
@@ -1027,6 +1069,24 @@ The full pattern of a child route, as `joinPatterns` builds it.
 
 Not exported; declared in `src/pattern.ts`.
 
+### LoadedByPattern
+
+```ts
+type LoadedByPattern<R extends AnyRouter> = {
+    [E in RouteEntry<R> as E["pattern"]]: E extends unknown ? [E["data"]] extends [undefined] ? never : E["data"] : never;
+};
+```
+
+Not exported; declared in `src/types.ts`.
+
+### Merge
+
+```ts
+type Merge<Parent, Own> = [keyof Parent] extends [never] ? Own : Omit<Parent, keyof Own> & Own;
+```
+
+Not exported; declared in `src/types.ts`.
+
 ### MergeSearch
 
 ```ts
@@ -1042,6 +1102,14 @@ type OptionalName<S> = S extends `:${infer Name}?` ? Name : never;
 ```
 
 Not exported; declared in `src/pattern.ts`.
+
+### OrUndefined
+
+```ts
+type OrUndefined<T> = [T] extends [never] ? undefined : T;
+```
+
+Not exported; declared in `src/types.ts`.
 
 ### ParamWritable
 
@@ -1091,6 +1159,18 @@ type ParsedParams<Raw, Parsed> = Simplify<Omit<Raw, keyof Parsed> & Readonly<Par
 
 Not exported; declared in `src/types.ts`.
 
+### RegisteredContext
+
+```ts
+type RegisteredContext = Register extends {
+    context: infer C;
+} ? C : unknown;
+```
+
+The value given to `createRouter({ context })`, such as the session or a query client, which every hook receives. Typed through [`Register`](#register)'s `context`; `unknown` when it is not declared.
+
+Not exported; declared in `src/types.ts`.
+
 ### RequiredName
 
 ```ts
@@ -1098,6 +1178,39 @@ type RequiredName<S> = S extends `:${infer Name}` ? (Name extends `${string}?` ?
 ```
 
 Not exported; declared in `src/pattern.ts`.
+
+### RouteBuilder
+
+```ts
+type RouteBuilder<Prefix extends string, ParentSearch extends object, ParentParams extends object> = <const P extends string, const Children extends readonly AnyRoute[] = [], const Search extends object = EmptyObject, Data = undefined, Params extends object = EmptyObject>(pattern: P, options?: RouteOptions<Children, Search> & RouteHooks<NoInfer<P>, NoInfer<Merge<ParentSearch, Search>>, Data, Params, NoInfer<JoinPatterns<Prefix, P>>, ParentParams> & RouteChildren<Children, NoInfer<JoinPatterns<Prefix, P>>, NoInfer<Merge<ParentSearch, Search>>, NoInfer<Merge<ParentParams, Params>>>) => Route<P, NoInfer<Children>, NoInfer<Search>, NoInfer<Data>, NoInfer<Params>>;
+```
+
+`route`, typed for the children of a route whose full pattern is `Prefix`, whose search values, its parents' included, are `ParentSearch`, and whose parsed params are `ParentParams`.
+
+Not exported; declared in `src/types.ts`.
+
+### RouteChildren
+
+````ts
+interface RouteChildren<Children extends readonly AnyRoute[], Pattern extends string, Search extends object, Params extends object> {
+    /**
+     * Child routes, whose patterns are relative to this one. A route with children matches only through one of
+     * them. A function receives `route` typed for them, so their hooks' `params` and `search` include this route's.
+     *
+     * @example
+     * ```ts
+     * route("/orgs/:org", {
+     *   children: (route) => [route("/projects/:id", { load: ({ params }) => getProject(params.org, params.id) })],
+     * });
+     * ```
+     */
+    readonly children?: Children | ((route: RouteBuilder<Pattern, Search, Params>) => Children);
+}
+````
+
+The child routes of a route: a list of routes, or a function of `route` typed for this route's children, so their hooks see this route's params and search values with their types.
+
+Not exported; declared in `src/types.ts`.
 
 ### RouteEntry
 
@@ -1125,13 +1238,15 @@ type SearchInput<T> = [T] extends [SearchValue] ? T : SearchValue;
 
 Not exported; declared in `src/types.ts`.
 
-### SearchValues
+### SearchInputValues
 
 ```ts
-type SearchValues = Readonly<Record<string, SearchValue>>;
+type SearchInputValues = Readonly<Record<string, SearchValue>>;
 ```
 
-Not exported; declared in `src/router.ts`.
+Search values as a link or navigation gives them.
+
+Not exported; declared in `src/search.ts`.
 
 ### Segments
 
@@ -1156,14 +1271,16 @@ Not exported; declared in `src/pattern.ts`, `src/types.ts`.
 ```ts
 interface TargetInput {
     readonly params?: Readonly<Record<string, unknown>>;
-    readonly search?: SearchValues | ((current: Readonly<Record<string, unknown>>) => SearchValues);
+    readonly search?: SearchInputValues | ((current: Readonly<Record<string, unknown>>) => SearchInputValues);
     readonly hash?: string;
     readonly replace?: boolean;
     readonly state?: unknown;
 }
 ```
 
-Not exported; declared in `src/router.ts`.
+A link or navigation target as the runtime reads it, whatever the router's types.
+
+Not exported; declared in `src/route.ts`.
 
 ### TargetOptionsOf
 

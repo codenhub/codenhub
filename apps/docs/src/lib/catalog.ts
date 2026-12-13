@@ -1,7 +1,7 @@
 import { pathToFileURL } from "node:url";
 
-import { fillMessage } from "@codenhub/app-shell/messages";
-import { packageDemoUrl, packageGithubUrl, packageNpmUrl } from "@codenhub/app-shell/package-links";
+import { fillMessage } from "@codenhub/site/messages";
+import { packageDemoUrl, packageGithubUrl, packageNpmUrl } from "@codenhub/site/package-links";
 import {
   assertSingleH1,
   buildPackageDefinitions,

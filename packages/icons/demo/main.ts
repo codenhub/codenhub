@@ -1,8 +1,8 @@
-import { resolveNavLinks } from "@codenhub/app-shell/nav";
-import { packageDocsUrl } from "@codenhub/app-shell/package-links";
-import { nextTheme, resolveInitialTheme, themeToggleAria, THEME_STORAGE_KEY } from "@codenhub/app-shell/theme";
 import { generateIconSetCss, IconRegistry, renderSvg, setStrokeWidth } from "@codenhub/icons";
 import type { IconFamilyData } from "@codenhub/icons";
+import { resolveNavLinks } from "@codenhub/site/nav";
+import { packageDocsUrl } from "@codenhub/site/package-links";
+import { nextTheme, resolveInitialTheme, themeToggleAria, THEME_STORAGE_KEY } from "@codenhub/site/theme";
 
 import "virtual:icons.css";
 import "./style.css";

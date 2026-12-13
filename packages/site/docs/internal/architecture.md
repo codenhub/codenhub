@@ -1,12 +1,12 @@
 ---
 status: APPROVED
 last_updated: 2026-12-05
-scope: "@codenhub/app-shell: what it provides to the three deploy surfaces and the contract each host must satisfy."
+scope: "@codenhub/site: what it provides to the three deploy surfaces and the contract each host must satisfy."
 ---
 
 # Architecture
 
-`@codenhub/app-shell` is the shared chrome for `apps/www`, `apps/docs`, and `apps/demo`. It exists so the header, theme switch, footer, skip link, and SEO files read identically across the three subdomains without each app carrying its own copy.
+`@codenhub/site` is the shared chrome for `apps/www`, `apps/docs`, and `apps/demo`. It exists so the header, theme switch, footer, skip link, and SEO files read identically across the three subdomains without each app carrying its own copy.
 
 ## What it ships
 
@@ -28,13 +28,13 @@ Through `exports`, as source:
 - `./remark-alerts` — `remarkAlerts`, the remark plugin that renders a GitHub-style alert blockquote, such as `> [!NOTE]` on a line of its own (also `TIP`, `IMPORTANT`, `WARNING`, and `CAUTION`), as `<aside class="markdown-alert alert {intent}">` with a `.markdown-alert-title` and `.markdown-alert-icon`. It also accepts the alert's text on the marker's line, as in `> [!WARNING] Experimental.`, which GitHub shows as a plain quote: some published READMEs use that form ([#395](https://github.com/codenhub/codenhub/issues/395)), and the sites render the published copies. `apps/docs` registers it for its pages and `apps/www` for package READMEs; each styles that markup in its own stylesheet.
 - `./site-config` — the `SiteConfig` type each app fills in.
 - `./seo` — `buildRobotsTxt(baseUrl)` and `buildSitemapXml(baseUrl, routePaths)`.
-- `./styles.css` — the chrome stylesheet.
+- The chrome stylesheet is not here: it is `@codenhub/style-system/site.css`, with the other styles the CodenHub sites share. Each host imports it itself.
 
 There is no build step and no `dist/`. The package is private, so the lifecycle spec's published-package rules do not apply.
 
 ## Styling model
 
-`styles.css` is written entirely against `@codenhub/styles` design tokens (`--color-*`, `--radius-*`, `--elevation-*`, `--motion-*`), which both the Tailwind (`/tw`) and native (`/native`) builds emit with the same names. It uses its own `shell-` prefixed class names and restyles no bare element and no styles-package utility, so it composes on top of either foundation without ordering hazards. `apps/docs` keeps `/tw`; `apps/www` and `apps/demo` use `/native`.
+`site.css` is written entirely against `@codenhub/styles` design tokens (`--color-*`, `--radius-*`, `--elevation-*`, `--motion-*`), which both the Tailwind (`/tw`) and native (`/native`) builds emit with the same names. It uses its own `shell-` prefixed class names and restyles no bare element and no styles-package utility, so it composes on top of either foundation without ordering hazards. `apps/docs` keeps `/tw`; `apps/www` and `apps/demo` use `/native`.
 
 ## Header
 
@@ -46,9 +46,9 @@ Below `40rem` the three groups can no longer share a line. The links stay on the
 
 ## Layout width
 
-The header and footer size their content to `--shell-max-width` (default `80rem`) with `--shell-gutter` (`1.5rem`) of inline padding. `styles.css` also exports `.shell-content` — the same `max-width` + gutter + centering — for a page to wrap its `<main>` matter in, so the three columns line up at the same edges. A surface that needs a different measure overrides `--shell-max-width` (and, if it wants a responsive gutter, `--shell-gutter`) at its own `:root`; the chrome and every `.shell-content` follow. `apps/docs` does this, widening all three to `--container-wide` on the same `--layout-gutter` its documentation grid already uses. `packages/styles/demo` does the same in reverse, pinning both to the `@codenhub/styles` tokens (`--container-max`, `--layout-gutter`) its reused playground fixtures already use, so the header and footer keep lining up with that content instead of drifting to a hand-picked width.
+The header and footer size their content to `--shell-max-width` (default `80rem`) with `--shell-gutter` (`1.5rem`) of inline padding. `site.css` also exports `.shell-content` — the same `max-width` + gutter + centering — for a page to wrap its `<main>` matter in, so the three columns line up at the same edges. A surface that needs a different measure overrides `--shell-max-width` (and, if it wants a responsive gutter, `--shell-gutter`) at its own `:root`; the chrome and every `.shell-content` follow. `apps/docs` does this, widening all three to `--container-wide` on the same `--layout-gutter` its documentation grid already uses. `packages/styles/demo` does the same in reverse, pinning both to the `@codenhub/styles` tokens (`--container-max`, `--layout-gutter`) its reused playground fixtures already use, so the header and footer keep lining up with that content instead of drifting to a hand-picked width.
 
-`packages/styles/demo`'s theming also needs one bridge: `shared/playground.js` toggles a `.dark` class (the `@codenhub/styles` package's own dark-mode trigger), but `styles.css` is plain CSS and only reacts to the `data-theme="dark"` attribute the Astro hosts set. A non-Astro host on a different theming convention keeps `data-theme` mirrored onto its root element itself (`packages/styles/demo/chrome.ts`'s `syncPill()` does this) — otherwise the shell's logo swap, knob position, and icon toggling never activate.
+`packages/styles/demo`'s theming also needs one bridge: `shared/playground.js` toggles a `.dark` class (the `@codenhub/styles` package's own dark-mode trigger), but `site.css` is plain CSS and only reacts to the `data-theme="dark"` attribute the Astro hosts set. A non-Astro host on a different theming convention keeps `data-theme` mirrored onto its root element itself (`packages/styles/demo/chrome.ts`'s `syncPill()` does this) — otherwise the shell's logo swap, knob position, and icon toggling never activate.
 
 ## Icons
 
@@ -56,16 +56,16 @@ Chrome icons are `@codenhub/icons` classes drawn as **CSS masks**: `ic-lucide-*`
 
 Masks are required because the icons Vite plugin's inline SVG mode skips `node_modules` in its `transform`, and a pnpm workspace package resolves under `node_modules`. The `frisket` source of `@codenhub/icons` instead writes mask rules for the classes a `content` glob names, and those rules apply to any `<i class="ic-…">` element regardless of which file authored it. Inline SVG mode would leave the shell's icons unrendered.
 
-`packages/icons/demo` and `packages/styles/demo` also consume `./styles.css` directly, as non-Astro Vite hosts — the shell's markup is plain HTML/CSS, so nothing here requires Astro specifically. See the Host contract below for the build-time integration steps, and `docs/internal/vanilla-host-markup.md` for the literal markup those two hosts hand-author to match, since neither has a `base-layout.astro` to render it for them.
+`packages/icons/demo` and `packages/styles/demo` also consume `@codenhub/style-system/site.css` directly, as non-Astro Vite hosts — the shell's markup is plain HTML/CSS, so nothing here requires Astro specifically. See the Host contract below for the build-time integration steps, and `docs/internal/vanilla-host-markup.md` for the literal markup those two hosts hand-author to match, since neither has a `base-layout.astro` to render it for them.
 
 ## Host contract
 
 Any host consuming the shell — Astro or not — must:
 
-1. Register `frisket/vite` in its Vite (or Astro) config with the source from `@codenhub/icons/frisket`, given the `lucide` and `simple-icons` families, and a `content` entry covering this package's components, e.g. `"../../packages/app-shell/src/**/*"`, as `apps/demo` does.
-2. Import the generated `virtual:icons.css` module somewhere it actually loads. `base-layout.astro` does this itself, since Astro never runs `transformIndexHtml` for its own pages; a non-Astro host (`packages/icons/demo`, `packages/styles/demo`) has no such layout, so it imports `virtual:icons.css` from its own JS entry point instead. That stylesheet carries the base rules (the `1em` box, the `ic-xs`–`ic-xl` size classes) alongside the generated masks — skip it and every shell icon renders `0×0`. A host must **not** also `@import "@codenhub/icons"` — that only ships the base a second time, and the copy that loses the cascade is the one `styles.css` needs to win. A host that delivers its own icons another way (as `apps/docs` does) still adds the `content` entry so the shell's classes reach whichever stylesheet it generates.
-3. `@import "@codenhub/app-shell/styles.css";` in its global stylesheet, after its `@codenhub/styles` import.
-4. Import `@codenhub/styles` — either `/tw` or `/native` — so the tokens `styles.css` reads are defined.
+1. Register `frisket/vite` in its Vite (or Astro) config with the source from `@codenhub/icons/frisket`, given the `lucide` and `simple-icons` families, and a `content` entry covering this package's components, e.g. `"../../packages/site/src/**/*"`, as `apps/demo` does.
+2. Import the generated `virtual:icons.css` module somewhere it actually loads. `base-layout.astro` does this itself, since Astro never runs `transformIndexHtml` for its own pages; a non-Astro host (`packages/icons/demo`, `packages/styles/demo`) has no such layout, so it imports `virtual:icons.css` from its own JS entry point instead. That stylesheet carries the base rules (the `1em` box, the `ic-xs`–`ic-xl` size classes) alongside the generated masks — skip it and every shell icon renders `0×0`. A host must **not** also `@import "@codenhub/icons"` — that only ships the base a second time, and the copy that loses the cascade is the one `site.css` needs to win. A host that delivers its own icons another way (as `apps/docs` does) still adds the `content` entry so the shell's classes reach whichever stylesheet it generates.
+3. `@import "@codenhub/style-system/site.css";` in its global stylesheet, after its `@codenhub/styles` import.
+4. Import `@codenhub/styles` — either `/tw` or `/native` — so the tokens `site.css` reads are defined.
 5. Give its `<main>` `id="main-content"` for the skip link, and wrap its content in `.shell-content` (or match `--shell-max-width` and `--shell-gutter` itself) so the page lines up with the header and footer.
 6. Place the brand assets the header references at `/assets/logo/logo-dark.svg` and `/assets/logo/logo-light.svg` via `codenhub.assets` (`docs/specs/packages-demo.md`).
 7. If the host's own theming convention doesn't already set `data-theme="dark"|"light"` on the root element, mirror it there (see the dark-mode bridge under "Layout width" above) — `styles.css`'s dark-mode rules only key off that attribute.

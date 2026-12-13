@@ -12,9 +12,9 @@
  * as a reference.
  */
 
-import { resolveNavLinks } from "@codenhub/app-shell/nav";
-import { packageDocsUrl, packageNpmUrl } from "@codenhub/app-shell/package-links";
-import { themeToggleAria } from "@codenhub/app-shell/theme";
+import { resolveNavLinks } from "@codenhub/site/nav";
+import { packageDocsUrl, packageNpmUrl } from "@codenhub/site/package-links";
+import { themeToggleAria } from "@codenhub/site/theme";
 
 import "virtual:icons.css";
 import "./chrome.css";
@@ -58,7 +58,7 @@ function toPill(button: HTMLElement): void {
  * theme's actual `colorScheme` on every activation (`src/dom.ts`) -- reading
  * that instead is what makes a dark-scheme custom theme still flip the pill
  * to its dark position rather than reading as light. `data-shell-scheme`
- * mirrors the result onto an attribute app-shell's own CSS doesn't know
+ * mirrors the result onto an attribute the shared chrome's own CSS doesn't know
  * about, for the knob/icon overrides in `chrome.css` below; `aria-checked`/
  * `aria-label` are set directly, since CSS can't touch those.
  */

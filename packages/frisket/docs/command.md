@@ -34,6 +34,8 @@ Inside a script, `frisket` is on the path already; outside one, `npx frisket` ru
 
 On success it prints the output's full path and size on one line, `/home/me/site/static/app.css 4127 bytes`, and exits with `0`. With a [report](configuration.md#report), a second line gives its path and what was removed: `/home/me/site/frisket-report.json: Dropped 812 selectors and 34 custom properties.`
 
+Then each plain stylesheet gets a line saying how much of it the trim kept, named from the folder the command runs in: `assets/site.css: kept 5210 of 48900 bytes, 89% trimmed`. Both sizes are before minifying, the first with each [`@compose`](composing.md) expanded, so the share is what the trim removed, not what the minifier saved. A package's source prints no such line, since it generates its CSS and has no original to compare with.
+
 ## Why a rule stayed or went
 
 Your site hasn't a single dropdown. What's that dropdown rule doing in the luggage? Ask about the class, with the same inputs you gave `build`:
@@ -60,7 +62,7 @@ Write a name as a selector does. `table` asks about the element, `.table` the cl
 
 For a name, you'll see up to three files with the line where each first shows it, then how many more files did, or the [`keep`](configuration.md#keep) entry that supplied it, or `not found`. A file counts only where it shows the name in that role, so `id="btn"` doesn't count for `.btn`. A file read with a reader of your own, through [`languages`](configuration.md#languages), is listed without a line, since a reader may fail on part of a file. Then comes each selector that names it, `:not()` included, with what happened to it:
 
-- `kept`, followed by each name it needed and where that came from. `kept by styles` means the source kept the class itself, as `@codenhub/styles` keeps the classes a script outside your project sets. A name after one a `keep` entry such as `".prose *"` names shows that entry, as in `td from keep ".prose *"`.
+- `kept`, followed by each name it needed and where that came from. `kept by styles` means the source kept the class itself, as `@codenhub/styles` keeps the classes a script outside your project sets. A name after one a `keep` entry such as `".prose *"` names shows that entry, as in `td from keep ".prose *"`. A rule a [keep comment](configuration.md#keeping-a-rule-from-its-stylesheet) kept shows that comment and its line instead, as in `kept by /* frisket keep */ at src/widgets.css:12`. A class of a [CSS module](configuration.md#css-modules) shows the files that import it and read the class, as in `.primary read in src/Button.jsx`, with `(the whole object)` after a file that uses the object in a way that keeps every class; the name's own lines start with `.primary read from src/Button.module.css in src/Button.jsx`.
 - `dropped (missing .nav)`, with the names no file showed, as the [report](configuration.md#report) lists them.
 - `dropped (can never match)`, for a selector such as `.btn:not(.btn)`.
 

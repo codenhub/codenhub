@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { LAYER_ORDER, LAYERS, sortKey, splitVariant, VARIANTS } from "./index.ts";
+import { LAYER_ORDER, LAYERS, TOKENS, VARIANTS } from "./index.ts";
 
 describe("LAYER_ORDER", () => {
   it("names the four layers in their order and no sublayer", () => {
@@ -37,29 +37,19 @@ describe("VARIANTS", () => {
   });
 });
 
-describe("splitVariant", () => {
-  it("reads a plain class as one without a variant", () => {
-    expect(splitVariant("mt-4")).toEqual([undefined, "mt-4"]);
+describe("TOKENS", () => {
+  it("names each token as a custom property with a value", () => {
+    for (const group of Object.values(TOKENS)) {
+      for (const [name, value] of Object.entries(group)) {
+        expect(name).toMatch(/^--[a-z][a-z0-9-]*$/);
+        expect(value.trim()).not.toBe("");
+      }
+    }
   });
 
-  it("splits a class under a variant", () => {
-    expect(splitVariant("focus-visible:underline")).toEqual(["focus-visible", "underline"]);
-  });
+  it("names no token twice", () => {
+    const names = Object.values(TOKENS).flatMap((group) => Object.keys(group));
 
-  it("fails on a variant that is not in the list", () => {
-    expect(() => splitVariant("peer-hover:flex")).toThrow(RangeError);
-  });
-});
-
-describe("sortKey", () => {
-  it("keys a plain class by its rank", () => {
-    expect(sortKey("mt-4", 7, 100)).toBe(7);
-  });
-
-  it("keys a class under a variant past every plain one, by the variant's place", () => {
-    expect(sortKey("group-hover:mt-4", 7, 100)).toBe(107);
-    expect(sortKey("hover:mt-4", 7, 100)).toBe(307);
-    expect(sortKey("dark:mt-4", 7, 100)).toBe(1407);
-    expect(sortKey("hover:mt-4", 99, 100)).toBeLessThan(sortKey("focus:mt-4", 0, 100));
+    expect(new Set(names).size).toBe(names.length);
   });
 });

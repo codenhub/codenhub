@@ -32,7 +32,7 @@ route("/settings", { ...lazyRoute(() => import("./settings")) });
 export declare function Link<P extends RouteTarget>(props: LinkProps<P>): ReactNode;
 ```
 
-An `<a>` to a route. The router intercepts the click as it does for any link, so a link opened in a new tab or copied works as a plain one. Sets `aria-current="page"` while its pathname is the current one, and `data-active` while the current page is that pathname or lies below it, such as to highlight a menu section. Pointing at it or focusing it runs the `preload` hooks of the routes it leads to, once per href.
+An `<a>` to a route. The router intercepts the click as it does for any link, so a link opened in a new tab or copied works as a plain one. Sets `aria-current="page"` while its pathname is the current one, and `data-active` while the current page is that pathname or lies below it, such as to highlight a menu section. Resting the mouse on it for 50 ms, touching it, or focusing it preloads the routes it leads to, once per href.
 
 **Throws** — `RouterError` — `router.invalid_target` when the href cannot be built, and `router.missing_provider` outside `RouterProvider`.
 
@@ -124,6 +124,16 @@ Reads a route of the active chain: the component's own route, or one of its pare
 
 - `RouterError` — `router.inactive_route` when the route is not active, which means the hook is called outside the components that route renders; use [`useMatch`](#usematch) where that is expected.
 - Whatever the route's search function throws.
+
+### useRouter
+
+```ts
+export declare function useRouter(): RegisteredRouter;
+```
+
+Returns the router `RouterProvider` was given, such as to call `invalidate()` after a save, or `href()` for a value built outside a link. In a test, it is the router the test provided, not one a module created.
+
+**Throws** — `RouterError` — `router.missing_provider` outside `RouterProvider`.
 
 ### useRouterState
 

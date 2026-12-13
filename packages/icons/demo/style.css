@@ -1,5 +1,5 @@
 @import "@codenhub/styles/native";
-@import "@codenhub/app-shell/styles.css";
+@import "@codenhub/style-system/site.css";
 
 /* Custom layout and minimalist demo app styles */
 :root {

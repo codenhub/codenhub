@@ -1,4 +1,4 @@
-import { fillMessage } from "@codenhub/app-shell/messages";
+import { fillMessage } from "@codenhub/site/messages";
 import { isTranslationLocale } from "@codenhub/tools/documentation";
 
 import { defaultLocale, messagesFor, type Dictionary, type Locale } from "../../i18n";

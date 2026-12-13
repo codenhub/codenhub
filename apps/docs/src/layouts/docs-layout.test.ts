@@ -116,10 +116,10 @@ describe("documentation chrome", () => {
     expect(css).toMatch(/@media \(max-width: 74rem\)[\s\S]*?\.page-outline\s*\{[^}]*block/s);
   });
 
-  it("renders the shared app-shell chrome", async () => {
+  it("renders the shared site chrome", async () => {
     const html = await readOutput("error/index.html");
 
-    // Header, footer, and theme toggle come from `@codenhub/app-shell`; this app
+    // Header, footer, and theme toggle come from `@codenhub/site`; this app
     // supplies only the search trigger in the header's actions slot.
     expect(html).toMatch(/<header class="shell-header">/);
     expect(html).toMatch(/<footer class="shell-footer">/);
@@ -128,7 +128,7 @@ describe("documentation chrome", () => {
 
   it("shows warning status beside both desktop and mobile package labels", async () => {
     const html = await readOutput("validation/index.html");
-    // `@codenhub/app-shell`'s shared status badge (also used by apps/www and
+    // `@codenhub/site`'s shared status badge (also used by apps/www and
     // apps/demo) shows a visible text label alongside the icon.
     const chromeLabels = html.match(/class="package-navigation-title"[^>]*>.*?ValidationKit.*?Experimental.*?<\/div>/g);
 
