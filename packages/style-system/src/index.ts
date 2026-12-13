@@ -1,6 +1,7 @@
 /**
  * The cascade layers and the variants every stylesheet of the CSS packages shares, as
- * docs/specs/css-packages.md settles in "Cascade layers" and "Variants".
+ * docs/specs/css-packages.md settles in "Cascade layers" and "Variants". What a package does with
+ * them, such as sorting a class under a variant, is that package's own code.
  *
  * @packageDocumentation
  */
@@ -41,34 +42,3 @@ export const VARIANTS: Readonly<Record<string, string>> = Object.freeze({
     "$s:where(:root.dark,:root.dark *,.theme-dark,.theme-dark *,[data-theme=dark],[data-theme=dark] *){$b}" +
     "@media (prefers-color-scheme:dark){$s:not(:where(.theme-light,.theme-light *,[data-theme=light],[data-theme=light] *)){$b}}",
 });
-
-const ORDER = Object.keys(VARIANTS);
-
-/** Splits a candidate such as `md:flex` into its variant and its class; a plain class has none. */
-export function splitVariant(candidate: string): [variant: string | undefined, name: string] {
-  const colon = candidate.indexOf(":");
-
-  if (colon === -1) {
-    return [undefined, candidate];
-  }
-
-  const variant = candidate.slice(0, colon);
-
-  if (!Object.hasOwn(VARIANTS, variant)) {
-    throw new RangeError(`${candidate} has a variant that is not one of ${ORDER.join(", ")}.`);
-  }
-
-  return [variant, candidate.slice(colon + 1)];
-}
-
-/**
- * The sort key of a candidate within its layer, from its class's `rank` among `stride` ranked
- * classes: the rank itself without a variant, and under one, the variant's place in `VARIANTS`,
- * counted from one, times `stride`, plus the rank. So every class under a variant sorts after every
- * class without one, as in Tailwind.
- */
-export function sortKey(candidate: string, rank: number, stride: number): number {
-  const [variant] = splitVariant(candidate);
-
-  return variant === undefined ? rank : (ORDER.indexOf(variant) + 1) * stride + rank;
-}
