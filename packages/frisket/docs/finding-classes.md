@@ -1,6 +1,6 @@
 ---
 title: Finding classes
-description: How frisket reads each file by its language, which words count as classes, elements, ids, and attributes, and which files each route reads and skips.
+description: How frisket reads each file by its language, and a language of your own, which words count as classes, elements, ids, and attributes, and which files each route reads and skips.
 order: 2
 ---
 
@@ -10,7 +10,7 @@ A rule ships when a class it needs is found in your project's files. This page e
 
 ## Each file by its language
 
-`frisket` reads each file as text and never runs it. It picks a reader by the file's extension, and each reader counts a word only in the role it plays: a tag name is an element, an attribute name an attribute, an `id` value an id, and a `class` value holds classes. So `<table>` keeps `table { … }` but not `.table`, and prose, comments, and keywords keep nothing.
+`frisket` reads each file as text and never runs it. It picks a reader by the file's extension, or by the [`languages`](configuration.md#languages) you configure, and each reader counts a word only in the role it plays: a tag name is an element, an attribute name an attribute, an `id` value an id, and a `class` value holds classes. So `<table>` keeps `table { … }` but not `.table`, and prose, comments, and keywords keep nothing.
 
 ```html
 <button class="btn md:btn-lg px-1.5" id="save" data-state="idle">Save</button>
@@ -21,7 +21,7 @@ This shows the element `button`, the attribute names `class`, `id`, and `data-st
 - **Markup** includes `.html`, `.htm`, `.vue`, `.svelte`, `.astro`, and the [templates below](#html-templates). Vue's `:class`, Svelte's `class:active`, Astro's `class:list`, and Angular's `[ngClass]` and `[class.active]` hold classes too. A tag that starts with a capital letter in a component file, as `<DataTable>`, is a component and names no element. `<script>` is read as script and `<style>` is skipped.
 - **Script**: `.js`, `.mjs`, `.cjs`, `.ts`, `.mts`, `.cts`, `.jsx`, and `.tsx`. A string counts in every role, since `"table"` may be `createElement("table")` or `classList.add("table")`. An object key holds a class, as in `clsx({ active: isOn })`, and so does a property after a dot, as a CSS module's `styles.card`. `el.dataset.state` and `el.dataset["state"]` show the attribute `data-state`, and a few properties show the attribute they set: `el.hidden` shows `hidden`, `el.inert` shows `inert`, `el.className` and `el.classList` show `class`, `el.readOnly` shows `readonly`, `el.popover` shows `popover`, and an ARIA property such as `el.ariaDisabled` shows `aria-disabled`. Other properties, such as `el.disabled` and `el.checked`, show no attribute, since a stylesheet matches those states with `:disabled` and `:checked`. A JSX tag is read as markup, in any of these files, and the text between JSX tags shows nothing. Comments, regular expressions, and other identifiers show nothing.
 - **Markdown**: `.md`, `.markdown`, and `.mdx`. A Markdown file shows every element Markdown can render, `table`, `pre`, `code`, and `blockquote` among them, since `| a | b |` never writes `<table>`. HTML in it is read as markup, and prose shows nothing.
-- **Words**: every other file, `.json`, `.yaml`, `.pug`, `.haml`, `.py`, and `.rb` among them. Every word counts in every role, since Pug's `table.data` writes an element and a class without markup.
+- **Words**: every other file, `.json`, `.yaml`, `.pug`, `.haml`, `.py`, and `.rb` among them. Every word counts in every role, since Pug's `table.data` writes an element and a class without markup. A reader of [your own](#a-language-of-your-own) can read such a language by its roles.
 
 ### HTML templates
 
@@ -49,6 +49,51 @@ In this Razor link, the comparison and quotes inside `@(…)` leave the tag and 
 ```
 
 If you used prose or HTML comments to list classes added at runtime, move those names into `keep` or write them in a string in your code.
+
+### A language of your own
+
+[`languages`](configuration.md#languages) maps a file name ending to a language `frisket` reads, as `{ ".tpl": "HTML" }`, or to a reader of your own. A reader is a function that takes a file's text and name and returns the classes, elements, ids, and attributes it shows. Read as words, a Pug template keeps the rules of the words in its prose too; a reader built on Pug's own lexer counts each word only in its role.
+
+`frisket` ships no Pug reader and needs no Pug package. This one uses `pug-lexer`, which you install yourself:
+
+```js
+// frisket.config.mjs
+import { css } from "frisket";
+import lex from "pug-lexer";
+
+// `table#main.data(data-state=state)` shows the element `table`, the id `main`, the class `data`, and the attribute `data-state`.
+function readPug(text, file) {
+  const shown = { classes: [], elements: [], ids: [], attributes: [] };
+
+  for (const token of lex(text, { filename: file })) {
+    if (token.type === "tag") {
+      shown.elements.push(token.val);
+    } else if (token.type === "id") {
+      shown.ids.push(token.val);
+    } else if (token.type === "class") {
+      shown.classes.push(token.val);
+    } else if (token.type === "attribute") {
+      shown.attributes.push(token.name);
+      // A class attribute's value is code, as `class=active ? "on" : "off"`, whose strings may be classes.
+      if (token.name === "class" && typeof token.val === "string") {
+        shown.classes.push(token.val);
+      }
+    } else if (token.type === "code" || token.type === "interpolated-code") {
+      // Code may build a class, as `- const kind = "btn-lg"`.
+      shown.classes.push(token.val);
+    }
+  }
+
+  return shown;
+}
+
+export default {
+  sources: [css("./src/app.css")],
+  languages: { ".pug": readPug },
+};
+```
+
+The prose in `p Save the table` shows nothing, and a mixin call such as `+card` names no element. A template the lexer cannot read fails the build with the lexer's message, naming the file. A reader may be `async`, as one that calls a compiler in another process would be.
 
 ### Words and their parts
 

@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { findClasses } from "./classes.ts";
-import { readByLanguage } from "./readers.ts";
+import { type LanguageTable, languagesOf, readWith } from "./readers.ts";
 import { REPORT_HEAD } from "./report.ts";
 import { type Config, type Source, stylesheetOf } from "./source.ts";
 import { type Found, type OnDrop, parse, serialize, trimFound, unescapeIdent } from "./tree.ts";
@@ -50,9 +50,19 @@ export class Claims {
   /** The words any source claims, as `findClasses` asks. */
   readonly known = { has: (word: string) => this.claimants(word).length > 0 };
 
-  constructor(sources: readonly Source[], { isMentioning = false }: { isMentioning?: boolean } = {}) {
+  /** How each file is read, by the ending of its name. */
+  readonly #languages: LanguageTable;
+
+  constructor(
+    sources: readonly Source[],
+    {
+      isMentioning = false,
+      languages = languagesOf({}, ""),
+    }: { isMentioning?: boolean; languages?: LanguageTable } = {},
+  ) {
     this.sources = sources;
     this.isMentioning = isMentioning;
+    this.#languages = languages;
   }
 
   /** Forgets which sources claim which words, after a source's classes changed. */
@@ -105,7 +115,7 @@ export class Claims {
       return NOTHING;
     }
 
-    const reading = readByLanguage(file, text);
+    const reading = await readWith(this.#languages, file, text);
     const names = new Set<string>();
 
     for (const element of reading.elements) {
@@ -309,11 +319,12 @@ export function checkConfig(config: unknown, label: string, shape: string): Conf
     throw new Error(`${label} is no object; ${shape}.`);
   }
 
-  const { sources, content, output, keep, dropUnreferenced, report } = config as {
+  const { sources, content, output, keep, languages, dropUnreferenced, report } = config as {
     sources?: unknown;
     content?: unknown;
     output?: unknown;
     keep?: unknown;
+    languages?: unknown;
     dropUnreferenced?: unknown;
     report?: unknown;
   };
@@ -343,6 +354,9 @@ export function checkConfig(config: unknown, label: string, shape: string): Conf
       );
     }
     shownByKeep(keep, label);
+  }
+  if (languages !== undefined) {
+    languagesOf(languages, label);
   }
   if (report !== undefined && (typeof report !== "string" || report.trim() === "" || report.trim() === "-")) {
     throw new Error(`${label}: report is not a file to write; name one, as in report: "frisket-report.json".`);

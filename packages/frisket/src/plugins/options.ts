@@ -1,4 +1,5 @@
 import { checkConfig, MIN_NODE_MAJOR, type Shown, shownByKeep } from "../claims.ts";
+import { type LanguageTable, languagesOf } from "../readers.ts";
 import type { Config } from "../source.ts";
 import { pluginError } from "./errors.ts";
 
@@ -11,6 +12,7 @@ export function readOptions(
   sources: Config["sources"];
   content: readonly string[];
   keep: Shown;
+  languages: LanguageTable;
   dropUnreferenced: boolean;
   report: string | undefined;
 } {
@@ -19,7 +21,7 @@ export function readOptions(
   const content = readContentOption(label, (config ?? {}) as Config);
 
   try {
-    const { sources, keep, dropUnreferenced, report } = checkConfig(
+    const { sources, keep, languages, dropUnreferenced, report } = checkConfig(
       config,
       "the configuration",
       "pass frisket({ sources: [...] })",
@@ -29,6 +31,7 @@ export function readOptions(
       sources,
       content,
       keep: shownByKeep(keep ?? [], "the configuration"),
+      languages: languagesOf(languages ?? {}, "the configuration"),
       dropUnreferenced: dropUnreferenced === true,
       report: report?.trim(),
     };

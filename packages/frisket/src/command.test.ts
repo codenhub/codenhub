@@ -138,6 +138,21 @@ describe("build", () => {
     expect(await readOutput()).toBe(`/*! frisket */\nbutton{color:red}.card{color:navy}`);
   });
 
+  it("reads a file whose ending languages names as that language", async () => {
+    await writeFile(path.join(project, "app", "views", "show.tpl"), '<p class="btn">primary</p>\n');
+    await writeFile(
+      path.join(project, "languages.config.mjs"),
+      `import { fixture } from "./fixtures.mjs";
+export default { sources: [fixture("styles", ["btn", "primary"], "components")], languages: { ".tpl": "HTML" } };
+`,
+    );
+
+    expect(await build("build", "--config", "languages.config.mjs", "-c", "app/views/*.tpl", "-o", "app.css")).toBe(0);
+
+    // Read as words, `primary` in the prose would keep its rule too.
+    expect(await readOutput()).toBe(`/*! frisket */\n@layer components{.btn{--styles:1}}`);
+  });
+
   it("keeps what keep names as though a file showed it, a class handed to the source that claims it", async () => {
     await writeFile(
       path.join(project, "keep.config.mjs"),
@@ -841,6 +856,23 @@ describe("build()", () => {
     expect(await readdir(project)).not.toContain("app.css");
   });
 
+  it("reads a file with the reader languages maps its ending to, waiting for one that returns a promise", async () => {
+    // A reader as a project would write over a Pug parser: here, the classes of the first tag.
+    const pug = async (text: string) => ({
+      classes: [text.split(" ")[0]!.split(".").slice(1).join(" ")],
+      elements: [text.split(".")[0]!],
+      ids: [],
+      attributes: [],
+    });
+    const { css } = await buildCss(
+      { sources: await sourcesOf("api"), languages: { ".pug": pug } },
+      { cwd: project, files: [{ path: "views/page.pug", text: "p.primary Save the btn" }] },
+    );
+
+    // Read as words, `btn` in the text would keep its rule too.
+    expect(css).toBe(`/*! frisket */\n@layer components{.primary{--api:1}}`);
+  });
+
   it("returns what the command would print on stderr as notices", async () => {
     vi.mocked(minify).mockImplementationOnce(async (css) => ({
       css,
@@ -1215,6 +1247,21 @@ describe("failures", () => {
       "dropUnreferenced is not true or false.",
     ],
     [
+      "languages that is not an object",
+      'export default { sources: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "" }], languages: [".tpl"] };',
+      'languages is not an object of file name endings; write it as languages: { ".tpl": "HTML" }.',
+    ],
+    [
+      "a languages ending without its dot",
+      'export default { sources: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "" }], languages: { tpl: "HTML" } };',
+      'languages names "tpl", which is not a file name ending; write one in lowercase with its dot, as ".tpl".',
+    ],
+    [
+      "a languages name no language has",
+      'export default { sources: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "" }], languages: { ".tpl": "Htm" } };',
+      'languages maps ".tpl" to "Htm", which is no language',
+    ],
+    [
       "a keep entry that is neither a name nor a pattern",
       'export default { sources: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "" }], keep: [42] };',
       'keep holds 42, which is not one element, class, id, attribute, or custom property name; write each as "table", ".prose", "#app", "[data-theme]", or "--brand", or as a pattern, as /^modal-/.',
@@ -1225,6 +1272,31 @@ describe("failures", () => {
     await writeFile(path.join(project, name), `${text}\n`);
 
     expect(await failureOf("build", "--config", name, "-c", "app/views/**/*.html", "-o", "app.css")).toContain(message);
+  });
+
+  it("names the file and the ending when a reader languages maps fails", async () => {
+    await writeFile(path.join(project, "app", "views", "page.pug"), "p.btn\n");
+    await writeFile(
+      path.join(project, "pug-throws.config.mjs"),
+      `import { fixture } from "./fixtures.mjs";
+export default {
+  sources: [fixture("styles", ["btn"], "components")],
+  languages: { ".pug": () => { throw new Error("no parser"); } },
+};
+`,
+    );
+
+    const message = await failureOf(
+      "build",
+      "--config",
+      "pug-throws.config.mjs",
+      "-c",
+      "app/views/*.pug",
+      "-o",
+      "app.css",
+    );
+
+    expect(message).toMatch(/^frisket: cannot read ".*page\.pug" with the reader for "\.pug": no parser$/);
   });
 
   it("names the source whose CSS fails", async () => {

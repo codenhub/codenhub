@@ -1,6 +1,6 @@
 ---
 title: Configuration
-description: The config file, the sources, content, keep, and output it lists, and css(file) for a stylesheet of your own.
+description: The config file, the sources, content, keep, languages, and output it lists, and css(file) for a stylesheet of your own.
 order: 1
 ---
 
@@ -122,6 +122,40 @@ A custom property, as `"--brand"`, keeps it from [`dropUnreferenced`](#dropunref
 `keep` must be an array of such names and patterns. A whole selector, as `"table td"`, or an attribute with a value, as `"[data-theme=dark]"`, fails naming the entry.
 
 [CSS frameworks](frameworks/index.md) lists, for Bootstrap and Bulma, the names their scripts add that the framework's stylesheet styles, and which components were tried in a browser.
+
+## `languages`
+
+`languages` says how to read the files whose name ends a certain way, for a template language `frisket` does not know or reads otherwise than you need. It is optional, and every route reads it.
+
+```js
+export default {
+  sources: [css("./src/widgets.css")],
+  languages: { ".tpl": "HTML", ".dat": "words", ".pug": readPug },
+};
+```
+
+Each key is a file name ending, in lowercase with its dot, as `".tpl"` or `".page.tpl"`; a file's own name matches it in any case. Each value is one of:
+
+- **A language `frisket` reads**, by its name: `HTML`, `PHP`, `Blade`, `ERB`, `EJS`, `Jinja`, `Razor`, `Mustache`, `JSP`, `Go`, `EEx`, `HEEx`, `Nunjucks`, `Twig`, `Liquid`, `Handlebars`, `Vue`, `Svelte`, `Astro`, `JavaScript`, `TypeScript`, `Markdown`, or `MDX`, written in that case. `".tpl": "HTML"` reads a `.tpl` file as HTML.
+- **`"words"`**, which reads every word in every role, as [Finding classes](finding-classes.md#each-file-by-its-language) describes for a file of no language.
+- **A reader of your own**: a function that takes the file's text and its name and returns, or resolves to, what the file shows, as [A language of your own](finding-classes.md#a-language-of-your-own) shows for Pug.
+
+```ts
+type Reader = (text: string, file: string) => ReaderResult | Promise<ReaderResult>;
+
+interface ReaderResult {
+  classes: string[]; // text in the class role, as a class attribute's value: "btn btn-primary"
+  elements: string[]; // tag names, as "table"
+  ids: string[]; // ids, as "main"
+  attributes: string[]; // attribute names, as "data-state"
+}
+```
+
+Each word of `classes` that a source claims is kept, read by its parts as a `class` value's words are. Element names are taken in lowercase. `frisket` exports both types, as `import type { Reader } from "frisket"`.
+
+The longest ending that matches a file's name picks how it is read, whether you gave it or `frisket` knows it: with `".php": "words"`, `card.blade.php` is still Blade, and `".html": "words"` takes the place of `frisket`'s own `.html`.
+
+A key that is not an ending, as `"tpl"` or `".TPL"`, or a value that names no language, fails naming the entry. A reader that throws or rejects, or returns anything but four lists of strings, fails the build naming the file and the ending, as `cannot read "views/page.pug" with the reader for ".pug": …`, with the reader's own message.
 
 ## `dropUnreferenced`
 

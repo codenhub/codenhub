@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 
 import { expandCompose, hasCompose } from "./compose.ts";
+import type { LanguageName, Reader } from "./readers.ts";
 import { classesOf, type Node, type OnDrop, parse, purge, purgeReporting, serialize } from "./tree.ts";
 
 /**
@@ -51,6 +52,14 @@ export interface Config {
    * family name it matches, and each class of a `css()` stylesheet it matches.
    */
   readonly keep?: readonly (string | RegExp)[];
+  /**
+   * How to read a file by the ending of its name, as `".tpl"`, in lowercase with its dot: as a
+   * language `frisket` reads, named as in `"HTML"` or `"Vue"`, as `"words"`, or with a {@link Reader}
+   * of your own. The longest ending that matches a file's name wins, and an ending given here takes
+   * the place of the same built-in one. Its type names each built-in language, so an editor offers
+   * them, and takes any other string too, which the build then refuses.
+   */
+  readonly languages?: Readonly<Record<string, LanguageName | "words" | (string & {}) | Reader>>;
   /**
    * Whether to drop the custom properties, `@property`, `@keyframes`, and `@font-face` rules
    * nothing reads: no CSS that stays, and no project file, stylesheets and `<style>` blocks
