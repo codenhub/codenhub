@@ -519,6 +519,13 @@ describe("format", () => {
   it("keeps a custom property whose value is whitespace as a single space", () => {
     expect(format(parse(".box{--_d-holds-ink:  ;color:red}"))).toBe(".box {\n  --_d-holds-ink: ;\n  color: red;\n}\n");
   });
+
+  // Trimmed, `foo\ ;` became `foo\;`, which escapes the semicolon and runs the next declaration into the value.
+  it("keeps an escaped space that ends a value, at the top and nested", () => {
+    expect(format(parse(".a{--x:foo\\ ;color:red;&{--y:a\\\\ ;b:c}}"))).toBe(
+      ".a {\n  --x:foo\\ ;\n  color: red;\n  & {\n    --y:a\\\\;\n    b: c;\n  }\n}\n",
+    );
+  });
 });
 
 describe("namesIn", () => {

@@ -360,7 +360,13 @@ function formatBody(body: string, indent: string): string {
    space, which Lightning CSS keeps when it minifies; trimmed whole, it became
    `--_d-holds-ink:;`, a property whose value is empty. Its value stays one space. */
 function formatDeclaration(declaration: string): string {
-  const trimmed = declaration.trim();
+  let trimmed = declaration.trim();
+  const end = declaration.length - declaration.trimStart().length + trimmed.length;
+
+  // A space after an odd run of backslashes is escaped, as in `--x:foo\ `: part of the value, so it stays.
+  if (end < declaration.length && /(?:^|[^\\])(?:\\\\)*\\$/.test(trimmed)) {
+    trimmed += declaration[end];
+  }
 
   if (!trimmed.startsWith("--") && !hasNested(trimmed)) {
     const colon = findTop(trimmed, 0, trimmed.length, ":");

@@ -405,6 +405,13 @@ describe("class names built at runtime", () => {
     ["a Django template", "page.html", `<div class="alert alert-{{ level }}"></div>`, ["alert-"]],
     ["a Blade template", "a.blade.php", `<div class="col-<?php echo $n ?>"></div>`, ["col-"]],
     ["a Svelte attribute", "a.svelte", `<div class="tone-{tone} card"></div>`, ["tone-"]],
+    [
+      "a name that starts with a digit or a dash",
+      "app.tsx",
+      "const a = `2xl:${layout} -theme-${tone}`;",
+      ["2xl:", "-theme-"],
+    ],
+    ["a selector", "app.js", "document.querySelector(`.btn-${kind}`);", ["btn-"]],
   ])("finds the start of a class name built in %s", (_, file, text, expected) => {
     expect([...prefixes(file, text)]).toEqual(expected);
   });
@@ -414,6 +421,7 @@ describe("class names built at runtime", () => {
     ["a word that does not end in -, _, or :", "app.js", "const a = `size${n}` + 'card' + x;"],
     ["a space before the interpolation", "page.html", `<div class="card {{ extra }}"></div>`],
     ["a comment", "app.js", "// `size-${size}`"],
+    ["a dash with no name", "app.js", "const a = `- ${n}` + `--${n}`;"],
   ])("finds none in %s", (_, file, text) => {
     expect(prefixes(file, text).size).toBe(0);
   });

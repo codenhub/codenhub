@@ -6,7 +6,7 @@ import path from "node:path";
 
 import { readFiles } from "@codenhub/file-scanner";
 
-import { addBuilt, type Built } from "./built.ts";
+import { addBuilt, type Built, keepName } from "./built.ts";
 import { NOTHING, type Shown, shownByKeep } from "./claims.ts";
 import { findClasses } from "./classes.ts";
 import { type LanguageTable, type Reading, readBuiltIn, readWith } from "./readers.ts";
@@ -363,7 +363,7 @@ class Where {
 
         return (
           `${where} ${named.length === 1 ? "builds" : "build"} class names that start with ${JSON.stringify(prefix)} ` +
-          `at runtime; if ${named.length === 1 ? "it builds" : "one builds"} this one, add ${JSON.stringify(`.${name}`)} to keep`
+          `at runtime; if ${named.length === 1 ? "it builds" : "one builds"} this one, add ${JSON.stringify(`.${keepName(name)}`)} to keep`
         );
       });
   }

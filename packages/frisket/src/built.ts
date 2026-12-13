@@ -18,6 +18,11 @@ const LISTED = 8;
 // The files named for one start; past this, a count.
 const FILES = 2;
 
+/** `name` as a `keep` entry reads it, with a backslash before each character the entry's grammar reserves, as `w-\[10px\]`. */
+export function keepName(name: string): string {
+  return name.replace(/[\\#[\]>+~,(){}"']/g, "\\$&");
+}
+
 /** Each start of a class name built at runtime, with the files that build it. */
 export type Built = Map<string, Set<string>>;
 
@@ -103,7 +108,7 @@ function noticeOf(prefix: string, dropped: readonly string[], files: readonly st
       ? `${named.join(", ")}, and ${files.length - FILES} more ${files.length - FILES === 1 ? "file" : "files"}`
       : named.join(" and ");
   const rest = dropped.map((name) => name.slice(prefix.length));
-  const isListed = dropped.length <= LISTED && rest.every((part) => /^[^\s{},\\]+$/.test(part));
+  const isListed = dropped.length <= LISTED && rest.every((part) => !/\s/.test(part));
   const classes = isListed
     ? dropped.map((name) => `.${name}`).join(", ")
     : `${dropped.length} classes, as ${dropped
@@ -111,7 +116,9 @@ function noticeOf(prefix: string, dropped: readonly string[], files: readonly st
         .map((name) => `.${name}`)
         .join(", ")}`;
   const entry = isListed
-    ? JSON.stringify(rest.length === 1 ? `.${dropped[0]}` : `.${prefix}{${rest.join(",")}}`)
+    ? JSON.stringify(
+        rest.length === 1 ? `.${keepName(dropped[0]!)}` : `.${keepName(prefix)}{${rest.map(keepName).join(",")}}`,
+      )
     : `/^${prefix.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}/`;
 
   return (

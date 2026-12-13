@@ -3,6 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { addBuilt, type Built, builtNotices } from "./built.ts";
+import { shownByKeep } from "./claims.ts";
 import { css, type Source } from "./source.ts";
 
 const cwd = path.resolve("project");
@@ -59,8 +60,17 @@ describe("builtNotices", () => {
     expect(notice).toContain("as /^btn-/.");
   });
 
-  it("writes a name as keep reads it, and gives a pattern for one whose rest holds a comma or a brace", () => {
+  it("writes each name as keep reads it, escaping the characters keep reserves", () => {
+    const entryOf = (notice: string) => JSON.parse(/as (".*")\.$/.exec(notice)![1]!) as string;
+
     expect(notices(".md\\:flex{a:b}", { "a.js": ["md:"] })[0]).toContain('as ".md:flex".');
-    expect(notices(".cols-\\[1fr\\2c 2fr\\]{a:b}", { "a.js": ["cols-"] })[0]).toContain("as /^cols-/.");
+    for (const [stylesheet, prefix, kept] of [
+      [".cols-\\[1fr\\2c 2fr\\]{a:b}", "cols-", ["cols-[1fr,2fr]"]],
+      [".w-\\[10px\\]{a:b}.w-\\{a\\}{a:b}", "w-", ["w-[10px]", "w-{a}"]],
+    ] as const) {
+      const entry = entryOf(notices(stylesheet, { "a.js": [prefix] })[0]!);
+
+      expect([...shownByKeep([entry], "test").classes].toSorted()).toEqual(kept);
+    }
   });
 });

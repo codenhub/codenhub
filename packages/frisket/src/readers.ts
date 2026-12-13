@@ -22,13 +22,26 @@ export interface Reading {
 
 /* The start of a class name text ends with, where code adds the rest: a
    name's characters touching the code and ending in `-`, `_`, or `:`, as
-   `size-` in `size-${size}` or `md:` in `md:${layout}`. */
-const BUILT_PREFIX = /[A-Za-z_][\w:./-]*[-_:]$/;
+   `size-` in `size-${size}`, `md:` in `md:${layout}`, or `2xl:` in
+   `2xl:${layout}`. Read back from the end in one pass, since text can be a
+   long string literal; a leading `.`, `/`, or `:` is a selector's or path's,
+   not the name's, and a start with no letter is not a name. */
+const NAME_CHAR = /[\w:./-]/;
 
 function notePrefix(before: string, reading: Reading): void {
-  const prefix = BUILT_PREFIX.exec(before)?.[0];
+  if (!/[-_:]$/.test(before)) {
+    return;
+  }
 
-  if (prefix !== undefined) {
+  let start = before.length;
+
+  while (start > 0 && NAME_CHAR.test(before[start - 1]!)) {
+    start--;
+  }
+
+  const prefix = before.slice(start).replace(/^[./:]+/, "");
+
+  if (/[A-Za-z]/.test(prefix)) {
     reading.prefixes.add(prefix);
   }
 }
