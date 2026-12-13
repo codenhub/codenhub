@@ -7,6 +7,7 @@ import {
   lazy,
   Suspense,
   use,
+  useLayoutEffect,
   type ComponentType,
   type ReactNode,
 } from "react";
@@ -22,6 +23,7 @@ import {
   useBlocker,
   useMatch,
   useNavigate,
+  useRouter,
   usePendingLocation,
   useRoute,
   useRouterState,
@@ -144,6 +146,23 @@ describe("RouterProvider", () => {
     expect(isFinished).toBe(true);
   });
 
+  it("keeps the page on screen when another navigation goes to a lazy route still loading", async () => {
+    let load = (_module: { default: ComponentType }): void => {};
+    const Lazy = lazy(() => new Promise<{ default: ComponentType }>((resolve) => (load = resolve)));
+    const router = createRouter({ routes: [route("/", { component: Home }), route("/slow", { component: Lazy })] });
+    // A boundary above the routes, as an app has, which an urgent render of the lazy route would show.
+    render(createElement(Suspense, { fallback: "loading" }, createElement(RouterProvider, { router })));
+    await act(async () => {
+      void navigation.navigate("/slow");
+    });
+    await act(async () => {
+      void navigation.navigate("/slow#section");
+    });
+    expect(text()).toBe("home");
+    await act(async () => load({ default: () => "slow" }));
+    expect(text()).toBe("slow");
+  });
+
   it("finishes a navigation still rendering when unmounted", async () => {
     const Lazy = lazy(() => new Promise<{ default: ComponentType }>(() => {}));
     provide([route("/", { component: Home }), route("/lazy", { component: Lazy })]);
@@ -215,6 +234,31 @@ describe("useRoute and useMatch", () => {
       "https://app.test/users/a%2Fb?q=ann&page=3#top",
       "https://app.test/users/a%2Fb?q=ann#top",
     ]);
+  });
+
+  it("sets the search values of the page shown when a child's layout effect calls setSearch", async () => {
+    const Tab = ({ id, setSearch }: { id: string; setSearch: (update: object) => Promise<boolean> }): ReactNode => {
+      useLayoutEffect(() => {
+        if (id === "2") {
+          void setSearch({ tab: "posts" });
+        }
+      }, [id, setSearch]);
+      return id;
+    };
+    const Note = (): ReactNode => {
+      const { params, setSearch } = useRoute("/notes/:id" as never) as never as {
+        params: { id: string };
+        setSearch: (update: object) => Promise<boolean>;
+      };
+      return createElement(Tab, { id: params.id, setSearch });
+    };
+    provide([route("/notes/:id", { component: Note, search: (params) => ({ tab: params.get("tab") ?? "profile" }) })]);
+    await go("/notes/1");
+    // The child's navigation starts before this one finishes, which it aborts.
+    await act(async () => {
+      void navigation.navigate("/notes/2");
+    });
+    expect(navigation.currentEntry.url).toBe("https://app.test/notes/2?tab=posts");
   });
 
   it("gives a search function the values of the route that calls it, keeping those only routes below it read", async () => {
@@ -302,6 +346,7 @@ describe("useRoute and useMatch", () => {
     ["useRoute", () => useRoute("/")],
     ["useMatch", () => useMatch("/")],
     ["useNavigate", () => useNavigate()],
+    ["useRouter", () => useRouter()],
     ["useBlocker", () => useBlocker(true)],
   ])("%s throws router.missing_provider outside a provider", (_name, use) => {
     render(createElement(probe(use)));
@@ -368,6 +413,21 @@ describe("lazyRoute", () => {
   });
 });
 
+describe("layout data", () => {
+  it("reads a layout's data from its index route, which shares its pattern", async () => {
+    provide([
+      route("/", { component: Home }),
+      route("/notes/:id", {
+        component: Outlet,
+        load: ({ params }) => `note ${(params as { id: string }).id}`,
+        children: [route("/", { component: () => useRoute("/notes/:id" as never).data as string })],
+      }),
+    ]);
+    await go("/notes/4");
+    expect(text()).toBe("note 4");
+  });
+});
+
 describe("errorComponent", () => {
   const Failed = ({ error, retry }: RouteErrorProps): ReactNode =>
     createElement("button", { type: "button", onClick: retry }, `failed: ${(error as Error).message}`);
@@ -427,6 +487,47 @@ describe("errorComponent", () => {
     await act(async () => container.querySelector("button")?.click());
     await vi.waitFor(() => expect(text()).toBe("layout:notes"));
     expect(navigation.historyUrls).toEqual(["https://app.test/", "https://app.test/notes"]);
+  });
+
+  it("loads the page again on retry through the router's own Navigation API", async () => {
+    vi.stubGlobal("navigation", undefined);
+    const own = new FakeNavigation("https://app.test/notes");
+    let calls = 0;
+    const router = createRouter({
+      routes: failingTree(() => {
+        calls += 1;
+        if (calls === 1) {
+          throw new Error("offline");
+        }
+        return "notes";
+      }),
+      navigation: asNavigation(own),
+    });
+    const reload = vi.fn();
+    vi.stubGlobal("location", { ...globalThis.location, reload });
+    render(createElement(RouterProvider, { router }));
+    await vi.waitFor(() => expect(text()).toBe("layout:failed: offline"));
+    await act(async () => container.querySelector("button")?.click());
+    await vi.waitFor(() => expect(text()).toBe("layout:notes"));
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it("falls back to the provider's errorComponent for a route without its own", async () => {
+    const router = createRouter({
+      routes: [
+        route("/", { component: Home }),
+        route("/notes", {
+          component: () => {
+            throw new Error("broken");
+          },
+        }),
+      ],
+    });
+    render(createElement(RouterProvider, { router, errorComponent: Failed }));
+    await go("/notes");
+    expect(text()).toBe("failed: broken");
+    await go("/");
+    expect(text()).toBe("home");
   });
 
   it("renders a route without load again on retry", async () => {
@@ -502,6 +603,37 @@ describe("Link", () => {
       expect(preload).toHaveBeenCalledOnce();
       expect(preload).toHaveBeenCalledWith(expect.objectContaining({ params: { id: "2" } }));
     });
+  });
+
+  it("preloads for a mouse only once it rests on the link", () => {
+    vi.useFakeTimers();
+    try {
+      const preload = vi.fn();
+      const Page = (): ReactNode =>
+        createElement(Link as ComponentType<Record<string, unknown>>, { to: "/users/:id", params: { id: "2" } }, "go");
+      render(
+        createElement(RouterProvider, {
+          router: createRouter({ routes: [route("/", { component: Page }), route("/users/:id", { preload })] }),
+        }),
+      );
+      const link = container.querySelector("a");
+      const pointer = (type: string, relatedTarget: Element | null): MouseEvent =>
+        Object.assign(new MouseEvent(type, { bubbles: true, relatedTarget }), { pointerType: "mouse" });
+      act(() => {
+        link?.dispatchEvent(pointer("pointerover", document.body));
+        vi.advanceTimersByTime(30);
+        link?.dispatchEvent(pointer("pointerout", document.body));
+        vi.advanceTimersByTime(100);
+      });
+      expect(preload).not.toHaveBeenCalled();
+      act(() => {
+        link?.dispatchEvent(pointer("pointerover", document.body));
+        vi.advanceTimersByTime(50);
+      });
+      expect(preload).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("renders the route's href without default search values, marking the current page", () => {
@@ -842,6 +974,21 @@ describe("usePendingLocation", () => {
   it("throws router.missing_provider outside RouterProvider", () => {
     render(createElement(probe(() => usePendingLocation())));
     expect(text()).toBe("error router.missing_provider");
+  });
+});
+
+describe("useRouter", () => {
+  it("returns the provided router", () => {
+    let seen: unknown;
+    const router = provide([
+      route("/", {
+        component: () => {
+          seen = useRouter();
+          return null;
+        },
+      }),
+    ]);
+    expect(seen).toBe(router);
   });
 });
 

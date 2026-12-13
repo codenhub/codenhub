@@ -6,7 +6,7 @@ order: 2
 
 # Use the router with React
 
-`@codenhub/router/react` renders the routes you declared and gives components typed access to them. `Link`, `Outlet`, and the hooks `useRoute`, `useMatch`, `useNavigate`, and `useBlocker` must be rendered inside `RouterProvider`; outside it, they throw a `RouterError` with the code `router.missing_provider`.
+`@codenhub/router/react` renders the routes you declared and gives components typed access to them. `Link`, `Outlet`, and the hooks `useRoute`, `useMatch`, `useRouter`, `useNavigate`, and `useBlocker` must be rendered inside `RouterProvider`; outside it, they throw a `RouterError` with the code `router.missing_provider`.
 
 ## Rendering routes
 
@@ -39,6 +39,8 @@ function Note() {
 
 It also returns `data`, what the route's [`load`](routes.md#loading-data) returned, such as a promise to read with `use()`; `pathname`, the path without the [base path](navigation.md#apps-under-a-base-path); and `hash`, the fragment with its `#` or `""`.
 
+A layout and its `/` child share a pattern: with `/notes/:id` rendering `NoteLayout`, and `/` and `/edit` below it, the page at `/notes/42` is the `/` child, whose full pattern is `/notes/:id` too. `useRoute("/notes/:id").data` reads the level of that pattern that has a `load` hook, so a layout's data reads the same from the layout, its index page, and anything they render, and its type is the layout's `load` result, not `undefined`.
+
 ### Updating search values
 
 `setSearch` from the same hook navigates to the page on screen with new search values. Give it the values to change, and the others stay as they are; the page's params and fragment stay too:
@@ -50,7 +52,9 @@ function NoteFilter() {
 }
 ```
 
-Called from a layout, as here, it keeps the page below the layout: typing in the filter on `/notes/42` stays on `/notes/42`. `replace: true` keeps the filter from adding a history entry per keystroke, and the input keeps its focus, since the path does not change. A value set to `undefined` is removed, and one set to its default is left out of the URL.
+Called from a layout, as here, it keeps the page below the layout: typing in the filter on `/notes/42` stays on `/notes/42`. `replace: true` keeps the filter from adding a history entry per keystroke, and the input keeps its focus, since the path does not change. When no `load` reads the values that changed, the page renders at once rather than in a [transition](#lazy-routes-scroll-and-focus), so the input keeps its caret and every character typed. A value set to `undefined` is removed, and one set to its default is left out of the URL.
+
+`setSearch` keeps its identity from one navigation to the next, since it reads the route on screen when it is called, so an effect may list it in its dependencies without running again on every change it makes.
 
 Give it a function to compute the next values from the current ones, such as a page counter on a list whose `search` function reads `page` as a number. The function receives the values of the route whose hook it came from, and values only the routes below it read stay as they are:
 
@@ -70,7 +74,7 @@ function NoteList() {
 }
 ```
 
-A component that renders on many routes and cannot name one, such as breadcrumbs or a page title, reads the whole state with `useRouterState()`: `location`, and `matches`, the active route chain from the root route to the leaf. Fields an app adds to its routes are on each match's `route.options`:
+A component that renders on many routes and cannot name one, such as breadcrumbs or a page title, reads the whole state with `useRouterState()`: `location`, with the history entry's [`state`](navigation.md#navigating-from-code) as `location.state`, and `matches`, the active route chain from the root route to the leaf. Fields an app adds to its routes are on each match's `route.options`:
 
 ```tsx
 import type { AnyRoute } from "@codenhub/router";
@@ -106,7 +110,7 @@ Both hooks read `search` when they are called, so they throw whatever the route'
 
 A menu usually highlights its section on every page inside it, not only on the section's own page. For that, a link also carries `data-active` while the current page is its page or any page below it, so a link to `/notes` is active on `/notes/42` too, and `nav a[data-active]` highlights the section. A link to the root (`/`) would be active everywhere, so it is active only on the root itself. Search values count the same way as for `aria-current`.
 
-Pointing at a link or focusing it calls the `preload` functions of the routes it leads to, as [Loading ahead](routes.md#loading-ahead) describes. Your own `onPointerEnter` and `onFocus` handlers still run.
+Resting the mouse on a link for 50 ms, touching it, or focusing it calls the `preload` and `load` functions of the routes it leads to, as [Loading ahead](routes.md#loading-ahead) describes; a mouse that only passes over it starts nothing. Your own `onPointerEnter`, `onPointerLeave`, and `onFocus` handlers still run.
 
 Building the `href` throws `router.invalid_target` while rendering when a param cannot be part of a URL: `.` and `..`, which browsers read as "this folder" and "the parent folder", and text with unpaired UTF-16 surrogates. When param values come from users, such as usernames, reject those values where you accept them, or the page showing the link fails up to the nearest error boundary.
 
@@ -132,7 +136,25 @@ function NewNoteButton() {
 }
 ```
 
-[Navigation and blocking](navigation.md#navigating-from-code) covers what `navigate` resolves to.
+[Navigation and blocking](navigation.md#navigating-from-code) covers what `navigate` resolves to, and navigating to a stored URL.
+
+`useRouter()` returns the router itself, the one given to `RouterProvider`, typed as the registered router. Reach for it to call what `useNavigate` does not cover, such as `invalidate()` once a save changed data several pages show, and in components that tests render, where the router a test provides is not the one the app's module created:
+
+```tsx
+function RenameNote({ note }: { note: Note }) {
+  const router = useRouter();
+  return (
+    <button
+      onClick={async () => {
+        await renameNote(note.id, prompt("New title") ?? note.title);
+        await router.invalidate();
+      }}
+    >
+      Rename
+    </button>
+  );
+}
+```
 
 ## Lazy routes, scroll, and focus
 
@@ -144,7 +166,7 @@ const Settings = lazy(() => import("./settings"));
 route("/settings/:section?", { component: Settings });
 ```
 
-To start loading the code before the click, use `lazyRoute` instead, and `<Link>` starts the import as soon as the user points at the link. It also reloads the page once when the import fails after a deploy, as [Loading ahead](routes.md#loading-ahead) describes:
+To start loading the code before the click, use `lazyRoute` instead, and `<Link>` starts the import as soon as the user rests the mouse on the link, touches it, or focuses it. It also reloads the page once when the import fails after a deploy, as [Loading ahead](routes.md#loading-ahead) describes:
 
 ```tsx
 import { lazyRoute } from "@codenhub/router/react";
@@ -152,7 +174,9 @@ import { lazyRoute } from "@codenhub/router/react";
 route("/settings/:section?", { ...lazyRoute(() => import("./settings")) });
 ```
 
-The router renders each navigation in a transition. While the settings page loads, or a promise its component reads with `use()` waits, the current page stays on screen instead of flashing a fallback, and the browser shows its own loading indicator, as it does for a page loaded from the server. The first page load is not a transition, so put a `<Suspense>` boundary around `RouterProvider`, or inside a layout around its `<Outlet />`, to show something while the first page loads.
+A lazy module whose component calls a typed hook, such as `useRoute`, needs the component's return type written, such as `function Settings(): ReactNode`: the router's types reach that module through the `import()`, so without it TypeScript reports that the routes and the router reference themselves (TS7022).
+
+The router renders each navigation in a transition. While the settings page loads, or a promise its component reads with `use()` waits, the current page stays on screen instead of flashing a fallback, and the browser shows its own loading indicator, as it does for a page loaded from the server. The first page load is not a transition, so put a `<Suspense>` boundary around `RouterProvider`, or inside a layout around its `<Outlet />`, to show something while the first page loads. Neither is a navigation that stays on the same path and shows the same routes with the same data, such as a filter bound to the URL: nothing in it can suspend, and in a transition a controlled input bound to the URL would lose its caret and the characters typed while it rendered, so it renders at once.
 
 To show progress in the page as well, `usePendingLocation()` returns where a navigation is going while its page renders, and `null` otherwise:
 
@@ -183,6 +207,8 @@ A navigation finishes only once the new page has rendered. Only then does the br
 - Focus moves to the start of the document, or to an element with `autofocus`, so keyboard and screen reader users start reading the new page from the top.
 - A navigation that stays on the same path, such as a filter writing `?q=` as the user types, keeps the scroll position and focus, so the input being typed in stays focused.
 
+The browser restores the scroll position of the document only. An element that scrolls on its own, such as a note list in an `overflow: auto` sidebar, does not get its position back on Back and Forward. Where that matters, save the element's `scrollTop` yourself, such as in `sessionStorage` keyed by the page, and set it again once the page renders.
+
 `params` and `search` keep their identity while their values stay the same, so an effect that depends on them, such as one that fetches the filtered list, runs again only when they change.
 
 The router does not announce the new page or change `document.title`. Set the title in each page, for example with React 19's `<title>` element, so screen readers and the browser history name the page.
@@ -205,7 +231,7 @@ function NoteFailed({ error, retry }: RouteErrorProps) {
 route("/:id", { component: Note, errorComponent: NoteFailed, load: ({ params, signal }) => fetchNote(params.id, { signal }) });
 ```
 
-The error component shows until the next navigation, so following a link away from a failed page shows the new page. `retry()` loads the page again, running its `load` hooks, and renders it in place of the error. `error` is whatever was thrown, so don't show it to the user as is. Without an `errorComponent`, an error reaches the nearest error boundary of your own, which stays on its error after a navigation unless you reset it.
+The error component shows until the next navigation, so following a link away from a failed page shows the new page. `retry()` loads the page again, running its `load` hooks, and renders it in place of the error. `error` is whatever was thrown, so don't show it to the user as is. To catch what no route catches, give `RouterProvider` an `errorComponent` too, such as `<RouterProvider router={router} errorComponent={AppFailed} />`; it takes the same props and shows in place of every route. Without any `errorComponent`, an error reaches the nearest error boundary of your own, which stays on its error after a navigation unless you reset it.
 
 ## Animated page changes
 
@@ -225,7 +251,7 @@ function Layout() {
 }
 ```
 
-`<ViewTransition>` needs React 19.3 or later, and a browser with view transitions; a browser without them changes the page at once. Its props and CSS customize the animation, as React's documentation describes.
+`<ViewTransition>` needs React 19.3 or later, and a browser with view transitions; a browser without them changes the page at once. A navigation that [renders at once](#lazy-routes-scroll-and-focus), such as a filter typed into an input, is not a transition, so it does not animate. Its props and CSS customize the animation, as React's documentation describes.
 
 Each navigation's transition is named after how it moved through the history: `navigation-push` for a new page, `navigation-replace`, `navigation-back`, and `navigation-forward`. Map them to your own classes to slide pages the way the user went:
 
@@ -267,4 +293,6 @@ await act(async () => {
 expect(await done).toBe(true);
 ```
 
-It starts at the given path on `http://localhost`, and its `navigate()`, `back()`, `forward()`, and `reload()` behave as the browser's do for the router. jsdom does not follow link clicks, so navigate from the test instead of clicking a `<Link>`.
+It starts at the given path on `http://localhost`, and its `navigate()`, `back()`, `forward()`, and `reload()` behave as the browser's do for the router. While a router is started on it, it also follows a plain left click on a same-origin link in the document, as a browser does, so a test can click a `<Link>` and await what the page shows next. A click a handler prevented, a click with a modifier key, a `download` link, and a link with another `target` are left alone, as the browser would leave them to someone else.
+
+A component that calls `useRouter()` or `useNavigate()` gets the router the test gave `RouterProvider`, so a test can count on its own router and its own `context`, such as an API client that answers from memory: `createRouter({ routes, navigation, context: { api: fakeApi } })`.

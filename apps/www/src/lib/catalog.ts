@@ -1,4 +1,4 @@
-import { packageDemoUrl, packageDocsUrl, packageGithubUrl, packageNpmUrl } from "@codenhub/app-shell/package-links";
+import { packageDemoUrl, packageDocsUrl, packageGithubUrl, packageNpmUrl } from "@codenhub/site/package-links";
 import {
   buildPackageDefinitions,
   buildPublicPackageSummaries,

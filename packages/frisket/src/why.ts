@@ -6,8 +6,10 @@ import path from "node:path";
 
 import { readFiles } from "@codenhub/file-scanner";
 
+import { addBuilt, type Built, keepName } from "./built.ts";
 import { NOTHING, type Shown, shownByKeep } from "./claims.ts";
 import { findClasses } from "./classes.ts";
+import { camelCaseOf, type ModuleReads } from "./modules.ts";
 import { type LanguageTable, type Reading, readBuiltIn, readWith } from "./readers.ts";
 import type { DroppedSelector } from "./report.ts";
 import {
@@ -163,9 +165,11 @@ export interface SourceOutcome {
   readonly name: string;
   /** Whether it is a `css()` stylesheet, whose classes a `keep` pattern keeps; a package source's it does not. */
   readonly isStylesheet: boolean;
-  /** Each selector it kept, as written and as it matches. */
-  readonly kept: readonly { readonly selector: string; readonly resolved: string }[];
+  /** Each selector it kept, as written and as it matches, and the `frisket keep` comment that kept it, with its line. */
+  readonly kept: readonly { readonly selector: string; readonly resolved: string; readonly comment?: string }[];
   readonly dropped: readonly DroppedSelector[];
+  /** For a CSS module, each file that imports it and the classes it reads, `"all"` when it uses the whole object. */
+  readonly importers?: readonly { readonly file: string; readonly reads: ModuleReads }[];
 }
 
 /** What a build decided, for `explain` to answer from. */
@@ -194,10 +198,13 @@ export function explain(query: Query, evidence: Evidence): string[] {
   let isAnyAsked = false;
 
   for (const source of evidence.sources) {
-    for (const { selector, resolved } of source.kept) {
+    for (const { selector, resolved, comment } of source.kept) {
       if (isAsked(selector, resolved)) {
         isAnyAsked = true;
-        lines.push(`${source.name}: ${selector} kept`, ...where.needed(resolved, source));
+        lines.push(
+          `${source.name}: ${selector} kept`,
+          ...(comment === undefined ? where.needed(resolved, source) : [`  kept by ${comment}`]),
+        );
       }
     }
     for (const { selector, missing } of source.dropped) {
@@ -274,6 +281,15 @@ class Where {
     if (entry !== undefined) {
       lines.push(`${mark} from keep ${entry}`);
     }
+    if (name.role === "class") {
+      for (const source of this.#evidence.sources) {
+        const importers = this.#importersReading(name.name, source);
+
+        if (importers !== undefined) {
+          lines.push(`${mark} read from ${source.name} in ${importers}`);
+        }
+      }
+    }
 
     const always = alwaysThere(name);
 
@@ -281,7 +297,7 @@ class Where {
       lines.push(`${mark} ${always}`);
     }
     if (lines.length === 0) {
-      lines.push(`${mark} not found`);
+      lines.push(`${mark} not found`, ...this.#builtLines(name));
     }
     if (name.role === "class") {
       const claimants = this.#evidence.claimants(name.name);
@@ -295,7 +311,8 @@ class Where {
   }
 
   // For a selector kept, where each name it needed came from, or that its source kept the class itself.
-  needed(resolved: string, { name: source, isStylesheet }: SourceOutcome): string[] {
+  needed(resolved: string, outcome: SourceOutcome): string[] {
+    const { name: source, isStylesheet } = outcome;
     const present: ClassSet = { has: (name) => this.#isClassPresent(name, isStylesheet) };
     const lacking = new Set(missingFrom(resolved, present, this.#evidence.found));
     const inside = this.#insideEntryOf(resolved);
@@ -304,7 +321,11 @@ class Where {
 
     return namesIn(resolved).flatMap((name) => {
       const mark = markOf(name);
+      const importers = name.role === "class" ? this.#importersReading(name.name, outcome) : undefined;
 
+      if (importers !== undefined) {
+        return [`  ${mark} read in ${importers}`];
+      }
       if (lacking.has(mark)) {
         return [`  ${mark} kept by ${source}`];
       }
@@ -323,6 +344,23 @@ class Where {
     });
   }
 
+  /* The files that import `source`, a CSS module, and read `name`, by its
+     own name, in camelCase, or by using the whole object, as a list to print. */
+  #importersReading(name: string, { importers = [] }: SourceOutcome): string | undefined {
+    const files = importers
+      .filter(({ reads }) => reads === "all" || reads.has(name) || reads.has(camelCaseOf(name)))
+      .map(({ file, reads }) => {
+        const shownAs = path.relative(this.#evidence.cwd, path.resolve(this.#evidence.cwd, file)).replaceAll("\\", "/");
+
+        return reads === "all" ? `${shownAs} (the whole object)` : shownAs;
+      });
+    const more = files.length - FILES_SHOWN;
+
+    return files.length === 0
+      ? undefined
+      : `${files.slice(0, FILES_SHOWN).join(", ")}${more > 0 ? ` and ${more} more file${more === 1 ? "" : "s"}` : ""}`;
+  }
+
   #isClassPresent(name: string, isPatternKept: boolean): boolean {
     return this.#presentClasses.has(name) || this.#keepEntryOf({ role: "class", name }, isPatternKept) !== undefined;
   }
@@ -333,6 +371,38 @@ class Where {
     return this.#evidence.files.filter(({ shown, showsUnclaimed: unclaimed }) =>
       role === "class" ? unclaimed || shown.classes.has(name) : shown.names.has(marked),
     );
+  }
+
+  // For a class not found, the files that build a class name its name starts with at runtime.
+  #builtLines({ role, name }: SelectorName): string[] {
+    if (role !== "class") {
+      return [];
+    }
+
+    const built: Built = new Map();
+
+    for (const { file, shown } of this.#evidence.files) {
+      addBuilt(built, file, shown.prefixes);
+    }
+
+    return [...built]
+      .filter(([prefix]) => name.length > prefix.length && name.startsWith(prefix))
+      .toSorted(([a], [b]) => b.length - a.length)
+      .map(([prefix, files]) => {
+        const named = [...files]
+          .map((file) =>
+            path.relative(this.#evidence.cwd, path.resolve(this.#evidence.cwd, file)).replaceAll("\\", "/"),
+          )
+          .toSorted();
+        const listed = named.slice(0, FILES_SHOWN).join(", ");
+        const more = named.length - FILES_SHOWN;
+        const where = more > 0 ? `${listed} and ${more} more file${more === 1 ? "" : "s"}` : listed;
+
+        return (
+          `${where} ${named.length === 1 ? "builds" : "build"} class names that start with ${JSON.stringify(prefix)} ` +
+          `at runtime; if ${named.length === 1 ? "it builds" : "one builds"} this one, add ${JSON.stringify(`.${keepName(name)}`)} to keep`
+        );
+      });
   }
 
   // `file:line`, the file relative to the working directory, and the line where it first shows `name`.

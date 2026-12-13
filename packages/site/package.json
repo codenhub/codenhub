@@ -1,0 +1,50 @@
+{
+  "name": "@codenhub/site",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Shared chrome, theme handling, and SEO helpers for the CodenHub deploy surfaces.",
+  "type": "module",
+  "exports": {
+    "./layouts/base-layout.astro": "./src/layouts/base-layout.astro",
+    "./components/site-header.astro": "./src/components/site-header.astro",
+    "./components/site-footer.astro": "./src/components/site-footer.astro",
+    "./components/status-badge.astro": "./src/components/status-badge.astro",
+    "./components/theme-toggle.astro": "./src/components/theme-toggle.astro",
+    "./components/search-palette.astro": "./src/components/search-palette.astro",
+    "./components/language-menu.astro": "./src/components/language-menu.astro",
+    "./components/locale-redirect.astro": "./src/components/locale-redirect.astro",
+    "./package-grid": "./src/package-grid.ts",
+    "./package-links": "./src/package-links.ts",
+    "./copy-feedback": "./src/copy-feedback.ts",
+    "./popover-menu": "./src/popover-menu.ts",
+    "./remark-alerts": "./src/remark-alerts.ts",
+    "./search": "./src/search/search.ts",
+    "./locales": "./src/locales.ts",
+    "./messages": "./src/messages.ts",
+    "./nav": "./src/nav.ts",
+    "./theme": "./src/theme.ts",
+    "./site-config": "./src/site-config.ts",
+    "./seo": "./src/seo.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "test:watch": "vitest",
+    "typecheck": "astro-check"
+  },
+  "dependencies": {
+    "@codenhub/icons": "workspace:*",
+    "@codenhub/kbd": "workspace:*",
+    "@codenhub/styles": "workspace:*",
+    "@codenhub/tools": "workspace:*"
+  },
+  "devDependencies": {
+    "@astrojs/check": "catalog:",
+    "@types/node": "catalog:",
+    "@vitest/coverage-v8": "catalog:",
+    "astro": "catalog:",
+    "jsdom": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

@@ -10,8 +10,10 @@ import {
   createElement,
   lazy,
   startTransition,
+  useCallback,
   useContext,
   useEffect,
+  useInsertionEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -29,7 +31,6 @@ import * as React from "react";
 
 import { isEqual } from "./equal";
 import { RouterError } from "./errors";
-import type { PathParams } from "./pattern";
 import type {
   AnyRouter,
   BlockedNavigation,
@@ -42,6 +43,7 @@ import type {
   RouterState,
   RouteTarget,
   RouteData,
+  RouteParams,
   RouteSearch,
   SearchUpdate,
   TargetOptions,
@@ -64,7 +66,7 @@ declare module "./types" {
 export interface RouteErrorProps {
   /** What was thrown. */
   readonly error: unknown;
-  /** Loads the page again, running its `load` hooks, and renders it in place of the error. */
+  /** Loads the page again, as `router.reload()` does, and renders it in place of the error. */
   readonly retry: () => Promise<void>;
 }
 
@@ -81,7 +83,7 @@ const LevelContext = createContext(-1);
 const missingProvider = (caller: string): RouterError =>
   new RouterError("router.missing_provider", `${caller} must be rendered inside <RouterProvider>.`);
 
-const useRouter = (caller: string): AnyRouter => {
+const useRouterContext = (caller: string): AnyRouter => {
   const router = useContext(RouterContext);
   if (router === null) {
     throw missingProvider(caller);
@@ -97,7 +99,7 @@ const useStateContext = (caller: string): RouterState => {
   return state;
 };
 
-const renderLevel = (state: RouterState, index: number): ReactNode => {
+const renderLevel = (router: AnyRouter, state: RouterState, index: number): ReactNode => {
   const match = state.matches[index];
   if (match === undefined) {
     return null;
@@ -109,11 +111,12 @@ const renderLevel = (state: RouterState, index: number): ReactNode => {
     { value: index },
     errorComponent === undefined
       ? element
-      : createElement(RouteErrorBoundary, { location: state.location, fallback: errorComponent }, element),
+      : createElement(RouteErrorBoundary, { router, location: state.location, fallback: errorComponent }, element),
   );
 };
 
 interface BoundaryProps {
+  readonly router: AnyRouter;
   readonly location: RouterLocation | null;
   readonly fallback: ComponentType<RouteErrorProps>;
   readonly children?: ReactNode;
@@ -137,20 +140,11 @@ class RouteErrorBoundary extends Component<BoundaryProps, BoundaryState> {
   }
 
   retry = async (): Promise<void> => {
-    const { location } = this.props;
-    const navigation = globalThis.navigation;
-    if (location === null || navigation === undefined) {
-      globalThis.location?.reload();
-      return;
-    }
+    const { location, router } = this.props;
     // The router loads the page again, and its new location clears the error. A page without `load` keeps its
-    // location, so the error is cleared here once the navigation is done.
-    try {
-      await navigation.navigate(location.url.href, { history: "replace" }).finished;
-    } catch {
-      // A blocker or a newer navigation cancelled it; the error stays until the next one.
-    }
-    if (this.props.location === location) {
+    // location, so the error is cleared here once the reload is done; a blocker or a newer navigation that
+    // cancelled it leaves the error until the next one.
+    if ((await router.reload()) && this.props.location === location) {
       this.setState({ failure: null });
     }
   };
@@ -195,9 +189,29 @@ interface FollowedState {
   readonly pendingLocation: RouterLocation | null;
 }
 
+// What a level shows: its data, or the error its `load` threw.
+const shownData = (match: RouteMatch): unknown => {
+  try {
+    return match.data;
+  } catch (error) {
+    return error;
+  }
+};
+
+// Whether a state shows the same routes with the same data as the one before, on the same pathname.
+const isSamePage = (before: RouterState, after: RouterState): boolean =>
+  before.location !== null &&
+  before.location.pathname === after.location?.pathname &&
+  before.matches.length === after.matches.length &&
+  after.matches.every((match, index) => {
+    const shown = before.matches[index];
+    return shown?.route === match.route && shownData(shown) === shownData(match);
+  });
+
 /**
  * Follows a router's state. A location change renders in a transition, so a lazy route keeps the current
- * page on screen while it loads, and the navigation finishes once the new route has committed.
+ * page on screen while it loads, and the navigation finishes once the new route has committed. A change that
+ * keeps the page and its data, such as of a search value nothing loads from, renders at once instead.
  */
 const useFollowedState = (router: AnyRouter): FollowedState => {
   // Paired with its router, so a new router never renders with the last one's state before its effect runs.
@@ -209,6 +223,8 @@ const useFollowedState = (router: AnyRouter): FollowedState => {
   const pendingLocation = pendingAt?.router === router ? pendingAt.location : null;
   const pending = useRef<PendingRender[]>([]);
   const seen = useRef(state);
+  // The state on screen, which a lazy route still loading in a transition has not replaced yet.
+  const committed = useRef(state);
 
   useEffect(() => {
     const unsubscribe = router.subscribe((next, kind) => {
@@ -220,6 +236,12 @@ const useFollowedState = (router: AnyRouter): FollowedState => {
       }
       return new Promise<void>((resolve) => {
         pending.current.push({ state: next, resolve });
+        if (isSamePage(committed.current, next)) {
+          // Only search values or the hash changed and nothing loads, so nothing suspends: rendered at once, as an
+          // input bound to the URL needs to keep what the user types and where the caret is.
+          setCurrent({ router, state: next });
+          return;
+        }
         setPendingAt({ router, location: next.location });
         startTransition(() => {
           tagTransition(kind);
@@ -241,6 +263,7 @@ const useFollowedState = (router: AnyRouter): FollowedState => {
   }, [router]);
 
   useLayoutEffect(() => {
+    committed.current = state;
     // React may skip a superseded transition, so a commit also finishes every navigation before it.
     const index = pending.current.findIndex((render) => render.state === state);
     for (const render of pending.current.splice(0, index + 1)) {
@@ -255,22 +278,33 @@ const useFollowedState = (router: AnyRouter): FollowedState => {
 export interface RouterProviderProps {
   /** The router, from `createRouter`. */
   readonly router: AnyRouter;
+  /**
+   * Rendered in place of every route when one throws while rendering and no route above it has its own
+   * `errorComponent`, until the next navigation.
+   */
+  readonly errorComponent?: ComponentType<RouteErrorProps> | undefined;
 }
 
 /**
  * Starts the router and renders its active route chain, from the root route's component down, each layout
  * rendering the next level with `<Outlet />`. Renders nothing when no route matches.
- *
  */
-export function RouterProvider({ router }: RouterProviderProps): ReactNode {
+export function RouterProvider({ router, errorComponent }: RouterProviderProps): ReactNode {
   const { state, pendingLocation } = useFollowedState(router);
+  const routes = renderLevel(router, state, 0);
   return createElement(
     RouterContext.Provider,
     { value: router },
     createElement(
       PendingContext.Provider,
       { value: pendingLocation },
-      createElement(StateContext.Provider, { value: state }, renderLevel(state, 0)),
+      createElement(
+        StateContext.Provider,
+        { value: state },
+        errorComponent === undefined
+          ? routes
+          : createElement(RouteErrorBoundary, { router, location: state.location, fallback: errorComponent }, routes),
+      ),
     ),
   );
 }
@@ -281,8 +315,9 @@ export function RouterProvider({ router }: RouterProviderProps): ReactNode {
  * @throws {RouterError} `router.missing_provider` outside `RouterProvider`.
  */
 export function Outlet(): ReactNode {
+  const router = useRouterContext("<Outlet>");
   const state = useStateContext("<Outlet>");
-  return renderLevel(state, useContext(LevelContext) + 1);
+  return renderLevel(router, state, useContext(LevelContext) + 1);
 }
 
 /** What {@link lazyRoute} returns, to spread into a route's options. */
@@ -356,8 +391,11 @@ export function lazyRoute(importer: () => Promise<{ default: ComponentType }>): 
 
 /** What {@link useRoute} returns. Every value is URL-derived input. */
 export interface ActiveRoute<P extends string> {
-  /** Percent-decoded params; `*` holds the rest of the path still percent-encoded. */
-  readonly params: PathParams<P>;
+  /**
+   * Percent-decoded params, as the routes' `params` parsed them; `*` holds the rest of the path still
+   * percent-encoded.
+   */
+  readonly params: RouteParams<RegisteredRouter, P>;
   /** The search values of the route and its parents. */
   readonly search: RouteSearch<RegisteredRouter, P>;
   /**
@@ -390,49 +428,70 @@ export interface SearchOptions {
 type Updater = (current: Readonly<Record<string, unknown>>) => Readonly<Record<string, unknown>>;
 
 const useActiveRoute = <P extends string>(pattern: P, caller: string): ActiveRoute<P> | null => {
-  const router = useRouter(caller);
+  const router = useRouterContext(caller);
   const state = useStateContext(caller);
   const match = state.matches.findLast((candidate) => candidate.pattern === pattern);
+  // A layout and its index route share a pattern, so the data is the deepest one's that has a `load` hook.
+  const loaded =
+    state.matches.findLast(
+      (candidate) =>
+        candidate.pattern === pattern && (candidate.route.options as { load?: unknown }).load !== undefined,
+    ) ?? match;
   const leaf = state.matches.at(-1);
   const { location } = state;
+  // `setSearch` reads the route as it is when called, so it keeps its identity across navigations, and an effect
+  // that depends on it does not run again on every change it makes.
+  // Updated before any layout effect runs, as a child's layout effect may call it before this one's would.
+  const latest = useRef({ match, leaf, location });
+  useInsertionEffect(() => {
+    latest.current = { match, leaf, location };
+  });
+  const setSearch = useCallback<ActiveRoute<P>["setSearch"]>(
+    (update, options) => {
+      const { match, leaf, location } = latest.current;
+      if (match === undefined || leaf === undefined || location === null) {
+        return Promise.resolve(false);
+      }
+      const next = update as Updater | Readonly<Record<string, unknown>>;
+      // The page shown is the leaf's, so its pattern and params are kept, whichever level asks.
+      return (router.navigate as (to: string, target: object) => Promise<boolean>)(leaf.pattern, {
+        ...options,
+        params: leaf.params,
+        hash: location.hash,
+        search: (current: Readonly<Record<string, unknown>>) => {
+          if (typeof next !== "function") {
+            return { ...current, ...next };
+          }
+          // The function is typed by this route, so it gets this route's values, which a child may
+          // override with another type; the values only routes below it read are kept as they are.
+          const own = match.search;
+          const result = next(own);
+          // Keys keep their order in the URL; a key of this route the function leaves out is dropped.
+          const kept = Object.entries(current).filter(
+            ([key]) => !Object.hasOwn(own, key) || Object.hasOwn(result, key),
+          );
+          return Object.assign(Object.fromEntries(kept), result);
+        },
+      });
+    },
+    [router],
+  );
   return useMemo(() => {
     if (match === undefined || leaf === undefined || location === null) {
       return null;
     }
     return {
-      params: match.params as PathParams<P>,
+      params: match.params as RouteParams<RegisteredRouter, P>,
       search: match.search as RouteSearch<RegisteredRouter, P>,
       // Read only when the component reads it, so a hook's error reaches the component that needs its data.
       get data() {
-        return match.data as RouteData<RegisteredRouter, P>;
+        return loaded?.data as RouteData<RegisteredRouter, P>;
       },
       pathname: location.pathname,
       hash: location.hash,
-      setSearch(update, options) {
-        const next = update as Updater | Readonly<Record<string, unknown>>;
-        // The page shown is the leaf's, so its pattern and params are kept, whichever level asks.
-        return (router.navigate as (to: string, target: object) => Promise<boolean>)(leaf.pattern, {
-          ...options,
-          params: leaf.params,
-          hash: location.hash,
-          search: (current: Readonly<Record<string, unknown>>) => {
-            if (typeof next !== "function") {
-              return { ...current, ...next };
-            }
-            // The function is typed by this route, so it gets this route's values, which a child may
-            // override with another type; the values only routes below it read are kept as they are.
-            const own = match.search;
-            const result = next(own);
-            // Keys keep their order in the URL; a key of this route the function leaves out is dropped.
-            const kept = Object.entries(current).filter(
-              ([key]) => !Object.hasOwn(own, key) || Object.hasOwn(result, key),
-            );
-            return Object.assign(Object.fromEntries(kept), result);
-          },
-        });
-      },
+      setSearch,
     };
-  }, [router, match, leaf, location]);
+  }, [setSearch, match, loaded, leaf, location]);
 };
 
 /**
@@ -491,12 +550,22 @@ export function usePendingLocation(): RouterLocation | null {
 }
 
 /**
+ * Returns the router `RouterProvider` was given, such as to call `invalidate()` after a save, or `href()` for a
+ * value built outside a link. In a test, it is the router the test provided, not one a module created.
+ *
+ * @throws {RouterError} `router.missing_provider` outside `RouterProvider`.
+ */
+export function useRouter(): RegisteredRouter {
+  return useRouterContext("useRouter()") as RegisteredRouter;
+}
+
+/**
  * Returns the router's `navigate`.
  *
  * @throws {RouterError} `router.missing_provider` outside `RouterProvider`.
  */
 export function useNavigate(): RegisteredRouter["navigate"] {
-  return useRouter("useNavigate()").navigate as RegisteredRouter["navigate"];
+  return useRouterContext("useNavigate()").navigate as RegisteredRouter["navigate"];
 }
 
 /**
@@ -508,7 +577,7 @@ export function useNavigate(): RegisteredRouter["navigate"] {
  * @returns The held navigation, with `proceed()` and `cancel()`, or `null`.
  */
 export function useBlocker(when: boolean | Blocker): BlockedNavigation | null {
-  const router = useRouter("useBlocker()");
+  const router = useRouterContext("useBlocker()");
   const state = useStateContext("useBlocker()");
   const latest = useRef(when);
   // The destination this blocker last held, which the router passes to `blocked` as the same object.
@@ -602,6 +671,9 @@ const sameSearch = (
   }
 };
 
+// How long, in milliseconds, a mouse stays on a link before it preloads, as an intent to follow it.
+const HOVER_DELAY = 50;
+
 const isPlainClick = (event: MouseEvent<HTMLAnchorElement>): boolean =>
   !event.defaultPrevented &&
   event.button === 0 &&
@@ -617,24 +689,32 @@ const isPlainClick = (event: MouseEvent<HTMLAnchorElement>): boolean =>
  * An `<a>` to a route. The router intercepts the click as it does for any link, so a link opened in a new
  * tab or copied works as a plain one. Sets `aria-current="page"` while its pathname is the current one, and
  * `data-active` while the current page is that pathname or lies below it, such as to highlight a menu section.
- * Pointing at it or focusing it runs the `preload` hooks of the routes it leads to, once per href.
+ * Resting the mouse on it for 50 ms, touching it, or focusing it preloads the routes it leads to, once per href.
  *
  * @throws {RouterError} `router.invalid_target` when the href cannot be built, and `router.missing_provider`
  *   outside `RouterProvider`.
  */
 export function Link<P extends RouteTarget>(props: LinkProps<P>): ReactNode {
-  const { to, params, search, hash, replace, state, onClick, onFocus, onPointerEnter, ...anchor } =
+  const { to, params, search, hash, replace, state, onClick, onFocus, onPointerEnter, onPointerLeave, ...anchor } =
     props as LinkProps<string>;
-  const router = useRouter("<Link>");
+  const router = useRouterContext("<Link>");
   const { location, matches } = useStateContext("<Link>");
   const href = router.href(to, { params, search, hash });
-  const target = location === null ? null : new URL(href, location.url);
-  const isActive =
-    location !== null &&
-    target !== null &&
-    isWithin(target.pathname, location.url.pathname, router.basePath || "/") &&
-    (search === undefined || sameSearch(router, target, matches, location.searchParams));
-  const isCurrent = isActive && pageSegments(target.pathname).length === pageSegments(location.url.pathname).length;
+  const hasSearch = search !== undefined;
+  // Matching the target again is the costly part, so it runs once per href and page shown, not on every render.
+  const { isActive, isCurrent } = useMemo(() => {
+    if (location === null) {
+      return { isActive: false, isCurrent: false };
+    }
+    const target = new URL(href, location.url);
+    const isWithinTarget =
+      isWithin(target.pathname, location.url.pathname, router.basePath || "/") &&
+      (!hasSearch || sameSearch(router, target, matches, location.searchParams));
+    return {
+      isActive: isWithinTarget,
+      isCurrent: isWithinTarget && pageSegments(target.pathname).length === pageSegments(location.url.pathname).length,
+    };
+  }, [router, href, location, matches, hasSearch]);
   // Without `replace` or `state`, the browser's own navigation is the router's, so nothing is handled here.
   const isHandled = replace === true || state !== undefined;
   // Once per href, so moving the pointer over a link again does not run its routes' preloads again.
@@ -645,6 +725,13 @@ export function Link<P extends RouteTarget>(props: LinkProps<P>): ReactNode {
       router.preload(to, { params, search, hash });
     }
   };
+  // A mouse passing over a link on its way elsewhere does not preload it: only one that stays on it.
+  const hovering = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const stopHovering = (): void => {
+    clearTimeout(hovering.current);
+    hovering.current = undefined;
+  };
+  useEffect(() => stopHovering, []);
   return createElement("a", {
     "aria-current": isCurrent ? "page" : undefined,
     "data-active": isActive ? "" : undefined,
@@ -653,7 +740,16 @@ export function Link<P extends RouteTarget>(props: LinkProps<P>): ReactNode {
     // The user is about to follow the link: pointing at it, touching it, or reaching it with the keyboard.
     onPointerEnter(event: PointerEvent<HTMLAnchorElement>) {
       onPointerEnter?.(event);
-      preload();
+      stopHovering();
+      if (event.pointerType === "mouse") {
+        hovering.current = setTimeout(preload, HOVER_DELAY);
+      } else {
+        preload();
+      }
+    },
+    onPointerLeave(event: PointerEvent<HTMLAnchorElement>) {
+      onPointerLeave?.(event);
+      stopHovering();
     },
     onFocus(event: FocusEvent<HTMLAnchorElement>) {
       onFocus?.(event);

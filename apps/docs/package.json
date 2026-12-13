@@ -18,8 +18,9 @@
   "devDependencies": {
     "@astrojs/check": "catalog:",
     "@astrojs/markdown-remark": "catalog:",
-    "@codenhub/app-shell": "workspace:*",
     "@codenhub/icons": "workspace:*",
+    "@codenhub/site": "workspace:*",
+    "@codenhub/style-system": "workspace:*",
     "@codenhub/styles": "workspace:*",
     "@codenhub/tools": "workspace:*",
     "@playwright/test": "catalog:",

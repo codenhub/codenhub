@@ -328,7 +328,7 @@ export default { sources: [css(${JSON.stringify(path.join(project, "widgets.css"
         { kind: "keyframes", name: "fade" },
       ],
     });
-    expect(stdout.at(-1)).toBe(`${file}: Dropped 2 selectors, 1 custom property and 1 @keyframes rule.`);
+    expect(stdout[1]).toBe(`${file}: Dropped 2 selectors, 1 custom property and 1 @keyframes rule.`);
 
     // A report the content names is never read back for the names it lists, and --report takes the config's place.
     expect(
@@ -581,6 +581,20 @@ export default { sources: [css(${JSON.stringify(path.join(project, "app.src.css"
     expect(css).not.toMatch(/card|unused/);
   });
 
+  it("reports how much of each stylesheet it kept, after the output's size", async () => {
+    await rm(path.join(project, "frisket.config.mjs"));
+    await writeFile(path.join(project, "site.css"), ".primary{color:green}.unused{color:gray}");
+
+    expect(await build("build", "site.css", "-c", "app/views/**/*.html", "-o", "app.css", "--no-minify")).toBe(0);
+
+    const { size } = await stat(path.join(project, "app.css"));
+
+    expect(stdout).toEqual([
+      `${path.join(project, "app.css")} ${size} bytes`,
+      "site.css: kept 21 of 40 bytes, 47% trimmed",
+    ]);
+  });
+
   it("adds each stylesheet the command names after the config's sources", async () => {
     await writeFile(path.join(project, "site.css"), ".primary{color:green}");
 
@@ -735,6 +749,29 @@ export default { sources: [css(${JSON.stringify(path.join(project, "app.src.css"
     ]);
   });
 
+  it("says which classes a file builds at runtime lost their rules, and stops once keep names them", async () => {
+    await writeFile(path.join(project, "widgets.css"), ".size-sm{a:b}.size-lg{a:b}.btn{a:b}");
+    await writeFile(path.join(project, "app", "size.js"), "export const size = (s) => `btn size-${s}`;\n");
+
+    expect(await build("build", "widgets.css", "-c", "app/**/*.{html,js}", "-o", "app.css")).toBe(0);
+    expect(stderr).toEqual([
+      'frisket: app/size.js builds class names that start with "size-" at runtime, and no file writes .size-lg, ' +
+        '.size-sm whole, so their rules were dropped. If the code can build them, add them to keep, as ".size-{lg,sm}".',
+    ]);
+
+    await writeFile(
+      path.join(project, "kept.config.mjs"),
+      `import { css } from ${JSON.stringify(pathToFileURL(path.resolve("src/index.ts")).href)};\n` +
+        `export default { sources: [css(${JSON.stringify(path.join(project, "widgets.css"))})], keep: [".size-{lg,sm}"] };\n`,
+    );
+    stderr = [];
+    expect([
+      await build("build", "--config", "kept.config.mjs", "-c", "app/**/*.{html,js}", "-o", "app.css", "--no-minify"),
+      stderr,
+    ]).toEqual([0, []]);
+    expect(await readOutput()).toContain(".size-lg");
+  });
+
   it("creates the output's parent directories", async () => {
     expect(await build("build", "-c", "app/views/**/*.html", "-o", "public/assets/app.css")).toBe(0);
     expect(await readOutput("public/assets/app.css")).toContain(".btn{");
@@ -814,6 +851,24 @@ describe("why", () => {
     });
   });
 
+  it("names the files that import a CSS module and read the class", async () => {
+    await mkdir(path.join(project, "src"));
+    await writeFile(path.join(project, "src", "Button.module.css"), ".primary{color:red}.icon-only{color:blue}");
+    await writeFile(
+      path.join(project, "src", "Button.jsx"),
+      'import s from "./Button.module.css";\ns.primary; s.iconOnly;',
+    );
+    await writeFile(path.join(project, "src", "Card.jsx"), 'import s from "./Button.module.css";\nrender(s);');
+
+    expect(await build("why", ".icon-only", "src/Button.module.css", "-c", "src/*.jsx")).toBe(0);
+    expect(stdout).toEqual([
+      ".icon-only read from src/Button.module.css in src/Button.jsx, src/Card.jsx (the whole object)",
+      "Claimed by src/Button.module.css",
+      "src/Button.module.css: .icon-only kept",
+      "  .icon-only read in src/Button.jsx, src/Card.jsx (the whole object)",
+    ]);
+  });
+
   it("explains an element and a class kept by the config", async () => {
     await writeFile(
       path.join(project, "frisket.config.mjs"),
@@ -876,6 +931,24 @@ describe("why", () => {
     ]);
   });
 
+  it("names the keep comment and its line for a rule it kept", async () => {
+    await writeFile(
+      path.join(project, "vendor.css"),
+      ".tip{a:b}\n/* frisket keep */\n.tip.show, #tip{opacity:1}\n/* frisket keep start */\n@media print{.tip{color:red}}",
+    );
+
+    expect(await build("why", ".tip", "vendor.css", "-c", "app/views/*.html")).toBe(0);
+    expect(stdout).toEqual([
+      ".tip not found",
+      "Claimed by vendor.css",
+      "vendor.css: .tip.show kept",
+      "  kept by /* frisket keep */ at vendor.css:2",
+      "vendor.css: .tip kept",
+      "  kept by /* frisket keep start */ at vendor.css:4",
+      "vendor.css: .tip dropped (missing .tip)",
+    ]);
+  });
+
   it("lists missing names and distinguishes a selector that can never match", async () => {
     await writeFile(
       path.join(project, "vendor.css"),
@@ -914,6 +987,18 @@ describe("why", () => {
       ".md\\:flex not found",
       "Claimed by vendor.css",
       "vendor.css: .md\\:flex dropped (missing .md\\:flex)",
+    ]);
+  });
+
+  it("names the files that build a class not found at runtime, and the keep entry for it", async () => {
+    await writeFile(path.join(project, "vendor.css"), ".size-sm{a:b}");
+    await writeFile(path.join(project, "size.js"), "export const a = `size-${s}`, b = 'size-' + s;");
+    expect(await build("why", ".size-sm", "vendor.css", "-c", "size.js")).toBe(0);
+    expect(stdout).toEqual([
+      ".size-sm not found",
+      'size.js builds class names that start with "size-" at runtime; if it builds this one, add ".size-sm" to keep',
+      "Claimed by vendor.css",
+      "vendor.css: .size-sm dropped (missing .size-sm)",
     ]);
   });
 
@@ -1446,6 +1531,147 @@ describe("build()", () => {
     expect(css).toBe("/*! frisket */\n.btn{color:red}");
   });
 
+  it("reads a path in sources as the stylesheet css() names", async () => {
+    const file = path.join(project, "widgets.css");
+    await writeFile(file, ".btn{color:red}.gone{color:blue}");
+
+    const { css } = await buildCss(
+      { sources: [file] },
+      { cwd: project, files: [{ path: "page.html", text: '<b class="btn">' }] },
+    );
+
+    expect(css).toBe("/*! frisket */\n.btn{color:red}");
+  });
+
+  it("lists each stylesheet a glob in sources matches, in path order, and a file whose name holds brackets as itself", async () => {
+    await mkdir(path.join(project, "styles", "[slug]"), { recursive: true });
+    await writeFile(path.join(project, "styles", "b.css"), ".btn{color:red}.gone-b{color:red}");
+    await writeFile(path.join(project, "styles", "a.css"), ".btn{color:blue}.gone-a{color:blue}");
+    await writeFile(path.join(project, "styles", "[slug]", "page.css"), ".btn{color:green}");
+    const cwd = process.cwd();
+    process.chdir(project);
+
+    try {
+      const files = [{ path: "page.html", text: '<b class="btn">' }];
+      const { css } = await buildCss({ sources: ["styles/*.css"] }, { cwd: project, files });
+      const { css: bracketed } = await buildCss({ sources: ["styles/[slug]/page.css"] }, { cwd: project, files });
+
+      expect(css).toBe("/*! frisket */\n.btn{color:blue}.btn{color:red}");
+      expect(bracketed).toBe("/*! frisket */\n.btn{color:green}");
+      await expect(buildCss({ sources: ["styles/*.scss"] }, { cwd: project, files })).rejects.toThrow(
+        'sources "styles/*.scss" matches no file',
+      );
+    } finally {
+      process.chdir(cwd);
+    }
+  });
+
+  describe("a CSS module", () => {
+    const BUTTON = ".primary{color:red}.ghost{color:blue}.icon-only{color:green}";
+
+    async function trimmed(files: Record<string, string>, module = BUTTON, extra: string[] = []): Promise<string> {
+      const file = path.join(project, "src", "Button.module.css");
+      await mkdir(path.dirname(file), { recursive: true });
+      await writeFile(file, module);
+      const { css } = await buildCss(
+        { sources: [file, ...extra.map((name) => path.join(project, "src", name))] },
+        { cwd: project, files: Object.entries(files).map(([name, text]) => ({ path: name, text })) },
+      );
+
+      return css.replace("/*! frisket */\n", "");
+    }
+
+    it("keeps the classes the files that import it read, whatever other files show", async () => {
+      expect(
+        await trimmed({
+          "src/Button.jsx":
+            'import styles from "./Button.module.css";\nexport const b = <b className={styles.primary} />;',
+          "src/page.html": '<p class="ghost">',
+        }),
+      ).toBe(".primary{color:red}");
+    });
+
+    it("keeps a class read in camelCase, by a quoted key, by destructuring, or as a named import", async () => {
+      const imports = {
+        "src/a.js": 'import s from "./Button.module.css"; s.iconOnly;',
+        "src/b.js": 'import s from "../src/Button.module.css"; s["ghost"];',
+        "src/c.js": 'import { primary } from "@/components/Button.module.css";',
+      };
+
+      expect(await trimmed(imports)).toBe(BUTTON);
+      expect(await trimmed({ "src/d.js": 'import s from "./Button.module.css"; const { ghost: g } = s;' })).toBe(
+        ".ghost{color:blue}",
+      );
+    });
+
+    it.each([
+      'import s from "./Button.module.css"; s[name];',
+      'import s from "./Button.module.css"; render(s);',
+      'import s from "./Button.module.css"; export default s;',
+      'import s from "./Button.module.css"; const { ...rest } = s;',
+      "import s from './Button.module.css'; import(`./Button.module.css`);",
+      'import * as s from "./Button.module.css"; s.primary;',
+      'export { default } from "./Button.module.css";',
+    ])("keeps every class when a file uses the object some other way: %s", async (code) => {
+      expect(await trimmed({ "src/a.js": code })).toBe(BUTTON);
+    });
+
+    it("is judged against the whole project when no file imports it", async () => {
+      expect(await trimmed({ "src/page.html": '<p class="ghost">' })).toBe(".ghost{color:blue}");
+    });
+
+    it("keeps what a kept class composes, in its own module and in the module it names", async () => {
+      await mkdir(path.join(project, "src"), { recursive: true });
+      await writeFile(path.join(project, "src", "base.module.css"), ".base{margin:0}.unused{margin:1px}");
+
+      expect(
+        await trimmed(
+          { "src/a.js": 'import s from "./Button.module.css"; s.primary;' },
+          '.primary{composes:ghost;composes:base from "./base.module.css";color:red}.ghost{color:blue}.icon-only{color:green}',
+          ["base.module.css"],
+        ),
+      ).toBe(
+        '.primary{composes:ghost;composes:base from "./base.module.css";color:red}.ghost{color:blue}.base{margin:0}',
+      );
+    });
+
+    it("judges a module no file imports against the whole project, with what another module composes from it", async () => {
+      await mkdir(path.join(project, "src"), { recursive: true });
+      await writeFile(
+        path.join(project, "src", "base.module.css"),
+        ".base{margin:0}.shown{margin:1px}.unused{margin:2px}",
+      );
+
+      expect(
+        await trimmed(
+          { "src/a.js": 'import s from "./Button.module.css"; s.primary;', "src/page.html": '<p class="shown">' },
+          '.primary{color:red}.ghost{composes:base from "./base.module.css"}',
+          ["base.module.css"],
+        ),
+      ).toBe(".primary{color:red}.base{margin:0}.shown{margin:1px}");
+    });
+
+    it("judges a :global class, an element, and the keep list against the whole project", async () => {
+      const module =
+        ":global(.dark) .primary{color:red}.ghost :global(.wide){color:blue}.icon-only{color:green}table{color:navy}";
+      const file = path.join(project, "src", "Button.module.css");
+      await mkdir(path.dirname(file), { recursive: true });
+      await writeFile(file, module);
+      const { css } = await buildCss(
+        { sources: [file], keep: [".icon-only"] },
+        {
+          cwd: project,
+          files: [
+            { path: "src/a.js", text: 'import s from "./Button.module.css"; s.primary;' },
+            { path: "src/page.html", text: '<body class="dark"><p class="wide">' },
+          ],
+        },
+      );
+
+      expect(css).toBe("/*! frisket */\n:global(.dark) .primary{color:red}.icon-only{color:green}");
+    });
+  });
+
   it("keeps a class whose name holds brackets, parentheses, `!`, `@`, or a letter outside ASCII", async () => {
     const { css: cssOf } = await import("./source.ts");
     const text = String.raw`.w-\[calc\(100\%-2rem\)\]{a:1}.bg-\(--brand\){a:2}.\!mt-0{a:3}.\@lg\:flex{a:4}.café{a:5}.\[\&\>svg\]\:size-4>svg{a:6}.gone-\[1px\]{a:7}`;
@@ -1491,6 +1717,120 @@ describe("build()", () => {
     await expect(buildCss({} as never, { cwd: project, content: ["app/views/**/*.html"] })).rejects.toThrow(
       /^build\(\)/,
     );
+  });
+});
+
+describe("keep comments", () => {
+  const PAGE = [{ path: "index.html", text: "<p></p>" }];
+
+  async function trimmed(text: string, extra: Partial<Parameters<typeof buildCss>[0]> = {}) {
+    return buildCss({ sources: [cssFile("src/widgets.css", { text })], ...extra }, { cwd: project, files: PAGE });
+  }
+
+  it("keeps the rule after /* frisket keep */ whole, with every selector and nested rule", async () => {
+    const { css, report, notices } = await trimmed(
+      "/* frisket keep */\n.tip.show, table #x[data-y]{opacity:1;& .icon{color:red}}\n.gone{color:blue}",
+    );
+
+    expect(css).toContain(".tip.show, table #x[data-y]{opacity:1;& .icon{color:red}}");
+    expect(css).not.toContain(".gone");
+    expect(report.selectors.map(({ selector }) => selector)).toEqual([".gone"]);
+    expect(notices).toEqual([]);
+  });
+
+  it("keeps an at-rule whole, past whitespace and other comments", async () => {
+    const { css } = await trimmed("/* frisket keep */\n/* print */\n@media print{.a{color:red}#b{color:blue}}.c{a:b}");
+
+    expect(css).toContain("@media print{.a{color:red}#b{color:blue}}");
+    expect(css).not.toContain(".c{");
+  });
+
+  it.each(["/* frisket: keep */", "/* FRISKET KEEP */", "/* frisket keep it */", "/*! frisket keep */"])(
+    "reads %s as an ordinary comment",
+    async (comment) => {
+      const { css } = await trimmed(`${comment}\n.tip{a:b}`);
+
+      expect(css).not.toContain(".tip");
+    },
+  );
+
+  it("reads the comment's text trimmed", async () => {
+    const { css } = await trimmed("/*\n  frisket keep\n*/.tip{a:b}");
+
+    expect(css).toContain(".tip{a:b}");
+  });
+
+  it("keeps only the rule after the comment, not one after a declaration or rule between", async () => {
+    const { css } = await trimmed(
+      "/* frisket keep */.a{a:b}.b{a:b}.c{color:red;/* frisket keep */color:blue;& .d{a:b}}",
+    );
+
+    expect(css).toContain(".a{a:b}");
+    expect(css).not.toContain(".b{");
+    expect(css).not.toContain(".c");
+  });
+
+  it("keeps every rule between start and end, at the level where they stand", async () => {
+    const { css, notices } = await trimmed(
+      ".a{a:b}\n/* frisket keep start */\n.b{a:b}\n@media print{.c{a:b}}\n/* frisket keep end */\n.d{a:b}" +
+        "@media screen{.e{a:b}/* frisket keep start */.f{a:b}/* frisket keep end */.g{a:b}}",
+    );
+
+    expect(css).toContain(".b{a:b}");
+    expect(css).toContain("@media print{.c{a:b}}");
+    expect(css).toContain(".f{a:b}");
+    for (const gone of [".a{", ".d{", ".e{", ".g{"]) {
+      expect(css).not.toContain(gone);
+    }
+    expect(notices).toEqual([]);
+  });
+
+  it("keeps to the end of its block after a start with no end, with a notice naming its line", async () => {
+    const { css, notices } = await trimmed(
+      "@media print{\n.a{a:b}\n/* frisket keep start */\n.b{a:b}.c{a:b}}\n.d{a:b}",
+    );
+
+    expect(css).toContain(".b{a:b}.c{a:b}");
+    expect(css).not.toContain(".a{");
+    expect(css).not.toContain(".d{");
+    expect(notices).toEqual([
+      "src/widgets.css:3: /* frisket keep start */ has no end; frisket kept every rule after it to the end of its block.",
+    ]);
+  });
+
+  it("ignores an end with no start, with a notice naming its line", async () => {
+    const { css, notices } = await trimmed(".a{a:b}\r\n/* frisket keep end */\r\n.b{a:b}");
+
+    expect(css).not.toContain(".a{");
+    expect(css).not.toContain(".b{");
+    expect(notices).toEqual(["src/widgets.css:2: /* frisket keep end */ has no start; frisket ignored it."]);
+  });
+
+  it("keeps what a kept rule reads under dropUnreferenced", async () => {
+    const { css } = await trimmed(
+      ":root{--tone:red;--unused:blue}@keyframes spin{to{rotate:1turn}}@keyframes fade{}" +
+        "/* frisket keep */.tip{color:var(--tone);animation:spin 1s}",
+      { dropUnreferenced: true },
+    );
+
+    expect(css).toContain("--tone:red");
+    expect(css).toContain("@keyframes spin");
+    expect(css).not.toContain("--unused");
+    expect(css).not.toContain("@keyframes fade");
+  });
+
+  it("reads no keep comment in a package source's CSS", async () => {
+    const kit = {
+      name: "kit",
+      delivery: { replaces: ["kit"] },
+      isClass: () => false,
+      css: () => "/* frisket keep */#nav{color:red}/* frisket keep start */table{color:blue}",
+    };
+    const { css, notices } = await buildCss({ sources: [kit] }, { cwd: project, files: PAGE });
+
+    expect(css).not.toContain("#nav{");
+    expect(css).not.toContain("table{");
+    expect(notices).toEqual([]);
   });
 });
 
@@ -1678,6 +2018,7 @@ describe("failures", () => {
     ["no default export", "export const sources = [];", "exports no default object"],
     ["no sources", "export default {};", "lists no sources"],
     ["an empty list of sources", "export default { sources: [] };", "lists no sources"],
+    ["an empty path in sources", 'export default { sources: [" "] };', "source 1 is an empty path"],
     ["a source with no css method", 'export default { sources: [{ name: "x", isClass: () => true }] };', "source 1"],
     [
       "a source with no delivery",

@@ -19,26 +19,29 @@ Install it in the project that builds, beside the packages it lists as sources.
 
 ## Usage
 
-List the sources in `frisket.config.mjs` at the project root, with the files that name the classes and the stylesheet to write. A project's own stylesheet is a source through `css(file)`:
+Name a stylesheet, the files that use it, and where to write the trimmed copy:
+
+```sh
+npx frisket build node_modules/bootstrap/dist/css/bootstrap.css -c "templates/**/*.html" -o static/app.css
+```
+
+```text
+/home/me/site/static/app.css 12386 bytes
+node_modules/bootstrap/dist/css/bootstrap.css: kept 15004 of 280620 bytes, 94% trimmed
+```
+
+`static/app.css` holds the rules whose classes, elements, ids, and attributes the templates show; link it from your layout in place of the original. To run it with no options, list them in `frisket.config.mjs` at the project root, then run `npx frisket build`:
 
 ```js
 // frisket.config.mjs
-import { css } from "frisket";
-
 export default {
-  sources: [css("./src/widgets.css")],
+  sources: ["./node_modules/bootstrap/dist/css/bootstrap.css"],
   content: ["templates/**/*.html"],
   output: "static/app.css",
 };
 ```
 
-Then build, and link `static/app.css` from your layout once:
-
-```sh
-npx frisket build
-```
-
-`static/app.css` holds the rules of `src/widgets.css` whose classes, elements, ids, and attributes the templates show. For a one-off trim, name the stylesheet on the command line and skip the config: `npx frisket build src/widgets.css -c "templates/**/*.html" -o static/app.css`. With a bundler, pass the same configuration to `frisket/vite` or `frisket/postcss` instead, which read every file in the project and replace the import of the stylesheet with its trimmed copy.
+Bootstrap's and Bulma's scripts add classes no template names, which [CSS frameworks](docs/frameworks/index.md) lists for `keep`. With a bundler, pass the same configuration to `frisket/vite` or `frisket/postcss` instead, which read every file in the project and replace the import of the stylesheet with its trimmed copy.
 
 The command refuses to overwrite a file it did not write, and every route fails on a `content` entry that matches no file, rather than ship a stylesheet missing its classes.
 
@@ -49,7 +52,7 @@ The command refuses to overwrite a file it did not write, and every route fails 
 - [Finding classes](docs/finding-classes.md): how each file is read by its language, and which files each route reads.
 - [The command](docs/command.md): `frisket build`, its options, and its errors.
 - [Vite plugin](docs/vite.md) and [PostCSS plugin](docs/postcss.md): setup, import rules, and live update.
-- [Build tools](docs/build-tools/index.md): the setup for Astro, SvelteKit, Nuxt, React Router, Qwik City, Next.js, webpack, Rspack, Rsbuild, Parcel, `postcss-cli`, Django, and Eleventy.
+- [Build tools](docs/build-tools/index.md): the setup for Astro, SvelteKit, Nuxt, React Router, Qwik City, Next.js, webpack, Rspack, Rsbuild, Parcel, Angular, `postcss-cli`, Django, and Eleventy.
 - [CSS frameworks](docs/frameworks/index.md): the `keep` list for Bootstrap and Bulma, whose scripts add classes no template names.
 - [Compared with PurgeCSS](docs/comparison.md): what each keeps and drops on the same stylesheets, how long each takes, and where PurgeCSS is the better choice.
 - [Composing classes](docs/composing.md): `@compose`, for a class of your own built from your sources' classes.
@@ -69,7 +72,7 @@ The command refuses to overwrite a file it did not write, and every route fails 
 
 ## Notes
 
-- Classes, elements, ids, and attributes are found by reading each file by its language, never by running it. A class name built at runtime, such as `"btn-" + kind`, is never found; write the whole name somewhere the project's files hold it.
+- Classes, elements, ids, and attributes are found by reading each file by its language, never by running it. A class name built at runtime, such as `"btn-" + kind`, is never found; write the whole name somewhere the project's files hold it, or name it in `keep`. The build warns when such code lost a stylesheet's rules, and gives the `keep` entry.
 - A stylesheet passed to `css(file)` is trimmed, never extended: it writes no variant the stylesheet does not already compile, and judges a nested rule with its parent's selector, as the browser reads it.
 - `frisket` finds no sources on its own. Installing a package does nothing until the configuration lists its source.
 

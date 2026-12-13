@@ -9,8 +9,9 @@
     "preview": "vite preview"
   },
   "devDependencies": {
-    "@codenhub/app-shell": "workspace:*",
     "@codenhub/icons": "workspace:*",
+    "@codenhub/site": "workspace:*",
+    "@codenhub/style-system": "workspace:*",
     "@codenhub/styles": "workspace:*",
     "frisket": "workspace:*",
     "vite": "catalog:"

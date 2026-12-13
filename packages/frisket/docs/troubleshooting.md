@@ -13,7 +13,7 @@ Something shipped that should not have, or did not ship that should. This page s
 Start with [`frisket why .card`](command.md#why-a-rule-stayed-or-went), giving it the same config, stylesheets and content as your build. It shows who claimed the class and what each dropped selector lacked. If the rule never made it that far, check, in order:
 
 1. **Is the file read?** The command reads only the files `--content` and `content` name; a template folder you forgot is invisible to it. The plugins read the project root but skip what `.gitignore` excludes, `node_modules`, stylesheets, and everything outside the root. Add the file or its folder to `content`. [Finding classes](finding-classes.md#the-routes-read-different-files) lists every rule.
-2. **Is the name written out whole?** A class assembled at runtime, such as `` `btn-${size}` ``, is never found, because `frisket` reads text and runs nothing. Name the sizes in [`keep`](configuration.md#keep), as `keep: [".btn-{sm,lg}"]`, or write each full name in your files.
+2. **Is the name written out whole?** A class assembled at runtime, such as `` `btn-${size}` ``, is never found, because `frisket` reads text and runs nothing. The build says so when it sees such code, as [Finding classes](finding-classes.md#names-built-at-runtime) shows, and `frisket why .btn-lg` names the file. Name the sizes in [`keep`](configuration.md#keep), as `keep: [".btn-{sm,lg}"]`, or write each full name in your files.
 3. **Is the source in `sources`?** Installing a package does nothing until the configuration lists its source.
 4. **Is it a variant `css(file)` cannot write?** `md:card` gets a rule from a plain stylesheet only when that stylesheet compiles `.md\:card` itself. [Configuration](configuration.md#what-it-does-not-do) explains why.
 5. **Is it inside a nested rule?** A rule nested in another needs the outer rule's classes too: `.card { .title { … } }` is `.card .title`, so a template naming only `title` keeps nothing. That is what the browser does too; the rule could never apply.
@@ -70,6 +70,17 @@ frisket: src/widgets.css:4: a block opened here is never closed; frisket closed 
 Look for the opening `{` on line 4 of `src/widgets.css`. Add the matching `}` where the block should end. If the block is a `@media` query, for example, the rules that follow it may now apply only when the query matches.
 
 The build continues. For each open block in a [`css(file)` stylesheet](configuration.md#a-stylesheet-of-your-own-cssfile), the command prints a notice on stderr and [`build()`](command.md#from-code-build) returns it in `notices`. Vite logs a warning and PostCSS includes it in `result.warnings()`. The line refers to the original file, even if the rule is trimmed.
+
+## A keep comment has no start or no end
+
+```text
+frisket: src/widgets.css:12: /* frisket keep start */ has no end; frisket kept every rule after it to the end of its block.
+frisket: src/widgets.css:30: /* frisket keep end */ has no start; frisket ignored it.
+```
+
+A [keep comment](configuration.md#keeping-a-rule-from-its-stylesheet) start and end pair only at the same level: a start inside a `@media` block or a rule ends at the first end inside that same block. Add the missing `/* frisket keep end */` where the kept rules end, or remove the end left over from an earlier edit. Until then, a start keeps every rule after it to the end of its block, the safe way to be wrong, and an end does nothing.
+
+The build continues, and the notice reaches you as for [a block never closed](#a-block-is-never-closed): on stderr from the command, in `notices` from `build()`, as a Vite warning, or in PostCSS's `result.warnings()`.
 
 ## The command will not write the output
 

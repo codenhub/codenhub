@@ -1,0 +1,21 @@
+table {
+  border-collapse: collapse;
+}
+.data > tbody > tr > td {
+  padding: 0.25rem 0.5rem;
+}
+tbody tr:nth-child(odd) {
+  background: #f5f5f5;
+}
+.data colgroup col:first-child {
+  width: 8rem;
+}
+thead th {
+  text-align: left;
+}
+tfoot td {
+  font-weight: 700;
+}
+caption {
+  caption-side: bottom;
+}

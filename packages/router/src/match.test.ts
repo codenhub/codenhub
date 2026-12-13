@@ -8,12 +8,86 @@ import type { AnyRoute } from "./types";
 const leafPattern = (routes: readonly AnyRoute[], pathname: string): string | null =>
   compileRoutes(routes).match(pathname)?.levels.at(-1)?.pattern ?? null;
 
-const paramsOf = (routes: readonly AnyRoute[], pathname: string): Record<string, string> | null => {
+const paramsOf = (routes: readonly AnyRoute[], pathname: string): Record<string, unknown> | null => {
   const found = compileRoutes(routes).match(pathname);
   return found === null ? null : { ...found.params };
 };
 
 describe("compileRoutes", () => {
+  describe("params", () => {
+    const numeric = route("/users/:id", {
+      params: ({ id }) => (/^\d+$/.test(id) ? { id: Number(id) } : null),
+    });
+
+    it("gives a match the values a route's params parsed", () => {
+      expect(paramsOf([numeric], "/users/42")).toEqual({ id: 42 });
+    });
+
+    it("lets a URL the params reject fall through to the next route", () => {
+      const routes = [numeric, route("/users/*"), route("/*")];
+      expect(leafPattern(routes, "/users/abc")).toBe("/users/*");
+      expect(leafPattern([numeric, route("/*")], "/users/abc")).toBe("/*");
+      expect(leafPattern([numeric], "/users/abc")).toBeNull();
+    });
+
+    it("tries a less specific branch when a more specific one rejects", () => {
+      const routes = [
+        route("/:org", {
+          params: ({ org }) => (org.startsWith("@") ? { org: org.slice(1) } : null),
+          children: [route("/:repo")],
+        }),
+        route("/:user/:tab?"),
+      ];
+      expect(leafPattern(routes, "/@acme/site")).toBe("/:org/:repo");
+      expect(paramsOf(routes, "/@acme/site")).toEqual({ org: "acme", repo: "site" });
+      expect(leafPattern(routes, "/ada/site")).toBe("/:user/:tab?");
+    });
+
+    it("passes each route only its own pattern's params, parents' parsed first", () => {
+      const seen: unknown[] = [];
+      const routes = [
+        route("/teams/:team", {
+          params: ({ team }) => ({ team: team.toUpperCase() }),
+          children: [
+            route("/members/:member", {
+              params: (params) => {
+                seen.push({ ...params });
+                return params;
+              },
+            }),
+          ],
+        }),
+      ];
+      expect(paramsOf(routes, "/teams/a/members/b")).toEqual({ team: "A", member: "b" });
+      expect(seen).toEqual([{ member: "b" }]);
+    });
+
+    it("accepts a Standard Schema, and misses where it reports issues", () => {
+      const schema = {
+        "~standard": {
+          version: 1 as const,
+          vendor: "test",
+          validate: (value: unknown) => {
+            const { id } = value as { id: string };
+            return /^\d+$/.test(id) ? { value: { id: Number(id) } } : { issues: [{ message: "not a number" }] };
+          },
+        },
+      };
+      const routes = [route("/notes/:id", { params: schema }), route("/*")];
+      expect(paramsOf(routes, "/notes/7")).toEqual({ id: 7 });
+      expect(leafPattern(routes, "/notes/x")).toBe("/*");
+    });
+
+    it("throws for a schema that validates asynchronously", () => {
+      const schema = {
+        "~standard": { version: 1 as const, vendor: "test", validate: async () => ({ value: {} }) },
+      };
+      expect(() => compileRoutes([route("/notes/:id", { params: schema })]).match("/notes/1")).toThrow(
+        expect.objectContaining({ code: "router.invalid_route" }),
+      );
+    });
+  });
+
   describe("ranking", () => {
     it("prefers a static segment over a param, whichever is declared first", () => {
       const routes = [route("/users/:id"), route("/users/new")];

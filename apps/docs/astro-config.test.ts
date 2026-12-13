@@ -1,5 +1,5 @@
 import { rehypeHeadingIds } from "@astrojs/markdown-remark";
-import { remarkAlerts } from "@codenhub/app-shell/remark-alerts";
+import { remarkAlerts } from "@codenhub/site/remark-alerts";
 import { describe, expect, it } from "vitest";
 
 import config from "./astro.config";

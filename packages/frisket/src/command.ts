@@ -5,6 +5,7 @@ import { parseArgs } from "node:util";
 
 import { findFiles, readFiles, UnmatchedEntryError } from "@codenhub/file-scanner";
 
+import { addBuilt, type Built, builtNotices } from "./built.ts";
 import { loadPeers, type Match, matchPages, type RemovedSelector } from "./check.ts";
 import {
   ask,
@@ -21,6 +22,7 @@ import {
 } from "./claims.ts";
 import { CONFIG_FILES, configFileOf, loadConfig } from "./config.ts";
 import { minify } from "./minify.ts";
+import { addReads } from "./modules.ts";
 import { createTemporary, replaceFile, systemReason } from "./output.ts";
 import { languagesOf } from "./readers.ts";
 import { fileOf, rebase } from "./rebase.ts";
@@ -32,7 +34,15 @@ import {
   reportOf,
   writeReport,
 } from "./report.ts";
-import { type Config, css as stylesheet, loadStylesheets, type Source, stylesheetOf } from "./source.ts";
+import { type Kept, keptLine } from "./savings.ts";
+import {
+  type CheckedConfig,
+  type Config,
+  css as stylesheet,
+  loadStylesheets,
+  type Source,
+  stylesheetOf,
+} from "./source.ts";
 import { eachSelector, type Found, format, type OnDrop, parse } from "./tree.ts";
 import { dropUnreferenced, kindsOf, type UnreferencedKind } from "./unreferenced.ts";
 import { folderOf, watch } from "./watch.ts";
@@ -136,7 +146,7 @@ export async function run(argv: readonly string[], io: CliIo): Promise<number> {
 }
 
 async function buildAndTell(options: CommandOptions, io: CliIo): Promise<void> {
-  const { output, report, notices } = await buildFile(options, io);
+  const { output, report, notices, kept } = await buildFile(options, io);
   const { size } = await fs.stat(output);
 
   for (const notice of notices) {
@@ -145,6 +155,9 @@ async function buildAndTell(options: CommandOptions, io: CliIo): Promise<void> {
   io.stdout(`${output} ${size} bytes`);
   if (report !== undefined) {
     io.stdout(`${report.file}: ${report.summary}`);
+  }
+  for (const each of kept) {
+    io.stdout(keptLine(each, io.cwd));
   }
 }
 
@@ -185,7 +198,7 @@ async function configOf(
   options: CommandOptions,
   io: CliIo,
 ): Promise<{
-  config: Config;
+  config: CheckedConfig;
   file: string | undefined;
   label: string | undefined;
 }> {
@@ -488,6 +501,7 @@ async function buildFile(
   output: string;
   report: { file: string; summary: string } | undefined;
   notices: readonly string[];
+  kept: readonly Kept[];
 }> {
   assertNodeVersion(io.nodeVersion);
 
@@ -511,7 +525,7 @@ async function buildFile(
     await reportOrFail(reportGiven!, () => assertReportReplaceable(reportFile));
   }
 
-  const { css, report, notices } = await buildCss(config, {
+  const { css, report, notices, kept } = await buildCss(config, {
     entries,
     files: [],
     cwd: io.cwd,
@@ -524,7 +538,7 @@ async function buildFile(
 
   await writeOutput(css, output, given);
   if (reportFile === undefined || report === undefined) {
-    return { output, report: undefined, notices };
+    return { output, report: undefined, notices, kept };
   }
   await reportOrFail(reportGiven!, () => writeReport(reportFile, report));
 
@@ -532,6 +546,7 @@ async function buildFile(
     output,
     report: { file: reportFile, summary: report.summary },
     notices,
+    kept,
   };
 }
 
@@ -635,7 +650,7 @@ async function resolvedOutput(output: string): Promise<string> {
 }
 
 async function buildCss(
-  config: Config,
+  config: CheckedConfig,
   options: ScanOptions & {
     shouldMinify: boolean;
     /** Whether to note what is removed, for the report. */
@@ -647,12 +662,16 @@ async function buildCss(
   css: string;
   report: Report | undefined;
   notices: readonly string[];
+  /** How much of each plain stylesheet the trim kept. */
+  kept: readonly Kept[];
 }> {
   const { output } = options;
   const notices: string[] = [];
-  const { keep, classes, names, found, kinds } = await scanProject(config, options, undefined, (notice) =>
+  const { keep, classes, names, built, found, kinds } = await scanProject(config, options, undefined, (notice) =>
     notices.push(notice),
   );
+
+  notices.push(...builtNotices(built, config.sources, classes, found.inside, options.cwd));
   const isDropping = kinds.size > 0;
 
   const written: string[] = [];
@@ -681,6 +700,13 @@ async function buildCss(
     ? dropUnreferenced(written, names, keep.patterns, kinds)
     : { sheets: written, dropped: [] };
   const body = unreferenced.sheets.join("");
+  const kept = config.sources.flatMap((source, index) => {
+    const sheet = stylesheetOf(source);
+
+    return sheet === undefined
+      ? []
+      : [{ file: sheet.file, before: sheet.bytes(), after: Buffer.byteLength(unreferenced.sheets[index]!) }];
+  });
   const minified = options.shouldMinify ? await minify(body) : { css: format(parse(body)), notice: undefined };
 
   if (minified.notice !== undefined) {
@@ -691,6 +717,7 @@ async function buildCss(
     css: `${HEAD}\n${minified.css}`,
     report: options.isReporting ? reportOf(selectors, unreferenced.dropped) : undefined,
     notices,
+    kept,
   };
 }
 
@@ -709,7 +736,7 @@ interface ScanOptions {
 /* Loads the stylesheets and reads the project's files, telling `onFile`, when
    given, what each file showed. */
 async function scanProject(
-  config: Config,
+  config: CheckedConfig,
   options: ScanOptions,
   onFile?: OnFile,
   onNotice?: (notice: string) => void,
@@ -717,6 +744,7 @@ async function scanProject(
   keep: Shown;
   classes: Map<Source, Set<string>>;
   names: Set<string>;
+  built: Built;
   found: Found;
   claims: Claims;
   kinds: ReadonlySet<UnreferencedKind>;
@@ -738,10 +766,11 @@ async function scanProject(
   const claims = new Claims(config.sources, {
     isMentioning: kinds.size > 0,
     languages: languagesOf(config.languages ?? {}, "the config"),
+    kept: keep.classes,
   });
-  const { classes, names } = await findUsed(claims, contentOf(entries, files, cwd, output, given), keep, onFile);
+  const { classes, names, built } = await findUsed(claims, contentOf(entries, files, cwd, output, given), keep, onFile);
 
-  return { keep, classes, names, found: foundIn(names, keep.patterns, keep.inside), claims, kinds };
+  return { keep, classes, names, built, found: foundIn(names, keep.patterns, keep.inside), claims, kinds };
 }
 
 /* Answers `frisket why`: the same scan and trimming as a build, with what each
@@ -791,10 +820,27 @@ async function explainQuery(options: CommandOptions, query: Query, io: CliIo): P
     const dropped: DroppedSelector[] = [];
     // oxlint-disable-next-line no-await-in-loop -- one source at a time, as a build asks them
     const css = await cssOf(source, classes.get(source)!, found, undefined, collectInto(dropped, source.name));
-    const kept: { selector: string; resolved: string }[] = [];
+    const kept: { selector: string; resolved: string; comment?: string }[] = [];
+    const byComment = stylesheetOf(source)?.keptByComment() ?? [];
 
-    eachSelector(parse(css), (selector, resolved) => kept.push({ selector, resolved }));
-    sources.push({ name: nameOf(source), isStylesheet: stylesheetOf(source) !== undefined, kept, dropped });
+    eachSelector(parse(css), (selector, resolved) => {
+      const by = byComment.find((entry) => entry.selector === selector && entry.resolved === resolved);
+
+      kept.push({ selector, resolved, ...(by && { comment: `${by.comment} at ${nameOf(source)}:${by.line}` }) });
+    });
+    const importers = shown.flatMap(({ file, shown: { modules } }) => {
+      const reads = modules?.get(source);
+
+      return reads === undefined ? [] : [{ file, reads }];
+    });
+
+    sources.push({
+      name: nameOf(source),
+      isStylesheet: stylesheetOf(source) !== undefined,
+      kept,
+      dropped,
+      ...(importers.length > 0 && { importers }),
+    });
   }
 
   return explain(query, {
@@ -821,9 +867,11 @@ async function findUsed(
   contents: Iterable<{ file: string; text: string }>,
   keep: Shown,
   onFile?: OnFile,
-): Promise<{ classes: Map<Source, Set<string>>; names: Set<string> }> {
+): Promise<{ classes: Map<Source, Set<string>>; names: Set<string>; built: Built }> {
   const classes = new Set(keep.classes);
   const names = new Set(keep.names);
+  const built: Built = new Map();
+  const modules = new Map<Source, Set<string> | "all">();
 
   // One file at a time, so a broad glob holds only the file being read and what was found so far.
   for (const { file, text } of contents) {
@@ -839,9 +887,11 @@ async function findUsed(
     for (const name of shown.names) {
       names.add(name);
     }
+    addBuilt(built, file, shown.prefixes);
+    addReads(modules, shown.modules);
   }
 
-  return { classes: claims.split(classes, keep.patterns), names };
+  return { classes: claims.split(classes, keep.patterns, modules), names, built };
 }
 
 /* Written beside the output and renamed over it, so a write that fails partway,

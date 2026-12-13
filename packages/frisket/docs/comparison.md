@@ -1,6 +1,6 @@
 ---
 title: Compared with PurgeCSS
-description: What frisket and PurgeCSS each keep and drop from Bootstrap, Bulma, and a stylesheet of edge cases, how long each takes, and where each is the better choice, with the inputs and commands to check it yourself.
+description: What frisket and PurgeCSS each break on projects written the way nine common stacks write classes, what each keeps and drops from Bootstrap, Bulma, and a stylesheet of edge cases, how long each takes, and where each is the better choice, with the inputs and commands to check it yourself.
 order: 11
 ---
 
@@ -18,6 +18,30 @@ The difference behind almost every row below is what counts as a use.
 - **`frisket`** reads each file by its language and counts a word only in its role: a tag name is an element, a `class` value holds classes, an attribute name is an attribute, as [Finding classes](finding-classes.md) describes. The value of an attribute that may hold classes, such as `class`, a `data-` attribute, or a component's `enter-active-class`, holds classes, and the value of one HTML defines otherwise, such as `role`, `href`, or `type`, holds none. An attribute selector's value is never required, since a script can change it.
 
 So PurgeCSS keeps more where a class shares its name with a tag, an id, or an attribute, and `frisket` keeps more where a stylesheet matches an attribute's value.
+
+## What each breaks
+
+Nine small projects, each written the way one stack writes classes, with the HTML its pages render in each state they reach: a menu while it opens and while it closes, a modal open, a table as the browser builds it. A rule is needed when one of its selectors matches an element of those pages, and lost when the trimmed stylesheet no longer holds that selector. Each cell gives the needed selectors lost, out of those the pages need, and the size of the output, minified by Lightning CSS for both. Both tools run with the setup their documentation gives, PurgeCSS with its default extractor, and the Bootstrap case gives both the names of the [Bootstrap](frameworks/bootstrap.md) page, as `keep` and as `safelist`.
+
+| Stack                                                                      | `frisket`                   | PurgeCSS                    |
+| -------------------------------------------------------------------------- | --------------------------- | --------------------------- |
+| Vue's `<Transition>`, by its classes and by its name                       | 0 of 25 lost, 790 bytes     | 13 of 25 lost, 434 bytes    |
+| React Transition Group's `<CSSTransition classNames>`                      | 0 of 5 lost, 279 bytes      | 4 of 5 lost, 37 bytes       |
+| A table written without `<tbody>`                                          | 0 of 4 lost, 156 bytes      | 3 of 4 lost, 31 bytes       |
+| Headless UI's `<Transition enterFrom>` in React                            | 0 of 11 lost, 406 bytes     | 0 of 11 lost, 405 bytes     |
+| Alpine's `x-transition` and `:class`                                       | 0 of 12 lost, 477 bytes     | 0 of 12 lost, 476 bytes     |
+| Livewire's `wire:loading.class` and Blade's `@class`                       | 0 of 6 lost, 194 bytes      | 0 of 6 lost, 193 bytes      |
+| `clsx` with shorthand keys, in React                                       | 0 of 7 lost, 243 bytes      | 0 of 7 lost, 242 bytes      |
+| Bootstrap 5.3.9 and its script, with the `keep` list of the Bootstrap page | 0 of 137 lost, 30,976 bytes | 0 of 137 lost, 31,746 bytes |
+| Bulma 1.0.4 and the script of its documentation                            | 0 of 76 lost, 142,869 bytes | 0 of 76 lost, 142,871 bytes |
+
+- **Vue's named transitions.** `<Transition name="fade">` makes Vue add `fade-enter-active`, `fade-leave-to`, and four more while an element enters or leaves, and `v-enter-active` and the rest with no name. No file writes those names, so PurgeCSS drops the rules, and the element appears and vanishes at once. `frisket` reads the name and keeps them. Both keep the classes written in `enter-active-class` and its siblings.
+- **React Transition Group.** `<CSSTransition classNames="alert">` adds `alert-enter`, `alert-enter-active`, `alert-exit`, and `alert-exit-active`; PurgeCSS keeps only `.alert`.
+- **A table without `<tbody>`.** The browser adds `<tbody>` around rows written straight in a `<table>`, and `<colgroup>` around a `<col>`, so `tbody tr:nth-child(odd)` stripes them. PurgeCSS finds no `tbody` in the file and drops the rule.
+
+Where neither loses anything, the sizes differ by a byte or two. Where PurgeCSS is smaller, it is smaller by the rules the pages needed. The Bootstrap case found one name missing from the Bootstrap page's list, `h3`, which the popover's header is; the page now lists it.
+
+The projects are in [`fixtures/breakage`](https://github.com/codenhub/codenhub/tree/main/packages/frisket/fixtures/breakage), and every change to `frisket` runs them as tests that fail when it loses a needed rule. `node src/breakage/compare.ts`, run in `packages/frisket` of the repository, prints this table.
 
 ## Bootstrap
 
@@ -76,8 +100,9 @@ Each command run 15 times, alternating between the two, counting the whole proce
 
 ## Where PurgeCSS is the better choice
 
-- **It plugs into more tools.** PurgeCSS publishes plugins for PostCSS, webpack, Rollup, Gulp, and Grunt. `frisket` has a Vite plugin, a PostCSS plugin, and a command, and reaches webpack, Rspack, and Next.js through PostCSS, as [Build tools](build-tools/index.md) shows.
-- **It publishes extractors.** An extractor is a function you give PurgeCSS for a file type, and it publishes extractors for HTML and Pug. `frisket` reads the languages [Finding classes](finding-classes.md) lists, and takes a reader of your own for any other through [`languages`](configuration.md#languages), but publishes none, so a Pug project writes its own, as [A language of your own](finding-classes.md#a-language-of-your-own) shows.
+- **It plugs into more tools.** PurgeCSS publishes plugins for PostCSS, webpack, Rollup, Gulp, Grunt, and Vue CLI, and from 9.1.0 its webpack plugin runs under Rspack and its Rollup plugin under Rolldown and Vite 8. `frisket` has a Vite plugin, a PostCSS plugin, and a command, and reaches webpack, Rspack, and Next.js through PostCSS, as [Build tools](build-tools/index.md) shows.
+- **It trims CSS modules.** From 9.1.0, PurgeCSS keeps the classes of a CSS module that the code uses, when its PostCSS plugin runs after `postcss-modules`, as in Vite, or through its webpack plugin. `frisket` trims only the stylesheets you list, so a component's `.module.css` ships whole unless you list it, and then its classes are judged against the whole project rather than the files that import it.
+- **It publishes extractors.** An extractor is a function you give PurgeCSS for a file type, and it publishes extractors for HTML, Pug, JSX, and TSX. `frisket` reads the languages [Finding classes](finding-classes.md) lists, and takes a reader of your own for any other through [`languages`](configuration.md#languages), but publishes none, so a Pug project writes its own, as [A language of your own](finding-classes.md#a-language-of-your-own) shows.
 - **Its safelist does more.** PurgeCSS's `safelist` keeps any selector a pattern matches anywhere in it (`greedy`), and `blocklist` removes selectors even when they are used. `frisket`'s `keep` takes names, patterns of names, braces that expand to names, as `.col-{1..12}`, and a name with ` *` after it, as `.prose *`, which keeps everything inside it much as PurgeCSS's `deep` does, as [Configuration](configuration.md#keep) describes. It leaves out the other two on purpose: a pattern over the whole selector keeps rules whose other names no file shows, and a blocklist removes rules a page uses.
 - **It checks attribute values.** PurgeCSS drops `[type=submit]` when no file writes `submit`; `frisket` keeps it whenever a `type` attribute appears, on purpose, since a script can change the value.
 - **It runs on older Node.js.** PurgeCSS 9.1.0 runs on Node.js 22 from 22.12 on, while `frisket` needs Node.js 24 or newer.
@@ -88,6 +113,7 @@ Each command run 15 times, alternating between the two, counting the whole proce
 UnCSS and DropCSS read the built pages to decide which rules stay. `frisket` trims from source files, then [`frisket check`](command.md#checking-the-built-pages) can test the removed selectors against the HTML your build wrote.
 
 - **UnCSS** loads each page in jsdom and runs its scripts before it looks at the stylesheet, so it sees classes a script adds while the page loads, which neither PurgeCSS nor `frisket` can. Its own documentation notes that it cannot see what a script adds on a click, so a dropdown's `.show` still needs its `ignore` list. It needs the built pages or their URLs, so it runs after a build rather than inside one. Its latest release, 0.17.3, is from February 2020.
+- **prunecss** is a newer trimmer written in Rust and run as a command. It reads files as lists of words, as PurgeCSS does, and takes PurgeCSS's options. It is below 1.0 and was not measured here.
 - **DropCSS** takes HTML and CSS as strings and matches selectors against the HTML. Like `frisket check`, it runs no scripts.
 - **Tailwind CSS** does not trim a stylesheet: it [scans your files](https://tailwindcss.com/docs/detecting-classes-in-source-files) and generates only the utilities they name. A project that uses only Tailwind has nothing for a trimmer to do. A project that adds Bootstrap or a stylesheet of its own beside Tailwind can trim those with `frisket`, which keeps Tailwind-style names such as `md:grid` without an extractor.
 
@@ -109,10 +135,8 @@ and a `frisket.config.mjs` naming the stylesheet, as `css("./node_modules/bootst
 
 ```js
 // frisket.config.mjs
-import { css } from "frisket";
-
 export default {
-  sources: [css("./node_modules/bootstrap/dist/css/bootstrap.css")],
+  sources: ["./node_modules/bootstrap/dist/css/bootstrap.css"],
 };
 ```
 

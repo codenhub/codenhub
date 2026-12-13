@@ -15,7 +15,10 @@ import {
   type WalkOptions,
 } from "@codenhub/file-scanner";
 
-import { type Claims, NOTHING, type Shown } from "../claims.ts";
+import { addBuilt, type Built } from "../built.ts";
+import { type Claims, type ModuleUses, NOTHING, type Shown } from "../claims.ts";
+import { addReads } from "../modules.ts";
+import type { Source } from "../source.ts";
 import type { Inside } from "../tree.ts";
 import { cannotRead, pluginError } from "./errors.ts";
 
@@ -164,6 +167,33 @@ export class ProjectScan {
   // The elements, ids, and attributes the project's files name, marked as `Shown` marks them.
   names(): Set<string> {
     return new Set([...this.#names.keys(), ...this.#options.keep.names]);
+  }
+
+  // What the project's files read from each CSS module they import.
+  modules(): ModuleUses {
+    const modules = new Map<Source, Set<string> | "all">();
+
+    for (const shown of this.#byFile.values()) {
+      addReads(modules, shown.modules);
+    }
+
+    return modules;
+  }
+
+  // Each start of a class name a file builds at runtime, with the files that build it.
+  built(): Built {
+    const built: Built = new Map();
+
+    for (const [file, shown] of this.#byFile) {
+      addBuilt(built, file, shown.prefixes);
+    }
+
+    return built;
+  }
+
+  // The folder the scan reads, which the notices name files from.
+  get root(): string {
+    return this.#options.root;
   }
 
   // The `keep` patterns, which keep each name they match.

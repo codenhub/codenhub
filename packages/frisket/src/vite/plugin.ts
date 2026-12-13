@@ -7,10 +7,12 @@ import type { Alias, AliasOptions, HtmlTagDescriptor, Logger, Plugin, ViteDevSer
 
 import { Claims } from "../claims.ts";
 import { expandCompose, hasCompose } from "../compose.ts";
+import { isModuleFile } from "../modules.ts";
 import { readOptions } from "../plugins/options.ts";
 import { type FileEvent, globBase, ProjectScan } from "../plugins/scan.ts";
 import { Edits, Positions } from "../positions.ts";
 import { fileOf } from "../rebase.ts";
+import { keptLine } from "../savings.ts";
 import type { Config, Source } from "../source.ts";
 import { Builder, type OwnModule, type ReplacedImport, type Written } from "./builder.ts";
 import { LABEL, pluginError } from "./errors.ts";
@@ -49,7 +51,7 @@ interface ModuleGraphOf<Module> {
  */
 export function frisket(config: Config): Plugin {
   const { sources, content, keep, languages, dropUnreferenced, report } = readOptions(LABEL, config);
-  const claims = new Claims(sources, { isMentioning: dropUnreferenced.size > 0, languages });
+  const claims = new Claims(sources, { isMentioning: dropUnreferenced.size > 0, languages, kept: keep.classes });
   const modules: OwnModule[] = sources.flatMap((source) =>
     "module" in source.delivery ? [{ source, name: source.delivery.module, id: cssIdOf(source.delivery.module) }] : [],
   );
@@ -78,6 +80,8 @@ export function frisket(config: Config): Plugin {
   const rewritten = { sinceBuild: false, forBuild: false };
   // Whether a build in watch mode has run, so the next one reads the project again.
   let hasBuilt = false;
+  // Whether this build logged what it kept, once however many environments it builds.
+  let hasLogged = false;
 
   // A path Vite names, as the scan names it.
   const toScanPath = (file: string): string => {
@@ -178,7 +182,7 @@ export function frisket(config: Config): Plugin {
             ? source.delivery.replaces.map((specifier, entry) => ({
                 source,
                 specifier,
-                file: path.join(output, `${index}-${entry}-${slugOf(specifier)}.css`),
+                file: path.join(output, `${index}-${entry}-${fileNameOf(specifier)}`),
                 from: fileOf(specifier),
               }))
             : [],
@@ -227,6 +231,7 @@ export function frisket(config: Config): Plugin {
       base = config.base;
       isServe = config.command === "serve";
       hasBuilt = false;
+      hasLogged = false;
       recent.clear();
       builder = await Builder.start({
         maps,
@@ -395,6 +400,16 @@ export function frisket(config: Config): Plugin {
         rewritten.sinceBuild = false;
         for (const file of started().files()) {
           this.addWatchFile(toVitePath(file));
+        }
+      }
+    },
+    /* After a build, how much of each plain stylesheet it kept, as the command
+       prints it; the dev server, which writes again on every change, logs nothing. */
+    closeBundle() {
+      if (!isServe && !hasLogged) {
+        hasLogged = true;
+        for (const kept of started().kept()) {
+          logger?.info(`${LABEL}: ${keptLine(kept, root.real)}`);
         }
       }
     },
@@ -624,9 +639,12 @@ function aliasesOf(imports: readonly ReplacedImport[], root: string): Alias[] {
   return aliases;
 }
 
-// A file name that keeps what an import names readable, as `0-1-_codenhub_styles_native.css`.
-function slugOf(specifier: string): string {
-  return specifier.replaceAll(/[^\w.-]+/g, "_").slice(-60);
+/* A file name that keeps what an import names readable, as `0-1-_codenhub_styles_native.css`,
+   and a CSS module's `.module.css` ending, so Vite still reads the copy as a module. */
+function fileNameOf(specifier: string): string {
+  const slug = specifier.replaceAll(/[^\w.-]+/g, "_").slice(-60);
+
+  return isModuleFile(slug) ? slug : `${slug}.css`;
 }
 
 /* The id an own module is served as: its name, with `.css` added when it has

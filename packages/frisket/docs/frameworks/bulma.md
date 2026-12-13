@@ -14,10 +14,8 @@ Then you need no list. The script writes `classList.toggle("is-active")`, the st
 
 ```js
 // frisket.config.mjs
-import { css } from "frisket";
-
 export default {
-  sources: [css("./node_modules/bulma/css/bulma.css")],
+  sources: ["./node_modules/bulma/css/bulma.css"],
   content: ["templates/**/*.html", "src/**/*.js"],
   output: "static/app.css",
 };
@@ -31,10 +29,8 @@ A script `frisket` does not read shows nothing: one served from a CDN, a Bulma e
 
 ```js
 // frisket.config.mjs
-import { css } from "frisket";
-
 export default {
-  sources: [css("./node_modules/bulma/css/bulma.css")],
+  sources: ["./node_modules/bulma/css/bulma.css"],
   content: ["templates/**/*.html"],
   output: "static/app.css",
   keep: [".is-{active,clipped}"],

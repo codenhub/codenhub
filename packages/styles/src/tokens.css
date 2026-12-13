@@ -21,7 +21,10 @@
    writes its theme on `:root, :host` itself; see docs/integrating/tailwind.md. */
 @layer theme {
   :root {
+    /* `@codenhub/style-system`'s default, which `scripts/generate-tokens.mjs` writes. */
+    /* generated: font start */
     --font-default: "Segoe UI", system-ui, sans-serif;
+    /* generated: font end */
 
     --color-primary: light-dark(var(--color-neutral-950), var(--color-neutral-50));
     --color-primary-contrast: light-dark(var(--color-neutral-50), var(--color-neutral-950));

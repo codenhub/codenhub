@@ -9,8 +9,9 @@ import { FakeNavigation, asNavigation } from "./memory-navigation";
 /**
  * Creates an in-memory Navigation API for tests, to pass as `createRouter({ navigation })`. It starts with one
  * history entry at `url`, and its `navigate()`, `reload()`, `back()`, `forward()`, and `traverseTo()` fire the
- * `navigate` event the router handles. It does not follow link clicks, since jsdom does not navigate: call
- * `navigate()` on it or on the router instead.
+ * `navigate` event the router handles. While a router is started on it, a plain click on a same-origin link in
+ * the document navigates, as in a browser, so a test can click a `Link`; a click a handler prevented, a modified
+ * click, and a link with `download` or another `target` are left alone.
  *
  * @example
  * ```tsx
@@ -24,5 +25,5 @@ import { FakeNavigation, asNavigation } from "./memory-navigation";
  * @returns A Navigation API object.
  */
 export function createMemoryNavigation(url = "/"): Navigation {
-  return asNavigation(new FakeNavigation(new URL(url, "http://localhost").href));
+  return asNavigation(new FakeNavigation(new URL(url, "http://localhost").href, { followLinks: true }));
 }

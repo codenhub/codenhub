@@ -398,6 +398,59 @@ describe("frisket/vite: a plain stylesheet", () => {
     );
   });
 
+  it("logs once, after a build, how much of the stylesheet it kept", async () => {
+    const infos: string[] = [];
+    const logger = vite.createLogger("silent");
+
+    await writeFiles({
+      "index.html": PAGE(`<p class="widget">Hi</p>`, "/src/main.js"),
+      "src/main.js": 'import "./widgets.css";',
+      "src/widgets.css": WIDGETS,
+    });
+
+    await build([cssFile("src/widgets.css")], {
+      customLogger: { ...logger, info: (message) => infos.push(message) },
+    });
+
+    expect(infos.filter((info) => info.startsWith("frisket/vite:"))).toEqual([
+      `frisket/vite: ${path.join("src", "widgets.css")}: kept 18 of 37 bytes, 51% trimmed`,
+    ]);
+  });
+
+  it("keeps a rule after a keep comment, and warns where a keep end has no start", async () => {
+    const warnings: string[] = [];
+
+    await writeFiles({
+      "index.html": PAGE(`<p>Hi</p>`, "/src/main.js"),
+      "src/main.js": 'import "./widgets.css";',
+      "src/widgets.css": "/* frisket keep */.tip{color:red}.gadget{color:blue}\n/* frisket keep end */",
+    });
+
+    const { css } = await build([cssFile("src/widgets.css")], { customLogger: collectingLogger(warnings) });
+
+    expect(hasRuleFor(css, "tip")).toBe(true);
+    expect(hasRuleFor(css, "gadget")).toBe(false);
+    expect(warnings).toContain(
+      "frisket/vite: src/widgets.css:2: /* frisket keep end */ has no start; frisket ignored it.",
+    );
+  });
+
+  it("warns once which classes a file builds at runtime lost their rules", async () => {
+    const warnings: string[] = [];
+
+    await writeFiles({
+      "index.html": PAGE(`<p class="widget">Hi</p>`, "/src/main.js"),
+      "src/main.js": 'import "./widgets.css";\nexport const size = (s) => `widget size-${s}`;',
+      "src/widgets.css": ".widget{color:red}.size-sm{color:blue}.size-lg{color:tan}",
+    });
+
+    await build([cssFile("src/widgets.css")], { customLogger: collectingLogger(warnings) });
+
+    expect(warnings.filter((warning) => warning.includes("at runtime"))).toEqual([
+      'frisket/vite: src/main.js builds class names that start with "size-" at runtime, and no file writes .size-lg, .size-sm whole, so their rules were dropped. If the code can build them, add them to keep, as ".size-{lg,sm}".',
+    ]);
+  });
+
   it.each(["script", "stylesheet"])("maps the CSS a %s imports back to the original rules in dev", async (route) => {
     const original = ".unused{\n  color:red\n}\n  .widget{background:url(./badge.svg);color:blue}.widget{color:tan}";
 
@@ -518,6 +571,35 @@ describe("frisket/vite: a plain stylesheet", () => {
     expect(hasRuleFor(css, "reset")).toBe(true);
     expect(css).toMatch(/url\("?\/assets\/badge-[\w-]+\.svg"?\)/);
     expect(hasRuleFor(css, "gadget")).toBe(false);
+  });
+});
+
+describe("frisket/vite: a CSS module", () => {
+  const FILES = {
+    "index.html": PAGE(`<p class="ghost">Hi</p>`, "/src/main.js"),
+    "src/Button.module.css": '.primary{composes:base from "./base.module.css";color:red}.ghost{color:blue}',
+    "src/base.module.css": ".base{margin:0}",
+    // Used, not only exported: before Vite 8, a build drops a CSS module whose classes no code reads.
+    "src/main.js":
+      'import styles from "./Button.module.css";\nexport const primary = styles.primary;\nglobalThis.primary = primary;\n',
+  };
+
+  it("keeps the classes the files that import it read, and stays a module", async () => {
+    await writeFiles(FILES);
+
+    const { css } = await build([cssFile("src/Button.module.css")]);
+
+    expect(css).toMatch(/\._primary_[\w-]+\{/);
+    expect(css).not.toMatch(/ghost/);
+    expect(css).toMatch(/\._base_[\w-]+\{/);
+  });
+
+  it("gives the importer the class names Vite hashes, those it composes included", async () => {
+    await writeFiles(FILES);
+
+    const { primary } = await loadInDev("/src/main.js", [cssFile("src/Button.module.css")]);
+
+    expect(primary).toMatch(/^_primary_[\w-]+ _base_[\w-]+$/);
   });
 });
 
@@ -1965,6 +2047,7 @@ describe("frisket/vite: the configuration", () => {
   it.each([
     ["no sources", {}, "lists no sources"],
     ["something that is not a source", { sources: [{ name: "x" }] }, "source 1 is not a source"],
+    ["an empty path", { sources: [""] }, "source 1 is an empty path"],
     [
       "a source with no delivery",
       { sources: [{ ...kit(), delivery: undefined }] },

@@ -3,11 +3,13 @@ import path from "node:path";
 
 import { waitUntilWritten } from "@codenhub/file-scanner";
 
+import { builtNotices } from "../built.ts";
 import { type Claims, cssOf, foundIn } from "../claims.ts";
 import type { FileEvent, ProjectScan } from "../plugins/scan.ts";
 import type { Positions } from "../positions.ts";
 import { rebase } from "../rebase.ts";
 import { collectInto, type DroppedSelector, reportOf, writeReport } from "../report.ts";
+import type { Kept } from "../savings.ts";
 import { loadStylesheets, type Source, stylesheetOf } from "../source.ts";
 import { type Dropped, dropUnreferenced, type UnreferencedKind } from "../unreferenced.ts";
 import { sourceMap } from "./map.ts";
@@ -70,9 +72,13 @@ export class Builder {
   readonly #annotations = new Map<string, string>();
   // For the report: the selectors each source last dropped, and what `dropUnreferenced` last dropped.
   readonly #droppedBy = new Map<Source, DroppedSelector[]>();
+  // How much of each plain stylesheet its last write kept.
+  readonly #kept = new Map<Source, Kept>();
   #unreferenced: readonly Dropped[] = [];
   // What a failed write changed, so the next write that succeeds still reports it.
   readonly #changed: Written = { files: [], modules: [] };
+  // The notices given, each once, so a rewrite in the dev server repeats none.
+  readonly #warned = new Set<string>();
 
   private constructor(options: BuilderOptions) {
     this.#options = options;
@@ -131,6 +137,11 @@ export class Builder {
   }
 
   // Every file the project's classes were read from.
+  /** How much of each plain stylesheet the last write kept, in the order of `sources`. */
+  kept(): Kept[] {
+    return this.#options.claims.sources.flatMap((source) => this.#kept.get(source) ?? []);
+  }
+
   files(): string[] {
     return this.#options.scan.files();
   }
@@ -156,8 +167,15 @@ export class Builder {
 
   async #write(): Promise<Written> {
     const { claims, imports, modules, scan, report, kinds } = this.#options;
-    const found = claims.split(scan.classes(), scan.patterns());
+    const found = claims.split(scan.classes(), scan.patterns(), scan.modules());
     const names = scan.names();
+
+    for (const notice of builtNotices(scan.built(), claims.sources, found, scan.inside(), scan.root)) {
+      if (!this.#warned.has(notice)) {
+        this.#warned.add(notice);
+        this.#options.warn(notice);
+      }
+    }
 
     if (!isSame(this.#namesWritten, names)) {
       this.#writtenFor.clear();
@@ -249,9 +267,17 @@ export class Builder {
         this.#changed.modules.push(target.id);
       }
     }
-    for (const { source, classes, selectors } of written) {
+    for (const { source, classes, selectors, targets: own } of written) {
       this.#writtenFor.set(source, classes);
       this.#droppedBy.set(source, selectors);
+
+      const sheet = stylesheetOf(source);
+      // Every import of a stylesheet gets the same rules, so the first tells. Only a build logs it, which maps nothing.
+      const [first] = own;
+
+      if (sheet !== undefined && first !== undefined) {
+        this.#kept.set(source, { file: sheet.file, before: sheet.bytes(), after: Buffer.byteLength(first.css) });
+      }
     }
     if (report !== undefined && written.length > 0) {
       await this.#writeReport(report);

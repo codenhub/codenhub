@@ -32,6 +32,9 @@
        selectors below override it at any depth because `color-scheme` inherits. */
     color-scheme: light dark;
 
+    /* The layout, shape, motion, and stacking values are `@codenhub/style-system`'s
+       defaults, which `scripts/generate-tokens.mjs` writes between the markers. */
+    /* generated: layout start */
     --container-narrow: 48rem;
     --container-max: 80rem;
     --container-wide: 90rem;
@@ -43,6 +46,7 @@
     --radius-small: 0.25rem;
     --radius-control: 0.5rem;
     --radius-surface: 0.875rem;
+    /* generated: layout end */
     --control-height: 2.5rem;
     --border-width: 1px;
 
@@ -81,12 +85,14 @@
        aesthetic the ring covered half the edge and left a stripe of it inside. */
     --focus-ring-width: 3px;
 
+    /* generated: motion start */
     --motion-duration-fast: 120ms;
     --motion-duration-normal: 200ms;
     --motion-duration-slow: 400ms;
     --motion-ease: cubic-bezier(0.2, 0, 0, 1);
 
     --z-popover: 40;
+    /* generated: motion end */
 
     /* The one number the derived-hover formula spends: how much fill a hover adds
        on top of whatever the element rests at. */

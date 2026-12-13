@@ -32,7 +32,7 @@ route("/settings", { ...lazyRoute(() => import("./settings")) });
 export declare function Link<P extends RouteTarget>(props: LinkProps<P>): ReactNode;
 ```
 
-An `<a>` to a route. The router intercepts the click as it does for any link, so a link opened in a new tab or copied works as a plain one. Sets `aria-current="page"` while its pathname is the current one, and `data-active` while the current page is that pathname or lies below it, such as to highlight a menu section. Pointing at it or focusing it runs the `preload` hooks of the routes it leads to, once per href.
+An `<a>` to a route. The router intercepts the click as it does for any link, so a link opened in a new tab or copied works as a plain one. Sets `aria-current="page"` while its pathname is the current one, and `data-active` while the current page is that pathname or lies below it, such as to highlight a menu section. Resting the mouse on it for 50 ms, touching it, or focusing it preloads the routes it leads to, once per href.
 
 **Throws** — `RouterError` — `router.invalid_target` when the href cannot be built, and `router.missing_provider` outside `RouterProvider`.
 
@@ -49,7 +49,7 @@ Renders the active child of the route whose component renders it, or nothing whe
 ### RouterProvider
 
 ```ts
-export declare function RouterProvider({ router }: RouterProviderProps): ReactNode;
+export declare function RouterProvider({ router, errorComponent }: RouterProviderProps): ReactNode;
 ```
 
 Starts the router and renders its active route chain, from the root route's component down, each layout rendering the next level with `<Outlet />`. Renders nothing when no route matches.
@@ -125,6 +125,16 @@ Reads a route of the active chain: the component's own route, or one of its pare
 - `RouterError` — `router.inactive_route` when the route is not active, which means the hook is called outside the components that route renders; use [`useMatch`](#usematch) where that is expected.
 - Whatever the route's search function throws.
 
+### useRouter
+
+```ts
+export declare function useRouter(): RegisteredRouter;
+```
+
+Returns the router `RouterProvider` was given, such as to call `invalidate()` after a save, or `href()` for a value built outside a link. In a test, it is the router the test provided, not one a module created.
+
+**Throws** — `RouterError` — `router.missing_provider` outside `RouterProvider`.
+
 ### useRouterState
 
 ```ts
@@ -143,7 +153,7 @@ Reads the router state: the current location and the active route chain, such as
 
 ```ts
 export interface ActiveRoute<P extends string> {
-    readonly params: PathParams<P>;
+    readonly params: RouteParams<RegisteredRouter, P>;
     readonly search: RouteSearch<RegisteredRouter, P>;
     readonly data: RouteData<RegisteredRouter, P>;
     readonly pathname: string;
@@ -173,10 +183,10 @@ The fragment, including `#`, or `""`.
 #### ActiveRoute › params
 
 ```ts
-readonly params: PathParams<P>;
+readonly params: RouteParams<RegisteredRouter, P>;
 ```
 
-Percent-decoded params; `*` holds the rest of the path still percent-encoded.
+Percent-decoded params, as the routes' `params` parsed them; `*` holds the rest of the path still percent-encoded.
 
 #### ActiveRoute › pathname
 
@@ -256,17 +266,26 @@ What was thrown.
 readonly retry: () => Promise<void>;
 ```
 
-Loads the page again, running its `load` hooks, and renders it in place of the error.
+Loads the page again, as `router.reload()` does, and renders it in place of the error.
 
 ### RouterProviderProps
 
 ```ts
 export interface RouterProviderProps {
     readonly router: AnyRouter;
+    readonly errorComponent?: ComponentType<RouteErrorProps> | undefined;
 }
 ```
 
 Props of [`RouterProvider`](#routerprovider).
+
+#### RouterProviderProps › errorComponent
+
+```ts
+readonly errorComponent?: ComponentType<RouteErrorProps> | undefined;
+```
+
+Rendered in place of every route when one throws while rendering and no route above it has its own `errorComponent`, until the next navigation.
 
 #### RouterProviderProps › router
 

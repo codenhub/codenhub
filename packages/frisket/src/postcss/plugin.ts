@@ -4,6 +4,7 @@ import path from "node:path";
 import { isInside } from "@codenhub/file-scanner";
 import type { AtRule, Input, Plugin, Root, Source as PostcssSource, Stringifier } from "postcss";
 
+import { builtNotices } from "../built.ts";
 import { Claims, cssOf, foundIn } from "../claims.ts";
 import { expandCompose, hasCompose } from "../compose.ts";
 import { loadConfig } from "../config.ts";
@@ -63,6 +64,8 @@ export const frisket = (config?: Config): Plugin => {
   const originals = new WeakMap<Input, { input: Input; map: Positions }>();
   let loading: Promise<Setup> | undefined;
   let scanned: { cwd: string; setup: Setup; scan: ProjectScan } | undefined;
+  // The notices given, each once, so a stylesheet processed again or another one repeats none.
+  const warned = new Set<string>();
   /* One run at a time: a run loads the sources' stylesheets, the one it
      processes with the text PostCSS hands over, and clears the claims every
      run reads, then awaits the scan, so a bundler running two stylesheets at
@@ -157,8 +160,15 @@ export const frisket = (config?: Config): Plugin => {
 
         await scan.scanAll({ isStartup: true, claimed: claimedBy(sources) });
 
-        const classes = claims.split(scan.classes(), scan.patterns());
+        const classes = claims.split(scan.classes(), scan.patterns(), scan.modules());
         const found = foundIn(scan.names(), scan.patterns(), scan.inside());
+
+        for (const notice of builtNotices(scan.built(), sources, classes, scan.inside(), cwd)) {
+          if (!warned.has(notice)) {
+            warned.add(notice);
+            result.warn(notice, { plugin: "frisket" });
+          }
+        }
 
         const written: string[] = [];
         const positions = matched.map(({ match }) => stylesheetOf(match.source)?.positions());
@@ -368,7 +378,7 @@ async function loadSetup(): Promise<Setup> {
 
 // What a configuration sets up, read once.
 interface Setup {
-  sources: Config["sources"];
+  sources: readonly Source[];
   content: readonly string[];
   keep: ReturnType<typeof readOptions>["keep"];
   // The kinds `dropUnreferenced` drops; none when it is off.
@@ -388,7 +398,7 @@ function setupOf(config: Config): Setup {
     keep,
     kinds,
     report,
-    claims: new Claims(sources, { isMentioning: kinds.size > 0, languages }),
+    claims: new Claims(sources, { isMentioning: kinds.size > 0, languages, kept: keep.classes }),
     replaced: sources.flatMap((source) =>
       "replaces" in source.delivery
         ? source.delivery.replaces.map((specifier) => ({ source, specifier, file: fileOf(specifier) }))

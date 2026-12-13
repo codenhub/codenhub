@@ -1,4 +1,4 @@
-import type { SearchEntry } from "@codenhub/app-shell/search";
+import type { SearchEntry } from "@codenhub/site/search";
 
 export interface IndexableHeading {
   depth: number;

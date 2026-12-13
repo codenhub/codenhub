@@ -1,7 +1,7 @@
 ---
 title: postcss-cli
 description: Run frisket/postcss from postcss-cli with a postcss.config.mjs, and what postcss --watch follows.
-order: 11
+order: 12
 ---
 
 # postcss-cli
@@ -22,10 +22,8 @@ List your stylesheet in `frisket.config.mjs`, at the project root. The plugin re
 
 ```js
 // frisket.config.mjs
-import { css } from "frisket";
-
 export default {
-  sources: [css("./src/widgets.css")],
+  sources: ["./src/widgets.css"],
 };
 ```
 

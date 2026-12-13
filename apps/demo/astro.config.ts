@@ -23,11 +23,12 @@ export default defineConfig({
          classes use, and the icon rules arrive through `virtual:icons.css`,
          which the shared base layout imports. The shell's markup resolves
          under node_modules, which the plugin does not read, so `content`
-         names its sources. The aggregated package demos are built on their
-         own and are unaffected. */
+         names its sources: the shell's markup and the shared stylesheet,
+         whose text keeps rules alive. The aggregated package demos are
+         built on their own and are unaffected. */
       frisket({
         sources: [styles(), icons({ families: [lucide, simpleIcons], defaultPrefix: "lucide" })],
-        content: ["../../packages/app-shell/src/**/*"],
+        content: ["../../packages/site/src/**/*", "../../packages/style-system/src/site.css"],
       }),
     ],
   },

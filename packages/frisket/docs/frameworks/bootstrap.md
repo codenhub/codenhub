@@ -12,10 +12,8 @@ Bootstrap's scripts add a class or an attribute for every state a component pass
 
 ```js
 // frisket.config.mjs
-import { css } from "frisket";
-
 export default {
-  sources: [css("./node_modules/bootstrap/dist/css/bootstrap.css")],
+  sources: ["./node_modules/bootstrap/dist/css/bootstrap.css"],
   content: ["templates/**/*.html"],
   output: "static/app.css",
   keep: [
@@ -39,6 +37,8 @@ export default {
     ".popover",
     ".popover-{arrow,header,body}",
     ".bs-popover-auto",
+    // A popover's header is an <h3>, which a page without one of its own loses.
+    "h3",
     // Attributes set on dropdowns, tooltips, and popovers as they open.
     "[data-bs-popper]",
     "[data-popper-placement]",
@@ -66,10 +66,11 @@ The names come from Bootstrap's own source, `js/src`, and from the two templates
 | `.pointer-event`                                                                     | Carousel, on a touch screen                                               | On a touch screen, the browser takes a sideways swipe for itself rather than leaving it to the carousel.                                           |
 | `.tooltip`, `.tooltip-arrow`, `.tooltip-inner`, `.bs-tooltip-auto`                   | Tooltip                                                                   | A tooltip shows as plain text with no dark bubble and no arrow.                                                                                    |
 | `.popover`, `.popover-arrow`, `.popover-header`, `.popover-body`, `.bs-popover-auto` | Popover                                                                   | A popover shows as plain text with no box, border, or arrow.                                                                                       |
+| `h3`                                                                                 | Popover, whose header it is                                               | A popover's title sits 1 em below the top of its box and turns bold, on a page with no `<h3>` of its own.                                          |
 | `[data-bs-popper]`                                                                   | Dropdown inside a navbar                                                  | The menu loses its gap below the toggle.                                                                                                           |
 | `[data-popper-placement]`                                                            | Tooltip, popover, dropdown, through Popper                                | A tooltip's or popover's arrow points the wrong way.                                                                                               |
 
-The dropdown, navbar dropdown, modal, collapse, tooltip, popover, offcanvas, toast, and carousel were each opened in the browser, on a stylesheet built with the list and one built without it. With the list, each component's computed styles matched those of the untrimmed `bootstrap.css`; without it, every row's "Without it" above showed, except the toast, which shows and hides without the list as well. `.modal-static`, `.pointer-event`, `.collapsed`, tabs, scrollspy, and alerts come from reading the source, not from the page.
+The dropdown, navbar dropdown, modal, collapse, tooltip, popover, offcanvas, toast, and carousel were each opened in the browser, on a stylesheet built with the list and one built without it. With the list, each component's computed styles matched those of the untrimmed `bootstrap.css`; without it, every row's "Without it" above showed, except the toast, which shows and hides without the list as well. `.modal-static`, `.pointer-event`, `.collapsed`, tabs, scrollspy, and alerts come from reading the source, not from the page. `h3` came later, from frisket's breakage benchmark, whose page has no other `<h3>`.
 
 Two names the scripts add are left out, because no rule of `bootstrap.css` 5.3.9 uses them: `.modal-open`, which the modal script still sets on `<body>` but no rule styles, and `.hide`, which the toast script still sets for old stylesheets. `.dropdown-menu-end` is left out too: `bootstrap.css` styles it, but the script only reads it from your markup, where `frisket` already finds it.
 

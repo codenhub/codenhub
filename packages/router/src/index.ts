@@ -6,7 +6,8 @@
 
 export { RouterError, routerErrors, type RouterErrorCode } from "./errors";
 export type { PathParams, PathParamsInput } from "./pattern";
-export { createRouter, route } from "./router";
+export { createRouter } from "./router";
+export { redirect, route, type Redirect } from "./route";
 export type {
   AnyRoute,
   AnyRouter,
@@ -15,6 +16,8 @@ export type {
   CreateRouterOptions,
   NavigateOptions,
   NavigationKind,
+  ParamsInput,
+  ParamsParser,
   RedirectTarget,
   RegisteredRouter,
   Register,
@@ -24,6 +27,7 @@ export type {
   RouteHooks,
   RouteMatch,
   RouteOptions,
+  RouteParams,
   RoutePattern,
   RouteSearch,
   RouteTarget,
@@ -31,7 +35,7 @@ export type {
   RouterListener,
   RouterLocation,
   RouterState,
-  SearchSchema,
+  StandardSchema,
   SearchUpdate,
   SearchValue,
   SearchValues,

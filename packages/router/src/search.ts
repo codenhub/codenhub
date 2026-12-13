@@ -1,0 +1,121 @@
+import { isEqual } from "./equal";
+import { RouterError } from "./errors";
+import type { Level } from "./match";
+import type { SearchValue, StandardResult } from "./types";
+
+/** Search values as a link or navigation gives them. */
+export type SearchInputValues = Readonly<Record<string, SearchValue>>;
+
+/** Writes one search value to a query: arrays as repeated keys, `undefined` and `null` left out. */
+export const appendSearch = (params: URLSearchParams, key: string, value: SearchValue, pattern: string): void => {
+  if (value === undefined || value === null) {
+    return;
+  }
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      appendSearch(params, key, item, pattern);
+    }
+    return;
+  }
+  if (typeof value === "object") {
+    // Such as a `Date`, written as its ISO string, or a Temporal value.
+    const { toJSON } = value as { toJSON?: unknown };
+    const written: unknown = typeof toJSON === "function" ? toJSON.call(value) : value;
+    if (written === null) {
+      return;
+    }
+    if (typeof written !== "string") {
+      throw new RouterError(
+        "router.invalid_target",
+        `Cannot build a URL for "${pattern}": the search value "${key}" is an object without a toJSON() that returns a string.`,
+      );
+    }
+    params.append(key, written);
+    return;
+  }
+  params.append(key, String(value));
+};
+
+const invalidSearch = (pattern: string, reason: string): RouterError =>
+  new RouterError("router.invalid_search", `The search values of "${pattern}" cannot be read: ${reason}.`);
+
+// The search values a level reads from a query, through its search function or its schema. A schema gets the
+// query as an object, a repeated key as an array; each key it rejects is left out and the rest validated again,
+// so the schema's default applies, as a search function falls back to one.
+export const readSearch = (level: Level, query: URLSearchParams): object => {
+  const search = level.route.options.search;
+  if (search === undefined) {
+    return {};
+  }
+  if (typeof search === "function") {
+    return search(new URLSearchParams(query));
+  }
+  let input: Record<string, unknown> = Object.fromEntries(
+    [...new Set(query.keys())].map((key) => {
+      const values = query.getAll(key);
+      return [key, values.length === 1 ? values[0] : values];
+    }),
+  );
+  for (;;) {
+    const result = search["~standard"].validate(input);
+    if (typeof (result as { then?: unknown }).then === "function") {
+      throw invalidSearch(level.pattern, "its schema validates asynchronously");
+    }
+    const { issues, value } = result as StandardResult<object>;
+    if (issues === undefined) {
+      return value;
+    }
+    const rejected = new Set(
+      issues.map((issue) => {
+        const key = issue.path?.[0];
+        return typeof key === "object" ? key.key : key;
+      }),
+    );
+    const kept = Object.entries(input).filter(([key]) => !rejected.has(key));
+    if (kept.length === Object.keys(input).length) {
+      throw invalidSearch(level.pattern, "its schema rejects them, even with every rejected key left out");
+    }
+    input = Object.fromEntries(kept);
+  }
+};
+
+// The search values each level of a route chain reads from a query, each merged over its parents'.
+const parseLevels = (levels: readonly Level[], query: URLSearchParams): Readonly<Record<string, unknown>>[] => {
+  let search = {};
+  return levels.map((level) => {
+    if (level.route.options.search !== undefined) {
+      search = { ...search, ...readSearch(level, query) };
+    }
+    return search;
+  });
+};
+
+/** The search values a route chain reads from a query. */
+export const parseSearch = (levels: readonly Level[], query: URLSearchParams): Readonly<Record<string, unknown>> =>
+  parseLevels(levels, query).at(-1) ?? {};
+
+/**
+ * Leaves out each key the route's search functions read the same without, such as a default value, so a page
+ * has one URL whether or not a link names its defaults. Every level is compared, so a value a parent reads
+ * differently from a child that overrides it stays.
+ */
+export const omitDefaults = (query: URLSearchParams, levels: readonly Level[]): URLSearchParams => {
+  if (!levels.some((level) => level.route.options.search !== undefined)) {
+    return query;
+  }
+  try {
+    const parsed = parseLevels(levels, query);
+    const kept = new URLSearchParams(query);
+    for (const key of new Set(query.keys())) {
+      const without = new URLSearchParams(kept);
+      without.delete(key);
+      if (Object.hasOwn(parsed.at(-1) ?? {}, key) && isEqual(parseLevels(levels, without), parsed)) {
+        kept.delete(key);
+      }
+    }
+    return kept;
+  } catch {
+    // A search function that throws keeps every value; the page reading them shows the error.
+    return query;
+  }
+};

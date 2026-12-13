@@ -1,7 +1,7 @@
 ---
 title: Eleventy
 description: Build a trimmed stylesheet for an Eleventy site with frisket build, copy it into the site, and rebuild it beside eleventy --serve.
-order: 13
+order: 14
 ---
 
 # Eleventy
@@ -20,10 +20,8 @@ Read your templates and write the stylesheet outside the folder Eleventy writes,
 
 ```js
 // frisket.config.mjs
-import { css } from "frisket";
-
 export default {
-  sources: [css("./assets/widgets.css")],
+  sources: ["./assets/widgets.css"],
   content: ["src/**/*.{njk,md,html}"],
   output: "public/app.css",
 };

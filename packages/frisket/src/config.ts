@@ -3,7 +3,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { checkConfig } from "./claims.ts";
-import type { Config } from "./source.ts";
+import type { CheckedConfig } from "./source.ts";
 
 /* A TypeScript config loads through Node.js's type stripping, on by default from Node.js 23.6. */
 export const CONFIG_FILES = ["frisket.config.js", "frisket.config.mjs", "frisket.config.ts", "frisket.config.mts"];
@@ -12,7 +12,7 @@ export const CONFIG_FILES = ["frisket.config.js", "frisket.config.mjs", "frisket
    in the working directory; `other` ends the message when there is none. It
    exports what the plugins take, and is checked here, so a mistake in it reads
    as one rather than as a call to a missing method. */
-export async function loadConfig(given: string | undefined, cwd: string, other: string): Promise<Config> {
+export async function loadConfig(given: string | undefined, cwd: string, other: string): Promise<CheckedConfig> {
   const { file, label } = configFileOf(given, cwd, other);
   let config: unknown;
 

@@ -1,4 +1,4 @@
-import { buildRobotsTxt } from "@codenhub/app-shell/seo";
+import { buildRobotsTxt } from "@codenhub/site/seo";
 import type { APIRoute } from "astro";
 
 import { siteConfig } from "../site-config";

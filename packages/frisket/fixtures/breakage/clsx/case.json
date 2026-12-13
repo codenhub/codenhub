@@ -1,0 +1,5 @@
+{
+  "stack": "`clsx` with shorthand keys, in React",
+  "stylesheet": "./app.css",
+  "content": ["src/**/*"]
+}

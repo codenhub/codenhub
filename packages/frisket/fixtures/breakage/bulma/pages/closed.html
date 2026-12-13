@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="stylesheet" href="app.css" />
+  </head>
+  <body>
+    <nav class="navbar" aria-label="main navigation">
+      <div class="navbar-brand">
+        <a class="navbar-item" href="/">Home</a>
+        <a id="burger" role="button" class="navbar-burger" aria-label="menu" aria-expanded="false" data-target="menu">
+          <span aria-hidden="true"></span>
+          <span aria-hidden="true"></span>
+          <span aria-hidden="true"></span>
+          <span aria-hidden="true"></span>
+        </a>
+      </div>
+      <div id="menu" class="navbar-menu">
+        <div class="navbar-start"><a class="navbar-item">Docs</a></div>
+      </div>
+    </nav>
+    <section class="section">
+      <button id="open" class="button js-modal-trigger" data-target="dialog">Open modal</button>
+      <div id="dialog" class="modal">
+        <div class="modal-background"></div>
+        <div class="modal-content"><div class="box">Hello</div></div>
+        <button class="modal-close" aria-label="close"></button>
+      </div>
+
+      <div id="dd" class="dropdown">
+        <div class="dropdown-trigger">
+          <button id="dd-toggle" class="button" aria-haspopup="true" aria-controls="dd-menu">Dropdown</button>
+        </div>
+        <div class="dropdown-menu" id="dd-menu" role="menu">
+          <div class="dropdown-content"><a href="#" class="dropdown-item">Item</a></div>
+        </div>
+      </div>
+    </section>
+  </body>
+</html>

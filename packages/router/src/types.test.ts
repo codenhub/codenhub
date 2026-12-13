@@ -6,6 +6,7 @@ import type {
   AnyRouter,
   RedirectTarget,
   RouteData,
+  RouteParams,
   RoutePattern,
   RouteSearch,
   RouteTarget,
@@ -39,8 +40,11 @@ describe("route types", () => {
   });
 
   it("merges a route's search values with its parents'", () => {
-    expectTypeOf<RouteSearch<AppRouter, "/users/:id">>().toEqualTypeOf<{ q: string; tab: "posts" | "profile" }>();
-    expectTypeOf<RouteSearch<AppRouter, "/users">>().toEqualTypeOf<{ q: string }>();
+    expectTypeOf<RouteSearch<AppRouter, "/users/:id">>().toEqualTypeOf<{
+      readonly q: string;
+      readonly tab: "posts" | "profile";
+    }>();
+    expectTypeOf<RouteSearch<AppRouter, "/users">>().toEqualTypeOf<{ readonly q: string }>();
   });
 
   it("types params from the pattern", () => {
@@ -90,7 +94,12 @@ describe("route types", () => {
     const typed = createRouter({
       routes: [
         route("/d", {
-          search: () => ({ page: 1, tags: [] as string[], from: new Date(), seen: new Set<string>() }),
+          search: (query) => ({
+            page: Number(query.get("page") ?? "1"),
+            tags: query.getAll("tag"),
+            from: new Date(),
+            seen: new Set<string>(),
+          }),
         }),
       ],
     });
@@ -113,7 +122,7 @@ describe("route types", () => {
       router.href("/users/:id", {
         params: { id: "1" },
         search: (current) => {
-          expectTypeOf(current).toEqualTypeOf<{ q: string; tab: "posts" | "profile" }>();
+          expectTypeOf(current).toEqualTypeOf<{ readonly q: string; readonly tab: "posts" | "profile" }>();
           return { ...current, tab: "posts" };
         },
       }),
@@ -131,7 +140,7 @@ describe("route types", () => {
       preload: ({ params, search, signal, location }) => {
         expectTypeOf(params.team).toEqualTypeOf<string>();
         expectTypeOf(params.member).toEqualTypeOf<string | undefined>();
-        expectTypeOf(search).toEqualTypeOf<{ page: number }>();
+        expectTypeOf(search).toEqualTypeOf<{ readonly page: number }>();
         expectTypeOf(signal).toEqualTypeOf<AbortSignal>();
         expectTypeOf(location.pathname).toEqualTypeOf<string>();
       },
@@ -188,12 +197,15 @@ describe("route types", () => {
     const overriding = createRouter({
       routes: [
         route("/p", {
-          search: () => ({ page: 1, keep: true }),
-          children: [route("/c", { search: () => ({ page: "text" }) })],
+          search: (query) => ({ page: Number(query.get("page") ?? "1"), keep: query.has("keep") }),
+          children: [route("/c", { search: (query) => ({ page: query.get("page") ?? "" }) })],
         }),
       ],
     });
-    expectTypeOf<RouteSearch<typeof overriding, "/p/c">>().toEqualTypeOf<{ keep: boolean; page: string }>();
+    expectTypeOf<RouteSearch<typeof overriding, "/p/c">>().toEqualTypeOf<{
+      readonly keep: boolean;
+      readonly page: string;
+    }>();
   });
 
   it("infers a route's data from its load, and undefined without one", () => {
@@ -202,7 +214,7 @@ describe("route types", () => {
         route("/users", {
           search: (params) => ({ q: params.get("q") ?? "" }),
           load: ({ search, signal }) => {
-            expectTypeOf(search).toEqualTypeOf<{ q: string }>();
+            expectTypeOf(search).toEqualTypeOf<{ readonly q: string }>();
             expectTypeOf(signal).toEqualTypeOf<AbortSignal>();
             return Promise.resolve([search.q]);
           },
@@ -216,7 +228,96 @@ describe("route types", () => {
     expectTypeOf<RouteData<typeof loading, "/about">>().toEqualTypeOf<undefined>();
   });
 
+  it("types params by what a route's params parse, and links by what a URL can hold of them", () => {
+    const parsed = createRouter({
+      routes: [
+        route("/teams/:team", {
+          params: ({ team }) => (team === "" ? null : { team: team as `@${string}` }),
+          children: [
+            route("/notes/:id/:from?", {
+              params: ({ id, from }) => ({ id: Number(id), from: from === undefined ? undefined : new Date(from) }),
+              load: ({ params }) => {
+                expectTypeOf(params.id).toEqualTypeOf<number>();
+                return null;
+              },
+            }),
+            route("/raw/:slug", { params: ({ slug }) => ({ slug: new Map([[slug, 1]]) }) }),
+          ],
+        }),
+      ],
+    });
+    expectTypeOf<RouteParams<typeof parsed, "/teams/:team/notes/:id/:from?">>().toEqualTypeOf<{
+      readonly team: `@${string}`;
+      readonly id: number;
+      readonly from: Date | undefined;
+    }>();
+    expectTypeOf<RouteParams<typeof parsed, "/teams/:team">>().toEqualTypeOf<{ readonly team: `@${string}` }>();
+    expectTypeOf(
+      parsed.href("/teams/:team/notes/:id/:from?", { params: { team: "@a", id: 4, from: new Date() } }),
+    ).toEqualTypeOf<string>();
+    // A value a URL cannot hold, such as a Map, is built from the pattern's own input type.
+    expectTypeOf(parsed.href("/teams/:team/raw/:slug", { params: { team: "@a", slug: "x" } })).toEqualTypeOf<string>();
+    const rejected = (): void => {
+      // @ts-expect-error -- `id` is a number.
+      parsed.href("/teams/:team/notes/:id/:from?", { params: { team: "@a", id: "4" } });
+      // @ts-expect-error -- `team` starts with "@".
+      parsed.href("/teams/:team/notes/:id/:from?", { params: { team: "a", id: 4 } });
+    };
+    expectTypeOf(rejected).toBeFunction();
+  });
+
   it("reads search values of any pattern on an untyped router as unknown", () => {
     expectTypeOf<RouteSearch<AnyRouter, "/users/:id">>().toEqualTypeOf<Readonly<Record<string, unknown>>>();
+  });
+});
+
+describe("children built from their parent", () => {
+  it("types a child's hooks with the parent's params and search values", () => {
+    const built = createRouter({
+      routes: [
+        route("/orgs/:org", {
+          params: ({ org }) => ({ org: org.toUpperCase() as Uppercase<string> }),
+          search: (params) => ({ q: params.get("q") ?? "" }),
+          children: (child) => [
+            child("/projects/:id", {
+              search: (params) => ({ tab: params.get("tab") ?? "" }),
+              load: ({ params, search }) => {
+                expectTypeOf(params.org).toEqualTypeOf<Uppercase<string>>();
+                expectTypeOf(params.id).toEqualTypeOf<string>();
+                expectTypeOf(search.q).toEqualTypeOf<string>();
+                expectTypeOf(search.tab).toEqualTypeOf<string>();
+                return params.id;
+              },
+            }),
+          ],
+        }),
+      ],
+    });
+    expectTypeOf<RoutePattern<typeof built>>().toEqualTypeOf<"/orgs/:org" | "/orgs/:org/projects/:id">();
+    expectTypeOf<RouteData<typeof built, "/orgs/:org/projects/:id">>().toEqualTypeOf<string>();
+  });
+});
+
+describe("search value literals", () => {
+  it("keeps the literal values a search function returns, without `as const`", () => {
+    const literal = createRouter({
+      routes: [route("/notes", { search: (query) => ({ mode: query.get("mode") === "edit" ? "edit" : "view" }) })],
+    });
+    expectTypeOf<RouteSearch<typeof literal, "/notes">["mode"]>().toEqualTypeOf<"edit" | "view">();
+    const rejected = (): void => {
+      // @ts-expect-error -- "edt" is not a mode.
+      literal.href("/notes", { search: { mode: "edt" } });
+    };
+    expectTypeOf(rejected).toBeFunction();
+  });
+});
+
+describe("layout data", () => {
+  it("types a layout's data by the level that loads, whatever its index route", () => {
+    const layout = createRouter({
+      routes: [route("/notes/:id", { load: () => Promise.resolve(1), children: [route("/"), route("/edit")] })],
+    });
+    expectTypeOf<RouteData<typeof layout, "/notes/:id">>().toEqualTypeOf<Promise<number>>();
+    expectTypeOf<RouteData<typeof layout, "/notes/:id/edit">>().toEqualTypeOf<undefined>();
   });
 });

@@ -111,18 +111,31 @@ export function buildPathname(
       continue;
     }
     if (segment.kind === "param") {
-      if (typeof value === "number" && Number.isFinite(value)) {
-        pathname += `/${String(value)}`;
+      // A value a route's `params` parsed, such as a number or a `Date`, is written back as a URL holds it.
+      const text =
+        typeof value === "number"
+          ? Number.isFinite(value)
+            ? String(value)
+            : null
+          : typeof value === "bigint" || typeof value === "boolean"
+            ? String(value)
+            : typeof value === "object" && typeof (value as { toJSON?: unknown }).toJSON === "function"
+              ? (value as { toJSON: () => unknown }).toJSON()
+              : value;
+      if (typeof text !== "string") {
+        throw invalidTarget(pattern, `the param "${name}" is not a string, a finite number, or a value with toJSON()`);
+      }
+      if (text === "") {
+        if (!segment.isOptional) {
+          throw invalidTarget(pattern, `the param "${name}" is empty`);
+        }
         continue;
       }
-      if (typeof value !== "string") {
-        throw invalidTarget(pattern, `the param "${name}" is not a string or a finite number`);
-      }
-      if (DOT_SEGMENT.test(value)) {
+      if (DOT_SEGMENT.test(text)) {
         throw invalidTarget(pattern, `the param "${name}" is a dot segment`);
       }
       try {
-        pathname += `/${encodeSegment(value)}`;
+        pathname += `/${encodeSegment(text)}`;
       } catch {
         // `encodeURIComponent` throws a URIError for a lone surrogate.
         throw invalidTarget(pattern, `the param "${name}" is not well-formed UTF-16`);

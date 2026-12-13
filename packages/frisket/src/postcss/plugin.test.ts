@@ -134,6 +134,49 @@ describe("frisket/postcss: a plain stylesheet", () => {
     ]);
   });
 
+  it("keeps a rule after a keep comment, and warns where a keep start has no end", async () => {
+    await writeFiles({
+      "index.html": "<p>Hi</p>",
+      "src/widgets.css": "/* frisket keep */.tip{color:red}.gone{color:blue}\n/* frisket keep start */\n.toast{a:b}",
+    });
+
+    const result = await run('@import "./widgets.css";', { sources: [cssFile("src/widgets.css")] });
+
+    expect(result.css).toContain(".tip{color:red}");
+    expect(result.css).toContain(".toast{a:b}");
+    expect(result.css).not.toContain(".gone");
+    expect(result.warnings().map(({ plugin, text }) => [plugin, text])).toEqual([
+      [
+        "frisket",
+        "src/widgets.css:2: /* frisket keep start */ has no end; frisket kept every rule after it to the end of its block.",
+      ],
+    ]);
+  });
+
+  it("warns once which classes a file builds at runtime lost their rules", async () => {
+    await writeFiles({
+      "index.html": '<p class="widget">Hi</p>',
+      "src/size.js": "export const size = (s) => `size-${s}`;",
+      "src/widgets.css": ".widget{color:red}.size-sm{color:blue}.size-lg{color:tan}",
+    });
+
+    const plugin = frisket({ sources: [cssFile("src/widgets.css")] });
+    const first = await postcss([plugin]).process('@import "./widgets.css";', {
+      from: path.join(project, "src", "app.css"),
+    });
+    const second = await postcss([plugin]).process('@import "./widgets.css";', {
+      from: path.join(project, "src", "app.css"),
+    });
+
+    expect(first.warnings().map(({ plugin, text }) => [plugin, text])).toEqual([
+      [
+        "frisket",
+        'src/size.js builds class names that start with "size-" at runtime, and no file writes .size-lg, .size-sm whole, so their rules were dropped. If the code can build them, add them to keep, as ".size-{lg,sm}".',
+      ],
+    ]);
+    expect(second.warnings()).toEqual([]);
+  });
+
   it("maps rules and declarations to the original file after trimming and rebasing", async () => {
     const original =
       ".unused{\n  color:red\n}\n  .widget{background:url(./badge.svg);--unused:0;color:blue}.widget{color:tan}";
@@ -790,6 +833,20 @@ export default { sources: [css("./vendor/widgets.css")] };
     });
 
     const { css } = await postcss([frisket(given as Config)]).process(`@import "../vendor/widgets.css";`, {
+      from: path.join(project, "src", "app.css"),
+    });
+
+    expect(css).toBe(".used{color:red}");
+  });
+
+  it("trims a stylesheet a config lists by its path", async () => {
+    await writeFiles({
+      "frisket.config.mjs": `export default { sources: ["./vendor/widgets.css"] };\n`,
+      "vendor/widgets.css": ".used{color:red}.unused{color:blue}",
+      "index.html": `<p class="used"></p>`,
+    });
+
+    const { css } = await postcss([frisket()]).process(`@import "../vendor/widgets.css";`, {
       from: path.join(project, "src", "app.css"),
     });
 

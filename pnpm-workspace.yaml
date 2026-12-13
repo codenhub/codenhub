@@ -46,6 +46,8 @@ catalog:
   oxlint: ^1.95.0
   postcss: ^8.5.34
   prettier: ^3.10.2
+  # Exact: frisket's breakage benchmark and comparison page measure this release.
+  purgecss: 9.1.0
   react: ^19.0.0
   react-dom: ^19.0.0
   sass: ^1.108.2

@@ -20,10 +20,8 @@ List the global stylesheet in `frisket.config.mjs` at the project root. Put the 
 
 ```js
 // frisket.config.mjs
-import { css } from "frisket";
-
 export default {
-  sources: [css("./app/globals.css")],
+  sources: ["./app/globals.css"],
 };
 ```
 
@@ -51,7 +49,7 @@ Run `npm run build`. The stylesheet under `.next/static/chunks/` holds the `.wid
 
 ## What to know
 
-**Only list the stylesheets you want trimmed.** A component's CSS module stays whole unless you list it too.
+**Only list the stylesheets you want trimmed.** A component's CSS module stays whole unless you list it too, as `"./app/**/*.module.css"`; a listed module keeps the classes the files that import it read, as [CSS modules](../configuration.md#css-modules) explains.
 
 **Keep `.next` ignored.** The plugin reads every file under the project that `.gitignore` does not exclude. The template's `.gitignore` already lists `/.next/`; keep it there.
 

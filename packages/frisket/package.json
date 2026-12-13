@@ -80,6 +80,7 @@
     "htmlparser2": "catalog:",
     "lightningcss": "catalog:",
     "postcss": "catalog:",
+    "purgecss": "catalog:",
     "tailwindcss": "catalog:",
     "tsdown": "catalog:",
     "typescript": "catalog:",

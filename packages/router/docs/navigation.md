@@ -16,17 +16,34 @@ const isDone = await router.navigate("/notes/:id", { params: { id: "42" }, repla
 
 It resolves to `true` once the navigation finishes, after the new page has rendered, and to `false` when the navigation did not happen: a blocker held it, or a newer navigation replaced it. It rejects with a `RouterError` for a mistake in the call: `router.invalid_target` when the URL cannot be built, such as an empty required param or a search value that is an object. It also rejects with a `subscribe` listener's own error when that listener throws or rejects while the new page renders.
 
-To send someone back to a URL the app stored, such as the page they were on before signing in, navigate the Navigation API to it directly. The router handles it like a link to that URL. Resolve the stored value and check where it leads first, so a crafted link cannot send users to another site. A prefix check is not enough: browsers read `/\evil.example` as another host.
+`state` is stored with the new history entry, and the page reads it back as `location.state`, from `router.getState()` or [`useRouterState()`](react.md#reading-the-route), such as a "note saved" message that should not live in the URL. It stays with its entry, so Back to that entry shows it again, and a navigation to the same URL with new state shows the new state. It is `undefined` without the Navigation API, and in a location that is not the current entry's, such as one `router.match()` built.
+
+To send someone back to a URL the app stored, such as the page they were on before signing in, give `router.navigate` a `URL` instead of a pattern, with the same `replace` and `state` options. The router handles it like a link to that URL, and loads it from the server when no route matches. Resolve the stored value against the page first: a crafted link could point anywhere, and a prefix check is not enough, since browsers read `/\evil.example` as another host. A `URL` on another origin rejects with `router.invalid_target`, so check the origin first and fall back to a page of your own:
 
 ```ts
 const stored = new URLSearchParams(location.search).get("returnTo") ?? "/";
 const returnTo = new URL(router.basePath + stored, location.origin);
 if (returnTo.origin === location.origin) {
-  navigation.navigate(returnTo.href);
+  await router.navigate(returnTo, { replace: true });
+} else {
+  await router.navigate("/", { replace: true });
 }
 ```
 
-`router.navigate` takes patterns, not URLs, so a typo in a pattern stays a type error.
+Without the Navigation API, it loads the URL as a link would, with `location.assign()`, or `location.replace()` for `replace: true`. Patterns stay the way to navigate inside the app, since a typo in a pattern is a type error and a typo in a URL is not.
+
+A navigation to the URL already on screen replaces its history entry, as a link to it does, so Back does not land on the same page twice.
+
+## Loading the page again
+
+`router.reload()` loads the page on screen again, such as after the app saved what it shows: it runs the page's `redirect` and `load` hooks again, without adding a history entry, and keeps scroll, focus, and the entry's state. It resolves like `navigate`, to `false` when a blocker held it. The browser's reload button still loads the whole document again.
+
+```ts
+await saveNote(note);
+await router.reload();
+```
+
+`router.reload()` keeps the data the router holds for other pages, such as the ones Back and Forward return to. When a save changes what several pages show, such as a note's title in the list and on its page, call `router.invalidate()` instead: it forgets every `load` result the router kept, for the pages in the history and the links pointed at, then reloads the page on screen and resolves as `reload()` does. Back and Forward then load their pages again.
 
 `router.href(pattern, options)` builds the same URL as a string, without navigating, and `router.match(path)` returns the route chain an app-local path such as `/notes/42?mode=edit` would render, or an empty array when nothing matches.
 

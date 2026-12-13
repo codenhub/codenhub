@@ -1,11 +1,14 @@
 import fs from "node:fs";
 import path from "node:path";
 
+import { findFiles, UnmatchedEntryError } from "@codenhub/file-scanner";
+
 import { findClasses } from "./classes.ts";
+import { addReads, camelCaseOf, isModuleFile, type ModuleReads, readImports } from "./modules.ts";
 import type { Positions } from "./positions.ts";
 import { type LanguageTable, languagesOf, readWith } from "./readers.ts";
 import { REPORT_HEAD } from "./report.ts";
-import { type Config, type Source, stylesheetOf } from "./source.ts";
+import { type CheckedConfig, css as stylesheet, type Source, stylesheetOf } from "./source.ts";
 import {
   type Found,
   type Inside,
@@ -43,6 +46,20 @@ export interface Shown {
   readonly patterns: readonly RegExp[];
   /** The names `keep` keeps everything inside of, as `.prose *`; a file shows none. */
   readonly inside?: Inside;
+  /** The start of each class name the file builds at runtime, as `size-` in `` `size-${size}` ``. */
+  readonly prefixes?: ReadonlySet<string>;
+  /** What the file reads from each CSS module it imports, by the module's source. */
+  readonly modules?: ReadonlyMap<Source, ModuleReads>;
+}
+
+/** What the project's files read from each CSS module they import, by the module's source. */
+export type ModuleUses = ReadonlyMap<Source, ModuleReads>;
+
+// A listed CSS module: its source, its file as the system resolves it, and its file name.
+interface ListedModule {
+  readonly source: Source;
+  readonly file: string;
+  readonly name: string;
 }
 
 export const NOTHING: Shown = { classes: new Set(), names: new Set(), patterns: [] };
@@ -59,6 +76,10 @@ export class Claims {
   readonly isMentioning: boolean;
   // The files `css()` sources read, whose own mentions keep nothing of theirs.
   #ownFiles: Set<string> | undefined;
+  // The CSS modules among the `css()` sources, which their importers judge.
+  #modules: readonly ListedModule[] | undefined;
+  // The classes `keep` names, which a module keeps whatever its importers read.
+  readonly #kept: ReadonlySet<string>;
   /** The words any source claims, as `findClasses` asks. */
   readonly known = { has: (word: string) => this.claimants(word).length > 0 };
 
@@ -70,17 +91,49 @@ export class Claims {
     {
       isMentioning = false,
       languages = languagesOf({}, ""),
-    }: { isMentioning?: boolean; languages?: LanguageTable } = {},
+      kept = new Set(),
+    }: { isMentioning?: boolean; languages?: LanguageTable; kept?: ReadonlySet<string> } = {},
   ) {
     this.sources = sources;
     this.isMentioning = isMentioning;
     this.#languages = languages;
+    this.#kept = kept;
   }
 
   /** Forgets which sources claim which words, after a source's classes changed. */
   forget(): void {
     this.#claims.clear();
     this.#ownFiles = undefined;
+    this.#modules = undefined;
+  }
+
+  #listedModules(): readonly ListedModule[] {
+    this.#modules ??= this.sources.flatMap((source) => {
+      const file = stylesheetOf(source)?.file;
+
+      return file !== undefined && isModuleFile(file)
+        ? [{ source, file: realPathOf(file), name: path.basename(file) }]
+        : [];
+    });
+
+    return this.#modules;
+  }
+
+  /* The listed modules `specifier`, imported from `from`, names: the one a
+     relative path reaches, or each whose file name is its last segment. */
+  #modulesNamed(specifier: string, from: string): Source[] {
+    const request = specifier.replace(/[?#].*$/s, "");
+    const modules = this.#listedModules();
+
+    if (/^\.\.?[\\/]/.test(request)) {
+      const file = realPathOf(path.resolve(path.dirname(from), request));
+
+      return modules.filter((module) => module.file === file).map(({ source }) => source);
+    }
+
+    const name = request.split(/[\\/]/).at(-1);
+
+    return modules.filter((module) => module.name === name).map(({ source }) => source);
   }
 
   /**
@@ -145,18 +198,41 @@ export class Claims {
       mentionsIn(text, names);
     }
 
-    return { classes: new Set(findClasses(reading.classText.join("\n"), this.known)), names, patterns: [] };
+    return {
+      classes: new Set(findClasses(reading.classText.join("\n"), this.known)),
+      names,
+      patterns: [],
+      prefixes: reading.prefixes,
+      modules: this.#readModules(file, text),
+    };
+  }
+
+  // What the file reads from each listed module it imports, or nothing when it imports none.
+  #readModules(file: string, text: string): ModuleUses | undefined {
+    if (this.#listedModules().length === 0 || !/\.module\.css/i.test(text)) {
+      return undefined;
+    }
+
+    const reads = readImports(text, (specifier) => this.#modulesNamed(specifier, path.resolve(file)));
+
+    return reads.size === 0 ? undefined : reads;
   }
 
   /**
    * The classes each source claimed among `words`, with each class of a `css()` source's
    * stylesheet that one of `patterns` matches. A package source's classes are not listed, so a
-   * pattern keeps none of them.
+   * pattern keeps none of them. A CSS module that `modules` reads from, its importers, has
+   * the classes they read instead of those it claimed.
    */
-  split(words: Iterable<string>, patterns: readonly RegExp[] = []): Map<Source, Set<string>> {
+  split(
+    words: Iterable<string>,
+    patterns: readonly RegExp[] = [],
+    modules: ModuleUses = new Map(),
+  ): Map<Source, Set<string>> {
     const found = new Map(this.sources.map((source) => [source, new Set<string>()]));
+    const shown = new Set(words);
 
-    for (const word of words) {
+    for (const word of shown) {
       for (const source of this.claimants(word)) {
         found.get(source)!.add(word);
       }
@@ -172,8 +248,84 @@ export class Claims {
         }
       }
     }
+    const read = new Map<Source, Set<string> | "all">();
+    const composed = this.#composedFrom();
+
+    addReads(read, modules);
+    for (const { source } of this.#listedModules()) {
+      found.set(
+        source,
+        this.#moduleFound(source, read.get(source), found.get(source)!, composed.get(source), shown, patterns),
+      );
+    }
 
     return found;
+  }
+
+  // The classes each listed module's `composes … from` names in another listed module, by that module.
+  #composedFrom(): Map<Source, Set<string>> {
+    const composed = new Map<Source, Set<string>>();
+
+    for (const { source, file } of this.#listedModules()) {
+      for (const { names, specifier } of ask(source, () => stylesheetOf(source)!.module()).from) {
+        for (const module of this.#modulesNamed(specifier, file)) {
+          composed.set(module, new Set([...(composed.get(module) ?? []), ...names]));
+        }
+      }
+    }
+
+    return composed;
+  }
+
+  /* The classes a module keeps. Read by the files that import it, those are
+     each class they read, under its name or in camel case, each `keep` names or
+     matches, and each global one the project shows; imported by none, those the
+     project shows, `claimed`. Either way, each class another module composes from
+     it, and each class a kept one composes. */
+  #moduleFound(
+    source: Source,
+    read: Set<string> | "all" | undefined,
+    claimed: Set<string>,
+    composedFrom: ReadonlySet<string> = new Set(),
+    shown: ReadonlySet<string>,
+    patterns: readonly RegExp[],
+  ): Set<string> {
+    const stylesheet = stylesheetOf(source)!;
+    const classes = ask(source, () => stylesheet.classes());
+
+    if (read === "all") {
+      return new Set(classes);
+    }
+
+    const { composes, globals } = ask(source, () => stylesheet.module());
+    const kept =
+      read === undefined
+        ? claimed
+        : new Set(
+            [...classes].filter(
+              (name) =>
+                read.has(name) ||
+                read.has(camelCaseOf(name)) ||
+                this.#kept.has(name) ||
+                patterns.some((pattern) => pattern.test(name)) ||
+                (globals.has(name) && shown.has(name)),
+            ),
+          );
+
+    for (const name of composedFrom) {
+      if (classes.has(name)) {
+        kept.add(name);
+      }
+    }
+    for (const name of kept) {
+      for (const also of composes.get(name) ?? []) {
+        if (classes.has(also)) {
+          kept.add(also);
+        }
+      }
+    }
+
+    return kept;
   }
 
   async #isCopy(text: string): Promise<boolean> {
@@ -491,7 +643,7 @@ export async function cssOf(
     throw new Error(`${source.name}: its CSS is ${css === null ? "null" : typeof css}, not a string.`);
   }
 
-  return serialize(trimFound(parse(css), found, onDrop, positions?.pass()));
+  return serialize(trimFound(parse(css), found, onDrop, positions?.pass(), stylesheet !== undefined));
 }
 
 function failureOf(source: Source, error: unknown): Error {
@@ -539,7 +691,32 @@ function checkKinds(kinds: unknown, label: string): void {
   });
 }
 
-export function checkConfig(config: unknown, label: string, shape: string): Config {
+// `(` starts every extglob, as `@codenhub/file-scanner` reads them.
+const GLOB_CHARACTERS = /[*?[\]{}(]/;
+
+/* The stylesheets a path in `sources` lists: the file it names, or, when it
+   names none and holds a glob, each file the glob matches, in path order. A
+   glob that matches nothing fails, as a `content` entry does. */
+function listed(entry: string, label: string): Source[] {
+  if (fs.existsSync(path.resolve(entry)) || !GLOB_CHARACTERS.test(entry)) {
+    return [stylesheet(entry)];
+  }
+
+  let files: string[];
+
+  try {
+    files = findFiles([entry], { failOnUnmatched: true, failOnUnreadable: true, skipNodeModules: true });
+  } catch (error) {
+    throw error instanceof UnmatchedEntryError ? new Error(`${label}: sources ${error.message}`) : error;
+  }
+
+  return files
+    .map((file) => path.relative(process.cwd(), file).replaceAll("\\", "/"))
+    .toSorted()
+    .map((file) => stylesheet(file));
+}
+
+export function checkConfig(config: unknown, label: string, shape: string): CheckedConfig {
   if (typeof config !== "object" || config === null) {
     throw new Error(`${label} is no object; ${shape}.`);
   }
@@ -555,19 +732,31 @@ export function checkConfig(config: unknown, label: string, shape: string): Conf
   };
 
   if (!Array.isArray(sources) || sources.length === 0) {
-    throw new Error(`${label} lists no sources; ${shape}, as in sources: [css("./app.css")].`);
+    throw new Error(`${label} lists no sources; ${shape}, as in sources: ["./app.css"].`);
   }
-  sources.forEach((source: unknown, index) => {
+  const checked = sources.flatMap((source: unknown, index): Source[] => {
+    if (typeof source === "string") {
+      if (source.trim() === "") {
+        throw new Error(`${label}: source ${index + 1} is an empty path; name a stylesheet, as in "./app.css".`);
+      }
+
+      return listed(source, label);
+    }
+
     const { name, isClass, css } = (source ?? {}) as Partial<Source>;
 
     if (typeof name !== "string" || typeof isClass !== "function" || typeof css !== "function") {
-      throw new Error(`${label}: source ${index + 1} is not a source; it needs a name, isClass, and css.`);
+      throw new Error(
+        `${label}: source ${index + 1} is not a source; it needs a name, isClass, and css, or is the path of a stylesheet.`,
+      );
     }
     if (!isDelivery((source as Source).delivery)) {
       throw new Error(
         `${label}: source ${index + 1}, ${name}, has no delivery; give it { replaces: ["…"] } or { module: "…", after: "…" }.`,
       );
     }
+
+    return [source as Source];
   });
   if (content !== undefined && !(Array.isArray(content) && content.every((entry) => typeof entry === "string"))) {
     throw new Error(`${label}: content is not a list of paths or globs.`);
@@ -594,5 +783,5 @@ export function checkConfig(config: unknown, label: string, shape: string): Conf
     throw new Error(`${label}: output is not a file to write; name a stylesheet, as in output: "static/app.css".`);
   }
 
-  return config as Config;
+  return { ...(config as CheckedConfig), sources: checked };
 }

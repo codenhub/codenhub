@@ -2,15 +2,16 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 
 import { expandCompose, hasCompose } from "./compose.ts";
+import { type ModuleRules, moduleRulesOf } from "./modules.ts";
 import { Edits, Positions } from "./positions.ts";
 import type { LanguageName, Reader } from "./readers.ts";
 import {
   classesOf,
+  eachKeepComment,
   type Inside,
   type Node,
   type OnDrop,
   parse,
-  purge,
   purgeWithin,
   serialize,
   unclosedBlockLines,
@@ -52,8 +53,11 @@ export interface Source {
 
 /** What a configuration file exports, and the plugins take. */
 export interface Config {
-  /** The inputs, in the order their CSS is written. */
-  readonly sources: readonly Source[];
+  /**
+   * The inputs, in the order their CSS is written: a stylesheet's path, as `"./vendor/bootstrap.css"`,
+   * which reads as `css("./vendor/bootstrap.css")`, or a package's source.
+   */
+  readonly sources: readonly (Source | string)[];
   /** Files to read for classes, as paths or globs. */
   readonly content?: readonly string[];
   /**
@@ -96,6 +100,11 @@ export interface Config {
   readonly output?: string;
 }
 
+/** A configuration once checked, each path in `sources` made the `css()` source it names. */
+export interface CheckedConfig extends Omit<Config, "sources"> {
+  readonly sources: readonly Source[];
+}
+
 /**
  * Returns `config` as given, typed as a `Config`, so an editor checks a config file and completes
  * its keys: `export default defineConfig({ sources: [css("./src/app.css")] })`.
@@ -108,6 +117,8 @@ interface Stylesheet {
   readonly file: string;
   /** The classes the stylesheet defines, read the first time they are needed. */
   classes(): ReadonlySet<string>;
+  /** What its rules keep as a CSS module: what each class composes, and its global classes. */
+  module(): ModuleRules;
   /**
    * Reads the file again, or takes `text` in its place, as PostCSS hands the plugin the file it
    * processes, with each `@compose` in it expanded from `sources`.
@@ -119,6 +130,10 @@ interface Stylesheet {
    */
   cssFor(found: ReadonlySet<string>, inside: Inside | undefined, onDrop: OnDrop | undefined, edits?: Edits): string;
   positions(): Positions;
+  /** Its size in bytes before trimming, with each `@compose` expanded, to compare the trimmed copy with. */
+  bytes(): number;
+  /** Each selector a `frisket keep` comment keeps, as written and as it matches, with the comment and its line. */
+  keptByComment(): { selector: string; resolved: string; comment: string; line: number }[];
 }
 
 // Each `css()` source's stylesheet, and how to have it read the file again; the command and the plugins use it.
@@ -127,6 +142,13 @@ const stylesheets = new WeakMap<Source, Stylesheet>();
 /** The stylesheet a `css()` source reads, as an absolute path, and how to have it read the file again. */
 export function stylesheetOf(source: Source): Stylesheet | undefined {
   return stylesheets.get(source);
+}
+
+// The line of `text`, counted as `unclosedBlockLines` counts it, that an offset into its expansion falls on.
+function lineIn(text: string, expansion: Edits): (at: number) => number {
+  const positions = new Positions(text, expansion);
+
+  return (at) => text.slice(0, positions.original(at).offset).split(/\r\n?|\n|\f/).length;
 }
 
 /** Options for `css()`. */
@@ -165,6 +187,7 @@ export function css(file: string, options: CssOptions = {}): Source {
   let text = "";
   let expansion = new Edits();
   let classes = new Set<string>();
+  let rules: ModuleRules | undefined;
 
   const readText = (): string => {
     if (given !== undefined) {
@@ -182,6 +205,7 @@ export function css(file: string, options: CssOptions = {}): Source {
     text = read;
     tree = parse(expanded);
     classes = classesOf(tree);
+    rules = undefined;
   };
   const read = (): readonly Node[] => {
     if (tree === undefined) {
@@ -210,7 +234,7 @@ export function css(file: string, options: CssOptions = {}): Source {
       return content === text;
     },
     css(found) {
-      return serialize(purge(read(), found));
+      return serialize(purgeWithin(read(), found, new Set()));
     },
   };
 
@@ -221,7 +245,23 @@ export function css(file: string, options: CssOptions = {}): Source {
 
       return classes;
     },
+    module() {
+      rules ??= moduleRulesOf(read());
+
+      return rules;
+    },
     positions: () => new Positions(text, expansion),
+    keptByComment() {
+      const kept: ReturnType<Stylesheet["keptByComment"]> = [];
+      const lineOf = lineIn(text, expansion);
+
+      eachKeepComment(read(), {
+        kept: (selector, resolved, comment, at) => kept.push({ selector, resolved, comment, line: lineOf(at) }),
+        unmatched() {},
+      });
+
+      return kept;
+    },
     async load(sources, onNotice, given) {
       const read = given ?? readText();
       const edits = new Edits();
@@ -232,10 +272,26 @@ export function css(file: string, options: CssOptions = {}): Source {
       }
       use(read, await expandCompose(read, { file, sources, edits }));
       expansion = edits;
+
+      const lineOf = lineIn(text, expansion);
+      const unmatched: { comment: string; line: number }[] = [];
+
+      eachKeepComment(tree!, {
+        kept() {},
+        unmatched: (comment, at) => unmatched.push({ comment, line: lineOf(at) }),
+      });
+      for (const { comment, line } of unmatched.toSorted((a, b) => a.line - b.line)) {
+        onNotice?.(
+          comment.includes("start")
+            ? `${file}:${line}: ${comment} has no end; frisket kept every rule after it to the end of its block.`
+            : `${file}:${line}: ${comment} has no start; frisket ignored it.`,
+        );
+      }
     },
     cssFor(found, inside, onDrop, edits) {
       return serialize(purgeWithin(read(), found, inside ?? new Set(), onDrop, edits));
     },
+    bytes: () => Buffer.byteLength(serialize(read())),
   });
 
   return source;

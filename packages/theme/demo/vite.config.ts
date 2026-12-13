@@ -30,7 +30,7 @@ const resolvedChromeId = `\0${CHROME_ID}`;
  * `playground/index.ts` still owns all theme CRUD and token logic. It
  * dispatches `theme-playground:ready` once `.playground-header` and its
  * controls are wired; `chrome.ts` listens for that event and swaps the bare
- * header for the branded app-shell one, reusing the controls handed over in
+ * header for the branded shared one, reusing the controls handed over in
  * the event rather than re-querying the DOM.
  */
 function demoChrome(): Plugin {

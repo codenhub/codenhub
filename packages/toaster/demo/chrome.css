@@ -1,6 +1,6 @@
 /* The demo shell. Preview-only scaffolding, never part of @codenhub/toaster. */
 
-@import "@codenhub/app-shell/styles.css";
+@import "@codenhub/style-system/site.css";
 
 body {
   margin: 0;
@@ -26,7 +26,7 @@ body {
 
 /* The reused playground page caps itself at `max-w-4xl` (56rem) for its own
    standalone use in `dev`/`debug`. The shell's header and footer cap at
-   `--shell-max-width` (80rem, see `@codenhub/app-shell/styles.css`), so
+   `--shell-max-width` (80rem, see `@codenhub/style-system/site.css`), so
    without this the content column reads narrower and misaligned against
    both. Two classes on one element (`.playground-content.max-w-4xl`) always
    beats the single-class Tailwind utility on specificity, so this wins
@@ -35,10 +35,10 @@ body {
   max-width: var(--shell-max-width, 80rem);
 }
 
-/* app-shell's theme-switch pill and brand logo swap both key off
+/* the shared chrome's theme-switch pill and brand logo swap both key off
    `[data-theme="dark"]` literally. `chrome.ts` mirrors the playground's own
    `documentElement.style.colorScheme` onto `data-shell-scheme` on every
-   change; these repeat app-shell's own dark-state rules against that
+   change; these repeat the shared chrome's own dark-state rules against that
    attribute instead. */
 [data-shell-scheme="dark"] .shell-theme-switch-knob {
   translate: 1.125rem;

@@ -1,6 +1,6 @@
 import { RouterError } from "./errors";
 import { joinPatterns, parsePattern, type Segment } from "./pattern";
-import type { AnyRoute } from "./types";
+import type { AnyRoute, StandardResult, StandardSchema } from "./types";
 
 /** A route of the tree with its full pattern. */
 export interface Level {
@@ -10,7 +10,8 @@ export interface Level {
 
 export interface BranchMatch {
   readonly levels: readonly Level[];
-  readonly params: Readonly<Record<string, string>>;
+  /** Percent-decoded params, as each route's `params` parsed them. */
+  readonly params: Readonly<Record<string, unknown>>;
 }
 
 /** Everything a router needs from its route tree, compiled once. */
@@ -117,19 +118,33 @@ const decodeSegment = (segment: string): string | null => {
   }
 };
 
-// The terminal that leaves the least unused, the first declared among equals.
-const best = (candidates: readonly (readonly [Terminal, number])[]): readonly [Terminal, number] | null => {
-  let found: readonly [Terminal, number] | null = null;
-  for (const candidate of candidates) {
-    if (
-      found === null ||
-      candidate[1] < found[1] ||
-      (candidate[1] === found[1] && candidate[0].order < found[0].order)
-    ) {
-      found = candidate;
-    }
+type ParamsParser = (params: Readonly<Record<string, unknown>>) => object | null;
+
+// The params a route's `params` option reads from its own pattern's, or `null` when it rejects them, so the route
+// does not match the URL.
+const parserOf = (route: AnyRoute, names: readonly string[]): ParamsParser | null => {
+  const parse = route.options.params as ParamsParser | StandardSchema<object> | undefined;
+  if (parse === undefined) {
+    return null;
   }
-  return found;
+  return (params) => {
+    const own = Object.create(null) as Record<string, unknown>;
+    for (const name of names) {
+      own[name] = params[name];
+    }
+    if (typeof parse === "function") {
+      return parse(own) ?? null;
+    }
+    const result = parse["~standard"].validate(own);
+    if (typeof (result as { then?: unknown }).then === "function") {
+      throw new RouterError(
+        "router.invalid_route",
+        `The params schema of "${route.pattern}" validates asynchronously; it must validate synchronously.`,
+      );
+    }
+    const { issues, value } = result as StandardResult<object>;
+    return issues === undefined ? value : null;
+  };
 };
 
 /** Compiles a route tree, rejecting invalid patterns and routes that would match the same URLs. */
@@ -138,11 +153,18 @@ export function compileRoutes(routes: readonly AnyRoute[]): RouteTable {
   let count = 0;
   const segmentsOf = new Map<string, readonly Segment[]>();
   const shapes = new Map<string, string>();
+  const parsers = new Map<AnyRoute, ParamsParser>();
 
   const visit = (route: AnyRoute, parents: readonly Level[]): void => {
     const parentPattern = parents.at(-1)?.pattern ?? "/";
     // Parse the child's own pattern first, so the error names what the developer wrote.
-    parsePattern(route.pattern);
+    const own = parsePattern(route.pattern).flatMap((segment) =>
+      segment.kind === "param" ? [segment.name] : segment.kind === "splat" ? ["*"] : [],
+    );
+    const parser = parserOf(route, own);
+    if (parser !== null) {
+      parsers.set(route, parser);
+    }
     if (route.pattern === "/" && parents.length > 0 && route.options.search !== undefined) {
       throw new RouterError(
         "router.invalid_route",
@@ -181,15 +203,47 @@ export function compileRoutes(routes: readonly AnyRoute[]): RouteTable {
         raw.pop();
       }
       const decoded = raw.map(decodeSegment);
+      // The routes ending at a node, the one leaving the least unused first, then the first declared among equals,
+      // each tried until one whose `params` accept the URL's.
+      const resolve = (candidates: (readonly [Terminal, number])[], depth: number): BranchMatch | null => {
+        candidates.sort((a, b) => a[1] - b[1] || a[0].order - b[0].order);
+        for (const [terminal] of candidates) {
+          let params: Record<string, unknown> | null = Object.create(null) as Record<string, unknown>;
+          for (const [index, name] of terminal.params) {
+            params[name] = decoded[index] ?? "";
+          }
+          if (terminal.isSplat) {
+            params["*"] = raw.slice(depth).join("/");
+          }
+          for (const level of terminal.levels) {
+            const parser = parsers.get(level.route);
+            if (parser === undefined) {
+              continue;
+            }
+            const parsed = parser(params);
+            if (parsed === null) {
+              params = null;
+              break;
+            }
+            params = Object.assign(Object.create(null) as Record<string, unknown>, params, parsed);
+          }
+          if (params !== null) {
+            return { levels: terminal.levels, params };
+          }
+        }
+        return null;
+      };
       // Depth first, from the most specific kind of segment to the least: the routes that end at the first node
-      // reached share the most specific ranks, and the one leaving the least unused wins.
-      const walk = (node: Node, depth: number): { terminal: Terminal; depth: number } | null => {
+      // reached share the most specific ranks. A route whose `params` reject the URL's lets the search go on.
+      const walk = (node: Node, depth: number): BranchMatch | null => {
         if (depth === raw.length) {
-          const found = best([
-            ...node.ends.map((terminal) => [terminal, terminal.leftover] as const),
-            ...node.splats.map((terminal) => [terminal, terminal.leftover + EMPTY_SPLAT] as const),
-          ]);
-          return found === null ? null : { terminal: found[0], depth };
+          return resolve(
+            [
+              ...node.ends.map((terminal) => [terminal, terminal.leftover] as const),
+              ...node.splats.map((terminal) => [terminal, terminal.leftover + EMPTY_SPLAT] as const),
+            ],
+            depth,
+          );
         }
         const value = decoded[depth];
         if (value !== null && value !== undefined && value !== "") {
@@ -200,21 +254,12 @@ export function compileRoutes(routes: readonly AnyRoute[]): RouteTable {
             }
           }
         }
-        const found = best(node.splats.map((terminal) => [terminal, terminal.leftover] as const));
-        return found === null ? null : { terminal: found[0], depth };
+        return resolve(
+          node.splats.map((terminal) => [terminal, terminal.leftover] as const),
+          depth,
+        );
       };
-      const found = walk(root, 0);
-      if (found === null) {
-        return null;
-      }
-      const params = Object.create(null) as Record<string, string>;
-      for (const [index, name] of found.terminal.params) {
-        params[name] = decoded[index] ?? "";
-      }
-      if (found.terminal.isSplat) {
-        params["*"] = raw.slice(found.depth).join("/");
-      }
-      return { levels: found.terminal.levels, params };
+      return walk(root, 0);
     },
   };
 }
