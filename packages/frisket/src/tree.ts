@@ -71,6 +71,8 @@ interface Judge {
   readonly attribute?: (name: string) => boolean;
   // The names after which, past a descendant or child combinator, nothing is required.
   readonly inside?: Inside;
+  // Whether a `frisket keep` comment keeps what follows it whole, as in a `css()` stylesheet.
+  readonly isReadingKeep?: boolean;
   // For a judge that records what is missing: forgets what was recorded since `at`, once an `:is()` matched without it.
   readonly forgetSince?: (at: number) => void;
   readonly recorded?: () => number;
@@ -836,6 +838,122 @@ function resolveNesting(selector: string, parent: string): string {
   return resolved === selector ? `${parent} ${selector}` : resolved;
 }
 
+const KEEP_COMMENT = /^\s*\/\*([\s\S]*)\*\/$/;
+
+// The word of a `frisket keep` comment, `""` for one alone, or nothing for any other node.
+function keepWordOf(node: Node): "" | "start" | "end" | undefined {
+  const text = node.kind === "statement" ? KEEP_COMMENT.exec(node.text)?.[1]?.trim() : undefined;
+
+  return text === "frisket keep"
+    ? ""
+    : text === "frisket keep start"
+      ? "start"
+      : text === "frisket keep end"
+        ? "end"
+        : undefined;
+}
+
+/* For each of `nodes`, the index of the `frisket keep` comment among them that
+   keeps it whole: one alone keeps the next node that is not whitespace or a
+   comment, and a start every node up to its end, or to the end of `nodes`.
+   `unmatched` holds the index of a start with no end and of an end with no start. */
+function keptByComment(nodes: readonly Node[]): { keptBy: (number | undefined)[]; unmatched: number[] } {
+  const keptBy: (number | undefined)[] = [];
+  const unmatched: number[] = [];
+  let alone: number | undefined;
+  let start: number | undefined;
+
+  for (const [index, node] of nodes.entries()) {
+    const word = keepWordOf(node);
+
+    if (word === "") {
+      alone = index;
+    } else if (word === "start") {
+      // A start inside a range is part of it, and the first end closes both.
+      start ??= index;
+    } else if (word === "end") {
+      if (start === undefined) {
+        unmatched.push(index);
+      }
+      start = undefined;
+    } else if (!isBlank(node)) {
+      keptBy[index] = alone ?? start;
+      alone = undefined;
+    }
+  }
+  if (start !== undefined) {
+    unmatched.push(start);
+  }
+
+  return { keptBy, unmatched: unmatched.toSorted((a, b) => a - b) };
+}
+
+/** What a `frisket keep` comment in a `css()` stylesheet keeps, or a start or end it lacks. */
+export interface KeepVisitor {
+  /** Told each selector a comment keeps, as written and as it matches, and the comment and its offset. */
+  kept(selector: string, resolved: string, comment: string, at: number): void;
+  /** Told each start with no end and each end with no start, and its offset. */
+  unmatched(comment: string, at: number): void;
+}
+
+/**
+ * Tells `visit` what each `frisket keep` comment in the tree keeps, by the offset of the comment in
+ * the text the tree was parsed from, and each start or end that has no partner.
+ */
+export function eachKeepComment(
+  nodes: readonly Node[],
+  visit: KeepVisitor,
+  parent?: string,
+  offset = 0,
+  isInsideKept = false,
+): void {
+  const { keptBy, unmatched } = keptByComment(nodes);
+  const starts: number[] = [];
+  // The comment, written as the docs write it, and where it starts.
+  const commentAt = (index: number): [string, number] => {
+    const node = nodes[index] as Node & { kind: "statement" };
+    const word = keepWordOf(node);
+
+    return [
+      `/* frisket keep${word ? ` ${word}` : ""} */`,
+      starts[index]! + node.text.length - node.text.trimStart().length,
+    ];
+  };
+
+  for (const node of nodes) {
+    starts.push(offset);
+    offset += serialize([node]).length;
+  }
+  for (const index of unmatched) {
+    visit.unmatched(...commentAt(index));
+  }
+  for (const [index, node] of nodes.entries()) {
+    const by = keptBy[index];
+    const isKept = isInsideKept || by !== undefined;
+
+    if (by !== undefined && !isInsideKept) {
+      const [comment, at] = commentAt(by);
+
+      eachSelector([node], (selector, resolved) => visit.kept(selector, resolved, comment, at), parent);
+    }
+    if (node.kind === "group") {
+      eachKeepComment(node.children, visit, parent, starts[index]! + node.prelude.length + 1, isKept);
+    } else if (node.kind === "block" && node.isRule && hasNested(node.body)) {
+      const resolved = splitTop(node.prelude, ",").map((selector) =>
+        parent === undefined ? selector : resolveNesting(selector, parent),
+      );
+
+      eachKeepComment(
+        parse(node.body),
+        visit,
+        `:is(${resolved.join(",")})`,
+        starts[index]! + node.prelude.length + 1,
+        isKept,
+      );
+    }
+  }
+}
+
 function isLayer(node: Node): boolean {
   return node.kind === "group" && /^\s*@layer\b/.test(node.prelude);
 }
@@ -844,9 +962,14 @@ function isEmptyLayer(node: Node): boolean {
   return node.kind === "group" && isLayer(node) && node.children.every(isEmptyLayer);
 }
 
+// Whitespace and comments alone.
+function isBlank(node: Node): boolean {
+  return node.kind === "statement" && /^(?:\s|\/\*(?:[^*]|\*(?!\/))*\*\/)*$/.test(node.text);
+}
+
 // What a block left with only this holds nothing: an empty layer, or the whitespace and comments around removed rules.
 function isHollow(node: Node): boolean {
-  return isEmptyLayer(node) || (node.kind === "statement" && /^(?:\s|\/\*(?:[^*]|\*(?!\/))*\*\/)*$/.test(node.text));
+  return isEmptyLayer(node) || isBlank(node);
 }
 
 /**
@@ -868,8 +991,14 @@ export function purge(nodes: readonly Node[], used: ClassSet): Node[] {
  * `found` lacks, judged as {@link purge} judges classes. Classes are left to
  * each source, which knows which of its own a script outside the project sets.
  */
-export function trimFound(nodes: readonly Node[], found: Found, onDrop?: OnDrop, edits?: Edits): Node[] {
-  return purgeIn(nodes, byFound(found), undefined, onDrop, edits);
+export function trimFound(
+  nodes: readonly Node[],
+  found: Found,
+  onDrop?: OnDrop,
+  edits?: Edits,
+  isReadingKeep = false,
+): Node[] {
+  return purgeIn(nodes, { ...byFound(found), isReadingKeep }, undefined, onDrop, edits);
 }
 
 /**
@@ -881,9 +1010,9 @@ export function purgeReporting(nodes: readonly Node[], used: ClassSet, onDrop?: 
 }
 
 /**
- * {@link purge}, with nothing required after a compound that holds one of `inside`'s names and a
- * descendant or child combinator, telling `onDrop`, when given, each selector it removes, and
- * `edits` what it changed.
+ * {@link purge} of a `css()` stylesheet, with nothing required after a compound that holds one of
+ * `inside`'s names and a descendant or child combinator, and what a `frisket keep` comment keeps
+ * kept whole, telling `onDrop`, when given, each selector it removes, and `edits` what it changed.
  */
 export function purgeWithin(
   nodes: readonly Node[],
@@ -892,7 +1021,7 @@ export function purgeWithin(
   onDrop?: OnDrop,
   edits?: Edits,
 ): Node[] {
-  return purgeIn(nodes, byClasses(used, inside), undefined, onDrop, edits);
+  return purgeIn(nodes, { ...byClasses(used, inside), isReadingKeep: true }, undefined, onDrop, edits);
 }
 
 /**
@@ -942,11 +1071,14 @@ function purgeIn(
   offset = 0,
 ): Node[] {
   const kept: Node[] = [];
+  const keptBy = judge.isReadingKeep ? keptByComment(nodes).keptBy : [];
 
-  for (const node of nodes) {
+  for (const [index, node] of nodes.entries()) {
     const before = kept.length;
 
-    if (node.kind === "group") {
+    if (keptBy[index] !== undefined) {
+      kept.push(node);
+    } else if (node.kind === "group") {
       const children = purgeIn(node.children, judge, parent, onDrop, edits, offset + node.prelude.length + 1);
 
       if (isLayer(node) ? true : children.some((child) => !isHollow(child))) {

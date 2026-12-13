@@ -913,6 +913,24 @@ describe("why", () => {
     ]);
   });
 
+  it("names the keep comment and its line for a rule it kept", async () => {
+    await writeFile(
+      path.join(project, "vendor.css"),
+      ".tip{a:b}\n/* frisket keep */\n.tip.show, #tip{opacity:1}\n/* frisket keep start */\n@media print{.tip{color:red}}",
+    );
+
+    expect(await build("why", ".tip", "vendor.css", "-c", "app/views/*.html")).toBe(0);
+    expect(stdout).toEqual([
+      ".tip not found",
+      "Claimed by vendor.css",
+      "vendor.css: .tip.show kept",
+      "  kept by /* frisket keep */ at vendor.css:2",
+      "vendor.css: .tip kept",
+      "  kept by /* frisket keep start */ at vendor.css:4",
+      "vendor.css: .tip dropped (missing .tip)",
+    ]);
+  });
+
   it("lists missing names and distinguishes a selector that can never match", async () => {
     await writeFile(
       path.join(project, "vendor.css"),
@@ -1552,6 +1570,120 @@ describe("build()", () => {
     await expect(buildCss({} as never, { cwd: project, content: ["app/views/**/*.html"] })).rejects.toThrow(
       /^build\(\)/,
     );
+  });
+});
+
+describe("keep comments", () => {
+  const PAGE = [{ path: "index.html", text: "<p></p>" }];
+
+  async function trimmed(text: string, extra: Partial<Parameters<typeof buildCss>[0]> = {}) {
+    return buildCss({ sources: [cssFile("src/widgets.css", { text })], ...extra }, { cwd: project, files: PAGE });
+  }
+
+  it("keeps the rule after /* frisket keep */ whole, with every selector and nested rule", async () => {
+    const { css, report, notices } = await trimmed(
+      "/* frisket keep */\n.tip.show, table #x[data-y]{opacity:1;& .icon{color:red}}\n.gone{color:blue}",
+    );
+
+    expect(css).toContain(".tip.show, table #x[data-y]{opacity:1;& .icon{color:red}}");
+    expect(css).not.toContain(".gone");
+    expect(report.selectors.map(({ selector }) => selector)).toEqual([".gone"]);
+    expect(notices).toEqual([]);
+  });
+
+  it("keeps an at-rule whole, past whitespace and other comments", async () => {
+    const { css } = await trimmed("/* frisket keep */\n/* print */\n@media print{.a{color:red}#b{color:blue}}.c{a:b}");
+
+    expect(css).toContain("@media print{.a{color:red}#b{color:blue}}");
+    expect(css).not.toContain(".c{");
+  });
+
+  it.each(["/* frisket: keep */", "/* FRISKET KEEP */", "/* frisket keep it */", "/*! frisket keep */"])(
+    "reads %s as an ordinary comment",
+    async (comment) => {
+      const { css } = await trimmed(`${comment}\n.tip{a:b}`);
+
+      expect(css).not.toContain(".tip");
+    },
+  );
+
+  it("reads the comment's text trimmed", async () => {
+    const { css } = await trimmed("/*\n  frisket keep\n*/.tip{a:b}");
+
+    expect(css).toContain(".tip{a:b}");
+  });
+
+  it("keeps only the rule after the comment, not one after a declaration or rule between", async () => {
+    const { css } = await trimmed(
+      "/* frisket keep */.a{a:b}.b{a:b}.c{color:red;/* frisket keep */color:blue;& .d{a:b}}",
+    );
+
+    expect(css).toContain(".a{a:b}");
+    expect(css).not.toContain(".b{");
+    expect(css).not.toContain(".c");
+  });
+
+  it("keeps every rule between start and end, at the level where they stand", async () => {
+    const { css, notices } = await trimmed(
+      ".a{a:b}\n/* frisket keep start */\n.b{a:b}\n@media print{.c{a:b}}\n/* frisket keep end */\n.d{a:b}" +
+        "@media screen{.e{a:b}/* frisket keep start */.f{a:b}/* frisket keep end */.g{a:b}}",
+    );
+
+    expect(css).toContain(".b{a:b}");
+    expect(css).toContain("@media print{.c{a:b}}");
+    expect(css).toContain(".f{a:b}");
+    for (const gone of [".a{", ".d{", ".e{", ".g{"]) {
+      expect(css).not.toContain(gone);
+    }
+    expect(notices).toEqual([]);
+  });
+
+  it("keeps to the end of its block after a start with no end, with a notice naming its line", async () => {
+    const { css, notices } = await trimmed(
+      "@media print{\n.a{a:b}\n/* frisket keep start */\n.b{a:b}.c{a:b}}\n.d{a:b}",
+    );
+
+    expect(css).toContain(".b{a:b}.c{a:b}");
+    expect(css).not.toContain(".a{");
+    expect(css).not.toContain(".d{");
+    expect(notices).toEqual([
+      "src/widgets.css:3: /* frisket keep start */ has no end; frisket kept every rule after it to the end of its block.",
+    ]);
+  });
+
+  it("ignores an end with no start, with a notice naming its line", async () => {
+    const { css, notices } = await trimmed(".a{a:b}\r\n/* frisket keep end */\r\n.b{a:b}");
+
+    expect(css).not.toContain(".a{");
+    expect(css).not.toContain(".b{");
+    expect(notices).toEqual(["src/widgets.css:2: /* frisket keep end */ has no start; frisket ignored it."]);
+  });
+
+  it("keeps what a kept rule reads under dropUnreferenced", async () => {
+    const { css } = await trimmed(
+      ":root{--tone:red;--unused:blue}@keyframes spin{to{rotate:1turn}}@keyframes fade{}" +
+        "/* frisket keep */.tip{color:var(--tone);animation:spin 1s}",
+      { dropUnreferenced: true },
+    );
+
+    expect(css).toContain("--tone:red");
+    expect(css).toContain("@keyframes spin");
+    expect(css).not.toContain("--unused");
+    expect(css).not.toContain("@keyframes fade");
+  });
+
+  it("reads no keep comment in a package source's CSS", async () => {
+    const kit = {
+      name: "kit",
+      delivery: { replaces: ["kit"] },
+      isClass: () => false,
+      css: () => "/* frisket keep */#nav{color:red}/* frisket keep start */table{color:blue}",
+    };
+    const { css, notices } = await buildCss({ sources: [kit] }, { cwd: project, files: PAGE });
+
+    expect(css).not.toContain("#nav{");
+    expect(css).not.toContain("table{");
+    expect(notices).toEqual([]);
   });
 });
 

@@ -818,9 +818,14 @@ async function explainQuery(options: CommandOptions, query: Query, io: CliIo): P
     const dropped: DroppedSelector[] = [];
     // oxlint-disable-next-line no-await-in-loop -- one source at a time, as a build asks them
     const css = await cssOf(source, classes.get(source)!, found, undefined, collectInto(dropped, source.name));
-    const kept: { selector: string; resolved: string }[] = [];
+    const kept: { selector: string; resolved: string; comment?: string }[] = [];
+    const byComment = stylesheetOf(source)?.keptByComment() ?? [];
 
-    eachSelector(parse(css), (selector, resolved) => kept.push({ selector, resolved }));
+    eachSelector(parse(css), (selector, resolved) => {
+      const by = byComment.find((entry) => entry.selector === selector && entry.resolved === resolved);
+
+      kept.push({ selector, resolved, ...(by && { comment: `${by.comment} at ${nameOf(source)}:${by.line}` }) });
+    });
     sources.push({ name: nameOf(source), isStylesheet: stylesheetOf(source) !== undefined, kept, dropped });
   }
 

@@ -498,7 +498,7 @@ export async function cssOf(
     throw new Error(`${source.name}: its CSS is ${css === null ? "null" : typeof css}, not a string.`);
   }
 
-  return serialize(trimFound(parse(css), found, onDrop, positions?.pass()));
+  return serialize(trimFound(parse(css), found, onDrop, positions?.pass(), stylesheet !== undefined));
 }
 
 function failureOf(source: Source, error: unknown): Error {

@@ -134,6 +134,25 @@ describe("frisket/postcss: a plain stylesheet", () => {
     ]);
   });
 
+  it("keeps a rule after a keep comment, and warns where a keep start has no end", async () => {
+    await writeFiles({
+      "index.html": "<p>Hi</p>",
+      "src/widgets.css": "/* frisket keep */.tip{color:red}.gone{color:blue}\n/* frisket keep start */\n.toast{a:b}",
+    });
+
+    const result = await run('@import "./widgets.css";', { sources: [cssFile("src/widgets.css")] });
+
+    expect(result.css).toContain(".tip{color:red}");
+    expect(result.css).toContain(".toast{a:b}");
+    expect(result.css).not.toContain(".gone");
+    expect(result.warnings().map(({ plugin, text }) => [plugin, text])).toEqual([
+      [
+        "frisket",
+        "src/widgets.css:2: /* frisket keep start */ has no end; frisket kept every rule after it to the end of its block.",
+      ],
+    ]);
+  });
+
   it("warns once which classes a file builds at runtime lost their rules", async () => {
     await writeFiles({
       "index.html": '<p class="widget">Hi</p>',

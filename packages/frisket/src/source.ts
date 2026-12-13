@@ -6,11 +6,11 @@ import { Edits, Positions } from "./positions.ts";
 import type { LanguageName, Reader } from "./readers.ts";
 import {
   classesOf,
+  eachKeepComment,
   type Inside,
   type Node,
   type OnDrop,
   parse,
-  purge,
   purgeWithin,
   serialize,
   unclosedBlockLines,
@@ -129,6 +129,8 @@ interface Stylesheet {
   positions(): Positions;
   /** Its size in bytes before trimming, with each `@compose` expanded, to compare the trimmed copy with. */
   bytes(): number;
+  /** Each selector a `frisket keep` comment keeps, as written and as it matches, with the comment and its line. */
+  keptByComment(): { selector: string; resolved: string; comment: string; line: number }[];
 }
 
 // Each `css()` source's stylesheet, and how to have it read the file again; the command and the plugins use it.
@@ -137,6 +139,13 @@ const stylesheets = new WeakMap<Source, Stylesheet>();
 /** The stylesheet a `css()` source reads, as an absolute path, and how to have it read the file again. */
 export function stylesheetOf(source: Source): Stylesheet | undefined {
   return stylesheets.get(source);
+}
+
+// The line of `text`, counted as `unclosedBlockLines` counts it, that an offset into its expansion falls on.
+function lineIn(text: string, expansion: Edits): (at: number) => number {
+  const positions = new Positions(text, expansion);
+
+  return (at) => text.slice(0, positions.original(at).offset).split(/\r\n?|\n|\f/).length;
 }
 
 /** Options for `css()`. */
@@ -220,7 +229,7 @@ export function css(file: string, options: CssOptions = {}): Source {
       return content === text;
     },
     css(found) {
-      return serialize(purge(read(), found));
+      return serialize(purgeWithin(read(), found, new Set()));
     },
   };
 
@@ -232,6 +241,17 @@ export function css(file: string, options: CssOptions = {}): Source {
       return classes;
     },
     positions: () => new Positions(text, expansion),
+    keptByComment() {
+      const kept: ReturnType<Stylesheet["keptByComment"]> = [];
+      const lineOf = lineIn(text, expansion);
+
+      eachKeepComment(read(), {
+        kept: (selector, resolved, comment, at) => kept.push({ selector, resolved, comment, line: lineOf(at) }),
+        unmatched() {},
+      });
+
+      return kept;
+    },
     async load(sources, onNotice, given) {
       const read = given ?? readText();
       const edits = new Edits();
@@ -242,6 +262,21 @@ export function css(file: string, options: CssOptions = {}): Source {
       }
       use(read, await expandCompose(read, { file, sources, edits }));
       expansion = edits;
+
+      const lineOf = lineIn(text, expansion);
+      const unmatched: { comment: string; line: number }[] = [];
+
+      eachKeepComment(tree!, {
+        kept() {},
+        unmatched: (comment, at) => unmatched.push({ comment, line: lineOf(at) }),
+      });
+      for (const { comment, line } of unmatched.toSorted((a, b) => a.line - b.line)) {
+        onNotice?.(
+          comment.includes("start")
+            ? `${file}:${line}: ${comment} has no end; frisket kept every rule after it to the end of its block.`
+            : `${file}:${line}: ${comment} has no start; frisket ignored it.`,
+        );
+      }
     },
     cssFor(found, inside, onDrop, edits) {
       return serialize(purgeWithin(read(), found, inside ?? new Set(), onDrop, edits));

@@ -164,8 +164,8 @@ export interface SourceOutcome {
   readonly name: string;
   /** Whether it is a `css()` stylesheet, whose classes a `keep` pattern keeps; a package source's it does not. */
   readonly isStylesheet: boolean;
-  /** Each selector it kept, as written and as it matches. */
-  readonly kept: readonly { readonly selector: string; readonly resolved: string }[];
+  /** Each selector it kept, as written and as it matches, and the `frisket keep` comment that kept it, with its line. */
+  readonly kept: readonly { readonly selector: string; readonly resolved: string; readonly comment?: string }[];
   readonly dropped: readonly DroppedSelector[];
 }
 
@@ -195,10 +195,13 @@ export function explain(query: Query, evidence: Evidence): string[] {
   let isAnyAsked = false;
 
   for (const source of evidence.sources) {
-    for (const { selector, resolved } of source.kept) {
+    for (const { selector, resolved, comment } of source.kept) {
       if (isAsked(selector, resolved)) {
         isAnyAsked = true;
-        lines.push(`${source.name}: ${selector} kept`, ...where.needed(resolved, source));
+        lines.push(
+          `${source.name}: ${selector} kept`,
+          ...(comment === undefined ? where.needed(resolved, source) : [`  kept by ${comment}`]),
+        );
       }
     }
     for (const { selector, missing } of source.dropped) {
