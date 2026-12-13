@@ -25,7 +25,6 @@ export interface RouteTable {
   /** Parsed segments of every full pattern, layouts included. */
   readonly segmentsOf: ReadonlyMap<string, readonly Segment[]>;
   /** The route chain of every full pattern, down to the `"/"` child that shares a layout's pattern. */
-  readonly levelsOf: ReadonlyMap<string, readonly Level[]>;
 }
 
 // Lower ranks win: a static segment is more specific than a param, which is more specific than an optional
@@ -51,7 +50,6 @@ const shapeOf = (segments: readonly Segment[]): string =>
 export function compileRoutes(routes: readonly AnyRoute[]): RouteTable {
   const branches: Branch[] = [];
   const segmentsOf = new Map<string, readonly Segment[]>();
-  const levelsOf = new Map<string, readonly Level[]>();
   const shapes = new Map<string, string>();
 
   const visit = (route: AnyRoute, parents: readonly Level[]): void => {
@@ -68,7 +66,6 @@ export function compileRoutes(routes: readonly AnyRoute[]): RouteTable {
     const segments = parsePattern(pattern);
     segmentsOf.set(pattern, segments);
     const levels = [...parents, { route, pattern }];
-    levelsOf.set(pattern, levels);
     const children = route.options.children ?? [];
     if (children.length > 0) {
       for (const child of children) {
@@ -90,7 +87,6 @@ export function compileRoutes(routes: readonly AnyRoute[]): RouteTable {
 
   return {
     segmentsOf,
-    levelsOf,
     match(pathname) {
       const raw = pathname.split("/").slice(1);
       if (raw.at(-1) === "") {

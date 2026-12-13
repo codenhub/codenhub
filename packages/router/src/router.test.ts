@@ -1106,3 +1106,55 @@ describe("redirect after a newer navigation", () => {
     expect(signal.aborted).toBe(true);
   });
 });
+
+describe("leaving default values out of a URL", () => {
+  it("keeps a value a parent reads differently from the child that overrides it", () => {
+    const tree = [
+      route("/p", {
+        search: (query) => ({ page: Number(query.get("page") ?? "1") }),
+        children: [route("/c", { search: () => ({ page: "child" }) })],
+      }),
+    ] as const;
+    const router = createRouter({ routes: tree });
+    expect(router.href("/p/c", { search: { page: "2" } })).toBe("/p/c?page=2");
+  });
+
+  it("keeps every value when a search function throws after an earlier value was found to be a default", () => {
+    const tree = [
+      route("/f", {
+        search: (query) => {
+          const b = query.get("b");
+          if (b === null) {
+            throw new Error("b is required");
+          }
+          return { a: query.get("a") ?? "x", b };
+        },
+      }),
+    ] as const;
+    const router = createRouter({ routes: tree });
+    expect(router.href("/f", { search: { a: "x", b: "y" } })).toBe("/f?a=x&b=y");
+  });
+
+  it("reads the defaults of the route the URL opens, when a missing optional param opens another", () => {
+    const tree = [
+      route("/list", { search: (query) => ({ page: Number(query.get("page") ?? "1") }) }),
+      route("/list/:id?", { search: (query) => ({ page: Number(query.get("page") ?? "2") }) }),
+    ] as const;
+    const router = createRouter({ routes: tree });
+    expect(router.href("/list/:id?", { search: { page: 2 } })).toBe("/list?page=2");
+    expect(router.href("/list/:id?", { params: { id: "7" }, search: { page: 2 } })).toBe("/list/7");
+  });
+
+  it("reads the defaults of the page a pattern opens, not of a layout with the same pattern", () => {
+    const tree = [
+      route("/x", { children: [route("/a", { search: (query) => ({ q: query.get("q") ?? "x" }) })] }),
+      route("/x/a", {
+        search: (query) => ({ q: query.get("q") ?? "y" }),
+        children: [route("/b")],
+      }),
+    ] as const;
+    const router = createRouter({ routes: tree });
+    expect(router.href("/x/a", { search: { q: "y" } })).toBe("/x/a?q=y");
+    expect(router.href("/x/a", { search: { q: "x" } })).toBe("/x/a");
+  });
+});

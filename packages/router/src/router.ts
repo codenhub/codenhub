@@ -99,35 +99,43 @@ const parseTarget = (to: string): ReturnType<typeof parsePattern> => {
   }
 };
 
-// The search values a route chain reads from a query, each level's merged over its parents'.
-const parseSearch = (levels: readonly Level[], query: URLSearchParams): Readonly<Record<string, unknown>> => {
+// The search values each level of a route chain reads from a query, each merged over its parents'.
+const parseLevels = (levels: readonly Level[], query: URLSearchParams): Readonly<Record<string, unknown>>[] => {
   let search = {};
-  for (const level of levels) {
+  return levels.map((level) => {
     const parse = level.route.options.search;
     if (parse !== undefined) {
       search = { ...search, ...parse(new URLSearchParams(query)) };
     }
-  }
-  return search;
+    return search;
+  });
 };
+
+// The search values a route chain reads from a query.
+const parseSearch = (levels: readonly Level[], query: URLSearchParams): Readonly<Record<string, unknown>> =>
+  parseLevels(levels, query).at(-1) ?? {};
 
 // Leaves out each key the route's search functions read the same without, such as a default value, so a
 // page has one URL whether or not a link names its defaults.
-const omitDefaults = (query: URLSearchParams, levels: readonly Level[]): void => {
+// Every level is compared, so a value a parent reads differently from a child that overrides it stays.
+const omitDefaults = (query: URLSearchParams, levels: readonly Level[]): URLSearchParams => {
   if (!levels.some((level) => level.route.options.search !== undefined)) {
-    return;
+    return query;
   }
   try {
-    const parsed = parseSearch(levels, query);
+    const parsed = parseLevels(levels, query);
+    const kept = new URLSearchParams(query);
     for (const key of new Set(query.keys())) {
-      const without = new URLSearchParams(query);
+      const without = new URLSearchParams(kept);
       without.delete(key);
-      if (Object.hasOwn(parsed, key) && isEqual(parseSearch(levels, without), parsed)) {
-        query.delete(key);
+      if (Object.hasOwn(parsed.at(-1) ?? {}, key) && isEqual(parseLevels(levels, without), parsed)) {
+        kept.delete(key);
       }
     }
+    return kept;
   } catch {
     // A search function that throws keeps every value; the page reading them shows the error.
+    return query;
   }
 };
 
@@ -575,7 +583,9 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
   const href = (to: string, target: TargetInput = {}): string => {
     const segments = table.segmentsOf.get(to) ?? parseTarget(to);
     const pathname = buildPathname(to, segments, target.params ?? {});
-    const levels = table.levelsOf.get(to) ?? [];
+    // The route the URL opens, which decides its defaults: an optional param left out, such as in
+    // `/list/:id?`, can open another route, such as `/list`.
+    const levels = table.match(pathname)?.levels ?? [];
     const values =
       typeof target.search === "function"
         ? target.search(parseSearch(levels, readState().location?.searchParams ?? new URLSearchParams()))
@@ -584,8 +594,8 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     for (const [key, value] of Object.entries(values ?? {})) {
       appendSearch(search, key, value, to);
     }
-    omitDefaults(search, levels);
-    const query = search.size > 0 ? `?${search}` : "";
+    const kept = omitDefaults(search, levels);
+    const query = kept.size > 0 ? `?${kept}` : "";
     const hash =
       target.hash === undefined || target.hash === "" || target.hash === "#" ? "" : `#${target.hash.replace(/^#/, "")}`;
     return `${basePath}${basePath !== "" && pathname === "/" ? "" : pathname}${query}${hash}`;
