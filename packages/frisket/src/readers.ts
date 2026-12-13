@@ -793,6 +793,8 @@ function readId(value: string, reading: Reading): void {
 }
 
 function readScript(text: string, reading: Reading): void {
+  // The brackets open where `i` stands, so a shorthand key is told from an argument or an array item.
+  const open: string[] = [];
   let previous = "";
   let i = 0;
 
@@ -839,13 +841,24 @@ function readScript(text: string, reading: Reading): void {
         // A property that sets an attribute, as `el.hidden` sets `hidden`.
         reading.attributes.add(reflectedAttribute(word)!);
         reading.classText.push(word);
-      } else if (previous === "." || ((previous === "{" || previous === ",") && /^\s*:(?!:)/.test(after))) {
-        // A property, as a CSS module's `styles.card`, or an object key, as `switch` in `clsx({ switch: isOn })`.
+      } else if (
+        previous === "." ||
+        ((previous === "{" || previous === ",") &&
+          (/^\s*:(?!:)/.test(after) || (open.at(-1) === "{" && /^\s*(?:[,}]|$)/.test(after))))
+      ) {
+        /* A property, as a CSS module's `styles.card`, or an object key, as
+           `switch` in `clsx({ switch: isOn })` or the shorthand `disabled` in
+           `clsx({ active: on, disabled })`. */
         reading.classText.push(word);
       }
       i += word.length;
       previous = word;
     } else {
+      if ("{([".includes(char)) {
+        open.push(char);
+      } else if ("})]".includes(char)) {
+        open.pop();
+      }
       if (!/\s/.test(char)) {
         previous = char;
       }

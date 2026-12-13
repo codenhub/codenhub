@@ -160,6 +160,19 @@ describe("script", () => {
     expect(shown("app.ts", `clsx({ switch: isOn, "is-big": big })`).classes).toEqual(new Set(["switch", "is-big"]));
   });
 
+  it.each([
+    [`clsx("btn", { active: on, disabled })`, ["btn", "active", "disabled"]],
+    [`clsx({ disabled, active: on })`, ["active", "disabled"]],
+    [`cx({\n  open,\n  "is-big": big,\n})`, ["open", "is-big"]],
+    [`clsx({ open })`, ["open"]],
+  ])("shows a shorthand object key as a class in %s", (code, classes) => {
+    expect(shown("app.ts", code).classes).toEqual(new Set(classes));
+  });
+
+  it("shows no class for an argument or an array item written as an identifier", () => {
+    expect(shown("app.ts", `call(first, progress, last); const list = [card, table];`).classes).toEqual(new Set());
+  });
+
   it("shows a property as a class, as a CSS module's", () => {
     expect(shown("app.jsx", `<div className={styles.card} />`).classes).toEqual(new Set(["card"]));
   });
