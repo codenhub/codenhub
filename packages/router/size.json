@@ -23,12 +23,13 @@
         "createRouter": {
           "files": {
             "src/router.ts": {
-              "bytes": 4844,
+              "bytes": 4978,
               "declarations": {
-                "createRouter": 4144,
+                "createRouter": 4182,
                 "normalizeBasePath": 245,
                 "appendSearch": 232,
                 "parseTarget": 97,
+                "kindOf": 96,
                 "isAbortError": 52,
                 "appPath": 38,
                 "knownSearch": 30,
@@ -85,8 +86,8 @@
               "bytes": 26
             }
           },
-          "gzip": 4060,
-          "minified": 9722
+          "gzip": 4117,
+          "minified": 9856
         },
         "route": {
           "files": {
@@ -122,12 +123,13 @@
       },
       "files": {
         "src/router.ts": {
-          "bytes": 4897,
+          "bytes": 5031,
           "declarations": {
-            "createRouter": 4144,
+            "createRouter": 4182,
             "normalizeBasePath": 245,
             "appendSearch": 232,
             "parseTarget": 97,
+            "kindOf": 96,
             "isAbortError": 52,
             "route": 47,
             "appPath": 38,
@@ -186,9 +188,9 @@
           "bytes": 72
         }
       },
-      "gzip": 4237,
-      "minified": 10125,
-      "sha256": "7411b89e98d59ae578a26cee579e44f1dc689bcb6ce19b36f6e446d98b1b0e72"
+      "gzip": 4296,
+      "minified": 10259,
+      "sha256": "1e9e2f3ce67e9c30b641be0144382934103e7d9a3897f7726021d9312f23a665"
     },
     "./react": {
       "exports": {
@@ -334,12 +336,13 @@
         "Routes": {
           "files": {
             "src/router.ts": {
-              "bytes": 4898,
+              "bytes": 5032,
               "declarations": {
-                "createRouter": 4145,
+                "createRouter": 4183,
                 "normalizeBasePath": 245,
                 "appendSearch": 232,
                 "parseTarget": 97,
+                "kindOf": 96,
                 "isAbortError": 52,
                 "route": 47,
                 "appPath": 38,
@@ -348,13 +351,13 @@
               }
             },
             "src/react.ts": {
-              "bytes": 2311,
+              "bytes": 2313,
               "declarations": {
-                "useFollowedState": 685,
+                "useFollowedState": 686,
                 "collectRoutes": 415,
                 "Routes": 231,
                 "isSameTree": 193,
-                "RouterProvider": 154,
+                "RouterProvider": 155,
                 "Route": 112,
                 "renderLevel": 102,
                 "missingProvider": 99,
@@ -372,9 +375,9 @@
               }
             },
             "src/pattern.ts": {
-              "bytes": 2213,
+              "bytes": 2214,
               "declarations": {
-                "buildPathname": 879,
+                "buildPathname": 880,
                 "parsePattern": 848,
                 "invalid": 82,
                 "invalidTarget": 80,
@@ -390,9 +393,9 @@
               }
             },
             "src/match.ts": {
-              "bytes": 2074,
+              "bytes": 2073,
               "declarations": {
-                "compileRoutes": 932,
+                "compileRoutes": 931,
                 "matchSegments": 742,
                 "compare": 164,
                 "shapeOf": 102,
@@ -421,8 +424,8 @@
               }
             }
           },
-          "gzip": 4958,
-          "minified": 12317
+          "gzip": 5021,
+          "minified": 12453
         },
         "useBlocker": {
           "files": {
@@ -609,12 +612,13 @@
       },
       "files": {
         "src/router.ts": {
-          "bytes": 4907,
+          "bytes": 5039,
           "declarations": {
-            "createRouter": 4150,
+            "createRouter": 4187,
             "normalizeBasePath": 246,
             "appendSearch": 232,
-            "parseTarget": 98,
+            "parseTarget": 97,
+            "kindOf": 96,
             "isAbortError": 53,
             "route": 48,
             "appPath": 38,
@@ -623,31 +627,31 @@
           }
         },
         "src/react.ts": {
-          "bytes": 4374,
+          "bytes": 4380,
           "declarations": {
-            "useFollowedState": 686,
-            "Link": 486,
+            "useFollowedState": 687,
+            "Link": 487,
             "collectRoutes": 415,
             "useBlocker": 321,
             "sameSearch": 309,
             "Routes": 231,
-            "isPlainClick": 195,
+            "isPlainClick": 196,
             "isSameTree": 193,
             "useActiveRoute": 188,
             "useRoute": 159,
             "RouterProvider": 154,
             "Route": 111,
             "pageSegments": 110,
-            "renderLevel": 101,
+            "renderLevel": 102,
             "missingProvider": 99,
             "usePendingLocation": 80,
-            "elementOf": 63,
+            "elementOf": 64,
             "Outlet": 60,
             "useRouter": 50,
             "useStateContext": 50,
             "useNavigate": 49,
+            "tagTransition": 43,
             "useRouterState": 43,
-            "tagTransition": 42,
             "useMatch": 40,
             "elements": 30,
             "(top level)": 24,
@@ -678,10 +682,10 @@
           }
         },
         "src/match.ts": {
-          "bytes": 2076,
+          "bytes": 2074,
           "declarations": {
-            "compileRoutes": 933,
-            "matchSegments": 743,
+            "compileRoutes": 932,
+            "matchSegments": 742,
             "compare": 164,
             "shapeOf": 102,
             "decodeSegment": 59,
@@ -709,20 +713,20 @@
           }
         }
       },
-      "gzip": 5725,
-      "minified": 14570,
-      "sha256": "182e44f56a68ac2339b36adfe7cbb83a87173e9fb9f4efa1d332443968b6f9e2"
+      "gzip": 5790,
+      "minified": 14706,
+      "sha256": "c4bf48cd8c3b51284c0c2d84aa406ea28b33c6da6776ecdea0df198b491e5a95"
     },
     "./testing": {
       "exports": {
         "createMemoryNavigation": {
           "files": {
             "src/memory-navigation.ts": {
-              "bytes": 3813,
+              "bytes": 3889,
               "declarations": {
                 "FakeNavigation.run": 1196,
                 "FakeNavigation.traverseTo": 495,
-                "FakeNavigation.commit": 361,
+                "FakeNavigation.commit": 437,
                 "FakeNavigation.navigate": 312,
                 "FakeNavigation.isHashChange": 217,
                 "FakeNavigation.submit": 200,
@@ -758,17 +762,17 @@
               "bytes": 36
             }
           },
-          "gzip": 1463,
-          "minified": 3919
+          "gzip": 1480,
+          "minified": 3995
         }
       },
       "files": {
         "src/memory-navigation.ts": {
-          "bytes": 3813,
+          "bytes": 3889,
           "declarations": {
             "FakeNavigation.run": 1196,
             "FakeNavigation.traverseTo": 495,
-            "FakeNavigation.commit": 361,
+            "FakeNavigation.commit": 437,
             "FakeNavigation.navigate": 312,
             "FakeNavigation.isHashChange": 217,
             "FakeNavigation.submit": 200,
@@ -804,9 +808,9 @@
           "bytes": 36
         }
       },
-      "gzip": 1463,
-      "minified": 3919,
-      "sha256": "7d70cfcb2294fa48c53bd915f4c3775da8a0ad874c73ebf5a09e438bd7f5189f"
+      "gzip": 1480,
+      "minified": 3995,
+      "sha256": "9fd758e86e3b61e5459230a3e91a47ea8faab78598215dde5464f354bc4735b0"
     }
   }
 }
