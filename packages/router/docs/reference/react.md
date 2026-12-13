@@ -100,6 +100,18 @@ Returns the router's `navigate`.
 
 **Throws** — `RouterError` — `router.missing_provider` outside `RouterProvider` or `Routes`.
 
+### usePendingLocation
+
+```ts
+export declare function usePendingLocation(): RouterLocation | null;
+```
+
+Reads where a navigation is going while its route renders, such as while a lazy route loads, so a page can show its own progress. Most navigations render at once, so delay any indicator, such as with a CSS `transition-delay`, to keep it from flashing.
+
+**Returns** — The location being navigated to, or `null` when the route on screen is the current one.
+
+**Throws** — `RouterError` — `router.missing_provider` outside `RouterProvider` or `Routes`.
+
 ### useRoute
 
 ```ts

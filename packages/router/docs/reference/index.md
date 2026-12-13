@@ -502,6 +502,14 @@ export type NavigateOptions<R extends AnyRouter, P extends string> = TargetOptio
 
 Options of `Router.navigate`.
 
+### NavigationKind
+
+```ts
+export type NavigationKind = "push" | "replace" | "back" | "forward";
+```
+
+How a navigation moved through the session history: a new entry, a replaced one, or a step back or forward, such as to animate a page change in the direction the user went.
+
 ### PathParams
 
 ```ts
@@ -571,10 +579,10 @@ Why a router call failed, as `RouterError.code` names it.
 ### RouterListener
 
 ```ts
-export type RouterListener = (state: RouterState) => void | Promise<void>;
+export type RouterListener = (state: RouterState, kind?: NavigationKind) => void | Promise<void>;
 ```
 
-Called after the router state changes. When a navigation's listener returns a promise, the navigation finishes, and the browser restores scroll and resets focus, only once it settles.
+Called after the router state changes. When a navigation's listener returns a promise, the navigation finishes, and the browser restores scroll and resets focus, only once it settles. `kind` says how a navigation the router handles moved through the history; it is `undefined` for any other change, such as the first state or a held navigation.
 
 ### RouteSearch
 

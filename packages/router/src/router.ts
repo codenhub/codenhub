@@ -7,6 +7,7 @@ import type {
   BlockedNavigation,
   Blocker,
   CreateRouterOptions,
+  NavigationKind,
   Route,
   RouteMatch,
   RouteOptions,
@@ -89,6 +90,18 @@ const parseTarget = (to: string): ReturnType<typeof parsePattern> => {
 // The search values of each match, as computed or as the match it replaced last had them, readable without
 // computing them, so the next state can share equal values even when a state in between never read them.
 const knownSearch = new WeakMap<RouteMatch, object>();
+
+// How a navigation moved through the history, from the index of the entry it left to the one it reached.
+const kindOf = (type: NavigationType, from: number, to: number): NavigationKind | undefined =>
+  type === "traverse"
+    ? to < from
+      ? "back"
+      : "forward"
+    : type === "replace"
+      ? "replace"
+      : type === "push"
+        ? "push"
+        : undefined;
 
 const isAbortError = (error: unknown): boolean =>
   typeof error === "object" && error !== null && (error as { name?: unknown }).name === "AbortError";
@@ -194,8 +207,15 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     });
   };
 
+  // How the current state was reached. A listener that navigates makes a newer state before the later listeners
+  // are called, so each reads the state and its kind as they are when it is called, never a mismatched pair.
+  let stateKind: NavigationKind | undefined;
+
   // Calls every listener now; a throw becomes a rejection, so one failing listener does not skip the rest.
-  const notify = (): Promise<unknown> => Promise.all([...listeners].map(async (listener) => listener(state)));
+  const notify = (kind?: NavigationKind): Promise<unknown> => {
+    stateKind = kind;
+    return Promise.all([...listeners].map(async (listener) => listener(state, stateKind)));
+  };
 
   // For a notification nothing awaits, report a failure as an uncaught error would be.
   const report = async (pending: Promise<unknown>): Promise<void> => {
@@ -218,7 +238,8 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     return true;
   };
 
-  const setLocation = (url: URL): Promise<unknown> => (updateLocation(url) ? notify() : Promise.resolve());
+  const setLocation = (url: URL, kind?: NavigationKind): Promise<unknown> =>
+    updateLocation(url) ? notify(kind) : Promise.resolve();
 
   const setBlocked = (blocked: BlockedNavigation | null): void => {
     state = { ...state, blocked };
@@ -327,6 +348,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
       return;
     }
     interceptedUrl = url.href;
+    const kind = kindOf(event.navigationType, navigation.currentEntry?.index ?? 0, event.destination.index);
     // A push or replace that stays on the page, such as a filter writing the query, keeps scroll and focus,
     // so an input being typed in stays focused. A new fragment scrolls to it, and a traversal restores scroll.
     const current = currentUrl();
@@ -341,13 +363,14 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
       scroll: reset,
       focusReset: reset,
       handler: async () => {
-        await setLocation(url);
+        await setLocation(url, kind);
       },
     });
   };
 
-  const onEntryChange = (): void => {
-    const url = getNavigation()?.currentEntry?.url;
+  const onEntryChange = (event: NavigationCurrentEntryChangeEvent): void => {
+    const entry = getNavigation()?.currentEntry;
+    const url = entry?.url;
     if (url === undefined || url === null) {
       return;
     }
@@ -355,7 +378,10 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
       interceptedUrl = null;
       return;
     }
-    void report(setLocation(new URL(url)));
+    // Such as a fragment navigation, which the router leaves to the browser.
+    const kind =
+      event.navigationType === null ? undefined : kindOf(event.navigationType, event.from.index, entry?.index ?? 0);
+    void report(setLocation(new URL(url), kind));
   };
 
   const onBeforeUnload = (event: BeforeUnloadEvent): void => {

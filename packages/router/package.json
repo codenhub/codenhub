@@ -1,6 +1,6 @@
 {
   "name": "@codenhub/router",
-  "version": "0.0.2",
+  "version": "0.1.0",
   "private": false,
   "description": "Typed router built on the Navigation API, with React bindings: nested layouts, typed params and search, and navigation blocking.",
   "keywords": [
@@ -11,7 +11,7 @@
     "routing",
     "typed-routes"
   ],
-  "homepage": "https://github.com/codenhub/codenhub/tree/main/packages/router",
+  "homepage": "https://codenhub.dev/packages/router/",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",

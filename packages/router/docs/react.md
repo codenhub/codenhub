@@ -118,7 +118,30 @@ const Settings = lazy(() => import("./settings"));
 route("/settings/:section?", { component: Settings });
 ```
 
-The router renders each navigation in a transition. While the settings page loads, the current page stays on screen instead of flashing a fallback, and React's `useTransition` or a pending indicator of your own can show that something is happening. The first page load is not a transition, so put a `<Suspense>` boundary around `RouterProvider`, or inside a layout around its `<Outlet />`, to show something while the first page loads.
+The router renders each navigation in a transition. While the settings page loads, the current page stays on screen instead of flashing a fallback, and the browser shows its own loading indicator, as it does for a page loaded from the server. The first page load is not a transition, so put a `<Suspense>` boundary around `RouterProvider`, or inside a layout around its `<Outlet />`, to show something while the first page loads.
+
+To show progress in the page as well, `usePendingLocation()` returns where a navigation is going while its page renders, and `null` otherwise:
+
+```tsx
+import { usePendingLocation } from "@codenhub/router/react";
+
+function Progress() {
+  const pending = usePendingLocation();
+  return <div className="progress" data-active={pending !== null} />;
+}
+```
+
+Most navigations render at once, so delay the indicator, or it flashes on every click. A `transition-delay` does that, as long as the indicator fades rather than toggling `hidden` or `display`, which skip transitions:
+
+```css
+.progress {
+  opacity: 0;
+}
+.progress[data-active="true"] {
+  opacity: 1;
+  transition: opacity 150ms 200ms;
+}
+```
 
 A navigation finishes only once the new page has rendered. Only then does the browser restore the scroll position and focus:
 
@@ -129,6 +152,46 @@ A navigation finishes only once the new page has rendered. Only then does the br
 `params` and `search` keep their identity while their values stay the same, so an effect that depends on them, such as one that fetches the filtered list, runs again only when they change.
 
 The router does not announce the new page or change `document.title`. Set the title in each page, for example with React 19's `<title>` element, so screen readers and the browser history name the page.
+
+## Animated page changes
+
+Because each navigation renders in a transition, React's `<ViewTransition>` animates it. Wrap the outlet, and the old page cross-fades into the new one:
+
+```tsx
+import { ViewTransition } from "react";
+
+function Layout() {
+  return (
+    <main>
+      <ViewTransition>
+        <Outlet />
+      </ViewTransition>
+    </main>
+  );
+}
+```
+
+`<ViewTransition>` needs React 19.3 or later, and a browser with view transitions; a browser without them changes the page at once. Its props and CSS customize the animation, as React's documentation describes.
+
+Each navigation's transition is named after how it moved through the history: `navigation-push` for a new page, `navigation-replace`, `navigation-back`, and `navigation-forward`. Map them to your own classes to slide pages the way the user went:
+
+```tsx
+<ViewTransition default={{ "navigation-back": "slide-back", "navigation-forward": "slide-forward", default: "auto" }}>
+  <Outlet />
+</ViewTransition>
+```
+
+```css
+::view-transition-old(.slide-back) {
+  animation: 200ms ease-out both slide-out-right;
+}
+::view-transition-new(.slide-back) {
+  animation: 200ms ease-out both slide-in-left;
+}
+/* ...and the mirror image for .slide-forward, with your own @keyframes. */
+```
+
+React renders navigations that overlap together, with the names of all of them, and a `<ViewTransition>` picks the first name it maps. So when the user clicks a link to a lazy page and presses Back before it loads, the page animates as `navigation-push`, not `navigation-back`. It is the price of not making anyone wait.
 
 ## Routes as JSX
 
@@ -152,11 +215,11 @@ createRoot(root).render(
 
 The trade-off is typing: TypeScript cannot read a route tree out of JSX, so with JSX routes, `<Link>`, `useRoute`, and `navigate` accept any pattern and type params and search values loosely. There are no `search` functions either. The other rules are the same: the patterns, the ranking, and the `router.invalid_route` errors when a route is not valid. `<Routes>` also takes a `basePath`.
 
-`<Routes>` creates a router from its children and creates a new one when they change. Pass components defined outside render, as above. An inline `component={() => <Home />}` is a new function every render and rebuilds the router each time. `<Route>` must sit inside `<Routes>` or another `<Route>`: rendered anywhere else, or holding a child that is not a `<Route>` (fragments are fine), it throws `router.invalid_route`.
+`<Routes>` creates a router from its children and creates a new one when they change. Pass components defined outside render, as above. An inline `component={() => <Home />}` is a new function every render and rebuilds the router each time, which is a lot of routers for one page. `<Route>` must sit inside `<Routes>` or another `<Route>`: rendered anywhere else, or holding a child that is not a `<Route>` (fragments are fine), it throws `router.invalid_route`.
 
 ## Testing components
 
-jsdom has no Navigation API, so `@codenhub/router/testing` provides one that lives in memory. Pass it to `createRouter`:
+jsdom has no Navigation API, being a browser mostly in spirit, so `@codenhub/router/testing` provides one that lives in memory. Pass it to `createRouter`:
 
 ```tsx
 import { createMemoryNavigation } from "@codenhub/router/testing";

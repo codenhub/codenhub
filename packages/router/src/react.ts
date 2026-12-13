@@ -23,6 +23,8 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
+// Read through the namespace, so React 19.0 to 19.2, which lack `addTransitionType`, still load the module.
+import * as React from "react";
 
 import { isEqual } from "./equal";
 import { RouterError } from "./errors";
@@ -33,9 +35,11 @@ import type {
   AnyRouter,
   BlockedNavigation,
   Blocker,
+  NavigationKind,
   RegisteredRouter,
   RouteMatch,
   RoutePattern,
+  RouterLocation,
   RouterState,
   RouteTarget,
   RouteSearch,
@@ -54,6 +58,9 @@ declare module "./types" {
 // render again on every navigation.
 const RouterContext = createContext<AnyRouter | null>(null);
 const StateContext = createContext<RouterState | null>(null);
+// The location being rendered, `null` when none is; `undefined` outside a provider. Its own context, so only
+// the components that show progress render again when a navigation starts.
+const PendingContext = createContext<RouterLocation | null | undefined>(undefined);
 // The index of the match the nearest route component renders; `-1` above the root route.
 const LevelContext = createContext(-1);
 
@@ -96,24 +103,43 @@ const elementOf = (component: ComponentType): ReactElement => {
   return element;
 };
 
+const addTransitionType = (React as { addTransitionType?: (type: string) => void }).addTransitionType;
+
+// Names the navigation's transition, so a `<ViewTransition>` can animate a step back differently from a
+// step forward. Called inside `startTransition`, as React requires.
+const tagTransition = (kind: NavigationKind | undefined): void => {
+  if (kind !== undefined) {
+    addTransitionType?.(`navigation-${kind}`);
+  }
+};
+
 interface PendingRender {
   readonly state: RouterState;
   readonly resolve: () => void;
+}
+
+interface FollowedState {
+  readonly state: RouterState;
+  readonly pendingLocation: RouterLocation | null;
 }
 
 /**
  * Follows a router's state. A location change renders in a transition, so a lazy route keeps the current
  * page on screen while it loads, and the navigation finishes once the new route has committed.
  */
-const useFollowedState = (router: AnyRouter): RouterState => {
+const useFollowedState = (router: AnyRouter): FollowedState => {
   // Paired with its router, so a new router never renders with the last one's state before its effect runs.
   const [current, setCurrent] = useState(() => ({ router, state: router.getState() }));
   const state = current.router === router ? current.state : router.getState();
+  // Set at once when a navigation starts, and cleared by the transition that renders it, so it clears in the
+  // same commit as the new route shows, and a newer navigation's location outlives an older one's commit.
+  const [pendingAt, setPendingAt] = useState<{ router: AnyRouter; location: RouterLocation | null } | null>(null);
+  const pendingLocation = pendingAt?.router === router ? pendingAt.location : null;
   const pending = useRef<PendingRender[]>([]);
   const seen = useRef(state);
 
   useEffect(() => {
-    const unsubscribe = router.subscribe((next) => {
+    const unsubscribe = router.subscribe((next, kind) => {
       const isNewLocation = next.location !== seen.current.location;
       seen.current = next;
       if (!isNewLocation) {
@@ -122,7 +148,12 @@ const useFollowedState = (router: AnyRouter): RouterState => {
       }
       return new Promise<void>((resolve) => {
         pending.current.push({ state: next, resolve });
-        startTransition(() => setCurrent({ router, state: next }));
+        setPendingAt({ router, location: next.location });
+        startTransition(() => {
+          tagTransition(kind);
+          setCurrent({ router, state: next });
+          setPendingAt(null);
+        });
       });
     });
     const stop = router.start();
@@ -145,7 +176,7 @@ const useFollowedState = (router: AnyRouter): RouterState => {
     }
   }, [state]);
 
-  return state;
+  return { state, pendingLocation };
 };
 
 /** Props of {@link RouterProvider}. */
@@ -161,11 +192,15 @@ export interface RouterProviderProps {
  * @throws {RouterError} `router.unsupported_browser` when the browser has no Navigation API.
  */
 export function RouterProvider({ router }: RouterProviderProps): ReactNode {
-  const state = useFollowedState(router);
+  const { state, pendingLocation } = useFollowedState(router);
   return createElement(
     RouterContext.Provider,
     { value: router },
-    createElement(StateContext.Provider, { value: state }, renderLevel(state.matches, 0)),
+    createElement(
+      PendingContext.Provider,
+      { value: pendingLocation },
+      createElement(StateContext.Provider, { value: state }, renderLevel(state.matches, 0)),
+    ),
   );
 }
 
@@ -245,6 +280,22 @@ export function useMatch<P extends RoutePattern>(pattern: P): ActiveRoute<P> | n
  */
 export function useRouterState(): RouterState {
   return useStateContext("useRouterState()");
+}
+
+/**
+ * Reads where a navigation is going while its route renders, such as while a lazy route loads, so a page can
+ * show its own progress. Most navigations render at once, so delay any indicator, such as with a CSS
+ * `transition-delay`, to keep it from flashing.
+ *
+ * @returns The location being navigated to, or `null` when the route on screen is the current one.
+ * @throws {RouterError} `router.missing_provider` outside `RouterProvider` or `Routes`.
+ */
+export function usePendingLocation(): RouterLocation | null {
+  const location = useContext(PendingContext);
+  if (location === undefined) {
+    throw missingProvider("usePendingLocation()");
+  }
+  return location;
 }
 
 /**

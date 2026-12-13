@@ -56,12 +56,12 @@ export class FakeNavigation extends EventTarget {
     this.entries = [{ url, key: "0", state: undefined }];
   }
 
-  get currentEntry(): { url: string; key: string } {
+  get currentEntry(): { url: string; key: string; index: number } {
     const entry = this.entries[this.index];
     if (entry === undefined) {
       throw new Error("No current entry.");
     }
-    return entry;
+    return { ...entry, index: this.index };
   }
 
   get historyUrls(): string[] {
@@ -177,6 +177,7 @@ export class FakeNavigation extends EventTarget {
   }
 
   private commit(init: FakeNavigateEventInit): void {
+    const from = this.currentEntry;
     const entry = { url: init.url, key: init.key, state: init.state };
     if (init.navigationType === "traverse") {
       this.index = this.entries.findIndex((candidate) => candidate.key === init.key);
@@ -186,7 +187,7 @@ export class FakeNavigation extends EventTarget {
       this.entries = [...this.entries.slice(0, this.index + 1), entry];
       this.index = this.entries.length - 1;
     }
-    this.dispatchEvent(new Event("currententrychange"));
+    this.dispatchEvent(Object.assign(new Event("currententrychange"), { navigationType: init.navigationType, from }));
   }
 
   private run(init: FakeNavigateEventInit): FakeResult {
@@ -196,7 +197,14 @@ export class FakeNavigation extends EventTarget {
     const handlers: NavigationInterceptHandler[] = [];
     let isPrevented = false;
     const event = Object.assign(new Event("navigate", { cancelable: init.isCancelable }), {
-      destination: { url: init.url, key: init.key, getState: () => init.state },
+      destination: {
+        url: init.url,
+        key: init.key,
+        // As in browsers, only a traversal's destination is an entry with an index.
+        index:
+          init.navigationType === "traverse" ? this.entries.findIndex((candidate) => candidate.key === init.key) : -1,
+        getState: () => init.state,
+      },
       navigationType: init.navigationType,
       canIntercept: init.canIntercept,
       hashChange: init.hashChange,

@@ -1,6 +1,15 @@
 import { createRouter, route } from "@codenhub/router";
-import { Link, Outlet, RouterProvider, useBlocker, useMatch, useNavigate, useRoute } from "@codenhub/router/react";
-import { lazy, StrictMode, useState } from "react";
+import {
+  Link,
+  Outlet,
+  RouterProvider,
+  useBlocker,
+  useMatch,
+  useNavigate,
+  usePendingLocation,
+  useRoute,
+} from "@codenhub/router/react";
+import { lazy, StrictMode, useState, ViewTransition } from "react";
 import { createRoot } from "react-dom/client";
 
 // How long the lazy page takes to load, so a person can see the current page stay on screen meanwhile.
@@ -19,6 +28,7 @@ const USERS = ["ada", "grace", "linus"];
 function Layout() {
   const { pathname, hash } = useRoute("/");
   const user = useMatch("/users/:id");
+  const pending = usePendingLocation();
   return (
     <div className="mx-auto max-w-3xl px-4 py-8">
       <header className="border-border mb-6 border-b pb-4">
@@ -58,10 +68,22 @@ function Layout() {
         <p className="text-text-secondary mt-3 text-sm">
           Location: <code id="location">{pathname + hash}</code>
           {user !== null && <span id="viewing"> (viewing {user.params.id})</span>}
+          {pending !== null && <span id="pending"> Loading {pending.pathname}…</span>}
         </p>
       </header>
       <main>
-        <Outlet />
+        {/* Each navigation renders in a transition, named by how it moved through the history. */}
+        <ViewTransition
+          default={{
+            "navigation-push": "page-push",
+            "navigation-replace": "page-replace",
+            "navigation-back": "page-back",
+            "navigation-forward": "page-forward",
+            default: "auto",
+          }}
+        >
+          <Outlet />
+        </ViewTransition>
       </main>
     </div>
   );

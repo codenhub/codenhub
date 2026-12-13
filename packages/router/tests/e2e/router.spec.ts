@@ -136,6 +136,55 @@ for (const { port, label } of servers) {
       expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
     });
 
+    test("tells the page where a navigation is going while its route loads", async ({ page }) => {
+      await page.evaluate(() => {
+        window.slowGate = new Promise((resolve) => {
+          window.releaseSlow = () => resolve(undefined);
+        });
+      });
+      expect(await page.locator("#pending").count()).toBe(0);
+      await page.locator("#link-slow").click(HELD);
+      await expect
+        .poll(() => page.evaluate(() => document.querySelector("#pending")?.textContent))
+        .toBe(" Loading /slow…");
+      await page.evaluate(() => window.releaseSlow?.());
+      await expect(page.locator("#title")).toHaveText("Slow page");
+      expect(await page.locator("#pending").count()).toBe(0);
+    });
+
+    test("animates a navigation through React's <ViewTransition>, named by how it moved through the history", async ({
+      page,
+      browserName,
+    }) => {
+      // Records the view transition class React gives the page for each navigation, which the playground
+      // maps from the navigation's transition type.
+      await page.evaluate(() => {
+        const seen: string[] = [];
+        Object.assign(window, { viewTransitionClasses: seen });
+        new MutationObserver(() => {
+          const name = document.querySelector<HTMLElement>("main > *")?.style.getPropertyValue("view-transition-class");
+          if (name !== undefined && name !== "" && seen.at(-1) !== name) {
+            seen.push(name);
+          }
+        }).observe(document.querySelector("main") ?? document, { attributes: true, subtree: true, childList: true });
+      });
+      const classes = (): Promise<string[]> =>
+        page.evaluate(() => (window as unknown as { viewTransitionClasses: string[] }).viewTransitionClasses);
+      await page.locator("#link-users").click();
+      await expect(page.locator("#title")).toHaveText("Users");
+      await expect.poll(classes).toEqual(["page-push"]);
+      if (browserName === "webkit") {
+        // WebKit's page crashes now and then on a traversal during this test. See AGENTS.md.
+        return;
+      }
+      await page.goBack();
+      await expect(page.locator("#title")).toHaveText("Home");
+      await expect.poll(classes).toEqual(["page-push", "page-back"]);
+      await page.goForward();
+      await expect(page.locator("#title")).toHaveText("Users");
+      await expect.poll(classes).toEqual(["page-push", "page-back", "page-forward"]);
+    });
+
     test.describe("blocking", () => {
       test.beforeEach(async ({ page }) => {
         await page.locator("#link-form").click();

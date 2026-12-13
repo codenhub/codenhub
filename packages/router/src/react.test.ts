@@ -13,6 +13,7 @@ import {
   useBlocker,
   useMatch,
   useNavigate,
+  usePendingLocation,
   useRoute,
   useRouterState,
 } from "./react";
@@ -494,6 +495,56 @@ describe("useRouterState", () => {
 
   it("throws router.missing_provider outside RouterProvider", () => {
     render(createElement(probe(() => useRouterState())));
+    expect(text()).toBe("error router.missing_provider");
+  });
+});
+
+describe("usePendingLocation", () => {
+  const Shell = (): ReactNode => {
+    const pending = usePendingLocation();
+    return createElement(Fragment, null, `pending:${pending?.pathname ?? "none"} `, createElement(Outlet));
+  };
+
+  it("returns the destination while its route renders, and null once it shows", async () => {
+    let load = (_module: { default: ComponentType }): void => {};
+    const Lazy = lazy(() => new Promise<{ default: ComponentType }>((resolve) => (load = resolve)));
+    provide([
+      route("/", {
+        component: Shell,
+        children: [route("/", { component: Home }), route("/lazy", { component: Lazy })],
+      }),
+    ]);
+    expect(text()).toBe("pending:none home");
+    await act(async () => {
+      void navigation.navigate("/lazy");
+    });
+    expect(text()).toBe("pending:/lazy home");
+    await act(async () => load({ default: () => "lazy" }));
+    expect(text()).toBe("pending:none lazy");
+  });
+
+  it("follows the newest destination when a navigation replaces one still rendering", async () => {
+    const Never = lazy(() => new Promise<{ default: ComponentType }>(() => {}));
+    provide([
+      route("/", {
+        component: Shell,
+        children: [
+          route("/", { component: Home }),
+          route("/never", { component: Never }),
+          route("/users/:id", { component: User, search: (params) => ({ tab: params.get("tab") ?? "profile" }) }),
+        ],
+      }),
+    ]);
+    await act(async () => {
+      void navigation.navigate("/never");
+    });
+    expect(text()).toBe("pending:/never home");
+    await go("/users/1");
+    expect(text()).toBe("pending:none user 1 profile");
+  });
+
+  it("throws router.missing_provider outside RouterProvider", () => {
+    render(createElement(probe(() => usePendingLocation())));
     expect(text()).toBe("error router.missing_provider");
   });
 });
