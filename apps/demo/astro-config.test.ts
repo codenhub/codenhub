@@ -18,9 +18,9 @@ describe("Astro configuration", () => {
   });
 
   it("builds its styles and icons through frisket", () => {
-    const frisketPlugin = (config.vite?.plugins as { name?: string }[] | undefined)?.find(
-      (plugin) => plugin?.name === "frisket",
-    );
+    const frisketPlugin = (config.vite?.plugins as unknown[] | undefined)
+      ?.flat(Infinity)
+      .find((plugin) => (plugin as { name?: string } | null)?.name === "frisket");
 
     expect(frisketPlugin).toBeDefined();
   });
