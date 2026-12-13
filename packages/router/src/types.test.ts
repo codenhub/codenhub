@@ -2,7 +2,15 @@ import { describe, expectTypeOf, it } from "vitest";
 
 import type { PathParams, PathParamsInput } from "./pattern";
 import { createRouter, route } from "./router";
-import type { AnyRouter, RedirectTarget, RoutePattern, RouteSearch, RouteTarget, TargetOptions } from "./types";
+import type {
+  AnyRouter,
+  RedirectTarget,
+  RouteData,
+  RoutePattern,
+  RouteSearch,
+  RouteTarget,
+  TargetOptions,
+} from "./types";
 
 const router = createRouter({
   routes: [
@@ -80,9 +88,24 @@ describe("route types", () => {
 
   it("types a search value as the route's own value, and any search value when the route's is not one", () => {
     const typed = createRouter({
-      routes: [route("/d", { search: () => ({ page: 1, tags: [] as string[], from: new Date() }) })],
+      routes: [
+        route("/d", {
+          search: () => ({ page: 1, tags: [] as string[], from: new Date(), seen: new Set<string>() }),
+        }),
+      ],
     });
-    expectTypeOf(typed.href("/d", { search: { page: 2, tags: ["a"], from: "2026-01-01" } })).toEqualTypeOf<string>();
+    expectTypeOf(
+      typed.href("/d", { search: { page: 2, tags: ["a"], from: new Date(), seen: "a" } }),
+    ).toEqualTypeOf<string>();
+    // A value written through `toJSON()`, such as a Date, spreads back from the current values.
+    expectTypeOf(
+      typed.href("/d", { search: (current) => ({ page: current.page + 1, from: current.from }) }),
+    ).toEqualTypeOf<string>();
+    const rejected = (): void => {
+      // @ts-expect-error -- `from` is a Date.
+      typed.href("/d", { search: { from: "2026-01-01" } });
+    };
+    expectTypeOf(rejected).toBeFunction();
   });
 
   it("types a search function by the target route's current values", () => {
@@ -140,6 +163,27 @@ describe("route types", () => {
     link({ to: "/users/:id", params: { id: "1" } });
   });
 
+  it("infers search values from a Standard Schema's output, as from a search function", () => {
+    // Declared as zod declares its schemas' `~standard`, with distinct input and output types.
+    interface Schema<Input, Output> {
+      readonly "~standard": {
+        readonly version: 1;
+        readonly vendor: string;
+        readonly validate: (value: unknown) => { value: Output } | { issues: readonly { message: string }[] };
+        readonly types?: { readonly input: Input; readonly output: Output };
+      };
+    }
+    const schema = null as unknown as Schema<{ page?: string }, { page: number; sort: "new" | "old" }>;
+    const typed = createRouter({ routes: [route("/list", { search: schema })] });
+    expectTypeOf<RouteSearch<typeof typed, "/list">>().toEqualTypeOf<{ page: number; sort: "new" | "old" }>();
+    expectTypeOf(typed.href("/list", { search: { page: 2, sort: "old" } })).toEqualTypeOf<string>();
+    const rejected = (): void => {
+      // @ts-expect-error -- `sort` is "new" or "old".
+      typed.href("/list", { search: { sort: "oldest" } });
+    };
+    expectTypeOf(rejected).toBeFunction();
+  });
+
   it("lets a child's search value replace its parent's of the same key, as the runtime merge does", () => {
     const overriding = createRouter({
       routes: [
@@ -150,6 +194,26 @@ describe("route types", () => {
       ],
     });
     expectTypeOf<RouteSearch<typeof overriding, "/p/c">>().toEqualTypeOf<{ keep: boolean; page: string }>();
+  });
+
+  it("infers a route's data from its load, and undefined without one", () => {
+    const loading = createRouter({
+      routes: [
+        route("/users", {
+          search: (params) => ({ q: params.get("q") ?? "" }),
+          load: ({ search, signal }) => {
+            expectTypeOf(search).toEqualTypeOf<{ q: string }>();
+            expectTypeOf(signal).toEqualTypeOf<AbortSignal>();
+            return Promise.resolve([search.q]);
+          },
+          children: [route("/:id", { load: ({ params }) => ({ id: params.id }) })],
+        }),
+        route("/about"),
+      ],
+    });
+    expectTypeOf<RouteData<typeof loading, "/users">>().toEqualTypeOf<Promise<string[]>>();
+    expectTypeOf<RouteData<typeof loading, "/users/:id">>().toEqualTypeOf<{ id: string }>();
+    expectTypeOf<RouteData<typeof loading, "/about">>().toEqualTypeOf<undefined>();
   });
 
   it("reads search values of any pattern on an untyped router as unknown", () => {

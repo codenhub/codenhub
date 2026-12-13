@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { RouterError } from "./errors";
 import { asNavigation, FakeNavigation } from "./memory-navigation";
 import { createRouter, route } from "./router";
-import type { AnyRoute, NavigationKind, RouterState } from "./types";
+import type { AnyRoute, NavigationKind, RouterState, SearchSchema } from "./types";
 
 const routes = [
   route("/", {}),
@@ -498,8 +498,25 @@ describe("href", () => {
     expect(() => untyped.href("/s", { search: { a: {} as never } })).toThrow(
       expect.objectContaining({
         code: "router.invalid_target",
-        message: 'Cannot build a URL for "/s": the search value "a" is an object.',
+        message:
+          'Cannot build a URL for "/s": the search value "a" is an object without a toJSON() that returns a string.',
       }),
+    );
+  });
+
+  it("writes an object with toJSON(), such as a Date, as what it returns, and leaves out a null result", () => {
+    const untyped = createRouter({ routes: [route("/s")] as AnyRoute[] });
+    expect(untyped.href("/s", { search: { from: new Date(0), to: new Date(Number.NaN) } })).toBe(
+      "/s?from=1970-01-01T00%3A00%3A00.000Z",
+    );
+  });
+
+  it("leaves out a Date equal to the route's default, and spreads the current values back", () => {
+    const epoch = (params: URLSearchParams): { from: Date } => ({ from: new Date(params.get("from") ?? 0) });
+    const current = createRouter({ routes: [route("/s", { search: epoch })] });
+    expect(current.href("/s", { search: { from: new Date(0) } })).toBe("/s");
+    expect(current.href("/s", { search: (search) => ({ ...search, from: new Date(1) }) })).toBe(
+      "/s?from=1970-01-01T00%3A00%3A00.001Z",
     );
   });
 
@@ -1067,6 +1084,135 @@ describe("preload", () => {
   });
 });
 
+describe("load", () => {
+  it("starts each level's load when a navigation enters it, and keeps the result on the match", async () => {
+    const tree = [
+      route("/", {}),
+      route("/users/:id", { load: ({ params }) => ({ name: `user ${params.id}` }) }),
+    ] as const;
+    const { router, start, navigation } = setup({ routes: tree });
+    start();
+    await navigation.navigate("/users/1").finished;
+    expect(router.getState().matches[0]?.data).toEqual({ name: "user 1" });
+  });
+
+  it("calls load before listeners hear of the navigation", async () => {
+    const load = vi.fn(() => "data");
+    const tree = [route("/", {}), route("/users", { load })] as const;
+    const { router, start, navigation } = setup({ routes: tree });
+    start();
+    let calledFirst = false;
+    router.subscribe(() => {
+      calledFirst ||= load.mock.calls.length === 1;
+    });
+    await navigation.navigate("/users").finished;
+    expect(calledFirst).toBe(true);
+  });
+
+  it("keeps a layout's data when only a child changes", async () => {
+    const layout = vi.fn(() => ({}));
+    const child = vi.fn(({ params }: { params: { id: string } }) => params.id);
+    const tree = [
+      route("/", {}),
+      route("/users", { load: layout, children: [route("/:id", { load: child })] }),
+    ] as const;
+    const { router, start, navigation } = setup({ routes: tree });
+    start();
+    await navigation.navigate("/users/1").finished;
+    const first = router.getState().matches[0]?.data;
+    await navigation.navigate("/users/2").finished;
+    expect(router.getState().matches[0]?.data).toBe(first);
+    expect(router.getState().matches[1]?.data).toBe("2");
+    expect(layout).toHaveBeenCalledTimes(1);
+    expect(child).toHaveBeenCalledTimes(2);
+  });
+
+  it("loads again when the level's search values change", async () => {
+    const load = vi.fn((q: string) => q);
+    const tree = [
+      route("/", {}),
+      route("/users", { search: (params) => ({ q: params.get("q") ?? "" }), load: ({ search }) => load(search.q) }),
+    ] as const;
+    const { router, start, navigation } = setup({ routes: tree });
+    start();
+    await navigation.navigate("/users?q=a").finished;
+    await navigation.navigate("/users?q=a#top").finished;
+    expect(load).toHaveBeenCalledTimes(1);
+    await navigation.navigate("/users?q=b").finished;
+    expect(router.getState().matches[0]?.data).toBe("b");
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it("loads again on a navigation to the page already shown", async () => {
+    let count = 0;
+    const tree = [route("/", {}), route("/users", { load: () => ++count })] as const;
+    const { router, start, navigation } = setup({ routes: tree });
+    start();
+    await navigation.navigate("/users").finished;
+    await navigation.navigate("/users").finished;
+    expect(router.getState().matches[0]?.data).toBe(2);
+  });
+
+  it("reuses what a preload loaded when the navigation lands on the same page", async () => {
+    const load = vi.fn(() => ({}));
+    const tree = [route("/", {}), route("/users/:id", { load })] as const;
+    const { router, start, navigation } = setup({ routes: tree });
+    start();
+    router.preload("/users/:id", { params: { id: "1" } });
+    expect(load).toHaveBeenCalledTimes(1);
+    await navigation.navigate("/users/1").finished;
+    expect(load).toHaveBeenCalledTimes(1);
+    await navigation.navigate("/").finished;
+    await navigation.navigate("/users/1").finished;
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it("aborts the signal when the page is left", async () => {
+    let signal: AbortSignal | undefined;
+    const tree = [route("/", {}), route("/users", { load: (context) => void (signal = context.signal) })] as const;
+    const { start, navigation } = setup({ routes: tree });
+    start();
+    await navigation.navigate("/users").finished;
+    expect(signal?.aborted).toBe(false);
+    await navigation.navigate("/").finished;
+    expect(signal?.aborted).toBe(true);
+  });
+
+  it("throws a load's error when data is read, without failing the navigation", async () => {
+    const failure = new Error("load failed");
+    const tree = [
+      route("/", {}),
+      route("/users", {
+        load: () => {
+          throw failure;
+        },
+      }),
+    ] as const;
+    const { router, start, navigation } = setup({ routes: tree });
+    start();
+    await navigation.navigate("/users").finished;
+    expect(router.getState().location?.pathname).toBe("/users");
+    expect(() => router.getState().matches[0]?.data).toThrow(failure);
+  });
+
+  it("leaves data undefined on a route without load", async () => {
+    const { router, start, navigation } = setup();
+    start();
+    await navigation.navigate("/users/1").finished;
+    expect(router.getState().matches.map((match) => match.data)).toEqual([undefined, undefined]);
+  });
+
+  it("runs load on the first read of a match from match()", () => {
+    const load = vi.fn(() => "data");
+    const { router } = setup({ routes: [route("/", {}), route("/users", { load })] });
+    const matches = router.match("/users");
+    expect(load).not.toHaveBeenCalled();
+    expect(matches[0]?.data).toBe("data");
+    expect(matches[0]?.data).toBe("data");
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("redirect after a newer navigation", () => {
   const pending = () => {
     let answer!: (target: string | null) => void;
@@ -1179,5 +1325,71 @@ describe("preload starting a navigation", () => {
     await vi.waitFor(() => expect(router.getState().location?.pathname).toBe("/b"));
     expect(context.navigation.historyUrls.at(-1)).toBe("https://app.test/b");
     expect(patternsOf(router.getState())).toEqual(["/b"]);
+  });
+});
+
+describe("search schemas", () => {
+  type Issue = { readonly message: string; readonly path?: readonly PropertyKey[] };
+  // A Standard Schema as validators such as zod implement it, built from a function returning the value or issues.
+  const schema = <T>(
+    validate: (input: Record<string, unknown>) => { value: T } | { issues: readonly Issue[] },
+  ): SearchSchema<T> => ({
+    "~standard": { version: 1, vendor: "test", validate: (input) => validate(input as Record<string, unknown>) },
+  });
+  // `page` must be digits, and defaults to 1; `tags` is every value of the key.
+  const list = schema((input) => {
+    const issues: Issue[] = [];
+    if (input.page !== undefined && !/^\d+$/.test(String(input.page))) {
+      issues.push({ message: "Not a number", path: ["page"] });
+    }
+    if (issues.length > 0) {
+      return { issues };
+    }
+    const tags = input.tags === undefined ? [] : [input.tags].flat().map(String);
+    return { value: { page: input.page === undefined ? 1 : Number(input.page), tags } };
+  });
+
+  it("reads the query through the schema, a repeated key as an array", () => {
+    const router = createRouter({ routes: [route("/list", { search: list })] });
+    expect(router.match("/list?page=3&tags=a&tags=b")[0]?.search).toEqual({ page: 3, tags: ["a", "b"] });
+    expect(router.match("/list?tags=a")[0]?.search).toEqual({ page: 1, tags: ["a"] });
+  });
+
+  it("leaves out each key the schema rejects, so its default applies", () => {
+    const router = createRouter({ routes: [route("/list", { search: list })] });
+    expect(router.match("/list?page=abc&tags=a")[0]?.search).toEqual({ page: 1, tags: ["a"] });
+  });
+
+  it("leaves default values out of hrefs, as for a search function", () => {
+    const router = createRouter({ routes: [route("/list", { search: list })] });
+    expect(router.href("/list", { search: { page: 1, tags: ["a"] } })).toBe("/list?tags=a");
+  });
+
+  it("throws router.invalid_search where the values are read when the schema still rejects them", () => {
+    const required = schema((input) =>
+      input.id === undefined ? { issues: [{ message: "Required", path: ["id"] }] } : { value: { id: input.id } },
+    );
+    const router = createRouter({ routes: [route("/item", { search: required })] });
+    const [match] = router.match("/item?other=1");
+    expect(() => match?.search).toThrow(
+      expect.objectContaining({
+        code: "router.invalid_search",
+        message:
+          'The search values of "/item" cannot be read: its schema rejects them, even with every rejected key left out.',
+      }),
+    );
+  });
+
+  it("throws router.invalid_search for a schema that validates asynchronously", () => {
+    const async: SearchSchema<object> = {
+      "~standard": { version: 1, vendor: "test", validate: async () => ({ value: {} }) },
+    };
+    const [match] = createRouter({ routes: [route("/a", { search: async })] }).match("/a");
+    expect(() => match?.search).toThrow(
+      expect.objectContaining({
+        code: "router.invalid_search",
+        message: 'The search values of "/a" cannot be read: its schema validates asynchronously.',
+      }),
+    );
   });
 });

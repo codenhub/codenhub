@@ -37,7 +37,7 @@ function Note() {
 }
 ```
 
-It also returns `pathname`, the path without the [base path](navigation.md#apps-under-a-base-path), and `hash`, the fragment with its `#` or `""`.
+It also returns `data`, what the route's [`load`](routes.md#loading-data) returned, such as a promise to read with `use()`; `pathname`, the path without the [base path](navigation.md#apps-under-a-base-path); and `hash`, the fragment with its `#` or `""`.
 
 ### Updating search values
 
@@ -102,7 +102,7 @@ Both hooks read `search` when they are called, so they throw whatever the route'
 </Link>
 ```
 
-`params` is required exactly when the pattern has a required param. `to` accepts the patterns a URL can match, so a layout whose children are all under their own path, such as `/settings` with only `/settings/profile` below it, is not a link target. Search values may be strings, numbers, booleans, bigints, or arrays of them (repeated keys); `undefined` and `null` are left out, and so is a value the route reads the same without, such as a default. Each one is typed as the route's `search` function returns it, so `search={{ mode: "edt" }}` is a type error when `mode` is `"edit" | "view"`. Any other `<a>` attribute passes through. While the link points at the current pathname, ignoring a trailing slash, and the `search` values it names are the current ones, it carries `aria-current="page"`. Search values are compared as the route's `search` function reads them, so in a row of tab links only the open tab is current, including a default tab whose key the URL leaves out. A link without `search` is current on its page whatever the query. The attribute is also a handy styling hook: `.note-link[aria-current="page"]`.
+`params` is required exactly when the pattern has a required param. `to` accepts the patterns a URL can match, so a layout whose children are all under their own path, such as `/settings` with only `/settings/profile` below it, is not a link target. Search values may be strings, numbers, booleans, bigints, dates, or arrays of them (repeated keys); `undefined` and `null` are left out, and so is a value the route reads the same without, such as a default. Each one is typed as the route's `search` function returns it, so `search={{ mode: "edt" }}` is a type error when `mode` is `"edit" | "view"`. Any other `<a>` attribute passes through. While the link points at the current pathname, ignoring a trailing slash, and the `search` values it names are the current ones, it carries `aria-current="page"`. Search values are compared as the route's `search` function reads them, so in a row of tab links only the open tab is current, including a default tab whose key the URL leaves out. A link without `search` is current on its page whatever the query. The attribute is also a handy styling hook: `.note-link[aria-current="page"]`.
 
 A menu usually highlights its section on every page inside it, not only on the section's own page. For that, a link also carries `data-active` while the current page is its page or any page below it, so a link to `/notes` is active on `/notes/42` too, and `nav a[data-active]` highlights the section. A link to the root (`/`) would be active everywhere, so it is active only on the root itself. Search values count the same way as for `aria-current`.
 
@@ -144,15 +144,15 @@ const Settings = lazy(() => import("./settings"));
 route("/settings/:section?", { component: Settings });
 ```
 
-To start loading the code before the click, give the route a `preload` that runs the same import, and `<Link>` starts it as soon as the user points at the link:
+To start loading the code before the click, use `lazyRoute` instead, and `<Link>` starts the import as soon as the user points at the link. It also reloads the page once when the import fails after a deploy, as [Loading ahead](routes.md#loading-ahead) describes:
 
 ```tsx
-const loadSettings = () => import("./settings");
+import { lazyRoute } from "@codenhub/router/react";
 
-route("/settings/:section?", { component: lazy(loadSettings), preload: () => loadSettings() });
+route("/settings/:section?", { ...lazyRoute(() => import("./settings")) });
 ```
 
-The router renders each navigation in a transition. While the settings page loads, the current page stays on screen instead of flashing a fallback, and the browser shows its own loading indicator, as it does for a page loaded from the server. The first page load is not a transition, so put a `<Suspense>` boundary around `RouterProvider`, or inside a layout around its `<Outlet />`, to show something while the first page loads.
+The router renders each navigation in a transition. While the settings page loads, or a promise its component reads with `use()` waits, the current page stays on screen instead of flashing a fallback, and the browser shows its own loading indicator, as it does for a page loaded from the server. The first page load is not a transition, so put a `<Suspense>` boundary around `RouterProvider`, or inside a layout around its `<Outlet />`, to show something while the first page loads.
 
 To show progress in the page as well, `usePendingLocation()` returns where a navigation is going while its page renders, and `null` otherwise:
 
@@ -186,6 +186,26 @@ A navigation finishes only once the new page has rendered. Only then does the br
 `params` and `search` keep their identity while their values stay the same, so an effect that depends on them, such as one that fetches the filtered list, runs again only when they change.
 
 The router does not announce the new page or change `document.title`. Set the title in each page, for example with React 19's `<title>` element, so screen readers and the browser history name the page.
+
+## When a page fails
+
+Give a route an `errorComponent` to show in its place when it, or a route below it without its own, throws while rendering, such as when its [`load`](routes.md#loading-data) failed. The layouts above it stay on screen:
+
+```tsx
+import type { RouteErrorProps } from "@codenhub/router/react";
+
+function NoteFailed({ error, retry }: RouteErrorProps) {
+  return (
+    <p role="alert">
+      This note didn't load. <button onClick={retry}>Try again</button>
+    </p>
+  );
+}
+
+route("/:id", { component: Note, errorComponent: NoteFailed, load: ({ params, signal }) => fetchNote(params.id, { signal }) });
+```
+
+The error component shows until the next navigation, so following a link away from a failed page shows the new page. `retry()` loads the page again, running its `load` hooks, and renders it in place of the error. `error` is whatever was thrown, so don't show it to the user as is. Without an `errorComponent`, an error reaches the nearest error boundary of your own, which stays on its error after a navigation unless you reset it.
 
 ## Animated page changes
 

@@ -1,4 +1,5 @@
-// Deep equality of the values search functions and matching return: plain objects, arrays, and primitives.
+// Deep equality of the values search functions and matching return: plain objects, arrays, primitives, and
+// values written to a URL through `toJSON()`, such as a `Date`, compared by what it returns.
 export const isEqual = (a: unknown, b: unknown): boolean => {
   if (Object.is(a, b)) {
     return true;
@@ -19,8 +20,12 @@ export const isEqual = (a: unknown, b: unknown): boolean => {
     return true;
   }
   const prototype = Object.getPrototypeOf(a) as unknown;
-  if ((prototype !== Object.prototype && prototype !== null) || Object.getPrototypeOf(b) !== prototype) {
+  if (Object.getPrototypeOf(b) !== prototype) {
     return false;
+  }
+  if (prototype !== Object.prototype && prototype !== null) {
+    const { toJSON } = a as { toJSON?: unknown };
+    return typeof toJSON === "function" && Object.is(toJSON.call(a), (b as { toJSON: () => unknown }).toJSON());
   }
   const keys = Object.keys(a);
   return (

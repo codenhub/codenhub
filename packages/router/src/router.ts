@@ -19,6 +19,7 @@ import type {
   RouterLocation,
   RouterState,
   SearchValue,
+  StandardResult,
 } from "./types";
 
 // A pathname as matching reads it: without a trailing slash, so `/users/` and `/users` are the same page.
@@ -32,7 +33,7 @@ const LOCAL_ORIGIN = "http://router.invalid";
  * trailing `*` that matches the rest of the path. A child's pattern is relative to its parent's.
  *
  * @param pattern - The route's pattern, starting with `/`.
- * @param options - Child routes, the search function, the `preload` and `redirect` hooks, and adapter
+ * @param options - Child routes, the search function, the `load`, `preload`, and `redirect` hooks, and adapter
  *   fields such as React's `component`.
  * @returns The route definition. Patterns are checked by {@link createRouter}.
  */
@@ -40,10 +41,11 @@ export function route<
   const P extends string,
   const Children extends readonly AnyRoute[] = [],
   Search extends object = Record<never, never>,
+  Data = undefined,
 >(
   pattern: P,
-  options: RouteOptions<Children, Search> & RouteHooks<NoInfer<P>, NoInfer<Search>> = {},
-): Route<P, NoInfer<Children>, NoInfer<Search>> {
+  options: RouteOptions<Children, Search> & RouteHooks<NoInfer<P>, NoInfer<Search>, Data> = {},
+): Route<P, NoInfer<Children>, NoInfer<Search>, NoInfer<Data>> {
   return { pattern, options };
 }
 
@@ -79,10 +81,20 @@ const appendSearch = (params: URLSearchParams, key: string, value: SearchValue, 
     return;
   }
   if (typeof value === "object") {
-    throw new RouterError(
-      "router.invalid_target",
-      `Cannot build a URL for "${pattern}": the search value "${key}" is an object.`,
-    );
+    // Such as a `Date`, written as its ISO string, or a Temporal value.
+    const { toJSON } = value as { toJSON?: unknown };
+    const written: unknown = typeof toJSON === "function" ? toJSON.call(value) : value;
+    if (written === null) {
+      return;
+    }
+    if (typeof written !== "string") {
+      throw new RouterError(
+        "router.invalid_target",
+        `Cannot build a URL for "${pattern}": the search value "${key}" is an object without a toJSON() that returns a string.`,
+      );
+    }
+    params.append(key, written);
+    return;
   }
   params.append(key, String(value));
 };
@@ -99,13 +111,55 @@ const parseTarget = (to: string): ReturnType<typeof parsePattern> => {
   }
 };
 
+const invalidSearch = (pattern: string, reason: string): RouterError =>
+  new RouterError("router.invalid_search", `The search values of "${pattern}" cannot be read: ${reason}.`);
+
+// The search values a level reads from a query, through its search function or its schema. A schema gets the
+// query as an object, a repeated key as an array; each key it rejects is left out and the rest validated again,
+// so the schema's default applies, as a search function falls back to one.
+const readSearch = (level: Level, query: URLSearchParams): object => {
+  const search = level.route.options.search;
+  if (search === undefined) {
+    return {};
+  }
+  if (typeof search === "function") {
+    return search(new URLSearchParams(query));
+  }
+  let input: Record<string, unknown> = Object.fromEntries(
+    [...new Set(query.keys())].map((key) => {
+      const values = query.getAll(key);
+      return [key, values.length === 1 ? values[0] : values];
+    }),
+  );
+  for (;;) {
+    const result = search["~standard"].validate(input);
+    if (typeof (result as { then?: unknown }).then === "function") {
+      throw invalidSearch(level.pattern, "its schema validates asynchronously");
+    }
+    const { issues, value } = result as StandardResult<object>;
+    if (issues === undefined) {
+      return value;
+    }
+    const rejected = new Set(
+      issues.map((issue) => {
+        const key = issue.path?.[0];
+        return typeof key === "object" ? key.key : key;
+      }),
+    );
+    const kept = Object.entries(input).filter(([key]) => !rejected.has(key));
+    if (kept.length === Object.keys(input).length) {
+      throw invalidSearch(level.pattern, "its schema rejects them, even with every rejected key left out");
+    }
+    input = Object.fromEntries(kept);
+  }
+};
+
 // The search values each level of a route chain reads from a query, each merged over its parents'.
 const parseLevels = (levels: readonly Level[], query: URLSearchParams): Readonly<Record<string, unknown>>[] => {
   let search = {};
   return levels.map((level) => {
-    const parse = level.route.options.search;
-    if (parse !== undefined) {
-      search = { ...search, ...parse(new URLSearchParams(query)) };
+    if (level.route.options.search !== undefined) {
+      search = { ...search, ...readSearch(level, query) };
     }
     return search;
   });
@@ -142,6 +196,19 @@ const omitDefaults = (query: URLSearchParams, levels: readonly Level[]): URLSear
 // The search values of each match, as computed or as the match it replaced last had them, readable without
 // computing them, so the next state can share equal values even when a state in between never read them.
 const knownSearch = new WeakMap<RouteMatch, object>();
+
+/** The result of a route's `load` hook for one page, kept while the page is on screen. */
+interface Slot {
+  /** The route's own params and its search values, which decide whether the next page reuses the result. */
+  readonly params: object;
+  readonly search: unknown;
+  readonly controller: AbortController;
+  /** Runs the hook the first time, then returns its result or throws its error. */
+  readonly read: () => unknown;
+}
+
+// The `load` result of each match whose route has the hook.
+const slotOf = new WeakMap<RouteMatch, Slot>();
 
 // How a navigation moved through the history, from the index of the entry it left to the one it reached.
 const kindOf = (type: NavigationType, from: number, to: number): NavigationKind | undefined =>
@@ -222,24 +289,96 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     return { url, pathname, searchParams: url.searchParams, hash: url.hash };
   };
 
+  // Results of `load` hooks a link started for a page, by pattern and page, which a navigation to that page takes.
+  const preloaded = new Map<string, Slot>();
+
+  // The params of a route's own pattern, which its `load` result depends on, unlike its children's.
+  const ownParams = (pattern: string, params: Readonly<Record<string, string>>): object => {
+    const own = Object.create(null) as Record<string, string>;
+    for (const segment of table.segmentsOf.get(pattern) ?? []) {
+      const name = segment.kind === "splat" ? "*" : segment.kind === "param" ? segment.name : null;
+      if (name !== null && Object.hasOwn(params, name)) {
+        own[name] = params[name] ?? "";
+      }
+    }
+    return own;
+  };
+
+  // The `load` result of a level: the one shown before when its own params and search values are unchanged and
+  // the page is not being navigated to again, then one a link started for the page, or else a new one, which
+  // runs when first read.
+  const slotFor = (
+    location: RouterLocation,
+    found: BranchMatch,
+    index: number,
+    shown: RouteMatch | undefined,
+    isRefresh: boolean,
+  ): Slot | undefined => {
+    const level = found.levels[index];
+    const load = level === undefined ? undefined : hooksOf(level).load;
+    if (level === undefined || load === undefined) {
+      return undefined;
+    }
+    const params = ownParams(level.pattern, found.params);
+    let search: unknown;
+    try {
+      search = parseSearch(found.levels.slice(0, index + 1), location.searchParams);
+    } catch {
+      // Values that cannot be read never equal others, so the hook runs again.
+      search = Symbol("unreadable");
+    }
+    const old = shown === undefined ? undefined : slotOf.get(shown);
+    if (!isRefresh && old !== undefined && isEqual(old.params, params) && isEqual(old.search, search)) {
+      return old;
+    }
+    const key = `${level.pattern} ${pageOf(location.url)}`;
+    const started = isRefresh ? undefined : preloaded.get(key);
+    if (started !== undefined) {
+      return started;
+    }
+    const controller = new AbortController();
+    let result: { readonly value: unknown } | { readonly error: unknown } | undefined;
+    const slot: Slot = {
+      params,
+      search,
+      controller,
+      read() {
+        if (result === undefined) {
+          try {
+            result = { value: load(contextOf(location, found, index, controller.signal)) };
+          } catch (error) {
+            result = { error };
+          }
+        }
+        if ("error" in result) {
+          throw result.error;
+        }
+        return result.value;
+      },
+    };
+    return slot;
+  };
+
   // `previous` is the chain shown before: values equal to its own are returned as its objects, so code
   // that depends on them, such as a React effect, runs again only when they change.
   const toMatches = (
     found: BranchMatch | null,
-    searchParams: URLSearchParams,
+    location: RouterLocation,
     previous: readonly RouteMatch[] = [],
+    isRefresh = false,
   ): readonly RouteMatch[] => {
     if (found === null) {
       return [];
     }
+    const { searchParams } = location;
     const before = previous[0]?.params;
     const params = before !== undefined && isEqual(before, found.params) ? before : found.params;
     const searches: object[] = [];
     // Each level's search merges its parents', computed on first read so an error reaches the reader.
     const searchAt = (index: number): object => {
       for (let level = searches.length; level <= index; level += 1) {
-        const parse = found.levels[level]?.route.options.search;
-        const search = { ...searches[level - 1], ...parse?.(new URLSearchParams(searchParams)) };
+        const current = found.levels[level];
+        const search = { ...searches[level - 1], ...(current === undefined ? {} : readSearch(current, searchParams)) };
         const shown = previous[level];
         const old =
           shown !== undefined && shown.pattern === found.levels[level]?.pattern ? knownSearch.get(shown) : undefined;
@@ -257,11 +396,18 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
           knownSearch.set(match, search);
           return search;
         },
+        get data() {
+          return slotOf.get(match)?.read();
+        },
       } as RouteMatch;
       const shown = previous[index];
       const known = shown?.pattern === level.pattern ? knownSearch.get(shown) : undefined;
       if (known !== undefined) {
         knownSearch.set(match, known);
+      }
+      const slot = slotFor(location, found, index, shown?.pattern === level.pattern ? shown : undefined, isRefresh);
+      if (slot !== undefined) {
+        slotOf.set(match, slot);
       }
       return match;
     });
@@ -286,10 +432,11 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     }
   };
 
-  // Returns whether the state changed.
-  const updateLocation = (url: URL): boolean => {
+  // Returns whether the state changed. `isRefresh` builds the state again for a navigation to the page on
+  // screen, so its routes load again.
+  const updateLocation = (url: URL, isRefresh = false): boolean => {
     const isSame = state.location?.url.href === url.href;
-    if (isSame && !isHidden) {
+    if (isSame && !isHidden && !isRefresh) {
       return false;
     }
     const location = toLocation(url);
@@ -301,13 +448,18 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
       return false;
     }
     isHidden = hide;
-    const matches = location === null || hide ? [] : toMatches(found, location.searchParams, state.matches);
+    const matches = location === null || hide ? [] : toMatches(found, location, state.matches, isRefresh);
+    // A page left, or loaded again, no longer needs what its routes were loading.
+    const kept = new Set(matches.map((match) => slotOf.get(match)));
+    for (const match of state.matches) {
+      const slot = slotOf.get(match);
+      if (slot !== undefined && !kept.has(slot)) {
+        slot.controller.abort();
+      }
+    }
     state = { location, matches, blocked: null };
     return true;
   };
-
-  const setLocation = (url: URL, kind?: NavigationKind): Promise<unknown> =>
-    updateLocation(url) ? notify(kind) : Promise.resolve();
 
   const contextOf = (
     location: RouterLocation,
@@ -365,6 +517,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     kind: NavigationKind | undefined,
     isNew: boolean,
     navigationSignal?: AbortSignal,
+    isRefresh = false,
   ): Promise<unknown> => {
     // A newer entry, or the router stopping, ends this one, so a late hook answer neither shows a page the
     // user left nor redirects them away from the one they went to.
@@ -401,7 +554,27 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
         }
       }
     }
-    return setLocation(url, kind);
+    const isChanged = updateLocation(
+      url,
+      isRefresh && found !== null && found.levels.some((level) => hooksOf(level).load),
+    );
+    if (isNew) {
+      startLoads();
+    }
+    return isChanged ? notify(kind) : undefined;
+  };
+
+  // Starts the `load` hooks of the page on screen, before it renders, so no request waits for a component. A
+  // hook's error is thrown where its data is read.
+  const startLoads = (): void => {
+    preloaded.clear();
+    for (const match of state.matches) {
+      try {
+        void match.data;
+      } catch {
+        // Thrown again where the data is read.
+      }
+    }
   };
 
   const neverAborted = (): AbortSignal => new AbortController().signal;
@@ -528,9 +701,11 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
       scroll: reset,
       focusReset: reset,
       handler: async () => {
+        // A navigation to the page on screen, such as a link to it, loads its routes again.
+        const isRefresh = state.location !== null && pageOf(state.location.url) === pageOf(url);
         // A new navigation asks the `redirect` hooks again, even for the page shown.
         allowed = null;
-        await enter(url, kind, true, event.signal);
+        await enter(url, kind, true, event.signal, isRefresh);
       },
     });
   };
@@ -588,8 +763,8 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     const segments = table.segmentsOf.get(to) ?? parseTarget(to);
     const pathname = buildPathname(to, segments, target.params ?? {});
     // The route the URL opens, which decides its defaults: an optional param left out, such as in
-    // `/list/:id?`, can open another route, such as `/list`.
-    const levels = table.match(pathname)?.levels ?? [];
+    // `/list/:id?`, can open another route, such as `/list`. Without search values, no route is needed.
+    const levels = target.search === undefined ? [] : (table.match(pathname)?.levels ?? []);
     const values =
       typeof target.search === "function"
         ? target.search(parseSearch(levels, readState().location?.searchParams ?? new URLSearchParams()))
@@ -690,6 +865,19 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
       const found = location === null ? null : table.match(location.pathname);
       if (location !== null && found !== null) {
         runPreloads(location, found, neverAborted());
+        // Started now and kept for a navigation to this page; a level the page shares with the one on screen keeps
+        // its result.
+        for (const match of toMatches(found, location, state.matches)) {
+          const slot = slotOf.get(match);
+          if (slot !== undefined) {
+            preloaded.set(`${match.pattern} ${pageOf(url)}`, slot);
+            try {
+              slot.read();
+            } catch {
+              // Thrown again where the data is read.
+            }
+          }
+        }
       }
     },
 
@@ -698,7 +886,8 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
         return [];
       }
       const url = new URL(path, LOCAL_ORIGIN);
-      return toMatches(table.match(url.pathname), url.searchParams);
+      const location = { url, pathname: url.pathname, searchParams: url.searchParams, hash: url.hash };
+      return toMatches(table.match(url.pathname), location);
     },
 
     block(blocker) {

@@ -1,6 +1,6 @@
 ---
 status: DRAFT
-last_updated: 2026-12-12
+last_updated: 2026-12-13
 scope: `@codenhub/router` direction.
 ---
 
@@ -16,11 +16,11 @@ Durable direction for `@codenhub/router`. The repo-wide roadmap is `docs/roadmap
 
 ## Later / Possible
 
+- **Caching data across pages**, such as keeping a page's `load` result for Back. `load` keeps data only while its page is shown, and data libraries, which `load` can call, already cache; [design.md](design.md) records why `load` replaced "Not planned: data loaders".
 - **File-based routing** as a build plugin that generates a route tree of `route()` calls, so it costs nothing at runtime and keeps the types. Not planned until a consumer asks: the folder convention is the hardest part to change once adopted, and the config API already covers the same apps.
 - **Bindings for other frameworks**, such as Svelte, on the same core.
 
 ## Not Planned
 
-- **Data loaders.** Neither current consumer needs data loaded by the router, and a loader contract brings caching, revalidation, and pending-state questions that data libraries already answer. A route's `preload` starts such a library's fetch before the page renders, without the router waiting for it or keeping the result.
-- **Server-side rendering.** Matching stays a pure function, so it can be added without a redesign, but no consumer renders on the server.
+- **Server-side rendering.** Matching stays a pure function, and `router.match()` reads `load` lazily, so it can be added without a redesign, but no consumer renders on the server.
 - **A History API fallback.** Without the Navigation API, the router falls back to full page loads instead; [design.md](design.md) gives the reason.

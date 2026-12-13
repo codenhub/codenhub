@@ -6,6 +6,11 @@ export type RouterErrorCode =
   | "router.invalid_route"
   /** A navigation or href target cannot be built, such as a pattern with a required param left empty. */
   | "router.invalid_target"
+  /**
+   * A route's search schema rejects the URL's query even with every key it rejected left out, such as when a
+   * required value is missing, or validates asynchronously. Thrown where the search values are read.
+   */
+  | "router.invalid_search"
   /** `useRoute` was called for a route that is not part of the active match. */
   | "router.inactive_route"
   /** A React binding was used outside `RouterProvider`. */
@@ -49,6 +54,10 @@ const DEVELOPER_MESSAGE =
 // `satisfies` rather than a type annotation, so the published declarations do not import
 // `@codenhub/error`, which is only a dev dependency.
 export const routerErrors = {
+  "router.invalid_search": {
+    message: "We couldn't open this page. Its address has values that aren't valid. Check the link and try again.",
+    source: "router",
+  },
   "router.invalid_target": {
     message: DEVELOPER_MESSAGE,
     source: "router",

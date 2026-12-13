@@ -14,12 +14,41 @@ export interface RouteOptions<
   /** Child routes, whose patterns are relative to this one. A route with children matches only through one of them. */
   readonly children?: Children;
   /**
-   * Turns the URL's query into this route's search values, merged with those of its parents. Return
+   * Turns the URL's query into this route's search values, merged with those of its parents: a function of
+   * the query, or a schema of a validator that implements Standard Schema, such as zod or valibot. Return
    * defaults for missing or invalid values rather than throwing: an error thrown here reaches whoever reads
    * `search`, such as a React error boundary.
+   *
+   * A schema validates the query as an object whose values are strings, or arrays of strings for a key the
+   * query repeats. A key it rejects is left out and the rest validated again, so a default the schema gives
+   * applies, and it must validate synchronously.
    */
-  readonly search?: (params: URLSearchParams) => Search;
+  readonly search?: ((params: URLSearchParams) => Search) | SearchSchema<Search>;
 }
+
+/**
+ * A schema of a validator that implements Standard Schema (https://standardschema.dev), such as zod, valibot,
+ * or ArkType, as a route's `search` accepts it.
+ */
+export interface SearchSchema<Output = unknown> {
+  readonly "~standard": {
+    readonly version: 1;
+    readonly vendor: string;
+    readonly validate: (value: unknown) => StandardResult<Output> | Promise<StandardResult<Output>>;
+    readonly types?: { readonly input: unknown; readonly output: Output } | undefined;
+  };
+}
+
+/** What a {@link SearchSchema} returns for a value, as Standard Schema defines it. */
+export type StandardResult<Output> =
+  | { readonly value: Output; readonly issues?: undefined }
+  | {
+      readonly issues: readonly {
+        readonly message: string;
+        readonly path?: readonly (PropertyKey | { readonly key: PropertyKey })[] | undefined;
+      }[];
+      readonly value?: undefined;
+    };
 
 /**
  * What a route's {@link RouteHooks} receive about the URL being entered. Every value is URL-derived input.
@@ -33,18 +62,30 @@ export interface RouteContext<Pattern extends string = string, Search extends ob
   readonly params: PathParams<Pattern> & Readonly<Record<string, string | undefined>>;
   /** The search values of the route and its parents. */
   readonly search: Search;
-  /** Aborted when the navigation is cancelled, such as by a newer one; never for a link's preload. */
+  /**
+   * Aborted when the navigation is cancelled, such as by a newer one, and for `load`, when the page it loads
+   * for is left or loaded again; never for `preload` from a link.
+   */
   readonly signal: AbortSignal;
 }
 
 /** Functions {@link route} calls as a URL is entered. Their `Pattern` is the route's own, relative one. */
-export interface RouteHooks<Pattern extends string = string, Search extends object = object> {
+export interface RouteHooks<Pattern extends string = string, Search extends object = object, Data = unknown> {
   /**
-   * Starts loading what the route needs, such as its code or data, when a link to it is hovered or
-   * focused and when a navigation enters it. The router does not wait for it: a page that needs the
-   * result waits for it through Suspense, or shows its own loading state. Errors are reported, as uncaught
-   * errors are, and never stop a navigation. It may be called more than once for one URL, so let a cache
-   * answer the second call.
+   * Loads what the route's page shows, such as its data, and returns it, typically as a promise that a
+   * component reads with React's `use()`, as `useRoute(pattern).data`. A navigation starts it before the page
+   * renders, and the router does not wait for it, so the page suspends where it reads the result while the
+   * current page stays on screen. A link to the page starts it when hovered or focused, and the navigation
+   * that follows takes that result. The result is kept while the page is on screen, and a navigation keeps it
+   * when the route's own params and search values are unchanged, as for a layout whose child changes; a
+   * navigation to the page on screen loads it again. An error it throws is thrown where the data is read.
+   */
+  readonly load?: ((context: RouteContext<Pattern, Search>) => Data) | undefined;
+  /**
+   * Starts loading what the route needs without keeping the result, such as its code, when a link to it is
+   * hovered or focused and when a navigation enters it. The router does not wait for it. Errors are reported,
+   * as uncaught errors are, and never stop a navigation. It may be called more than once for one URL, so let a
+   * cache answer the second call, as the module loader does for `import()`. For data the page reads, use `load`.
    */
   readonly preload?: ((context: RouteContext<Pattern, Search>) => unknown) | undefined;
   /**
@@ -66,16 +107,17 @@ export interface Route<
   Pattern extends string = string,
   Children extends readonly AnyRoute[] = readonly AnyRoute[],
   Search extends object = object,
+  Data = unknown,
 > {
   /** The pattern as written, relative to the parent route. */
   readonly pattern: Pattern;
-  /** The options as given, including adapter fields. */
-  readonly options: RouteOptions<Children, Search>;
+  /** The options as given, including adapter fields and hooks. */
+  readonly options: RouteOptions<Children, Search> & { readonly load?: ((context: never) => Data) | undefined };
 }
 
 /** Any route, whatever its pattern, children, and search values. */
 // oxlint-disable-next-line typescript/no-explicit-any -- Variance: a route with specific children must be assignable here.
-export type AnyRoute = Route<string, readonly any[], any>;
+export type AnyRoute = Route<string, readonly any[], any, any>;
 
 type IsAny<T> = 0 extends 1 & T ? true : false;
 
@@ -83,10 +125,11 @@ type IsAny<T> = 0 extends 1 & T ? true : false;
 type Entries<R, Prefix extends string, ParentSearch> =
   IsAny<R> extends true
     ? UntypedEntry
-    : R extends Route<infer Pattern, infer Children, infer Search>
+    : R extends Route<infer Pattern, infer Children, infer Search, infer Data>
       ? | {
             readonly pattern: JoinPatterns<Prefix, Pattern>;
             readonly search: MergeSearch<ParentSearch, Search>;
+            readonly data: Data;
             // A route with children matches a URL only through one of them.
             readonly isTarget: [Children[number]] extends [never] ? true : false;
           }
@@ -96,6 +139,7 @@ type Entries<R, Prefix extends string, ParentSearch> =
 type UntypedEntry = {
   readonly pattern: string;
   readonly search: Readonly<Record<string, unknown>>;
+  readonly data: unknown;
   readonly isTarget: true;
 };
 
@@ -124,6 +168,13 @@ export type RouteSearch<R extends AnyRouter, P extends string> = string extends 
 // Indexed by pattern, so finding a route's values is a lookup rather than a filter over every route.
 type SearchByPattern<R extends AnyRouter> = { [E in RouteEntry<R> as E["pattern"]]: E["search"] };
 
+/** What a route's `load` hook returns, `undefined` for a route without one. */
+export type RouteData<R extends AnyRouter, P extends string> = string extends P | RoutePattern<R>
+  ? unknown
+  : DataByPattern<R>[P & RoutePattern<R>];
+
+type DataByPattern<R extends AnyRouter> = { [E in RouteEntry<R> as E["pattern"]]: E["data"] };
+
 /**
  * Declares the application's router, so every link, hook, and `navigate` call is typed with its routes.
  *
@@ -141,8 +192,19 @@ export interface Register {}
 /** The router declared through {@link Register}, or an untyped router when none is. */
 export type RegisteredRouter = Register extends { router: infer R extends AnyRouter } ? R : AnyRouter;
 
-/** A value `search` accepts when building a URL; arrays become repeated keys, and `undefined` and `null` are left out. */
-export type SearchValue = string | number | boolean | bigint | null | undefined | readonly SearchValue[];
+/**
+ * A value `search` accepts when building a URL. Arrays become repeated keys, `undefined` and `null` are left out,
+ * and an object is written as what its `toJSON()` returns, such as a `Date` as its ISO string.
+ */
+export type SearchValue =
+  | string
+  | number
+  | boolean
+  | bigint
+  | null
+  | undefined
+  | { toJSON(): string | null }
+  | readonly SearchValue[];
 
 type SearchInput<T> = [T] extends [SearchValue] ? T : SearchValue;
 
@@ -205,7 +267,7 @@ export interface RouterLocation {
 }
 
 /** One level of the active route chain. Param and search values are URL-derived input. */
-export interface RouteMatch<P extends string = string, Search = Readonly<Record<string, unknown>>> {
+export interface RouteMatch<P extends string = string, Search = Readonly<Record<string, unknown>>, Data = unknown> {
   /** The matched route definition. */
   readonly route: AnyRoute;
   /** The route's full pattern, such as `"/users/:id"`. */
@@ -217,6 +279,12 @@ export interface RouteMatch<P extends string = string, Search = Readonly<Record<
    * function is thrown here.
    */
   readonly search: Search;
+  /**
+   * What the route's `load` hook returned for this page, such as a promise to read with React's `use()`, or
+   * `undefined` for a route without one. A navigation starts the hook before the page renders; otherwise, such
+   * as for `match()`, it runs on first read. Throws the hook's error.
+   */
+  readonly data: Data;
 }
 
 /** A navigation that a blocker cancelled, waiting for the app to decide. */

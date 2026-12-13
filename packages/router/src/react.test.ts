@@ -1,10 +1,21 @@
 // @vitest-environment jsdom
-import { act, createElement, Fragment, lazy, type ComponentType, type ReactNode } from "react";
+import {
+  act,
+  Component,
+  createElement,
+  Fragment,
+  lazy,
+  Suspense,
+  use,
+  type ComponentType,
+  type ReactNode,
+} from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { asNavigation, FakeNavigation } from "./memory-navigation";
 import {
+  lazyRoute,
   Link,
   Outlet,
   RouterProvider,
@@ -15,6 +26,7 @@ import {
   useRoute,
   useRouterState,
 } from "./react";
+import type { LazyRoute, RouteErrorProps } from "./react";
 import { createRouter, route } from "./router";
 import type { AnyRoute, AnyRouter, BlockedNavigation } from "./types";
 
@@ -261,6 +273,31 @@ describe("useRoute and useMatch", () => {
     expect(JSON.parse(text())).toEqual({ params: { id: "2" }, search: { tab: "x" }, pathname: "/users/2", hash: "#h" });
   });
 
+  it("gives a route's data to its component, keeping the current page on screen while use() waits for it", async () => {
+    let answer!: (name: string) => void;
+    const Profile = (): ReactNode => `name ${use(useRoute("/users/:id").data as unknown as Promise<string>)}`;
+    provide([
+      route("/", {
+        component: () => createElement(Suspense, { fallback: "loading" }, createElement(Outlet)),
+        children: [
+          route("/", { component: Home }),
+          route("/users/:id", {
+            component: Profile,
+            load: () => new Promise<string>((resolve) => (answer = resolve)),
+          }),
+        ],
+      }),
+    ]);
+    let finished: Promise<unknown> = Promise.resolve();
+    await act(async () => {
+      finished = navigation.navigate("/users/1").finished;
+    });
+    expect(text()).toBe("home");
+    await act(async () => answer("Ada"));
+    await finished;
+    expect(text()).toBe("name Ada");
+  });
+
   it.each([
     ["useRoute", () => useRoute("/")],
     ["useMatch", () => useMatch("/")],
@@ -269,6 +306,142 @@ describe("useRoute and useMatch", () => {
   ])("%s throws router.missing_provider outside a provider", (_name, use) => {
     render(createElement(probe(use)));
     expect(text()).toBe("error router.missing_provider");
+  });
+});
+
+describe("lazyRoute", () => {
+  const ErrorBoundary = class extends Component<{ children: ReactNode }, { error: unknown }> {
+    override state = { error: undefined };
+    static getDerivedStateFromError(error: unknown): { error: unknown } {
+      return { error };
+    }
+    override render(): ReactNode {
+      return this.state.error === undefined ? this.props.children : `error ${String(this.state.error)}`;
+    }
+  };
+
+  beforeEach(() => sessionStorage.clear());
+
+  it("imports the module once, whether a preload or the navigation asks first", async () => {
+    const importer = vi.fn(async () => ({ default: () => "settings" }));
+    const router = provide([route("/", { component: Home }), route("/settings", lazyRoute(importer))]);
+    router.preload("/settings");
+    await go("/settings");
+    expect(text()).toBe("settings");
+    expect(importer).toHaveBeenCalledTimes(1);
+  });
+
+  it("imports again after a failed preload", async () => {
+    const importer = vi
+      .fn<() => Promise<{ default: ComponentType }>>()
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValue({ default: () => "settings" });
+    vi.spyOn(globalThis, "reportError").mockImplementation(() => {});
+    const { preload } = lazyRoute(importer);
+    await expect(preload()).rejects.toThrow("offline");
+    await expect(preload()).resolves.toMatchObject({ default: expect.any(Function) });
+    expect(importer).toHaveBeenCalledTimes(2);
+  });
+
+  it("reloads the page once for a module that fails to load, keeping the current page meanwhile", async () => {
+    // jsdom reports the reload it does not implement as an error, and the router the failed preload.
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const reportError = vi.spyOn(globalThis, "reportError").mockImplementation(() => {});
+    const failing = (): LazyRoute => lazyRoute(() => Promise.reject(new Error("missing chunk")));
+    provide([
+      route("/", {
+        component: () => createElement(ErrorBoundary, null, createElement(Outlet)),
+        children: [route("/", { component: Home }), route("/a", failing()), route("/b", failing())],
+      }),
+    ]);
+    await act(async () => {
+      void navigation.navigate("/a");
+    });
+    expect(text()).toBe("home");
+    expect(sessionStorage.getItem("codenhub-router:reloaded")).not.toBeNull();
+    // Had the reload not fixed it, the next failure reaches the error boundary instead of reloading again.
+    await act(async () => {
+      void navigation.navigate("/b");
+    });
+    expect(text()).toBe("error Error: missing chunk");
+    expect(reportError).toHaveBeenCalledWith(new Error("missing chunk"));
+  });
+});
+
+describe("errorComponent", () => {
+  const Failed = ({ error, retry }: RouteErrorProps): ReactNode =>
+    createElement("button", { type: "button", onClick: retry }, `failed: ${(error as Error).message}`);
+
+  const failingTree = (load: () => string): readonly AnyRoute[] => [
+    route("/", {
+      component: Layout,
+      children: [
+        route("/", { component: Home }),
+        route("/notes", {
+          component: () => useRoute("/notes" as never).data as string,
+          errorComponent: Failed,
+          load,
+        }),
+      ],
+    }),
+  ];
+
+  beforeEach(() => {
+    // React logs every error a boundary catches.
+    vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+
+  it("renders in place of its route when the route throws, keeping the layouts above it", async () => {
+    provide(
+      failingTree(() => {
+        throw new Error("offline");
+      }),
+    );
+    await go("/notes");
+    expect(text()).toBe("layout:failed: offline");
+  });
+
+  it("shows the next page once the user navigates away", async () => {
+    provide(
+      failingTree(() => {
+        throw new Error("offline");
+      }),
+    );
+    await go("/notes");
+    await go("/");
+    expect(text()).toBe("layout:home");
+  });
+
+  it("loads the page again on retry", async () => {
+    let calls = 0;
+    provide(
+      failingTree(() => {
+        calls += 1;
+        if (calls === 1) {
+          throw new Error("offline");
+        }
+        return "notes";
+      }),
+    );
+    await go("/notes");
+    await act(async () => container.querySelector("button")?.click());
+    await vi.waitFor(() => expect(text()).toBe("layout:notes"));
+    expect(navigation.historyUrls).toEqual(["https://app.test/", "https://app.test/notes"]);
+  });
+
+  it("renders a route without load again on retry", async () => {
+    let isBroken = true;
+    const Flaky = (): ReactNode => {
+      if (isBroken) {
+        throw new Error("broken");
+      }
+      return "fixed";
+    };
+    provide([route("/", { component: Layout, children: [route("/", { component: Flaky, errorComponent: Failed })] })]);
+    expect(text()).toBe("layout:failed: broken");
+    isBroken = false;
+    await act(async () => container.querySelector("button")?.click());
+    await vi.waitFor(() => expect(text()).toBe("layout:fixed"));
   });
 });
 

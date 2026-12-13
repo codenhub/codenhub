@@ -68,7 +68,7 @@ createRoot(document.querySelector("#root")!).render(<RouterProvider router={rout
 
 ## Reading path
 
-1. [Routes](routes.md): writing patterns with params, optional parts, and splats; nesting layouts; typing search values; and how the router picks a route when several could match.
+1. [Routes](routes.md): writing patterns with params, optional parts, and splats; nesting layouts; typing search values; loading data; and how the router picks a route when several could match.
 2. [React](react.md): rendering routes, reading params and search values with hooks, links, and lazy routes.
 3. [Navigation and blocking](navigation.md): navigating from code, building URLs, apps that live under a base path, warning about unsaved changes, and using the core without React.
 4. [Reference](reference/index.md): every export, generated from the source.
