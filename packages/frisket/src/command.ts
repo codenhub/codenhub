@@ -5,6 +5,7 @@ import { parseArgs } from "node:util";
 
 import { findFiles, readFiles, UnmatchedEntryError } from "@codenhub/file-scanner";
 
+import { addBuilt, type Built, builtNotices } from "./built.ts";
 import { loadPeers, type Match, matchPages, type RemovedSelector } from "./check.ts";
 import {
   ask,
@@ -650,9 +651,11 @@ async function buildCss(
 }> {
   const { output } = options;
   const notices: string[] = [];
-  const { keep, classes, names, found, kinds } = await scanProject(config, options, undefined, (notice) =>
+  const { keep, classes, names, built, found, kinds } = await scanProject(config, options, undefined, (notice) =>
     notices.push(notice),
   );
+
+  notices.push(...builtNotices(built, config.sources, classes, options.cwd));
   const isDropping = kinds.size > 0;
 
   const written: string[] = [];
@@ -717,6 +720,7 @@ async function scanProject(
   keep: Shown;
   classes: Map<Source, Set<string>>;
   names: Set<string>;
+  built: Built;
   found: Found;
   claims: Claims;
   kinds: ReadonlySet<UnreferencedKind>;
@@ -739,9 +743,9 @@ async function scanProject(
     isMentioning: kinds.size > 0,
     languages: languagesOf(config.languages ?? {}, "the config"),
   });
-  const { classes, names } = await findUsed(claims, contentOf(entries, files, cwd, output, given), keep, onFile);
+  const { classes, names, built } = await findUsed(claims, contentOf(entries, files, cwd, output, given), keep, onFile);
 
-  return { keep, classes, names, found: foundIn(names, keep.patterns, keep.inside), claims, kinds };
+  return { keep, classes, names, built, found: foundIn(names, keep.patterns, keep.inside), claims, kinds };
 }
 
 /* Answers `frisket why`: the same scan and trimming as a build, with what each
@@ -821,9 +825,10 @@ async function findUsed(
   contents: Iterable<{ file: string; text: string }>,
   keep: Shown,
   onFile?: OnFile,
-): Promise<{ classes: Map<Source, Set<string>>; names: Set<string> }> {
+): Promise<{ classes: Map<Source, Set<string>>; names: Set<string>; built: Built }> {
   const classes = new Set(keep.classes);
   const names = new Set(keep.names);
+  const built: Built = new Map();
 
   // One file at a time, so a broad glob holds only the file being read and what was found so far.
   for (const { file, text } of contents) {
@@ -839,9 +844,10 @@ async function findUsed(
     for (const name of shown.names) {
       names.add(name);
     }
+    addBuilt(built, file, shown.prefixes);
   }
 
-  return { classes: claims.split(classes, keep.patterns), names };
+  return { classes: claims.split(classes, keep.patterns), names, built };
 }
 
 /* Written beside the output and renamed over it, so a write that fails partway,

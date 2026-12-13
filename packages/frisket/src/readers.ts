@@ -13,6 +13,24 @@ export interface Reading {
   readonly elements: Set<string>;
   readonly ids: Set<string>;
   readonly attributes: Set<string>;
+  /**
+   * The start of each class name the file builds at runtime, as `size-` in `` `size-${size}` ``,
+   * which no file writes whole.
+   */
+  readonly prefixes: Set<string>;
+}
+
+/* The start of a class name text ends with, where code adds the rest: a
+   name's characters touching the code and ending in `-`, `_`, or `:`, as
+   `size-` in `size-${size}` or `md:` in `md:${layout}`. */
+const BUILT_PREFIX = /[A-Za-z_][\w:./-]*[-_:]$/;
+
+function notePrefix(before: string, reading: Reading): void {
+  const prefix = BUILT_PREFIX.exec(before)?.[0];
+
+  if (prefix !== undefined) {
+    reading.prefixes.add(prefix);
+  }
 }
 
 // Every element CommonMark and GitHub's tables, task lists, and strikethrough can render.
@@ -447,6 +465,7 @@ export async function readWith(languages: LanguageTable, file: string, text: str
     elements: new Set(elements.map((element) => element.toLowerCase())),
     ids: new Set(ids),
     attributes: new Set(attributes),
+    prefixes: new Set(),
   };
 }
 
@@ -460,7 +479,13 @@ function describe(value: unknown): string {
 
 // Reads `text` by `language`, or as words without one.
 function readAs(language: Language | undefined, text: string): Reading {
-  const reading: Reading = { classText: [], elements: new Set(), ids: new Set(), attributes: new Set() };
+  const reading: Reading = {
+    classText: [],
+    elements: new Set(),
+    ids: new Set(),
+    attributes: new Set(),
+    prefixes: new Set(),
+  };
 
   if (language === undefined) {
     readWords(text, reading);
@@ -742,15 +767,26 @@ function endOfQuoted(text: string, start: number, syntax: MarkupSyntax): number 
 
 // Reads the template code inside an attribute's value as words, as `href="<?= url('x') ?>"`.
 function readCodeIn(value: string, syntax: MarkupSyntax, reading: Reading): void {
-  if (![...syntax.firsts].some((first) => value.includes(first))) {
+  const isBraced = syntax.scriptBraces && value.includes("{");
+
+  if (!isBraced && ![...syntax.firsts].some((first) => value.includes(first))) {
     return;
   }
+
+  let from = 0;
+
   for (let i = 0; i < value.length; i++) {
     const code = codeAt(value, i, syntax);
 
     if (code !== undefined) {
+      notePrefix(value.slice(from, i), reading);
       readWords(value.slice(code.from, code.to), reading);
       i = code.end - 1;
+      from = code.end;
+    } else if (isBraced && value[i] === "{") {
+      // An expression inside a quoted value, as Svelte's `class="tone-{tone}"`.
+      notePrefix(value.slice(from, i), reading);
+      from = i + 1;
     }
   }
 }
@@ -845,6 +881,10 @@ function readScript(text: string, reading: Reading): void {
       const end = endOfString(text, i);
 
       readWords(text.slice(i + 1, end - 1), reading);
+      if (/^\s*\+/.test(text.slice(end, end + 64))) {
+        // A string the code adds to, as `"btn-" + kind`.
+        notePrefix(text.slice(i + 1, end - 1), reading);
+      }
       i = end;
       previous = "string";
     } else if (char === "`") {
@@ -911,7 +951,13 @@ function readJsx(text: string, start: number, reading: Reading): number {
     return tagEnd;
   }
 
-  const children: Reading = { classText: [], elements: new Set(), ids: new Set(), attributes: new Set() };
+  const children: Reading = {
+    classText: [],
+    elements: new Set(),
+    ids: new Set(),
+    attributes: new Set(),
+    prefixes: reading.prefixes,
+  };
   let depth = 1;
   let i = tagEnd;
 
@@ -964,6 +1010,7 @@ function readTemplateLiteral(text: string, start: number, reading: Reading): num
       i += 2;
     } else if (text.startsWith("${", i)) {
       readWords(text.slice(from, i), reading);
+      notePrefix(text.slice(from, i), reading);
 
       const end = skipBraces(text, i + 1);
 

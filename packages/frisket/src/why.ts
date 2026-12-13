@@ -6,6 +6,7 @@ import path from "node:path";
 
 import { readFiles } from "@codenhub/file-scanner";
 
+import { addBuilt, type Built } from "./built.ts";
 import { NOTHING, type Shown, shownByKeep } from "./claims.ts";
 import { findClasses } from "./classes.ts";
 import { type LanguageTable, type Reading, readBuiltIn, readWith } from "./readers.ts";
@@ -281,7 +282,7 @@ class Where {
       lines.push(`${mark} ${always}`);
     }
     if (lines.length === 0) {
-      lines.push(`${mark} not found`);
+      lines.push(`${mark} not found`, ...this.#builtLines(name));
     }
     if (name.role === "class") {
       const claimants = this.#evidence.claimants(name.name);
@@ -333,6 +334,38 @@ class Where {
     return this.#evidence.files.filter(({ shown, showsUnclaimed: unclaimed }) =>
       role === "class" ? unclaimed || shown.classes.has(name) : shown.names.has(marked),
     );
+  }
+
+  // For a class not found, the files that build a class name its name starts with at runtime.
+  #builtLines({ role, name }: SelectorName): string[] {
+    if (role !== "class") {
+      return [];
+    }
+
+    const built: Built = new Map();
+
+    for (const { file, shown } of this.#evidence.files) {
+      addBuilt(built, file, shown.prefixes);
+    }
+
+    return [...built]
+      .filter(([prefix]) => name.length > prefix.length && name.startsWith(prefix))
+      .toSorted(([a], [b]) => b.length - a.length)
+      .map(([prefix, files]) => {
+        const named = [...files]
+          .map((file) =>
+            path.relative(this.#evidence.cwd, path.resolve(this.#evidence.cwd, file)).replaceAll("\\", "/"),
+          )
+          .toSorted();
+        const listed = named.slice(0, FILES_SHOWN).join(", ");
+        const more = named.length - FILES_SHOWN;
+        const where = more > 0 ? `${listed} and ${more} more file${more === 1 ? "" : "s"}` : listed;
+
+        return (
+          `${where} ${named.length === 1 ? "builds" : "build"} class names that start with ${JSON.stringify(prefix)} ` +
+          `at runtime; if ${named.length === 1 ? "it builds" : "one builds"} this one, add ${JSON.stringify(`.${name}`)} to keep`
+        );
+      });
   }
 
   // `file:line`, the file relative to the working directory, and the line where it first shows `name`.

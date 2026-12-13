@@ -107,8 +107,20 @@ A word no source claims is read again by its parts:
 
 Because nothing runs, two things follow:
 
-- **A class assembled at runtime is never found.** `` `btn-${size}` `` names `btn-` and `size`, not `btn-lg`. Write each whole name in a string somewhere in your files, even in a lookup table: `const sizes = { lg: "btn-lg", sm: "btn-sm" }`.
+- **A class assembled at runtime is never found.** `` `btn-${size}` `` names `btn-` and `size`, not `btn-lg`. Write each whole name in a string somewhere in your files, even in a lookup table: `const sizes = { lg: "btn-lg", sm: "btn-sm" }`, or name them in `keep`. The build tells you when it sees such code, as [below](#names-built-at-runtime).
 - **A string that only looks like a class keeps its rule.** A label `"card"` keeps `.card` when a source defines it. The cost is a few extra rules, never a missing one.
+
+## Names built at runtime
+
+`frisket` notices where code builds a class name from a start and something only known at runtime: a template literal, as `` `btn-${size}` ``; a string added to, as `"btn-" + size`; or template code inside an attribute value, as `class="btn-{{ size }}"` or Svelte's `class="btn-{size}"`. The start must touch the code and end in `-`, `_`, or `:`, so `` `card ${extra}` `` is not one.
+
+When the classes of a `css(file)` stylesheet that start with it lost their rules, because no file writes them whole, the build prints a warning naming the file, the classes, and the [`keep`](configuration.md#keep) entry that brings them back:
+
+```text
+frisket: src/Button.tsx builds class names that start with "btn-" at runtime, and no file writes .btn-lg, .btn-sm whole, so their rules were dropped. If the code can build them, add them to keep, as ".btn-{lg,sm}".
+```
+
+The command prints it on stderr and returns it among `build()`'s `notices`, the Vite plugin logs it once, and the PostCSS plugin adds it to its result's warnings once. It lists up to eight classes and gives a pattern, as `/^btn-/`, past that. Adding the entry ends the warning, since the classes are then found. `frisket` cannot tell which of the classes the code builds, so it names them all; list only those it can build. It says nothing about a package source's classes, since a source writes only the classes it is asked about.
 
 ## The routes read different files
 

@@ -398,6 +398,22 @@ describe("frisket/vite: a plain stylesheet", () => {
     );
   });
 
+  it("warns once which classes a file builds at runtime lost their rules", async () => {
+    const warnings: string[] = [];
+
+    await writeFiles({
+      "index.html": PAGE(`<p class="widget">Hi</p>`, "/src/main.js"),
+      "src/main.js": 'import "./widgets.css";\nexport const size = (s) => `widget size-${s}`;',
+      "src/widgets.css": ".widget{color:red}.size-sm{color:blue}.size-lg{color:tan}",
+    });
+
+    await build([cssFile("src/widgets.css")], { customLogger: collectingLogger(warnings) });
+
+    expect(warnings.filter((warning) => warning.includes("at runtime"))).toEqual([
+      'frisket/vite: src/main.js builds class names that start with "size-" at runtime, and no file writes .size-lg, .size-sm whole, so their rules were dropped. If the code can build them, add them to keep, as ".size-{lg,sm}".',
+    ]);
+  });
+
   it.each(["script", "stylesheet"])("maps the CSS a %s imports back to the original rules in dev", async (route) => {
     const original = ".unused{\n  color:red\n}\n  .widget{background:url(./badge.svg);color:blue}.widget{color:tan}";
 

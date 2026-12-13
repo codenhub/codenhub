@@ -353,6 +353,31 @@ describe("script", () => {
   });
 });
 
+describe("class names built at runtime", () => {
+  const prefixes = (file: string, text: string) => readByLanguage(file, text).prefixes;
+
+  it.each([
+    ["a template literal", "app.tsx", "const a = `card size-${size}`;", ["size-"]],
+    ["a JSX attribute", "app.tsx", "<div className={`bg-${tone}-500 md:${layout}`} />", ["bg-", "md:"]],
+    ["a string joined with +", "app.js", `el.className = "btn btn-" + kind + ' is_' + state;`, ["btn-", "is_"]],
+    ["Vue's bound class", "a.vue", `<div :class="'icon-' + name"></div>`, ["icon-"]],
+    ["a Django template", "page.html", `<div class="alert alert-{{ level }}"></div>`, ["alert-"]],
+    ["a Blade template", "a.blade.php", `<div class="col-<?php echo $n ?>"></div>`, ["col-"]],
+    ["a Svelte attribute", "a.svelte", `<div class="tone-{tone} card"></div>`, ["tone-"]],
+  ])("finds the start of a class name built in %s", (_, file, text, expected) => {
+    expect([...prefixes(file, text)]).toEqual(expected);
+  });
+
+  it.each([
+    ["a whole name", "app.js", "const a = `card ${open ? 'is-open' : ''}`;"],
+    ["a word that does not end in -, _, or :", "app.js", "const a = `size${n}` + 'card' + x;"],
+    ["a space before the interpolation", "page.html", `<div class="card {{ extra }}"></div>`],
+    ["a comment", "app.js", "// `size-${size}`"],
+  ])("finds none in %s", (_, file, text) => {
+    expect(prefixes(file, text).size).toBe(0);
+  });
+});
+
 describe("markdown", () => {
   it("shows every element Markdown can render, and nothing for prose", () => {
     const read = shown("post.md", `# Title\n\nA surface and a switch.\n`);
