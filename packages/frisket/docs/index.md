@@ -29,42 +29,38 @@ pnpm add -D frisket
 
 ## Quick start
 
-Say your project has a stylesheet of its own, `src/widgets.css`, and Django templates under `templates/`:
+Say your site uses Bootstrap, installed from npm, and has Django templates under `templates/`. One command, with no config, writes the part of Bootstrap your templates use:
 
-```css
-/* src/widgets.css */
-.widget {
-  padding: 1rem;
-}
-.gadget {
-  color: tomato;
-}
-body {
-  margin: 0;
-}
+```sh
+npx frisket build node_modules/bootstrap/dist/css/bootstrap.css --content "templates/**/*.html" --output static/app.css
 ```
 
-```html
-<!-- templates/home.html -->
-<div class="widget">Hello</div>
+It prints the stylesheet it wrote, minified, and how much of Bootstrap the trim kept. For a page with a navbar, a card, and a button:
+
+```text
+/home/me/site/static/app.css 12386 bytes
+node_modules/bootstrap/dist/css/bootstrap.css: kept 15004 of 280620 bytes, 94% trimmed
 ```
 
-List the stylesheet as a source in `frisket.config.mjs` at the project root:
+`static/app.css` holds the navbar, card, and button rules, and each rule that needs no class, such as Bootstrap's reset of `body`: `frisket` removes a rule only when a class, element, id, or attribute it requires is missing from your files. Link it from your layout in place of Bootstrap, as [Linking the stylesheet](command.md#linking-the-stylesheet) shows for each kind of project.
+
+Before you ship it, add [Bootstrap's `keep` list](frameworks/bootstrap.md): its script adds classes no template names, such as `.show` on an open dropdown. That list goes in `frisket.config.mjs` at the project root, along with the options, so the command runs with none:
 
 ```js
 // frisket.config.mjs
 export default {
-  sources: ["./src/widgets.css"],
+  sources: ["./node_modules/bootstrap/dist/css/bootstrap.css"],
+  content: ["templates/**/*.html"],
+  output: "static/app.css",
+  keep: [".show", ".fade", ".collapsing"], // and the rest of the list
 };
 ```
 
-Then build:
-
 ```sh
-npx frisket build --content "templates/**/*.html" --output static/app.css
+npx frisket build
 ```
 
-`static/app.css` now holds `.widget` and `body`, and not `.gadget`, which no template names. The `body` rule stays because every page has a body: `frisket` removes a rule only when a class, element, id, or attribute it requires is missing from the project's files. The file starts with a comment, which [The command](command.md#what-it-writes) explains. Link it from your layout once, as [Linking the stylesheet](command.md#linking-the-stylesheet) shows for each kind of project, and move `content` and `output` into the [configuration](configuration.md#output) to run the command with no option.
+Any stylesheet works the same way, your own included. With Vite or PostCSS, pass the same configuration to [the Vite plugin](vite.md) or [the PostCSS plugin](postcss.md), which read every file in the project and swap the stylesheet's import for its trimmed copy, and [Build tools](build-tools/index.md) has the setup for each one.
 
 ## Requirements
 
