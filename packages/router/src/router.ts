@@ -588,8 +588,8 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     const segments = table.segmentsOf.get(to) ?? parseTarget(to);
     const pathname = buildPathname(to, segments, target.params ?? {});
     // The route the URL opens, which decides its defaults: an optional param left out, such as in
-    // `/list/:id?`, can open another route, such as `/list`.
-    const levels = table.match(pathname)?.levels ?? [];
+    // `/list/:id?`, can open another route, such as `/list`. Without search values, no route is needed.
+    const levels = target.search === undefined ? [] : (table.match(pathname)?.levels ?? []);
     const values =
       typeof target.search === "function"
         ? target.search(parseSearch(levels, readState().location?.searchParams ?? new URLSearchParams()))
