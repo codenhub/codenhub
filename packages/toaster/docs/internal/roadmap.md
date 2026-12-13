@@ -1,6 +1,6 @@
 ---
 status: DRAFT
-last_updated: 2026-11-16
+last_updated: 2026-12-13
 scope: `@codenhub/toaster` direction.
 ---
 
@@ -22,6 +22,7 @@ A bundle that calls only `toast("…")` may cost at most **9.5 KB gzipped** (9,5
 
 - **Stacking and position controls** for the container. An idea from use, with no design yet; deferred until a consumer needs it.
 - **Richer interactions and animation.** Same: no design yet, and no current need.
+- **Undo-first destructive action toast helper:** standardized multi-second Undo banner/toast pattern for reversible deletes and revocations, gated on staying within the 9.5 KB gzipped bundle ceiling.
 - **A composable API**, standalone functions or opt-in features, so a consumer bundles only the toast kinds it calls. This is a breaking redesign, worth it only if the budget stops being reachable by trimming the core.
 
 ## Not Planned
