@@ -119,7 +119,10 @@ export type RouteTarget<R extends AnyRouter = RegisteredRouter> = Extract<RouteE
 /** The merged search values of a route and its parents. */
 export type RouteSearch<R extends AnyRouter, P extends string> = string extends P | RoutePattern<R>
   ? Readonly<Record<string, unknown>>
-  : Simplify<Extract<RouteEntry<R>, { pattern: P }>["search"]>;
+  : Simplify<SearchByPattern<R>[P & RoutePattern<R>]>;
+
+// Indexed by pattern, so finding a route's values is a lookup rather than a filter over every route.
+type SearchByPattern<R extends AnyRouter> = { [E in RouteEntry<R> as E["pattern"]]: E["search"] };
 
 /**
  * Declares the application's router, so every link, hook, and `navigate` call is typed with its routes.

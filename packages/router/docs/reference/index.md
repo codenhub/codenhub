@@ -677,9 +677,7 @@ Called after the router state changes. When a navigation's listener returns a pr
 ### RouteSearch
 
 ```ts
-export type RouteSearch<R extends AnyRouter, P extends string> = string extends P | RoutePattern<R> ? Readonly<Record<string, unknown>> : Simplify<Extract<RouteEntry<R>, {
-    pattern: P;
-}>["search"]>;
+export type RouteSearch<R extends AnyRouter, P extends string> = string extends P | RoutePattern<R> ? Readonly<Record<string, unknown>> : Simplify<SearchByPattern<R>[P & RoutePattern<R>]>;
 ```
 
 The merged search values of a route and its parents.
@@ -837,6 +835,16 @@ Not exported; declared in `src/pattern.ts`.
 
 ```ts
 type RouteEntry<R extends AnyRouter> = IsAny<R["routes"]> extends true ? UntypedEntry : Entries<R["routes"][number], "", EmptyObject>;
+```
+
+Not exported; declared in `src/types.ts`.
+
+### SearchByPattern
+
+```ts
+type SearchByPattern<R extends AnyRouter> = {
+    [E in RouteEntry<R> as E["pattern"]]: E["search"];
+};
 ```
 
 Not exported; declared in `src/types.ts`.
