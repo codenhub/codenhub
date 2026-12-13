@@ -109,7 +109,10 @@ const resolveTargetUrl = (rawTarget) => {
     if (!/^[a-zA-Z]:[\\/]/.test(rawTarget)) {
       const parsed = new URL(rawTarget);
       if (!["http:", "https:", "file:"].includes(parsed.protocol)) {
-        throw new Error(`Unsupported URL scheme "${parsed.protocol}"; expected http:, https:, file:, or a local path`);
+        const hint = /^[\w.-]+:\d+(?:[/?#]|$)/.test(rawTarget) ? `; did you mean http://${rawTarget}?` : "";
+        throw new Error(
+          `Unsupported URL scheme "${parsed.protocol}"; expected http:, https:, file:, or a local path${hint}`,
+        );
       }
       return parsed.href;
     }
@@ -291,20 +294,41 @@ const inPageAudit = ({ theme, contrast, viewportWidth, themeAttrName }) => {
     return (light + 0.05) / (dark + 0.05);
   };
 
+  // The browser paints its dark canvas (#121212 in Chromium) only when the page opts into a dark
+  // color scheme, through the root's `color-scheme` or a `<meta name="color-scheme">`.
+  const canvasIsDark = (() => {
+    let scheme = getComputedStyle(document.documentElement).colorScheme;
+    if (!scheme || scheme === "normal") {
+      scheme = document.querySelector('meta[name="color-scheme"]')?.getAttribute("content") ?? "";
+    }
+    const tokens = scheme.toLowerCase().split(/\s+/);
+    return tokens.includes("dark") && (theme === "dark" || !tokens.includes("light"));
+  })();
+  const canvasColor = canvasIsDark ? [18, 18, 18, 1] : [255, 255, 255, 1];
+
+  // Returns null when a background image or gradient shows through behind the text, since its
+  // colors cannot be read from computed styles.
   const getPaintedBackground = (el) => {
-    const chain = [];
+    const layers = [];
     let cur = el;
     while (cur && cur.nodeType === 1) {
-      chain.push(cur);
+      const style = getComputedStyle(cur);
+      // An element's image paints over its own background color.
+      if (style.backgroundImage && style.backgroundImage !== "none") {
+        return null;
+      }
+      const layer = parseColorRgba(style.backgroundColor);
+      if (layer[3] > 0) {
+        layers.push(layer);
+        if (layer[3] >= 1) {
+          break;
+        }
+      }
       cur = cur.parentElement;
     }
-    const baseDefault = theme === "dark" ? [18, 18, 18, 1] : [255, 255, 255, 1];
-    let bg = baseDefault;
-    for (let i = chain.length - 1; i >= 0; i -= 1) {
-      const layer = parseColorRgba(getComputedStyle(chain[i]).backgroundColor);
-      if (layer[3] > 0) {
-        bg = compositeOver(layer, bg);
-      }
+    let bg = canvasColor;
+    for (let i = layers.length - 1; i >= 0; i -= 1) {
+      bg = compositeOver(layers[i], bg);
     }
     return bg;
   };
@@ -368,6 +392,7 @@ const inPageAudit = ({ theme, contrast, viewportWidth, themeAttrName }) => {
   // 3. Small text (<12px) and 4. Composited text contrast.
   const smallText = [];
   const contrastFailures = [];
+  const unmeasuredContrast = [];
   const seenSmall = new Set();
   const seenContrast = new Set();
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
@@ -385,21 +410,28 @@ const inPageAudit = ({ theme, contrast, viewportWidth, themeAttrName }) => {
       }
       if (!isDisabledControl(el) && !seenContrast.has(sel) && contrastFailures.length < 15) {
         const bg = getPaintedBackground(el);
-        const fgRaw = parseColorRgba(style.color);
-        const fg = compositeOver(fgRaw, bg);
-        const ratio = contrastRatio(fg, bg);
-        const weight = Number.parseInt(style.fontWeight, 10) || 400;
-        const isLarge = fontSize >= 24 || (fontSize >= 18.66 && weight >= 700);
-        const minimum = isLarge ? 3.0 : 4.5;
-        if (ratio < minimum) {
+        if (!bg) {
           seenContrast.add(sel);
-          contrastFailures.push({
-            selector: sel,
-            ratio: Math.round(ratio * 100) / 100,
-            minimum,
-            fontSize: Math.round(fontSize * 10) / 10,
-            sample: value.slice(0, 40),
-          });
+          if (unmeasuredContrast.length < 5) {
+            unmeasuredContrast.push({ selector: sel, sample: value.slice(0, 40) });
+          }
+        } else {
+          const fgRaw = parseColorRgba(style.color);
+          const fg = compositeOver(fgRaw, bg);
+          const ratio = contrastRatio(fg, bg);
+          const weight = Number.parseInt(style.fontWeight, 10) || 400;
+          const isLarge = fontSize >= 24 || (fontSize >= 18.66 && weight >= 700);
+          const minimum = isLarge ? 3.0 : 4.5;
+          if (ratio < minimum) {
+            seenContrast.add(sel);
+            contrastFailures.push({
+              selector: sel,
+              ratio: Math.round(ratio * 100) / 100,
+              minimum,
+              fontSize: Math.round(fontSize * 10) / 10,
+              sample: value.slice(0, 40),
+            });
+          }
         }
       }
     }
@@ -411,6 +443,7 @@ const inPageAudit = ({ theme, contrast, viewportWidth, themeAttrName }) => {
     'button, a[href], input:not([type="hidden"]), select, textarea, summary, [role="button"], [role="link"]';
   const smallTargets = [];
   const missingNames = [];
+  const targets = [];
   for (const el of document.querySelectorAll(interactiveSelector)) {
     if (!isVisible(el) || isDisabledControl(el)) {
       continue;
@@ -425,27 +458,16 @@ const inPageAudit = ({ theme, contrast, viewportWidth, themeAttrName }) => {
     }
     const style = getComputedStyle(el);
     const sel = cssSelector(el);
-    const isInlineTextLink = el.tagName === "A" && style.display === "inline" && Boolean(el.closest("p, li, dd"));
-    if (!isInlineTextLink && (rect.width < 23.5 || rect.height < 23.5) && smallTargets.length < 10) {
-      smallTargets.push({
-        selector: sel,
-        width: Math.round(rect.width),
-        height: Math.round(rect.height),
-        severity: "error",
-      });
-    } else if (
-      viewportWidth <= 480 &&
-      !isInlineTextLink &&
-      (rect.width < 43.5 || rect.height < 43.5) &&
-      smallTargets.length < 10
-    ) {
-      smallTargets.push({
-        selector: sel,
-        width: Math.round(rect.width),
-        height: Math.round(rect.height),
-        severity: "warning",
-      });
-    }
+    // WCAG 2.5.8 exempts a link inside a sentence, whose size the line of text sets.
+    const parentText = el.parentElement?.textContent?.trim() ?? "";
+    const isInlineTextLink =
+      el.tagName === "A" && style.display === "inline" && parentText.length > (el.textContent?.trim().length ?? 0);
+    targets.push({
+      sel,
+      rect,
+      exempt: isInlineTextLink,
+      undersized: !isInlineTextLink && (rect.width < 23.5 || rect.height < 23.5),
+    });
 
     const ariaLabel = el.getAttribute("aria-label")?.trim();
     const labelledBy = el.getAttribute("aria-labelledby")?.trim();
@@ -481,6 +503,39 @@ const inPageAudit = ({ theme, contrast, viewportWidth, themeAttrName }) => {
     }
   }
 
+  // WCAG 2.5.8 passes an undersized target when a 24px circle centered on it touches no other
+  // target and no other undersized target's circle.
+  const center = (rect) => [rect.left + rect.width / 2, rect.top + rect.height / 2];
+  const distanceToRect = ([x, y], rect) =>
+    Math.hypot(Math.max(rect.left - x, 0, x - rect.right), Math.max(rect.top - y, 0, y - rect.bottom));
+  for (const target of targets) {
+    if (smallTargets.length >= 10) {
+      break;
+    }
+    if (target.exempt) {
+      continue;
+    }
+    const size = { selector: target.sel, width: Math.round(target.rect.width), height: Math.round(target.rect.height) };
+    const point = center(target.rect);
+    const crowded =
+      target.undersized &&
+      targets.some((other) => {
+        if (other === target) {
+          return false;
+        }
+        if (other.undersized) {
+          const [ox, oy] = center(other.rect);
+          return Math.hypot(point[0] - ox, point[1] - oy) < 24;
+        }
+        return distanceToRect(point, other.rect) < 12;
+      });
+    if (crowded) {
+      smallTargets.push({ ...size, severity: "error" });
+    } else if (viewportWidth <= 480 && (target.rect.width < 43.5 || target.rect.height < 43.5)) {
+      smallTargets.push({ ...size, severity: "warning" });
+    }
+  }
+
   return {
     theme,
     contrast,
@@ -490,30 +545,53 @@ const inPageAudit = ({ theme, contrast, viewportWidth, themeAttrName }) => {
     overflowingElements,
     smallText,
     contrastFailures,
+    unmeasuredContrast,
     smallTargets,
     missingNames,
   };
 };
 
 // Focus probe runs via real Tab presses so `:focus-visible` triggers authentically.
+const MAX_TAB_STOPS = 40;
 const probeFocus = async (page) => {
+  // Record each focusable element's resting ring styles, so a shadow or outline it always wears is
+  // not taken for a focus indicator.
+  await page.evaluate(() => {
+    const state = { resting: new WeakMap(), seen: new WeakSet() };
+    for (const el of document.querySelectorAll(
+      'a[href], button, input, select, textarea, summary, [tabindex], [contenteditable="true"], [contenteditable=""]',
+    )) {
+      const style = getComputedStyle(el);
+      state.resting.set(el, {
+        boxShadow: style.boxShadow,
+        outline: `${style.outlineStyle} ${style.outlineWidth} ${style.outlineColor}`,
+      });
+    }
+    globalThis[Symbol.for("inspect-ui.focus")] = state;
+  });
   const focusIssues = [];
-  const seen = new Set();
-  for (let step = 0; step < 8; step += 1) {
+  const reported = new Set();
+  for (let step = 0; step < MAX_TAB_STOPS; step += 1) {
     // oxlint-disable-next-line no-await-in-loop -- sequential keyboard navigation across Tab stops.
     await page.keyboard.press("Tab");
     // oxlint-disable-next-line no-await-in-loop -- inspect current focused element after Tab press.
     const info = await page.evaluate(() => {
+      const state = globalThis[Symbol.for("inspect-ui.focus")];
       const el = document.activeElement;
-      if (!el || el === document.body || el === document.documentElement) {
+      if (!el || el === document.body || el === document.documentElement || state.seen.has(el)) {
         return null;
       }
+      state.seen.add(el);
       const style = getComputedStyle(el);
+      const resting = state.resting.get(el);
       const rect = el.getBoundingClientRect();
       const outlineWidth = Number.parseFloat(style.outlineWidth) || 0;
       const outlineOffset = Number.parseFloat(style.outlineOffset) || 0;
-      const hasOutline = style.outlineStyle !== "none" && outlineWidth >= 1;
-      const hasShadow = style.boxShadow !== "none" && style.boxShadow !== "";
+      const outline = `${style.outlineStyle} ${style.outlineWidth} ${style.outlineColor}`;
+      const outlineTransparent = style.outlineColor === "transparent" || /,\s*0\)$/.test(style.outlineColor);
+      const hasOutline =
+        style.outlineStyle !== "none" && outlineWidth >= 1 && !outlineTransparent && outline !== resting?.outline;
+      const hasShadow = style.boxShadow !== "none" && style.boxShadow !== "" && style.boxShadow !== resting?.boxShadow;
       const selector = el.id
         ? `#${el.id}`
         : `${el.tagName.toLowerCase()}${typeof el.className === "string" && el.className.trim() ? "." + el.className.trim().split(/\s+/).slice(0, 2).join(".") : ""}`;
@@ -542,18 +620,21 @@ const probeFocus = async (page) => {
         parent = parent.parentElement;
       }
 
-      return { selector, hasOutline, hasShadow, clippedBy, outlineWidth };
+      return { selector, hasOutline, hasShadow, clippedBy };
     });
     if (!info) {
       break;
     }
-    if (seen.has(info.selector)) {
-      break;
+    // Report each selector once, but keep probing: controls that share one, such as toolbar
+    // buttons, are often followed by different ones.
+    if (reported.has(info.selector)) {
+      continue;
     }
-    seen.add(info.selector);
     if (!info.hasOutline && !info.hasShadow) {
+      reported.add(info.selector);
       focusIssues.push({ selector: info.selector, issue: "no visible :focus-visible outline or ring" });
     } else if (info.clippedBy) {
+      reported.add(info.selector);
       focusIssues.push({ selector: info.selector, issue: `focus ring clipped by ${info.clippedBy}` });
     }
   }
@@ -758,6 +839,12 @@ try {
       target.push({
         type: "target-size",
         detail: `${item.selector} is ${item.width}x${item.height}px`,
+      });
+    }
+    for (const item of audit.unmeasuredContrast) {
+      warnings.push({
+        type: "contrast-unmeasured",
+        detail: `${item.selector} sits over a background image; check its contrast in the screenshot: "${item.sample}"`,
       });
     }
     for (const font of audit.unloadedDeclaredFonts) {

@@ -63,6 +63,7 @@ export const chromium = {
                     overflowingElements: hasIssues ? [{ selector: ".hero", right: 400, viewportWidth: 375 }] : [],
                     smallText: [],
                     contrastFailures: hasIssues ? [{ selector: ".muted", ratio: 2.1, minimum: 4.5, fontSize: 14, sample: "Low" }] : [],
+                    unmeasuredContrast: [],
                     smallTargets: hasIssues ? [{ selector: "button.tiny", width: 18, height: 18, severity: "error" }] : [],
                     missingNames: [],
                   };
