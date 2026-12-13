@@ -4,19 +4,25 @@
 
 @import "@codenhub/app-shell/styles.css";
 
-/* The reused playground fixtures (`.sect`, in `shared/playground.css`) center
-   their content with a CSS grid track sized `min(100% - gutter*2, container-max)`
-   -- the max-width IS the exact content width, no padding subtracted. App-shell's
-   `.shell-header-content`/`.shell-footer-content`/`.shell-content` instead use
-   `max-width` + `padding-inline` *inside* that box (`box-sizing: border-box`),
-   so matching `--shell-max-width` to the raw `--container-max` value still left
-   the shell's visible content inset by one extra gutter-width, since its
-   padding eats into the box the fixtures don't shrink for. Widening
-   `--shell-max-width` by two gutters cancels that padding back out, so the
-   shell's content lands on the exact same edges as `.sect`'s. */
+/* The documentation site is the reference for the sites' chrome: the same
+   measure and gutter, so the header and footer sit where they sit there. The
+   reused playground fixtures (`.sect`, in `shared/playground.css`) size their
+   content track to `--container-max` with no padding subtracted, while the
+   shell's `max-width` holds its gutter inside it; the track below takes the
+   shell's measure less both gutters, so the fixtures land on the same edges
+   as the header and footer. */
 :root {
   --shell-gutter: var(--layout-gutter);
-  --shell-max-width: calc(var(--container-max) + var(--layout-gutter) * 2);
+  --shell-max-width: var(--container-wide);
+}
+
+/* `:root` outranks the fixture rule whatever order the sheets load in. */
+:root .sect {
+  grid-template-columns:
+    [full-start] 1fr
+    [content-start] min(100% - var(--shell-gutter) * 2, var(--shell-max-width) - var(--shell-gutter) * 2)
+    [content-end] 1fr
+    [full-end];
 }
 
 body {

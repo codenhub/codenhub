@@ -4,6 +4,23 @@
 /* Custom layout and minimalist demo app styles */
 :root {
   --demo-icon-color: currentcolor;
+  /* The documentation site is the reference for the sites' chrome: the same
+     measure and gutter, so the header, footer, and page sit where they sit
+     there. */
+  --shell-gutter: var(--layout-gutter);
+  --shell-max-width: var(--container-wide);
+}
+
+/* The documentation site is the reference for the sites' chrome: the same
+   measure and gutter, so the header and footer sit where they sit there, and
+   the same chrome text. The native build's body copy is smaller and wider
+   tracked; the documentation site's reads at 16px with no tracking, and the
+   header and footer inherit it. */
+.shell-header,
+.shell-footer {
+  font-size: 1rem;
+  line-height: 1.5;
+  letter-spacing: normal;
 }
 
 html,
@@ -17,9 +34,11 @@ body {
   flex-direction: column;
 }
 
+/* No inline padding: the `.shell-content` inside already holds the gutter,
+   and a second one set the page in from the header's edge. */
 .demo-main {
   flex: 1 1 auto;
-  padding: 2rem 1.5rem;
+  padding-block: 2rem;
   box-sizing: border-box;
 }
 

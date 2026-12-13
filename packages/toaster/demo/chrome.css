@@ -24,15 +24,32 @@ body {
   width: 100%;
 }
 
-/* The reused playground page caps itself at `max-w-4xl` (56rem) for its own
-   standalone use in `dev`/`debug`. The shell's header and footer cap at
-   `--shell-max-width` (80rem, see `@codenhub/app-shell/styles.css`), so
-   without this the content column reads narrower and misaligned against
-   both. Two classes on one element (`.playground-content.max-w-4xl`) always
-   beats the single-class Tailwind utility on specificity, so this wins
-   regardless of stylesheet load order. */
-.playground-content.max-w-4xl {
-  max-width: var(--shell-max-width, 80rem);
+/* The documentation site is the reference for the sites' chrome: the same
+   measure and gutter, so the header and footer sit where they sit there. The
+   reused playground page caps itself at `max-w-4xl px-4` for its own use in
+   `dev` and `debug`; here its column follows the shell's, or it reads narrower
+   than the header and footer and starts off their edge. `body >` outranks the
+   single-class utilities whatever order the sheets load in. */
+:root {
+  --shell-gutter: var(--layout-gutter);
+  --shell-max-width: var(--container-wide);
+}
+
+body > .playground-content {
+  max-width: var(--shell-max-width);
+  padding-inline: var(--shell-gutter);
+}
+
+/* The documentation site is the reference for the sites' chrome: the same
+   measure and gutter, so the header and footer sit where they sit there, and
+   the same chrome text. The native build's body copy is smaller and wider
+   tracked; the documentation site's reads at 16px with no tracking, and the
+   header and footer inherit it. */
+.shell-header,
+.shell-footer {
+  font-size: 1rem;
+  line-height: 1.5;
+  letter-spacing: normal;
 }
 
 /* app-shell's theme-switch pill and brand logo swap both key off

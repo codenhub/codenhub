@@ -5,6 +5,22 @@
    names arrive through `virtual:icons.css`, which the shared base layout
    imports. */
 
+/* The documentation site is the reference for the sites' chrome and text:
+   the same page measure and gutter, so the header and footer line up across
+   them, and the same body text. The native build sets `body` to its smaller,
+   wider-tracked body copy; the documentation site reads at 16px with no
+   tracking. */
+:root {
+  --shell-max-width: var(--container-wide);
+  --shell-gutter: var(--layout-gutter);
+}
+
+body {
+  font-size: 1rem;
+  line-height: 1.5;
+  letter-spacing: normal;
+}
+
 /* Page width, gutter, and centering come from `.shell-content` in
    `@codenhub/app-shell/styles.css`, so the page lines up with the header and
    footer. */
