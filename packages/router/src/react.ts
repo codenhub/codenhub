@@ -64,7 +64,7 @@ declare module "./types" {
 export interface RouteErrorProps {
   /** What was thrown. */
   readonly error: unknown;
-  /** Loads the page again, running its `load` hooks, and renders it in place of the error. */
+  /** Loads the page again, as `router.reload()` does, and renders it in place of the error. */
   readonly retry: () => Promise<void>;
 }
 
@@ -97,7 +97,7 @@ const useStateContext = (caller: string): RouterState => {
   return state;
 };
 
-const renderLevel = (state: RouterState, index: number): ReactNode => {
+const renderLevel = (router: AnyRouter, state: RouterState, index: number): ReactNode => {
   const match = state.matches[index];
   if (match === undefined) {
     return null;
@@ -109,11 +109,12 @@ const renderLevel = (state: RouterState, index: number): ReactNode => {
     { value: index },
     errorComponent === undefined
       ? element
-      : createElement(RouteErrorBoundary, { location: state.location, fallback: errorComponent }, element),
+      : createElement(RouteErrorBoundary, { router, location: state.location, fallback: errorComponent }, element),
   );
 };
 
 interface BoundaryProps {
+  readonly router: AnyRouter;
   readonly location: RouterLocation | null;
   readonly fallback: ComponentType<RouteErrorProps>;
   readonly children?: ReactNode;
@@ -137,20 +138,11 @@ class RouteErrorBoundary extends Component<BoundaryProps, BoundaryState> {
   }
 
   retry = async (): Promise<void> => {
-    const { location } = this.props;
-    const navigation = globalThis.navigation;
-    if (location === null || navigation === undefined) {
-      globalThis.location?.reload();
-      return;
-    }
+    const { location, router } = this.props;
     // The router loads the page again, and its new location clears the error. A page without `load` keeps its
-    // location, so the error is cleared here once the navigation is done.
-    try {
-      await navigation.navigate(location.url.href, { history: "replace" }).finished;
-    } catch {
-      // A blocker or a newer navigation cancelled it; the error stays until the next one.
-    }
-    if (this.props.location === location) {
+    // location, so the error is cleared here once the reload is done; a blocker or a newer navigation that
+    // cancelled it leaves the error until the next one.
+    if ((await router.reload()) && this.props.location === location) {
       this.setState({ failure: null });
     }
   };
@@ -270,7 +262,7 @@ export function RouterProvider({ router }: RouterProviderProps): ReactNode {
     createElement(
       PendingContext.Provider,
       { value: pendingLocation },
-      createElement(StateContext.Provider, { value: state }, renderLevel(state, 0)),
+      createElement(StateContext.Provider, { value: state }, renderLevel(router, state, 0)),
     ),
   );
 }
@@ -281,8 +273,9 @@ export function RouterProvider({ router }: RouterProviderProps): ReactNode {
  * @throws {RouterError} `router.missing_provider` outside `RouterProvider`.
  */
 export function Outlet(): ReactNode {
+  const router = useRouter("<Outlet>");
   const state = useStateContext("<Outlet>");
-  return renderLevel(state, useContext(LevelContext) + 1);
+  return renderLevel(router, state, useContext(LevelContext) + 1);
 }
 
 /** What {@link lazyRoute} returns, to spread into a route's options. */

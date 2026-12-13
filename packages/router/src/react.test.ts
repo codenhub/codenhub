@@ -429,6 +429,29 @@ describe("errorComponent", () => {
     expect(navigation.historyUrls).toEqual(["https://app.test/", "https://app.test/notes"]);
   });
 
+  it("loads the page again on retry through the router's own Navigation API", async () => {
+    vi.stubGlobal("navigation", undefined);
+    const own = new FakeNavigation("https://app.test/notes");
+    let calls = 0;
+    const router = createRouter({
+      routes: failingTree(() => {
+        calls += 1;
+        if (calls === 1) {
+          throw new Error("offline");
+        }
+        return "notes";
+      }),
+      navigation: asNavigation(own),
+    });
+    const reload = vi.fn();
+    vi.stubGlobal("location", { ...globalThis.location, reload });
+    render(createElement(RouterProvider, { router }));
+    await vi.waitFor(() => expect(text()).toBe("layout:failed: offline"));
+    await act(async () => container.querySelector("button")?.click());
+    await vi.waitFor(() => expect(text()).toBe("layout:notes"));
+    expect(reload).not.toHaveBeenCalled();
+  });
+
   it("renders a route without load again on retry", async () => {
     let isBroken = true;
     const Flaky = (): ReactNode => {

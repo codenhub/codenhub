@@ -256,7 +256,7 @@ What was thrown.
 readonly retry: () => Promise<void>;
 ```
 
-Loads the page again, running its `load` hooks, and renders it in place of the error.
+Loads the page again, as `router.reload()` does, and renders it in place of the error.
 
 ### RouterProviderProps
 
