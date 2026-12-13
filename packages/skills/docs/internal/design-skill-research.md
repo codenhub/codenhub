@@ -44,7 +44,7 @@ Ran 12 isolated tasks across `d1-workspace`, `d2-picker`, and `d4-agent-workbenc
 
 ## Key findings from Round 1
 
-1. **Both models benefit dramatically on visual craft and structural hygiene** (`hydrogen` errors dropped 96% on `d1`, 60% on `d2`, 90% on `d4`; `sonnet` added genuine safe-triangle geometry, unified action registries, tooltip warmup, `oklch()` tokens, `prefers-contrast: more`, and scroll-pin disengagement).
+1. **Both models benefit dramatically on visual craft and structural hygiene** (`hydrogen` errors dropped 96% on `d1`, 60% on `d2`, 90% on `d4`, though the Round 1 baselines were counted with the earlier inspector, which Round 2 corrected for false positives, so these drops mix two measurement versions; `sonnet` added genuine safe-triangle geometry, unified action registries, tooltip warmup, `oklch()` tokens, `prefers-contrast: more`, and scroll-pin disengagement).
 2. **Baseline strengths we do not need to over-explain:** Both models already suppress single-key shortcuts (`J`/`K`, `/`) inside text inputs and add basic `Escape` handling and `:focus-visible` outlines without needing lengthy reminders.
 3. **Three concrete traps exposed by Round 1:**
    - **False positives in `inspect-ui.mjs`:** Measuring bare `<input type="checkbox">` / `<input type="radio">` bounds instead of their containing `<label>`, and scanning text inside `aria-hidden="true"` decorative SVGs, produced noisy errors on well-built controls.

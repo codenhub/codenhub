@@ -1,6 +1,6 @@
 ---
 status: DRAFT
-last_updated: 2026-11-16
+last_updated: 2026-12-12
 scope: `@codenhub/skills` direction.
 ---
 
