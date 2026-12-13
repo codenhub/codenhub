@@ -1155,7 +1155,9 @@ On every run, and for every stylesheet it changes, it lists the project's files 
 
 It has no build output folder to leave out, as Vite's plugin does. If your build output is under the project and not in `.gitignore`, its classes are read and their rules kept. Add it to `.gitignore`.
 
-So that a watching bundler runs the stylesheet again when a template changes, the plugin reports the working directory and each `content` entry's folder to it as directory dependencies, and each other file it read, such as a `.gitignore` above the project, as a file dependency. A bundler that honors PostCSS dependency messages, as webpack's `postcss-loader` and Vite do, rebuilds on its own.
+So that a watching bundler runs the stylesheet again when a template changes, the plugin reports to it, as directory dependencies, each `content` entry's folder and each folder at the top of the project that holds a file it read, such as `src`. Each other file it read, such as `index.html` at the top or a `.gitignore` above the project, is a file dependency. A bundler that honors PostCSS dependency messages, as webpack's `postcss-loader` and Vite do, rebuilds on its own.
+
+It never reports the project folder itself, which holds the build output and `node_modules`: a bundler watching it would rebuild on its own output, and Angular would hand every file in it to esbuild. So a file created at the top of the project, or in a new top-level folder, is read on the next build rather than starting one. A folder the plugin reads is watched, so keep the build output in `.gitignore`, and out of a `content` entry such as `**/*.html`, which reads what `.gitignore` excludes.
 
 For the file PostCSS is processing, the plugin trims the rules it receives, including changes an earlier plugin made. It reads imported stylesheets from disk again on each run.
 
@@ -2011,7 +2013,6 @@ module.exports = {
       },
     ],
   },
-  watchOptions: { ignored: "**/dist" },
   plugins: [new MiniCssExtractPlugin()],
 };
 ```
@@ -2031,9 +2032,7 @@ Run `npx webpack --mode production`. `dist/main.css` holds the `.widget` rule an
 
 ## What to know
 
-**Keep the output out of the watcher, or the watch never stops.** The plugin tells webpack it depends on the whole project folder, so that a template you edit starts a build. `dist` is inside that folder, so each build's output starts the next one. `watchOptions: { ignored: "**/dist" }` breaks the loop; name your own output folder if it is not `dist`. `.gitignore` does not help here, since webpack's watcher does not read it.
-
-**Add the output to `.gitignore` too.** The plugin reads every file under the project that `.gitignore` does not exclude, and an old bundle in `dist` that names a class keeps its rule.
+**Add the output to `.gitignore`, or the watch never stops.** The plugin reads every file under the project that `.gitignore` does not exclude, and tells webpack it depends on each folder it read, so that a template you edit starts a build. An old bundle in `dist` that names a class keeps its rule, and each build's output starts the next one. If the output must stay out of `.gitignore`, `watchOptions: { ignored: "**/dist" }` stops the loop, though not the stale rules.
 
 **A CommonJS config works as well.** `postcss.config.js` or `.cjs` may `require("frisket/postcss")`, and the string form, `plugins: { "frisket/postcss": {} }`, loads `frisket.config.mjs` itself.
 
@@ -2079,11 +2078,10 @@ export default {
 };
 ```
 
-Add `postcss-loader` to the CSS rule your config already has, and keep the build output out of the watcher. In a project from `create-rspack`, that is `rspack.config.js`:
+Add `postcss-loader` to the CSS rule your config already has. In a project from `create-rspack`, that is `rspack.config.js`:
 
 ```js
 // rspack.config.js
-watchOptions: { ignored: "**/dist" },
 module: {
   rules: [{ test: /\.css$/, use: ["postcss-loader"], type: "css/auto" }, /* … */],
 },
@@ -2106,9 +2104,7 @@ Run `npx rspack build --mode production`. `dist/main.css` holds the `.widget` ru
 
 ## What to know
 
-**Keep the output out of the watcher, or the watch never stops.** The plugin tells Rspack it depends on the whole project folder, so that a template you edit starts a build. `dist` is inside that folder, so each build's output starts the next one. `watchOptions: { ignored: "**/dist" }` breaks the loop. `.gitignore` does not help here, since Rspack's watcher does not read it.
-
-**Add the output to `.gitignore` too.** The plugin reads every file under the project that `.gitignore` does not exclude, and an old bundle in `dist` that names a class keeps its rule.
+**Add the output to `.gitignore`, or the watch never stops.** The plugin reads every file under the project that `.gitignore` does not exclude, and tells Rspack it depends on each folder it read, so that a template you edit starts a build. An old bundle in `dist` that names a class keeps its rule, and each build's output starts the next one. If the output must stay out of `.gitignore`, `watchOptions: { ignored: "**/dist" }` stops the loop, though not the stale rules.
 
 ## Next
 

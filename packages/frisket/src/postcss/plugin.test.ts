@@ -238,7 +238,6 @@ describe("frisket/postcss: a plain stylesheet", () => {
 
     expect(css).toBe(".widget{color:red}");
     expect(messages).toEqual([
-      { type: "dir-dependency", plugin: "frisket", dir: project, glob: "**/*", parent: from },
       { type: "dir-dependency", plugin: "frisket", dir: path.join(project, "templates"), glob: "**/*", parent: from },
     ]);
   });
@@ -547,15 +546,42 @@ describe("frisket/postcss: which files are read", () => {
     );
   });
 
-  it("reports the working directory and each content folder as dependencies", async () => {
-    await writeFiles({ "templates/card.html": `<div class="card"></div>` });
+  it("reports each content folder and each folder it read, but not the working directory, as dependencies", async () => {
+    await writeFiles({
+      ".gitignore": "dist/\n",
+      "index.html": `<div class="btn"></div>`,
+      "src/views/page.html": `<div class="card"></div>`,
+      "dist/old.html": `<div class="chip"></div>`,
+      "shared/card.html": `<div class="badge"></div>`,
+    });
 
     const from = path.join(project, "src", "app.css");
-    const { messages } = await run(`@import "fixture-kit";`, { sources: [kit()], content: ["templates/*.html"] }, from);
+    const { messages } = await run(`@import "fixture-kit";`, { sources: [kit()], content: ["shared/*.html"] }, from);
+    const dependency = (type: string, key: string, at: string) => ({
+      type,
+      plugin: "frisket",
+      [key]: path.join(project, at),
+      ...(type === "dir-dependency" && { glob: "**/*" }),
+      parent: from,
+    });
+
+    // The output in `dist`, which .gitignore leaves out, would start the next build of a bundler watching it.
+    expect(messages).toEqual([
+      dependency("dir-dependency", "dir", "shared"),
+      dependency("dir-dependency", "dir", "src"),
+      dependency("dependency", "file", ".gitignore"),
+      dependency("dependency", "file", "index.html"),
+    ]);
+  });
+
+  it("reports the folders a content entry from the working directory reads, not the directory itself", async () => {
+    await writeFiles({ "views/card.html": `<div class="card"></div>` });
+
+    const from = path.join(project, "src", "app.css");
+    const { messages } = await run(`@import "fixture-kit";`, { sources: [kit()], content: ["**/*.html"] }, from);
 
     expect(messages).toEqual([
-      { type: "dir-dependency", plugin: "frisket", dir: project, glob: "**/*", parent: from },
-      { type: "dir-dependency", plugin: "frisket", dir: path.join(project, "templates"), glob: "**/*", parent: from },
+      { type: "dir-dependency", plugin: "frisket", dir: path.join(project, "views"), glob: "**/*", parent: from },
     ]);
   });
 });

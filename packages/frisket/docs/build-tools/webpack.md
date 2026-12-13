@@ -60,7 +60,6 @@ module.exports = {
       },
     ],
   },
-  watchOptions: { ignored: "**/dist" },
   plugins: [new MiniCssExtractPlugin()],
 };
 ```
@@ -80,9 +79,7 @@ Run `npx webpack --mode production`. `dist/main.css` holds the `.widget` rule an
 
 ## What to know
 
-**Keep the output out of the watcher, or the watch never stops.** The plugin tells webpack it depends on the whole project folder, so that a template you edit starts a build. `dist` is inside that folder, so each build's output starts the next one. `watchOptions: { ignored: "**/dist" }` breaks the loop; name your own output folder if it is not `dist`. `.gitignore` does not help here, since webpack's watcher does not read it.
-
-**Add the output to `.gitignore` too.** The plugin reads every file under the project that `.gitignore` does not exclude, and an old bundle in `dist` that names a class keeps its rule.
+**Add the output to `.gitignore`, or the watch never stops.** The plugin reads every file under the project that `.gitignore` does not exclude, and tells webpack it depends on each folder it read, so that a template you edit starts a build. An old bundle in `dist` that names a class keeps its rule, and each build's output starts the next one. If the output must stay out of `.gitignore`, `watchOptions: { ignored: "**/dist" }` stops the loop, though not the stale rules.
 
 **A CommonJS config works as well.** `postcss.config.js` or `.cjs` may `require("frisket/postcss")`, and the string form, `plugins: { "frisket/postcss": {} }`, loads `frisket.config.mjs` itself.
 
