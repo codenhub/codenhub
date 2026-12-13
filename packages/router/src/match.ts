@@ -24,6 +24,7 @@ export interface RouteTable {
   readonly match: (pathname: string) => BranchMatch | null;
   /** Parsed segments of every full pattern, layouts included. */
   readonly segmentsOf: ReadonlyMap<string, readonly Segment[]>;
+  /** The route chain of every full pattern, down to the `"/"` child that shares a layout's pattern. */
 }
 
 // Lower ranks win: a static segment is more specific than a param, which is more specific than an optional

@@ -73,20 +73,19 @@ Links are plain `<a href>` elements: the router takes over clicks through the br
 
 - [Documentation overview](docs/index.md): what the router does and the reading path.
 - [Routes](docs/routes.md): patterns, params, search values, layouts, and how a URL picks its route.
-- [React](docs/react.md): rendering routes, links, hooks, lazy routes, JSX routes, and testing components with `@codenhub/router/testing`.
+- [React](docs/react.md): rendering routes, links, hooks, lazy routes, and testing components with `@codenhub/router/testing`.
 - [Navigation and blocking](docs/navigation.md): navigating from code, base paths, unsaved-changes prompts, and using the core without React.
 - [Reference](docs/reference/index.md): every export.
 
 ## Requirements
 
-- A browser with the Navigation API: Chrome or Edge 105, Firefox 147, Safari 26.2, or later. There is no fallback for older browsers; `start()` throws `router.unsupported_browser` there.
+- A browser with the Navigation API, for navigations that stay in the page: Chrome or Edge 105, Firefox 147, Safari 26.2, or later. Older browsers load every page from the server instead.
 - React 19 or later for `@codenhub/router/react`. React is an optional peer dependency; the core needs no framework.
 - Rendering on the server is not supported: the router reads the URL from the browser.
 
 ## Notes
 
 - Params and search values come from the URL, so they are user input. Validate them in the route's `search` function or where you use them, and never put them into HTML unescaped.
-- Routes declared as JSX with `<Routes>` and `<Route>` are not typed; use `route()` and `Register` for typed links and hooks.
 
 ## License
 

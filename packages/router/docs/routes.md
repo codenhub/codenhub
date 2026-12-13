@@ -6,7 +6,7 @@ order: 1
 
 # Declare routes
 
-Routes are a tree of `route()` calls passed to `createRouter`. Each one has a pattern and options: a `component` to render (from `@codenhub/router/react`), `children`, and a `search` function. The notes app grows into this:
+Routes are a tree of `route()` calls passed to `createRouter`. Each one has a pattern and options: a `component` to render (from `@codenhub/router/react`), `children`, a `search` function, and the `redirect` and `preload` hooks. The notes app grows into this:
 
 ```ts
 import { createRouter, route } from "@codenhub/router";
@@ -71,7 +71,40 @@ A `search` function turns the query string into the values a route reads, with d
 
 The function runs when a component first reads the values, not during navigation. If it throws, the error reaches the component that read them, where an error boundary can catch it. Treat it as parsing untrusted input, as with `mode` above: fall back to a default rather than trusting the value.
 
+Links and navigations leave a value out of the URL when the route reads the same thing without it, such as `mode: "view"` above, so a note has one address whether or not a link spells out its defaults: a link to `/notes/:id` with `search={{ mode: "view" }}` is `/notes/groceries`. The check runs the route's `search` functions on the query with and without each value, so it also holds when one default depends on another value.
+
 A `/` child shares its URL with its parent, so it cannot have a `search` function of its own. `createRouter` rejects one with `router.invalid_route`; put it on the parent instead.
+
+## Redirects
+
+A `redirect` function decides, before a page shows, whether to send the user somewhere else, such as to a login page. It returns the URL to go to, or `null` or `undefined` to show the page, and may be async:
+
+```ts
+route("/account", {
+  redirect: async ({ location }): Promise<RedirectTarget> => ((await session.isSignedIn()) ? null : router.href("/login", { search: { next: location.url.pathname } })),
+  children: [route("/", { component: Account }), route("/billing", { component: Billing })],
+});
+```
+
+It receives the URL being opened as `location`, the route's `params` and `search` values, and a `signal` that aborts when a newer navigation replaces this one. The router asks every route of the page, parents first, and goes to the first target one returns, replacing the history entry so Back does not land on the page that redirected. Blockers are not asked again: the user already left the page they guard. Until the answers are in, the current page stays on screen, and on a first load the routes below a `redirect` render nothing, so a guarded page never flashes. If a `redirect` throws, the navigation fails with its error. Without the Navigation API, the redirect loads the target with `location.replace()`.
+
+The router asks again on every navigation, including one to the same page, but not on a fragment change. A target that redirects back loops, so make sure each redirect's target does not redirect to it.
+
+Write the return type, such as `RedirectTarget` or `Promise<RedirectTarget>` from `@codenhub/router`, when a redirect calls the router it belongs to, as above. Without it, TypeScript reports that the routes and the router reference themselves (TS7022).
+
+A redirect is a convenience for the user, not access control. Anyone can change the code running in their browser, so the server must still refuse data the user may not see.
+
+## Loading ahead
+
+A `preload` function starts work a page will need, such as loading its code or warming a cache, before the page renders. The router calls it on every route of a page, with the same context as `redirect`, when a navigation enters the page, after its redirects let it through, and when the page first loads. `<Link>` also calls it when the user points at the link or focuses it, once per link and URL, so the work often finishes before the click.
+
+```ts
+const loadSettings = () => import("./settings");
+
+route("/settings", { component: lazy(loadSettings), preload: () => loadSettings() });
+```
+
+Nothing waits for `preload`: the page renders as soon as it can, and a component that needs the data suspends on it, so the router's transition keeps the current page on screen meanwhile. Return values are ignored, and a failure is reported as an uncaught error, so the component that needs the result should load it again, which a module import or a data library's cache makes cheap. The router does not cache results either; `preload` runs every time the user points at a link to a new URL.
 
 ## Which route wins
 

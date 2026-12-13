@@ -21,6 +21,46 @@ export interface RouteOptions<
   readonly search?: (params: URLSearchParams) => Search;
 }
 
+/**
+ * What a route's {@link RouteHooks} receive about the URL being entered. Every value is URL-derived input.
+ * `params` holds the whole URL's params, the route's own typed by its pattern; `search` holds the values of
+ * the route and its parents, computed on first read.
+ */
+export interface RouteContext<Pattern extends string = string, Search extends object = object> {
+  /** The URL being entered. */
+  readonly location: RouterLocation;
+  /** Percent-decoded params of the whole match. */
+  readonly params: PathParams<Pattern> & Readonly<Record<string, string | undefined>>;
+  /** The search values of the route and its parents. */
+  readonly search: Search;
+  /** Aborted when the navigation is cancelled, such as by a newer one; never for a link's preload. */
+  readonly signal: AbortSignal;
+}
+
+/** Functions {@link route} calls as a URL is entered. Their `Pattern` is the route's own, relative one. */
+export interface RouteHooks<Pattern extends string = string, Search extends object = object> {
+  /**
+   * Starts loading what the route needs, such as its code or data, when a link to it is hovered or
+   * focused and when a navigation enters it. The router does not wait for it: a page that needs the
+   * result waits for it through Suspense, or shows its own loading state. Errors are reported, as uncaught
+   * errors are, and never stop a navigation. It may be called more than once for one URL, so let a cache
+   * answer the second call.
+   */
+  readonly preload?: ((context: RouteContext<Pattern, Search>) => unknown) | undefined;
+  /**
+   * Decides, before the route is shown, whether to send the user elsewhere, such as to a sign-in page:
+   * return the href to go to, which replaces the current history entry, or `null` or `undefined` to show
+   * the route. Parents are asked before their children, and nothing is shown until every one has answered.
+   * An error makes the navigation fail, and the route stays hidden.
+   */
+  readonly redirect?:
+    | ((context: RouteContext<Pattern, Search>) => RedirectTarget | Promise<RedirectTarget>)
+    | undefined;
+}
+
+/** Where a {@link RouteHooks.redirect} sends the user: an href, such as one `href()` built, or nothing. */
+export type RedirectTarget = string | URL | null | undefined;
+
 /** A route definition built by {@link route}. */
 export interface Route<
   Pattern extends string = string,
@@ -79,7 +119,10 @@ export type RouteTarget<R extends AnyRouter = RegisteredRouter> = Extract<RouteE
 /** The merged search values of a route and its parents. */
 export type RouteSearch<R extends AnyRouter, P extends string> = string extends P | RoutePattern<R>
   ? Readonly<Record<string, unknown>>
-  : Simplify<Extract<RouteEntry<R>, { pattern: P }>["search"]>;
+  : Simplify<SearchByPattern<R>[P & RoutePattern<R>]>;
+
+// Indexed by pattern, so finding a route's values is a lookup rather than a filter over every route.
+type SearchByPattern<R extends AnyRouter> = { [E in RouteEntry<R> as E["pattern"]]: E["search"] };
 
 /**
  * Declares the application's router, so every link, hook, and `navigate` call is typed with its routes.
@@ -103,18 +146,34 @@ export type SearchValue = string | number | boolean | bigint | null | undefined 
 
 type SearchInput<T> = [T] extends [SearchValue] ? T : SearchValue;
 
+/**
+ * Query values a link or navigation writes. Each is optional, since a route's search function supplies
+ * defaults, and has the type the search function returns for it, or any {@link SearchValue} when that type
+ * is not one.
+ */
+export type SearchValues<R extends AnyRouter, P extends string> = {
+  readonly [K in keyof RouteSearch<R, P>]?: SearchInput<RouteSearch<R, P>[K]> | undefined;
+};
+
+/**
+ * The query of a link or navigation: its values, or a function from the route's values in the current URL
+ * to them, which the route's search functions compute from the current query.
+ */
+export type SearchUpdate<R extends AnyRouter, P extends string> =
+  | SearchValues<R, P>
+  | ((current: RouteSearch<R, P>) => SearchValues<R, P>);
+
 /** Where a link or navigation goes, besides the pattern itself. */
 export type TargetOptions<R extends AnyRouter, P extends string> = TargetOptionsOf<R, NoInfer<P>>;
 
 // Only the pattern decides which route a target is: inferring it from `params` as well widens it to a union.
 type TargetOptionsOf<R extends AnyRouter, P extends string> = {
   /**
-   * Query values; each is optional, since a route's search function supplies defaults. A value has the
-   * type the search function returns for it, or any {@link SearchValue} when that type is not one.
+   * Query values, or a function of the route's current ones, such as `(search) => ({ ...search, page: 2 })`.
+   * A key the route's search functions read the same without, such as one set to its default, is left out
+   * of the URL.
    */
-  readonly search?:
-    | { readonly [K in keyof RouteSearch<R, P>]?: SearchInput<RouteSearch<R, P>[K]> | undefined }
-    | undefined;
+  readonly search?: SearchUpdate<R, P> | undefined;
   /** The fragment, with or without the leading `#`. */
   readonly hash?: string | undefined;
 } & (HasRequiredParams<P> extends true
@@ -172,7 +231,7 @@ export interface BlockedNavigation {
 
 /** What the router shows now. */
 export interface RouterState {
-  /** The current URL, or `null` when there is no Navigation API or the URL is outside `basePath`. */
+  /** The current URL, or `null` when there is none, such as on a server, or it is outside `basePath`. */
   readonly location: RouterLocation | null;
   /** The active route chain, from the root route to the leaf, or empty when no route matches. */
   readonly matches: readonly RouteMatch[];
@@ -228,10 +287,10 @@ export interface Router<Routes extends readonly AnyRoute[] = readonly AnyRoute[]
   /**
    * Starts handling navigations: links and `navigate()` under `basePath` whose URL matches a route are
    * intercepted, and the state follows the current history entry. Calls may nest; handling stops when
-   * every returned function has been called.
+   * every returned function has been called. Without the Navigation API, the state follows the page's
+   * URL, and every navigation loads a new page.
    *
    * @returns A function that stops this call's handling.
-   * @throws {RouterError} `router.unsupported_browser` when there is no Navigation API.
    */
   start(): () => void;
 
@@ -253,9 +312,9 @@ export interface Router<Routes extends readonly AnyRoute[] = readonly AnyRoute[]
    * Navigates to a route.
    *
    * @returns `true` once the navigation finishes, or `false` when it was cancelled, such as by a blocker
-   *   or a newer navigation.
-   * @throws {RouterError} Rejects with `router.invalid_target` when the target cannot be built, and with
-   *   `router.unsupported_browser` when there is no Navigation API.
+   *   or a newer navigation. Without the Navigation API, the browser loads the new page, and the promise
+   *   never settles.
+   * @throws {RouterError} Rejects with `router.invalid_target` when the target cannot be built.
    */
   navigate<P extends RouteTarget<Router<Routes>>>(
     to: P,
@@ -267,8 +326,16 @@ export interface Router<Routes extends readonly AnyRoute[] = readonly AnyRoute[]
    *
    * @throws {RouterError} `router.invalid_target` when a required param is empty, or a value is not
    *   one the pattern or the query accepts.
+   * @throws Whatever a route's search function throws, when `search` is a function of the current values.
    */
   href<P extends RouteTarget<Router<Routes>>>(to: P, ...args: TargetArgs<TargetOptions<Router<Routes>, P>, P>): string;
+
+  /**
+   * Calls the `preload` hooks of a route and its parents for a target, as hovering a link to it does.
+   *
+   * @throws {RouterError} `router.invalid_target` when the target cannot be built.
+   */
+  preload<P extends RouteTarget<Router<Routes>>>(to: P, ...args: TargetArgs<TargetOptions<Router<Routes>, P>, P>): void;
 
   /**
    * Matches an app-local path, such as `/users/42?tab=posts`, without navigating.

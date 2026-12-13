@@ -7,9 +7,7 @@ import { asNavigation, FakeNavigation } from "./memory-navigation";
 import {
   Link,
   Outlet,
-  Route,
   RouterProvider,
-  Routes,
   useBlocker,
   useMatch,
   useNavigate,
@@ -171,6 +169,69 @@ describe("useRoute and useMatch", () => {
     expect(JSON.parse(text())).toEqual({ pathname: "/a", search: { page: "2" } });
   });
 
+  it("sets search values on the page shown, keeping its params, fragment, and the values of other levels", async () => {
+    let fromLayout: ReturnType<typeof useRoute<"/users">> | undefined;
+    let fromPage: ReturnType<typeof useRoute<"/users/:id">> | undefined;
+    const Users = (): ReactNode => {
+      fromLayout = useRoute("/users");
+      return createElement(Outlet);
+    };
+    const Page = (): ReactNode => {
+      fromPage = useRoute("/users/:id");
+      return null;
+    };
+    provide([
+      route("/users", {
+        component: Users,
+        search: (params) => ({ q: params.get("q") ?? "" }),
+        children: [route("/:id", { component: Page, search: (params) => ({ page: Number(params.get("page") ?? 1) }) })],
+      }),
+    ]);
+    await go("/users/a%2Fb?page=3#top");
+    let done: Promise<boolean> = Promise.resolve(false);
+    await act(async () => {
+      done = fromLayout!.setSearch({ q: "ann" }, { replace: true });
+    });
+    expect(await done).toBe(true);
+    expect(navigation.currentEntry.url).toBe("https://app.test/users/a%2Fb?q=ann&page=3#top");
+    await act(async () => {
+      // Typed loosely: this file registers another route tree.
+      done = fromPage!.setSearch(((search: { page: number }) => ({ ...search, page: search.page - 2 })) as never);
+    });
+    expect(await done).toBe(true);
+    expect(navigation.historyUrls.slice(-2)).toEqual([
+      "https://app.test/users/a%2Fb?q=ann&page=3#top",
+      "https://app.test/users/a%2Fb?q=ann#top",
+    ]);
+  });
+
+  it("gives a search function the values of the route that calls it, keeping those only routes below it read", async () => {
+    let fromLayout: { setSearch: (update: unknown) => Promise<boolean> } | undefined;
+    const Layout = (): ReactNode => {
+      fromLayout = useRoute("/p" as never) as never;
+      return createElement(Outlet);
+    };
+    provide([
+      route("/p", {
+        component: Layout,
+        search: (params) => ({ page: Number(params.get("page") ?? 1) }),
+        children: [
+          route("/c", {
+            component: () => null,
+            search: (params) => ({ page: `child ${params.get("page") ?? ""}`, view: params.get("view") ?? "list" }),
+          }),
+        ],
+      }),
+    ]);
+    await go("/p/c?page=2&view=grid");
+    let done: Promise<boolean> = Promise.resolve(false);
+    await act(async () => {
+      done = fromLayout!.setSearch((search: { page: number }) => ({ page: search.page + 1 }));
+    });
+    expect(await done).toBe(true);
+    expect(navigation.currentEntry.url).toBe("https://app.test/p/c?page=3&view=grid");
+  });
+
   it("throws router.inactive_route from useRoute, and returns null from useMatch, for a route that is not active", () => {
     const Inactive = probe(() => useRoute("/users/:id"));
     const Maybe = probe(() => useMatch("/users/:id"));
@@ -244,12 +305,41 @@ describe("Link", () => {
     );
   };
 
-  it("renders the route's href, marking the current page", () => {
-    linkTo({ to: "/users/:id", params: { id: "1" }, search: { tab: "profile" }, className: "nav" });
+  it("preloads the routes it leads to once per href when pointed at or focused, calling the user's handlers too", () => {
+    const preload = vi.fn();
+    const onFocus = vi.fn();
+    const Page = (): ReactNode =>
+      createElement(
+        Link as ComponentType<Record<string, unknown>>,
+        { to: "/users/:id", params: { id: "2" }, onFocus },
+        "go",
+      );
+    render(
+      createElement(RouterProvider, {
+        router: createRouter({ routes: [route("/", { component: Page }), route("/users/:id", { preload })] }),
+      }),
+    );
+    const link = container.querySelector("a");
+    act(() => {
+      link?.dispatchEvent(new MouseEvent("pointerover", { bubbles: true, relatedTarget: document.body }));
+      link?.focus();
+    });
+    expect(onFocus).toHaveBeenCalledOnce();
+    return vi.waitFor(() => {
+      expect(preload).toHaveBeenCalledOnce();
+      expect(preload).toHaveBeenCalledWith(expect.objectContaining({ params: { id: "2" } }));
+    });
+  });
+
+  it("renders the route's href without default search values, marking the current page", () => {
+    linkTo({ to: "/users/:id", params: { id: "1" }, search: { tab: "profile", extra: "x" }, className: "nav" });
     const anchor = container.querySelector("a");
-    expect(anchor?.getAttribute("href")).toBe("/app/users/1?tab=profile");
-    expect(anchor?.getAttribute("aria-current")).toBe("page");
-    expect(anchor?.className).toBe("nav");
+    expect(anchor?.getAttribute("href")).toBe("/app/users/1?extra=x");
+    expect(anchor?.getAttribute("aria-current")).toBe(null);
+    linkTo({ to: "/users/:id", params: { id: "1" }, search: { tab: "profile" }, className: "nav" });
+    expect(container.querySelector("a")?.getAttribute("href")).toBe("/app/users/1");
+    expect(container.querySelector("a")?.getAttribute("aria-current")).toBe("page");
+    expect(container.querySelector("a")?.className).toBe("nav");
   });
 
   it.each(["https://app.test/app/", "https://app.test/app"])("marks the root link as current at %s", (url) => {
@@ -262,6 +352,39 @@ describe("Link", () => {
       }),
     );
     expect(container.querySelector("a")?.getAttribute("aria-current")).toBe("page");
+  });
+
+  it("marks a link active on its page and the pages below it, and the root link only on the root", () => {
+    navigation = new FakeNavigation("https://app.test/app/users/1/");
+    vi.stubGlobal("navigation", asNavigation(navigation));
+    const Nav = (): ReactNode =>
+      createElement(
+        Fragment,
+        null,
+        ...[
+          { to: "/" },
+          { to: "/users" },
+          { to: "/users/:id", params: { id: "1" } },
+          { to: "/users/:id", params: { id: "12" } },
+        ].map((props, index) =>
+          createElement(Link as ComponentType<Record<string, unknown>>, { key: index, ...props }),
+        ),
+      );
+    render(
+      createElement(RouterProvider, {
+        router: createRouter({
+          routes: [
+            route("/", { component: Nav }),
+            route("/users", { component: Nav }),
+            route("/users/:id", { component: Nav }),
+          ],
+          basePath: "/app",
+        }),
+      }),
+    );
+    const anchors = [...container.querySelectorAll("a")];
+    expect(anchors.map((anchor) => anchor.hasAttribute("data-active"))).toEqual([false, true, true, false]);
+    expect(anchors.map((anchor) => anchor.getAttribute("aria-current"))).toEqual([null, null, "page", null]);
   });
 
   it("marks a link as current whatever the URL's trailing slash or percent-encoding", () => {
@@ -563,83 +686,5 @@ describe("useNavigate", () => {
     await go("https://app.test/users/1");
     await go("https://app.test/users/2");
     expect(renders).toBe(before);
-  });
-});
-
-describe("Routes", () => {
-  it("renders JSX routes, reading through fragments", async () => {
-    render(
-      createElement(
-        Routes,
-        null,
-        createElement(
-          Route,
-          { path: "/", component: Layout },
-          createElement(
-            Fragment,
-            null,
-            createElement(Route, { path: "/", component: Home }),
-            createElement(Route, { path: "/about", component: () => "about" }),
-          ),
-        ),
-      ),
-    );
-    expect(text()).toBe("layout:home");
-    await go("/about");
-    expect(text()).toBe("layout:about");
-  });
-
-  it("applies basePath", () => {
-    navigation = new FakeNavigation("https://app.test/app");
-    vi.stubGlobal("navigation", asNavigation(navigation));
-    render(createElement(Routes, { basePath: "/app" }, createElement(Route, { path: "/", component: Home })));
-    expect(text()).toBe("home");
-  });
-
-  it("keeps its router while the routes stay the same, and creates a new one when they change", () => {
-    const add = vi.spyOn(navigation, "addEventListener");
-    const routes = (extra: boolean): ReactNode =>
-      createElement(
-        Routes,
-        null,
-        createElement(Route, { path: "/", component: Home }),
-        extra ? createElement(Route, { path: "/extra", component: Home }) : null,
-      );
-    render(routes(false));
-    const starts = add.mock.calls.filter(([type]) => type === "navigate").length;
-    render(routes(false));
-    expect(add.mock.calls.filter(([type]) => type === "navigate")).toHaveLength(starts);
-    render(routes(true));
-    expect(add.mock.calls.filter(([type]) => type === "navigate")).toHaveLength(starts + 1);
-  });
-
-  it("renders the new routes from the first render after they change, never the old ones", () => {
-    const rendered: string[] = [];
-    const page = (name: string) => (): ReactNode => {
-      rendered.push(name);
-      return name;
-    };
-    const First = page("first");
-    const Second = page("second");
-    render(createElement(Routes, null, createElement(Route, { path: "/", component: First })));
-    rendered.length = 0;
-    render(createElement(Routes, null, createElement(Route, { path: "/", component: Second })));
-    expect(rendered).not.toContain("first");
-    expect(text()).toBe("second");
-  });
-
-  it.each([
-    ["a string", "text"],
-    ["another element", createElement("div")],
-  ])("throws router.invalid_route for a child that is %s", (_name, child) => {
-    expect(() => render(createElement(Routes, null, child))).toThrow(
-      expect.objectContaining({ code: "router.invalid_route" }),
-    );
-  });
-
-  it("throws router.invalid_route when a Route is rendered on its own", () => {
-    expect(() => render(createElement(Route, { path: "/" }))).toThrow(
-      expect.objectContaining({ code: "router.invalid_route" }),
-    );
   });
 });

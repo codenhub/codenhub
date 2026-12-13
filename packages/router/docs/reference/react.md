@@ -16,9 +16,9 @@ order: 1
 export declare function Link<P extends RouteTarget>(props: LinkProps<P>): ReactNode;
 ```
 
-An `<a>` to a route. The router intercepts the click as it does for any link, so a link opened in a new tab or copied works as a plain one. Sets `aria-current="page"` while its pathname is the current one.
+An `<a>` to a route. The router intercepts the click as it does for any link, so a link opened in a new tab or copied works as a plain one. Sets `aria-current="page"` while its pathname is the current one, and `data-active` while the current page is that pathname or lies below it, such as to highlight a menu section. Pointing at it or focusing it runs the `preload` hooks of the routes it leads to, once per href.
 
-**Throws** — `RouterError` — `router.invalid_target` when the href cannot be built, and `router.missing_provider` outside `RouterProvider` or `Routes`.
+**Throws** — `RouterError` — `router.invalid_target` when the href cannot be built, and `router.missing_provider` outside `RouterProvider`.
 
 ### Outlet
 
@@ -28,17 +28,7 @@ export declare function Outlet(): ReactNode;
 
 Renders the active child of the route whose component renders it, or nothing when the route is the leaf.
 
-**Throws** — `RouterError` — `router.missing_provider` outside `RouterProvider` or `Routes`.
-
-### Route
-
-```ts
-export declare function Route(_props: RouteProps): ReactNode;
-```
-
-Declares a route inside [`Routes`](#routes). It renders nothing itself; `Routes` reads it.
-
-**Throws** — `RouterError` — `router.invalid_route` when rendered anywhere but inside `Routes` or another `Route`.
+**Throws** — `RouterError` — `router.missing_provider` outside `RouterProvider`.
 
 ### RouterProvider
 
@@ -47,18 +37,6 @@ export declare function RouterProvider({ router }: RouterProviderProps): ReactNo
 ```
 
 Starts the router and renders its active route chain, from the root route's component down, each layout rendering the next level with `<Outlet />`. Renders nothing when no route matches.
-
-**Throws** — `RouterError` — `router.unsupported_browser` when the browser has no Navigation API.
-
-### Routes
-
-```ts
-export declare function Routes({ basePath, children }: RoutesProps): ReactNode;
-```
-
-Declares routes as JSX and renders them, as `RouterProvider` does for a router. These routes are not typed: `Link` and the hooks accept any pattern. The router is created again when the routes change.
-
-**Throws** — `RouterError` — `router.invalid_route` when a route is not valid, as `createRouter` checks, or a child is not a `<Route>`.
 
 ### useBlocker
 
@@ -98,7 +76,7 @@ export declare function useNavigate(): RegisteredRouter["navigate"];
 
 Returns the router's `navigate`.
 
-**Throws** — `RouterError` — `router.missing_provider` outside `RouterProvider` or `Routes`.
+**Throws** — `RouterError` — `router.missing_provider` outside `RouterProvider`.
 
 ### usePendingLocation
 
@@ -110,7 +88,7 @@ Reads where a navigation is going while its route renders, such as while a lazy 
 
 **Returns** — The location being navigated to, or `null` when the route on screen is the current one.
 
-**Throws** — `RouterError` — `router.missing_provider` outside `RouterProvider` or `Routes`.
+**Throws** — `RouterError` — `router.missing_provider` outside `RouterProvider`.
 
 ### useRoute
 
@@ -141,7 +119,7 @@ Reads the router state: the current location and the active route chain, such as
 
 **Returns** — The state: `location`, `matches` from the root route to the leaf, and the held navigation as `blocked`.
 
-**Throws** — `RouterError` — `router.missing_provider` outside `RouterProvider` or `Routes`.
+**Throws** — `RouterError` — `router.missing_provider` outside `RouterProvider`.
 
 ## Interfaces
 
@@ -153,6 +131,7 @@ export interface ActiveRoute<P extends string> {
     readonly search: RouteSearch<RegisteredRouter, P>;
     readonly pathname: string;
     readonly hash: string;
+    setSearch(update: SearchUpdate<RegisteredRouter, P>, options?: SearchOptions): Promise<boolean>;
 }
 ```
 
@@ -190,41 +169,15 @@ readonly search: RouteSearch<RegisteredRouter, P>;
 
 The search values of the route and its parents.
 
-### RouteProps
+#### ActiveRoute › setSearch
 
 ```ts
-export interface RouteProps {
-    readonly path: string;
-    readonly component?: ComponentType;
-    readonly children?: ReactNode;
-}
+setSearch(update: SearchUpdate<RegisteredRouter, P>, options?: SearchOptions): Promise<boolean>;
 ```
 
-Props of [`Route`](#route).
+Navigates to the current page with new search values: an object merged over the current ones, or a function from the current ones to the next, such as `(search) => ({ ...search, page: search.page + 1 })`. The page's params and fragment are kept. Called from a layout, it keeps the page below it too.
 
-#### RouteProps › children
-
-```ts
-readonly children?: ReactNode;
-```
-
-Child `<Route>` elements.
-
-#### RouteProps › component
-
-```ts
-readonly component?: ComponentType;
-```
-
-The component rendered for this route.
-
-#### RouteProps › path
-
-```ts
-readonly path: string;
-```
-
-The pattern, relative to the parent `<Route>`.
+**Returns** — What `navigate` returns.
 
 ### RouterProviderProps
 
@@ -244,34 +197,32 @@ readonly router: AnyRouter;
 
 The router, from `createRouter`.
 
-### RoutesProps
+### SearchOptions
 
 ```ts
-export interface RoutesProps {
-    readonly basePath?: string;
-    readonly children?: ReactNode;
+export interface SearchOptions {
+    readonly replace?: boolean | undefined;
+    readonly state?: unknown;
 }
 ```
 
-Props of [`Routes`](#routes).
+Options of `ActiveRoute.setSearch`.
 
-#### RoutesProps › basePath
-
-```ts
-readonly basePath?: string;
-```
-
-The path the app lives under, such as `/app`.
-
-**Default** — `""`, the whole origin
-
-#### RoutesProps › children
+#### SearchOptions › replace
 
 ```ts
-readonly children?: ReactNode;
+readonly replace?: boolean | undefined;
 ```
 
-The `<Route>` elements.
+Replaces the current history entry instead of adding one, such as for a filter typed letter by letter.
+
+#### SearchOptions › state
+
+```ts
+readonly state?: unknown;
+```
+
+State stored with the history entry.
 
 ## Type aliases
 

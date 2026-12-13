@@ -1,6 +1,6 @@
 import { isEqual } from "./equal";
 import { RouterError } from "./errors";
-import { compileRoutes, type BranchMatch } from "./match";
+import { compileRoutes, type BranchMatch, type Level } from "./match";
 import { buildPathname, parsePattern } from "./pattern";
 import type {
   AnyRoute,
@@ -8,7 +8,10 @@ import type {
   Blocker,
   CreateRouterOptions,
   NavigationKind,
+  RedirectTarget,
   Route,
+  RouteContext,
+  RouteHooks,
   RouteMatch,
   RouteOptions,
   Router,
@@ -29,16 +32,25 @@ const LOCAL_ORIGIN = "http://router.invalid";
  * trailing `*` that matches the rest of the path. A child's pattern is relative to its parent's.
  *
  * @param pattern - The route's pattern, starting with `/`.
- * @param options - Child routes, the search function, and adapter fields such as React's `component`.
+ * @param options - Child routes, the search function, the `preload` and `redirect` hooks, and adapter
+ *   fields such as React's `component`.
  * @returns The route definition. Patterns are checked by {@link createRouter}.
  */
 export function route<
   const P extends string,
   const Children extends readonly AnyRoute[] = [],
   Search extends object = Record<never, never>,
->(pattern: P, options: RouteOptions<Children, Search> = {}): Route<P, NoInfer<Children>, NoInfer<Search>> {
+>(
+  pattern: P,
+  options: RouteOptions<Children, Search> & RouteHooks<NoInfer<P>, NoInfer<Search>> = {},
+): Route<P, NoInfer<Children>, NoInfer<Search>> {
   return { pattern, options };
 }
+
+const hooksOf = (level: Level): RouteHooks => level.route.options as RouteHooks;
+
+// A URL without its fragment: a fragment change stays on the same page.
+const pageOf = (url: URL): string => url.origin + url.pathname + url.search;
 
 const normalizeBasePath = (basePath: string): string => {
   if (basePath === "" || basePath === "/") {
@@ -87,6 +99,46 @@ const parseTarget = (to: string): ReturnType<typeof parsePattern> => {
   }
 };
 
+// The search values each level of a route chain reads from a query, each merged over its parents'.
+const parseLevels = (levels: readonly Level[], query: URLSearchParams): Readonly<Record<string, unknown>>[] => {
+  let search = {};
+  return levels.map((level) => {
+    const parse = level.route.options.search;
+    if (parse !== undefined) {
+      search = { ...search, ...parse(new URLSearchParams(query)) };
+    }
+    return search;
+  });
+};
+
+// The search values a route chain reads from a query.
+const parseSearch = (levels: readonly Level[], query: URLSearchParams): Readonly<Record<string, unknown>> =>
+  parseLevels(levels, query).at(-1) ?? {};
+
+// Leaves out each key the route's search functions read the same without, such as a default value, so a
+// page has one URL whether or not a link names its defaults.
+// Every level is compared, so a value a parent reads differently from a child that overrides it stays.
+const omitDefaults = (query: URLSearchParams, levels: readonly Level[]): URLSearchParams => {
+  if (!levels.some((level) => level.route.options.search !== undefined)) {
+    return query;
+  }
+  try {
+    const parsed = parseLevels(levels, query);
+    const kept = new URLSearchParams(query);
+    for (const key of new Set(query.keys())) {
+      const without = new URLSearchParams(kept);
+      without.delete(key);
+      if (Object.hasOwn(parsed.at(-1) ?? {}, key) && isEqual(parseLevels(levels, without), parsed)) {
+        kept.delete(key);
+      }
+    }
+    return kept;
+  } catch {
+    // A search function that throws keeps every value; the page reading them shows the error.
+    return query;
+  }
+};
+
 // The search values of each match, as computed or as the match it replaced last had them, readable without
 // computing them, so the next state can share equal values even when a state in between never read them.
 const knownSearch = new WeakMap<RouteMatch, object>();
@@ -106,9 +158,11 @@ const kindOf = (type: NavigationType, from: number, to: number): NavigationKind 
 const isAbortError = (error: unknown): boolean =>
   typeof error === "object" && error !== null && (error as { name?: unknown }).name === "AbortError";
 
+type SearchValues = Readonly<Record<string, SearchValue>>;
+
 interface TargetInput {
   readonly params?: Readonly<Record<string, unknown>>;
-  readonly search?: Readonly<Record<string, SearchValue>>;
+  readonly search?: SearchValues | ((current: Readonly<Record<string, unknown>>) => SearchValues);
   readonly hash?: string;
   readonly replace?: boolean;
   readonly state?: unknown;
@@ -147,6 +201,12 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
   // The URL of the navigation being intercepted, whose handler sets the state, so the entry change it
   // causes does not set it a second time without waiting for listeners.
   let interceptedUrl: string | null = null;
+  // The page, a URL without its fragment, whose `redirect` hooks let it through, so its routes may show.
+  let allowed: string | null = null;
+  // Whether the state hides the routes of its URL until their `redirect` hooks answer.
+  let isHidden = false;
+  // The entry whose hooks are running, aborted when another starts.
+  let entering: AbortController | null = null;
 
   const toLocation = (url: URL): RouterLocation | null => {
     let pathname = url.pathname;
@@ -228,18 +288,123 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
 
   // Returns whether the state changed.
   const updateLocation = (url: URL): boolean => {
-    if (state.location?.url.href === url.href) {
+    const isSame = state.location?.url.href === url.href;
+    if (isSame && !isHidden) {
       return false;
     }
     const location = toLocation(url);
-    const matches =
-      location === null ? [] : toMatches(table.match(location.pathname), location.searchParams, state.matches);
+    const found = location === null ? null : table.match(location.pathname);
+    // A route with a `redirect` hook shows only once the hook let its page through, so nothing it guards
+    // renders first, not even before `start()`.
+    const hide = found !== null && pageOf(url) !== allowed && found.levels.some((level) => hooksOf(level).redirect);
+    if (isSame && hide) {
+      return false;
+    }
+    isHidden = hide;
+    const matches = location === null || hide ? [] : toMatches(found, location.searchParams, state.matches);
     state = { location, matches, blocked: null };
     return true;
   };
 
   const setLocation = (url: URL, kind?: NavigationKind): Promise<unknown> =>
     updateLocation(url) ? notify(kind) : Promise.resolve();
+
+  const contextOf = (
+    location: RouterLocation,
+    found: BranchMatch,
+    index: number,
+    signal: AbortSignal,
+  ): RouteContext => ({
+    location,
+    params: found.params,
+    signal,
+    get search() {
+      return parseSearch(found.levels.slice(0, index + 1), location.searchParams);
+    },
+  });
+
+  const runPreloads = (location: RouterLocation, found: BranchMatch, signal: AbortSignal): void => {
+    for (const [index, level] of found.levels.entries()) {
+      const { preload } = hooksOf(level);
+      if (preload !== undefined) {
+        // Nothing waits for a preload, so its failure is reported as an uncaught error would be. An async
+        // wrapper turns a preload that throws into a rejection, so the next level still preloads.
+        void report((async () => preload(contextOf(location, found, index, signal)))());
+      }
+    }
+  };
+
+  // Replaces the current entry with a redirect's target, past every blocker: the user already left the
+  // page the blockers guard.
+  const redirectTo = (target: string): void => {
+    const navigation = getNavigation();
+    if (navigation === undefined) {
+      globalThis.location.replace(target);
+      return;
+    }
+    const info = {};
+    bypass = info;
+    void report(
+      (async () => {
+        try {
+          await settle(navigation.navigate(target, { history: "replace", info }));
+        } finally {
+          // A target that failed before its `navigate` event must not let a later navigation past the blockers.
+          if (bypass === info) {
+            bypass = null;
+          }
+        }
+      })(),
+    );
+  };
+
+  // Shows a URL once its routes' `redirect` hooks let it through, parents first, and starts their preloads
+  // when `isNew`, as for a navigation rather than a fragment change.
+  const enter = async (
+    url: URL,
+    kind: NavigationKind | undefined,
+    isNew: boolean,
+    navigationSignal?: AbortSignal,
+  ): Promise<unknown> => {
+    // A newer entry, or the router stopping, ends this one, so a late hook answer neither shows a page the
+    // user left nor redirects them away from the one they went to.
+    const controller = new AbortController();
+    entering?.abort();
+    entering = controller;
+    navigationSignal?.addEventListener("abort", () => controller.abort(), { once: true });
+    const { signal } = controller;
+    const location = toLocation(url);
+    const found = location === null ? null : table.match(location.pathname);
+    if (location !== null && found !== null) {
+      if (pageOf(url) !== allowed) {
+        for (const [index, level] of found.levels.entries()) {
+          const { redirect } = hooksOf(level);
+          // Awaited only when there is a hook, so a route without one shows in the same task.
+          const target: RedirectTarget =
+            // oxlint-disable-next-line no-await-in-loop -- parents first, so a child's hook runs only once its parent let the page through
+            redirect === undefined ? null : await redirect(contextOf(location, found, index, signal));
+          if (signal.aborted) {
+            return;
+          }
+          if (target !== null && target !== undefined) {
+            redirectTo(String(target));
+            return;
+          }
+        }
+        allowed = pageOf(url);
+      }
+      if (isNew) {
+        runPreloads(location, found, signal);
+        // A preload may start another navigation, which takes over from this one.
+        if (signal.aborted) {
+          return;
+        }
+      }
+    }
+    return setLocation(url, kind);
+  };
+
+  const neverAborted = (): AbortSignal => new AbortController().signal;
 
   const setBlocked = (blocked: BlockedNavigation | null): void => {
     state = { ...state, blocked };
@@ -363,7 +528,9 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
       scroll: reset,
       focusReset: reset,
       handler: async () => {
-        await setLocation(url, kind);
+        // A new navigation asks the `redirect` hooks again, even for the page shown.
+        allowed = null;
+        await enter(url, kind, true, event.signal);
       },
     });
   };
@@ -381,7 +548,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     // Such as a fragment navigation, which the router leaves to the browser.
     const kind =
       event.navigationType === null ? undefined : kindOf(event.navigationType, event.from.index, entry?.index ?? 0);
-    void report(setLocation(new URL(url), kind));
+    void report(enter(new URL(url), kind, false));
   };
 
   const onBeforeUnload = (event: BeforeUnloadEvent): void => {
@@ -402,33 +569,49 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     }
   };
 
+  // Without the Navigation API, the page's own URL: every navigation then loads a new document.
   const currentUrl = (): URL | null => {
-    const url = getNavigation()?.currentEntry?.url;
+    const navigation = getNavigation();
+    const url = navigation === undefined ? globalThis.location?.href : navigation.currentEntry?.url;
     return url === undefined || url === null ? null : new URL(url);
   };
 
-  const requireNavigation = (): Navigation => {
-    const navigation = getNavigation();
-    if (navigation === undefined) {
-      throw new RouterError(
-        "router.unsupported_browser",
-        "This browser has no Navigation API, which the router needs.",
-      );
+  // Without the Navigation API, a fragment link is the one navigation that keeps the document.
+  const onHashChange = (): void => {
+    const url = currentUrl();
+    if (url !== null) {
+      void report(enter(url, undefined, false));
     }
-    return navigation;
   };
 
   const href = (to: string, target: TargetInput = {}): string => {
     const segments = table.segmentsOf.get(to) ?? parseTarget(to);
     const pathname = buildPathname(to, segments, target.params ?? {});
+    // The route the URL opens, which decides its defaults: an optional param left out, such as in
+    // `/list/:id?`, can open another route, such as `/list`.
+    const levels = table.match(pathname)?.levels ?? [];
+    const values =
+      typeof target.search === "function"
+        ? target.search(parseSearch(levels, readState().location?.searchParams ?? new URLSearchParams()))
+        : target.search;
     const search = new URLSearchParams();
-    for (const [key, value] of Object.entries(target.search ?? {})) {
+    for (const [key, value] of Object.entries(values ?? {})) {
       appendSearch(search, key, value, to);
     }
-    const query = search.size > 0 ? `?${search}` : "";
+    const kept = omitDefaults(search, levels);
+    const query = kept.size > 0 ? `?${kept}` : "";
     const hash =
       target.hash === undefined || target.hash === "" || target.hash === "#" ? "" : `#${target.hash.replace(/^#/, "")}`;
     return `${basePath}${basePath !== "" && pathname === "/" ? "" : pathname}${query}${hash}`;
+  };
+
+  const readState = (): RouterState => {
+    // Before `start()`, follow the current entry without notifying, so a first render can read it.
+    const url = starts === 0 ? currentUrl() : null;
+    if (url !== null) {
+      updateLocation(url);
+    }
+    return state;
   };
 
   const router: Router<Routes> = {
@@ -436,15 +619,20 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     basePath,
 
     start() {
-      const navigation = requireNavigation();
+      const navigation = getNavigation();
       starts += 1;
       if (starts === 1) {
-        navigation.addEventListener("navigate", onNavigate);
-        navigation.addEventListener("currententrychange", onEntryChange);
+        if (navigation === undefined) {
+          globalThis.addEventListener?.("hashchange", onHashChange);
+        } else {
+          navigation.addEventListener("navigate", onNavigate);
+          navigation.addEventListener("currententrychange", onEntryChange);
+        }
         syncUnloadListener();
+        allowed = null;
         const url = currentUrl();
         if (url !== null) {
-          void report(setLocation(url));
+          void report(enter(url, undefined, true));
         }
       }
       let isStopped = false;
@@ -455,21 +643,20 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
         isStopped = true;
         starts -= 1;
         if (starts === 0) {
-          navigation.removeEventListener("navigate", onNavigate);
-          navigation.removeEventListener("currententrychange", onEntryChange);
+          if (navigation === undefined) {
+            globalThis.removeEventListener?.("hashchange", onHashChange);
+          } else {
+            navigation.removeEventListener("navigate", onNavigate);
+            navigation.removeEventListener("currententrychange", onEntryChange);
+          }
           syncUnloadListener();
+          entering?.abort();
+          entering = null;
         }
       };
     },
 
-    getState() {
-      // Before `start()`, follow the current entry without notifying, so a first render can read it.
-      const url = starts === 0 ? currentUrl() : null;
-      if (url !== null) {
-        updateLocation(url);
-      }
-      return state;
-    },
+    getState: readState,
 
     subscribe(listener) {
       listeners.add(listener);
@@ -480,13 +667,31 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
 
     async navigate(to: string, target?: TargetInput) {
       const url = href(to, target);
-      const navigation = requireNavigation();
+      const navigation = getNavigation();
+      if (navigation === undefined) {
+        // The page unloads, so nothing is left to tell whether the navigation finished.
+        if (target?.replace === true) {
+          globalThis.location.replace(url);
+        } else {
+          globalThis.location.assign(url);
+        }
+        return new Promise<boolean>(() => {});
+      }
       return settle(
         navigation.navigate(url, { history: target?.replace === true ? "replace" : "push", state: target?.state }),
       );
     },
 
     href: href as Router<Routes>["href"],
+
+    preload(to: string, target?: TargetInput) {
+      const url = new URL(href(to, target), currentUrl() ?? LOCAL_ORIGIN);
+      const location = toLocation(url);
+      const found = location === null ? null : table.match(location.pathname);
+      if (location !== null && found !== null) {
+        runPreloads(location, found, neverAborted());
+      }
+    },
 
     match(path) {
       if (!path.startsWith("/") || path.startsWith("//")) {

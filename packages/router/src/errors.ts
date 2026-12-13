@@ -8,10 +8,8 @@ export type RouterErrorCode =
   | "router.invalid_target"
   /** `useRoute` was called for a route that is not part of the active match. */
   | "router.inactive_route"
-  /** A React binding was used outside `RouterProvider` or `Routes`. */
-  | "router.missing_provider"
-  /** The browser has no Navigation API, so the router cannot handle navigation. */
-  | "router.unsupported_browser";
+  /** A React binding was used outside `RouterProvider`. */
+  | "router.missing_provider";
 
 /**
  * A router call that failed, with a stable {@link RouterError.code} to branch on.
@@ -51,10 +49,6 @@ const DEVELOPER_MESSAGE =
 // `satisfies` rather than a type annotation, so the published declarations do not import
 // `@codenhub/error`, which is only a dev dependency.
 export const routerErrors = {
-  "router.unsupported_browser": {
-    message: "This browser is too old to open this app. Update your browser and try again.",
-    source: "router",
-  },
   "router.invalid_target": {
     message: DEVELOPER_MESSAGE,
     source: "router",

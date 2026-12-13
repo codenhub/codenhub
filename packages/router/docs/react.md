@@ -6,7 +6,7 @@ order: 2
 
 # Use the router with React
 
-`@codenhub/router/react` renders the routes you declared and gives components typed access to them. `Link`, `Outlet`, and the hooks `useRoute`, `useMatch`, `useNavigate`, and `useBlocker` must be rendered inside `RouterProvider` or `Routes`; outside them, they throw a `RouterError` with the code `router.missing_provider`. A `Route` belongs inside `Routes` and throws `router.invalid_route` anywhere else.
+`@codenhub/router/react` renders the routes you declared and gives components typed access to them. `Link`, `Outlet`, and the hooks `useRoute`, `useMatch`, `useNavigate`, and `useBlocker` must be rendered inside `RouterProvider`; outside it, they throw a `RouterError` with the code `router.missing_provider`.
 
 ## Rendering routes
 
@@ -38,6 +38,28 @@ function Note() {
 ```
 
 It also returns `pathname`, the path without the [base path](navigation.md#apps-under-a-base-path), and `hash`, the fragment with its `#` or `""`.
+
+### Updating search values
+
+`setSearch` from the same hook navigates to the page on screen with new search values. Give it the values to change, and the others stay as they are; the page's params and fragment stay too:
+
+```tsx
+function NoteFilter() {
+  const { search, setSearch } = useRoute("/notes");
+  return <input value={search.q} onChange={(event) => setSearch({ q: event.target.value }, { replace: true })} />;
+}
+```
+
+Called from a layout, as here, it keeps the page below the layout: typing in the filter on `/notes/42` stays on `/notes/42`. `replace: true` keeps the filter from adding a history entry per keystroke, and the input keeps its focus, since the path does not change. A value set to `undefined` is removed, and one set to its default is left out of the URL.
+
+Give it a function to compute the next values from the current ones, such as a page counter on a list whose `search` function reads `page` as a number. The function receives the values of the route whose hook it came from, and values only the routes below it read stay as they are:
+
+```tsx
+const { setSearch } = useRoute("/notes");
+<button onClick={() => setSearch((search) => ({ ...search, page: search.page + 1 }))}>Next</button>;
+```
+
+It resolves as [`navigate`](#navigating-from-code) does. A `<Link>` and `navigate` take the same function as `search`, which receives the target route's values in the current URL, so a "next page" link keeps every other filter: `<Link to="/notes" search={(search) => ({ ...search, page: search.page + 1 })}>`.
 
 `useRoute` throws `router.inactive_route` when its route is not active. That means the hook sits in a component the route does not render, which is a bug better found early. When the component legitimately renders on other routes, such as a sidebar that highlights the open note, use `useMatch`, which returns `null` instead:
 
@@ -80,7 +102,11 @@ Both hooks read `search` when they are called, so they throw whatever the route'
 </Link>
 ```
 
-`params` is required exactly when the pattern has a required param. `to` accepts the patterns a URL can match, so a layout whose children are all under their own path, such as `/settings` with only `/settings/profile` below it, is not a link target. Search values may be strings, numbers, booleans, bigints, or arrays of them (repeated keys); `undefined` and `null` are left out. Each one is typed as the route's `search` function returns it, so `search={{ mode: "edt" }}` is a type error when `mode` is `"edit" | "view"`. Any other `<a>` attribute passes through. While the link points at the current pathname, ignoring a trailing slash, and the `search` values it names are the current ones, it carries `aria-current="page"`. Search values are compared as the route's `search` function reads them, so in a row of tab links only the open tab is current, including a default tab whose key the URL leaves out. A link without `search` is current on its page whatever the query. The attribute is also a handy styling hook: `.note-link[aria-current="page"]`.
+`params` is required exactly when the pattern has a required param. `to` accepts the patterns a URL can match, so a layout whose children are all under their own path, such as `/settings` with only `/settings/profile` below it, is not a link target. Search values may be strings, numbers, booleans, bigints, or arrays of them (repeated keys); `undefined` and `null` are left out, and so is a value the route reads the same without, such as a default. Each one is typed as the route's `search` function returns it, so `search={{ mode: "edt" }}` is a type error when `mode` is `"edit" | "view"`. Any other `<a>` attribute passes through. While the link points at the current pathname, ignoring a trailing slash, and the `search` values it names are the current ones, it carries `aria-current="page"`. Search values are compared as the route's `search` function reads them, so in a row of tab links only the open tab is current, including a default tab whose key the URL leaves out. A link without `search` is current on its page whatever the query. The attribute is also a handy styling hook: `.note-link[aria-current="page"]`.
+
+A menu usually highlights its section on every page inside it, not only on the section's own page. For that, a link also carries `data-active` while the current page is its page or any page below it, so a link to `/notes` is active on `/notes/42` too, and `nav a[data-active]` highlights the section. A link to the root (`/`) would be active everywhere, so it is active only on the root itself. Search values count the same way as for `aria-current`.
+
+Pointing at a link or focusing it calls the `preload` functions of the routes it leads to, as [Loading ahead](routes.md#loading-ahead) describes. Your own `onPointerEnter` and `onFocus` handlers still run.
 
 Building the `href` throws `router.invalid_target` while rendering when a param cannot be part of a URL: `.` and `..`, which browsers read as "this folder" and "the parent folder", and text with unpaired UTF-16 surrogates. When param values come from users, such as usernames, reject those values where you accept them, or the page showing the link fails up to the nearest error boundary.
 
@@ -116,6 +142,14 @@ A route's component can be a `React.lazy` component, so a page's code loads only
 const Settings = lazy(() => import("./settings"));
 
 route("/settings/:section?", { component: Settings });
+```
+
+To start loading the code before the click, give the route a `preload` that runs the same import, and `<Link>` starts it as soon as the user points at the link:
+
+```tsx
+const loadSettings = () => import("./settings");
+
+route("/settings/:section?", { component: lazy(loadSettings), preload: () => loadSettings() });
 ```
 
 The router renders each navigation in a transition. While the settings page loads, the current page stays on screen instead of flashing a fallback, and the browser shows its own loading indicator, as it does for a page loaded from the server. The first page load is not a transition, so put a `<Suspense>` boundary around `RouterProvider`, or inside a layout around its `<Outlet />`, to show something while the first page loads.
@@ -192,30 +226,6 @@ Each navigation's transition is named after how it moved through the history: `n
 ```
 
 React renders navigations that overlap together, with the names of all of them, and a `<ViewTransition>` picks the first name it maps. So when the user clicks a link to a lazy page and presses Back before it loads, the page animates as `navigation-push`, not `navigation-back`. It is the price of not making anyone wait.
-
-## Routes as JSX
-
-If you'd rather declare routes in JSX, `<Routes>` and `<Route>` do that:
-
-```tsx
-import { Route, Routes } from "@codenhub/router/react";
-
-createRoot(root).render(
-  <Routes>
-    <Route path="/" component={Layout}>
-      <Route path="/" component={Home} />
-      <Route path="/notes" component={NotesLayout}>
-        <Route path="/" component={PickANote} />
-        <Route path="/:id" component={Note} />
-      </Route>
-    </Route>
-  </Routes>,
-);
-```
-
-The trade-off is typing: TypeScript cannot read a route tree out of JSX, so with JSX routes, `<Link>`, `useRoute`, and `navigate` accept any pattern and type params and search values loosely. There are no `search` functions either. The other rules are the same: the patterns, the ranking, and the `router.invalid_route` errors when a route is not valid. `<Routes>` also takes a `basePath`.
-
-`<Routes>` creates a router from its children and creates a new one when they change. Pass components defined outside render, as above. An inline `component={() => <Home />}` is a new function every render and rebuilds the router each time, which is a lot of routers for one page. `<Route>` must sit inside `<Routes>` or another `<Route>`: rendered anywhere else, or holding a child that is not a `<Route>` (fragments are fine), it throws `router.invalid_route`.
 
 ## Testing components
 

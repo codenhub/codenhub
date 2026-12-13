@@ -2,7 +2,7 @@ import { describe, expectTypeOf, it } from "vitest";
 
 import type { PathParams, PathParamsInput } from "./pattern";
 import { createRouter, route } from "./router";
-import type { AnyRouter, RoutePattern, RouteSearch, RouteTarget, TargetOptions } from "./types";
+import type { AnyRouter, RedirectTarget, RoutePattern, RouteSearch, RouteTarget, TargetOptions } from "./types";
 
 const router = createRouter({
   routes: [
@@ -83,6 +83,48 @@ describe("route types", () => {
       routes: [route("/d", { search: () => ({ page: 1, tags: [] as string[], from: new Date() }) })],
     });
     expectTypeOf(typed.href("/d", { search: { page: 2, tags: ["a"], from: "2026-01-01" } })).toEqualTypeOf<string>();
+  });
+
+  it("types a search function by the target route's current values", () => {
+    expectTypeOf(
+      router.href("/users/:id", {
+        params: { id: "1" },
+        search: (current) => {
+          expectTypeOf(current).toEqualTypeOf<{ q: string; tab: "posts" | "profile" }>();
+          return { ...current, tab: "posts" };
+        },
+      }),
+    ).toEqualTypeOf<string>();
+    const rejected = (): void => {
+      // @ts-expect-error -- `tab` is "posts" or "profile".
+      router.href("/users/:id", { params: { id: "1" }, search: (current) => ({ ...current, tab: "post" }) });
+    };
+    expectTypeOf(rejected).toBeFunction();
+  });
+
+  it("types the preload and redirect hooks by their route's pattern and search values", () => {
+    route("/teams/:team/:member?", {
+      search: (params) => ({ page: Number(params.get("page") ?? "1") }),
+      preload: ({ params, search, signal, location }) => {
+        expectTypeOf(params.team).toEqualTypeOf<string>();
+        expectTypeOf(params.member).toEqualTypeOf<string | undefined>();
+        expectTypeOf(search).toEqualTypeOf<{ page: number }>();
+        expectTypeOf(signal).toEqualTypeOf<AbortSignal>();
+        expectTypeOf(location.pathname).toEqualTypeOf<string>();
+      },
+      redirect: async ({ search }) => (search.page > 9 ? "/teams" : null),
+    });
+    // @ts-expect-error -- A redirect returns where to go, or nothing.
+    route("/x", { redirect: () => 1 });
+  });
+
+  it("builds a redirect target with the router it belongs to when the hook's return type is written", () => {
+    const routes = [
+      route("/login"),
+      route("/admin", { redirect: (): RedirectTarget => (Math.random() > 0.5 ? guarded.href("/login") : null) }),
+    ] as const;
+    const guarded = createRouter({ routes });
+    expectTypeOf<RoutePattern<typeof guarded>>().toEqualTypeOf<"/login" | "/admin">();
   });
 
   it("accepts any pattern on an untyped router", () => {
