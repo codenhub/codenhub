@@ -8,6 +8,7 @@ import {
   useNavigate,
   usePendingLocation,
   useRoute,
+  useRouterState,
 } from "@codenhub/router/react";
 import { lazy, StrictMode, useState, ViewTransition } from "react";
 import { createRoot } from "react-dom/client";
@@ -26,7 +27,7 @@ declare global {
 const USERS = ["ada", "grace", "linus"];
 
 function Layout() {
-  const { pathname, hash } = useRoute("/");
+  const { location } = useRouterState();
   const user = useMatch("/users/:id");
   const pending = usePendingLocation();
   return (
@@ -66,7 +67,7 @@ function Layout() {
           </a>
         </nav>
         <p className="text-text-secondary mt-3 text-sm">
-          Location: <code id="location">{pathname + hash}</code>
+          Location: <code id="location">{`${location?.pathname ?? ""}${location?.hash ?? ""}`}</code>
           {user !== null && <span id="viewing"> (viewing {user.params.id})</span>}
           {pending !== null && <span id="pending"> Loading {pending.pathname}…</span>}
         </p>
@@ -225,7 +226,7 @@ const router = createRouter({
         // An old address of the user pages, sent on to the new one. Throwing `redirect()` keeps this tree free of
         // a type annotation, though the target is typed through `Register`.
         route("/people/:id", {
-          redirect: ({ params }) => {
+          guard: ({ params }) => {
             throw redirect("/users/:id", { params: { id: params.id } });
           },
         }),

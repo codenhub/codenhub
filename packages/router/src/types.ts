@@ -195,20 +195,15 @@ export interface RouteHooks<
    */
   readonly preload?: ((context: RouteContext<FullPattern, Search, Merge<ParentParams, Params>>) => unknown) | undefined;
   /**
-   * Decides, before the route is shown, whether to send the user elsewhere, such as to a sign-in page:
-   * return the href to go to, which replaces the current history entry, or `null` or `undefined` to show
-   * the route. Parents are asked before their children, and nothing is shown until every one has answered.
-   * An error makes the navigation fail, and the route stays hidden.
+   * Decides, before the route is shown, whether the user may see it, such as whether they are signed in. To send
+   * them elsewhere, throw `redirect()`, whose target replaces the current history entry; to show the route,
+   * return. Parents are asked before their children, and nothing is shown until every one has answered. Any other
+   * error makes the navigation fail, and the route stays hidden.
    */
-  readonly redirect?:
-    | ((
-        context: RouteContext<FullPattern, Search, Merge<ParentParams, Params>>,
-      ) => RedirectTarget | Promise<RedirectTarget>)
+  readonly guard?:
+    | ((context: RouteContext<FullPattern, Search, Merge<ParentParams, Params>>) => void | Promise<void>)
     | undefined;
 }
-
-/** Where a {@link RouteHooks.redirect} sends the user: an href, such as one `href()` built, or nothing. */
-export type RedirectTarget = string | URL | null | undefined;
 
 /** A route definition built by {@link route}. */
 export interface Route<
@@ -587,7 +582,7 @@ export interface Router<Routes extends readonly AnyRoute[] = readonly AnyRoute[]
   navigate(to: URL, options?: { readonly replace?: boolean | undefined; readonly state?: unknown }): Promise<boolean>;
 
   /**
-   * Loads the page on screen again without adding a history entry: runs its routes' `redirect` and `load` hooks
+   * Loads the page on screen again without adding a history entry: runs its routes' `guard` and `load` hooks
    * again, such as after the app saved what the page shows, and keeps scroll, focus, and the entry's state. A
    * blocker holds it like any other navigation. The browser's own reload, such as the user pressing F5, still
    * loads the document again.

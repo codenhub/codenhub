@@ -118,7 +118,7 @@ Reads a route of the active chain: the component's own route, or one of its pare
 
 - `pattern` — The route's full pattern, such as `"/users/:id"`.
 
-**Returns** — The route's params and search values, and the current pathname and hash.
+**Returns** — The route's params, search values, and data, and `setSearch`. The URL itself is `useRouterState().location`.
 
 **Throws**
 
@@ -156,8 +156,6 @@ export interface ActiveRoute<P extends string> {
     readonly params: RouteParams<RegisteredRouter, P>;
     readonly search: RouteSearch<RegisteredRouter, P>;
     readonly data: RouteData<RegisteredRouter, P>;
-    readonly pathname: string;
-    readonly hash: string;
     setSearch(update: SearchUpdate<RegisteredRouter, P>, options?: SearchOptions): Promise<boolean>;
 }
 ```
@@ -172,14 +170,6 @@ readonly data: RouteData<RegisteredRouter, P>;
 
 What the route's `load` hook returned for this page, such as a promise to read with `use()`, or `undefined` for a route without one. Throws the hook's error.
 
-#### ActiveRoute › hash
-
-```ts
-readonly hash: string;
-```
-
-The fragment, including `#`, or `""`.
-
 #### ActiveRoute › params
 
 ```ts
@@ -187,14 +177,6 @@ readonly params: RouteParams<RegisteredRouter, P>;
 ```
 
 Percent-decoded params, as the routes' `params` parsed them; `*` holds the rest of the path still percent-encoded.
-
-#### ActiveRoute › pathname
-
-```ts
-readonly pathname: string;
-```
-
-The pathname with `basePath` removed.
 
 #### ActiveRoute › search
 

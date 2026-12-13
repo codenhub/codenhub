@@ -1,17 +1,8 @@
 import { describe, expectTypeOf, it } from "vitest";
 
 import type { PathParams, PathParamsInput } from "./pattern";
-import { createRouter, route } from "./router";
-import type {
-  AnyRouter,
-  RedirectTarget,
-  RouteData,
-  RouteParams,
-  RoutePattern,
-  RouteSearch,
-  RouteTarget,
-  TargetOptions,
-} from "./types";
+import { createRouter, redirect, route } from "./router";
+import type { AnyRouter, RouteData, RouteParams, RoutePattern, RouteSearch, RouteTarget, TargetOptions } from "./types";
 
 const router = createRouter({
   routes: [
@@ -134,7 +125,7 @@ describe("route types", () => {
     expectTypeOf(rejected).toBeFunction();
   });
 
-  it("types the preload and redirect hooks by their route's pattern and search values", () => {
+  it("types the preload and guard hooks by their route's pattern and search values", () => {
     route("/teams/:team/:member?", {
       search: (params) => ({ page: Number(params.get("page") ?? "1") }),
       preload: ({ params, search, signal, location }) => {
@@ -144,19 +135,18 @@ describe("route types", () => {
         expectTypeOf(signal).toEqualTypeOf<AbortSignal>();
         expectTypeOf(location.pathname).toEqualTypeOf<string>();
       },
-      redirect: async ({ search }) => (search.page > 9 ? "/teams" : null),
+      guard: async ({ search }) => {
+        if (search.page > 9) {
+          throw redirect(new URL("/teams", "https://app.test"));
+        }
+      },
     });
-    // @ts-expect-error -- A redirect returns where to go, or nothing.
-    route("/x", { redirect: () => 1 });
   });
 
-  it("builds a redirect target with the router it belongs to when the hook's return type is written", () => {
-    const routes = [
-      route("/login"),
-      route("/admin", { redirect: (): RedirectTarget => (Math.random() > 0.5 ? guarded.href("/login") : null) }),
-    ] as const;
-    const guarded = createRouter({ routes });
-    expectTypeOf<RoutePattern<typeof guarded>>().toEqualTypeOf<"/login" | "/admin">();
+  it("takes a pattern or a URL as a redirect's target", () => {
+    expectTypeOf(redirect(new URL("https://app.test/login"))).toEqualTypeOf<ReturnType<typeof redirect>>();
+    // @ts-expect-error -- A URL is a `URL`; a string is a pattern.
+    redirect(new URL("https://app.test/login"), {});
   });
 
   it("accepts any pattern on an untyped router", () => {

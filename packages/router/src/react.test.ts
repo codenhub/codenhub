@@ -188,7 +188,7 @@ describe("useRoute and useMatch", () => {
   it("reads a parent route from a child's component", async () => {
     const Parent = probe(() => {
       const parent = useRoute("/");
-      return { pathname: parent.pathname, search: parent.search };
+      return { params: { ...parent.params }, search: parent.search };
     });
     provide([
       route("/", {
@@ -197,7 +197,7 @@ describe("useRoute and useMatch", () => {
       }),
     ]);
     await go("/a?page=2");
-    expect(JSON.parse(text())).toEqual({ pathname: "/a", search: { page: "2" } });
+    expect(JSON.parse(text())).toEqual({ params: {}, search: { page: "2" } });
   });
 
   it("sets search values on the page shown, keeping its params, fragment, and the values of other levels", async () => {
@@ -300,12 +300,12 @@ describe("useRoute and useMatch", () => {
     expect(text()).toBe("error router.inactive_route null");
   });
 
-  it("returns params, search, pathname, and hash from useMatch while the route is active", async () => {
+  it("returns params and search from useMatch while the route is active, and nothing about the URL", async () => {
     const Maybe = probe(() => {
       const active = useMatch("/users/:id");
       return active === null
         ? null
-        : { params: { ...active.params }, search: active.search, pathname: active.pathname, hash: active.hash };
+        : { params: { ...active.params }, search: active.search, keys: Object.keys(active) };
     });
     provide([
       route("/", {
@@ -314,7 +314,11 @@ describe("useRoute and useMatch", () => {
       }),
     ]);
     await go("/users/2?tab=x#h");
-    expect(JSON.parse(text())).toEqual({ params: { id: "2" }, search: { tab: "x" }, pathname: "/users/2", hash: "#h" });
+    expect(JSON.parse(text())).toEqual({
+      params: { id: "2" },
+      search: { tab: "x" },
+      keys: ["params", "search", "data", "setSearch"],
+    });
   });
 
   it("gives a route's data to its component, keeping the current page on screen while use() waits for it", async () => {
@@ -645,6 +649,30 @@ describe("Link", () => {
     expect(container.querySelector("a")?.getAttribute("href")).toBe("/app/users/1");
     expect(container.querySelector("a")?.getAttribute("aria-current")).toBe("page");
     expect(container.querySelector("a")?.className).toBe("nav");
+  });
+
+  it("builds its href again only when its target changes, not on every navigation", async () => {
+    const Page = (): ReactNode => {
+      // Renders again on every navigation, giving the link new but equal objects each time.
+      const { location } = useRouterState();
+      const id = location?.searchParams.get("id") ?? "1";
+      return createElement(
+        Link as ComponentType<Record<string, unknown>>,
+        { to: "/users/:id", params: { id }, search: { tab: "posts" } },
+        "go",
+      );
+    };
+    const router = provide([
+      route("/", { component: Page, search: (query) => ({ q: query.get("q") ?? "", id: query.get("id") ?? "1" }) }),
+      route("/users/:id", { search: (query) => ({ tab: query.get("tab") ?? "profile" }) }),
+    ]);
+    const href = vi.spyOn(router, "href");
+    await go("/?q=a");
+    await go("/?q=ab");
+    expect(href).not.toHaveBeenCalled();
+    await go("/?q=ab&id=2");
+    expect(href).toHaveBeenCalledOnce();
+    expect(container.querySelector("a")?.getAttribute("href")).toBe("/users/2?tab=posts");
   });
 
   it.each(["https://app.test/app/", "https://app.test/app"])("marks the root link as current at %s", (url) => {

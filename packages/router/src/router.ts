@@ -11,7 +11,6 @@ import type {
   BlockedNavigation,
   CreateRouterOptions,
   NavigationKind,
-  RedirectTarget,
   RegisteredContext,
   RouteContext,
   RouteHooks,
@@ -121,9 +120,9 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
   // The URL of the navigation being intercepted, whose handler sets the state, so the entry change it
   // causes does not set it a second time without waiting for listeners.
   let interceptedUrl: string | null = null;
-  // The page, a URL without its fragment, whose `redirect` hooks let it through, so its routes may show.
+  // The page, a URL without its fragment, whose guards let it through, so its routes may show.
   let allowed: string | null = null;
-  // Whether the state hides the routes of its URL until their `redirect` hooks answer.
+  // Whether the state hides the routes of its URL until their guards answer.
   let isHidden = false;
   // The entry whose hooks are running, aborted when another starts.
   let entering: AbortController | null = null;
@@ -263,9 +262,9 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     }
     const location = toLocation(url, entryState());
     const found = location === null ? null : table.match(location.pathname);
-    // A route with a `redirect` hook shows only once the hook let its page through, so nothing it guards
+    // A route with a `guard` shows only once the guard let its page through, so nothing it guards
     // renders first, not even before `start()`.
-    const hide = found !== null && pageOf(url) !== allowed && found.levels.some((level) => hooksOf(level).redirect);
+    const hide = found !== null && pageOf(url) !== allowed && found.levels.some((level) => hooksOf(level).guard);
     if (isSame && hide) {
       return false;
     }
@@ -322,7 +321,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     );
   };
 
-  // Shows a URL once its routes' `redirect` hooks let it through, parents first, and starts their preloads
+  // Shows a URL once its routes' guards let it through, parents first, and starts their preloads
   // when `isNew`, as for a navigation rather than a fragment change.
   const enter = async (
     url: URL,
@@ -343,27 +342,28 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     if (location !== null && found !== null) {
       if (pageOf(url) !== allowed) {
         for (const [index, level] of found.levels.entries()) {
-          const { redirect } = hooksOf(level);
-          // Awaited only when there is a hook, so a route without one shows in the same task.
-          let target: RedirectTarget = null;
-          if (redirect !== undefined) {
+          const { guard } = hooksOf(level);
+          // Awaited only when there is a guard, so a route without one shows in the same task.
+          let thrown: Redirect | null = null;
+          if (guard !== undefined) {
             try {
-              // The async wrapper turns a hook that throws synchronously into a rejection, so a thrown redirect
-              // starts after a microtask, as a returned one does; see the package's AGENTS.md for WebKit.
-              // oxlint-disable-next-line no-await-in-loop -- parents first, so a child's hook runs only once its parent let the page through
-              target = await (async () => redirect(contextOf(location, found, index, signal)))();
+              // The async wrapper turns a guard that throws synchronously into a rejection, so its redirect starts
+              // after a microtask; see the package's AGENTS.md for WebKit.
+              // oxlint-disable-next-line no-await-in-loop -- parents first, so a child's guard runs only once its parent let the page through
+              await (async () => guard(contextOf(location, found, index, signal)))();
             } catch (error) {
               if (!(error instanceof Redirect)) {
                 throw error;
               }
-              target = href(error.to, error.options);
+              thrown = error;
             }
           }
+          // Checked before the target is built, so a redirect from a navigation the user already left fails nothing.
           if (signal.aborted) {
             return;
           }
-          if (target !== null && target !== undefined) {
-            redirectTo(String(target));
+          if (thrown !== null) {
+            redirectTo(thrown.to instanceof URL ? sameOrigin(thrown.to) : href(thrown.to, thrown.options));
             return;
           }
         }
@@ -461,7 +461,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
       handler: async () => {
         // A navigation to the page on screen, such as a link to it, loads its routes again.
         const isRefresh = state.location !== null && pageOf(state.location.url) === pageOf(url);
-        // A new navigation asks the `redirect` hooks again, even for the page shown.
+        // A new navigation asks the guards again, even for the page shown.
         allowed = null;
         await enter(url, kind, true, event.signal, isRefresh);
       },
@@ -490,6 +490,16 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     if (url !== null) {
       void report(enter(url, undefined, false));
     }
+  };
+
+  // The href of a URL the app holds, such as where to return after signing in, which the app does not build from a
+  // pattern. Another origin is refused, so a crafted `returnTo` cannot send the user to another site.
+  const sameOrigin = (to: URL): string => {
+    const origin = new URL(currentUrl() ?? LOCAL_ORIGIN).origin;
+    if (to.origin !== origin) {
+      throw new RouterError("router.invalid_target", `Cannot navigate to another origin: ${to.origin}.`);
+    }
+    return to.href;
   };
 
   const href = (to: string, target: TargetInput = {}): string => {
@@ -574,17 +584,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     },
 
     async navigate(to: string | URL, target?: TargetInput) {
-      let url: string;
-      if (to instanceof URL) {
-        // A stored URL, such as where to return after signing in, which the app does not build from a pattern.
-        const origin = new URL(currentUrl() ?? LOCAL_ORIGIN).origin;
-        if (to.origin !== origin) {
-          throw new RouterError("router.invalid_target", `Cannot navigate to another origin: ${to.origin}.`);
-        }
-        url = to.href;
-      } else {
-        url = href(to, target);
-      }
+      const url = to instanceof URL ? sameOrigin(to) : href(to, target);
       const navigation = getNavigation();
       if (navigation === undefined) {
         // The page unloads, so nothing is left to tell whether the navigation finished.

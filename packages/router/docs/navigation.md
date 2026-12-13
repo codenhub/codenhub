@@ -36,7 +36,7 @@ A navigation to the URL already on screen replaces its history entry, as a link 
 
 ## Loading the page again
 
-`router.reload()` loads the page on screen again, such as after the app saved what it shows: it runs the page's `redirect` and `load` hooks again, without adding a history entry, and keeps scroll, focus, and the entry's state. It resolves like `navigate`, to `false` when a blocker held it. The browser's reload button still loads the whole document again.
+`router.reload()` loads the page on screen again, such as after the app saved what it shows: it runs the page's `guard` and `load` hooks again, without adding a history entry, and keeps scroll, focus, and the entry's state. It resolves like `navigate`, to `false` when a blocker held it. The browser's reload button still loads the whole document again.
 
 ```ts
 await saveNote(note);
@@ -57,7 +57,7 @@ const router = createRouter({ routes, basePath: "/app" });
 
 A trailing slash is accepted, so `basePath: import.meta.env.BASE_URL` works with Vite's `base: "/app/"`.
 
-Patterns stay relative to it: `/notes/:id` matches `/app/notes/42`, every href includes the prefix, and `useRoute(...).pathname` leaves it out. URLs outside the base path are not routed, so links to the rest of the site are ordinary page loads. `href("/")` is `/app`.
+Patterns stay relative to it: `/notes/:id` matches `/app/notes/42`, every href includes the prefix, and `useRouterState().location.pathname` leaves it out. URLs outside the base path are not routed, so links to the rest of the site are ordinary page loads. `href("/")` is `/app`.
 
 The router only handles navigations inside a page that is already open. Opening `/app/notes/42` directly, or reloading it, asks the server, so configure the server to answer every path under the base path with the app's page. It is the step that works in development and 404s on the first deploy, so set it up early.
 

@@ -6,7 +6,7 @@ order: 1
 
 # Declare routes
 
-Routes are a tree of `route()` calls passed to `createRouter`. Each one has a pattern and options: a `component` to render and an `errorComponent` for when it fails (from `@codenhub/router/react`), `children`, a `search` function or schema, and the `redirect`, `preload`, and `load` hooks. The notes app grows into this:
+Routes are a tree of `route()` calls passed to `createRouter`. Each one has a pattern and options: a `component` to render and an `errorComponent` for when it fails (from `@codenhub/router/react`), `children`, a `search` function or schema, and the `guard`, `preload`, and `load` hooks. The notes app grows into this:
 
 ```ts
 import { createRouter, route } from "@codenhub/router";
@@ -126,15 +126,15 @@ When the schema rejects a value, the router leaves that key out and validates ag
 
 A `/` child shares its URL with its parent, so it cannot have a `search` function of its own. `createRouter` rejects one with `router.invalid_route`; put it on the parent instead.
 
-## Redirects
+## Guards and redirects
 
-A `redirect` function decides, before a page shows, whether to send the user somewhere else, such as to a login page. It throws `redirect()` with the target, typed like a link, or returns nothing to show the page, and may be async:
+A `guard` function decides, before a page shows, whether the user may see it, such as whether they are signed in. To send them somewhere else, it throws `redirect()` with the target, typed like a link; to show the page, it returns. It may be async:
 
 ```ts
 import { redirect, route } from "@codenhub/router";
 
 route("/account", {
-  redirect: async ({ location }) => {
+  guard: async ({ location }) => {
     if (!(await session.isSignedIn())) {
       throw redirect("/login", { search: { next: location.pathname } });
     }
@@ -143,17 +143,17 @@ route("/account", {
 });
 ```
 
-It receives the URL being opened as `location`, the route's `params` and `search` values, the app's [`context`](#giving-hooks-the-apps-services), and a `signal` that aborts when a newer navigation replaces this one. The router asks every route of the page, parents first, and goes to the first target one returns, replacing the history entry so Back does not land on the page that redirected. Blockers are not asked again: the user already left the page they guard. Until the answers are in, the current page stays on screen, and on a first load the routes below a `redirect` render nothing, so a guarded page never flashes. If a `redirect` throws anything other than `redirect()`, the navigation fails with its error. Without the Navigation API, the redirect loads the target with `location.replace()`.
+It receives the URL being opened as `location`, the route's `params` and `search` values, the app's [`context`](#giving-hooks-the-apps-services), and a `signal` that aborts when a newer navigation replaces this one. The router asks every guard of the page, parents first, and goes to the first redirect one throws, replacing the history entry so Back does not land on the page that redirected. Blockers are not asked again: the user already left the page they guard. Until the answers are in, the current page stays on screen, and on a first load the routes below a guard render nothing, so a guarded page never flashes. If a guard throws anything other than `redirect()`, the navigation fails with its error. Without the Navigation API, the redirect loads the target with `location.replace()`.
 
 The router asks again on every navigation, including one to the same page, but not on a fragment change. A target that redirects back loops, so make sure each redirect's target does not redirect to it.
 
-It may also return a URL, such as one `router.href()` built, or a string for a page outside the app. A hook that returns a value built by the router it belongs to needs its return type written, such as `Promise<RedirectTarget>`: without it, TypeScript reports that the routes and the router reference themselves (TS7022). A thrown `redirect()` is not part of the return type, so it needs none.
+To go to a URL the app stored, such as the address a user asked for before signing in, throw `redirect(url)` with a `URL`. As with [`navigate(url)`](navigation.md#navigating-from-code), only a URL of the page's origin is followed; another origin fails the navigation with `router.invalid_target`, so a crafted `next` cannot send the user to another site.
 
-A redirect is a convenience for the user, not access control. Anyone can change the code running in their browser, so the server must still refuse data the user may not see.
+A guard is a convenience for the user, not access control. Anyone can change the code running in their browser, so the server must still refuse data the user may not see.
 
 ## Loading ahead
 
-A `preload` function starts work a page will need, such as loading its code, before the page renders. The router calls it on every route of a page, with the same context as `redirect`, when a navigation enters the page, after its redirects let it through, and when the page first loads. `<Link>` also calls it when the user is about to follow the link, once per link and URL, so the work often finishes before the click: when the mouse has rested on the link for 50 ms, when a finger or pen touches it, and when it gets keyboard focus. A mouse passing over a link on its way somewhere else starts nothing.
+A `preload` function starts work a page will need, such as loading its code, before the page renders. The router calls it on every route of a page, with the same context as `guard`, when a navigation enters the page, after its guards let it through, and when the page first loads. `<Link>` also calls it when the user is about to follow the link, once per link and URL, so the work often finishes before the click: when the mouse has rested on the link for 50 ms, when a finger or pen touches it, and when it gets keyboard focus. A mouse passing over a link on its way somewhere else starts nothing.
 
 For a page's code, `lazyRoute` from `@codenhub/router/react` gives the route a lazy component and a `preload` that share one import, so pointing at a link starts the download the navigation then waits for:
 

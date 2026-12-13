@@ -403,10 +403,6 @@ export interface ActiveRoute<P extends string> {
    * for a route without one. Throws the hook's error.
    */
   readonly data: RouteData<RegisteredRouter, P>;
-  /** The pathname with `basePath` removed. */
-  readonly pathname: string;
-  /** The fragment, including `#`, or `""`. */
-  readonly hash: string;
   /**
    * Navigates to the current page with new search values: an object merged over the current ones, or a
    * function from the current ones to the next, such as `(search) => ({ ...search, page: search.page + 1 })`.
@@ -487,8 +483,6 @@ const useActiveRoute = <P extends string>(pattern: P, caller: string): ActiveRou
       get data() {
         return loaded?.data as RouteData<RegisteredRouter, P>;
       },
-      pathname: location.pathname,
-      hash: location.hash,
       setSearch,
     };
   }, [setSearch, match, loaded, leaf, location]);
@@ -498,7 +492,8 @@ const useActiveRoute = <P extends string>(pattern: P, caller: string): ActiveRou
  * Reads a route of the active chain: the component's own route, or one of its parents.
  *
  * @param pattern - The route's full pattern, such as `"/users/:id"`.
- * @returns The route's params and search values, and the current pathname and hash.
+ * @returns The route's params, search values, and data, and `setSearch`. The URL itself is
+ *   `useRouterState().location`.
  * @throws {RouterError} `router.inactive_route` when the route is not active, which means the hook is
  *   called outside the components that route renders; use {@link useMatch} where that is expected.
  * @throws Whatever the route's search function throws.
@@ -671,6 +666,43 @@ const sameSearch = (
   }
 };
 
+interface HrefInput {
+  readonly router: AnyRouter;
+  readonly to: string;
+  readonly params: unknown;
+  readonly search: unknown;
+  readonly hash: string | undefined;
+  readonly href: string;
+}
+
+// A link renders again on every navigation, and building its href runs the route's search functions once per
+// search key to leave defaults out, so it is built again only when what it is built from changes. Search given
+// as a function reads the current values, so it is built on every render.
+const useHref = (
+  router: AnyRouter,
+  to: string,
+  params: LinkProps<string>["params"],
+  search: LinkProps<string>["search"],
+  hash: string | undefined,
+): string => {
+  const last = useRef<HrefInput | null>(null);
+  const cached = last.current;
+  if (
+    cached !== null &&
+    typeof search !== "function" &&
+    cached.router === router &&
+    cached.to === to &&
+    cached.hash === hash &&
+    isEqual(cached.params, params) &&
+    isEqual(cached.search, search)
+  ) {
+    return cached.href;
+  }
+  const href = router.href(to, { params, search, hash });
+  last.current = { router, to, params, search, hash, href };
+  return href;
+};
+
 // How long, in milliseconds, a mouse stays on a link before it preloads, as an intent to follow it.
 const HOVER_DELAY = 50;
 
@@ -699,7 +731,7 @@ export function Link<P extends RouteTarget>(props: LinkProps<P>): ReactNode {
     props as LinkProps<string>;
   const router = useRouterContext("<Link>");
   const { location, matches } = useStateContext("<Link>");
-  const href = router.href(to, { params, search, hash });
+  const href = useHref(router, to, params, search, hash);
   const hasSearch = search !== undefined;
   // Matching the target again is the costly part, so it runs once per href and page shown, not on every render.
   const { isActive, isCurrent } = useMemo(() => {

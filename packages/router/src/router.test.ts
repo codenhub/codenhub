@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { RouterError } from "./errors";
 import { asNavigation, FakeNavigation } from "./memory-navigation";
-import { createRouter, redirect, route } from "./router";
+import { createRouter, Redirect, redirect, route } from "./router";
 import type { AnyRoute, NavigationKind, RouterState, StandardSchema } from "./types";
 
 const routes = [
@@ -1027,16 +1027,16 @@ describe("replaying a held navigation", () => {
   });
 });
 
-describe("redirect", () => {
-  const guarded = (redirect: () => string | null | Promise<string | null>) =>
-    [
-      route("/", {}),
-      route("/login", {}),
-      route("/admin", { redirect, children: [route("/"), route("/:id")] }),
-    ] as const;
+describe("guard", () => {
+  const guarded = (guard: () => void | Promise<void>) =>
+    [route("/", {}), route("/login", {}), route("/admin", { guard, children: [route("/"), route("/:id")] })] as const;
 
-  it("replaces a navigation with the target a route's redirect returns, past the blockers", async () => {
-    const { navigation, router, start } = setup({ routes: guarded(() => "/login") });
+  const toLogin = (): never => {
+    throw redirect("/login" as never);
+  };
+
+  it("replaces a navigation with the target a guard throws, past the blockers", async () => {
+    const { navigation, router, start } = setup({ routes: guarded(toLogin) });
     start();
     router.block((url) => url?.pathname === "/login");
     await expect(router.navigate("/admin" as never)).resolves.toBe(false);
@@ -1045,12 +1045,12 @@ describe("redirect", () => {
     expect(router.getState().blocked).toBeNull();
   });
 
-  it("goes to the target a hook throws with redirect(), built under basePath", async () => {
+  it("builds the target of a redirect() under basePath", async () => {
     const tree = [
       route("/", {}),
       route("/login", { search: (query) => ({ next: query.get("next") ?? "" }) }),
       route("/teams/:team", {
-        redirect: async ({ location }) => {
+        guard: async ({ location }) => {
           throw redirect("/login" as never, { search: { next: location.pathname }, hash: "form" } as never);
         },
       }),
@@ -1064,12 +1064,35 @@ describe("redirect", () => {
     expect(patternsOf(router.getState())).toEqual(["/login"]);
   });
 
-  it("fails the navigation with any other error a hook throws", async () => {
+  it("goes to a URL of the page's origin that redirect() names", async () => {
+    const { navigation, router, start } = setup({
+      routes: guarded(() => {
+        throw redirect(new URL("https://app.test/login?next=%2Fadmin"));
+      }),
+    });
+    start();
+    await router.navigate("/admin" as never);
+    await vi.waitFor(() => expect(navigation.historyUrls.at(-1)).toBe("https://app.test/login?next=%2Fadmin"));
+    expect(patternsOf(router.getState())).toEqual(["/login"]);
+  });
+
+  it("fails the navigation for a redirect() to another origin", async () => {
+    const { navigation, router, start } = setup({
+      routes: guarded(() => {
+        throw redirect(new URL("https://evil.test/"));
+      }),
+    });
+    start();
+    await expect(router.navigate("/admin" as never)).rejects.toMatchObject({ code: "router.invalid_target" });
+    expect(navigation.historyUrls.map((url) => new URL(url).origin)).not.toContain("https://evil.test");
+  });
+
+  it("fails the navigation with any other error a guard throws", async () => {
     const failure = new Error("session check failed");
     const tree = [
       route("/", {}),
       route("/admin", {
-        redirect: () => {
+        guard: () => {
           throw failure;
         },
       }),
@@ -1079,19 +1102,17 @@ describe("redirect", () => {
     await expect(router.navigate("/admin" as never)).rejects.toBe(failure);
   });
 
-  it("shows the route when every redirect returns nothing, asking parents first with each one's params", async () => {
+  it("shows the route when every guard returns, asking parents first with each one's params", async () => {
     const calls: string[] = [];
     const tree = [
       route("/teams/:team", {
-        redirect: ({ params }) => {
+        guard: ({ params }) => {
           calls.push(`team ${params.team}`);
-          return null;
         },
         children: [
           route("/:member", {
-            redirect: async ({ params, search }) => {
+            guard: async ({ params, search }) => {
               calls.push(`member ${params.team}/${params.member} ${JSON.stringify(search)}`);
-              return undefined;
             },
             search: (query) => ({ tab: query.get("tab") ?? "bio" }),
           }),
@@ -1105,10 +1126,10 @@ describe("redirect", () => {
     expect(patternsOf(router.getState())).toEqual(["/teams/:team", "/teams/:team/:member"]);
   });
 
-  it("shows nothing a redirect guards before it answers, even before start", async () => {
+  it("shows nothing a guard holds before it answers, even before start", async () => {
     let allow!: () => void;
-    const answer = new Promise<null>((resolve) => {
-      allow = () => resolve(null);
+    const answer = new Promise<void>((resolve) => {
+      allow = resolve;
     });
     const { router, start } = setup({ routes: guarded(() => answer), url: "https://app.test/admin/1" });
     expect(router.getState().matches).toEqual([]);
@@ -1120,18 +1141,18 @@ describe("redirect", () => {
   });
 
   it("asks again on every navigation, but not for a fragment change on the page it let through", async () => {
-    const redirect = vi.fn(() => null);
-    const { navigation, router, start } = setup({ routes: guarded(redirect), url: "https://app.test/admin" });
+    const guard = vi.fn();
+    const { navigation, router, start } = setup({ routes: guarded(guard), url: "https://app.test/admin" });
     start();
-    await vi.waitFor(() => expect(redirect).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(guard).toHaveBeenCalledTimes(1));
     await navigation.navigate("/admin#top").finished;
-    expect(redirect).toHaveBeenCalledTimes(1);
+    expect(guard).toHaveBeenCalledTimes(1);
     await router.navigate("/admin" as never);
-    expect(redirect).toHaveBeenCalledTimes(2);
+    expect(guard).toHaveBeenCalledTimes(2);
   });
 
-  it("rejects the navigation with the error a redirect throws", async () => {
-    const failure = new Error("redirect failed");
+  it("rejects the navigation with the error a layout's guard throws", async () => {
+    const failure = new Error("guard failed");
     const { router, start } = setup({
       routes: guarded(() => {
         throw failure;
@@ -1144,7 +1165,7 @@ describe("redirect", () => {
   it("replaces the page without a Navigation API", async () => {
     const location = { href: "https://app.test/admin", assign: vi.fn(), replace: vi.fn() };
     vi.stubGlobal("location", location);
-    const router = createRouter({ routes: guarded(() => "/login") });
+    const router = createRouter({ routes: guarded(toLogin) });
     stops.push(router.start());
     await vi.waitFor(() => expect(location.replace).toHaveBeenCalledWith("/login"));
     expect(router.getState().matches).toEqual([]);
@@ -1203,9 +1224,12 @@ describe("preload", () => {
     await vi.waitFor(() => expect(reportError).toHaveBeenCalledWith(failure));
   });
 
-  it("does not preload a route a redirect sends away from", async () => {
+  it("does not preload a route a guard sends away from", async () => {
     const preload = vi.fn();
-    const tree = [route("/", {}), route("/login", {}), route("/admin", { redirect: () => "/login", preload })] as const;
+    const guard = (): never => {
+      throw redirect("/login" as never);
+    };
+    const tree = [route("/", {}), route("/login", {}), route("/admin", { guard, preload })] as const;
     const { router, start } = setup({ routes: tree });
     start();
     await router.navigate("/admin" as never);
@@ -1422,37 +1446,42 @@ describe("load", () => {
   });
 });
 
-describe("redirect after a newer navigation", () => {
+describe("guard after a newer navigation", () => {
   const pending = () => {
-    let answer!: (target: string | null) => void;
+    let answer!: (target: string | URL | null) => void;
     const redirect = vi.fn(
       () =>
-        new Promise<string | null>((resolve) => {
-          answer = resolve;
+        new Promise<void>((resolve, reject) => {
+          answer = (target) => (target === null ? resolve() : reject(new Redirect(target)));
         }),
     );
-    return { redirect, answer: (target: string | null) => answer(target) };
+    return { redirect, answer: (target: string | URL | null) => answer(target) };
   };
 
-  it.each([null, "/login"])("ignores the first page's late answer %s once the user went elsewhere", async (target) => {
-    const guard = pending();
-    const tree = [route("/login", {}), route("/other", {}), route("/admin", { redirect: guard.redirect })] as const;
-    const { navigation, router, start } = setup({ routes: tree, url: "https://app.test/admin" });
-    start();
-    const signal = (guard.redirect.mock.calls[0] as unknown as [{ signal: AbortSignal }])[0].signal;
-    await expect(router.navigate("/other" as never)).resolves.toBe(true);
-    expect(signal.aborted).toBe(true);
-    guard.answer(target);
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(router.getState().location?.pathname).toBe("/other");
-    expect(patternsOf(router.getState())).toEqual(["/other"]);
-    expect(navigation.historyUrls.at(-1)).toBe("https://app.test/other");
-  });
+  it.each([null, "/login", new URL("https://other.test/")])(
+    "ignores the first page's late answer %s once the user went elsewhere",
+    async (target) => {
+      const reportError = vi.spyOn(globalThis, "reportError").mockImplementation(() => {});
+      const guard = pending();
+      const tree = [route("/login", {}), route("/other", {}), route("/admin", { guard: guard.redirect })] as const;
+      const { navigation, router, start } = setup({ routes: tree, url: "https://app.test/admin" });
+      start();
+      const signal = (guard.redirect.mock.calls[0] as unknown as [{ signal: AbortSignal }])[0].signal;
+      await expect(router.navigate("/other" as never)).resolves.toBe(true);
+      expect(signal.aborted).toBe(true);
+      guard.answer(target);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(router.getState().location?.pathname).toBe("/other");
+      expect(patternsOf(router.getState())).toEqual(["/other"]);
+      expect(navigation.historyUrls.at(-1)).toBe("https://app.test/other");
+      expect(reportError).not.toHaveBeenCalled();
+    },
+  );
 
   it("aborts a pending redirect when the router stops", () => {
     const guard = pending();
     const { router } = setup({
-      routes: [route("/admin", { redirect: guard.redirect })],
+      routes: [route("/admin", { guard: guard.redirect })],
       url: "https://app.test/admin",
     });
     const stop = router.start();
@@ -1649,9 +1678,8 @@ describe("context", () => {
     const tree = [
       route("/", {}),
       route("/a", {
-        redirect: ({ context }) => {
+        guard: ({ context }) => {
           seen.push(context);
-          return null;
         },
         preload: ({ context }) => {
           seen.push(context);
