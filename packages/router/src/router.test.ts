@@ -1158,3 +1158,26 @@ describe("leaving default values out of a URL", () => {
     expect(router.href("/x/a", { search: { q: "x" } })).toBe("/x/a");
   });
 });
+
+describe("preload starting a navigation", () => {
+  it("lets the navigation a preload starts take over from the one entering", async () => {
+    const holder: { router?: ReturnType<typeof setup>["router"] } = {};
+    const tree = [
+      route("/", {}),
+      route("/a", {
+        preload: () => {
+          void holder.router?.navigate("/b" as never);
+        },
+      }),
+      route("/b", {}),
+    ] as const;
+    const context = setup({ routes: tree });
+    const { router } = context;
+    holder.router = router;
+    context.start();
+    await router.navigate("/a" as never);
+    await vi.waitFor(() => expect(router.getState().location?.pathname).toBe("/b"));
+    expect(context.navigation.historyUrls.at(-1)).toBe("https://app.test/b");
+    expect(patternsOf(router.getState())).toEqual(["/b"]);
+  });
+});

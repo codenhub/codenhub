@@ -395,6 +395,10 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
       }
       if (isNew) {
         runPreloads(location, found, signal);
+        // A preload may start another navigation, which takes over from this one.
+        if (signal.aborted) {
+          return;
+        }
       }
     }
     return setLocation(url, kind);
