@@ -73,6 +73,8 @@ Rejected: **writing a class's variants from the rules that name it**, by renamin
 
 When a block in a `css(file)` stylesheet is still open at the end of the file, `frisket` closes it there and reports the file and line of the opening brace. Otherwise a missing brace can leave later rules inside a block without telling the author. The command prints a notice, `build()` returns it, and the plugins warn through Vite or PostCSS. The location comes from the original stylesheet, before expanding `@compose` or trimming rules.
 
+A string in `sources` that names no file but holds a glob, as `"src/**/*.module.css"`, lists each file it matches, in path order, as a `css(file)` of its own; a name that is a file, as Next.js's `app/[slug]/page.module.css`, is that file. A glob that matches no file fails, as a `content` entry does, so a typo never trims nothing in silence. `css(file)` itself takes one file, since its `text` option is one file's. Globs exist for [CSS modules](./css-trim.md#css-modules), which a project has one of per component; the trimmed copy of a module keeps the `.module.css` ending, so a bundler still treats it as one.
+
 ### A source
 
 A source is a package's code that writes the CSS for the classes a project names, where a stylesheet alone cannot say what they are: `@codenhub/icons` makes a rule from an icon's SVG data, and an icon class such as `ic-heart/1.5` names a stroke width no stylesheet can list ahead; `@codenhub/styles` places each Tailwind utility among its own rules by Tailwind's order, which needs sort keys a stylesheet does not hold. A source is an object:
@@ -191,6 +193,24 @@ Rejected: **no watch mode**, which the packages it replaced held until a consume
 With `files`, and each stylesheet given as `css(file, { text })`, a build reads nothing from disk, for a playground, a test, or a tool whose files are in memory. The path still names each file, so the reader and every message follow it as they would on disk. Rejected: **files only, with stylesheets still read from disk**, which leaves those same callers writing a stylesheet to a temporary file to trim it.
 
 Rejected: **returning the stylesheet alone**, as `build()` did before its first release, which leaves a tool built on it no way to say why a rule went, or that the stylesheet is not minified.
+
+#### In the browser
+
+`frisket/browser` exports `build()` and `css()` for a page that trims CSS with no Node.js, such as a playground: the same build, from text alone.
+
+```js
+import { build, css } from "frisket/browser";
+
+const { css: trimmed, report } = await build({ sources: [css("widgets.css", { text: stylesheet })] }, { files: [{ path: "page.html", text: markup }] });
+```
+
+- **It takes text only.** `files` is required and `content` is not an option; `css(file)` requires `text`; a string in `sources` fails, since it names a file to read. Each path still names its file in every message, and `output` still rewrites relative paths, read as POSIX paths.
+- **It does not minify.** The stylesheet is laid out as `minify: false` lays it out, and `minify` is not an option: Lightning CSS's WebAssembly build would add megabytes to every page that loads it, and a playground shows what was kept, which reads better unminified.
+- **A source runs in the browser when its own code does.** A package source that reads files with Node.js fails there with its own error.
+- **It returns what `build()` returns**: `css`, `report`, and `notices`.
+- **It imports nothing from Node.js**, and a test bundles it for the browser and fails on any `node:` import, so the root's code it shares stays free of one.
+
+Rejected: **a `browser` export condition on the root**, so bundlers pick the browser build of `frisket` by themselves. TypeScript does not read that condition by default, so an editor would show the Node.js types, with `content` and file paths, for a build that accepts neither. Rejected: **the browser build as the root**, with Node.js reading the files around it, which makes every Node.js caller pass text it already has on disk.
 
 Rejected: **each source declaring command-line flags that `frisket` passes through**, such as `--family`. Every source would carry a second, string-typed form of its options to document and keep equal to the first, and a flag could not name a family a project built itself.
 

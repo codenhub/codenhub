@@ -49,6 +49,9 @@ The next minor release carries all of the following, as [Versioning](../../../..
 - **What a build saved**: the command prints, and the Vite plugin logs after a build, how much of each stylesheet the trim kept, as `src/site.css: kept 5210 of 48900 bytes, 89% trimmed`.
 - **A quick start in one command**: the README and the documentation overview open with `frisket build` on Bootstrap with no config, and what it prints.
 - **An Angular page** among the build tools, through the PostCSS plugin.
+- **Keeping a rule from its stylesheet**: `/* frisket keep */` before a rule, or `start` and `end` comments around several, for a rule only a script uses, kept where its reason is written, as [Trimming CSS](../../../../docs/specs/css-trim.md#keeping-a-rule-from-its-stylesheet) settles.
+- **CSS modules judged by their importers**: `sources: ["src/**/*.module.css"]` lists every module, and each keeps the classes the files importing it read from it, as `styles.primary`. PurgeCSS 9.1 trims modules this way, and judging them by the whole project keeps one component's `ghost` for another's. [Trimming CSS](../../../../docs/specs/css-trim.md#css-modules) settles it.
+- **`frisket/browser`**: `build()` from text, with no Node.js, for a playground, as [CSS build](../../../../docs/specs/css-build.md#in-the-browser) settles. The playground page itself follows the release.
 - **PostCSS 8.1 as the floor** of the PostCSS plugin, which does nothing on 8.0 ([#972](https://github.com/codenhub/codenhub/issues/972)).
 
 ## Toward 1.0
