@@ -1,4 +1,5 @@
 import { execFileSync, spawnSync } from "node:child_process";
+import { writeFileSync } from "node:fs";
 import { chmod, lstat, mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -1131,6 +1132,10 @@ describe("--watch", () => {
   const WATCHING = "watching for changes; press Ctrl+C to stop.";
   const settled = () => new Promise((resolve) => setTimeout(resolve, 400));
   const builds = () => stdout.filter((line) => line.endsWith(" bytes")).length;
+  /* Written whole before the watcher's settle timer can run: an async write
+     opens, writes, and closes in separate steps, which a busy machine spreads
+     past the settle time, so the file's creation and its text build twice. */
+  const writeNow = (file: string, text: string) => writeFileSync(path.join(project, file), text);
 
   async function watching(...argv: string[]) {
     const stop = new AbortController();
@@ -1154,7 +1159,7 @@ describe("--watch", () => {
     await settled();
     expect(builds()).toBe(1);
 
-    await writeFile(path.join(project, "app", "views", "new.html"), '<i class="ic-heart"></i>\n');
+    writeNow("app/views/new.html", '<i class="ic-heart"></i>\n');
     await vi.waitFor(async () => expect(await readOutput("app/views/app.css")).toContain(".ic-heart{"), {
       timeout: 5000,
     });
@@ -1175,7 +1180,7 @@ describe("--watch", () => {
     );
     const { stop, done } = await watching("-c", "alias/**/*.html", "-o", "app/views/app.css");
 
-    await writeFile(path.join(project, "app", "views", "new.html"), '<i class="ic-heart"></i>\n');
+    writeNow("app/views/new.html", '<i class="ic-heart"></i>\n');
     await vi.waitFor(async () => expect(await readOutput("app/views/app.css")).toContain(".ic-heart{"), {
       timeout: 5000,
     });
@@ -1382,6 +1387,27 @@ describe("build()", () => {
       unreferenced: [],
     });
     expect(await readdir(project)).not.toContain("frisket-report.json");
+  });
+
+  it("reports every name a selector lacks, its classes and elements alike", async () => {
+    await writeFile(path.join(project, "widgets.css"), "table.card{color:red}aside.btn{color:blue}\n");
+    const { css: cssOf } = await import("./source.ts");
+    const sources = [cssOf(path.join(project, "widgets.css"))];
+
+    const { report } = await buildCss({ sources }, { cwd: project, content: ["app/views/**/*.html"] });
+    const { report: kept } = await buildCss(
+      { sources, keep: [".card"] },
+      { cwd: project, content: ["app/views/**/*.html"] },
+    );
+
+    expect(report.selectors.map(({ selector, missing }) => [selector, missing])).toEqual([
+      ["table.card", ["table", ".card"]],
+      ["aside.btn", ["aside"]],
+    ]);
+    expect(kept.selectors.map(({ selector, missing }) => [selector, missing])).toEqual([
+      ["table.card", ["table"]],
+      ["aside.btn", ["aside"]],
+    ]);
   });
 
   it("reads the files it is given as text, each by the language its path names, with no content", async () => {

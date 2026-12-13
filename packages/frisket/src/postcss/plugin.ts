@@ -63,6 +63,25 @@ export const frisket = (config?: Config): Plugin => {
   const originals = new WeakMap<Input, { input: Input; map: Positions }>();
   let loading: Promise<Setup> | undefined;
   let scanned: { cwd: string; setup: Setup; scan: ProjectScan } | undefined;
+  /* One run at a time: a run loads the sources' stylesheets, the one it
+     processes with the text PostCSS hands over, and clears the claims every
+     run reads, then awaits the scan, so a bundler running two stylesheets at
+     once would trim one with the other's text. */
+  let turn: Promise<void> = Promise.resolve();
+  const oneAtATime = async <T>(work: () => Promise<T>): Promise<T> => {
+    const before = turn;
+    let release = (): void => undefined;
+
+    turn = new Promise((resolve) => {
+      release = resolve;
+    });
+    await before;
+    try {
+      return await work();
+    } finally {
+      release();
+    }
+  };
   const ready = async (): Promise<Setup> => {
     if (given !== undefined) {
       return given;
@@ -101,150 +120,154 @@ export const frisket = (config?: Config): Plugin => {
         return;
       }
       assertReplaceable(imports, new Set(matched.map(({ imported }) => imported)));
-      // A plain stylesheet may have changed since the run before, and with it the classes it claims.
-      await loadStylesheets(sources, (notice) => result.warn(notice, { plugin: "frisket" }));
-      /* The stylesheet being processed is trimmed as PostCSS hands it over,
-         with what earlier plugins changed, rather than as the file reads. */
-      const read = self === undefined ? undefined : originsOf(root, postcss.stringify);
+      await oneAtATime(async () => {
+        // A plain stylesheet may have changed since the run before, and with it the classes it claims.
+        await loadStylesheets(sources, (notice) => result.warn(notice, { plugin: "frisket" }));
+        /* The stylesheet being processed is trimmed as PostCSS hands it over,
+           with what earlier plugins changed, rather than as the file reads. */
+        const read = self === undefined ? undefined : originsOf(root, postcss.stringify);
 
-      if (self !== undefined) {
-        await stylesheetOf(self)!.load(sources, undefined, read!.text);
-      }
-      claims.forget();
+        if (self !== undefined) {
+          await stylesheetOf(self)!.load(sources, undefined, read!.text);
+        }
+        claims.forget();
 
-      const cwd = process.cwd();
+        const cwd = process.cwd();
 
-      /* One scan for this plugin and working directory, kept between runs, so
-         a run reads again only the files changed since the one before. */
-      if (scanned?.cwd !== cwd || scanned.setup !== setup) {
-        scanned = {
-          cwd,
-          setup,
-          scan: new ProjectScan({
-            label: LABEL,
-            rootName: "the working directory",
-            root: fs.realpathSync.native(cwd),
-            viteRoot: cwd,
-            skip: [],
-            content,
-            keep,
-            claims,
-          }),
-        };
-      }
+        /* One scan for this plugin and working directory, kept between runs, so
+           a run reads again only the files changed since the one before. */
+        if (scanned?.cwd !== cwd || scanned.setup !== setup) {
+          scanned = {
+            cwd,
+            setup,
+            scan: new ProjectScan({
+              label: LABEL,
+              rootName: "the working directory",
+              root: fs.realpathSync.native(cwd),
+              viteRoot: cwd,
+              skip: [],
+              content,
+              keep,
+              claims,
+            }),
+          };
+        }
 
-      const { scan } = scanned;
+        const { scan } = scanned;
 
-      await scan.scanAll({ isStartup: true, claimed: claimedBy(sources) });
+        await scan.scanAll({ isStartup: true, claimed: claimedBy(sources) });
 
-      const classes = claims.split(scan.classes(), scan.patterns());
-      const found = foundIn(scan.names(), scan.patterns(), scan.inside());
+        const classes = claims.split(scan.classes(), scan.patterns());
+        const found = foundIn(scan.names(), scan.patterns(), scan.inside());
 
-      const written: string[] = [];
-      const positions = matched.map(({ match }) => stylesheetOf(match.source)?.positions());
-      const ownMap = self === undefined ? undefined : stylesheetOf(self)!.positions();
-      const selectors: DroppedSelector[] = [];
-      const onDropOf = (source: Source) => (report === undefined ? undefined : collectInto(selectors, source.name));
+        const written: string[] = [];
+        const positions = matched.map(({ match }) => stylesheetOf(match.source)?.positions());
+        const ownMap = self === undefined ? undefined : stylesheetOf(self)!.positions();
+        const selectors: DroppedSelector[] = [];
+        const onDropOf = (source: Source) => (report === undefined ? undefined : collectInto(selectors, source.name));
 
-      if (self !== undefined) {
-        // Its own relative paths already start from where it is.
-        written.push(await cssOf(self, classes.get(self)!, found, undefined, onDropOf(self), ownMap));
-      }
-      for (const [index, { match }] of matched.entries()) {
-        const map = positions[index];
-        // oxlint-disable-next-line no-await-in-loop -- one import at a time, so a failure names the first that failed
-        const css = await cssOf(
-          match.source,
-          classes.get(match.source)!,
-          found,
-          match.specifier,
-          onDropOf(match.source),
-          map,
-        );
+        if (self !== undefined) {
+          // Its own relative paths already start from where it is.
+          written.push(await cssOf(self, classes.get(self)!, found, undefined, onDropOf(self), ownMap));
+        }
+        for (const [index, { match }] of matched.entries()) {
+          const map = positions[index];
+          // oxlint-disable-next-line no-await-in-loop -- one import at a time, so a failure names the first that failed
+          const css = await cssOf(
+            match.source,
+            classes.get(match.source)!,
+            found,
+            match.specifier,
+            onDropOf(match.source),
+            map,
+          );
 
-        written.push(match.file === undefined || from === undefined ? css : rebase(css, match.file, from, map?.pass()));
-      }
-      for (const source of appended) {
-        // oxlint-disable-next-line no-await-in-loop -- as above
-        written.push(await cssOf(source, classes.get(source)!, found, undefined, onDropOf(source)));
-      }
+          written.push(
+            match.file === undefined || from === undefined ? css : rebase(css, match.file, from, map?.pass()),
+          );
+        }
+        for (const source of appended) {
+          // oxlint-disable-next-line no-await-in-loop -- as above
+          written.push(await cssOf(source, classes.get(source)!, found, undefined, onDropOf(source)));
+        }
 
-      // Judged together, so a custom property one source declares and another reads stays.
-      const { sheets, dropped } = claims.isMentioning
-        ? dropUnreferenced(
-            written,
-            scan.names(),
-            scan.patterns(),
-            kinds,
-            self === undefined ? positions : [ownMap, ...positions],
-          )
-        : { sheets: written, dropped: [] };
+        // Judged together, so a custom property one source declares and another reads stays.
+        const { sheets, dropped } = claims.isMentioning
+          ? dropUnreferenced(
+              written,
+              scan.names(),
+              scan.patterns(),
+              kinds,
+              self === undefined ? positions : [ownMap, ...positions],
+            )
+          : { sheets: written, dropped: [] };
 
-      if (report !== undefined) {
-        await writeReportOrFail(path.resolve(cwd, report), reportOf(selectors, dropped));
-      }
+        if (report !== undefined) {
+          await writeReportOrFail(path.resolve(cwd, report), reportOf(selectors, dropped));
+        }
 
-      let rest = sheets;
+        let rest = sheets;
 
-      if (self !== undefined) {
-        const sheet = postcss.parse(rest[0]!, { from });
+        if (self !== undefined) {
+          const sheet = postcss.parse(rest[0]!, { from });
 
-        // Each node keeps the source of the node it came from, in the file or from an earlier plugin.
-        sheet.walk((node) => {
-          node.source = read!.origins.get(ownMap!.original(node.source!.start!.offset).offset) ?? node.source;
+          // Each node keeps the source of the node it came from, in the file or from an earlier plugin.
+          sheet.walk((node) => {
+            node.source = read!.origins.get(ownMap!.original(node.source!.start!.offset).offset) ?? node.source;
+          });
+          root.removeAll();
+          root.append(sheet.nodes);
+          rest = rest.slice(1);
+        }
+
+        // Trimming the stylesheet keeps its imports, in order, so they are the ones matched before.
+        for (const [index, { imported, match }] of (self === undefined
+          ? matched
+          : matchesIn(importsOf(root))
+        ).entries()) {
+          const sheet = postcss.parse(rest[index]!, { from });
+          const map = positions[index];
+
+          if (map) {
+            const input = new postcss.Input(map.text, { from: stylesheetOf(match.source)!.file });
+
+            originals.set(sheet.source!.input, { input, map });
+          }
+          imported.rule.replaceWith(sheet.nodes);
+        }
+        for (const css of rest.slice(matched.length)) {
+          root.append(postcss.parse(css, { from }).nodes);
+        }
+
+        /* The folders read, so a bundler that watches runs this stylesheet
+           again when a file there changes, is created, or is deleted: each
+           `content` entry's folder, and each folder at the top of the working
+           directory that holds a file read. Not the working directory itself,
+           which holds the bundler's output, so each build would start the next,
+           and `node_modules`. A folder created at the top is seen on the next run. */
+        const real = fs.realpathSync.native(cwd);
+        const tops = scan.files().flatMap((file) => {
+          const [top, ...rest] = path.relative(real, file).split(path.sep);
+
+          return rest.length > 0 && top !== ".." && !path.isAbsolute(top!) ? [path.join(real, top!)] : [];
         });
-        root.removeAll();
-        root.append(sheet.nodes);
-        rest = rest.slice(1);
-      }
+        const folders = new Set([
+          ...content.map((entry) => path.resolve(cwd, globBase(entry))).filter((dir) => dir !== cwd),
+          ...new Set(tops).values().toArray().toSorted(),
+        ]);
+        // The `.gitignore` of the working directory, which decides what is read, though it holds no class.
+        const ignore = path.join(real, ".gitignore");
+        const files = new Set([...(fs.existsSync(ignore) ? [ignore] : []), ...scan.files().toSorted()]);
 
-      // Trimming the stylesheet keeps its imports, in order, so they are the ones matched before.
-      for (const [index, { imported, match }] of (self === undefined
-        ? matched
-        : matchesIn(importsOf(root))
-      ).entries()) {
-        const sheet = postcss.parse(rest[index]!, { from });
-        const map = positions[index];
-
-        if (map) {
-          const input = new postcss.Input(map.text, { from: stylesheetOf(match.source)!.file });
-
-          originals.set(sheet.source!.input, { input, map });
+        for (const dir of folders) {
+          result.messages.push({ type: "dir-dependency", plugin: "frisket", dir, glob: "**/*", parent: from });
         }
-        imported.rule.replaceWith(sheet.nodes);
-      }
-      for (const css of rest.slice(matched.length)) {
-        root.append(postcss.parse(css, { from }).nodes);
-      }
-
-      /* The folders read, so a bundler that watches runs this stylesheet
-         again when a file there changes, is created, or is deleted: each
-         `content` entry's folder, and each folder at the top of the working
-         directory that holds a file read. Not the working directory itself,
-         which holds the bundler's output, so each build would start the next,
-         and `node_modules`. A folder created at the top is seen on the next run. */
-      const real = fs.realpathSync.native(cwd);
-      const tops = scan.files().flatMap((file) => {
-        const [top, ...rest] = path.relative(real, file).split(path.sep);
-
-        return rest.length > 0 && top !== ".." && !path.isAbsolute(top!) ? [path.join(real, top!)] : [];
+        for (const file of files) {
+          if (![...folders].some((dir) => isInside(dir, file))) {
+            result.messages.push({ type: "dependency", plugin: "frisket", file, parent: from });
+          }
+        }
       });
-      const folders = new Set([
-        ...content.map((entry) => path.resolve(cwd, globBase(entry))).filter((dir) => dir !== cwd),
-        ...new Set(tops).values().toArray().toSorted(),
-      ]);
-      // The `.gitignore` of the working directory, which decides what is read, though it holds no class.
-      const ignore = path.join(real, ".gitignore");
-      const files = new Set([...(fs.existsSync(ignore) ? [ignore] : []), ...scan.files().toSorted()]);
-
-      for (const dir of folders) {
-        result.messages.push({ type: "dir-dependency", plugin: "frisket", dir, glob: "**/*", parent: from });
-      }
-      for (const file of files) {
-        if (![...folders].some((dir) => isInside(dir, file))) {
-          result.messages.push({ type: "dependency", plugin: "frisket", file, parent: from });
-        }
-      }
     },
     /* After every plugin's `Once`, so a rule `postcss-import` brings in from
        another file is expanded too. */
@@ -277,11 +300,13 @@ export const frisket = (config?: Config): Plugin => {
       let expanded: string;
 
       try {
-        expanded = await expandCompose(css, {
-          file: from === undefined ? "the stylesheet" : path.relative(process.cwd(), from),
-          sources,
-          edits,
-        });
+        expanded = await oneAtATime(() =>
+          expandCompose(css, {
+            file: from === undefined ? "the stylesheet" : path.relative(process.cwd(), from),
+            sources,
+            edits,
+          }),
+        );
       } catch (error) {
         throw pluginError(LABEL, error instanceof Error ? error.message : String(error), error);
       }
