@@ -131,6 +131,7 @@ export interface ActiveRoute<P extends string> {
     readonly search: RouteSearch<RegisteredRouter, P>;
     readonly pathname: string;
     readonly hash: string;
+    setSearch(update: SearchUpdate<RegisteredRouter, P>, options?: SearchOptions): Promise<boolean>;
 }
 ```
 
@@ -168,6 +169,16 @@ readonly search: RouteSearch<RegisteredRouter, P>;
 
 The search values of the route and its parents.
 
+#### ActiveRoute › setSearch
+
+```ts
+setSearch(update: SearchUpdate<RegisteredRouter, P>, options?: SearchOptions): Promise<boolean>;
+```
+
+Navigates to the current page with new search values: an object merged over the current ones, or a function from the current ones to the next, such as `(search) => ({ ...search, page: search.page + 1 })`. The page's params and fragment are kept. Called from a layout, it keeps the page below it too.
+
+**Returns** — What `navigate` returns.
+
 ### RouterProviderProps
 
 ```ts
@@ -185,6 +196,33 @@ readonly router: AnyRouter;
 ```
 
 The router, from `createRouter`.
+
+### SearchOptions
+
+```ts
+export interface SearchOptions {
+    readonly replace?: boolean | undefined;
+    readonly state?: unknown;
+}
+```
+
+Options of `ActiveRoute.setSearch`.
+
+#### SearchOptions › replace
+
+```ts
+readonly replace?: boolean | undefined;
+```
+
+Replaces the current history entry instead of adding one, such as for a filter typed letter by letter.
+
+#### SearchOptions › state
+
+```ts
+readonly state?: unknown;
+```
+
+State stored with the history entry.
 
 ## Type aliases
 

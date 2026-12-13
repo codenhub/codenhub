@@ -85,6 +85,23 @@ describe("route types", () => {
     expectTypeOf(typed.href("/d", { search: { page: 2, tags: ["a"], from: "2026-01-01" } })).toEqualTypeOf<string>();
   });
 
+  it("types a search function by the target route's current values", () => {
+    expectTypeOf(
+      router.href("/users/:id", {
+        params: { id: "1" },
+        search: (current) => {
+          expectTypeOf(current).toEqualTypeOf<{ q: string; tab: "posts" | "profile" }>();
+          return { ...current, tab: "posts" };
+        },
+      }),
+    ).toEqualTypeOf<string>();
+    const rejected = (): void => {
+      // @ts-expect-error -- `tab` is "posts" or "profile".
+      router.href("/users/:id", { params: { id: "1" }, search: (current) => ({ ...current, tab: "post" }) });
+    };
+    expectTypeOf(rejected).toBeFunction();
+  });
+
   it("accepts any pattern on an untyped router", () => {
     const untyped = createRouter({ routes: [] as ReturnType<typeof route>[] });
     expectTypeOf(untyped.href("/anything/:x", { params: { x: "1" } })).toEqualTypeOf<string>();

@@ -103,19 +103,34 @@ export type SearchValue = string | number | boolean | bigint | null | undefined 
 
 type SearchInput<T> = [T] extends [SearchValue] ? T : SearchValue;
 
+/**
+ * Query values a link or navigation writes. Each is optional, since a route's search function supplies
+ * defaults, and has the type the search function returns for it, or any {@link SearchValue} when that type
+ * is not one.
+ */
+export type SearchValues<R extends AnyRouter, P extends string> = {
+  readonly [K in keyof RouteSearch<R, P>]?: SearchInput<RouteSearch<R, P>[K]> | undefined;
+};
+
+/**
+ * The query of a link or navigation: its values, or a function from the route's values in the current URL
+ * to them, which the route's search functions compute from the current query.
+ */
+export type SearchUpdate<R extends AnyRouter, P extends string> =
+  | SearchValues<R, P>
+  | ((current: RouteSearch<R, P>) => SearchValues<R, P>);
+
 /** Where a link or navigation goes, besides the pattern itself. */
 export type TargetOptions<R extends AnyRouter, P extends string> = TargetOptionsOf<R, NoInfer<P>>;
 
 // Only the pattern decides which route a target is: inferring it from `params` as well widens it to a union.
 type TargetOptionsOf<R extends AnyRouter, P extends string> = {
   /**
-   * Query values; each is optional, since a route's search function supplies defaults. A value has the
-   * type the search function returns for it, or any {@link SearchValue} when that type is not one. A key
-   * the route's search functions read the same without, such as one set to its default, is left out.
+   * Query values, or a function of the route's current ones, such as `(search) => ({ ...search, page: 2 })`.
+   * A key the route's search functions read the same without, such as one set to its default, is left out
+   * of the URL.
    */
-  readonly search?:
-    | { readonly [K in keyof RouteSearch<R, P>]?: SearchInput<RouteSearch<R, P>[K]> | undefined }
-    | undefined;
+  readonly search?: SearchUpdate<R, P> | undefined;
   /** The fragment, with or without the leading `#`. */
   readonly hash?: string | undefined;
 } & (HasRequiredParams<P> extends true
@@ -268,6 +283,7 @@ export interface Router<Routes extends readonly AnyRoute[] = readonly AnyRoute[]
    *
    * @throws {RouterError} `router.invalid_target` when a required param is empty, or a value is not
    *   one the pattern or the query accepts.
+   * @throws Whatever a route's search function throws, when `search` is a function of the current values.
    */
   href<P extends RouteTarget<Router<Routes>>>(to: P, ...args: TargetArgs<TargetOptions<Router<Routes>, P>, P>): string;
 

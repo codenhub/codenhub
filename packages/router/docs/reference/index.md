@@ -336,7 +336,10 @@ href<P extends RouteTarget<Router<Routes>>>(to: P, ...args: TargetArgs<TargetOpt
 
 Builds the href of a route, including `basePath`.
 
-**Throws** — `RouterError` — `router.invalid_target` when a required param is empty, or a value is not one the pattern or the query accepts.
+**Throws**
+
+- `RouterError` — `router.invalid_target` when a required param is empty, or a value is not one the pattern or the query accepts.
+- Whatever a route's search function throws, when `search` is a function of the current values.
 
 #### Router › match
 
@@ -600,6 +603,14 @@ export type RouteTarget<R extends AnyRouter = RegisteredRouter> = Extract<RouteE
 
 Every full pattern a URL can match, which links and navigations accept: a route without children, or one whose `"/"` child shares its URL. `string` for an untyped router.
 
+### SearchUpdate
+
+```ts
+export type SearchUpdate<R extends AnyRouter, P extends string> = SearchValues<R, P> | ((current: RouteSearch<R, P>) => SearchValues<R, P>);
+```
+
+The query of a link or navigation: its values, or a function from the route's values in the current URL to them, which the route's search functions compute from the current query.
+
 ### SearchValue
 
 ```ts
@@ -607,6 +618,16 @@ export type SearchValue = string | number | boolean | bigint | null | undefined 
 ```
 
 A value `search` accepts when building a URL; arrays become repeated keys, and `undefined` and `null` are left out.
+
+### SearchValues
+
+```ts
+export type SearchValues<R extends AnyRouter, P extends string> = {
+    readonly [K in keyof RouteSearch<R, P>]?: SearchInput<RouteSearch<R, P>[K]> | undefined;
+};
+```
+
+Query values a link or navigation writes. Each is optional, since a route's search function supplies defaults, and has the type the search function returns for it, or any [`SearchValue`](#searchvalue) when that type is not one.
 
 ### TargetArgs
 
@@ -760,13 +781,11 @@ Not exported; declared in `src/pattern.ts`, `src/types.ts`.
 ```ts
 type TargetOptionsOf<R extends AnyRouter, P extends string> = {
     /**
-     * Query values; each is optional, since a route's search function supplies defaults. A value has the
-     * type the search function returns for it, or any {@link SearchValue} when that type is not one. A key
-     * the route's search functions read the same without, such as one set to its default, is left out.
+     * Query values, or a function of the route's current ones, such as `(search) => ({ ...search, page: 2 })`.
+     * A key the route's search functions read the same without, such as one set to its default, is left out
+     * of the URL.
      */
-    readonly search?: {
-        readonly [K in keyof RouteSearch<R, P>]?: SearchInput<RouteSearch<R, P>[K]> | undefined;
-    } | undefined;
+    readonly search?: SearchUpdate<R, P> | undefined;
     /** The fragment, with or without the leading `#`. */
     readonly hash?: string | undefined;
 } & (HasRequiredParams<P> extends true ? {

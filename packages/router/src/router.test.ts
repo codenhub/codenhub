@@ -477,6 +477,15 @@ describe("href", () => {
     expect(router.href("/broken", { search: { x: 1 } } as never)).toBe("/app/broken?x=1");
   });
 
+  it("builds search values from the target route's current ones", () => {
+    const { router: current, start } = setup({ url: "https://app.test/users/1?q=notes&tab=posts" });
+    start();
+    expect(
+      current.href("/users/:id", { params: { id: "2" }, search: (search) => ({ ...search, tab: "profile" }) }),
+    ).toBe("/users/2?q=notes");
+    expect(current.href("/users", { search: (search) => ({ q: `${search.q}!` }) })).toBe("/users?q=notes%21");
+  });
+
   it("serializes search values, repeating keys for arrays and leaving out undefined and null", () => {
     const untyped = createRouter({ routes: [route("/s")] as AnyRoute[] });
     expect(untyped.href("/s", { search: { a: [1, 2], b: true, c: undefined, d: null, e: 10n, f: "x y" } })).toBe(

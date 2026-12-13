@@ -39,6 +39,28 @@ function Note() {
 
 It also returns `pathname`, the path without the [base path](navigation.md#apps-under-a-base-path), and `hash`, the fragment with its `#` or `""`.
 
+### Updating search values
+
+`setSearch` from the same hook navigates to the page on screen with new search values. Give it the values to change, and the others stay as they are; the page's params and fragment stay too:
+
+```tsx
+function NoteFilter() {
+  const { search, setSearch } = useRoute("/notes");
+  return <input value={search.q} onChange={(event) => setSearch({ q: event.target.value }, { replace: true })} />;
+}
+```
+
+Called from a layout, as here, it keeps the page below the layout: typing in the filter on `/notes/42` stays on `/notes/42`. `replace: true` keeps the filter from adding a history entry per keystroke, and the input keeps its focus, since the path does not change. A value set to `undefined` is removed, and one set to its default is left out of the URL.
+
+Give it a function to compute the next values from the current ones, such as a page counter on a list whose `search` function reads `page` as a number:
+
+```tsx
+const { setSearch } = useRoute("/notes");
+<button onClick={() => setSearch((search) => ({ ...search, page: search.page + 1 }))}>Next</button>;
+```
+
+It resolves as [`navigate`](#navigating-from-code) does. A `<Link>` and `navigate` take the same function as `search`, which receives the target route's values in the current URL, so a "next page" link keeps every other filter: `<Link to="/notes" search={(search) => ({ ...search, page: search.page + 1 })}>`.
+
 `useRoute` throws `router.inactive_route` when its route is not active. That means the hook sits in a component the route does not render, which is a bug better found early. When the component legitimately renders on other routes, such as a sidebar that highlights the open note, use `useMatch`, which returns `null` instead:
 
 ```tsx

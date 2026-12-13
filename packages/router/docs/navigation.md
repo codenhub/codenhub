@@ -8,7 +8,7 @@ order: 3
 
 ## Navigating from code
 
-`router.navigate(pattern, options)`, which [`useNavigate()`](react.md#navigating-from-code) returns in React, takes the same pattern, `params`, `search`, and `hash` as `<Link>`, plus `replace` and `state`:
+`router.navigate(pattern, options)`, which [`useNavigate()`](react.md#navigating-from-code) returns in React, takes the same pattern, `params`, `search`, and `hash` as `<Link>`, plus `replace` and `state`. `search` may be a function of the target route's values in the current URL, as in `search: (search) => ({ ...search, page: 2 })`:
 
 ```ts
 const isDone = await router.navigate("/notes/:id", { params: { id: "42" }, replace: true });

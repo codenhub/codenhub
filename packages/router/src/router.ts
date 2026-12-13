@@ -138,9 +138,11 @@ const kindOf = (type: NavigationType, from: number, to: number): NavigationKind 
 const isAbortError = (error: unknown): boolean =>
   typeof error === "object" && error !== null && (error as { name?: unknown }).name === "AbortError";
 
+type SearchValues = Readonly<Record<string, SearchValue>>;
+
 interface TargetInput {
   readonly params?: Readonly<Record<string, unknown>>;
-  readonly search?: Readonly<Record<string, SearchValue>>;
+  readonly search?: SearchValues | ((current: Readonly<Record<string, unknown>>) => SearchValues);
   readonly hash?: string;
   readonly replace?: boolean;
   readonly state?: unknown;
@@ -453,8 +455,12 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     const segments = table.segmentsOf.get(to) ?? parseTarget(to);
     const pathname = buildPathname(to, segments, target.params ?? {});
     const levels = table.levelsOf.get(to) ?? [];
+    const values =
+      typeof target.search === "function"
+        ? target.search(parseSearch(levels, readState().location?.searchParams ?? new URLSearchParams()))
+        : target.search;
     const search = new URLSearchParams();
-    for (const [key, value] of Object.entries(target.search ?? {})) {
+    for (const [key, value] of Object.entries(values ?? {})) {
       appendSearch(search, key, value, to);
     }
     omitDefaults(search, levels);
@@ -462,6 +468,15 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     const hash =
       target.hash === undefined || target.hash === "" || target.hash === "#" ? "" : `#${target.hash.replace(/^#/, "")}`;
     return `${basePath}${basePath !== "" && pathname === "/" ? "" : pathname}${query}${hash}`;
+  };
+
+  const readState = (): RouterState => {
+    // Before `start()`, follow the current entry without notifying, so a first render can read it.
+    const url = starts === 0 ? currentUrl() : null;
+    if (url !== null) {
+      updateLocation(url);
+    }
+    return state;
   };
 
   const router: Router<Routes> = {
@@ -503,14 +518,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
       };
     },
 
-    getState() {
-      // Before `start()`, follow the current entry without notifying, so a first render can read it.
-      const url = starts === 0 ? currentUrl() : null;
-      if (url !== null) {
-        updateLocation(url);
-      }
-      return state;
-    },
+    getState: readState,
 
     subscribe(listener) {
       listeners.add(listener);

@@ -38,6 +38,7 @@ import type {
   RouterState,
   RouteTarget,
   RouteSearch,
+  SearchUpdate,
   TargetOptions,
 } from "./types";
 
@@ -218,14 +219,34 @@ export interface ActiveRoute<P extends string> {
   readonly pathname: string;
   /** The fragment, including `#`, or `""`. */
   readonly hash: string;
+  /**
+   * Navigates to the current page with new search values: an object merged over the current ones, or a
+   * function from the current ones to the next, such as `(search) => ({ ...search, page: search.page + 1 })`.
+   * The page's params and fragment are kept. Called from a layout, it keeps the page below it too.
+   *
+   * @returns What `navigate` returns.
+   */
+  setSearch(update: SearchUpdate<RegisteredRouter, P>, options?: SearchOptions): Promise<boolean>;
 }
 
+/** Options of {@link ActiveRoute.setSearch}. */
+export interface SearchOptions {
+  /** Replaces the current history entry instead of adding one, such as for a filter typed letter by letter. */
+  readonly replace?: boolean | undefined;
+  /** State stored with the history entry. */
+  readonly state?: unknown;
+}
+
+type Updater = (current: Readonly<Record<string, unknown>>) => Readonly<Record<string, unknown>>;
+
 const useActiveRoute = <P extends string>(pattern: P, caller: string): ActiveRoute<P> | null => {
+  const router = useRouter(caller);
   const state = useStateContext(caller);
   const match = state.matches.findLast((candidate) => candidate.pattern === pattern);
+  const leaf = state.matches.at(-1);
   const { location } = state;
   return useMemo(() => {
-    if (match === undefined || location === null) {
+    if (match === undefined || leaf === undefined || location === null) {
       return null;
     }
     return {
@@ -233,8 +254,19 @@ const useActiveRoute = <P extends string>(pattern: P, caller: string): ActiveRou
       search: match.search as RouteSearch<RegisteredRouter, P>,
       pathname: location.pathname,
       hash: location.hash,
+      setSearch(update, options) {
+        const next = update as Updater | Readonly<Record<string, unknown>>;
+        // The page shown is the leaf's, so its pattern and params are kept, whichever level asks.
+        return (router.navigate as (to: string, target: object) => Promise<boolean>)(leaf.pattern, {
+          ...options,
+          params: leaf.params,
+          hash: location.hash,
+          search: (current: Readonly<Record<string, unknown>>) =>
+            typeof next === "function" ? next(current) : { ...current, ...next },
+        });
+      },
     };
-  }, [match, location]);
+  }, [router, match, leaf, location]);
 };
 
 /**

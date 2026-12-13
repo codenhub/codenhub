@@ -169,6 +169,42 @@ describe("useRoute and useMatch", () => {
     expect(JSON.parse(text())).toEqual({ pathname: "/a", search: { page: "2" } });
   });
 
+  it("sets search values on the page shown, keeping its params, fragment, and the values of other levels", async () => {
+    let fromLayout: ReturnType<typeof useRoute<"/users">> | undefined;
+    let fromPage: ReturnType<typeof useRoute<"/users/:id">> | undefined;
+    const Users = (): ReactNode => {
+      fromLayout = useRoute("/users");
+      return createElement(Outlet);
+    };
+    const Page = (): ReactNode => {
+      fromPage = useRoute("/users/:id");
+      return null;
+    };
+    provide([
+      route("/users", {
+        component: Users,
+        search: (params) => ({ q: params.get("q") ?? "" }),
+        children: [route("/:id", { component: Page, search: (params) => ({ page: Number(params.get("page") ?? 1) }) })],
+      }),
+    ]);
+    await go("/users/a%2Fb?page=3#top");
+    let done: Promise<boolean> = Promise.resolve(false);
+    await act(async () => {
+      done = fromLayout!.setSearch({ q: "ann" }, { replace: true });
+    });
+    expect(await done).toBe(true);
+    expect(navigation.currentEntry.url).toBe("https://app.test/users/a%2Fb?q=ann&page=3#top");
+    await act(async () => {
+      // Typed loosely: this file registers another route tree.
+      done = fromPage!.setSearch(((search: { page: number }) => ({ ...search, page: search.page - 2 })) as never);
+    });
+    expect(await done).toBe(true);
+    expect(navigation.historyUrls.slice(-2)).toEqual([
+      "https://app.test/users/a%2Fb?q=ann&page=3#top",
+      "https://app.test/users/a%2Fb?q=ann#top",
+    ]);
+  });
+
   it("throws router.inactive_route from useRoute, and returns null from useMatch, for a route that is not active", () => {
     const Inactive = probe(() => useRoute("/users/:id"));
     const Maybe = probe(() => useMatch("/users/:id"));

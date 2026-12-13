@@ -27,7 +27,9 @@ export type {
   RouterListener,
   RouterLocation,
   RouterState,
+  SearchUpdate,
   SearchValue,
+  SearchValues,
   TargetArgs,
   TargetOptions,
 } from "./types";
