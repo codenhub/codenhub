@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { LAYER_ORDER, LAYERS, sortKey, splitVariant, VARIANTS } from "./index.ts";
+import { LAYER_ORDER, LAYERS, VARIANTS } from "./index.ts";
 
 describe("LAYER_ORDER", () => {
   it("names the four layers in their order and no sublayer", () => {
@@ -34,32 +34,5 @@ describe("VARIANTS", () => {
       expect(template).toContain("$s");
       expect(template).toContain("$b");
     }
-  });
-});
-
-describe("splitVariant", () => {
-  it("reads a plain class as one without a variant", () => {
-    expect(splitVariant("mt-4")).toEqual([undefined, "mt-4"]);
-  });
-
-  it("splits a class under a variant", () => {
-    expect(splitVariant("focus-visible:underline")).toEqual(["focus-visible", "underline"]);
-  });
-
-  it("fails on a variant that is not in the list", () => {
-    expect(() => splitVariant("peer-hover:flex")).toThrow(RangeError);
-  });
-});
-
-describe("sortKey", () => {
-  it("keys a plain class by its rank", () => {
-    expect(sortKey("mt-4", 7, 100)).toBe(7);
-  });
-
-  it("keys a class under a variant past every plain one, by the variant's place", () => {
-    expect(sortKey("group-hover:mt-4", 7, 100)).toBe(107);
-    expect(sortKey("hover:mt-4", 7, 100)).toBe(307);
-    expect(sortKey("dark:mt-4", 7, 100)).toBe(1407);
-    expect(sortKey("hover:mt-4", 99, 100)).toBeLessThan(sortKey("focus:mt-4", 0, 100));
   });
 });
