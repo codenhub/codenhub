@@ -197,6 +197,8 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
   let allowed: string | null = null;
   // Whether the state hides the routes of its URL until their `redirect` hooks answer.
   let isHidden = false;
+  // The entry whose hooks are running, aborted when another starts.
+  let entering: AbortController | null = null;
 
   const toLocation = (url: URL): RouterLocation | null => {
     let pathname = url.pathname;
@@ -353,9 +355,16 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
   const enter = async (
     url: URL,
     kind: NavigationKind | undefined,
-    signal: AbortSignal,
     isNew: boolean,
+    navigationSignal?: AbortSignal,
   ): Promise<unknown> => {
+    // A newer entry, or the router stopping, ends this one, so a late hook answer neither shows a page the
+    // user left nor redirects them away from the one they went to.
+    const controller = new AbortController();
+    entering?.abort();
+    entering = controller;
+    navigationSignal?.addEventListener("abort", () => controller.abort(), { once: true });
+    const { signal } = controller;
     const location = toLocation(url);
     const found = location === null ? null : table.match(location.pathname);
     if (location !== null && found !== null) {
@@ -509,7 +518,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
       handler: async () => {
         // A new navigation asks the `redirect` hooks again, even for the page shown.
         allowed = null;
-        await enter(url, kind, event.signal, true);
+        await enter(url, kind, true, event.signal);
       },
     });
   };
@@ -527,7 +536,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     // Such as a fragment navigation, which the router leaves to the browser.
     const kind =
       event.navigationType === null ? undefined : kindOf(event.navigationType, event.from.index, entry?.index ?? 0);
-    void report(enter(new URL(url), kind, neverAborted(), false));
+    void report(enter(new URL(url), kind, false));
   };
 
   const onBeforeUnload = (event: BeforeUnloadEvent): void => {
@@ -559,7 +568,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
   const onHashChange = (): void => {
     const url = currentUrl();
     if (url !== null) {
-      void report(enter(url, undefined, neverAborted(), false));
+      void report(enter(url, undefined, false));
     }
   };
 
@@ -609,7 +618,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
         allowed = null;
         const url = currentUrl();
         if (url !== null) {
-          void report(enter(url, undefined, neverAborted(), true));
+          void report(enter(url, undefined, true));
         }
       }
       let isStopped = false;
@@ -627,6 +636,8 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
             navigation.removeEventListener("currententrychange", onEntryChange);
           }
           syncUnloadListener();
+          entering?.abort();
+          entering = null;
         }
       };
     },

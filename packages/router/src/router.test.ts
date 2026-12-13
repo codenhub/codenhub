@@ -1066,3 +1066,43 @@ describe("preload", () => {
     expect(preload).not.toHaveBeenCalled();
   });
 });
+
+describe("redirect after a newer navigation", () => {
+  const pending = () => {
+    let answer!: (target: string | null) => void;
+    const redirect = vi.fn(
+      () =>
+        new Promise<string | null>((resolve) => {
+          answer = resolve;
+        }),
+    );
+    return { redirect, answer: (target: string | null) => answer(target) };
+  };
+
+  it.each([null, "/login"])("ignores the first page's late answer %s once the user went elsewhere", async (target) => {
+    const guard = pending();
+    const tree = [route("/login", {}), route("/other", {}), route("/admin", { redirect: guard.redirect })] as const;
+    const { navigation, router, start } = setup({ routes: tree, url: "https://app.test/admin" });
+    start();
+    const signal = (guard.redirect.mock.calls[0] as unknown as [{ signal: AbortSignal }])[0].signal;
+    await expect(router.navigate("/other" as never)).resolves.toBe(true);
+    expect(signal.aborted).toBe(true);
+    guard.answer(target);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(router.getState().location?.pathname).toBe("/other");
+    expect(patternsOf(router.getState())).toEqual(["/other"]);
+    expect(navigation.historyUrls.at(-1)).toBe("https://app.test/other");
+  });
+
+  it("aborts a pending redirect when the router stops", () => {
+    const guard = pending();
+    const { router } = setup({
+      routes: [route("/admin", { redirect: guard.redirect })],
+      url: "https://app.test/admin",
+    });
+    const stop = router.start();
+    const signal = (guard.redirect.mock.calls[0] as unknown as [{ signal: AbortSignal }])[0].signal;
+    stop();
+    expect(signal.aborted).toBe(true);
+  });
+});

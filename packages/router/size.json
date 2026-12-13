@@ -23,9 +23,9 @@
         "createRouter": {
           "files": {
             "src/router.ts": {
-              "bytes": 6673,
+              "bytes": 6792,
               "declarations": {
-                "createRouter": 5469,
+                "createRouter": 5588,
                 "normalizeBasePath": 245,
                 "appendSearch": 232,
                 "omitDefaults": 201,
@@ -91,8 +91,8 @@
               "bytes": 26
             }
           },
-          "gzip": 4707,
-          "minified": 11603
+          "gzip": 4747,
+          "minified": 11722
         },
         "route": {
           "files": {
@@ -128,9 +128,9 @@
       },
       "files": {
         "src/router.ts": {
-          "bytes": 6726,
+          "bytes": 6845,
           "declarations": {
-            "createRouter": 5469,
+            "createRouter": 5588,
             "normalizeBasePath": 245,
             "appendSearch": 232,
             "omitDefaults": 201,
@@ -198,9 +198,9 @@
           "bytes": 72
         }
       },
-      "gzip": 4842,
-      "minified": 11872,
-      "sha256": "005dab28f1165cdb0d57a8053a470d101410e5860223e45937706c66f6f4a688"
+      "gzip": 4882,
+      "minified": 11991,
+      "sha256": "3e6af62e901e4201fd1a9ddadda4222f5e9c3c680071124f808e6d2d7cc0f41c"
     },
     "./react": {
       "exports": {
