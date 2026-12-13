@@ -7,9 +7,7 @@ import { asNavigation, FakeNavigation } from "./memory-navigation";
 import {
   Link,
   Outlet,
-  Route,
   RouterProvider,
-  Routes,
   useBlocker,
   useMatch,
   useNavigate,
@@ -563,83 +561,5 @@ describe("useNavigate", () => {
     await go("https://app.test/users/1");
     await go("https://app.test/users/2");
     expect(renders).toBe(before);
-  });
-});
-
-describe("Routes", () => {
-  it("renders JSX routes, reading through fragments", async () => {
-    render(
-      createElement(
-        Routes,
-        null,
-        createElement(
-          Route,
-          { path: "/", component: Layout },
-          createElement(
-            Fragment,
-            null,
-            createElement(Route, { path: "/", component: Home }),
-            createElement(Route, { path: "/about", component: () => "about" }),
-          ),
-        ),
-      ),
-    );
-    expect(text()).toBe("layout:home");
-    await go("/about");
-    expect(text()).toBe("layout:about");
-  });
-
-  it("applies basePath", () => {
-    navigation = new FakeNavigation("https://app.test/app");
-    vi.stubGlobal("navigation", asNavigation(navigation));
-    render(createElement(Routes, { basePath: "/app" }, createElement(Route, { path: "/", component: Home })));
-    expect(text()).toBe("home");
-  });
-
-  it("keeps its router while the routes stay the same, and creates a new one when they change", () => {
-    const add = vi.spyOn(navigation, "addEventListener");
-    const routes = (extra: boolean): ReactNode =>
-      createElement(
-        Routes,
-        null,
-        createElement(Route, { path: "/", component: Home }),
-        extra ? createElement(Route, { path: "/extra", component: Home }) : null,
-      );
-    render(routes(false));
-    const starts = add.mock.calls.filter(([type]) => type === "navigate").length;
-    render(routes(false));
-    expect(add.mock.calls.filter(([type]) => type === "navigate")).toHaveLength(starts);
-    render(routes(true));
-    expect(add.mock.calls.filter(([type]) => type === "navigate")).toHaveLength(starts + 1);
-  });
-
-  it("renders the new routes from the first render after they change, never the old ones", () => {
-    const rendered: string[] = [];
-    const page = (name: string) => (): ReactNode => {
-      rendered.push(name);
-      return name;
-    };
-    const First = page("first");
-    const Second = page("second");
-    render(createElement(Routes, null, createElement(Route, { path: "/", component: First })));
-    rendered.length = 0;
-    render(createElement(Routes, null, createElement(Route, { path: "/", component: Second })));
-    expect(rendered).not.toContain("first");
-    expect(text()).toBe("second");
-  });
-
-  it.each([
-    ["a string", "text"],
-    ["another element", createElement("div")],
-  ])("throws router.invalid_route for a child that is %s", (_name, child) => {
-    expect(() => render(createElement(Routes, null, child))).toThrow(
-      expect.objectContaining({ code: "router.invalid_route" }),
-    );
-  });
-
-  it("throws router.invalid_route when a Route is rendered on its own", () => {
-    expect(() => render(createElement(Route, { path: "/" }))).toThrow(
-      expect.objectContaining({ code: "router.invalid_route" }),
-    );
   });
 });

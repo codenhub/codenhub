@@ -8,7 +8,7 @@ export type RouterErrorCode =
   | "router.invalid_target"
   /** `useRoute` was called for a route that is not part of the active match. */
   | "router.inactive_route"
-  /** A React binding was used outside `RouterProvider` or `Routes`. */
+  /** A React binding was used outside `RouterProvider`. */
   | "router.missing_provider"
   /** The browser has no Navigation API, so the router cannot handle navigation. */
   | "router.unsupported_browser";

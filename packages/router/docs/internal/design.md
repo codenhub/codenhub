@@ -12,13 +12,13 @@ This design replaces the 0.0.x API (`createRouter().on()`, `notFound()`, `data-r
 
 ## Entry points
 
-| Import path                | Contents                                                                                                                                                            |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@codenhub/router`         | Framework-free core: `createRouter`, `route`, matching, href building, navigation, blocking, `RouterError`, `routerErrors`.                                         |
-| `@codenhub/router/react`   | React bindings: `RouterProvider`, `Outlet`, `Link`, `useRoute`, `useMatch`, `useRouterState`, `usePendingLocation`, `useNavigate`, `useBlocker`, `Routes`, `Route`. |
-| `@codenhub/router/testing` | `createMemoryNavigation`, an in-memory Navigation API for component tests in jsdom.                                                                                 |
+| Import path                | Contents                                                                                                                                         |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `@codenhub/router`         | Framework-free core: `createRouter`, `route`, matching, href building, navigation, blocking, `RouterError`, `routerErrors`.                      |
+| `@codenhub/router/react`   | React bindings: `RouterProvider`, `Outlet`, `Link`, `useRoute`, `useMatch`, `useRouterState`, `usePendingLocation`, `useNavigate`, `useBlocker`. |
+| `@codenhub/router/testing` | `createMemoryNavigation`, an in-memory Navigation API for component tests in jsdom.                                                              |
 
-React is an optional peer dependency, as in `@codenhub/error`. The package is marked `"sideEffects": false`, so an app drops every export it does not import, including `Routes` and `Route`.
+React is an optional peer dependency, as in `@codenhub/error`. The package is marked `"sideEffects": false`, so an app drops every export it does not import.
 
 Rejected: React only, which gives up the vanilla and other-framework cases the package exists to answer. Rejected: React and Svelte bindings at once, which doubles the binding work before one binding has a real consumer; a Svelte binding is additive later.
 
@@ -55,9 +55,9 @@ declare module "@codenhub/router" {
 - **Lazy routes need no API.** `component: lazy(() => import("./User"))` works because navigations render in a transition.
 - **File-based routing is possible but not planned.** If added, it would be a build plugin that generates a route tree file of `route()` calls, so it would cost nothing at runtime and keep the types.
 
-### JSX routes
+### No JSX routes
 
-`<Routes><Route path="/users/:id" component={User} /></Routes>`, from `@codenhub/router/react`, collects its children into the same route tree at render time, for apps that prefer declaring routes in JSX. Routes declared this way are not typed: TypeScript cannot see routes that exist only at render time, so `Link` accepts any string and params are `Record<string, string>`. The public docs state this cost where they present `Routes`.
+Routes are declared only with `route()`. Rejected: `<Routes>` and `<Route>` elements, which 0.1.0 shipped. Routes that exist only at render time cannot be typed, so every `Link`, hook, and `navigate` in an app that used them accepted any string, giving up the type safety the package is built around; the router was created again whenever the element tree changed, losing its state; and every guide had to say which of two styles it used. No consumer had adopted them.
 
 ## Matching
 

@@ -6,7 +6,7 @@ order: 2
 
 # Use the router with React
 
-`@codenhub/router/react` renders the routes you declared and gives components typed access to them. `Link`, `Outlet`, and the hooks `useRoute`, `useMatch`, `useNavigate`, and `useBlocker` must be rendered inside `RouterProvider` or `Routes`; outside them, they throw a `RouterError` with the code `router.missing_provider`. A `Route` belongs inside `Routes` and throws `router.invalid_route` anywhere else.
+`@codenhub/router/react` renders the routes you declared and gives components typed access to them. `Link`, `Outlet`, and the hooks `useRoute`, `useMatch`, `useNavigate`, and `useBlocker` must be rendered inside `RouterProvider`; outside it, they throw a `RouterError` with the code `router.missing_provider`.
 
 ## Rendering routes
 
@@ -192,30 +192,6 @@ Each navigation's transition is named after how it moved through the history: `n
 ```
 
 React renders navigations that overlap together, with the names of all of them, and a `<ViewTransition>` picks the first name it maps. So when the user clicks a link to a lazy page and presses Back before it loads, the page animates as `navigation-push`, not `navigation-back`. It is the price of not making anyone wait.
-
-## Routes as JSX
-
-If you'd rather declare routes in JSX, `<Routes>` and `<Route>` do that:
-
-```tsx
-import { Route, Routes } from "@codenhub/router/react";
-
-createRoot(root).render(
-  <Routes>
-    <Route path="/" component={Layout}>
-      <Route path="/" component={Home} />
-      <Route path="/notes" component={NotesLayout}>
-        <Route path="/" component={PickANote} />
-        <Route path="/:id" component={Note} />
-      </Route>
-    </Route>
-  </Routes>,
-);
-```
-
-The trade-off is typing: TypeScript cannot read a route tree out of JSX, so with JSX routes, `<Link>`, `useRoute`, and `navigate` accept any pattern and type params and search values loosely. There are no `search` functions either. The other rules are the same: the patterns, the ranking, and the `router.invalid_route` errors when a route is not valid. `<Routes>` also takes a `basePath`.
-
-`<Routes>` creates a router from its children and creates a new one when they change. Pass components defined outside render, as above. An inline `component={() => <Home />}` is a new function every render and rebuilds the router each time, which is a lot of routers for one page. `<Route>` must sit inside `<Routes>` or another `<Route>`: rendered anywhere else, or holding a child that is not a `<Route>` (fragments are fine), it throws `router.invalid_route`.
 
 ## Testing components
 

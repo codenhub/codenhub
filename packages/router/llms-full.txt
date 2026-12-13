@@ -75,7 +75,7 @@ Links are plain `<a href>` elements: the router takes over clicks through the br
 
 - [Documentation overview](docs/index.md): what the router does and the reading path.
 - [Routes](docs/routes.md): patterns, params, search values, layouts, and how a URL picks its route.
-- [React](docs/react.md): rendering routes, links, hooks, lazy routes, JSX routes, and testing components with `@codenhub/router/testing`.
+- [React](docs/react.md): rendering routes, links, hooks, lazy routes, and testing components with `@codenhub/router/testing`.
 - [Navigation and blocking](docs/navigation.md): navigating from code, base paths, unsaved-changes prompts, and using the core without React.
 - [Reference](docs/reference/index.md): every export.
 
@@ -88,7 +88,6 @@ Links are plain `<a href>` elements: the router takes over clicks through the br
 ## Notes
 
 - Params and search values come from the URL, so they are user input. Validate them in the route's `search` function or where you use them, and never put them into HTML unescaped.
-- Routes declared as JSX with `<Routes>` and `<Route>` are not typed; use `route()` and `Register` for typed links and hooks.
 
 ## License
 
@@ -163,7 +162,7 @@ createRoot(document.querySelector("#root")!).render(<RouterProvider router={rout
 ## Reading path
 
 1. [Routes](docs/routes.md): writing patterns with params, optional parts, and splats; nesting layouts; typing search values; and how the router picks a route when several could match.
-2. [React](docs/react.md): rendering routes, reading params and search values with hooks, links, lazy routes, and the untyped JSX way of declaring routes.
+2. [React](docs/react.md): rendering routes, reading params and search values with hooks, links, and lazy routes.
 3. [Navigation and blocking](docs/navigation.md): navigating from code, building URLs, apps that live under a base path, warning about unsaved changes, and using the core without React.
 4. [Reference](docs/reference/index.md): every export, generated from the source.
 
@@ -254,7 +253,7 @@ If you'd rather show an in-app "not found" page, declare a splat route for it, s
 
 # Use the router with React
 
-`@codenhub/router/react` renders the routes you declared and gives components typed access to them. `Link`, `Outlet`, and the hooks `useRoute`, `useMatch`, `useNavigate`, and `useBlocker` must be rendered inside `RouterProvider` or `Routes`; outside them, they throw a `RouterError` with the code `router.missing_provider`. A `Route` belongs inside `Routes` and throws `router.invalid_route` anywhere else.
+`@codenhub/router/react` renders the routes you declared and gives components typed access to them. `Link`, `Outlet`, and the hooks `useRoute`, `useMatch`, `useNavigate`, and `useBlocker` must be rendered inside `RouterProvider`; outside it, they throw a `RouterError` with the code `router.missing_provider`.
 
 ## Rendering routes
 
@@ -440,30 +439,6 @@ Each navigation's transition is named after how it moved through the history: `n
 ```
 
 React renders navigations that overlap together, with the names of all of them, and a `<ViewTransition>` picks the first name it maps. So when the user clicks a link to a lazy page and presses Back before it loads, the page animates as `navigation-push`, not `navigation-back`. It is the price of not making anyone wait.
-
-## Routes as JSX
-
-If you'd rather declare routes in JSX, `<Routes>` and `<Route>` do that:
-
-```tsx
-import { Route, Routes } from "@codenhub/router/react";
-
-createRoot(root).render(
-  <Routes>
-    <Route path="/" component={Layout}>
-      <Route path="/" component={Home} />
-      <Route path="/notes" component={NotesLayout}>
-        <Route path="/" component={PickANote} />
-        <Route path="/:id" component={Note} />
-      </Route>
-    </Route>
-  </Routes>,
-);
-```
-
-The trade-off is typing: TypeScript cannot read a route tree out of JSX, so with JSX routes, `<Link>`, `useRoute`, and `navigate` accept any pattern and type params and search values loosely. There are no `search` functions either. The other rules are the same: the patterns, the ranking, and the `router.invalid_route` errors when a route is not valid. `<Routes>` also takes a `basePath`.
-
-`<Routes>` creates a router from its children and creates a new one when they change. Pass components defined outside render, as above. An inline `component={() => <Home />}` is a new function every render and rebuilds the router each time, which is a lot of routers for one page. `<Route>` must sit inside `<Routes>` or another `<Route>`: rendered anywhere else, or holding a child that is not a `<Route>` (fragments are fine), it throws `router.invalid_route`.
 
 ## Testing components
 

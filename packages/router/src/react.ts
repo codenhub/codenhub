@@ -5,11 +5,8 @@
  */
 
 import {
-  Children,
   createContext,
   createElement,
-  Fragment,
-  isValidElement,
   startTransition,
   useContext,
   useEffect,
@@ -29,9 +26,7 @@ import * as React from "react";
 import { isEqual } from "./equal";
 import { RouterError } from "./errors";
 import type { PathParams } from "./pattern";
-import { createRouter, route } from "./router";
 import type {
-  AnyRoute,
   AnyRouter,
   BlockedNavigation,
   Blocker,
@@ -65,7 +60,7 @@ const PendingContext = createContext<RouterLocation | null | undefined>(undefine
 const LevelContext = createContext(-1);
 
 const missingProvider = (caller: string): RouterError =>
-  new RouterError("router.missing_provider", `${caller} must be rendered inside <RouterProvider> or <Routes>.`);
+  new RouterError("router.missing_provider", `${caller} must be rendered inside <RouterProvider>.`);
 
 const useRouter = (caller: string): AnyRouter => {
   const router = useContext(RouterContext);
@@ -207,7 +202,7 @@ export function RouterProvider({ router }: RouterProviderProps): ReactNode {
 /**
  * Renders the active child of the route whose component renders it, or nothing when the route is the leaf.
  *
- * @throws {RouterError} `router.missing_provider` outside `RouterProvider` or `Routes`.
+ * @throws {RouterError} `router.missing_provider` outside `RouterProvider`.
  */
 export function Outlet(): ReactNode {
   const state = useStateContext("<Outlet>");
@@ -276,7 +271,7 @@ export function useMatch<P extends RoutePattern>(pattern: P): ActiveRoute<P> | n
  * document title built from route options. It follows the routes on screen, so it changes together with them.
  *
  * @returns The state: `location`, `matches` from the root route to the leaf, and the held navigation as `blocked`.
- * @throws {RouterError} `router.missing_provider` outside `RouterProvider` or `Routes`.
+ * @throws {RouterError} `router.missing_provider` outside `RouterProvider`.
  */
 export function useRouterState(): RouterState {
   return useStateContext("useRouterState()");
@@ -288,7 +283,7 @@ export function useRouterState(): RouterState {
  * `transition-delay`, to keep it from flashing.
  *
  * @returns The location being navigated to, or `null` when the route on screen is the current one.
- * @throws {RouterError} `router.missing_provider` outside `RouterProvider` or `Routes`.
+ * @throws {RouterError} `router.missing_provider` outside `RouterProvider`.
  */
 export function usePendingLocation(): RouterLocation | null {
   const location = useContext(PendingContext);
@@ -301,7 +296,7 @@ export function usePendingLocation(): RouterLocation | null {
 /**
  * Returns the router's `navigate`.
  *
- * @throws {RouterError} `router.missing_provider` outside `RouterProvider` or `Routes`.
+ * @throws {RouterError} `router.missing_provider` outside `RouterProvider`.
  */
 export function useNavigate(): RegisteredRouter["navigate"] {
   return useRouter("useNavigate()").navigate as RegisteredRouter["navigate"];
@@ -416,7 +411,7 @@ const isPlainClick = (event: MouseEvent<HTMLAnchorElement>): boolean =>
  * tab or copied works as a plain one. Sets `aria-current="page"` while its pathname is the current one.
  *
  * @throws {RouterError} `router.invalid_target` when the href cannot be built, and `router.missing_provider`
- *   outside `RouterProvider` or `Routes`.
+ *   outside `RouterProvider`.
  */
 export function Link<P extends RouteTarget>(props: LinkProps<P>): ReactNode {
   const { to, params, search, hash, replace, state, onClick, ...anchor } = props as LinkProps<string>;
@@ -444,89 +439,4 @@ export function Link<P extends RouteTarget>(props: LinkProps<P>): ReactNode {
       void router.navigate(to, { params, search, hash, replace, state });
     },
   });
-}
-
-/** Props of {@link Route}. */
-export interface RouteProps {
-  /** The pattern, relative to the parent `<Route>`. */
-  readonly path: string;
-  /** The component rendered for this route. */
-  readonly component?: ComponentType;
-  /** Child `<Route>` elements. */
-  readonly children?: ReactNode;
-}
-
-/**
- * Declares a route inside {@link Routes}. It renders nothing itself; `Routes` reads it.
- *
- * @throws {RouterError} `router.invalid_route` when rendered anywhere but inside `Routes` or another `Route`.
- */
-export function Route(_props: RouteProps): ReactNode {
-  throw new RouterError("router.invalid_route", "<Route> must be a child of <Routes> or of another <Route>.");
-}
-
-const collectRoutes = (children: ReactNode): AnyRoute[] =>
-  Children.toArray(children).flatMap((child): AnyRoute[] => {
-    if (!isValidElement(child)) {
-      throw new RouterError("router.invalid_route", "<Routes> and <Route> may only hold <Route> elements.");
-    }
-    const element = child as ReactElement<RouteProps & { children?: ReactNode }>;
-    if (element.type === Fragment) {
-      return collectRoutes(element.props.children);
-    }
-    if (element.type !== Route) {
-      throw new RouterError("router.invalid_route", "<Routes> and <Route> may only hold <Route> elements.");
-    }
-    const { path, component, children: nested } = element.props;
-    const childRoutes = collectRoutes(nested);
-    return [
-      route(path, {
-        ...(component === undefined ? {} : { component }),
-        ...(childRoutes.length === 0 ? {} : { children: childRoutes }),
-      }),
-    ];
-  });
-
-const isSameTree = (a: readonly AnyRoute[], b: readonly AnyRoute[]): boolean =>
-  a.length === b.length &&
-  a.every((left, index) => {
-    const right = b[index];
-    return (
-      right !== undefined &&
-      left.pattern === right.pattern &&
-      left.options.component === right.options.component &&
-      isSameTree(left.options.children ?? [], right.options.children ?? [])
-    );
-  });
-
-/** Props of {@link Routes}. */
-export interface RoutesProps {
-  /**
-   * The path the app lives under, such as `/app`.
-   *
-   * @defaultValue `""`, the whole origin
-   */
-  readonly basePath?: string;
-  /** The `<Route>` elements. */
-  readonly children?: ReactNode;
-}
-
-/**
- * Declares routes as JSX and renders them, as `RouterProvider` does for a router. These routes are not
- * typed: `Link` and the hooks accept any pattern. The router is created again when the routes change.
- *
- * @throws {RouterError} `router.invalid_route` when a route is not valid, as `createRouter` checks, or a
- *   child is not a `<Route>`.
- */
-export function Routes({ basePath = "", children }: RoutesProps): ReactNode {
-  const routes = collectRoutes(children);
-  const current = useRef<{ routes: AnyRoute[]; basePath: string; router: AnyRouter } | null>(null);
-  if (
-    current.current === null ||
-    current.current.basePath !== basePath ||
-    !isSameTree(current.current.routes, routes)
-  ) {
-    current.current = { routes, basePath, router: createRouter({ routes, basePath }) };
-  }
-  return createElement(RouterProvider, { router: current.current.router });
 }
