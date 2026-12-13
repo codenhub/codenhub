@@ -79,10 +79,20 @@ const appendSearch = (params: URLSearchParams, key: string, value: SearchValue, 
     return;
   }
   if (typeof value === "object") {
-    throw new RouterError(
-      "router.invalid_target",
-      `Cannot build a URL for "${pattern}": the search value "${key}" is an object.`,
-    );
+    // Such as a `Date`, written as its ISO string, or a Temporal value.
+    const { toJSON } = value as { toJSON?: unknown };
+    const written: unknown = typeof toJSON === "function" ? toJSON.call(value) : value;
+    if (written === null) {
+      return;
+    }
+    if (typeof written !== "string") {
+      throw new RouterError(
+        "router.invalid_target",
+        `Cannot build a URL for "${pattern}": the search value "${key}" is an object without a toJSON() that returns a string.`,
+      );
+    }
+    params.append(key, written);
+    return;
   }
   params.append(key, String(value));
 };

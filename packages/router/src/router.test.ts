@@ -498,8 +498,25 @@ describe("href", () => {
     expect(() => untyped.href("/s", { search: { a: {} as never } })).toThrow(
       expect.objectContaining({
         code: "router.invalid_target",
-        message: 'Cannot build a URL for "/s": the search value "a" is an object.',
+        message:
+          'Cannot build a URL for "/s": the search value "a" is an object without a toJSON() that returns a string.',
       }),
+    );
+  });
+
+  it("writes an object with toJSON(), such as a Date, as what it returns, and leaves out a null result", () => {
+    const untyped = createRouter({ routes: [route("/s")] as AnyRoute[] });
+    expect(untyped.href("/s", { search: { from: new Date(0), to: new Date(Number.NaN) } })).toBe(
+      "/s?from=1970-01-01T00%3A00%3A00.000Z",
+    );
+  });
+
+  it("leaves out a Date equal to the route's default, and spreads the current values back", () => {
+    const epoch = (params: URLSearchParams): { from: Date } => ({ from: new Date(params.get("from") ?? 0) });
+    const current = createRouter({ routes: [route("/s", { search: epoch })] });
+    expect(current.href("/s", { search: { from: new Date(0) } })).toBe("/s");
+    expect(current.href("/s", { search: (search) => ({ ...search, from: new Date(1) }) })).toBe(
+      "/s?from=1970-01-01T00%3A00%3A00.001Z",
     );
   });
 

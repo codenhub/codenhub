@@ -141,8 +141,19 @@ export interface Register {}
 /** The router declared through {@link Register}, or an untyped router when none is. */
 export type RegisteredRouter = Register extends { router: infer R extends AnyRouter } ? R : AnyRouter;
 
-/** A value `search` accepts when building a URL; arrays become repeated keys, and `undefined` and `null` are left out. */
-export type SearchValue = string | number | boolean | bigint | null | undefined | readonly SearchValue[];
+/**
+ * A value `search` accepts when building a URL. Arrays become repeated keys, `undefined` and `null` are left out,
+ * and an object is written as what its `toJSON()` returns, such as a `Date` as its ISO string.
+ */
+export type SearchValue =
+  | string
+  | number
+  | boolean
+  | bigint
+  | null
+  | undefined
+  | { toJSON(): string | null }
+  | readonly SearchValue[];
 
 type SearchInput<T> = [T] extends [SearchValue] ? T : SearchValue;
 

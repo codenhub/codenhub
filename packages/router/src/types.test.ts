@@ -80,9 +80,24 @@ describe("route types", () => {
 
   it("types a search value as the route's own value, and any search value when the route's is not one", () => {
     const typed = createRouter({
-      routes: [route("/d", { search: () => ({ page: 1, tags: [] as string[], from: new Date() }) })],
+      routes: [
+        route("/d", {
+          search: () => ({ page: 1, tags: [] as string[], from: new Date(), seen: new Set<string>() }),
+        }),
+      ],
     });
-    expectTypeOf(typed.href("/d", { search: { page: 2, tags: ["a"], from: "2026-01-01" } })).toEqualTypeOf<string>();
+    expectTypeOf(
+      typed.href("/d", { search: { page: 2, tags: ["a"], from: new Date(), seen: "a" } }),
+    ).toEqualTypeOf<string>();
+    // A value written through `toJSON()`, such as a Date, spreads back from the current values.
+    expectTypeOf(
+      typed.href("/d", { search: (current) => ({ page: current.page + 1, from: current.from }) }),
+    ).toEqualTypeOf<string>();
+    const rejected = (): void => {
+      // @ts-expect-error -- `from` is a Date.
+      typed.href("/d", { search: { from: "2026-01-01" } });
+    };
+    expectTypeOf(rejected).toBeFunction();
   });
 
   it("types a search function by the target route's current values", () => {
