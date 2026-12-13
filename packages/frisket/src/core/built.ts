@@ -1,7 +1,6 @@
-import path from "node:path";
-
-import { type Source, stylesheetOf } from "./source.ts";
-import { type Inside, namesIn } from "./tree.ts";
+import { type Inside, namesIn } from "../tree.ts";
+import type { Paths } from "./paths.ts";
+import { type Source, stylesheetOf } from "./stylesheet.ts";
 
 /* Class names a project builds at runtime, as `` `size-${size}` ``, which no
    file writes whole, so their rules go. Each start a file builds a name from
@@ -42,7 +41,7 @@ export function addBuilt(built: Built, file: string, prefixes: Iterable<string> 
 /**
  * A notice for each start of a class name the project builds at runtime whose classes, in a `css()`
  * stylesheet, lost rules: `found` holds each source's classes found, `inside` the names `keep` keeps
- * everything inside of, and files are named relative to `cwd`.
+ * everything inside of, and files are named relative to `cwd`, as `paths` reads them.
  */
 export function builtNotices(
   built: ReadonlyMap<string, ReadonlySet<string>>,
@@ -50,6 +49,7 @@ export function builtNotices(
   found: ReadonlyMap<Source, ReadonlySet<string>>,
   inside: Inside | undefined,
   cwd: string,
+  paths: Paths,
 ): string[] {
   const notices: string[] = [];
   // The classes named by a selector the trim removed, per stylesheet, read once and only when needed.
@@ -91,16 +91,23 @@ export function builtNotices(
       }
     }
     if (dropped.size > 0) {
-      notices.push(noticeOf(prefix, [...dropped].toSorted(), [...built.get(prefix)!], cwd));
+      notices.push(
+        noticeOf(prefix, [...dropped].toSorted(), [...built.get(prefix)!], (file) => paths.relative(cwd, file)),
+      );
     }
   }
 
   return notices;
 }
 
-function noticeOf(prefix: string, dropped: readonly string[], files: readonly string[], cwd: string): string {
+function noticeOf(
+  prefix: string,
+  dropped: readonly string[],
+  files: readonly string[],
+  relative: (file: string) => string,
+): string {
   const named = files
-    .map((file) => path.relative(cwd, file).replaceAll("\\", "/") || file)
+    .map((file) => relative(file).replaceAll("\\", "/") || file)
     .toSorted()
     .slice(0, FILES);
   const where =

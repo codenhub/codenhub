@@ -7,6 +7,7 @@ import type { Alias, AliasOptions, HtmlTagDescriptor, Logger, Plugin, ViteDevSer
 
 import { Claims } from "../claims.ts";
 import { expandCompose, hasCompose } from "../compose.ts";
+import { realPathOf } from "../host.ts";
 import { isModuleFile } from "../modules.ts";
 import { readOptions } from "../plugins/options.ts";
 import { type FileEvent, globBase, ProjectScan } from "../plugins/scan.ts";
@@ -51,7 +52,13 @@ interface ModuleGraphOf<Module> {
  */
 export function frisket(config: Config): Plugin {
   const { sources, content, keep, languages, dropUnreferenced, report } = readOptions(LABEL, config);
-  const claims = new Claims(sources, { isMentioning: dropUnreferenced.size > 0, languages, kept: keep.classes });
+  const claims = new Claims(sources, {
+    isMentioning: dropUnreferenced.size > 0,
+    languages,
+    kept: keep.classes,
+    paths: path,
+    realPath: realPathOf,
+  });
   const modules: OwnModule[] = sources.flatMap((source) =>
     "module" in source.delivery ? [{ source, name: source.delivery.module, id: cssIdOf(source.delivery.module) }] : [],
   );

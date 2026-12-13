@@ -1,0 +1,215 @@
+/* The build shared by `frisket build`, `build()` and `frisket/browser`: the
+   scan and the trim from text, with no file system. Each caller hands it the
+   files to read and a host that says how paths read, so the command reads
+   from disk and the browser reads only what it is given. */
+
+import type { RemovedSelector } from "../check.ts";
+import { Claims, cssOf, foundIn, HEAD, type Shown, shownByKeep } from "../claims.ts";
+import { addReads } from "../modules.ts";
+import { languagesOf } from "../readers.ts";
+import type { Kept } from "../savings.ts";
+import { type Found, format, type OnDrop, parse } from "../tree.ts";
+import { dropUnreferenced, kindsOf, type UnreferencedKind } from "../unreferenced.ts";
+import { addBuilt, type Built, builtNotices } from "./built.ts";
+import type { Paths } from "./paths.ts";
+import { rebase } from "./rebase.ts";
+import { collectInto, type DroppedSelector, type Report, reportOf } from "./report.ts";
+import { type CheckedConfig, loadStylesheets, type Source, stylesheetOf } from "./stylesheet.ts";
+
+/** How a build reads paths where it runs. */
+export interface Host {
+  readonly paths: Paths;
+  /** A file as the system resolves it, so one named by two spellings is one file. */
+  realPath(file: string): string;
+  /** The file an import a source replaces names, when it names one, for rewriting its relative paths. */
+  fileOf(specifier: string): string | undefined;
+}
+
+/** A file to read for classes, with its text. */
+export interface Content {
+  readonly file: string;
+  readonly text: string;
+}
+
+export interface ScanOptions {
+  /** The folder files are named relative to, in notices. */
+  cwd: string;
+  /** The files to read, asked for once the stylesheets are loaded, so a stylesheet's failure comes first. */
+  contents: () => Iterable<Content>;
+  host: Host;
+}
+
+/** Told what each file a scan read showed, with its text. */
+export type OnFile = (file: string, text: string, shown: Shown) => void | Promise<void>;
+
+/** Minifies the stylesheet, or returns it with the notice to report. */
+export type Minify = (css: string) => Promise<{ css: string; notice: string | undefined }>;
+
+/**
+ * Builds the stylesheet: the head comment, then each source's CSS in the configuration's order,
+ * minified with `minify` when given and laid out one declaration to a line otherwise.
+ */
+export async function buildCss(
+  config: CheckedConfig,
+  options: ScanOptions & {
+    /** The output, resolved, which a plain stylesheet's relative paths are rewritten to reach from. */
+    output: string | undefined;
+    minify: Minify | undefined;
+    /** Whether to note what is removed, for the report. */
+    isReporting: boolean;
+    /** Where to note each selector removed, with nesting resolved, for `check`. */
+    removed?: RemovedSelector[];
+  },
+): Promise<{
+  css: string;
+  report: Report | undefined;
+  notices: readonly string[];
+  /** How much of each plain stylesheet the trim kept. */
+  kept: readonly Kept[];
+}> {
+  const { output, host } = options;
+  const notices: string[] = [];
+  const { keep, classes, names, built, found, kinds } = await scanProject(config, options, undefined, (notice) =>
+    notices.push(notice),
+  );
+
+  notices.push(...builtNotices(built, config.sources, classes, found.inside, options.cwd, host.paths));
+  const isDropping = kinds.size > 0;
+
+  const written: string[] = [];
+  const selectors: DroppedSelector[] = [];
+
+  for (const source of config.sources) {
+    const report = options.isReporting ? collectInto(selectors, source.name) : undefined;
+    const { removed } = options;
+    const onDrop: OnDrop | undefined =
+      removed === undefined
+        ? report
+        : (selector, missing, resolved) => {
+            report?.(selector, missing, resolved);
+            removed.push({ source: source.name, selector: resolved, missing });
+          };
+    // oxlint-disable-next-line no-await-in-loop -- one source at a time, so a failure names the first that failed
+    const css = await cssOf(source, classes.get(source)!, found, undefined, onDrop);
+    // A plain stylesheet's relative paths, rewritten to reach the same files from the output.
+    const { replaces } = source.delivery as { replaces?: readonly string[] };
+    const from = replaces?.map((specifier) => host.fileOf(specifier)).find(Boolean);
+
+    written.push(from === undefined || output === undefined ? css : rebase(css, from, output, undefined, host.paths));
+  }
+
+  const unreferenced = isDropping
+    ? dropUnreferenced(written, names, keep.patterns, kinds)
+    : { sheets: written, dropped: [] };
+  const body = unreferenced.sheets.join("");
+  const encoder = new TextEncoder();
+  const kept = config.sources.flatMap((source, index) => {
+    const sheet = stylesheetOf(source);
+
+    return sheet === undefined
+      ? []
+      : [{ file: sheet.file, before: sheet.bytes(), after: encoder.encode(unreferenced.sheets[index]!).length }];
+  });
+  const minified =
+    options.minify === undefined ? { css: format(parse(body)), notice: undefined } : await options.minify(body);
+
+  if (minified.notice !== undefined) {
+    notices.push(minified.notice);
+  }
+
+  return {
+    css: `${HEAD}\n${minified.css}`,
+    report: options.isReporting ? reportOf(selectors, unreferenced.dropped) : undefined,
+    notices,
+    kept,
+  };
+}
+
+/* Checked here, so a mistake reads as one rather than as a file read wrongly. */
+export function checkFiles(files: unknown): readonly { path: string; text: string }[] {
+  if (!Array.isArray(files)) {
+    throw new TypeError("build(): files is not a list of { path, text }.");
+  }
+  files.forEach((file: unknown, index) => {
+    const { path: name, text } = (file ?? {}) as { path?: unknown; text?: unknown };
+
+    if (typeof name !== "string" || name.trim() === "") {
+      throw new TypeError(`build(): files[${index}] needs a path, the file's name, which picks how its text is read.`);
+    }
+    if (typeof text !== "string") {
+      throw new TypeError(`build(): files[${index}] needs a text, the file's content as a string.`);
+    }
+  });
+
+  return files as readonly { path: string; text: string }[];
+}
+
+/* Loads the stylesheets and reads the project's files, telling `onFile`, when
+   given, what each file showed. */
+export async function scanProject(
+  config: CheckedConfig,
+  options: ScanOptions,
+  onFile?: OnFile,
+  onNotice?: (notice: string) => void,
+): Promise<{
+  keep: Shown;
+  classes: Map<Source, Set<string>>;
+  names: Set<string>;
+  built: Built;
+  found: Found;
+  claims: Claims;
+  kinds: ReadonlySet<UnreferencedKind>;
+}> {
+  await loadStylesheets(config.sources, onNotice);
+
+  const contents = options.contents();
+  const keep = shownByKeep(config.keep ?? [], "the config");
+  const kinds = kindsOf(config.dropUnreferenced);
+  const claims = new Claims(config.sources, {
+    isMentioning: kinds.size > 0,
+    languages: languagesOf(config.languages ?? {}, "the config"),
+    kept: keep.classes,
+    paths: options.host.paths,
+    realPath: options.host.realPath,
+  });
+  const { classes, names, built } = await findUsed(claims, contents, keep, onFile);
+
+  return { keep, classes, names, built, found: foundIn(names, keep.patterns, keep.inside), claims, kinds };
+}
+
+/* The classes each source claimed in the files, and the elements, ids, and
+   attributes they name. A
+   file that starts with this command's head, which an earlier build wrote, or
+   that a source takes for a copy of its own, names every class it holds, so it
+   is not read. */
+async function findUsed(
+  claims: Claims,
+  contents: Iterable<Content>,
+  keep: Shown,
+  onFile?: OnFile,
+): Promise<{ classes: Map<Source, Set<string>>; names: Set<string>; built: Built }> {
+  const classes = new Set(keep.classes);
+  const names = new Set(keep.names);
+  const built: Built = new Map();
+  const modules = new Map<Source, Set<string> | "all">();
+
+  // One file at a time, so a broad glob holds only the file being read and what was found so far.
+  for (const { file, text } of contents) {
+    // oxlint-disable-next-line no-await-in-loop -- one file at a time, as the loop reads them
+    const shown = await claims.read(file, text);
+
+    // oxlint-disable-next-line no-await-in-loop -- as above
+    await onFile?.(file, text, shown);
+
+    for (const name of shown.classes) {
+      classes.add(name);
+    }
+    for (const name of shown.names) {
+      names.add(name);
+    }
+    addBuilt(built, file, shown.prefixes);
+    addReads(modules, shown.modules);
+  }
+
+  return { classes: claims.split(classes, keep.patterns, modules), names, built };
+}

@@ -1,6 +1,6 @@
 import { checkConfig, MIN_NODE_MAJOR, type Shown, shownByKeep } from "../claims.ts";
 import { type LanguageTable, languagesOf } from "../readers.ts";
-import type { CheckedConfig, Config } from "../source.ts";
+import { type CheckedConfig, type Config, listedStylesheets } from "../source.ts";
 import { kindsOf, type UnreferencedKind } from "../unreferenced.ts";
 import { pluginError } from "./errors.ts";
 
@@ -26,6 +26,7 @@ export function readOptions(
       config,
       "the configuration",
       "pass frisket({ sources: [...] })",
+      listedStylesheets,
     );
 
     return {

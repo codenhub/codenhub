@@ -2,8 +2,8 @@
    takes the rules of the classes it names, which the sources give through
    `compose`, with that class for `&` (docs/specs/css-compose.md). */
 import { askAsync } from "./claims.ts";
+import type { Source } from "./core/stylesheet.ts";
 import type { Edits } from "./positions.ts";
-import type { Source } from "./source.ts";
 import { IDENT, type Node, parse, serialize, splitTop, unescapeIdent } from "./tree.ts";
 
 const DIRECTIVE = /@compose(?![\w-])/g;

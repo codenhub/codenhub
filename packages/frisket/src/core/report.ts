@@ -1,8 +1,5 @@
-import { mkdir, open, stat, writeFile } from "node:fs/promises";
-import path from "node:path";
-
-import type { OnDrop } from "./tree.ts";
-import type { Dropped } from "./unreferenced.ts";
+import type { OnDrop } from "../tree.ts";
+import type { Dropped } from "../unreferenced.ts";
 
 /** A selector a build removed: the source it came from, the selector as written, and the names it lacks. */
 export interface DroppedSelector {
@@ -41,44 +38,6 @@ export function reportOf(selectors: readonly DroppedSelector[], unreferenced: re
   const listed = counts.length === 1 ? counts[0]! : `${counts.slice(0, -1).join(", ")} and ${counts.at(-1)!}`;
 
   return { frisket: "report", summary: `Dropped ${listed}.`, selectors, unreferenced };
-}
-
-/** Writes the report as JSON to `file`, creating its folder. */
-export async function writeReport(file: string, report: Report): Promise<void> {
-  await assertReportReplaceable(file);
-  await mkdir(path.dirname(file), { recursive: true });
-  await writeFile(file, `${JSON.stringify(report, undefined, 2)}\n`);
-}
-
-/* Fails unless `file` is missing, holds only whitespace, or is a report
-   frisket wrote: a report path that names a page or a stylesheet by mistake
-   would otherwise lose it to JSON. What is not a file is refused too. */
-export async function assertReportReplaceable(file: string): Promise<void> {
-  let head: string;
-
-  try {
-    if (!(await stat(file)).isFile()) {
-      throw new Error("it is not a file; name a file for the report.");
-    }
-
-    const handle = await open(file);
-
-    try {
-      const { buffer, bytesRead } = await handle.read(Buffer.alloc(256), 0, 256, 0);
-
-      head = buffer.toString("utf8", 0, bytesRead);
-    } finally {
-      await handle.close();
-    }
-  } catch (error) {
-    if ((error as { code?: string }).code === "ENOENT") {
-      return;
-    }
-    throw error;
-  }
-  if (head.trim() !== "" && !REPORT_HEAD.test(head)) {
-    throw new Error("it holds something other than a report frisket wrote; name another file, or delete it first.");
-  }
 }
 
 function count(n: number, one: string, many = `${one}s`): string {

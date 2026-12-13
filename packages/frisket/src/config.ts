@@ -3,7 +3,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { checkConfig } from "./claims.ts";
-import type { CheckedConfig } from "./source.ts";
+import { type CheckedConfig, listedStylesheets } from "./source.ts";
 
 /* A TypeScript config loads through Node.js's type stripping, on by default from Node.js 23.6. */
 export const CONFIG_FILES = ["frisket.config.js", "frisket.config.mjs", "frisket.config.ts", "frisket.config.mts"];
@@ -28,7 +28,7 @@ export async function loadConfig(given: string | undefined, cwd: string, other: 
     throw new Error(`${label} exports no default object; export default { sources: [...] }.`);
   }
 
-  return checkConfig(config, label, "export default { sources: [...] }");
+  return checkConfig(config, label, "export default { sources: [...] }", listedStylesheets);
 }
 
 /** The config file `loadConfig` reads, as an absolute path, and its name for messages. */

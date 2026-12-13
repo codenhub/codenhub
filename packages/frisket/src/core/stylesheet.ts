@@ -1,10 +1,7 @@
-import { readFileSync } from "node:fs";
-import path from "node:path";
-
-import { expandCompose, hasCompose } from "./compose.ts";
-import { type ModuleRules, moduleRulesOf } from "./modules.ts";
-import { Edits, Positions } from "./positions.ts";
-import type { LanguageName, Reader } from "./readers.ts";
+import { expandCompose, hasCompose } from "../compose.ts";
+import { type ModuleRules, moduleRulesOf } from "../modules.ts";
+import { Edits, Positions } from "../positions.ts";
+import type { LanguageName, Reader } from "../readers.ts";
 import {
   classesOf,
   eachKeepComment,
@@ -15,8 +12,8 @@ import {
   purgeWithin,
   serialize,
   unclosedBlockLines,
-} from "./tree.ts";
-import type { UnreferencedKind } from "./unreferenced.ts";
+} from "../tree.ts";
+import type { UnreferencedKind } from "../unreferenced.ts";
 
 /**
  * Where a source's CSS is delivered: in place of the imports it names, or as a stylesheet of its
@@ -105,14 +102,6 @@ export interface CheckedConfig extends Omit<Config, "sources"> {
   readonly sources: readonly Source[];
 }
 
-/**
- * Returns `config` as given, typed as a `Config`, so an editor checks a config file and completes
- * its keys: `export default defineConfig({ sources: [css("./src/app.css")] })`.
- */
-export function defineConfig(config: Config): Config {
-  return config;
-}
-
 interface Stylesheet {
   readonly file: string;
   /** The classes the stylesheet defines, read the first time they are needed. */
@@ -151,37 +140,17 @@ function lineIn(text: string, expansion: Edits): (at: number) => number {
   return (at) => text.slice(0, positions.original(at).offset).split(/\r\n?|\n|\f/).length;
 }
 
-/** Options for `css()`. */
-export interface CssOptions {
-  /** The stylesheet's text, read in place of the file, for a stylesheet held in memory. */
-  readonly text?: string;
-}
-
 /** Reads each `css()` source's file again, with each `@compose` in it expanded from `sources`. */
 export async function loadStylesheets(sources: readonly Source[], onNotice?: (notice: string) => void): Promise<void> {
   await Promise.all(sources.map((source) => stylesheetOf(source)?.load(sources, onNotice)));
 }
 
 /**
- * The source of a plain stylesheet, `file`, relative to the working directory. It claims the
- * classes the stylesheet defines and writes the rules that can match those found, with every rule
- * that names no class. It writes no variant: a class under one is claimed only when the stylesheet
- * compiles it, as `md:card` beside `card`.
- *
- * The file is read the first time it is needed, and again after the plugins see it change. The
- * command and the plugins expand each `@compose` in it from the configuration's sources; read
- * directly, a stylesheet that holds one fails.
- *
- * With `options.text`, that text is the stylesheet, and the file is never read: it need not exist,
- * and still names the source, the imports it replaces, and where its relative paths start.
+ * The source of a plain stylesheet, `file`, as `css()` makes it: `resolved` is the file as the
+ * build names it, beside the files it reads, and `readText` reads its text, the first time it is
+ * needed and again on each load.
  */
-export function css(file: string, options: CssOptions = {}): Source {
-  const given = options.text;
-
-  if (given !== undefined && typeof given !== "string") {
-    throw new TypeError(`css(${file}): text is not a string.`);
-  }
-
+export function stylesheet(file: string, resolved: string, readText: () => string): Source {
   let tree: readonly Node[] | undefined;
   // The file as read, which a copy of it matches, and as expanded.
   let text = "";
@@ -189,18 +158,6 @@ export function css(file: string, options: CssOptions = {}): Source {
   let classes = new Set<string>();
   let rules: ModuleRules | undefined;
 
-  const readText = (): string => {
-    if (given !== undefined) {
-      return given;
-    }
-    try {
-      return readFileSync(path.resolve(file), "utf8");
-    } catch (error) {
-      throw new Error(`cannot read ${file}: ${error instanceof Error ? error.message : String(error)}`, {
-        cause: error,
-      });
-    }
-  };
   const use = (read: string, expanded: string): void => {
     text = read;
     tree = parse(expanded);
@@ -239,7 +196,7 @@ export function css(file: string, options: CssOptions = {}): Source {
   };
 
   stylesheets.set(source, {
-    file: path.resolve(file),
+    file: resolved,
     classes() {
       read();
 
@@ -291,7 +248,7 @@ export function css(file: string, options: CssOptions = {}): Source {
     cssFor(found, inside, onDrop, edits) {
       return serialize(purgeWithin(read(), found, inside ?? new Set(), onDrop, edits));
     },
-    bytes: () => Buffer.byteLength(serialize(read())),
+    bytes: () => new TextEncoder().encode(serialize(read())).length,
   });
 
   return source;
