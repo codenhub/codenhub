@@ -24,6 +24,32 @@ body {
   width: 100%;
 }
 
+/* The documentation site is the reference for the sites' chrome: the same
+   measure and gutter, so the header and footer sit where they sit there, and
+   the playground's own column (`max-w-[80rem] px-6`) follows them. `body >`
+   outranks the single-class utilities whatever order the sheets load in. */
+:root {
+  --shell-gutter: var(--layout-gutter);
+  --shell-max-width: var(--container-wide);
+}
+
+body > .playground-content {
+  max-width: var(--shell-max-width);
+  padding-inline: var(--shell-gutter);
+}
+
+/* The documentation site is the reference for the sites' chrome: the same
+   measure and gutter, so the header and footer sit where they sit there, and
+   the same chrome text. The native build's body copy is smaller and wider
+   tracked; the documentation site's reads at 16px with no tracking, and the
+   header and footer inherit it. */
+.shell-header,
+.shell-footer {
+  font-size: 1rem;
+  line-height: 1.5;
+  letter-spacing: normal;
+}
+
 /* the shared chrome's theme-switch pill and brand logo swap both key off
    `[data-theme="dark"]` literally, assuming a plain two-theme light/dark
    system. A named custom theme with a dark `colorScheme` (e.g. "sunset-glow")
