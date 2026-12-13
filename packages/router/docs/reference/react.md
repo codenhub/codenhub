@@ -231,6 +231,33 @@ readonly preload: () => Promise<unknown>;
 
 Starts loading the module, such as when a link to the route is pointed at.
 
+### RouteErrorProps
+
+```ts
+export interface RouteErrorProps {
+    readonly error: unknown;
+    readonly retry: () => Promise<void>;
+}
+```
+
+The props of a route's `errorComponent`.
+
+#### RouteErrorProps › error
+
+```ts
+readonly error: unknown;
+```
+
+What was thrown.
+
+#### RouteErrorProps › retry
+
+```ts
+readonly retry: () => Promise<void>;
+```
+
+Loads the page again, running its `load` hooks, and renders it in place of the error.
+
 ### RouterProviderProps
 
 ```ts

@@ -6,7 +6,7 @@ order: 1
 
 # Declare routes
 
-Routes are a tree of `route()` calls passed to `createRouter`. Each one has a pattern and options: a `component` to render (from `@codenhub/router/react`), `children`, a `search` function or schema, and the `redirect`, `preload`, and `load` hooks. The notes app grows into this:
+Routes are a tree of `route()` calls passed to `createRouter`. Each one has a pattern and options: a `component` to render and an `errorComponent` for when it fails (from `@codenhub/router/react`), `children`, a `search` function or schema, and the `redirect`, `preload`, and `load` hooks. The notes app grows into this:
 
 ```ts
 import { createRouter, route } from "@codenhub/router";
@@ -148,7 +148,7 @@ function Note() {
 
 Each level keeps its data while its own params and search values stay the same, so a layout's `load` does not run again when only the page inside it changes. A navigation to the page already shown, with the same path and query, runs every `load` of the page again, which is how to refresh after a change: `navigate` to the page on screen. When a link was pointed at, the navigation to its URL uses the data its `load` already started. The `signal` aborts once the page is left or its data is replaced, so pass it to `fetch`.
 
-If `load` throws, reading `data` throws the same error, and a rejected promise throws from `use()`; either way it reaches the component's error boundary. The router keeps data only while its page is shown: for data that should survive leaving the page, such as a list you return to with Back, call a data library's cache from `load`.
+If `load` throws, reading `data` throws the same error, and a rejected promise throws from `use()`; either way it reaches the route's [`errorComponent`](react.md#when-a-page-fails), or the nearest error boundary. The router keeps data only while its page is shown: for data that should survive leaving the page, such as a list you return to with Back, call a data library's cache from `load`.
 
 ## Which route wins
 

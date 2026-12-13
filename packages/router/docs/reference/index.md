@@ -362,6 +362,14 @@ readonly component?: ComponentType;
 
 The component rendered for this route. A layout renders its active child with `<Outlet />`.
 
+#### RouteOptions › errorComponent
+
+```ts
+readonly errorComponent?: ComponentType<RouteErrorProps>;
+```
+
+Rendered in place of the route, and the routes below it without their own, when one of them throws while rendering, such as a `load` that failed. It shows until the next navigation.
+
 #### RouteOptions › search
 
 ```ts
