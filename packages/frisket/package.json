@@ -74,6 +74,8 @@
     "@codenhub/file-scanner": "workspace:*",
     "@types/node": "catalog:",
     "@vitest/coverage-v8": "catalog:",
+    "css-select": "catalog:",
+    "htmlparser2": "catalog:",
     "lightningcss": "catalog:",
     "postcss": "catalog:",
     "tsdown": "catalog:",
@@ -82,11 +84,19 @@
     "vitest": "catalog:"
   },
   "peerDependencies": {
+    "css-select": "^7.0.0",
+    "htmlparser2": "^12.0.0",
     "lightningcss": ">=1.0.0",
     "postcss": ">=8.1.0",
     "vite": ">=5.0.0"
   },
   "peerDependenciesMeta": {
+    "css-select": {
+      "optional": true
+    },
+    "htmlparser2": {
+      "optional": true
+    },
     "lightningcss": {
       "optional": true
     },

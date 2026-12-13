@@ -60,6 +60,21 @@ Run `npm run build`. Astro inlines a small stylesheet into the page, so look in 
 
 `npm run dev` trims too, and a class you add to a page while the server runs gets its rule on the page a moment later. The HTML the server sends inlines the stylesheet as it was when the server started, and Vite's client script swaps in the updated one once the page loads, so a page you reload may show the old styles for an instant.
 
+## Check the built pages in CI
+
+A component in `node_modules` can put a class on a page that no file under `src/` names. For a static site, install the two optional peers once, then run the check after Astro has written the pages:
+
+```sh
+npm install -D htmlparser2 css-select
+```
+
+```sh
+npm run build
+npx frisket check -c "src/**/*" --pages "dist/**/*.html"
+```
+
+The command reads the config above. Give it the files Vite reads for names, adding another `-c` for files outside `src/`. [The check](../command.md#checking-the-built-pages) fails if a removed selector matches a page. It can check only the routes Astro writes to disk.
+
 ## Next
 
 [Troubleshooting](../troubleshooting.md) starts from a rule that is missing or one that should be gone. A package that ships a stylesheet of its own, such as `@codenhub/icons`, is covered by [A source's own stylesheet](../vite.md#a-sources-own-stylesheet).

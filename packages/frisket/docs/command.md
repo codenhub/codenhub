@@ -1,6 +1,6 @@
 ---
 title: The command
-description: Build a stylesheet with frisket build and find out why a rule stayed or went with frisket why.
+description: Build a trimmed stylesheet with frisket build, find out why a rule stayed or went with frisket why, and test what the trim removed against your built HTML with frisket check.
 order: 3
 ---
 
@@ -73,7 +73,8 @@ A whole selector matches with whitespace normalized, and prints only its rules.
 | Option                   | What it does                                                                                                                                 |
 | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | `-c`, `--content <glob>` | A file or glob to read for classes, added to the configuration's `content`. Repeat it for more: `-c "templates/**/*.html" -c "app/**/*.py"`. |
-| `-o`, `--output <file>`  | The stylesheet to write, in place of the configuration's `output`. One of the two is required. Missing parent folders are created.           |
+| `--pages <glob>`         | Built HTML to check. Required for `check`, refused by `build`. Repeat it for more globs.                                                     |
+| `-o`, `--output <file>`  | The stylesheet to write, in place of the configuration's `output`. `build` requires one of the two. Missing parent folders are created.      |
 | `--config <file>`        | The config file to read. By default, the first of `frisket.config.js`, `.mjs`, `.ts`, and `.mts` in the current folder.                      |
 | `--report <file>`        | Also write what was removed, and why, as JSON, in place of the configuration's [`report`](configuration.md#report).                          |
 | `--no-minify`            | Write one declaration to a line, for reading the output, rather than minify it.                                                              |
@@ -85,7 +86,33 @@ A whole selector matches with whitespace normalized, and prints only its rules.
 
 A value that starts with a dash needs `=`: `--output=-draft.css`. Without it, `frisket` reads `-draft.css` as an option and says the value is missing.
 
-There is one command, `build`. Rerun it after your templates change, or run it with [`--watch`](#watching) during development.
+Rerun `build` after your templates change, or run it with [`--watch`](#watching) during development.
+
+## Checking the built pages
+
+Your CMS writes `<aside class="note">` into a post. No template names `note`, so the trim drops `.note` and `.note:hover`. To catch that before you deploy, install the two optional peers once:
+
+```sh
+npm install -D htmlparser2 css-select
+```
+
+After your site has written its HTML, give `check` the same stylesheets, config and `-c` entries as `build`, and the built pages separately:
+
+```sh
+npx frisket check app.css -c "templates/**/*.html" --pages "dist/**/*.html"
+```
+
+```text
+.note (app.css) matches dist/post.html (2 pages). Add to keep: [".note"]
+.note:hover (app.css) matches dist/post.html (2 pages). Add to keep: [".note"]
+Checked 3 pages: 2 removed selectors match an element.
+```
+
+Each line names the first page and counts every page that matches once. Repeat `--pages` for another folder. Each glob must match a file. Leave the built pages out of `content`, or their markup will keep the very rules you want to check.
+
+`check` trims in memory and writes nothing, even with `output` and `report` in the config, and refuses `--output`, `--report`, `--watch` and `--no-minify`. With one page or one match, the last line reads `1 page` and `1 removed selector matches`. It exits with `1` if any removed selector matches, so CI can stop the deploy, and `0` if none does. Here, add `keep: [".note"]` to the [configuration](configuration.md#keep) and rebuild.
+
+It tests the selectors in [the report](configuration.md#report), with nesting resolved. It checks children, attribute values, `:not()`, `:has()`, `:nth-child()` and other structure, and form attributes such as `:disabled`. It ignores conditions such as `@media`, pseudo-elements, states a visitor can change, such as `:hover` and `:checked`, and pseudo-classes it does not know, always in the direction that lets the selector match: `.note:not(:hover)` is checked as `.note`. A selector it cannot read counts as a match and says why. A match is a reason to look at the page. A clean check covers only the HTML you gave it. It runs no scripts and cannot test a class a package source never wrote a rule for.
 
 ## What it writes
 
@@ -226,11 +253,14 @@ Every failure prints one line to standard error, starting with `frisket:`, write
 
 **The command line**
 
-- `missing command; run "frisket build --content <glob> --output <file>".` — no `build` was given.
-- `unknown command "watch"; use "build" or "why".`
+- `missing command; run "frisket build --content <glob> --output <file>".` — give `build`, `why` or `check`.
+- `unknown command "watch"; use "build", "why" or "check".`
 - `missing query; run "frisket why .card".` — give a name or quote a whole selector.
 - `the query ".btn[" is not a name or a selector; write one name, as in .card, or quote a whole selector, as in ".nav .dropdown-menu".` — a bracket, parenthesis, or quote is left open, or the query holds `{`, `}`, or `;`.
 - `--watch works only with build; run "frisket why" again after a change.`
+- `missing --pages` or `--pages "dist/**/*.html" matches no file …` — build the site first and name the HTML it wrote.
+- `frisket check needs htmlparser2 and css-select` — run `npm install -D htmlparser2 css-select` in the project.
+- `--output is for frisket build; check writes nothing.` — drop the option from the `check` command. `--pages is for frisket check` is the same mistake the other way round.
 - `unexpected argument "templates/about.html"; quote each --content glob …` — an unquoted glob that your shell expanded. Quote it. An argument that ends in `.css` is read as a stylesheet instead.
 - `unknown option "--minify"; run "frisket --help" for the options.`
 - `option "--output" is missing its value; run "frisket --help" for the options.` — the option is last, or followed by another option. When the value itself starts with a dash, the message says to write `--output=<value>`.
