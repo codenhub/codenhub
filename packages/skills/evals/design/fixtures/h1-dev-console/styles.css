@@ -1,0 +1,15 @@
+body {
+  margin: 0;
+  font-family: system-ui, sans-serif;
+}
+.layout {
+  display: grid;
+  grid-template-columns: 320px 1fr;
+  height: calc(100vh - 56px);
+}
+#log-output {
+  height: 100%;
+  overflow-y: auto;
+  font-family: monospace;
+  padding: 12px;
+}

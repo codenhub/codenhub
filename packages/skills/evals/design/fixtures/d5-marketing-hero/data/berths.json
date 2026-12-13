@@ -1,0 +1,14 @@
+{
+  "product": "Berthline",
+  "audience": "Port duty dispatchers and harbor masters at mid-size container terminals",
+  "metrics": {
+    "turnaroundReduction": "18%",
+    "averageConflictResolution": "4.2 min",
+    "activeBerths": 14
+  },
+  "sampleSchedule": [
+    { "berth": "B-04", "vessel": "MV Nordvik", "loaMeters": 212, "eta": "06:40 UTC", "cranes": 3, "status": "Confirmed" },
+    { "berth": "B-05", "vessel": "SS Caldera", "loaMeters": 184, "eta": "07:15 UTC", "cranes": 2, "status": "Tide hold +35m" },
+    { "berth": "B-07", "vessel": "MV Kestrel", "loaMeters": 240, "eta": "08:05 UTC", "cranes": 4, "status": "Pilot boarded" }
+  ]
+}

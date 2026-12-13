@@ -44,7 +44,7 @@ Before writing tests, list every pair of check and input source (arguments, quer
 - The whole result, not one field of it, so an extra or missing key fails.
 - Fakes only at external boundaries: network, storage, file system, clock, randomness.
 - Cleanup by its effect, such as the program exiting promptly after fast work under a long timeout, not by inspecting the cleanup code.
-- At least one test goes through the real entry point on realistic input and asserts what that boundary exposes, on success and on each error: for a CLI, run with its default paths in a temporary copy of the project, the output file, what it prints, and its exit code; for an HTTP handler, the status, headers, and body; for a library, the returned value and the error type.
+- At least one test goes through the real entry point on realistic input and asserts what that boundary exposes, on success and on each error: for a CLI, run with its default paths in a temporary copy of the project, the output file, what it prints, and its exit code; for an HTTP handler, the status, headers, and body; for a library, the returned value and the error type; for a browser UI, drive rendered controls and keyboard flow (not internal component state) across empty, loading, error, and stale-response states, verifying focus management and accessible names.
 
 ## Isolation and Flakiness
 

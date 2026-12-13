@@ -16,7 +16,7 @@ Structure them in this order, leaving out sections the brand does not use:
 1. **Brand core:** the positioning, brand idea, personality scales, and values, on one or two pages.
 2. **Voice:** the voice principles with their right and wrong rewrites, tone by situation, a word list of preferred and avoided terms, and the messaging descriptions.
 3. **Logo:** each version and when to use it, clear space defined by a part of the mark, minimum size in pixels and millimeters, approved color versions and backgrounds, and three to six real misuses.
-4. **Color:** each color with its role, its values, and its proportion of use, plus the approved text and background pairings with their contrast ratios.
+4. **Color:** each color with its role, its values, and its proportion of use, plus the approved text and background pairings with their contrast ratios. For digital products, include semantic token roles (surfaces, text, borders, accent, status) across light, dark, and increased-contrast themes.
 5. **Typography:** each family and its role, the type scale with sizes, weights, and line heights for each level, the fallback fonts, and where to get or license them.
 6. **Imagery:** photography or illustration style with examples that follow it and examples that do not, and the icon style.
 7. **Graphic elements:** each device, how it is built, and how it may be used and scaled.

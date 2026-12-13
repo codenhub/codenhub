@@ -1,7 +1,7 @@
 ---
 title: Visão geral
 description: Escolha skills para agentes e instale-as nas pastas certas para suas ferramentas.
-source: 903d5e5e04d4a9994c033b7ee0c7eac3f877bf4b
+source: 23401574283f88c597294b322c690f531b76a724
 ---
 
 # Instale e gerencie skills para agentes
@@ -44,6 +44,7 @@ Arquivos existentes nos mesmos caminhos são sobrescritos, diretórios são mesc
 2. [Instalador CLI](cli.md): instale a dupla para Claude e Codex, repita a instalação globalmente, vincule as pastas dos harnesses a uma única cópia, compartilhe uma seleção com uma equipe e conheça todas as opções, os destinos e as diferenças entre harnesses.
 3. [Segurança e falhas](security-and-failures.md): entenda o que uma atualização pode sobrescrever, diagnostique uma instalação parcial e interprete os códigos de saída.
 4. [Origem das skills](provenance.md): confira as origens, as licenças e os avisos que precisam ser preservados ao compartilhar skills instaladas.
+5. [Como criar interfaces mais ricas](./rich-ui-guide.md): combine fluxos de skills, sessões de qualidade em duas passagens, referências visuais e inspeção automatizada de interfaces.
 
 O [changelog](../changelog/index.md) registra as mudanças de cada versão. O `SKILL.md` instalado e seus arquivos de apoio descrevem os fluxos de trabalho da versão que você instalou.
 

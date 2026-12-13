@@ -20,7 +20,9 @@ Interface motion explains a change the person would otherwise have to work out. 
 - **What changed?** A value that counts to its new number, a row that briefly highlights after an update.
 - **Is something still happening?** Progress and loading indicators.
 
-Do not animate content on scroll or page load just because it entered the viewport, and do not add hover motion to elements that do nothing. Motion that answers no question delays content and teaches people to wait.
+Do not animate content on scroll or page load just because it entered the viewport, and do not add hover motion to elements that do nothing. Motion that answers no question delays content and teaches people to wait. Knowing what not to animate keeps the interface calm so the few purposeful animations carry weight instead of turning the screen into a Christmas tree.
+
+High-frequency power-user actions (opening a command palette, right-click context menus, rapid list selection, keyboard switches) often work best at 0ms or near-instant transitions. Every millisecond on a repeated action is a tax paid hundreds of times a day.
 
 The exception is an entrance or scroll sequence that carries a direction chosen for the whole surface. Build that as one planned sequence, never as a default applied to every section; the durations and rules below are for interfaces people operate, and such a sequence may run longer.
 
@@ -45,14 +47,15 @@ Interface motion is short. People use these elements repeatedly, and every anima
 - Elements leaving use ease-in: they accelerate away.
 - Elements moving or resizing on screen use ease-in-out.
 - Use linear only for continuous, mechanical motion, such as a spinner's rotation or a progress bar's fill.
-- The browser's default `ease` and `ease-out` keywords are weak. Use a stronger curve, such as `cubic-bezier(0.2, 0, 0, 1)` for entrances and `cubic-bezier(0.3, 0, 1, 1)` for exits, and define each once as a token.
+- The browser's default `ease` and `ease-out` keywords are weak. Use a stronger curve, such as `cubic-bezier(0.2, 0, 0, 1)` for entrances and `cubic-bezier(0.3, 0, 1, 1)` for exits, and define each once as a token. For interruptible interactive gestures and stateful toggles, CSS `linear()` spring curves or physics springs reverse smoothly mid-flight.
+- Give interactive controls immediate pointer-down tactile feedback (`:active` micro-scale `0.97–0.98` or instant tonal step) so presses feel physical before release.
 - Bounce, elastic, and overshoot are a personality decision. Reserve them for a playful product, and even there keep them off frequent actions.
 
 ## Distance And Origin
 
 - Move a short distance. Entrances travel 4–24px; a dialog that slides in from far away looks slow at any duration.
 - Scale from about 0.95, not from 0. Scaling from nothing looks like a pop-up ad.
-- Grow from the origin: set `transform-origin` to the trigger, so a menu opens from its button and a dropdown from its edge.
+- Grow from the origin: set `transform-origin` to the trigger, and match the small translation vector to the opening direction—a menu opening down-left animates down and left from top-right (`transform-origin: top right`), rather than dropping vertically or fading from center.
 - Keep spatial logic consistent. If a panel enters from the right, it leaves to the right, and the next view in a sequence comes from the same side.
 
 ## Choreography

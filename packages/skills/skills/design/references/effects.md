@@ -15,7 +15,7 @@
 
 ## Before Building
 
-This applies once a direction has passed its checks. Without one, none of it does.
+This applies to expressive campaign and editorial effects (entrance sequences, scroll choreography, pointer spotlights, shaders, dramatic texture and bleed) once a direction has passed its checks. Everyday surface craft for working apps (elevation tiers, translucent hairlines, crisp shadows) does not require a direction.
 
 - Keep the idea's sentence in front of you, and say which part of it each effect carries. Cut an effect that carries none.
 - Choose the one or two means the idea needs and push them far. Several mild effects together read as a template.
