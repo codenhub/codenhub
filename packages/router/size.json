@@ -124,7 +124,7 @@
               "bytes": 26
             }
           },
-          "gzip": 7068,
+          "gzip": 7069,
           "minified": 18523
         },
         "redirect": {
@@ -286,9 +286,9 @@
           "bytes": 86
         }
       },
-      "gzip": 7304,
+      "gzip": 7303,
       "minified": 19058,
-      "sha256": "fcb9e1b2832ffb472242e4d5177b43123ad26ba7143c467907c617a49416961f"
+      "sha256": "fe15443f078d2769abbefd956833149d8e79b4bcf2b5ece83883427c3f2a33c2"
     },
     "./react": {
       "exports": {

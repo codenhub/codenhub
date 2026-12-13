@@ -344,7 +344,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
         for (const [index, level] of found.levels.entries()) {
           const { guard } = hooksOf(level);
           // Awaited only when there is a guard, so a route without one shows in the same task.
-          let target: string | null = null;
+          let thrown: Redirect | null = null;
           if (guard !== undefined) {
             try {
               // The async wrapper turns a guard that throws synchronously into a rejection, so its redirect starts
@@ -355,14 +355,15 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
               if (!(error instanceof Redirect)) {
                 throw error;
               }
-              target = error.to instanceof URL ? sameOrigin(error.to) : href(error.to, error.options);
+              thrown = error;
             }
           }
+          // Checked before the target is built, so a redirect from a navigation the user already left fails nothing.
           if (signal.aborted) {
             return;
           }
-          if (target !== null) {
-            redirectTo(target);
+          if (thrown !== null) {
+            redirectTo(thrown.to instanceof URL ? sameOrigin(thrown.to) : href(thrown.to, thrown.options));
             return;
           }
         }
