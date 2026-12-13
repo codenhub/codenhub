@@ -67,7 +67,7 @@ Unlike [the command](command.md) and the [Vite plugin](vite.md), this plugin doe
 
 A source with a stylesheet of its own, such as `@codenhub/icons`, has its CSS appended to the end of each stylesheet that imports the import it follows, `@codenhub/icons` there. Import it from one stylesheet, and its CSS arrives once.
 
-An unlisted stylesheet that imports nothing any source replaces or follows needs no project scan. Your global stylesheet can be trimmed while a component's CSS module stays whole.
+An unlisted stylesheet that imports nothing any source replaces or follows needs no project scan. Your global stylesheet can be trimmed while a component's CSS module stays whole; list the module too, and it keeps the classes the files that import it read, as [CSS modules](configuration.md#css-modules) explains.
 
 ## The import-order rules
 

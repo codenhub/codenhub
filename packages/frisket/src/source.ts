@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 
 import { expandCompose, hasCompose } from "./compose.ts";
+import { type ModuleRules, moduleRulesOf } from "./modules.ts";
 import { Edits, Positions } from "./positions.ts";
 import type { LanguageName, Reader } from "./readers.ts";
 import {
@@ -116,6 +117,8 @@ interface Stylesheet {
   readonly file: string;
   /** The classes the stylesheet defines, read the first time they are needed. */
   classes(): ReadonlySet<string>;
+  /** What its rules keep as a CSS module: what each class composes, and its global classes. */
+  module(): ModuleRules;
   /**
    * Reads the file again, or takes `text` in its place, as PostCSS hands the plugin the file it
    * processes, with each `@compose` in it expanded from `sources`.
@@ -184,6 +187,7 @@ export function css(file: string, options: CssOptions = {}): Source {
   let text = "";
   let expansion = new Edits();
   let classes = new Set<string>();
+  let rules: ModuleRules | undefined;
 
   const readText = (): string => {
     if (given !== undefined) {
@@ -201,6 +205,7 @@ export function css(file: string, options: CssOptions = {}): Source {
     text = read;
     tree = parse(expanded);
     classes = classesOf(tree);
+    rules = undefined;
   };
   const read = (): readonly Node[] => {
     if (tree === undefined) {
@@ -239,6 +244,11 @@ export function css(file: string, options: CssOptions = {}): Source {
       read();
 
       return classes;
+    },
+    module() {
+      rules ??= moduleRulesOf(read());
+
+      return rules;
     },
     positions: () => new Positions(text, expansion),
     keptByComment() {

@@ -24,6 +24,12 @@ describe("rebase", () => {
     expect(rebase(css, from, to)).toBe(css);
   });
 
+  it("rewrites the module a CSS module's composes names", () => {
+    expect(rebase(`.a{composes:b c from "./other.module.css"}.d{composes:e from global}`, from, to)).toBe(
+      `.a{composes:b c from "../../src/vendor/other.module.css"}.d{composes:e from global}`,
+    );
+  });
+
   it("leaves a url( inside a string alone", () => {
     const css = `.a:before{content:"url(./a.png)"}`;
 

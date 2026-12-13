@@ -851,6 +851,24 @@ describe("why", () => {
     });
   });
 
+  it("names the files that import a CSS module and read the class", async () => {
+    await mkdir(path.join(project, "src"));
+    await writeFile(path.join(project, "src", "Button.module.css"), ".primary{color:red}.icon-only{color:blue}");
+    await writeFile(
+      path.join(project, "src", "Button.jsx"),
+      'import s from "./Button.module.css";\ns.primary; s.iconOnly;',
+    );
+    await writeFile(path.join(project, "src", "Card.jsx"), 'import s from "./Button.module.css";\nrender(s);');
+
+    expect(await build("why", ".icon-only", "src/Button.module.css", "-c", "src/*.jsx")).toBe(0);
+    expect(stdout).toEqual([
+      ".icon-only read from src/Button.module.css in src/Button.jsx, src/Card.jsx (the whole object)",
+      "Claimed by src/Button.module.css",
+      "src/Button.module.css: .icon-only kept",
+      "  .icon-only read in src/Button.jsx, src/Card.jsx (the whole object)",
+    ]);
+  });
+
   it("explains an element and a class kept by the config", async () => {
     await writeFile(
       path.join(project, "frisket.config.mjs"),
@@ -1523,6 +1541,135 @@ describe("build()", () => {
     );
 
     expect(css).toBe("/*! frisket */\n.btn{color:red}");
+  });
+
+  it("lists each stylesheet a glob in sources matches, in path order, and a file whose name holds brackets as itself", async () => {
+    await mkdir(path.join(project, "styles", "[slug]"), { recursive: true });
+    await writeFile(path.join(project, "styles", "b.css"), ".btn{color:red}.gone-b{color:red}");
+    await writeFile(path.join(project, "styles", "a.css"), ".btn{color:blue}.gone-a{color:blue}");
+    await writeFile(path.join(project, "styles", "[slug]", "page.css"), ".btn{color:green}");
+    const cwd = process.cwd();
+    process.chdir(project);
+
+    try {
+      const files = [{ path: "page.html", text: '<b class="btn">' }];
+      const { css } = await buildCss({ sources: ["styles/*.css"] }, { cwd: project, files });
+      const { css: bracketed } = await buildCss({ sources: ["styles/[slug]/page.css"] }, { cwd: project, files });
+
+      expect(css).toBe("/*! frisket */\n.btn{color:blue}.btn{color:red}");
+      expect(bracketed).toBe("/*! frisket */\n.btn{color:green}");
+      await expect(buildCss({ sources: ["styles/*.scss"] }, { cwd: project, files })).rejects.toThrow(
+        'sources "styles/*.scss" matches no file',
+      );
+    } finally {
+      process.chdir(cwd);
+    }
+  });
+
+  describe("a CSS module", () => {
+    const BUTTON = ".primary{color:red}.ghost{color:blue}.icon-only{color:green}";
+
+    async function trimmed(files: Record<string, string>, module = BUTTON, extra: string[] = []): Promise<string> {
+      const file = path.join(project, "src", "Button.module.css");
+      await mkdir(path.dirname(file), { recursive: true });
+      await writeFile(file, module);
+      const { css } = await buildCss(
+        { sources: [file, ...extra.map((name) => path.join(project, "src", name))] },
+        { cwd: project, files: Object.entries(files).map(([name, text]) => ({ path: name, text })) },
+      );
+
+      return css.replace("/*! frisket */\n", "");
+    }
+
+    it("keeps the classes the files that import it read, whatever other files show", async () => {
+      expect(
+        await trimmed({
+          "src/Button.jsx":
+            'import styles from "./Button.module.css";\nexport const b = <b className={styles.primary} />;',
+          "src/page.html": '<p class="ghost">',
+        }),
+      ).toBe(".primary{color:red}");
+    });
+
+    it("keeps a class read in camelCase, by a quoted key, by destructuring, or as a named import", async () => {
+      const imports = {
+        "src/a.js": 'import s from "./Button.module.css"; s.iconOnly;',
+        "src/b.js": 'import s from "../src/Button.module.css"; s["ghost"];',
+        "src/c.js": 'import { primary } from "@/components/Button.module.css";',
+      };
+
+      expect(await trimmed(imports)).toBe(BUTTON);
+      expect(await trimmed({ "src/d.js": 'import s from "./Button.module.css"; const { ghost: g } = s;' })).toBe(
+        ".ghost{color:blue}",
+      );
+    });
+
+    it.each([
+      'import s from "./Button.module.css"; s[name];',
+      'import s from "./Button.module.css"; render(s);',
+      'import s from "./Button.module.css"; export default s;',
+      'import s from "./Button.module.css"; const { ...rest } = s;',
+      "import s from './Button.module.css'; import(`./Button.module.css`);",
+      'import * as s from "./Button.module.css"; s.primary;',
+      'export { default } from "./Button.module.css";',
+    ])("keeps every class when a file uses the object some other way: %s", async (code) => {
+      expect(await trimmed({ "src/a.js": code })).toBe(BUTTON);
+    });
+
+    it("is judged against the whole project when no file imports it", async () => {
+      expect(await trimmed({ "src/page.html": '<p class="ghost">' })).toBe(".ghost{color:blue}");
+    });
+
+    it("keeps what a kept class composes, in its own module and in the module it names", async () => {
+      await mkdir(path.join(project, "src"), { recursive: true });
+      await writeFile(path.join(project, "src", "base.module.css"), ".base{margin:0}.unused{margin:1px}");
+
+      expect(
+        await trimmed(
+          { "src/a.js": 'import s from "./Button.module.css"; s.primary;' },
+          '.primary{composes:ghost;composes:base from "./base.module.css";color:red}.ghost{color:blue}.icon-only{color:green}',
+          ["base.module.css"],
+        ),
+      ).toBe(
+        '.primary{composes:ghost;composes:base from "./base.module.css";color:red}.ghost{color:blue}.base{margin:0}',
+      );
+    });
+
+    it("judges a module no file imports against the whole project, with what another module composes from it", async () => {
+      await mkdir(path.join(project, "src"), { recursive: true });
+      await writeFile(
+        path.join(project, "src", "base.module.css"),
+        ".base{margin:0}.shown{margin:1px}.unused{margin:2px}",
+      );
+
+      expect(
+        await trimmed(
+          { "src/a.js": 'import s from "./Button.module.css"; s.primary;', "src/page.html": '<p class="shown">' },
+          '.primary{color:red}.ghost{composes:base from "./base.module.css"}',
+          ["base.module.css"],
+        ),
+      ).toBe(".primary{color:red}.base{margin:0}.shown{margin:1px}");
+    });
+
+    it("judges a :global class, an element, and the keep list against the whole project", async () => {
+      const module =
+        ":global(.dark) .primary{color:red}.ghost :global(.wide){color:blue}.icon-only{color:green}table{color:navy}";
+      const file = path.join(project, "src", "Button.module.css");
+      await mkdir(path.dirname(file), { recursive: true });
+      await writeFile(file, module);
+      const { css } = await buildCss(
+        { sources: [file], keep: [".icon-only"] },
+        {
+          cwd: project,
+          files: [
+            { path: "src/a.js", text: 'import s from "./Button.module.css"; s.primary;' },
+            { path: "src/page.html", text: '<body class="dark"><p class="wide">' },
+          ],
+        },
+      );
+
+      expect(css).toBe("/*! frisket */\n:global(.dark) .primary{color:red}.icon-only{color:green}");
+    });
   });
 
   it("keeps a class whose name holds brackets, parentheses, `!`, `@`, or a letter outside ASCII", async () => {

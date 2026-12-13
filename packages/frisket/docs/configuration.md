@@ -291,6 +291,8 @@ How a rule is judged:
 
 `file` is read relative to the working directory: where you run `frisket build`, `vite`, or the PostCSS build. Run them from the project root, or the path names another file. The source is named after `file` in every message, as in `./src/vendor/widgets.css: cannot read ./src/vendor/widgets.css: ENOENT: …`.
 
+A path in `sources` can be a glob, read the way [`content`](#content) reads one. It lists each stylesheet it matches, in path order, as its own `css(file)`, so `"./src/**/*.module.css"` lists every CSS module in `src`. A path that names an existing file is that file, even with `[` and `]` in its name, as `./src/[slug]/page.css`. A glob that matches nothing stops the build and names it, as an unmatched `content` entry does. `css()` itself still takes one file.
+
 Write `css(file)` itself, imported from `frisket`, only to pass it an option. `css(file, { text })` takes the stylesheet as text instead, for one held in memory, as a playground or a test has it. The file is never read and need not exist; it still names the source, the imports a plugin replaces, and where the stylesheet's relative paths start:
 
 ```js
@@ -307,7 +309,36 @@ A stylesheet's source _replaces_ the stylesheet: wherever it would have shipped,
 - **The Vite plugin** resolves each import of the file, from JavaScript or from CSS, to the trimmed copy. An import is matched by the file it reaches, so `./vendor/widgets.css` from one folder and `../vendor/widgets.css` from another both get it, while a different file that happens to be named `widgets.css` is left alone.
 - **The PostCSS plugin** trims the file in place when PostCSS processes it directly. It also replaces each `@import` that reaches the file from another stylesheet with the trimmed rules.
 
-On every route, each relative path the stylesheet names in an `@import` or a `url()` is rewritten so it still reaches the same file from where the copy lands. A `url(./badge.svg)` beside `widgets.css` keeps finding `badge.svg` from `static/app.css`. A `data:` URL, a path from the root such as `/fonts/a.woff2`, and a full URL such as `https://…` are left as written.
+On every route, each relative path the stylesheet names in an `@import`, a `url()`, or a CSS module's `composes: … from` is rewritten so it still reaches the same file from where the copy lands. A `url(./badge.svg)` beside `widgets.css` keeps finding `badge.svg` from `static/app.css`. A `data:` URL, a path from the root such as `/fonts/a.woff2`, and a full URL such as `https://…` are left as written.
+
+### CSS modules
+
+A stylesheet whose name ends in `.module.css` is judged by the files that import it, since its class names are rewritten at build time and reach the page only through the object the import gives. List them as any stylesheet, usually with a glob:
+
+```js
+export default {
+  sources: ["./src/**/*.module.css"],
+};
+```
+
+A file imports a module when it has a static `import` of it, by a relative path that reaches it, or by any other specifier whose last segment is its file name, as `@/components/Button.module.css` for `Button.module.css`. Every file the build reads counts, a Vue, Svelte, or Astro component's too. In those files, a class is shown by:
+
+- a property of the imported object, as `styles.primary` or `styles["icon-only"]`;
+- destructuring it, as `const { primary, ghost: g } = styles`;
+- a named import, as `import { primary } from "./Button.module.css"`.
+
+Each name also shows the class whose dashes it writes in camelCase, so `styles.iconOnly` keeps `.icon-only`. A class the importers do not show goes, even when another file names it, as `ghost` in a page's `class="ghost"`.
+
+Any other use of the object keeps every class of the module: a computed key, as `styles[variant]`; the object passed, returned, spread, or stored; `import * as styles`; a dynamic `import()` or `require()`; a re-export; or destructuring with a rest, as `const { primary, ...rest } = styles`. A module no file imports is judged like any stylesheet, against the whole project.
+
+Within the module:
+
+- `composes: a b` keeps `a` and `b` from the same module when the class that composes them stays.
+- `composes: x from "./other.module.css"` shows `x` in that module, when it is listed too.
+- A class inside `:global(…)`, as in `:global(.dark) .primary`, is judged against the whole project, since its name is not rewritten.
+- Elements, ids, and attributes are judged as in any stylesheet, and [`keep`](#keep) keeps a module's classes too.
+
+The Vite plugin's trimmed copy keeps the `.module.css` ending, so Vite still rewrites its class names and the importer gets the same object. [`frisket why`](command.md#why-a-rule-stayed-or-went) names the files that import a module and read the class.
 
 ### What it does not do
 

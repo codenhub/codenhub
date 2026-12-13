@@ -574,6 +574,35 @@ describe("frisket/vite: a plain stylesheet", () => {
   });
 });
 
+describe("frisket/vite: a CSS module", () => {
+  const FILES = {
+    "index.html": PAGE(`<p class="ghost">Hi</p>`, "/src/main.js"),
+    "src/Button.module.css": '.primary{composes:base from "./base.module.css";color:red}.ghost{color:blue}',
+    "src/base.module.css": ".base{margin:0}",
+    // Used, not only exported: before Vite 8, a build drops a CSS module whose classes no code reads.
+    "src/main.js":
+      'import styles from "./Button.module.css";\nexport const primary = styles.primary;\nglobalThis.primary = primary;\n',
+  };
+
+  it("keeps the classes the files that import it read, and stays a module", async () => {
+    await writeFiles(FILES);
+
+    const { css } = await build([cssFile("src/Button.module.css")]);
+
+    expect(css).toMatch(/\._primary_[\w-]+\{/);
+    expect(css).not.toMatch(/ghost/);
+    expect(css).toMatch(/\._base_[\w-]+\{/);
+  });
+
+  it("gives the importer the class names Vite hashes, those it composes included", async () => {
+    await writeFiles(FILES);
+
+    const { primary } = await loadInDev("/src/main.js", [cssFile("src/Button.module.css")]);
+
+    expect(primary).toMatch(/^_primary_[\w-]+ _base_[\w-]+$/);
+  });
+});
+
 describe("frisket/vite: a stylesheet of a source's own", () => {
   it("is linked from every page of a build, as an asset", async () => {
     await writeFiles({
