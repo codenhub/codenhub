@@ -91,6 +91,18 @@ const parseTarget = (to: string): ReturnType<typeof parsePattern> => {
 // computing them, so the next state can share equal values even when a state in between never read them.
 const knownSearch = new WeakMap<RouteMatch, object>();
 
+// How a navigation moved through the history, from the index of the entry it left to the one it reached.
+const kindOf = (type: NavigationType, from: number, to: number): NavigationKind | undefined =>
+  type === "traverse"
+    ? to < from
+      ? "back"
+      : "forward"
+    : type === "replace"
+      ? "replace"
+      : type === "push"
+        ? "push"
+        : undefined;
+
 const isAbortError = (error: unknown): boolean =>
   typeof error === "object" && error !== null && (error as { name?: unknown }).name === "AbortError";
 
@@ -330,14 +342,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
       return;
     }
     interceptedUrl = url.href;
-    const kind: NavigationKind =
-      event.navigationType !== "traverse"
-        ? event.navigationType === "replace"
-          ? "replace"
-          : "push"
-        : event.destination.index < (navigation.currentEntry?.index ?? 0)
-          ? "back"
-          : "forward";
+    const kind = kindOf(event.navigationType, navigation.currentEntry?.index ?? 0, event.destination.index);
     // A push or replace that stays on the page, such as a filter writing the query, keeps scroll and focus,
     // so an input being typed in stays focused. A new fragment scrolls to it, and a traversal restores scroll.
     const current = currentUrl();
@@ -357,8 +362,9 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     });
   };
 
-  const onEntryChange = (): void => {
-    const url = getNavigation()?.currentEntry?.url;
+  const onEntryChange = (event: NavigationCurrentEntryChangeEvent): void => {
+    const entry = getNavigation()?.currentEntry;
+    const url = entry?.url;
     if (url === undefined || url === null) {
       return;
     }
@@ -366,7 +372,10 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
       interceptedUrl = null;
       return;
     }
-    void report(setLocation(new URL(url)));
+    // Such as a fragment navigation, which the router leaves to the browser.
+    const kind =
+      event.navigationType === null ? undefined : kindOf(event.navigationType, event.from.index, entry?.index ?? 0);
+    void report(setLocation(new URL(url), kind));
   };
 
   const onBeforeUnload = (event: BeforeUnloadEvent): void => {

@@ -291,6 +291,19 @@ describe("intercepting navigations", () => {
     expect(kinds).toEqual([undefined, "push", "replace", "push", "back", "forward"]);
   });
 
+  it("tells listeners how a fragment navigation moved through the history", async () => {
+    const { navigation, router, start } = setup();
+    const kinds: (NavigationKind | undefined)[] = [];
+    start();
+    router.subscribe((_state, kind) => {
+      kinds.push(kind);
+    });
+    await navigation.navigate("#comments").finished;
+    await navigation.back().finished;
+    await navigation.forward().finished;
+    expect(kinds).toEqual(["push", "back", "forward"]);
+  });
+
   it("finishes the navigation only once every listener's promise settles", async () => {
     const { navigation, router, start } = setup();
     let release = (): void => {};

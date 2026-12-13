@@ -177,6 +177,7 @@ export class FakeNavigation extends EventTarget {
   }
 
   private commit(init: FakeNavigateEventInit): void {
+    const from = this.currentEntry;
     const entry = { url: init.url, key: init.key, state: init.state };
     if (init.navigationType === "traverse") {
       this.index = this.entries.findIndex((candidate) => candidate.key === init.key);
@@ -186,7 +187,7 @@ export class FakeNavigation extends EventTarget {
       this.entries = [...this.entries.slice(0, this.index + 1), entry];
       this.index = this.entries.length - 1;
     }
-    this.dispatchEvent(new Event("currententrychange"));
+    this.dispatchEvent(Object.assign(new Event("currententrychange"), { navigationType: init.navigationType, from }));
   }
 
   private run(init: FakeNavigateEventInit): FakeResult {
