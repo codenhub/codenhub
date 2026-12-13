@@ -113,7 +113,9 @@ On every run, and for every stylesheet it changes, it lists the project's files 
 
 It has no build output folder to leave out, as Vite's plugin does. If your build output is under the project and not in `.gitignore`, its classes are read and their rules kept. Add it to `.gitignore`.
 
-So that a watching bundler runs the stylesheet again when a template changes, the plugin reports the working directory and each `content` entry's folder to it as directory dependencies, and each other file it read, such as a `.gitignore` above the project, as a file dependency. A bundler that honors PostCSS dependency messages, as webpack's `postcss-loader` and Vite do, rebuilds on its own.
+So that a watching bundler runs the stylesheet again when a template changes, the plugin reports to it, as directory dependencies, each `content` entry's folder and each folder at the top of the project that holds a file it read, such as `src`. Each other file it read, such as `index.html` at the top or a `.gitignore` above the project, is a file dependency. A bundler that honors PostCSS dependency messages, as webpack's `postcss-loader` and Vite do, rebuilds on its own.
+
+It never reports the project folder itself, which holds the build output and `node_modules`: a bundler watching it would rebuild on its own output, and Angular would hand every file in it to esbuild. So a file created at the top of the project, or in a new top-level folder, is read on the next build rather than starting one. A folder the plugin reads is watched, so keep the build output in `.gitignore`, and out of a `content` entry such as `**/*.html`, which reads what `.gitignore` excludes.
 
 For the file PostCSS is processing, the plugin trims the rules it receives, including changes an earlier plugin made. It reads imported stylesheets from disk again on each run.
 

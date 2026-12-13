@@ -218,13 +218,29 @@ export const frisket = (config?: Config): Plugin => {
       }
 
       /* The folders read, so a bundler that watches runs this stylesheet
-         again when a file there changes, is created, or is deleted. */
-      const folders = new Set([cwd, ...content.map((entry) => path.resolve(cwd, globBase(entry)))]);
+         again when a file there changes, is created, or is deleted: each
+         `content` entry's folder, and each folder at the top of the working
+         directory that holds a file read. Not the working directory itself,
+         which holds the bundler's output, so each build would start the next,
+         and `node_modules`. A folder created at the top is seen on the next run. */
+      const real = fs.realpathSync.native(cwd);
+      const tops = scan.files().flatMap((file) => {
+        const [top, ...rest] = path.relative(real, file).split(path.sep);
+
+        return rest.length > 0 && top !== ".." && !path.isAbsolute(top!) ? [path.join(real, top!)] : [];
+      });
+      const folders = new Set([
+        ...content.map((entry) => path.resolve(cwd, globBase(entry))).filter((dir) => dir !== cwd),
+        ...new Set(tops).values().toArray().toSorted(),
+      ]);
+      // The `.gitignore` of the working directory, which decides what is read, though it holds no class.
+      const ignore = path.join(real, ".gitignore");
+      const files = new Set([...(fs.existsSync(ignore) ? [ignore] : []), ...scan.files().toSorted()]);
 
       for (const dir of folders) {
         result.messages.push({ type: "dir-dependency", plugin: "frisket", dir, glob: "**/*", parent: from });
       }
-      for (const file of scan.files()) {
+      for (const file of files) {
         if (![...folders].some((dir) => isInside(dir, file))) {
           result.messages.push({ type: "dependency", plugin: "frisket", file, parent: from });
         }
