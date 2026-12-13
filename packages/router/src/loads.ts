@@ -26,7 +26,10 @@ const holdsFor = (slot: Slot, search: unknown): boolean => {
   }
   const before = slot.search as Readonly<Record<string, unknown>>;
   const after = search as Readonly<Record<string, unknown>>;
-  return [...reads].every((key) => isEqual(before[key], after[key]));
+  // A value read with `in` depends on whether the key is there, which `undefined` on both sides does not show.
+  return [...reads].every(
+    (key) => Object.hasOwn(before, key) === Object.hasOwn(after, key) && isEqual(before[key], after[key]),
+  );
 };
 
 // The context a hook gets, whose `search` records the keys the hook reads.
@@ -142,6 +145,9 @@ export function createLoadCache(table: RouteTable, contextOf: ContextOf): LoadCa
   // The finished results of pages left in the history, by the key of their entry, so Back and Forward show them
   // again without loading; dropped once their entry leaves the history.
   const stashed = new Map<string, Map<string, Slot>>();
+  // Results on screen when `invalidate()` ran, which show until the page loads again but are never reused, even
+  // when a blocker cancelled that reload.
+  const stale = new WeakSet<Slot>();
 
   // The params of a route's own pattern, which its `load` result depends on, unlike its children's.
   const ownParams = (pattern: string, params: Readonly<Record<string, unknown>>): object => {
@@ -192,7 +198,7 @@ export function createLoadCache(table: RouteTable, contextOf: ContextOf): LoadCa
         search = Symbol("unreadable");
       }
       const old = shown === undefined ? undefined : slotOf.get(shown);
-      if (!isRefresh && old !== undefined && isEqual(old.params, params) && holdsFor(old, search)) {
+      if (!isRefresh && old !== undefined && !stale.has(old) && isEqual(old.params, params) && holdsFor(old, search)) {
         return old;
       }
       const kept = restored?.get(level.pattern);
@@ -273,7 +279,7 @@ export function createLoadCache(table: RouteTable, contextOf: ContextOf): LoadCa
       for (const match of previous) {
         const slot = slotOf.get(match);
         if (slot !== undefined) {
-          if (from !== undefined && isOtherEntry && !isRefresh && slot.isDone()) {
+          if (from !== undefined && isOtherEntry && !isRefresh && slot.isDone() && !stale.has(slot)) {
             left.set(match.pattern, slot);
           } else {
             dropped.push(slot);
@@ -328,7 +334,13 @@ export function createLoadCache(table: RouteTable, contextOf: ContextOf): LoadCa
       const dropped = [...preloaded.values(), ...[...stashed.values()].flatMap((slots) => [...slots.values()])];
       preloaded.clear();
       stashed.clear();
-      abortUnheld(dropped, new Set(onScreen.map((match) => slotOf.get(match))));
+      const shown = new Set(onScreen.map((match) => slotOf.get(match)));
+      for (const slot of shown) {
+        if (slot !== undefined) {
+          stale.add(slot);
+        }
+      }
+      abortUnheld(dropped, shown);
     },
   };
 }

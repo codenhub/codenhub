@@ -13,7 +13,9 @@ group: "Reference"
 ### createRouter
 
 ```ts
-export declare function createRouter<const Routes extends readonly AnyRoute[]>(options: CreateRouterOptions<Routes>): Router<Routes>;
+export declare function createRouter<const Routes extends readonly AnyRoute[]>(options: CreateRouterOptions<Routes> & (undefined extends RegisteredContext ? unknown : {
+    readonly context: RegisteredContext;
+})): Router<Routes>;
 ```
 
 Creates a router for a route tree. Creating it has no side effects; call `start()` to handle navigations, which `RouterProvider` does for a React app.

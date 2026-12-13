@@ -4,7 +4,10 @@
 
 interface Entry {
   readonly url: string;
+  /** The entry's slot in the history, which a replace keeps. */
   readonly key: string;
+  /** The entry itself, which a replace changes. */
+  readonly id: string;
   readonly state: unknown;
 }
 
@@ -52,6 +55,7 @@ export class FakeNavigation extends EventTarget {
   private list: Entry[];
   private index = 0;
   private nextKey = 1;
+  private nextId = 1;
   // Aborts the navigation whose handlers are still running, as a newer navigation does in browsers.
   private abortOngoing: (() => void) | null = null;
 
@@ -62,7 +66,7 @@ export class FakeNavigation extends EventTarget {
 
   constructor(url = "https://app.test/", options: { followLinks?: boolean } = {}) {
     super();
-    this.list = [{ url, key: "0", state: undefined }];
+    this.list = [{ url, key: "0", id: "0", state: undefined }];
     this.followsLinks = options.followLinks === true;
   }
 
@@ -129,16 +133,22 @@ export class FakeNavigation extends EventTarget {
     return () => document.removeEventListener("click", onClick);
   }
 
-  get currentEntry(): { url: string; key: string; index: number; getState: () => unknown } {
+  get currentEntry(): { url: string; key: string; id: string; index: number; getState: () => unknown } {
     const entry = this.list[this.index];
     if (entry === undefined) {
       throw new Error("No current entry.");
     }
-    return { url: entry.url, key: entry.key, index: this.index, getState: () => entry.state };
+    return { url: entry.url, key: entry.key, id: entry.id, index: this.index, getState: () => entry.state };
   }
 
-  entries(): { url: string; key: string; index: number; getState: () => unknown }[] {
-    return this.list.map((entry, index) => ({ url: entry.url, key: entry.key, index, getState: () => entry.state }));
+  entries(): { url: string; key: string; id: string; index: number; getState: () => unknown }[] {
+    return this.list.map((entry, index) => ({
+      url: entry.url,
+      key: entry.key,
+      id: entry.id,
+      index,
+      getState: () => entry.state,
+    }));
   }
 
   get historyUrls(): string[] {
@@ -156,7 +166,8 @@ export class FakeNavigation extends EventTarget {
     return this.run({
       url: destination,
       navigationType: isReplace ? "replace" : "push",
-      key: String(this.nextKey++),
+      // As in browsers, a replace keeps the entry's key and gives it a new id.
+      key: isReplace ? this.currentEntry.key : String(this.nextKey++),
       state: options.state,
       isCancelable: true,
       canIntercept: new URL(destination).origin === new URL(this.currentEntry.url).origin,
@@ -258,7 +269,8 @@ export class FakeNavigation extends EventTarget {
 
   private commit(init: FakeNavigateEventInit): void {
     const from = this.currentEntry;
-    const entry = { url: init.url, key: init.key, state: init.state };
+    const id = init.navigationType === "reload" ? from.id : String(this.nextId++);
+    const entry = { url: init.url, key: init.key, id, state: init.state };
     if (init.navigationType === "traverse") {
       this.index = this.list.findIndex((candidate) => candidate.key === init.key);
     } else if (init.navigationType === "replace" || init.navigationType === "reload") {

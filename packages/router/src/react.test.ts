@@ -7,6 +7,7 @@ import {
   lazy,
   Suspense,
   use,
+  useLayoutEffect,
   type ComponentType,
   type ReactNode,
 } from "react";
@@ -145,6 +146,23 @@ describe("RouterProvider", () => {
     expect(isFinished).toBe(true);
   });
 
+  it("keeps the page on screen when another navigation goes to a lazy route still loading", async () => {
+    let load = (_module: { default: ComponentType }): void => {};
+    const Lazy = lazy(() => new Promise<{ default: ComponentType }>((resolve) => (load = resolve)));
+    const router = createRouter({ routes: [route("/", { component: Home }), route("/slow", { component: Lazy })] });
+    // A boundary above the routes, as an app has, which an urgent render of the lazy route would show.
+    render(createElement(Suspense, { fallback: "loading" }, createElement(RouterProvider, { router })));
+    await act(async () => {
+      void navigation.navigate("/slow");
+    });
+    await act(async () => {
+      void navigation.navigate("/slow#section");
+    });
+    expect(text()).toBe("home");
+    await act(async () => load({ default: () => "slow" }));
+    expect(text()).toBe("slow");
+  });
+
   it("finishes a navigation still rendering when unmounted", async () => {
     const Lazy = lazy(() => new Promise<{ default: ComponentType }>(() => {}));
     provide([route("/", { component: Home }), route("/lazy", { component: Lazy })]);
@@ -216,6 +234,31 @@ describe("useRoute and useMatch", () => {
       "https://app.test/users/a%2Fb?q=ann&page=3#top",
       "https://app.test/users/a%2Fb?q=ann#top",
     ]);
+  });
+
+  it("sets the search values of the page shown when a child's layout effect calls setSearch", async () => {
+    const Tab = ({ id, setSearch }: { id: string; setSearch: (update: object) => Promise<boolean> }): ReactNode => {
+      useLayoutEffect(() => {
+        if (id === "2") {
+          void setSearch({ tab: "posts" });
+        }
+      }, [id, setSearch]);
+      return id;
+    };
+    const Note = (): ReactNode => {
+      const { params, setSearch } = useRoute("/notes/:id" as never) as never as {
+        params: { id: string };
+        setSearch: (update: object) => Promise<boolean>;
+      };
+      return createElement(Tab, { id: params.id, setSearch });
+    };
+    provide([route("/notes/:id", { component: Note, search: (params) => ({ tab: params.get("tab") ?? "profile" }) })]);
+    await go("/notes/1");
+    // The child's navigation starts before this one finishes, which it aborts.
+    await act(async () => {
+      void navigation.navigate("/notes/2");
+    });
+    expect(navigation.currentEntry.url).toBe("https://app.test/notes/2?tab=posts");
   });
 
   it("gives a search function the values of the route that calls it, keeping those only routes below it read", async () => {

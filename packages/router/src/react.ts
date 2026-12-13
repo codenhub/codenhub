@@ -13,6 +13,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useInsertionEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -222,11 +223,12 @@ const useFollowedState = (router: AnyRouter): FollowedState => {
   const pendingLocation = pendingAt?.router === router ? pendingAt.location : null;
   const pending = useRef<PendingRender[]>([]);
   const seen = useRef(state);
+  // The state on screen, which a lazy route still loading in a transition has not replaced yet.
+  const committed = useRef(state);
 
   useEffect(() => {
     const unsubscribe = router.subscribe((next, kind) => {
-      const previous = seen.current;
-      const isNewLocation = next.location !== previous.location;
+      const isNewLocation = next.location !== seen.current.location;
       seen.current = next;
       if (!isNewLocation) {
         setCurrent({ router, state: next });
@@ -234,7 +236,7 @@ const useFollowedState = (router: AnyRouter): FollowedState => {
       }
       return new Promise<void>((resolve) => {
         pending.current.push({ state: next, resolve });
-        if (isSamePage(previous, next)) {
+        if (isSamePage(committed.current, next)) {
           // Only search values or the hash changed and nothing loads, so nothing suspends: rendered at once, as an
           // input bound to the URL needs to keep what the user types and where the caret is.
           setCurrent({ router, state: next });
@@ -261,6 +263,7 @@ const useFollowedState = (router: AnyRouter): FollowedState => {
   }, [router]);
 
   useLayoutEffect(() => {
+    committed.current = state;
     // React may skip a superseded transition, so a commit also finishes every navigation before it.
     const index = pending.current.findIndex((render) => render.state === state);
     for (const render of pending.current.splice(0, index + 1)) {
@@ -438,8 +441,9 @@ const useActiveRoute = <P extends string>(pattern: P, caller: string): ActiveRou
   const { location } = state;
   // `setSearch` reads the route as it is when called, so it keeps its identity across navigations, and an effect
   // that depends on it does not run again on every change it makes.
+  // Updated before any layout effect runs, as a child's layout effect may call it before this one's would.
   const latest = useRef({ match, leaf, location });
-  useLayoutEffect(() => {
+  useInsertionEffect(() => {
     latest.current = { match, leaf, location };
   });
   const setSearch = useCallback<ActiveRoute<P>["setSearch"]>(

@@ -12,6 +12,7 @@ import type {
   CreateRouterOptions,
   NavigationKind,
   RedirectTarget,
+  RegisteredContext,
   RouteContext,
   RouteHooks,
   RouteMatch,
@@ -105,7 +106,9 @@ const settle = async (result: NavigationResult): Promise<boolean> => {
  *   static path.
  */
 export function createRouter<const Routes extends readonly AnyRoute[]>(
-  options: CreateRouterOptions<Routes>,
+  // A context `Register` declares is required, unless `undefined` is one of its values.
+  options: CreateRouterOptions<Routes> &
+    (undefined extends RegisteredContext ? unknown : { readonly context: RegisteredContext }),
 ): Router<Routes> {
   const basePath = normalizeBasePath(options.basePath ?? "");
   const table = compileRoutes(options.routes);
@@ -127,8 +130,9 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
   // The `info` of each reload `reload()` started, and of its replay past the blockers: the router handles those
   // in the document, while the browser's own reload, such as the user pressing F5, loads the page again.
   const softReloads = new WeakSet<object>();
-  // The key of the history entry whose page the state shows.
+  // The key of the history entry whose page the state shows, and its id, which a replace changes.
   let shownKey: string | undefined;
+  let shownId: string | undefined;
 
   // The state of the current history entry, which the location of the page on screen carries.
   const entryState = (): unknown => getNavigation()?.currentEntry?.getState();
@@ -251,8 +255,9 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
   const updateLocation = (url: URL, isRefresh = false): boolean => {
     const navigation = getNavigation();
     const key = navigation?.currentEntry?.key ?? undefined;
+    const id = navigation?.currentEntry?.id ?? undefined;
     // Another entry of the same URL, such as one a navigation with new state replaced, shows its own state.
-    const isSame = state.location?.url.href === url.href && key === shownKey;
+    const isSame = state.location?.url.href === url.href && key === shownKey && id === shownId;
     if (isSame && !isHidden && !isRefresh) {
       return false;
     }
@@ -281,6 +286,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
       live: navigation === undefined ? undefined : () => new Set(navigation.entries().map((entry) => entry.key)),
     });
     shownKey = key;
+    shownId = id;
     state = { location, matches, blocked: null };
     return true;
   };

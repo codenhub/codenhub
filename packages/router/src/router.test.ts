@@ -1693,6 +1693,23 @@ describe("invalidate", () => {
     await router.getState().matches[0]?.data;
     expect(load).toHaveBeenCalledTimes(6);
   });
+
+  it("never shows a result from before it again, even when a blocker cancelled the reload", async () => {
+    const load = vi.fn(async ({ params }: { params: { id: string } }) => `user ${params.id}`);
+    const tree = [route("/", {}), route("/users/:id", { load })] as const;
+    const { navigation, router, start } = setup({ routes: tree });
+    start();
+    await navigation.navigate("/users/1").finished;
+    await router.getState().matches[0]?.data;
+    const unblock = router.block(() => true);
+    await expect(router.invalidate()).resolves.toBe(false);
+    unblock();
+    await navigation.navigate("/users/2").finished;
+    await router.getState().matches[0]?.data;
+    await navigation.back().finished;
+    await router.getState().matches[0]?.data;
+    expect(load).toHaveBeenCalledTimes(3);
+  });
 });
 
 describe("children built from their parent", () => {
@@ -1764,6 +1781,24 @@ describe("load and the search values it reads", () => {
     await navigation.navigate("/users/1").finished;
     await router.getState().matches[1]?.data;
     await navigation.navigate("/users/1?q=ada").finished;
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it("loads again when a key the hook checked with `in` comes or goes, though its value stays undefined", async () => {
+    const load = vi.fn(async ({ search }: { search: Readonly<Record<string, unknown>> }) => "flag" in search);
+    const tree = [
+      route("/", {}),
+      route("/list", {
+        search: (query) => (query.has("flag") ? { flag: undefined } : {}),
+        load: load as never,
+      }),
+    ] as const;
+    const { navigation, router, start } = setup({ routes: tree });
+    start();
+    await navigation.navigate("/list?x=0").finished;
+    await expect(router.getState().matches[0]?.data).resolves.toBe(false);
+    await navigation.navigate("/list?flag=1").finished;
+    await expect(router.getState().matches[0]?.data).resolves.toBe(true);
     expect(load).toHaveBeenCalledTimes(2);
   });
 

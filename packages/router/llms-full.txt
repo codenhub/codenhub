@@ -378,7 +378,7 @@ route("/notes/:id", {
 });
 ```
 
-The `context` key of `Register` types it in every hook; without that key, hooks see it as `unknown`.
+The `context` key of `Register` types it in every hook, and `createRouter` then requires it, unless the declared type includes `undefined`; without that key, hooks see it as `unknown`.
 
 ## Which route wins
 
