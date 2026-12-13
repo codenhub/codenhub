@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { RouterError } from "./errors";
 import { asNavigation, FakeNavigation } from "./memory-navigation";
 import { createRouter, route } from "./router";
-import type { AnyRoute, NavigationKind, RouterState } from "./types";
+import type { AnyRoute, NavigationKind, RouterState, SearchSchema } from "./types";
 
 const routes = [
   route("/", {}),
@@ -1196,5 +1196,71 @@ describe("preload starting a navigation", () => {
     await vi.waitFor(() => expect(router.getState().location?.pathname).toBe("/b"));
     expect(context.navigation.historyUrls.at(-1)).toBe("https://app.test/b");
     expect(patternsOf(router.getState())).toEqual(["/b"]);
+  });
+});
+
+describe("search schemas", () => {
+  type Issue = { readonly message: string; readonly path?: readonly PropertyKey[] };
+  // A Standard Schema as validators such as zod implement it, built from a function returning the value or issues.
+  const schema = <T>(
+    validate: (input: Record<string, unknown>) => { value: T } | { issues: readonly Issue[] },
+  ): SearchSchema<T> => ({
+    "~standard": { version: 1, vendor: "test", validate: (input) => validate(input as Record<string, unknown>) },
+  });
+  // `page` must be digits, and defaults to 1; `tags` is every value of the key.
+  const list = schema((input) => {
+    const issues: Issue[] = [];
+    if (input.page !== undefined && !/^\d+$/.test(String(input.page))) {
+      issues.push({ message: "Not a number", path: ["page"] });
+    }
+    if (issues.length > 0) {
+      return { issues };
+    }
+    const tags = input.tags === undefined ? [] : [input.tags].flat().map(String);
+    return { value: { page: input.page === undefined ? 1 : Number(input.page), tags } };
+  });
+
+  it("reads the query through the schema, a repeated key as an array", () => {
+    const router = createRouter({ routes: [route("/list", { search: list })] });
+    expect(router.match("/list?page=3&tags=a&tags=b")[0]?.search).toEqual({ page: 3, tags: ["a", "b"] });
+    expect(router.match("/list?tags=a")[0]?.search).toEqual({ page: 1, tags: ["a"] });
+  });
+
+  it("leaves out each key the schema rejects, so its default applies", () => {
+    const router = createRouter({ routes: [route("/list", { search: list })] });
+    expect(router.match("/list?page=abc&tags=a")[0]?.search).toEqual({ page: 1, tags: ["a"] });
+  });
+
+  it("leaves default values out of hrefs, as for a search function", () => {
+    const router = createRouter({ routes: [route("/list", { search: list })] });
+    expect(router.href("/list", { search: { page: 1, tags: ["a"] } })).toBe("/list?tags=a");
+  });
+
+  it("throws router.invalid_search where the values are read when the schema still rejects them", () => {
+    const required = schema((input) =>
+      input.id === undefined ? { issues: [{ message: "Required", path: ["id"] }] } : { value: { id: input.id } },
+    );
+    const router = createRouter({ routes: [route("/item", { search: required })] });
+    const [match] = router.match("/item?other=1");
+    expect(() => match?.search).toThrow(
+      expect.objectContaining({
+        code: "router.invalid_search",
+        message:
+          'The search values of "/item" cannot be read: its schema rejects them, even with every rejected key left out.',
+      }),
+    );
+  });
+
+  it("throws router.invalid_search for a schema that validates asynchronously", () => {
+    const async: SearchSchema<object> = {
+      "~standard": { version: 1, vendor: "test", validate: async () => ({ value: {} }) },
+    };
+    const [match] = createRouter({ routes: [route("/a", { search: async })] }).match("/a");
+    expect(() => match?.search).toThrow(
+      expect.objectContaining({
+        code: "router.invalid_search",
+        message: 'The search values of "/a" cannot be read: its schema validates asynchronously.',
+      }),
+    );
   });
 });

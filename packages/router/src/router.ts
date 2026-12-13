@@ -19,6 +19,7 @@ import type {
   RouterLocation,
   RouterState,
   SearchValue,
+  StandardResult,
 } from "./types";
 
 // A pathname as matching reads it: without a trailing slash, so `/users/` and `/users` are the same page.
@@ -109,13 +110,55 @@ const parseTarget = (to: string): ReturnType<typeof parsePattern> => {
   }
 };
 
+const invalidSearch = (pattern: string, reason: string): RouterError =>
+  new RouterError("router.invalid_search", `The search values of "${pattern}" cannot be read: ${reason}.`);
+
+// The search values a level reads from a query, through its search function or its schema. A schema gets the
+// query as an object, a repeated key as an array; each key it rejects is left out and the rest validated again,
+// so the schema's default applies, as a search function falls back to one.
+const readSearch = (level: Level, query: URLSearchParams): object => {
+  const search = level.route.options.search;
+  if (search === undefined) {
+    return {};
+  }
+  if (typeof search === "function") {
+    return search(new URLSearchParams(query));
+  }
+  let input: Record<string, unknown> = Object.fromEntries(
+    [...new Set(query.keys())].map((key) => {
+      const values = query.getAll(key);
+      return [key, values.length === 1 ? values[0] : values];
+    }),
+  );
+  for (;;) {
+    const result = search["~standard"].validate(input);
+    if (typeof (result as { then?: unknown }).then === "function") {
+      throw invalidSearch(level.pattern, "its schema validates asynchronously");
+    }
+    const { issues, value } = result as StandardResult<object>;
+    if (issues === undefined) {
+      return value;
+    }
+    const rejected = new Set(
+      issues.map((issue) => {
+        const key = issue.path?.[0];
+        return typeof key === "object" ? key.key : key;
+      }),
+    );
+    const kept = Object.entries(input).filter(([key]) => !rejected.has(key));
+    if (kept.length === Object.keys(input).length) {
+      throw invalidSearch(level.pattern, "its schema rejects them, even with every rejected key left out");
+    }
+    input = Object.fromEntries(kept);
+  }
+};
+
 // The search values each level of a route chain reads from a query, each merged over its parents'.
 const parseLevels = (levels: readonly Level[], query: URLSearchParams): Readonly<Record<string, unknown>>[] => {
   let search = {};
   return levels.map((level) => {
-    const parse = level.route.options.search;
-    if (parse !== undefined) {
-      search = { ...search, ...parse(new URLSearchParams(query)) };
+    if (level.route.options.search !== undefined) {
+      search = { ...search, ...readSearch(level, query) };
     }
     return search;
   });
@@ -248,8 +291,8 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     // Each level's search merges its parents', computed on first read so an error reaches the reader.
     const searchAt = (index: number): object => {
       for (let level = searches.length; level <= index; level += 1) {
-        const parse = found.levels[level]?.route.options.search;
-        const search = { ...searches[level - 1], ...parse?.(new URLSearchParams(searchParams)) };
+        const current = found.levels[level];
+        const search = { ...searches[level - 1], ...(current === undefined ? {} : readSearch(current, searchParams)) };
         const shown = previous[level];
         const old =
           shown !== undefined && shown.pattern === found.levels[level]?.pattern ? knownSearch.get(shown) : undefined;

@@ -155,6 +155,27 @@ describe("route types", () => {
     link({ to: "/users/:id", params: { id: "1" } });
   });
 
+  it("infers search values from a Standard Schema's output, as from a search function", () => {
+    // Declared as zod declares its schemas' `~standard`, with distinct input and output types.
+    interface Schema<Input, Output> {
+      readonly "~standard": {
+        readonly version: 1;
+        readonly vendor: string;
+        readonly validate: (value: unknown) => { value: Output } | { issues: readonly { message: string }[] };
+        readonly types?: { readonly input: Input; readonly output: Output };
+      };
+    }
+    const schema = null as unknown as Schema<{ page?: string }, { page: number; sort: "new" | "old" }>;
+    const typed = createRouter({ routes: [route("/list", { search: schema })] });
+    expectTypeOf<RouteSearch<typeof typed, "/list">>().toEqualTypeOf<{ page: number; sort: "new" | "old" }>();
+    expectTypeOf(typed.href("/list", { search: { page: 2, sort: "old" } })).toEqualTypeOf<string>();
+    const rejected = (): void => {
+      // @ts-expect-error -- `sort` is "new" or "old".
+      typed.href("/list", { search: { sort: "oldest" } });
+    };
+    expectTypeOf(rejected).toBeFunction();
+  });
+
   it("lets a child's search value replace its parent's of the same key, as the runtime merge does", () => {
     const overriding = createRouter({
       routes: [

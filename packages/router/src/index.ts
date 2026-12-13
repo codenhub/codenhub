@@ -30,9 +30,11 @@ export type {
   RouterListener,
   RouterLocation,
   RouterState,
+  SearchSchema,
   SearchUpdate,
   SearchValue,
   SearchValues,
+  StandardResult,
   TargetArgs,
   TargetOptions,
 } from "./types";

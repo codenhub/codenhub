@@ -14,12 +14,41 @@ export interface RouteOptions<
   /** Child routes, whose patterns are relative to this one. A route with children matches only through one of them. */
   readonly children?: Children;
   /**
-   * Turns the URL's query into this route's search values, merged with those of its parents. Return
+   * Turns the URL's query into this route's search values, merged with those of its parents: a function of
+   * the query, or a schema of a validator that implements Standard Schema, such as zod or valibot. Return
    * defaults for missing or invalid values rather than throwing: an error thrown here reaches whoever reads
    * `search`, such as a React error boundary.
+   *
+   * A schema validates the query as an object whose values are strings, or arrays of strings for a key the
+   * query repeats. A key it rejects is left out and the rest validated again, so a default the schema gives
+   * applies, and it must validate synchronously.
    */
-  readonly search?: (params: URLSearchParams) => Search;
+  readonly search?: ((params: URLSearchParams) => Search) | SearchSchema<Search>;
 }
+
+/**
+ * A schema of a validator that implements Standard Schema (https://standardschema.dev), such as zod, valibot,
+ * or ArkType, as a route's `search` accepts it.
+ */
+export interface SearchSchema<Output = unknown> {
+  readonly "~standard": {
+    readonly version: 1;
+    readonly vendor: string;
+    readonly validate: (value: unknown) => StandardResult<Output> | Promise<StandardResult<Output>>;
+    readonly types?: { readonly input: unknown; readonly output: Output } | undefined;
+  };
+}
+
+/** What a {@link SearchSchema} returns for a value, as Standard Schema defines it. */
+export type StandardResult<Output> =
+  | { readonly value: Output; readonly issues?: undefined }
+  | {
+      readonly issues: readonly {
+        readonly message: string;
+        readonly path?: readonly (PropertyKey | { readonly key: PropertyKey })[] | undefined;
+      }[];
+      readonly value?: undefined;
+    };
 
 /**
  * What a route's {@link RouteHooks} receive about the URL being entered. Every value is URL-derived input.
