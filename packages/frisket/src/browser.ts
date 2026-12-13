@@ -1,0 +1,128 @@
+/**
+ * `build()` and `css()` for a page that trims CSS with no Node.js, such as a playground: the same
+ * build as the root's `build()`, from text alone. It reads no file, does not minify, and imports
+ * nothing from Node.js.
+ *
+ * @packageDocumentation
+ */
+import { checkConfig } from "./claims.ts";
+import { buildCss, checkFiles, type Host } from "./core/build.ts";
+import { posix } from "./core/paths.ts";
+import type { Report } from "./core/report.ts";
+import { type Config, type Source, stylesheet } from "./core/stylesheet.ts";
+
+export type { DroppedSelector, Report } from "./core/report.ts";
+export type { Config, Delivery, Source } from "./core/stylesheet.ts";
+export type { LanguageName, Reader, ReaderResult } from "./readers.ts";
+export type { UnreferencedKind } from "./unreferenced.ts";
+
+/** A file held in memory, for `build()` to read for classes. */
+export interface BuildFile {
+  /** The file's name, as a POSIX path, whose extension picks how `text` is read. */
+  readonly path: string;
+  /** The file's content. */
+  readonly text: string;
+}
+
+/** What `build()` in the browser takes besides the configuration. */
+export interface BuildOptions {
+  /** The files to read for classes, each by the language its `path` names. At least one is required. */
+  readonly files: readonly BuildFile[];
+  /**
+   * Where the stylesheet will be written, as a POSIX path. A plain stylesheet's relative `@import`
+   * and `url()` paths are rewritten to reach their files from it. Without it, those paths stay as
+   * each stylesheet wrote them. `build()` writes no file.
+   */
+  readonly output?: string;
+}
+
+/** What `build()` returns. */
+export interface BuildResult {
+  /** The stylesheet, laid out one declaration to a line, as `minify: false` lays it out. */
+  readonly css: string;
+  /** What the build removed and why, in the shape of the report `frisket build --report` writes. */
+  readonly report: Report;
+  /** What the command would print on stderr without failing, such as an unclosed block in a stylesheet. */
+  readonly notices: readonly string[];
+}
+
+/** Options for `css()` in the browser. */
+export interface CssOptions {
+  /** The stylesheet's text. */
+  readonly text: string;
+}
+
+// No file system: a path names itself, normalized, and the output is where it says.
+const HOST: Host = {
+  paths: posix,
+  realPath: (file) => posix.resolve(file),
+  fileOf: (specifier) =>
+    /^\.{0,2}\//.test(specifier) || posix.isAbsolute(specifier) || /\.css$/i.test(specifier)
+      ? posix.resolve(specifier)
+      : undefined,
+};
+const LIST_FILES = "pass the files to read, as in files: [{ path, text }].";
+
+/**
+ * Builds the stylesheet the root's `build()` builds with `minify: false`, from `files` alone: the
+ * head comment `/*! frisket *\/`, then each source's CSS in the configuration's order, with what it
+ * removed. Each path names its file in messages, and is read as a POSIX path.
+ */
+export async function build(config: Config, options: BuildOptions): Promise<BuildResult> {
+  const checked = checkConfig(config, "build()", "build({ sources: [...] })", (entry, label) => {
+    throw new TypeError(
+      `${label}: sources names ${JSON.stringify(entry)}, a file the browser cannot read; pass css(${JSON.stringify(entry)}, { text }).`,
+    );
+  });
+  const { files, output, ...rest } = (options ?? {}) as BuildOptions & { content?: unknown; minify?: unknown };
+
+  if ("content" in rest) {
+    throw new TypeError(
+      "build(): content is not an option in the browser, which reads no file; pass the files' text as files.",
+    );
+  }
+  if ("minify" in rest) {
+    throw new TypeError("build(): minify is not an option in the browser, which lays the stylesheet out unminified.");
+  }
+  if (checked.content !== undefined) {
+    throw new TypeError(
+      "build(): content in the config names files to read, which the browser cannot; pass their text as files.",
+    );
+  }
+  if (files === undefined) {
+    throw new TypeError(`build(): files is required in the browser; ${LIST_FILES}`);
+  }
+
+  const contents = checkFiles(files).map((file) => ({ file: posix.resolve(file.path), text: file.text }));
+
+  if (contents.length === 0) {
+    throw new TypeError(`build(): files lists no file; ${LIST_FILES}`);
+  }
+
+  const { css, report, notices } = await buildCss(checked, {
+    cwd: ".",
+    contents: () => contents,
+    host: HOST,
+    output: output === undefined ? undefined : posix.resolve(output),
+    minify: undefined,
+    isReporting: true,
+  });
+
+  return { css, report: report!, notices };
+}
+
+/**
+ * The source of a plain stylesheet, `file`, with its `text`: as the root's `css()` with `text`. The
+ * path names the source in messages, and where its relative paths start.
+ */
+export function css(file: string, options: CssOptions): Source {
+  const text = (options as Partial<CssOptions> | undefined)?.text;
+
+  if (typeof text !== "string") {
+    throw new TypeError(
+      `css(${file}) needs the stylesheet as text, since the browser reads no file: css(file, { text }).`,
+    );
+  }
+
+  return stylesheet(file, posix.resolve(file), () => text);
+}
