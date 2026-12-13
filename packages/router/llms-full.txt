@@ -427,7 +427,7 @@ function Note() {
 }
 ```
 
-It also returns `data`, what the route's [`load`](docs/routes.md#loading-data) returned, such as a promise to read with `use()`; `pathname`, the path without the [base path](docs/navigation.md#apps-under-a-base-path); and `hash`, the fragment with its `#` or `""`.
+It also returns `data`, what the route's [`load`](docs/routes.md#loading-data) returned, such as a promise to read with `use()`, and [`setSearch`](#updating-search-values). It says nothing about the rest of the URL: the path and fragment are on `useRouterState().location`, described below.
 
 A layout and its `/` child share a pattern: with `/notes/:id` rendering `NoteLayout`, and `/` and `/edit` below it, the page at `/notes/42` is the `/` child, whose full pattern is `/notes/:id` too. `useRoute("/notes/:id").data` reads the level of that pattern that has a `load` hook, so a layout's data reads the same from the layout, its index page, and anything they render, and its type is the layout's `load` result, not `undefined`.
 

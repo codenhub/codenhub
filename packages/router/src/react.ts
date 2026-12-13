@@ -403,10 +403,6 @@ export interface ActiveRoute<P extends string> {
    * for a route without one. Throws the hook's error.
    */
   readonly data: RouteData<RegisteredRouter, P>;
-  /** The pathname with `basePath` removed. */
-  readonly pathname: string;
-  /** The fragment, including `#`, or `""`. */
-  readonly hash: string;
   /**
    * Navigates to the current page with new search values: an object merged over the current ones, or a
    * function from the current ones to the next, such as `(search) => ({ ...search, page: search.page + 1 })`.
@@ -487,8 +483,6 @@ const useActiveRoute = <P extends string>(pattern: P, caller: string): ActiveRou
       get data() {
         return loaded?.data as RouteData<RegisteredRouter, P>;
       },
-      pathname: location.pathname,
-      hash: location.hash,
       setSearch,
     };
   }, [setSearch, match, loaded, leaf, location]);
@@ -498,7 +492,8 @@ const useActiveRoute = <P extends string>(pattern: P, caller: string): ActiveRou
  * Reads a route of the active chain: the component's own route, or one of its parents.
  *
  * @param pattern - The route's full pattern, such as `"/users/:id"`.
- * @returns The route's params and search values, and the current pathname and hash.
+ * @returns The route's params, search values, and data, and `setSearch`. The URL itself is
+ *   `useRouterState().location`.
  * @throws {RouterError} `router.inactive_route` when the route is not active, which means the hook is
  *   called outside the components that route renders; use {@link useMatch} where that is expected.
  * @throws Whatever the route's search function throws.
