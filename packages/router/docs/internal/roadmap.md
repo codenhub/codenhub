@@ -16,7 +16,6 @@ Durable direction for `@codenhub/router`. The repo-wide roadmap is `docs/roadmap
 
 ## Later / Possible
 
-- **Caching data across pages**, such as keeping a page's `load` result for Back. `load` keeps data only while its page is shown, and data libraries, which `load` can call, already cache; [design.md](design.md) records why `load` replaced "Not planned: data loaders".
 - **File-based routing** as a build plugin that generates a route tree of `route()` calls, so it costs nothing at runtime and keeps the types. Not planned until a consumer asks: the folder convention is the hardest part to change once adopted, and the config API already covers the same apps.
 - **Bindings for other frameworks**, such as Svelte, on the same core.
 

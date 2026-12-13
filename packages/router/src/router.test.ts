@@ -1262,15 +1262,95 @@ describe("load", () => {
     expect(load).toHaveBeenCalledTimes(2);
   });
 
-  it("aborts the signal when the page is left", async () => {
+  it("aborts the signal when the page is left before its load finished", async () => {
     let signal: AbortSignal | undefined;
-    const tree = [route("/", {}), route("/users", { load: (context) => void (signal = context.signal) })] as const;
+    const tree = [
+      route("/", {}),
+      route("/users", {
+        load: (context) => {
+          signal = context.signal;
+          return new Promise(() => undefined);
+        },
+      }),
+    ] as const;
     const { start, navigation } = setup({ routes: tree });
     start();
     await navigation.navigate("/users").finished;
     expect(signal?.aborted).toBe(false);
     await navigation.navigate("/").finished;
     expect(signal?.aborted).toBe(true);
+  });
+
+  describe("across the history", () => {
+    const counted = () => {
+      const signals: AbortSignal[] = [];
+      const load = vi.fn(async ({ params, signal }: { params: { id: string }; signal: AbortSignal }) => {
+        signals.push(signal);
+        return `user ${params.id}`;
+      });
+      const tree = [route("/", {}), route("/users/:id", { load })] as const;
+      return { load, signals, ...setup({ routes: tree }) };
+    };
+
+    it("shows a page's finished data again on Back and Forward, without loading", async () => {
+      const { load, signals, router, start, navigation } = counted();
+      start();
+      await navigation.navigate("/users/1").finished;
+      const data = router.getState().matches[0]?.data;
+      await data;
+      await navigation.navigate("/users/2").finished;
+      await navigation.back().finished;
+      expect(router.getState().matches[0]?.data).toBe(data);
+      await navigation.forward().finished;
+      expect(load).toHaveBeenCalledTimes(2);
+      expect(signals.map((signal) => signal.aborted)).toEqual([false, false]);
+    });
+
+    it("loads again for a new entry of the same page, and for reload()", async () => {
+      const { load, router, start, navigation } = counted();
+      start();
+      await navigation.navigate("/users/1").finished;
+      await router.getState().matches[0]?.data;
+      await navigation.navigate("/").finished;
+      await navigation.navigate("/users/1").finished;
+      expect(load).toHaveBeenCalledTimes(2);
+      await router.getState().matches[0]?.data;
+      await navigation.navigate("/").finished;
+      await navigation.back().finished;
+      await router.reload();
+      expect(load).toHaveBeenCalledTimes(3);
+    });
+
+    it("loads again on Back when the load failed", async () => {
+      let count = 0;
+      const tree = [
+        route("/", {}),
+        route("/users", {
+          load: async () => {
+            count += 1;
+            throw new Error("load failed");
+          },
+        }),
+      ] as const;
+      const { router, start, navigation } = setup({ routes: tree });
+      start();
+      await navigation.navigate("/users").finished;
+      await expect(router.getState().matches[0]?.data).rejects.toThrow("load failed");
+      await navigation.navigate("/").finished;
+      await navigation.back().finished;
+      expect(count).toBe(2);
+    });
+
+    it("drops a page's data, aborting its signal, once its entry leaves the history", async () => {
+      const { signals, router, start, navigation } = counted();
+      start();
+      await navigation.navigate("/users/1").finished;
+      await router.getState().matches[0]?.data;
+      await navigation.back().finished;
+      expect(signals[0]?.aborted).toBe(false);
+      await navigation.navigate("/users/2").finished;
+      expect(signals[0]?.aborted).toBe(true);
+    });
   });
 
   it("throws a load's error when data is read, without failing the navigation", async () => {

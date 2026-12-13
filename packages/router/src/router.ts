@@ -206,6 +206,8 @@ interface Slot {
   readonly controller: AbortController;
   /** Runs the hook the first time, then returns its result or throws its error. */
   readonly read: () => unknown;
+  /** Whether the hook finished without failing, so its result can show again, such as after Back. */
+  readonly isDone: () => boolean;
 }
 
 // The `load` result of each match whose route has the hook.
@@ -296,6 +298,12 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
   // Results of `load` hooks a link started for a page, by pattern and page, which a navigation to that page takes.
   const preloaded = new Map<string, Slot>();
 
+  // The finished `load` results of pages left in the history, by the key of their entry, so Back and Forward
+  // show them again without loading; dropped once their entry leaves the history.
+  const stashed = new Map<string, Map<string, Slot>>();
+  // The key of the history entry whose page the state shows.
+  let shownKey: string | undefined;
+
   // The params of a route's own pattern, which its `load` result depends on, unlike its children's.
   const ownParams = (pattern: string, params: Readonly<Record<string, unknown>>): object => {
     const own = Object.create(null) as Record<string, unknown>;
@@ -317,6 +325,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     index: number,
     shown: RouteMatch | undefined,
     isRefresh: boolean,
+    restored: ReadonlyMap<string, Slot> | undefined,
   ): Slot | undefined => {
     const level = found.levels[index];
     const load = level === undefined ? undefined : hooksOf(level).load;
@@ -335,6 +344,10 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     if (!isRefresh && old !== undefined && isEqual(old.params, params) && isEqual(old.search, search)) {
       return old;
     }
+    const kept = restored?.get(level.pattern);
+    if (kept !== undefined && isEqual(kept.params, params) && isEqual(kept.search, search)) {
+      return kept;
+    }
     const key = `${level.pattern} ${pageOf(location.url)}`;
     const started = isRefresh ? undefined : preloaded.get(key);
     if (started !== undefined) {
@@ -342,14 +355,26 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     }
     const controller = new AbortController();
     let result: { readonly value: unknown } | { readonly error: unknown } | undefined;
+    let isDone = false;
     const slot: Slot = {
       params,
       search,
       controller,
+      isDone: () => isDone,
       read() {
         if (result === undefined) {
           try {
-            result = { value: load(contextOf(location, found, index, controller.signal)) };
+            const value = load(contextOf(location, found, index, controller.signal));
+            result = { value };
+            // A promise is done once it fulfills; one that rejects stays not done, so it is not kept.
+            void (async () => {
+              try {
+                await value;
+                isDone = true;
+              } catch {
+                // Thrown where the data is read.
+              }
+            })();
           } catch (error) {
             result = { error };
           }
@@ -370,6 +395,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     location: RouterLocation,
     previous: readonly RouteMatch[] = [],
     isRefresh = false,
+    restored?: ReadonlyMap<string, Slot>,
   ): readonly RouteMatch[] => {
     if (found === null) {
       return [];
@@ -409,7 +435,14 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
       if (known !== undefined) {
         knownSearch.set(match, known);
       }
-      const slot = slotFor(location, found, index, shown?.pattern === level.pattern ? shown : undefined, isRefresh);
+      const slot = slotFor(
+        location,
+        found,
+        index,
+        shown?.pattern === level.pattern ? shown : undefined,
+        isRefresh,
+        restored,
+      );
       if (slot !== undefined) {
         slotOf.set(match, slot);
       }
@@ -452,15 +485,54 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
       return false;
     }
     isHidden = hide;
-    const matches = location === null || hide ? [] : toMatches(found, location, state.matches, isRefresh);
-    // A page left, or loaded again, no longer needs what its routes were loading.
-    const kept = new Set(matches.map((match) => slotOf.get(match)));
+    const navigation = getNavigation();
+    const key = navigation?.currentEntry?.key ?? undefined;
+    const isOtherEntry = key !== shownKey;
+    const restored = key === undefined || !isOtherEntry ? undefined : stashed.get(key);
+    if (key !== undefined && isOtherEntry) {
+      stashed.delete(key);
+    }
+    const matches =
+      location === null || hide
+        ? []
+        : toMatches(found, location, state.matches, isRefresh, isRefresh ? undefined : restored);
+    const shown = new Set(matches.map((match) => slotOf.get(match)));
+    // A slot no page on screen or in the history holds aborts, so what a page left was still loading, or what a
+    // page loaded again replaces, stops.
+    const release = (slots: Iterable<Slot>): void => {
+      for (const slot of slots) {
+        if (!shown.has(slot) && ![...stashed.values()].some((held) => [...held.values()].includes(slot))) {
+          slot.controller.abort();
+        }
+      }
+    };
+    // A page left keeps its finished results with its entry, for Back and Forward.
+    const left = new Map<string, Slot>();
+    const dropped: Slot[] = [...(restored?.values() ?? [])];
     for (const match of state.matches) {
       const slot = slotOf.get(match);
-      if (slot !== undefined && !kept.has(slot)) {
-        slot.controller.abort();
+      if (slot !== undefined) {
+        if (shownKey !== undefined && isOtherEntry && !isRefresh && slot.isDone()) {
+          left.set(match.pattern, slot);
+        } else {
+          dropped.push(slot);
+        }
       }
     }
+    if (shownKey !== undefined && left.size > 0) {
+      stashed.set(shownKey, left);
+    }
+    if (navigation !== undefined && stashed.size > 0) {
+      const live = new Set(navigation.entries().map((entry) => entry.key));
+      for (const [stashedKey, slots] of stashed) {
+        if (!live.has(stashedKey)) {
+          stashed.delete(stashedKey);
+          dropped.push(...slots.values());
+        }
+      }
+    }
+    release(dropped);
+    shownKey = key;
     state = { location, matches, blocked: null };
     return true;
   };

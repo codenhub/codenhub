@@ -69,8 +69,9 @@ export interface RouteContext<
   /** The search values of the route and its parents. */
   readonly search: Search;
   /**
-   * Aborted when the navigation is cancelled, such as by a newer one, and for `load`, when the page it loads
-   * for is left or loaded again; never for `preload` from a link.
+   * Aborted when the navigation is cancelled, such as by a newer one, and for `load`, when its result is
+   * dropped: the page is left before it finished, is loaded again, or its history entry is gone; never for
+   * `preload` from a link.
    */
   readonly signal: AbortSignal;
 }

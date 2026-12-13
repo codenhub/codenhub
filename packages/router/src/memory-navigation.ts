@@ -45,7 +45,7 @@ export class FakeNavigation extends EventTarget {
   readonly interceptions: Interception[] = [];
   /** Whether a back or forward navigation fires a cancelable `navigate` event. */
   isTraversalCancelable = true;
-  private entries: Entry[];
+  private list: Entry[];
   private index = 0;
   private nextKey = 1;
   // Aborts the navigation whose handlers are still running, as a newer navigation does in browsers.
@@ -53,19 +53,23 @@ export class FakeNavigation extends EventTarget {
 
   constructor(url = "https://app.test/") {
     super();
-    this.entries = [{ url, key: "0", state: undefined }];
+    this.list = [{ url, key: "0", state: undefined }];
   }
 
   get currentEntry(): { url: string; key: string; index: number; getState: () => unknown } {
-    const entry = this.entries[this.index];
+    const entry = this.list[this.index];
     if (entry === undefined) {
       throw new Error("No current entry.");
     }
     return { url: entry.url, key: entry.key, index: this.index, getState: () => entry.state };
   }
 
+  entries(): { url: string; key: string; index: number; getState: () => unknown }[] {
+    return this.list.map((entry, index) => ({ url: entry.url, key: entry.key, index, getState: () => entry.state }));
+  }
+
   get historyUrls(): string[] {
-    return this.entries.map((entry) => entry.url);
+    return this.list.map((entry) => entry.url);
   }
 
   navigate(
@@ -118,7 +122,7 @@ export class FakeNavigation extends EventTarget {
   }
 
   back(): FakeResult {
-    const entry = this.entries[this.index - 1];
+    const entry = this.list[this.index - 1];
     if (entry === undefined) {
       throw new Error("No entry to go back to.");
     }
@@ -126,7 +130,7 @@ export class FakeNavigation extends EventTarget {
   }
 
   forward(): FakeResult {
-    const entry = this.entries[this.index + 1];
+    const entry = this.list[this.index + 1];
     if (entry === undefined) {
       throw new Error("No entry to go forward to.");
     }
@@ -138,11 +142,11 @@ export class FakeNavigation extends EventTarget {
   }
 
   get canGoForward(): boolean {
-    return this.index < this.entries.length - 1;
+    return this.index < this.list.length - 1;
   }
 
   traverseTo(key: string, options: { info?: unknown } = {}): FakeResult {
-    const entry = this.entries.find((candidate) => candidate.key === key);
+    const entry = this.list.find((candidate) => candidate.key === key);
     if (entry === undefined) {
       const error = new DOMException("No entry with that key.", "InvalidStateError");
       return { committed: handled(Promise.reject(error)), finished: handled(Promise.reject(error)) };
@@ -183,12 +187,12 @@ export class FakeNavigation extends EventTarget {
     const from = this.currentEntry;
     const entry = { url: init.url, key: init.key, state: init.state };
     if (init.navigationType === "traverse") {
-      this.index = this.entries.findIndex((candidate) => candidate.key === init.key);
+      this.index = this.list.findIndex((candidate) => candidate.key === init.key);
     } else if (init.navigationType === "replace" || init.navigationType === "reload") {
-      this.entries[this.index] = entry;
+      this.list[this.index] = entry;
     } else {
-      this.entries = [...this.entries.slice(0, this.index + 1), entry];
-      this.index = this.entries.length - 1;
+      this.list = [...this.list.slice(0, this.index + 1), entry];
+      this.index = this.list.length - 1;
     }
     this.dispatchEvent(Object.assign(new Event("currententrychange"), { navigationType: init.navigationType, from }));
   }
@@ -204,8 +208,7 @@ export class FakeNavigation extends EventTarget {
         url: init.url,
         key: init.key,
         // As in browsers, only a traversal's destination is an entry with an index.
-        index:
-          init.navigationType === "traverse" ? this.entries.findIndex((candidate) => candidate.key === init.key) : -1,
+        index: init.navigationType === "traverse" ? this.list.findIndex((candidate) => candidate.key === init.key) : -1,
         getState: () => init.state,
       },
       navigationType: init.navigationType,
