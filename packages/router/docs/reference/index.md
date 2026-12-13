@@ -29,7 +29,7 @@ Creates a router for a route tree. Creating it has no side effects; call `start(
 ### route
 
 ```ts
-export declare function route<const P extends string, const Children extends readonly AnyRoute[] = [], Search extends object = Record<never, never>>(pattern: P, options?: RouteOptions<Children, Search>): Route<P, NoInfer<Children>, NoInfer<Search>>;
+export declare function route<const P extends string, const Children extends readonly AnyRoute[] = [], Search extends object = Record<never, never>>(pattern: P, options?: RouteOptions<Children, Search> & RouteHooks<NoInfer<P>, NoInfer<Search>>): Route<P, NoInfer<Children>, NoInfer<Search>>;
 ```
 
 Defines a route. Patterns are made of static segments, `:name` params, optional `:name?` params, and a trailing `*` that matches the rest of the path. A child's pattern is relative to its parent's.
@@ -37,7 +37,7 @@ Defines a route. Patterns are made of static segments, `:name` params, optional 
 **Parameters**
 
 - `pattern` — The route's pattern, starting with `/`.
-- `options` — Child routes, the search function, and adapter fields such as React's `component`.
+- `options` — Child routes, the search function, the `preload` and `redirect` hooks, and adapter fields such as React's `component`.
 
 **Returns** — The route definition. Patterns are checked by [`createRouter`](#createrouter).
 
@@ -196,6 +196,78 @@ readonly pattern: Pattern;
 
 The pattern as written, relative to the parent route.
 
+### RouteContext
+
+```ts
+export interface RouteContext<Pattern extends string = string, Search extends object = object> {
+    readonly location: RouterLocation;
+    readonly params: PathParams<Pattern> & Readonly<Record<string, string | undefined>>;
+    readonly search: Search;
+    readonly signal: AbortSignal;
+}
+```
+
+What a route's [`RouteHooks`](#routehooks) receive about the URL being entered. Every value is URL-derived input. `params` holds the whole URL's params, the route's own typed by its pattern; `search` holds the values of the route and its parents, computed on first read.
+
+#### RouteContext › location
+
+```ts
+readonly location: RouterLocation;
+```
+
+The URL being entered.
+
+#### RouteContext › params
+
+```ts
+readonly params: PathParams<Pattern> & Readonly<Record<string, string | undefined>>;
+```
+
+Percent-decoded params of the whole match.
+
+#### RouteContext › search
+
+```ts
+readonly search: Search;
+```
+
+The search values of the route and its parents.
+
+#### RouteContext › signal
+
+```ts
+readonly signal: AbortSignal;
+```
+
+Aborted when the navigation is cancelled, such as by a newer one; never for a link's preload.
+
+### RouteHooks
+
+```ts
+export interface RouteHooks<Pattern extends string = string, Search extends object = object> {
+    readonly preload?: ((context: RouteContext<Pattern, Search>) => unknown) | undefined;
+    readonly redirect?: ((context: RouteContext<Pattern, Search>) => RedirectTarget | Promise<RedirectTarget>) | undefined;
+}
+```
+
+Functions [`route`](#route) calls as a URL is entered. Their `Pattern` is the route's own, relative one.
+
+#### RouteHooks › preload
+
+```ts
+readonly preload?: ((context: RouteContext<Pattern, Search>) => unknown) | undefined;
+```
+
+Starts loading what the route needs, such as its code or data, when a link to it is hovered or focused and when a navigation enters it. The router does not wait for it: a page that needs the result waits for it through Suspense, or shows its own loading state. Errors are reported, as uncaught errors are, and never stop a navigation. It may be called more than once for one URL, so let a cache answer the second call.
+
+#### RouteHooks › redirect
+
+```ts
+readonly redirect?: ((context: RouteContext<Pattern, Search>) => RedirectTarget | Promise<RedirectTarget>) | undefined;
+```
+
+Decides, before the route is shown, whether to send the user elsewhere, such as to a sign-in page: return the href to go to, which replaces the current history entry, or `null` or `undefined` to show the route. Parents are asked before their children, and nothing is shown until every one has answered. An error makes the navigation fail, and the route stays hidden.
+
 ### RouteMatch
 
 ```ts
@@ -287,6 +359,7 @@ export interface Router<Routes extends readonly AnyRoute[] = readonly AnyRoute[]
     subscribe(listener: RouterListener): () => void;
     navigate<P extends RouteTarget<Router<Routes>>>(to: P, ...args: TargetArgs<NavigateOptions<Router<Routes>, P>, P>): Promise<boolean>;
     href<P extends RouteTarget<Router<Routes>>>(to: P, ...args: TargetArgs<TargetOptions<Router<Routes>, P>, P>): string;
+    preload<P extends RouteTarget<Router<Routes>>>(to: P, ...args: TargetArgs<TargetOptions<Router<Routes>, P>, P>): void;
     match(path: string): readonly RouteMatch[];
     block(blocker: Blocker): () => void;
 }
@@ -362,6 +435,16 @@ Navigates to a route.
 **Returns** — `true` once the navigation finishes, or `false` when it was cancelled, such as by a blocker or a newer navigation. Without the Navigation API, the browser loads the new page, and the promise never settles.
 
 **Throws** — `RouterError` — Rejects with `router.invalid_target` when the target cannot be built.
+
+#### Router › preload
+
+```ts
+preload<P extends RouteTarget<Router<Routes>>>(to: P, ...args: TargetArgs<TargetOptions<Router<Routes>, P>, P>): void;
+```
+
+Calls the `preload` hooks of a route and its parents for a target, as hovering a link to it does.
+
+**Throws** — `RouterError` — `router.invalid_target` when the target cannot be built.
 
 #### Router › start
 
@@ -540,6 +623,14 @@ export type PathParamsInput<P extends string> = string extends P ? Readonly<Reco
 ```
 
 Param values accepted to build a path for a pattern: optional params and `*` may be left out, and a named param may be a finite number, written as its decimal string.
+
+### RedirectTarget
+
+```ts
+export type RedirectTarget = string | URL | null | undefined;
+```
+
+Where a `RouteHooks.redirect` sends the user: an href, such as one `href()` built, or nothing.
 
 ### RegisteredRouter
 

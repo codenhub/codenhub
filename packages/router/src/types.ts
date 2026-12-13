@@ -21,6 +21,46 @@ export interface RouteOptions<
   readonly search?: (params: URLSearchParams) => Search;
 }
 
+/**
+ * What a route's {@link RouteHooks} receive about the URL being entered. Every value is URL-derived input.
+ * `params` holds the whole URL's params, the route's own typed by its pattern; `search` holds the values of
+ * the route and its parents, computed on first read.
+ */
+export interface RouteContext<Pattern extends string = string, Search extends object = object> {
+  /** The URL being entered. */
+  readonly location: RouterLocation;
+  /** Percent-decoded params of the whole match. */
+  readonly params: PathParams<Pattern> & Readonly<Record<string, string | undefined>>;
+  /** The search values of the route and its parents. */
+  readonly search: Search;
+  /** Aborted when the navigation is cancelled, such as by a newer one; never for a link's preload. */
+  readonly signal: AbortSignal;
+}
+
+/** Functions {@link route} calls as a URL is entered. Their `Pattern` is the route's own, relative one. */
+export interface RouteHooks<Pattern extends string = string, Search extends object = object> {
+  /**
+   * Starts loading what the route needs, such as its code or data, when a link to it is hovered or
+   * focused and when a navigation enters it. The router does not wait for it: a page that needs the
+   * result waits for it through Suspense, or shows its own loading state. Errors are reported, as uncaught
+   * errors are, and never stop a navigation. It may be called more than once for one URL, so let a cache
+   * answer the second call.
+   */
+  readonly preload?: ((context: RouteContext<Pattern, Search>) => unknown) | undefined;
+  /**
+   * Decides, before the route is shown, whether to send the user elsewhere, such as to a sign-in page:
+   * return the href to go to, which replaces the current history entry, or `null` or `undefined` to show
+   * the route. Parents are asked before their children, and nothing is shown until every one has answered.
+   * An error makes the navigation fail, and the route stays hidden.
+   */
+  readonly redirect?:
+    | ((context: RouteContext<Pattern, Search>) => RedirectTarget | Promise<RedirectTarget>)
+    | undefined;
+}
+
+/** Where a {@link RouteHooks.redirect} sends the user: an href, such as one `href()` built, or nothing. */
+export type RedirectTarget = string | URL | null | undefined;
+
 /** A route definition built by {@link route}. */
 export interface Route<
   Pattern extends string = string,
@@ -286,6 +326,13 @@ export interface Router<Routes extends readonly AnyRoute[] = readonly AnyRoute[]
    * @throws Whatever a route's search function throws, when `search` is a function of the current values.
    */
   href<P extends RouteTarget<Router<Routes>>>(to: P, ...args: TargetArgs<TargetOptions<Router<Routes>, P>, P>): string;
+
+  /**
+   * Calls the `preload` hooks of a route and its parents for a target, as hovering a link to it does.
+   *
+   * @throws {RouterError} `router.invalid_target` when the target cannot be built.
+   */
+  preload<P extends RouteTarget<Router<Routes>>>(to: P, ...args: TargetArgs<TargetOptions<Router<Routes>, P>, P>): void;
 
   /**
    * Matches an app-local path, such as `/users/42?tab=posts`, without navigating.

@@ -21,6 +21,6 @@ Durable direction for `@codenhub/router`. The repo-wide roadmap is `docs/roadmap
 
 ## Not Planned
 
-- **Data loaders.** Neither current consumer needs data loaded by the router, and a loader contract brings caching, revalidation, and pending-state questions that data libraries already answer.
+- **Data loaders.** Neither current consumer needs data loaded by the router, and a loader contract brings caching, revalidation, and pending-state questions that data libraries already answer. A route's `preload` starts such a library's fetch before the page renders, without the router waiting for it or keeping the result.
 - **Server-side rendering.** Matching stays a pure function, so it can be added without a redesign, but no consumer renders on the server.
 - **A History API fallback.** Without the Navigation API, the router falls back to full page loads instead; [design.md](design.md) gives the reason.

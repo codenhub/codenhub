@@ -278,6 +278,32 @@ describe("Link", () => {
     );
   };
 
+  it("preloads the routes it leads to once per href when pointed at or focused, calling the user's handlers too", () => {
+    const preload = vi.fn();
+    const onFocus = vi.fn();
+    const Page = (): ReactNode =>
+      createElement(
+        Link as ComponentType<Record<string, unknown>>,
+        { to: "/users/:id", params: { id: "2" }, onFocus },
+        "go",
+      );
+    render(
+      createElement(RouterProvider, {
+        router: createRouter({ routes: [route("/", { component: Page }), route("/users/:id", { preload })] }),
+      }),
+    );
+    const link = container.querySelector("a");
+    act(() => {
+      link?.dispatchEvent(new MouseEvent("pointerover", { bubbles: true, relatedTarget: document.body }));
+      link?.focus();
+    });
+    expect(onFocus).toHaveBeenCalledOnce();
+    return vi.waitFor(() => {
+      expect(preload).toHaveBeenCalledOnce();
+      expect(preload).toHaveBeenCalledWith(expect.objectContaining({ params: { id: "2" } }));
+    });
+  });
+
   it("renders the route's href without default search values, marking the current page", () => {
     linkTo({ to: "/users/:id", params: { id: "1" }, search: { tab: "profile", extra: "x" }, className: "nav" });
     const anchor = container.querySelector("a");

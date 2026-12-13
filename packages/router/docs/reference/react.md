@@ -16,7 +16,7 @@ order: 1
 export declare function Link<P extends RouteTarget>(props: LinkProps<P>): ReactNode;
 ```
 
-An `<a>` to a route. The router intercepts the click as it does for any link, so a link opened in a new tab or copied works as a plain one. Sets `aria-current="page"` while its pathname is the current one, and `data-active` while the current page is that pathname or lies below it, such as to highlight a menu section.
+An `<a>` to a route. The router intercepts the click as it does for any link, so a link opened in a new tab or copied works as a plain one. Sets `aria-current="page"` while its pathname is the current one, and `data-active` while the current page is that pathname or lies below it, such as to highlight a menu section. Pointing at it or focusing it runs the `preload` hooks of the routes it leads to, once per href.
 
 **Throws** — `RouterError` — `router.invalid_target` when the href cannot be built, and `router.missing_provider` outside `RouterProvider`.
 

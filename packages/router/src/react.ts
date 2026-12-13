@@ -16,7 +16,9 @@ import {
   useState,
   type AnchorHTMLAttributes,
   type ComponentType,
+  type FocusEvent,
   type MouseEvent,
+  type PointerEvent,
   type ReactElement,
   type ReactNode,
 } from "react";
@@ -451,12 +453,14 @@ const isPlainClick = (event: MouseEvent<HTMLAnchorElement>): boolean =>
  * An `<a>` to a route. The router intercepts the click as it does for any link, so a link opened in a new
  * tab or copied works as a plain one. Sets `aria-current="page"` while its pathname is the current one, and
  * `data-active` while the current page is that pathname or lies below it, such as to highlight a menu section.
+ * Pointing at it or focusing it runs the `preload` hooks of the routes it leads to, once per href.
  *
  * @throws {RouterError} `router.invalid_target` when the href cannot be built, and `router.missing_provider`
  *   outside `RouterProvider`.
  */
 export function Link<P extends RouteTarget>(props: LinkProps<P>): ReactNode {
-  const { to, params, search, hash, replace, state, onClick, ...anchor } = props as LinkProps<string>;
+  const { to, params, search, hash, replace, state, onClick, onFocus, onPointerEnter, ...anchor } =
+    props as LinkProps<string>;
   const router = useRouter("<Link>");
   const { location, matches } = useStateContext("<Link>");
   const href = router.href(to, { params, search, hash });
@@ -469,11 +473,28 @@ export function Link<P extends RouteTarget>(props: LinkProps<P>): ReactNode {
   const isCurrent = isActive && pageSegments(target.pathname).length === pageSegments(location.url.pathname).length;
   // Without `replace` or `state`, the browser's own navigation is the router's, so nothing is handled here.
   const isHandled = replace === true || state !== undefined;
+  // Once per href, so moving the pointer over a link again does not run its routes' preloads again.
+  const preloaded = useRef<string | null>(null);
+  const preload = (): void => {
+    if (preloaded.current !== href) {
+      preloaded.current = href;
+      router.preload(to, { params, search, hash });
+    }
+  };
   return createElement("a", {
     "aria-current": isCurrent ? "page" : undefined,
     "data-active": isActive ? "" : undefined,
     ...anchor,
     href,
+    // The user is about to follow the link: pointing at it, touching it, or reaching it with the keyboard.
+    onPointerEnter(event: PointerEvent<HTMLAnchorElement>) {
+      onPointerEnter?.(event);
+      preload();
+    },
+    onFocus(event: FocusEvent<HTMLAnchorElement>) {
+      onFocus?.(event);
+      preload();
+    },
     onClick(event: MouseEvent<HTMLAnchorElement>) {
       onClick?.(event);
       if (!isHandled || !isPlainClick(event)) {

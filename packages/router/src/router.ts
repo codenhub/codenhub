@@ -8,7 +8,10 @@ import type {
   Blocker,
   CreateRouterOptions,
   NavigationKind,
+  RedirectTarget,
   Route,
+  RouteContext,
+  RouteHooks,
   RouteMatch,
   RouteOptions,
   Router,
@@ -29,16 +32,25 @@ const LOCAL_ORIGIN = "http://router.invalid";
  * trailing `*` that matches the rest of the path. A child's pattern is relative to its parent's.
  *
  * @param pattern - The route's pattern, starting with `/`.
- * @param options - Child routes, the search function, and adapter fields such as React's `component`.
+ * @param options - Child routes, the search function, the `preload` and `redirect` hooks, and adapter
+ *   fields such as React's `component`.
  * @returns The route definition. Patterns are checked by {@link createRouter}.
  */
 export function route<
   const P extends string,
   const Children extends readonly AnyRoute[] = [],
   Search extends object = Record<never, never>,
->(pattern: P, options: RouteOptions<Children, Search> = {}): Route<P, NoInfer<Children>, NoInfer<Search>> {
+>(
+  pattern: P,
+  options: RouteOptions<Children, Search> & RouteHooks<NoInfer<P>, NoInfer<Search>> = {},
+): Route<P, NoInfer<Children>, NoInfer<Search>> {
   return { pattern, options };
 }
+
+const hooksOf = (level: Level): RouteHooks => level.route.options as RouteHooks;
+
+// A URL without its fragment: a fragment change stays on the same page.
+const pageOf = (url: URL): string => url.origin + url.pathname + url.search;
 
 const normalizeBasePath = (basePath: string): string => {
   if (basePath === "" || basePath === "/") {
@@ -181,6 +193,10 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
   // The URL of the navigation being intercepted, whose handler sets the state, so the entry change it
   // causes does not set it a second time without waiting for listeners.
   let interceptedUrl: string | null = null;
+  // The page, a URL without its fragment, whose `redirect` hooks let it through, so its routes may show.
+  let allowed: string | null = null;
+  // Whether the state hides the routes of its URL until their `redirect` hooks answer.
+  let isHidden = false;
 
   const toLocation = (url: URL): RouterLocation | null => {
     let pathname = url.pathname;
@@ -262,18 +278,112 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
 
   // Returns whether the state changed.
   const updateLocation = (url: URL): boolean => {
-    if (state.location?.url.href === url.href) {
+    const isSame = state.location?.url.href === url.href;
+    if (isSame && !isHidden) {
       return false;
     }
     const location = toLocation(url);
-    const matches =
-      location === null ? [] : toMatches(table.match(location.pathname), location.searchParams, state.matches);
+    const found = location === null ? null : table.match(location.pathname);
+    // A route with a `redirect` hook shows only once the hook let its page through, so nothing it guards
+    // renders first, not even before `start()`.
+    const hide = found !== null && pageOf(url) !== allowed && found.levels.some((level) => hooksOf(level).redirect);
+    if (isSame && hide) {
+      return false;
+    }
+    isHidden = hide;
+    const matches = location === null || hide ? [] : toMatches(found, location.searchParams, state.matches);
     state = { location, matches, blocked: null };
     return true;
   };
 
   const setLocation = (url: URL, kind?: NavigationKind): Promise<unknown> =>
     updateLocation(url) ? notify(kind) : Promise.resolve();
+
+  const contextOf = (
+    location: RouterLocation,
+    found: BranchMatch,
+    index: number,
+    signal: AbortSignal,
+  ): RouteContext => ({
+    location,
+    params: found.params,
+    signal,
+    get search() {
+      return parseSearch(found.levels.slice(0, index + 1), location.searchParams);
+    },
+  });
+
+  const runPreloads = (location: RouterLocation, found: BranchMatch, signal: AbortSignal): void => {
+    for (const [index, level] of found.levels.entries()) {
+      const { preload } = hooksOf(level);
+      if (preload !== undefined) {
+        // Nothing waits for a preload, so its failure is reported as an uncaught error would be. An async
+        // wrapper turns a preload that throws into a rejection, so the next level still preloads.
+        void report((async () => preload(contextOf(location, found, index, signal)))());
+      }
+    }
+  };
+
+  // Replaces the current entry with a redirect's target, past every blocker: the user already left the
+  // page the blockers guard.
+  const redirectTo = (target: string): void => {
+    const navigation = getNavigation();
+    if (navigation === undefined) {
+      globalThis.location.replace(target);
+      return;
+    }
+    const info = {};
+    bypass = info;
+    void report(
+      (async () => {
+        try {
+          await settle(navigation.navigate(target, { history: "replace", info }));
+        } finally {
+          // A target that failed before its `navigate` event must not let a later navigation past the blockers.
+          if (bypass === info) {
+            bypass = null;
+          }
+        }
+      })(),
+    );
+  };
+
+  // Shows a URL once its routes' `redirect` hooks let it through, parents first, and starts their preloads
+  // when `isNew`, as for a navigation rather than a fragment change.
+  const enter = async (
+    url: URL,
+    kind: NavigationKind | undefined,
+    signal: AbortSignal,
+    isNew: boolean,
+  ): Promise<unknown> => {
+    const location = toLocation(url);
+    const found = location === null ? null : table.match(location.pathname);
+    if (location !== null && found !== null) {
+      if (pageOf(url) !== allowed) {
+        for (const [index, level] of found.levels.entries()) {
+          const { redirect } = hooksOf(level);
+          // Awaited only when there is a hook, so a route without one shows in the same task.
+          const target: RedirectTarget =
+            // oxlint-disable-next-line no-await-in-loop -- parents first, so a child's hook runs only once its parent let the page through
+            redirect === undefined ? null : await redirect(contextOf(location, found, index, signal));
+          if (signal.aborted) {
+            return;
+          }
+          if (target !== null && target !== undefined) {
+            redirectTo(String(target));
+            return;
+          }
+        }
+        allowed = pageOf(url);
+      }
+      if (isNew) {
+        runPreloads(location, found, signal);
+      }
+    }
+    return setLocation(url, kind);
+  };
+
+  const neverAborted = (): AbortSignal => new AbortController().signal;
 
   const setBlocked = (blocked: BlockedNavigation | null): void => {
     state = { ...state, blocked };
@@ -397,7 +507,9 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
       scroll: reset,
       focusReset: reset,
       handler: async () => {
-        await setLocation(url, kind);
+        // A new navigation asks the `redirect` hooks again, even for the page shown.
+        allowed = null;
+        await enter(url, kind, event.signal, true);
       },
     });
   };
@@ -415,7 +527,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     // Such as a fragment navigation, which the router leaves to the browser.
     const kind =
       event.navigationType === null ? undefined : kindOf(event.navigationType, event.from.index, entry?.index ?? 0);
-    void report(setLocation(new URL(url), kind));
+    void report(enter(new URL(url), kind, neverAborted(), false));
   };
 
   const onBeforeUnload = (event: BeforeUnloadEvent): void => {
@@ -447,7 +559,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
   const onHashChange = (): void => {
     const url = currentUrl();
     if (url !== null) {
-      void report(setLocation(url));
+      void report(enter(url, undefined, neverAborted(), false));
     }
   };
 
@@ -494,9 +606,10 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
           navigation.addEventListener("currententrychange", onEntryChange);
         }
         syncUnloadListener();
+        allowed = null;
         const url = currentUrl();
         if (url !== null) {
-          void report(setLocation(url));
+          void report(enter(url, undefined, neverAborted(), true));
         }
       }
       let isStopped = false;
@@ -545,6 +658,15 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     },
 
     href: href as Router<Routes>["href"],
+
+    preload(to: string, target?: TargetInput) {
+      const url = new URL(href(to, target), currentUrl() ?? LOCAL_ORIGIN);
+      const location = toLocation(url);
+      const found = location === null ? null : table.match(location.pathname);
+      if (location !== null && found !== null) {
+        runPreloads(location, found, neverAborted());
+      }
+    },
 
     match(path) {
       if (!path.startsWith("/") || path.startsWith("//")) {

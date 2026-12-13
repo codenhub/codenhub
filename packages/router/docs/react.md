@@ -106,6 +106,8 @@ Both hooks read `search` when they are called, so they throw whatever the route'
 
 A menu usually highlights its section on every page inside it, not only on the section's own page. For that, a link also carries `data-active` while the current page is its page or any page below it, so a link to `/notes` is active on `/notes/42` too, and `nav a[data-active]` highlights the section. A link to the root (`/`) would be active everywhere, so it is active only on the root itself. Search values count the same way as for `aria-current`.
 
+Pointing at a link or focusing it calls the `preload` functions of the routes it leads to, as [Loading ahead](routes.md#loading-ahead) describes. Your own `onPointerEnter` and `onFocus` handlers still run.
+
 Building the `href` throws `router.invalid_target` while rendering when a param cannot be part of a URL: `.` and `..`, which browsers read as "this folder" and "the parent folder", and text with unpaired UTF-16 surrogates. When param values come from users, such as usernames, reject those values where you accept them, or the page showing the link fails up to the nearest error boundary.
 
 A `<Link>` is a real link: the router handles a click on it the way it handles a click on any `<a>` in the page, through the Navigation API. A middle-click, a Ctrl- or Cmd-click, "open in new tab", and copying the address all work as users expect. `replace` (replace the current history entry instead of adding one) and `state` (stored with the entry) are the two props that make `<Link>` handle a plain click itself. Modified clicks still go to the browser.
@@ -140,6 +142,14 @@ A route's component can be a `React.lazy` component, so a page's code loads only
 const Settings = lazy(() => import("./settings"));
 
 route("/settings/:section?", { component: Settings });
+```
+
+To start loading the code before the click, give the route a `preload` that runs the same import, and `<Link>` starts it as soon as the user points at the link:
+
+```tsx
+const loadSettings = () => import("./settings");
+
+route("/settings/:section?", { component: lazy(loadSettings), preload: () => loadSettings() });
 ```
 
 The router renders each navigation in a transition. While the settings page loads, the current page stays on screen instead of flashing a fallback, and the browser shows its own loading indicator, as it does for a page loaded from the server. The first page load is not a transition, so put a `<Suspense>` boundary around `RouterProvider`, or inside a layout around its `<Outlet />`, to show something while the first page loads.
