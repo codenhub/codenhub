@@ -1,4 +1,4 @@
-import { realpathSync } from "node:fs";
+import { realpathSync, writeFileSync } from "node:fs";
 import { chmod, mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, utimes, writeFile } from "node:fs/promises";
 import { SourceMap } from "node:module";
 import { tmpdir } from "node:os";
@@ -1137,6 +1137,13 @@ interface DevServer {
 
 const WAIT = { timeout: 10_000, interval: 50 };
 
+/* Written at once, so the text lands before the read that waits on an empty
+   file polls again: an async write queues behind the server's own file work
+   and, on a busy machine, lands after that wait has given up. */
+function writeNow(file: string, text: string): void {
+  writeFileSync(file, text);
+}
+
 // A dev server on a free port with a page connected to it, closed once `use` settles.
 async function withDevServer(
   use: (dev: DevServer) => Promise<void>,
@@ -1410,7 +1417,7 @@ import "./view.js";
         await writeFile(view, "");
         dev.server.watcher.emit("change", view);
         await delay(30);
-        await writeFile(view, VIEW(BUTTON));
+        writeNow(view, VIEW(BUTTON));
         await dev.waitFor((message) => updates(message, stylesheet), from);
 
         expect(hasRuleFor(await dev.fetch(stylesheet, "text/css"), "btn")).toBe(true);
@@ -1457,7 +1464,7 @@ import "./view.js";
         await writeFile(widgets, "");
         dev.server.watcher.emit("change", widgets);
         await delay(30);
-        await writeFile(widgets, ".widget{color:red}.badge{color:teal}");
+        writeNow(widgets, ".widget{color:red}.badge{color:teal}");
         await dev.waitFor((message) => updates(message, stylesheet), from);
 
         expect(hasRuleFor(await dev.fetch(stylesheet, "text/css"), "badge")).toBe(true);
@@ -1480,7 +1487,7 @@ import "./view.js";
         await writeFile(ignore, "");
         dev.server.watcher.emit("change", ignore);
         await delay(30);
-        await writeFile(ignore, "*.log\ndrafts/\n");
+        writeNow(ignore, "*.log\ndrafts/\n");
         await dev.waitFor((message) => updates(message, stylesheet), from);
 
         expect(hasRuleFor(await dev.fetch(stylesheet, "text/css"), "btn")).toBe(false);
