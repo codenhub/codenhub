@@ -121,7 +121,7 @@ import lucide from "@codenhub/icons/data/lucide";
 const config = { sources: [styles(), icons({ defaultPrefix: "lucide", families: [lucide] })] };
 ```
 
-A project with one package names one. `frisket`'s own `css(file)` makes the source of a plain stylesheet, as `css("./src/vendor/widgets.css")`.
+A project with one package names one. `frisket`'s own `css(file)` makes the source of a plain stylesheet, as `css("./src/vendor/widgets.css")`, and a string in `sources` is read as that call, so `sources: ["./src/vendor/widgets.css"]` lists the same stylesheet: a project that only trims stylesheets imports nothing into its config. `css(file)` stays for its options, as the `text` a tool hands it. An empty or blank string fails the config check, as a source of any other wrong shape does.
 
 ### Which files are read
 
@@ -139,6 +139,8 @@ frisket build -c "templates/**/*.html" -o static/app.css
 ```
 
 Run as `npx frisket build …` outside a script. It reads its inputs from the first of `frisket.config.js`, `.mjs`, `.ts`, and `.mts` in the working directory, or the file `--config` names, which exports what the plugins take: `sources` and, optionally, `content`. `-c` adds to that `content`. It writes one file: a head comment, then each input's CSS, in the order the configuration lists them, since the layers order them in the cascade. It writes no layer statement of its own: each package's source states the order of [CSS packages](./css-packages.md#one-order-stated-first) in its CSS, and a project's own stylesheet keeps the order it gives its layers. Rejected: **the command stating the four layers at the top of every output**, as it did up to 0.5, which a project trimming a stylesheet of its own never asked for, and which fixes that project's layers in this repository's order. It replaces an existing output only when that file starts with a head comment `chs` or this command wrote; `chi` wrote none, so its old output is replaced only once it is deleted or moved.
+
+On success it prints the output's path and size, then the report's line when it writes one, then a line for each `css(file)` stylesheet: its path from the working directory and how much the trim kept, as `src/site.css: kept 5210 of 48900 bytes, 89% trimmed`. Both sizes are before any minifier, the first with each `@compose` expanded, so the share measures the trim alone; it rounds down, so a stylesheet that kept a rule never reads as 100% trimmed. A package's source gets no line, since it generates its CSS and has no original size.
 
 The options of `chs` and `chi` become options of the sources: `aesthetic` as `aesthetics` of `styles()`, a list since the flag repeats, and `families`, `defaultPrefix`, `prefix`, `strokeWidth`, `injectBase`, and `attribution` of `icons()`, each meaning what it means today. A family is a JavaScript import, which is why the command reads a configuration file rather than flags.
 
@@ -200,6 +202,8 @@ import frisket from "frisket/vite";
 export default defineConfig({ plugins: [frisket(config)] });
 ```
 
+After a production build, the plugin logs the command's line for each `css(file)` stylesheet through Vite's logger, once however many environments the build has, with paths from Vite's root. The dev server logs none, since it trims again on every change.
+
 ### PostCSS
 
 ```js
@@ -209,6 +213,8 @@ export default { plugins: [frisket(config)] };
 ```
 
 The options are the Vite plugin's. The plugin goes before `postcss-import`, so the imports it replaces are still there to replace.
+
+It logs no line of what it kept. Rejected: **reporting it as a PostCSS warning**, the only channel a plugin has, since Next.js and other tools show warnings as problems to fix; `frisket build` with the same config prints the figures.
 
 When PostCSS processes a file listed as `css(file)`, the plugin trims it in place. A Next.js layout can keep its `import "./globals.css"` and list `css("./app/globals.css")`. The plugin matches the file PostCSS names by its real path, as it matches an import. It judges the rules it receives from PostCSS, including changes earlier plugins made. If the file imports another listed stylesheet, each source writes its own rules once, with one project scan, one report and `dropUnreferenced` judging both together.
 
