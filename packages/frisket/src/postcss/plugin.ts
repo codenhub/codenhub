@@ -163,7 +163,7 @@ export const frisket = (config?: Config): Plugin => {
         const classes = claims.split(scan.classes(), scan.patterns());
         const found = foundIn(scan.names(), scan.patterns(), scan.inside());
 
-        for (const notice of builtNotices(scan.built(), sources, classes, cwd)) {
+        for (const notice of builtNotices(scan.built(), sources, classes, scan.inside(), cwd)) {
           if (!warned.has(notice)) {
             warned.add(notice);
             result.warn(notice, { plugin: "frisket" });

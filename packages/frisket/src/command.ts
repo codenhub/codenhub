@@ -655,7 +655,7 @@ async function buildCss(
     notices.push(notice),
   );
 
-  notices.push(...builtNotices(built, config.sources, classes, options.cwd));
+  notices.push(...builtNotices(built, config.sources, classes, found.inside, options.cwd));
   const isDropping = kinds.size > 0;
 
   const written: string[] = [];

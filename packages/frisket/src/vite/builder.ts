@@ -162,7 +162,7 @@ export class Builder {
     const found = claims.split(scan.classes(), scan.patterns());
     const names = scan.names();
 
-    for (const notice of builtNotices(scan.built(), claims.sources, found, scan.root)) {
+    for (const notice of builtNotices(scan.built(), claims.sources, found, scan.inside(), scan.root)) {
       if (!this.#warned.has(notice)) {
         this.#warned.add(notice);
         this.#options.warn(notice);

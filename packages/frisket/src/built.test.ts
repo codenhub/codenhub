@@ -8,7 +8,12 @@ import { css, type Source } from "./source.ts";
 const cwd = path.resolve("project");
 const file = (name: string) => path.join(cwd, name);
 
-function notices(stylesheet: string, builds: Record<string, string[]>, used: string[] = []): string[] {
+function notices(
+  stylesheet: string,
+  builds: Record<string, string[]>,
+  used: string[] = [],
+  inside?: ReadonlySet<string>,
+): string[] {
   const source = css("app.css", { text: stylesheet });
   const built: Built = new Map();
 
@@ -16,7 +21,7 @@ function notices(stylesheet: string, builds: Record<string, string[]>, used: str
     addBuilt(built, file(name), prefixes);
   }
 
-  return builtNotices(built, [source], new Map<Source, Set<string>>([[source, new Set(used)]]), cwd);
+  return builtNotices(built, [source], new Map<Source, Set<string>>([[source, new Set(used)]]), inside, cwd);
 }
 
 describe("builtNotices", () => {
@@ -30,6 +35,15 @@ describe("builtNotices", () => {
   it("leaves out the classes a file writes whole, and says nothing when none is left", () => {
     expect(notices(".size-sm{a:b}.size-lg{a:b}", { "a.js": ["size-"] }, ["size-lg"])[0]).toContain('".size-sm"');
     expect(notices(".size-sm{a:b}", { "a.js": ["size-"] }, ["size-sm"])).toEqual([]);
+  });
+
+  it("leaves out a class whose rules the trim kept for another reason", () => {
+    // `keep: [".prose *"]` keeps what is inside `.prose`, and an `:is()` stays while one branch is found.
+    expect(notices(".prose .tone-red{a:b}", { "a.js": ["tone-"] }, ["prose"], new Set([".prose"]))).toEqual([]);
+    expect(notices(":is(.tone-red,.card){a:b}", { "a.js": ["tone-"] }, ["card"])).toEqual([]);
+    expect(notices(":is(.tone-red,.card){a:b}.tone-blue{a:b}", { "a.js": ["tone-"] }, ["card"])[0]).toContain(
+      'as ".tone-blue".',
+    );
   });
 
   it("says nothing for a start no class of the stylesheet has", () => {

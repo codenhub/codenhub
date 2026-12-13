@@ -1,12 +1,16 @@
 import path from "node:path";
 
 import { type Source, stylesheetOf } from "./source.ts";
+import { type Inside, namesIn } from "./tree.ts";
 
 /* Class names a project builds at runtime, as `` `size-${size}` ``, which no
    file writes whole, so their rules go. Each start a file builds a name from
-   is checked against the classes of each `css()` stylesheet: when rules of
-   classes that start with it were dropped, a notice names them and the `keep`
-   entry that brings them back. A package source writes only the classes it is
+   is checked against the classes of each `css()` stylesheet: when the trim
+   removed a selector naming a class that starts with it, a notice names the
+   class and the `keep` entry that brings it back. A class no file shows can
+   still keep its rule, as `.prose .tone-red` under a `keep` of `.prose *`, or
+   `:is(.tone-red, .card)` while `card` is found, so the notice asks the trim
+   what it removed rather than which classes were not found. A package source writes only the classes it is
    asked about, so no list of what it left out exists to check. */
 
 // The classes listed in full in a notice and its `keep` entry; past this, a pattern.
@@ -32,16 +36,36 @@ export function addBuilt(built: Built, file: string, prefixes: Iterable<string> 
 
 /**
  * A notice for each start of a class name the project builds at runtime whose classes, in a `css()`
- * stylesheet, lost their rules: `found` holds each source's classes found, and files are named
- * relative to `cwd`.
+ * stylesheet, lost rules: `found` holds each source's classes found, `inside` the names `keep` keeps
+ * everything inside of, and files are named relative to `cwd`.
  */
 export function builtNotices(
   built: ReadonlyMap<string, ReadonlySet<string>>,
   sources: readonly Source[],
   found: ReadonlyMap<Source, ReadonlySet<string>>,
+  inside: Inside | undefined,
   cwd: string,
 ): string[] {
   const notices: string[] = [];
+  // The classes named by a selector the trim removed, per stylesheet, read once and only when needed.
+  const removed = new Map<Source, Set<string>>();
+  const removedFrom = (source: Source): Set<string> => {
+    let names = removed.get(source);
+
+    if (names === undefined) {
+      names = new Set();
+      removed.set(source, names);
+      stylesheetOf(source)!.cssFor(found.get(source) ?? new Set(), inside, (_selector, _missing, resolved) => {
+        for (const name of namesIn(resolved, true)) {
+          if (name.role === "class") {
+            names!.add(name.name);
+          }
+        }
+      });
+    }
+
+    return names;
+  };
 
   for (const prefix of [...built.keys()].toSorted()) {
     const dropped = new Set<string>();
@@ -51,7 +75,12 @@ export function builtNotices(
       const kept = found.get(source);
 
       for (const name of stylesheet === undefined ? [] : stylesheet.classes()) {
-        if (name.length > prefix.length && name.startsWith(prefix) && kept?.has(name) !== true) {
+        if (
+          name.length > prefix.length &&
+          name.startsWith(prefix) &&
+          kept?.has(name) !== true &&
+          removedFrom(source).has(name)
+        ) {
           dropped.add(name);
         }
       }
