@@ -328,7 +328,7 @@ export default { sources: [css(${JSON.stringify(path.join(project, "widgets.css"
         { kind: "keyframes", name: "fade" },
       ],
     });
-    expect(stdout.at(-1)).toBe(`${file}: Dropped 2 selectors, 1 custom property and 1 @keyframes rule.`);
+    expect(stdout[1]).toBe(`${file}: Dropped 2 selectors, 1 custom property and 1 @keyframes rule.`);
 
     // A report the content names is never read back for the names it lists, and --report takes the config's place.
     expect(
@@ -579,6 +579,20 @@ export default { sources: [css(${JSON.stringify(path.join(project, "app.src.css"
 
     expect(css).toMatch(/\.btn\{color:red\}[^]*\.primary\{color:green\}/);
     expect(css).not.toMatch(/card|unused/);
+  });
+
+  it("reports how much of each stylesheet it kept, after the output's size", async () => {
+    await rm(path.join(project, "frisket.config.mjs"));
+    await writeFile(path.join(project, "site.css"), ".primary{color:green}.unused{color:gray}");
+
+    expect(await build("build", "site.css", "-c", "app/views/**/*.html", "-o", "app.css", "--no-minify")).toBe(0);
+
+    const { size } = await stat(path.join(project, "app.css"));
+
+    expect(stdout).toEqual([
+      `${path.join(project, "app.css")} ${size} bytes`,
+      "site.css: kept 21 of 40 bytes, 47% trimmed",
+    ]);
   });
 
   it("adds each stylesheet the command names after the config's sources", async () => {

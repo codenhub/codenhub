@@ -398,6 +398,25 @@ describe("frisket/vite: a plain stylesheet", () => {
     );
   });
 
+  it("logs once, after a build, how much of the stylesheet it kept", async () => {
+    const infos: string[] = [];
+    const logger = vite.createLogger("silent");
+
+    await writeFiles({
+      "index.html": PAGE(`<p class="widget">Hi</p>`, "/src/main.js"),
+      "src/main.js": 'import "./widgets.css";',
+      "src/widgets.css": WIDGETS,
+    });
+
+    await build([cssFile("src/widgets.css")], {
+      customLogger: { ...logger, info: (message) => infos.push(message) },
+    });
+
+    expect(infos.filter((info) => info.startsWith("frisket/vite:"))).toEqual([
+      `frisket/vite: ${path.join("src", "widgets.css")}: kept 18 of 37 bytes, 51% trimmed`,
+    ]);
+  });
+
   it("warns once which classes a file builds at runtime lost their rules", async () => {
     const warnings: string[] = [];
 
