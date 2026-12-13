@@ -1,6 +1,6 @@
 ---
 status: DRAFT
-last_updated: 2026-07-16
+last_updated: 2026-12-12
 scope: `@codenhub/components` framework integrations and component library direction.
 ---
 
@@ -21,4 +21,5 @@ This document records possible maintainer direction for the experimental package
 - Explore build-time framework-specific output where runtime wrappers are not a good fit.
 - Evaluate explicit integration with `@codenhub/styles`.
 - Expand the ready-to-use component set after the core contract stabilizes.
+- Bake invisible interaction craft into interactive primitives (safe-triangle submenus, tooltip warmup groups, stable non-jumping multi-select comboboxes, and origin-aware popovers).
 - Evaluate shared Shadow DOM theme support without duplicating styles.
