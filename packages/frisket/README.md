@@ -19,24 +19,29 @@ Install it in the project that builds, beside the packages it lists as sources.
 
 ## Usage
 
-List the sources in `frisket.config.mjs` at the project root, with the files that name the classes and the stylesheet to write. List a stylesheet by its path:
+Name a stylesheet, the files that use it, and where to write the trimmed copy:
+
+```sh
+npx frisket build node_modules/bootstrap/dist/css/bootstrap.css -c "templates/**/*.html" -o static/app.css
+```
+
+```text
+/home/me/site/static/app.css 12386 bytes
+node_modules/bootstrap/dist/css/bootstrap.css: kept 15004 of 280620 bytes, 94% trimmed
+```
+
+`static/app.css` holds the rules whose classes, elements, ids, and attributes the templates show; link it from your layout in place of the original. To run it with no options, list them in `frisket.config.mjs` at the project root, then run `npx frisket build`:
 
 ```js
 // frisket.config.mjs
 export default {
-  sources: ["./src/widgets.css"],
+  sources: ["./node_modules/bootstrap/dist/css/bootstrap.css"],
   content: ["templates/**/*.html"],
   output: "static/app.css",
 };
 ```
 
-Then build, and link `static/app.css` from your layout once:
-
-```sh
-npx frisket build
-```
-
-`static/app.css` holds the rules of `src/widgets.css` whose classes, elements, ids, and attributes the templates show. For a one-off trim, name the stylesheet on the command line and skip the config: `npx frisket build src/widgets.css -c "templates/**/*.html" -o static/app.css`. With a bundler, pass the same configuration to `frisket/vite` or `frisket/postcss` instead, which read every file in the project and replace the import of the stylesheet with its trimmed copy.
+Bootstrap's and Bulma's scripts add classes no template names, which [CSS frameworks](docs/frameworks/index.md) lists for `keep`. With a bundler, pass the same configuration to `frisket/vite` or `frisket/postcss` instead, which read every file in the project and replace the import of the stylesheet with its trimmed copy.
 
 The command refuses to overwrite a file it did not write, and every route fails on a `content` entry that matches no file, rather than ship a stylesheet missing its classes.
 
