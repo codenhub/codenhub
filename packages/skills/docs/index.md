@@ -43,6 +43,7 @@ Existing files at matching paths are overwritten, directories are merged, and st
 2. [CLI installer](cli.md): install the pair for Claude and Codex, repeat it globally, link harness folders to one copy, share a selection with a team, and learn all options, destinations, and harness differences.
 3. [Security and failures](security-and-failures.md): understand what an update can overwrite, diagnose a partial install, and interpret exit codes.
 4. [Skill provenance](provenance.md): check origins, licenses, and the notices to preserve when sharing installed skills.
+5. [Getting richer UIs](rich-ui-guide.md): combine skill workflows, two-pass quality sessions, reference anchors, and automated UI inspection.
 
 The [changelog](changelog/index.md) records release changes. The installed `SKILL.md` and its accompanying files describe the workflows for the version you installed.
 

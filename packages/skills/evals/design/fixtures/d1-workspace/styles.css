@@ -1,0 +1,30 @@
+body {
+  margin: 0;
+  font-family: Inter, system-ui, sans-serif;
+  background: #000000;
+  color: #ffffff;
+}
+.shell {
+  display: grid;
+  grid-template-columns: 220px 1fr 340px;
+  min-height: 100vh;
+}
+.sidebar, .main, .detail {
+  border-right: 1px solid #444;
+  padding: 16px;
+}
+.card {
+  border: 1px solid #555;
+  background: #111;
+  border-radius: 12px;
+  padding: 16px;
+  margin-bottom: 12px;
+  box-shadow: 0 4px 20px rgba(99, 102, 241, 0.25);
+}
+.badge {
+  background: #4f46e5;
+  color: #fff;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+}

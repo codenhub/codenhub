@@ -18,14 +18,15 @@
 Every view and component that shows data has more states than the one in the mockup. Design each that can occur before styling the full one.
 
 - **Empty:** say what will appear here and give the action that fills it, such as "No invoices yet" with "Create invoice". A blank area or a bare "No data" reads as broken. Distinguish a first-use empty state from a filter that matched nothing, which needs a way to clear the filter.
-- **Loading:** keep the layout the loaded content will have, so nothing jumps when it arrives. Use a skeleton shaped like the content for areas that load as a page, and a spinner inside the control for an action. Show no indicator for waits under about 300ms; a flash of spinner is worse than none.
+- **Loading:** keep the layout the loaded content will have, so nothing jumps when it arrives. Use a skeleton shaped like the content for areas that load as a page, and a spinner inside the control for an action. Follow clear latency bands: under ~100ms needs no indicator and feels instant; keep routine flows under ~400ms (Doherty threshold); delay showing any spinner or skeleton until ~300ms has elapsed, and hold it for at least ~300–400ms once shown so it never flashes; past ~1s show live staged progress describing what is happening now so wait time feels occupied; past ~10s show progress/ETA with a way to cancel or continue in the background.
 - **Error:** say what failed and what the person can do, keep everything they entered, and offer the retry next to the failure. A failed section should not blank the whole page.
 - **Partial and overflowing:** one item, very many items, a missing image, a missing optional field, and text far longer than the sample.
-- **Disabled:** prefer leaving a control enabled and explaining what is missing when it is used. When a control must be disabled, show why near it. Hide a control only when the person can never use it, such as one their role does not permit.
+- **Disabled vs. read-only:** distinguish read-only (full contrast, focusable, text selectable and copyable, not editable) from disabled. Prefer leaving a control enabled and explaining what is missing when it is used. When a control must be disabled, show why near it. Hide a control only when the person can never use it, such as one their role does not permit.
 
 ## Feedback
 
-- Every action gets a visible response within about 100ms: a pressed state, a spinner in the button, or the result itself.
+- **Feedback and cross-modal cues:** every action gets a visible response within about 100ms: a pressed state, a spinner in the button, or the result itself. Subtle tactile cues (a micro-press scale, or crisp haptics/audio on consumer, playful, or media-control surfaces) reinforce perceived quality when they can be muted and respect OS preferences; keep daily work tools quiet by default.
+- **Visual state differentiation:** define distinct, predictable styles across `rest`, `hover`, `active/pressed`, `focus-visible`, `selected`, `invalid`, `read-only`, and `disabled` (including compound states such as `selected + hover`), rather than reusing the same subtle tint for every state.
 - Put feedback where the person is looking. A success message in a corner toast is missed when the change happened in the middle of the page; update the thing itself, and use a toast only for results with no visible place, such as "Link copied".
 - For actions that almost always succeed and are cheap to reverse, such as starring, reordering, or toggling, update the interface immediately and roll back with a message if the request fails.
 - Prevent double submission: a submit button shows progress and ignores further presses until the request settles.
@@ -61,8 +62,10 @@ Every view and component that shows data has more states than the one in the moc
 
 - Interactive targets are at least 24 by 24px with spacing around them, and about 44 by 44px on touch screens. Make the whole row or card the target when the whole thing does one action.
 - Never put essential information or actions only on hover. Touch screens have no hover, and keyboard users never trigger it. Hover may reveal secondary shortcuts that also exist elsewhere.
-- Tooltips explain icons and add detail. They never hold the only copy of information the person needs to finish the task.
-- Everything a pointer can do, a keyboard can do: drag to reorder also has move up and move down, a canvas also has selectable items.
+- Tooltips explain icons and add detail. They never hold the only copy of information the person needs to finish the task. Use an initial hover delay (~400–600ms) so casual pointer movement stays calm, then open immediately (0ms) when the pointer moves directly to a sibling control in the same group (warmup); shorten delays for unfamiliar icons and lengthen them on high-frequency chrome. Show the same tooltip on keyboard focus, let Escape dismiss it, and keep it open while the pointer is over it (WCAG 1.4.13).
+- **Submenu safe triangles:** keep an open submenu open, and keep sibling rows from activating, while the pointer moves diagonally across those rows toward the submenu's bounding box.
+- **Stable multi-select and filterable pickers:** auto-focus the search box on open, support arrow navigation, and group selected items at the top when opened—but keep an item in place when toggled while the menu stays open so an accidental click can be undone without hunting; re-sort only on next open.
+- **Drag-and-drop ergonomics:** require a small movement threshold (~4–6px) so normal clicks never start an accidental drag, lift the dragged item clearly (elevation, slight scale or opacity), mark valid drop targets, and provide keyboard parity (move up/down, selectable items on canvases).
 
 ## Interface Text
 

@@ -1084,6 +1084,9 @@ importers:
 
   packages/skills:
     devDependencies:
+      '@playwright/test':
+        specifier: 'catalog:'
+        version: 1.63.0
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.11

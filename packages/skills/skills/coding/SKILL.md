@@ -9,7 +9,7 @@ metadata:
 
 This skill sets how code is built where the project is silent, and closes the edges where code fails: values that pass a check and break what uses them, missing input, failed writes, paths nobody updated, and tests that pass against broken code. Its rules are part of the smallest correct change, not extras.
 
-The project's own conventions, checks, and instructions come first. Before writing code, read the reference for its language: [TypeScript and JavaScript](references/languages/typescript.md). A language without one follows its standard conventions. Before writing tests, read [references/testing.md](references/testing.md). When the task starts a project, adds a module, service, data model, storage, public API, or dependency, or asks how to structure something, read [references/design.md](references/design.md).
+The project's own conventions, checks, and instructions come first. Before writing code, read the reference for its language: [TypeScript and JavaScript](references/languages/typescript.md). A language without one follows its standard conventions. Before writing tests, read [references/testing.md](references/testing.md). When the task starts a project, adds a module, service, data model, storage, public API, or dependency, or asks how to structure something, read [references/design.md](references/design.md). When building or changing browser UI, components, or client-side interaction, also read [references/frontend.md](references/frontend.md).
 
 ## Before Changing Code
 

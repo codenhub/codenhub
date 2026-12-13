@@ -1,7 +1,7 @@
 ---
 title: Introducción
 description: Elige skills para agentes e instálalas en las carpetas que usan tus herramientas.
-source: 903d5e5e04d4a9994c033b7ee0c7eac3f877bf4b
+source: 23401574283f88c597294b322c690f531b76a724
 ---
 
 # Instala y administra skills para agentes
@@ -44,6 +44,7 @@ Los archivos existentes en rutas coincidentes se sobrescriben, los directorios s
 2. [Instalador CLI](cli.md): instala las dos skills para Claude y Codex, repite la instalación de forma global, enlaza las carpetas de los harnesses a una sola copia, comparte una selección con un equipo y conoce todas las opciones, los destinos y las diferencias entre harnesses.
 3. [Seguridad y fallos](security-and-failures.md): entiende qué puede sobrescribir una actualización, diagnostica una instalación parcial e interpreta los códigos de salida.
 4. [Procedencia de las skills](provenance.md): consulta sus orígenes, licencias y los avisos que debes conservar al compartir las skills instaladas.
+5. [Cómo lograr interfaces más ricas](./rich-ui-guide.md): combina flujos de skills, sesiones de calidad en dos pasadas, anclas de referencia e inspección automatizada de interfaces.
 
 El [changelog](../changelog/index.md) registra los cambios de cada versión. El `SKILL.md` instalado y sus archivos adjuntos describen los flujos de trabajo de la versión que instalaste.
 

@@ -40,6 +40,8 @@ Ask every question of every entry point in scope, so two audits cover the same g
 6. **Do the docs tell the truth?** Claims match behavior, and examples run as shown.
 7. **Is what consumers rely on tested?** A relied-upon behavior with no test is a gap.
 
+When the target renders a user interface, also check rendered behavior, keyboard and focus flow (visible `:focus-visible`, focus moving into and returning from overlays, `Escape` close), non-happy states (empty, loading, error, overflowing), and WCAG contrast on composited painted colors—respecting exemptions for disabled controls, hover or pressed tints where text and focus hold, and decorative hairlines. Report only verified usability or accessibility failures with concrete user impact; never report ungrounded aesthetic preferences.
+
 Over-engineering and code that could be deleted are out of scope; leave them to a review for complexity.
 
 ## Evidence

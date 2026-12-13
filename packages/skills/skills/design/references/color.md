@@ -56,6 +56,7 @@ Choosing a hue by mood lands on the pairs that mark work as generated: a cream g
 - Hold the hue, step the lightness evenly, and reduce chroma toward the lightest and darkest steps, where high chroma falls outside the screen's gamut and looks garish.
 - Watch for hue drift: some hues shift as they lighten or darken, such as blue toward purple. Correct the hue per step until the ramp reads as one color.
 - Use about 10–12 steps per ramp, and map steps to roles consistently: the lightest for backgrounds, the next for subtle fills and borders, a middle step for the solid accent, and the darkest for text in that hue.
+- Separate **primitive tokens** (raw palette steps) from **semantic tokens** (`surface.canvas`, `surface.raised`, `text.primary`, `border.subtle`, `accent.solid`) and **component tokens**. For user-customizable or multi-theme apps, deriving the full semantic surface/border/text set mathematically in OKLCH from 2–3 base inputs (background, accent, contrast) keeps light, dark, and high-contrast themes coherent without hand-tuning dozens of variables.
 - Modern browsers support `oklch()` in CSS. Add sRGB fallbacks only when the project's supported browsers require them, and use hex values where the output is not a browser, such as HTML email.
 
 ## Color Theory As Reasoning
@@ -80,7 +81,8 @@ The eye goes to what differs from its surroundings, not to the brightest thing o
 
 ## Contrast And Accessibility
 
-- **WCAG 2 thresholds:** 4.5:1 for all text below the large-text size, including labels, buttons, and captions; 3:1 for text at least 24px or at least 18.66px bold; 3:1 for meaningful non-text UI, such as input borders, icons, and focus indicators, against what is next to them. Logotypes, purely decorative text, and incidental text inside photos are exempt. For long reading, aim for 7:1.
+- **WCAG 2 thresholds & exemptions:** measure pairs on composited painted colors: 4.5:1 for all text below the large-text size, including labels, buttons, and captions; 3:1 for text at least 24px or at least 18.66px bold; 3:1 for meaningful non-text UI, such as icons that carry meaning, focus indicators, state marks (checkmarks, switch knobs), and any boundary that is **"the only thing"** showing a control or its state exists (e.g., an unchecked checkbox needs 3:1; a labeled button's border does not). Logotypes, purely decorative text, incidental photo text, decorative dividers/hairlines, and hover/pressed tints (where text and focus ratios still hold) are exempt. For long reading, aim for 7:1.
+- **Increased contrast (`prefers-contrast: more`):** a boundary that is the only thing showing a control, such as a text input's edge, needs 3:1 in the default theme too; a media query is not a substitute. Decorative hairlines and dividers may stay subtle by default, and `prefers-contrast: more` raises them to at least 3:1 when requested.
 - **APCA as a second opinion.** The WCAG 2 formula misjudges some pairs, especially light text on dark backgrounds and mid-tone colors. Where it is available, check with APCA as well, aiming for about Lc 75 for body text, Lc 60 for other content text, and Lc 45 for large headings. Meet WCAG 2 wherever it is a legal or contractual requirement.
 - **Never color alone.** Pair color with text, an icon, a pattern, or position wherever it carries meaning. About 8% of men of Northern European descent have a color vision deficiency, most often red-green. Check the work with a color-blindness simulation.
 - **Disabled elements** are exempt from contrast requirements, but should still be visible enough that people can tell the element exists.
@@ -88,8 +90,10 @@ The eye goes to what differs from its surroundings, not to the brightest thing o
 ## Dark Mode
 
 - Do not invert. Rebuild the palette for dark surroundings.
-- Use near-black surfaces tinted like the neutrals, not pure black, except for true-black designs aimed at OLED screens.
-- Show elevation with lighter surfaces, not shadows; shadows barely show on dark backgrounds.
+- Use near-black surfaces tinted like the neutrals (`OKLCH L` ~0.13–0.24 across tiers rather than flat `#000`), except for true-black designs aimed at OLED screens.
+- Show elevation with small lightness steps (`+2–5%` `L` per tier) paired with `1px` translucent white borders (`oklch(1 0 0 / 0.08–0.12)`) and optional subtle top-edge highlights (`inset 0 1px 0 oklch(1 0 0 / 0.06)`). Floating overlays (popovers, menus, dialogs) still need deep dark drop shadows _plus_ a crisp translucent border so they separate cleanly over busy panes.
+- Replace bright light-mode pastel status badges with low-opacity tinted dark fills (e.g., `12–18%` opacity over the dark surface) and bright, contrast-checked foreground text.
+- Dim bright white-ground product screenshots or light embeds gently (`brightness(0.92)` or subtle framing) so they do not glare against dark surfaces.
 - Lower the saturation and raise the lightness of accents. Saturated colors vibrate against dark backgrounds.
 - Use off-white text, around 90% lightness, not pure white, and consider one weight lighter for body text.
 - Check every color pair again. Contrast does not carry over between themes.
