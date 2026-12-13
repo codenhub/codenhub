@@ -22,6 +22,7 @@ import {
   useBlocker,
   useMatch,
   useNavigate,
+  useRouter,
   usePendingLocation,
   useRoute,
   useRouterState,
@@ -302,6 +303,7 @@ describe("useRoute and useMatch", () => {
     ["useRoute", () => useRoute("/")],
     ["useMatch", () => useMatch("/")],
     ["useNavigate", () => useNavigate()],
+    ["useRouter", () => useRouter()],
     ["useBlocker", () => useBlocker(true)],
   ])("%s throws router.missing_provider outside a provider", (_name, use) => {
     render(createElement(probe(use)));
@@ -365,6 +367,21 @@ describe("lazyRoute", () => {
     });
     expect(text()).toBe("error Error: missing chunk");
     expect(reportError).toHaveBeenCalledWith(new Error("missing chunk"));
+  });
+});
+
+describe("layout data", () => {
+  it("reads a layout's data from its index route, which shares its pattern", async () => {
+    provide([
+      route("/", { component: Home }),
+      route("/notes/:id", {
+        component: Outlet,
+        load: ({ params }) => `note ${(params as { id: string }).id}`,
+        children: [route("/", { component: () => useRoute("/notes/:id" as never).data as string })],
+      }),
+    ]);
+    await go("/notes/4");
+    expect(text()).toBe("note 4");
   });
 });
 
@@ -543,6 +560,37 @@ describe("Link", () => {
       expect(preload).toHaveBeenCalledOnce();
       expect(preload).toHaveBeenCalledWith(expect.objectContaining({ params: { id: "2" } }));
     });
+  });
+
+  it("preloads for a mouse only once it rests on the link", () => {
+    vi.useFakeTimers();
+    try {
+      const preload = vi.fn();
+      const Page = (): ReactNode =>
+        createElement(Link as ComponentType<Record<string, unknown>>, { to: "/users/:id", params: { id: "2" } }, "go");
+      render(
+        createElement(RouterProvider, {
+          router: createRouter({ routes: [route("/", { component: Page }), route("/users/:id", { preload })] }),
+        }),
+      );
+      const link = container.querySelector("a");
+      const pointer = (type: string, relatedTarget: Element | null): MouseEvent =>
+        Object.assign(new MouseEvent(type, { bubbles: true, relatedTarget }), { pointerType: "mouse" });
+      act(() => {
+        link?.dispatchEvent(pointer("pointerover", document.body));
+        vi.advanceTimersByTime(30);
+        link?.dispatchEvent(pointer("pointerout", document.body));
+        vi.advanceTimersByTime(100);
+      });
+      expect(preload).not.toHaveBeenCalled();
+      act(() => {
+        link?.dispatchEvent(pointer("pointerover", document.body));
+        vi.advanceTimersByTime(50);
+      });
+      expect(preload).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("renders the route's href without default search values, marking the current page", () => {
@@ -883,6 +931,21 @@ describe("usePendingLocation", () => {
   it("throws router.missing_provider outside RouterProvider", () => {
     render(createElement(probe(() => usePendingLocation())));
     expect(text()).toBe("error router.missing_provider");
+  });
+});
+
+describe("useRouter", () => {
+  it("returns the provided router", () => {
+    let seen: unknown;
+    const router = provide([
+      route("/", {
+        component: () => {
+          seen = useRouter();
+          return null;
+        },
+      }),
+    ]);
+    expect(seen).toBe(router);
   });
 });
 

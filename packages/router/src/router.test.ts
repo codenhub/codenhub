@@ -1467,7 +1467,7 @@ describe("leaving default values out of a URL", () => {
     const tree = [
       route("/p", {
         search: (query) => ({ page: Number(query.get("page") ?? "1") }),
-        children: [route("/c", { search: () => ({ page: "child" }) })],
+        children: [route("/c", { search: (query) => ({ page: query.get("page") ?? "child" }) })],
       }),
     ] as const;
     const router = createRouter({ routes: tree });
@@ -1600,5 +1600,199 @@ describe("search schemas", () => {
         message: 'The search values of "/a" cannot be read: its schema validates asynchronously.',
       }),
     );
+  });
+});
+
+describe("navigate to a URL", () => {
+  it("navigates to a stored URL on the same origin", async () => {
+    const { navigation, router, start } = setup();
+    start();
+    await expect(router.navigate(new URL("https://app.test/users/7?tab=posts"), { state: 1 })).resolves.toBe(true);
+    expect(navigation.historyUrls).toEqual(["https://app.test/", "https://app.test/users/7?tab=posts"]);
+    expect(router.getState().location?.state).toBe(1);
+  });
+
+  it("rejects a URL on another origin", async () => {
+    const { navigation, router, start } = setup();
+    start();
+    await expect(router.navigate(new URL("https://evil.test/"))).rejects.toMatchObject({
+      code: "router.invalid_target",
+    });
+    expect(navigation.historyUrls).toEqual(["https://app.test/"]);
+  });
+
+  it("loads the URL without a Navigation API", () => {
+    const location = { href: "https://app.test/", assign: vi.fn(), replace: vi.fn() };
+    vi.stubGlobal("location", location);
+    const router = createRouter({ routes });
+    void router.navigate(new URL("https://app.test/users?q=a"), { replace: true });
+    expect(location.replace).toHaveBeenCalledWith("https://app.test/users?q=a");
+  });
+});
+
+describe("location state", () => {
+  it("carries the state of the current entry, and of an entry of the same URL that replaced it", async () => {
+    const { router, start } = setup();
+    start();
+    expect(router.getState().location?.state).toBeUndefined();
+    await router.navigate("/users", { state: { from: "home" } });
+    expect(router.getState().location?.state).toEqual({ from: "home" });
+    await router.navigate("/users", { state: { from: "menu" } });
+    expect(router.getState().location?.state).toEqual({ from: "menu" });
+  });
+});
+
+describe("context", () => {
+  it("passes the router's context to every hook", async () => {
+    const seen: unknown[] = [];
+    const context = { api: "client" };
+    const tree = [
+      route("/", {}),
+      route("/a", {
+        redirect: ({ context }) => {
+          seen.push(context);
+          return null;
+        },
+        preload: ({ context }) => {
+          seen.push(context);
+        },
+        load: ({ context }) => {
+          seen.push(context);
+          return 1;
+        },
+      }),
+    ] as const;
+    const navigation = new FakeNavigation("https://app.test/");
+    const router = createRouter({ routes: tree, navigation: asNavigation(navigation), context });
+    stops.push(router.start());
+    await router.navigate("/a");
+    await router.getState().matches[0]?.data;
+    expect(seen).toEqual([context, context, context]);
+  });
+});
+
+describe("invalidate", () => {
+  it("loads the page on screen again and forgets what the history and links kept", async () => {
+    const load = vi.fn(async ({ params }: { params: { id: string } }) => `user ${params.id}`);
+    const tree = [route("/", {}), route("/users/:id", { load })] as const;
+    const { navigation, router, start } = setup({ routes: tree });
+    start();
+    await navigation.navigate("/users/1").finished;
+    await router.getState().matches[0]?.data;
+    await navigation.navigate("/users/2").finished;
+    await router.getState().matches[0]?.data;
+    router.preload("/users/:id", { params: { id: "3" } });
+    expect(load).toHaveBeenCalledTimes(3);
+    await expect(router.invalidate()).resolves.toBe(true);
+    await router.getState().matches[0]?.data;
+    expect(load).toHaveBeenCalledTimes(4);
+    await navigation.back().finished;
+    await router.getState().matches[0]?.data;
+    expect(load).toHaveBeenCalledTimes(5);
+    await navigation.navigate("/users/3").finished;
+    await router.getState().matches[0]?.data;
+    expect(load).toHaveBeenCalledTimes(6);
+  });
+});
+
+describe("children built from their parent", () => {
+  it("builds the same tree as a list of children", () => {
+    const tree = [
+      route("/orgs/:org", {
+        search: (params) => ({ q: params.get("q") ?? "" }),
+        children: (child) => [child("/"), child("/projects/:id")],
+      }),
+    ] as const;
+    const { router } = setup({ routes: tree });
+    expect(router.match("/orgs/a/projects/1").map((match) => [match.pattern, match.params])).toEqual([
+      ["/orgs/:org", { org: "a", id: "1" }],
+      ["/orgs/:org/projects/:id", { org: "a", id: "1" }],
+    ]);
+  });
+});
+
+describe("preloads nobody follows", () => {
+  it("aborts the loads links started for pages the user did not go to", async () => {
+    const signals = new Map<string, AbortSignal>();
+    const load = vi.fn(({ params, signal }: { params: { id: string }; signal: AbortSignal }) => {
+      signals.set(params.id, signal);
+      return new Promise<string>(() => {});
+    });
+    const tree = [route("/", {}), route("/users/:id", { load })] as const;
+    const { router, start } = setup({ routes: tree });
+    start();
+    router.preload("/users/:id", { params: { id: "1" } });
+    router.preload("/users/:id", { params: { id: "2" } });
+    await router.navigate("/users/:id", { params: { id: "2" } });
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(signals.get("1")?.aborted).toBe(true);
+    expect(signals.get("2")?.aborted).toBe(false);
+  });
+});
+
+describe("load and the search values it reads", () => {
+  const tree = (load: (context: { search: Readonly<Record<string, unknown>> }) => unknown) =>
+    [
+      route("/", {}),
+      route("/users", {
+        search: (query) => ({ q: query.get("q") ?? "" }),
+        children: [
+          route("/:id", {
+            search: (query) => ({ tab: query.get("tab") ?? "profile" }),
+            load: load as () => unknown,
+          }),
+        ],
+      }),
+    ] as const;
+
+  it("loads again only when a value the hook read changes", async () => {
+    const load = vi.fn(async ({ search }: { search: Readonly<Record<string, unknown>> }) => search["tab"]);
+    const { navigation, router, start } = setup({ routes: tree(load) });
+    start();
+    await navigation.navigate("/users/1?tab=posts").finished;
+    await router.getState().matches[1]?.data;
+    await navigation.navigate("/users/1?tab=posts&q=ada").finished;
+    expect(load).toHaveBeenCalledTimes(1);
+    await navigation.navigate("/users/1?tab=likes&q=ada").finished;
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it("loads again on any change when the hook read every value", async () => {
+    const load = vi.fn(async ({ search }: { search: Readonly<Record<string, unknown>> }) => ({ ...search }));
+    const { navigation, router, start } = setup({ routes: tree(load) });
+    start();
+    await navigation.navigate("/users/1").finished;
+    await router.getState().matches[1]?.data;
+    await navigation.navigate("/users/1?q=ada").finished;
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it("compares every value while the hook still runs, as it may read more", async () => {
+    const load = vi.fn(() => new Promise(() => {}));
+    const { navigation, start } = setup({ routes: tree(load) });
+    start();
+    await navigation.navigate("/users/1").finished;
+    await navigation.navigate("/users/1?q=ada").finished;
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("results kept in the history", () => {
+  it("keeps the results of the 10 pages left last", async () => {
+    const load = vi.fn(async ({ params }: { params: { id: string } }) => params.id);
+    const { navigation, router, start } = setup({ routes: [route("/", {}), route("/users/:id", { load })] });
+    start();
+    for (let id = 0; id <= 11; id += 1) {
+      // Each page is left once its data finished, so the history keeps it.
+      // oxlint-disable-next-line no-await-in-loop -- Each navigation follows the one before.
+      await navigation.navigate(`/users/${id}`).finished;
+      // oxlint-disable-next-line no-await-in-loop -- As above.
+      await router.getState().matches[0]?.data;
+    }
+    expect(load).toHaveBeenCalledTimes(12);
+    await navigation.back().finished;
+    expect(load).toHaveBeenCalledTimes(12);
+    await navigation.traverseTo(navigation.entries()[1]?.key ?? "").finished;
+    expect(load).toHaveBeenCalledTimes(13);
   });
 });

@@ -38,6 +38,10 @@ export interface FakeResult {
   readonly finished: Promise<NavigationHistoryEntry>;
 }
 
+// Clicks a memory navigation followed, so another one, such as one a test left started, does not take the click
+// for one the page prevented.
+const followed = new WeakSet<Event>();
+
 const abortError = (): DOMException => new DOMException("The navigation was aborted.", "AbortError");
 
 export class FakeNavigation extends EventTarget {
@@ -51,9 +55,78 @@ export class FakeNavigation extends EventTarget {
   // Aborts the navigation whose handlers are still running, as a newer navigation does in browsers.
   private abortOngoing: (() => void) | null = null;
 
-  constructor(url = "https://app.test/") {
+  // Whether a plain click on a link in the document navigates, as in browsers, while something listens to `navigate`.
+  private readonly followsLinks: boolean;
+  private navigateListeners = 0;
+  private stopFollowing: (() => void) | null = null;
+
+  constructor(url = "https://app.test/", options: { followLinks?: boolean } = {}) {
     super();
     this.list = [{ url, key: "0", state: undefined }];
+    this.followsLinks = options.followLinks === true;
+  }
+
+  override addEventListener(
+    type: string,
+    listener: EventListenerOrEventListenerObject | null,
+    options?: AddEventListenerOptions | boolean,
+  ): void {
+    super.addEventListener(type, listener, options);
+    if (type === "navigate" && listener !== null && this.followsLinks) {
+      this.navigateListeners += 1;
+      if (this.navigateListeners === 1) {
+        this.stopFollowing = this.followLinks();
+      }
+    }
+  }
+
+  override removeEventListener(
+    type: string,
+    listener: EventListenerOrEventListenerObject | null,
+    options?: EventListenerOptions | boolean,
+  ): void {
+    super.removeEventListener(type, listener, options);
+    if (type === "navigate" && listener !== null && this.followsLinks && this.navigateListeners > 0) {
+      this.navigateListeners -= 1;
+      if (this.navigateListeners === 0) {
+        this.stopFollowing?.();
+        this.stopFollowing = null;
+      }
+    }
+  }
+
+  // Listens after the page's own handlers, on the document, so a click a handler prevented, such as a `Link`
+  // with `replace`, is left to it.
+  private followLinks(): (() => void) | null {
+    const document = (globalThis as { document?: Document }).document;
+    if (document === undefined) {
+      return null;
+    }
+    const onClick = (event: MouseEvent): void => {
+      const anchor = event.target instanceof Element ? event.target.closest("a[href]") : null;
+      if (
+        anchor === null ||
+        (event.defaultPrevented && !followed.has(event)) ||
+        event.button !== 0 ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.shiftKey ||
+        event.altKey ||
+        anchor.hasAttribute("download") ||
+        !["", "_self"].includes(anchor.getAttribute("target") ?? "")
+      ) {
+        return;
+      }
+      const url = new URL(anchor.getAttribute("href") ?? "", this.currentEntry.url);
+      if (url.origin !== new URL(this.currentEntry.url).origin) {
+        return;
+      }
+      event.preventDefault();
+      followed.add(event);
+      this.navigate(url.href);
+    };
+    document.addEventListener("click", onClick);
+    return () => document.removeEventListener("click", onClick);
   }
 
   get currentEntry(): { url: string; key: string; index: number; getState: () => unknown } {
