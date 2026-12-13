@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, createElement, Fragment, lazy, type ComponentType, type ReactNode } from "react";
+import { act, createElement, Fragment, lazy, Suspense, use, type ComponentType, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -259,6 +259,31 @@ describe("useRoute and useMatch", () => {
     ]);
     await go("/users/2?tab=x#h");
     expect(JSON.parse(text())).toEqual({ params: { id: "2" }, search: { tab: "x" }, pathname: "/users/2", hash: "#h" });
+  });
+
+  it("gives a route's data to its component, keeping the current page on screen while use() waits for it", async () => {
+    let answer!: (name: string) => void;
+    const Profile = (): ReactNode => `name ${use(useRoute("/users/:id").data as unknown as Promise<string>)}`;
+    provide([
+      route("/", {
+        component: () => createElement(Suspense, { fallback: "loading" }, createElement(Outlet)),
+        children: [
+          route("/", { component: Home }),
+          route("/users/:id", {
+            component: Profile,
+            load: () => new Promise<string>((resolve) => (answer = resolve)),
+          }),
+        ],
+      }),
+    ]);
+    let finished: Promise<unknown> = Promise.resolve();
+    await act(async () => {
+      finished = navigation.navigate("/users/1").finished;
+    });
+    expect(text()).toBe("home");
+    await act(async () => answer("Ada"));
+    await finished;
+    expect(text()).toBe("name Ada");
   });
 
   it.each([

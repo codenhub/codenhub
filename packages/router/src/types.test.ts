@@ -2,7 +2,15 @@ import { describe, expectTypeOf, it } from "vitest";
 
 import type { PathParams, PathParamsInput } from "./pattern";
 import { createRouter, route } from "./router";
-import type { AnyRouter, RedirectTarget, RoutePattern, RouteSearch, RouteTarget, TargetOptions } from "./types";
+import type {
+  AnyRouter,
+  RedirectTarget,
+  RouteData,
+  RoutePattern,
+  RouteSearch,
+  RouteTarget,
+  TargetOptions,
+} from "./types";
 
 const router = createRouter({
   routes: [
@@ -186,6 +194,26 @@ describe("route types", () => {
       ],
     });
     expectTypeOf<RouteSearch<typeof overriding, "/p/c">>().toEqualTypeOf<{ keep: boolean; page: string }>();
+  });
+
+  it("infers a route's data from its load, and undefined without one", () => {
+    const loading = createRouter({
+      routes: [
+        route("/users", {
+          search: (params) => ({ q: params.get("q") ?? "" }),
+          load: ({ search, signal }) => {
+            expectTypeOf(search).toEqualTypeOf<{ q: string }>();
+            expectTypeOf(signal).toEqualTypeOf<AbortSignal>();
+            return Promise.resolve([search.q]);
+          },
+          children: [route("/:id", { load: ({ params }) => ({ id: params.id }) })],
+        }),
+        route("/about"),
+      ],
+    });
+    expectTypeOf<RouteData<typeof loading, "/users">>().toEqualTypeOf<Promise<string[]>>();
+    expectTypeOf<RouteData<typeof loading, "/users/:id">>().toEqualTypeOf<{ id: string }>();
+    expectTypeOf<RouteData<typeof loading, "/about">>().toEqualTypeOf<undefined>();
   });
 
   it("reads search values of any pattern on an untyped router as unknown", () => {

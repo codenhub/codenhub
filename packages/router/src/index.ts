@@ -20,6 +20,7 @@ export type {
   Register,
   Route,
   RouteContext,
+  RouteData,
   RouteHooks,
   RouteMatch,
   RouteOptions,

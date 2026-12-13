@@ -39,6 +39,7 @@ import type {
   RouterLocation,
   RouterState,
   RouteTarget,
+  RouteData,
   RouteSearch,
   SearchUpdate,
   TargetOptions,
@@ -217,6 +218,11 @@ export interface ActiveRoute<P extends string> {
   readonly params: PathParams<P>;
   /** The search values of the route and its parents. */
   readonly search: RouteSearch<RegisteredRouter, P>;
+  /**
+   * What the route's `load` hook returned for this page, such as a promise to read with `use()`, or `undefined`
+   * for a route without one. Throws the hook's error.
+   */
+  readonly data: RouteData<RegisteredRouter, P>;
   /** The pathname with `basePath` removed. */
   readonly pathname: string;
   /** The fragment, including `#`, or `""`. */
@@ -254,6 +260,10 @@ const useActiveRoute = <P extends string>(pattern: P, caller: string): ActiveRou
     return {
       params: match.params as PathParams<P>,
       search: match.search as RouteSearch<RegisteredRouter, P>,
+      // Read only when the component reads it, so a hook's error reaches the component that needs its data.
+      get data() {
+        return match.data as RouteData<RegisteredRouter, P>;
+      },
       pathname: location.pathname,
       hash: location.hash,
       setSearch(update, options) {
