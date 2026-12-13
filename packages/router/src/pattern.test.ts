@@ -103,6 +103,9 @@ describe("buildPathname", () => {
   it("writes a number param as its decimal string", () => {
     expect(build("/users/:id/:page?", { id: 42, page: -1.5 })).toBe("/users/42/-1.5");
     expect(build("/users/:id", { id: 0 })).toBe("/users/0");
+    expect(build("/users/:id", { id: true })).toBe("/users/true");
+    expect(build("/users/:id", { id: 10n })).toBe("/users/10");
+    expect(build("/days/:day", { day: new Date("2026-01-02T00:00:00Z") })).toBe("/days/2026-01-02T00:00:00.000Z");
   });
 
   it("ignores params the pattern does not name, including inherited keys", () => {
@@ -113,9 +116,12 @@ describe("buildPathname", () => {
   it.each([
     ["/users/:id", {}, 'the param "id" is empty'],
     ["/users/:id", { id: "" }, 'the param "id" is empty'],
-    ["/users/:id", { id: true }, 'the param "id" is not a string or a finite number'],
-    ["/users/:id", { id: Number.NaN }, 'the param "id" is not a string or a finite number'],
-    ["/users/:id", { id: Number.POSITIVE_INFINITY }, 'the param "id" is not a string or a finite number'],
+    ["/users/:id", { id: Number.NaN }, 'the param "id" is not a string, a finite number, or a value with toJSON()'],
+    [
+      "/users/:id",
+      { id: Number.POSITIVE_INFINITY },
+      'the param "id" is not a string, a finite number, or a value with toJSON()',
+    ],
     ["/users/:id", { id: "." }, 'the param "id" is a dot segment'],
     ["/users/:id", { id: ".." }, 'the param "id" is a dot segment'],
   ])("rejects %j with %j: %s", (pattern, params, reason) => {

@@ -205,7 +205,7 @@ function NoteFailed({ error, retry }: RouteErrorProps) {
 route("/:id", { component: Note, errorComponent: NoteFailed, load: ({ params, signal }) => fetchNote(params.id, { signal }) });
 ```
 
-The error component shows until the next navigation, so following a link away from a failed page shows the new page. `retry()` loads the page again, running its `load` hooks, and renders it in place of the error. `error` is whatever was thrown, so don't show it to the user as is. Without an `errorComponent`, an error reaches the nearest error boundary of your own, which stays on its error after a navigation unless you reset it.
+The error component shows until the next navigation, so following a link away from a failed page shows the new page. `retry()` loads the page again, running its `load` hooks, and renders it in place of the error. `error` is whatever was thrown, so don't show it to the user as is. To catch what no route catches, give `RouterProvider` an `errorComponent` too, such as `<RouterProvider router={router} errorComponent={AppFailed} />`; it takes the same props and shows in place of every route. Without any `errorComponent`, an error reaches the nearest error boundary of your own, which stays on its error after a navigation unless you reset it.
 
 ## Animated page changes
 

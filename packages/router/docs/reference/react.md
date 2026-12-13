@@ -49,7 +49,7 @@ Renders the active child of the route whose component renders it, or nothing whe
 ### RouterProvider
 
 ```ts
-export declare function RouterProvider({ router }: RouterProviderProps): ReactNode;
+export declare function RouterProvider({ router, errorComponent }: RouterProviderProps): ReactNode;
 ```
 
 Starts the router and renders its active route chain, from the root route's component down, each layout rendering the next level with `<Outlet />`. Renders nothing when no route matches.
@@ -143,7 +143,7 @@ Reads the router state: the current location and the active route chain, such as
 
 ```ts
 export interface ActiveRoute<P extends string> {
-    readonly params: PathParams<P>;
+    readonly params: RouteParams<RegisteredRouter, P>;
     readonly search: RouteSearch<RegisteredRouter, P>;
     readonly data: RouteData<RegisteredRouter, P>;
     readonly pathname: string;
@@ -173,10 +173,10 @@ The fragment, including `#`, or `""`.
 #### ActiveRoute › params
 
 ```ts
-readonly params: PathParams<P>;
+readonly params: RouteParams<RegisteredRouter, P>;
 ```
 
-Percent-decoded params; `*` holds the rest of the path still percent-encoded.
+Percent-decoded params, as the routes' `params` parsed them; `*` holds the rest of the path still percent-encoded.
 
 #### ActiveRoute › pathname
 
@@ -256,17 +256,26 @@ What was thrown.
 readonly retry: () => Promise<void>;
 ```
 
-Loads the page again, running its `load` hooks, and renders it in place of the error.
+Loads the page again, as `router.reload()` does, and renders it in place of the error.
 
 ### RouterProviderProps
 
 ```ts
 export interface RouterProviderProps {
     readonly router: AnyRouter;
+    readonly errorComponent?: ComponentType<RouteErrorProps> | undefined;
 }
 ```
 
 Props of [`RouterProvider`](#routerprovider).
+
+#### RouterProviderProps › errorComponent
+
+```ts
+readonly errorComponent?: ComponentType<RouteErrorProps> | undefined;
+```
+
+Rendered in place of every route when one throws while rendering and no route above it has its own `errorComponent`, until the next navigation.
 
 #### RouterProviderProps › router
 

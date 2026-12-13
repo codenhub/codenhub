@@ -29,7 +29,6 @@ import * as React from "react";
 
 import { isEqual } from "./equal";
 import { RouterError } from "./errors";
-import type { PathParams } from "./pattern";
 import type {
   AnyRouter,
   BlockedNavigation,
@@ -42,6 +41,7 @@ import type {
   RouterState,
   RouteTarget,
   RouteData,
+  RouteParams,
   RouteSearch,
   SearchUpdate,
   TargetOptions,
@@ -64,7 +64,7 @@ declare module "./types" {
 export interface RouteErrorProps {
   /** What was thrown. */
   readonly error: unknown;
-  /** Loads the page again, running its `load` hooks, and renders it in place of the error. */
+  /** Loads the page again, as `router.reload()` does, and renders it in place of the error. */
   readonly retry: () => Promise<void>;
 }
 
@@ -97,7 +97,7 @@ const useStateContext = (caller: string): RouterState => {
   return state;
 };
 
-const renderLevel = (state: RouterState, index: number): ReactNode => {
+const renderLevel = (router: AnyRouter, state: RouterState, index: number): ReactNode => {
   const match = state.matches[index];
   if (match === undefined) {
     return null;
@@ -109,11 +109,12 @@ const renderLevel = (state: RouterState, index: number): ReactNode => {
     { value: index },
     errorComponent === undefined
       ? element
-      : createElement(RouteErrorBoundary, { location: state.location, fallback: errorComponent }, element),
+      : createElement(RouteErrorBoundary, { router, location: state.location, fallback: errorComponent }, element),
   );
 };
 
 interface BoundaryProps {
+  readonly router: AnyRouter;
   readonly location: RouterLocation | null;
   readonly fallback: ComponentType<RouteErrorProps>;
   readonly children?: ReactNode;
@@ -137,20 +138,11 @@ class RouteErrorBoundary extends Component<BoundaryProps, BoundaryState> {
   }
 
   retry = async (): Promise<void> => {
-    const { location } = this.props;
-    const navigation = globalThis.navigation;
-    if (location === null || navigation === undefined) {
-      globalThis.location?.reload();
-      return;
-    }
+    const { location, router } = this.props;
     // The router loads the page again, and its new location clears the error. A page without `load` keeps its
-    // location, so the error is cleared here once the navigation is done.
-    try {
-      await navigation.navigate(location.url.href, { history: "replace" }).finished;
-    } catch {
-      // A blocker or a newer navigation cancelled it; the error stays until the next one.
-    }
-    if (this.props.location === location) {
+    // location, so the error is cleared here once the reload is done; a blocker or a newer navigation that
+    // cancelled it leaves the error until the next one.
+    if ((await router.reload()) && this.props.location === location) {
       this.setState({ failure: null });
     }
   };
@@ -255,22 +247,33 @@ const useFollowedState = (router: AnyRouter): FollowedState => {
 export interface RouterProviderProps {
   /** The router, from `createRouter`. */
   readonly router: AnyRouter;
+  /**
+   * Rendered in place of every route when one throws while rendering and no route above it has its own
+   * `errorComponent`, until the next navigation.
+   */
+  readonly errorComponent?: ComponentType<RouteErrorProps> | undefined;
 }
 
 /**
  * Starts the router and renders its active route chain, from the root route's component down, each layout
  * rendering the next level with `<Outlet />`. Renders nothing when no route matches.
- *
  */
-export function RouterProvider({ router }: RouterProviderProps): ReactNode {
+export function RouterProvider({ router, errorComponent }: RouterProviderProps): ReactNode {
   const { state, pendingLocation } = useFollowedState(router);
+  const routes = renderLevel(router, state, 0);
   return createElement(
     RouterContext.Provider,
     { value: router },
     createElement(
       PendingContext.Provider,
       { value: pendingLocation },
-      createElement(StateContext.Provider, { value: state }, renderLevel(state, 0)),
+      createElement(
+        StateContext.Provider,
+        { value: state },
+        errorComponent === undefined
+          ? routes
+          : createElement(RouteErrorBoundary, { router, location: state.location, fallback: errorComponent }, routes),
+      ),
     ),
   );
 }
@@ -281,8 +284,9 @@ export function RouterProvider({ router }: RouterProviderProps): ReactNode {
  * @throws {RouterError} `router.missing_provider` outside `RouterProvider`.
  */
 export function Outlet(): ReactNode {
+  const router = useRouter("<Outlet>");
   const state = useStateContext("<Outlet>");
-  return renderLevel(state, useContext(LevelContext) + 1);
+  return renderLevel(router, state, useContext(LevelContext) + 1);
 }
 
 /** What {@link lazyRoute} returns, to spread into a route's options. */
@@ -356,8 +360,11 @@ export function lazyRoute(importer: () => Promise<{ default: ComponentType }>): 
 
 /** What {@link useRoute} returns. Every value is URL-derived input. */
 export interface ActiveRoute<P extends string> {
-  /** Percent-decoded params; `*` holds the rest of the path still percent-encoded. */
-  readonly params: PathParams<P>;
+  /**
+   * Percent-decoded params, as the routes' `params` parsed them; `*` holds the rest of the path still
+   * percent-encoded.
+   */
+  readonly params: RouteParams<RegisteredRouter, P>;
   /** The search values of the route and its parents. */
   readonly search: RouteSearch<RegisteredRouter, P>;
   /**
@@ -400,7 +407,7 @@ const useActiveRoute = <P extends string>(pattern: P, caller: string): ActiveRou
       return null;
     }
     return {
-      params: match.params as PathParams<P>,
+      params: match.params as RouteParams<RegisteredRouter, P>,
       search: match.search as RouteSearch<RegisteredRouter, P>,
       // Read only when the component reads it, so a hook's error reaches the component that needs its data.
       get data() {

@@ -3,8 +3,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { RouterError } from "./errors";
 import { asNavigation, FakeNavigation } from "./memory-navigation";
-import { createRouter, route } from "./router";
-import type { AnyRoute, NavigationKind, RouterState, SearchSchema } from "./types";
+import { createRouter, redirect, route } from "./router";
+import type { AnyRoute, NavigationKind, RouterState, StandardSchema } from "./types";
 
 const routes = [
   route("/", {}),
@@ -397,7 +397,15 @@ describe("navigate", () => {
     start();
     const push = vi.spyOn(navigation, "navigate");
     await router.navigate("/users", { state: { from: "home" } });
-    expect(push).toHaveBeenCalledWith("/users", { history: "push", state: { from: "home" } });
+    expect(push).toHaveBeenCalledWith("/users", { history: "auto", state: { from: "home" } });
+  });
+
+  it("replaces the entry of the page on screen instead of adding another", async () => {
+    const { navigation, router, start } = setup();
+    start();
+    await router.navigate("/users");
+    await router.navigate("/users");
+    expect(navigation.historyUrls).toEqual(["https://app.test/", "https://app.test/users"]);
   });
 
   it("rejects with router.invalid_target when a required param is missing", async () => {
@@ -424,6 +432,93 @@ describe("navigate", () => {
     start();
     router.block(() => true);
     await expect(router.navigate("/users")).resolves.toBe(false);
+  });
+});
+
+describe("parsed params", () => {
+  const tree = [
+    route("/notes/:id/:day?", {
+      params: ({ id, day }) =>
+        /^\d+$/.test(id) ? { id: Number(id), day: day === undefined ? undefined : new Date(day) } : null,
+    }),
+    route("/*"),
+  ] as const;
+
+  it("matches with the parsed values, and leaves a rejected URL to the next route", () => {
+    const router = createRouter({ routes: tree });
+    expect(router.match("/notes/4/2026-01-02")[0]?.params).toEqual({ id: 4, day: new Date("2026-01-02") });
+    expect(router.match("/notes/x")[0]?.pattern).toBe("/*");
+  });
+
+  it("writes parsed values back into a URL", () => {
+    const router = createRouter({ routes: tree });
+    expect(router.href("/notes/:id/:day?", { params: { id: 4, day: new Date("2026-01-02T00:00:00Z") } })).toBe(
+      "/notes/4/2026-01-02T00:00:00.000Z",
+    );
+  });
+
+  it("does not intercept a URL whose params no route accepts", async () => {
+    const { navigation, start } = setup({ routes: [tree[0]] });
+    start();
+    void navigation.navigate("/notes/x");
+    expect(navigation.loads).toEqual(["https://app.test/notes/x"]);
+  });
+});
+
+describe("reload", () => {
+  it("loads the page's routes again without adding an entry, keeping scroll and focus", async () => {
+    let count = 0;
+    const tree = [route("/", {}), route("/users", { load: () => ++count })] as const;
+    const { navigation, router, start } = setup({ routes: tree });
+    start();
+    await navigation.navigate("/users").finished;
+    await expect(router.reload()).resolves.toBe(true);
+    expect(router.getState().matches[0]?.data).toBe(2);
+    expect(navigation.historyUrls).toEqual(["https://app.test/", "https://app.test/users"]);
+    expect(navigation.interceptions.at(-1)).toMatchObject({ scroll: "manual", focusReset: "manual" });
+  });
+
+  it("keeps the entry's state", async () => {
+    const { navigation, router, start } = setup();
+    start();
+    await router.navigate("/users", { state: { from: "home" } });
+    await router.reload();
+    expect(navigation.currentEntry.getState()).toEqual({ from: "home" });
+  });
+
+  it("resolves false when a blocker cancels it", async () => {
+    const { router, start } = setup();
+    start();
+    router.block(() => true);
+    await expect(router.reload()).resolves.toBe(false);
+  });
+
+  it("loads the page again in the document when a held reload proceeds", async () => {
+    let count = 0;
+    const tree = [route("/", {}), route("/users", { load: () => ++count })] as const;
+    const { navigation, router, start } = setup({ routes: tree });
+    start();
+    await navigation.navigate("/users").finished;
+    router.block(() => true);
+    await expect(router.reload()).resolves.toBe(false);
+    router.getState().blocked?.proceed();
+    await vi.waitFor(() => expect(router.getState().matches[0]?.data).toBe(2));
+    expect(navigation.loads).toEqual([]);
+  });
+
+  it("leaves the browser's own reload to the browser", async () => {
+    const { navigation, start } = setup({ url: "https://app.test/users" });
+    start();
+    void navigation.reload();
+    expect(navigation.loads).toEqual(["https://app.test/users"]);
+  });
+
+  it("reloads the document without a Navigation API", () => {
+    const location = { href: "https://app.test/", reload: vi.fn() };
+    vi.stubGlobal("location", location);
+    const router = createRouter({ routes });
+    void router.reload();
+    expect(location.reload).toHaveBeenCalled();
   });
 });
 
@@ -950,6 +1045,40 @@ describe("redirect", () => {
     expect(router.getState().blocked).toBeNull();
   });
 
+  it("goes to the target a hook throws with redirect(), built under basePath", async () => {
+    const tree = [
+      route("/", {}),
+      route("/login", { search: (query) => ({ next: query.get("next") ?? "" }) }),
+      route("/teams/:team", {
+        redirect: async ({ location }) => {
+          throw redirect("/login" as never, { search: { next: location.pathname }, hash: "form" } as never);
+        },
+      }),
+    ] as const;
+    const { navigation, router, start } = setup({ routes: tree, url: "https://app.test/app/", basePath: "/app" });
+    start();
+    await router.navigate("/teams/:team" as never, { params: { team: "a" } } as never);
+    await vi.waitFor(() =>
+      expect(navigation.historyUrls.at(-1)).toBe("https://app.test/app/login?next=%2Fteams%2Fa#form"),
+    );
+    expect(patternsOf(router.getState())).toEqual(["/login"]);
+  });
+
+  it("fails the navigation with any other error a hook throws", async () => {
+    const failure = new Error("session check failed");
+    const tree = [
+      route("/", {}),
+      route("/admin", {
+        redirect: () => {
+          throw failure;
+        },
+      }),
+    ] as const;
+    const { router, start } = setup({ routes: tree });
+    start();
+    await expect(router.navigate("/admin" as never)).rejects.toBe(failure);
+  });
+
   it("shows the route when every redirect returns nothing, asking parents first with each one's params", async () => {
     const calls: string[] = [];
     const tree = [
@@ -1167,15 +1296,95 @@ describe("load", () => {
     expect(load).toHaveBeenCalledTimes(2);
   });
 
-  it("aborts the signal when the page is left", async () => {
+  it("aborts the signal when the page is left before its load finished", async () => {
     let signal: AbortSignal | undefined;
-    const tree = [route("/", {}), route("/users", { load: (context) => void (signal = context.signal) })] as const;
+    const tree = [
+      route("/", {}),
+      route("/users", {
+        load: (context) => {
+          signal = context.signal;
+          return new Promise(() => undefined);
+        },
+      }),
+    ] as const;
     const { start, navigation } = setup({ routes: tree });
     start();
     await navigation.navigate("/users").finished;
     expect(signal?.aborted).toBe(false);
     await navigation.navigate("/").finished;
     expect(signal?.aborted).toBe(true);
+  });
+
+  describe("across the history", () => {
+    const counted = () => {
+      const signals: AbortSignal[] = [];
+      const load = vi.fn(async ({ params, signal }: { params: { id: string }; signal: AbortSignal }) => {
+        signals.push(signal);
+        return `user ${params.id}`;
+      });
+      const tree = [route("/", {}), route("/users/:id", { load })] as const;
+      return { load, signals, ...setup({ routes: tree }) };
+    };
+
+    it("shows a page's finished data again on Back and Forward, without loading", async () => {
+      const { load, signals, router, start, navigation } = counted();
+      start();
+      await navigation.navigate("/users/1").finished;
+      const data = router.getState().matches[0]?.data;
+      await data;
+      await navigation.navigate("/users/2").finished;
+      await navigation.back().finished;
+      expect(router.getState().matches[0]?.data).toBe(data);
+      await navigation.forward().finished;
+      expect(load).toHaveBeenCalledTimes(2);
+      expect(signals.map((signal) => signal.aborted)).toEqual([false, false]);
+    });
+
+    it("loads again for a new entry of the same page, and for reload()", async () => {
+      const { load, router, start, navigation } = counted();
+      start();
+      await navigation.navigate("/users/1").finished;
+      await router.getState().matches[0]?.data;
+      await navigation.navigate("/").finished;
+      await navigation.navigate("/users/1").finished;
+      expect(load).toHaveBeenCalledTimes(2);
+      await router.getState().matches[0]?.data;
+      await navigation.navigate("/").finished;
+      await navigation.back().finished;
+      await router.reload();
+      expect(load).toHaveBeenCalledTimes(3);
+    });
+
+    it("loads again on Back when the load failed", async () => {
+      let count = 0;
+      const tree = [
+        route("/", {}),
+        route("/users", {
+          load: async () => {
+            count += 1;
+            throw new Error("load failed");
+          },
+        }),
+      ] as const;
+      const { router, start, navigation } = setup({ routes: tree });
+      start();
+      await navigation.navigate("/users").finished;
+      await expect(router.getState().matches[0]?.data).rejects.toThrow("load failed");
+      await navigation.navigate("/").finished;
+      await navigation.back().finished;
+      expect(count).toBe(2);
+    });
+
+    it("drops a page's data, aborting its signal, once its entry leaves the history", async () => {
+      const { signals, router, start, navigation } = counted();
+      start();
+      await navigation.navigate("/users/1").finished;
+      await router.getState().matches[0]?.data;
+      await navigation.back().finished;
+      expect(signals[0]?.aborted).toBe(false);
+      await navigation.navigate("/users/2").finished;
+      expect(signals[0]?.aborted).toBe(true);
+    });
   });
 
   it("throws a load's error when data is read, without failing the navigation", async () => {
@@ -1333,7 +1542,7 @@ describe("search schemas", () => {
   // A Standard Schema as validators such as zod implement it, built from a function returning the value or issues.
   const schema = <T>(
     validate: (input: Record<string, unknown>) => { value: T } | { issues: readonly Issue[] },
-  ): SearchSchema<T> => ({
+  ): StandardSchema<T> => ({
     "~standard": { version: 1, vendor: "test", validate: (input) => validate(input as Record<string, unknown>) },
   });
   // `page` must be digits, and defaults to 1; `tags` is every value of the key.
@@ -1381,7 +1590,7 @@ describe("search schemas", () => {
   });
 
   it("throws router.invalid_search for a schema that validates asynchronously", () => {
-    const async: SearchSchema<object> = {
+    const async: StandardSchema<object> = {
       "~standard": { version: 1, vendor: "test", validate: async () => ({ value: {} }) },
     };
     const [match] = createRouter({ routes: [route("/a", { search: async })] }).match("/a");

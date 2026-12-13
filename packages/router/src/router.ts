@@ -9,6 +9,7 @@ import type {
   CreateRouterOptions,
   NavigationKind,
   RedirectTarget,
+  RegisteredRouter,
   Route,
   RouteContext,
   RouteHooks,
@@ -20,6 +21,9 @@ import type {
   RouterState,
   SearchValue,
   StandardResult,
+  TargetArgs,
+  TargetOptions,
+  RouteTarget,
 } from "./types";
 
 // A pathname as matching reads it: without a trailing slash, so `/users/` and `/users` are the same page.
@@ -28,13 +32,53 @@ const appPath = (pathname: string): string => (pathname.length > 1 ? pathname.re
 // The base URL `match()` parses an app-local path against; any origin works, since only the path is read.
 const LOCAL_ORIGIN = "http://router.invalid";
 
+/** Where a route's `redirect` hook sends the user, as {@link redirect} describes it. */
+export class Redirect extends Error {
+  override readonly name = "Redirect";
+  /** The pattern of the target route. */
+  readonly to: string;
+  /** The target's params, search values, and fragment. */
+  readonly options: TargetInput | undefined;
+
+  constructor(to: string, options?: TargetInput) {
+    super(`Redirect to ${to}`);
+    this.to = to;
+    this.options = options;
+  }
+}
+
+/**
+ * Describes a redirect for a route's `redirect` hook to throw, typed like a link through `Register`. Throwing it,
+ * rather than returning it, keeps the hook's return type free of the router, so the routes need no annotation.
+ *
+ * @example
+ * ```ts
+ * route("/account", {
+ *   redirect: async ({ location }) => {
+ *     if (!(await isSignedIn())) {
+ *       throw redirect("/login", { search: { next: location.url.pathname } });
+ *     }
+ *   },
+ * });
+ * ```
+ * @param to - The pattern of the target route.
+ * @param args - Its params, search values, and fragment, as for `href()`.
+ * @returns The redirect, which the router builds into a URL under its `basePath`.
+ */
+export function redirect<P extends RouteTarget<RegisteredRouter>>(
+  to: P,
+  ...args: TargetArgs<TargetOptions<RegisteredRouter, P>, P>
+): Redirect {
+  return new Redirect(to, args[0] as TargetInput | undefined);
+}
+
 /**
  * Defines a route. Patterns are made of static segments, `:name` params, optional `:name?` params, and a
  * trailing `*` that matches the rest of the path. A child's pattern is relative to its parent's.
  *
  * @param pattern - The route's pattern, starting with `/`.
- * @param options - Child routes, the search function, the `load`, `preload`, and `redirect` hooks, and adapter
- *   fields such as React's `component`.
+ * @param options - Child routes, the search function, the `params` parser, the `load`, `preload`, and `redirect`
+ *   hooks, and adapter fields such as React's `component`.
  * @returns The route definition. Patterns are checked by {@link createRouter}.
  */
 export function route<
@@ -42,10 +86,11 @@ export function route<
   const Children extends readonly AnyRoute[] = [],
   Search extends object = Record<never, never>,
   Data = undefined,
+  Params extends object = Record<never, never>,
 >(
   pattern: P,
-  options: RouteOptions<Children, Search> & RouteHooks<NoInfer<P>, NoInfer<Search>, Data> = {},
-): Route<P, NoInfer<Children>, NoInfer<Search>, NoInfer<Data>> {
+  options: RouteOptions<Children, Search> & RouteHooks<NoInfer<P>, NoInfer<Search>, Data, Params> = {},
+): Route<P, NoInfer<Children>, NoInfer<Search>, NoInfer<Data>, NoInfer<Params>> {
   return { pattern, options };
 }
 
@@ -205,6 +250,8 @@ interface Slot {
   readonly controller: AbortController;
   /** Runs the hook the first time, then returns its result or throws its error. */
   readonly read: () => unknown;
+  /** Whether the hook finished without failing, so its result can show again, such as after Back. */
+  readonly isDone: () => boolean;
 }
 
 // The `load` result of each match whose route has the hook.
@@ -274,6 +321,9 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
   let isHidden = false;
   // The entry whose hooks are running, aborted when another starts.
   let entering: AbortController | null = null;
+  // The `info` of each reload `reload()` started, and of its replay past the blockers: the router handles those
+  // in the document, while the browser's own reload, such as the user pressing F5, loads the page again.
+  const softReloads = new WeakSet<object>();
 
   const toLocation = (url: URL): RouterLocation | null => {
     let pathname = url.pathname;
@@ -292,9 +342,15 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
   // Results of `load` hooks a link started for a page, by pattern and page, which a navigation to that page takes.
   const preloaded = new Map<string, Slot>();
 
+  // The finished `load` results of pages left in the history, by the key of their entry, so Back and Forward
+  // show them again without loading; dropped once their entry leaves the history.
+  const stashed = new Map<string, Map<string, Slot>>();
+  // The key of the history entry whose page the state shows.
+  let shownKey: string | undefined;
+
   // The params of a route's own pattern, which its `load` result depends on, unlike its children's.
-  const ownParams = (pattern: string, params: Readonly<Record<string, string>>): object => {
-    const own = Object.create(null) as Record<string, string>;
+  const ownParams = (pattern: string, params: Readonly<Record<string, unknown>>): object => {
+    const own = Object.create(null) as Record<string, unknown>;
     for (const segment of table.segmentsOf.get(pattern) ?? []) {
       const name = segment.kind === "splat" ? "*" : segment.kind === "param" ? segment.name : null;
       if (name !== null && Object.hasOwn(params, name)) {
@@ -313,6 +369,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     index: number,
     shown: RouteMatch | undefined,
     isRefresh: boolean,
+    restored: ReadonlyMap<string, Slot> | undefined,
   ): Slot | undefined => {
     const level = found.levels[index];
     const load = level === undefined ? undefined : hooksOf(level).load;
@@ -331,6 +388,10 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     if (!isRefresh && old !== undefined && isEqual(old.params, params) && isEqual(old.search, search)) {
       return old;
     }
+    const kept = restored?.get(level.pattern);
+    if (kept !== undefined && isEqual(kept.params, params) && isEqual(kept.search, search)) {
+      return kept;
+    }
     const key = `${level.pattern} ${pageOf(location.url)}`;
     const started = isRefresh ? undefined : preloaded.get(key);
     if (started !== undefined) {
@@ -338,14 +399,26 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     }
     const controller = new AbortController();
     let result: { readonly value: unknown } | { readonly error: unknown } | undefined;
+    let isDone = false;
     const slot: Slot = {
       params,
       search,
       controller,
+      isDone: () => isDone,
       read() {
         if (result === undefined) {
           try {
-            result = { value: load(contextOf(location, found, index, controller.signal)) };
+            const value = load(contextOf(location, found, index, controller.signal));
+            result = { value };
+            // A promise is done once it fulfills; one that rejects stays not done, so it is not kept.
+            void (async () => {
+              try {
+                await value;
+                isDone = true;
+              } catch {
+                // Thrown where the data is read.
+              }
+            })();
           } catch (error) {
             result = { error };
           }
@@ -366,6 +439,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     location: RouterLocation,
     previous: readonly RouteMatch[] = [],
     isRefresh = false,
+    restored?: ReadonlyMap<string, Slot>,
   ): readonly RouteMatch[] => {
     if (found === null) {
       return [];
@@ -405,7 +479,14 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
       if (known !== undefined) {
         knownSearch.set(match, known);
       }
-      const slot = slotFor(location, found, index, shown?.pattern === level.pattern ? shown : undefined, isRefresh);
+      const slot = slotFor(
+        location,
+        found,
+        index,
+        shown?.pattern === level.pattern ? shown : undefined,
+        isRefresh,
+        restored,
+      );
       if (slot !== undefined) {
         slotOf.set(match, slot);
       }
@@ -448,15 +529,54 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
       return false;
     }
     isHidden = hide;
-    const matches = location === null || hide ? [] : toMatches(found, location, state.matches, isRefresh);
-    // A page left, or loaded again, no longer needs what its routes were loading.
-    const kept = new Set(matches.map((match) => slotOf.get(match)));
+    const navigation = getNavigation();
+    const key = navigation?.currentEntry?.key ?? undefined;
+    const isOtherEntry = key !== shownKey;
+    const restored = key === undefined || !isOtherEntry ? undefined : stashed.get(key);
+    if (key !== undefined && isOtherEntry) {
+      stashed.delete(key);
+    }
+    const matches =
+      location === null || hide
+        ? []
+        : toMatches(found, location, state.matches, isRefresh, isRefresh ? undefined : restored);
+    const shown = new Set(matches.map((match) => slotOf.get(match)));
+    // A slot no page on screen or in the history holds aborts, so what a page left was still loading, or what a
+    // page loaded again replaces, stops.
+    const release = (slots: Iterable<Slot>): void => {
+      for (const slot of slots) {
+        if (!shown.has(slot) && ![...stashed.values()].some((held) => [...held.values()].includes(slot))) {
+          slot.controller.abort();
+        }
+      }
+    };
+    // A page left keeps its finished results with its entry, for Back and Forward.
+    const left = new Map<string, Slot>();
+    const dropped: Slot[] = [...(restored?.values() ?? [])];
     for (const match of state.matches) {
       const slot = slotOf.get(match);
-      if (slot !== undefined && !kept.has(slot)) {
-        slot.controller.abort();
+      if (slot !== undefined) {
+        if (shownKey !== undefined && isOtherEntry && !isRefresh && slot.isDone()) {
+          left.set(match.pattern, slot);
+        } else {
+          dropped.push(slot);
+        }
       }
     }
+    if (shownKey !== undefined && left.size > 0) {
+      stashed.set(shownKey, left);
+    }
+    if (navigation !== undefined && stashed.size > 0) {
+      const live = new Set(navigation.entries().map((entry) => entry.key));
+      for (const [stashedKey, slots] of stashed) {
+        if (!live.has(stashedKey)) {
+          stashed.delete(stashedKey);
+          dropped.push(...slots.values());
+        }
+      }
+    }
+    release(dropped);
+    shownKey = key;
     state = { location, matches, blocked: null };
     return true;
   };
@@ -533,9 +653,20 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
         for (const [index, level] of found.levels.entries()) {
           const { redirect } = hooksOf(level);
           // Awaited only when there is a hook, so a route without one shows in the same task.
-          const target: RedirectTarget =
-            // oxlint-disable-next-line no-await-in-loop -- parents first, so a child's hook runs only once its parent let the page through
-            redirect === undefined ? null : await redirect(contextOf(location, found, index, signal));
+          let target: RedirectTarget = null;
+          if (redirect !== undefined) {
+            try {
+              // The async wrapper turns a hook that throws synchronously into a rejection, so a thrown redirect
+              // starts after a microtask, as a returned one does; see the package's AGENTS.md for WebKit.
+              // oxlint-disable-next-line no-await-in-loop -- parents first, so a child's hook runs only once its parent let the page through
+              target = await (async () => redirect(contextOf(location, found, index, signal)))();
+            } catch (error) {
+              if (!(error instanceof Redirect)) {
+                throw error;
+              }
+              target = router.href(error.to as never, error.options as never);
+            }
+          }
           if (signal.aborted) {
             return;
           }
@@ -601,6 +732,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
   const hold = (event: NavigateEvent, url: URL, navigation: Navigation): void => {
     const { navigationType } = event;
     const destination = event.destination;
+    const isSoftReload = isSoftReloadEvent(event);
     const blocked: BlockedNavigation = {
       url,
       proceed() {
@@ -610,6 +742,9 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
         setBlocked(null);
         const info = {};
         bypass = info;
+        if (isSoftReload) {
+          softReloads.add(info);
+        }
         void (async () => {
           let isDone = false;
           try {
@@ -645,9 +780,19 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     setBlocked(blocked);
   };
 
+  const isSoftReloadEvent = (event: NavigateEvent): boolean =>
+    event.navigationType === "reload" &&
+    typeof event.info === "object" &&
+    event.info !== null &&
+    softReloads.has(event.info);
+
   // Whether the router handles a navigation in this document; the browser loads a new one for any other.
   const isInterceptable = (event: NavigateEvent, url: URL): boolean => {
-    if (!event.canIntercept || event.formData !== null || event.navigationType === "reload") {
+    if (
+      !event.canIntercept ||
+      event.formData !== null ||
+      (event.navigationType === "reload" && !isSoftReloadEvent(event))
+    ) {
       return false;
     }
     const location = toLocation(url);
@@ -852,9 +997,21 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
         }
         return new Promise<boolean>(() => {});
       }
+      // "auto", as for a link, so a navigation to the page on screen replaces its entry instead of adding another.
       return settle(
-        navigation.navigate(url, { history: target?.replace === true ? "replace" : "push", state: target?.state }),
+        navigation.navigate(url, { history: target?.replace === true ? "replace" : "auto", state: target?.state }),
       );
+    },
+
+    async reload() {
+      const navigation = getNavigation();
+      if (navigation === undefined) {
+        globalThis.location.reload();
+        return new Promise<boolean>(() => {});
+      }
+      const info = {};
+      softReloads.add(info);
+      return settle(navigation.reload({ info }));
     },
 
     href: href as Router<Routes>["href"],
