@@ -37,6 +37,20 @@ describe("markup", () => {
     expect(read.classes).toEqual(new Set(["data", "striped"]));
   });
 
+  it.each([
+    [`<table><tr><td>1</td></tr></table>`, ["table", "tr", "td", "tbody"]],
+    [`<table><th>Name</th></table>`, ["table", "th", "tr", "tbody"]],
+    [`<table><col span="2"><tr><td>1</td></tr></table>`, ["table", "col", "colgroup", "tr", "td", "tbody"]],
+  ])("shows the element the browser adds around a table's rows in %s", (html, elements) => {
+    expect(shown("page.html", html).elements).toEqual(new Set(elements));
+  });
+
+  it("shows the element the browser adds around a JSX table's rows", () => {
+    expect(shown("table.jsx", `const t = <table><tr><td>{x}</td></tr></table>;`).elements).toEqual(
+      new Set(["table", "tr", "td", "tbody"]),
+    );
+  });
+
   it("shows nothing for the text between tags, a comment, or a stylesheet", () => {
     const read = shown(
       "page.html",
@@ -232,7 +246,7 @@ describe("script", () => {
         `export const A = () => (<table className="data">{rows.map((r) => <tr key={r}></tr>)}</table>);`,
       );
 
-      expect(read.elements).toEqual(new Set(["table", "tr"]));
+      expect(read.elements).toEqual(new Set(["table", "tr", "tbody"]));
       expect(read.classes.has("data")).toBe(true);
     }
   });

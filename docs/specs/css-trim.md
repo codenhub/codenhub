@@ -57,6 +57,7 @@ Each reader is a tolerant tokenizer, not a parser. It never fails on a file it d
 ### Markup
 
 - **A tag name is an element**, as in `<table>` and `</table>`. A component such as `<DataTable>` in Razor or `<.input>` in HEEx names no element. Its attributes still count.
+- **A table's cell, row, or column shows the elements the browser adds around it**: `<tr>` shows `tbody`, `<td>` and `<th>` show `tr` and `tbody`, and `<col>` shows `colgroup`, since the HTML parser inserts them when the markup leaves them out, so `<table><tr>` still matches Bootstrap's `.table-striped>tbody>tr`. A row inside a `<thead>` shows `tbody` too, which keeps more, never less.
 - **An attribute name is an attribute**, and `id`'s value is an id.
 - **Class values hold classes**: `class`, `className`, Vue's `:class` and `v-bind:class`, Astro's `class:list`, and Angular's `[ngClass]` and `[class.name]`. Svelte's `class:name` directive names `name`. A value that is an expression, as `:class="{ active: isOn }"`, is read by the script reader.
 - **Template code is read as words, in every role, wherever it stands** between tags, inside a tag, or in an attribute value. It may print a class from a variable, as `<%= tag.div class: "card" %>`. A `>` or a quote inside it ends nothing, so `<input <?php checked($on); ?> class="form-check-input">` still shows `form-check-input` ([#960](https://github.com/codenhub/codenhub/issues/960)).

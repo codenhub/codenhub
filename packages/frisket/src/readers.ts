@@ -21,6 +21,15 @@ const MARKDOWN_ELEMENTS =
     " ",
   );
 
+/* The elements the browser's HTML parser adds around a table's cell, row, or
+   column when the markup leaves them out, as `<tbody>` in `<table><tr>`. */
+const IMPLIED_BY = new Map([
+  ["tr", ["tbody"]],
+  ["td", ["tr", "tbody"]],
+  ["th", ["tr", "tbody"]],
+  ["col", ["colgroup"]],
+]);
+
 // Attributes whose value holds classes, and of those, the ones whose value is an expression.
 const CLASS_ATTRIBUTE = /^(?:class|className|class:list|(?:[:@\w-]*:)?class|\[ngClass\]|\[className\])$/i;
 const CLASS_EXPRESSION = /^(?:class:list|[:@\w-]*:class|\[ngClass\]|\[className\])$/;
@@ -548,6 +557,9 @@ function readTag(text: string, start: number, reading: Reading, syntax: MarkupSy
   }
   if (!component) {
     reading.elements.add(name.toLowerCase());
+    for (const implied of IMPLIED_BY.get(name.toLowerCase()) ?? []) {
+      reading.elements.add(implied);
+    }
   }
 
   let i = start + (isClosing ? 2 : 1) + name.length;
