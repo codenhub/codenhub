@@ -134,6 +134,47 @@ describe("markup", () => {
   });
 
   it.each([
+    [
+      "Vue's named <Transition>",
+      "page.vue",
+      `<Transition name="fade"><p v-if="on">Hi</p></Transition>`,
+      [
+        "fade-enter-from",
+        "fade-enter-active",
+        "fade-enter-to",
+        "fade-leave-from",
+        "fade-leave-active",
+        "fade-leave-to",
+      ],
+    ],
+    ["Vue's <Transition> with no name", "page.vue", `<Transition><p v-if="on">Hi</p></Transition>`, ["v-enter-active"]],
+    ["Vue's <TransitionGroup>", "page.vue", `<TransitionGroup name="list" tag="ul">`, ["list-move", "list-leave-to"]],
+    ["Vue's <transition> in a page", "page.html", `<transition name="slide">`, ["slide-enter-active", "slide-enter"]],
+    [
+      "React Transition Group's <CSSTransition>",
+      "alert.jsx",
+      `const a = <CSSTransition in={show} classNames="alert" timeout={300}><div /></CSSTransition>;`,
+      ["alert-enter", "alert-enter-active", "alert-enter-done", "alert-exit-active", "alert-appear"],
+    ],
+  ])("reads the classes %s adds", (_case, file, text, classes) => {
+    const read = shown(file, text);
+
+    for (const name of classes) {
+      expect(read.classes.has(name)).toBe(true);
+    }
+  });
+
+  it.each([
+    ["a name code sets", `<Transition :name="kind"><p /></Transition>`],
+    ["a name bound with v-bind", `<Transition v-bind:name="kind"><p /></Transition>`],
+    ["another component's name prop", `<Field name="fade" />`],
+  ])("adds no transition classes for %s", (_case, text) => {
+    const read = shown("page.vue", text);
+
+    expect([...read.classes].filter((name) => /-(?:enter|leave)/.test(name))).toEqual([]);
+  });
+
+  it.each([
     ["role", `<div role="alert">`],
     ["aria-*", `<button aria-label="Close menu">`],
     ["type", `<button type="button">`],
@@ -350,6 +391,39 @@ describe("script", () => {
     expect(shown("app.jsx", `const A = () => <div className={a // }\n ? 'badge' : ''} />;`).classes).toEqual(
       new Set(["badge"]),
     );
+  });
+});
+
+describe("class names built at runtime", () => {
+  const prefixes = (file: string, text: string) => readByLanguage(file, text).prefixes;
+
+  it.each([
+    ["a template literal", "app.tsx", "const a = `card size-${size}`;", ["size-"]],
+    ["a JSX attribute", "app.tsx", "<div className={`bg-${tone}-500 md:${layout}`} />", ["bg-", "md:"]],
+    ["a string joined with +", "app.js", `el.className = "btn btn-" + kind + ' is_' + state;`, ["btn-", "is_"]],
+    ["Vue's bound class", "a.vue", `<div :class="'icon-' + name"></div>`, ["icon-"]],
+    ["a Django template", "page.html", `<div class="alert alert-{{ level }}"></div>`, ["alert-"]],
+    ["a Blade template", "a.blade.php", `<div class="col-<?php echo $n ?>"></div>`, ["col-"]],
+    ["a Svelte attribute", "a.svelte", `<div class="tone-{tone} card"></div>`, ["tone-"]],
+    [
+      "a name that starts with a digit or a dash",
+      "app.tsx",
+      "const a = `2xl:${layout} -theme-${tone}`;",
+      ["2xl:", "-theme-"],
+    ],
+    ["a selector", "app.js", "document.querySelector(`.btn-${kind}`);", ["btn-"]],
+  ])("finds the start of a class name built in %s", (_, file, text, expected) => {
+    expect([...prefixes(file, text)]).toEqual(expected);
+  });
+
+  it.each([
+    ["a whole name", "app.js", "const a = `card ${open ? 'is-open' : ''}`;"],
+    ["a word that does not end in -, _, or :", "app.js", "const a = `size${n}` + 'card' + x;"],
+    ["a space before the interpolation", "page.html", `<div class="card {{ extra }}"></div>`],
+    ["a comment", "app.js", "// `size-${size}`"],
+    ["a dash with no name", "app.js", "const a = `- ${n}` + `--${n}`;"],
+  ])("finds none in %s", (_, file, text) => {
+    expect(prefixes(file, text).size).toBe(0);
   });
 });
 

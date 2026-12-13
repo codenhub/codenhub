@@ -1,0 +1,5 @@
+{
+  "stack": "Vue's `<Transition>`, by its classes and by its name",
+  "stylesheet": "./app.css",
+  "content": ["src/**/*"]
+}

@@ -1,0 +1,5 @@
+{
+  "stack": "Livewire's `wire:loading.class` and Blade's `@class`",
+  "stylesheet": "./app.css",
+  "content": ["resources/views/**/*.blade.php"]
+}

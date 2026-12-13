@@ -1,0 +1,5 @@
+{
+  "stack": "React Transition Group's `<CSSTransition classNames>`",
+  "stylesheet": "./app.css",
+  "content": ["src/**/*"]
+}

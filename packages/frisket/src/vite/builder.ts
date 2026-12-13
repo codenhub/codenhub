@@ -3,6 +3,7 @@ import path from "node:path";
 
 import { waitUntilWritten } from "@codenhub/file-scanner";
 
+import { builtNotices } from "../built.ts";
 import { type Claims, cssOf, foundIn } from "../claims.ts";
 import type { FileEvent, ProjectScan } from "../plugins/scan.ts";
 import type { Positions } from "../positions.ts";
@@ -73,6 +74,8 @@ export class Builder {
   #unreferenced: readonly Dropped[] = [];
   // What a failed write changed, so the next write that succeeds still reports it.
   readonly #changed: Written = { files: [], modules: [] };
+  // The notices given, each once, so a rewrite in the dev server repeats none.
+  readonly #warned = new Set<string>();
 
   private constructor(options: BuilderOptions) {
     this.#options = options;
@@ -158,6 +161,13 @@ export class Builder {
     const { claims, imports, modules, scan, report, kinds } = this.#options;
     const found = claims.split(scan.classes(), scan.patterns());
     const names = scan.names();
+
+    for (const notice of builtNotices(scan.built(), claims.sources, found, scan.inside(), scan.root)) {
+      if (!this.#warned.has(notice)) {
+        this.#warned.add(notice);
+        this.#options.warn(notice);
+      }
+    }
 
     if (!isSame(this.#namesWritten, names)) {
       this.#writtenFor.clear();

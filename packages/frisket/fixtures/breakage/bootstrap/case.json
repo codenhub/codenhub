@@ -1,0 +1,27 @@
+{
+  "stack": "Bootstrap 5.3.9 and its script, with the `keep` list of the Bootstrap page",
+  "stylesheet": "bootstrap/dist/css/bootstrap.css",
+  "content": ["templates/**/*.html"],
+  "keep": [
+    ".show",
+    ".showing",
+    ".hiding",
+    ".fade",
+    ".active",
+    ".collapsing",
+    ".collapsed",
+    ".modal-{backdrop,static}",
+    ".offcanvas-backdrop",
+    ".carousel-item-{next,prev,start,end}",
+    ".pointer-event",
+    ".tooltip",
+    ".tooltip-{arrow,inner}",
+    ".bs-tooltip-auto",
+    ".popover",
+    ".popover-{arrow,header,body}",
+    ".bs-popover-auto",
+    "h3",
+    "[data-bs-popper]",
+    "[data-popper-placement]"
+  ]
+}

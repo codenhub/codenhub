@@ -4,6 +4,7 @@ import path from "node:path";
 import { isInside } from "@codenhub/file-scanner";
 import type { AtRule, Input, Plugin, Root, Source as PostcssSource, Stringifier } from "postcss";
 
+import { builtNotices } from "../built.ts";
 import { Claims, cssOf, foundIn } from "../claims.ts";
 import { expandCompose, hasCompose } from "../compose.ts";
 import { loadConfig } from "../config.ts";
@@ -63,6 +64,8 @@ export const frisket = (config?: Config): Plugin => {
   const originals = new WeakMap<Input, { input: Input; map: Positions }>();
   let loading: Promise<Setup> | undefined;
   let scanned: { cwd: string; setup: Setup; scan: ProjectScan } | undefined;
+  // The notices given, each once, so a stylesheet processed again or another one repeats none.
+  const warned = new Set<string>();
   /* One run at a time: a run loads the sources' stylesheets, the one it
      processes with the text PostCSS hands over, and clears the claims every
      run reads, then awaits the scan, so a bundler running two stylesheets at
@@ -159,6 +162,13 @@ export const frisket = (config?: Config): Plugin => {
 
         const classes = claims.split(scan.classes(), scan.patterns());
         const found = foundIn(scan.names(), scan.patterns(), scan.inside());
+
+        for (const notice of builtNotices(scan.built(), sources, classes, scan.inside(), cwd)) {
+          if (!warned.has(notice)) {
+            warned.add(notice);
+            result.warn(notice, { plugin: "frisket" });
+          }
+        }
 
         const written: string[] = [];
         const positions = matched.map(({ match }) => stylesheetOf(match.source)?.positions());

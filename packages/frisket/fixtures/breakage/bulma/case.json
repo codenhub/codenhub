@@ -1,0 +1,5 @@
+{
+  "stack": "Bulma 1.0.4 and the script of its documentation",
+  "stylesheet": "bulma/css/bulma.css",
+  "content": ["src/**/*"]
+}

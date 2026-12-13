@@ -13,6 +13,37 @@ export interface Reading {
   readonly elements: Set<string>;
   readonly ids: Set<string>;
   readonly attributes: Set<string>;
+  /**
+   * The start of each class name the file builds at runtime, as `size-` in `` `size-${size}` ``,
+   * which no file writes whole.
+   */
+  readonly prefixes: Set<string>;
+}
+
+/* The start of a class name text ends with, where code adds the rest: a
+   name's characters touching the code and ending in `-`, `_`, or `:`, as
+   `size-` in `size-${size}`, `md:` in `md:${layout}`, or `2xl:` in
+   `2xl:${layout}`. Read back from the end in one pass, since text can be a
+   long string literal; a leading `.`, `/`, or `:` is a selector's or path's,
+   not the name's, and a start with no letter is not a name. */
+const NAME_CHAR = /[\w:./-]/;
+
+function notePrefix(before: string, reading: Reading): void {
+  if (!/[-_:]$/.test(before)) {
+    return;
+  }
+
+  let start = before.length;
+
+  while (start > 0 && NAME_CHAR.test(before[start - 1]!)) {
+    start--;
+  }
+
+  const prefix = before.slice(start).replace(/^[./:]+/, "");
+
+  if (/[A-Za-z]/.test(prefix)) {
+    reading.prefixes.add(prefix);
+  }
 }
 
 // Every element CommonMark and GitHub's tables, task lists, and strikethrough can render.
@@ -33,6 +64,37 @@ const IMPLIED_BY = new Map([
 // Attributes whose value holds classes, and of those, the ones whose value is an expression.
 const CLASS_ATTRIBUTE = /^(?:class|className|class:list|(?:[:@\w-]*:)?class|\[ngClass\]|\[className\])$/i;
 const CLASS_EXPRESSION = /^(?:class:list|[:@\w-]*:class|\[ngClass\]|\[className\])$/;
+/* Components that add classes built from a prop, with the prop, the name used
+   when it is left out, and the ends: Vue's `<Transition name="fade">` adds
+   `fade-enter-active` and the like, `v-enter-active` with no name, and React
+   Transition Group's `<CSSTransition classNames="fade">` adds `fade-enter` and
+   the like. Vue 2's `-enter` and `-leave` are among Vue's ends. */
+const VUE_ENDS = ["enter-from", "enter-active", "enter-to", "leave-from", "leave-active", "leave-to", "enter", "leave"];
+const VUE_TRANSITION = { prop: "name", fallback: "v", ends: VUE_ENDS };
+const VUE_TRANSITION_GROUP = { prop: "name", fallback: "v", ends: [...VUE_ENDS, "move"] };
+const DERIVED_CLASSES = new Map<string, { prop: string; fallback?: string; ends: readonly string[] }>([
+  ["Transition", VUE_TRANSITION],
+  ["transition", VUE_TRANSITION],
+  ["TransitionGroup", VUE_TRANSITION_GROUP],
+  ["transition-group", VUE_TRANSITION_GROUP],
+  [
+    "CSSTransition",
+    {
+      prop: "classNames",
+      ends: [
+        "appear",
+        "appear-active",
+        "appear-done",
+        "enter",
+        "enter-active",
+        "enter-done",
+        "exit",
+        "exit-active",
+        "exit-done",
+      ],
+    },
+  ],
+]);
 // Alpine's `x-transition:enter` and the like, whose value is a list of classes, not code.
 const ALPINE_TRANSITION = /^x-transition:/i;
 /* Attributes whose value HTML, SVG, or JSX defines as something other than
@@ -447,6 +509,7 @@ export async function readWith(languages: LanguageTable, file: string, text: str
     elements: new Set(elements.map((element) => element.toLowerCase())),
     ids: new Set(ids),
     attributes: new Set(attributes),
+    prefixes: new Set(),
   };
 }
 
@@ -460,7 +523,13 @@ function describe(value: unknown): string {
 
 // Reads `text` by `language`, or as words without one.
 function readAs(language: Language | undefined, text: string): Reading {
-  const reading: Reading = { classText: [], elements: new Set(), ids: new Set(), attributes: new Set() };
+  const reading: Reading = {
+    classText: [],
+    elements: new Set(),
+    ids: new Set(),
+    attributes: new Set(),
+    prefixes: new Set(),
+  };
 
   if (language === undefined) {
     readWords(text, reading);
@@ -580,6 +649,9 @@ function readTag(text: string, start: number, reading: Reading, syntax: MarkupSy
 
   let i = start + (isClosing ? 2 : 1) + name.length;
   let type = "";
+  const derived = isClosing ? undefined : DERIVED_CLASSES.get(name);
+  // The prop's value; `null` when code sets it, so the classes are not known.
+  let base: string | null | undefined = derived?.fallback;
 
   while (i < text.length && text[i] !== ">") {
     if (/[\s/]/.test(text[i]!)) {
@@ -648,8 +720,14 @@ function readTag(text: string, start: number, reading: Reading, syntax: MarkupSy
     if (attribute.toLowerCase() === "type" && value !== undefined) {
       type = value.trim();
     }
+    if (derived !== undefined && attribute.replace(/^(?::|v-bind:)/, "") === derived.prop) {
+      base = !isCode && attribute === derived.prop && /^[\w-]+$/.test(value?.trim() ?? "") ? value!.trim() : null;
+    }
   }
   i++;
+  if (derived !== undefined && typeof base === "string") {
+    reading.classText.push(derived.ends.map((end) => `${base}-${end}`).join(" "));
+  }
 
   const element = name.toLowerCase();
 
@@ -742,15 +820,26 @@ function endOfQuoted(text: string, start: number, syntax: MarkupSyntax): number 
 
 // Reads the template code inside an attribute's value as words, as `href="<?= url('x') ?>"`.
 function readCodeIn(value: string, syntax: MarkupSyntax, reading: Reading): void {
-  if (![...syntax.firsts].some((first) => value.includes(first))) {
+  const isBraced = syntax.scriptBraces && value.includes("{");
+
+  if (!isBraced && ![...syntax.firsts].some((first) => value.includes(first))) {
     return;
   }
+
+  let from = 0;
+
   for (let i = 0; i < value.length; i++) {
     const code = codeAt(value, i, syntax);
 
     if (code !== undefined) {
+      notePrefix(value.slice(from, i), reading);
       readWords(value.slice(code.from, code.to), reading);
       i = code.end - 1;
+      from = code.end;
+    } else if (isBraced && value[i] === "{") {
+      // An expression inside a quoted value, as Svelte's `class="tone-{tone}"`.
+      notePrefix(value.slice(from, i), reading);
+      from = i + 1;
     }
   }
 }
@@ -845,6 +934,10 @@ function readScript(text: string, reading: Reading): void {
       const end = endOfString(text, i);
 
       readWords(text.slice(i + 1, end - 1), reading);
+      if (/^\s*\+/.test(text.slice(end, end + 64))) {
+        // A string the code adds to, as `"btn-" + kind`.
+        notePrefix(text.slice(i + 1, end - 1), reading);
+      }
       i = end;
       previous = "string";
     } else if (char === "`") {
@@ -911,7 +1004,13 @@ function readJsx(text: string, start: number, reading: Reading): number {
     return tagEnd;
   }
 
-  const children: Reading = { classText: [], elements: new Set(), ids: new Set(), attributes: new Set() };
+  const children: Reading = {
+    classText: [],
+    elements: new Set(),
+    ids: new Set(),
+    attributes: new Set(),
+    prefixes: reading.prefixes,
+  };
   let depth = 1;
   let i = tagEnd;
 
@@ -964,6 +1063,7 @@ function readTemplateLiteral(text: string, start: number, reading: Reading): num
       i += 2;
     } else if (text.startsWith("${", i)) {
       readWords(text.slice(from, i), reading);
+      notePrefix(text.slice(from, i), reading);
 
       const end = skipBraces(text, i + 1);
 

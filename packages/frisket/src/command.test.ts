@@ -735,6 +735,29 @@ export default { sources: [css(${JSON.stringify(path.join(project, "app.src.css"
     ]);
   });
 
+  it("says which classes a file builds at runtime lost their rules, and stops once keep names them", async () => {
+    await writeFile(path.join(project, "widgets.css"), ".size-sm{a:b}.size-lg{a:b}.btn{a:b}");
+    await writeFile(path.join(project, "app", "size.js"), "export const size = (s) => `btn size-${s}`;\n");
+
+    expect(await build("build", "widgets.css", "-c", "app/**/*.{html,js}", "-o", "app.css")).toBe(0);
+    expect(stderr).toEqual([
+      'frisket: app/size.js builds class names that start with "size-" at runtime, and no file writes .size-lg, ' +
+        '.size-sm whole, so their rules were dropped. If the code can build them, add them to keep, as ".size-{lg,sm}".',
+    ]);
+
+    await writeFile(
+      path.join(project, "kept.config.mjs"),
+      `import { css } from ${JSON.stringify(pathToFileURL(path.resolve("src/index.ts")).href)};\n` +
+        `export default { sources: [css(${JSON.stringify(path.join(project, "widgets.css"))})], keep: [".size-{lg,sm}"] };\n`,
+    );
+    stderr = [];
+    expect([
+      await build("build", "--config", "kept.config.mjs", "-c", "app/**/*.{html,js}", "-o", "app.css", "--no-minify"),
+      stderr,
+    ]).toEqual([0, []]);
+    expect(await readOutput()).toContain(".size-lg");
+  });
+
   it("creates the output's parent directories", async () => {
     expect(await build("build", "-c", "app/views/**/*.html", "-o", "public/assets/app.css")).toBe(0);
     expect(await readOutput("public/assets/app.css")).toContain(".btn{");
@@ -914,6 +937,18 @@ describe("why", () => {
       ".md\\:flex not found",
       "Claimed by vendor.css",
       "vendor.css: .md\\:flex dropped (missing .md\\:flex)",
+    ]);
+  });
+
+  it("names the files that build a class not found at runtime, and the keep entry for it", async () => {
+    await writeFile(path.join(project, "vendor.css"), ".size-sm{a:b}");
+    await writeFile(path.join(project, "size.js"), "export const a = `size-${s}`, b = 'size-' + s;");
+    expect(await build("why", ".size-sm", "vendor.css", "-c", "size.js")).toBe(0);
+    expect(stdout).toEqual([
+      ".size-sm not found",
+      'size.js builds class names that start with "size-" at runtime; if it builds this one, add ".size-sm" to keep',
+      "Claimed by vendor.css",
+      "vendor.css: .size-sm dropped (missing .size-sm)",
     ]);
   });
 

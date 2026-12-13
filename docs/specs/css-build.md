@@ -1,6 +1,6 @@
 ---
 status: APPROVED
-last_updated: 2026-12-12
+last_updated: 2026-12-13
 scope: "`frisket`, the public package that builds a project's CSS without Tailwind: its inputs, its command, `build()`, its Vite and PostCSS plugins, the build tools they reach, the source interface through which `@codenhub/styles` and `@codenhub/icons` take part, and how projects move to it."
 ---
 
@@ -262,7 +262,7 @@ Each package's optional peer range names `frisket` 0.1.
 - **The Tailwind route.** `/tw` and the icons Tailwind plugin are adapters to Tailwind's own build and read files by Tailwind's rules.
 - **One delivery for both packages.** One import bringing both packages' CSS would undo the icons import rule settled in 0.2.0 and the trimmed entrypoints of styles. `frisket` unifies the code, the reading, and the configuration, not what a project imports.
 - **The final utility boundary**, work for `@codenhub/styles` that shipped in its 0.14.0.
-- **Other commands than `build`.** Each waits for a consumer that needs it.
+- **Other commands than `build`, [`why`](#asking-about-a-rule), and [`check`](#checking-the-built-pages).** Each waits for a consumer that needs it.
 - **Finding sources.** A project names its sources; `frisket` looks for none in `node_modules`.
 - **Moving the repository's apps to the route**, done since, as [the roadmap](../roadmap.md#notes) records.
 

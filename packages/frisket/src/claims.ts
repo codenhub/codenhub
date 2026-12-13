@@ -43,6 +43,8 @@ export interface Shown {
   readonly patterns: readonly RegExp[];
   /** The names `keep` keeps everything inside of, as `.prose *`; a file shows none. */
   readonly inside?: Inside;
+  /** The start of each class name the file builds at runtime, as `size-` in `` `size-${size}` ``. */
+  readonly prefixes?: ReadonlySet<string>;
 }
 
 export const NOTHING: Shown = { classes: new Set(), names: new Set(), patterns: [] };
@@ -145,7 +147,12 @@ export class Claims {
       mentionsIn(text, names);
     }
 
-    return { classes: new Set(findClasses(reading.classText.join("\n"), this.known)), names, patterns: [] };
+    return {
+      classes: new Set(findClasses(reading.classText.join("\n"), this.known)),
+      names,
+      patterns: [],
+      prefixes: reading.prefixes,
+    };
   }
 
   /**

@@ -308,7 +308,7 @@ export function format(nodes: readonly Node[], indent = ""): string {
         : node.prelude.trim();
 
       css += `${indent}${prelude} {\n`;
-      css += formatBody(node.body, `${indent}  `, !node.isRule);
+      css += formatBody(node.body, `${indent}  `);
       css += `${indent}}\n`;
     }
   }
@@ -316,8 +316,10 @@ export function format(nodes: readonly Node[], indent = ""): string {
   return css;
 }
 
-// An at-rule kept whole can mix declarations and blocks, as @page does with its margin boxes.
-function formatBody(body: string, indent: string, isAtRule: boolean): string {
+/* A body can mix declarations and blocks: a style rule's nested rules, and an
+   at-rule kept whole's, as @page does with its margin boxes. Only a custom
+   property's value may hold a `{` that opens no block. */
+function formatBody(body: string, indent: string): string {
   let css = "";
   let start = 0;
 
@@ -334,7 +336,7 @@ function formatBody(body: string, indent: string, isAtRule: boolean): string {
       continue;
     }
 
-    const stop = isAtRule && !body.startsWith("--", start) ? ";{" : ";";
+    const stop = body.startsWith("--", start) ? ";" : ";{";
     const end = findTop(body, start, body.length, stop);
     const text = body.slice(start, end);
 
@@ -342,7 +344,7 @@ function formatBody(body: string, indent: string, isAtRule: boolean): string {
       const close = findTop(body, end + 1, body.length, "}");
 
       css += `${indent}${text.trim()} {\n`;
-      css += formatBody(body.slice(end + 1, close), `${indent}  `, true);
+      css += formatBody(body.slice(end + 1, close), `${indent}  `);
       css += `${indent}}\n`;
       start = close + 1;
     } else {
@@ -358,7 +360,13 @@ function formatBody(body: string, indent: string, isAtRule: boolean): string {
    space, which Lightning CSS keeps when it minifies; trimmed whole, it became
    `--_d-holds-ink:;`, a property whose value is empty. Its value stays one space. */
 function formatDeclaration(declaration: string): string {
-  const trimmed = declaration.trim();
+  let trimmed = declaration.trim();
+  const end = declaration.length - declaration.trimStart().length + trimmed.length;
+
+  // A space after an odd run of backslashes is escaped, as in `--x:foo\ `: part of the value, so it stays.
+  if (end < declaration.length && /(?:^|[^\\])(?:\\\\)*\\$/.test(trimmed)) {
+    trimmed += declaration[end];
+  }
 
   if (!trimmed.startsWith("--") && !hasNested(trimmed)) {
     const colon = findTop(trimmed, 0, trimmed.length, ":");

@@ -1,0 +1,28 @@
+.btn {
+  display: inline-flex;
+  padding: 0.5rem 1rem;
+}
+.btn-primary {
+  background: blue;
+  color: white;
+}
+.btn-ghost {
+  background: none;
+}
+.disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.loading {
+  cursor: progress;
+}
+.active {
+  box-shadow: inset 0 0 0 2px;
+}
+.block {
+  display: block;
+  width: 100%;
+}
+.unused-link {
+  text-decoration: underline;
+}
