@@ -1384,6 +1384,27 @@ describe("build()", () => {
     expect(await readdir(project)).not.toContain("frisket-report.json");
   });
 
+  it("reports every name a selector lacks, its classes and elements alike", async () => {
+    await writeFile(path.join(project, "widgets.css"), "table.card{color:red}aside.btn{color:blue}\n");
+    const { css: cssOf } = await import("./source.ts");
+    const sources = [cssOf(path.join(project, "widgets.css"))];
+
+    const { report } = await buildCss({ sources }, { cwd: project, content: ["app/views/**/*.html"] });
+    const { report: kept } = await buildCss(
+      { sources, keep: [".card"] },
+      { cwd: project, content: ["app/views/**/*.html"] },
+    );
+
+    expect(report.selectors.map(({ selector, missing }) => [selector, missing])).toEqual([
+      ["table.card", ["table", ".card"]],
+      ["aside.btn", ["aside"]],
+    ]);
+    expect(kept.selectors.map(({ selector, missing }) => [selector, missing])).toEqual([
+      ["table.card", ["table"]],
+      ["aside.btn", ["aside"]],
+    ]);
+  });
+
   it("reads the files it is given as text, each by the language its path names, with no content", async () => {
     const { css } = await buildCss(
       { sources: await sourcesOf("api") },
