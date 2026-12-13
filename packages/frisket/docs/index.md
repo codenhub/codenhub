@@ -53,10 +53,8 @@ List the stylesheet as a source in `frisket.config.mjs` at the project root:
 
 ```js
 // frisket.config.mjs
-import { css } from "frisket";
-
 export default {
-  sources: [css("./src/widgets.css")],
+  sources: ["./src/widgets.css"],
 };
 ```
 

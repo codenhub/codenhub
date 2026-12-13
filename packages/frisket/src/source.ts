@@ -52,8 +52,11 @@ export interface Source {
 
 /** What a configuration file exports, and the plugins take. */
 export interface Config {
-  /** The inputs, in the order their CSS is written. */
-  readonly sources: readonly Source[];
+  /**
+   * The inputs, in the order their CSS is written: a stylesheet's path, as `"./vendor/bootstrap.css"`,
+   * which reads as `css("./vendor/bootstrap.css")`, or a package's source.
+   */
+  readonly sources: readonly (Source | string)[];
   /** Files to read for classes, as paths or globs. */
   readonly content?: readonly string[];
   /**
@@ -96,6 +99,11 @@ export interface Config {
   readonly output?: string;
 }
 
+/** A configuration once checked, each path in `sources` made the `css()` source it names. */
+export interface CheckedConfig extends Omit<Config, "sources"> {
+  readonly sources: readonly Source[];
+}
+
 /**
  * Returns `config` as given, typed as a `Config`, so an editor checks a config file and completes
  * its keys: `export default defineConfig({ sources: [css("./src/app.css")] })`.
@@ -119,6 +127,8 @@ interface Stylesheet {
    */
   cssFor(found: ReadonlySet<string>, inside: Inside | undefined, onDrop: OnDrop | undefined, edits?: Edits): string;
   positions(): Positions;
+  /** Its size in bytes before trimming, with each `@compose` expanded, to compare the trimmed copy with. */
+  bytes(): number;
 }
 
 // Each `css()` source's stylesheet, and how to have it read the file again; the command and the plugins use it.
@@ -236,6 +246,7 @@ export function css(file: string, options: CssOptions = {}): Source {
     cssFor(found, inside, onDrop, edits) {
       return serialize(purgeWithin(read(), found, inside ?? new Set(), onDrop, edits));
     },
+    bytes: () => Buffer.byteLength(serialize(read())),
   });
 
   return source;

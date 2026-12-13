@@ -12,10 +12,8 @@ Bootstrap's scripts add a class or an attribute for every state a component pass
 
 ```js
 // frisket.config.mjs
-import { css } from "frisket";
-
 export default {
-  sources: [css("./node_modules/bootstrap/dist/css/bootstrap.css")],
+  sources: ["./node_modules/bootstrap/dist/css/bootstrap.css"],
   content: ["templates/**/*.html"],
   output: "static/app.css",
   keep: [

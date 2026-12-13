@@ -11,6 +11,7 @@ import { readOptions } from "../plugins/options.ts";
 import { type FileEvent, globBase, ProjectScan } from "../plugins/scan.ts";
 import { Edits, Positions } from "../positions.ts";
 import { fileOf } from "../rebase.ts";
+import { keptLine } from "../savings.ts";
 import type { Config, Source } from "../source.ts";
 import { Builder, type OwnModule, type ReplacedImport, type Written } from "./builder.ts";
 import { LABEL, pluginError } from "./errors.ts";
@@ -78,6 +79,8 @@ export function frisket(config: Config): Plugin {
   const rewritten = { sinceBuild: false, forBuild: false };
   // Whether a build in watch mode has run, so the next one reads the project again.
   let hasBuilt = false;
+  // Whether this build logged what it kept, once however many environments it builds.
+  let hasLogged = false;
 
   // A path Vite names, as the scan names it.
   const toScanPath = (file: string): string => {
@@ -227,6 +230,7 @@ export function frisket(config: Config): Plugin {
       base = config.base;
       isServe = config.command === "serve";
       hasBuilt = false;
+      hasLogged = false;
       recent.clear();
       builder = await Builder.start({
         maps,
@@ -395,6 +399,16 @@ export function frisket(config: Config): Plugin {
         rewritten.sinceBuild = false;
         for (const file of started().files()) {
           this.addWatchFile(toVitePath(file));
+        }
+      }
+    },
+    /* After a build, how much of each plain stylesheet it kept, as the command
+       prints it; the dev server, which writes again on every change, logs nothing. */
+    closeBundle() {
+      if (!isServe && !hasLogged) {
+        hasLogged = true;
+        for (const kept of started().kept()) {
+          logger?.info(`${LABEL}: ${keptLine(kept, root.real)}`);
         }
       }
     },

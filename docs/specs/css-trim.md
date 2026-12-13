@@ -122,6 +122,32 @@ This reverses an earlier rejection, which kept every `@keyframes` because `frisk
 
 A source's `isClass` is asked only about words in the class role, so `<table>` no longer offers `table` to any source. The rest of [CSS build](./css-build.md#a-source) is unchanged: each source gets only the words it claimed, and a word no source claims is read again by its parts.
 
+### CSS modules
+
+A CSS module's classes are local to the files that import it: `Button.module.css`'s `.ghost` can be used only through the object `Button.tsx` imports, so a `ghost` written in any other file says nothing about it. A stylesheet whose file name ends in `.module.css` is judged that way when it is listed:
+
+```js
+export default { sources: ["src/**/*.module.css"] };
+```
+
+```tsx
+// Button.tsx
+import styles from "./Button.module.css";
+
+export const Button = () => <button className={styles.primary} />;
+```
+
+`.primary` stays, and `.ghost` goes even when another file writes `ghost`.
+
+- **An importer is a script file with a static `import` of the module**, by a relative path that reaches it, or by any other specifier whose last segment is the module's file name, as `@/components/Button.module.css`. Matching that second kind by name alone may count a file that imports another module of the same name, which keeps more, never less.
+- **The importer shows a class by reading it from the imported object**: `styles.primary`, `styles["btn-primary"]`, `const { primary, ghost: g } = styles`, and a named import, `import { primary } from "./Button.module.css"`. Each name also shows the class whose dashes it writes in camel case, so `styles.btnPrimary` shows `.btn-primary`, as Vite's and css-loader's `localsConvention` options export it.
+- **An importer that uses the object any other way keeps every class of the module**: a computed key, as `styles[variant]`, the object passed, returned, spread, or stored, `import * as`, a dynamic `import()`, a re-export, or a destructuring with a rest element. `frisket` cannot tell which classes those reach, and it keeps a rule whenever it cannot tell.
+- **A module no read file imports is judged as any other stylesheet**, against the whole project, since its importer may be a file `frisket` was not given or a specifier it does not read, such as a Sass `@use` or a path built at runtime.
+- **`composes` keeps what it names.** A kept class keeps each class its `composes` names in the same module, and `composes: x from "./other.module.css"` shows `x` in that module, as an importer would.
+- **`:global(.x)` is not local**: a class inside it is judged against the whole project, as in any stylesheet. An element, id, or attribute in a module's selector is judged as usual too, since a module scopes classes alone.
+
+Everything else is as for a listed stylesheet: `keep`, keep comments, the report, and `frisket why`, which names the importers it read a class from. Only `.module.css` is a module: a `.module.scss` reaches `frisket` compiled, under the name the build gives it, and the plugins see that name. Rejected: **judging every module by the whole project**, as before: the reason to use a module is that its names need not be unique, so the `ghost` of one component keeps every other module's. Rejected: **trimming every module without listing it**, as the [PostCSS plugin](./css-build.md#postcss) already rejects for any stylesheet: listing it is the opt-in, and a glob lists them all at once. Rejected: **following the import graph through the bundler alone**, as the Vite plugin could, which leaves the command and the PostCSS plugin judging modules differently from the same files.
+
 ## What `frisket` cannot see
 
 Some of what a page holds is written nowhere in the project:
@@ -150,6 +176,31 @@ Each result is read as an entry of its own. A malformed pair, as `{a` or `{}`, a
 A name and a `*` after it, as `.prose *`, keeps that name and everything inside it, for content written elsewhere under a wrapper the project names, as a CMS article inside `<div class="prose">`. In a selector where a compound holding the name is followed by a descendant or child combinator, nothing after that combinator is required: `.prose h2` and `.prose > ul .tag[data-x]` stay. The compound itself and what comes before it are judged as usual, and so is what follows a sibling combinator, as `.prose + .aside`, since a sibling is not inside. A compound holds the name also through an `:is()` or `:where()` one of whose selectors ends in it, which is what a rule nested in `.prose { … }` is judged as. A `css(file)` stylesheet keeps the classes after it too. A package source is asked about the name alone, since it writes only the classes it is asked about, so the classes it writes inside are named in full or with braces; the elements, ids, and attributes inside are kept for every source. The entry is written as the universal selector reads, so it says what it keeps. Only a space before the `*` is read: `.prose > *` would keep what is directly inside alone, and a CMS's content is rarely one level deep.
 
 A regular expression keeps every element, id, and attribute name it matches, and every class a `css(file)` stylesheet defines that it matches, as `/^modal-/` keeps Bootstrap's `.modal-backdrop`, which its script adds when a dialog opens. It is tested against the bare name, in every role. It keeps no class of a package source: a source claims a word it is asked about rather than listing what it can write, so a pattern has nothing to match there, and such a class is named in full. Rejected: **a pattern matched against the whole selector**, as PurgeCSS's `greedy` safelist matches, which keeps `.nav .modal-open` for `/modal/` even when no file shows `nav`, where a name pattern keeps only what the missing name was holding back. Rejected: **a full selector per entry, kept whole**, which keeps one rule where a project usually means everything a missing element or class would have kept. Rejected: **a separate list per role** (`keep: { elements, classes }`), which says in four keys what CSS already says with `.`, `#`, and `[ ]`. Rejected: **a blocklist**, as PurgeCSS's `blocklist`, which removes a rule even when a file shows every name it needs: a page that uses the rule then loses it with no error, the break `frisket` exists to prevent, and a project that does not want a rule removes it from its own stylesheet or does not import it.
+
+### Keeping a rule from its stylesheet
+
+A rule only a script uses can be kept where it is written, beside its reason, instead of in `keep`:
+
+```css
+/* frisket keep */
+.tooltip.show {
+  opacity: 1;
+}
+
+/* frisket keep start */
+.toast.showing { … }
+.toast.hiding { … }
+/* frisket keep end */
+```
+
+- **`/* frisket keep */`** keeps the rule or at-rule that follows it whole, with every selector in its list and every rule nested in it. Only whitespace and other comments may stand between the comment and the rule.
+- **`/* frisket keep start */` and `/* frisket keep end */`** keep every rule and at-rule between them, at the level where they stand. A start with no end keeps to the end of its block, and an end with no start does nothing; each is a notice naming the file and line, as for [a block never closed](./css-build.md#a-css-file), since keeping too much is the safe way to be wrong.
+- **The comment is read as written**: its text, trimmed, is exactly `frisket keep`, `frisket keep start`, or `frisket keep end`. Any other text, as `frisket: keep` or `FRISKET KEEP`, is an ordinary comment.
+- **Only a `css(file)` stylesheet is read for them.** A package source writes its own CSS for the classes it is asked about.
+- **What a kept rule reads stays too**, as for any rule that stays: its custom properties, keyframes, and font families, under `dropUnreferenced`.
+- **`frisket why`** names the comment and its line as the reason a rule stayed, as it names a `keep` entry. The report lists what was removed, so a kept rule is absent from it, as one `keep` holds is.
+
+Rejected: **a comment that lists names to keep**, as `/* frisket keep .show .fade */` at the top of a stylesheet. It is `keep` in a second place, with a second grammar to keep equal to the first; a name belongs in the configuration, a rule beside itself. Rejected: **reading PurgeCSS's `/* purgecss ignore */` and `start ignore` comments**, until a project moving from PurgeCSS asks: it ties `frisket`'s syntax to another tool's, to maintain beside its own. Rejected: **keeping a rule by a comment inside its block**, which the rule's own formatting or a preprocessor may move or drop, where a comment before it stays put.
 
 ### Names built at runtime
 

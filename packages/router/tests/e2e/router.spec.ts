@@ -79,6 +79,18 @@ for (const { port, label } of servers) {
       await expect(page.locator("#users li")).toHaveText(["linus"]);
     });
 
+    test("keeps the caret where the user types in an input bound to the URL", async ({ page }) => {
+      await page.locator("#link-users").click();
+      const filter = page.locator("#filter");
+      await filter.fill("ada");
+      await expect(page).toHaveURL(`${origin}/app/users?q=ada`);
+      await filter.press("Home");
+      await filter.press("ArrowRight");
+      await filter.pressSequentially("xyz");
+      await expect(page).toHaveURL(`${origin}/app/users?q=axyzda`);
+      await expect(filter).toHaveValue("axyzda");
+    });
+
     test("follows back and forward", async ({ page }) => {
       await page.locator("#link-users").click();
       await expect(page.locator("#title")).toHaveText("Users");

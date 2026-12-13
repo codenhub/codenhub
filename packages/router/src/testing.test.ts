@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, createElement, type ComponentType, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 
 import { Link, RouterProvider, useRoute } from "./react";
 import { createRouter, route } from "./router";
@@ -62,4 +62,29 @@ it("aborts a navigation still running when a newer one starts, as browsers do", 
   slow.resolve();
   await expect(second.finished).resolves.toMatchObject({ url: "http://localhost/b" });
   expect(navigation.currentEntry?.url).toBe("http://localhost/b");
+});
+
+it("follows a click on a link while a router is started, as a browser does", async () => {
+  const Home = (): ReactNode => createElement(Link as ComponentType<{ to: string }>, { to: "/about" }, "about");
+  const navigation = createMemoryNavigation("/");
+  const router = createRouter({
+    routes: [route("/", { component: Home }), route("/about", { component: () => "about page" })],
+    navigation,
+  });
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  act(() => root.render(createElement(RouterProvider, { router })));
+  const anchor = container.querySelector("a");
+  const modified = new MouseEvent("click", { bubbles: true, cancelable: true, ctrlKey: true });
+  anchor?.dispatchEvent(modified);
+  expect(navigation.currentEntry?.url).toBe("http://localhost/");
+  await act(async () => {
+    anchor?.click();
+    await vi.waitFor(() => expect(navigation.currentEntry?.url).toBe("http://localhost/about"));
+  });
+  expect(navigation.currentEntry?.url).toBe("http://localhost/about");
+  expect(container.textContent).toBe("about page");
+  act(() => root.unmount());
+  container.remove();
 });

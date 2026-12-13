@@ -34,6 +34,8 @@ Inside a script, `frisket` is on the path already; outside one, `npx frisket` ru
 
 On success it prints the output's full path and size on one line, `/home/me/site/static/app.css 4127 bytes`, and exits with `0`. With a [report](configuration.md#report), a second line gives its path and what was removed: `/home/me/site/frisket-report.json: Dropped 812 selectors and 34 custom properties.`
 
+Then each plain stylesheet gets a line saying how much of it the trim kept, named from the folder the command runs in: `assets/site.css: kept 5210 of 48900 bytes, 89% trimmed`. Both sizes are before minifying, the first with each [`@compose`](composing.md) expanded, so the share is what the trim removed, not what the minifier saved. A package's source prints no such line, since it generates its CSS and has no original to compare with.
+
 ## Why a rule stayed or went
 
 Your site hasn't a single dropdown. What's that dropdown rule doing in the luggage? Ask about the class, with the same inputs you gave `build`:

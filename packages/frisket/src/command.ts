@@ -33,7 +33,15 @@ import {
   reportOf,
   writeReport,
 } from "./report.ts";
-import { type Config, css as stylesheet, loadStylesheets, type Source, stylesheetOf } from "./source.ts";
+import { type Kept, keptLine } from "./savings.ts";
+import {
+  type CheckedConfig,
+  type Config,
+  css as stylesheet,
+  loadStylesheets,
+  type Source,
+  stylesheetOf,
+} from "./source.ts";
 import { eachSelector, type Found, format, type OnDrop, parse } from "./tree.ts";
 import { dropUnreferenced, kindsOf, type UnreferencedKind } from "./unreferenced.ts";
 import { folderOf, watch } from "./watch.ts";
@@ -137,7 +145,7 @@ export async function run(argv: readonly string[], io: CliIo): Promise<number> {
 }
 
 async function buildAndTell(options: CommandOptions, io: CliIo): Promise<void> {
-  const { output, report, notices } = await buildFile(options, io);
+  const { output, report, notices, kept } = await buildFile(options, io);
   const { size } = await fs.stat(output);
 
   for (const notice of notices) {
@@ -146,6 +154,9 @@ async function buildAndTell(options: CommandOptions, io: CliIo): Promise<void> {
   io.stdout(`${output} ${size} bytes`);
   if (report !== undefined) {
     io.stdout(`${report.file}: ${report.summary}`);
+  }
+  for (const each of kept) {
+    io.stdout(keptLine(each, io.cwd));
   }
 }
 
@@ -186,7 +197,7 @@ async function configOf(
   options: CommandOptions,
   io: CliIo,
 ): Promise<{
-  config: Config;
+  config: CheckedConfig;
   file: string | undefined;
   label: string | undefined;
 }> {
@@ -489,6 +500,7 @@ async function buildFile(
   output: string;
   report: { file: string; summary: string } | undefined;
   notices: readonly string[];
+  kept: readonly Kept[];
 }> {
   assertNodeVersion(io.nodeVersion);
 
@@ -512,7 +524,7 @@ async function buildFile(
     await reportOrFail(reportGiven!, () => assertReportReplaceable(reportFile));
   }
 
-  const { css, report, notices } = await buildCss(config, {
+  const { css, report, notices, kept } = await buildCss(config, {
     entries,
     files: [],
     cwd: io.cwd,
@@ -525,7 +537,7 @@ async function buildFile(
 
   await writeOutput(css, output, given);
   if (reportFile === undefined || report === undefined) {
-    return { output, report: undefined, notices };
+    return { output, report: undefined, notices, kept };
   }
   await reportOrFail(reportGiven!, () => writeReport(reportFile, report));
 
@@ -533,6 +545,7 @@ async function buildFile(
     output,
     report: { file: reportFile, summary: report.summary },
     notices,
+    kept,
   };
 }
 
@@ -636,7 +649,7 @@ async function resolvedOutput(output: string): Promise<string> {
 }
 
 async function buildCss(
-  config: Config,
+  config: CheckedConfig,
   options: ScanOptions & {
     shouldMinify: boolean;
     /** Whether to note what is removed, for the report. */
@@ -648,6 +661,8 @@ async function buildCss(
   css: string;
   report: Report | undefined;
   notices: readonly string[];
+  /** How much of each plain stylesheet the trim kept. */
+  kept: readonly Kept[];
 }> {
   const { output } = options;
   const notices: string[] = [];
@@ -684,6 +699,13 @@ async function buildCss(
     ? dropUnreferenced(written, names, keep.patterns, kinds)
     : { sheets: written, dropped: [] };
   const body = unreferenced.sheets.join("");
+  const kept = config.sources.flatMap((source, index) => {
+    const sheet = stylesheetOf(source);
+
+    return sheet === undefined
+      ? []
+      : [{ file: sheet.file, before: sheet.bytes(), after: Buffer.byteLength(unreferenced.sheets[index]!) }];
+  });
   const minified = options.shouldMinify ? await minify(body) : { css: format(parse(body)), notice: undefined };
 
   if (minified.notice !== undefined) {
@@ -694,6 +716,7 @@ async function buildCss(
     css: `${HEAD}\n${minified.css}`,
     report: options.isReporting ? reportOf(selectors, unreferenced.dropped) : undefined,
     notices,
+    kept,
   };
 }
 
@@ -712,7 +735,7 @@ interface ScanOptions {
 /* Loads the stylesheets and reads the project's files, telling `onFile`, when
    given, what each file showed. */
 async function scanProject(
-  config: Config,
+  config: CheckedConfig,
   options: ScanOptions,
   onFile?: OnFile,
   onNotice?: (notice: string) => void,

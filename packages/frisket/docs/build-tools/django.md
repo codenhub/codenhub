@@ -1,7 +1,7 @@
 ---
 title: Django
 description: Build a trimmed stylesheet for a Django project with frisket build, serve it through the static files app, and rebuild it beside runserver.
-order: 12
+order: 13
 ---
 
 # Django
@@ -21,10 +21,8 @@ Keep the stylesheet you trim out of the folders Django serves, as in `assets/`, 
 
 ```js
 // frisket.config.mjs
-import { css } from "frisket";
-
 export default {
-  sources: [css("./assets/widgets.css")],
+  sources: ["./assets/widgets.css"],
   content: ["templates/**/*.html"],
   output: "static/app.css",
 };

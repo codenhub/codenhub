@@ -58,7 +58,6 @@ If you used prose or HTML comments to list classes added at runtime, move those 
 
 ```js
 // frisket.config.mjs
-import { css } from "frisket";
 import lex from "pug-lexer";
 
 // `table#main.data(data-state=state)` shows the element `table`, the id `main`, the class `data`, and the attribute `data-state`.
@@ -88,7 +87,7 @@ function readPug(text, file) {
 }
 
 export default {
-  sources: [css("./src/app.css")],
+  sources: ["./src/app.css"],
   languages: { ".pug": readPug },
 };
 ```

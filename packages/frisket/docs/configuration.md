@@ -14,10 +14,8 @@ The command reads the first of `frisket.config.js`, `frisket.config.mjs`, `frisk
 
 ```js
 // frisket.config.mjs
-import { css } from "frisket";
-
 export default {
-  sources: [css("./src/widgets.css")],
+  sources: ["./src/widgets.css"],
   content: ["../shared/templates/**/*.html"],
 };
 ```
@@ -28,10 +26,10 @@ A TypeScript config, `frisket.config.ts` or `.mts`, loads the same way: Node.js 
 
 ```ts
 // frisket.config.ts
-import { css, defineConfig } from "frisket";
+import { defineConfig } from "frisket";
 
 export default defineConfig({
-  sources: [css("./src/widgets.css")],
+  sources: ["./src/widgets.css"],
   content: ["templates/**/*.html"],
 });
 ```
@@ -50,20 +48,19 @@ import config from "./frisket.config.mjs";
 export default defineConfig({ plugins: [frisket(config)] });
 ```
 
-Or write it inline, as `frisket({ sources: [css("./src/widgets.css")] })`. A project that uses only a plugin needs no config file at all.
+Or write it inline, as `frisket({ sources: ["./src/widgets.css"] })`. A project that uses only a plugin needs no config file at all.
 
 ## `sources`
 
-`sources` lists the inputs, in the order their CSS is written. It is required and must hold at least one source.
+`sources` lists the inputs, in the order their CSS is written: a stylesheet by its path, or a package's source. It is required and must hold at least one.
 
 ```js
 import icons from "@codenhub/icons/frisket";
 import lucide from "@codenhub/icons/data/lucide";
 import styles from "@codenhub/styles/frisket";
-import { css } from "frisket";
 
 export default {
-  sources: [styles(), icons({ defaultPrefix: "lucide", families: [lucide] }), css("./src/app.css")],
+  sources: [styles(), icons({ defaultPrefix: "lucide", families: [lucide] }), "./src/app.css"],
 };
 ```
 
@@ -246,13 +243,11 @@ The plugins write no file of their own, so they ignore `output`, and one config 
 
 ## A stylesheet of your own: `css(file)`
 
-`css(file)` makes the source of a plain stylesheet: your own, or a third party's you copied into the project. It claims every class the stylesheet's selectors name and, given the classes found, writes the rules that can match what the project's files show.
+A path in `sources` lists a plain stylesheet: your own, or a third party's you copied into the project. It is short for `css(file)`, which `frisket` exports, and which the rest of these pages name it by. It claims every class the stylesheet's selectors name and, given the classes found, writes the rules that can match what the project's files show.
 
 ```js
-import { css } from "frisket";
-
 export default {
-  sources: [css("./src/vendor/widgets.css")],
+  sources: ["./src/vendor/widgets.css"],
 };
 ```
 
@@ -269,7 +264,7 @@ How a rule is judged:
 
 `file` is read relative to the working directory: where you run `frisket build`, `vite`, or the PostCSS build. Run them from the project root, or the path names another file. The source is named after `file` in every message, as in `./src/vendor/widgets.css: cannot read ./src/vendor/widgets.css: ENOENT: …`.
 
-`css(file, { text })` takes the stylesheet as text instead, for one held in memory, as a playground or a test has it. The file is never read and need not exist; it still names the source, the imports a plugin replaces, and where the stylesheet's relative paths start:
+Write `css(file)` itself, imported from `frisket`, only to pass it an option. `css(file, { text })` takes the stylesheet as text instead, for one held in memory, as a playground or a test has it. The file is never read and need not exist; it still names the source, the imports a plugin replaces, and where the stylesheet's relative paths start:
 
 ```js
 css("./src/widgets.css", { text: ".card{padding:1rem}" });

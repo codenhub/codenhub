@@ -18,10 +18,10 @@
  * layer in when it compiles `/tw`, with no variant. A key is the rank, plus,
  * under a variant, the variant's position in Tailwind's order, counted from
  * one, times `stride`, so a class under a variant sorts after every class
- * without one, as Tailwind sorts it (`sortKey` in `frisket`).
+ * without one, as Tailwind sorts it (`keyOf` below).
  *
  * The variants, their order, and the CSS each wraps a rule in are
- * `frisket`'s, and the build fails when Tailwind writes them
+ * `@codenhub/style-system`'s, and the build fails when Tailwind writes them
  * otherwise.
  *
  * Everything is read from Tailwind compiling `/tw`, at this package's build,
@@ -33,7 +33,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { sortKey, VARIANTS } from "@codenhub/style-system";
+import { VARIANTS } from "@codenhub/style-system";
 import { __unstable__loadDesignSystem, compile, optimize, Polyfills } from "@tailwindcss/node";
 import { classesOf, classSelector, parse, serialize, splitTop } from "frisket";
 import postcss from "postcss";
@@ -164,14 +164,30 @@ const sortedVariants = wrappers.toSorted(([a], [b]) =>
 
 if (JSON.stringify(sortedVariants) !== JSON.stringify(Object.entries(VARIANTS))) {
   throw new Error(
-    `build-utilities: Tailwind ${TAILWIND_VERSION} writes the variants otherwise than frisket holds them:\n${JSON.stringify(Object.fromEntries(sortedVariants), null, 2)}`,
+    `build-utilities: Tailwind ${TAILWIND_VERSION} writes the variants otherwise than @codenhub/style-system holds them:\n${JSON.stringify(Object.fromEntries(sortedVariants), null, 2)}`,
   );
 }
 
 /* A class's sort key, one number: its rank without a variant, and past every
    class without one under a variant, by the variant's place, then the rank. */
 const stride = order.size;
-const keyOf = (candidate) => sortKey(candidate, order.get(candidate.slice(candidate.indexOf(":") + 1)), stride);
+const variantOrder = Object.keys(VARIANTS);
+const keyOf = (candidate) => {
+  const colon = candidate.indexOf(":");
+  const rank = order.get(candidate.slice(colon + 1));
+
+  if (colon === -1) {
+    return rank;
+  }
+
+  const place = variantOrder.indexOf(candidate.slice(0, colon));
+
+  if (place === -1) {
+    throw new RangeError(`build-utilities: ${candidate} has a variant that is not one of ${variantOrder.join(", ")}.`);
+  }
+
+  return (place + 1) * stride + rank;
+};
 
 /* The key of each rule the complete stylesheet holds directly in its utilities
    layer, in order. A rule's selector does not say which class wrote it, since
