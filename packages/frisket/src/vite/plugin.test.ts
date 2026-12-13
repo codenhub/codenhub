@@ -417,6 +417,24 @@ describe("frisket/vite: a plain stylesheet", () => {
     ]);
   });
 
+  it("keeps a rule after a keep comment, and warns where a keep end has no start", async () => {
+    const warnings: string[] = [];
+
+    await writeFiles({
+      "index.html": PAGE(`<p>Hi</p>`, "/src/main.js"),
+      "src/main.js": 'import "./widgets.css";',
+      "src/widgets.css": "/* frisket keep */.tip{color:red}.gadget{color:blue}\n/* frisket keep end */",
+    });
+
+    const { css } = await build([cssFile("src/widgets.css")], { customLogger: collectingLogger(warnings) });
+
+    expect(hasRuleFor(css, "tip")).toBe(true);
+    expect(hasRuleFor(css, "gadget")).toBe(false);
+    expect(warnings).toContain(
+      "frisket/vite: src/widgets.css:2: /* frisket keep end */ has no start; frisket ignored it.",
+    );
+  });
+
   it("warns once which classes a file builds at runtime lost their rules", async () => {
     const warnings: string[] = [];
 

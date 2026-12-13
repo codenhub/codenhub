@@ -71,6 +71,17 @@ Look for the opening `{` on line 4 of `src/widgets.css`. Add the matching `}` wh
 
 The build continues. For each open block in a [`css(file)` stylesheet](configuration.md#a-stylesheet-of-your-own-cssfile), the command prints a notice on stderr and [`build()`](command.md#from-code-build) returns it in `notices`. Vite logs a warning and PostCSS includes it in `result.warnings()`. The line refers to the original file, even if the rule is trimmed.
 
+## A keep comment has no start or no end
+
+```text
+frisket: src/widgets.css:12: /* frisket keep start */ has no end; frisket kept every rule after it to the end of its block.
+frisket: src/widgets.css:30: /* frisket keep end */ has no start; frisket ignored it.
+```
+
+A [keep comment](configuration.md#keeping-a-rule-from-its-stylesheet) start and end pair only at the same level: a start inside a `@media` block or a rule ends at the first end inside that same block. Add the missing `/* frisket keep end */` where the kept rules end, or remove the end left over from an earlier edit. Until then, a start keeps every rule after it to the end of its block, the safe way to be wrong, and an end does nothing.
+
+The build continues, and the notice reaches you as for [a block never closed](#a-block-is-never-closed): on stderr from the command, in `notices` from `build()`, as a Vite warning, or in PostCSS's `result.warnings()`.
+
 ## The command will not write the output
 
 `holds something this command did not write` means the file at `--output` does not start with the head `frisket build` or `chs build` writes, and is not empty. The command will not replace a file it cannot tell is a build, so a mistyped path never wipes a template. If it is an old build, such as `chi build`'s output, which has no head, delete or move it once.

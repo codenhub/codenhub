@@ -140,6 +140,33 @@ A custom property, as `"--brand"`, keeps it from [`dropUnreferenced`](#dropunref
 
 `keep` must be an array of such names and patterns. A whole selector, as `"table td"` or `".prose > *"`, or an attribute with a value, as `"[data-theme=dark]"`, fails naming the entry.
 
+### Keeping a rule from its stylesheet
+
+A rule only a script uses can be kept where it is written, beside its reason, instead of in `keep`. In a [`css(file)`](#a-stylesheet-of-your-own-cssfile) stylesheet, put `/* frisket keep */` before the rule, or `/* frisket keep start */` and `/* frisket keep end */` around several:
+
+```css
+/* frisket keep */
+.tooltip.show {
+  opacity: 1;
+}
+
+/* frisket keep start */
+.toast.showing {
+  opacity: 0.5;
+}
+.toast.hiding {
+  opacity: 0;
+}
+/* frisket keep end */
+```
+
+- `/* frisket keep */` keeps the rule or at-rule after it whole, with every selector in its list and every rule nested in it, so it keeps a whole `@media` block too. Only whitespace and other comments may stand between the comment and the rule.
+- `/* frisket keep start */` and `/* frisket keep end */` keep every rule and at-rule between them, at the level where they stand: inside a `@media` block or a rule, both go inside it. A start with no end keeps everything after it to the end of its block, and an end with no start does nothing; the build continues and says so, as [Troubleshooting](troubleshooting.md#a-keep-comment-has-no-start-or-no-end) shows.
+- The comment's text, trimmed, must be exactly `frisket keep`, `frisket keep start`, or `frisket keep end`. Any other text, as `frisket: keep` or `FRISKET KEEP`, is an ordinary comment.
+- Only `css(file)` stylesheets are read for these comments. A package source writes its own CSS for the classes it is asked about.
+- What a kept rule reads, its custom properties, keyframes, and fonts, stays under [`dropUnreferenced`](#dropunreferenced), as for any rule that stays.
+- [`frisket why`](command.md#why-a-rule-stayed-or-went) names the comment and its line as the reason the rule stayed. The [report](#report) lists what was removed, so a kept rule is not in it.
+
 [CSS frameworks](frameworks/index.md) lists, for Bootstrap and Bulma, the names their scripts add that the framework's stylesheet styles, and which components were tried in a browser.
 
 ## `languages`

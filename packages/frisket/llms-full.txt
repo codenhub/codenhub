@@ -305,6 +305,33 @@ A custom property, as `"--brand"`, keeps it from [`dropUnreferenced`](#dropunref
 
 `keep` must be an array of such names and patterns. A whole selector, as `"table td"` or `".prose > *"`, or an attribute with a value, as `"[data-theme=dark]"`, fails naming the entry.
 
+### Keeping a rule from its stylesheet
+
+A rule only a script uses can be kept where it is written, beside its reason, instead of in `keep`. In a [`css(file)`](#a-stylesheet-of-your-own-cssfile) stylesheet, put `/* frisket keep */` before the rule, or `/* frisket keep start */` and `/* frisket keep end */` around several:
+
+```css
+/* frisket keep */
+.tooltip.show {
+  opacity: 1;
+}
+
+/* frisket keep start */
+.toast.showing {
+  opacity: 0.5;
+}
+.toast.hiding {
+  opacity: 0;
+}
+/* frisket keep end */
+```
+
+- `/* frisket keep */` keeps the rule or at-rule after it whole, with every selector in its list and every rule nested in it, so it keeps a whole `@media` block too. Only whitespace and other comments may stand between the comment and the rule.
+- `/* frisket keep start */` and `/* frisket keep end */` keep every rule and at-rule between them, at the level where they stand: inside a `@media` block or a rule, both go inside it. A start with no end keeps everything after it to the end of its block, and an end with no start does nothing; the build continues and says so, as [Troubleshooting](docs/troubleshooting.md#a-keep-comment-has-no-start-or-no-end) shows.
+- The comment's text, trimmed, must be exactly `frisket keep`, `frisket keep start`, or `frisket keep end`. Any other text, as `frisket: keep` or `FRISKET KEEP`, is an ordinary comment.
+- Only `css(file)` stylesheets are read for these comments. A package source writes its own CSS for the classes it is asked about.
+- What a kept rule reads, its custom properties, keyframes, and fonts, stays under [`dropUnreferenced`](#dropunreferenced), as for any rule that stays.
+- [`frisket why`](docs/command.md#why-a-rule-stayed-or-went) names the comment and its line as the reason the rule stayed. The [report](#report) lists what was removed, so a kept rule is not in it.
+
 [CSS frameworks](docs/frameworks/index.md) lists, for Bootstrap and Bulma, the names their scripts add that the framework's stylesheet styles, and which components were tried in a browser.
 
 ## `languages`
@@ -671,7 +698,7 @@ Write a name as a selector does. `table` asks about the element, `.table` the cl
 
 For a name, you'll see up to three files with the line where each first shows it, then how many more files did, or the [`keep`](docs/configuration.md#keep) entry that supplied it, or `not found`. A file counts only where it shows the name in that role, so `id="btn"` doesn't count for `.btn`. A file read with a reader of your own, through [`languages`](docs/configuration.md#languages), is listed without a line, since a reader may fail on part of a file. Then comes each selector that names it, `:not()` included, with what happened to it:
 
-- `kept`, followed by each name it needed and where that came from. `kept by styles` means the source kept the class itself, as `@codenhub/styles` keeps the classes a script outside your project sets. A name after one a `keep` entry such as `".prose *"` names shows that entry, as in `td from keep ".prose *"`.
+- `kept`, followed by each name it needed and where that came from. `kept by styles` means the source kept the class itself, as `@codenhub/styles` keeps the classes a script outside your project sets. A name after one a `keep` entry such as `".prose *"` names shows that entry, as in `td from keep ".prose *"`. A rule a [keep comment](docs/configuration.md#keeping-a-rule-from-its-stylesheet) kept shows that comment and its line instead, as in `kept by /* frisket keep */ at src/widgets.css:12`.
 - `dropped (missing .nav)`, with the names no file showed, as the [report](docs/configuration.md#report) lists them.
 - `dropped (can never match)`, for a selector such as `.btn:not(.btn)`.
 
@@ -1497,6 +1524,17 @@ frisket: src/widgets.css:4: a block opened here is never closed; frisket closed 
 Look for the opening `{` on line 4 of `src/widgets.css`. Add the matching `}` where the block should end. If the block is a `@media` query, for example, the rules that follow it may now apply only when the query matches.
 
 The build continues. For each open block in a [`css(file)` stylesheet](docs/configuration.md#a-stylesheet-of-your-own-cssfile), the command prints a notice on stderr and [`build()`](docs/command.md#from-code-build) returns it in `notices`. Vite logs a warning and PostCSS includes it in `result.warnings()`. The line refers to the original file, even if the rule is trimmed.
+
+## A keep comment has no start or no end
+
+```text
+frisket: src/widgets.css:12: /* frisket keep start */ has no end; frisket kept every rule after it to the end of its block.
+frisket: src/widgets.css:30: /* frisket keep end */ has no start; frisket ignored it.
+```
+
+A [keep comment](docs/configuration.md#keeping-a-rule-from-its-stylesheet) start and end pair only at the same level: a start inside a `@media` block or a rule ends at the first end inside that same block. Add the missing `/* frisket keep end */` where the kept rules end, or remove the end left over from an earlier edit. Until then, a start keeps every rule after it to the end of its block, the safe way to be wrong, and an end does nothing.
+
+The build continues, and the notice reaches you as for [a block never closed](#a-block-is-never-closed): on stderr from the command, in `notices` from `build()`, as a Vite warning, or in PostCSS's `result.warnings()`.
 
 ## The command will not write the output
 
