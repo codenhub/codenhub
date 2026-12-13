@@ -651,6 +651,30 @@ describe("Link", () => {
     expect(container.querySelector("a")?.className).toBe("nav");
   });
 
+  it("builds its href again only when its target changes, not on every navigation", async () => {
+    const Page = (): ReactNode => {
+      // Renders again on every navigation, giving the link new but equal objects each time.
+      const { location } = useRouterState();
+      const id = location?.searchParams.get("id") ?? "1";
+      return createElement(
+        Link as ComponentType<Record<string, unknown>>,
+        { to: "/users/:id", params: { id }, search: { tab: "posts" } },
+        "go",
+      );
+    };
+    const router = provide([
+      route("/", { component: Page, search: (query) => ({ q: query.get("q") ?? "", id: query.get("id") ?? "1" }) }),
+      route("/users/:id", { search: (query) => ({ tab: query.get("tab") ?? "profile" }) }),
+    ]);
+    const href = vi.spyOn(router, "href");
+    await go("/?q=a");
+    await go("/?q=ab");
+    expect(href).not.toHaveBeenCalled();
+    await go("/?q=ab&id=2");
+    expect(href).toHaveBeenCalledOnce();
+    expect(container.querySelector("a")?.getAttribute("href")).toBe("/users/2?tab=posts");
+  });
+
   it.each(["https://app.test/app/", "https://app.test/app"])("marks the root link as current at %s", (url) => {
     navigation = new FakeNavigation(url);
     vi.stubGlobal("navigation", asNavigation(navigation));

@@ -666,6 +666,43 @@ const sameSearch = (
   }
 };
 
+interface HrefInput {
+  readonly router: AnyRouter;
+  readonly to: string;
+  readonly params: unknown;
+  readonly search: unknown;
+  readonly hash: string | undefined;
+  readonly href: string;
+}
+
+// A link renders again on every navigation, and building its href runs the route's search functions once per
+// search key to leave defaults out, so it is built again only when what it is built from changes. Search given
+// as a function reads the current values, so it is built on every render.
+const useHref = (
+  router: AnyRouter,
+  to: string,
+  params: LinkProps<string>["params"],
+  search: LinkProps<string>["search"],
+  hash: string | undefined,
+): string => {
+  const last = useRef<HrefInput | null>(null);
+  const cached = last.current;
+  if (
+    cached !== null &&
+    typeof search !== "function" &&
+    cached.router === router &&
+    cached.to === to &&
+    cached.hash === hash &&
+    isEqual(cached.params, params) &&
+    isEqual(cached.search, search)
+  ) {
+    return cached.href;
+  }
+  const href = router.href(to, { params, search, hash });
+  last.current = { router, to, params, search, hash, href };
+  return href;
+};
+
 // How long, in milliseconds, a mouse stays on a link before it preloads, as an intent to follow it.
 const HOVER_DELAY = 50;
 
@@ -694,7 +731,7 @@ export function Link<P extends RouteTarget>(props: LinkProps<P>): ReactNode {
     props as LinkProps<string>;
   const router = useRouterContext("<Link>");
   const { location, matches } = useStateContext("<Link>");
-  const href = router.href(to, { params, search, hash });
+  const href = useHref(router, to, params, search, hash);
   const hasSearch = search !== undefined;
   // Matching the target again is the costly part, so it runs once per href and page shown, not on every render.
   const { isActive, isCurrent } = useMemo(() => {
