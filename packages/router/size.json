@@ -23,12 +23,12 @@
         "createRouter": {
           "files": {
             "src/router.ts": {
-              "bytes": 6902,
+              "bytes": 6947,
               "declarations": {
-                "createRouter": 6151,
-                "normalizeBasePath": 245,
+                "createRouter": 6194,
+                "normalizeBasePath": 246,
                 "settle": 106,
-                "parseTarget": 97,
+                "parseTarget": 98,
                 "kindOf": 96,
                 "isAbortError": 52,
                 "appPath": 38,
@@ -40,11 +40,11 @@
               }
             },
             "src/loads.ts": {
-              "bytes": 2843,
+              "bytes": 3077,
               "declarations": {
-                "createLoadCache": 2165,
-                "tracking": 475,
-                "holdsFor": 173,
+                "createLoadCache": 2261,
+                "tracking": 572,
+                "holdsFor": 214,
                 "slotOf": 30
               }
             },
@@ -124,8 +124,8 @@
               "bytes": 26
             }
           },
-          "gzip": 6952,
-          "minified": 18097
+          "gzip": 7026,
+          "minified": 18376
         },
         "redirect": {
           "files": {
@@ -181,9 +181,9 @@
       },
       "files": {
         "src/router.ts": {
-          "bytes": 6902,
+          "bytes": 6946,
           "declarations": {
-            "createRouter": 6151,
+            "createRouter": 6195,
             "normalizeBasePath": 245,
             "settle": 106,
             "parseTarget": 97,
@@ -198,18 +198,18 @@
           }
         },
         "src/loads.ts": {
-          "bytes": 2843,
+          "bytes": 3077,
           "declarations": {
-            "createLoadCache": 2165,
-            "tracking": 475,
-            "holdsFor": 173,
+            "createLoadCache": 2261,
+            "tracking": 572,
+            "holdsFor": 214,
             "slotOf": 30
           }
         },
         "src/match.ts": {
-          "bytes": 2693,
+          "bytes": 2694,
           "declarations": {
-            "compileRoutes": 1546,
+            "compileRoutes": 1547,
             "insert": 497,
             "parserOf": 398,
             "shapeOf": 102,
@@ -286,9 +286,9 @@
           "bytes": 86
         }
       },
-      "gzip": 7183,
-      "minified": 18632,
-      "sha256": "2ef547538b266277c662b936aaee051783933caf9a1c1ba3d73eaf25bf5a7749"
+      "gzip": 7257,
+      "minified": 18911,
+      "sha256": "41f37660a4b2922247a06f02c86ed556d1ad58747b2b3052b2228f6235b0e2f6"
     },
     "./react": {
       "exports": {
@@ -377,9 +377,9 @@
         "RouterProvider": {
           "files": {
             "src/react.ts": {
-              "bytes": 2357,
+              "bytes": 2380,
               "declarations": {
-                "useFollowedState": 720,
+                "useFollowedState": 743,
                 "RouterProvider": 228,
                 "renderLevel": 210,
                 "isSamePage": 193,
@@ -417,8 +417,8 @@
               }
             }
           },
-          "gzip": 1180,
-          "minified": 2675
+          "gzip": 1186,
+          "minified": 2698
         },
         "lazyRoute": {
           "files": {
@@ -491,7 +491,7 @@
               }
             },
             "(unattributed)": {
-              "bytes": 139
+              "bytes": 142
             },
             "src/errors.ts": {
               "bytes": 95,
@@ -502,8 +502,8 @@
               }
             }
           },
-          "gzip": 688,
-          "minified": 1327
+          "gzip": 690,
+          "minified": 1330
         },
         "useNavigate": {
           "files": {
@@ -582,7 +582,7 @@
               }
             },
             "(unattributed)": {
-              "bytes": 139
+              "bytes": 142
             },
             "src/errors.ts": {
               "bytes": 95,
@@ -593,8 +593,8 @@
               }
             }
           },
-          "gzip": 736,
-          "minified": 1446
+          "gzip": 739,
+          "minified": 1449
         },
         "useRouter": {
           "files": {
@@ -659,11 +659,11 @@
       },
       "files": {
         "src/react.ts": {
-          "bytes": 6059,
+          "bytes": 6082,
           "declarations": {
             "Link": 1013,
             "useActiveRoute": 819,
-            "useFollowedState": 720,
+            "useFollowedState": 743,
             "useBlocker": 320,
             "sameSearch": 316,
             "RouterProvider": 228,
@@ -711,7 +711,7 @@
           }
         },
         "(unattributed)": {
-          "bytes": 420
+          "bytes": 444
         },
         "src/errors.ts": {
           "bytes": 95,
@@ -722,32 +722,32 @@
           }
         }
       },
-      "gzip": 2947,
-      "minified": 7131,
-      "sha256": "93f544bd905b81369d7c67debc7b96c08bcd0344a404470ae23e59ca3323f8b2"
+      "gzip": 2963,
+      "minified": 7178,
+      "sha256": "e0e6faf40d1e8eb737a5c6d762f9355fcec012493a85c2a101300b24b2fa4de6"
     },
     "./testing": {
       "exports": {
         "createMemoryNavigation": {
           "files": {
             "src/memory-navigation.ts": {
-              "bytes": 5180,
+              "bytes": 5298,
               "declarations": {
                 "FakeNavigation.run": 1193,
                 "FakeNavigation.followLinks": 574,
                 "FakeNavigation.traverseTo": 492,
-                "FakeNavigation.commit": 422,
-                "FakeNavigation.navigate": 363,
+                "FakeNavigation.commit": 484,
+                "FakeNavigation.navigate": 387,
                 "FakeNavigation.removeEventListener": 235,
                 "FakeNavigation.isHashChange": 217,
                 "FakeNavigation.submit": 200,
                 "FakeNavigation.reload": 197,
                 "FakeNavigation.addEventListener": 195,
-                "FakeNavigation.currentEntry": 160,
-                "FakeNavigation.constructor": 126,
+                "FakeNavigation.currentEntry": 168,
+                "FakeNavigation.constructor": 133,
                 "FakeNavigation.forward": 126,
                 "FakeNavigation.back": 120,
-                "FakeNavigation.entries": 92,
+                "FakeNavigation.entries": 100,
                 "abortError": 67,
                 "FakeNavigation.canGoForward": 56,
                 "FakeNavigation.historyUrls": 49,
@@ -764,6 +764,7 @@
                 "(top level)": 12,
                 "FakeNavigation.nextKey": 10,
                 "FakeNavigation.loads": 9,
+                "FakeNavigation.nextId": 9,
                 "FakeNavigation.index": 8,
                 "asNavigation": 7,
                 "FakeNavigation.list": 5
@@ -779,29 +780,29 @@
               "bytes": 36
             }
           },
-          "gzip": 1900,
-          "minified": 5303
+          "gzip": 1936,
+          "minified": 5421
         }
       },
       "files": {
         "src/memory-navigation.ts": {
-          "bytes": 5180,
+          "bytes": 5298,
           "declarations": {
             "FakeNavigation.run": 1193,
             "FakeNavigation.followLinks": 574,
             "FakeNavigation.traverseTo": 492,
-            "FakeNavigation.commit": 422,
-            "FakeNavigation.navigate": 363,
+            "FakeNavigation.commit": 484,
+            "FakeNavigation.navigate": 387,
             "FakeNavigation.removeEventListener": 235,
             "FakeNavigation.isHashChange": 217,
             "FakeNavigation.submit": 200,
             "FakeNavigation.reload": 197,
             "FakeNavigation.addEventListener": 195,
-            "FakeNavigation.currentEntry": 160,
-            "FakeNavigation.constructor": 126,
+            "FakeNavigation.currentEntry": 168,
+            "FakeNavigation.constructor": 133,
             "FakeNavigation.forward": 126,
             "FakeNavigation.back": 120,
-            "FakeNavigation.entries": 92,
+            "FakeNavigation.entries": 100,
             "abortError": 67,
             "FakeNavigation.canGoForward": 56,
             "FakeNavigation.historyUrls": 49,
@@ -818,6 +819,7 @@
             "(top level)": 12,
             "FakeNavigation.nextKey": 10,
             "FakeNavigation.loads": 9,
+            "FakeNavigation.nextId": 9,
             "FakeNavigation.index": 8,
             "asNavigation": 7,
             "FakeNavigation.list": 5
@@ -833,9 +835,9 @@
           "bytes": 36
         }
       },
-      "gzip": 1900,
-      "minified": 5303,
-      "sha256": "5e7e71f4aa37b304a15c2d4775cf09c80ab0c6872fd2bb98d2c07ac59aeba26d"
+      "gzip": 1936,
+      "minified": 5421,
+      "sha256": "d4e7e33295901e01300acdd2573e9b46d3878760b4542467cdb18f10673a28f0"
     }
   }
 }
