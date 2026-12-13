@@ -198,7 +198,7 @@ A rule only a script uses can be kept where it is written, beside its reason, in
 - **The comment is read as written**: its text, trimmed, is exactly `frisket keep`, `frisket keep start`, or `frisket keep end`. Any other text, as `frisket: keep` or `FRISKET KEEP`, is an ordinary comment.
 - **Only a `css(file)` stylesheet is read for them.** A package source writes its own CSS for the classes it is asked about.
 - **What a kept rule reads stays too**, as for any rule that stays: its custom properties, keyframes, and font families, under `dropUnreferenced`.
-- **The report and `frisket why`** name the comment and its line as the reason a rule stayed, as they name a `keep` entry.
+- **`frisket why`** names the comment and its line as the reason a rule stayed, as it names a `keep` entry. The report lists what was removed, so a kept rule is absent from it, as one `keep` holds is.
 
 Rejected: **a comment that lists names to keep**, as `/* frisket keep .show .fade */` at the top of a stylesheet. It is `keep` in a second place, with a second grammar to keep equal to the first; a name belongs in the configuration, a rule beside itself. Rejected: **reading PurgeCSS's `/* purgecss ignore */` and `start ignore` comments**, until a project moving from PurgeCSS asks: it ties `frisket`'s syntax to another tool's, to maintain beside its own. Rejected: **keeping a rule by a comment inside its block**, which the rule's own formatting or a preprocessor may move or drop, where a comment before it stays put.
 
