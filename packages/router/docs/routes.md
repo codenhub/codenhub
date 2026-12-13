@@ -71,6 +71,8 @@ A `search` function turns the query string into the values a route reads, with d
 
 The function runs when a component first reads the values, not during navigation. If it throws, the error reaches the component that read them, where an error boundary can catch it. Treat it as parsing untrusted input, as with `mode` above: fall back to a default rather than trusting the value.
 
+Links and navigations leave a value out of the URL when the route reads the same thing without it, such as `mode: "view"` above, so a note has one address whether or not a link spells out its defaults: a link to `/notes/:id` with `search={{ mode: "view" }}` is `/notes/groceries`. The check runs the route's `search` functions on the query with and without each value, so it also holds when one default depends on another value.
+
 A `/` child shares its URL with its parent, so it cannot have a `search` function of its own. `createRouter` rejects one with `router.invalid_route`; put it on the parent instead.
 
 ## Which route wins

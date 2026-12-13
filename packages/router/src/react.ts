@@ -378,23 +378,21 @@ const isWithin = (outer: string, inner: string, root: string): boolean => {
   );
 };
 
-// Whether the search values a link names are the current ones. Each is compared as the route's search
-// functions read it, so a link to a default value, such as `tab: "profile"`, is current when the query
-// leaves it out; a key no search function reads is compared as the query has it.
+// Whether a link's search values are the current ones. Each is compared as the route's search functions
+// read it, so a link to a default value, such as `tab: "profile"`, is current when the query leaves it out,
+// and one to `tab: "posts"` is not; a key no search function reads is compared as the query has it.
 const sameSearch = (
   router: AnyRouter,
   target: URL,
   matches: readonly RouteMatch[],
   current: URLSearchParams,
 ): boolean => {
-  const keys = new Set(target.searchParams.keys());
-  if (keys.size === 0) {
-    return true;
-  }
   try {
     const path = target.pathname.slice(router.basePath.length) || "/";
     const parsed = router.match(`${path}${target.search}`).at(-1)?.search ?? {};
     const shown = matches.at(-1)?.search ?? {};
+    // The href leaves out default values, so every value the route reads is compared, not only the query's.
+    const keys = new Set([...Object.keys(parsed), ...target.searchParams.keys()]);
     return [...keys].every((key) =>
       Object.hasOwn(parsed, key)
         ? isEqual(parsed[key], shown[key])

@@ -1,6 +1,6 @@
 import { isEqual } from "./equal";
 import { RouterError } from "./errors";
-import { compileRoutes, type BranchMatch } from "./match";
+import { compileRoutes, type BranchMatch, type Level } from "./match";
 import { buildPathname, parsePattern } from "./pattern";
 import type {
   AnyRoute,
@@ -84,6 +84,38 @@ const parseTarget = (to: string): ReturnType<typeof parsePattern> => {
       throw new RouterError("router.invalid_target", error.message);
     }
     throw error;
+  }
+};
+
+// The search values a route chain reads from a query, each level's merged over its parents'.
+const parseSearch = (levels: readonly Level[], query: URLSearchParams): Readonly<Record<string, unknown>> => {
+  let search = {};
+  for (const level of levels) {
+    const parse = level.route.options.search;
+    if (parse !== undefined) {
+      search = { ...search, ...parse(new URLSearchParams(query)) };
+    }
+  }
+  return search;
+};
+
+// Leaves out each key the route's search functions read the same without, such as a default value, so a
+// page has one URL whether or not a link names its defaults.
+const omitDefaults = (query: URLSearchParams, levels: readonly Level[]): void => {
+  if (!levels.some((level) => level.route.options.search !== undefined)) {
+    return;
+  }
+  try {
+    const parsed = parseSearch(levels, query);
+    for (const key of new Set(query.keys())) {
+      const without = new URLSearchParams(query);
+      without.delete(key);
+      if (Object.hasOwn(parsed, key) && isEqual(parseSearch(levels, without), parsed)) {
+        query.delete(key);
+      }
+    }
+  } catch {
+    // A search function that throws keeps every value; the page reading them shows the error.
   }
 };
 
@@ -420,10 +452,12 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
   const href = (to: string, target: TargetInput = {}): string => {
     const segments = table.segmentsOf.get(to) ?? parseTarget(to);
     const pathname = buildPathname(to, segments, target.params ?? {});
+    const levels = table.levelsOf.get(to) ?? [];
     const search = new URLSearchParams();
     for (const [key, value] of Object.entries(target.search ?? {})) {
       appendSearch(search, key, value, to);
     }
+    omitDefaults(search, levels);
     const query = search.size > 0 ? `?${search}` : "";
     const hash =
       target.hash === undefined || target.hash === "" || target.hash === "#" ? "" : `#${target.hash.replace(/^#/, "")}`;

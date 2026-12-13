@@ -451,6 +451,32 @@ describe("href", () => {
     expect(router.href("/users")).toBe("/app/users");
   });
 
+  it("leaves out each search value the route's search functions read the same without", () => {
+    expect(router.href("/users/:id", { params: { id: "1" }, search: { q: "", tab: "profile" } })).toBe("/app/users/1");
+    expect(router.href("/users/:id", { params: { id: "1" }, search: { q: "x", tab: "posts" } })).toBe(
+      "/app/users/1?q=x&tab=posts",
+    );
+  });
+
+  it("keeps a value whose absence another value's default depends on", () => {
+    const paged = createRouter({
+      routes: [
+        route("/list", {
+          search: (params) => ({
+            view: params.get("view") ?? "grid",
+            size: Number(params.get("size") ?? (params.get("view") === "rows" ? 50 : 20)),
+          }),
+        }),
+      ],
+    });
+    expect(paged.href("/list", { search: { view: "rows", size: 50 } })).toBe("/list?view=rows");
+    expect(paged.href("/list", { search: { view: "grid", size: 50 } })).toBe("/list?size=50");
+  });
+
+  it("keeps every search value when a search function throws", () => {
+    expect(router.href("/broken", { search: { x: 1 } } as never)).toBe("/app/broken?x=1");
+  });
+
   it("serializes search values, repeating keys for arrays and leaving out undefined and null", () => {
     const untyped = createRouter({ routes: [route("/s")] as AnyRoute[] });
     expect(untyped.href("/s", { search: { a: [1, 2], b: true, c: undefined, d: null, e: 10n, f: "x y" } })).toBe(

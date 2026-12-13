@@ -761,7 +761,8 @@ Not exported; declared in `src/pattern.ts`, `src/types.ts`.
 type TargetOptionsOf<R extends AnyRouter, P extends string> = {
     /**
      * Query values; each is optional, since a route's search function supplies defaults. A value has the
-     * type the search function returns for it, or any {@link SearchValue} when that type is not one.
+     * type the search function returns for it, or any {@link SearchValue} when that type is not one. A key
+     * the route's search functions read the same without, such as one set to its default, is left out.
      */
     readonly search?: {
         readonly [K in keyof RouteSearch<R, P>]?: SearchInput<RouteSearch<R, P>[K]> | undefined;

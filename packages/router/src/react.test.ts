@@ -242,12 +242,15 @@ describe("Link", () => {
     );
   };
 
-  it("renders the route's href, marking the current page", () => {
-    linkTo({ to: "/users/:id", params: { id: "1" }, search: { tab: "profile" }, className: "nav" });
+  it("renders the route's href without default search values, marking the current page", () => {
+    linkTo({ to: "/users/:id", params: { id: "1" }, search: { tab: "profile", extra: "x" }, className: "nav" });
     const anchor = container.querySelector("a");
-    expect(anchor?.getAttribute("href")).toBe("/app/users/1?tab=profile");
-    expect(anchor?.getAttribute("aria-current")).toBe("page");
-    expect(anchor?.className).toBe("nav");
+    expect(anchor?.getAttribute("href")).toBe("/app/users/1?extra=x");
+    expect(anchor?.getAttribute("aria-current")).toBe(null);
+    linkTo({ to: "/users/:id", params: { id: "1" }, search: { tab: "profile" }, className: "nav" });
+    expect(container.querySelector("a")?.getAttribute("href")).toBe("/app/users/1");
+    expect(container.querySelector("a")?.getAttribute("aria-current")).toBe("page");
+    expect(container.querySelector("a")?.className).toBe("nav");
   });
 
   it.each(["https://app.test/app/", "https://app.test/app"])("marks the root link as current at %s", (url) => {
