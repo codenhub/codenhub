@@ -108,20 +108,26 @@ A `/` child shares its URL with its parent, so it cannot have a `search` functio
 
 ## Redirects
 
-A `redirect` function decides, before a page shows, whether to send the user somewhere else, such as to a login page. It returns the URL to go to, or `null` or `undefined` to show the page, and may be async:
+A `redirect` function decides, before a page shows, whether to send the user somewhere else, such as to a login page. It throws `redirect()` with the target, typed like a link, or returns nothing to show the page, and may be async:
 
 ```ts
+import { redirect, route } from "@codenhub/router";
+
 route("/account", {
-  redirect: async ({ location }): Promise<RedirectTarget> => ((await session.isSignedIn()) ? null : router.href("/login", { search: { next: location.url.pathname } })),
+  redirect: async ({ location }) => {
+    if (!(await session.isSignedIn())) {
+      throw redirect("/login", { search: { next: location.pathname } });
+    }
+  },
   children: [route("/", { component: Account }), route("/billing", { component: Billing })],
 });
 ```
 
-It receives the URL being opened as `location`, the route's `params` and `search` values, and a `signal` that aborts when a newer navigation replaces this one. The router asks every route of the page, parents first, and goes to the first target one returns, replacing the history entry so Back does not land on the page that redirected. Blockers are not asked again: the user already left the page they guard. Until the answers are in, the current page stays on screen, and on a first load the routes below a `redirect` render nothing, so a guarded page never flashes. If a `redirect` throws, the navigation fails with its error. Without the Navigation API, the redirect loads the target with `location.replace()`.
+It receives the URL being opened as `location`, the route's `params` and `search` values, and a `signal` that aborts when a newer navigation replaces this one. The router asks every route of the page, parents first, and goes to the first target one returns, replacing the history entry so Back does not land on the page that redirected. Blockers are not asked again: the user already left the page they guard. Until the answers are in, the current page stays on screen, and on a first load the routes below a `redirect` render nothing, so a guarded page never flashes. If a `redirect` throws anything other than `redirect()`, the navigation fails with its error. Without the Navigation API, the redirect loads the target with `location.replace()`.
 
 The router asks again on every navigation, including one to the same page, but not on a fragment change. A target that redirects back loops, so make sure each redirect's target does not redirect to it.
 
-Write the return type, such as `RedirectTarget` or `Promise<RedirectTarget>` from `@codenhub/router`, when a redirect calls the router it belongs to, as above. Without it, TypeScript reports that the routes and the router reference themselves (TS7022).
+It may also return a URL, such as one `router.href()` built, or a string for a page outside the app. A hook that returns a value built by the router it belongs to needs its return type written, such as `Promise<RedirectTarget>`: without it, TypeScript reports that the routes and the router reference themselves (TS7022). A thrown `redirect()` is not part of the return type, so it needs none.
 
 A redirect is a convenience for the user, not access control. Anyone can change the code running in their browser, so the server must still refuse data the user may not see.
 

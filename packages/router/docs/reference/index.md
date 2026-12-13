@@ -26,6 +26,33 @@ Creates a router for a route tree. Creating it has no side effects; call `start(
 
 **Throws** — `RouterError` — `router.invalid_route` when a pattern is not valid, two routes have the same shape, such as `/notes/:id` and `/notes/:slug`, a `"/"` child has a search function, or `basePath` is not a static path.
 
+### redirect
+
+```ts
+export declare function redirect<P extends RouteTarget<RegisteredRouter>>(to: P, ...args: TargetArgs<TargetOptions<RegisteredRouter, P>, P>): Redirect;
+```
+
+Describes a redirect for a route's `redirect` hook to throw, typed like a link through `Register`. Throwing it, rather than returning it, keeps the hook's return type free of the router, so the routes need no annotation.
+
+**Parameters**
+
+- `to` — The pattern of the target route.
+- `args` — Its params, search values, and fragment, as for `href()`.
+
+**Returns** — The redirect, which the router builds into a URL under its `basePath`.
+
+**Example**
+
+```ts
+route("/account", {
+  redirect: async ({ location }) => {
+    if (!(await isSignedIn())) {
+      throw redirect("/login", { search: { next: location.url.pathname } });
+    }
+  },
+});
+```
+
 ### route
 
 ```ts
@@ -149,6 +176,36 @@ readonly routes: Routes;
 ```
 
 The route tree.
+
+### Redirect
+
+```ts
+export declare class Redirect extends Error
+```
+
+Where a route's `redirect` hook sends the user, as [`redirect`](#redirect) describes it.
+
+#### Redirect › name
+
+```ts
+readonly name = "Redirect";
+```
+
+#### Redirect › options
+
+```ts
+readonly options: TargetInput | undefined;
+```
+
+The target's params, search values, and fragment.
+
+#### Redirect › to
+
+```ts
+readonly to: string;
+```
+
+The pattern of the target route.
 
 ### Register
 
@@ -1068,6 +1125,14 @@ type SearchInput<T> = [T] extends [SearchValue] ? T : SearchValue;
 
 Not exported; declared in `src/types.ts`.
 
+### SearchValues
+
+```ts
+type SearchValues = Readonly<Record<string, SearchValue>>;
+```
+
+Not exported; declared in `src/router.ts`.
+
 ### Segments
 
 ```ts
@@ -1085,6 +1150,20 @@ type Simplify<T> = {
 ```
 
 Not exported; declared in `src/pattern.ts`, `src/types.ts`.
+
+### TargetInput
+
+```ts
+interface TargetInput {
+    readonly params?: Readonly<Record<string, unknown>>;
+    readonly search?: SearchValues | ((current: Readonly<Record<string, unknown>>) => SearchValues);
+    readonly hash?: string;
+    readonly replace?: boolean;
+    readonly state?: unknown;
+}
+```
+
+Not exported; declared in `src/router.ts`.
 
 ### TargetOptionsOf
 

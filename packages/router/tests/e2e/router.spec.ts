@@ -89,6 +89,21 @@ for (const { port, label } of servers) {
       expect(await isSameDocument(page)).toBe(true);
     });
 
+    test("sends an old address on with the target its redirect hook throws, replacing its entry", async ({
+      page,
+      browserName,
+    }) => {
+      await page.evaluate(() => void navigation.navigate("/app/people/grace"));
+      await expect(page).toHaveURL(`${origin}/app/users/grace`);
+      await expect(page.locator("#user")).toHaveText("grace");
+      // WebKit loads the target in full now and then. See AGENTS.md.
+      if (browserName !== "webkit") {
+        expect(await isSameDocument(page)).toBe(true);
+      }
+      await page.goBack();
+      await expect(page.locator("#title")).toHaveText("Home");
+    });
+
     test("keeps a splat value percent-encoded", async ({ page }) => {
       await page.locator("#link-file").click();
       await expect(page.locator("#file")).toHaveText("docs/a%20b.txt");

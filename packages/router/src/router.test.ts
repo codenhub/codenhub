@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { RouterError } from "./errors";
 import { asNavigation, FakeNavigation } from "./memory-navigation";
-import { createRouter, route } from "./router";
+import { createRouter, redirect, route } from "./router";
 import type { AnyRoute, NavigationKind, RouterState, StandardSchema } from "./types";
 
 const routes = [
@@ -1043,6 +1043,40 @@ describe("redirect", () => {
     await vi.waitFor(() => expect(navigation.historyUrls).toEqual(["https://app.test/", "https://app.test/login"]));
     expect(patternsOf(router.getState())).toEqual(["/login"]);
     expect(router.getState().blocked).toBeNull();
+  });
+
+  it("goes to the target a hook throws with redirect(), built under basePath", async () => {
+    const tree = [
+      route("/", {}),
+      route("/login", { search: (query) => ({ next: query.get("next") ?? "" }) }),
+      route("/teams/:team", {
+        redirect: async ({ location }) => {
+          throw redirect("/login" as never, { search: { next: location.pathname }, hash: "form" } as never);
+        },
+      }),
+    ] as const;
+    const { navigation, router, start } = setup({ routes: tree, url: "https://app.test/app/", basePath: "/app" });
+    start();
+    await router.navigate("/teams/:team" as never, { params: { team: "a" } } as never);
+    await vi.waitFor(() =>
+      expect(navigation.historyUrls.at(-1)).toBe("https://app.test/app/login?next=%2Fteams%2Fa#form"),
+    );
+    expect(patternsOf(router.getState())).toEqual(["/login"]);
+  });
+
+  it("fails the navigation with any other error a hook throws", async () => {
+    const failure = new Error("session check failed");
+    const tree = [
+      route("/", {}),
+      route("/admin", {
+        redirect: () => {
+          throw failure;
+        },
+      }),
+    ] as const;
+    const { router, start } = setup({ routes: tree });
+    start();
+    await expect(router.navigate("/admin" as never)).rejects.toBe(failure);
   });
 
   it("shows the route when every redirect returns nothing, asking parents first with each one's params", async () => {

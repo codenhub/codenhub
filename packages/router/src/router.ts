@@ -9,6 +9,7 @@ import type {
   CreateRouterOptions,
   NavigationKind,
   RedirectTarget,
+  RegisteredRouter,
   Route,
   RouteContext,
   RouteHooks,
@@ -20,6 +21,9 @@ import type {
   RouterState,
   SearchValue,
   StandardResult,
+  TargetArgs,
+  TargetOptions,
+  RouteTarget,
 } from "./types";
 
 // A pathname as matching reads it: without a trailing slash, so `/users/` and `/users` are the same page.
@@ -27,6 +31,46 @@ const appPath = (pathname: string): string => (pathname.length > 1 ? pathname.re
 
 // The base URL `match()` parses an app-local path against; any origin works, since only the path is read.
 const LOCAL_ORIGIN = "http://router.invalid";
+
+/** Where a route's `redirect` hook sends the user, as {@link redirect} describes it. */
+export class Redirect extends Error {
+  override readonly name = "Redirect";
+  /** The pattern of the target route. */
+  readonly to: string;
+  /** The target's params, search values, and fragment. */
+  readonly options: TargetInput | undefined;
+
+  constructor(to: string, options?: TargetInput) {
+    super(`Redirect to ${to}`);
+    this.to = to;
+    this.options = options;
+  }
+}
+
+/**
+ * Describes a redirect for a route's `redirect` hook to throw, typed like a link through `Register`. Throwing it,
+ * rather than returning it, keeps the hook's return type free of the router, so the routes need no annotation.
+ *
+ * @example
+ * ```ts
+ * route("/account", {
+ *   redirect: async ({ location }) => {
+ *     if (!(await isSignedIn())) {
+ *       throw redirect("/login", { search: { next: location.url.pathname } });
+ *     }
+ *   },
+ * });
+ * ```
+ * @param to - The pattern of the target route.
+ * @param args - Its params, search values, and fragment, as for `href()`.
+ * @returns The redirect, which the router builds into a URL under its `basePath`.
+ */
+export function redirect<P extends RouteTarget<RegisteredRouter>>(
+  to: P,
+  ...args: TargetArgs<TargetOptions<RegisteredRouter, P>, P>
+): Redirect {
+  return new Redirect(to, args[0] as TargetInput | undefined);
+}
 
 /**
  * Defines a route. Patterns are made of static segments, `:name` params, optional `:name?` params, and a
@@ -609,9 +653,20 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
         for (const [index, level] of found.levels.entries()) {
           const { redirect } = hooksOf(level);
           // Awaited only when there is a hook, so a route without one shows in the same task.
-          const target: RedirectTarget =
-            // oxlint-disable-next-line no-await-in-loop -- parents first, so a child's hook runs only once its parent let the page through
-            redirect === undefined ? null : await redirect(contextOf(location, found, index, signal));
+          let target: RedirectTarget = null;
+          if (redirect !== undefined) {
+            try {
+              // The async wrapper turns a hook that throws synchronously into a rejection, so a thrown redirect
+              // starts after a microtask, as a returned one does; see the package's AGENTS.md for WebKit.
+              // oxlint-disable-next-line no-await-in-loop -- parents first, so a child's hook runs only once its parent let the page through
+              target = await (async () => redirect(contextOf(location, found, index, signal)))();
+            } catch (error) {
+              if (!(error instanceof Redirect)) {
+                throw error;
+              }
+              target = router.href(error.to as never, error.options as never);
+            }
+          }
           if (signal.aborted) {
             return;
           }

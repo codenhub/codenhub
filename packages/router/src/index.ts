@@ -6,7 +6,7 @@
 
 export { RouterError, routerErrors, type RouterErrorCode } from "./errors";
 export type { PathParams, PathParamsInput } from "./pattern";
-export { createRouter, route } from "./router";
+export { createRouter, redirect, route, type Redirect } from "./router";
 export type {
   AnyRoute,
   AnyRouter,

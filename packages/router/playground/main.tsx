@@ -1,4 +1,4 @@
-import { createRouter, route } from "@codenhub/router";
+import { createRouter, redirect, route } from "@codenhub/router";
 import {
   Link,
   Outlet,
@@ -221,6 +221,13 @@ const router = createRouter({
               search: (params) => ({ tab: params.get("tab") === "posts" ? "posts" : "profile" }),
             }),
           ],
+        }),
+        // An old address of the user pages, sent on to the new one. Throwing `redirect()` keeps this tree free of
+        // a type annotation, though the target is typed through `Register`.
+        route("/people/:id", {
+          redirect: ({ params }) => {
+            throw redirect("/users/:id", { params: { id: params.id } });
+          },
         }),
         route("/files/*", { component: Files }),
         route("/form", { component: Form }),
