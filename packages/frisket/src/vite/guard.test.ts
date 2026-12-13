@@ -238,6 +238,22 @@ describe("frisket/vite: the guard in the page", () => {
     expect(sent).toStrictEqual([{ source: "kit.css", selector: ".dark .card", page: "/docs" }]);
   });
 
+  it("reports one whose matching branch shows only one of its missing names", () => {
+    const root = new FakeElement("html");
+    const sent: GuardReport[] = [];
+    const { page, notify, flush } = fakePage(
+      root,
+      (selector) => selector === ":is(.show, .open)" && root.classList.includes("show"),
+    );
+
+    runGuard(guardEntriesOf([removed(":is(.show, .open)", [".show", ".open"])]), (report) => sent.push(report), page);
+    root.classList = ["show"];
+    notify([{ type: "attributes", target: root, attributeName: "class", addedNodes: [] }]);
+    flush();
+
+    expect(sent).toStrictEqual([{ source: "kit.css", selector: ":is(.show, .open)", page: "/docs" }]);
+  });
+
   it("counts a selector the page cannot test as a match, with the reason", () => {
     const root = new FakeElement("html");
     const sent: GuardReport[] = [];

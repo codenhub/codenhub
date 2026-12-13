@@ -61,9 +61,10 @@ export interface GuardPage {
 
 /**
  * Tests the page now and after it changes, and reports each entry that matches an element, once.
- * An entry is tested once every name the report found missing has appeared on the page, and again
- * after each later change, at most once per `WAIT` milliseconds: a match can follow from a change
- * elsewhere in its selector, as a `.card` rendered inside a `.dark` already there. A selector the
+ * An entry is tested once any name the report found missing has appeared on the page, since one
+ * branch of `:is(.show, .open)` matches without the other, and again after each later change, at
+ * most once per `WAIT` milliseconds: a match can follow from a change elsewhere in its selector,
+ * as a `.card` rendered inside a `.dark` already there. A selector the
  * page cannot parse counts as a match, with the reason. Returns what stops it.
  */
 export function runGuard(
@@ -73,18 +74,15 @@ export function runGuard(
 ): () => void {
   const WAIT = 100;
   const byKey = new Map<string, number[]>();
-  // For each entry, how many of its missing names the page has not shown yet.
-  const unseen = new Map<number, number>();
+  // The entries none of whose missing names the page has shown yet.
+  const waiting = new Set(entries.keys());
   const seen = new Set<string>();
-  // The entries whose missing names have all appeared and that have not matched yet.
+  // The entries one of whose missing names has appeared, and that have not matched yet.
   const ready = new Set<number>();
   let timer: unknown;
 
   entries.forEach((entry, index) => {
-    const keys = new Set(entry.keys);
-
-    unseen.set(index, keys.size);
-    for (const key of keys) {
+    for (const key of new Set(entry.keys)) {
       const list = byKey.get(key);
 
       if (list === undefined) {
@@ -112,10 +110,7 @@ export function runGuard(
       if (!seen.has(key)) {
         seen.add(key);
         for (const index of byKey.get(key) ?? []) {
-          const left = unseen.get(index)! - 1;
-
-          unseen.set(index, left);
-          if (left === 0) {
+          if (waiting.delete(index)) {
             ready.add(index);
           }
         }
