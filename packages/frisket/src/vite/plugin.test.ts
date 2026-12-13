@@ -579,7 +579,9 @@ describe("frisket/vite: a CSS module", () => {
     "index.html": PAGE(`<p class="ghost">Hi</p>`, "/src/main.js"),
     "src/Button.module.css": '.primary{composes:base from "./base.module.css";color:red}.ghost{color:blue}',
     "src/base.module.css": ".base{margin:0}",
-    "src/main.js": 'import styles from "./Button.module.css";\nexport const primary = styles.primary;\n',
+    // Used, not only exported: before Vite 8, a build drops a CSS module whose classes no code reads.
+    "src/main.js":
+      'import styles from "./Button.module.css";\nexport const primary = styles.primary;\nglobalThis.primary = primary;\n',
   };
 
   it("keeps the classes the files that import it read, and stays a module", async () => {
