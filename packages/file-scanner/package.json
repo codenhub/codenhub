@@ -5,7 +5,8 @@
   "description": "Finds, reads, and watches the files of a project that a build reads as text: globs, .gitignore rules, binaries, and encodings.",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./words": "./src/words.ts"
   },
   "scripts": {
     "test": "vitest run",
