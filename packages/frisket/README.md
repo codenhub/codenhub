@@ -19,14 +19,12 @@ Install it in the project that builds, beside the packages it lists as sources.
 
 ## Usage
 
-List the sources in `frisket.config.mjs` at the project root, with the files that name the classes and the stylesheet to write. A project's own stylesheet is a source through `css(file)`:
+List the sources in `frisket.config.mjs` at the project root, with the files that name the classes and the stylesheet to write. List a stylesheet by its path:
 
 ```js
 // frisket.config.mjs
-import { css } from "frisket";
-
 export default {
-  sources: [css("./src/widgets.css")],
+  sources: ["./src/widgets.css"],
   content: ["templates/**/*.html"],
   output: "static/app.css",
 };

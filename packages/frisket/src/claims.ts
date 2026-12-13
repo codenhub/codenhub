@@ -5,7 +5,7 @@ import { findClasses } from "./classes.ts";
 import type { Positions } from "./positions.ts";
 import { type LanguageTable, languagesOf, readWith } from "./readers.ts";
 import { REPORT_HEAD } from "./report.ts";
-import { type Config, type Source, stylesheetOf } from "./source.ts";
+import { type CheckedConfig, css as stylesheet, type Source, stylesheetOf } from "./source.ts";
 import {
   type Found,
   type Inside,
@@ -546,7 +546,7 @@ function checkKinds(kinds: unknown, label: string): void {
   });
 }
 
-export function checkConfig(config: unknown, label: string, shape: string): Config {
+export function checkConfig(config: unknown, label: string, shape: string): CheckedConfig {
   if (typeof config !== "object" || config === null) {
     throw new Error(`${label} is no object; ${shape}.`);
   }
@@ -562,19 +562,31 @@ export function checkConfig(config: unknown, label: string, shape: string): Conf
   };
 
   if (!Array.isArray(sources) || sources.length === 0) {
-    throw new Error(`${label} lists no sources; ${shape}, as in sources: [css("./app.css")].`);
+    throw new Error(`${label} lists no sources; ${shape}, as in sources: ["./app.css"].`);
   }
-  sources.forEach((source: unknown, index) => {
+  const checked = sources.map((source: unknown, index): Source => {
+    if (typeof source === "string") {
+      if (source.trim() === "") {
+        throw new Error(`${label}: source ${index + 1} is an empty path; name a stylesheet, as in "./app.css".`);
+      }
+
+      return stylesheet(source);
+    }
+
     const { name, isClass, css } = (source ?? {}) as Partial<Source>;
 
     if (typeof name !== "string" || typeof isClass !== "function" || typeof css !== "function") {
-      throw new Error(`${label}: source ${index + 1} is not a source; it needs a name, isClass, and css.`);
+      throw new Error(
+        `${label}: source ${index + 1} is not a source; it needs a name, isClass, and css, or is the path of a stylesheet.`,
+      );
     }
     if (!isDelivery((source as Source).delivery)) {
       throw new Error(
         `${label}: source ${index + 1}, ${name}, has no delivery; give it { replaces: ["…"] } or { module: "…", after: "…" }.`,
       );
     }
+
+    return source as Source;
   });
   if (content !== undefined && !(Array.isArray(content) && content.every((entry) => typeof entry === "string"))) {
     throw new Error(`${label}: content is not a list of paths or globs.`);
@@ -601,5 +613,5 @@ export function checkConfig(config: unknown, label: string, shape: string): Conf
     throw new Error(`${label}: output is not a file to write; name a stylesheet, as in output: "static/app.css".`);
   }
 
-  return config as Config;
+  return { ...(config as CheckedConfig), sources: checked };
 }

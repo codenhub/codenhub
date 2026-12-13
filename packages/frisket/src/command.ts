@@ -33,7 +33,14 @@ import {
   reportOf,
   writeReport,
 } from "./report.ts";
-import { type Config, css as stylesheet, loadStylesheets, type Source, stylesheetOf } from "./source.ts";
+import {
+  type CheckedConfig,
+  type Config,
+  css as stylesheet,
+  loadStylesheets,
+  type Source,
+  stylesheetOf,
+} from "./source.ts";
 import { eachSelector, type Found, format, type OnDrop, parse } from "./tree.ts";
 import { dropUnreferenced, kindsOf, type UnreferencedKind } from "./unreferenced.ts";
 import { folderOf, watch } from "./watch.ts";
@@ -186,7 +193,7 @@ async function configOf(
   options: CommandOptions,
   io: CliIo,
 ): Promise<{
-  config: Config;
+  config: CheckedConfig;
   file: string | undefined;
   label: string | undefined;
 }> {
@@ -636,7 +643,7 @@ async function resolvedOutput(output: string): Promise<string> {
 }
 
 async function buildCss(
-  config: Config,
+  config: CheckedConfig,
   options: ScanOptions & {
     shouldMinify: boolean;
     /** Whether to note what is removed, for the report. */
@@ -712,7 +719,7 @@ interface ScanOptions {
 /* Loads the stylesheets and reads the project's files, telling `onFile`, when
    given, what each file showed. */
 async function scanProject(
-  config: Config,
+  config: CheckedConfig,
   options: ScanOptions,
   onFile?: OnFile,
   onNotice?: (notice: string) => void,

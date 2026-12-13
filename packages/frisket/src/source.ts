@@ -52,8 +52,11 @@ export interface Source {
 
 /** What a configuration file exports, and the plugins take. */
 export interface Config {
-  /** The inputs, in the order their CSS is written. */
-  readonly sources: readonly Source[];
+  /**
+   * The inputs, in the order their CSS is written: a stylesheet's path, as `"./vendor/bootstrap.css"`,
+   * which reads as `css("./vendor/bootstrap.css")`, or a package's source.
+   */
+  readonly sources: readonly (Source | string)[];
   /** Files to read for classes, as paths or globs. */
   readonly content?: readonly string[];
   /**
@@ -94,6 +97,11 @@ export interface Config {
    * The plugins write no file, so they ignore it.
    */
   readonly output?: string;
+}
+
+/** A configuration once checked, each path in `sources` made the `css()` source it names. */
+export interface CheckedConfig extends Omit<Config, "sources"> {
+  readonly sources: readonly Source[];
 }
 
 /**

@@ -20,10 +20,8 @@ List the global stylesheet in `frisket.config.mjs` at the project root. Put the 
 
 ```js
 // frisket.config.mjs
-import { css } from "frisket";
-
 export default {
-  sources: [css("./app/globals.css")],
+  sources: ["./app/globals.css"],
 };
 ```
 

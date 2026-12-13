@@ -22,10 +22,8 @@ List your stylesheet in `frisket.config.mjs`, at the project root. The plugin re
 
 ```js
 // frisket.config.mjs
-import { css } from "frisket";
-
 export default {
-  sources: [css("./src/widgets.css")],
+  sources: ["./src/widgets.css"],
 };
 ```
 

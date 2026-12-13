@@ -1481,6 +1481,18 @@ describe("build()", () => {
     expect(css).toBe("/*! frisket */\n.btn{color:red}");
   });
 
+  it("reads a path in sources as the stylesheet css() names", async () => {
+    const file = path.join(project, "widgets.css");
+    await writeFile(file, ".btn{color:red}.gone{color:blue}");
+
+    const { css } = await buildCss(
+      { sources: [file] },
+      { cwd: project, files: [{ path: "page.html", text: '<b class="btn">' }] },
+    );
+
+    expect(css).toBe("/*! frisket */\n.btn{color:red}");
+  });
+
   it("keeps a class whose name holds brackets, parentheses, `!`, `@`, or a letter outside ASCII", async () => {
     const { css: cssOf } = await import("./source.ts");
     const text = String.raw`.w-\[calc\(100\%-2rem\)\]{a:1}.bg-\(--brand\){a:2}.\!mt-0{a:3}.\@lg\:flex{a:4}.café{a:5}.\[\&\>svg\]\:size-4>svg{a:6}.gone-\[1px\]{a:7}`;
@@ -1713,6 +1725,7 @@ describe("failures", () => {
     ["no default export", "export const sources = [];", "exports no default object"],
     ["no sources", "export default {};", "lists no sources"],
     ["an empty list of sources", "export default { sources: [] };", "lists no sources"],
+    ["an empty path in sources", 'export default { sources: [" "] };', "source 1 is an empty path"],
     ["a source with no css method", 'export default { sources: [{ name: "x", isClass: () => true }] };', "source 1"],
     [
       "a source with no delivery",

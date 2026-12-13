@@ -1,6 +1,6 @@
 import { checkConfig, MIN_NODE_MAJOR, type Shown, shownByKeep } from "../claims.ts";
 import { type LanguageTable, languagesOf } from "../readers.ts";
-import type { Config } from "../source.ts";
+import type { CheckedConfig, Config } from "../source.ts";
 import { kindsOf, type UnreferencedKind } from "../unreferenced.ts";
 import { pluginError } from "./errors.ts";
 
@@ -10,7 +10,7 @@ export function readOptions(
   label: string,
   config: Config,
 ): {
-  sources: Config["sources"];
+  sources: CheckedConfig["sources"];
   content: readonly string[];
   keep: Shown;
   languages: LanguageTable;

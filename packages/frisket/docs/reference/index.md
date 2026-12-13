@@ -161,7 +161,7 @@ What the build removed and why, as `--report` writes it, whether or not the conf
 
 ```ts
 export interface Config {
-    readonly sources: readonly Source[];
+    readonly sources: readonly (Source | string)[];
     readonly content?: readonly string[];
     readonly keep?: readonly (string | RegExp)[];
     readonly languages?: Readonly<Record<string, LanguageName | "words" | (string & {}) | Reader>>;
@@ -224,10 +224,10 @@ A JSON file to write what the build removed to, and why: each selector dropped, 
 #### Config › sources
 
 ```ts
-readonly sources: readonly Source[];
+readonly sources: readonly (Source | string)[];
 ```
 
-The inputs, in the order their CSS is written.
+The inputs, in the order their CSS is written: a stylesheet's path, as `"./vendor/bootstrap.css"`, which reads as `css("./vendor/bootstrap.css")`, or a package's source.
 
 ### CssOptions
 

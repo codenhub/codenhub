@@ -21,14 +21,12 @@ Install it in the project that builds, beside the packages it lists as sources.
 
 ## Usage
 
-List the sources in `frisket.config.mjs` at the project root, with the files that name the classes and the stylesheet to write. A project's own stylesheet is a source through `css(file)`:
+List the sources in `frisket.config.mjs` at the project root, with the files that name the classes and the stylesheet to write. List a stylesheet by its path:
 
 ```js
 // frisket.config.mjs
-import { css } from "frisket";
-
 export default {
-  sources: [css("./src/widgets.css")],
+  sources: ["./src/widgets.css"],
   content: ["templates/**/*.html"],
   output: "static/app.css",
 };
@@ -131,10 +129,8 @@ List the stylesheet as a source in `frisket.config.mjs` at the project root:
 
 ```js
 // frisket.config.mjs
-import { css } from "frisket";
-
 export default {
-  sources: [css("./src/widgets.css")],
+  sources: ["./src/widgets.css"],
 };
 ```
 
@@ -183,10 +179,8 @@ The command reads the first of `frisket.config.js`, `frisket.config.mjs`, `frisk
 
 ```js
 // frisket.config.mjs
-import { css } from "frisket";
-
 export default {
-  sources: [css("./src/widgets.css")],
+  sources: ["./src/widgets.css"],
   content: ["../shared/templates/**/*.html"],
 };
 ```
@@ -197,10 +191,10 @@ A TypeScript config, `frisket.config.ts` or `.mts`, loads the same way: Node.js 
 
 ```ts
 // frisket.config.ts
-import { css, defineConfig } from "frisket";
+import { defineConfig } from "frisket";
 
 export default defineConfig({
-  sources: [css("./src/widgets.css")],
+  sources: ["./src/widgets.css"],
   content: ["templates/**/*.html"],
 });
 ```
@@ -219,20 +213,19 @@ import config from "./frisket.config.mjs";
 export default defineConfig({ plugins: [frisket(config)] });
 ```
 
-Or write it inline, as `frisket({ sources: [css("./src/widgets.css")] })`. A project that uses only a plugin needs no config file at all.
+Or write it inline, as `frisket({ sources: ["./src/widgets.css"] })`. A project that uses only a plugin needs no config file at all.
 
 ## `sources`
 
-`sources` lists the inputs, in the order their CSS is written. It is required and must hold at least one source.
+`sources` lists the inputs, in the order their CSS is written: a stylesheet by its path, or a package's source. It is required and must hold at least one.
 
 ```js
 import icons from "@codenhub/icons/frisket";
 import lucide from "@codenhub/icons/data/lucide";
 import styles from "@codenhub/styles/frisket";
-import { css } from "frisket";
 
 export default {
-  sources: [styles(), icons({ defaultPrefix: "lucide", families: [lucide] }), css("./src/app.css")],
+  sources: [styles(), icons({ defaultPrefix: "lucide", families: [lucide] }), "./src/app.css"],
 };
 ```
 
@@ -415,13 +408,11 @@ The plugins write no file of their own, so they ignore `output`, and one config 
 
 ## A stylesheet of your own: `css(file)`
 
-`css(file)` makes the source of a plain stylesheet: your own, or a third party's you copied into the project. It claims every class the stylesheet's selectors name and, given the classes found, writes the rules that can match what the project's files show.
+A path in `sources` lists a plain stylesheet: your own, or a third party's you copied into the project. It is short for `css(file)`, which `frisket` exports, and which the rest of these pages name it by. It claims every class the stylesheet's selectors name and, given the classes found, writes the rules that can match what the project's files show.
 
 ```js
-import { css } from "frisket";
-
 export default {
-  sources: [css("./src/vendor/widgets.css")],
+  sources: ["./src/vendor/widgets.css"],
 };
 ```
 
@@ -438,7 +429,7 @@ How a rule is judged:
 
 `file` is read relative to the working directory: where you run `frisket build`, `vite`, or the PostCSS build. Run them from the project root, or the path names another file. The source is named after `file` in every message, as in `./src/vendor/widgets.css: cannot read ./src/vendor/widgets.css: ENOENT: …`.
 
-`css(file, { text })` takes the stylesheet as text instead, for one held in memory, as a playground or a test has it. The file is never read and need not exist; it still names the source, the imports a plugin replaces, and where the stylesheet's relative paths start:
+Write `css(file)` itself, imported from `frisket`, only to pass it an option. `css(file, { text })` takes the stylesheet as text instead, for one held in memory, as a playground or a test has it. The file is never read and need not exist; it still names the source, the imports a plugin replaces, and where the stylesheet's relative paths start:
 
 ```js
 css("./src/widgets.css", { text: ".card{padding:1rem}" });
@@ -522,7 +513,6 @@ If you used prose or HTML comments to list classes added at runtime, move those 
 
 ```js
 // frisket.config.mjs
-import { css } from "frisket";
 import lex from "pug-lexer";
 
 // `table#main.data(data-state=state)` shows the element `table`, the id `main`, the class `data`, and the attribute `data-state`.
@@ -552,7 +542,7 @@ function readPug(text, file) {
 }
 
 export default {
-  sources: [css("./src/app.css")],
+  sources: ["./src/app.css"],
   languages: { ".pug": readPug },
 };
 ```
@@ -1572,10 +1562,8 @@ List your stylesheet in `frisket.config.mjs`, at the project root:
 
 ```js
 // frisket.config.mjs
-import { css } from "frisket";
-
 export default {
-  sources: [css("./src/widgets.css")],
+  sources: ["./src/widgets.css"],
 };
 ```
 
@@ -1649,10 +1637,8 @@ List your stylesheet in `frisket.config.mjs`, at the project root:
 
 ```js
 // frisket.config.mjs
-import { css } from "frisket";
-
 export default {
-  sources: [css("./src/widgets.css")],
+  sources: ["./src/widgets.css"],
 };
 ```
 
@@ -1725,10 +1711,8 @@ List your stylesheet in `frisket.config.mjs`, at the project root. The path is r
 
 ```js
 // frisket.config.mjs
-import { css } from "frisket";
-
 export default {
-  sources: [css("./app/assets/widgets.css")],
+  sources: ["./app/assets/widgets.css"],
 };
 ```
 
@@ -1804,10 +1788,8 @@ List your stylesheet in `frisket.config.mjs`, at the project root:
 
 ```js
 // frisket.config.mjs
-import { css } from "frisket";
-
 export default {
-  sources: [css("./app/widgets.css")],
+  sources: ["./app/widgets.css"],
 };
 ```
 
@@ -1868,10 +1850,8 @@ List your stylesheet in `frisket.config.mjs`, at the project root:
 
 ```js
 // frisket.config.mjs
-import { css } from "frisket";
-
 export default {
-  sources: [css("./src/widgets.css")],
+  sources: ["./src/widgets.css"],
 };
 ```
 
@@ -1929,10 +1909,8 @@ List the global stylesheet in `frisket.config.mjs` at the project root. Put the 
 
 ```js
 // frisket.config.mjs
-import { css } from "frisket";
-
 export default {
-  sources: [css("./app/globals.css")],
+  sources: ["./app/globals.css"],
 };
 ```
 
@@ -1986,10 +1964,8 @@ List your stylesheet in `frisket.config.mjs`, at the project root:
 
 ```js
 // frisket.config.mjs
-import { css } from "frisket";
-
 export default {
-  sources: [css("./src/widgets.css")],
+  sources: ["./src/widgets.css"],
 };
 ```
 
@@ -2071,10 +2047,8 @@ List your stylesheet in `frisket.config.mjs`, at the project root:
 
 ```js
 // frisket.config.mjs
-import { css } from "frisket";
-
 export default {
-  sources: [css("./src/widgets.css")],
+  sources: ["./src/widgets.css"],
 };
 ```
 
@@ -2141,10 +2115,8 @@ List your stylesheet in `frisket.config.mjs`, at the project root:
 
 ```js
 // frisket.config.mjs
-import { css } from "frisket";
-
 export default {
-  sources: [css("./src/widgets.css")],
+  sources: ["./src/widgets.css"],
 };
 ```
 
@@ -2196,10 +2168,8 @@ List your stylesheet in `frisket.config.mjs`, at the project root:
 
 ```js
 // frisket.config.mjs
-import { css } from "frisket";
-
 export default {
-  sources: [css("./src/widgets.css")],
+  sources: ["./src/widgets.css"],
 };
 ```
 
@@ -2326,10 +2296,8 @@ List your stylesheet in `frisket.config.mjs`, at the project root. The plugin re
 
 ```js
 // frisket.config.mjs
-import { css } from "frisket";
-
 export default {
-  sources: [css("./src/widgets.css")],
+  sources: ["./src/widgets.css"],
 };
 ```
 
@@ -2387,10 +2355,8 @@ Keep the stylesheet you trim out of the folders Django serves, as in `assets/`, 
 
 ```js
 // frisket.config.mjs
-import { css } from "frisket";
-
 export default {
-  sources: [css("./assets/widgets.css")],
+  sources: ["./assets/widgets.css"],
   content: ["templates/**/*.html"],
   output: "static/app.css",
 };
@@ -2479,10 +2445,8 @@ Read your templates and write the stylesheet outside the folder Eleventy writes,
 
 ```js
 // frisket.config.mjs
-import { css } from "frisket";
-
 export default {
-  sources: [css("./assets/widgets.css")],
+  sources: ["./assets/widgets.css"],
   content: ["src/**/*.{njk,md,html}"],
   output: "public/app.css",
 };
@@ -2596,10 +2560,8 @@ Bootstrap's scripts add a class or an attribute for every state a component pass
 
 ```js
 // frisket.config.mjs
-import { css } from "frisket";
-
 export default {
-  sources: [css("./node_modules/bootstrap/dist/css/bootstrap.css")],
+  sources: ["./node_modules/bootstrap/dist/css/bootstrap.css"],
   content: ["templates/**/*.html"],
   output: "static/app.css",
   keep: [
@@ -2686,10 +2648,8 @@ Then you need no list. The script writes `classList.toggle("is-active")`, the st
 
 ```js
 // frisket.config.mjs
-import { css } from "frisket";
-
 export default {
-  sources: [css("./node_modules/bulma/css/bulma.css")],
+  sources: ["./node_modules/bulma/css/bulma.css"],
   content: ["templates/**/*.html", "src/**/*.js"],
   output: "static/app.css",
 };
@@ -2703,10 +2663,8 @@ A script `frisket` does not read shows nothing: one served from a CDN, a Bulma e
 
 ```js
 // frisket.config.mjs
-import { css } from "frisket";
-
 export default {
-  sources: [css("./node_modules/bulma/css/bulma.css")],
+  sources: ["./node_modules/bulma/css/bulma.css"],
   content: ["templates/**/*.html"],
   output: "static/app.css",
   keep: [".is-{active,clipped}"],
@@ -2863,10 +2821,8 @@ and a `frisket.config.mjs` naming the stylesheet, as `css("./node_modules/bootst
 
 ```js
 // frisket.config.mjs
-import { css } from "frisket";
-
 export default {
-  sources: [css("./node_modules/bootstrap/dist/css/bootstrap.css")],
+  sources: ["./node_modules/bootstrap/dist/css/bootstrap.css"],
 };
 ```
 

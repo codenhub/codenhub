@@ -1981,6 +1981,7 @@ describe("frisket/vite: the configuration", () => {
   it.each([
     ["no sources", {}, "lists no sources"],
     ["something that is not a source", { sources: [{ name: "x" }] }, "source 1 is not a source"],
+    ["an empty path", { sources: [""] }, "source 1 is an empty path"],
     [
       "a source with no delivery",
       { sources: [{ ...kit(), delivery: undefined }] },
