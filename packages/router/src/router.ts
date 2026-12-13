@@ -207,9 +207,15 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     });
   };
 
+  // How the current state was reached. A listener that navigates makes a newer state before the later listeners
+  // are called, so each reads the state and its kind as they are when it is called, never a mismatched pair.
+  let stateKind: NavigationKind | undefined;
+
   // Calls every listener now; a throw becomes a rejection, so one failing listener does not skip the rest.
-  const notify = (kind?: NavigationKind): Promise<unknown> =>
-    Promise.all([...listeners].map(async (listener) => listener(state, kind)));
+  const notify = (kind?: NavigationKind): Promise<unknown> => {
+    stateKind = kind;
+    return Promise.all([...listeners].map(async (listener) => listener(state, stateKind)));
+  };
 
   // For a notification nothing awaits, report a failure as an uncaught error would be.
   const report = async (pending: Promise<unknown>): Promise<void> => {

@@ -291,6 +291,26 @@ describe("intercepting navigations", () => {
     expect(kinds).toEqual([undefined, "push", "replace", "push", "back", "forward"]);
   });
 
+  it("pairs each state with the kind of the navigation that made it when a listener redirects", async () => {
+    const { navigation, router, start } = setup();
+    start();
+    let redirected: Promise<unknown> | undefined;
+    router.subscribe((state) => {
+      if (state.location?.pathname === "/users/1") {
+        redirected = navigation.navigate("/users/2", { history: "replace" }).finished;
+      }
+    });
+    const seen: string[] = [];
+    router.subscribe((state, kind) => {
+      seen.push(`${state.location?.pathname} ${kind}`);
+    });
+    // The redirect replaces the push, which then rejects as aborted.
+    await expect(navigation.navigate("/users/1").finished).rejects.toThrow("aborted");
+    await redirected;
+    expect(seen.every((entry) => entry === "/users/2 replace" || entry === "/users/1 push")).toBe(true);
+    expect(seen.at(-1)).toBe("/users/2 replace");
+  });
+
   it("tells listeners how a fragment navigation moved through the history", async () => {
     const { navigation, router, start } = setup();
     const kinds: (NavigationKind | undefined)[] = [];
