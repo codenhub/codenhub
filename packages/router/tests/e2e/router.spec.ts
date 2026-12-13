@@ -101,7 +101,7 @@ for (const { port, label } of servers) {
       expect(await isSameDocument(page)).toBe(true);
     });
 
-    test("sends an old address on with the target its redirect hook throws, replacing its entry", async ({
+    test("sends an old address on with the target its guard throws, replacing its entry", async ({
       page,
       browserName,
     }) => {

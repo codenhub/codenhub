@@ -36,7 +36,7 @@ A navigation to the URL already on screen replaces its history entry, as a link 
 
 ## Loading the page again
 
-`router.reload()` loads the page on screen again, such as after the app saved what it shows: it runs the page's `redirect` and `load` hooks again, without adding a history entry, and keeps scroll, focus, and the entry's state. It resolves like `navigate`, to `false` when a blocker held it. The browser's reload button still loads the whole document again.
+`router.reload()` loads the page on screen again, such as after the app saved what it shows: it runs the page's `guard` and `load` hooks again, without adding a history entry, and keeps scroll, focus, and the entry's state. It resolves like `navigate`, to `false` when a blocker held it. The browser's reload button still loads the whole document again.
 
 ```ts
 await saveNote(note);

@@ -18,7 +18,6 @@ export type {
   NavigationKind,
   ParamsInput,
   ParamsParser,
-  RedirectTarget,
   RegisteredRouter,
   Register,
   Route,

@@ -21,29 +21,29 @@ export interface TargetInput {
   readonly state?: unknown;
 }
 
-/** Where a route's `redirect` hook sends the user, as {@link redirect} describes it. */
+/** Where a route's `guard` sends the user, as {@link redirect} describes it. */
 export class Redirect extends Error {
   override readonly name = "Redirect";
-  /** The pattern of the target route. */
-  readonly to: string;
-  /** The target's params, search values, and fragment. */
+  /** The pattern of the target route, or a URL of the page's origin. */
+  readonly to: string | URL;
+  /** The target's params, search values, and fragment, for a pattern. */
   readonly options: TargetInput | undefined;
 
-  constructor(to: string, options?: TargetInput) {
-    super(`Redirect to ${to}`);
+  constructor(to: string | URL, options?: TargetInput) {
+    super(`Redirect to ${String(to)}`);
     this.to = to;
     this.options = options;
   }
 }
 
 /**
- * Describes a redirect for a route's `redirect` hook to throw, typed like a link through `Register`. Throwing it,
- * rather than returning it, keeps the hook's return type free of the router, so the routes need no annotation.
+ * Describes a redirect for a route's `guard` to throw, typed like a link through `Register`. Throwing it, rather
+ * than returning it, keeps the hook's return type free of the router, so the routes need no annotation.
  *
  * @example
  * ```ts
  * route("/account", {
- *   redirect: async ({ location }) => {
+ *   guard: async ({ location }) => {
  *     if (!(await isSignedIn())) {
  *       throw redirect("/login", { search: { next: location.url.pathname } });
  *     }
@@ -57,7 +57,17 @@ export class Redirect extends Error {
 export function redirect<P extends RouteTarget<RegisteredRouter>>(
   to: P,
   ...args: TargetArgs<TargetOptions<RegisteredRouter, P>, P>
-): Redirect {
+): Redirect;
+/**
+ * Describes a redirect to a URL the app holds, such as one stored before sending the user to sign in. As with
+ * `navigate()`, only a URL of the page's origin is followed: another origin makes the navigation fail with
+ * `router.invalid_target`.
+ *
+ * @param to - The URL to go to.
+ * @returns The redirect.
+ */
+export function redirect(to: URL): Redirect;
+export function redirect(to: string | URL, ...args: readonly unknown[]): Redirect {
   return new Redirect(to, args[0] as TargetInput | undefined);
 }
 
@@ -67,7 +77,7 @@ export function redirect<P extends RouteTarget<RegisteredRouter>>(
  *
  * @param pattern - The route's pattern, starting with `/`.
  * @param options - Child routes, as a list or a function of `route` typed for them, the search function, the
- *   `params` parser, the `load`, `preload`, and `redirect` hooks, and adapter fields such as React's `component`.
+ *   `params` parser, the `load`, `preload`, and `guard` hooks, and adapter fields such as React's `component`.
  * @returns The route definition. Patterns are checked by {@link createRouter}.
  */
 export function route<

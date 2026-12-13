@@ -34,7 +34,7 @@ Creates a router for a route tree. Creating it has no side effects; call `start(
 export declare function redirect<P extends RouteTarget<RegisteredRouter>>(to: P, ...args: TargetArgs<TargetOptions<RegisteredRouter, P>, P>): Redirect;
 ```
 
-Describes a redirect for a route's `redirect` hook to throw, typed like a link through `Register`. Throwing it, rather than returning it, keeps the hook's return type free of the router, so the routes need no annotation.
+Describes a redirect for a route's `guard` to throw, typed like a link through `Register`. Throwing it, rather than returning it, keeps the hook's return type free of the router, so the routes need no annotation.
 
 **Parameters**
 
@@ -47,13 +47,25 @@ Describes a redirect for a route's `redirect` hook to throw, typed like a link t
 
 ```ts
 route("/account", {
-  redirect: async ({ location }) => {
+  guard: async ({ location }) => {
     if (!(await isSignedIn())) {
       throw redirect("/login", { search: { next: location.url.pathname } });
     }
   },
 });
 ```
+
+```ts
+export declare function redirect(to: URL): Redirect;
+```
+
+Describes a redirect to a URL the app holds, such as one stored before sending the user to sign in. As with `navigate()`, only a URL of the page's origin is followed: another origin makes the navigation fail with `router.invalid_target`.
+
+**Parameters**
+
+- `to` — The URL to go to.
+
+**Returns** — The redirect.
 
 ### route
 
@@ -66,7 +78,7 @@ Defines a route. Patterns are made of static segments, `:name` params, optional 
 **Parameters**
 
 - `pattern` — The route's pattern, starting with `/`.
-- `options` — Child routes, as a list or a function of `route` typed for them, the search function, the `params` parser, the `load`, `preload`, and `redirect` hooks, and adapter fields such as React's `component`.
+- `options` — Child routes, as a list or a function of `route` typed for them, the search function, the `params` parser, the `load`, `preload`, and `guard` hooks, and adapter fields such as React's `component`.
 
 **Returns** — The route definition. Patterns are checked by [`createRouter`](#createrouter).
 
@@ -194,7 +206,7 @@ The route tree.
 export declare class Redirect extends Error
 ```
 
-Where a route's `redirect` hook sends the user, as [`redirect`](#redirect) describes it.
+Where a route's `guard` sends the user, as [`redirect`](#redirect) describes it.
 
 #### Redirect › name
 
@@ -208,15 +220,15 @@ readonly name = "Redirect";
 readonly options: TargetInput | undefined;
 ```
 
-The target's params, search values, and fragment.
+The target's params, search values, and fragment, for a pattern.
 
 #### Redirect › to
 
 ```ts
-readonly to: string;
+readonly to: string | URL;
 ```
 
-The pattern of the target route.
+The pattern of the target route, or a URL of the page's origin.
 
 ### Register
 
@@ -334,11 +346,19 @@ export interface RouteHooks<Pattern extends string = string, Search extends obje
     readonly params?: ParamsParser<Pattern, Params> | undefined;
     readonly load?: ((context: RouteContext<FullPattern, Search, Merge<ParentParams, Params>>) => Data) | undefined;
     readonly preload?: ((context: RouteContext<FullPattern, Search, Merge<ParentParams, Params>>) => unknown) | undefined;
-    readonly redirect?: ((context: RouteContext<FullPattern, Search, Merge<ParentParams, Params>>) => RedirectTarget | Promise<RedirectTarget>) | undefined;
+    readonly guard?: ((context: RouteContext<FullPattern, Search, Merge<ParentParams, Params>>) => void | Promise<void>) | undefined;
 }
 ```
 
 Functions [`route`](#route) calls as a URL is entered. `Pattern` is the route's own, relative one, which `params` parses; the other hooks see the params of `FullPattern`, with the values `ParentParams` parsed.
+
+#### RouteHooks › guard
+
+```ts
+readonly guard?: ((context: RouteContext<FullPattern, Search, Merge<ParentParams, Params>>) => void | Promise<void>) | undefined;
+```
+
+Decides, before the route is shown, whether the user may see it, such as whether they are signed in. To send them elsewhere, throw `redirect()`, whose target replaces the current history entry; to show the route, return. Parents are asked before their children, and nothing is shown until every one has answered. Any other error makes the navigation fail, and the route stays hidden.
 
 #### RouteHooks › load
 
@@ -363,14 +383,6 @@ readonly preload?: ((context: RouteContext<FullPattern, Search, Merge<ParentPara
 ```
 
 Starts loading what the route needs without keeping the result, such as its code, when the mouse rests on a link to it, or the link is touched or focused, and when a navigation enters it. The router does not wait for it. Errors are reported, as uncaught errors are, and never stop a navigation. It may be called more than once for one URL, so let a cache answer the second call, as the module loader does for `import()`. For data the page reads, use `load`.
-
-#### RouteHooks › redirect
-
-```ts
-readonly redirect?: ((context: RouteContext<FullPattern, Search, Merge<ParentParams, Params>>) => RedirectTarget | Promise<RedirectTarget>) | undefined;
-```
-
-Decides, before the route is shown, whether to send the user elsewhere, such as to a sign-in page: return the href to go to, which replaces the current history entry, or `null` or `undefined` to show the route. Parents are asked before their children, and nothing is shown until every one has answered. An error makes the navigation fail, and the route stays hidden.
 
 ### RouteMatch
 
@@ -586,7 +598,7 @@ Calls the `preload` hooks of a route and its parents for a target, as hovering a
 reload(): Promise<boolean>;
 ```
 
-Loads the page on screen again without adding a history entry: runs its routes' `redirect` and `load` hooks again, such as after the app saved what the page shows, and keeps scroll, focus, and the entry's state. A blocker holds it like any other navigation. The browser's own reload, such as the user pressing F5, still loads the document again.
+Loads the page on screen again without adding a history entry: runs its routes' `guard` and `load` hooks again, such as after the app saved what the page shows, and keeps scroll, focus, and the entry's state. A blocker holds it like any other navigation. The browser's own reload, such as the user pressing F5, still loads the document again.
 
 **Returns** — `true` once the page has loaded again, or `false` when it was cancelled, such as by a blocker or a newer navigation. Without the Navigation API, the browser loads the document again, and the promise never settles.
 
@@ -827,14 +839,6 @@ export type PathParamsInput<P extends string> = string extends P ? Readonly<Reco
 ```
 
 Param values accepted to build a path for a pattern: optional params and `*` may be left out, and a named param may be a finite number, written as its decimal string.
-
-### RedirectTarget
-
-```ts
-export type RedirectTarget = string | URL | null | undefined;
-```
-
-Where a `RouteHooks.redirect` sends the user: an href, such as one `href()` built, or nothing.
 
 ### RegisteredRouter
 
