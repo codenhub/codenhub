@@ -195,7 +195,7 @@ Whether to drop the custom properties, `@property`, `@keyframes`, and `@font-fac
 readonly keep?: readonly (string | RegExp)[];
 ```
 
-What to treat as found though no file shows it, each entry one element, class, id, or attribute name written as in a selector: `"table"`, `".prose"`, `"#app"`, or `"[data-theme]"`, or a custom property, as `"--brand"`, which `dropUnreferenced` then keeps, or a regular expression, as `/^modal-/`, which keeps every element, id, attribute, custom property, keyframes, and font family name it matches, and each class of a `css()` stylesheet it matches.
+What to treat as found though no file shows it, each entry one element, class, id, or attribute name written as in a selector: `"table"`, `".prose"`, `"#app"`, or `"[data-theme]"`, or a custom property, as `"--brand"`, which `dropUnreferenced` then keeps, or a regular expression, as `/^modal-/`, which keeps every element, id, attribute, custom property, keyframes, and font family name it matches, and each class of a `css()` stylesheet it matches. Braces give every combination, as `".btn-{primary,danger}"` or `".gap-{x,y}-{0..4}"`, up to 10,000 names per entry. Each class goes to package sources too. A name with `" *"` after it, as `".prose *"`, also keeps every rule in which a space or `>` follows it, whatever comes after.
 
 #### Config › languages
 

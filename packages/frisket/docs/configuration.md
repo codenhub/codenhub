@@ -106,6 +106,28 @@ export default {
 
 Each entry is one name, written as a selector writes it: an element (`table`), a class (`.prose`), an id (`#app`), or an attribute (`[data-theme]`, without a value). An escape reads as in a selector, so `".md\\:flex"` keeps the class `md:flex`, and elements and attributes ignore case. An entry keeps every rule that only it was missing, so `table` keeps `table { … }`, `table td { … }` when a file shows `td`, and every other rule a missing `table` would have dropped. A class goes to the source that claims it, as a class a file names does.
 
+For a class built at runtime, give the parts that vary in braces:
+
+```js
+export default {
+  sources: [css("./src/widgets.css")],
+  keep: [".btn-{primary,danger}", ".col-{1..12}", ".gap-{x,y}-{0..4}"],
+};
+```
+
+That gives both buttons, all twelve columns, and ten gaps, `gap-x-0` through `gap-y-4`. Each name goes to the sources just as if you had written it out, so this works for package sources too. Ranges take integers, count either way, keep leading zeros (`{03..01}`), and take a step as a third number, as `".w-{100..900..100}"` or `".w-{900..100..100}"`. A list can hold another pair of braces, as `".btn-{plain,tone-{1..3}}"`, and an empty choice, as `".btn{,-lg}"`, gives `btn` and `btn-lg`. Write `"\\{"`, `"\\}"`, and `"\\,"` for a literal brace or comma in a name. Unfinished or empty braces, a step that is zero or not a whole number, or more than 10,000 names from one entry, stop the build and name the entry.
+
+For markup written somewhere you cannot list, as an article a CMS puts inside `<div class="prose">`, put ` *` after the name to keep everything inside it:
+
+```js
+export default {
+  sources: [css("./src/widgets.css")],
+  keep: [".prose *"],
+};
+```
+
+That keeps `.prose` and every rule in which a space or `>` follows it, whatever comes after: `.prose h2`, `.prose > ul li`, and `.prose a.footnote` all stay. A `+` or `~` after it is judged as usual, since a sibling is not inside, so `.prose + .aside` still needs a file to show `aside`. What comes before it, as `.dark` in `.dark .prose h2`, is judged as usual too. It works with an element, an id, or an attribute as well, as `"article *"`, and with braces. A package source writes only the classes it is asked about, so it is asked about `prose` alone: name the classes it writes inside in full or with braces, while the elements, ids, and attributes inside are kept for every source.
+
 An entry may also be a regular expression, for names a script adds at runtime, such as Bootstrap's `.modal-backdrop` and `.collapsing`:
 
 ```js
@@ -115,11 +137,11 @@ export default {
 };
 ```
 
-A pattern is tested against each bare name, without `.`, `#`, or `[ ]`, in every role: `/^modal-/` keeps the class `modal-open`, the id `modal-root`, and the attribute `modal-x` alike. It keeps the classes of a [`css(file)`](#a-stylesheet-of-your-own-cssfile) stylesheet, but not of a package source, which claims the words it is asked about rather than listing what it can write; name those in full. Its `g` and `y` flags are ignored.
+A pattern is tested against each bare name, without `.`, `#`, or `[ ]`, in every role: `/^modal-/` keeps the class `modal-open`, the id `modal-root`, and the attribute `modal-x` alike. It keeps the classes of a [`css(file)`](#a-stylesheet-of-your-own-cssfile) stylesheet. A package source claims the words it is asked about without listing what it can write, so name its classes in full or with braces. The pattern's `g` and `y` flags are ignored.
 
 A custom property, as `"--brand"`, keeps it from [`dropUnreferenced`](#dropunreferenced), and a pattern keeps each custom property, keyframes name, and font family it matches there too.
 
-`keep` must be an array of such names and patterns. A whole selector, as `"table td"`, or an attribute with a value, as `"[data-theme=dark]"`, fails naming the entry.
+`keep` must be an array of such names and patterns. A whole selector, as `"table td"` or `".prose > *"`, or an attribute with a value, as `"[data-theme=dark]"`, fails naming the entry.
 
 [CSS frameworks](frameworks/index.md) lists, for Bootstrap and Bulma, the names their scripts add that the framework's stylesheet styles, and which components were tried in a browser.
 

@@ -231,6 +231,24 @@ describe("frisket/vite: an import a source replaces", () => {
     expect(hasRuleFor(css, "alert")).toBe(false);
   });
 
+  it("keeps everything inside an element followed by * in keep, and the classes braces give", async () => {
+    await writeFiles({ "index.html": PAGE(`<button class="btn">Save</button>`), "main.js": `import "fixture-kit";\n` });
+
+    const { css } = await build(undefined, {
+      plugins: [
+        frisket({
+          sources: [kit(`${KIT}article h2 > em{color:navy}article+aside{color:teal}`)],
+          keep: ["article *", ".{card,alert}"],
+        }),
+      ],
+    });
+
+    expect(css).toContain("article h2>em{color:navy}");
+    expect(css).not.toContain("aside");
+    expect(hasRuleFor(css, "card")).toBe(true);
+    expect(hasRuleFor(css, "alert")).toBe(true);
+  });
+
   it("keeps each element a keep pattern matches", async () => {
     await writeFiles({ "index.html": PAGE(`<button class="btn">Save</button>`), "main.js": `import "fixture-kit";\n` });
 

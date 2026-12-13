@@ -6,7 +6,7 @@ import type { Positions } from "./positions.ts";
 import { type LanguageTable, languagesOf, readWith } from "./readers.ts";
 import { REPORT_HEAD } from "./report.ts";
 import { type Config, type Source, stylesheetOf } from "./source.ts";
-import { type Found, type OnDrop, parse, serialize, trimFound, unescapeIdent } from "./tree.ts";
+import { type Found, type Inside, type OnDrop, parse, serialize, trimFound, unescapeIdent } from "./tree.ts";
 import { mentionsIn, UNREFERENCED_KINDS } from "./unreferenced.ts";
 
 /** What every stylesheet the command writes starts with. */
@@ -32,6 +32,8 @@ export interface Shown {
   readonly names: ReadonlySet<string>;
   /** The `keep` patterns, which keep each name they match, in any role; a file shows none. */
   readonly patterns: readonly RegExp[];
+  /** The names `keep` keeps everything inside of, as `.prose *`; a file shows none. */
+  readonly inside?: Inside;
 }
 
 export const NOTHING: Shown = { classes: new Set(), names: new Set(), patterns: [] };
@@ -206,24 +208,176 @@ export async function askAsync<T>(source: Source, call: () => T | Promise<T>): P
    a selector writes it. A class may hold `:`, `.`, and `/`, as `md:px-1.5` does,
    and its escapes are read as a selector's are: `.md\:flex` keeps `md:flex`. */
 const KEEP_ELEMENT = /^[a-z][\w-]*$/i;
-const KEEP_CLASS_OR_ID = /^([.#])([^\s#[\]>+~,(){}"']+)$/;
+const KEEP_CLASS_OR_ID = /^([.#])((?:\\[^\s]|[^\s\\#[\]>+~,(){}"'])+)$/;
 const KEEP_ATTRIBUTE = /^\[\s*([a-z_][\w:.-]*)\s*\]$/i;
 const KEEP_PROPERTY = /^--[\w-]+$/;
+// A name and a `*` after a space, as `.prose *`, which keeps everything inside the name too.
+const KEEP_INSIDE = /^(.*[^\s\\])\s+\*$/;
+/** The most names the braces of one `keep` entry may give. */
+export const MAX_EXPANDED = 10_000;
 
 // Whether `value` is a regular expression, from this realm or another, as a config loaded in a VM context holds.
 function isPattern(value: unknown): value is RegExp {
   return Object.prototype.toString.call(value) === "[object RegExp]";
 }
 
+/* An entry's text read for braces: runs of text, each pair of braces a list of
+   choices, and an integer range, as `{1..12}`, with a step if given, as
+   `{100..900..100}`. A backslash and the character
+   after it stay text, for the selector reader to unescape. */
+type Part =
+  | string
+  | { readonly choices: readonly Part[][] }
+  | { readonly from: bigint; readonly to: bigint; readonly step: bigint; readonly width: number };
+
+// Its step's sign is ignored, as Tailwind CSS's `@source inline` ignores it: the ends give the direction.
+const RANGE = /^(-?\d+)\.\.(-?\d+)(?:\.\.(.*))?$/;
+
+function readBraces(text: string): Part[] {
+  let at = 0;
+
+  // Reads parts to the end, or, inside braces, to the `,` or `}` that ends a choice.
+  const readChoice = (isInside: boolean): Part[] => {
+    const parts: Part[] = [];
+    let run = "";
+
+    while (at < text.length) {
+      const char = text[at]!;
+
+      if (char === "\\") {
+        run += text.slice(at, at + 2);
+        at += 2;
+      } else if (char === "{") {
+        const open = at;
+
+        at++;
+        const choices = [readChoice(true)];
+
+        while (text[at] === ",") {
+          at++;
+          choices.push(readChoice(true));
+        }
+        if (text[at] !== "}") {
+          throw new Error("has a { that is never closed");
+        }
+        at++;
+        parts.push(run, rangeOrChoices(text.slice(open + 1, at - 1), choices));
+        run = "";
+      } else if (isInside && (char === "," || char === "}")) {
+        break;
+      } else if (char === "}") {
+        throw new Error("has a } that closes nothing");
+      } else {
+        run += char;
+        at++;
+      }
+    }
+    parts.push(run);
+
+    return parts.filter((part) => part !== "");
+  };
+
+  return readChoice(false);
+}
+
+// A pair of braces with no comma holds a range, as `{1..12}` or `{0..100..25}`, or is a mistake.
+function rangeOrChoices(inner: string, choices: Part[][]): Part {
+  if (choices.length > 1) {
+    return { choices };
+  }
+
+  const range = RANGE.exec(inner);
+
+  if (range === null) {
+    throw new Error(`has {${inner}}, which is neither choices, as {a,b}, nor a range of integers, as {1..12}`);
+  }
+
+  const [from, to, step] = [range[1]!, range[2]!, range[3] ?? "1"];
+
+  if (!/^-?\d+$/.test(step) || BigInt(step) === 0n) {
+    throw new Error(`has {${inner}}, whose step is not a whole number other than zero, as {0..100..25}`);
+  }
+
+  // A leading zero, as in `{01..10}`, pads every number to the longer end's width.
+  const isPadded = /^-?0\d/.test(from) || /^-?0\d/.test(to);
+
+  return {
+    from: BigInt(from),
+    to: BigInt(to),
+    step: step.startsWith("-") ? -BigInt(step) : BigInt(step),
+    width: isPadded ? Math.max(from.length, to.length) : 0,
+  };
+}
+
+function countOf(parts: readonly Part[]): bigint {
+  let count = 1n;
+
+  for (const part of parts) {
+    if (typeof part === "string") {
+      continue;
+    }
+    count *=
+      "choices" in part
+        ? part.choices.reduce((sum, choice) => sum + countOf(choice), 0n)
+        : (part.to > part.from ? part.to - part.from : part.from - part.to) / part.step + 1n;
+  }
+
+  return count;
+}
+
+function expandParts(parts: readonly Part[]): string[] {
+  let results = [""];
+
+  for (const part of parts) {
+    let options: string[];
+
+    if (typeof part === "string") {
+      options = [part];
+    } else if ("choices" in part) {
+      options = part.choices.flatMap(expandParts);
+    } else {
+      const step = part.to >= part.from ? part.step : -part.step;
+      const isPast = (number: bigint) => (step > 0n ? number > part.to : number < part.to);
+
+      options = [];
+      for (let number = part.from; !isPast(number); number += step) {
+        const digits = (number < 0n ? -number : number).toString().padStart(part.width - (number < 0n ? 1 : 0), "0");
+
+        options.push(number < 0n ? `-${digits}` : digits);
+      }
+    }
+    results = results.flatMap((head) => options.map((option) => head + option));
+  }
+
+  return results;
+}
+
+/* Every name an entry's braces give, in order, as `.btn-{primary,danger}` gives
+   `.btn-primary` and `.btn-danger`, or an error saying what is wrong with them. */
+function expandBraces(entry: string): string[] {
+  const parts = readBraces(entry);
+
+  if (countOf(parts) > BigInt(MAX_EXPANDED)) {
+    throw new Error(`gives more than ${MAX_EXPANDED.toLocaleString("en-US")} names`);
+  }
+
+  return expandParts(parts);
+}
+
 /**
  * What the `keep` option shows, as a file would show it, or an error naming the first entry
- * that is not one element, class, id, attribute, or custom property name, or a regular expression. `label` names
- * the configuration.
+ * that is not one element, class, id, attribute, or custom property name, a name and a `*` after
+ * it, or a regular expression, once its braces are expanded. `label` names the configuration.
  */
-export function shownByKeep(keep: readonly (string | RegExp)[], label: string): Shown {
+export function shownByKeep(keep: readonly (string | RegExp)[], label: string): Shown & { inside: Inside } {
   const classes = new Set<string>();
   const names = new Set<string>();
+  const inside = new Set<string>();
   const patterns: RegExp[] = [];
+  const refuse = (entry: unknown, name?: string): Error =>
+    new Error(
+      `${label}: keep holds ${JSON.stringify(entry)}, ${name === undefined ? "which" : `whose ${JSON.stringify(name)}`} is not one element, class, id, attribute, or custom property name; write each as "table", ".prose", "#app", "[data-theme]", or "--brand", with " *" after it to keep everything inside it too, as ".prose *", or as a pattern, as /^modal-/.`,
+    );
 
   for (const entry of keep) {
     if (isPattern(entry)) {
@@ -231,36 +385,65 @@ export function shownByKeep(keep: readonly (string | RegExp)[], label: string): 
       patterns.push(new RegExp(entry.source, entry.flags.replaceAll(/[gy]/g, "")));
       continue;
     }
+    if (typeof entry !== "string") {
+      throw refuse(entry);
+    }
 
-    const trimmed = typeof entry === "string" ? entry.trim() : "";
-    const marked = KEEP_CLASS_OR_ID.exec(trimmed);
-    const attribute = KEEP_ATTRIBUTE.exec(trimmed)?.[1];
+    let expanded: string[];
 
-    if (KEEP_PROPERTY.test(trimmed)) {
-      names.add(trimmed);
-    } else if (KEEP_ELEMENT.test(trimmed)) {
-      names.add(`<${trimmed.toLowerCase()}`);
-    } else if (marked?.[1] === ".") {
-      classes.add(unescapeIdent(marked[2]!));
-    } else if (marked?.[1] === "#") {
-      names.add(`#${unescapeIdent(marked[2]!)}`);
-    } else if (attribute !== undefined) {
-      names.add(`[${attribute.toLowerCase()}`);
-    } else {
-      throw new Error(
-        `${label}: keep holds ${JSON.stringify(entry)}, which is not one element, class, id, attribute, or custom property name; write each as "table", ".prose", "#app", "[data-theme]", or "--brand", or as a pattern, as /^modal-/.`,
-      );
+    try {
+      expanded = expandBraces(entry.trim());
+    } catch (error) {
+      throw new Error(`${label}: keep holds ${JSON.stringify(entry)}, which ${(error as Error).message}.`, {
+        cause: error,
+      });
+    }
+
+    for (const result of expanded) {
+      const marked = markOf(result);
+
+      if (marked === undefined) {
+        throw refuse(entry, result === entry.trim() ? undefined : result);
+      }
+      if (marked.startsWith(".")) {
+        classes.add(marked.slice(1));
+      } else {
+        names.add(marked);
+      }
+      if (KEEP_INSIDE.test(result)) {
+        inside.add(marked);
+      }
     }
   }
 
-  return { classes, names, patterns };
+  return { classes, names, patterns, inside };
+}
+
+/* A name as `Shown` marks it, `.` before a class, or nothing for a string that
+   is not one name, or one and a `*` after it. */
+function markOf(entry: string): string | undefined {
+  const named = KEEP_INSIDE.exec(entry)?.[1] ?? entry;
+  const marked = KEEP_CLASS_OR_ID.exec(named);
+  const attribute = KEEP_ATTRIBUTE.exec(named)?.[1];
+
+  if (KEEP_PROPERTY.test(named)) {
+    return named === entry ? named : undefined;
+  }
+  if (KEEP_ELEMENT.test(named)) {
+    return `<${named.toLowerCase()}`;
+  }
+  if (marked !== null) {
+    return `${marked[1]}${unescapeIdent(marked[2]!)}`;
+  }
+
+  return attribute === undefined ? undefined : `[${attribute.toLowerCase()}`;
 }
 
 /**
  * The elements, ids, and attributes the project's files name, from their names marked as
  * {@link Shown} marks them, with those a `keep` pattern matches.
  */
-export function foundIn(names: ReadonlySet<string>, patterns: readonly RegExp[] = []): Found {
+export function foundIn(names: ReadonlySet<string>, patterns: readonly RegExp[] = [], inside?: Inside): Found {
   const has = (marked: string, name: string): boolean =>
     names.has(marked) || patterns.some((pattern) => pattern.test(name));
 
@@ -268,6 +451,7 @@ export function foundIn(names: ReadonlySet<string>, patterns: readonly RegExp[] 
     elements: { has: (name) => has(`<${name}`, name) },
     ids: { has: (name) => has(`#${name}`, name) },
     attributes: { has: (name) => has(`[${name}`, name) },
+    inside,
   };
 }
 
@@ -283,9 +467,11 @@ export async function cssOf(
   onDrop?: OnDrop,
   positions?: Positions,
 ): Promise<string> {
-  const stylesheet = onDrop === undefined && positions === undefined ? undefined : stylesheetOf(source);
+  const stylesheet = stylesheetOf(source);
   const css = await askAsync(source, () =>
-    stylesheet === undefined ? source.css(classes, entry) : stylesheet.cssReporting(classes, onDrop, positions?.pass()),
+    stylesheet === undefined
+      ? source.css(classes, entry)
+      : stylesheet.cssFor(classes, found.inside, onDrop, positions?.pass()),
   );
 
   if (typeof css !== "string") {

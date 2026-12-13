@@ -45,7 +45,17 @@ export interface Found {
   readonly elements: ClassSet;
   readonly ids: ClassSet;
   readonly attributes: ClassSet;
+  /** The names everything inside of requires nothing, marked as in {@link Inside}. */
+  readonly inside?: Inside;
 }
+
+/**
+ * The names everything inside of is kept, as `keep: [".prose *"]` names them: each marked with
+ * its role, as `.prose`, `<article`, `#cms`, and `[data-cms`, with element and attribute names in
+ * lowercase. In a selector where a compound holding one is followed by a descendant or child
+ * combinator, what comes after that combinator requires nothing.
+ */
+export type Inside = ReadonlySet<string>;
 
 // Whether a selector's class, element, id, or attribute name is found. A role a judge leaves out requires nothing.
 interface Judge {
@@ -53,14 +63,17 @@ interface Judge {
   readonly element?: (name: string) => boolean;
   readonly id?: (name: string) => boolean;
   readonly attribute?: (name: string) => boolean;
+  // The names after which, past a descendant or child combinator, nothing is required.
+  readonly inside?: Inside;
   // For a judge that records what is missing: forgets what was recorded since `at`, once an `:is()` matched without it.
   readonly forgetSince?: (at: number) => void;
   readonly recorded?: () => number;
 }
 
-const byClasses = (used: ClassSet): Judge => ({ class: (name) => used.has(name) });
+const byClasses = (used: ClassSet, inside?: Inside): Judge => ({ class: (name) => used.has(name), inside });
 
 const byFound = (found: Found): Judge => ({
+  inside: found.inside,
   element: (name) => ALWAYS.has(name.toLowerCase()) || found.elements.has(name.toLowerCase()),
   id: (name) => found.ids.has(name),
   attribute: (name) => SET_BY_BROWSER.has(name.toLowerCase()) || found.attributes.has(name.toLowerCase()),
@@ -368,6 +381,17 @@ export function canMatch(selector: string, used: ClassSet, onClass?: (name: stri
 /* `isThorough` judges every name even once one is missing, so a judge that
    records sees them all. */
 function matches(selector: string, judge: Judge, onClass?: (name: string) => void, isThorough = false): boolean {
+  const free = judge.inside === undefined || judge.inside.size === 0 ? undefined : freeFrom(selector, judge.inside);
+
+  if (free !== undefined) {
+    // What comes after requires nothing, though `onClass` still sees its classes.
+    if (onClass !== undefined) {
+      matches(selector.slice(free), {}, onClass);
+    }
+
+    return !excludesItself(selector) && matches(selector.slice(0, free), judge, onClass, isThorough);
+  }
+
   let isMatch = !excludesItself(selector);
   const isStopping = onClass === undefined && !isThorough;
 
@@ -457,6 +481,123 @@ function matches(selector: string, judge: Judge, onClass?: (name: string) => voi
   }
 
   return isMatch;
+}
+
+// The characters that start a combinator, or the whitespace around one.
+const COMBINATOR = " \t\n\r\f>+~";
+
+/* A selector's compounds at the top level, each with where it ends and the
+   combinator after it: " " for a descendant, ">", "+", or "~", and "" for the last. */
+function compoundsOf(selector: string): { text: string; end: number; combinator: string }[] {
+  const compounds: { text: string; end: number; combinator: string }[] = [];
+  let from = 0;
+
+  while (from < selector.length) {
+    const end = findTop(selector, from, selector.length, COMBINATOR);
+    let combinator = "";
+    let next = end;
+
+    // Past the whitespace, comments, and combinator to the next compound.
+    while (next < selector.length) {
+      const char = selector[next]!;
+
+      if (char === "/" && selector[next + 1] === "*") {
+        next = skipInert(selector, next);
+      } else if (/\s/.test(char)) {
+        combinator ||= " ";
+        next++;
+      } else if (">+~".includes(char)) {
+        combinator = char;
+        next++;
+      } else {
+        break;
+      }
+    }
+    if (end > from) {
+      compounds.push({ text: selector.slice(from, end), end, combinator: next < selector.length ? combinator : "" });
+    }
+    from = Math.max(next, end + 1);
+  }
+
+  return compounds;
+}
+
+/* Where the part of `selector` that requires something ends: the end of the
+   first compound that holds one of `inside`'s names and is followed by a
+   descendant or child combinator, or none. */
+function freeFrom(selector: string, inside: Inside): number | undefined {
+  return compoundsOf(selector).find(
+    (compound) => (compound.combinator === " " || compound.combinator === ">") && holdsInside(compound.text, inside),
+  )?.end;
+}
+
+/* Whether a compound holds one of `inside`'s names itself, or in an `:is()` or
+   `:where()` one of whose selectors ends in a compound that does, as the
+   `:is(.prose)` a nested rule's parent becomes. */
+function holdsInside(compound: string, inside: Inside): boolean {
+  for (let i = 0; i < compound.length; i++) {
+    const next = skipInert(compound, i);
+
+    if (next !== i) {
+      i = next - 1;
+      continue;
+    }
+
+    const char = compound[i]!;
+
+    if (char === "\\") {
+      i++;
+    } else if (char === "[") {
+      const close = findTop(compound, i + 1, compound.length, "]");
+      const name = attributeName(compound.slice(i + 1, close));
+
+      if (name !== undefined && inside.has(`[${name.toLowerCase()}`)) {
+        return true;
+      }
+      i = close;
+    } else if (char === "." || char === "#") {
+      const raw = IDENT.exec(compound.slice(i + 1))?.[0];
+
+      if (raw !== undefined) {
+        if (inside.has(`${char}${unescapeIdent(raw)}`)) {
+          return true;
+        }
+        i += raw.length;
+      }
+    } else if (char === ":") {
+      const pseudo = /^::?([\w-]+)(\()?/.exec(compound.slice(i));
+
+      if (pseudo?.[2] !== undefined) {
+        const open = i + pseudo[0].length;
+        const close = findTop(compound, open, compound.length, ")");
+
+        if (
+          (pseudo[1] === "is" || pseudo[1] === "where") &&
+          splitTop(compound.slice(open, close), ",").some((branch) => {
+            const last = compoundsOf(branch).at(-1);
+
+            return last !== undefined && holdsInside(last.text, inside);
+          })
+        ) {
+          return true;
+        }
+        i = close;
+      } else if (pseudo !== null) {
+        i += pseudo[0].length - 1;
+      }
+    } else {
+      const raw = IDENT.exec(compound.slice(i))?.[0];
+
+      if (raw !== undefined) {
+        i += raw.length - 1;
+        if (compound[i + 1] !== "|" && inside.has(`<${unescapeIdent(raw).toLowerCase()}`)) {
+          return true;
+        }
+      }
+    }
+  }
+
+  return false;
 }
 
 /* Whether a compound of the selector requires a simple selector its own
@@ -601,6 +742,21 @@ export function purgeReporting(nodes: readonly Node[], used: ClassSet, onDrop?: 
 }
 
 /**
+ * {@link purge}, with nothing required after a compound that holds one of `inside`'s names and a
+ * descendant or child combinator, telling `onDrop`, when given, each selector it removes, and
+ * `edits` what it changed.
+ */
+export function purgeWithin(
+  nodes: readonly Node[],
+  used: ClassSet,
+  inside: Inside,
+  onDrop?: OnDrop,
+  edits?: Edits,
+): Node[] {
+  return purgeIn(nodes, byClasses(used, inside), undefined, onDrop, edits);
+}
+
+/**
  * Told of each selector a trim removes, as written, and the names it lacks, as a selector
  * writes them (`.card`, `table`, `#main`, `[data-state]`); none when it can never match.
  */
@@ -621,6 +777,7 @@ function missingIn(selector: string, judge: Judge): string[] {
       return isFound;
     };
   const recording: Judge = {
+    inside: judge.inside,
     recorded: () => missing.length,
     forgetSince: (at) => missing.splice(at),
     ...(judge.class && { class: noting("class", classSelector) }),
