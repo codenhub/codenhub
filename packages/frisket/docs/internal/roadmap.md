@@ -14,7 +14,7 @@ scope: Where `frisket` is going, what its next release holds, and what it does n
 
 **The CSS trimmer that does not break your pages, in every build a project runs; sources stay the advanced route.** `frisket` presents itself as a trimmer of its own, not as the build behind this repository's packages: a project with Bootstrap, Bulma, or a stylesheet of its own is the first user to serve, and the README, the package description, and the documentation overview lead with that user. What sets `frisket` apart there is that it does not break pages: it reads each file by its language, and it judges nesting, escaped class names, `:has()`, and selectors that can never match correctly, where the common trimmer, PurgeCSS, drops the rules of `.sm\:flex` and `.w-1\/2` with its default extractor and keeps a selector that can never match, such as `.btn:not(.btn)`. Being correct is not enough on its own: a project picks a trimmer that runs where it builds, with a command finished enough to use without a second tool, and with evidence it can check. So the gaps that keep a PurgeCSS user from moving are named below, and so are the build tools, the command, and the comparison that make the case.
 
-Sources already generate CSS, as `@codenhub/styles` writes its utilities through one. Rejected for now: **competing as a generator engine**, as UnoCSS does, which needs an ecosystem of sources and presets that no project outside this repository has yet written. It stays open, under [Later / Possible](#later--possible).
+Sources already generate CSS, as `@codenhub/styles` writes its utilities through one. Competing as a generator engine, as UnoCSS does, is [not planned](#not-planned).
 
 The next minor release carries all of the following, as [Versioning](../../../../docs/specs/packages-lifecycle.md#versioning) asks of planned work:
 
@@ -32,24 +32,37 @@ The next minor release carries all of the following, as [Versioning](../../../..
 - **A command with no config**: `frisket build bootstrap.css -c "templates/**/*.html" -o app.css`, each stylesheet named on the command line trimmed as `css(file)` would be, for the first try and the one-off trim.
 - **The source-author helpers apart**: the tree, the tree-shaker, `findClasses`, and the rule writers move to `frisket/source`, so the root export holds only what a project's configuration and scripts use.
 - **A build from text in memory**: `build()` taking files and stylesheets as text, for a tool or a test that has no files on disk to point it at.
+- **Class names read whole**: a class whose name holds brackets, parentheses, `!`, `@`, or a letter outside ASCII, as `.w-[10px]` or `.café`, is found where it stands rather than split into words that miss it ([#969](https://github.com/codenhub/codenhub/issues/969)).
+- **More template languages read by role**: EJS, Jinja, Razor, Mustache, JSP, Go templates, HEEx, and EEx.
+- **Choosing how a file is read**: a `languages` option that reads an ending as a built-in language, as `".tpl": "HTML"`, or with a reader the project writes, as one for Pug.
+- **`keep` that names many classes at once**: brace expansion, as `.btn-{primary,secondary}` and `.col-{1..12}`, and everything inside an element, as `.prose *`, for the content a CMS writes.
+- **Choosing which kinds `dropUnreferenced` drops**, as `dropUnreferenced: ["keyframes", "font-face"]`, beside `true`. The same option takes the list, so no config breaks, and there is no `"all"`: `true` already means it, and an `"all"` that grows with each kind `frisket` learns, as `@counter-style` or `@position-try`, would drop CSS a project never chose on an upgrade.
+- **Why a rule was kept or removed**: `frisket why <name or selector>` shows, for each name, the files that showed it, or the `keep` entry or source that claimed it, and for each rule whether it stayed and which names it lacked. A stylesheet larger than expected is a more common question than a missing rule, and the report answers only the second.
+- **A check against built pages**: `frisket check --pages <glob>` reports each removed selector an element of the built pages matches, for a project that builds HTML, as a static site or rendered templates. It tests the trim rather than choosing rules, so the dev server and the plugins still trim before any page exists, and it catches what reading source files misses: a component inside `node_modules`, a CMS's HTML, a class a script builds. It loads an HTML parser and a selector matcher as optional peers, which [Trimming CSS](../../../../docs/specs/css-trim.md#what-a-file-shows) rejects for reading files and accepts for checking alone.
+- **The PostCSS plugin trims the stylesheet it is given** when that file is listed as `css(file)`, not only the stylesheets it imports, so a Next.js or webpack project lists its own CSS as it lists a framework's.
+- **Source maps from the plugins** that point at the lines a project wrote, in Vite's dev server and in PostCSS.
+- **Readable output when not minifying**: one declaration per line, no gaps where rules were dropped, and a notice when a stylesheet leaves a block unclosed.
+- **PostCSS 8.1 as the floor** of the PostCSS plugin, which does nothing on 8.0 ([#972](https://github.com/codenhub/codenhub/issues/972)).
 
 ## Toward 1.0
 
 1.0 makes the trimmer stable: the configuration, the command and its options, the Vite and PostCSS plugins and how they deliver CSS, and `build()`. A project that only trims stylesheets then upgrades within a major without reading the changelog for breaks.
 
-`frisket/source` stays experimental after 1.0: the `Source` interface and the helpers can change in a minor release, and a package that writes a source caps its peer range at the next minor. Rejected: holding 1.0 until the source interface is settled, which ties the trimmer's stability to the generator work under [Later / Possible](#later--possible) that no project outside this repository has asked for; and stabilizing both together, which would freeze an interface only two packages, both in this repository, have written against.
+`frisket/source` stays experimental after 1.0: the `Source` interface and the helpers can change in a minor release, and a package that writes a source caps its peer range at the next minor. Rejected: holding 1.0 until the source interface is settled, which ties the trimmer's stability to generator work that no project outside this repository has asked for; and stabilizing both together, which would freeze an interface only two packages, both in this repository, have written against.
 
 ## Later / Possible
 
-- **A generator engine**, once the trimmer is stable: sources a project picks from without writing one, variants a source configures rather than the fixed list of [CSS packages](../../../../docs/specs/css-packages.md#variants), and a way to see which source wrote which rule.
-- **Choosing which kinds `dropUnreferenced` drops**, as `dropUnreferenced: ["keyframes", "variables"]`, beside `true`, once a project asks to drop one kind and not another. The same option takes the list, so no config breaks, and there is no `"all"`: `true` already means it, and an `"all"` that grows with each kind `frisket` learns, as `@counter-style` or `@position-try`, would drop CSS a project never chose on an upgrade.
-- **A plugin of its own for a build tool**, built on `build()`, once a project shows a case neither the Vite nor the PostCSS plugin serves, as [CSS build → Build tools](../../../../docs/specs/css-build.md#build-tools) records.
-- **Presets of `keep` entries**, as `keep: presets.bootstrap`, if projects ask for more than the framework pages give. A preset is an export to keep in step with every release of the framework it names.
+Nothing at present: the planned work is all in the next release.
 
 ## Not Planned
 
 - **A Node.js floor below the `.node-floor` line.** [Node.js support](../../../../docs/specs/packages-lifecycle.md#nodejs-support) rejects the oldest maintained LTS as a floor, for a second CI runtime in every run, and Node.js 22 reaches its end of life in April 2027.
 - **Lightning CSS as a dependency**, which [CSS build](../../../../docs/specs/css-build.md#minifying) rejects for a native binary in every install.
+- **A generator engine**, as UnoCSS is: sources a project picks from without writing one, and variants a source configures. It needs an ecosystem of sources and presets that no project outside this repository has written, and every preset is an interface to keep across releases. `frisket/source` stays for a package that writes its own source, as `@codenhub/styles` and `@codenhub/icons` do.
+- **A plugin of its own for webpack, Rollup, or another build tool.** The Vite and PostCSS plugins reach every tool [CSS build → Build tools](../../../../docs/specs/css-build.md#build-tools) lists, and `build()` lets a tool's own plugin call `frisket`; each plugin of its own is one more surface to test against every release of its tool, for no project it serves that those two do not.
+- **Presets of `keep` entries**, as `keep: presets.bootstrap`. A preset is an export to keep in step with every release of the framework it names, and the framework pages, with brace expansion and `.prose *`, already give a project the entries in a few lines it can read and change.
+- **Trimming every stylesheet the PostCSS plugin is given**, as PurgeCSS's PostCSS plugin does. It trims CSS a project never chose to trim, such as a widget's stylesheet whose classes a script adds, while listing a stylesheet as `css(file)` costs one line.
+- **A blocklist**, as PurgeCSS's `blocklist`, that removes rules whose classes a file shows. It breaks the page that uses them, the one failure `frisket` is built to avoid, and a class a project wants gone is removed from its files instead.
 
 ## References
 
