@@ -9,6 +9,7 @@ import type { FileEvent, ProjectScan } from "../plugins/scan.ts";
 import type { Positions } from "../positions.ts";
 import { rebase } from "../rebase.ts";
 import { collectInto, type DroppedSelector, reportOf, writeReport } from "../report.ts";
+import type { Kept } from "../savings.ts";
 import { loadStylesheets, type Source, stylesheetOf } from "../source.ts";
 import { type Dropped, dropUnreferenced, type UnreferencedKind } from "../unreferenced.ts";
 import { sourceMap } from "./map.ts";
@@ -71,6 +72,8 @@ export class Builder {
   readonly #annotations = new Map<string, string>();
   // For the report: the selectors each source last dropped, and what `dropUnreferenced` last dropped.
   readonly #droppedBy = new Map<Source, DroppedSelector[]>();
+  // How much of each plain stylesheet its last write kept.
+  readonly #kept = new Map<Source, Kept>();
   #unreferenced: readonly Dropped[] = [];
   // What a failed write changed, so the next write that succeeds still reports it.
   readonly #changed: Written = { files: [], modules: [] };
@@ -134,6 +137,11 @@ export class Builder {
   }
 
   // Every file the project's classes were read from.
+  /** How much of each plain stylesheet the last write kept, in the order of `sources`. */
+  kept(): Kept[] {
+    return this.#options.claims.sources.flatMap((source) => this.#kept.get(source) ?? []);
+  }
+
   files(): string[] {
     return this.#options.scan.files();
   }
@@ -259,9 +267,17 @@ export class Builder {
         this.#changed.modules.push(target.id);
       }
     }
-    for (const { source, classes, selectors } of written) {
+    for (const { source, classes, selectors, targets: own } of written) {
       this.#writtenFor.set(source, classes);
       this.#droppedBy.set(source, selectors);
+
+      const sheet = stylesheetOf(source);
+      // Every import of a stylesheet gets the same rules, so the first tells. Only a build logs it, which maps nothing.
+      const [first] = own;
+
+      if (sheet !== undefined && first !== undefined) {
+        this.#kept.set(source, { file: sheet.file, before: sheet.bytes(), after: Buffer.byteLength(first.css) });
+      }
     }
     if (report !== undefined && written.length > 0) {
       await this.#writeReport(report);

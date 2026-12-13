@@ -643,6 +643,8 @@ Inside a script, `frisket` is on the path already; outside one, `npx frisket` ru
 
 On success it prints the output's full path and size on one line, `/home/me/site/static/app.css 4127 bytes`, and exits with `0`. With a [report](docs/configuration.md#report), a second line gives its path and what was removed: `/home/me/site/frisket-report.json: Dropped 812 selectors and 34 custom properties.`
 
+Then each plain stylesheet gets a line saying how much of it the trim kept, named from the folder the command runs in: `assets/site.css: kept 5210 of 48900 bytes, 89% trimmed`. Both sizes are before minifying, the first with each [`@compose`](docs/composing.md) expanded, so the share is what the trim removed, not what the minifier saved. A package's source prints no such line, since it generates its CSS and has no original to compare with.
+
 ## Why a rule stayed or went
 
 Your site hasn't a single dropdown. What's that dropdown rule doing in the luggage? Ask about the class, with the same inputs you gave `build`:
@@ -1010,6 +1012,8 @@ A `css(file)` source reads its stylesheet again when it changes, and the plugin 
 
 The plugin [warns about an unclosed block](docs/troubleshooting.md#a-block-is-never-closed) through Vite's logger when it reads a `css(file)` stylesheet, including when you edit it.
 
+After a build, the plugin logs how much of each `css(file)` stylesheet it kept, once however many environments the build has, through Vite's logger: `frisket/vite: src/site.css: kept 5210 of 48900 bytes, 89% trimmed`. The sizes are before Vite minifies, as [the command](docs/command.md) prints them. The dev server logs nothing, since it trims again on every change.
+
 ### `vite build --watch`
 
 A watching build follows every file the plugin read, so changing or deleting one rebuilds with the new classes, even a file no module imports, such as a template. A file created under the root while the build runs is read at the next rebuild, but creating it does not start one: save any file the build follows, or restart.
@@ -1106,6 +1110,8 @@ export default {
 The trimmed rules keep their relative `@import` and `url()` paths reaching the same files, rewritten from the importing stylesheet's folder. That needs PostCSS to know which file it is processing, which every bundler tells it; with the PostCSS API, pass `from`.
 
 When you enable source maps in PostCSS, for example with `map: { inline: false }` in `process()`, rules and declarations from `css("./src/widgets.css")` point to their original lines and columns in `src/widgets.css`. A rule produced by `@compose` points to the rule that asked for it. PostCSS controls whether the map includes the original stylesheet. Sources that generate CSS from code have no original stylesheet to map.
+
+Unlike [the command](docs/command.md) and the [Vite plugin](docs/vite.md), this plugin does not say how much of each stylesheet it kept: PostCSS gives a plugin only warnings to speak through, which tools such as Next.js show as problems to fix. Run `frisket build` with the same config to see the figures.
 
 A source with a stylesheet of its own, such as `@codenhub/icons`, has its CSS appended to the end of each stylesheet that imports the import it follows, `@codenhub/icons` there. Import it from one stylesheet, and its CSS arrives once.
 

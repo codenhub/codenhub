@@ -127,6 +127,8 @@ interface Stylesheet {
    */
   cssFor(found: ReadonlySet<string>, inside: Inside | undefined, onDrop: OnDrop | undefined, edits?: Edits): string;
   positions(): Positions;
+  /** Its size in bytes before trimming, with each `@compose` expanded, to compare the trimmed copy with. */
+  bytes(): number;
 }
 
 // Each `css()` source's stylesheet, and how to have it read the file again; the command and the plugins use it.
@@ -244,6 +246,7 @@ export function css(file: string, options: CssOptions = {}): Source {
     cssFor(found, inside, onDrop, edits) {
       return serialize(purgeWithin(read(), found, inside ?? new Set(), onDrop, edits));
     },
+    bytes: () => Buffer.byteLength(serialize(read())),
   });
 
   return source;
