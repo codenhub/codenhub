@@ -1084,7 +1084,7 @@ describe("guard", () => {
     });
     start();
     await expect(router.navigate("/admin" as never)).rejects.toMatchObject({ code: "router.invalid_target" });
-    expect(navigation.historyUrls.some((url) => url.startsWith("https://evil.test"))).toBe(false);
+    expect(navigation.historyUrls.map((url) => new URL(url).origin)).not.toContain("https://evil.test");
   });
 
   it("fails the navigation with any other error a guard throws", async () => {
