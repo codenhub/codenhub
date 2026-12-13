@@ -297,6 +297,28 @@ describe("frisket/postcss: a plain stylesheet", () => {
     expect(report.summary).toBe("Dropped 2 selectors and 1 custom property.");
   });
 
+  it("trims each of two stylesheets run at once with its own text, as a bundler runs them", async () => {
+    const app = '@import "./vendor/widgets.css";';
+    await writeFiles({
+      "index.html": '<p class="widget"></p>',
+      "src/app.css": app,
+      "src/vendor/widgets.css": ".widget{color:red}.gadget{color:red}",
+    });
+    const plugin = frisket({ sources: [cssFile("src/vendor/widgets.css")] });
+    const processor = postcss([plugin]);
+
+    // The listed file as an earlier plugin left it, and the stylesheet that imports it as it reads on disk.
+    const [own, importer] = await Promise.all([
+      processor.process(".widget{color:blue}.gadget{color:blue}", {
+        from: path.join(project, "src", "vendor", "widgets.css"),
+      }),
+      processor.process(app, { from: path.join(project, "src", "app.css") }),
+    ]);
+
+    expect(own.css).toBe(".widget{color:blue}");
+    expect(importer.css).toBe(".widget{color:red}");
+  });
+
   it("is trimmed where a stylesheet imports it, by a path relative to that stylesheet", async () => {
     await writeFiles({ "index.html": `<p class="widget">Hi</p>`, "src/vendor/widgets.css": WIDGETS });
 
