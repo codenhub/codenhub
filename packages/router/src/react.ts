@@ -263,8 +263,20 @@ const useActiveRoute = <P extends string>(pattern: P, caller: string): ActiveRou
           ...options,
           params: leaf.params,
           hash: location.hash,
-          search: (current: Readonly<Record<string, unknown>>) =>
-            typeof next === "function" ? next(current) : { ...current, ...next },
+          search: (current: Readonly<Record<string, unknown>>) => {
+            if (typeof next !== "function") {
+              return { ...current, ...next };
+            }
+            // The function is typed by this route, so it gets this route's values, which a child may
+            // override with another type; the values only routes below it read are kept as they are.
+            const own = match.search;
+            const result = next(own);
+            // Keys keep their order in the URL; a key of this route the function leaves out is dropped.
+            const kept = Object.entries(current).filter(
+              ([key]) => !Object.hasOwn(own, key) || Object.hasOwn(result, key),
+            );
+            return Object.assign(Object.fromEntries(kept), result);
+          },
         });
       },
     };

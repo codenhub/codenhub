@@ -52,7 +52,7 @@ function NoteFilter() {
 
 Called from a layout, as here, it keeps the page below the layout: typing in the filter on `/notes/42` stays on `/notes/42`. `replace: true` keeps the filter from adding a history entry per keystroke, and the input keeps its focus, since the path does not change. A value set to `undefined` is removed, and one set to its default is left out of the URL.
 
-Give it a function to compute the next values from the current ones, such as a page counter on a list whose `search` function reads `page` as a number:
+Give it a function to compute the next values from the current ones, such as a page counter on a list whose `search` function reads `page` as a number. The function receives the values of the route whose hook it came from, and values only the routes below it read stay as they are:
 
 ```tsx
 const { setSearch } = useRoute("/notes");

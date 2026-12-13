@@ -205,6 +205,33 @@ describe("useRoute and useMatch", () => {
     ]);
   });
 
+  it("gives a search function the values of the route that calls it, keeping those only routes below it read", async () => {
+    let fromLayout: { setSearch: (update: unknown) => Promise<boolean> } | undefined;
+    const Layout = (): ReactNode => {
+      fromLayout = useRoute("/p" as never) as never;
+      return createElement(Outlet);
+    };
+    provide([
+      route("/p", {
+        component: Layout,
+        search: (params) => ({ page: Number(params.get("page") ?? 1) }),
+        children: [
+          route("/c", {
+            component: () => null,
+            search: (params) => ({ page: `child ${params.get("page") ?? ""}`, view: params.get("view") ?? "list" }),
+          }),
+        ],
+      }),
+    ]);
+    await go("/p/c?page=2&view=grid");
+    let done: Promise<boolean> = Promise.resolve(false);
+    await act(async () => {
+      done = fromLayout!.setSearch((search: { page: number }) => ({ page: search.page + 1 }));
+    });
+    expect(await done).toBe(true);
+    expect(navigation.currentEntry.url).toBe("https://app.test/p/c?page=3&view=grid");
+  });
+
   it("throws router.inactive_route from useRoute, and returns null from useMatch, for a route that is not active", () => {
     const Inactive = probe(() => useRoute("/users/:id"));
     const Maybe = probe(() => useMatch("/users/:id"));
