@@ -1,14 +1,10 @@
-import fs from "node:fs";
-import path from "node:path";
-
-import { findFiles, UnmatchedEntryError } from "@codenhub/file-scanner";
-
 import { findClasses } from "./classes.ts";
+import type { Paths } from "./core/paths.ts";
+import { REPORT_HEAD } from "./core/report.ts";
+import { type CheckedConfig, type Source, stylesheetOf } from "./core/stylesheet.ts";
 import { addReads, camelCaseOf, isModuleFile, type ModuleReads, readImports } from "./modules.ts";
 import type { Positions } from "./positions.ts";
 import { type LanguageTable, languagesOf, readWith } from "./readers.ts";
-import { REPORT_HEAD } from "./report.ts";
-import { type CheckedConfig, css as stylesheet, type Source, stylesheetOf } from "./source.ts";
 import {
   type Found,
   type Inside,
@@ -85,6 +81,10 @@ export class Claims {
 
   /** How each file is read, by the ending of its name. */
   readonly #languages: LanguageTable;
+  /** How paths read where the build runs, for the file a CSS module's import names. */
+  readonly #paths: Paths;
+  /** A file as the system resolves it, so a stylesheet named by another spelling is still its own. */
+  readonly #realPath: (file: string) => string;
 
   constructor(
     sources: readonly Source[],
@@ -92,12 +92,22 @@ export class Claims {
       isMentioning = false,
       languages = languagesOf({}, ""),
       kept = new Set(),
-    }: { isMentioning?: boolean; languages?: LanguageTable; kept?: ReadonlySet<string> } = {},
+      paths,
+      realPath,
+    }: {
+      isMentioning?: boolean;
+      languages?: LanguageTable;
+      kept?: ReadonlySet<string>;
+      paths: Paths;
+      realPath: (file: string) => string;
+    },
   ) {
     this.sources = sources;
     this.isMentioning = isMentioning;
     this.#languages = languages;
     this.#kept = kept;
+    this.#paths = paths;
+    this.#realPath = realPath;
   }
 
   /** Forgets which sources claim which words, after a source's classes changed. */
@@ -112,7 +122,7 @@ export class Claims {
       const file = stylesheetOf(source)?.file;
 
       return file !== undefined && isModuleFile(file)
-        ? [{ source, file: realPathOf(file), name: path.basename(file) }]
+        ? [{ source, file: this.#realPath(file), name: this.#paths.basename(file) }]
         : [];
     });
 
@@ -126,7 +136,7 @@ export class Claims {
     const modules = this.#listedModules();
 
     if (/^\.\.?[\\/]/.test(request)) {
-      const file = realPathOf(path.resolve(path.dirname(from), request));
+      const file = this.#realPath(this.#paths.resolve(this.#paths.dirname(from), request));
 
       return modules.filter((module) => module.file === file).map(({ source }) => source);
     }
@@ -152,11 +162,11 @@ export class Claims {
       this.sources.flatMap((source) => {
         const own = stylesheetOf(source)?.file;
 
-        return own === undefined ? [] : [realPathOf(own)];
+        return own === undefined ? [] : [this.#realPath(own)];
       }),
     );
 
-    return this.#ownFiles.has(realPathOf(file));
+    return this.#ownFiles.has(this.#realPath(file));
   }
 
   /** The sources that claim `word`. */
@@ -213,7 +223,7 @@ export class Claims {
       return undefined;
     }
 
-    const reads = readImports(text, (specifier) => this.#modulesNamed(specifier, path.resolve(file)));
+    const reads = readImports(text, (specifier) => this.#modulesNamed(specifier, this.#paths.resolve(file)));
 
     return reads.size === 0 ? undefined : reads;
   }
@@ -337,14 +347,6 @@ export class Claims {
     }
 
     return false;
-  }
-}
-
-function realPathOf(file: string): string {
-  try {
-    return fs.realpathSync.native(file);
-  } catch {
-    return path.resolve(file);
   }
 }
 
@@ -691,32 +693,16 @@ function checkKinds(kinds: unknown, label: string): void {
   });
 }
 
-// `(` starts every extglob, as `@codenhub/file-scanner` reads them.
-const GLOB_CHARACTERS = /[*?[\]{}(]/;
-
-/* The stylesheets a path in `sources` lists: the file it names, or, when it
-   names none and holds a glob, each file the glob matches, in path order. A
-   glob that matches nothing fails, as a `content` entry does. */
-function listed(entry: string, label: string): Source[] {
-  if (fs.existsSync(path.resolve(entry)) || !GLOB_CHARACTERS.test(entry)) {
-    return [stylesheet(entry)];
-  }
-
-  let files: string[];
-
-  try {
-    files = findFiles([entry], { failOnUnmatched: true, failOnUnreadable: true, skipNodeModules: true });
-  } catch (error) {
-    throw error instanceof UnmatchedEntryError ? new Error(`${label}: sources ${error.message}`) : error;
-  }
-
-  return files
-    .map((file) => path.relative(process.cwd(), file).replaceAll("\\", "/"))
-    .toSorted()
-    .map((file) => stylesheet(file));
-}
-
-export function checkConfig(config: unknown, label: string, shape: string): CheckedConfig {
+/**
+ * Checks a configuration, making each path in `sources` the stylesheets `listed` lists for it,
+ * which reads the file system where there is one.
+ */
+export function checkConfig(
+  config: unknown,
+  label: string,
+  shape: string,
+  listed: (entry: string, label: string) => Source[],
+): CheckedConfig {
   if (typeof config !== "object" || config === null) {
     throw new Error(`${label} is no object; ${shape}.`);
   }

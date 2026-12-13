@@ -8,6 +8,7 @@ import { builtNotices } from "../built.ts";
 import { Claims, cssOf, foundIn } from "../claims.ts";
 import { expandCompose, hasCompose } from "../compose.ts";
 import { loadConfig } from "../config.ts";
+import { realPathOf } from "../host.ts";
 import { pluginError } from "../plugins/errors.ts";
 import { readOptions } from "../plugins/options.ts";
 import { globBase, ProjectScan } from "../plugins/scan.ts";
@@ -398,7 +399,13 @@ function setupOf(config: Config): Setup {
     keep,
     kinds,
     report,
-    claims: new Claims(sources, { isMentioning: kinds.size > 0, languages, kept: keep.classes }),
+    claims: new Claims(sources, {
+      isMentioning: kinds.size > 0,
+      languages,
+      kept: keep.classes,
+      paths: path,
+      realPath: realPathOf,
+    }),
     replaced: sources.flatMap((source) =>
       "replaces" in source.delivery
         ? source.delivery.replaces.map((specifier) => ({ source, specifier, file: fileOf(specifier) }))

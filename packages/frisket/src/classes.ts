@@ -1,4 +1,4 @@
-import { splitWords } from "@codenhub/file-scanner";
+import { splitWords } from "@codenhub/file-scanner/words";
 
 import type { ClassSet } from "./tree.ts";
 

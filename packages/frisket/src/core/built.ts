@@ -1,0 +1,136 @@
+import { type Inside, namesIn } from "../tree.ts";
+import type { Paths } from "./paths.ts";
+import { type Source, stylesheetOf } from "./stylesheet.ts";
+
+/* Class names a project builds at runtime, as `` `size-${size}` ``, which no
+   file writes whole, so their rules go. Each start a file builds a name from
+   is checked against the classes of each `css()` stylesheet: when the trim
+   removed a selector naming a class that starts with it, a notice names the
+   class and the `keep` entry that brings it back. A class no file shows can
+   still keep its rule, as `.prose .tone-red` under a `keep` of `.prose *`, or
+   `:is(.tone-red, .card)` while `card` is found, so the notice asks the trim
+   what it removed rather than which classes were not found. A package source writes only the classes it is
+   asked about, so no list of what it left out exists to check. */
+
+// The classes listed in full in a notice and its `keep` entry; past this, a pattern.
+const LISTED = 8;
+// The files named for one start; past this, a count.
+const FILES = 2;
+
+/** `name` as a `keep` entry reads it, with a backslash before each character the entry's grammar reserves, as `w-\[10px\]`. */
+export function keepName(name: string): string {
+  return name.replace(/[\\#[\]>+~,(){}"']/g, "\\$&");
+}
+
+/** Each start of a class name built at runtime, with the files that build it. */
+export type Built = Map<string, Set<string>>;
+
+/** Adds what `file` builds at runtime to `built`. */
+export function addBuilt(built: Built, file: string, prefixes: Iterable<string> | undefined): void {
+  for (const prefix of prefixes ?? []) {
+    let files = built.get(prefix);
+
+    if (files === undefined) {
+      files = new Set();
+      built.set(prefix, files);
+    }
+    files.add(file);
+  }
+}
+
+/**
+ * A notice for each start of a class name the project builds at runtime whose classes, in a `css()`
+ * stylesheet, lost rules: `found` holds each source's classes found, `inside` the names `keep` keeps
+ * everything inside of, and files are named relative to `cwd`, as `paths` reads them.
+ */
+export function builtNotices(
+  built: ReadonlyMap<string, ReadonlySet<string>>,
+  sources: readonly Source[],
+  found: ReadonlyMap<Source, ReadonlySet<string>>,
+  inside: Inside | undefined,
+  cwd: string,
+  paths: Paths,
+): string[] {
+  const notices: string[] = [];
+  // The classes named by a selector the trim removed, per stylesheet, read once and only when needed.
+  const removed = new Map<Source, Set<string>>();
+  const removedFrom = (source: Source): Set<string> => {
+    let names = removed.get(source);
+
+    if (names === undefined) {
+      names = new Set();
+      removed.set(source, names);
+      stylesheetOf(source)!.cssFor(found.get(source) ?? new Set(), inside, (_selector, _missing, resolved) => {
+        for (const name of namesIn(resolved, true)) {
+          if (name.role === "class") {
+            names!.add(name.name);
+          }
+        }
+      });
+    }
+
+    return names;
+  };
+
+  for (const prefix of [...built.keys()].toSorted()) {
+    const dropped = new Set<string>();
+
+    for (const source of sources) {
+      const stylesheet = stylesheetOf(source);
+      const kept = found.get(source);
+
+      for (const name of stylesheet === undefined ? [] : stylesheet.classes()) {
+        if (
+          name.length > prefix.length &&
+          name.startsWith(prefix) &&
+          kept?.has(name) !== true &&
+          removedFrom(source).has(name)
+        ) {
+          dropped.add(name);
+        }
+      }
+    }
+    if (dropped.size > 0) {
+      notices.push(
+        noticeOf(prefix, [...dropped].toSorted(), [...built.get(prefix)!], (file) => paths.relative(cwd, file)),
+      );
+    }
+  }
+
+  return notices;
+}
+
+function noticeOf(
+  prefix: string,
+  dropped: readonly string[],
+  files: readonly string[],
+  relative: (file: string) => string,
+): string {
+  const named = files
+    .map((file) => relative(file).replaceAll("\\", "/") || file)
+    .toSorted()
+    .slice(0, FILES);
+  const where =
+    files.length > FILES
+      ? `${named.join(", ")}, and ${files.length - FILES} more ${files.length - FILES === 1 ? "file" : "files"}`
+      : named.join(" and ");
+  const rest = dropped.map((name) => name.slice(prefix.length));
+  const isListed = dropped.length <= LISTED && rest.every((part) => !/\s/.test(part));
+  const classes = isListed
+    ? dropped.map((name) => `.${name}`).join(", ")
+    : `${dropped.length} classes, as ${dropped
+        .slice(0, 3)
+        .map((name) => `.${name}`)
+        .join(", ")}`;
+  const entry = isListed
+    ? JSON.stringify(
+        rest.length === 1 ? `.${keepName(dropped[0]!)}` : `.${keepName(prefix)}{${rest.map(keepName).join(",")}}`,
+      )
+    : `/^${prefix.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}/`;
+
+  return (
+    `${where} ${files.length === 1 ? "builds" : "build"} class names that start with "${prefix}" at runtime, ` +
+    `and no file writes ${classes} whole, so their rules were dropped. ` +
+    `If the code can build them, add them to keep, as ${entry}.`
+  );
+}

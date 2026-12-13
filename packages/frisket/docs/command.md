@@ -249,6 +249,21 @@ const { css: trimmed } = await build({ sources: [css("widgets.css", { text: ".ca
 
 `build()` writes no file, so it never refuses one: checking what it overwrites is up to the script. It fails as the command does, by throwing the error the command prints, on a `content` entry that matches no file or one it cannot read.
 
+### In the browser: `frisket/browser`
+
+`frisket/browser` exports `build()` and `css()` for a page that trims CSS with no Node.js, such as a playground. It is the same build, from text alone:
+
+```js
+import { build, css } from "frisket/browser";
+
+const { css: trimmed, report } = await build({ sources: [css("widgets.css", { text: stylesheet })] }, { files: [{ path: "page.html", text: markup }] });
+```
+
+- **It takes text only.** `files` is required, and `content` is not an option; `css(file)` needs its `text`. A configuration whose `content` names files, or a source given as a file name, fails, since there is no file to read. Each path still names its file in every message, and `output` still rewrites a stylesheet's relative paths, read as POSIX paths, as `dist/app.css`.
+- **It does not minify.** The stylesheet comes out as `minify: false` lays it out, one declaration to a line, and `minify` is not an option: a minifier would add megabytes to the page, and a playground shows what was kept, which reads better unminified.
+- **A source runs in the browser when its own code does.** A package source that reads its files with Node.js fails there with its own error.
+- **It returns what `build()` returns**: `css`, `report`, and `notices`.
+
 ## Errors
 
 Every failure prints one line to standard error, starting with `frisket:`, writes nothing, and exits with `1`. Each message says what to do; here is each one with its cause.

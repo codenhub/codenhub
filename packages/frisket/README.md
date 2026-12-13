@@ -1,6 +1,6 @@
 # frisket
 
-A CSS trimmer that does not break your pages. Give it any stylesheet, Bootstrap's, Bulma's, or your own, and `frisket` reads your project's files, finds the classes, elements, ids, and attributes they use, and drops each rule that needs one they do not. It reads each file by its language and judges escaped names such as `.md\:grid`, nested rules, `:has()`, and selectors that can never match, and it keeps a rule whenever it cannot tell. It runs as a command (`frisket build`), a Vite plugin (`frisket/vite`), or a PostCSS plugin (`frisket/postcss`).
+A CSS trimmer that does not break your pages. Give it any stylesheet, Bootstrap's, Bulma's, or your own, and `frisket` reads your project's files, finds the classes, elements, ids, and attributes they use, and drops each rule that needs one they do not. It reads each file by its language and judges escaped names such as `.md\:grid`, nested rules, `:has()`, and selectors that can never match, and it keeps a rule whenever it cannot tell. It runs as a command (`frisket build`), a Vite plugin (`frisket/vite`), or a PostCSS plugin (`frisket/postcss`), and `frisket/browser` runs the same trim from text in a web page.
 
 A package can also plug in as a _source_ that writes its CSS on demand, only for the classes a project names, as `@codenhub/styles` and `@codenhub/icons` do. [Compared with PurgeCSS](docs/comparison.md) shows what each tool keeps and drops on the same stylesheets, and [Build tools](docs/build-tools/index.md) has the setup for each common build tool.
 
@@ -50,7 +50,7 @@ The command refuses to overwrite a file it did not write, and every route fails 
 - [Documentation overview](docs/index.md): what `frisket` does and the reading path.
 - [Configuration](docs/configuration.md): the config file, `sources`, `content`, `keep`, and `css(file)`.
 - [Finding classes](docs/finding-classes.md): how each file is read by its language, and which files each route reads.
-- [The command](docs/command.md): `frisket build`, its options, and its errors.
+- [The command](docs/command.md): `frisket build`, its options, and its errors, with `build()` from code and `frisket/browser` in a web page.
 - [Vite plugin](docs/vite.md) and [PostCSS plugin](docs/postcss.md): setup, import rules, and live update.
 - [Build tools](docs/build-tools/index.md): the setup for Astro, SvelteKit, Nuxt, React Router, Qwik City, Next.js, webpack, Rspack, Rsbuild, Parcel, Angular, `postcss-cli`, Django, and Eleventy.
 - [CSS frameworks](docs/frameworks/index.md): the `keep` list for Bootstrap and Bulma, whose scripts add classes no template names.
@@ -58,7 +58,7 @@ The command refuses to overwrite a file it did not write, and every route fails 
 - [Composing classes](docs/composing.md): `@compose`, for a class of your own built from your sources' classes.
 - [Writing a source](docs/writing-a-source.md): the `Source` interface and the helpers, for package authors.
 - [Troubleshooting](docs/troubleshooting.md): a missing rule, a rule that should be gone, and every error message.
-- [API reference](docs/reference/index.md): every export of `frisket`, `frisket/vite`, and `frisket/postcss`.
+- [API reference](docs/reference/index.md): every export of `frisket`, `frisket/source`, `frisket/vite`, `frisket/postcss`, and `frisket/browser`.
 
 ## Requirements
 

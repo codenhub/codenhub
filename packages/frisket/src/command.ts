@@ -5,46 +5,25 @@ import { parseArgs } from "node:util";
 
 import { findFiles, readFiles, UnmatchedEntryError } from "@codenhub/file-scanner";
 
-import { addBuilt, type Built, builtNotices } from "./built.ts";
 import { loadPeers, type Match, matchPages, type RemovedSelector } from "./check.ts";
-import {
-  ask,
-  checkConfig,
-  Claims,
-  cssOf,
-  foundIn,
-  HEAD,
-  HEAD_BYTES,
-  MIN_NODE_MAJOR,
-  OWN_HEAD,
-  type Shown,
-  shownByKeep,
-} from "./claims.ts";
+import { ask, checkConfig, cssOf, HEAD_BYTES, MIN_NODE_MAJOR, OWN_HEAD } from "./claims.ts";
 import { CONFIG_FILES, configFileOf, loadConfig } from "./config.ts";
+import { buildCss as buildFrom, checkFiles, type ScanOptions as CoreScanOptions, scanProject } from "./core/build.ts";
+import { NODE_HOST } from "./host.ts";
 import { minify } from "./minify.ts";
-import { addReads } from "./modules.ts";
 import { createTemporary, replaceFile, systemReason } from "./output.ts";
 import { languagesOf } from "./readers.ts";
-import { fileOf, rebase } from "./rebase.ts";
-import {
-  assertReportReplaceable,
-  collectInto,
-  type DroppedSelector,
-  type Report,
-  reportOf,
-  writeReport,
-} from "./report.ts";
+import { assertReportReplaceable, collectInto, type DroppedSelector, type Report, writeReport } from "./report.ts";
 import { type Kept, keptLine } from "./savings.ts";
 import {
   type CheckedConfig,
   type Config,
   css as stylesheet,
-  loadStylesheets,
+  listedStylesheets,
   type Source,
   stylesheetOf,
 } from "./source.ts";
-import { eachSelector, type Found, format, type OnDrop, parse } from "./tree.ts";
-import { dropUnreferenced, kindsOf, type UnreferencedKind } from "./unreferenced.ts";
+import { eachSelector, parse } from "./tree.ts";
 import { folderOf, watch } from "./watch.ts";
 import { explain, type FileShown, parseQuery, type Query, showsUnclaimed, type SourceOutcome } from "./why.ts";
 
@@ -457,7 +436,7 @@ export interface BuildResult {
  * as the command does, on a `content` entry that matches no file or a file it cannot read.
  */
 export async function build(config: Config, options: BuildOptions = {}): Promise<BuildResult> {
-  const checked = checkConfig(config, "build()", "build({ sources: [...] })");
+  const checked = checkConfig(config, "build()", "build({ sources: [...] })", listedStylesheets);
   const cwd = options.cwd ?? process.cwd();
   const output = options.output === undefined ? undefined : path.resolve(cwd, options.output);
 
@@ -473,25 +452,6 @@ export async function build(config: Config, options: BuildOptions = {}): Promise
   });
 
   return { css, report: report!, notices };
-}
-
-/* Checked here, so a mistake reads as one rather than as a file read wrongly. */
-function checkFiles(files: unknown): readonly BuildFile[] {
-  if (!Array.isArray(files)) {
-    throw new TypeError("build(): files is not a list of { path, text }.");
-  }
-  files.forEach((file: unknown, index) => {
-    const { path: name, text } = (file ?? {}) as Partial<BuildFile>;
-
-    if (typeof name !== "string" || name.trim() === "") {
-      throw new TypeError(`build(): files[${index}] needs a path, the file's name, which picks how its text is read.`);
-    }
-    if (typeof text !== "string") {
-      throw new TypeError(`build(): files[${index}] needs a text, the file's content as a string.`);
-    }
-  });
-
-  return files as readonly BuildFile[];
 }
 
 async function buildFile(
@@ -649,6 +609,7 @@ async function resolvedOutput(output: string): Promise<string> {
   return path.join(await realPathOf(path.dirname(output)), path.basename(output));
 }
 
+/* The shared build, reading the content from disk. */
 async function buildCss(
   config: CheckedConfig,
   options: ScanOptions & {
@@ -665,60 +626,15 @@ async function buildCss(
   /** How much of each plain stylesheet the trim kept. */
   kept: readonly Kept[];
 }> {
-  const { output } = options;
-  const notices: string[] = [];
-  const { keep, classes, names, built, found, kinds } = await scanProject(config, options, undefined, (notice) =>
-    notices.push(notice),
-  );
+  assertNodeVersion(options.nodeVersion);
 
-  notices.push(...builtNotices(built, config.sources, classes, found.inside, options.cwd));
-  const isDropping = kinds.size > 0;
-
-  const written: string[] = [];
-  const selectors: DroppedSelector[] = [];
-
-  for (const source of config.sources) {
-    const report = options.isReporting ? collectInto(selectors, source.name) : undefined;
-    const { removed } = options;
-    const onDrop: OnDrop | undefined =
-      removed === undefined
-        ? report
-        : (selector, missing, resolved) => {
-            report?.(selector, missing, resolved);
-            removed.push({ source: source.name, selector: resolved, missing });
-          };
-    // oxlint-disable-next-line no-await-in-loop -- one source at a time, so a failure names the first that failed
-    const css = await cssOf(source, classes.get(source)!, found, undefined, onDrop);
-    // A plain stylesheet's relative paths, rewritten to reach the same files from the output.
-    const { replaces } = source.delivery as { replaces?: readonly string[] };
-    const from = replaces?.map(fileOf).find(Boolean);
-
-    written.push(from === undefined || output === undefined ? css : rebase(css, from, output));
-  }
-
-  const unreferenced = isDropping
-    ? dropUnreferenced(written, names, keep.patterns, kinds)
-    : { sheets: written, dropped: [] };
-  const body = unreferenced.sheets.join("");
-  const kept = config.sources.flatMap((source, index) => {
-    const sheet = stylesheetOf(source);
-
-    return sheet === undefined
-      ? []
-      : [{ file: sheet.file, before: sheet.bytes(), after: Buffer.byteLength(unreferenced.sheets[index]!) }];
+  return buildFrom(config, {
+    ...fromDisk(options),
+    output: options.output,
+    minify: options.shouldMinify ? minify : undefined,
+    isReporting: options.isReporting,
+    removed: options.removed,
   });
-  const minified = options.shouldMinify ? await minify(body) : { css: format(parse(body)), notice: undefined };
-
-  if (minified.notice !== undefined) {
-    notices.push(minified.notice);
-  }
-
-  return {
-    css: `${HEAD}\n${minified.css}`,
-    report: options.isReporting ? reportOf(selectors, unreferenced.dropped) : undefined,
-    notices,
-    kept,
-  };
 }
 
 interface ScanOptions {
@@ -733,44 +649,25 @@ interface ScanOptions {
   nodeVersion: string;
 }
 
-/* Loads the stylesheets and reads the project's files, telling `onFile`, when
-   given, what each file showed. */
-async function scanProject(
-  config: CheckedConfig,
-  options: ScanOptions,
-  onFile?: OnFile,
-  onNotice?: (notice: string) => void,
-): Promise<{
-  keep: Shown;
-  classes: Map<Source, Set<string>>;
-  names: Set<string>;
-  built: Built;
-  found: Found;
-  claims: Claims;
-  kinds: ReadonlySet<UnreferencedKind>;
-}> {
+/* The shared scan's options for files on disk: the content entries, read one
+   file at a time, then the files held in memory. */
+function fromDisk(options: ScanOptions): CoreScanOptions {
   const { entries, files, cwd, output, given } = options;
 
-  assertNodeVersion(options.nodeVersion);
-  await loadStylesheets(config.sources, onNotice);
+  return {
+    cwd,
+    host: NODE_HOST,
+    contents: () => {
+      // A quoted variable left empty, as in `-c "$TEMPLATES"`, would name the working directory.
+      if ((entries.length === 0 && files.length === 0) || entries.some((entry) => entry.trim() === "")) {
+        throw new Error(
+          'missing --content; name the files to read, as in --content "templates/**/*.html", or list them as content in the config.',
+        );
+      }
 
-  // A quoted variable left empty, as in `-c "$TEMPLATES"`, would name the working directory.
-  if ((entries.length === 0 && files.length === 0) || entries.some((entry) => entry.trim() === "")) {
-    throw new Error(
-      'missing --content; name the files to read, as in --content "templates/**/*.html", or list them as content in the config.',
-    );
-  }
-
-  const keep = shownByKeep(config.keep ?? [], "the config");
-  const kinds = kindsOf(config.dropUnreferenced);
-  const claims = new Claims(config.sources, {
-    isMentioning: kinds.size > 0,
-    languages: languagesOf(config.languages ?? {}, "the config"),
-    kept: keep.classes,
-  });
-  const { classes, names, built } = await findUsed(claims, contentOf(entries, files, cwd, output, given), keep, onFile);
-
-  return { keep, classes, names, built, found: foundIn(names, keep.patterns, keep.inside), claims, kinds };
+      return contentOf(entries, files, cwd, output, given);
+    },
+  };
 }
 
 /* Answers `frisket why`: the same scan and trimming as a build, with what each
@@ -792,14 +689,14 @@ async function explainQuery(options: CommandOptions, query: Query, io: CliIo): P
   const languages = languagesOf(config.languages ?? {}, "the config");
   const { classes, found, claims } = await scanProject(
     config,
-    {
+    fromDisk({
       entries: [...(config.content ?? []), ...options.content],
       files: [],
       cwd: io.cwd,
       output: given === undefined ? undefined : await resolvedOutput(path.resolve(io.cwd, given)),
       given,
       nodeVersion: io.nodeVersion,
-    },
+    }),
     async (file, text, seen) => {
       shown.push({
         file,
@@ -852,46 +749,6 @@ async function explainQuery(options: CommandOptions, query: Query, io: CliIo): P
     claimants: (name) => claims.claimants(name).map(nameOf),
     sources,
   });
-}
-
-/** Told what each file a scan read showed, with its text. */
-type OnFile = (file: string, text: string, shown: Shown) => void | Promise<void>;
-
-/* The classes each source claimed in the files, and the elements, ids, and
-   attributes they name. A
-   file that starts with this command's head, which an earlier build wrote, or
-   that a source takes for a copy of its own, names every class it holds, so it
-   is not read. */
-async function findUsed(
-  claims: Claims,
-  contents: Iterable<{ file: string; text: string }>,
-  keep: Shown,
-  onFile?: OnFile,
-): Promise<{ classes: Map<Source, Set<string>>; names: Set<string>; built: Built }> {
-  const classes = new Set(keep.classes);
-  const names = new Set(keep.names);
-  const built: Built = new Map();
-  const modules = new Map<Source, Set<string> | "all">();
-
-  // One file at a time, so a broad glob holds only the file being read and what was found so far.
-  for (const { file, text } of contents) {
-    // oxlint-disable-next-line no-await-in-loop -- one file at a time, as the loop reads them
-    const shown = await claims.read(file, text);
-
-    // oxlint-disable-next-line no-await-in-loop -- as above
-    await onFile?.(file, text, shown);
-
-    for (const name of shown.classes) {
-      classes.add(name);
-    }
-    for (const name of shown.names) {
-      names.add(name);
-    }
-    addBuilt(built, file, shown.prefixes);
-    addReads(modules, shown.modules);
-  }
-
-  return { classes: claims.split(classes, keep.patterns, modules), names, built };
 }
 
 /* Written beside the output and renamed over it, so a write that fails partway,
