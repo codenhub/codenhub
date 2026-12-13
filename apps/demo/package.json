@@ -15,9 +15,10 @@
   },
   "devDependencies": {
     "@astrojs/check": "catalog:",
-    "@codenhub/app-shell": "workspace:*",
     "@codenhub/icons": "workspace:*",
     "@codenhub/icons-demo": "workspace:*",
+    "@codenhub/site": "workspace:*",
+    "@codenhub/style-system": "workspace:*",
     "@codenhub/styles": "workspace:*",
     "@codenhub/styles-demo": "workspace:*",
     "@codenhub/theme-demo": "workspace:*",

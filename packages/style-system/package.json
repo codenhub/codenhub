@@ -5,7 +5,8 @@
   "description": "The cascade layers and the variants @codenhub/styles and @codenhub/icons share, and the order that places a class under a variant among the rest.",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./site.css": "./src/site.css"
   },
   "scripts": {
     "test": "vitest run",

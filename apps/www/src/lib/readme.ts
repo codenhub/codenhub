@@ -1,5 +1,5 @@
 import { unified } from "@astrojs/markdown-remark";
-import { remarkAlerts } from "@codenhub/app-shell/remark-alerts";
+import { remarkAlerts } from "@codenhub/site/remark-alerts";
 
 interface MarkdownNode {
   type: string;

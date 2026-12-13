@@ -1,4 +1,4 @@
-import { searchDocumentation } from "@codenhub/app-shell/search";
+import { searchDocumentation } from "@codenhub/site/search";
 import { describe, expect, it } from "vitest";
 
 import { buildSearchIndex, indexableHeadings, toText, type IndexablePackage } from "./build-index";

@@ -1,14 +1,14 @@
 @import "@codenhub/styles/tw";
 @import "@codenhub/icons";
-@import "@codenhub/app-shell/styles.css";
+@import "@codenhub/style-system/site.css";
 @import "./catalog.css";
 @import "./markdown.css";
 @source "../**/*.{astro,ts}";
 /* The shell's components use styles-package utilities (`badge`, `kbd`), which
    the Tailwind build only emits for classes it finds in scanned sources. */
-@source "../../../../packages/app-shell/src/components";
+@source "../../../../packages/site/src/components";
 
-/* Header, footer, theme toggle, and skip link come from `@codenhub/app-shell`.
+/* Header, footer, theme toggle, and skip link come from `@codenhub/site`.
    Icons are inlined as SVG at build time (see `astro.config.ts`), so the
    shell's `virtual:icons.css` import is empty here; the `@codenhub/icons` base
    rules above are what size every inlined `<svg>` from `--ic-size`. */

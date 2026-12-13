@@ -1,4 +1,4 @@
-import { pickArrivalLocale } from "@codenhub/app-shell/locales";
+import { pickArrivalLocale } from "@codenhub/site/locales";
 import { describe, expect, it, vi } from "vitest";
 
 import { defaultLocale, getTranslator, locales, localeStaticPaths, routing, shellMessages } from ".";
@@ -32,7 +32,7 @@ describe("translations", () => {
   });
 });
 
-// The arrival redirect (`@codenhub/app-shell/components/locale-redirect.astro`)
+// The arrival redirect (`@codenhub/site/components/locale-redirect.astro`)
 // matches by language alone; with one locale per language that is what the
 // manager's `matchLocale` picks.
 describe("pickArrivalLocale", () => {

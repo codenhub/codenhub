@@ -4,7 +4,7 @@
  * English document again for each locale it is shown under untranslated.
  */
 import { rehypeHeadingIds, unified, type MarkdownRenderer, type ShikiConfig } from "@astrojs/markdown-remark";
-import { remarkAlerts } from "@codenhub/app-shell/remark-alerts";
+import { remarkAlerts } from "@codenhub/site/remark-alerts";
 
 import type { Locale } from "../../i18n";
 import { createCodeBlockTransformer } from "./code-blocks";

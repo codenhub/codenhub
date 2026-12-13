@@ -1,6 +1,6 @@
 @import "@codenhub/styles/native";
 @import "@codenhub/icons";
-@import "@codenhub/app-shell/styles.css";
+@import "@codenhub/style-system/site.css";
 /* Icons are inlined as SVG at build time (see `astro.config.ts`), so the
    shell's `virtual:icons.css` import is empty here; the `@codenhub/icons` base
    rules above are what size every inlined `<svg>` from `--ic-size`. */
@@ -49,7 +49,7 @@
 }
 
 /* Page width, gutter, and centering come from `.shell-content` in
-   `@codenhub/app-shell/styles.css`, so the index lines up with the header and
+   `@codenhub/style-system/site.css`, so the index lines up with the header and
    footer. */
 .www-main {
   flex: 1 1 auto;
@@ -525,7 +525,7 @@
   white-space: nowrap;
 }
 
-/* The icon for the copy state `@codenhub/app-shell/copy-feedback` sets. */
+/* The icon for the copy state `@codenhub/site/copy-feedback` sets. */
 [data-copy][data-copy-state] [data-copy-icon="idle"],
 [data-copy]:not([data-copy-state="copied"]) [data-copy-icon="copied"],
 [data-copy]:not([data-copy-state="failed"]) [data-copy-icon="failed"] {
@@ -620,7 +620,7 @@
   overflow-x: auto;
 }
 
-/* GitHub-style alerts from `@codenhub/app-shell/remark-alerts`, laid out as
+/* GitHub-style alerts from `@codenhub/site/remark-alerts`, laid out as
    the documentation site lays them out. The `.alert` surface and its intent
    class come from the kit; `important` is not a kit intent, so it takes
    primary's. */
