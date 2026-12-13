@@ -6,7 +6,7 @@ order: 1
 
 # Declare routes
 
-Routes are a tree of `route()` calls passed to `createRouter`. Each one has a pattern and options: a `component` to render (from `@codenhub/router/react`), `children`, a `search` function, and the `redirect` and `preload` hooks. The notes app grows into this:
+Routes are a tree of `route()` calls passed to `createRouter`. Each one has a pattern and options: a `component` to render (from `@codenhub/router/react`), `children`, a `search` function or schema, and the `redirect`, `preload`, and `load` hooks. The notes app grows into this:
 
 ```ts
 import { createRouter, route } from "@codenhub/router";
@@ -73,6 +73,22 @@ The function runs when a component first reads the values, not during navigation
 
 Links and navigations leave a value out of the URL when the route reads the same thing without it, such as `mode: "view"` above, so a note has one address whether or not a link spells out its defaults: a link to `/notes/:id` with `search={{ mode: "view" }}` is `/notes/groceries`. The check runs the route's `search` functions on the query with and without each value, so it also holds when one default depends on another value.
 
+A value given to a link or `navigate` can be any value the route reads, including a `Date`, which is written as its `toJSON()` string, such as `2026-12-13T00:00:00.000Z`; an invalid date is left out. Read it back with `new Date(params.get("from") ?? "")`.
+
+### With a schema
+
+`search` also takes a [Standard Schema](https://standardschema.dev), such as one from zod, Valibot, or ArkType, and the schema's output type becomes the route's search values. The schema receives the query as an object of strings, with a repeated key as an array of them, so give it coercions and defaults:
+
+```ts
+import { z } from "zod";
+
+route("/notes", {
+  search: z.object({ q: z.string().default(""), page: z.coerce.number().int().min(1).default(1) }),
+});
+```
+
+When the schema rejects a value, the router leaves that key out and validates again, so `/notes?page=abc` opens the first page instead of failing. If the schema still rejects the query, because a key it requires is missing or wrong, reading the values throws `router.invalid_search`, which reaches the component's error boundary. Give every key a default to avoid that. The schema must validate synchronously, since the router reads the values while rendering; an async one throws `router.invalid_search` too.
+
 A `/` child shares its URL with its parent, so it cannot have a `search` function of its own. `createRouter` rejects one with `router.invalid_route`; put it on the parent instead.
 
 ## Redirects
@@ -96,15 +112,43 @@ A redirect is a convenience for the user, not access control. Anyone can change 
 
 ## Loading ahead
 
-A `preload` function starts work a page will need, such as loading its code or warming a cache, before the page renders. The router calls it on every route of a page, with the same context as `redirect`, when a navigation enters the page, after its redirects let it through, and when the page first loads. `<Link>` also calls it when the user points at the link or focuses it, once per link and URL, so the work often finishes before the click.
+A `preload` function starts work a page will need, such as loading its code, before the page renders. The router calls it on every route of a page, with the same context as `redirect`, when a navigation enters the page, after its redirects let it through, and when the page first loads. `<Link>` also calls it when the user points at the link or focuses it, once per link and URL, so the work often finishes before the click.
+
+For a page's code, `lazyRoute` from `@codenhub/router/react` gives the route a lazy component and a `preload` that share one import, so pointing at a link starts the download the navigation then waits for:
 
 ```ts
-const loadSettings = () => import("./settings");
+import { lazyRoute } from "@codenhub/router/react";
 
-route("/settings", { component: lazy(loadSettings), preload: () => loadSettings() });
+route("/settings", { ...lazyRoute(() => import("./settings")) });
 ```
 
-Nothing waits for `preload`: the page renders as soon as it can, and a component that needs the data suspends on it, so the router's transition keeps the current page on screen meanwhile. Return values are ignored, and a failure is reported as an uncaught error, so the component that needs the result should load it again, which a module import or a data library's cache makes cheap. The router does not cache results either; `preload` runs every time the user points at a link to a new URL.
+The module needs a default export. After a deploy, a tab opened before it asks for files the new build no longer has, so the import fails; `lazyRoute` then reloads the page once, which loads the new build. If the import fails again within ten seconds, the error reaches the error boundary instead, so a module that is broken rather than stale cannot reload the page in a loop.
+
+Nothing waits for `preload`: the page renders as soon as it can, and the router's transition keeps the current page on screen while a lazy component loads. Return values are ignored, and a failure is reported as an uncaught error. `preload` runs every time the user points at a link to a new URL.
+
+## Loading data
+
+A `load` function starts the data a page needs as soon as a navigation enters it, before React renders, and the router keeps what it returns on the match. Return a promise and read it with React's `use()`:
+
+```tsx
+import { use } from "react";
+
+route("/notes/:id", {
+  component: Note,
+  load: ({ params, signal }) => fetchNote(params.id, { signal }),
+});
+
+function Note() {
+  const note = use(useRoute("/notes/:id").data);
+  return <h1>{note.title}</h1>;
+}
+```
+
+`load` receives the same context as `preload`. Its return type is the type of `data`, which is `undefined` for a route without `load`. Nothing waits for it: the page renders right away, and while `use()` waits for the promise, the router's transition keeps the current page on screen, as it does for a lazy route. A `<Suspense>` boundary inside the page shows its fallback instead, if you'd rather show the new page at once.
+
+Each level keeps its data while its own params and search values stay the same, so a layout's `load` does not run again when only the page inside it changes. A navigation to the page already shown, with the same path and query, runs every `load` of the page again, which is how to refresh after a change: `navigate` to the page on screen. When a link was pointed at, the navigation to its URL uses the data its `load` already started. The `signal` aborts once the page is left or its data is replaced, so pass it to `fetch`.
+
+If `load` throws, reading `data` throws the same error, and a rejected promise throws from `use()`; either way it reaches the component's error boundary. The router keeps data only while its page is shown: for data that should survive leaving the page, such as a list you return to with Back, call a data library's cache from `load`.
 
 ## Which route wins
 

@@ -1,6 +1,6 @@
 # @codenhub/router
 
-A typed router for browser apps, built on the Navigation API. Declare your routes once and every link, hook, and `navigate` call knows their params and search values. Nested layouts, lazy routes, scroll and focus restoration, and "you have unsaved changes" prompts come with it. The core has no framework dependency; `@codenhub/router/react` adds React bindings.
+A typed router for browser apps, built on the Navigation API. Declare your routes once and every link, hook, and `navigate` call knows their params and search values. Nested layouts, data loading, lazy routes, scroll and focus restoration, and "you have unsaved changes" prompts come with it. The core has no framework dependency; `@codenhub/router/react` adds React bindings.
 
 > [!WARNING] This package is experimental. Its API and behavior may change before a stable release.
 
@@ -72,7 +72,7 @@ Links are plain `<a href>` elements: the router takes over clicks through the br
 ## Documentation
 
 - [Documentation overview](docs/index.md): what the router does and the reading path.
-- [Routes](docs/routes.md): patterns, params, search values, layouts, and how a URL picks its route.
+- [Routes](docs/routes.md): patterns, params, search values, layouts, loading data, and how a URL picks its route.
 - [React](docs/react.md): rendering routes, links, hooks, lazy routes, and testing components with `@codenhub/router/testing`.
 - [Navigation and blocking](docs/navigation.md): navigating from code, base paths, unsaved-changes prompts, and using the core without React.
 - [Reference](docs/reference/index.md): every export.

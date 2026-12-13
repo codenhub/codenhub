@@ -10,6 +10,22 @@ order: 1
 
 ## Functions
 
+### lazyRoute
+
+```ts
+export declare function lazyRoute(importer: () => Promise<{
+    default: ComponentType;
+}>): LazyRoute;
+```
+
+Splits a route's component into its own module, loaded when a navigation enters the route or a link to it is pointed at, whichever comes first. When the module fails to load, as it does once a deploy has removed it, the page reloads to fetch the new build, once; a module that fails again is thrown to the error boundary.
+
+**Example**
+
+```ts
+route("/settings", { ...lazyRoute(() => import("./settings")) });
+```
+
 ### Link
 
 ```ts
@@ -129,6 +145,7 @@ Reads the router state: the current location and the active route chain, such as
 export interface ActiveRoute<P extends string> {
     readonly params: PathParams<P>;
     readonly search: RouteSearch<RegisteredRouter, P>;
+    readonly data: RouteData<RegisteredRouter, P>;
     readonly pathname: string;
     readonly hash: string;
     setSearch(update: SearchUpdate<RegisteredRouter, P>, options?: SearchOptions): Promise<boolean>;
@@ -136,6 +153,14 @@ export interface ActiveRoute<P extends string> {
 ```
 
 What [`useRoute`](#useroute) returns. Every value is URL-derived input.
+
+#### ActiveRoute › data
+
+```ts
+readonly data: RouteData<RegisteredRouter, P>;
+```
+
+What the route's `load` hook returned for this page, such as a promise to read with `use()`, or `undefined` for a route without one. Throws the hook's error.
 
 #### ActiveRoute › hash
 
@@ -178,6 +203,33 @@ setSearch(update: SearchUpdate<RegisteredRouter, P>, options?: SearchOptions): P
 Navigates to the current page with new search values: an object merged over the current ones, or a function from the current ones to the next, such as `(search) => ({ ...search, page: search.page + 1 })`. The page's params and fragment are kept. Called from a layout, it keeps the page below it too.
 
 **Returns** — What `navigate` returns.
+
+### LazyRoute
+
+```ts
+export interface LazyRoute {
+    readonly component: ComponentType;
+    readonly preload: () => Promise<unknown>;
+}
+```
+
+What [`lazyRoute`](#lazyroute) returns, to spread into a route's options.
+
+#### LazyRoute › component
+
+```ts
+readonly component: ComponentType;
+```
+
+The component, rendered once its module has loaded.
+
+#### LazyRoute › preload
+
+```ts
+readonly preload: () => Promise<unknown>;
+```
+
+Starts loading the module, such as when a link to the route is pointed at.
 
 ### RouterProviderProps
 

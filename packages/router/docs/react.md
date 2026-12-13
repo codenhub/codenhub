@@ -37,7 +37,7 @@ function Note() {
 }
 ```
 
-It also returns `pathname`, the path without the [base path](navigation.md#apps-under-a-base-path), and `hash`, the fragment with its `#` or `""`.
+It also returns `data`, what the route's [`load`](routes.md#loading-data) returned, such as a promise to read with `use()`; `pathname`, the path without the [base path](navigation.md#apps-under-a-base-path); and `hash`, the fragment with its `#` or `""`.
 
 ### Updating search values
 
@@ -144,15 +144,15 @@ const Settings = lazy(() => import("./settings"));
 route("/settings/:section?", { component: Settings });
 ```
 
-To start loading the code before the click, give the route a `preload` that runs the same import, and `<Link>` starts it as soon as the user points at the link:
+To start loading the code before the click, use `lazyRoute` instead, and `<Link>` starts the import as soon as the user points at the link. It also reloads the page once when the import fails after a deploy, as [Loading ahead](routes.md#loading-ahead) describes:
 
 ```tsx
-const loadSettings = () => import("./settings");
+import { lazyRoute } from "@codenhub/router/react";
 
-route("/settings/:section?", { component: lazy(loadSettings), preload: () => loadSettings() });
+route("/settings/:section?", { ...lazyRoute(() => import("./settings")) });
 ```
 
-The router renders each navigation in a transition. While the settings page loads, the current page stays on screen instead of flashing a fallback, and the browser shows its own loading indicator, as it does for a page loaded from the server. The first page load is not a transition, so put a `<Suspense>` boundary around `RouterProvider`, or inside a layout around its `<Outlet />`, to show something while the first page loads.
+The router renders each navigation in a transition. While the settings page loads, or a promise its component reads with `use()` waits, the current page stays on screen instead of flashing a fallback, and the browser shows its own loading indicator, as it does for a page loaded from the server. The first page load is not a transition, so put a `<Suspense>` boundary around `RouterProvider`, or inside a layout around its `<Outlet />`, to show something while the first page loads.
 
 To show progress in the page as well, `usePendingLocation()` returns where a navigation is going while its page renders, and `null` otherwise:
 
