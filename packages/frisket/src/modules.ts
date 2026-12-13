@@ -2,7 +2,6 @@
    module's own rules keep. [Trimming CSS](../../../docs/specs/css-trim.md#css-modules)
    settles both. */
 
-import { endOf, endOfString, skipTemplateLiteral } from "./readers.ts";
 import { canMatch, hasNested, type Node, parse, splitTop } from "./tree.ts";
 
 /** What an importer reads from a module: the names it reads, or `"all"` when it uses the object in a way not followed. */
@@ -44,16 +43,16 @@ const FROM = /(?<![\w$.@])(import|export)(\s+type(?![\w$]))?\s*([\w$\s{},*]*?)\s
 const NAMED = /^(?:type\s+)?(?:(["'])(.*)\1|([\w$]+))(?:\s+as\s+([\w$]+))?$/;
 
 /**
- * What `text` reads from each module it imports statically, by the modules `modulesOf` gives for
+ * What `code` reads from each module it imports statically, by the modules `modulesOf` gives for
  * each specifier it imports: the names it reads from the imported object, or `"all"` when it uses
- * the object any other way. `isScript` says whether `//` starts a comment, as in a script.
+ * the object any other way. Comments are read as code: telling one apart from a `//` in a URL,
+ * JSX text, or a regular expression takes a parser, and a guess could hide a use, which would
+ * drop a rule a page needs, while a use read from a comment only keeps more.
  */
 export function readImports<T>(
-  text: string,
-  isScript: boolean,
+  code: string,
   modulesOf: (specifier: string) => readonly T[],
 ): Map<T, Set<string> | "all"> {
-  const code = withoutComments(text, isScript);
   const reads = new Map<T, Set<string> | "all">();
   const statements: { start: number; end: number }[] = [];
   const bindings: { modules: readonly T[]; name: string }[] = [];
@@ -199,42 +198,6 @@ function keysOf(pattern: string): string[] | undefined {
   }
 
   return keys;
-}
-
-/* `text` with each comment blanked, its length kept, so a binding named in
-   one is not taken for a use. A string or template literal is kept, as a
-   template's attribute holds code; `//` after a `:` is a URL's. */
-function withoutComments(text: string, isScript: boolean): string {
-  let code = "";
-  let from = 0;
-  let i = 0;
-  const blank = (end: number) => {
-    code += text.slice(from, i) + text.slice(i, end).replaceAll(/[^\n]/g, " ");
-    from = end;
-    i = end;
-  };
-
-  while (i < text.length) {
-    const char = text[i]!;
-
-    if (char === '"' || char === "'") {
-      i = endOfString(text, i);
-    } else if (char === "`") {
-      i = skipTemplateLiteral(text, i);
-    } else if (text.startsWith("/*", i)) {
-      blank(endOf(text, "*/", i + 2));
-    } else if (text.startsWith("<!--", i)) {
-      blank(endOf(text, "-->", i + 4));
-    } else if (isScript && text.startsWith("//", i) && text[i - 1] !== ":") {
-      const line = text.indexOf("\n", i);
-
-      blank(line === -1 ? text.length : line);
-    } else {
-      i++;
-    }
-  }
-
-  return code + text.slice(from);
 }
 
 /** What a module's own rules keep: what each class composes, what it composes from other modules, and its global classes. */

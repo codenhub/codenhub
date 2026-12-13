@@ -213,10 +213,7 @@ export class Claims {
       return undefined;
     }
 
-    const name = file.toLowerCase();
-    const reader = this.#languages.find(([ending]) => name.endsWith(ending))?.[1];
-    const isScript = typeof reader === "object" && reader.reader === "script";
-    const reads = readImports(text, isScript, (specifier) => this.#modulesNamed(specifier, path.resolve(file)));
+    const reads = readImports(text, (specifier) => this.#modulesNamed(specifier, path.resolve(file)));
 
     return reads.size === 0 ? undefined : reads;
   }

@@ -1082,7 +1082,7 @@ function readTemplateLiteral(text: string, start: number, reading: Reading): num
 /* The index past the string at `start`. A string ends at a newline too, as
    no JavaScript string spans lines unescaped, so an apostrophe in JSX text,
    as in `don't`, reads to the end of its line, not of the file. */
-export function endOfString(text: string, start: number): number {
+function endOfString(text: string, start: number): number {
   const quote = text[start];
 
   for (let i = start + 1; i < text.length; i++) {
@@ -1121,7 +1121,7 @@ function skipBraces(text: string, start: number): number {
   return text.length;
 }
 
-export function skipTemplateLiteral(text: string, start: number): number {
+function skipTemplateLiteral(text: string, start: number): number {
   for (let i = start + 1; i < text.length; i++) {
     if (text[i] === "\\") {
       i++;
@@ -1159,7 +1159,7 @@ function endOfRegex(text: string, start: number): number {
 }
 
 // The index past the first `close` from `from`, or the end of the text.
-export function endOf(text: string, close: string, from: number): number {
+function endOf(text: string, close: string, from: number): number {
   const at = text.indexOf(close, from);
 
   return at === -1 ? text.length : at + close.length;

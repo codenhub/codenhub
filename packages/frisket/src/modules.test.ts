@@ -4,8 +4,8 @@ import { camelCaseOf, moduleRulesOf, readImports } from "./modules.ts";
 import { parse } from "./tree.ts";
 
 // What `text`, a script beside `Button.module.css`, reads from it: its names, `"all"`, or nothing when it does not import it.
-function reads(text: string, isScript = true): string[] | "all" | undefined {
-  const read = readImports(text, isScript, (specifier) =>
+function reads(text: string): string[] | "all" | undefined {
+  const read = readImports(text, (specifier) =>
     specifier === "./Button.module.css" || specifier.endsWith("/Button.module.css") ? ["button"] : [],
   ).get("button");
 
@@ -61,24 +61,42 @@ export const C = () => <button className={styles.card}>Don't</button>;`),
     expect(reads(code)).toBe("all");
   });
 
-  it("leaves out the binding where a comment or a property of another object names it", () => {
+  it("leaves out a property of another object named as the binding", () => {
+    expect(reads(`import styles from "./Button.module.css"; theme.styles; styles.primary;`)).toEqual(["primary"]);
+  });
+
+  it.each([
+    [
+      "JSX text",
+      `import styles from "./Button.module.css";\nexport const a = <p>see http://x</p>; const b = <b className={styles.a} />;`,
+    ],
+    [
+      "a regular expression",
+      `import styles from "./Button.module.css";\nconst url = /^https?:\\/\\//; const re = /a\\/\\/b/; styles.a;`,
+    ],
+    ["a string", `import styles from "./Button.module.css";\nconst url = "https://x//y"; styles.a;`],
+  ])("reads a use after a // in %s on the same line", (_where, code) => {
+    expect(reads(code)).toEqual(["a"]);
+  });
+
+  it("reads a comment as code, so a use there keeps more, never less", () => {
     expect(
-      reads(`import styles from "./Button.module.css"; // the styles of a button
-/* styles here */ theme.styles; const url = "https://x//y"; styles.primary;`),
-    ).toEqual(["primary"]);
+      reads(`import styles from "./Button.module.css"; // styles.ghost\n/* styles.wide */ styles.primary;`),
+    ).toEqual(["ghost", "primary", "wide"]);
+    expect(reads(`import styles from "./Button.module.css"; // styles[kind]\nstyles.primary;`)).toBe("all");
+    expect(reads(`// import styles from "./Button.module.css";\nstyles.primary;`)).toEqual(["primary"]);
   });
 
   it("reads a template's text in a file that is no script, where an attribute's value is code", () => {
     expect(
       reads(
         `<script setup>\nimport styles from "./Button.module.css";\n</script>\n<template><p :class="styles.primary">See https://x</p></template>`,
-        false,
       ),
     ).toEqual(["primary"]);
   });
 
   it("does not take a stylesheet's @import, a type import, or a mention for an import", () => {
-    expect(reads(`@import "./Button.module.css";`, false)).toBeUndefined();
+    expect(reads(`@import "./Button.module.css";`)).toBeUndefined();
     expect(reads(`import type styles from "./Button.module.css";`)).toBeUndefined();
     expect(reads(`const file = "./Button.module.css";`)).toBeUndefined();
   });
