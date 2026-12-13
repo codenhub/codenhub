@@ -122,7 +122,8 @@ describe("frisket/browser", () => {
   });
 
   it("refuses a string in sources, which names a file to read", async () => {
-    await expect(build({ sources: ["app.css"] } as never, { files: [page("")] })).rejects.toThrow(
+    // @ts-expect-error -- the type refuses it too, for a caller that checks types
+    await expect(build({ sources: ["app.css"] }, { files: [page("")] })).rejects.toThrow(
       new TypeError('build(): sources names "app.css", a file the browser cannot read; pass css("app.css", { text }).'),
     );
   });

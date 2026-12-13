@@ -9,12 +9,18 @@ import { checkConfig } from "./claims.ts";
 import { buildCss, checkFiles, type Host } from "./core/build.ts";
 import { posix } from "./core/paths.ts";
 import type { Report } from "./core/report.ts";
-import { type Config, type Source, stylesheet } from "./core/stylesheet.ts";
+import { type Config as RootConfig, type Source, stylesheet } from "./core/stylesheet.ts";
 
 export type { DroppedSelector, Report } from "./core/report.ts";
-export type { Config, Delivery, Source } from "./core/stylesheet.ts";
+export type { Delivery, Source } from "./core/stylesheet.ts";
 export type { LanguageName, Reader, ReaderResult } from "./readers.ts";
 export type { UnreferencedKind } from "./unreferenced.ts";
+
+/** What `build()` takes: the root's configuration, with each source given whole, since the browser reads no file. */
+export interface Config extends Omit<RootConfig, "sources"> {
+  /** The inputs, in the order their CSS is written: a stylesheet from `css(file, { text })`, or a package's source. */
+  readonly sources: readonly Source[];
+}
 
 /** A file held in memory, for `build()` to read for classes. */
 export interface BuildFile {

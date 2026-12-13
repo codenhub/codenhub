@@ -121,74 +121,44 @@ What the build removed and why, in the shape of the report `frisket build --repo
 ### Config
 
 ```ts
-export interface Config {
-    readonly sources: readonly (Source | string)[];
-    readonly content?: readonly string[];
-    readonly keep?: readonly (string | RegExp)[];
-    readonly languages?: Readonly<Record<string, LanguageName | "words" | (string & {}) | Reader>>;
-    readonly dropUnreferenced?: boolean | readonly UnreferencedKind[];
-    readonly report?: string;
-    readonly output?: string;
+export interface Config extends Omit<RootConfig, "sources"> {
+    readonly sources: readonly Source[];
 }
 ```
 
-What a configuration file exports, and the plugins take.
+What `build()` takes: the root's configuration, with each source given whole, since the browser reads no file.
 
 #### Config › content
 
-```ts
-readonly content?: readonly string[];
-```
-
-Files to read for classes, as paths or globs.
+Inherited from [`Config`](index.md#config--content).
 
 #### Config › dropUnreferenced
 
-```ts
-readonly dropUnreferenced?: boolean | readonly UnreferencedKind[];
-```
-
-Whether to drop the custom properties, `@property`, `@keyframes`, and `@font-face` rules nothing reads: no CSS that stays, and no project file, stylesheets and `<style>` blocks included, mentions them. `true` drops every kind, and a list drops only the kinds it names, as `["keyframes", "font-face"]`. Defaults to `false`.
+Inherited from [`Config`](index.md#config--dropunreferenced).
 
 #### Config › keep
 
-```ts
-readonly keep?: readonly (string | RegExp)[];
-```
-
-What to treat as found though no file shows it, each entry one element, class, id, or attribute name written as in a selector: `"table"`, `".prose"`, `"#app"`, or `"[data-theme]"`, or a custom property, as `"--brand"`, which `dropUnreferenced` then keeps, or a regular expression, as `/^modal-/`, which keeps every element, id, attribute, custom property, keyframes, and font family name it matches, and each class of a `css()` stylesheet it matches. Braces give every combination, as `".btn-{primary,danger}"` or `".gap-{x,y}-{0..4}"`, up to 10,000 names per entry. Each class goes to package sources too. A name with `" *"` after it, as `".prose *"`, also keeps every rule in which a space or `>` follows it, whatever comes after.
+Inherited from [`Config`](index.md#config--keep).
 
 #### Config › languages
 
-```ts
-readonly languages?: Readonly<Record<string, LanguageName | "words" | (string & {}) | Reader>>;
-```
-
-How to read a file by the ending of its name, as `".tpl"`, in lowercase with its dot: as a language `frisket` reads, named as in `"HTML"` or `"Vue"`, as `"words"`, or with a [`Reader`](#reader) of your own. The longest ending that matches a file's name wins, and an ending given here takes the place of the same built-in one. Its type names each built-in language, so an editor offers them, and takes any other string too, which the build then refuses.
+Inherited from [`Config`](index.md#config--languages).
 
 #### Config › output
 
-```ts
-readonly output?: string;
-```
-
-The stylesheet `frisket build` writes, relative to the folder it runs in, when no `--output` is given. The plugins write no file, so they ignore it.
+Inherited from [`Config`](index.md#config--output).
 
 #### Config › report
 
-```ts
-readonly report?: string;
-```
-
-A JSON file to write what the build removed to, and why: each selector dropped, with the names it lacks, and what `dropUnreferenced` dropped. The command's `--report` takes its place. `build()` writes no file, and returns the report instead.
+Inherited from [`Config`](index.md#config--report).
 
 #### Config › sources
 
 ```ts
-readonly sources: readonly (Source | string)[];
+readonly sources: readonly Source[];
 ```
 
-The inputs, in the order their CSS is written: a stylesheet's path, as `"./vendor/bootstrap.css"`, which reads as `css("./vendor/bootstrap.css")`, or a package's source.
+The inputs, in the order their CSS is written: a stylesheet from `css(file, { text })`, or a package's source.
 
 ### CssOptions
 
