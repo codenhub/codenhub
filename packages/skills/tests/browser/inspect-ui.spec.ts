@@ -94,7 +94,12 @@ test.describe("inspect-ui focus", () => {
       `<button class="tb" style="width:40px;height:40px">B</button><button class="tb" style="width:40px;height:40px">I</button><input id="q" aria-label="Search" style="height:40px">`,
       `<style>#q:focus{outline:none}</style>`,
     );
-    expect(issuesOf(captures, "errors", "focus")).toEqual([expect.stringContaining("#q")]);
+    const lightFocus = issuesOf(
+      captures.filter((c) => c.id === "light-1280x800"),
+      "errors",
+      "focus",
+    );
+    expect(lightFocus).toEqual([expect.stringContaining("#q")]);
   });
 
   test("does not take a resting shadow or a transparent outline for a focus ring", async () => {
@@ -102,18 +107,33 @@ test.describe("inspect-ui focus", () => {
       `<a id="card" href="#x" style="display:inline-block;padding:12px;box-shadow:0 1px 3px #0003">Card</a><a id="ghost" href="#y" style="display:inline-block;padding:12px">Ghost</a>`,
       `<style>#card:focus{outline:none}#ghost:focus{outline:2px solid transparent}</style>`,
     );
-    expect(issuesOf(captures, "errors", "focus").sort()).toEqual([
-      expect.stringContaining("#card"),
-      expect.stringContaining("#ghost"),
-    ]);
+    const lightFocus = issuesOf(
+      captures.filter((c) => c.id === "light-1280x800"),
+      "errors",
+      "focus",
+    );
+    expect(lightFocus.sort()).toEqual([expect.stringContaining("#card"), expect.stringContaining("#ghost")]);
   });
 
-  test("accepts a focus ring drawn as a box shadow", async () => {
+  test("accepts a focus ring drawn as a box shadow and probes dark mode independently", async () => {
     const captures = await inspect(
-      `<button id="b" style="width:60px;height:40px">Go</button>`,
-      `<style>#b:focus{outline:none}#b:focus-visible{box-shadow:0 0 0 3px #1d4ed8}</style>`,
+      `<button id="b" style="width:60px;height:40px;background:#fff;color:#111">Go</button>`,
+      `<style>body{background:#fff}#b:focus{outline:none}#b:focus-visible{box-shadow:0 0 0 3px #1d4ed8}@media(prefers-color-scheme:dark){body{background:#111}#b{background:#1c1c1e;color:#eee}#b:focus-visible{box-shadow:none;outline:2px solid #18181b}}</style>`,
     );
-    expect(issuesOf(captures, "errors", "focus")).toEqual([]);
+    expect(
+      issuesOf(
+        captures.filter((c) => c.id === "light-1280x800"),
+        "errors",
+        "focus",
+      ),
+    ).toEqual([]);
+    expect(
+      issuesOf(
+        captures.filter((c) => c.id === "dark-1280x800"),
+        "errors",
+        "focus",
+      ),
+    ).toEqual([expect.stringContaining("#b")]);
   });
 });
 
@@ -137,4 +157,47 @@ test("points a host and port without a scheme to http", async () => {
   await expect(run(process.execPath, [scriptPath, "localhost:5173"], { cwd: packageDir })).rejects.toThrow(
     "http://localhost:5173",
   );
+});
+
+test.describe("inspect-ui hardened checks", () => {
+  test("flags unloaded Inter webfont declarations and unchanged dark themes", async () => {
+    const captures = await inspect(
+      `<p style="color:#111">Static light page</p>`,
+      `<style>body{font-family:"Inter",sans-serif;background:#fff}</style>`,
+    );
+    expect(issuesOf(captures, "warnings", "font-not-loaded")).toEqual(
+      expect.arrayContaining([expect.stringContaining("Inter")]),
+    );
+    expect(issuesOf(captures, "warnings", "theme-unchanged")).toEqual([
+      expect.stringContaining("dark capture rendered the same root background and text luminance as light"),
+    ]);
+  });
+
+  test("checks non-text input border contrast against surrounding surface", async () => {
+    const captures = await inspect(
+      `<input id="faint" aria-label="Faint" style="background:#fff;border:1px solid #e5e5e5;height:36px"><input id="clear" aria-label="Clear" style="background:#fff;border:1px solid #767676;height:36px">`,
+      `<style>body{background:#fff}</style>`,
+    );
+    const borderErrors = issuesOf(captures, "errors", "border-contrast");
+    expect(borderErrors).toEqual(expect.arrayContaining([expect.stringContaining("#faint")]));
+    expect(borderErrors).not.toEqual(expect.arrayContaining([expect.stringContaining("#clear")]));
+  });
+
+  test("inspects custom ARIA controls, broken images, and clipped overflow text", async () => {
+    const captures = await inspect(
+      `<div style="display:flex"><div id="t1" role="tab" style="width:16px;height:16px"></div><div id="t2" role="switch" aria-labelledby="missing-id" style="width:16px;height:16px"></div></div><img id="broken" src="does-not-exist.png" alt="Missing"><p id="clip" style="height:18px;overflow:hidden;line-height:20px">Line one<br>Line two<br>Line three</p>`,
+    );
+    expect(issuesOf(captures, "errors", "missing-name")).toEqual(
+      expect.arrayContaining([expect.stringContaining("#t1"), expect.stringContaining("#t2")]),
+    );
+    expect(issuesOf(captures, "errors", "target-size")).toEqual(
+      expect.arrayContaining([expect.stringContaining("#t1"), expect.stringContaining("#t2")]),
+    );
+    expect(issuesOf(captures, "errors", "broken-image")).toEqual(
+      expect.arrayContaining([expect.stringContaining("#broken")]),
+    );
+    expect(issuesOf(captures, "warnings", "clipped-text")).toEqual(
+      expect.arrayContaining([expect.stringContaining("#clip")]),
+    );
+  });
 });
