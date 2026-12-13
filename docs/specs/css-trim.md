@@ -44,19 +44,23 @@ Rejected: **flattening nesting first**, with Lightning CSS or code of our own. L
 
 Each reader is a tolerant tokenizer, not a parser. It never fails on a file it does not fully understand, and template syntax inside HTML, such as Django's `{% if %}` or Svelte's `{#each}`, reads as text. Rejected: **real parsers** (parse5, a JavaScript parser, a Markdown parser), which add dependencies and fail on exactly the template syntax projects mix into their markup.
 
-| Files                                                                                                                               | Reader   |
-| ----------------------------------------------------------------------------------------------------------------------------------- | -------- |
-| `.html`, `.htm`, `.vue`, `.svelte`, `.astro`, and HTML templates (`.njk`, `.hbs`, `.liquid`, `.erb`, `.twig`, `.php`, `.blade.php`) | Markup   |
-| `.js`, `.mjs`, `.cjs`, `.ts`, `.mts`, `.cts`, `.jsx`, `.tsx`                                                                        | Script   |
-| `.md`, `.markdown`, `.mdx`                                                                                                          | Markdown |
-| Anything else, `.json`, `.yaml`, `.pug`, `.haml`, `.slim`, `.py`, and `.rb` among them                                              | Words    |
+| Files                                                                                                                                         | Reader   |
+| --------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| `.html`, `.htm`, `.vue`, `.svelte`, `.astro`, `.razor`, `.cshtml`, `.heex`, `.eex`, `.leex`                                                   | Markup   |
+| `.njk`, `.hbs`, `.liquid`, `.erb`, `.twig`, `.php`, `.blade.php`, `.ejs`, `.jsp`, `.jinja`, `.jinja2`, `.j2`, `.mustache`, `.gohtml`, `.tmpl` | Markup   |
+| `.js`, `.mjs`, `.cjs`, `.ts`, `.mts`, `.cts`, `.jsx`, `.tsx`                                                                                  | Script   |
+| `.md`, `.markdown`, `.mdx`                                                                                                                    | Markdown |
+| Anything else, `.json`, `.yaml`, `.pug`, `.haml`, `.slim`, `.py`, and `.rb` among them                                                        | Words    |
 
 ### Markup
 
-- **A tag name is an element**: `<table>` and `</table>`. A name that starts with a capital letter, as `<DataTable>`, is a component and names no element.
+- **A tag name is an element**, as in `<table>` and `</table>`. A component such as `<DataTable>` in Razor or `<.input>` in HEEx names no element. Its attributes still count.
 - **An attribute name is an attribute**, and `id`'s value is an id.
 - **Class values hold classes**: `class`, `className`, Vue's `:class` and `v-bind:class`, Astro's `class:list`, and Angular's `[ngClass]` and `[class.name]`. Svelte's `class:name` directive names `name`. A value that is an expression, as `:class="{ active: isOn }"`, is read by the script reader.
-- **Template code is read as words, in every role, wherever it stands**: between tags, inside a tag, and inside an attribute's value. It is `<% %>`, `<?php ?>`, `{{ }}`, `{% %}`, `{# #}`, and a `{…}` expression in `.vue`, `.svelte`, or `.astro`, and in Blade's `.blade.php` also `{!! !!}` and a directive with arguments, as `@class(['p-4', 'font-bold' => $on])`. It may print a class from a variable, as `<%= tag.div class: "card" %>`, in a language the reader does not know. A `>` or a quote inside it ends nothing, so `<input <?php checked($on); ?> class="form-check-input">` still shows `form-check-input` ([#960](https://github.com/codenhub/codenhub/issues/960)).
+- **Template code is read as words, in every role, wherever it stands** between tags, inside a tag, or in an attribute value. It may print a class from a variable, as `<%= tag.div class: "card" %>`. A `>` or a quote inside it ends nothing, so `<input <?php checked($on); ?> class="form-check-input">` still shows `form-check-input` ([#960](https://github.com/codenhub/codenhub/issues/960)).
+  - HTML templates use `<% %>`, `<?php ?>`, `{{ }}`, `{% %}`, and `{# #}`. These cover EJS and EEx output, Django and Jinja tags, Mustache sections, and Go actions with whitespace trimming (`{{- -}}`). Mustache also uses `{{{ }}}` and JSP uses `<%-- --%>` and `${…}`.
+  - Blade adds `{!! !!}` and directives with arguments, as `@class(['p-4', 'font-bold' => $on])`. Razor uses `@{…}`, `@(…)`, implicit expressions such as `@Model.Title`, blocks such as `@if (…) {…}`, and `@* *@`.
+  - Vue, Svelte, Astro, and HEEx use `{…}` expressions. In HEEx the words of an attribute expression such as `class={["btn", @active && "active"]}` count in every role.
 - **What a tag holds that no attribute syntax explains is read as words, in every role**, and the tag goes on after it. Skipping it, or guessing where it ends, would drop the classes written after it.
 - **`<script>` and Astro's `---` front matter hold script**, read by the script reader. A `<script>` whose `type` is not JavaScript, as `text/x-template` or `application/json`, holds a template or data and is read as words. **`<style>` is skipped**, as stylesheets are, since a property value is a word too.
 - **An event handler or a directive holds script**: `onclick`, Vue's `@click` and `v-if`, Alpine's `x-data`, Angular's `(click)` and `*ngIf`, read by the script reader, since `x-bind:class="open ? 'menu' : ''"` may name a class.

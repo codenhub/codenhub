@@ -62,8 +62,8 @@ export interface TemplateCode {
   example(inner: string): string;
 }
 
-// Code between `open` and `close`, as `{{ … }}`; code never closed runs to the end of the file.
-function delimited(open: string, close: string): TemplateCode {
+// Code between `open` and `close`, without markers touching the delimiters, as the dashes in EJS's `<%-badge-%>`.
+function delimited(open: string, close: string, markers = ""): TemplateCode {
   return {
     first: open[0]!,
     match(text, at) {
@@ -71,10 +71,13 @@ function delimited(open: string, close: string): TemplateCode {
         return undefined;
       }
 
-      const from = at + open.length;
+      const start = at + open.length;
+      const from = markers.includes(text[start]!) ? start + 1 : start;
       const to = text.indexOf(close, from);
 
-      return to === -1 ? { from, to: text.length, end: text.length } : { from, to, end: to + close.length };
+      return to === -1
+        ? { from, to: text.length, end: text.length }
+        : { from, to: markers.includes(text[to - 1]!) ? to - 1 : to, end: to + close.length };
     },
     example: (inner) => `${open} ${inner} ${close}`,
   };
@@ -102,6 +105,55 @@ const directive: TemplateCode = {
   example: (inner) => `@class([${inner}])`,
 };
 
+// Braces can nest in a Razor block, a JSP expression, or a HEEx attribute.
+function braced(open: string): TemplateCode {
+  return {
+    first: open[0]!,
+    match(text, at) {
+      if (!text.startsWith(open, at)) {
+        return undefined;
+      }
+
+      const from = at + open.length;
+      const end = skipBraces(text, from - 1);
+
+      return { from, to: text[end - 1] === "}" ? end - 1 : end, end };
+    },
+    example: (inner) => `${open}${inner}}`,
+  };
+}
+
+// Razor's @(expression), @Model.Property, @Html.Raw(…) and @if (…) { … }.
+const razorExpression: TemplateCode = {
+  first: "@",
+  match(text, at) {
+    if (text[at] !== "@" || (text[at + 1] !== "(" && /[\w@]/.test(text[at - 1] ?? ""))) {
+      return undefined;
+    }
+
+    const from = at + 1;
+    const name = /^[A-Za-z_]\w*(?:\.\w+)*/.exec(text.slice(from))?.[0];
+    let end = from + (name?.length ?? 0);
+
+    if (name === "if") {
+      end += /^\s*/.exec(text.slice(end))![0].length;
+    }
+    if (text[end] === "(") {
+      end = endOfParens(text, end);
+      if (name === "if") {
+        const block = /^\s*\{/.exec(text.slice(end));
+
+        if (block !== null) {
+          end = skipBraces(text, end + block[0].length - 1);
+        }
+      }
+    }
+
+    return end === from ? undefined : { from, to: end, end };
+  },
+  example: (inner) => `@(${inner})`,
+};
+
 // The template code a component file writes, where `{#if}` opens a Svelte block and `{…}` is code the script reader reads.
 const COMPONENT_CODE: readonly TemplateCode[] = [
   delimited("<%", "%>"),
@@ -109,24 +161,28 @@ const COMPONENT_CODE: readonly TemplateCode[] = [
   delimited("{{", "}}"),
   delimited("{%", "%}"),
 ];
-/* The template code most HTML templates use, with `{# #}` comments. Every
-   template language reads all of it, since an `.html` file is a Django, Jinja,
-   Angular, or Hugo template as often as plain HTML, and code read where there
-   is none only keeps more. */
+/* An `.html` file is a Django, Jinja, Angular, or Hugo template as often
+   as plain HTML, and code read where there is none only keeps more. */
 const TEMPLATE_CODE: readonly TemplateCode[] = [...COMPONENT_CODE, delimited("{#", "#}")];
 
 /** How a markup reader reads a language's tags. */
 export interface MarkupSyntax {
   /** The template code the language writes. */
   readonly code: readonly TemplateCode[];
-  /** Whether a tag that starts with a capital letter is a component, and `{…}` holds code. */
-  readonly components: boolean;
+  /** Whether a `{…}` attribute expression holds script. */
+  readonly scriptBraces: boolean;
+  /** The first character of a component tag, whose attributes count but whose name is no element. */
+  readonly componentStart: RegExp | undefined;
   /** The characters its code starts with, so a reader tries no code anywhere else. */
   readonly firsts: ReadonlySet<string>;
 }
 
-function syntax(code: readonly TemplateCode[], components: boolean): MarkupSyntax {
-  return { code, components, firsts: new Set(code.map((each) => each.first)) };
+function syntax(
+  code: readonly TemplateCode[],
+  scriptBraces: boolean,
+  componentStart = scriptBraces ? /^[A-Z]/ : undefined,
+): MarkupSyntax {
+  return { code, scriptBraces, componentStart, firsts: new Set(code.map((each) => each.first)) };
 }
 
 const TEMPLATE = syntax(TEMPLATE_CODE, false);
@@ -166,6 +222,34 @@ export const LANGUAGES: readonly Language[] = [
     syntax: syntax([...TEMPLATE_CODE, delimited("{!!", "!!}"), directive], false),
   },
   { name: "ERB", extensions: [".erb"], reader: "markup", syntax: TEMPLATE },
+  { name: "EJS", extensions: [".ejs"], reader: "markup", syntax: syntax([delimited("<%", "%>", "-_")], false) },
+  { name: "Jinja", extensions: [".jinja", ".jinja2", ".j2"], reader: "markup", syntax: TEMPLATE },
+  {
+    name: "Razor",
+    extensions: [".cshtml", ".razor"],
+    reader: "markup",
+    syntax: syntax([delimited("@*", "*@"), braced("@{"), razorExpression], false, /^[A-Z]/),
+  },
+  {
+    name: "Mustache",
+    extensions: [".mustache"],
+    reader: "markup",
+    syntax: syntax([delimited("{{{", "}}}"), delimited("{{", "}}")], false),
+  },
+  {
+    name: "JSP",
+    extensions: [".jsp"],
+    reader: "markup",
+    syntax: syntax([delimited("<%--", "--%>"), delimited("<%", "%>"), braced("${")], false),
+  },
+  { name: "Go", extensions: [".gohtml", ".tmpl"], reader: "markup", syntax: syntax([delimited("{{", "}}")], false) },
+  { name: "EEx", extensions: [".eex", ".leex"], reader: "markup", syntax: syntax([delimited("<%", "%>")], false) },
+  {
+    name: "HEEx",
+    extensions: [".heex"],
+    reader: "markup",
+    syntax: syntax([delimited("<%", "%>"), braced("{")], false, /^[A-Z.]/),
+  },
   { name: "Nunjucks", extensions: [".njk"], reader: "markup", syntax: TEMPLATE },
   { name: "Twig", extensions: [".twig"], reader: "markup", syntax: TEMPLATE },
   { name: "Liquid", extensions: [".liquid"], reader: "markup", syntax: TEMPLATE },
@@ -275,12 +359,12 @@ function readMarkup(text: string, reading: Reading, syntax: MarkupSyntax, script
     if (code !== undefined) {
       readWords(text.slice(code.from, code.to), reading);
       i = code.end;
-    } else if (syntax.components && text[i] === "{") {
+    } else if (syntax.scriptBraces && text[i] === "{") {
       const end = skipBraces(text, i);
 
       readWords(text.slice(i + 1, end - 1), reading);
       i = end;
-    } else if (text[i] === "<" && /[A-Za-z/]/.test(text[i + 1] ?? "")) {
+    } else if (text[i] === "<" && /[A-Za-z/.]/.test(text[i + 1] ?? "")) {
       i = readTag(text, i, reading, syntax);
     } else {
       i++;
@@ -298,12 +382,14 @@ const ATTRIBUTE_NAME = /^[\w@:.#*|[\]()-]+$/;
    skipped, and the tag goes on after it. */
 function readTag(text: string, start: number, reading: Reading, syntax: MarkupSyntax): number {
   const isClosing = text[start + 1] === "/";
-  const name = /^[A-Za-z][\w:.-]*/.exec(text.slice(start + (isClosing ? 2 : 1)))?.[0];
+  const tag = text.slice(start + (isClosing ? 2 : 1));
+  const component = syntax.componentStart?.test(tag);
+  const name = (component ? /^[\w:.-]+/ : /^[A-Za-z][\w:.-]*/).exec(tag)?.[0];
 
   if (name === undefined) {
     return start + 1;
   }
-  if (!(syntax.components && /^[A-Z]/.test(name))) {
+  if (!component) {
     reading.elements.add(name.toLowerCase());
   }
 
@@ -327,7 +413,7 @@ function readTag(text: string, start: number, reading: Reading, syntax: MarkupSy
       // A spread or a shorthand, as `{...props}` or Svelte's `{value}`.
       const end = skipBraces(text, i);
 
-      if (syntax.components) {
+      if (syntax.scriptBraces) {
         readScript(text.slice(i + 1, end - 1), reading);
       } else {
         readWords(text.slice(i + 1, end - 1), reading);
@@ -350,7 +436,7 @@ function readTag(text: string, start: number, reading: Reading, syntax: MarkupSy
 
       const quote = text[i];
 
-      if (quote === "{" && syntax.components) {
+      if (quote === "{" && syntax.scriptBraces) {
         const end = skipBraces(text, i);
 
         value = text.slice(i + 1, end - 1);
