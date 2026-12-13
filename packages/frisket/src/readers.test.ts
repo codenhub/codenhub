@@ -34,7 +34,21 @@ describe("markup", () => {
     expect([...read.elements]).toEqual(["table"]);
     expect(read.ids.has("main")).toBe(true);
     expect(read.attributes).toEqual(new Set(["id", "class", "data-state"]));
-    expect(read.classes).toEqual(new Set(["data", "striped"]));
+    expect(read.classes).toEqual(new Set(["data", "striped", "open"]));
+  });
+
+  it.each([
+    [`<table><tr><td>1</td></tr></table>`, ["table", "tr", "td", "tbody"]],
+    [`<table><th>Name</th></table>`, ["table", "th", "tr", "tbody"]],
+    [`<table><col span="2"><tr><td>1</td></tr></table>`, ["table", "col", "colgroup", "tr", "td", "tbody"]],
+  ])("shows the element the browser adds around a table's rows in %s", (html, elements) => {
+    expect(shown("page.html", html).elements).toEqual(new Set(elements));
+  });
+
+  it("shows the element the browser adds around a JSX table's rows", () => {
+    expect(shown("table.jsx", `const t = <table><tr><td>{x}</td></tr></table>;`).elements).toEqual(
+      new Set(["table", "tr", "td", "tbody"]),
+    );
   });
 
   it("shows nothing for the text between tags, a comment, or a stylesheet", () => {
@@ -86,6 +100,54 @@ describe("markup", () => {
     for (const name of classes) {
       expect(read.classes.has(name)).toBe(true);
     }
+  });
+
+  it.each([
+    [
+      "Vue's <Transition> props",
+      "page.vue",
+      `<Transition enter-active-class="transition duration-300" leave-to-class="opacity-0">`,
+      ["transition", "duration-300", "opacity-0"],
+    ],
+    ["Vue Router's active-class", "page.vue", `<RouterLink to="/" active-class="router-active">`, ["router-active"]],
+    [
+      "Headless UI's <Transition> props in JSX",
+      "menu.tsx",
+      `const m = <Transition enter="transition ease-out" enterFrom="opacity-0 scale-95" />;`,
+      ["transition", "ease-out", "opacity-0", "scale-95"],
+    ],
+    [
+      "Alpine's x-transition modifiers",
+      "page.html",
+      `<div x-show="open" x-transition:enter="transition duration-300" x-transition:enter-start="opacity-0">`,
+      ["transition", "duration-300", "opacity-0"],
+    ],
+    ["Livewire's wire:loading.class", "page.blade.php", `<div wire:loading.class="opacity-50">`, ["opacity-50"]],
+    ["Angular's static ngClass", "page.html", `<div ngClass="text-red active">`, ["text-red", "active"]],
+    ["a data attribute", "page.html", `<div data-active-class="is-active">`, ["is-active"]],
+  ])("reads the classes in %s", (_case, file, text, classes) => {
+    const read = shown(file, text);
+
+    for (const name of classes) {
+      expect(read.classes.has(name)).toBe(true);
+    }
+  });
+
+  it.each([
+    ["role", `<div role="alert">`],
+    ["aria-*", `<button aria-label="Close menu">`],
+    ["type", `<button type="button">`],
+    ["href", `<a href="/table/card">`],
+    ["src and alt", `<img src="card.png" alt="A table">`],
+    ["title", `<abbr title="Table">`],
+    ["name and value", `<input name="table" value="card">`],
+    ["placeholder", `<input placeholder="Search a table">`],
+    ["style", `<div style="border: 1px solid">`],
+    ["content", `<meta name="viewport" content="width=device-width">`],
+    ["an SVG path", `<path d="M0 0L10 10" fill="none">`],
+    ["an ASP.NET tag helper", `<a asp-controller="Home" asp-action="Index">`],
+  ])("shows no class for the value of %s, which holds none", (_case, html) => {
+    expect(shown("page.html", html).classes).toEqual(new Set());
   });
 
   it("reads a bound attribute as the attribute it sets", () => {
@@ -160,6 +222,19 @@ describe("script", () => {
     expect(shown("app.ts", `clsx({ switch: isOn, "is-big": big })`).classes).toEqual(new Set(["switch", "is-big"]));
   });
 
+  it.each([
+    [`clsx("btn", { active: on, disabled })`, ["btn", "active", "disabled"]],
+    [`clsx({ disabled, active: on })`, ["active", "disabled"]],
+    [`cx({\n  open,\n  "is-big": big,\n})`, ["open", "is-big"]],
+    [`clsx({ open })`, ["open"]],
+  ])("shows a shorthand object key as a class in %s", (code, classes) => {
+    expect(shown("app.ts", code).classes).toEqual(new Set(classes));
+  });
+
+  it("shows no class for an argument or an array item written as an identifier", () => {
+    expect(shown("app.ts", `call(first, progress, last); const list = [card, table];`).classes).toEqual(new Set());
+  });
+
   it("shows a property as a class, as a CSS module's", () => {
     expect(shown("app.jsx", `<div className={styles.card} />`).classes).toEqual(new Set(["card"]));
   });
@@ -219,7 +294,7 @@ describe("script", () => {
         `export const A = () => (<table className="data">{rows.map((r) => <tr key={r}></tr>)}</table>);`,
       );
 
-      expect(read.elements).toEqual(new Set(["table", "tr"]));
+      expect(read.elements).toEqual(new Set(["table", "tr", "tbody"]));
       expect(read.classes.has("data")).toBe(true);
     }
   });

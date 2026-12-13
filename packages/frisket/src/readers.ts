@@ -21,9 +21,34 @@ const MARKDOWN_ELEMENTS =
     " ",
   );
 
+/* The elements the browser's HTML parser adds around a table's cell, row, or
+   column when the markup leaves them out, as `<tbody>` in `<table><tr>`. */
+const IMPLIED_BY = new Map([
+  ["tr", ["tbody"]],
+  ["td", ["tr", "tbody"]],
+  ["th", ["tr", "tbody"]],
+  ["col", ["colgroup"]],
+]);
+
 // Attributes whose value holds classes, and of those, the ones whose value is an expression.
 const CLASS_ATTRIBUTE = /^(?:class|className|class:list|(?:[:@\w-]*:)?class|\[ngClass\]|\[className\])$/i;
 const CLASS_EXPRESSION = /^(?:class:list|[:@\w-]*:class|\[ngClass\]|\[className\])$/;
+// Alpine's `x-transition:enter` and the like, whose value is a list of classes, not code.
+const ALPINE_TRANSITION = /^x-transition:/i;
+/* Attributes whose value HTML, SVG, or JSX defines as something other than
+   classes: a URL, text for people, a type, a number, CSS, or a path. Every other
+   attribute's value is read as classes, since a component's prop, as Vue's
+   `enter-active-class` or Headless UI's `enterFrom`, may hold them. */
+const NO_CLASSES = new Set(
+  (
+    "accept action allow alt autocomplete charset cite colspan content coords crossorigin cx cy d datetime decoding " +
+    "dir download enctype fill for height href hreflang htmlfor http-equiv inputmode integrity key label lang list " +
+    "loading max maxlength media method min minlength name pattern placeholder points poster preload r ref " +
+    "referrerpolicy rel role rows rowspan rx ry sandbox scope shape sizes span src srcset step stroke stroke-width " +
+    "style tabindex target title transform type usemap value viewbox width x x1 x2 xmlns y y1 y2"
+  ).split(" "),
+);
+const NO_CLASSES_PREFIX = /^(?:aria-|xmlns:|xlink:|asp-)/i;
 // Attributes whose value is code: event handlers, and Vue's, Alpine's, and Angular's bindings and directives.
 const CODE_ATTRIBUTE = /^(?:on\w|[:@[(*#]|v-|x-)/;
 // A `<script>` type that holds JavaScript.
@@ -548,6 +573,9 @@ function readTag(text: string, start: number, reading: Reading, syntax: MarkupSy
   }
   if (!component) {
     reading.elements.add(name.toLowerCase());
+    for (const implied of IMPLIED_BY.get(name.toLowerCase()) ?? []) {
+      reading.elements.add(implied);
+    }
   }
 
   let i = start + (isClosing ? 2 : 1) + name.length;
@@ -776,10 +804,14 @@ function readAttribute(attribute: string, value: string | undefined, isCode: boo
     } else {
       reading.classText.push(value);
     }
+  } else if (!isCode && ALPINE_TRANSITION.test(attribute)) {
+    reading.classText.push(value);
   } else if (isCode || named !== undefined || CODE_ATTRIBUTE.test(attribute)) {
     readScript(value, reading);
   } else if (attribute.toLowerCase() === "id") {
     readId(value, reading);
+  } else if (!NO_CLASSES.has(attribute.toLowerCase()) && !NO_CLASSES_PREFIX.test(attribute)) {
+    reading.classText.push(value);
   }
 }
 
@@ -793,6 +825,8 @@ function readId(value: string, reading: Reading): void {
 }
 
 function readScript(text: string, reading: Reading): void {
+  // The brackets open where `i` stands, so a shorthand key is told from an argument or an array item.
+  const open: string[] = [];
   let previous = "";
   let i = 0;
 
@@ -839,13 +873,24 @@ function readScript(text: string, reading: Reading): void {
         // A property that sets an attribute, as `el.hidden` sets `hidden`.
         reading.attributes.add(reflectedAttribute(word)!);
         reading.classText.push(word);
-      } else if (previous === "." || ((previous === "{" || previous === ",") && /^\s*:(?!:)/.test(after))) {
-        // A property, as a CSS module's `styles.card`, or an object key, as `switch` in `clsx({ switch: isOn })`.
+      } else if (
+        previous === "." ||
+        ((previous === "{" || previous === ",") &&
+          (/^\s*:(?!:)/.test(after) || (open.at(-1) === "{" && /^\s*(?:[,}]|$)/.test(after))))
+      ) {
+        /* A property, as a CSS module's `styles.card`, or an object key, as
+           `switch` in `clsx({ switch: isOn })` or the shorthand `disabled` in
+           `clsx({ active: on, disabled })`. */
         reading.classText.push(word);
       }
       i += word.length;
       previous = word;
     } else {
+      if ("{([".includes(char)) {
+        open.push(char);
+      } else if ("})]".includes(char)) {
+        open.pop();
+      }
       if (!/\s/.test(char)) {
         previous = char;
       }

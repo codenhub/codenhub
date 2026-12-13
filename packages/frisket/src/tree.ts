@@ -3,12 +3,13 @@ import type { Edits } from "./positions.ts";
 /* A stylesheet as a tree, and the tree-shaker over it: it keeps the rules that
    can match the classes a project uses.
 
-   It parses only minified CSS with no nesting, as Lightning CSS writes it,
-   where every block is a style rule, a grouping at-rule that holds rules
-   (`@layer`, `@media`, `@supports`), or an at-rule whose body is kept whole
-   (`@property`, `@keyframes`). `@codenhub/styles` holds that on every
-   stylesheet it ships, in `tests/integration/purge.test.ts`: parsing and
-   writing one back gives the same bytes. */
+   It reads any stylesheet, minified or hand-written, where every block is a
+   style rule, a grouping at-rule that holds rules (`@layer`, `@media`,
+   `@supports`), or an at-rule whose body is kept whole (`@property`,
+   `@keyframes`). A nested rule stays in its parent's body as text, which
+   `purge` parses again with the parent's selector. Parsing and writing a
+   stylesheet back gives the same bytes, which `@codenhub/styles` holds on
+   every stylesheet it ships, in `tests/integration/purge.test.ts`. */
 
 /**
  * One piece of a stylesheet that {@link parse} reads: a `statement` such as an
@@ -114,7 +115,25 @@ function skipInert(css: string, index: number): number {
     return end === -1 ? css.length : end + 2;
   }
 
-  return index;
+  return endOfUnquotedUrl(css, index);
+}
+
+/* The index just past an unquoted `url(…)` at `index`, or `index` when none
+   starts there. CSS reads it as one token to its `)`, so a brace inside, as in an
+   inline SVG, opens no block. A quoted one is a function holding a string. */
+function endOfUnquotedUrl(css: string, index: number): number {
+  if (!/^url\(\s*[^\s"')]/i.test(css.slice(index, index + 64)) || /[\w\\-]/.test(css[index - 1] ?? "")) {
+    return index;
+  }
+  for (let i = index + 4; i < css.length; i++) {
+    if (css[i] === "\\") {
+      i++;
+    } else if (css[i] === ")") {
+      return i + 1;
+    }
+  }
+
+  return css.length;
 }
 
 /** Returns the index of the first `stop` character at bracket depth zero from `from`, or `end` when there is none. */
@@ -189,8 +208,8 @@ export function splitTop(text: string, separator: string): string[] {
 }
 
 /**
- * Reads minified CSS with no nesting, as Lightning CSS writes it, into a tree.
- * {@link serialize} writes it back to the same bytes.
+ * Reads a stylesheet into a tree, a nested rule kept in its parent's body as
+ * text. {@link serialize} writes it back to the same bytes.
  *
  * @param css - The stylesheet.
  * @param start - Where to start reading, `0` by default.
@@ -220,7 +239,9 @@ export function parse(css: string, start = 0, end = css.length): Node[] {
       continue;
     }
 
-    const open = findTop(css, index, end, "{;");
+    const open = CUSTOM_PROPERTY.test(css.slice(index, index + 256))
+      ? findTop(css, index, end, ";")
+      : findTop(css, index, end, "{;");
 
     if (open >= end || css[open] === ";") {
       nodes.push({ kind: "statement", text: css.slice(index, Math.min(open + 1, end)) });
@@ -755,8 +776,29 @@ export function eachSelector(
 
 /** Whether a style rule's body holds a nested rule or at-rule, rather than declarations alone. */
 export function hasNested(body: string): boolean {
-  return findTop(body, 0, body.length, "{") < body.length;
+  let index = 0;
+
+  while (index < body.length) {
+    if (CUSTOM_PROPERTY.test(body.slice(index, index + 256))) {
+      index = findTop(body, index, body.length, ";") + 1;
+      continue;
+    }
+
+    const stop = findTop(body, index, body.length, "{;");
+
+    if (body[stop] === "{") {
+      return true;
+    }
+    index = stop + 1;
+  }
+
+  return false;
 }
+
+/* A custom property's declaration starts here, as `--x:` in a rule's body. Its
+   value may hold braces, as `--x:{a:b}`, and still ends at its `;`: CSS never
+   reads a rule whose prelude starts this way. */
+const CUSTOM_PROPERTY = /^\s*--(?:[\w-]|\\[^\n]|\P{ASCII})*\s*:/u;
 
 // A `&` that is not escaped, as the one in the class `.a\&b` is.
 const NESTING = /(?<!\\)((?:\\\\)*)&/g;

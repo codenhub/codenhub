@@ -15,7 +15,7 @@ Measured with `frisket` at the version these pages ship with, PurgeCSS 9.1.0 thr
 The difference behind almost every row below is what counts as a use.
 
 - **PurgeCSS** splits each file into words, by default every run of letters, digits, `-`, and `_`, and keeps a selector when its classes, tags, and ids are among the words. A word counts wherever it stands: a tag name, an id, an attribute's name or value, or prose.
-- **`frisket`** reads each file by its language and counts a word only in its role: a tag name is an element, a `class` value holds classes, an attribute name is an attribute, as [Finding classes](finding-classes.md) describes. Attribute values never count, since a script can change them.
+- **`frisket`** reads each file by its language and counts a word only in its role: a tag name is an element, a `class` value holds classes, an attribute name is an attribute, as [Finding classes](finding-classes.md) describes. The value of an attribute that may hold classes, such as `class`, a `data-` attribute, or a component's `enter-active-class`, holds classes, and the value of one HTML defines otherwise, such as `role`, `href`, or `type`, holds none. An attribute selector's value is never required, since a script can change it.
 
 So PurgeCSS keeps more where a class shares its name with a tag, an id, or an attribute, and `frisket` keeps more where a stylesheet matches an attribute's value.
 
@@ -23,16 +23,16 @@ So PurgeCSS keeps more where a class shares its name with a tag, an id, or an at
 
 A page with a navbar, a dropdown, a modal, a collapse, a tooltip, a popover, an offcanvas, a toast, a carousel, two headings, and a disabled button, against the full `bootstrap.css`, 280,620 bytes.
 
-| What                                                                 | `frisket`    | PurgeCSS     | Why                                                                                                                          |
-| -------------------------------------------------------------------- | ------------ | ------------ | ---------------------------------------------------------------------------------------------------------------------------- |
-| Output size                                                          | 25,582 bytes | 29,007 bytes |                                                                                                                              |
-| `.h1`, `.h5`                                                         | dropped      | kept         | The page has `<h1>` and `<h5>` tags and no class `h1` or `h5`. Both keep `h1` and `h5`, the elements.                        |
-| `.btn.disabled`, `.nav-link.disabled`, `.dropdown-item.disabled`     | dropped      | kept         | The page has a `disabled` attribute and no class `disabled`.                                                                 |
-| `.nav`                                                               | dropped      | kept         | The page has a `<nav>` tag and no class `nav`.                                                                               |
-| `.alert`                                                             | dropped      | kept         | The page has `role="alert"` and no class `alert`.                                                                            |
-| `.tooltip`, `.popover`                                               | dropped      | kept         | The page has `data-bs-toggle="tooltip"`. Bootstrap does add these classes at runtime, but PurgeCSS keeps them by chance.     |
-| `[type=submit]`, `[type=reset]`, `[type=search]`, and three variants | kept         | dropped      | The page has a `type` attribute, only ever `button`. `frisket` never requires an attribute's value.                          |
-| `.dropdown-menu.show`, `.modal-backdrop`                             | dropped      | dropped      | Bootstrap's script adds `show` and `modal-backdrop`; no file names them. Both need them listed, or the dropdown never opens. |
+| What                                                                 | `frisket`    | PurgeCSS     | Why                                                                                                                                                           |
+| -------------------------------------------------------------------- | ------------ | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Output size                                                          | 28,124 bytes | 29,007 bytes |                                                                                                                                                               |
+| `.h1`, `.h5`                                                         | dropped      | kept         | The page has `<h1>` and `<h5>` tags and no class `h1` or `h5`. Both keep `h1` and `h5`, the elements.                                                         |
+| `.btn.disabled`, `.nav-link.disabled`, `.dropdown-item.disabled`     | dropped      | kept         | The page has a `disabled` attribute and no class `disabled`.                                                                                                  |
+| `.nav`                                                               | dropped      | kept         | The page has a `<nav>` tag and no class `nav`.                                                                                                                |
+| `.alert`                                                             | dropped      | kept         | The page has `role="alert"` and no class `alert`.                                                                                                             |
+| `.tooltip`, `.popover`                                               | kept         | kept         | Both read `data-bs-toggle="tooltip"` as a possible class. Bootstrap does add these classes at runtime, so the page needs them, though neither tool knows why. |
+| `[type=submit]`, `[type=reset]`, `[type=search]`, and three variants | kept         | dropped      | The page has a `type` attribute, only ever `button`. `frisket` never requires an attribute's value.                                                           |
+| `.dropdown-menu.show`, `.modal-backdrop`                             | dropped      | dropped      | Bootstrap's script adds `show` and `modal-backdrop`; no file names them. Both need them listed, or the dropdown never opens.                                  |
 
 Every other selector was the same in both outputs. The runtime classes in the last row are the ones the [Bootstrap](frameworks/bootstrap.md) page lists, for `keep` in `frisket` and the same names in PurgeCSS's `safelist`.
 
@@ -57,9 +57,9 @@ A page with a navbar burger, a modal, and a dropdown, and the script from Bulma'
 
 | What                                                                           | `frisket`                              | PurgeCSS                                            |
 | ------------------------------------------------------------------------------ | -------------------------------------- | --------------------------------------------------- |
-| Output size                                                                    | 154,766 bytes                          | 156,037 bytes                                       |
-| Output size, dropping unused custom properties, `@keyframes`, and `@font-face` | 24,524 bytes, `dropUnreferenced: true` | 24,597 bytes, `--variables --keyframes --font-face` |
-| Selectors only one of them kept                                                | none                                   | `dd` and `.menu`, from the ids `dd-menu` and `menu` |
+| Output size                                                                    | 156,017 bytes                          | 156,037 bytes                                       |
+| Output size, dropping unused custom properties, `@keyframes`, and `@font-face` | 24,539 bytes, `dropUnreferenced: true` | 24,597 bytes, `--variables --keyframes --font-face` |
+| Selectors only one of them kept                                                | none                                   | `dd`, from the id `dd-menu`                         |
 
 Most of what stays without the second row is Bulma's custom properties: it declares hundreds on `:root`, and both tools keep every one unless told to drop those nothing reads.
 

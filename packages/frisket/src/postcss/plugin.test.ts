@@ -6,7 +6,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 
 import postcss, { type AcceptedPlugin } from "postcss";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { type Config, css as cssFile, type Source } from "../source.ts";
 import { parse, purge, serialize } from "../source/index.ts";
@@ -535,6 +535,112 @@ describe("frisket/postcss: which files are read", () => {
       { type: "dir-dependency", plugin: "frisket", dir: project, glob: "**/*", parent: from },
       { type: "dir-dependency", plugin: "frisket", dir: path.join(project, "templates"), glob: "**/*", parent: from },
     ]);
+  });
+});
+
+describe("frisket/postcss: a run after another", () => {
+  // The texts the plugin read, as a source that tells a copy of its files is handed each one.
+  let read: string[];
+  const counting = (): Source => ({
+    ...kit(),
+    isCopy: (text) => {
+      read.push(text);
+      return false;
+    },
+  });
+  const twice = async (between: () => Promise<void>, config: Config = { sources: [counting()] }) => {
+    const from = path.join(project, "src", "app.css");
+    const plugin = frisket(config);
+    const input = `@import "fixture-kit";\n@import "fixture-kit/extra";`;
+    const first = (await postcss([plugin]).process(input, { from })).css;
+
+    await between();
+    read = [];
+
+    return { first, second: (await postcss([plugin]).process(input, { from })).css };
+  };
+
+  beforeEach(() => {
+    read = [];
+    /* A file changed this close to the scan that read it is read again, so
+       the clock runs ahead of the files written for each test. */
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.now() + 60_000);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("reads again only the files changed since, and finds the class an edit adds", async () => {
+    await writeFiles({ "a.html": `<b class="btn"></b>`, "b.html": `<i></i>` });
+
+    const { first, second } = await twice(() => writeFiles({ "a.html": `<b class="btn card"></b>` }));
+
+    expect(first).toBe(".btn{color:red}");
+    expect(second).toBe(".btn{color:red}.card{color:blue}");
+    expect(read).toEqual([`<b class="btn card"></b>`]);
+  });
+
+  it("reads nothing again when no file changed", async () => {
+    await writeFiles({ "a.html": `<b class="btn"></b>` });
+
+    const { second } = await twice(async () => {});
+
+    expect(second).toBe(".btn{color:red}");
+    expect(read).toEqual([]);
+  });
+
+  it("drops the class of a file deleted since", async () => {
+    await writeFiles({ "a.html": `<b class="btn"></b>`, "b.html": `<b class="card"></b>` });
+
+    const { first, second } = await twice(() => rm(path.join(project, "b.html")));
+
+    expect(first).toBe(".btn{color:red}.card{color:blue}");
+    expect(second).toBe(".btn{color:red}");
+  });
+
+  it("finds the class of a file created since", async () => {
+    await writeFiles({ "a.html": `<b class="btn"></b>` });
+
+    const { second } = await twice(() => writeFiles({ "b.html": `<b class="badge"></b>` }));
+
+    expect(second).toBe(".btn{color:red}\n.badge{color:gray}");
+    expect(read).toEqual([`<b class="badge"></b>`]);
+  });
+
+  it("drops the class of a file a .gitignore written since leaves out", async () => {
+    await writeFiles({ "a.html": `<b class="btn"></b>`, "dist/b.html": `<b class="card"></b>` });
+
+    const { second } = await twice(() => writeFiles({ ".gitignore": "dist/\n" }));
+
+    expect(second).toBe(".btn{color:red}");
+  });
+
+  it("finds a class a file showed before once a stylesheet edit defines it", async () => {
+    await writeFiles({
+      "index.html": `<p class="widget badge">Hi</p>`,
+      "src/vendor/widgets.css": ".widget{color:red}",
+    });
+
+    const from = path.join(project, "src", "app.css");
+    const plugin = frisket({ sources: [cssFile("src/vendor/widgets.css")] });
+    const input = `@import "./vendor/widgets.css";`;
+
+    expect((await postcss([plugin]).process(input, { from })).css).toBe(`.widget{color:red}`);
+
+    await writeFiles({ "src/vendor/widgets.css": ".widget{color:red}.badge{color:teal}" });
+
+    expect((await postcss([plugin]).process(input, { from })).css).toBe(`.widget{color:red}.badge{color:teal}`);
+  });
+
+  it("reads again a file changed close to the scan that read it, whose edit its time may not show", async () => {
+    vi.useRealTimers();
+    await writeFiles({ "a.html": `<b class="btn"></b>` });
+
+    await twice(async () => {});
+
+    expect(read).toEqual([`<b class="btn"></b>`]);
   });
 });
 

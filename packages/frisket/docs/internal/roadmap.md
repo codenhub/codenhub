@@ -1,6 +1,6 @@
 ---
 status: APPROVED
-last_updated: 2026-12-12
+last_updated: 2026-12-13
 scope: Where `frisket` is going, what its next release holds, and what it does not plan to do.
 ---
 
@@ -43,6 +43,7 @@ The next minor release carries all of the following, as [Versioning](../../../..
 - **The PostCSS plugin trims the stylesheet it is given** when that file is listed as `css(file)`, not only the stylesheets it imports, so a Next.js or webpack project lists its own CSS as it lists a framework's.
 - **Source maps from the plugins** that point at the lines a project wrote, in Vite's dev server and in PostCSS.
 - **Readable output when not minifying**: one declaration per line, no gaps where rules were dropped, and a notice when a stylesheet leaves a block unclosed.
+- **A benchmark of what each trimmer breaks**, with its cases as test fixtures: projects written the way each common stack writes classes, as Vue's `<Transition enter-active-class>`, Headless UI's `enterFrom`, Alpine's `x-transition`, Livewire, `clsx` with shorthand keys, a table without `<tbody>`, and Bootstrap's and Bulma's scripts, each with the HTML its pages render. For `frisket` and PurgeCSS it counts the removed rules an element of those pages matches, and the bytes each keeps, and the comparison page publishes both. "Does not break your pages" is the claim `frisket` leads with, and a count makes it checkable: the readers dropped the classes of each of those stacks until a review in December 2026 found them by hand, and a fixture fails on the next such loss.
 - **PostCSS 8.1 as the floor** of the PostCSS plugin, which does nothing on 8.0 ([#972](https://github.com/codenhub/codenhub/issues/972)).
 
 ## Toward 1.0
