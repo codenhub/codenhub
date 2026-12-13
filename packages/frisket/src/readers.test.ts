@@ -134,6 +134,47 @@ describe("markup", () => {
   });
 
   it.each([
+    [
+      "Vue's named <Transition>",
+      "page.vue",
+      `<Transition name="fade"><p v-if="on">Hi</p></Transition>`,
+      [
+        "fade-enter-from",
+        "fade-enter-active",
+        "fade-enter-to",
+        "fade-leave-from",
+        "fade-leave-active",
+        "fade-leave-to",
+      ],
+    ],
+    ["Vue's <Transition> with no name", "page.vue", `<Transition><p v-if="on">Hi</p></Transition>`, ["v-enter-active"]],
+    ["Vue's <TransitionGroup>", "page.vue", `<TransitionGroup name="list" tag="ul">`, ["list-move", "list-leave-to"]],
+    ["Vue's <transition> in a page", "page.html", `<transition name="slide">`, ["slide-enter-active", "slide-enter"]],
+    [
+      "React Transition Group's <CSSTransition>",
+      "alert.jsx",
+      `const a = <CSSTransition in={show} classNames="alert" timeout={300}><div /></CSSTransition>;`,
+      ["alert-enter", "alert-enter-active", "alert-enter-done", "alert-exit-active", "alert-appear"],
+    ],
+  ])("reads the classes %s adds", (_case, file, text, classes) => {
+    const read = shown(file, text);
+
+    for (const name of classes) {
+      expect(read.classes.has(name)).toBe(true);
+    }
+  });
+
+  it.each([
+    ["a name code sets", `<Transition :name="kind"><p /></Transition>`],
+    ["a name bound with v-bind", `<Transition v-bind:name="kind"><p /></Transition>`],
+    ["another component's name prop", `<Field name="fade" />`],
+  ])("adds no transition classes for %s", (_case, text) => {
+    const read = shown("page.vue", text);
+
+    expect([...read.classes].filter((name) => /-(?:enter|leave)/.test(name))).toEqual([]);
+  });
+
+  it.each([
     ["role", `<div role="alert">`],
     ["aria-*", `<button aria-label="Close menu">`],
     ["type", `<button type="button">`],

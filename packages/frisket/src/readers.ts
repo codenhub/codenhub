@@ -51,6 +51,37 @@ const IMPLIED_BY = new Map([
 // Attributes whose value holds classes, and of those, the ones whose value is an expression.
 const CLASS_ATTRIBUTE = /^(?:class|className|class:list|(?:[:@\w-]*:)?class|\[ngClass\]|\[className\])$/i;
 const CLASS_EXPRESSION = /^(?:class:list|[:@\w-]*:class|\[ngClass\]|\[className\])$/;
+/* Components that add classes built from a prop, with the prop, the name used
+   when it is left out, and the ends: Vue's `<Transition name="fade">` adds
+   `fade-enter-active` and the like, `v-enter-active` with no name, and React
+   Transition Group's `<CSSTransition classNames="fade">` adds `fade-enter` and
+   the like. Vue 2's `-enter` and `-leave` are among Vue's ends. */
+const VUE_ENDS = ["enter-from", "enter-active", "enter-to", "leave-from", "leave-active", "leave-to", "enter", "leave"];
+const VUE_TRANSITION = { prop: "name", fallback: "v", ends: VUE_ENDS };
+const VUE_TRANSITION_GROUP = { prop: "name", fallback: "v", ends: [...VUE_ENDS, "move"] };
+const DERIVED_CLASSES = new Map<string, { prop: string; fallback?: string; ends: readonly string[] }>([
+  ["Transition", VUE_TRANSITION],
+  ["transition", VUE_TRANSITION],
+  ["TransitionGroup", VUE_TRANSITION_GROUP],
+  ["transition-group", VUE_TRANSITION_GROUP],
+  [
+    "CSSTransition",
+    {
+      prop: "classNames",
+      ends: [
+        "appear",
+        "appear-active",
+        "appear-done",
+        "enter",
+        "enter-active",
+        "enter-done",
+        "exit",
+        "exit-active",
+        "exit-done",
+      ],
+    },
+  ],
+]);
 // Alpine's `x-transition:enter` and the like, whose value is a list of classes, not code.
 const ALPINE_TRANSITION = /^x-transition:/i;
 /* Attributes whose value HTML, SVG, or JSX defines as something other than
@@ -605,6 +636,9 @@ function readTag(text: string, start: number, reading: Reading, syntax: MarkupSy
 
   let i = start + (isClosing ? 2 : 1) + name.length;
   let type = "";
+  const derived = isClosing ? undefined : DERIVED_CLASSES.get(name);
+  // The prop's value; `null` when code sets it, so the classes are not known.
+  let base: string | null | undefined = derived?.fallback;
 
   while (i < text.length && text[i] !== ">") {
     if (/[\s/]/.test(text[i]!)) {
@@ -673,8 +707,14 @@ function readTag(text: string, start: number, reading: Reading, syntax: MarkupSy
     if (attribute.toLowerCase() === "type" && value !== undefined) {
       type = value.trim();
     }
+    if (derived !== undefined && attribute.replace(/^(?::|v-bind:)/, "") === derived.prop) {
+      base = !isCode && attribute === derived.prop && /^[\w-]+$/.test(value?.trim() ?? "") ? value!.trim() : null;
+    }
   }
   i++;
+  if (derived !== undefined && typeof base === "string") {
+    reading.classText.push(derived.ends.map((end) => `${base}-${end}`).join(" "));
+  }
 
   const element = name.toLowerCase();
 

@@ -1,0 +1,5 @@
+{
+  "stack": "Alpine's `x-transition` and `:class`",
+  "stylesheet": "./app.css",
+  "content": ["src/**/*"]
+}

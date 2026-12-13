@@ -1,0 +1,5 @@
+{
+  "stack": "A table written without `<tbody>`",
+  "stylesheet": "./app.css",
+  "content": ["src/**/*"]
+}
