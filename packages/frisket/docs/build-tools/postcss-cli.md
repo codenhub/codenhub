@@ -1,7 +1,7 @@
 ---
 title: postcss-cli
 description: Run frisket/postcss from postcss-cli with a postcss.config.mjs, and what postcss --watch follows.
-order: 11
+order: 12
 ---
 
 # postcss-cli
