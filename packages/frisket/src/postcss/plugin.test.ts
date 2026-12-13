@@ -820,6 +820,20 @@ export default { sources: [css("./vendor/widgets.css")] };
     expect(css).toBe(".used{color:red}");
   });
 
+  it("trims a stylesheet a config lists by its path", async () => {
+    await writeFiles({
+      "frisket.config.mjs": `export default { sources: ["./vendor/widgets.css"] };\n`,
+      "vendor/widgets.css": ".used{color:red}.unused{color:blue}",
+      "index.html": `<p class="used"></p>`,
+    });
+
+    const { css } = await postcss([frisket()]).process(`@import "../vendor/widgets.css";`, {
+      from: path.join(project, "src", "app.css"),
+    });
+
+    expect(css).toBe(".used{color:red}");
+  });
+
   it("fails naming the plugin, given no configuration and no config file", async () => {
     await expect(run(`@import "fixture-kit";`, undefined as unknown as Config)).rejects.toThrow(
       /^frisket\/postcss: no frisket\.config\.js, frisket\.config\.mjs, frisket\.config\.ts, or frisket\.config\.mts in /,

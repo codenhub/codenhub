@@ -378,7 +378,7 @@ async function loadSetup(): Promise<Setup> {
 
 // What a configuration sets up, read once.
 interface Setup {
-  sources: Config["sources"];
+  sources: readonly Source[];
   content: readonly string[];
   keep: ReturnType<typeof readOptions>["keep"];
   // The kinds `dropUnreferenced` drops; none when it is off.

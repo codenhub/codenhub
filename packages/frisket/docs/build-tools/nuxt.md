@@ -20,10 +20,8 @@ List your stylesheet in `frisket.config.mjs`, at the project root. The path is r
 
 ```js
 // frisket.config.mjs
-import { css } from "frisket";
-
 export default {
-  sources: [css("./app/assets/widgets.css")],
+  sources: ["./app/assets/widgets.css"],
 };
 ```
 

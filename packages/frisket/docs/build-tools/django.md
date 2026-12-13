@@ -21,10 +21,8 @@ Keep the stylesheet you trim out of the folders Django serves, as in `assets/`, 
 
 ```js
 // frisket.config.mjs
-import { css } from "frisket";
-
 export default {
-  sources: [css("./assets/widgets.css")],
+  sources: ["./assets/widgets.css"],
   content: ["templates/**/*.html"],
   output: "static/app.css",
 };

@@ -134,10 +134,8 @@ and a `frisket.config.mjs` naming the stylesheet, as `css("./node_modules/bootst
 
 ```js
 // frisket.config.mjs
-import { css } from "frisket";
-
 export default {
-  sources: [css("./node_modules/bootstrap/dist/css/bootstrap.css")],
+  sources: ["./node_modules/bootstrap/dist/css/bootstrap.css"],
 };
 ```
 
