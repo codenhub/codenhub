@@ -262,6 +262,39 @@ describe("Link", () => {
     expect(container.querySelector("a")?.getAttribute("aria-current")).toBe("page");
   });
 
+  it("marks a link active on its page and the pages below it, and the root link only on the root", () => {
+    navigation = new FakeNavigation("https://app.test/app/users/1/");
+    vi.stubGlobal("navigation", asNavigation(navigation));
+    const Nav = (): ReactNode =>
+      createElement(
+        Fragment,
+        null,
+        ...[
+          { to: "/" },
+          { to: "/users" },
+          { to: "/users/:id", params: { id: "1" } },
+          { to: "/users/:id", params: { id: "12" } },
+        ].map((props, index) =>
+          createElement(Link as ComponentType<Record<string, unknown>>, { key: index, ...props }),
+        ),
+      );
+    render(
+      createElement(RouterProvider, {
+        router: createRouter({
+          routes: [
+            route("/", { component: Nav }),
+            route("/users", { component: Nav }),
+            route("/users/:id", { component: Nav }),
+          ],
+          basePath: "/app",
+        }),
+      }),
+    );
+    const anchors = [...container.querySelectorAll("a")];
+    expect(anchors.map((anchor) => anchor.hasAttribute("data-active"))).toEqual([false, true, true, false]);
+    expect(anchors.map((anchor) => anchor.getAttribute("aria-current"))).toEqual([null, null, "page", null]);
+  });
+
   it("marks a link as current whatever the URL's trailing slash or percent-encoding", () => {
     navigation = new FakeNavigation("https://app.test/tags/a%3Ab/");
     vi.stubGlobal("navigation", asNavigation(navigation));

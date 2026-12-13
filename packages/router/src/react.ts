@@ -365,7 +365,19 @@ const pageSegments = (pathname: string): string[] =>
     }
   });
 
-const samePage = (a: string, b: string): boolean => isEqual(pageSegments(a), pageSegments(b));
+// Whether the page at `inner` is `outer` or lies below it, segment by segment. The app's root contains
+// every page, so a link to it would always be active; it is active only on the root itself.
+const isWithin = (outer: string, inner: string, root: string): boolean => {
+  const outerSegments = pageSegments(outer);
+  const innerSegments = pageSegments(inner);
+  if (isEqual(outerSegments, pageSegments(root))) {
+    return isEqual(outerSegments, innerSegments);
+  }
+  return (
+    outerSegments.length <= innerSegments.length &&
+    outerSegments.every((segment, index) => segment === innerSegments[index])
+  );
+};
 
 // Whether the search values a link names are the current ones. Each is compared as the route's search
 // functions read it, so a link to a default value, such as `tab: "profile"`, is current when the query
@@ -408,7 +420,8 @@ const isPlainClick = (event: MouseEvent<HTMLAnchorElement>): boolean =>
 
 /**
  * An `<a>` to a route. The router intercepts the click as it does for any link, so a link opened in a new
- * tab or copied works as a plain one. Sets `aria-current="page"` while its pathname is the current one.
+ * tab or copied works as a plain one. Sets `aria-current="page"` while its pathname is the current one, and
+ * `data-active` while the current page is that pathname or lies below it, such as to highlight a menu section.
  *
  * @throws {RouterError} `router.invalid_target` when the href cannot be built, and `router.missing_provider`
  *   outside `RouterProvider`.
@@ -419,15 +432,17 @@ export function Link<P extends RouteTarget>(props: LinkProps<P>): ReactNode {
   const { location, matches } = useStateContext("<Link>");
   const href = router.href(to, { params, search, hash });
   const target = location === null ? null : new URL(href, location.url);
-  const isCurrent =
+  const isActive =
     location !== null &&
     target !== null &&
-    samePage(target.pathname, location.url.pathname) &&
+    isWithin(target.pathname, location.url.pathname, router.basePath || "/") &&
     (search === undefined || sameSearch(router, target, matches, location.searchParams));
+  const isCurrent = isActive && pageSegments(target.pathname).length === pageSegments(location.url.pathname).length;
   // Without `replace` or `state`, the browser's own navigation is the router's, so nothing is handled here.
   const isHandled = replace === true || state !== undefined;
   return createElement("a", {
     "aria-current": isCurrent ? "page" : undefined,
+    "data-active": isActive ? "" : undefined,
     ...anchor,
     href,
     onClick(event: MouseEvent<HTMLAnchorElement>) {
