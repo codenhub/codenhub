@@ -56,12 +56,12 @@ export class FakeNavigation extends EventTarget {
     this.entries = [{ url, key: "0", state: undefined }];
   }
 
-  get currentEntry(): { url: string; key: string; index: number } {
+  get currentEntry(): { url: string; key: string; index: number; getState: () => unknown } {
     const entry = this.entries[this.index];
     if (entry === undefined) {
       throw new Error("No current entry.");
     }
-    return { ...entry, index: this.index };
+    return { url: entry.url, key: entry.key, index: this.index, getState: () => entry.state };
   }
 
   get historyUrls(): string[] {
@@ -73,9 +73,12 @@ export class FakeNavigation extends EventTarget {
     options: { history?: "push" | "replace" | "auto"; state?: unknown; info?: unknown } = {},
   ): FakeResult {
     const destination = new URL(url, this.currentEntry.url).href;
+    // As in browsers, "auto" replaces the entry when the URL is the current one, fragment included.
+    const isReplace =
+      options.history === "replace" || (options.history !== "push" && destination === this.currentEntry.url);
     return this.run({
       url: destination,
-      navigationType: options.history === "replace" ? "replace" : "push",
+      navigationType: isReplace ? "replace" : "push",
       key: String(this.nextKey++),
       state: options.state,
       isCancelable: true,
@@ -100,13 +103,13 @@ export class FakeNavigation extends EventTarget {
     });
   }
 
-  reload(options: { info?: unknown } = {}): FakeResult {
+  reload(options: { state?: unknown; info?: unknown } = {}): FakeResult {
     const entry = this.currentEntry;
     return this.run({
       url: entry.url,
       navigationType: "reload",
       key: entry.key,
-      state: undefined,
+      state: "state" in options ? options.state : entry.getState(),
       isCancelable: true,
       canIntercept: true,
       hashChange: false,

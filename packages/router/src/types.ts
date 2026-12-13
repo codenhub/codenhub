@@ -244,7 +244,10 @@ type TargetOptionsOf<R extends AnyRouter, P extends string> = {
 
 /** Options of {@link Router.navigate}. */
 export type NavigateOptions<R extends AnyRouter, P extends string> = TargetOptions<R, P> & {
-  /** Replaces the current history entry instead of adding one. */
+  /**
+   * Replaces the current history entry instead of adding one. A navigation to the URL on screen replaces it
+   * either way.
+   */
   readonly replace?: boolean | undefined;
   /** State stored with the history entry, as the Navigation API's `navigate()` accepts it. */
   readonly state?: unknown;
@@ -377,7 +380,8 @@ export interface Router<Routes extends readonly AnyRoute[] = readonly AnyRoute[]
   subscribe(listener: RouterListener): () => void;
 
   /**
-   * Navigates to a route.
+   * Navigates to a route. A navigation to the URL on screen replaces its history entry, as a link to it does,
+   * and loads its routes again.
    *
    * @returns `true` once the navigation finishes, or `false` when it was cancelled, such as by a blocker
    *   or a newer navigation. Without the Navigation API, the browser loads the new page, and the promise
@@ -388,6 +392,18 @@ export interface Router<Routes extends readonly AnyRoute[] = readonly AnyRoute[]
     to: P,
     ...args: TargetArgs<NavigateOptions<Router<Routes>, P>, P>
   ): Promise<boolean>;
+
+  /**
+   * Loads the page on screen again without adding a history entry: runs its routes' `redirect` and `load` hooks
+   * again, such as after the app saved what the page shows, and keeps scroll, focus, and the entry's state. A
+   * blocker holds it like any other navigation. The browser's own reload, such as the user pressing F5, still
+   * loads the document again.
+   *
+   * @returns `true` once the page has loaded again, or `false` when it was cancelled, such as by a blocker or a
+   *   newer navigation. Without the Navigation API, the browser loads the document again, and the promise never
+   *   settles.
+   */
+  reload(): Promise<boolean>;
 
   /**
    * Builds the href of a route, including `basePath`.

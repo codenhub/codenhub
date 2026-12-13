@@ -390,6 +390,7 @@ export interface Router<Routes extends readonly AnyRoute[] = readonly AnyRoute[]
     getState(): RouterState;
     subscribe(listener: RouterListener): () => void;
     navigate<P extends RouteTarget<Router<Routes>>>(to: P, ...args: TargetArgs<NavigateOptions<Router<Routes>, P>, P>): Promise<boolean>;
+    reload(): Promise<boolean>;
     href<P extends RouteTarget<Router<Routes>>>(to: P, ...args: TargetArgs<TargetOptions<Router<Routes>, P>, P>): string;
     preload<P extends RouteTarget<Router<Routes>>>(to: P, ...args: TargetArgs<TargetOptions<Router<Routes>, P>, P>): void;
     match(path: string): readonly RouteMatch[];
@@ -462,7 +463,7 @@ Matches an app-local path, such as `/users/42?tab=posts`, without navigating.
 navigate<P extends RouteTarget<Router<Routes>>>(to: P, ...args: TargetArgs<NavigateOptions<Router<Routes>, P>, P>): Promise<boolean>;
 ```
 
-Navigates to a route.
+Navigates to a route. A navigation to the URL on screen replaces its history entry, as a link to it does, and loads its routes again.
 
 **Returns** — `true` once the navigation finishes, or `false` when it was cancelled, such as by a blocker or a newer navigation. Without the Navigation API, the browser loads the new page, and the promise never settles.
 
@@ -477,6 +478,16 @@ preload<P extends RouteTarget<Router<Routes>>>(to: P, ...args: TargetArgs<Target
 Calls the `preload` hooks of a route and its parents for a target, as hovering a link to it does.
 
 **Throws** — `RouterError` — `router.invalid_target` when the target cannot be built.
+
+#### Router › reload
+
+```ts
+reload(): Promise<boolean>;
+```
+
+Loads the page on screen again without adding a history entry: runs its routes' `redirect` and `load` hooks again, such as after the app saved what the page shows, and keeps scroll, focus, and the entry's state. A blocker holds it like any other navigation. The browser's own reload, such as the user pressing F5, still loads the document again.
+
+**Returns** — `true` once the page has loaded again, or `false` when it was cancelled, such as by a blocker or a newer navigation. Without the Navigation API, the browser loads the document again, and the promise never settles.
 
 #### Router › start
 
@@ -641,7 +652,10 @@ Decides whether to hold a navigation. `destination` is `null` when the page itse
 
 ```ts
 export type NavigateOptions<R extends AnyRouter, P extends string> = TargetOptions<R, P> & {
-    /** Replaces the current history entry instead of adding one. */
+    /**
+     * Replaces the current history entry instead of adding one. A navigation to the URL on screen replaces it
+     * either way.
+     */
     readonly replace?: boolean | undefined;
     /** State stored with the history entry, as the Navigation API's `navigate()` accepts it. */
     readonly state?: unknown;

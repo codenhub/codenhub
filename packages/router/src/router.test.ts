@@ -397,7 +397,15 @@ describe("navigate", () => {
     start();
     const push = vi.spyOn(navigation, "navigate");
     await router.navigate("/users", { state: { from: "home" } });
-    expect(push).toHaveBeenCalledWith("/users", { history: "push", state: { from: "home" } });
+    expect(push).toHaveBeenCalledWith("/users", { history: "auto", state: { from: "home" } });
+  });
+
+  it("replaces the entry of the page on screen instead of adding another", async () => {
+    const { navigation, router, start } = setup();
+    start();
+    await router.navigate("/users");
+    await router.navigate("/users");
+    expect(navigation.historyUrls).toEqual(["https://app.test/", "https://app.test/users"]);
   });
 
   it("rejects with router.invalid_target when a required param is missing", async () => {
@@ -424,6 +432,63 @@ describe("navigate", () => {
     start();
     router.block(() => true);
     await expect(router.navigate("/users")).resolves.toBe(false);
+  });
+});
+
+describe("reload", () => {
+  it("loads the page's routes again without adding an entry, keeping scroll and focus", async () => {
+    let count = 0;
+    const tree = [route("/", {}), route("/users", { load: () => ++count })] as const;
+    const { navigation, router, start } = setup({ routes: tree });
+    start();
+    await navigation.navigate("/users").finished;
+    await expect(router.reload()).resolves.toBe(true);
+    expect(router.getState().matches[0]?.data).toBe(2);
+    expect(navigation.historyUrls).toEqual(["https://app.test/", "https://app.test/users"]);
+    expect(navigation.interceptions.at(-1)).toMatchObject({ scroll: "manual", focusReset: "manual" });
+  });
+
+  it("keeps the entry's state", async () => {
+    const { navigation, router, start } = setup();
+    start();
+    await router.navigate("/users", { state: { from: "home" } });
+    await router.reload();
+    expect(navigation.currentEntry.getState()).toEqual({ from: "home" });
+  });
+
+  it("resolves false when a blocker cancels it", async () => {
+    const { router, start } = setup();
+    start();
+    router.block(() => true);
+    await expect(router.reload()).resolves.toBe(false);
+  });
+
+  it("loads the page again in the document when a held reload proceeds", async () => {
+    let count = 0;
+    const tree = [route("/", {}), route("/users", { load: () => ++count })] as const;
+    const { navigation, router, start } = setup({ routes: tree });
+    start();
+    await navigation.navigate("/users").finished;
+    router.block(() => true);
+    await expect(router.reload()).resolves.toBe(false);
+    router.getState().blocked?.proceed();
+    await vi.waitFor(() => expect(router.getState().matches[0]?.data).toBe(2));
+    expect(navigation.loads).toEqual([]);
+  });
+
+  it("leaves the browser's own reload to the browser", async () => {
+    const { navigation, start } = setup({ url: "https://app.test/users" });
+    start();
+    void navigation.reload();
+    expect(navigation.loads).toEqual(["https://app.test/users"]);
+  });
+
+  it("reloads the document without a Navigation API", () => {
+    const location = { href: "https://app.test/", reload: vi.fn() };
+    vi.stubGlobal("location", location);
+    const router = createRouter({ routes });
+    void router.reload();
+    expect(location.reload).toHaveBeenCalled();
   });
 });
 

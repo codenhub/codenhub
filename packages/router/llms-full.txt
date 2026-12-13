@@ -310,7 +310,7 @@ function Note() {
 
 `load` receives the same context as `preload`. Its return type is the type of `data`, which is `undefined` for a route without `load`. Nothing waits for it: the page renders right away, and while `use()` waits for the promise, the router's transition keeps the current page on screen, as it does for a lazy route. A `<Suspense>` boundary inside the page shows its fallback instead, if you'd rather show the new page at once.
 
-Each level keeps its data while its own params and search values stay the same, so a layout's `load` does not run again when only the page inside it changes. A navigation to the page already shown, with the same path and query, runs every `load` of the page again, which is how to refresh after a change: `navigate` to the page on screen. When a link was pointed at, the navigation to its URL uses the data its `load` already started. The `signal` aborts once the page is left or its data is replaced, so pass it to `fetch`.
+Each level keeps its data while its own params and search values stay the same, so a layout's `load` does not run again when only the page inside it changes. A navigation to the page already shown, with the same path and query, runs every `load` of the page again. To refresh after a change, such as once a form saved, call `router.reload()`: it loads the page on screen again without adding a history entry, and keeps scroll and focus. When a link was pointed at, the navigation to its URL uses the data its `load` already started. The `signal` aborts once the page is left or its data is replaced, so pass it to `fetch`.
 
 If `load` throws, reading `data` throws the same error, and a rejected promise throws from `use()`; either way it reaches the route's [`errorComponent`](docs/react.md#when-a-page-fails), or the nearest error boundary. The router keeps data only while its page is shown: for data that should survive leaving the page, such as a list you return to with Back, call a data library's cache from `load`.
 
@@ -619,6 +619,17 @@ if (returnTo.origin === location.origin) {
 
 `router.navigate` takes patterns, not URLs, so a typo in a pattern stays a type error.
 
+A navigation to the URL already on screen replaces its history entry, as a link to it does, so Back does not land on the same page twice.
+
+## Loading the page again
+
+`router.reload()` loads the page on screen again, such as after the app saved what it shows: it runs the page's `redirect` and `load` hooks again, without adding a history entry, and keeps scroll, focus, and the entry's state. It resolves like `navigate`, to `false` when a blocker held it. The browser's reload button still loads the whole document again.
+
+```ts
+await saveNote(note);
+await router.reload();
+```
+
 `router.href(pattern, options)` builds the same URL as a string, without navigating, and `router.match(path)` returns the route chain an app-local path such as `/notes/42?mode=edit` would render, or an empty array when nothing matches.
 
 ## Apps under a base path
@@ -703,6 +714,7 @@ When a listener returns a promise, as above, the navigation finishes only once i
 - A route's `load` starts its data when a navigation enters it, before the page renders, and the page reads the result, such as a promise for `use()`, from `useRoute(pattern).data`. A layout keeps its data while only the page inside it changes.
 - Nested layouts rendered through `<Outlet />`, a `/*` catch-all at any level, and matching by specificity rather than declaration order, in about the same time for 1,000 routes as for 10.
 - Plain `<a>` links under `basePath` are handled by the router; a URL no route matches loads from the server.
+- `router.reload()` loads the page on screen again, such as after a save, without adding a history entry, and a `navigate` to the page on screen replaces its entry.
 - Navigation blocking with `router.block()` and `useBlocker()`, including the browser's own prompt when the tab closes.
 - React bindings in `@codenhub/router/react`: `RouterProvider`, `Outlet`, `Link`, `useRoute`, `useMatch`, `useRouterState`, `usePendingLocation`, `useNavigate`, and `useBlocker`. `Link` marks the current page with `aria-current` and its section with `data-active`.
 - A route's `errorComponent` shows in its place when it throws, such as on a failed `load`, until the next navigation, and its `retry()` loads the page again.

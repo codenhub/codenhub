@@ -274,6 +274,9 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
   let isHidden = false;
   // The entry whose hooks are running, aborted when another starts.
   let entering: AbortController | null = null;
+  // The `info` of each reload `reload()` started, and of its replay past the blockers: the router handles those
+  // in the document, while the browser's own reload, such as the user pressing F5, loads the page again.
+  const softReloads = new WeakSet<object>();
 
   const toLocation = (url: URL): RouterLocation | null => {
     let pathname = url.pathname;
@@ -601,6 +604,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
   const hold = (event: NavigateEvent, url: URL, navigation: Navigation): void => {
     const { navigationType } = event;
     const destination = event.destination;
+    const isSoftReload = isSoftReloadEvent(event);
     const blocked: BlockedNavigation = {
       url,
       proceed() {
@@ -610,6 +614,9 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
         setBlocked(null);
         const info = {};
         bypass = info;
+        if (isSoftReload) {
+          softReloads.add(info);
+        }
         void (async () => {
           let isDone = false;
           try {
@@ -645,9 +652,19 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     setBlocked(blocked);
   };
 
+  const isSoftReloadEvent = (event: NavigateEvent): boolean =>
+    event.navigationType === "reload" &&
+    typeof event.info === "object" &&
+    event.info !== null &&
+    softReloads.has(event.info);
+
   // Whether the router handles a navigation in this document; the browser loads a new one for any other.
   const isInterceptable = (event: NavigateEvent, url: URL): boolean => {
-    if (!event.canIntercept || event.formData !== null || event.navigationType === "reload") {
+    if (
+      !event.canIntercept ||
+      event.formData !== null ||
+      (event.navigationType === "reload" && !isSoftReloadEvent(event))
+    ) {
       return false;
     }
     const location = toLocation(url);
@@ -852,9 +869,21 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
         }
         return new Promise<boolean>(() => {});
       }
+      // "auto", as for a link, so a navigation to the page on screen replaces its entry instead of adding another.
       return settle(
-        navigation.navigate(url, { history: target?.replace === true ? "replace" : "push", state: target?.state }),
+        navigation.navigate(url, { history: target?.replace === true ? "replace" : "auto", state: target?.state }),
       );
+    },
+
+    async reload() {
+      const navigation = getNavigation();
+      if (navigation === undefined) {
+        globalThis.location.reload();
+        return new Promise<boolean>(() => {});
+      }
+      const info = {};
+      softReloads.add(info);
+      return settle(navigation.reload({ info }));
     },
 
     href: href as Router<Routes>["href"],

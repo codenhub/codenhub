@@ -28,6 +28,17 @@ if (returnTo.origin === location.origin) {
 
 `router.navigate` takes patterns, not URLs, so a typo in a pattern stays a type error.
 
+A navigation to the URL already on screen replaces its history entry, as a link to it does, so Back does not land on the same page twice.
+
+## Loading the page again
+
+`router.reload()` loads the page on screen again, such as after the app saved what it shows: it runs the page's `redirect` and `load` hooks again, without adding a history entry, and keeps scroll, focus, and the entry's state. It resolves like `navigate`, to `false` when a blocker held it. The browser's reload button still loads the whole document again.
+
+```ts
+await saveNote(note);
+await router.reload();
+```
+
 `router.href(pattern, options)` builds the same URL as a string, without navigating, and `router.match(path)` returns the route chain an app-local path such as `/notes/42?mode=edit` would render, or an empty array when nothing matches.
 
 ## Apps under a base path
