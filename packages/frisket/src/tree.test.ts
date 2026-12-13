@@ -92,6 +92,21 @@ describe("purge", () => {
     expect(purged(css)).toBe(css);
   });
 
+  it.each([
+    [".zz{background:url(a}b.png)}", ".b{x:1}"],
+    [".zz{background:url(a{b.png)}", ".b{x:1}"],
+    [".zz{background:URL(data:image/svg+xml,<svg>{</svg>)}", ".b{x:1}"],
+    [".zz{mask:url( a\\)}b.png )}", ".b{x:1}"],
+  ])("reads an unquoted url %s as text, braces and all", (rule, next) => {
+    expect(purged(rule + next, "b")).toBe(next);
+    expect(purged(rule + next, "zz")).toBe(rule);
+  });
+
+  it("reads a custom property holding braces as a declaration, not a nested rule", () => {
+    expect(purged(".card{--x:{a:b};color:red;.title{color:blue}}", "card")).toBe(".card{--x:{a:b};color:red;}");
+    expect(purged(".card{--x:{a:b};color:red}", "card")).toBe(".card{--x:{a:b};color:red}");
+  });
+
   it("reads braces and semicolons inside a string or a url as text", () => {
     const css = '.btn{content:"};.card{";background:url("data:image/svg+xml;utf8,<svg>{}</svg>")}.card{color:blue}';
 
@@ -259,6 +274,11 @@ describe("trimFound", () => {
 
   it("keeps only the selectors of a list that can match", () => {
     expect(trimmed("table,ul,.btn{color:red}", "ul")).toBe("ul,.btn{color:red}");
+  });
+
+  it("keeps a custom property holding braces in a rule that stays", () => {
+    expect(trimmed("div{--x:{a:b};color:red}", "div")).toBe("div{--x:{a:b};color:red}");
+    expect(trimmed("div{--x:{a:b};color:red;p{color:blue}}", "div")).toBe("div{--x:{a:b};color:red;}");
   });
 
   it("judges nested rules by their parent's selector", () => {

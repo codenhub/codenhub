@@ -66,7 +66,7 @@ Returns `children` with each rule of `written`, in the order of their keys, befo
 export declare function parse(css: string, start?: number, end?: number): Node[];
 ```
 
-Reads minified CSS with no nesting, as Lightning CSS writes it, into a tree. [`serialize`](#serialize) writes it back to the same bytes.
+Reads a stylesheet into a tree, a nested rule kept in its parent's body as text. [`serialize`](#serialize) writes it back to the same bytes.
 
 **Parameters**
 

@@ -1355,7 +1355,7 @@ As a peer, `frisket` is the copy the project installed, so your source and the b
 
 ### Reading and trimming CSS
 
-- **`parse(css)`** reads CSS into a tree of `Node` objects, and **`serialize(nodes)`** writes it back byte for byte. **`format(nodes)`** writes one declaration per line and indents blocks inside at-rules, as [`frisket build --no-minify`](docs/command.md#what-it-writes) does. The parser expects minified CSS with no nesting, as Lightning CSS writes it: each block is a rule, a grouping at-rule that holds rules (`@media`, `@supports`, `@layer`, `@container`, `@scope`, `@starting-style`), or an at-rule kept whole, such as `@keyframes`. Hand-written CSS parses too. A nested rule stays in its parent's body, where `purge` and `classesOf` read it on their own.
+- **`parse(css)`** reads CSS into a tree of `Node` objects, and **`serialize(nodes)`** writes it back byte for byte. **`format(nodes)`** writes one declaration per line and indents blocks inside at-rules, as [`frisket build --no-minify`](docs/command.md#what-it-writes) does. The parser reads any stylesheet, minified or hand-written: each block is a rule, a grouping at-rule that holds rules (`@media`, `@supports`, `@layer`, `@container`, `@scope`, `@starting-style`), or an at-rule kept whole, such as `@keyframes`. A nested rule stays in its parent's body, where `purge` and `classesOf` read it on their own.
 - **`purge(nodes, used)`** returns the tree without the rules that cannot match `used`, nested rules included, by the rules [Configuration](docs/configuration.md#a-stylesheet-of-your-own-cssfile) lists for `css(file)`. `used` is a `ClassSet`: a `Set`, or any object with a `has(name)` method.
 - **`canMatch(selector, used)`** tells whether one selector can match, and answers no for one that excludes what it requires, as `.btn:not(.btn)`, and **`classesOf(nodes)`** collects every class name the selectors of a tree read.
 - **`classSelector(name)`** writes a class's selector escaped, as `.\32 xl\:flex` for `2xl:flex`. Build every selector from a class name with it, since a class may hold `:`, `.`, or `/`.
@@ -2677,16 +2677,16 @@ So PurgeCSS keeps more where a class shares its name with a tag, an id, or an at
 
 A page with a navbar, a dropdown, a modal, a collapse, a tooltip, a popover, an offcanvas, a toast, a carousel, two headings, and a disabled button, against the full `bootstrap.css`, 280,620 bytes.
 
-| What                                                                 | `frisket`    | PurgeCSS     | Why                                                                                                                          |
-| -------------------------------------------------------------------- | ------------ | ------------ | ---------------------------------------------------------------------------------------------------------------------------- |
-| Output size                                                          | 28,124 bytes | 29,007 bytes |                                                                                                                              |
-| `.h1`, `.h5`                                                         | dropped      | kept         | The page has `<h1>` and `<h5>` tags and no class `h1` or `h5`. Both keep `h1` and `h5`, the elements.                        |
-| `.btn.disabled`, `.nav-link.disabled`, `.dropdown-item.disabled`     | dropped      | kept         | The page has a `disabled` attribute and no class `disabled`.                                                                 |
-| `.nav`                                                               | dropped      | kept         | The page has a `<nav>` tag and no class `nav`.                                                                               |
-| `.alert`                                                             | dropped      | kept         | The page has `role="alert"` and no class `alert`.                                                                            |
-| `.tooltip`, `.popover` | kept | kept | Both read `data-bs-toggle="tooltip"` as a possible class. Bootstrap does add these classes at runtime, so the page needs them, though neither tool knows why. |
-| `[type=submit]`, `[type=reset]`, `[type=search]`, and three variants | kept         | dropped      | The page has a `type` attribute, only ever `button`. `frisket` never requires an attribute's value.                          |
-| `.dropdown-menu.show`, `.modal-backdrop`                             | dropped      | dropped      | Bootstrap's script adds `show` and `modal-backdrop`; no file names them. Both need them listed, or the dropdown never opens. |
+| What                                                                 | `frisket`    | PurgeCSS     | Why                                                                                                                                                           |
+| -------------------------------------------------------------------- | ------------ | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Output size                                                          | 28,124 bytes | 29,007 bytes |                                                                                                                                                               |
+| `.h1`, `.h5`                                                         | dropped      | kept         | The page has `<h1>` and `<h5>` tags and no class `h1` or `h5`. Both keep `h1` and `h5`, the elements.                                                         |
+| `.btn.disabled`, `.nav-link.disabled`, `.dropdown-item.disabled`     | dropped      | kept         | The page has a `disabled` attribute and no class `disabled`.                                                                                                  |
+| `.nav`                                                               | dropped      | kept         | The page has a `<nav>` tag and no class `nav`.                                                                                                                |
+| `.alert`                                                             | dropped      | kept         | The page has `role="alert"` and no class `alert`.                                                                                                             |
+| `.tooltip`, `.popover`                                               | kept         | kept         | Both read `data-bs-toggle="tooltip"` as a possible class. Bootstrap does add these classes at runtime, so the page needs them, though neither tool knows why. |
+| `[type=submit]`, `[type=reset]`, `[type=search]`, and three variants | kept         | dropped      | The page has a `type` attribute, only ever `button`. `frisket` never requires an attribute's value.                                                           |
+| `.dropdown-menu.show`, `.modal-backdrop`                             | dropped      | dropped      | Bootstrap's script adds `show` and `modal-backdrop`; no file names them. Both need them listed, or the dropdown never opens.                                  |
 
 Every other selector was the same in both outputs. The runtime classes in the last row are the ones the [Bootstrap](docs/frameworks/bootstrap.md) page lists, for `keep` in `frisket` and the same names in PurgeCSS's `safelist`.
 
@@ -2713,7 +2713,7 @@ A page with a navbar burger, a modal, and a dropdown, and the script from Bulma'
 | ------------------------------------------------------------------------------ | -------------------------------------- | --------------------------------------------------- |
 | Output size                                                                    | 156,017 bytes                          | 156,037 bytes                                       |
 | Output size, dropping unused custom properties, `@keyframes`, and `@font-face` | 24,539 bytes, `dropUnreferenced: true` | 24,597 bytes, `--variables --keyframes --font-face` |
-| Selectors only one of them kept                                                | none                                   | `dd`, from the id `dd-menu` |
+| Selectors only one of them kept                                                | none                                   | `dd`, from the id `dd-menu`                         |
 
 Most of what stays without the second row is Bulma's custom properties: it declares hundreds on `:root`, and both tools keep every one unless told to drop those nothing reads.
 
