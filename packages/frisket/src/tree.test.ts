@@ -413,6 +413,18 @@ describe("what a trim reports", () => {
     expect(dropped((onDrop) => trimFound(parse("table:not(table){color:red}"), found("table"), onDrop))).toEqual([
       ["table:not(table)", []],
     ]);
+    expect(dropped((onDrop) => trimFound(parse("table:not(table){color:red}"), found(), onDrop))).toEqual([
+      ["table:not(table)", []],
+    ]);
+    expect(dropped((onDrop) => purgeReporting(parse(".btn:not(.btn){color:red}"), new Set(), onDrop))).toEqual([
+      [".btn:not(.btn)", []],
+    ]);
+  });
+
+  it("names what the other branches of an :is() lack once one can never match", () => {
+    expect(dropped((onDrop) => purgeReporting(parse(":is(.a:not(.a),.b) td{color:red}"), new Set(), onDrop))).toEqual([
+      [":is(.a:not(.a),.b) td", [".b"]],
+    ]);
   });
 
   it("names a nested rule removed with its own selector, and not a parent that stays whole", () => {

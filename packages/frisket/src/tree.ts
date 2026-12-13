@@ -405,8 +405,25 @@ export function canMatch(selector: string, used: ClassSet, onClass?: (name: stri
 }
 
 /* `isThorough` judges every name even once one is missing, so a judge that
-   records sees them all. */
+   records sees them all. A judge that records keeps none of the names of a
+   selector that can never match, since no name it lacks would make it match. */
 function matches(selector: string, judge: Judge, onClass?: (name: string) => void, isThorough = false): boolean {
+  const at = judge.recorded?.();
+  const isMatch = matchesNames(selector, judge, onClass, isThorough);
+
+  if (at !== undefined && !isMatch && excludesItself(selector)) {
+    judge.forgetSince?.(at);
+  }
+
+  return isMatch;
+}
+
+function matchesNames(
+  selector: string,
+  judge: Judge,
+  onClass: ((name: string) => void) | undefined,
+  isThorough: boolean,
+): boolean {
   const free = judge.inside === undefined || judge.inside.size === 0 ? undefined : freeFrom(selector, judge.inside);
 
   if (free !== undefined) {

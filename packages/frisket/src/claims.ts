@@ -6,7 +6,16 @@ import type { Positions } from "./positions.ts";
 import { type LanguageTable, languagesOf, readWith } from "./readers.ts";
 import { REPORT_HEAD } from "./report.ts";
 import { type Config, type Source, stylesheetOf } from "./source.ts";
-import { type Found, type Inside, type OnDrop, parse, serialize, trimFound, unescapeIdent } from "./tree.ts";
+import {
+  type Found,
+  type Inside,
+  missingFrom,
+  type OnDrop,
+  parse,
+  serialize,
+  trimFound,
+  unescapeIdent,
+} from "./tree.ts";
 import { mentionsIn, UNREFERENCED_KINDS } from "./unreferenced.ts";
 
 /** What every stylesheet the command writes starts with. */
@@ -468,10 +477,14 @@ export async function cssOf(
   positions?: Positions,
 ): Promise<string> {
   const stylesheet = stylesheetOf(source);
+  /* The class pass lists every name a selector it drops lacks, its elements,
+     ids, and attributes too, which the pass after it would never see. */
+  const onClassDrop: OnDrop | undefined =
+    onDrop && ((selector, _, resolved) => onDrop(selector, missingFrom(resolved, classes, found), resolved));
   const css = await askAsync(source, () =>
     stylesheet === undefined
       ? source.css(classes, entry)
-      : stylesheet.cssFor(classes, found.inside, onDrop, positions?.pass()),
+      : stylesheet.cssFor(classes, found.inside, onClassDrop, positions?.pass()),
   );
 
   if (typeof css !== "string") {
