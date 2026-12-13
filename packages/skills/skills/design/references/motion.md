@@ -33,9 +33,11 @@ Interface motion is short. People use these elements repeatedly, and every anima
 | Change                                                | Duration  |
 | ----------------------------------------------------- | --------- |
 | Press, hover, focus, toggle, color change             | 100–150ms |
-| Small element appearing: tooltip, menu, popover       | 150–200ms |
+| Small element appearing: tooltip, menu, popover¹      | 150–200ms |
 | Medium element: dialog, side panel, expanding section | 200–300ms |
 | Large or full-screen change: page or view transition  | 250–400ms |
+
+¹ Menus and palettes opened many times a day may open instantly, as above.
 
 - Exits run faster than entrances, about two thirds of the entrance duration. Once the person dismisses something, they are done with it.
 - Scale duration with distance and size: an element crossing the screen needs more time than one moving 8px.
@@ -47,7 +49,7 @@ Interface motion is short. People use these elements repeatedly, and every anima
 - Elements leaving use ease-in: they accelerate away.
 - Elements moving or resizing on screen use ease-in-out.
 - Use linear only for continuous, mechanical motion, such as a spinner's rotation or a progress bar's fill.
-- The browser's default `ease` and `ease-out` keywords are weak. Use a stronger curve, such as `cubic-bezier(0.2, 0, 0, 1)` for entrances and `cubic-bezier(0.3, 0, 1, 1)` for exits, and define each once as a token. For interruptible interactive gestures and stateful toggles, CSS `linear()` spring curves or physics springs reverse smoothly mid-flight.
+- The browser's default `ease` and `ease-out` keywords are weak. Use a stronger curve, such as `cubic-bezier(0.2, 0, 0, 1)` for entrances and `cubic-bezier(0.3, 0, 1, 1)` for exits, and define each once as a token. For interruptible interactive gestures and stateful toggles, use JavaScript or physics springs that carry velocity, which reverse smoothly mid-flight; a CSS transition restarts its curve when interrupted, so a `linear()` spring only approximates the shape and still jerks on reversal.
 - Give interactive controls immediate pointer-down tactile feedback (`:active` micro-scale `0.97–0.98` or instant tonal step) so presses feel physical before release.
 - Bounce, elastic, and overshoot are a personality decision. Reserve them for a playful product, and even there keep them off frequent actions.
 

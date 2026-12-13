@@ -28,7 +28,7 @@ When a view streams logs, polls status, or applies real-time patches:
 ## Unified Action Registry
 
 - Drive toolbar buttons, context menus, command palettes, and keyboard shortcuts from one shared action registry (ID, label, shortcut, availability predicate, handler) so labels, disabled states, and behavior stay identical across surfaces.
-- Scope global single-key shortcuts cleanly: ignore them whenever focus sits inside an `<input>`, `<textarea>`, `<select>`, or `[contenteditable]` element, and always `unregister` or remove listeners on teardown.
+- Scope global single-key shortcuts cleanly: ignore them whenever focus sits inside an `<input>`, `<textarea>`, `<select>`, or `[contenteditable]` element, offer a setting to turn them off or remap them (WCAG 2.1.4), and always `unregister` or remove listeners on teardown.
 
 ## UI State Machines And Lifecycle
 

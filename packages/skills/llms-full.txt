@@ -531,7 +531,7 @@ When a screen introduces an unfamiliar workflow—such as a multi-pane agent wor
 
 ## Automate visual and accessibility checks
 
-Run the `design` skill's bundled inspection script (`node scripts/inspect-ui.mjs <url-or-html-file>`) to capture light, dark, and `prefers-contrast: more` contact sheets alongside automated checks for loaded fonts, horizontal overflow, small text, target sizes, accessible names, focus clipping, and composited contrast. Inspect the generated `contact-sheet.png` directly, fix defects in severity order, and keep recurring contrast and keyboard assertions in your test suite.
+Run the `design` skill's bundled inspection script from the installed skill's directory, such as `.claude/skills/design/` (`node scripts/inspect-ui.mjs <url-or-html-file>`; when your project has no Playwright, first run `npm install --prefix scripts playwright` there), to capture light, dark, and `prefers-contrast: more` contact sheets alongside automated checks for loaded fonts, horizontal overflow, small text, target sizes, accessible names, focus clipping, and composited contrast. Inspect the generated `contact-sheet.png` directly, fix defects in severity order, and keep recurring contrast and keyboard assertions in your test suite.
 
 <!-- Source: docs/changelog/0.4.1.md -->
 

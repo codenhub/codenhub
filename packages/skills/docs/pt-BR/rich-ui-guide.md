@@ -2,7 +2,7 @@
 title: Como criar interfaces mais ricas
 description: Combine skills com hábitos de fluxo de trabalho, referências visuais reais e checagens visuais automatizadas para entregar interfaces mais precisas.
 order: 5
-source: 193879094edc759f87e12ca2cadea8635047887e
+source: dfe47afa5a120306d9b331305731f565db5956db
 ---
 
 # Como criar interfaces mais ricas
@@ -35,4 +35,4 @@ Quando uma tela introduzir um fluxo pouco comum — como uma bancada multipainel
 
 ## Automatize checagens visuais e de acessibilidade
 
-Execute o script de inspeção incluído na skill `design` (`node scripts/inspect-ui.mjs <url-ou-arquivo-html>`) para gerar folhas de contato em modo claro, escuro e `prefers-contrast: more` junto com checagens automáticas de fontes carregadas, estouro horizontal, texto pequeno, tamanho de alvos, nomes acessíveis, recorte de foco e contraste composto. Inspecione o arquivo `contact-sheet.png` gerado diretamente, corrija os defeitos por ordem de gravidade e mantenha as asserções recorrentes de contraste e teclado na sua suíte de testes.
+Execute o script de inspeção incluído na skill `design` a partir do diretório da skill instalada, como `.claude/skills/design/` (`node scripts/inspect-ui.mjs <url-ou-arquivo-html>`; se o seu projeto não tiver Playwright, rode antes `npm install --prefix scripts playwright` nesse diretório), para gerar folhas de contato em modo claro, escuro e `prefers-contrast: more` junto com checagens automáticas de fontes carregadas, estouro horizontal, texto pequeno, tamanho de alvos, nomes acessíveis, recorte de foco e contraste composto. Inspecione o arquivo `contact-sheet.png` gerado diretamente, corrija os defeitos por ordem de gravidade e mantenha as asserções recorrentes de contraste e teclado na sua suíte de testes.

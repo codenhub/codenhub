@@ -2,7 +2,7 @@
 title: Cómo lograr interfaces más ricas
 description: Combina skills con hábitos de flujo de trabajo, referencias visuales reales y comprobaciones visuales automatizadas para entregar interfaces más precisas.
 order: 5
-source: 193879094edc759f87e12ca2cadea8635047887e
+source: dfe47afa5a120306d9b331305731f565db5956db
 ---
 
 # Cómo lograr interfaces más ricas
@@ -35,4 +35,4 @@ Cuando una pantalla introduce un flujo poco habitual —como un banco de trabajo
 
 ## Automatiza las comprobaciones visuales y de accesibilidad
 
-Ejecuta el script de inspección incluido en la skill `design` (`node scripts/inspect-ui.mjs <url-o-archivo-html>`) para capturar hojas de contacto en modo claro, oscuro y `prefers-contrast: more` junto con comprobaciones automáticas de fuentes cargadas, desbordamiento horizontal, texto pequeño, tamaño de objetivos, nombres accesibles, recorte de foco y contraste compuesto. Inspecciona directamente el `contact-sheet.png` generado, corrige los defectos por orden de gravedad y mantén las aserciones recurrentes de contraste y teclado en tu suite de pruebas.
+Ejecuta el script de inspección incluido en la skill `design` desde el directorio de la skill instalada, como `.claude/skills/design/` (`node scripts/inspect-ui.mjs <url-o-archivo-html>`; si tu proyecto no tiene Playwright, ejecuta antes `npm install --prefix scripts playwright` en ese directorio), para capturar hojas de contacto en modo claro, oscuro y `prefers-contrast: more` junto con comprobaciones automáticas de fuentes cargadas, desbordamiento horizontal, texto pequeño, tamaño de objetivos, nombres accesibles, recorte de foco y contraste compuesto. Inspecciona directamente el `contact-sheet.png` generado, corrige los defectos por orden de gravedad y mantén las aserciones recurrentes de contraste y teclado en tu suite de pruebas.
