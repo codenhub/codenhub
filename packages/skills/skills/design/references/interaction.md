@@ -26,7 +26,10 @@ Every view and component that shows data has more states than the one in the moc
 ## Feedback
 
 - **Feedback and cross-modal cues:** every action gets a visible response within about 100ms: a pressed state, a spinner in the button, or the result itself. Subtle tactile cues (a micro-press scale, or crisp haptics/audio on consumer, playful, or media-control surfaces) reinforce perceived quality when they can be muted and respect OS preferences; keep daily work tools quiet by default.
+- **Signifier-behavior honesty:** never style static metadata like a clickable pill or button, and always give clickable rows unmistakable hover and focus affordance.
+- **Layout stability on interaction:** never change `font-weight` or border width on hover, active, or selected states, which causes adjacent labels and siblings to jitter sideways.
 - **Visual state differentiation:** define distinct, predictable styles across `rest`, `hover`, `active/pressed`, `focus-visible`, `selected`, `invalid`, `read-only`, and `disabled` (including compound states such as `selected + hover`), rather than reusing the same subtle tint for every state.
+- **Immediate toggles:** reversible switches and toggles take effect immediately on press without a separate Save button or confirmation modal outside explicit multi-field forms; confirm a toggle whose effect cannot be undone, such as publishing private data.
 - Put feedback where the person is looking. A success message in a corner toast is missed when the change happened in the middle of the page; update the thing itself, and use a toast only for results with no visible place, such as "Link copied".
 - For actions that almost always succeed and are cheap to reverse, such as starring, reordering, or toggling, update the interface immediately and roll back with a message if the request fails.
 - Prevent double submission: a submit button shows progress and ignores further presses until the request settles.
@@ -60,11 +63,11 @@ Every view and component that shows data has more states than the one in the moc
 
 ## Targets And Input
 
-- Interactive targets are at least 24 by 24px with spacing around them, and about 44 by 44px on touch screens. Make the whole row or card the target when the whole thing does one action.
+- Interactive targets are at least 24 by 24px with spacing around them, and about 44 by 44px on touch screens. Make the whole row or card the target when the whole thing does one action, and expand padding between adjacent menu, list, or toolbar items so there are zero dead click zones. Set `pointer-events: none` on decorative layers and non-interactive input prefix/suffix icons so clicks pass straight to the control.
 - Never put essential information or actions only on hover. Touch screens have no hover, and keyboard users never trigger it. Hover may reveal secondary shortcuts that also exist elsewhere.
 - Tooltips explain icons and add detail. They never hold the only copy of information the person needs to finish the task. Use an initial hover delay (~400–600ms) so casual pointer movement stays calm, then open immediately (0ms) when the pointer moves directly to a sibling control in the same group (warmup); shorten delays for unfamiliar icons and lengthen them on high-frequency chrome. Show the same tooltip on keyboard focus, let Escape dismiss it, and keep it open while the pointer is over it (WCAG 1.4.13).
 - **Submenu safe triangles:** keep an open submenu open, and keep sibling rows from activating, while the pointer moves diagonally across those rows toward the submenu's bounding box.
-- **Stable multi-select and filterable pickers:** auto-focus the search box on open, support arrow navigation, and group selected items at the top when opened—but keep an item in place when toggled while the menu stays open so an accidental click can be undone without hunting; re-sort only on next open.
+- **Stable multi-select and filterable pickers:** auto-focus the search box on open for fine-pointer/keyboard sessions (avoid popping the virtual keyboard unprompted on touch devices unless the user tapped a search trigger), support arrow navigation, and group selected items at the top when opened—but keep an item in place when toggled while the menu stays open so an accidental click can be undone without hunting; re-sort only on next open.
 - **Drag-and-drop ergonomics:** require a small movement threshold (~4–6px) so normal clicks never start an accidental drag, lift the dragged item clearly (elevation, slight scale or opacity), mark valid drop targets, and provide keyboard parity (move up/down, selectable items on canvases).
 
 ## Interface Text
@@ -79,7 +82,7 @@ Every view and component that shows data has more states than the one in the moc
 
 - Every control has an accessible name that matches its visible label, so speech users can say what they see.
 - Focus is always visible and follows reading order. When a dialog, side panel, drawer, or menu opens, focus moves into it; a modal one keeps focus inside until it closes. When it closes, focus returns to what opened it. A non-modal disclosure, such as an expanding section or a popover of information, leaves focus on the control that opened it.
-- Escape closes dialogs, side panels, drawers, menus, and popovers.
+- Escape closes only the topmost active layer (tooltip/popover → inline edit → nested menu → drawer/dialog), never dismissing unrelated layers at once.
 - Announce changes that appear away from focus, such as a saved status or a result count, to screen readers.
 - Content still works at 200% zoom and at 320px width without scrolling in two directions.
 - Time limits can be extended or turned off, and nothing moves, blinks, or auto-advances without a way to pause it.
@@ -89,7 +92,8 @@ Every view and component that shows data has more states than the one in the moc
 - Use the native element for the job: `button` for actions, `a` with an `href` for navigation, `label` tied to every input, `fieldset` and `legend` for groups of options, `dialog` for modal dialogs. A `div` with a click handler has no keyboard support, no role, and no focus.
 - Use native form controls before custom ones; style them instead of rebuilding them. A custom select, date picker, or combobox must implement the full keyboard and screen-reader pattern, which is easy to get wrong.
 - Add ARIA only where no native element expresses the role. Wrong ARIA is worse than none.
-- Give inputs the right `type`, `inputmode`, and `autocomplete` values, such as `type="email"` and `autocomplete="one-time-code"`, so phones show the right keyboard and browsers can fill them.
+- Give inputs the right `type`, `inputmode`, and `autocomplete` values, such as `type="email"` and `autocomplete="one-time-code"`, wrap forms in `<form>` so `Enter` submits naturally, and disable `spellcheck`, `autocorrect`, and `autocapitalize` on code, IDs, slugs, and search inputs.
+- Keep native browser feel clean: apply `user-select: none` on interactive chrome (buttons, tabs, drag handles), `touch-action: manipulation` on controls, `-webkit-tap-highlight-color: transparent` paired with explicit `:active` feedback, and `scrollbar-gutter: stable` on scrollable panes so scrollbars never shift layout.
 - Style focus with `:focus-visible`. Never remove the outline without a replacement at least 2px thick that meets 3:1 contrast against its surroundings.
 - Never disable zoom in the viewport meta tag.
 - Respect `prefers-reduced-motion` and `prefers-color-scheme` when the product supports a dark theme, and set `color-scheme` so native controls and scrollbars match.

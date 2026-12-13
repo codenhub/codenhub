@@ -54,6 +54,7 @@ export const chromium = {
                     throw new Error("Mock audit failed");
                   }
                   const hasIssues = process.env.MOCK_ISSUES === "1";
+                  const sameLum = process.env.MOCK_SAME_LUMINANCE === "1";
                   return {
                     theme: arg.theme,
                     contrast: arg.contrast,
@@ -66,6 +67,11 @@ export const chromium = {
                     unmeasuredContrast: [],
                     smallTargets: hasIssues ? [{ selector: "button.tiny", width: 18, height: 18, severity: "error" }] : [],
                     missingNames: [],
+                    borderContrastFailures: [],
+                    brokenImages: [],
+                    clippedText: [],
+                    rootBgLuminance: sameLum ? 0.95 : arg.theme === "dark" ? 0.02 : 0.98,
+                    rootTextLuminance: sameLum ? 0.05 : arg.theme === "dark" ? 0.85 : 0.04,
                   };
                 }
                 if (fn.toString().includes("activeElement")) {
@@ -234,6 +240,40 @@ describe("inspect-ui script", () => {
 
       expect(fs.readdirSync(isolatedTmp)).toEqual([]);
       expect(fs.existsSync(closeLog)).toBe(failure === "audit");
+    });
+  });
+
+  it("should warn when dark mode renders identical root luminance to light mode", () => {
+    withSandbox((tempDir, mockBrowser, sampleHtml) => {
+      const outDir = path.join(tempDir, "out-same-lum");
+      execFileSync(
+        process.execPath,
+        [
+          scriptPath,
+          sampleHtml,
+          "--out",
+          outDir,
+          "--viewports",
+          "1280x800",
+          "--themes",
+          "light,dark",
+          "--no-contrast",
+          "--no-sheet",
+          "--browser-module",
+          mockBrowser,
+        ],
+        {
+          stdio: "pipe",
+          env: { ...process.env, MOCK_SAME_LUMINANCE: "1" },
+        },
+      );
+      const report = JSON.parse(fs.readFileSync(path.join(outDir, "report.json"), "utf8")) as {
+        captures: Array<{ id: string; warnings: Array<{ type: string; detail: string }> }>;
+      };
+      const darkDesktop = report.captures.find((c) => c.id === "dark-1280x800");
+      expect(darkDesktop?.warnings).toEqual(
+        expect.arrayContaining([expect.objectContaining({ type: "theme-unchanged" })]),
+      );
     });
   });
 });

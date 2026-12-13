@@ -1,6 +1,6 @@
 ---
 status: DRAFT
-last_updated: 2026-12-12
+last_updated: 2026-12-13
 scope: `@codenhub/skills` direction.
 ---
 
@@ -20,7 +20,7 @@ Durable direction for `@codenhub/skills`. The repo-wide roadmap is `docs/roadmap
 
 - Validate `npx @codenhub/skills@latest` and `pnpm dlx @codenhub/skills@latest` on a clean machine.
 - Run multi-model baseline-vs-skill evaluation rounds on `evals/design/` (see [design-skill-eval.md](design-skill-eval.md)) and tighten `design` and frontend `coding` rules from observed failures.
-- Publish interactive UI craft guides and runnable pattern specimens (invisible interaction details, parametric OKLCH theming, agentic workbenches) on `apps/docs` and `apps/www`.
+- Publish the flagship interactive UI craft article (_"Why AI UIs Still Feel Like AI — And How Linear & Apple Actually Build Software"_) alongside runnable side-by-side specimens (parametric 3-input OKLCH theme derivation, 10x slow-motion safe-triangle + origin-aware fast `ease-out` popover, tooltip warmup + non-jumping multi-select picker, light/dark optical elevation + scroll-edge glass, and a 4-column agentic workbench) on `apps/docs` and `apps/www`.
 - Add Rust and Python references to `coding`, following [Adding a language reference](coding-skill-research.md#adding-a-language-reference).
 - Move coding checks a tool can enforce out of the skill. Prefer compiler flags and oxlint, then CodeQL in CI: `exactOptionalPropertyTypes` repo-wide, `erasableSyntaxOnly` in `packages/tools`, oxlint rules for `prefer-object-has-own`, `innerHTML` with template literals, and `waitForTimeout`, and `expectTypeOf` tests for exported generics. Evidence: [coding-skill-research.md](coding-skill-research.md).
 - Track which skills the installer wrote, so it can remove skills a release drops without `--cleanup` deleting unmanaged ones. Waits on a decision about the new CLI surface it needs.

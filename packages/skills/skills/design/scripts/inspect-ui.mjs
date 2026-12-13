@@ -175,6 +175,10 @@ const inPageAudit = ({ theme, contrast, viewportWidth, themeAttrName }) => {
     "-apple-system",
     "blinkmacsystemfont",
     "segoe ui",
+    "segoe ui variable",
+    "segoe ui variable text",
+    "segoe ui variable display",
+    "segoe ui variable small",
     "roboto",
     "helvetica",
     "helvetica neue",
@@ -194,19 +198,68 @@ const inPageAudit = ({ theme, contrast, viewportWidth, themeAttrName }) => {
     "sf pro text",
     "sf pro display",
     "sf mono",
-    "inter",
     "consolas",
     "menlo",
     "monaco",
     "courier new",
   ]);
 
+  const hasDarkSelector = (rules) => {
+    for (const rule of rules) {
+      if (rule instanceof CSSStyleRule && /(?:^|\s|,)\.dark\b/.test(rule.selectorText)) {
+        return true;
+      }
+      if ("cssRules" in rule && rule.cssRules && hasDarkSelector(rule.cssRules)) {
+        return true;
+      }
+    }
+    return false;
+  };
+
+  const applyThemeWithNoTransition = (fn) => {
+    const style = document.createElement("style");
+    style.textContent = "*, *::before, *::after { transition: none !important; }";
+    document.head?.append(style);
+    try {
+      fn();
+      void document.documentElement.offsetHeight;
+    } finally {
+      style.remove();
+    }
+  };
+
   if (themeAttrName) {
-    document.documentElement.setAttribute(themeAttrName, theme);
+    applyThemeWithNoTransition(() => {
+      document.documentElement.setAttribute(themeAttrName, theme);
+    });
   } else {
-    const current = document.documentElement.getAttribute("data-theme");
-    if (current === "light" || current === "dark") {
-      document.documentElement.setAttribute("data-theme", theme);
+    const root = document.documentElement;
+    const current = root.getAttribute("data-theme");
+    let usesDarkClass = root.classList.contains("dark") || root.classList.contains("light");
+    if (!usesDarkClass) {
+      for (const sheet of document.styleSheets) {
+        try {
+          if (hasDarkSelector(sheet.cssRules)) {
+            usesDarkClass = true;
+            break;
+          }
+        } catch {
+          // Ignore cross-origin stylesheets.
+        }
+      }
+    }
+    if (current === "light" || current === "dark" || usesDarkClass) {
+      applyThemeWithNoTransition(() => {
+        if (current === "light" || current === "dark") {
+          root.setAttribute("data-theme", theme);
+        }
+        if (usesDarkClass) {
+          root.classList.toggle("dark", theme === "dark");
+          if (root.classList.contains("light")) {
+            root.classList.toggle("light", theme === "light");
+          }
+        }
+      });
     }
   }
 
@@ -440,12 +493,21 @@ const inPageAudit = ({ theme, contrast, viewportWidth, themeAttrName }) => {
 
   // 5. Interactive target sizes and 6. Accessible names.
   const interactiveSelector =
-    'button, a[href], input:not([type="hidden"]), select, textarea, summary, [role="button"], [role="link"]';
+    'button, a[href], input:not([type="hidden"]), select, textarea, summary, [role="button"], [role="link"], [role="tab"], [role="menuitem"], [role="option"], [role="switch"], [role="checkbox"], [role="radio"], [role="combobox"], [tabindex="0"]';
   const smallTargets = [];
   const missingNames = [];
   const targets = [];
   for (const el of document.querySelectorAll(interactiveSelector)) {
     if (!isVisible(el) || isDisabledControl(el)) {
+      continue;
+    }
+    // Non-control scrollable containers with tabindex="0" (such as <pre>) are regions, not controls.
+    const isScrollableRegionOnly =
+      el.getAttribute("tabindex") === "0" &&
+      !el.hasAttribute("role") &&
+      !["A", "BUTTON", "INPUT", "SELECT", "TEXTAREA", "SUMMARY"].includes(el.tagName) &&
+      (el.scrollHeight > el.clientHeight || el.scrollWidth > el.clientWidth);
+    if (isScrollableRegionOnly) {
       continue;
     }
     let rect = el.getBoundingClientRect();
@@ -469,8 +531,41 @@ const inPageAudit = ({ theme, contrast, viewportWidth, themeAttrName }) => {
       undersized: !isInlineTextLink && (rect.width < 23.5 || rect.height < 23.5),
     });
 
+    const resolveAccessibleText = (node) => {
+      if (!node) {
+        return "";
+      }
+      const label = node.getAttribute("aria-label")?.trim();
+      if (label) {
+        return label;
+      }
+      const alt = node.getAttribute("alt")?.trim();
+      if (alt) {
+        return alt;
+      }
+      const innerText = node.textContent?.trim();
+      if (innerText) {
+        return innerText;
+      }
+      const nestedAlt = node.querySelector("img[alt]")?.getAttribute("alt")?.trim();
+      if (nestedAlt) {
+        return nestedAlt;
+      }
+      const nestedLabel = node.querySelector("[aria-label]")?.getAttribute("aria-label")?.trim();
+      if (nestedLabel) {
+        return nestedLabel;
+      }
+      return node.querySelector("svg title")?.textContent?.trim() || "";
+    };
     const ariaLabel = el.getAttribute("aria-label")?.trim();
-    const labelledBy = el.getAttribute("aria-labelledby")?.trim();
+    const labelledByAttr = el.getAttribute("aria-labelledby")?.trim() ?? "";
+    const labelledBy = labelledByAttr
+      ? labelledByAttr
+          .split(/\s+/)
+          .map((id) => resolveAccessibleText(document.getElementById(id)))
+          .filter(Boolean)
+          .join(" ")
+      : "";
     const title = el.getAttribute("title")?.trim();
     const text = el.textContent?.trim();
     const imgAlt = el.querySelector("img[alt]")?.getAttribute("alt")?.trim();
@@ -536,6 +631,152 @@ const inPageAudit = ({ theme, contrast, viewportWidth, themeAttrName }) => {
     }
   }
 
+  // 7. Non-text control boundary contrast (WCAG 1.4.11).
+  const borderContrastFailures = [];
+  const seenBorderContrast = new Set();
+  const boundaryControlSelector =
+    'input:not([type="hidden"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="range"]), select, textarea, [role="combobox"], [role="switch"]';
+  for (const el of document.querySelectorAll(boundaryControlSelector)) {
+    if (borderContrastFailures.length >= 10) {
+      break;
+    }
+    if (!isVisible(el) || isDisabledControl(el)) {
+      continue;
+    }
+    const style = getComputedStyle(el);
+    if (
+      el instanceof HTMLInputElement &&
+      (el.type === "checkbox" || el.type === "radio") &&
+      style.appearance !== "none"
+    ) {
+      continue;
+    }
+    const sel = cssSelector(el);
+    if (seenBorderContrast.has(sel)) {
+      continue;
+    }
+    const parentBg = el.parentElement ? getPaintedBackground(el.parentElement) : canvasColor;
+    const ownBg = getPaintedBackground(el);
+    if (!parentBg || !ownBg) {
+      continue;
+    }
+    const fillRatio = contrastRatio(ownBg, parentBg);
+    const sides = [
+      [style.borderTopStyle, Number.parseFloat(style.borderTopWidth) || 0, style.borderTopColor],
+      [style.borderRightStyle, Number.parseFloat(style.borderRightWidth) || 0, style.borderRightColor],
+      [style.borderBottomStyle, Number.parseFloat(style.borderBottomWidth) || 0, style.borderBottomColor],
+      [style.borderLeftStyle, Number.parseFloat(style.borderLeftWidth) || 0, style.borderLeftColor],
+    ];
+    let maxBorderRatio = 0;
+    for (const [bStyle, bWidth, bColor] of sides) {
+      if (bStyle === "none" || bWidth < 1) {
+        continue;
+      }
+      const rgba = parseColorRgba(bColor);
+      if (rgba[3] <= 0) {
+        continue;
+      }
+      const composited = compositeOver(rgba, parentBg);
+      const ratio = contrastRatio(composited, parentBg);
+      if (ratio > maxBorderRatio) {
+        maxBorderRatio = ratio;
+      }
+    }
+    if (fillRatio < 3.0 && maxBorderRatio < 3.0 && style.boxShadow && style.boxShadow !== "none") {
+      for (const token of style.boxShadow.split(/,(?![^(]*\))/)) {
+        const trimmed = token.trim();
+        const m = trimmed.match(
+          /^(.*?)\s+(-?\d+(?:\.\d+)?)px\s+(-?\d+(?:\.\d+)?)px\s+(-?\d+(?:\.\d+)?)px\s+(-?\d+(?:\.\d+)?)px(?:\s+(inset))?$/i,
+        );
+        if (!m) {
+          continue;
+        }
+        const spread = Number.parseFloat(m[5]);
+        if (spread < 1) {
+          continue;
+        }
+        const rgba = parseColorRgba(m[1].trim());
+        if (rgba[3] <= 0) {
+          continue;
+        }
+        const backing = m[6] ? ownBg : parentBg;
+        const composited = compositeOver(rgba, backing);
+        const ratio = contrastRatio(composited, backing);
+        if (ratio > maxBorderRatio) {
+          maxBorderRatio = ratio;
+        }
+      }
+    }
+    if (fillRatio < 3.0 && maxBorderRatio < 3.0) {
+      seenBorderContrast.add(sel);
+      borderContrastFailures.push({
+        selector: sel,
+        ratio: Math.round(Math.max(fillRatio, maxBorderRatio) * 100) / 100,
+      });
+    }
+  }
+
+  // 8. Broken images and clipped overflow text.
+  const isImageRendered = (img) => {
+    if (isAriaHidden(img)) {
+      return false;
+    }
+    let cur = img;
+    while (cur && cur.nodeType === 1) {
+      const s = getComputedStyle(cur);
+      if (s.display === "none" || s.visibility === "hidden" || Number.parseFloat(s.opacity) === 0) {
+        return false;
+      }
+      cur = cur.parentElement;
+    }
+    return true;
+  };
+  const brokenImages = [];
+  for (const img of document.images) {
+    if (brokenImages.length >= 10) {
+      break;
+    }
+    if (!isImageRendered(img)) {
+      continue;
+    }
+    if (img.complete && img.naturalWidth === 0) {
+      brokenImages.push({ selector: cssSelector(img), src: (img.getAttribute("src") ?? "").slice(0, 80) });
+    }
+  }
+
+  const clippedText = [];
+  const seenClipped = new Set();
+  for (const el of document.querySelectorAll("p, h1, h2, h3, h4, h5, h6, li, button, a, label, td, th, span, div")) {
+    if (clippedText.length >= 10) {
+      break;
+    }
+    if (!isVisible(el) || isAriaHidden(el)) {
+      continue;
+    }
+    const hasDirectText = [...el.childNodes].some((node) => node.nodeType === 3 && node.nodeValue?.trim());
+    if (!hasDirectText) {
+      continue;
+    }
+    const style = getComputedStyle(el);
+    if (style.textOverflow === "ellipsis" || (style.webkitLineClamp && style.webkitLineClamp !== "none")) {
+      continue;
+    }
+    const clipsY = ["hidden", "clip"].includes(style.overflowY) || ["hidden", "clip"].includes(style.overflow);
+    const clipsX = ["hidden", "clip"].includes(style.overflowX) || ["hidden", "clip"].includes(style.overflow);
+    const clippedY = clipsY && el.clientHeight > 0 && el.scrollHeight > el.clientHeight + 3;
+    const clippedX = clipsX && el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 3;
+    if (clippedY || clippedX) {
+      const sel = cssSelector(el);
+      if (!seenClipped.has(sel)) {
+        seenClipped.add(sel);
+        clippedText.push({ selector: sel, sample: (el.textContent ?? "").trim().slice(0, 40) });
+      }
+    }
+  }
+
+  const rootBg = getPaintedBackground(document.body) ?? canvasColor;
+  const rootText = compositeOver(parseColorRgba(getComputedStyle(document.body).color), rootBg);
+
   return {
     theme,
     contrast,
@@ -548,12 +789,17 @@ const inPageAudit = ({ theme, contrast, viewportWidth, themeAttrName }) => {
     unmeasuredContrast,
     smallTargets,
     missingNames,
+    borderContrastFailures,
+    brokenImages,
+    clippedText,
+    rootBgLuminance: luminance(rootBg),
+    rootTextLuminance: luminance(rootText),
   };
 };
 
 // Focus probe runs via real Tab presses so `:focus-visible` triggers authentically.
 const MAX_TAB_STOPS = 40;
-const probeFocus = async (page) => {
+const probeFocus = async (page, theme) => {
   // Record each focusable element's resting ring styles, so a shadow or outline it always wears is
   // not taken for a focus indicator.
   await page.evaluate(() => {
@@ -575,7 +821,7 @@ const probeFocus = async (page) => {
     // oxlint-disable-next-line no-await-in-loop -- sequential keyboard navigation across Tab stops.
     await page.keyboard.press("Tab");
     // oxlint-disable-next-line no-await-in-loop -- inspect current focused element after Tab press.
-    const info = await page.evaluate(() => {
+    const info = await page.evaluate((currentTheme) => {
       const state = globalThis[Symbol.for("inspect-ui.focus")];
       const el = document.activeElement;
       if (!el || el === document.body || el === document.documentElement || state.seen.has(el)) {
@@ -596,9 +842,174 @@ const probeFocus = async (page) => {
         ? `#${el.id}`
         : `${el.tagName.toLowerCase()}${typeof el.className === "string" && el.className.trim() ? "." + el.className.trim().split(/\s+/).slice(0, 2).join(".") : ""}`;
 
+      // Measure outline contrast against the surrounding parent background.
+      let outlineContrast = null;
+      if (hasOutline) {
+        const canvas = document.createElement("canvas");
+        canvas.width = 1;
+        canvas.height = 1;
+        const ctx = canvas.getContext("2d", { willReadFrequently: true });
+        if (ctx) {
+          const parseRgba = (cssColor) => {
+            if (!cssColor || cssColor === "transparent") {
+              return [0, 0, 0, 0];
+            }
+            ctx.clearRect(0, 0, 1, 1);
+            ctx.fillStyle = "rgba(0, 0, 0, 0)";
+            ctx.fillStyle = cssColor;
+            ctx.fillRect(0, 0, 1, 1);
+            const data = ctx.getImageData(0, 0, 1, 1).data;
+            return [data[0], data[1], data[2], data[3] / 255];
+          };
+          const composite = (fg, bg) => {
+            const a = fg[3] + bg[3] * (1 - fg[3]);
+            if (a <= 0) {
+              return [255, 255, 255, 1];
+            }
+            return [
+              (fg[0] * fg[3] + bg[0] * bg[3] * (1 - fg[3])) / a,
+              (fg[1] * fg[3] + bg[1] * bg[3] * (1 - fg[3])) / a,
+              (fg[2] * fg[3] + bg[2] * bg[3] * (1 - fg[3])) / a,
+              a,
+            ];
+          };
+          const lum = ([r, g, b]) => {
+            const ch = (v) => {
+              const c = v / 255;
+              return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+            };
+            return 0.2126 * ch(r) + 0.7152 * ch(g) + 0.0722 * ch(b);
+          };
+          let scheme = getComputedStyle(document.documentElement).colorScheme;
+          if (!scheme || scheme === "normal") {
+            scheme = document.querySelector('meta[name="color-scheme"]')?.getAttribute("content") ?? "";
+          }
+          const tokens = scheme.toLowerCase().split(/\s+/);
+          const isDarkCanvas = tokens.includes("dark") && (currentTheme === "dark" || !tokens.includes("light"));
+          let bg = isDarkCanvas ? [18, 18, 18, 1] : [255, 255, 255, 1];
+          const layers = [];
+          let cur = outlineOffset < 0 ? el : el.parentElement;
+          let hasImageBg = false;
+          while (cur && cur.nodeType === 1) {
+            const cStyle = getComputedStyle(cur);
+            if (cStyle.backgroundImage && cStyle.backgroundImage !== "none") {
+              hasImageBg = true;
+              break;
+            }
+            const layer = parseRgba(cStyle.backgroundColor);
+            if (layer[3] > 0) {
+              layers.push(layer);
+              if (layer[3] >= 1) {
+                break;
+              }
+            }
+            cur = cur.parentElement;
+          }
+          if (!hasImageBg) {
+            for (let i = layers.length - 1; i >= 0; i -= 1) {
+              bg = composite(layers[i], bg);
+            }
+            const fg = composite(parseRgba(style.outlineColor), bg);
+            const l1 = lum(fg);
+            const l2 = lum(bg);
+            outlineContrast = (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+          }
+        }
+      }
+
+      let shadowPad = 0;
+      let maxShadowContrast = null;
+      if (hasShadow) {
+        for (const token of style.boxShadow.split(/,(?![^(]*\))/)) {
+          const trimmed = token.trim();
+          const m = trimmed.match(
+            /^(.*?)\s+(-?\d+(?:\.\d+)?)px\s+(-?\d+(?:\.\d+)?)px\s+(-?\d+(?:\.\d+)?)px\s+(-?\d+(?:\.\d+)?)px(?:\s+(inset))?$/i,
+          );
+          const isInset = Boolean(m?.[6]) || /\binset\b/i.test(trimmed);
+          if (!isInset) {
+            const blur = m ? Number.parseFloat(m[4]) : 0;
+            const spread = m ? Number.parseFloat(m[5]) : 0;
+            shadowPad = Math.max(shadowPad, 2, spread + Math.ceil(blur / 2));
+          }
+          if (m) {
+            const canvas = document.createElement("canvas");
+            canvas.width = 1;
+            canvas.height = 1;
+            const ctx = canvas.getContext("2d", { willReadFrequently: true });
+            if (ctx) {
+              const parseRgba = (cssColor) => {
+                if (!cssColor || cssColor === "transparent") {
+                  return [0, 0, 0, 0];
+                }
+                ctx.clearRect(0, 0, 1, 1);
+                ctx.fillStyle = "rgba(0, 0, 0, 0)";
+                ctx.fillStyle = cssColor;
+                ctx.fillRect(0, 0, 1, 1);
+                const data = ctx.getImageData(0, 0, 1, 1).data;
+                return [data[0], data[1], data[2], data[3] / 255];
+              };
+              const composite = (fg, bg) => {
+                const a = fg[3] + bg[3] * (1 - fg[3]);
+                if (a <= 0) {
+                  return [255, 255, 255, 1];
+                }
+                return [
+                  (fg[0] * fg[3] + bg[0] * bg[3] * (1 - fg[3])) / a,
+                  (fg[1] * fg[3] + bg[1] * bg[3] * (1 - fg[3])) / a,
+                  (fg[2] * fg[3] + bg[2] * bg[3] * (1 - fg[3])) / a,
+                  a,
+                ];
+              };
+              const lum = ([r, g, b]) => {
+                const ch = (v) => {
+                  const c = v / 255;
+                  return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+                };
+                return 0.2126 * ch(r) + 0.7152 * ch(g) + 0.0722 * ch(b);
+              };
+              let scheme = getComputedStyle(document.documentElement).colorScheme;
+              if (!scheme || scheme === "normal") {
+                scheme = document.querySelector('meta[name="color-scheme"]')?.getAttribute("content") ?? "";
+              }
+              const tokens = scheme.toLowerCase().split(/\s+/);
+              const isDarkCanvas = tokens.includes("dark") && (currentTheme === "dark" || !tokens.includes("light"));
+              let bg = isDarkCanvas ? [18, 18, 18, 1] : [255, 255, 255, 1];
+              const layers = [];
+              let cur = isInset ? el : el.parentElement;
+              let hasImageBg = false;
+              while (cur && cur.nodeType === 1) {
+                const cStyle = getComputedStyle(cur);
+                if (cStyle.backgroundImage && cStyle.backgroundImage !== "none") {
+                  hasImageBg = true;
+                  break;
+                }
+                const layer = parseRgba(cStyle.backgroundColor);
+                if (layer[3] > 0) {
+                  layers.push(layer);
+                  if (layer[3] >= 1) {
+                    break;
+                  }
+                }
+                cur = cur.parentElement;
+              }
+              if (!hasImageBg) {
+                for (let i = layers.length - 1; i >= 0; i -= 1) {
+                  bg = composite(layers[i], bg);
+                }
+                const fg = composite(parseRgba(m[1].trim()), bg);
+                const l1 = lum(fg);
+                const l2 = lum(bg);
+                const ratio = (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+                maxShadowContrast = maxShadowContrast === null ? ratio : Math.max(maxShadowContrast, ratio);
+              }
+            }
+          }
+        }
+      }
+
       let clippedBy = null;
       let parent = el.parentElement;
-      const pad = hasOutline ? Math.max(0, outlineWidth + outlineOffset) : 0;
+      const pad = Math.max(hasOutline ? Math.max(0, outlineWidth + outlineOffset) : 0, shadowPad);
       while (parent && parent !== document.body) {
         const pStyle = getComputedStyle(parent);
         if (
@@ -620,8 +1031,8 @@ const probeFocus = async (page) => {
         parent = parent.parentElement;
       }
 
-      return { selector, hasOutline, hasShadow, clippedBy };
-    });
+      return { selector, hasOutline, hasShadow, clippedBy, outlineContrast, maxShadowContrast };
+    }, theme);
     if (!info) {
       break;
     }
@@ -630,12 +1041,23 @@ const probeFocus = async (page) => {
     if (reported.has(info.selector)) {
       continue;
     }
+    const bestContrast =
+      info.outlineContrast !== null && info.maxShadowContrast !== null
+        ? Math.max(info.outlineContrast, info.maxShadowContrast)
+        : (info.outlineContrast ?? info.maxShadowContrast);
+    const hasIndependentShadow = info.hasShadow && (info.maxShadowContrast === null || info.maxShadowContrast >= 3.0);
     if (!info.hasOutline && !info.hasShadow) {
       reported.add(info.selector);
       focusIssues.push({ selector: info.selector, issue: "no visible :focus-visible outline or ring" });
     } else if (info.clippedBy) {
       reported.add(info.selector);
       focusIssues.push({ selector: info.selector, issue: `focus ring clipped by ${info.clippedBy}` });
+    } else if (bestContrast !== null && bestContrast < 3.0 && !hasIndependentShadow) {
+      reported.add(info.selector);
+      focusIssues.push({
+        selector: info.selector,
+        issue: `focus indicator contrast ${Math.round(bestContrast * 100) / 100}:1 < 3:1`,
+      });
     }
   }
   return focusIssues;
@@ -734,7 +1156,7 @@ for (const theme of themes) {
       theme,
       contrast: "no-preference",
       viewport,
-      probeFocus: theme === themes[0] && viewport === viewports[viewports.length - 1],
+      probeFocus: viewport === viewports[viewports.length - 1],
     });
   }
   if (!values["no-contrast"]) {
@@ -797,7 +1219,7 @@ try {
       viewportWidth: step.viewport.width,
       themeAttrName: themeAttr,
     });
-    const focusIssues = step.probeFocus ? await probeFocus(page) : []; // oxlint-disable-line no-await-in-loop
+    const focusIssues = step.probeFocus ? await probeFocus(page, step.theme) : []; // oxlint-disable-line no-await-in-loop
 
     const screenshotName = `${step.id}.png`;
     const screenshotPath = path.join(outDir, screenshotName);
@@ -831,6 +1253,15 @@ try {
     for (const item of audit.missingNames) {
       errors.push({ type: "missing-name", detail: `${item.selector} (${item.tag}) has no accessible name` });
     }
+    for (const item of audit.borderContrastFailures ?? []) {
+      errors.push({
+        type: "border-contrast",
+        detail: `${item.selector} boundary contrast ${item.ratio}:1 < 3:1`,
+      });
+    }
+    for (const item of audit.brokenImages ?? []) {
+      errors.push({ type: "broken-image", detail: `${item.selector} failed to load (${item.src || "empty src"})` });
+    }
     for (const item of focusIssues) {
       errors.push({ type: "focus", detail: `${item.selector}: ${item.issue}` });
     }
@@ -850,6 +1281,12 @@ try {
     for (const font of audit.unloadedDeclaredFonts) {
       warnings.push({ type: "font-not-loaded", detail: `declared primary font "${font}" not loaded` });
     }
+    for (const item of audit.clippedText ?? []) {
+      warnings.push({
+        type: "clipped-text",
+        detail: `${item.selector} clips overflowing text: "${item.sample}"`,
+      });
+    }
 
     captures.push({
       id: step.id,
@@ -859,8 +1296,33 @@ try {
       screenshot: screenshotName,
       screenshotPath,
       loadedFonts: audit.loadedFonts,
+      rootBgLuminance: audit.rootBgLuminance,
+      rootTextLuminance: audit.rootTextLuminance,
       errors,
       warnings,
+    });
+  }
+
+  const desktopViewport = viewports[viewports.length - 1];
+  const lightDesktop = captures.find(
+    (c) => c.theme === "light" && c.contrast === "no-preference" && c.viewport.label === desktopViewport.label,
+  );
+  const darkDesktop = captures.find(
+    (c) => c.theme === "dark" && c.contrast === "no-preference" && c.viewport.label === desktopViewport.label,
+  );
+  if (
+    lightDesktop &&
+    darkDesktop &&
+    typeof lightDesktop.rootBgLuminance === "number" &&
+    typeof darkDesktop.rootBgLuminance === "number" &&
+    typeof lightDesktop.rootTextLuminance === "number" &&
+    typeof darkDesktop.rootTextLuminance === "number" &&
+    Math.abs(lightDesktop.rootBgLuminance - darkDesktop.rootBgLuminance) < 0.05 &&
+    Math.abs(lightDesktop.rootTextLuminance - darkDesktop.rootTextLuminance) < 0.05
+  ) {
+    darkDesktop.warnings.push({
+      type: "theme-unchanged",
+      detail: "dark capture rendered the same root background and text luminance as light; confirm dark-mode styling",
     });
   }
 
@@ -881,7 +1343,9 @@ try {
       errors: totalErrors,
       warnings: totalWarnings,
     },
-    captures: captures.map(({ screenshotPath: _omit, ...rest }) => rest),
+    captures: captures.map(
+      ({ screenshotPath: _omit, rootBgLuminance: _bgLum, rootTextLuminance: _txLum, ...rest }) => rest,
+    ),
   };
 
   await writeFile(path.join(outDir, "report.json"), `${JSON.stringify(report, null, 2)}\n`, "utf8");

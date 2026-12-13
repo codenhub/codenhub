@@ -1,0 +1,75 @@
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, sans-serif;
+  background: #ffffff;
+  color: #111111;
+}
+.toolbar {
+  position: sticky;
+  top: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 20px;
+  background: #ffffff;
+  border-bottom: 2px solid #999999;
+}
+.nav-group { display: flex; align-items: center; gap: 18px; }
+.tabs { display: flex; gap: 14px; }
+.tab {
+  background: transparent;
+  border: 0;
+  padding: 6px 8px;
+  font-size: 14px;
+  font-weight: 400;
+  cursor: pointer;
+}
+.tab:hover, .tab.active { font-weight: 700; }
+.tool-btn {
+  background: #f5f5f5;
+  border: 1px solid #888888;
+  padding: 6px 10px;
+  cursor: pointer;
+}
+.workspace { max-width: 820px; margin: 24px auto; padding: 0 20px; }
+.card {
+  background: #ffffff;
+  border: 2px solid #bbbbbb;
+  padding: 16px;
+  margin-bottom: 14px;
+}
+.meta-pill {
+  display: inline-block;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  border: 1px solid #94a3b8;
+  font-size: 12px;
+  margin-right: 6px;
+}
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.45);
+  display: grid;
+  place-items: center;
+}
+.modal-backdrop[hidden], .popover[hidden] { display: none; }
+.modal-box {
+  position: relative;
+  width: min(640px, 92vw);
+  background: #ffffff;
+  border: 2px solid #666666;
+  padding: 20px;
+}
+.modal-head { display: flex; justify-content: space-between; align-items: center; }
+.popover {
+  position: absolute;
+  right: 20px;
+  top: 56px;
+  background: #ffffff;
+  border: 1px solid #666666;
+  padding: 10px 14px;
+}
+#note-draft { width: 100%; min-height: 80px; margin-top: 12px; }
