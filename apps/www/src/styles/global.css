@@ -5,6 +5,22 @@
    shell's `virtual:icons.css` import is empty here; the `@codenhub/icons` base
    rules above are what size every inlined `<svg>` from `--ic-size`. */
 
+/* The documentation site is the reference for the sites' chrome and text:
+   the same page measure and gutter, so the header and footer line up across
+   them, and the same body text. The native build sets `body` to its smaller,
+   wider-tracked body copy; the documentation site, on the Tailwind build,
+   reads at 16px with no tracking. */
+:root {
+  --shell-max-width: var(--container-wide);
+  --shell-gutter: var(--layout-gutter);
+}
+
+body {
+  font-size: 1rem;
+  line-height: 1.5;
+  letter-spacing: normal;
+}
+
 /* Header, on a page with `overlayHeader` (the landing page): see-through at
    the top of the page, so the hero's glyph field shows behind it; the shell's
    fill, blur, and rule return once the page scrolls. `data-overlay` and
@@ -577,32 +593,102 @@
   padding-top: 1rem;
 }
 
-/* A README rendered from its Markdown; element styles come from the kit's
-   native layer, so this only sets the measure and keeps wide blocks in it. */
+/* A README rendered from its Markdown, set as the documentation site sets a
+   page's Markdown (`.markdown-content` in apps/docs): the same measure, type
+   sizes, rhythm, links, code, and quotes. */
 .package-readme {
   max-width: 48rem;
-  line-height: 1.7;
 }
 
-.package-readme > * + * {
-  margin-top: 1rem;
-}
-
-.package-readme li + li {
-  margin-top: 0.375rem;
+.package-readme h1 {
+  margin-bottom: 2rem;
+  overflow-wrap: break-word;
 }
 
 /* Not the README's own title, which opens the panel. */
-.package-readme > :is(h2, h3):not(:first-child) {
+.package-readme h2:not(:first-child) {
+  margin-top: 3.5rem;
+  padding-top: 2rem;
+  border-top: 1px solid var(--color-border);
+}
+
+.package-readme h3:not(:first-child) {
+  margin-top: 2.5rem;
+}
+
+.package-readme h4:not(:first-child) {
   margin-top: 2rem;
+}
+
+.package-readme :is(p, li) {
+  color: var(--color-text-secondary);
+  font-size: 0.95rem;
+  line-height: 1.75rem;
+}
+
+.package-readme :is(p, ul, ol, pre, table, blockquote) {
+  margin-block: 1.25rem;
+}
+
+.package-readme :is(ul, ol) {
+  padding-left: 1.5rem;
+}
+
+.package-readme ul {
+  list-style-type: disc;
+}
+
+.package-readme ol {
+  list-style-type: decimal;
+}
+
+.package-readme li + li {
+  margin-top: 0.5rem;
+}
+
+.package-readme a {
+  color: var(--color-text);
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: var(--color-border-hover);
+  text-underline-offset: 4px;
+}
+
+.package-readme a:hover {
+  text-decoration-color: var(--color-primary);
+}
+
+.package-readme :not(pre) > code {
+  color: var(--color-text);
+  font-size: 0.88em;
 }
 
 .package-readme pre {
   overflow-x: auto;
-  padding: 1rem;
+  padding: 1.25rem;
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-surface);
+  box-shadow: var(--elevation-sm);
   font-size: 0.875rem;
-  line-height: 1.5;
+  line-height: 1.5rem;
+}
+
+/* The native build styles every bare `code` as an inline chip, the one
+   inside a highlighted block included, which painted a light box behind
+   each line. */
+.package-readme pre > code {
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  font-size: inherit;
+}
+
+.package-readme blockquote {
+  padding-block: 0.75rem;
+  padding-right: 1rem;
+  border-radius: 0 var(--radius-control) var(--radius-control) 0;
+  background: color-mix(in srgb, var(--color-foreground) 60%, transparent);
 }
 
 .package-readme img {
