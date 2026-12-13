@@ -6,11 +6,11 @@ order: 8
 
 # Rspack
 
-Rspack takes webpack's `postcss-loader`, so `frisket` joins it as [the PostCSS plugin](../postcss.md), with Rspack's built-in CSS support in place of `css-loader`. Tried with Rspack 2.3.7 and `postcss-loader` 8.2.2. For a project made with Rsbuild, which wraps Rspack, see [Rsbuild](rsbuild.md) instead.
+Rspack takes webpack's `postcss-loader`, so `frisket` joins it as [the PostCSS plugin](../postcss.md), with Rspack's built-in CSS support in place of `css-loader`. Tried with Rspack 2.3.7 and `postcss-loader` 8.2.2, on the `vanilla` template of `create-rspack`, with `rspack build`, `rspack build --watch`, and `rspack dev`. For a project made with Rsbuild, which wraps Rspack, see [Rsbuild](rsbuild.md) instead.
 
 ## Setup
 
-Install `frisket` beside the loader:
+Install `frisket` and `postcss` beside the loader:
 
 ```sh
 npm install -D frisket postcss postcss-loader
@@ -40,32 +40,23 @@ export default {
 };
 ```
 
-Give CSS the `css` type with `postcss-loader`, and keep the build output out of the watcher:
+Add `postcss-loader` to the CSS rule your config already has, and keep the build output out of the watcher. In a project from `create-rspack`, that is `rspack.config.js`:
 
 ```js
-// rspack.config.mjs
-import { defineConfig } from "@rspack/cli";
-
-export default defineConfig({
-  entry: "./src/index.js",
-  output: { clean: true },
-  watchOptions: { ignored: "**/dist" },
-  module: {
-    rules: [{ test: /\.css$/, use: ["postcss-loader"], type: "css" }],
-  },
-});
+// rspack.config.js
+watchOptions: { ignored: "**/dist" },
+module: {
+  rules: [{ test: /\.css$/, use: ["postcss-loader"], type: "css/auto" }, /* … */],
+},
 ```
 
-Import the stylesheet from a stylesheet your JavaScript imports:
+Rspack loads `rspack.config.js` before `rspack.config.mjs`, so a second config file beside it is ignored.
 
-```css
-/* src/app.css */
-@import "./widgets.css";
-```
+Import the listed stylesheet directly from JavaScript. If your rules live in `src/app.css`, list `css("./src/app.css")` and keep your usual import of that file.
 
 ```js
 // src/index.js
-import "./app.css";
+import "./widgets.css";
 ```
 
 ## Check it

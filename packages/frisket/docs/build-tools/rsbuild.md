@@ -40,11 +40,11 @@ export default {
 };
 ```
 
-Import the stylesheet from the template's stylesheet:
+Import the stylesheet directly from your JavaScript. To trim the template's `src/index.css` too, add `css("./src/index.css")` to `sources` and keep its usual import.
 
-```css
-/* src/index.css */
-@import "./widgets.css";
+```js
+// src/index.js
+import "./widgets.css";
 ```
 
 ## Check it

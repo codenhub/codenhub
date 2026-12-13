@@ -1,6 +1,6 @@
 ---
 title: Next.js
-description: Add frisket/postcss to a Next.js app by name in postcss.config.mjs, with Turbopack or webpack, and import the stylesheet from CSS.
+description: Trim the global stylesheet a Next.js layout imports with frisket/postcss, with Turbopack or webpack.
 order: 6
 ---
 
@@ -16,18 +16,18 @@ Install `frisket`. Next.js brings its own `postcss`, so nothing else is needed:
 npm install -D frisket
 ```
 
-List your stylesheet in `frisket.config.mjs`, at the project root:
+List the global stylesheet in `frisket.config.mjs` at the project root. Put the example's `.widget` and `.gadget` rules in `app/globals.css`.
 
 ```js
 // frisket.config.mjs
 import { css } from "frisket";
 
 export default {
-  sources: [css("./app/widgets.css")],
+  sources: [css("./app/globals.css")],
 };
 ```
 
-Name the plugin in `postcss.config.mjs`, with empty options:
+Create `postcss.config.mjs`, which the template without Tailwind CSS does not have, and name the plugin with empty options:
 
 ```js
 // postcss.config.mjs
@@ -36,24 +36,22 @@ export default {
 };
 ```
 
-Import the stylesheet from a stylesheet, as the first line of `app/globals.css`:
+Keep the template's import in the root layout. Next.js passes `globals.css` to PostCSS, where `frisket` trims it in place.
 
-```css
-/* app/globals.css */
-@import "./widgets.css";
+```tsx
+// app/layout.tsx
+import "./globals.css";
 ```
-
-Keep importing `globals.css` from `app/layout.tsx`, as the template does.
 
 ## Check it
 
-Run `npm run build`. The stylesheet under `.next/static/chunks/` holds the `.widget` rule and no `.gadget`. `next build --webpack` gives the same.
+Run `npm run build`. The stylesheet under `.next/static/chunks/` holds the `.widget` rule and no `.gadget`. `next build --webpack` gives the same, with the stylesheet under `.next/static/css/`.
 
 `npm run dev` trims too, with Turbopack or `--webpack`, and a class you add to a page gets its rule a moment later, even from a file no page imports.
 
 ## What to know
 
-**Import it from CSS, not from JavaScript.** The plugin replaces an `@import` inside a stylesheet PostCSS processes. An `import "./widgets.css"` in `layout.tsx` hands Next.js the file itself, which ships whole, `.gadget` included.
+**Only list the stylesheets you want trimmed.** A component's CSS module stays whole unless you list it too.
 
 **Keep `.next` ignored.** The plugin reads every file under the project that `.gitignore` does not exclude. The template's `.gitignore` already lists `/.next/`; keep it there.
 

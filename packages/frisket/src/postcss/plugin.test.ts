@@ -163,6 +163,140 @@ describe("frisket/postcss: a plain stylesheet", () => {
     expect(result.map.toJSON().sourcesContent).toContain(original);
   });
 
+  it("maps the listed file it trims in place to that file's original lines", async () => {
+    const original =
+      ".unused{\n  color:red\n}\n  .widget{background:url(./badge.svg);--unused:0;color:blue}.widget{color:tan}";
+
+    await writeFiles({ "index.html": '<p class="widget"></p>', "src/app.css": original });
+
+    const result = await postcss([frisket({ sources: [cssFile("src/app.css")], dropUnreferenced: true })]).process(
+      original,
+      { from: path.join(project, "src/app.css"), to: path.join(project, "out.css"), map: { inline: false } },
+    );
+    const map = new SourceMap(JSON.parse(result.map.toString()));
+    const lines = result.css.split("\n");
+
+    expect(result.css).not.toContain(".unused");
+    expect(result.css).not.toContain("--unused");
+    for (const start of [".widget{background", "color:blue", ".widget{color:tan"]) {
+      const line = lines.findIndex((text) => text.includes(start));
+
+      expect(map.findEntry(line, lines[line]!.indexOf(start))).toMatchObject({
+        originalSource: "src/app.css",
+        originalLine: 3,
+        originalColumn: original.split("\n")[3]!.indexOf(start),
+      });
+    }
+    expect(result.map.toJSON().sourcesContent).toContain(original);
+  });
+
+  it("maps a listed file and the listed stylesheet it imports each to its own lines", async () => {
+    const app = '@import "./vendor/widgets.css";\n.unused{margin:0}\n.page{color:var(--accent)}';
+    const widgets = ":root{--unused:red;--accent:teal}\n.gadget{color:red}\n.widget{color:blue}";
+
+    await writeFiles({
+      "index.html": '<p class="page widget"></p>',
+      "src/app.css": app,
+      "src/vendor/widgets.css": widgets,
+    });
+
+    const result = await postcss([
+      frisket({ sources: [cssFile("src/app.css"), cssFile("src/vendor/widgets.css")], dropUnreferenced: true }),
+    ]).process(app, {
+      from: path.join(project, "src/app.css"),
+      to: path.join(project, "out.css"),
+      map: { inline: false },
+    });
+    const map = new SourceMap(JSON.parse(result.map.toString()));
+    const lines = result.css.split("\n");
+    const expected = [
+      ["--accent:teal", "src/vendor/widgets.css", widgets],
+      [".widget{color:blue}", "src/vendor/widgets.css", widgets],
+      [".page{color", "src/app.css", app],
+    ] as const;
+
+    expect(result.css).not.toMatch(/unused|gadget/);
+    for (const [start, originalSource, original] of expected) {
+      const line = lines.findIndex((text) => text.includes(start));
+      const originalLine = original.split("\n").findIndex((text) => text.includes(start));
+
+      expect(map.findEntry(line, lines[line]!.indexOf(start))).toMatchObject({
+        originalSource,
+        originalLine,
+        originalColumn: original.split("\n")[originalLine]!.indexOf(start),
+      });
+    }
+  });
+
+  it("trims the file PostCSS processes and watches the templates it read", async () => {
+    await writeFiles({ "templates/page.html": '<p class="widget"></p>', "src/app.css": WIDGETS });
+    const from = path.join(project, "src", "app.css");
+    const { css, messages } = await run(WIDGETS, {
+      sources: [cssFile("./src/app.css")],
+      content: ["templates/*.html"],
+    });
+
+    expect(css).toBe(".widget{color:red}");
+    expect(messages).toEqual([
+      { type: "dir-dependency", plugin: "frisket", dir: project, glob: "**/*", parent: from },
+      { type: "dir-dependency", plugin: "frisket", dir: path.join(project, "templates"), glob: "**/*", parent: from },
+    ]);
+  });
+
+  it("leaves an unlisted file of the same name alone without scanning the project", async () => {
+    await writeFiles({ "vendor/app.css": WIDGETS, "src/app.css": WIDGETS });
+
+    const { css, messages } = await run(WIDGETS, { sources: [cssFile("vendor/app.css")], content: ["missing/*"] });
+
+    expect(css).toBe(WIDGETS);
+    expect(messages).toEqual([]);
+  });
+
+  it("judges the rules an earlier plugin left, keeping relative paths and what keep names", async () => {
+    await writeFiles({ "src/app.css": WIDGETS, "index.html": '<p class="added"></p>' });
+    const earlier: AcceptedPlugin = {
+      postcssPlugin: "fixture-earlier",
+      Once(root) {
+        root.append(".added{background:url(badge.svg)}table{margin:0}");
+      },
+    };
+
+    const { css } = await postcss([earlier, frisket({ sources: [cssFile("src/app.css")], keep: [".gadget"] })]).process(
+      WIDGETS,
+      { from: path.join(project, "src", "app.css") },
+    );
+
+    expect(css).toBe(".gadget{color:blue}.added{background:url(badge.svg)}");
+  });
+
+  it("trims a listed file and its listed import once each, judging references and reporting drops together", async () => {
+    const app = '@import "./vendor/widgets.css";.page{color:var(--accent)}.unused{margin:0}';
+    await writeFiles({
+      "index.html": '<p class="page widget"></p>',
+      "src/app.css": app,
+      "src/vendor/widgets.css":
+        ":root{--accent:teal;--unused:red}.widget{background:url(./badge.svg)}.gadget{color:red}",
+    });
+
+    const { css } = await run(app, {
+      sources: [cssFile("src/app.css"), cssFile("src/vendor/widgets.css")],
+      dropUnreferenced: true,
+      report: "report.json",
+    });
+
+    expect(css).toBe(":root{--accent:teal}.widget{background:url(./vendor/badge.svg)}.page{color:var(--accent)}");
+    const report = JSON.parse(await readFile(path.join(project, "report.json"), "utf8"));
+
+    expect(report.selectors).toHaveLength(2);
+    expect(report.selectors).toContainEqual({ source: "src/app.css", selector: ".unused", missing: [".unused"] });
+    expect(report.selectors).toContainEqual({
+      source: "src/vendor/widgets.css",
+      selector: ".gadget",
+      missing: [".gadget"],
+    });
+    expect(report.summary).toBe("Dropped 2 selectors and 1 custom property.");
+  });
+
   it("is trimmed where a stylesheet imports it, by a path relative to that stylesheet", async () => {
     await writeFiles({ "index.html": `<p class="widget">Hi</p>`, "src/vendor/widgets.css": WIDGETS });
 
@@ -430,6 +564,15 @@ describe("frisket/postcss: @compose", () => {
         { line: 3, column: original.split("\n")[2]!.indexOf(".btn-save") + 1 },
       ],
     ]);
+  });
+
+  it("is expanded before trimming the listed file PostCSS processes", async () => {
+    const app = ".btn-save{@compose btn}.btn-unused{@compose card}";
+    await writeFiles({ "index.html": '<p class="btn-save"></p>', "src/app.css": app });
+
+    const { css } = await run(app, { sources: [composing(), cssFile("src/app.css")] });
+
+    expect(css).toBe("@layer components{.btn-save{padding:1rem}}");
   });
 
   it("fails naming the plugin, the stylesheet, and the line", async () => {

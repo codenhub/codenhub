@@ -19,7 +19,7 @@ export declare const frisket: {
 };
 ```
 
-Returns a PostCSS plugin that writes the CSS of `config`'s sources for the classes the files under the working directory, and the files `content` names, use. Each `@import` a source replaces becomes the CSS the source writes for it, and a source with a stylesheet of its own has it appended to each stylesheet that imports the import it follows. Each `@compose` in a stylesheet becomes the rules of the classes it names, after every plugin's `Once`, so the files `postcss-import` inlines are expanded too. It goes before `postcss-import`, which reads the imports left.
+Returns a PostCSS plugin that writes the CSS of `config`'s sources for the classes the files under the working directory, and the files `content` names, use. A stylesheet listed as `css(file)` is trimmed in place when PostCSS processes that file, from the rules earlier plugins left. Each `@import` a source replaces becomes the CSS the source writes for it, and a source with a stylesheet of its own has it appended to each stylesheet that imports the import it follows. Each `@compose` in a stylesheet becomes the rules of the classes it names, after every plugin's `Once`, so the files `postcss-import` inlines are expanded too. It goes before `postcss-import`, which reads the imports left.
 
 **Parameters**
 
@@ -40,7 +40,7 @@ export declare const module.exports: {
 };
 ```
 
-Returns a PostCSS plugin that writes the CSS of `config`'s sources for the classes the files under the working directory, and the files `content` names, use. Each `@import` a source replaces becomes the CSS the source writes for it, and a source with a stylesheet of its own has it appended to each stylesheet that imports the import it follows. Each `@compose` in a stylesheet becomes the rules of the classes it names, after every plugin's `Once`, so the files `postcss-import` inlines are expanded too. It goes before `postcss-import`, which reads the imports left.
+Returns a PostCSS plugin that writes the CSS of `config`'s sources for the classes the files under the working directory, and the files `content` names, use. A stylesheet listed as `css(file)` is trimmed in place when PostCSS processes that file, from the rules earlier plugins left. Each `@import` a source replaces becomes the CSS the source writes for it, and a source with a stylesheet of its own has it appended to each stylesheet that imports the import it follows. Each `@compose` in a stylesheet becomes the rules of the classes it names, after every plugin's `Once`, so the files `postcss-import` inlines are expanded too. It goes before `postcss-import`, which reads the imports left.
 
 **Parameters**
 
