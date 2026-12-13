@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { RouterError } from "./errors";
 import { asNavigation, FakeNavigation } from "./memory-navigation";
 import { createRouter, route } from "./router";
-import type { AnyRoute, NavigationKind, RouterState, SearchSchema } from "./types";
+import type { AnyRoute, NavigationKind, RouterState, StandardSchema } from "./types";
 
 const routes = [
   route("/", {}),
@@ -432,6 +432,36 @@ describe("navigate", () => {
     start();
     router.block(() => true);
     await expect(router.navigate("/users")).resolves.toBe(false);
+  });
+});
+
+describe("parsed params", () => {
+  const tree = [
+    route("/notes/:id/:day?", {
+      params: ({ id, day }) =>
+        /^\d+$/.test(id) ? { id: Number(id), day: day === undefined ? undefined : new Date(day) } : null,
+    }),
+    route("/*"),
+  ] as const;
+
+  it("matches with the parsed values, and leaves a rejected URL to the next route", () => {
+    const router = createRouter({ routes: tree });
+    expect(router.match("/notes/4/2026-01-02")[0]?.params).toEqual({ id: 4, day: new Date("2026-01-02") });
+    expect(router.match("/notes/x")[0]?.pattern).toBe("/*");
+  });
+
+  it("writes parsed values back into a URL", () => {
+    const router = createRouter({ routes: tree });
+    expect(router.href("/notes/:id/:day?", { params: { id: 4, day: new Date("2026-01-02T00:00:00Z") } })).toBe(
+      "/notes/4/2026-01-02T00:00:00.000Z",
+    );
+  });
+
+  it("does not intercept a URL whose params no route accepts", async () => {
+    const { navigation, start } = setup({ routes: [tree[0]] });
+    start();
+    void navigation.navigate("/notes/x");
+    expect(navigation.loads).toEqual(["https://app.test/notes/x"]);
   });
 });
 
@@ -1398,7 +1428,7 @@ describe("search schemas", () => {
   // A Standard Schema as validators such as zod implement it, built from a function returning the value or issues.
   const schema = <T>(
     validate: (input: Record<string, unknown>) => { value: T } | { issues: readonly Issue[] },
-  ): SearchSchema<T> => ({
+  ): StandardSchema<T> => ({
     "~standard": { version: 1, vendor: "test", validate: (input) => validate(input as Record<string, unknown>) },
   });
   // `page` must be digits, and defaults to 1; `tags` is every value of the key.
@@ -1446,7 +1476,7 @@ describe("search schemas", () => {
   });
 
   it("throws router.invalid_search for a schema that validates asynchronously", () => {
-    const async: SearchSchema<object> = {
+    const async: StandardSchema<object> = {
       "~standard": { version: 1, vendor: "test", validate: async () => ({ value: {} }) },
     };
     const [match] = createRouter({ routes: [route("/a", { search: async })] }).match("/a");

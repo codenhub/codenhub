@@ -143,7 +143,7 @@ Reads the router state: the current location and the active route chain, such as
 
 ```ts
 export interface ActiveRoute<P extends string> {
-    readonly params: PathParams<P>;
+    readonly params: RouteParams<RegisteredRouter, P>;
     readonly search: RouteSearch<RegisteredRouter, P>;
     readonly data: RouteData<RegisteredRouter, P>;
     readonly pathname: string;
@@ -173,10 +173,10 @@ The fragment, including `#`, or `""`.
 #### ActiveRoute › params
 
 ```ts
-readonly params: PathParams<P>;
+readonly params: RouteParams<RegisteredRouter, P>;
 ```
 
-Percent-decoded params; `*` holds the rest of the path still percent-encoded.
+Percent-decoded params, as the routes' `params` parsed them; `*` holds the rest of the path still percent-encoded.
 
 #### ActiveRoute › pathname
 

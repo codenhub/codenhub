@@ -33,8 +33,8 @@ const LOCAL_ORIGIN = "http://router.invalid";
  * trailing `*` that matches the rest of the path. A child's pattern is relative to its parent's.
  *
  * @param pattern - The route's pattern, starting with `/`.
- * @param options - Child routes, the search function, the `load`, `preload`, and `redirect` hooks, and adapter
- *   fields such as React's `component`.
+ * @param options - Child routes, the search function, the `params` parser, the `load`, `preload`, and `redirect`
+ *   hooks, and adapter fields such as React's `component`.
  * @returns The route definition. Patterns are checked by {@link createRouter}.
  */
 export function route<
@@ -42,10 +42,11 @@ export function route<
   const Children extends readonly AnyRoute[] = [],
   Search extends object = Record<never, never>,
   Data = undefined,
+  Params extends object = Record<never, never>,
 >(
   pattern: P,
-  options: RouteOptions<Children, Search> & RouteHooks<NoInfer<P>, NoInfer<Search>, Data> = {},
-): Route<P, NoInfer<Children>, NoInfer<Search>, NoInfer<Data>> {
+  options: RouteOptions<Children, Search> & RouteHooks<NoInfer<P>, NoInfer<Search>, Data, Params> = {},
+): Route<P, NoInfer<Children>, NoInfer<Search>, NoInfer<Data>, NoInfer<Params>> {
   return { pattern, options };
 }
 
@@ -296,8 +297,8 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
   const preloaded = new Map<string, Slot>();
 
   // The params of a route's own pattern, which its `load` result depends on, unlike its children's.
-  const ownParams = (pattern: string, params: Readonly<Record<string, string>>): object => {
-    const own = Object.create(null) as Record<string, string>;
+  const ownParams = (pattern: string, params: Readonly<Record<string, unknown>>): object => {
+    const own = Object.create(null) as Record<string, unknown>;
     for (const segment of table.segmentsOf.get(pattern) ?? []) {
       const name = segment.kind === "splat" ? "*" : segment.kind === "param" ? segment.name : null;
       if (name !== null && Object.hasOwn(params, name)) {

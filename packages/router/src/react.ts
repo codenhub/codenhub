@@ -29,7 +29,6 @@ import * as React from "react";
 
 import { isEqual } from "./equal";
 import { RouterError } from "./errors";
-import type { PathParams } from "./pattern";
 import type {
   AnyRouter,
   BlockedNavigation,
@@ -42,6 +41,7 @@ import type {
   RouterState,
   RouteTarget,
   RouteData,
+  RouteParams,
   RouteSearch,
   SearchUpdate,
   TargetOptions,
@@ -360,8 +360,11 @@ export function lazyRoute(importer: () => Promise<{ default: ComponentType }>): 
 
 /** What {@link useRoute} returns. Every value is URL-derived input. */
 export interface ActiveRoute<P extends string> {
-  /** Percent-decoded params; `*` holds the rest of the path still percent-encoded. */
-  readonly params: PathParams<P>;
+  /**
+   * Percent-decoded params, as the routes' `params` parsed them; `*` holds the rest of the path still
+   * percent-encoded.
+   */
+  readonly params: RouteParams<RegisteredRouter, P>;
   /** The search values of the route and its parents. */
   readonly search: RouteSearch<RegisteredRouter, P>;
   /**
@@ -404,7 +407,7 @@ const useActiveRoute = <P extends string>(pattern: P, caller: string): ActiveRou
       return null;
     }
     return {
-      params: match.params as PathParams<P>,
+      params: match.params as RouteParams<RegisteredRouter, P>,
       search: match.search as RouteSearch<RegisteredRouter, P>,
       // Read only when the component reads it, so a hook's error reaches the component that needs its data.
       get data() {

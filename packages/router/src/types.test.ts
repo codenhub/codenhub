@@ -6,6 +6,7 @@ import type {
   AnyRouter,
   RedirectTarget,
   RouteData,
+  RouteParams,
   RoutePattern,
   RouteSearch,
   RouteTarget,
@@ -214,6 +215,44 @@ describe("route types", () => {
     expectTypeOf<RouteData<typeof loading, "/users">>().toEqualTypeOf<Promise<string[]>>();
     expectTypeOf<RouteData<typeof loading, "/users/:id">>().toEqualTypeOf<{ id: string }>();
     expectTypeOf<RouteData<typeof loading, "/about">>().toEqualTypeOf<undefined>();
+  });
+
+  it("types params by what a route's params parse, and links by what a URL can hold of them", () => {
+    const parsed = createRouter({
+      routes: [
+        route("/teams/:team", {
+          params: ({ team }) => (team === "" ? null : { team: team as `@${string}` }),
+          children: [
+            route("/notes/:id/:from?", {
+              params: ({ id, from }) => ({ id: Number(id), from: from === undefined ? undefined : new Date(from) }),
+              load: ({ params }) => {
+                expectTypeOf(params.id).toEqualTypeOf<number>();
+                return null;
+              },
+            }),
+            route("/raw/:slug", { params: ({ slug }) => ({ slug: new Map([[slug, 1]]) }) }),
+          ],
+        }),
+      ],
+    });
+    expectTypeOf<RouteParams<typeof parsed, "/teams/:team/notes/:id/:from?">>().toEqualTypeOf<{
+      readonly team: `@${string}`;
+      readonly id: number;
+      readonly from: Date | undefined;
+    }>();
+    expectTypeOf<RouteParams<typeof parsed, "/teams/:team">>().toEqualTypeOf<{ readonly team: `@${string}` }>();
+    expectTypeOf(
+      parsed.href("/teams/:team/notes/:id/:from?", { params: { team: "@a", id: 4, from: new Date() } }),
+    ).toEqualTypeOf<string>();
+    // A value a URL cannot hold, such as a Map, is built from the pattern's own input type.
+    expectTypeOf(parsed.href("/teams/:team/raw/:slug", { params: { team: "@a", slug: "x" } })).toEqualTypeOf<string>();
+    const rejected = (): void => {
+      // @ts-expect-error -- `id` is a number.
+      parsed.href("/teams/:team/notes/:id/:from?", { params: { team: "@a", id: "4" } });
+      // @ts-expect-error -- `team` starts with "@".
+      parsed.href("/teams/:team/notes/:id/:from?", { params: { team: "a", id: 4 } });
+    };
+    expectTypeOf(rejected).toBeFunction();
   });
 
   it("reads search values of any pattern on an untyped router as unknown", () => {
