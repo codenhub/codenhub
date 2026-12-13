@@ -27,6 +27,9 @@ catalog:
   "@types/react-dom": ^19.0.0
   "@vitest/coverage-v8": ^4.1.10
   astro: ^7.4.14
+  # Exact: frisket's parser test and its comparison page measure these stylesheets as they ship.
+  bootstrap: 5.3.9
+  bulma: 1.0.4
   css-select: ^7.0.0
   esbuild: ^0.28.1
   frisket: ^0.5.2
