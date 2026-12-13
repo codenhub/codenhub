@@ -33,6 +33,15 @@ const holdsFor = (slot: Slot, search: unknown): boolean => {
 const tracking = (context: RouteContext, reads: Set<string>, readAll: () => void): RouteContext => {
   const tracked = Object.defineProperties({}, Object.getOwnPropertyDescriptors(context)) as RouteContext;
   let proxy: object | undefined;
+  // A hook that reads the location may read the query from it, so it depends on every value.
+  Object.defineProperty(tracked, "location", {
+    configurable: true,
+    enumerable: true,
+    get() {
+      readAll();
+      return context.location;
+    },
+  });
   return Object.defineProperty(tracked, "search", {
     configurable: true,
     enumerable: true,

@@ -182,8 +182,8 @@ export interface RouteHooks<
    * or focused, and the navigation that follows takes that result; a navigation elsewhere aborts it. The result
    * is kept while the page is on screen, and a navigation keeps it when the route's own params and the search
    * values the hook read are unchanged, as for a layout whose child changes or a filter it does not read; a
-   * hook that reads every value, such as by spreading `search`, or that has not finished, loads again on any
-   * change. A navigation to the page on screen loads it again. An error it throws is thrown where the data is
+   * hook that reads every value, such as by spreading `search` or reading `location`, or that has not finished,
+   * loads again on any change. A navigation to the page on screen loads it again. An error it throws is thrown where the data is
    * read.
    */
   readonly load?: ((context: RouteContext<FullPattern, Search, Merge<ParentParams, Params>>) => Data) | undefined;
