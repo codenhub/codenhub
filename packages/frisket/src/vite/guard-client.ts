@@ -51,7 +51,10 @@ export interface GuardPage {
   setTimeout(callback: () => void, delay: number): unknown;
   clearTimeout(timer: unknown): void;
   readonly MutationObserver: new (callback: (records: GuardRecord[]) => void) => {
-    observe(target: GuardElement, options: { subtree: boolean; childList: boolean; attributes: boolean }): void;
+    observe(
+      target: GuardElement,
+      options: { subtree: boolean; childList: boolean; attributes: boolean; characterData: boolean },
+    ): void;
     disconnect(): void;
   };
 }
@@ -177,7 +180,13 @@ export function runGuard(
     }
   });
 
-  observer.observe(page.document.documentElement, { subtree: true, childList: true, attributes: true });
+  // Text too, which a selector such as `:empty` reads.
+  observer.observe(page.document.documentElement, {
+    subtree: true,
+    childList: true,
+    attributes: true,
+    characterData: true,
+  });
 
   return () => {
     observer.disconnect();

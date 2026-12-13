@@ -56,8 +56,19 @@ describe("frisket/vite: the guard's line in the terminal", () => {
     ["a selector the server did not send", { ...report, selector: "body{}" }],
     ["no object", "matched"],
     ["null", null],
+    // `String()` throws on it.
+    ["a source that cannot be made a string", { ...report, source: { toString: null, valueOf: null } }],
   ])("is not printed for %s", (_case, data) => {
     expect(new GuardLog().lineFor(data, entries)).toBeUndefined();
+  });
+
+  it("leaves out of the page's entries one already printed", () => {
+    const log = new GuardLog();
+
+    log.lineFor(report, entries);
+
+    expect(log.unreported(entries)).toStrictEqual([]);
+    expect(new GuardLog().unreported(entries)).toStrictEqual(entries);
   });
 
   it("gives the reason a selector cannot be tested, without the page's control characters", () => {

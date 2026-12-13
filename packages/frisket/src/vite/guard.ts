@@ -77,13 +77,13 @@ export class GuardLog {
     }
 
     const { source, selector, page, reason } = data as Partial<Record<keyof GuardReport, unknown>>;
+    // Strict equality, so a value the page sent is never converted, which could throw.
     const entry = entries.find((each) => each.source === source && each.selector === selector);
-    const key = `${String(source)}\n${String(selector)}`;
 
-    if (entry === undefined || this.#reported.has(key)) {
+    if (entry === undefined || this.#reported.has(keyOfEntry(entry))) {
       return undefined;
     }
-    this.#reported.add(key);
+    this.#reported.add(keyOfEntry(entry));
 
     const where = `${entry.selector} (${entry.source})`;
     const keep = `; add to keep: ${JSON.stringify(entry.missing)}`;
@@ -93,6 +93,15 @@ export class GuardLog {
       ? `${where} cannot be tested in the page${at}, so it counts as a match: ${clean(reason, MAX_REASON)}${keep}`
       : `${where} matched an element${at}${keep}`;
   }
+
+  // The entries no page has reported yet, which a page loading the guard now tests.
+  unreported(entries: readonly GuardEntry[]): GuardEntry[] {
+    return entries.filter((entry) => !this.#reported.has(keyOfEntry(entry)));
+  }
+}
+
+function keyOfEntry({ source, selector }: GuardEntry): string {
+  return `${source}\n${selector}`;
 }
 
 function clean(text: string, max: number): string {

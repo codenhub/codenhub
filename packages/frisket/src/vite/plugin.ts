@@ -92,6 +92,8 @@ export function frisket(config: Config, options: ViteOptions = {}): Plugin[] {
   // Vite's root, as Vite names it and as the system resolves it.
   let root = { vite: "", real: "" };
   let isServe = false;
+  // What the dev server's pages have reported, so a page loaded later tests only the rest.
+  let guardLog = new GuardLog();
   let maps = false;
   let logger: Logger | undefined;
   // `vite preview` serves a finished build, so the plugin reads and writes nothing for it.
@@ -295,7 +297,7 @@ export function frisket(config: Config, options: ViteOptions = {}): Plugin[] {
     },
     load(id) {
       if (id === `\0${GUARD_MODULE}`) {
-        return guardModuleOf(started().guardEntries());
+        return guardModuleOf(guardLog.unreported(started().guardEntries()));
       }
 
       return id.startsWith("\0") && modules.some((own) => own.id === id.slice(1))
@@ -384,7 +386,9 @@ export function frisket(config: Config, options: ViteOptions = {}): Plugin[] {
       environmentCount = Object.keys((server as Partial<ViteDevServer>).environments ?? {}).length || 1;
 
       if (isGuarding) {
-        const log = new GuardLog();
+        guardLog = new GuardLog();
+
+        const log = guardLog;
         // Vite 8 can print the page's warnings itself, the guard's among them; it does when it detects an AI agent.
         const { forwardConsole } = server.config.server as { forwardConsole?: { logLevels?: readonly string[] } };
         const isForwarded = forwardConsole?.logLevels?.includes("warn") === true;
@@ -392,8 +396,18 @@ export function frisket(config: Config, options: ViteOptions = {}): Plugin[] {
         server.ws.on(GUARD_EVENT, (data: unknown) => {
           const line = log.lineFor(data, started().guardEntries());
 
-          if (line !== undefined && !isForwarded) {
+          if (line === undefined) {
+            return;
+          }
+          if (!isForwarded) {
             server.config.logger.warn(`${LABEL}: ${line}`, { timestamp: true });
+          }
+
+          // A page loaded from now on no longer tests it, so a reload does not warn again.
+          const module = server.moduleGraph.getModuleById(`\0${GUARD_MODULE}`);
+
+          if (module !== undefined) {
+            server.moduleGraph.invalidateModule(module);
           }
         });
       }

@@ -1100,8 +1100,9 @@ frisket/vite: .dropdown-menu.show (bootstrap.css) matched an element at /docs; a
 
 Add what it names to [`keep`](docs/configuration.md#keep) and the rule comes back, in dev and in the build. The page's console shows the same line.
 
+- **It covers what the trim removes from a `css(file)` stylesheet.** A package source that generates its CSS, such as `@codenhub/styles`, writes a rule only for a class it finds, so it removes nothing to report.
 - **It reports and changes nothing.** The rule stays dropped until `keep` names it, so the page in dev looks like the page a build ships.
-- **Each selector is reported once** while the server runs, from the first page that matches it. A selector the browser cannot test is reported as a match, with the reason, rather than skipped.
+- **Each selector is reported once** while the server runs, from the first page that matches it; a page loaded after that no longer tests it. A selector the browser cannot test is reported as a match, with the reason, rather than skipped.
 - **It tests the page when it loads and whenever an element is added or an attribute changes**, so it also catches HTML a component in `node_modules` or a CMS puts on the page.
 - **It sees only what you do.** A menu no one opens in a session is never tested; [`frisket check`](docs/command.md#checking-the-built-pages) on the built pages and the [CSS frameworks](docs/frameworks/index.md) pages cover the rest.
 - **A build ships none of it**, and neither does `vite preview`. In dev it adds one module, holding the removed selectors: a few hundred kilobytes for all of Bootstrap.

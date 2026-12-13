@@ -2117,6 +2117,9 @@ describe("frisket/vite: the guard", { timeout: 40_000 }, () => {
             'frisket/vite: .menu.show (widgets.css) matched an element at /docs; add to keep: [".show"]',
           ),
         ]);
+        // A page loaded now, as on a reload, no longer tests it, and so warns of it no more.
+        expect(await dev.fetch(GUARD)).not.toContain('"selector":".menu.show"');
+        expect(await dev.fetch(GUARD)).toContain('"selector":".gadget"');
       },
       CONFIG,
       // As Vite runs for a person: Vite 8 prints the page's warnings itself when it detects an AI agent.

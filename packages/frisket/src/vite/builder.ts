@@ -301,9 +301,7 @@ export class Builder {
         this.#kept.set(source, { file: sheet.file, before: sheet.bytes(), after: Buffer.byteLength(first.css) });
       }
     }
-    if (report !== undefined && written.length > 0) {
-      await this.#writeReport(report);
-    }
+    // Before the report, whose write can fail once the stylesheets are written.
     if (this.#options.guard && written.length > 0) {
       const entries = guardEntriesOf(claims.sources.flatMap((source) => this.#removedBy.get(source) ?? []));
 
@@ -311,6 +309,9 @@ export class Builder {
         this.#guardEntries = entries;
         this.#changed.modules.push(GUARD_MODULE);
       }
+    }
+    if (report !== undefined && written.length > 0) {
+      await this.#writeReport(report);
     }
     if (failed !== undefined) {
       throw failed.reason;
