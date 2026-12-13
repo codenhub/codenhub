@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Research Reader</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="toolbar">
+    <div class="nav-group">
+      <button type="button" id="back-btn" class="tool-btn">Back</button>
+      <div class="tabs" role="tablist">
+        <button type="button" class="tab active" data-tab="all">All Notes</button>
+        <button type="button" class="tab" data-tab="reading">Reading List</button>
+        <button type="button" class="tab" data-tab="clips">Highlights</button>
+      </div>
+    </div>
+    <div class="actions-group">
+      <input id="omnibox" type="text" placeholder="Search notes or jump..." />
+      <button type="button" id="share-btn" class="tool-btn">Export</button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <section class="feed" id="feed"></section>
+  </main>
+
+  <div id="modal-backdrop" class="modal-backdrop" hidden>
+    <div class="modal-box" role="dialog" aria-modal="true" aria-label="Article reader">
+      <div class="modal-head">
+        <h2 id="modal-title">Article</h2>
+        <div class="modal-tools">
+          <button type="button" id="info-btn">Info</button>
+          <button type="button" id="close-modal">Close</button>
+        </div>
+      </div>
+      <div id="info-popover" class="popover" hidden>
+        <p>Source archive metadata</p>
+      </div>
+      <div id="modal-body" class="modal-body"></div>
+      <textarea id="note-draft" placeholder="Write margin note..."></textarea>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

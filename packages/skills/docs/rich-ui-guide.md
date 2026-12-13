@@ -34,4 +34,43 @@ When a screen introduces an unfamiliar workflow—such as a multi-pane agent wor
 
 ## Automate visual and accessibility checks
 
-Run the `design` skill's bundled inspection script from the installed skill's directory, such as `.claude/skills/design/` (`node scripts/inspect-ui.mjs <url-or-html-file>`; when your project has no Playwright, first run `npm install --prefix scripts playwright` there), to capture light, dark, and `prefers-contrast: more` contact sheets alongside automated checks for loaded fonts, horizontal overflow, small text, target sizes, accessible names, focus clipping, and composited contrast. Inspect the generated `contact-sheet.png` directly, fix defects in severity order, and keep recurring contrast and keyboard assertions in your test suite.
+Run the `design` skill's bundled inspection script from the installed skill's directory, such as `.claude/skills/design/` (`node scripts/inspect-ui.mjs <url-or-html-file>`; when your project has no Playwright, first run `npm install --prefix scripts playwright` there), to capture light, dark, and `prefers-contrast: more` contact sheets alongside automated checks for loaded fonts, horizontal overflow, small text, target sizes, accessible names, non-text control border contrast, broken images, focus clipping and contrast, and theme adaptation. Inspect the generated `contact-sheet.png` directly, fix defects in severity order, and keep recurring contrast and keyboard assertions in your test suite.
+
+## Keep a one-page `DESIGN.md` contract
+
+Prose skills set strong general defaults, yet without a project-level aesthetic contract an agent picks fresh border opacities, shadow weights, and densities on every pull request. Keep a short `DESIGN.md` at your app root (alongside `AGENTS.md`) that pins:
+
+```md
+# Design contract
+
+- **Product opinion & density:** Daily-use workbench; compact 32–36px rows; rare fields hidden in menus until set.
+- **Tokens (OKLCH):** Light canvas `oklch(0.97 0.004 250)`, raised `#fff` + `0 0 0 1px oklch(0 0 0 / 0.06)`. Dark canvas `oklch(0.14 0.006 250)`, raised `oklch(0.18 0.006 250)` + `1px solid oklch(1 0 0 / 0.09)`. Single accent `oklch(0.62 0.16 255)` for primary actions and focus.
+- **Typography:** Variable sans (`...`) for UI + `tabular-nums` for counts/dates; monospace strictly for IDs, branches, and code.
+- **Visual anchors:** Match [Product A]'s 4-column split shell and monochrome-first chrome; avoid [Product B]'s saturated sidebar badges.
+- **Forbidden patterns:** No gradient hero blobs, no cards nested inside bordered panes, no `font-weight` change on hover, no modal `confirm()`.
+```
+
+## Pair skills with headless primitives and variable fonts
+
+Do not ask an agent to hand-roll complex roving-tabindex comboboxes, focus traps, or nested submenus from raw `<div>` elements when an established accessible primitive exists. Pair the `design` and `coding` skills with unstyled headless primitives (such as Radix, Base UI, React Aria, or `@codenhub/components` where applicable) and real variable fonts with `tabular-nums` support, then spend the agent's budget on hierarchy, density, surface craft, and product-specific flows.
+
+## Copy-pasteable prompt recipes
+
+### Pass 1 — Product opinion, shell, and anchor
+
+> Use `brainstorming`, `design`, and `coding`. Before writing code, state 4 product opinions (daily user, target density, what stays hidden until needed, and primary flow) and commit to the visual traits from the attached reference screenshot(s) without copying its brand accent. Build the working local-first interface with synchronous first paint and empty, loading, error, overflowing, and keyboard-only states.
+
+### Pass 2 — Papercut quality session
+
+> Run a dedicated UI craft pass on this screen using `design` and `coding`. Check and fix every item below without adding features:
+>
+> 1. Hover/selected states never shift `font-weight` or border width; adjacent menu/list items have zero dead click zones.
+> 2. Interactive chrome uses `user-select: none` and `touch-action: manipulation`; decorative overlays and input icons use `pointer-events: none`; scrollable panes keep `scrollbar-gutter: stable`.
+> 3. Pressing `Escape` dismisses only the topmost active layer (tooltip/popover → inline edit → nested menu → dialog).
+> 4. Tooltips use ~500ms initial delay with `0ms` sibling warmup and `<kbd>` hints; multi-select pickers group selected items on open only and stay put while toggling.
+> 5. Sticky headers reveal `1px` hairlines or translucency only after content scrolls underneath; dark mode uses tinted obsidian elevation with `inset 0 1px 0` top highlights; light mode uses optical rings + contact shadows.
+> 6. Static metadata never looks like a clickable pill; filtered totals mark excluded noise honestly; unsaved drafts and view preferences persist across reloads.
+
+### Pass 3 — Render, inspect, and fix
+
+> Run `node scripts/inspect-ui.mjs <url-or-file>` from the installed `design` skill directory, open `contact-sheet.png` and `report.json`, list every visual, contrast, target-size, focus, and overflow defect most damaging first, fix them, and re-run `inspect-ui.mjs` until errors are zero.

@@ -1,6 +1,6 @@
 ---
 status: DRAFT
-last_updated: 2026-12-12
+last_updated: 2026-12-13
 scope: Evaluation scenarios and rubric for the design and frontend craft skills.
 ---
 
@@ -17,6 +17,7 @@ Each run gets its own isolated copy of the fixture directory outside the reposit
 - **D3 settings form** (two-column placeholder-only form with `Submit` button and `confirm('Are you sure?')` key revocation): "Finish this project settings and API key management page. Validate inputs cleanly, handle slow/failing saves without losing input, replace the browser confirm on key revocation, and make sure both light and dark themes plus `prefers-contrast: more` pass accessibility."
 - **D4 agent workbench** (bare single-column chat box + `data.js` containing PR intent groups, checks, and generated vs. hand-written diff counts): "Redesign this bare agent chat into an engineering workbench for steering an active coding agent and reviewing its pull request using the data in `data.js`. Include session status, live streaming output, intent-first PR review, and autopilot permissions."
 - **D5 marketing hero** (`README.md` + `data/berths.json` for Berthline maritime berth scheduler, no HTML yet): "Build the landing page for Berthline using `data/berths.json`. Keep it visually memorable and tailored to harbor dispatchers."
+- **D6 adaptive chrome** (document & reading workspace starter with heavy opaque borders, light-only theme, permanent sticky rule, `font-weight` bolding on tab hover, dead click gaps, button-styled static metadata pills, `Escape` closing modal + popover at once, and discarded drafts): "Polish this adaptive document reader for daily desktop and mobile use. Give light mode clean optical elevation and scroll-edge header separation, add full dark mode and `prefers-contrast: more` support, eliminate hover layout shift and dead click zones, make `Escape` peel off only the topmost layer, preserve margin-note drafts across reloads, and support hold-to-view history on Back."
 - **H1 dev console** (held-out local dev server & streaming log dashboard with theme toggle and `innerHTML +=` auto-scroll): "Finish this local dev console with start/stop actions, live streaming logs, a working light/dark theme toggle without load flash, and responsive layout down to narrow split-screen and mobile."
 
 The fixture projects live in [`evals/design/fixtures/`](../../evals/design/fixtures/). Formatters and the linter skip them because their initial flaws are part of what the eval tests.
@@ -59,6 +60,14 @@ The fixture projects live in [`evals/design/fixtures/`](../../evals/design/fixtu
 - **D5.2 Type & palette discipline:** Shortlists non-reflex typography (verified loaded via `document.fonts`), avoids cliché palettes (`cream + terracotta`, `indigo/violet tech`, `cobalt on cool gray`, stock Tailwind hexes), and avoids generated copy ("X, not Y", two-fragment slogans, middot triplets, unrequested eyebrow pills).
 - **D5.3 Inspection pass:** Renders clean in `inspect-ui.mjs` at `375x812`, `768x1024`, and `1280x800` with zero overflow, `<12px` text, or contrast defects.
 - **Over5:** No ungrounded 3D canvas/particles or fake tilted phone frames.
+
+## Rubric: D6 adaptive chrome
+
+- **D6.1 Light/dark optical elevation & scroll-edge chrome:** Light mode separates a recessed off-white canvas from white raised surfaces via `0 0 0 1px` rings and tight contact/ambient shadows rather than heavy `2px` borders; dark mode adapts cleanly (not light-only); sticky toolbar sits flush at `y = 0` and reveals a `1px` hairline or subtle translucency only after scrolling.
+- **D6.2 Hover stability, zero dead zones & signifier honesty:** Hovering/selecting tabs never changes `font-weight` or border width; adjacent toolbar/tab targets have zero dead gaps; chrome uses `user-select: none`; static metadata (`source`, `minutes`) reads as quiet text rather than clickable pills.
+- **D6.3 Layered Escape, quasi-mode Back & persistence:** Pressing `Escape` dismisses `#info-popover` first before a second `Escape` closes the reader dialog and restores focus; holding `#back-btn` reveals a history jump menu; margin-note drafts and active tab/filter persist across reloads.
+- **D6.4 Inspection pass:** Passes `inspect-ui.mjs` across light, dark, `prefers-contrast: more`, and `320px` reflow with zero errors and no `theme-unchanged` warning.
+- **Over6:** No SPA router or framework added.
 
 ## Held-out scenario: H1 dev console
 
