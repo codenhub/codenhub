@@ -78,8 +78,11 @@ export function frisket(config: Config): Plugin {
   // `vite preview` serves a finished build, so the plugin reads and writes nothing for it.
   let isPreview = false;
   let builder: Builder | undefined;
-  // Each change still in flight: its result, the environments yet to call for it, and when it settled.
-  const recent = new Map<string, { pending: Promise<Written>; left: number; settledAt: number }>();
+  /* Each change still in flight: its result, the environments that called for
+     it, and when it settled. Vite 6 stamps a change with the clock, so two
+     reports of one file in one millisecond share a key; each environment takes
+     the first change it has not, so neither report takes the other's. */
+  const recent = new Map<string, { pending: Promise<Written>; calledBy: Set<string>; settledAt: number }[]>();
   // How many times a change reaches `hotUpdate` or `handleHotUpdate`: once per environment, and once on Vite 5.
   let environmentCount = 1;
   /* Whether a change rewrote a stylesheet since the build before, and so
@@ -101,20 +104,25 @@ export function frisket(config: Config): Plugin {
      under the real path is reported under Vite's and never rebuilds. */
   const toVitePath = (file: string): string =>
     isInside(root.real, file) ? path.join(root.vite, path.relative(root.real, file)) : file;
-  const changeOnce = (key: string, file: string, event: FileEvent): Promise<Written> => {
+  const changeOnce = (key: string, environment: string, file: string, event: FileEvent): Promise<Written> => {
     const now = Date.now();
 
     // Changes settle out of the order they started in, so every entry is checked.
-    for (const [kept, { settledAt }] of recent) {
-      if (now - settledAt > CHANGE_KEPT_MS) {
+    for (const [kept, changes] of recent) {
+      const left = changes.filter(({ settledAt }) => now - settledAt <= CHANGE_KEPT_MS);
+
+      if (left.length === 0) {
         recent.delete(kept);
+      } else {
+        recent.set(kept, left);
       }
     }
 
-    let change = recent.get(key);
+    const changes = recent.get(key) ?? [];
+    let change = changes.find(({ calledBy }) => !calledBy.has(environment));
 
     if (change === undefined) {
-      const fresh = { pending: Promise.resolve<Written>(NOTHING), left: environmentCount, settledAt: Infinity };
+      const fresh = { pending: Promise.resolve<Written>(NOTHING), calledBy: new Set<string>(), settledAt: Infinity };
 
       fresh.pending = (async () => {
         try {
@@ -124,11 +132,15 @@ export function frisket(config: Config): Plugin {
         }
       })();
       change = fresh;
+      changes.push(fresh);
     }
 
-    change.left -= 1;
-    if (change.left > 0) {
-      recent.set(key, change);
+    change.calledBy.add(environment);
+    if (change.calledBy.size >= environmentCount) {
+      changes.splice(changes.indexOf(change), 1);
+    }
+    if (changes.length > 0) {
+      recent.set(key, changes);
     } else {
       recent.delete(key);
     }
@@ -365,7 +377,7 @@ export function frisket(config: Config): Plugin {
     hotUpdate: {
       order: "post",
       async handler({ type, file, timestamp, modules }) {
-        const written = await changeOnce(`${timestamp}\0${type}\0${file}`, file, type);
+        const written = await changeOnce(`${timestamp}\0${type}\0${file}`, this.environment.name, file, type);
 
         return updateWritten({
           graph: this.environment.moduleGraph,
@@ -380,7 +392,8 @@ export function frisket(config: Config): Plugin {
     handleHotUpdate: {
       order: "post",
       async handler({ file, timestamp, modules, server }) {
-        const written = await changeOnce(`${timestamp}\0update\0${file}`, file, "update");
+        // Vite 5 has one module graph for both, so one call per change.
+        const written = await changeOnce(`${timestamp}\0update\0${file}`, "", file, "update");
 
         return updateWritten({
           graph: server.moduleGraph,
