@@ -48,6 +48,8 @@ export interface GuardPage {
   };
   readonly location: { readonly pathname: string };
   readonly console: { warn(message: string): void };
+  setTimeout(callback: () => void, delay: number): unknown;
+  clearTimeout(timer: unknown): void;
   readonly MutationObserver: new (callback: (records: GuardRecord[]) => void) => {
     observe(target: GuardElement, options: { subtree: boolean; childList: boolean; attributes: boolean }): void;
     disconnect(): void;
@@ -55,20 +57,31 @@ export interface GuardPage {
 }
 
 /**
- * Tests the page now and whenever an element is added or an attribute set, and reports each entry
- * that matches an element, once. Only entries that lack a name the change brought are tested. A
- * selector the page cannot parse counts as a match, with the reason. Returns what stops it.
+ * Tests the page now and after it changes, and reports each entry that matches an element, once.
+ * An entry is tested once every name the report found missing has appeared on the page, and again
+ * after each later change, at most once per `WAIT` milliseconds: a match can follow from a change
+ * elsewhere in its selector, as a `.card` rendered inside a `.dark` already there. A selector the
+ * page cannot parse counts as a match, with the reason. Returns what stops it.
  */
 export function runGuard(
   entries: readonly GuardEntry[],
   send: (report: GuardReport) => void,
   page: GuardPage,
 ): () => void {
+  const WAIT = 100;
   const byKey = new Map<string, number[]>();
-  const reported = new Set<number>();
+  // For each entry, how many of its missing names the page has not shown yet.
+  const unseen = new Map<number, number>();
+  const seen = new Set<string>();
+  // The entries whose missing names have all appeared and that have not matched yet.
+  const ready = new Set<number>();
+  let timer: unknown;
 
   entries.forEach((entry, index) => {
-    for (const key of entry.keys) {
+    const keys = new Set(entry.keys);
+
+    unseen.set(index, keys.size);
+    for (const key of keys) {
       const list = byKey.get(key);
 
       if (list === undefined) {
@@ -91,12 +104,27 @@ export function runGuard(
       into.add(`a:${name.toLowerCase()}`);
     }
   };
+  const note = (keys: Set<string>): void => {
+    for (const key of keys) {
+      if (!seen.has(key)) {
+        seen.add(key);
+        for (const index of byKey.get(key) ?? []) {
+          const left = unseen.get(index)! - 1;
+
+          unseen.set(index, left);
+          if (left === 0) {
+            ready.add(index);
+          }
+        }
+      }
+    }
+  };
   const report = (index: number, reason?: string): void => {
     const { selector, source, missing } = entries[index]!;
     const keep = missing.length === 0 ? "" : `; add to keep: ${JSON.stringify(missing)}`;
     const where = `${selector} (${source})`;
 
-    reported.add(index);
+    ready.delete(index);
     page.console.warn(
       reason === undefined
         ? `frisket: ${where} was trimmed, and an element of this page matches it${keep}`
@@ -104,17 +132,9 @@ export function runGuard(
     );
     send({ source, selector, page: page.location.pathname, ...(reason !== undefined && { reason }) });
   };
-  const test = (keys: Set<string>): void => {
-    const candidates = new Set<number>();
-
-    for (const key of keys) {
-      for (const index of byKey.get(key) ?? []) {
-        if (!reported.has(index)) {
-          candidates.add(index);
-        }
-      }
-    }
-    for (const index of candidates) {
+  const test = (): void => {
+    timer = undefined;
+    for (const index of ready) {
       try {
         if (page.document.querySelector(entries[index]!.test) !== null) {
           report(index);
@@ -130,7 +150,8 @@ export function runGuard(
   for (const element of page.document.querySelectorAll("*")) {
     keysOf(element, atLoad);
   }
-  test(atLoad);
+  note(atLoad);
+  test();
 
   const observer = new page.MutationObserver((records) => {
     const keys = new Set<string>();
@@ -150,12 +171,16 @@ export function runGuard(
         }
       }
     }
-    if (keys.size > 0) {
-      test(keys);
+    note(keys);
+    if (ready.size > 0 && timer === undefined) {
+      timer = page.setTimeout(test, WAIT);
     }
   });
 
   observer.observe(page.document.documentElement, { subtree: true, childList: true, attributes: true });
 
-  return () => observer.disconnect();
+  return () => {
+    observer.disconnect();
+    page.clearTimeout(timer);
+  };
 }

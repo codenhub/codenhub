@@ -92,6 +92,8 @@ function fakePage(root: FakeElement, matches: (selector: string) => boolean) {
   const warnings: string[] = [];
   let notify: ((records: Parameters<ConstructorParameters<GuardPage["MutationObserver"]>[0]>[0]) => void) | undefined;
   const disconnect = vi.fn();
+  // The tests the guard waits to run, which `flush` runs.
+  const timers: (() => void)[] = [];
   const page: GuardPage = {
     document: {
       documentElement: root,
@@ -100,6 +102,8 @@ function fakePage(root: FakeElement, matches: (selector: string) => boolean) {
     },
     location: { pathname: "/docs" },
     console: { warn: (message) => warnings.push(message) },
+    setTimeout: (callback) => timers.push(callback),
+    clearTimeout: () => timers.splice(0),
     MutationObserver: class {
       constructor(callback: NonNullable<typeof notify>) {
         notify = callback;
@@ -115,7 +119,9 @@ function fakePage(root: FakeElement, matches: (selector: string) => boolean) {
     page,
     warnings,
     disconnect,
+    timers,
     notify: (records: Parameters<NonNullable<typeof notify>>[0]) => notify?.(records),
+    flush: () => timers.splice(0).forEach((run) => run()),
   };
 }
 
@@ -144,7 +150,7 @@ describe("frisket/vite: the guard in the page", () => {
     ]);
   });
 
-  it("reports one a script's change makes match, once, and tests only the selectors that change touches", () => {
+  it("reports one a script's change makes match, once, and tests only selectors whose missing names the page shows", () => {
     const root = new FakeElement("html");
     const menu = new FakeElement("ul");
     const tested: string[] = [];
@@ -153,7 +159,7 @@ describe("frisket/vite: the guard in the page", () => {
     menu.classList = ["dropdown-menu"];
     root.children.push(menu);
 
-    const { page, notify, disconnect } = fakePage(root, (selector) => {
+    const { page, notify, flush, timers, disconnect } = fakePage(root, (selector) => {
       tested.push(selector);
 
       return selector === ".dropdown-menu.show" && classes(root).has("show");
@@ -162,21 +168,63 @@ describe("frisket/vite: the guard in the page", () => {
 
     expect(sent).toStrictEqual([]);
 
+    // A change that brings no missing name tests nothing.
+    notify([{ type: "attributes", target: menu, attributeName: "title", addedNodes: [] }]);
+
+    expect(timers).toHaveLength(0);
+
     menu.classList = ["dropdown-menu", "show"];
     notify([{ type: "attributes", target: menu, attributeName: "class", addedNodes: [] }]);
     notify([{ type: "attributes", target: menu, attributeName: "class", addedNodes: [] }]);
 
+    expect(timers).toHaveLength(1);
+
+    flush();
+    notify([{ type: "attributes", target: menu, attributeName: "class", addedNodes: [] }]);
+    flush();
+
+    expect(sent.map(({ selector }) => selector)).toStrictEqual([".dropdown-menu.show"]);
+    expect(tested).toStrictEqual([".dropdown-menu.show"]);
+
     const card = new FakeElement("div");
 
     card.classList = ["card"];
+    root.children.push(card);
     notify([{ type: "childList", target: root, attributeName: null, addedNodes: [card] }]);
-
-    expect(sent.map(({ selector }) => selector)).toStrictEqual([".dropdown-menu.show"]);
-    expect(tested).toStrictEqual([".dropdown-menu.show", ".card"]);
-
     stop();
+    flush();
+
+    expect(tested).toStrictEqual([".dropdown-menu.show"]);
 
     expect(disconnect).toHaveBeenCalledOnce();
+  });
+
+  it("reports one that matches once an element is added below a name already on the page", () => {
+    const root = new FakeElement("html");
+    const main = new FakeElement("main");
+    const sent: GuardReport[] = [];
+
+    root.classList = ["dark"];
+    root.children.push(main);
+
+    const isCard = (element: FakeElement) => element.classList.includes("card");
+    const { page, notify, flush } = fakePage(
+      root,
+      (selector) => selector === ".dark .card" && root.querySelectorAll().some(isCard),
+    );
+
+    runGuard(guardEntriesOf([removed(".dark .card", [".dark"])]), (report) => sent.push(report), page);
+
+    expect(sent).toStrictEqual([]);
+
+    const card = new FakeElement("div");
+
+    card.classList = ["card"];
+    main.children.push(card);
+    notify([{ type: "childList", target: main, attributeName: null, addedNodes: [card] }]);
+    flush();
+
+    expect(sent).toStrictEqual([{ source: "kit.css", selector: ".dark .card", page: "/docs" }]);
   });
 
   it("counts a selector the page cannot test as a match, with the reason", () => {
