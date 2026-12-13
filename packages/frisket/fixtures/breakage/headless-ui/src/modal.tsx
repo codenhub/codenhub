@@ -1,5 +1,3 @@
-import { Dialog, DialogPanel, Transition, TransitionChild } from "@headlessui/react";
-
 export function Modal({ open, onClose }: { open: boolean; onClose: () => void }) {
   return (
     <Transition show={open}>

@@ -1,5 +1,3 @@
-import clsx from "clsx";
-
 const variants = { primary: "btn-primary", ghost: "btn-ghost" };
 
 export function Button({
