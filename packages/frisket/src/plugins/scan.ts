@@ -52,6 +52,9 @@ export class ProjectScan {
   readonly #skip: ReadonlySet<string>;
   #named: Set<string> = new Set();
   #byFile = new Map<string, Shown>();
+  // Each file's stamp when it was read, and what the sources claimed then, for a scan that reuses what a file showed.
+  #stamps = new Map<string, Stamp>();
+  #claimed: string | undefined;
   #classes = new Map<string, number>();
   #names = new Map<string, number>();
 
@@ -65,19 +68,47 @@ export class ProjectScan {
 
   /* Whether reading every file changed the classes or names. A `content` entry
      that matches no file fails startup; once running, it matches nothing, as
-     when its last file is deleted. */
-  async scanAll({ isStartup }: { isStartup: boolean }): Promise<boolean> {
+     when its last file is deleted.
+
+     Given `claimed`, which names what the sources claim, as the PostCSS plugin
+     has no watcher to say what changed, a file read by the scan before under
+     the same `claimed` keeps what it showed then while its stamp is the same,
+     and every other file is read. */
+  async scanAll({ isStartup, claimed }: { isStartup: boolean; claimed?: string }): Promise<boolean> {
+    // Taken before the walk, and every map replaced rather than changed, so a scan running alongside reuses only what one scan recorded.
+    const startedAt = Date.now();
+    const before = { named: this.#named, byFile: this.#byFile, stamps: this.#stamps };
+    const isReusing = claimed !== undefined && claimed === this.#claimed;
     const named = findNamed(this.#options, isStartup);
     const byFile = new Map<string, Shown>();
+    const stamps = new Map<string, Stamp>();
+    const readOrReuse = async (file: string, readIt: () => Promise<Shown>): Promise<void> => {
+      // Taken before reading, so a write while it is read changes the stamp the next scan compares.
+      const stamp = claimed === undefined ? undefined : stampOf(file, startedAt);
+      const recorded = before.stamps.get(file);
+      const shown =
+        isReusing &&
+        stamp !== undefined &&
+        recorded !== undefined &&
+        isUnchanged(recorded, stamp) &&
+        before.named.has(file) === named.has(file)
+          ? before.byFile.get(file)
+          : undefined;
+
+      byFile.set(file, shown ?? (await readIt()));
+      if (stamp !== undefined) {
+        stamps.set(file, stamp);
+      }
+    };
 
     for (const file of named) {
       // oxlint-disable-next-line no-await-in-loop -- one file at a time, so a large project holds one file's text
-      byFile.set(file, await this.#read(file, readNamed(this.#options.label, file)));
+      await readOrReuse(file, () => this.#read(file, readNamed(this.#options.label, file)));
     }
     for (const file of walk(this.#options.label, { root: this.#options.root, skip: this.#skip })) {
       if (!named.has(file) && this.#isRead(file)) {
         // oxlint-disable-next-line no-await-in-loop -- as above
-        byFile.set(file, await this.#readWalked(file));
+        await readOrReuse(file, () => this.#readWalked(file));
       }
     }
 
@@ -87,6 +118,8 @@ export class ProjectScan {
 
     this.#named = named;
     this.#byFile = byFile;
+    this.#stamps = stamps;
+    this.#claimed = claimed;
     this.#classes = classes;
     this.#names = names;
 
@@ -168,6 +201,8 @@ export class ProjectScan {
     const isClassChanged = recount(this.#classes, before.classes, after.classes);
     const isNameChanged = recount(this.#names, before.names, after.names);
 
+    // A file changed here is read again by a scan that reuses the others.
+    this.#stamps.delete(file);
     if (shown === undefined) {
       this.#byFile.delete(file);
     } else {
@@ -194,6 +229,58 @@ export class ProjectScan {
       ? this.#options.claims.mentions(file, text)
       : this.#read(file, text);
   }
+}
+
+/* How much older than the scan that read it a file's last change must be for
+   a scan to trust its stamp. A file rewritten in the same tick of its
+   system's clock, to the same size, keeps its times; once its times are older
+   than the scan by more than any common filesystem's tick, FAT's two seconds,
+   a write after the read shows in them. A file written that close to a scan
+   is read again on the next. */
+const SETTLED_MS = 2000;
+
+// What a file's metadata says of its content: any write changes its change time, or its size.
+interface Stamp {
+  size: bigint;
+  mtimeNs: bigint;
+  ctimeNs: bigint;
+  ino: bigint;
+  // Whether it was last changed long enough before the scan for a later write to show.
+  isSettled: boolean;
+}
+
+function stampOf(file: string, startedAt: number): Stamp | undefined {
+  let stats: fs.BigIntStats | undefined;
+
+  try {
+    stats = fs.statSync(file, { bigint: true, throwIfNoEntry: false });
+  } catch {
+    // Reading it says why, as it does today.
+    return undefined;
+  }
+  if (stats === undefined) {
+    return undefined;
+  }
+
+  const changedAt = Number((stats.mtimeNs > stats.ctimeNs ? stats.mtimeNs : stats.ctimeNs) / 1_000_000n);
+
+  return {
+    size: stats.size,
+    mtimeNs: stats.mtimeNs,
+    ctimeNs: stats.ctimeNs,
+    ino: stats.ino,
+    isSettled: changedAt < startedAt - SETTLED_MS,
+  };
+}
+
+function isUnchanged(recorded: Stamp, now: Stamp): boolean {
+  return (
+    recorded.isSettled &&
+    recorded.size === now.size &&
+    recorded.mtimeNs === now.mtimeNs &&
+    recorded.ctimeNs === now.ctimeNs &&
+    recorded.ino === now.ino
+  );
 }
 
 function countAll(sets: Iterable<ReadonlySet<string>>): Map<string, number> {

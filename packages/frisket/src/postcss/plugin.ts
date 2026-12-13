@@ -62,6 +62,7 @@ export const frisket = (config?: Config): Plugin => {
   // Until other plugins have resolved rebased paths, the nodes belong to the importer.
   const originals = new WeakMap<Input, { input: Input; map: Positions }>();
   let loading: Promise<Setup> | undefined;
+  let scanned: { cwd: string; setup: Setup; scan: ProjectScan } | undefined;
   const ready = async (): Promise<Setup> => {
     if (given !== undefined) {
       return given;
@@ -80,7 +81,8 @@ export const frisket = (config?: Config): Plugin => {
   return {
     postcssPlugin: "frisket",
     async Once(root, { postcss, result }) {
-      const { sources, content, keep, kinds, report, claims, replaced, own } = await ready();
+      const setup = await ready();
+      const { sources, content, keep, kinds, report, claims, replaced, own } = setup;
       const from = root.source?.input.file;
       const self = from === undefined ? undefined : listedAs(replaced, from);
       const imports = importsOf(root);
@@ -111,18 +113,29 @@ export const frisket = (config?: Config): Plugin => {
       claims.forget();
 
       const cwd = process.cwd();
-      const scan = new ProjectScan({
-        label: LABEL,
-        rootName: "the working directory",
-        root: fs.realpathSync.native(cwd),
-        viteRoot: cwd,
-        skip: [],
-        content,
-        keep,
-        claims,
-      });
 
-      await scan.scanAll({ isStartup: true });
+      /* One scan for this plugin and working directory, kept between runs, so
+         a run reads again only the files changed since the one before. */
+      if (scanned?.cwd !== cwd || scanned.setup !== setup) {
+        scanned = {
+          cwd,
+          setup,
+          scan: new ProjectScan({
+            label: LABEL,
+            rootName: "the working directory",
+            root: fs.realpathSync.native(cwd),
+            viteRoot: cwd,
+            skip: [],
+            content,
+            keep,
+            claims,
+          }),
+        };
+      }
+
+      const { scan } = scanned;
+
+      await scan.scanAll({ isStartup: true, claimed: claimedBy(sources) });
 
       const classes = claims.split(scan.classes(), scan.patterns());
       const found = foundIn(scan.names(), scan.patterns(), scan.inside());
@@ -291,6 +304,12 @@ function location(map: Positions, at: number, end = false) {
 
   // PostCSS counts lines and columns from one, and only the end offset is exclusive.
   return { line: line + 1, column: column + 1, offset: end ? offset + 1 : offset };
+}
+
+/* What decides which words the sources claim, beyond their code: each `css()`
+   stylesheet's text, as loaded for this run. */
+function claimedBy(sources: readonly Source[]): string {
+  return JSON.stringify(sources.map((source) => stylesheetOf(source)?.positions().text ?? null));
 }
 
 // The config file's setup, failing as the plugin does.
