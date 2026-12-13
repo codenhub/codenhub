@@ -6,6 +6,7 @@
    stays. A file's mention is any occurrence, so a word in prose keeps a
    keyframes rule of that name: a kept rule costs bytes, a dropped one breaks a
    page with no error. */
+import type { Edits, Positions } from "./positions.ts";
 import { hasNested, type Node, parse, serialize, splitTop } from "./tree.ts";
 
 /** What a build left out, by kind and name, as `{ kind: "keyframes", name: "spin" }`. */
@@ -60,6 +61,7 @@ export function dropUnreferenced(
   sheets: readonly string[],
   names: ReadonlySet<string>,
   patterns: readonly RegExp[],
+  positions?: readonly (Positions | undefined)[],
 ): { sheets: string[]; dropped: Dropped[] } {
   const trees = sheets.map((css) => parse(css));
   const found: Found = { declarations: [], keyframes: new Set(), fonts: new Set(), properties: new Set() };
@@ -80,7 +82,10 @@ export function dropUnreferenced(
   ];
 
   return {
-    sheets: dropped.length === 0 ? [...sheets] : trees.map((tree) => serialize(without(tree, kept))),
+    sheets:
+      dropped.length === 0
+        ? [...sheets]
+        : trees.map((tree, index) => serialize(without(tree, kept, positions?.[index]?.pass()))),
     dropped,
   };
 }
@@ -200,12 +205,14 @@ function unquote(name: string): string {
   return name.trim().replace(/^(["'])(.*)\1$/s, "$2");
 }
 
-function without(nodes: readonly Node[], kept: Kept): Node[] {
+function without(nodes: readonly Node[], kept: Kept, edits?: Edits, offset = 0, inBody = false): Node[] {
   const left: Node[] = [];
 
   for (const node of nodes) {
+    const before = left.length;
+
     if (node.kind === "group") {
-      const children = without(node.children, kept);
+      const children = without(node.children, kept, edits, offset + node.prelude.length + 1);
       const isLayer = /^\s*@layer\b/i.test(node.prelude);
 
       // An emptied `@layer` stays, since where it first stands fixes the layer's place.
@@ -213,7 +220,7 @@ function without(nodes: readonly Node[], kept: Kept): Node[] {
         left.push({ ...node, children });
       }
     } else if (node.kind === "statement") {
-      left.push(node);
+      left.push(inBody ? { ...node, text: declarationsWithout(node.text, kept, edits, offset) } : node);
     } else if (KEYFRAMES.test(node.prelude)) {
       if (kept.isKeyframes(unquote(KEYFRAMES.exec(node.prelude)![1]!))) {
         left.push(node);
@@ -231,35 +238,52 @@ function without(nodes: readonly Node[], kept: Kept): Node[] {
     } else if (!node.isRule) {
       left.push(node);
     } else {
-      const body = bodyWithout(node.body, kept);
+      const start = offset + node.prelude.length + 1;
+      const body = hasNested(node.body)
+        ? serialize(without(parse(node.body), kept, edits, start, true))
+        : declarationsWithout(node.body, kept, edits, start);
 
       if (body.trim() !== "") {
         left.push({ ...node, body });
       }
+    }
+    if (edits) {
+      const length = serialize([node]).length;
+
+      if (left.length === before) {
+        edits.replace(offset, length);
+      }
+      offset += length;
     }
   }
 
   return left;
 }
 
-// A rule's body without the custom properties nothing reads, its nested rules judged the same way.
-function bodyWithout(body: string, kept: Kept): string {
-  const keepDeclarations = (text: string): string =>
-    splitTop(text, ";")
-      .filter((part) => {
-        const property = propertyOf(part);
+// A run of removed declarations takes the following semicolon, or the preceding one at the end.
+function declarationsWithout(text: string, kept: Kept, edits: Edits | undefined, offset: number): string {
+  let start = offset;
+  let end = offset;
+  const parts = splitTop(text, ";").filter((part) => {
+    const property = propertyOf(part);
+    const keep = property === undefined || kept.isProperty(property);
 
-        return property === undefined || kept.isProperty(property);
-      })
-      .join(";");
+    if (keep && start < end) {
+      edits?.replace(start, end - start);
+    }
+    end += part.length + 1;
+    if (keep) {
+      start = end;
+    }
 
-  if (!hasNested(body)) {
-    return keepDeclarations(body);
+    return keep;
+  });
+
+  if (start < end) {
+    const from = Math.max(offset, start - 1);
+
+    edits?.replace(from, end - 1 - from);
   }
 
-  return serialize(
-    without(parse(body), kept).map((node) =>
-      node.kind === "statement" ? { ...node, text: keepDeclarations(node.text) } : node,
-    ),
-  );
+  return parts.join(";");
 }

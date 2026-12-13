@@ -1,5 +1,6 @@
 import { realpathSync } from "node:fs";
 import { chmod, mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, utimes, writeFile } from "node:fs/promises";
+import { SourceMap } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -154,6 +155,18 @@ async function loadInDev(url: string, sources: readonly Source[]): Promise<Recor
   } finally {
     await server.close();
   }
+}
+
+// Decode the map in the stylesheet Vite injects into the page, before the module's own JS map.
+async function mappedCss(server: ViteDevServer, url: string) {
+  const module = await server.transformRequest(url);
+  const css = JSON.parse(/__vite__css\s*=\s*("(?:[^"\\]|\\.)*")/.exec(module!.code)![1]!) as string;
+
+  expect(css.match(/sourceMappingURL=/g)).toHaveLength(1);
+  const encoded = /sourceMappingURL=data:[^,]+,([\w+/=]+)/.exec(css)![1]!;
+  const map = new SourceMap(JSON.parse(Buffer.from(encoded, "base64").toString()));
+
+  return { css, map };
 }
 
 // Collects the warnings a build or server logs. Rolldown adds a `[PLUGIN_TIMINGS]` notice when a build runs slowly,
@@ -345,6 +358,46 @@ describe("frisket/vite: a plain stylesheet", () => {
     expect(warnings).toContain(
       "frisket/vite: src/widgets.css:2: a block opened here is never closed; frisket closed it at the end of the file.",
     );
+  });
+
+  it.each(["script", "stylesheet"])("maps the CSS a %s imports back to the original rules in dev", async (route) => {
+    const original = ".unused{\n  color:red\n}\n  .widget{background:url(./badge.svg);color:blue}.widget{color:tan}";
+
+    await writeFiles({
+      "index.html": PAGE('<p class="widget"></p>', "/src/main.js"),
+      "src/main.js": 'import "./vendor/widgets.css";',
+      "src/app.css": '@import "./vendor/widgets.css";',
+      "src/vendor/widgets.css": original,
+      "src/vendor/badge.svg": "<svg/>",
+    });
+
+    const server = await serve([cssFile("src/vendor/widgets.css")], {
+      css: { devSourcemap: true },
+      build: { assetsInlineLimit: 0 },
+    });
+
+    try {
+      const script = await server.transformRequest("/src/main.js");
+      const url =
+        route === "script" ? /["']([^"']*\/frisket\/[^"']*\.css)["']/.exec(script!.code)![1]! : "/src/app.css";
+      const { css, map } = await mappedCss(server, url);
+
+      expect(css).not.toContain(".unused");
+      expect(css).toContain("/src/vendor/badge.svg");
+      for (const start of [".widget{background", "color:blue", ".widget{color:tan"]) {
+        const lines = css.split("\n");
+        const line = lines.findIndex((text) => text.includes(start));
+
+        expect(map.findEntry(line, lines[line]!.indexOf(start))).toMatchObject({
+          originalSource: expect.stringMatching(/\/src\/vendor\/widgets\.css$/),
+          originalLine: 3,
+          originalColumn: original.split("\n")[3]!.indexOf(start),
+        });
+      }
+      expect(map.payload.sourcesContent).toContain(original);
+    } finally {
+      await server.close();
+    }
   });
 
   it.each([
@@ -792,6 +845,30 @@ describe("frisket/vite: @compose", () => {
 
     expect(css).toContain(".btn-save{padding:1rem}");
     expect(css).not.toContain("btn-unused");
+  });
+
+  it("maps composed rules through an importer that also composes", async () => {
+    await writeFiles({
+      "index.html": '<p class="widget"></p>',
+      "src/widgets.css": ".unused{color:red}\n    .widget{@compose btn card}",
+      "src/app.css": '@import "./widgets.css";.local{@compose card}',
+    });
+    const server = await serve([composing(), cssFile("src/widgets.css")], { css: { devSourcemap: true } });
+
+    try {
+      const { css, map } = await mappedCss(server, "/src/app.css");
+      const lines = css.split("\n");
+      const line = lines.findIndex((text) => text.includes(".widget:hover"));
+
+      expect(css).toContain(".local:hover");
+      expect(map.findEntry(line, lines[line]!.indexOf(".widget:hover"))).toMatchObject({
+        originalSource: expect.stringMatching(/\/src\/widgets\.css$/),
+        originalLine: 1,
+        originalColumn: 4,
+      });
+    } finally {
+      await server.close();
+    }
   });
 
   it("fails naming the stylesheet and the line", async () => {

@@ -1,6 +1,6 @@
 import { realpathSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { createRequire } from "node:module";
+import { createRequire, SourceMap } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -132,6 +132,35 @@ describe("frisket/postcss: a plain stylesheet", () => {
     expect(result.warnings().map(({ plugin, text }) => [plugin, text])).toEqual([
       ["frisket", "src/widgets.css:2: a block opened here is never closed; frisket closed it at the end of the file."],
     ]);
+  });
+
+  it("maps rules and declarations to the original file after trimming and rebasing", async () => {
+    const original =
+      ".unused{\n  color:red\n}\n  .widget{background:url(./badge.svg);--unused:0;color:blue}.widget{color:tan}";
+
+    await writeFiles({ "index.html": '<p class="widget"></p>', "src/vendor/widgets.css": original });
+
+    const result = await postcss([
+      frisket({ sources: [cssFile("src/vendor/widgets.css")], dropUnreferenced: true }),
+    ]).process('@import "./vendor/widgets.css";', {
+      from: path.join(project, "src/app.css"),
+      to: path.join(project, "out.css"),
+      map: { inline: false },
+    });
+    const map = new SourceMap(JSON.parse(result.map.toString()));
+    const line = result.css.split("\n").findIndex((text) => text.includes(".widget"));
+    const generated = result.css.split("\n")[line]!;
+
+    expect(generated).toContain("url(./vendor/badge.svg);color:blue");
+    expect(result.css).not.toContain(".unused");
+    for (const start of [".widget{background", "color:blue", ".widget{color:tan"]) {
+      expect(map.findEntry(line, generated.indexOf(start))).toMatchObject({
+        originalSource: "src/vendor/widgets.css",
+        originalLine: 3,
+        originalColumn: original.split("\n")[3]!.indexOf(start),
+      });
+    }
+    expect(result.map.toJSON().sourcesContent).toContain(original);
   });
 
   it("is trimmed where a stylesheet imports it, by a path relative to that stylesheet", async () => {
@@ -378,6 +407,29 @@ describe("frisket/postcss: @compose", () => {
     });
 
     expect(css).toBe(`@layer components{.btn-save{padding:1rem}}@layer components{}`);
+  });
+
+  it("keeps the source of expanded and nested rules when the importer also composes", async () => {
+    const original =
+      ".unused{color:red}\n  .btn-save{@compose btn}\n@media print{.unused{color:red} .btn-save{color:tan}}";
+
+    await writeFiles({ "index.html": '<p class="btn-save"></p>', "src/vendor/widgets.css": original });
+
+    const result = await run('@import "./vendor/widgets.css";.local{@compose card}', {
+      sources: [composing(), cssFile("src/vendor/widgets.css")],
+    });
+    const starts: unknown[] = [];
+
+    result.root.walkRules(".btn-save", (rule) => {
+      starts.push([rule.source?.input.file, rule.source?.start]);
+    });
+    expect(starts).toMatchObject([
+      [path.join(project, "src/vendor/widgets.css"), { line: 2, column: 3 }],
+      [
+        path.join(project, "src/vendor/widgets.css"),
+        { line: 3, column: original.split("\n")[2]!.indexOf(".btn-save") + 1 },
+      ],
+    ]);
   });
 
   it("fails naming the plugin, the stylesheet, and the line", async () => {

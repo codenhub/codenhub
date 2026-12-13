@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { isInside } from "@codenhub/file-scanner";
-import type { AtRule, Plugin, Root } from "postcss";
+import type { AtRule, Input, Plugin, Root, Source as PostcssSource } from "postcss";
 
 import { Claims, cssOf, foundIn } from "../claims.ts";
 import { expandCompose, hasCompose } from "../compose.ts";
@@ -10,9 +10,10 @@ import { loadConfig } from "../config.ts";
 import { pluginError } from "../plugins/errors.ts";
 import { readOptions } from "../plugins/options.ts";
 import { globBase, ProjectScan } from "../plugins/scan.ts";
+import { Edits, type Positions } from "../positions.ts";
 import { fileOf, rebase } from "../rebase.ts";
 import { collectInto, type DroppedSelector, reportOf, type Report, writeReport } from "../report.ts";
-import { type Config, loadStylesheets, type Source } from "../source.ts";
+import { type Config, loadStylesheets, type Source, stylesheetOf } from "../source.ts";
 import { dropUnreferenced } from "../unreferenced.ts";
 
 const LABEL = "frisket/postcss";
@@ -57,6 +58,8 @@ interface Import {
  */
 export const frisket = (config?: Config): Plugin => {
   const given = isUnset(config) ? undefined : setupOf(config!);
+  // Until other plugins have resolved rebased paths, the nodes belong to the importer.
+  const originals = new WeakMap<Input, { input: Input; map: Positions }>();
   let loading: Promise<Setup> | undefined;
   const ready = async (): Promise<Setup> => {
     if (given !== undefined) {
@@ -114,10 +117,12 @@ export const frisket = (config?: Config): Plugin => {
       const found = foundIn(scan.names(), scan.patterns());
 
       const written: string[] = [];
+      const positions = matched.map(({ match }) => stylesheetOf(match.source)?.positions());
       const selectors: DroppedSelector[] = [];
       const onDropOf = (source: Source) => (report === undefined ? undefined : collectInto(selectors, source.name));
 
-      for (const { match } of matched) {
+      for (const [index, { match }] of matched.entries()) {
+        const map = positions[index];
         // oxlint-disable-next-line no-await-in-loop -- one import at a time, so a failure names the first that failed
         const css = await cssOf(
           match.source,
@@ -125,9 +130,10 @@ export const frisket = (config?: Config): Plugin => {
           found,
           match.specifier,
           onDropOf(match.source),
+          map,
         );
 
-        written.push(match.file === undefined || from === undefined ? css : rebase(css, match.file, from));
+        written.push(match.file === undefined || from === undefined ? css : rebase(css, match.file, from, map?.pass()));
       }
       for (const source of appended) {
         // oxlint-disable-next-line no-await-in-loop -- as above
@@ -136,15 +142,23 @@ export const frisket = (config?: Config): Plugin => {
 
       // Judged together, so a custom property one source declares and another reads stays.
       const { sheets, dropped } = isDropping
-        ? dropUnreferenced(written, scan.names(), scan.patterns())
+        ? dropUnreferenced(written, scan.names(), scan.patterns(), positions)
         : { sheets: written, dropped: [] };
 
       if (report !== undefined) {
         await writeReportOrFail(path.resolve(cwd, report), reportOf(selectors, dropped));
       }
 
-      for (const [index, { imported }] of matched.entries()) {
-        imported.rule.replaceWith(postcss.parse(sheets[index]!, { from }).nodes);
+      for (const [index, { imported, match }] of matched.entries()) {
+        const sheet = postcss.parse(sheets[index]!, { from });
+        const map = positions[index];
+
+        if (map) {
+          const input = new postcss.Input(map.text, { from: stylesheetOf(match.source)!.file });
+
+          originals.set(sheet.source!.input, { input, map });
+        }
+        imported.rule.replaceWith(sheet.nodes);
       }
       for (const css of sheets.slice(matched.length)) {
         root.append(postcss.parse(css, { from }).nodes);
@@ -166,6 +180,22 @@ export const frisket = (config?: Config): Plugin => {
     /* After every plugin's `Once`, so a rule `postcss-import` brings in from
        another file is expanded too. */
     async OnceExit(root, { postcss }) {
+      if (given === undefined || given.sources.some((source) => stylesheetOf(source) !== undefined)) {
+        root.walk((node) => {
+          const source = node.source;
+          const original = source && originals.get(source.input);
+
+          if (source?.start && original) {
+            const { input, map } = original;
+
+            node.source = {
+              input,
+              start: location(map, source.start.offset),
+              end: source.end && location(map, source.end.offset - 1, true),
+            };
+          }
+        });
+      }
       const css = root.toString();
 
       if (!hasCompose(css)) {
@@ -174,23 +204,47 @@ export const frisket = (config?: Config): Plugin => {
 
       const { sources } = await ready();
       const from = root.source?.input.file;
+      const edits = new Edits();
       let expanded: string;
 
       try {
         expanded = await expandCompose(css, {
           file: from === undefined ? "the stylesheet" : path.relative(process.cwd(), from),
           sources,
+          edits,
         });
       } catch (error) {
         throw pluginError(LABEL, error instanceof Error ? error.message : String(error), error);
       }
+      // Expansion reparses the whole root, including the files inlined by other plugins.
+      const origins = new Map<number, PostcssSource>();
+      let offset = 0;
+
+      postcss.stringify(root, (part, node, type) => {
+        if (node?.source && type !== "end") {
+          origins.set(offset, node.source);
+        }
+        offset += part.length;
+      });
+      const sheet = postcss.parse(expanded, { from });
+
+      sheet.walk((node) => {
+        node.source = origins.get(edits.original(node.source!.start!.offset)) ?? node.source;
+      });
       root.removeAll();
-      root.append(postcss.parse(expanded, { from }).nodes);
+      root.append(sheet.nodes);
     },
   } satisfies Plugin;
 };
 
 frisket.postcss = true;
+
+function location(map: Positions, at: number, end = false) {
+  const { line, column, offset } = map.original(at);
+
+  // PostCSS counts lines and columns from one, and only the end offset is exclusive.
+  return { line: line + 1, column: column + 1, offset: end ? offset + 1 : offset };
+}
 
 // The config file's setup, failing as the plugin does.
 async function loadSetup(): Promise<Setup> {

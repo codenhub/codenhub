@@ -1,6 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 
+import type { Edits } from "./positions.ts";
+
 const STRING = String.raw`"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'`;
 /* An `@import` string, a `url()`, or any other string, which is matched so a
    `url(` inside it, as in `content:"url(x)"`, is left alone. */
@@ -14,7 +16,7 @@ const NOT_RELATIVE = /^(?:[a-z][\d+.a-z-]*:|[/\\#])/i;
  * same file. A stylesheet written elsewhere than the one it trims keeps its
  * fonts, images, and imports.
  */
-export function rebase(css: string, from: string, to: string): string {
+export function rebase(css: string, from: string, to: string, edits?: Edits): string {
   const move = (reference: string): string | undefined => {
     if (reference === "" || NOT_RELATIVE.test(reference)) {
       return undefined;
@@ -32,25 +34,34 @@ export function rebase(css: string, from: string, to: string): string {
     return posix.startsWith(".") ? posix : `./${posix}`;
   };
 
-  return css.replace(REFERENCE, (match, importAt?: string, imported?: string, url?: string) => {
-    if (imported !== undefined) {
-      const moved = move(unquote(imported));
+  return css.replace(
+    REFERENCE,
+    (match, importAt: string, imported: string | undefined, url: string | undefined, offset: number) => {
+      const rewrite = (text: string) => {
+        edits?.replace(offset, match.length, text.length);
 
-      return moved === undefined ? match : `${importAt}${quote(moved)}`;
-    }
-    if (url !== undefined) {
-      const isQuoted = url.startsWith('"') || url.startsWith("'");
-      const moved = move(isQuoted ? unquote(url) : url);
+        return text;
+      };
 
-      if (moved === undefined) {
-        return match;
+      if (imported !== undefined) {
+        const moved = move(unquote(imported));
+
+        return moved === undefined ? match : rewrite(`${importAt}${quote(moved)}`);
+      }
+      if (url !== undefined) {
+        const isQuoted = url.startsWith('"') || url.startsWith("'");
+        const moved = move(isQuoted ? unquote(url) : url);
+
+        if (moved === undefined) {
+          return match;
+        }
+
+        return rewrite(`url(${isQuoted || /[\s"'()\\]/.test(moved) ? quote(moved) : moved})`);
       }
 
-      return `url(${isQuoted || /[\s"'()\\]/.test(moved) ? quote(moved) : moved})`;
-    }
-
-    return match;
-  });
+      return match;
+    },
+  );
 }
 
 function unquote(text: string): string {

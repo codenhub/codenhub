@@ -9,10 +9,12 @@ import { Claims } from "../claims.ts";
 import { expandCompose, hasCompose } from "../compose.ts";
 import { readOptions } from "../plugins/options.ts";
 import { type FileEvent, globBase, ProjectScan } from "../plugins/scan.ts";
+import { Edits, Positions } from "../positions.ts";
 import { fileOf } from "../rebase.ts";
 import type { Config, Source } from "../source.ts";
 import { Builder, type OwnModule, type ReplacedImport, type Written } from "./builder.ts";
 import { LABEL, pluginError } from "./errors.ts";
+import { sourceMap } from "./map.ts";
 import { createOutputFolder } from "./output.ts";
 
 /* Vite 6 and newer call `hotUpdate` once per environment for one change, so
@@ -62,6 +64,7 @@ export function frisket(config: Config): Plugin {
   // Vite's root, as Vite names it and as the system resolves it.
   let root = { vite: "", real: "" };
   let isServe = false;
+  let maps = false;
   let logger: Logger | undefined;
   // `vite preview` serves a finished build, so the plugin reads and writes nothing for it.
   let isPreview = false;
@@ -162,7 +165,13 @@ export function frisket(config: Config): Plugin {
           (this as Partial<typeof this> | undefined)?.meta?.viteVersion,
         );
 
-        const folder = path.join(cacheDir, "frisket", keyOf(configuredRoot, content, sources));
+        // Only a dev server with CSS maps enabled may serve the original file's full text.
+        const dev = config.dev?.sourcemap;
+        const cssMaps = typeof dev === "boolean" ? dev : (dev?.css ?? config.css?.devSourcemap);
+
+        maps = env.command === "serve" && cssMaps === true;
+        const key = keyOf(configuredRoot, content, sources);
+        const folder = path.join(cacheDir, "frisket", maps ? `${key}-maps` : key);
         const output = createOutputFolder(folder);
         const every = sources.flatMap((source, index) =>
           "replaces" in source.delivery
@@ -220,6 +229,7 @@ export function frisket(config: Config): Plugin {
       hasBuilt = false;
       recent.clear();
       builder = await Builder.start({
+        maps,
         warn: (notice) => config.logger.warn(pluginError(notice).message),
         imports,
         modules,
@@ -254,17 +264,30 @@ export function frisket(config: Config): Plugin {
     /* Without `enforce`, after Vite's own CSS handling has compiled the
        stylesheet and inlined its `@import` rules and before it becomes a
        JavaScript module, so a file a stylesheet imports is expanded too. */
-    async transform(code, id) {
-      if (!CSS_REQUEST.test(id) || !hasCompose(code)) {
+    async transform(input, id) {
+      if (!CSS_REQUEST.test(id)) {
         return undefined;
+      }
+
+      const code = maps ? started().withoutAnnotations(input) : input;
+
+      if (!hasCompose(code)) {
+        return code === input ? undefined : { code, map: null };
       }
 
       const file = id.split("?")[0]!;
 
       try {
+        const edits = maps ? new Edits() : undefined;
+        const expanded = await expandCompose(code, {
+          file: root.vite === "" ? file : path.relative(root.vite, file),
+          sources,
+          edits,
+        });
+
         return {
-          code: await expandCompose(code, { file: root.vite === "" ? file : path.relative(root.vite, file), sources }),
-          map: null,
+          code: expanded,
+          map: edits ? sourceMap(expanded, file, new Positions(code, edits)) : null,
         };
       } catch (error) {
         throw pluginError(error instanceof Error ? error.message : String(error), error);

@@ -5,10 +5,12 @@ import { waitUntilWritten } from "@codenhub/file-scanner";
 
 import { type Claims, cssOf, foundIn } from "../claims.ts";
 import type { FileEvent, ProjectScan } from "../plugins/scan.ts";
+import type { Positions } from "../positions.ts";
 import { rebase } from "../rebase.ts";
 import { collectInto, type DroppedSelector, reportOf, writeReport } from "../report.ts";
 import { loadStylesheets, type Source, stylesheetOf } from "../source.ts";
 import { type Dropped, dropUnreferenced } from "../unreferenced.ts";
+import { sourceMap } from "./map.ts";
 import { writeIfChanged } from "./output.ts";
 
 /**
@@ -37,7 +39,7 @@ export interface Written {
 }
 
 // A stylesheet a write produces: a file an import resolves to, or an own module's CSS.
-type Target = { file: string; css: string } | { id: string; css: string };
+type Target = { file: string; css: string; from?: string; positions?: Positions } | { id: string; css: string };
 
 interface BuilderOptions {
   warn: (notice: string) => void;
@@ -45,6 +47,7 @@ interface BuilderOptions {
   modules: readonly OwnModule[];
   scan: ProjectScan;
   claims: Claims;
+  maps: boolean;
   // The report to write after each write, resolved, or none.
   report?: string;
 }
@@ -62,6 +65,7 @@ export class Builder {
   // The elements, ids, and attributes every source was last written for.
   #namesWritten: ReadonlySet<string> | undefined;
   readonly #moduleCss = new Map<string, string>();
+  readonly #annotations = new Map<string, string>();
   // For the report: the selectors each source last dropped, and what `dropUnreferenced` last dropped.
   readonly #droppedBy = new Map<Source, DroppedSelector[]>();
   #unreferenced: readonly Dropped[] = [];
@@ -70,6 +74,18 @@ export class Builder {
 
   private constructor(options: BuilderOptions) {
     this.#options = options;
+  }
+
+  // postcss-import leaves the input annotation in the importer. Vite adds the combined
+  // map later. Blank ours without shifting the columns of anything that follows it.
+  withoutAnnotations(css: string): string {
+    if (css.includes("/*# sourceMappingURL=data:")) {
+      for (const annotation of this.#annotations.values()) {
+        css = css.replaceAll(annotation, () => " ".repeat(annotation.length));
+      }
+    }
+
+    return css;
   }
 
   // Reads the project and writes the CSS of every source.
@@ -167,10 +183,17 @@ export class Builder {
         const onDrop = report === undefined ? undefined : collectInto(selectors, source.name);
 
         for (const { specifier, file, from } of imports.filter((replaced) => replaced.source === source)) {
+          const sheet = this.#options.maps ? stylesheetOf(source) : undefined;
+          const positions = sheet?.positions();
           // oxlint-disable-next-line no-await-in-loop -- one entry at a time, so a failure names the first that failed
-          const css = await cssOf(source, classes, roles, specifier, onDrop);
+          const css = await cssOf(source, classes, roles, specifier, onDrop, positions);
 
-          targets.push({ file, css: from === undefined ? css : rebase(css, from, file) });
+          targets.push({
+            file,
+            from: sheet?.file,
+            positions,
+            css: from === undefined ? css : rebase(css, from, file, positions?.pass()),
+          });
         }
         for (const { id } of modules.filter((own) => own.source === source)) {
           // oxlint-disable-next-line no-await-in-loop -- as above
@@ -195,6 +218,7 @@ export class Builder {
         targets.map(({ css }) => css),
         names,
         scan.patterns(),
+        targets.map((target) => ("file" in target ? target.positions : undefined)),
       );
 
       for (const [index, target] of targets.entries()) {
@@ -204,6 +228,15 @@ export class Builder {
     }
     for (const target of targets) {
       if ("file" in target) {
+        // CSS imports read the cache directly, bypassing Vite's load and transform hooks.
+        if (target.positions && target.from) {
+          const map = sourceMap(target.css, target.from, target.positions);
+
+          const annotation = `/*# sourceMappingURL=data:application/json;base64,${Buffer.from(JSON.stringify(map)).toString("base64")} */`;
+
+          this.#annotations.set(target.file, annotation);
+          target.css += `\n${annotation}`;
+        }
         // oxlint-disable-next-line no-await-in-loop -- one file at a time, so a failure names the first that failed
         if (await writeIfChanged(target.file, target.css)) {
           this.#changed.files.push(target.file);
