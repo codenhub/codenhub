@@ -76,7 +76,7 @@ Derive the scale from the hierarchy, not from a ratio picked in advance.
 
 - **Line height** around 1.4–1.6 for body text, more for wider lines and less for short ones, and 1.0–1.2 for large headings.
 - **Letter spacing** leaves body text alone. Tighten large display text slightly, around −0.01 to −0.03em, and loosen small uppercase labels by about 0.05–0.1em.
-- **Weight on dark backgrounds.** Light text on a dark background looks heavier and blooms. Consider one weight step lighter, and avoid thin weights there entirely.
+- **Weight on dark backgrounds.** Light text on a dark background looks heavier and blooms. Apply `-webkit-font-smoothing: antialiased` on macOS/WebKit for dark surfaces, consider one weight step lighter, and avoid thin weights there entirely.
 - **Figures.** Use tabular figures wherever numbers align or change, such as tables, metrics, prices, and timers, with `font-variant-numeric: tabular-nums` in CSS. Right-align numeric columns, and left-align text columns.
 - **Characters.** Use real quotes and apostrophes, en dashes for ranges, the ellipsis character, the multiplication sign for dimensions, and a non-breaking space between a number and its unit.
 - **Line breaks.** Balance headings so a single word is not stranded on the last line, with `text-wrap: balance` in CSS, and use `text-wrap: pretty` on paragraphs.

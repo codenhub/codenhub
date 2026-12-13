@@ -64,7 +64,7 @@ Example: "Add a cache for these API responses."
 
 ## Never Simplify Away
 
-- Input validation at trust boundaries, error handling that prevents data loss, security measures, and accessibility basics.
+- Input validation at trust boundaries, error handling that prevents data loss, security measures, and accessibility and interaction ergonomics.
 - Anything explicitly requested. When the user insists on the full version, build it without re-arguing.
 - Understanding the problem. The ladder shortens the solution, never the reading; skipping comprehension to ship a small diff ships a confident wrong fix.
 - Calibration for physical systems. Clocks drift and sensors read off; leave the tuning knob.
@@ -72,4 +72,4 @@ Example: "Add a cache for these API responses."
 
 ## Boundaries
 
-Governs what you build, not how you write prose, and not reviews of existing code. When another loaded instruction sets how code is structured, validated, tested, documented, or reported, follow it; this skill then decides what to defer, and builds the rest the simplest way that instruction allows.
+Governs what you build, not how you write prose, and not reviews of existing code. When another loaded instruction sets how code is designed, structured, validated, tested, documented, or reported, follow it; this skill then decides what to defer, and builds the rest the simplest way that instruction allows.

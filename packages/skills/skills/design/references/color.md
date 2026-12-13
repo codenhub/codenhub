@@ -56,7 +56,7 @@ Choosing a hue by mood lands on the pairs that mark work as generated: a cream g
 - Hold the hue, step the lightness evenly, and reduce chroma toward the lightest and darkest steps, where high chroma falls outside the screen's gamut and looks garish.
 - Watch for hue drift: some hues shift as they lighten or darken, such as blue toward purple. Correct the hue per step until the ramp reads as one color.
 - Use about 10–12 steps per ramp, and map steps to roles consistently: the lightest for backgrounds, the next for subtle fills and borders, a middle step for the solid accent, and the darkest for text in that hue.
-- Separate **primitive tokens** (raw palette steps) from **semantic tokens** (`surface.canvas`, `surface.raised`, `text.primary`, `border.subtle`, `accent.solid`) and **component tokens**. For user-customizable or multi-theme apps, deriving the full semantic surface/border/text set mathematically in OKLCH from 2–3 base inputs (background, accent, contrast) keeps light, dark, and high-contrast themes coherent without hand-tuning dozens of variables.
+- Separate **primitive tokens** (raw palette steps) from **semantic tokens** (`surface.canvas`, `surface.raised`, `text.primary`, `border.subtle`, `accent.solid`) and **component tokens**. For user-customizable or multi-theme apps, derive the full semantic surface/border/text set mathematically in OKLCH from 2–3 base inputs (background, accent, contrast) with enforced WCAG/APCA contrast floors and chroma clamping so customization cannot produce unreadable themes.
 - Modern browsers support `oklch()` in CSS. Add sRGB fallbacks only when the project's supported browsers require them, and use hex values where the output is not a browser, such as HTML email.
 
 ## Color Theory As Reasoning

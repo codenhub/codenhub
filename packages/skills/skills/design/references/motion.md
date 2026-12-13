@@ -20,7 +20,7 @@ Interface motion explains a change the person would otherwise have to work out. 
 - **What changed?** A value that counts to its new number, a row that briefly highlights after an update.
 - **Is something still happening?** Progress and loading indicators.
 
-Do not animate content on scroll or page load just because it entered the viewport, and do not add hover motion to elements that do nothing. Motion that answers no question delays content and teaches people to wait. Knowing what not to animate keeps the interface calm so the few purposeful animations carry weight instead of turning the screen into a Christmas tree.
+Do not animate content on scroll or page load just because it entered the viewport, do not run entrance animations on initial mount of everyday workspace chrome (sidebars, headers, and lists appear synchronously with zero entrance lag), and do not add hover motion to elements that do nothing. Motion that answers no question delays content and teaches people to wait. Knowing what not to animate keeps the interface calm so the few purposeful animations carry weight instead of turning the screen into a Christmas tree.
 
 High-frequency power-user actions (opening a command palette, right-click context menus, rapid list selection, keyboard switches) often work best at 0ms or near-instant transitions. Every millisecond on a repeated action is a tax paid hundreds of times a day.
 
@@ -46,7 +46,7 @@ Interface motion is short. People use these elements repeatedly, and every anima
 ## Easing
 
 - Elements entering use ease-out: fast start, gentle stop, so they feel responsive and settle into place.
-- Elements leaving use ease-in: they accelerate away.
+- Standard UI exits (popovers, menus, dialogs, drawers, toasts) also use a fast ease-out (such as `cubic-bezier(0.16, 1, 0.3, 1)` or `cubic-bezier(0.2, 0, 0, 1)` at ~100–150ms) so dismissal responds immediately; reserve ease-in only for objects physically accelerating off-screen, such as a swiped card flying past a viewport edge.
 - Elements moving or resizing on screen use ease-in-out.
 - Use linear only for continuous, mechanical motion, such as a spinner's rotation or a progress bar's fill.
 - The browser's default `ease` and `ease-out` keywords are weak. Use a stronger curve, such as `cubic-bezier(0.2, 0, 0, 1)` for entrances and `cubic-bezier(0.3, 0, 1, 1)` for exits, and define each once as a token. For interruptible interactive gestures and stateful toggles, use JavaScript or physics springs that carry velocity, which reverse smoothly mid-flight; a CSS transition restarts its curve when interrupted, so a `linear()` spring only approximates the shape and still jerks on reversal.
