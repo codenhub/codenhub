@@ -127,11 +127,21 @@ import { usePendingLocation } from "@codenhub/router/react";
 
 function Progress() {
   const pending = usePendingLocation();
-  return <div className="progress" hidden={pending === null} />;
+  return <div className="progress" data-active={pending !== null} />;
 }
 ```
 
-Most navigations render at once, so delay the indicator, for example with a CSS `transition-delay`, or it flashes on every click.
+Most navigations render at once, so delay the indicator, or it flashes on every click. A `transition-delay` does that, as long as the indicator fades rather than toggling `hidden` or `display`, which skip transitions:
+
+```css
+.progress {
+  opacity: 0;
+}
+.progress[data-active="true"] {
+  opacity: 1;
+  transition: opacity 150ms 200ms;
+}
+```
 
 A navigation finishes only once the new page has rendered. Only then does the browser restore the scroll position and focus:
 
@@ -180,6 +190,8 @@ Each navigation's transition is named after how it moved through the history: `n
 }
 /* ...and the mirror image for .slide-forward, with your own @keyframes. */
 ```
+
+React renders navigations that overlap together, with the names of all of them, and a `<ViewTransition>` picks the first name it maps. So when the user clicks a link to a lazy page and presses Back before it loads, the page animates as `navigation-push`, not `navigation-back`. It is the price of not making anyone wait.
 
 ## Routes as JSX
 
