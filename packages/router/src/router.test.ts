@@ -42,6 +42,7 @@ afterEach(() => {
     stop();
   }
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 describe("createRouter", () => {
@@ -83,9 +84,20 @@ describe("createRouter", () => {
 });
 
 describe("start", () => {
-  it("fails with a RouterError when there is no Navigation API", () => {
-    const router = createRouter({ routes: [] });
-    expect(() => router.start()).toThrow(expect.objectContaining({ code: "router.unsupported_browser" }));
+  it("follows the page's URL without a Navigation API, including fragment changes", () => {
+    const location = { href: "https://app.test/users/42?tab=posts" };
+    vi.stubGlobal("location", location);
+    const router = createRouter({ routes });
+    const kinds: (NavigationKind | undefined)[] = [];
+    router.subscribe((_state, kind) => {
+      kinds.push(kind);
+    });
+    expect(patternsOf(router.getState())).toEqual(["/users", "/users/:id"]);
+    stops.push(router.start());
+    location.href = "https://app.test/users/42?tab=posts#files";
+    globalThis.dispatchEvent(new HashChangeEvent("hashchange"));
+    expect(router.getState().location?.hash).toBe("#files");
+    expect(kinds).toEqual([undefined]);
   });
 
   it("reads the current entry, from the root route to the leaf", () => {
@@ -158,7 +170,8 @@ describe("getState", () => {
     expect(router.getState()).toBe(router.getState());
   });
 
-  it("returns an empty state without a Navigation API", () => {
+  it("returns an empty state with neither a Navigation API nor a page URL, as on a server", () => {
+    vi.stubGlobal("location", undefined);
     expect(createRouter({ routes: [] }).getState()).toEqual({ location: null, matches: [], blocked: null });
   });
 });
@@ -396,9 +409,14 @@ describe("navigate", () => {
     });
   });
 
-  it("rejects with router.unsupported_browser without a Navigation API", async () => {
-    const router = createRouter({ routes: [route("/")] });
-    await expect(router.navigate("/")).rejects.toMatchObject({ code: "router.unsupported_browser" });
+  it("loads the page without a Navigation API, replacing the entry when asked", () => {
+    const location = { href: "https://app.test/", assign: vi.fn(), replace: vi.fn() };
+    vi.stubGlobal("location", location);
+    const router = createRouter({ routes, basePath: "/app" });
+    void router.navigate("/users/:id", { params: { id: "1" } });
+    void router.navigate("/users/:id", { params: { id: "2" }, replace: true });
+    expect(location.assign).toHaveBeenCalledWith("/app/users/1");
+    expect(location.replace).toHaveBeenCalledWith("/app/users/2");
   });
 
   it("resolves false when a blocker cancels the navigation", async () => {

@@ -79,7 +79,7 @@ Links are plain `<a href>` elements: the router takes over clicks through the br
 
 ## Requirements
 
-- A browser with the Navigation API: Chrome or Edge 105, Firefox 147, Safari 26.2, or later. There is no fallback for older browsers; `start()` throws `router.unsupported_browser` there.
+- A browser with the Navigation API, for navigations that stay in the page: Chrome or Edge 105, Firefox 147, Safari 26.2, or later. Older browsers load every page from the server instead.
 - React 19 or later for `@codenhub/router/react`. React is an optional peer dependency; the core needs no framework.
 - Rendering on the server is not supported: the router reads the URL from the browser.
 

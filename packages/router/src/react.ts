@@ -184,7 +184,6 @@ export interface RouterProviderProps {
  * Starts the router and renders its active route chain, from the root route's component down, each layout
  * rendering the next level with `<Outlet />`. Renders nothing when no route matches.
  *
- * @throws {RouterError} `router.unsupported_browser` when the browser has no Navigation API.
  */
 export function RouterProvider({ router }: RouterProviderProps): ReactNode {
   const { state, pendingLocation } = useFollowedState(router);

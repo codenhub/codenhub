@@ -172,7 +172,7 @@ export interface BlockedNavigation {
 
 /** What the router shows now. */
 export interface RouterState {
-  /** The current URL, or `null` when there is no Navigation API or the URL is outside `basePath`. */
+  /** The current URL, or `null` when there is none, such as on a server, or it is outside `basePath`. */
   readonly location: RouterLocation | null;
   /** The active route chain, from the root route to the leaf, or empty when no route matches. */
   readonly matches: readonly RouteMatch[];
@@ -228,10 +228,10 @@ export interface Router<Routes extends readonly AnyRoute[] = readonly AnyRoute[]
   /**
    * Starts handling navigations: links and `navigate()` under `basePath` whose URL matches a route are
    * intercepted, and the state follows the current history entry. Calls may nest; handling stops when
-   * every returned function has been called.
+   * every returned function has been called. Without the Navigation API, the state follows the page's
+   * URL, and every navigation loads a new page.
    *
    * @returns A function that stops this call's handling.
-   * @throws {RouterError} `router.unsupported_browser` when there is no Navigation API.
    */
   start(): () => void;
 
@@ -253,9 +253,9 @@ export interface Router<Routes extends readonly AnyRoute[] = readonly AnyRoute[]
    * Navigates to a route.
    *
    * @returns `true` once the navigation finishes, or `false` when it was cancelled, such as by a blocker
-   *   or a newer navigation.
-   * @throws {RouterError} Rejects with `router.invalid_target` when the target cannot be built, and with
-   *   `router.unsupported_browser` when there is no Navigation API.
+   *   or a newer navigation. Without the Navigation API, the browser loads the new page, and the promise
+   *   never settles.
+   * @throws {RouterError} Rejects with `router.invalid_target` when the target cannot be built.
    */
   navigate<P extends RouteTarget<Router<Routes>>>(
     to: P,

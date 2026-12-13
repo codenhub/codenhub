@@ -23,4 +23,4 @@ Durable direction for `@codenhub/router`. The repo-wide roadmap is `docs/roadmap
 
 - **Data loaders.** Neither current consumer needs data loaded by the router, and a loader contract brings caching, revalidation, and pending-state questions that data libraries already answer.
 - **Server-side rendering.** Matching stays a pure function, so it can be added without a redesign, but no consumer renders on the server.
-- **A History API fallback.** The router requires the Navigation API; [design.md](design.md) gives the reason.
+- **A History API fallback.** Without the Navigation API, the router falls back to full page loads instead; [design.md](design.md) gives the reason.

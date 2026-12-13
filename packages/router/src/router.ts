@@ -402,20 +402,19 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     }
   };
 
+  // Without the Navigation API, the page's own URL: every navigation then loads a new document.
   const currentUrl = (): URL | null => {
-    const url = getNavigation()?.currentEntry?.url;
+    const navigation = getNavigation();
+    const url = navigation === undefined ? globalThis.location?.href : navigation.currentEntry?.url;
     return url === undefined || url === null ? null : new URL(url);
   };
 
-  const requireNavigation = (): Navigation => {
-    const navigation = getNavigation();
-    if (navigation === undefined) {
-      throw new RouterError(
-        "router.unsupported_browser",
-        "This browser has no Navigation API, which the router needs.",
-      );
+  // Without the Navigation API, a fragment link is the one navigation that keeps the document.
+  const onHashChange = (): void => {
+    const url = currentUrl();
+    if (url !== null) {
+      void report(setLocation(url));
     }
-    return navigation;
   };
 
   const href = (to: string, target: TargetInput = {}): string => {
@@ -436,11 +435,15 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     basePath,
 
     start() {
-      const navigation = requireNavigation();
+      const navigation = getNavigation();
       starts += 1;
       if (starts === 1) {
-        navigation.addEventListener("navigate", onNavigate);
-        navigation.addEventListener("currententrychange", onEntryChange);
+        if (navigation === undefined) {
+          globalThis.addEventListener?.("hashchange", onHashChange);
+        } else {
+          navigation.addEventListener("navigate", onNavigate);
+          navigation.addEventListener("currententrychange", onEntryChange);
+        }
         syncUnloadListener();
         const url = currentUrl();
         if (url !== null) {
@@ -455,8 +458,12 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
         isStopped = true;
         starts -= 1;
         if (starts === 0) {
-          navigation.removeEventListener("navigate", onNavigate);
-          navigation.removeEventListener("currententrychange", onEntryChange);
+          if (navigation === undefined) {
+            globalThis.removeEventListener?.("hashchange", onHashChange);
+          } else {
+            navigation.removeEventListener("navigate", onNavigate);
+            navigation.removeEventListener("currententrychange", onEntryChange);
+          }
           syncUnloadListener();
         }
       };
@@ -480,7 +487,16 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
 
     async navigate(to: string, target?: TargetInput) {
       const url = href(to, target);
-      const navigation = requireNavigation();
+      const navigation = getNavigation();
+      if (navigation === undefined) {
+        // The page unloads, so nothing is left to tell whether the navigation finished.
+        if (target?.replace === true) {
+          globalThis.location.replace(url);
+        } else {
+          globalThis.location.assign(url);
+        }
+        return new Promise<boolean>(() => {});
+      }
       return settle(
         navigation.navigate(url, { history: target?.replace === true ? "replace" : "push", state: target?.state }),
       );

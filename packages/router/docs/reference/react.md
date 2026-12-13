@@ -38,8 +38,6 @@ export declare function RouterProvider({ router }: RouterProviderProps): ReactNo
 
 Starts the router and renders its active route chain, from the root route's component down, each layout rendering the next level with `<Outlet />`. Renders nothing when no route matches.
 
-**Throws** — `RouterError` — `router.unsupported_browser` when the browser has no Navigation API.
-
 ### useBlocker
 
 ```ts

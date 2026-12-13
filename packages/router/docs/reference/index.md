@@ -356,9 +356,9 @@ navigate<P extends RouteTarget<Router<Routes>>>(to: P, ...args: TargetArgs<Navig
 
 Navigates to a route.
 
-**Returns** — `true` once the navigation finishes, or `false` when it was cancelled, such as by a blocker or a newer navigation.
+**Returns** — `true` once the navigation finishes, or `false` when it was cancelled, such as by a blocker or a newer navigation. Without the Navigation API, the browser loads the new page, and the promise never settles.
 
-**Throws** — `RouterError` — Rejects with `router.invalid_target` when the target cannot be built, and with `router.unsupported_browser` when there is no Navigation API.
+**Throws** — `RouterError` — Rejects with `router.invalid_target` when the target cannot be built.
 
 #### Router › start
 
@@ -366,11 +366,9 @@ Navigates to a route.
 start(): () => void;
 ```
 
-Starts handling navigations: links and `navigate()` under `basePath` whose URL matches a route are intercepted, and the state follows the current history entry. Calls may nest; handling stops when every returned function has been called.
+Starts handling navigations: links and `navigate()` under `basePath` whose URL matches a route are intercepted, and the state follows the current history entry. Calls may nest; handling stops when every returned function has been called. Without the Navigation API, the state follows the page's URL, and every navigation loads a new page.
 
 **Returns** — A function that stops this call's handling.
-
-**Throws** — `RouterError` — `router.unsupported_browser` when there is no Navigation API.
 
 #### Router › subscribe
 
@@ -453,7 +451,7 @@ The navigation a blocker is holding, if any.
 readonly location: RouterLocation | null;
 ```
 
-The current URL, or `null` when there is no Navigation API or the URL is outside `basePath`.
+The current URL, or `null` when there is none, such as on a server, or it is outside `basePath`.
 
 #### RouterState › matches
 
@@ -569,9 +567,7 @@ export type RouterErrorCode =
     /** `useRoute` was called for a route that is not part of the active match. */
     | "router.inactive_route"
     /** A React binding was used outside `RouterProvider`. */
-    | "router.missing_provider"
-    /** The browser has no Navigation API, so the router cannot handle navigation. */
-    | "router.unsupported_browser";
+    | "router.missing_provider";
 ```
 
 Why a router call failed, as `RouterError.code` names it.
@@ -634,10 +630,6 @@ Where a link or navigation goes, besides the pattern itself.
 
 ```ts
 export declare const routerErrors: {
-    readonly "router.unsupported_browser": {
-        readonly message: "This browser is too old to open this app. Update your browser and try again.";
-        readonly source: "router";
-    };
     readonly "router.invalid_target": {
         readonly message: "Something went wrong on our side, and it isn't caused by anything you did. Contact support if it keeps happening.";
         readonly source: "router";

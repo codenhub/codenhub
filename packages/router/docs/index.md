@@ -62,7 +62,7 @@ createRoot(document.querySelector("#root")!).render(<RouterProvider router={rout
 
 ## Requirements
 
-- A browser with the Navigation API: Chrome or Edge 105, Firefox 147, Safari 26.2, or later. These have all shipped it since January 2026. Older browsers are not supported, and there is no fallback. In them, `RouterProvider` throws a `RouterError` with the code `router.unsupported_browser`, which an error boundary can turn into an "update your browser" page.
+- A browser with the Navigation API, for navigations that stay in the page: Chrome or Edge 105, Firefox 147, Safari 26.2, or later. These have all shipped it since January 2026. Older browsers still work, a little slower: every link and `navigate()` loads the new page from the server, so the server must answer every path the app routes with the app's page, as it already must for a reload. Blocking shows only the browser's own "Leave site?" prompt there.
 - React 19 or later for `@codenhub/router/react`. The core, `@codenhub/router`, needs no framework.
 - No server rendering: the router reads the URL from the browser and renders nothing on the server.
 
