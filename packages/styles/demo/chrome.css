@@ -2,7 +2,7 @@
    `shared/playground.css`; it is never part of @codenhub/styles. Theme-dependent
    rules key off the `.dark` class `shared/playground.js` toggles on <html>. */
 
-@import "@codenhub/app-shell/styles.css";
+@import "@codenhub/style-system/site.css";
 
 /* The reused playground fixtures (`.sect`, in `shared/playground.css`) center
    their content with a CSS grid track sized `min(100% - gutter*2, container-max)`
@@ -39,7 +39,7 @@ body > main.sect {
   min-width: 9rem;
 }
 
-/* Below app-shell's 40rem step the actions take a row of their own that does
+/* Below the shared chrome's 40rem step the actions take a row of their own that does
    not wrap, and the two selects at 9rem each, beside three icon actions,
    overflow a 375px phone by about 90px, past the row's start where nothing can
    reach them. There they share what the icons leave. */
@@ -89,9 +89,9 @@ body > main.sect {
 }
 
 /* Header and footer chrome (sizing, brand, nav, actions, theme switch) comes
-   from the imported `@codenhub/app-shell/styles.css` `.shell-*` rules,
+   from the imported `@codenhub/style-system/site.css` `.shell-*` rules,
    including its own narrow-header wrapping at `40rem`. One override is still
-   needed: app-shell's own `.shell-header` never holds more than
+   needed: the shared chrome's own `.shell-header` never holds more than
    `.shell-header-content` and sizes purely off `min-height`, so it carries no
    block padding of its own. This demo's `.shell-header` also holds
    `.demo-routes` as a second row below it, which needs top and bottom

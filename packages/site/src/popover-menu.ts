@@ -4,7 +4,7 @@
  *
  * The menu works without this; it only refines closing. Removing `open` hides
  * the list at once, so a close first sets `data-closing`, whose rule in
- * `styles.css` runs the out animation, and removes `open` after it.
+ * `@codenhub/style-system/site.css` runs the out animation, and removes `open` after it.
  * @param menu The menu, whose list carries `.shell-menu-list`.
  */
 export function enhancePopoverMenu(menu: HTMLDetailsElement): void {

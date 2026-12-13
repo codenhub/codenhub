@@ -182,7 +182,7 @@ A public package that depends on another public package SHOULD install it from i
 
 The catalog entry for a workspace package SHOULD be `^<version>`, naming that package's latest stable release tag. A release lands after the merge that prepared it, so `main` trails each release until a pull request raises the entry; `hub check` reports the gap as a warning rather than an error so it never fails unrelated pull requests in the meantime.
 
-Every other workspace-internal dependency SHOULD use `workspace:*`: one where either side is private, such as `@codenhub/tools`, `@codenhub/app-shell`, an app, or a `dev`, `debug`, or `demo` package. A private package has no release to install, and those environments exist to run the working tree.
+Every other workspace-internal dependency SHOULD use `workspace:*`: one where either side is private, such as `@codenhub/tools`, `@codenhub/site`, an app, or a `dev`, `debug`, or `demo` package. A private package has no release to install, and those environments exist to run the working tree.
 
 An external dependency that two or more workspace packages install MUST use `catalog:`. Sharing is what the catalog is for: a dependency declared twice can drift to two versions, and two majors of the same library in one install tree is a failure no other check would catch. A dependency only one package installs MAY pin its own range, because it has no second declaration to drift from.
 

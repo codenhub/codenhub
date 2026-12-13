@@ -1,14 +1,14 @@
 ---
 status: DRAFT
 last_updated: 2026-12-13
-scope: `@codenhub/app-shell` direction.
+scope: `@codenhub/site` direction.
 ---
 
 # Roadmap
 
 ## Purpose
 
-Durable direction for `@codenhub/app-shell`. The repo-wide roadmap is `docs/roadmap.md`.
+Durable direction for `@codenhub/site`. The repo-wide roadmap is `docs/roadmap.md`.
 
 ## Planned
 

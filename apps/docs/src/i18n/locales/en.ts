@@ -1,4 +1,4 @@
-import { defaultShellMessages, type ShellMessages } from "@codenhub/app-shell/messages";
+import { defaultShellMessages, type ShellMessages } from "@codenhub/site/messages";
 import { REFERENCE_LABELS, type ReferenceLabel } from "@codenhub/tools/documentation";
 
 import { ENGLISH_LINK_PREVIEW_MESSAGES, type LinkPreviewMessages } from "../../lib/link-preview/describe-link";

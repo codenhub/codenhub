@@ -1,5 +1,5 @@
 ---
-import { fillMessage } from "@codenhub/app-shell/messages";
+import { fillMessage } from "@codenhub/site/messages";
 
 import { messagesFor, type Locale } from "../i18n";
 import { versionRoute, type PackageVersion } from "../lib/catalog";
@@ -18,7 +18,7 @@ const messages = messagesFor(locale).versions;
 const label = fillMessage(messages.label, { version: active });
 ---
 
-{/* The shell's popover menu (`@codenhub/app-shell/popover-menu`), as the language menu is: plain links, so switching works without JavaScript. */}
+{/* The shell's popover menu (`@codenhub/site/popover-menu`), as the language menu is: plain links, so switching works without JavaScript. */}
 <details class="shell-menu version-menu" data-version-menu>
   <summary aria-label={label} class="shell-menu-trigger version-menu-trigger" title={label}>
     v{active}
@@ -43,7 +43,7 @@ const label = fillMessage(messages.label, { version: active });
 </details>
 
 <script>
-  import { enhancePopoverMenu } from "@codenhub/app-shell/popover-menu";
+  import { enhancePopoverMenu } from "@codenhub/site/popover-menu";
 
   for (const menu of document.querySelectorAll<HTMLDetailsElement>("[data-version-menu]")) {
     enhancePopoverMenu(menu);

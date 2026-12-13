@@ -359,15 +359,18 @@ importers:
       '@astrojs/check':
         specifier: 'catalog:'
         version: 0.9.12(@emnapi/runtime@1.11.3)(prettier@3.10.2)(typescript@6.0.3)
-      '@codenhub/app-shell':
-        specifier: workspace:*
-        version: link:../../packages/app-shell
       '@codenhub/icons':
         specifier: workspace:*
         version: link:../../packages/icons
       '@codenhub/icons-demo':
         specifier: workspace:*
         version: link:../../packages/icons/demo
+      '@codenhub/site':
+        specifier: workspace:*
+        version: link:../../packages/site
+      '@codenhub/style-system':
+        specifier: workspace:*
+        version: link:../../packages/style-system
       '@codenhub/styles':
         specifier: workspace:*
         version: link:../../packages/styles
@@ -443,12 +446,15 @@ importers:
       '@astrojs/markdown-remark':
         specifier: 'catalog:'
         version: 7.3.10(supports-color@10.2.2)
-      '@codenhub/app-shell':
-        specifier: workspace:*
-        version: link:../../packages/app-shell
       '@codenhub/icons':
         specifier: workspace:*
         version: link:../../packages/icons
+      '@codenhub/site':
+        specifier: workspace:*
+        version: link:../../packages/site
+      '@codenhub/style-system':
+        specifier: workspace:*
+        version: link:../../packages/style-system
       '@codenhub/styles':
         specifier: workspace:*
         version: link:../../packages/styles
@@ -488,15 +494,18 @@ importers:
       '@astrojs/markdown-remark':
         specifier: 'catalog:'
         version: 7.3.10(supports-color@10.2.2)
-      '@codenhub/app-shell':
-        specifier: workspace:*
-        version: link:../../packages/app-shell
       '@codenhub/i18n':
         specifier: workspace:*
         version: link:../../packages/i18n
       '@codenhub/icons':
         specifier: workspace:*
         version: link:../../packages/icons
+      '@codenhub/site':
+        specifier: workspace:*
+        version: link:../../packages/site
+      '@codenhub/style-system':
+        specifier: workspace:*
+        version: link:../../packages/style-system
       '@codenhub/styles':
         specifier: workspace:*
         version: link:../../packages/styles
@@ -524,43 +533,6 @@ importers:
       wrangler:
         specifier: 'catalog:'
         version: 4.171.0(@cloudflare/workers-types@5.20261203.1)(@types/node@26.6.11)(vitest@4.1.12)
-
-  packages/app-shell:
-    dependencies:
-      '@codenhub/icons':
-        specifier: workspace:*
-        version: link:../icons
-      '@codenhub/kbd':
-        specifier: workspace:*
-        version: link:../kbd
-      '@codenhub/styles':
-        specifier: workspace:*
-        version: link:../styles
-      '@codenhub/tools':
-        specifier: workspace:*
-        version: link:../tools
-    devDependencies:
-      '@astrojs/check':
-        specifier: 'catalog:'
-        version: 0.9.12(@emnapi/runtime@1.11.3)(prettier@3.10.2)(typescript@6.0.3)
-      '@types/node':
-        specifier: 'catalog:'
-        version: 26.6.11
-      '@vitest/coverage-v8':
-        specifier: 'catalog:'
-        version: 4.1.12(vitest@4.1.12)
-      astro:
-        specifier: 'catalog:'
-        version: 7.4.14(@astrojs/markdown-remark@7.3.10(supports-color@10.2.2))(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.108.2)(yaml@2.9.1)
-      jsdom:
-        specifier: 'catalog:'
-        version: 31.0.1
-      typescript:
-        specifier: 'catalog:'
-        version: 6.0.3
-      vitest:
-        specifier: 'catalog:'
-        version: 4.1.12(@types/node@26.6.11)(@vitest/coverage-v8@4.1.12)(jsdom@31.0.1)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.108.2)(yaml@2.9.1))
 
   packages/components:
     dependencies:
@@ -838,12 +810,15 @@ importers:
 
   packages/icons/demo:
     devDependencies:
-      '@codenhub/app-shell':
-        specifier: workspace:*
-        version: link:../../app-shell
       '@codenhub/icons':
         specifier: workspace:*
         version: link:..
+      '@codenhub/site':
+        specifier: workspace:*
+        version: link:../../site
+      '@codenhub/style-system':
+        specifier: workspace:*
+        version: link:../../style-system
       '@codenhub/styles':
         specifier: workspace:*
         version: link:../../styles
@@ -1103,6 +1078,43 @@ importers:
         specifier: 'catalog:'
         version: 8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.108.2)(yaml@2.9.1)
 
+  packages/site:
+    dependencies:
+      '@codenhub/icons':
+        specifier: workspace:*
+        version: link:../icons
+      '@codenhub/kbd':
+        specifier: workspace:*
+        version: link:../kbd
+      '@codenhub/styles':
+        specifier: workspace:*
+        version: link:../styles
+      '@codenhub/tools':
+        specifier: workspace:*
+        version: link:../tools
+    devDependencies:
+      '@astrojs/check':
+        specifier: 'catalog:'
+        version: 0.9.12(@emnapi/runtime@1.11.3)(prettier@3.10.2)(typescript@6.0.3)
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.11
+      '@vitest/coverage-v8':
+        specifier: 'catalog:'
+        version: 4.1.12(vitest@4.1.12)
+      astro:
+        specifier: 'catalog:'
+        version: 7.4.14(@astrojs/markdown-remark@7.3.10(supports-color@10.2.2))(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.108.2)(yaml@2.9.1)
+      jsdom:
+        specifier: 'catalog:'
+        version: 31.0.1
+      typescript:
+        specifier: 'catalog:'
+        version: 6.0.3
+      vitest:
+        specifier: 'catalog:'
+        version: 4.1.12(@types/node@26.6.11)(@vitest/coverage-v8@4.1.12)(jsdom@31.0.1)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.108.2)(yaml@2.9.1))
+
   packages/skills:
     devDependencies:
       '@playwright/test':
@@ -1249,12 +1261,15 @@ importers:
 
   packages/styles/demo:
     devDependencies:
-      '@codenhub/app-shell':
-        specifier: workspace:*
-        version: link:../../app-shell
       '@codenhub/icons':
         specifier: workspace:*
         version: link:../../icons
+      '@codenhub/site':
+        specifier: workspace:*
+        version: link:../../site
+      '@codenhub/style-system':
+        specifier: workspace:*
+        version: link:../../style-system
       '@codenhub/styles':
         specifier: workspace:*
         version: link:..
@@ -1339,12 +1354,15 @@ importers:
 
   packages/theme/demo:
     devDependencies:
-      '@codenhub/app-shell':
-        specifier: workspace:*
-        version: link:../../app-shell
       '@codenhub/icons':
         specifier: workspace:*
         version: link:../../icons
+      '@codenhub/site':
+        specifier: workspace:*
+        version: link:../../site
+      '@codenhub/style-system':
+        specifier: workspace:*
+        version: link:../../style-system
       '@codenhub/styles':
         specifier: workspace:*
         version: link:../../styles
@@ -1441,12 +1459,15 @@ importers:
 
   packages/toaster/demo:
     devDependencies:
-      '@codenhub/app-shell':
-        specifier: workspace:*
-        version: link:../../app-shell
       '@codenhub/icons':
         specifier: workspace:*
         version: link:../../icons
+      '@codenhub/site':
+        specifier: workspace:*
+        version: link:../../site
+      '@codenhub/style-system':
+        specifier: workspace:*
+        version: link:../../style-system
       '@codenhub/styles':
         specifier: workspace:*
         version: link:../../styles

@@ -12,9 +12,9 @@
  * `playground/` is touched: the demo is the playground worn as a reference.
  */
 
-import { resolveNavLinks } from "@codenhub/app-shell/nav";
-import { packageDocsUrl, packageNpmUrl } from "@codenhub/app-shell/package-links";
-import { themeToggleAria } from "@codenhub/app-shell/theme";
+import { resolveNavLinks } from "@codenhub/site/nav";
+import { packageDocsUrl, packageNpmUrl } from "@codenhub/site/package-links";
+import { themeToggleAria } from "@codenhub/site/theme";
 
 import "virtual:icons.css";
 import "./chrome.css";
@@ -68,7 +68,7 @@ function toPill(button: HTMLElement): void {
  * Mirror the current theme onto the pill's switch semantics and onto
  * `data-theme`. `shared/playground.js` toggles a `.dark` class, the
  * `@codenhub/styles` package's own dark-mode trigger; the imported
- * `@codenhub/app-shell/styles.css` is plain CSS applied on top of that
+ * `@codenhub/style-system/site.css` is plain CSS applied on top of that
  * package rather than compiled through it, and only recognizes the
  * `data-theme="dark"` attribute -- so the shell's logo swap, knob position,
  * and sun/moon icons need this attribute kept in sync to react at all.

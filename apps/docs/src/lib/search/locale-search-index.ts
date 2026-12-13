@@ -1,4 +1,4 @@
-import type { SearchEntry } from "@codenhub/app-shell/search";
+import type { SearchEntry } from "@codenhub/site/search";
 
 import type { Locale } from "../../i18n";
 import { navigationDocuments, packages } from "../catalog";

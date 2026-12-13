@@ -1,4 +1,4 @@
-import type { SiteConfig } from "@codenhub/app-shell/site-config";
+import type { SiteConfig } from "@codenhub/site/site-config";
 
 export const siteConfig: SiteConfig = {
   siteUrl: "https://codenhub.dev",

@@ -1,12 +1,12 @@
 @import "@codenhub/styles/native";
 @import "@codenhub/icons";
-@import "@codenhub/app-shell/styles.css";
+@import "@codenhub/style-system/site.css";
 /* `@codenhub/icons` is the icon base rules; the rules of the icons this app
    names arrive through `virtual:icons.css`, which the shared base layout
    imports. */
 
 /* Page width, gutter, and centering come from `.shell-content` in
-   `@codenhub/app-shell/styles.css`, so the page lines up with the header and
+   `@codenhub/style-system/site.css`, so the page lines up with the header and
    footer. */
 .site-main {
   flex: 1 1 auto;

@@ -5,7 +5,8 @@
   "description": "The curated primitives the CodenHub packages default to, so they stay consistent without depending on each other: the cascade layers and the variants.",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./site.css": "./src/site.css"
   },
   "scripts": {
     "test": "vitest run",

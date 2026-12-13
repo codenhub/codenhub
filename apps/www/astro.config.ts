@@ -28,10 +28,11 @@ export default defineConfig({
     plugins: [
       // `@codenhub/styles/native` is replaced with the rules this app's
       // classes use. The shared shell's markup resolves under node_modules,
-      // which the plugin does not read, so `content` names its sources.
+      // which the plugin does not read, so `content` names its sources:
+      // the shell's markup and the shared stylesheet, whose text keeps rules alive.
       frisket({
         sources: [styles()],
-        content: ["../../packages/app-shell/src/**/*"],
+        content: ["../../packages/site/src/**/*", "../../packages/style-system/src/site.css"],
       }),
       // Inline SVG mode: every literal `<i class="ic-…">` tag in this app's
       // templates and the shared shell becomes an `<svg>` at build time. A
