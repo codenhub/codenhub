@@ -224,6 +224,25 @@ export default defineConfig({ plugins: [frisket(config)] });
 
 After a production build, the plugin logs the command's line for each `css(file)` stylesheet through Vite's logger, once however many environments the build has, with paths from Vite's root. The dev server logs none, since it trims again on every change.
 
+#### Catching what a script adds
+
+A class a script adds while a page runs, such as the `show` Bootstrap's script puts on an open dropdown, is written in no file, so the trim drops its rules and the dropdown never opens. `keep` brings them back, once someone knows to write it. The dev server is where the page runs against a trimmed stylesheet first, so the plugin watches it there: when an element of the page matches a selector the trim removed, the terminal says so and names the `keep` entry, the first time the developer opens the dropdown rather than after a deploy.
+
+```text
+frisket: .dropdown-menu.show (bootstrap.css) matched an element at /docs; add to keep: [".show"]
+```
+
+- **It runs in `vite dev` alone.** A build ships no part of it, and the dev server trims as a build does, so what it reports is what a build would drop. `frisket(config, { guard: false })` turns it off. The second argument holds what only the Vite plugin reads, so the configuration the command and the PostCSS plugin share gains no key they ignore.
+- **It tests the selectors of [the report](./css-trim.md#the-report)**, with nesting resolved, each read as [`check`](#checking-the-built-pages) reads it: conditions such as `@media` and pseudo-elements left out, and a state such as `:hover`, or a pseudo-class it does not know, taken as true, and as false inside a negation. A selector the browser cannot parse once read that way counts as a match, with its reason, since a missed match breaks a page silently.
+- **It tests an element when the page loads and whenever it changes**: an element added, or its `class`, `id`, or another attribute set. The selectors are indexed by the names the report found missing, so a change tests only the selectors that lack a name the element now holds. The scan at load catches what reaches the page without a script of the project's: a component inside `node_modules`, HTML from a CMS.
+- **Each selector is reported once per server**, from whichever page first matches it, through Vite's logger and in the page's console, with the source, the path of the page, and the names the report found missing, as `check` writes them. It reports, and changes nothing: the rule stays dropped until `keep` names it, so the page in dev matches the page a build ships.
+- **It reaches every page that loads a trimmed stylesheet.** The plugin imports the guard from the module Vite serves for each stylesheet it trims, which every page that uses the stylesheet loads, through a framework's own pages too, as in Nuxt, SvelteKit, and Astro. A stylesheet that only an HTML page's `<link>` loads gets the guard as a module script in that page's `<head>`.
+- **It sees only what someone does.** A state no one reaches in a session is never tested, so `keep`, the [CSS frameworks](../../packages/frisket/docs/frameworks/index.md) pages, and `check` still cover the rest. A class a package source never wrote has no rule to report, as in `check`.
+
+The report's selectors reach the page once per change of the trim, as data the guard's module imports: a few hundred kilobytes for all of Bootstrap, in dev alone.
+
+Rejected: **the guard on by choice**, `guard: true`. The project that needs it most is the one that has not yet learned which classes its framework's script adds, and a guard it has to know to turn on never reaches it. Rejected: **putting a reported rule back in the page**, which makes the dropdown work in dev and break in production. Rejected: **a `guard` key in the configuration**, which the command and the PostCSS plugin would accept and ignore. Rejected: **a guard for the PostCSS plugin or the command's `--watch`**, which have no channel to a page or a server to report through; a project on them runs `check` on its built pages.
+
 ### PostCSS
 
 ```js
