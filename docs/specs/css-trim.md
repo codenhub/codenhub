@@ -35,7 +35,7 @@ Rejected: **flattening nesting first**, with Lightning CSS or code of our own. L
 
 ### At-rules
 
-- **`@keyframes`, `@font-face`, `@property`, and custom properties** stay, unless the config sets `dropUnreferenced: true`, as [Unused at-rules and tokens](#unreferenced-at-rules-and-tokens) describes.
+- **`@keyframes`, `@font-face`, `@property`, and custom properties** stay, unless the config sets `dropUnreferenced`, as [Unused at-rules and tokens](#unreferenced-at-rules-and-tokens) describes.
 - **`@layer`, `@media`, `@supports`, `@container`**: unchanged. Each rule inside is judged on its own, and an emptied `@layer` block stays where it first stands.
 
 ## What a file shows
@@ -97,7 +97,7 @@ A file of any other type is read as words: every word, read again by its parts a
 
 ### Unreferenced at-rules and tokens
 
-With `dropUnreferenced: true`, a custom property, `@property`, `@keyframes`, or `@font-face` goes when nothing reads it:
+With `dropUnreferenced: true`, a custom property, `@property`, `@keyframes`, or `@font-face` goes when nothing reads it. A list of kinds, as `dropUnreferenced: ["keyframes", "font-face"]`, drops only those, and every rule of a kind it leaves out stays:
 
 - **What reads one.** A custom property is read by `var(--name)`, or by the name written anywhere in a project file, so a script's `style.setProperty("--accent", …)` keeps it. A keyframes name and a font family are read by the word, in any case, in a project file or in CSS that stays. A family of several words, as `"Fira Code"`, needs every word.
 - **CSS that stays reads too, until nothing changes.** `.btn { color: var(--brand) }` keeps `--brand`, and `--brand: var(--blue-600)` then keeps `--blue-600`. A declaration of a dropped keyframes or property reads nothing.
@@ -107,7 +107,9 @@ With `dropUnreferenced: true`, a custom property, `@property`, `@keyframes`, or 
 
 An emptied rule goes with its last declaration; an emptied `@layer` block stays where it first stands, as for the rules above.
 
-It is opt-in because what reads a token can be out of sight: a stylesheet in `node_modules`, a CMS's inline style, or a name a script builds, as `` `--${tone}` ``. A project that has such a reader names it in `keep`, or leaves the option off.
+It is opt-in because what reads a token can be out of sight: a stylesheet in `node_modules`, a CMS's inline style, or a name a script builds, as `` `--${tone}` ``. A project that has such a reader names it in `keep`, leaves the option off, or lists only the kinds it can vouch for.
+
+The kinds are named as the report names a dropped `kind`: `"property"`, which covers custom properties and `@property` rules together, since an `@property` registers the custom property of the same name, `"keyframes"`, and `"font-face"`. A list is checked when the config is read: an unknown kind, an empty list, or a kind named twice fails naming the option. There is no `"all"`: `true` already means it, and takes in each kind `frisket` learns to drop later, as `@counter-style` or `@position-try`, so a project that wants an upgrade to drop no new kind lists its kinds instead. Rejected: an `"all"` value, a second spelling of `true`.
 
 This reverses an earlier rejection, which kept every `@keyframes` because `frisket` read no project stylesheet, so `.loader { animation: anim-skeleton 1s }` in one would lose `@codenhub/styles`' `@keyframes anim-skeleton` with no error, and because `@codenhub/styles` ships only three, 296 bytes. It weighed `frisket` as a helper for the `@codenhub` packages alone: a stylesheet as Bootstrap's declares hundreds of custom properties and several `@keyframes`, and reading project stylesheets for names closes the case that would have broken silently.
 

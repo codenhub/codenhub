@@ -14,7 +14,7 @@ import { Edits, type Positions } from "../positions.ts";
 import { fileOf, rebase } from "../rebase.ts";
 import { collectInto, type DroppedSelector, reportOf, type Report, writeReport } from "../report.ts";
 import { type Config, loadStylesheets, type Source, stylesheetOf } from "../source.ts";
-import { dropUnreferenced } from "../unreferenced.ts";
+import { dropUnreferenced, type UnreferencedKind } from "../unreferenced.ts";
 
 const LABEL = "frisket/postcss";
 
@@ -80,7 +80,7 @@ export const frisket = (config?: Config): Plugin => {
   return {
     postcssPlugin: "frisket",
     async Once(root, { postcss, result }) {
-      const { sources, content, keep, isDropping, report, claims, replaced, own } = await ready();
+      const { sources, content, keep, kinds, report, claims, replaced, own } = await ready();
       const from = root.source?.input.file;
       const self = from === undefined ? undefined : listedAs(replaced, from);
       const imports = importsOf(root);
@@ -157,11 +157,12 @@ export const frisket = (config?: Config): Plugin => {
       }
 
       // Judged together, so a custom property one source declares and another reads stays.
-      const { sheets, dropped } = isDropping
+      const { sheets, dropped } = claims.isMentioning
         ? dropUnreferenced(
             written,
             scan.names(),
             scan.patterns(),
+            kinds,
             self === undefined ? positions : [ownMap, ...positions],
           )
         : { sheets: written, dropped: [] };
@@ -310,7 +311,8 @@ interface Setup {
   sources: Config["sources"];
   content: readonly string[];
   keep: ReturnType<typeof readOptions>["keep"];
-  isDropping: boolean;
+  // The kinds `dropUnreferenced` drops; none when it is off.
+  kinds: ReadonlySet<UnreferencedKind>;
   report: string | undefined;
   claims: Claims;
   replaced: Replaced[];
@@ -318,15 +320,15 @@ interface Setup {
 }
 
 function setupOf(config: Config): Setup {
-  const { sources, content, keep, languages, dropUnreferenced: isDropping, report } = readOptions(LABEL, config);
+  const { sources, content, keep, languages, dropUnreferenced: kinds, report } = readOptions(LABEL, config);
 
   return {
     sources,
     content,
     keep,
-    isDropping,
+    kinds,
     report,
-    claims: new Claims(sources, { isMentioning: isDropping, languages }),
+    claims: new Claims(sources, { isMentioning: kinds.size > 0, languages }),
     replaced: sources.flatMap((source) =>
       "replaces" in source.delivery
         ? source.delivery.replaces.map((specifier) => ({ source, specifier, file: fileOf(specifier) }))

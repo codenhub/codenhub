@@ -165,7 +165,7 @@ export interface Config {
     readonly content?: readonly string[];
     readonly keep?: readonly (string | RegExp)[];
     readonly languages?: Readonly<Record<string, LanguageName | "words" | (string & {}) | Reader>>;
-    readonly dropUnreferenced?: boolean;
+    readonly dropUnreferenced?: boolean | readonly UnreferencedKind[];
     readonly report?: string;
     readonly output?: string;
 }
@@ -184,10 +184,10 @@ Files to read for classes, as paths or globs.
 #### Config › dropUnreferenced
 
 ```ts
-readonly dropUnreferenced?: boolean;
+readonly dropUnreferenced?: boolean | readonly UnreferencedKind[];
 ```
 
-Whether to drop the custom properties, `@property`, `@keyframes`, and `@font-face` rules nothing reads: no CSS that stays, and no project file, stylesheets and `<style>` blocks included, mentions them. Defaults to `false`.
+Whether to drop the custom properties, `@property`, `@keyframes`, and `@font-face` rules nothing reads: no CSS that stays, and no project file, stylesheets and `<style>` blocks included, mentions them. `true` drops every kind, and a list drops only the kinds it names, as `["keyframes", "font-face"]`. Defaults to `false`.
 
 #### Config › keep
 
@@ -453,13 +453,21 @@ export type Reader = (text: string, file: string) => ReaderResult | Promise<Read
 
 A reader of the `languages` option: given a file's text and its name, what it shows. It may return a promise. A failure, or a result of another shape, fails the build, naming the file.
 
+### UnreferencedKind
+
+```ts
+export type UnreferencedKind = "property" | "keyframes" | "font-face";
+```
+
+A kind of CSS `dropUnreferenced` can drop: `"property"` for custom properties and `@property` rules, `"keyframes"` for `@keyframes` rules, and `"font-face"` for `@font-face` rules.
+
 ## Internal types
 
 ### Dropped
 
 ```ts
 interface Dropped {
-    readonly kind: "property" | "keyframes" | "font-face";
+    readonly kind: UnreferencedKind;
     readonly name: string;
 }
 ```

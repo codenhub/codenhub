@@ -170,7 +170,18 @@ export default {
 
 One stays when a project file mentions it, or CSS that stays reads it: `var(--brand)` or the name `--brand` anywhere keeps `--brand`, and the word `spin` keeps `@keyframes spin`, as does a kept `.loader { animation: spin 1s }`. What stays reads in turn, so `--brand: var(--blue-600)` keeps `--blue-600`. The project's own stylesheets and `<style>` blocks count, for this and not for classes, and every source's CSS is judged together, so a token one source declares and another reads stays.
 
-What reads a token can be out of sight: a stylesheet in `node_modules`, a CMS's inline style, or a name a script builds, as `` `--${tone}` ``. Name those in `keep`, as `"--tone-info"` or `/^--tone-/`, or leave the option off. `dropUnreferenced` must be `true` or `false`.
+What reads a token can be out of sight: a stylesheet in `node_modules`, a CMS's inline style, or a name a script builds, as `` `--${tone}` ``. Name those in `keep`, as `"--tone-info"` or `/^--tone-/`, or leave the option off.
+
+A list drops only the kinds it names, and keeps every rule of the others: `"property"` for custom properties and `@property` rules, `"keyframes"` for `@keyframes`, and `"font-face"` for `@font-face`, the same names the [report](#report) gives each `kind`. A project whose script builds token names but whose animations all sit in its files drops only those:
+
+```js
+export default {
+  sources: [css("./vendor/bootstrap.css")],
+  dropUnreferenced: ["keyframes", "font-face"],
+};
+```
+
+There is no `"all"`: `true` drops every kind. `dropUnreferenced` must be `true`, `false`, or a list of at least one kind, each named once.
 
 ## `report`
 

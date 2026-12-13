@@ -7,7 +7,7 @@ import { type LanguageTable, languagesOf, readWith } from "./readers.ts";
 import { REPORT_HEAD } from "./report.ts";
 import { type Config, type Source, stylesheetOf } from "./source.ts";
 import { type Found, type OnDrop, parse, serialize, trimFound, unescapeIdent } from "./tree.ts";
-import { mentionsIn } from "./unreferenced.ts";
+import { mentionsIn, UNREFERENCED_KINDS } from "./unreferenced.ts";
 
 /** What every stylesheet the command writes starts with. */
 export const HEAD = "/*! frisket */";
@@ -316,6 +316,30 @@ function isDelivery(delivery: unknown): boolean {
   );
 }
 
+// A `dropUnreferenced` list: each kind known, named once, and at least one.
+function checkKinds(kinds: unknown, label: string): void {
+  if (!Array.isArray(kinds)) {
+    throw new Error(
+      `${label}: dropUnreferenced is not true, false, or a list of kinds; write it as dropUnreferenced: ["property", "keyframes", "font-face"].`,
+    );
+  }
+  if (kinds.length === 0) {
+    throw new Error(
+      `${label}: dropUnreferenced lists no kinds; name one, as in dropUnreferenced: ["keyframes"], or write false.`,
+    );
+  }
+  kinds.forEach((kind: unknown, index) => {
+    if (!(UNREFERENCED_KINDS as readonly unknown[]).includes(kind)) {
+      throw new Error(
+        `${label}: dropUnreferenced holds ${JSON.stringify(kind)}, which is not a kind; name "property", "keyframes", or "font-face".`,
+      );
+    }
+    if (kinds.indexOf(kind) !== index) {
+      throw new Error(`${label}: dropUnreferenced lists ${JSON.stringify(kind)} twice; name each kind once.`);
+    }
+  });
+}
+
 export function checkConfig(config: unknown, label: string, shape: string): Config {
   if (typeof config !== "object" || config === null) {
     throw new Error(`${label} is no object; ${shape}.`);
@@ -364,7 +388,7 @@ export function checkConfig(config: unknown, label: string, shape: string): Conf
     throw new Error(`${label}: report is not a file to write; name one, as in report: "frisket-report.json".`);
   }
   if (dropUnreferenced !== undefined && typeof dropUnreferenced !== "boolean") {
-    throw new Error(`${label}: dropUnreferenced is not true or false.`);
+    checkKinds(dropUnreferenced, label);
   }
   // `-` would name a file `-`, as `--output -` would, so it is refused the same way.
   if (output !== undefined && (typeof output !== "string" || output.trim() === "" || output.trim() === "-")) {
