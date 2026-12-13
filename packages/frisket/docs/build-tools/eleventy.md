@@ -1,7 +1,7 @@
 ---
 title: Eleventy
 description: Build a trimmed stylesheet for an Eleventy site with frisket build, copy it into the site, and rebuild it beside eleventy --serve.
-order: 13
+order: 14
 ---
 
 # Eleventy

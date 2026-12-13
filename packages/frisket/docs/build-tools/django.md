@@ -1,7 +1,7 @@
 ---
 title: Django
 description: Build a trimmed stylesheet for a Django project with frisket build, serve it through the static files app, and rebuild it beside runserver.
-order: 12
+order: 13
 ---
 
 # Django
