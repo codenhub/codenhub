@@ -67,6 +67,16 @@ it("seeds and persists keys, ids and state alongside foreign fields, writing onc
   expect(restored.currentEntry?.getState()).toEqual({ tab: 2 });
 });
 
+it("keeps another script's history.state on the entry it replaces, not on a new entry it pushes", async () => {
+  const navigation = await fresh();
+  listen(navigation);
+  await navigation.navigate("/a").finished;
+  expect(history.state).not.toHaveProperty("other");
+  history.replaceState({ ...history.state, other: 43 }, "");
+  await navigation.navigate("/b", { history: "replace" }).finished;
+  expect(history.state).toMatchObject({ other: 43 });
+});
+
 it("starts from the current entry when storage disagrees or throws", async () => {
   const navigation = await fresh();
   listen(navigation);
@@ -535,6 +545,27 @@ it.each([
     expect(navigation.currentEntry?.url).toBe("http://router.invalid/a?tab=1#b");
     expect(codec.fromHref("#/next")?.href).toBe("http://router.invalid/next");
     expect(codec.fromHref("file:///other/index.html?host=1#/next")).toBeNull();
+  },
+);
+
+it.each(["javascript:/void(0)", "mailto:someone@example.com", "tauri://elsewhere/notes"])(
+  "does not restore a saved entry list holding %s on a file page, though both origins read null",
+  async (foreign) => {
+    const page = "file:///app/index.html";
+    const meta = { key: "k1", id: "i1", index: 1, state: null };
+    const saved = [
+      { key: "k0", id: "i0", url: foreign, state: null },
+      { key: "k1", id: "i1", url: page, state: null },
+    ];
+    const file = new URL(page);
+    vi.stubGlobal("window", {
+      location: { href: page, origin: "null", protocol: file.protocol, pathname: file.pathname, search: "", hash: "" },
+      history: { state: { [slot]: meta }, replaceState: vi.fn() },
+      sessionStorage: { getItem: (key: string) => (key === slot ? JSON.stringify(saved) : null) },
+      document: { baseURI: page },
+    });
+    const navigation = await fresh();
+    expect(navigation.entries().map((entry) => entry.url)).toEqual([page]);
   },
 );
 

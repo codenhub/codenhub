@@ -197,3 +197,88 @@ it("follows clicks and submissions only inside the given element while listening
   form.dispatchEvent(new SubmitEvent("submit", { bubbles: true, cancelable: true }));
   expect(navigation.documentLoads).toEqual([]);
 });
+
+// Every URL here has an opaque origin, which serializes as "null", as a `tauri://localhost` page's does.
+const OPAQUE_ELSEWHERE = [
+  "mailto:someone@example.com",
+  "tel:+15550100",
+  "javascript:/void(0)",
+  "data:text/html,hi",
+  "tauri://elsewhere/notes",
+  "file:///notes",
+];
+const OPAQUE_PAGE = "tauri://localhost/notes";
+
+const followed = (page: string) => {
+  const navigation = createMemoryNavigation(page, { followLinks: true });
+  const urls: string[] = [];
+  navigation.addEventListener("navigate", (event) => {
+    urls.push(event.destination.url);
+    if (event.canIntercept) {
+      event.intercept();
+    }
+  });
+  return { navigation, urls };
+};
+
+// Whether the navigation prevented the event, read after its listener and before jsdom acts on it.
+const leftToBrowser = (target: EventTarget, event: Event): boolean => {
+  let prevented = true;
+  const record = (seen: Event) => {
+    prevented = seen.defaultPrevented;
+    seen.preventDefault();
+  };
+  window.addEventListener(event.type, record, { once: true });
+  target.dispatchEvent(event);
+  return !prevented;
+};
+
+it.each(OPAQUE_ELSEWHERE)("leaves a link to %s on a tauri://localhost page to the browser", (href) => {
+  const { urls } = followed(OPAQUE_PAGE);
+  const anchor = document.createElement("a");
+  anchor.setAttribute("href", href);
+  document.body.append(anchor);
+  expect(leftToBrowser(anchor, new MouseEvent("click", { bubbles: true, cancelable: true }))).toBe(true);
+  expect(urls).toEqual([]);
+});
+
+it.each(OPAQUE_ELSEWHERE)("leaves a form posting to %s on a tauri://localhost page to the browser", (action) => {
+  const { urls } = followed(OPAQUE_PAGE);
+  const form = document.createElement("form");
+  form.setAttribute("action", action);
+  document.body.append(form);
+  expect(leftToBrowser(form, new SubmitEvent("submit", { bubbles: true, cancelable: true }))).toBe(true);
+  expect(urls).toEqual([]);
+});
+
+it.each(OPAQUE_ELSEWHERE)("cannot intercept a navigation to %s from a tauri://localhost page", (url) => {
+  const { navigation } = followed(OPAQUE_PAGE);
+  const seen: boolean[] = [];
+  navigation.addEventListener("navigate", (event) => seen.push(event.canIntercept));
+  navigation.navigate(url);
+  expect(seen).toEqual([false]);
+  expect(navigation.currentEntry?.url).toBe(OPAQUE_PAGE);
+});
+
+// Both are blob: URLs with no host, but only the second has an opaque origin.
+it.each([
+  ["blob:https://app.test/id", "blob:null/other"],
+  ["blob:null/other", "blob:https://app.test/id"],
+])("cannot intercept a navigation from %s to %s", (page, url) => {
+  const { navigation } = followed(page);
+  const seen: boolean[] = [];
+  navigation.addEventListener("navigate", (event) => seen.push(event.canIntercept));
+  navigation.navigate(url);
+  expect(seen).toEqual([false]);
+  expect(navigation.currentEntry?.url).toBe(page);
+});
+
+it("follows a link and intercepts a navigation within its own opaque origin", () => {
+  const { navigation, urls } = followed(OPAQUE_PAGE);
+  const anchor = document.createElement("a");
+  anchor.setAttribute("href", "tauri://localhost/other");
+  document.body.append(anchor);
+  expect(leftToBrowser(anchor, new MouseEvent("click", { bubbles: true, cancelable: true }))).toBe(false);
+  expect(urls).toEqual(["tauri://localhost/other"]);
+  expect(navigation.currentEntry?.url).toBe("tauri://localhost/other");
+});

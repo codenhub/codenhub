@@ -1,5 +1,5 @@
 // The in-memory and History API navigations share one event and promise lifecycle.
-import { URLS, type UrlCodec } from "./internal";
+import { isSameOrigin, URLS, type UrlCodec } from "./internal";
 
 /** A slot in the known part of the document's history. */
 export interface BaseEntry {
@@ -231,7 +231,7 @@ export abstract class NavigationBase extends EventTarget {
       return;
     }
     const url = this[URLS].fromHref(link.getAttribute("href") ?? "");
-    if (url && url.origin === new URL(this.currentEntry.url).origin) {
+    if (url && isSameOrigin(url, new URL(this.currentEntry.url))) {
       this.navigate(url, { [source]: { event } });
     }
   };
@@ -249,7 +249,7 @@ export abstract class NavigationBase extends EventTarget {
     }
     const action = field("action");
     const url = action ? this[URLS].fromHref(action) : new URL(this.currentEntry.url);
-    if (!url || url.origin !== new URL(this.currentEntry.url).origin) {
+    if (!url || !isSameOrigin(url, new URL(this.currentEntry.url))) {
       return;
     }
     // All POST encodings expose the same successful controls as FormData. The browser owns encoding
@@ -387,7 +387,7 @@ export abstract class NavigationBase extends EventTarget {
     this.abortOngoing = abort;
     const handlers: NavigationInterceptHandler[] = [];
     const hashChange = type !== "reload" && !move.formData && isFragment(from.url, url, type === "traverse");
-    const canIntercept = new URL(url).origin === new URL(from.url).origin;
+    const canIntercept = isSameOrigin(new URL(url), new URL(from.url));
     let intercepted = false;
     let manualScroll = false;
     let manualFocus = false;

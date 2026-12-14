@@ -5,7 +5,15 @@ import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { afterAll, describe, expect, expectTypeOf, it } from "vitest";
 
-import type { HookContext, LoadResult, NavigateOptions, RegisteredState, RouterLocation } from "./index";
+import type {
+  GroupBuilderFor,
+  HookContext,
+  LoadResult,
+  NavigateOptions,
+  RegisteredState,
+  RouteBuilderFor,
+  RouterLocation,
+} from "./index";
 // @ts-expect-error -- Renamed `HookContext`.
 import type { RouteContext } from "./index";
 // @ts-expect-error -- Internal.
@@ -31,15 +39,18 @@ import type {
 const router = createRouter({
   routes: [
     route("/"),
-    route("/users", {
-      search: (params) => ({ q: params.get("q") ?? "" }),
-      children: (route) => [
+    route(
+      "/users",
+      {
+        search: (params) => ({ q: params.get("q") ?? "" }),
+      },
+      (route) => [
         route("/"),
         route("/:id", {
           search: (params) => ({ tab: params.get("tab") === "posts" ? ("posts" as const) : ("profile" as const) }),
         }),
       ],
-    }),
+    ),
     route("/:lang?/about"),
     route("/files/*"),
   ],
@@ -94,10 +105,7 @@ describe("route types", () => {
 
   it('accepts as a target only patterns a URL can match, not a layout without a "/" child', () => {
     const layouts = createRouter({
-      routes: [
-        route("/settings", { children: (route) => [route("/profile")] }),
-        route("/users", { children: (route) => [route("/")] }),
-      ],
+      routes: [route("/settings", {}, (route) => [route("/profile")]), route("/users", {}, (route) => [route("/")])],
     });
     expectTypeOf<RouteTarget<typeof layouts>>().toEqualTypeOf<"/settings/profile" | "/users">();
     expectTypeOf<RoutePattern<typeof layouts>>().toEqualTypeOf<"/settings" | "/settings/profile" | "/users">();
@@ -183,7 +191,7 @@ describe("route types", () => {
 
   it("infers the route from the pattern alone, not from the params given", () => {
     const mixed = createRouter({
-      routes: [route("/", { children: (route) => [route("/users/:id"), route("/files/*")] })],
+      routes: [route("/", {}, (route) => [route("/users/:id"), route("/files/*")])],
     });
     expectTypeOf(mixed.href("/files/*", { params: { "*": "a/b" } })).toEqualTypeOf<string>();
     const link = <P extends RouteTarget<typeof mixed>>(_props: TargetOptions<typeof mixed, P> & { to: P }): void => {};
@@ -215,10 +223,13 @@ describe("route types", () => {
   it("lets a child's search value replace its parent's of the same key, as the runtime merge does", () => {
     const overriding = createRouter({
       routes: [
-        route("/p", {
-          search: (query) => ({ page: Number(query.get("page") ?? "1"), keep: query.has("keep") }),
-          children: (route) => [route("/c", { search: (query) => ({ page: query.get("page") ?? "" }) })],
-        }),
+        route(
+          "/p",
+          {
+            search: (query) => ({ page: Number(query.get("page") ?? "1"), keep: query.has("keep") }),
+          },
+          (route) => [route("/c", { search: (query) => ({ page: query.get("page") ?? "" }) })],
+        ),
       ],
     });
     expectTypeOf<RouteSearch<typeof overriding, "/p/c">>().toEqualTypeOf<{
@@ -230,15 +241,18 @@ describe("route types", () => {
   it("infers a route's data from its load, and undefined without one", () => {
     const loading = createRouter({
       routes: [
-        route("/users", {
-          search: (params) => ({ q: params.get("q") ?? "" }),
-          load: ({ search, signal }) => {
-            expectTypeOf(search).toEqualTypeOf<{ readonly q: string }>();
-            expectTypeOf(signal).toEqualTypeOf<AbortSignal>();
-            return Promise.resolve([search.q]);
+        route(
+          "/users",
+          {
+            search: (params) => ({ q: params.get("q") ?? "" }),
+            load: ({ search, signal }) => {
+              expectTypeOf(search).toEqualTypeOf<{ readonly q: string }>();
+              expectTypeOf(signal).toEqualTypeOf<AbortSignal>();
+              return Promise.resolve([search.q]);
+            },
           },
-          children: (route) => [route("/:id", { load: ({ params }) => ({ id: params.id }) })],
-        }),
+          (route) => [route("/:id", { load: ({ params }) => ({ id: params.id }) })],
+        ),
         route("/about"),
       ],
     });
@@ -250,9 +264,12 @@ describe("route types", () => {
   it("types params by what a route's params parse, and links by what a URL can hold of them", () => {
     const parsed = createRouter({
       routes: [
-        route("/teams/:team", {
-          params: ({ team }) => (team === "" ? null : { team: team as `@${string}` }),
-          children: (route) => [
+        route(
+          "/teams/:team",
+          {
+            params: ({ team }) => (team === "" ? null : { team: team as `@${string}` }),
+          },
+          (route) => [
             route("/notes/:id/:from?", {
               params: ({ id, from }) => ({ id: Number(id), from: from === undefined ? undefined : new Date(from) }),
               load: ({ params }) => {
@@ -262,7 +279,7 @@ describe("route types", () => {
             }),
             route("/raw/:slug", { params: ({ slug }) => ({ slug: new Map([[slug, 1]]) }) }),
           ],
-        }),
+        ),
       ],
     });
     expectTypeOf<RouteParams<typeof parsed, "/teams/:team/notes/:id/:from?">>().toEqualTypeOf<{
@@ -294,10 +311,13 @@ describe("children built from their parent", () => {
   it("types a child's hooks with the parent's params and search values", () => {
     const built = createRouter({
       routes: [
-        route("/orgs/:org", {
-          params: ({ org }) => ({ org: org.toUpperCase() as Uppercase<string> }),
-          search: (params) => ({ q: params.get("q") ?? "" }),
-          children: (child) => [
+        route(
+          "/orgs/:org",
+          {
+            params: ({ org }) => ({ org: org.toUpperCase() as Uppercase<string> }),
+            search: (params) => ({ q: params.get("q") ?? "" }),
+          },
+          (child) => [
             child("/projects/:id", {
               search: (params) => ({ tab: params.get("tab") ?? "" }),
               load: ({ params, search }) => {
@@ -309,7 +329,7 @@ describe("children built from their parent", () => {
               },
             }),
           ],
-        }),
+        ),
       ],
     });
     expectTypeOf<RoutePattern<typeof built>>().toEqualTypeOf<"/orgs/:org" | "/orgs/:org/projects/:id">();
@@ -334,9 +354,7 @@ describe("search value literals", () => {
 describe("layout data", () => {
   it("types a layout's data by the level that loads, whatever its index route", () => {
     const layout = createRouter({
-      routes: [
-        route("/notes/:id", { load: () => Promise.resolve(1), children: (route) => [route("/"), route("/edit")] }),
-      ],
+      routes: [route("/notes/:id", { load: () => Promise.resolve(1) }, (route) => [route("/"), route("/edit")])],
     });
     expectTypeOf<RouteData<typeof layout, "/notes/:id">>().toEqualTypeOf<Promise<number>>();
     expectTypeOf<RouteData<typeof layout, "/notes/:id/edit">>().toEqualTypeOf<undefined>();
@@ -347,55 +365,51 @@ describe("parent data", () => {
   it("types `parent` as the nearest ancestor's load result, through a layout without one and through a group", () => {
     createRouter({
       routes: [
-        route("/orgs/:org", {
-          load: () => ({ org: 1 }),
-          children: (route, group) => [
-            route("/team", {
-              children: (route) => [
-                route("/members", {
-                  load: ({ parent }) => {
-                    expectTypeOf(parent).toEqualTypeOf<{ org: number }>();
-                  },
-                }),
-              ],
-            }),
-            group("admin", {
-              load: ({ parent }) => {
-                expectTypeOf(parent).toEqualTypeOf<{ org: number }>();
+        route(
+          "/orgs/:org",
+          {
+            load: () => ({ org: 1 }),
+          },
+          (route, group) => [
+            route("/team", {}, (route) => [
+              route("/members", {
+                load: ({ parent }) => {
+                  expectTypeOf(parent).toEqualTypeOf<{ org: number }>();
+                },
+              }),
+            ]),
+            group(
+              "admin",
+              {
+                load: ({ parent }) => {
+                  expectTypeOf(parent).toEqualTypeOf<{ org: number }>();
+                },
               },
-              children: (route) => [route("/settings")],
-            }),
-            group("billing", {
-              children: (route) => [
-                route("/invoices", {
-                  load: ({ parent }) => {
-                    expectTypeOf(parent).toEqualTypeOf<{ org: number }>();
-                  },
-                }),
-              ],
-            }),
-            group("plans", {
-              load: () => "plans" as const,
-              children: (route) => [
-                route("/compare", {
-                  load: ({ parent }) => {
-                    expectTypeOf(parent).toEqualTypeOf<"plans">();
-                  },
-                }),
-              ],
-            }),
-            route("/archive", {
-              load: () => undefined,
-              children: (route) => [
-                route("/old", {
-                  load: ({ parent }) => {
-                    expectTypeOf(parent).toEqualTypeOf<undefined>();
-                  },
-                }),
-              ],
-            }),
+              (route) => [route("/settings")],
+            ),
+            group("billing", {}, (route) => [
+              route("/invoices", {
+                load: ({ parent }) => {
+                  expectTypeOf(parent).toEqualTypeOf<{ org: number }>();
+                },
+              }),
+            ]),
+            group("plans", { load: () => "plans" as const }, (route) => [
+              route("/compare", {
+                load: ({ parent }) => {
+                  expectTypeOf(parent).toEqualTypeOf<"plans">();
+                },
+              }),
+            ]),
+            route("/archive", { load: () => undefined }, (route) => [
+              route("/old", {
+                load: ({ parent }) => {
+                  expectTypeOf(parent).toEqualTypeOf<undefined>();
+                },
+              }),
+            ]),
           ],
-        }),
+        ),
         route("/top", {
           load: ({ parent }) => {
             expectTypeOf(parent).toEqualTypeOf<undefined>();
@@ -405,54 +419,98 @@ describe("parent data", () => {
     });
   });
 
-  it("rejects a `load` that takes its context after `children`, whose `parent` it cannot type", () => {
-    const rejected = (): void => {
-      route("/orgs/:org", {
-        load: () => 1,
-        children: (route) => [
-          route("/projects", {
-            children: (route) => [
-              route("/:id", {
-                load: ({ parent }) => {
-                  // The grandparent's: checking `children` first fixed `/projects` as having no `load`.
-                  expectTypeOf(parent).toEqualTypeOf<number>();
-                },
-              }),
-            ],
-            // @ts-expect-error -- Not assignable to `(context) => WriteLoadBeforeChildren`.
-            load: ({ signal }) => (signal.aborted ? "aborted" : "projects"),
-          }),
-        ],
-      });
-      // Without the context, `load` is inferred before `children` whatever their order.
-      route("/teams", {
-        children: (route) => [
+  it("types `parent` from a `load` that takes its context, since the children are an argument of their own", () => {
+    const typed = (): void => {
+      route("/orgs/:org", { load: () => 1 }, (route, group) => [
+        route("/projects", { load: ({ signal }) => (signal.aborted ? "aborted" : "projects") }, (route) => [
           route("/:id", {
             load: ({ parent }) => {
               expectTypeOf(parent).toEqualTypeOf<string>();
             },
           }),
-        ],
-        load: () => "teams",
-      });
+        ]),
+        group("admin", { load: ({ params }) => ({ org: params.org }) }, (route) => [
+          route("/members", {
+            load: ({ parent }) => {
+              expectTypeOf(parent).toEqualTypeOf<{ org: string }>();
+            },
+          }),
+        ]),
+      ]);
     };
-    expectTypeOf(rejected).toBeFunction();
+    expectTypeOf(typed).toBeFunction();
+  });
+
+  it("types children built apart from their parent through RouteBuilderFor and GroupBuilderFor", () => {
+    interface Org {
+      readonly name: string;
+    }
+    interface OrgRoute {
+      readonly pattern: "/orgs/:org";
+      readonly search: { readonly q: string };
+      readonly data: Promise<Org>;
+    }
+    const orgRoutes = (route: RouteBuilderFor<OrgRoute>, group: GroupBuilderFor<OrgRoute>) => [
+      route("/projects/:id", {
+        load: ({ params, search, parent }) => {
+          expectTypeOf(params.org).toEqualTypeOf<string>();
+          expectTypeOf(params.id).toEqualTypeOf<string>();
+          expectTypeOf(search.q).toEqualTypeOf<string>();
+          expectTypeOf(parent).toEqualTypeOf<Promise<Org>>();
+        },
+      }),
+      group("admin", {}, (route) => [route("/members")]),
+    ];
+    // Passed through an arrow, so TypeScript checks it after inferring the options: passed as is, it would be
+    // checked before the context-sensitive `search` and `load` are, against a parent with neither.
+    const orgs = route(
+      "/orgs/:org",
+      {
+        search: (query) => ({ q: query.get("q") ?? "" }),
+        load: async ({ params }): Promise<Org> => ({ name: params.org }),
+      },
+      (route, group) => orgRoutes(route, group),
+    );
+    const app = createRouter({ routes: [orgs] });
+    app.href("/orgs/:org/projects/:id", { params: { org: "a", id: "1" } });
+    app.href("/orgs/:org/members", { params: { org: "a" } });
+
+    const parsed = (route: RouteBuilderFor<{ pattern: "/users/:id"; parsedParams: { readonly id: number } }>) => [
+      route("/posts", {
+        load: ({ params }) => {
+          expectTypeOf(params.id).toEqualTypeOf<number>();
+        },
+      }),
+    ];
+    route("/users/:id", { params: ({ id }) => ({ id: Number(id) }) }, (route) => parsed(route));
+
+    const wrong = (route: RouteBuilderFor<{ pattern: "/orgs/:org"; data: Promise<number> }>) => [route("/x")];
+    route("/orgs/:org", { load: async (): Promise<Org> => ({ name: "Coden" }) }, (route) =>
+      // @ts-expect-error -- A builder for another parent's data cannot build these children.
+      wrong(route),
+    );
   });
 });
 
 describe("groups", () => {
   const grouped = createRouter({
     routes: [
-      route("/orgs/:org", {
-        search: (query) => ({ q: query.get("q") ?? "" }),
-        children: (route, group) => [
+      route(
+        "/orgs/:org",
+        {
+          search: (query) => ({ q: query.get("q") ?? "" }),
+        },
+        (route, group) => [
           route("/"),
-          group("auth", {
-            guard: ({ params, search }) => {
-              expectTypeOf(params.org).toEqualTypeOf<string>();
-              expectTypeOf(search).toEqualTypeOf<{ readonly q: string }>();
+          group(
+            "auth",
+            {
+              guard: ({ params, search }) => {
+                expectTypeOf(params.org).toEqualTypeOf<string>();
+                expectTypeOf(search).toEqualTypeOf<{ readonly q: string }>();
+              },
             },
-            children: (route) => [
+            (route) => [
               route("/settings", {
                 load: ({ params, search }) => {
                   expectTypeOf(params.org).toEqualTypeOf<string>();
@@ -461,10 +519,10 @@ describe("groups", () => {
                 },
               }),
             ],
-          }),
+          ),
         ],
-      }),
-      group("public", { children: (route) => [route("/about")] }),
+      ),
+      group("public", {}, (route) => [route("/about")]),
     ],
   });
   type Grouped = typeof grouped;
@@ -492,7 +550,7 @@ describe("groups", () => {
   it("takes no URL options on a group, and requires its children", () => {
     const rejected = (): void => {
       // @ts-expect-error -- A group owns no URL, so it has no search values.
-      group("a", { search: (query: URLSearchParams) => ({ q: query.get("q") }), children: () => [] });
+      group("a", { search: (query: URLSearchParams) => ({ q: query.get("q") }) }, () => []);
       // @ts-expect-error -- A group must have children.
       group("b", {});
     };
@@ -504,7 +562,7 @@ describe("contract", () => {
   it("rejects `children` given as a list", () => {
     const rejected = (): void => {
       // @ts-expect-error -- `children` is a function of `route`.
-      route("/a", { children: [route("/b")] });
+      route("/a", {}, [route("/b")]);
     };
     expectTypeOf(rejected).toBeFunction();
   });
@@ -579,16 +637,29 @@ afterAll(() => {
 // A registered router changes the types of every file in a program, so it is checked in a program of its own.
 const registered = (router: string, react: string): string => `import { expectTypeOf } from "vitest";
 import { createRouter, route, type RouterLocation } from ${JSON.stringify(router)};
-import { Link, useNavigate, useRoute } from ${JSON.stringify(react)};
+import { use } from "react";
+import { Link, lazyRoute, useNavigate, useRoute } from ${JSON.stringify(react)};
+
+// Components whose return type depends on the registered router's data, which typed as a component made
+// \`typeof router\` circular.
+function NoteList() {
+  const notes = use(useRoute("/notes").data);
+  return notes.map((note) => <p key={note.id}>{note.title}</p>);
+}
+const Count = () => use(useRoute("/notes").data).length;
 
 export const router = createRouter({
   routes: [
-    route("/", {
-      children: (route, group) => [
-        route("/notes", { action: async () => ({ saved: true }) }),
-        group("auth", { children: (route) => [route("/settings")] }),
-      ],
-    }),
+    route("/", {}, (route, group) => [
+      route("/notes", {
+        load: async () => [{ id: "a", title: "A" }],
+        action: async () => ({ saved: true }),
+        component: NoteList,
+        outlets: { count: Count },
+      }),
+      route("/archive", { ...lazyRoute(() => import("./archive")) }),
+      group("auth", {}, (route) => [route("/settings")]),
+    ]),
   ],
 });
 
@@ -618,11 +689,21 @@ export const Notes = () => {
 };
 `;
 
+// A lazily loaded route module whose component reads the registered router.
+const archive = (react: string): string => `import { use } from "react";
+import { useRoute } from ${JSON.stringify(react)};
+
+export default function Archive() {
+  return use(useRoute("/notes").data).map((note) => <p key={note.id}>{note.title}</p>);
+}
+`;
+
 describe("registered router", () => {
   it("types hooks, links, and state through Register", { timeout: 60_000 }, () => {
     const source = (path: string): string => fileURLToPath(new URL(path, import.meta.url)).replaceAll("\\", "/");
     const file = join(directory, "app.tsx");
     writeFileSync(file, registered(source("./index"), source("./react")));
+    writeFileSync(join(directory, "archive.tsx"), archive(source("./react")));
     const config = ts.getParsedCommandLineOfConfigFile(
       fileURLToPath(new URL("../tsconfig.src.json", import.meta.url)),
       {},

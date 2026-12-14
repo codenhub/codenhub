@@ -40,11 +40,9 @@ describe("notFound", () => {
 describe("route", () => {
   it("calls its children function once, with route and group, and keeps the list it returns", () => {
     const calls: unknown[][] = [];
-    const parent = route("/a", {
-      children: (...args) => {
-        calls.push(args);
-        return [route("/b")];
-      },
+    const parent = route("/a", {}, (...args) => {
+      calls.push(args);
+      return [route("/b")];
     });
     expect(calls).toEqual([[route, group]]);
     expect(parent.options.children?.map((child: AnyRoute) => child.pattern)).toEqual(["/b"]);
@@ -54,7 +52,7 @@ describe("route", () => {
     expect(
       failure(() =>
         // @ts-expect-error -- `children` is a function of `route`.
-        route("/a", { children: [route("/b")] }),
+        route("/a", {}, [route("/b")]),
       ),
     ).toEqual({
       code: "router.invalid_route",
@@ -67,7 +65,7 @@ describe("route", () => {
     expect(
       failure(() =>
         // @ts-expect-error -- `children` returns routes.
-        route("/a", { children: () => route("/b") }),
+        route("/a", {}, () => route("/b")),
       ).code,
     ).toBe("router.invalid_route");
   });
@@ -75,7 +73,7 @@ describe("route", () => {
 
 describe("group", () => {
   it("is a level named `(name)` with its children, which isGroup tells from a route", () => {
-    const auth = group("auth", { children: (route) => [route("/settings")] });
+    const auth = group("auth", {}, (route) => [route("/settings")]);
     expect(auth.pattern).toBe("(auth)");
     expect((auth as unknown as Record<typeof GROUP, string>)[GROUP]).toBe("auth");
     expect(isGroup(auth)).toBe(true);
@@ -84,11 +82,11 @@ describe("group", () => {
   });
 
   it.each(["", "a b", "a/b", "(a)", "a:b"])("rejects the name %j", (name) => {
-    expect(failure(() => group(name, { children: () => [route("/a")] })).code).toBe("router.invalid_route");
+    expect(failure(() => group(name, {}, () => [route("/a")])).code).toBe("router.invalid_route");
   });
 
   it("accepts letters, digits, `_`, `.`, and `-` in a name", () => {
-    expect(group("Admin_2.x-y", { children: () => [route("/a")] }).pattern).toBe("(Admin_2.x-y)");
+    expect(group("Admin_2.x-y", {}, () => [route("/a")]).pattern).toBe("(Admin_2.x-y)");
   });
 
   it("requires children, as a function", () => {
@@ -101,14 +99,14 @@ describe("group", () => {
     expect(
       failure(() =>
         // @ts-expect-error -- `children` is a function of `route`.
-        group("auth", { children: [route("/a")] }),
+        group("auth", {}, [route("/a")]),
       ).code,
     ).toBe("router.invalid_route");
   });
 
   it.each(["search", "params", "action", "notFound"])("rejects `%s`, which belongs to a route with a path", (key) => {
-    const options = { [key]: () => ({}), children: () => [route("/a")] };
-    expect(failure(() => group("auth", options as never))).toEqual({
+    const options = { [key]: () => ({}) };
+    expect(failure(() => group("auth", options as never, () => [route("/a")]))).toEqual({
       code: "router.invalid_route",
       message: `Group "auth" cannot have "${key}", which belongs to a route with a path.`,
     });
@@ -116,14 +114,14 @@ describe("group", () => {
 
   it("is rejected by createRouter when two share a name, or when it has no routes", () => {
     const twice = [
-      group("auth", { children: (route) => [route("/a")] }),
-      route("/b", { children: (_route, group) => [group("auth", { children: (route) => [route("/c")] })] }),
+      group("auth", {}, (route) => [route("/a")]),
+      route("/b", {}, (_route, group) => [group("auth", {}, (route) => [route("/c")])]),
     ];
     expect(failure(() => compileRoutes(twice))).toEqual({
       code: "router.invalid_route",
       message: 'Two groups are named "auth".',
     });
-    expect(failure(() => compileRoutes([group("empty", { children: () => [] })]))).toEqual({
+    expect(failure(() => compileRoutes([group("empty", {}, () => [])]))).toEqual({
       code: "router.invalid_route",
       message: 'Group "empty" has no routes.',
     });

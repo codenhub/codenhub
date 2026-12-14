@@ -1,7 +1,8 @@
 // Link behavior without a framework: how a link relates to the router's state, the attributes that show it, and
 // preloading on intent or in the viewport.
 import { isEqual } from "./equal";
-import { getInternals } from "./internal";
+import { getInternals, isSameOrigin } from "./internal";
+import { groupQuery } from "./search";
 import type { AnyRouter, RouterLocation, RouterState } from "./types";
 
 /** How a link relates to the router's state. */
@@ -42,11 +43,11 @@ const NONE: LinkState = { current: false, active: false, pending: false };
 
 /**
  * The app URL of a link's href, or `null` when the href is not the router's: unparsable, on another origin than
- * `origin`, or outside `basePath`.
+ * `page`, or outside `basePath`.
  */
-export const appUrlOf = (router: AnyRouter, href: string, origin: string): URL | null => {
+export const appUrlOf = (router: AnyRouter, href: string, page: URL): URL | null => {
   const url = getInternals(router).codec().fromHref(href);
-  if (!url || url.origin !== origin) {
+  if (!url || !isSameOrigin(url, page)) {
     return null;
   }
   const base = router.basePath;
@@ -117,12 +118,16 @@ const sameSearch = (
     return false;
   }
   // The href leaves out default values, so every value the route reads is compared, not only the query's.
-  const keys = new Set([...Object.keys(parsed), ...target.searchParams.keys()]);
-  return [...keys].every((key) =>
-    Object.hasOwn(parsed, key)
-      ? isEqual(parsed[key], shown[key])
-      : isEqual(target.searchParams.getAll(key), location.searchParams.getAll(key)),
-  );
+  const linked = groupQuery(target.searchParams);
+  let current: Map<string, string[]> | undefined;
+  const keys = new Set([...Object.keys(parsed), ...linked.keys()]);
+  return [...keys].every((key) => {
+    if (Object.hasOwn(parsed, key)) {
+      return isEqual(parsed[key], shown[key]);
+    }
+    current ??= groupQuery(location.searchParams);
+    return isEqual(linked.get(key) ?? [], current.get(key) ?? []);
+  });
 };
 
 /**
@@ -136,7 +141,7 @@ export const linkStateAt = (
   options?: { readonly matchSearch?: boolean | undefined },
 ): LinkState => {
   const reference = location ?? pending?.location;
-  const target = reference ? appUrlOf(router, href, reference.url.origin) : null;
+  const target = reference ? appUrlOf(router, href, reference.url) : null;
   if (!target) {
     return NONE;
   }
@@ -145,7 +150,7 @@ export const linkStateAt = (
     !matchSearch || sameSearch(router, target, loc, searchOf(router, loc.url, shown));
   let current = false;
   let active = false;
-  if (location && location.url.origin === target.origin) {
+  if (location && isSameOrigin(location.url, target)) {
     const path = pathLinkState(location.url.pathname, target.pathname, router.basePath || "/");
     active = path.active && matchesSearch(location, matches);
     current = active && path.current;
@@ -153,7 +158,7 @@ export const linkStateAt = (
   const going = pending?.location;
   const isPending =
     !!going &&
-    going.url.origin === target.origin &&
+    isSameOrigin(going.url, target) &&
     isEqual(pageSegments(target.pathname), pageSegments(going.url.pathname)) &&
     matchesSearch(going);
   return current || active || isPending ? { current, active, pending: isPending } : NONE;

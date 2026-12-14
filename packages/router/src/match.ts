@@ -274,3 +274,34 @@ export function compileRoutes(routes: readonly AnyRoute[]): RouteTable {
     },
   };
 }
+
+// Everything compiling a tree reads, in order: its routes, child arrays, and the options compiling reads from them.
+// Options are mutable objects, so each one compiling reads is listed, not only the object holding it.
+const partsOf = (routes: readonly AnyRoute[], parts: unknown[] = []): unknown[] => {
+  parts.push(routes, routes.length);
+  for (const route of routes) {
+    const { options } = route;
+    parts.push(route, route.pattern, options, options.children, options.params, options.search);
+    if (options.children) {
+      partsOf(options.children, parts);
+    }
+  }
+  return parts;
+};
+
+const compiled = new WeakMap<readonly AnyRoute[], { readonly parts: unknown[]; readonly table: RouteTable }>();
+
+/**
+ * {@link compileRoutes}, compiled once per route array, so a server that builds a router per request does not
+ * compile the same tree each time. An array changed since, or a route in it, is compiled again.
+ */
+export function routeTableOf(routes: readonly AnyRoute[]): RouteTable {
+  const parts = partsOf(routes);
+  const cached = compiled.get(routes);
+  if (cached && cached.parts.length === parts.length && cached.parts.every((part, index) => part === parts[index])) {
+    return cached.table;
+  }
+  const table = compileRoutes(routes);
+  compiled.set(routes, { parts, table });
+  return table;
+}

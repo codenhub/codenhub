@@ -8,7 +8,7 @@ An app with more than one screen needs URLs that mean something: `/notes/groceri
 
 `@codenhub/router` does that work. You declare routes once, as a typed tree, and TypeScript then checks every link and every `navigate` call against it: a typo in a path or a missing `:id` is a compile error, not a 404 in production. The browser's Navigation API does the heavy lifting (it intercepts clicks on plain `<a>` elements and restores scroll and focus), so the router mostly gets to take the credit. Where a browser or webview lacks that API, the router loads a small History API fallback on its own. The same routes render on a server, in React or as plain HTML strings.
 
-The core is about 21.9 kB gzipped, and the React bindings add about 7.2 kB. The History API fallback, loaded only where it is needed, is about 5.0 kB.
+A React app that uses `createRouter`, `route`, `RouterProvider`, `Link`, `Outlet`, and a few hooks downloads about 22 kB gzipped of the router up front, about 17 kB of it the core. The History API fallback, about 5 kB more, is downloaded only by browsers without the Navigation API.
 
 ## Setup
 
@@ -43,12 +43,7 @@ const Notes = () => <h1>All notes</h1>;
 const NotFound = () => <h1>Page not found</h1>;
 
 const router = createRouter({
-  routes: [
-    route("/", {
-      component: Layout,
-      children: (route) => [route("/", { component: Home }), route("/notes", { component: Notes }), route("/*", { component: NotFound, notFound: true })],
-    }),
-  ],
+  routes: [route("/", { component: Layout }, (route) => [route("/", { component: Home }), route("/notes", { component: Notes }), route("/*", { component: NotFound, notFound: true })])],
 });
 
 declare module "@codenhub/router" {
@@ -60,7 +55,7 @@ declare module "@codenhub/router" {
 createRoot(document.querySelector("#root")!).render(<RouterProvider router={router} />);
 ```
 
-`RouterProvider` starts the router, renders the layout, and renders the matching page where the layout puts `<Outlet />`. `children` is a function that receives `route`, typed for that parent, so each child knows its parent's params and data. The `/*` route catches every path the others do not match, and `notFound: true` tells a server rendering the page to answer 404. Without it, a URL no route matches is left to the server. The `Register` declaration is what makes `<Link to="/nots">` a type error. Declare it once, next to the router.
+`RouterProvider` starts the router, renders the layout, and renders the matching page where the layout puts `<Outlet />`. A route's children, the argument after its options, are a function that receives `route`, typed for that parent, so each child knows its parent's params and data. The `/*` route catches every path the others do not match, and `notFound: true` tells a server rendering the page to answer 404. Without it, a URL no route matches is left to the server. The `Register` declaration is what makes `<Link to="/nots">` a type error. Declare it once, next to the router.
 
 ## Requirements
 

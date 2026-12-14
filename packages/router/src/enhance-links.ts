@@ -28,8 +28,8 @@ export function enhanceLinks(router: AnyRouter, root?: ParentNode & Node): () =>
       return null;
     }
     const { location, pending } = router.getState();
-    const origin = (location ?? pending?.location)?.url.origin ?? new URL(document.baseURI).origin;
-    return appUrlOf(router, href, origin);
+    const page = (location ?? pending?.location)?.url ?? new URL(document.baseURI);
+    return appUrlOf(router, href, page);
   };
 
   // Once per href per link, so pointing at a link again does not run its routes' preloads again.

@@ -1,6 +1,7 @@
 // lazyRoute: a route component in its own module, loaded on navigation or link intent.
-import { lazy, type ComponentType } from "react";
+import { lazy } from "react";
 
+import { componentOf } from "./react-component";
 import type { LazyRoute } from "./react-types";
 
 // When the app last reloaded for a missing module, so a module that is missing in the page the reload opened too
@@ -37,9 +38,9 @@ const reloadForMissingModule = (): boolean => {
  * route("/settings", { ...lazyRoute(() => import("./settings")) });
  * ```
  */
-export function lazyRoute(importer: () => Promise<{ default: ComponentType }>): LazyRoute {
-  let loading: Promise<{ default: ComponentType }> | undefined;
-  const importOnce = async (): Promise<{ default: ComponentType }> => {
+export function lazyRoute(importer: () => Promise<{ default: unknown }>): LazyRoute {
+  let loading: Promise<{ default: unknown }> | undefined;
+  const importOnce = async (): Promise<{ default: unknown }> => {
     try {
       return await importer();
     } catch (error) {
@@ -49,11 +50,12 @@ export function lazyRoute(importer: () => Promise<{ default: ComponentType }>): 
     }
   };
   // Shared by preload and the component.
-  const load = (): Promise<{ default: ComponentType }> => (loading ??= importOnce());
+  const load = (): Promise<{ default: unknown }> => (loading ??= importOnce());
   return {
     component: lazy(async () => {
+      let module: { default: unknown };
       try {
-        return await load();
+        module = await load();
       } catch (error) {
         if (reloadForMissingModule()) {
           // The page is going away; keep showing the current one until it does.
@@ -61,6 +63,8 @@ export function lazyRoute(importer: () => Promise<{ default: ComponentType }>): 
         }
         throw error;
       }
+      // Outside the import's handling: a module that loaded but exports no component is not cured by a reload.
+      return { default: componentOf(module.default, "The default export of a lazyRoute module") };
     }),
     preload: load,
   };

@@ -26,6 +26,7 @@ import * as React from "react";
 import { streamsSlot, loadEntry, scriptBody, stateEntry } from "./hydration";
 import { getInternals, type RenderSnapshot, type Serializer, type SlotView } from "./internal";
 import { pageSegments } from "./link";
+import { componentOf } from "./react-component";
 import {
   LevelContext,
   PathnameContext,
@@ -196,21 +197,45 @@ const withFallbacks = (
     : suspended;
 };
 
+// Throws while rendering, so an invalid route component reaches its route's error boundary, not the parent's.
+function Rethrow({ error }: { readonly error: unknown }): never {
+  throw error;
+}
+
+// The element of `value` checked as a component, or one that throws why it is not one.
+const checkedElementOf = (value: unknown, what: string): ReactElement => {
+  try {
+    return elementOf(componentOf(value, what));
+  } catch (error) {
+    return createElement(Rethrow, { error });
+  }
+};
+
 const renderMatch = (
   router: AnyRouter,
   location: RouterLocation,
   match: RouteMatch,
   index: number,
-  component: ComponentType,
+  element: ReactElement,
   isRoute: boolean,
-): ReactNode =>
-  createElement(LevelContext, { value: index }, withFallbacks(router, location, match, elementOf(component), isRoute));
+): ReactNode => createElement(LevelContext, { value: index }, withFallbacks(router, location, match, element, isRoute));
 
 const renderLevel = (router: AnyRouter, view: RouteView | null, index: number): ReactNode => {
   const match = view?.matches[index];
-  return view && match
-    ? renderMatch(router, view.location, match, index, match.route.options.component ?? Outlet, true)
-    : null;
+  if (!view || !match) {
+    return null;
+  }
+  const { component } = match.route.options;
+  return renderMatch(
+    router,
+    view.location,
+    match,
+    index,
+    component === undefined
+      ? elementOf(Outlet)
+      : checkedElementOf(component, `The component of route "${match.pattern}"`),
+    true,
+  );
 };
 
 // The named slot an `<Outlet name>` at `level` shows: the deepest level's, up to the outlet's own.
@@ -222,8 +247,9 @@ const renderSlot = (router: AnyRouter, view: RouteView | null, level: number, na
     const match = view.matches[index];
     const outlets = match?.route.options.outlets;
     const slot = outlets && Object.hasOwn(outlets, name) ? outlets[name] : undefined;
-    if (match && slot) {
-      return renderMatch(router, view.location, match, index, slot, false);
+    if (match && slot !== undefined) {
+      const element = checkedElementOf(slot, `Outlet "${name}" of route "${match.pattern}"`);
+      return renderMatch(router, view.location, match, index, element, false);
     }
   }
   return null;

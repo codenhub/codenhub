@@ -53,13 +53,7 @@ afterEach(() => {
 });
 
 const routes = [
-  route("/", {
-    children: (route) => [
-      route("/"),
-      route("/users", { children: (route) => [route("/"), route("/:id")] }),
-      route("/about"),
-    ],
-  }),
+  route("/", {}, (route) => [route("/"), route("/users", {}, (route) => [route("/"), route("/:id")]), route("/about")]),
 ];
 
 // A router started on `url`, once its first state is in, with `router.preload` recorded.
@@ -212,6 +206,19 @@ describe("enhanceLinks", () => {
       anchor.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
     }
     expect(preloaded()).toEqual(["https://app.test/app/users"]);
+  });
+
+  it("ignores links to another opaque origin on a tauri://localhost page", async () => {
+    const { router, preloaded } = await startAt("tauri://localhost/users");
+    const anchors = links(
+      '<a href="javascript:/users">a</a><a href="tauri://elsewhere/users">b</a><a href="/users">c</a>',
+    );
+    enhance(router);
+    expect(states(anchors)).toEqual(["", "", "aria-current data-active"]);
+    for (const anchor of anchors) {
+      anchor.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+    }
+    expect(preloaded()).toEqual(["tauri://localhost/users"]);
   });
 
   it("removes everything once stopped", async () => {

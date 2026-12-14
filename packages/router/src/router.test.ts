@@ -18,10 +18,13 @@ vi.mock("./history-navigation", () => ({ createHistoryNavigation: historyFactory
 
 const routes = [
   route("/", {}),
-  route("/users", {
-    search: (params) => ({ q: params.get("q") ?? "" }),
-    children: (route) => [route("/"), route("/:id", { search: (params) => ({ tab: params.get("tab") ?? "profile" }) })],
-  }),
+  route(
+    "/users",
+    {
+      search: (params) => ({ q: params.get("q") ?? "" }),
+    },
+    (route) => [route("/"), route("/:id", { search: (params) => ({ tab: params.get("tab") ?? "profile" }) })],
+  ),
   route("/broken", {
     search: (): Record<string, never> => {
       throw new Error("bad search");
@@ -91,6 +94,53 @@ describe("createRouter", () => {
     void navigation.navigate("/users/1");
     expect(navigation.loads).toEqual(["https://app.test/users/1"]);
     expect(states).toEqual([]);
+  });
+});
+
+describe("routers built from one route array", () => {
+  it("share one compiled route table and keep their own state", async () => {
+    const tree = [route("/"), route("/users/:id")];
+    const first = setup({ routes: tree });
+    const second = setup({ routes: tree });
+    expect(getInternals(first.router).table).toBe(getInternals(second.router).table);
+    first.start();
+    second.start();
+    await first.router.navigate("/users/:id" as never, { params: { id: "1" } } as never);
+    expect(first.router.getState().location?.pathname).toBe("/users/1");
+    expect(second.router.getState().location?.pathname).toBe("/");
+  });
+
+  it("compiles the array again once a route was added to it", () => {
+    const tree: AnyRoute[] = [route("/")];
+    createRouter({ routes: tree });
+    tree.push(route("/later"));
+    expect(createRouter({ routes: tree }).match("/later")).toHaveLength(1);
+  });
+
+  it("compiles the array again once a route deeper in it changed", () => {
+    let children: AnyRoute[] = [];
+    const tree = [route("/a", {}, (route) => (children = [route("/b")]))];
+    createRouter({ routes: tree });
+    children.push(route("/c"));
+    expect(createRouter({ routes: tree }).match("/a/c")).toHaveLength(2);
+  });
+
+  it("compiles the array again once a route's params option was replaced", () => {
+    const options: { params?: (params: { id: string }) => { id: number } | null } = {};
+    const tree = [route("/users/:id", options)];
+    expect(createRouter({ routes: tree }).match("/users/abc")).toHaveLength(1);
+    options.params = ({ id }) => (/^\d+$/.test(id) ? { id: Number(id) } : null);
+    const router = createRouter({ routes: tree });
+    expect(router.match("/users/abc")).toEqual([]);
+    expect(router.match("/users/123")?.[0]?.params).toEqual({ id: 123 });
+  });
+
+  it("compiles the array again once a route's search option was added", () => {
+    const options: { search?: (query: unknown) => object } = {};
+    const tree = [route("/a", {}, (route) => [route("/", options)])];
+    createRouter({ routes: tree });
+    options.search = () => ({});
+    expect(() => createRouter({ routes: tree })).toThrow(RouterError);
   });
 });
 
@@ -226,10 +276,7 @@ describe("intercepting navigations", () => {
     const router = createRouter({
       routes: [
         route("/"),
-        route("/users", {
-          load: () => void navigation.navigate("/"),
-          children: (route) => [route("/:id", { load: child })],
-        }),
+        route("/users", { load: () => void navigation.navigate("/") }, (route) => [route("/:id", { load: child })]),
       ],
       navigation: asNavigation(navigation),
     });
@@ -796,6 +843,28 @@ describe("block", () => {
     expect(navigation.historyUrls).toEqual(["https://app.test/"]);
   });
 
+  it("clears the held navigation when the blocker holding it is removed and the others let it through", async () => {
+    const { router, start } = setup();
+    start();
+    const offHolding = router.block(() => true);
+    router.block(() => false);
+    await router.navigate("/users").catch(() => {});
+    expect(router.getState().blocked).not.toBeNull();
+    offHolding();
+    expect(router.getState().blocked).toBeNull();
+  });
+
+  it("keeps the held navigation when a blocker that still holds it remains", async () => {
+    const { router, start } = setup();
+    start();
+    const offFirst = router.block(() => true);
+    router.block((destination) => destination?.pathname === "/users");
+    await router.navigate("/users").catch(() => {});
+    const held = router.getState().blocked;
+    offFirst();
+    expect(router.getState().blocked).toBe(held);
+  });
+
   it("lets a navigation through when the blocker returns false", async () => {
     const { navigation, router, start } = setup();
     start();
@@ -1160,11 +1229,7 @@ describe("replaying a held navigation", () => {
 
 describe("guard", () => {
   const guarded = (guard: () => void | Promise<void>) =>
-    [
-      route("/", {}),
-      route("/login", {}),
-      route("/admin", { guard, children: (route) => [route("/"), route("/:id")] }),
-    ] as const;
+    [route("/", {}), route("/login", {}), route("/admin", { guard }, (route) => [route("/"), route("/:id")])] as const;
 
   const toLogin = (): never => {
     throw redirect("/login" as never);
@@ -1240,11 +1305,14 @@ describe("guard", () => {
   it("shows the route when every guard returns, asking parents first with each one's params", async () => {
     const calls: string[] = [];
     const tree = [
-      route("/teams/:team", {
-        guard: ({ params }) => {
-          calls.push(`team ${params.team}`);
+      route(
+        "/teams/:team",
+        {
+          guard: ({ params }) => {
+            calls.push(`team ${params.team}`);
+          },
         },
-        children: (route) => [
+        (route) => [
           route("/:member", {
             guard: async ({ params, search }) => {
               calls.push(`member ${params.team}/${params.member} ${JSON.stringify(search)}`);
@@ -1252,7 +1320,7 @@ describe("guard", () => {
             search: (query) => ({ tab: query.get("tab") ?? "bio" }),
           }),
         ],
-      }),
+      ),
     ] as const;
     const { router, start } = setup({ routes: tree, url: "https://app.test/" });
     start();
@@ -1314,19 +1382,22 @@ describe("preload", () => {
     const never = new Promise(() => {});
     const tree = [
       route("/", {}),
-      route("/users", {
-        preload: ({ location }) => {
-          calls.push(`users ${location.pathname}`);
-          return never;
+      route(
+        "/users",
+        {
+          preload: ({ location }) => {
+            calls.push(`users ${location.pathname}`);
+            return never;
+          },
         },
-        children: (route) => [
+        (route) => [
           route("/:id", {
             preload: ({ params, signal }) => {
               calls.push(`user ${params.id} ${signal.aborted}`);
             },
           }),
         ],
-      }),
+      ),
     ] as const;
     const { router, start } = setup({ routes: tree });
     start();
@@ -1373,6 +1444,71 @@ describe("preload", () => {
   });
 });
 
+describe("router.preload and guards", () => {
+  it.each([
+    [
+      "a guard that redirects",
+      () => {
+        throw redirect("/" as never);
+      },
+    ],
+    ["a guard that falls through with notFound()", notFound],
+  ])("starts no load at or below %s, but runs the preload hooks", async (_, guard) => {
+    const load = vi.fn();
+    const preload = vi.fn();
+    const fallback = vi.fn();
+    const guardSpy = vi.fn(guard);
+    const tree = [
+      route("/", { load: () => "root" }, (route) => [route("/")]),
+      route("/:slug", { guard: guardSpy, load, preload }),
+      route("/*", { load: fallback }),
+    ];
+    const { router } = setup({ routes: tree, url: "https://app.test/elsewhere/deep" });
+    router.preload("/admin" as never);
+    await setImmediate();
+    expect(guardSpy).not.toHaveBeenCalled();
+    expect(load).not.toHaveBeenCalled();
+    expect(fallback).not.toHaveBeenCalled();
+    expect(preload).toHaveBeenCalledOnce();
+  });
+
+  it("starts the loads of the levels above the first guarded one", async () => {
+    const layout = vi.fn(() => "layout");
+    const load = vi.fn();
+    const tree = [
+      route("/", {}),
+      route("/app", { load: layout }, (route) => [
+        route("/admin", {
+          guard: () => {
+            throw redirect("/" as never);
+          },
+          load,
+        }),
+      ]),
+    ];
+    const { router } = setup({ routes: tree });
+    router.preload("/app/admin" as never);
+    expect(layout).toHaveBeenCalledOnce();
+    expect(load).not.toHaveBeenCalled();
+  });
+
+  it("starts loads below a guard that passed for the page on screen with the inputs it read unchanged", async () => {
+    const guard = vi.fn(({ params }: { params: { team: string } }) => {
+      void params.team;
+    });
+    const load = vi.fn();
+    const tree = [route("/", {}), route("/t/:team", { guard }, (route) => [route("/a"), route("/b", { load })])];
+    const { router, start } = setup({ routes: tree, url: "https://app.test/t/1/a" });
+    start();
+    await vi.waitFor(() => expect(router.getState().matches).toHaveLength(2));
+    router.preload("/t/1/b" as never);
+    expect(load).toHaveBeenCalledOnce();
+    router.preload("/t/2/b" as never);
+    expect(load).toHaveBeenCalledOnce();
+    expect(guard).toHaveBeenCalledOnce();
+  });
+});
+
 describe("load", () => {
   it("starts each level's load when a navigation enters it, and keeps the result on the match", async () => {
     const tree = [
@@ -1403,7 +1539,7 @@ describe("load", () => {
     const child = vi.fn(({ params }: { params: { id: string } }) => params.id);
     const tree = [
       route("/", {}),
-      route("/users", { load: layout, children: (route) => [route("/:id", { load: child })] }),
+      route("/users", { load: layout }, (route) => [route("/:id", { load: child })]),
     ] as const;
     const { router, start, navigation } = setup({ routes: tree });
     start();
@@ -1649,13 +1785,30 @@ describe("guard after a newer navigation", () => {
 describe("leaving default values out of a URL", () => {
   it("keeps a value a parent reads differently from the child that overrides it", () => {
     const tree = [
-      route("/p", {
-        search: (query) => ({ page: Number(query.get("page") ?? "1") }),
-        children: (route) => [route("/c", { search: (query) => ({ page: query.get("page") ?? "child" }) })],
-      }),
+      route(
+        "/p",
+        {
+          search: (query) => ({ page: Number(query.get("page") ?? "1") }),
+        },
+        (route) => [route("/c", { search: (query) => ({ page: query.get("page") ?? "child" }) })],
+      ),
     ] as const;
     const router = createRouter({ routes: tree });
     expect(router.href("/p/c", { search: { page: "2" } })).toBe("/p/c?page=2");
+  });
+
+  it("leaves out a default that depends on another key's value", () => {
+    const tree = [
+      route("/l", {
+        search: (query) => {
+          const view = query.get("view") ?? "list";
+          return { view, sort: query.get("sort") ?? (view === "grid" ? "name" : "date") };
+        },
+      }),
+    ] as const;
+    const router = createRouter({ routes: tree });
+    expect(router.href("/l", { search: { view: "grid", sort: "name" } })).toBe("/l?view=grid");
+    expect(router.href("/l", { search: { view: "list", sort: "name" } })).toBe("/l?sort=name");
   });
 
   it("keeps every value when a search function throws after an earlier value was found to be a default", () => {
@@ -1686,11 +1839,14 @@ describe("leaving default values out of a URL", () => {
 
   it("reads the defaults of the page a pattern opens, not of a layout with the same pattern", () => {
     const tree = [
-      route("/x", { children: (route) => [route("/a", { search: (query) => ({ q: query.get("q") ?? "x" }) })] }),
-      route("/x/a", {
-        search: (query) => ({ q: query.get("q") ?? "y" }),
-        children: (route) => [route("/b")],
-      }),
+      route("/x", {}, (route) => [route("/a", { search: (query) => ({ q: query.get("q") ?? "x" }) })]),
+      route(
+        "/x/a",
+        {
+          search: (query) => ({ q: query.get("q") ?? "y" }),
+        },
+        (route) => [route("/b")],
+      ),
     ] as const;
     const router = createRouter({ routes: tree });
     expect(router.href("/x/a", { search: { q: "y" } })).toBe("/x/a?q=y");
@@ -1900,10 +2056,13 @@ describe("invalidate", () => {
 describe("children built from their parent", () => {
   it("builds the same tree as a list of children", () => {
     const tree = [
-      route("/orgs/:org", {
-        search: (params) => ({ q: params.get("q") ?? "" }),
-        children: (child) => [child("/"), child("/projects/:id")],
-      }),
+      route(
+        "/orgs/:org",
+        {
+          search: (params) => ({ q: params.get("q") ?? "" }),
+        },
+        (child) => [child("/"), child("/projects/:id")],
+      ),
     ] as const;
     const { router } = setup({ routes: tree });
     expect(router.match("/orgs/a/projects/1").map((match) => [match.pattern, match.params])).toEqual([
@@ -1936,15 +2095,18 @@ describe("load and the search values it reads", () => {
   const tree = (load: (context: { search: Readonly<Record<string, unknown>> }) => unknown) =>
     [
       route("/", {}),
-      route("/users", {
-        search: (query) => ({ q: query.get("q") ?? "" }),
-        children: (route) => [
+      route(
+        "/users",
+        {
+          search: (query) => ({ q: query.get("q") ?? "" }),
+        },
+        (route) => [
           route("/:id", {
             search: (query) => ({ tab: query.get("tab") ?? "profile" }),
             load: load as () => unknown,
           }),
         ],
-      }),
+      ),
     ] as const;
 
   it("loads again only when a value the hook read changes", async () => {
@@ -2187,11 +2349,14 @@ describe("guard records", () => {
     const { router, navigation, start } = setup({
       routes: [
         route("/"),
-        route("/team/:team", {
-          search: (query) => ({ mode: query.get("mode") }),
-          guard: ({ params, search }) => guard(params.team, search.mode),
-          children: (route) => [route("/a"), route("/b")],
-        }),
+        route(
+          "/team/:team",
+          {
+            search: (query) => ({ mode: query.get("mode") }),
+            guard: ({ params, search }) => guard(params.team, search.mode),
+          },
+          (route) => [route("/a"), route("/b")],
+        ),
       ],
     });
     start();
@@ -2244,10 +2409,11 @@ describe("guard records", () => {
     const { router, navigation, start } = setup({
       routes: [
         route("/"),
-        route("/users", {
-          guard,
-          children: (route) => [route("/new", { guard: notFound }), route("/:id", { guard: notFound }), route("/*")],
-        }),
+        route("/users", { guard }, (route) => [
+          route("/new", { guard: notFound }),
+          route("/:id", { guard: notFound }),
+          route("/*"),
+        ]),
       ],
     });
     start();
@@ -2267,6 +2433,89 @@ describe("guard records", () => {
 });
 
 describe("form actions", () => {
+  // A list with a counting load, and an edit page whose action waits for `gate`; resolves to how often the list loaded.
+  const interrupted = async (end: () => void | Promise<void>): Promise<number> => {
+    const gate = Promise.withResolvers<void>();
+    let started = (): void => {};
+    const running = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    const load = vi.fn(() => "list");
+    const tree = [
+      route("/list", { load }),
+      route("/edit", {
+        action: async () => {
+          started();
+          await gate.promise;
+          await end();
+          return "saved";
+        },
+      }),
+    ];
+    const { navigation, start } = setup({ url: "https://app.test/list", routes: tree });
+    start();
+    await vi.waitFor(() => expect(load).toHaveBeenCalledOnce());
+    await navigation.navigate("/edit").finished;
+    void navigation.submit("/edit", new FormData());
+    await running;
+    await navigation.back().finished;
+    expect(load).toHaveBeenCalledOnce();
+    gate.resolve();
+    await setImmediate();
+    await navigation.forward().finished;
+    await navigation.back().finished;
+    return load.mock.calls.length;
+  };
+
+  // The action may have changed what the list shows, so its kept result is not shown again.
+  it("drops kept results when Back interrupts a running action", async () => {
+    expect(await interrupted(() => {})).toBe(2);
+  });
+
+  // Back lands after the action returns, a few microtasks on, at each step the run takes before its turn.
+  it.each([1, 2, 3, 4, 5, 6])(
+    "drops kept results when Back lands %i microtasks after the action returns",
+    async (delay) => {
+      const load = vi.fn(() => "list");
+      const holder: { navigation?: FakeNavigation } = {};
+      const later = (count: number, work: () => void): void => {
+        if (count === 0) {
+          work();
+        } else {
+          queueMicrotask(() => later(count - 1, work));
+        }
+      };
+      const tree = [
+        route("/list", { load }),
+        route("/edit", {
+          action: () => {
+            later(delay, () => void holder.navigation?.back());
+            return "saved";
+          },
+        }),
+      ];
+      const { navigation, start } = setup({ url: "https://app.test/list", routes: tree });
+      holder.navigation = navigation;
+      start();
+      await vi.waitFor(() => expect(load).toHaveBeenCalledOnce());
+      await navigation.navigate("/edit").finished;
+      await navigation.submit("/edit", new FormData()).finished.catch(() => {});
+      await setImmediate();
+      await navigation.forward().finished;
+      await navigation.back().finished;
+      expect(navigation.currentEntry?.url).toBe("https://app.test/list");
+      expect(load).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it("drops kept results when Back interrupts an action that then redirects", async () => {
+    expect(
+      await interrupted(() => {
+        throw redirect("/list" as never);
+      }),
+    ).toBe(2);
+  });
+
   it("replays a blocked POST to a section of the current page", async () => {
     const action = vi.fn(() => "saved");
     const { router, navigation, start } = setup({ routes: [route("/", { action })] });
@@ -2299,21 +2548,24 @@ describe("form actions", () => {
     const { router, start, navigation } = setup({
       routes: [
         route("/"),
-        route("/users", {
-          guard: ({ signal }) => {
-            expect(router.getState().pending?.formData).toBe(calls.length === 0 ? formData : null);
-            expect(signal.aborted).toBe(false);
-            calls.push("guard");
+        route(
+          "/users",
+          {
+            guard: ({ signal }) => {
+              expect(router.getState().pending?.formData).toBe(calls.length === 0 ? formData : null);
+              expect(signal.aborted).toBe(false);
+              calls.push("guard");
+            },
+            action: async (context) => {
+              expect(context.formData).toBe(formData);
+              expect(context.signal.aborted).toBe(false);
+              expect(context.request).toBeUndefined();
+              calls.push("action");
+              return 12;
+            },
           },
-          action: async (context) => {
-            expect(context.formData).toBe(formData);
-            expect(context.signal.aborted).toBe(false);
-            expect(context.request).toBeUndefined();
-            calls.push("action");
-            return 12;
-          },
-          children: (route) => [route("/")],
-        }),
+          (route) => [route("/")],
+        ),
       ],
     });
     start();
@@ -2332,12 +2584,15 @@ describe("form actions", () => {
     const { router, start, navigation } = setup({
       routes: [
         route("/"),
-        route("/users", {
-          action: () => {
-            throw error;
+        route(
+          "/users",
+          {
+            action: () => {
+              throw error;
+            },
           },
-          children: (route) => [route("/:id")],
-        }),
+          (route) => [route("/:id")],
+        ),
       ],
     });
     start();
@@ -2441,15 +2696,15 @@ describe("selective invalidation", () => {
     const router = createRouter({
       navigation: asNavigation(navigation),
       routes: [
-        group("shell", {
-          load: parent,
-          children: (route) => [
-            route("/users", {
+        group("shell", { load: parent }, (route) => [
+          route(
+            "/users",
+            {
               load: ({ parent }) => dependent(parent),
-              children: (route) => [route("/:id", { load: () => ({}) })],
-            }),
-          ],
-        }),
+            },
+            (route) => [route("/:id", { load: () => ({}) })],
+          ),
+        ]),
       ],
     });
     stops.push(router.start());
@@ -2484,7 +2739,7 @@ describe("selective invalidation", () => {
     const parent = vi.fn(() => ({}));
     const { router, start } = setup({
       url: "https://app.test/users/1",
-      routes: [route("/users", { load: parent, staleTime: 0, children: (route) => [route("/:id", { load: child })] })],
+      routes: [route("/users", { load: parent, staleTime: 0 }, (route) => [route("/:id", { load: child })])],
     });
     start();
     const remove = router.block(() => true);
@@ -3036,7 +3291,7 @@ describe("adopting a server render", () => {
       );
       const child = vi.fn(async () => 8);
       const { router, start } = setup({
-        routes: [route("/", { load: () => 1, children: (route) => [route("/", { load: child })] })],
+        routes: [route("/", { load: () => 1 }, (route) => [route("/", { load: child })])],
       });
       start();
       await expect(router.getState().matches[1]?.data).resolves.toBe(7);
@@ -3113,12 +3368,13 @@ describe("building targets", () => {
   it("projects only shared parsed params through a group, on the server too", async () => {
     const router = createRouter({
       routes: [
-        route("/teams/:team", {
-          params: ({ team }) => ({ team: Number(team) }),
-          children: (_route, group) => [
-            group("shell", { children: (route) => [route("/items/:id"), route("/other/:id")] }),
-          ],
-        }),
+        route(
+          "/teams/:team",
+          {
+            params: ({ team }) => ({ team: Number(team) }),
+          },
+          (_route, group) => [group("shell", {}, (route) => [route("/items/:id"), route("/other/:id")])],
+        ),
         route("/users/:id"),
       ],
     });
@@ -3195,7 +3451,7 @@ describe("inspection", () => {
     const { router, navigation, start } = setup({
       routes: [
         route("/", { load: () => 1 }),
-        route("/users", { load: () => 2, children: (route) => [route("/:id")] }),
+        route("/users", { load: () => 2 }, (route) => [route("/:id")]),
         route("/wait", { load: () => new Promise(() => {}) }),
       ],
     });
@@ -3234,5 +3490,124 @@ describe("inspection", () => {
     start();
     await router.navigate("/users");
     expect(report).toHaveBeenCalledWith(error);
+  });
+});
+
+describe("queries with many keys", () => {
+  // Work per key that scans the whole query takes seconds at this size; one pass over it takes milliseconds.
+  const KEYS = 50_000;
+  const BOUND_MS = 1500;
+  const manyKeys = (): string => Array.from({ length: KEYS }, (_, index) => `k${index}=${index}`).join("&");
+  const timed = async (work: () => unknown): Promise<number> => {
+    const start = performance.now();
+    await work();
+    return performance.now() - start;
+  };
+
+  it("leaves a page whose guard read the location without scanning the query per key", async () => {
+    const { router, navigation, start } = setup({
+      url: `https://app.test/a?${manyKeys()}`,
+      routes: [
+        route("/a", {
+          guard: ({ location }) => {
+            void location;
+          },
+        }),
+        route("/b"),
+      ],
+    });
+    start();
+    observe(router);
+    await vi.waitFor(() => expect(router.getState().matches).toHaveLength(1));
+    expect(await timed(() => navigation.navigate("/a?k0=changed").finished)).toBeLessThan(BOUND_MS);
+  });
+
+  it("reads a schema's search values without scanning the query per key", () => {
+    const passThrough: StandardSchema<Record<string, unknown>> = {
+      "~standard": { version: 1, vendor: "test", validate: (input) => ({ value: input as Record<string, unknown> }) },
+    };
+    const router = createRouter({ routes: [route("/s", { search: passThrough })] });
+    const query = manyKeys();
+    const elapsed = performance.now();
+    const search = router.match(`/s?${query}`)[0]?.search;
+    expect(performance.now() - elapsed).toBeLessThan(BOUND_MS);
+    expect(search).toMatchObject({ k0: "0", [`k${KEYS - 1}`]: String(KEYS - 1) });
+  });
+
+  it("builds an href that keeps every unknown key without parsing the query once per key", () => {
+    const tree = [
+      route("/", {
+        search: (query) => ({ ...Object.fromEntries(query), page: Number(query.get("page") ?? "1") }),
+      }),
+    ] as const;
+    const router = createRouter({ routes: tree });
+    const values = Object.fromEntries(Array.from({ length: KEYS }, (_, index) => [`k${index}`, String(index)]));
+    const start = performance.now();
+    const href = router.href("/", { search: { ...values, page: 1 } });
+    expect(performance.now() - start).toBeLessThan(BOUND_MS);
+    expect(href).toBe(`/?${manyKeys()}`);
+  });
+});
+
+describe("pages on an opaque origin", () => {
+  // Each pair is a page and a URL elsewhere, both with an origin that serializes as "null".
+  const elsewhere = [
+    ["tauri://localhost/", "javascript:/alert(1)"],
+    ["tauri://localhost/", "mailto:someone@example.com"],
+    ["tauri://localhost/", "tauri://elsewhere/"],
+    ["file:///", "javascript:/alert(1)"],
+    ["file:///", "data:text/html,hi"],
+  ] as const;
+
+  it.each(elsewhere)("rejects navigate() from %s to %s", async (page, target) => {
+    const { navigation, router, start } = setup({ url: page, routes: [route("/"), route("/*")] });
+    start();
+    await expect(router.navigate(new URL(target))).rejects.toMatchObject({
+      code: "router.invalid_target",
+      message: `Cannot navigate to another origin: ${new URL(target).protocol}.`,
+    });
+    expect(navigation.historyUrls).toEqual([page]);
+  });
+
+  it.each(elsewhere)("fails a guard's redirect() from %s to %s", async (page, target) => {
+    const tree = [
+      route("/"),
+      route("/admin", {
+        guard: () => {
+          throw redirect(new URL(target));
+        },
+      }),
+    ];
+    const { navigation, router, start } = setup({ url: page, routes: tree });
+    start();
+    await expect(router.navigate("/admin" as never)).rejects.toMatchObject({ code: "router.invalid_target" });
+    expect(navigation.historyUrls).not.toContain(target);
+  });
+
+  it.each(elsewhere)("does not preload from %s for %s", (page, target) => {
+    const preload = vi.fn();
+    const load = vi.fn();
+    const { router } = setup({ url: page, routes: [route("/", { preload, load }), route("/*", { preload, load })] });
+    router.preload(new URL(target));
+    expect(preload).not.toHaveBeenCalled();
+    expect(load).not.toHaveBeenCalled();
+  });
+
+  it("navigates to a stored URL on the page's own opaque origin", async () => {
+    const { navigation, router, start } = setup({ url: "tauri://localhost/", routes: [route("/"), route("/notes")] });
+    start();
+    await expect(router.navigate(new URL("tauri://localhost/notes"))).resolves.toBe(true);
+    expect(navigation.historyUrls).toEqual(["tauri://localhost/", "tauri://localhost/notes"]);
+  });
+
+  it("does not read a URL whose path does not start with a slash as an app page", () => {
+    const preload = vi.fn();
+    // Two `mailto:` URLs share an origin, so only the path tells this one apart from an app page.
+    const { router } = setup({
+      url: "mailto:me@example.com",
+      routes: [route("/", { preload }), route("/*", { preload })],
+    });
+    router.preload(new URL("mailto:someone@example.com"));
+    expect(preload).not.toHaveBeenCalled();
   });
 });

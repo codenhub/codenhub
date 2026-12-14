@@ -19,15 +19,14 @@ const fixture = (router: string, react: string, sections: number, groups: boolea
     const own = [0, 1].flatMap(rows);
     const grouped = [2, 3, 4].flatMap(rows);
     const inner = groups
-      ? [...own, `group("g${index}", { children: (route) => [\n${grouped.slice(0, -1).join("\n")}\n] }),`]
+      ? [...own, `group("g${index}", {}, (route) => [\n${grouped.slice(0, -1).join("\n")}\n]),`]
       : [...own, ...grouped];
     return `    route("/section${index}", {
       search: (q) => ({ page: Number(q.get("page") ?? "1"), sort: q.get("sort") === "asc" ? ("asc" as const) : ("desc" as const) }),
-      children: (route${groups ? ", group" : ""}) => [
+    }, (route${groups ? ", group" : ""}) => [
         route("/"),
 ${inner.join("\n")}
-      ],
-    }),`;
+    ]),`;
   };
   return `import { createRouter, route } from ${JSON.stringify(router)};
 import { Link, useNavigate, useRoute } from ${JSON.stringify(react)};

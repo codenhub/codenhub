@@ -14,7 +14,7 @@ order: 1
 
 ```ts
 export declare function lazyRoute(importer: () => Promise<{
-    default: ComponentType;
+    default: unknown;
 }>): LazyRoute;
 ```
 

@@ -37,14 +37,11 @@ const Pane = ({ id }: { readonly id: string }): ReactNode => {
 const layout = (): ReactNode => createElement("main", null, createElement(Pane, { id: "main" }), createElement(Outlet));
 
 const tree = (extra: readonly AnyRoute[] = [], guard?: () => Promise<void>): readonly AnyRoute[] => [
-  route("/", {
-    component: layout,
-    children: (route) => [
-      route("/a", { component: () => "a" }),
-      route("/b", { component: () => "b", ...(guard === undefined ? {} : { guard }) }),
-      route("/c", { component: () => "c" }),
-    ],
-  }),
+  route("/", { component: layout }, (route) => [
+    route("/a", { component: () => "a" }),
+    route("/b", { component: () => "b", ...(guard === undefined ? {} : { guard }) }),
+    route("/c", { component: () => "c" }),
+  ]),
   ...extra,
 ];
 
