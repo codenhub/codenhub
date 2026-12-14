@@ -68,6 +68,7 @@ The command refuses to overwrite a file it did not write, and every route fails 
 | Check       | `htmlparser2` ^12.0.0 and `css-select` ^7.0.0, optional peers only for `frisket check`.                                       |
 | Vite        | `vite` >= 5.0.0, an optional peer, only for `frisket/vite`.                                                                   |
 | PostCSS     | `postcss` >= 8.1.0, an optional peer, only for `frisket/postcss`, which goes before `postcss-import`.                         |
+| Minifier    | `lightningcss` >= 1.0.0, an optional peer, only for the command to minify its output.                                         |
 | Config file | An ES module: `frisket.config.mjs`, `frisket.config.js` where `package.json` sets `"type": "module"`, or `frisket.config.ts`. |
 
 ## Notes

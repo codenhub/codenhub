@@ -1,6 +1,6 @@
 ---
 status: APPROVED
-last_updated: 2026-12-13
+last_updated: 2026-12-14
 scope: Where `frisket` is going, what its next release holds, and what it does not plan to do.
 ---
 
@@ -16,7 +16,7 @@ scope: Where `frisket` is going, what its next release holds, and what it does n
 
 Sources already generate CSS, as `@codenhub/styles` writes its utilities through one. Competing as a generator engine, as UnoCSS does, is [not planned](#not-planned).
 
-The next minor release carries all of the following, as [Versioning](../../../../docs/specs/packages-lifecycle.md#versioning) asks of planned work:
+0.6.0 carries all of the following, as [Versioning](../../../../docs/specs/packages-lifecycle.md#versioning) asks of planned work:
 
 - **No codenhub-specific output.** The command stops writing the four-layer statement of [CSS packages](../../../../docs/specs/css-packages.md#one-order-stated-first) into every stylesheet: a project trimming Bootstrap never asked for it, and it fixes that project's layer order. The packages that need the statement already state it in their own CSS. The variants, `LAYERS`, and `LAYER_ORDER` leave the root export for the private `@codenhub/style-system`, and `splitVariant` and `sortKey` move into `@codenhub/styles`, the one package that sorts by them, and `writeCandidate` takes the variant table as an argument, so the root export holds nothing of this repository's CSS model.
 - **`keep` by pattern.** A regular expression in `keep`, as `/^modal-/`, keeps every class it matches, for classes a third-party script adds at runtime, such as Bootstrap's `.collapsing` and `.modal-backdrop`.
@@ -63,7 +63,7 @@ The next minor release carries all of the following, as [Versioning](../../../..
 
 ## Later / Possible
 
-Nothing at present: the planned work is all in the next release.
+Nothing at present: the planned work all shipped in 0.6.0.
 
 ## Not Planned
 
