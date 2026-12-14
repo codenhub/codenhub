@@ -83,7 +83,7 @@ export default defineConfig({ sources: [css("node_modules/bootstrap/dist/css/boo
 
 - **Every position counts, not only the subject.** `.btn:hover`, `.btn-check:checked + .btn`, `.btn .icon`, and `.form:has(.btn)` are all `btn`'s, as `&:hover`, `.btn-check:checked + &`, `& .icon`, and `.form:has(&)`, since each styles something differently when an element has the class. Each selector of a list is judged on its own, so `.btn, .link` gives `&` alone.
 - **`:not()` is left alone.** `.card:not(.flush)` is not `flush`'s: the copy `.card:not(.flat-card)` would pad a card that has `flush`, and no rule `frisket` adds can stop the original from padding an element that has `flat-card` and not `flush`. A rule that names the class both inside and outside `:not()` is the class's, with only the outside replaced.
-- **At-rules come along.** A rule inside `@media`, `@supports`, `@container`, `@layer`, or `@scope` comes back inside the same at-rules, in the same order, so the copy applies under the same conditions and weighs what the original weighs. A rule nested in another rule comes along with the rule it is nested in; a class named only in a nested rule's selector makes nothing composable, for now.
+- **At-rules come along.** A rule inside `@media`, `@supports`, `@container`, `@layer`, or `@scope` comes back inside the same at-rules, in the same order, so the copy applies under the same conditions and, in a named layer, joins the original's layer and weighs what it weighs. An anonymous `@layer { }` is the exception listed below. A rule nested in another rule comes along with the rule it is nested in; a class named only in a nested rule's selector makes nothing composable, for now.
 - **What the copy reads stays.** A custom property, keyframes name, or font family a composed rule reads is read by the project's stylesheet, so [`dropUnreferenced`](../../packages/frisket/docs/configuration.md#dropunreferenced) keeps it whether or not a page names the class it came from.
 - **A rule that holds `@compose`** gives nothing: its classes are composable from the stylesheet that defines them, as [What a project writes](#what-a-project-writes) records.
 - **A class no rule names, outside `:not()`,** gives `undefined`, so `frisket` asks the next source, and the error stays `no source composes "btn"` when none does.
@@ -95,6 +95,7 @@ Where this differs from writing the classes in the markup, and the stylesheet mu
 - **A selector that needs two of the composed classes on one element.** `.btn-outline.btn-primary` gives `&.btn-primary` for `btn-outline` and `.btn-outline&` for `btn-primary`, and an element with `btn-save` alone matches neither. Add the class to the markup, or write the rule by hand.
 - **A selector that names the class twice,** as `.btn + .btn`, gives `& + &`: two saved buttons in a row match it, a saved button beside a plain `.btn` does not.
 - **A rule that excludes the class**, as above.
+- **A rule in an anonymous layer.** Each `@layer { }` block is a layer of its own, so the copy lands in a new one, after every layer the page has declared so far. With `@layer { .btn { color: red } }` then `@layer theme { .btn { color: blue } }`, a `.btn` is blue and the composed class is red. Name the layer, or write the rule by hand.
 
 ## Not in the first version
 
