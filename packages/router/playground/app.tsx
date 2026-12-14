@@ -513,99 +513,102 @@ export const createPlaygroundRouter = ({ basePath, navigation, animate }: Playgr
     basePath,
     navigation,
     routes: [
-      route("/", {
-        component: animate ? AnimatedLayout : Layout,
-        children: (route, group) => [
-          route("/", { component: Home }),
-          route("/users", {
+      route("/", { component: animate ? AnimatedLayout : Layout }, (route, group) => [
+        route("/", { component: Home }),
+        route(
+          "/users",
+          {
             component: Users,
             outlets: { sidebar: UsersSidebar },
             search: (query) => ({ q: query.get("q") ?? "" }),
-            children: (route) => [
-              route("/", { component: UsersIndex }),
-              route("/:id", {
-                component: User,
-                search: (query) => ({ tab: query.get("tab") === "posts" ? "posts" : "profile" }),
-              }),
-            ],
-          }),
-          // An old address of the user pages, sent on to the new one. Throwing `redirect()` keeps this tree free
-          // of a type annotation, though the target is typed through `Register`.
-          route("/people/:id", {
-            guard: ({ params }) => {
-              throw redirect("/users/:id", { params: { id: params.id } });
-            },
-          }),
-          route("/files/*", { component: Files }),
-          route("/form", { component: Form }),
-          route("/guestbook", {
-            component: Guestbook,
-            search: (query) => ({ signed: query.get("signed") ?? "" }),
-            load: () => {
-              record("load /guestbook");
-              guestbookLoads += 1;
-              return { loads: guestbookLoads };
-            },
-            // The return type is written out: inferring it would check the `redirect()` call, whose target is
-            // typed through `Register`, which is this router.
-            action: ({ formData }): { readonly name: string } => {
-              const name = String(formData.get("name") ?? "");
-              if (formData.get("intent") === "redirect") {
-                throw redirect("/guestbook", { search: { signed: name } });
-              }
-              return { name };
-            },
-          }),
-          route("/photos", {
-            component: Photos,
-            load: () => {
-              record("load /photos");
-              galleryLoads += 1;
-              return { loads: galleryLoads };
-            },
-          }),
-          group("account", {
+          },
+          (route) => [
+            route("/", { component: UsersIndex }),
+            route("/:id", {
+              component: User,
+              search: (query) => ({ tab: query.get("tab") === "posts" ? "posts" : "profile" }),
+            }),
+          ],
+        ),
+        // An old address of the user pages, sent on to the new one. Throwing `redirect()` keeps this tree free
+        // of a type annotation, though the target is typed through `Register`.
+        route("/people/:id", {
+          guard: ({ params }) => {
+            throw redirect("/users/:id", { params: { id: params.id } });
+          },
+        }),
+        route("/files/*", { component: Files }),
+        route("/form", { component: Form }),
+        route("/guestbook", {
+          component: Guestbook,
+          search: (query) => ({ signed: query.get("signed") ?? "" }),
+          load: () => {
+            record("load /guestbook");
+            guestbookLoads += 1;
+            return { loads: guestbookLoads };
+          },
+          // The return type is written out: inferring it would check the `redirect()` call, whose target is
+          // typed through `Register`, which is this router.
+          action: ({ formData }): { readonly name: string } => {
+            const name = String(formData.get("name") ?? "");
+            if (formData.get("intent") === "redirect") {
+              throw redirect("/guestbook", { search: { signed: name } });
+            }
+            return { name };
+          },
+        }),
+        route("/photos", {
+          component: Photos,
+          load: () => {
+            record("load /photos");
+            galleryLoads += 1;
+            return { loads: galleryLoads };
+          },
+        }),
+        group(
+          "account",
+          {
             component: Account,
             load: () => ({ since: 2020 }),
-            children: (route) => [
-              route("/settings", { component: Settings }),
-              route("/profile", { component: Profile }),
-            ],
-          }),
-          route("/pane/:n", { component: Pane }),
-          route("/data/:id", {
-            component: DataPage,
-            pendingComponent: DataPending,
-            load: async ({ params }) => {
-              record("load /data/:id");
-              await (typeof window === "undefined" ? undefined : window.dataGate);
-              return `The data of ${params.id}`;
-            },
-          }),
-          route("/slow", { component: Slow }),
-          route("/ssr", {
+          },
+          (route) => [route("/settings", { component: Settings }), route("/profile", { component: Profile })],
+        ),
+        route("/pane/:n", { component: Pane }),
+        route("/data/:id", {
+          component: DataPage,
+          pendingComponent: DataPending,
+          load: async ({ params }) => {
+            record("load /data/:id");
+            await (typeof window === "undefined" ? undefined : window.dataGate);
+            return `The data of ${params.id}`;
+          },
+        }),
+        route("/slow", { component: Slow }),
+        route(
+          "/ssr",
+          {
             component: Ssr,
             guard: () => record("guard /ssr"),
             load: () => {
               record("load /ssr");
               return { from: typeof window === "undefined" ? "server" : "browser" };
             },
-            children: (route) => [
-              route("/", { component: SsrIndex }),
-              route("/slow", {
-                component: SsrSlow,
-                load: async ({ signal }) => {
-                  record("load /ssr/slow");
-                  await wait(typeof window === "undefined" ? SSR_SLOW_DELAY_MS : 0, signal);
-                  return "The slow section, streamed after the page";
-                },
-              }),
-              // Anything else under /ssr: rendered, and answered with 404 on the server.
-              route("/*", { component: SsrNotFound, notFound: true }),
-            ],
-          }),
-        ],
-      }),
+          },
+          (route) => [
+            route("/", { component: SsrIndex }),
+            route("/slow", {
+              component: SsrSlow,
+              load: async ({ signal }) => {
+                record("load /ssr/slow");
+                await wait(typeof window === "undefined" ? SSR_SLOW_DELAY_MS : 0, signal);
+                return "The slow section, streamed after the page";
+              },
+            }),
+            // Anything else under /ssr: rendered, and answered with 404 on the server.
+            route("/*", { component: SsrNotFound, notFound: true }),
+          ],
+        ),
+      ]),
       // Outside the layout, so that over a page it shows only the dialog.
       route("/photos/:id", { component: Photo }),
     ],

@@ -20,17 +20,14 @@ import { createRoot } from "react-dom/client";
 
 const router = createRouter({
   routes: [
-    route("/", {
-      component: Layout,
-      children: (route) => [
-        route("/", { component: Home }),
-        route("/notes/:id", {
-          component: Note,
-          search: (query) => ({ mode: query.get("mode") === "edit" ? "edit" : "view" }),
-        }),
-        route("/*", { component: NotFound, notFound: true }),
-      ],
-    }),
+    route("/", { component: Layout }, (route) => [
+      route("/", { component: Home }),
+      route("/notes/:id", {
+        component: Note,
+        search: (query) => ({ mode: query.get("mode") === "edit" ? "edit" : "view" }),
+      }),
+      route("/*", { component: NotFound, notFound: true }),
+    ]),
   ],
 });
 

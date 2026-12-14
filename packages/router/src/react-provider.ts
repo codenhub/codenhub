@@ -26,6 +26,7 @@ import * as React from "react";
 import { streamsSlot, loadEntry, scriptBody, stateEntry } from "./hydration";
 import { getInternals, type RenderSnapshot, type Serializer, type SlotView } from "./internal";
 import { pageSegments } from "./link";
+import { componentOf } from "./react-component";
 import {
   LevelContext,
   PathnameContext,
@@ -208,9 +209,18 @@ const renderMatch = (
 
 const renderLevel = (router: AnyRouter, view: RouteView | null, index: number): ReactNode => {
   const match = view?.matches[index];
-  return view && match
-    ? renderMatch(router, view.location, match, index, match.route.options.component ?? Outlet, true)
-    : null;
+  if (!view || !match) {
+    return null;
+  }
+  const { component } = match.route.options;
+  return renderMatch(
+    router,
+    view.location,
+    match,
+    index,
+    component === undefined ? Outlet : componentOf(component, `The component of route "${match.pattern}"`),
+    true,
+  );
 };
 
 // The named slot an `<Outlet name>` at `level` shows: the deepest level's, up to the outlet's own.
@@ -223,7 +233,8 @@ const renderSlot = (router: AnyRouter, view: RouteView | null, level: number, na
     const outlets = match?.route.options.outlets;
     const slot = outlets && Object.hasOwn(outlets, name) ? outlets[name] : undefined;
     if (match && slot) {
-      return renderMatch(router, view.location, match, index, slot, false);
+      const component = componentOf(slot, `Outlet "${name}" of route "${match.pattern}"`);
+      return renderMatch(router, view.location, match, index, component, false);
     }
   }
   return null;

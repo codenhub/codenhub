@@ -48,10 +48,13 @@ describe("hydrationScript", () => {
   it("carries the render's state in a script that evaluates to its entry", async () => {
     const router = await rendered(
       [
-        route("/users", {
-          load: () => ({ title: "Users" }),
-          children: (route) => [route("/:id", { load: async () => 1 })],
-        }),
+        route(
+          "/users",
+          {
+            load: () => ({ title: "Users" }),
+          },
+          (route) => [route("/:id", { load: async () => 1 })],
+        ),
       ],
       "/users/7",
     );
@@ -123,12 +126,7 @@ describe("loadScripts", () => {
     const parent = Promise.withResolvers<string>();
     const child = Promise.withResolvers<string>();
     const router = createRouter({
-      routes: [
-        route("/a", {
-          load: () => parent.promise,
-          children: (route) => [route("/b", { load: () => child.promise })],
-        }),
-      ],
+      routes: [route("/a", { load: () => parent.promise }, (route) => [route("/b", { load: () => child.promise })])],
     });
     const { settled } = await router.load("/a/b");
     const scripts = loadScripts(router);
@@ -146,15 +144,9 @@ describe("loadScripts", () => {
     const child = Promise.withResolvers<string>();
     const router = createRouter({
       routes: [
-        route("/a", {
-          load: () => parent.promise,
-          children: (route) => [
-            route("/b", {
-              load: () => child.promise,
-              children: (route) => [route("/c", { load: async () => "first" })],
-            }),
-          ],
-        }),
+        route("/a", { load: () => parent.promise }, (route) => [
+          route("/b", { load: () => child.promise }, (route) => [route("/c", { load: async () => "first" })]),
+        ]),
       ],
     });
     const { settled } = await router.load("/a/b/c");
@@ -173,15 +165,9 @@ describe("loadScripts", () => {
     const fast = Promise.withResolvers<string>();
     const router = await rendered(
       [
-        route("/a", {
-          load: () => "plain",
-          children: (route) => [
-            route("/b", {
-              load: () => slow.promise,
-              children: (route) => [route("/c", { load: () => fast.promise })],
-            }),
-          ],
-        }),
+        route("/a", { load: () => "plain" }, (route) => [
+          route("/b", { load: () => slow.promise }, (route) => [route("/c", { load: () => fast.promise })]),
+        ]),
       ],
       "/a/b/c",
     );
@@ -215,17 +201,19 @@ describe("loadScripts", () => {
   it("writes failures as error records that never carry the error's message", async () => {
     const router = await rendered(
       [
-        route("/a", {
-          load: async () => {
-            throw new Error("internal detail");
+        route(
+          "/a",
+          {
+            load: async () => {
+              throw new Error("internal detail");
+            },
           },
-          children: (route) => [
-            route("/b", {
-              load: async () => notFound(),
-              children: (route) => [route("/c", { load: async () => ({ later: Promise.resolve(1) }) })],
-            }),
+          (route) => [
+            route("/b", { load: async () => notFound() }, (route) => [
+              route("/c", { load: async () => ({ later: Promise.resolve(1) }) }),
+            ]),
           ],
-        }),
+        ),
       ],
       "/a/b/c",
     );

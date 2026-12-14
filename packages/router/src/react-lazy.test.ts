@@ -53,13 +53,10 @@ const User = (): ReactNode => {
 };
 
 const tree = (): readonly AnyRoute[] => [
-  route("/", {
-    component: Layout,
-    children: (route) => [
-      route("/", { component: Home }),
-      route("/users/:id", { component: User, search: (params) => ({ tab: params.get("tab") ?? "profile" }) }),
-    ],
-  }),
+  route("/", { component: Layout }, (route) => [
+    route("/", { component: Home }),
+    route("/users/:id", { component: User, search: (params) => ({ tab: params.get("tab") ?? "profile" }) }),
+  ]),
 ];
 
 const provide = (routes: readonly AnyRoute[] = tree(), basePath?: string): AnyRouter => {
@@ -108,10 +105,13 @@ describe("lazyRoute", () => {
     const reportError = vi.spyOn(globalThis, "reportError").mockImplementation(() => {});
     const failing = (): LazyRoute => lazyRoute(() => Promise.reject(new Error("missing chunk")));
     provide([
-      route("/", {
-        component: () => createElement(ErrorBoundary, null, createElement(Outlet)),
-        children: (route) => [route("/", { component: Home }), route("/a", failing()), route("/b", failing())],
-      }),
+      route(
+        "/",
+        {
+          component: () => createElement(ErrorBoundary, null, createElement(Outlet)),
+        },
+        (route) => [route("/", { component: Home }), route("/a", failing()), route("/b", failing())],
+      ),
     ]);
     await act(async () => {
       void navigation.navigate("/a");
@@ -126,20 +126,41 @@ describe("lazyRoute", () => {
     expect(reportError).toHaveBeenCalledWith(new Error("missing chunk"));
   });
 
+  it("reports a module whose default export is not a component, without reloading the page", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    provide([
+      route("/", { component: () => createElement(ErrorBoundary, null, createElement(Outlet)) }, (route) => [
+        route("/", { component: Home }),
+        route(
+          "/a",
+          lazyRoute(async () => ({ default: createElement(Home) })),
+        ),
+      ]),
+    ]);
+    await go("/a");
+    expect(text()).toBe(
+      "error RouterError: The default export of a lazyRoute module must be a component, such as NoteList, not an element, such as <NoteList />.",
+    );
+    expect(sessionStorage.getItem("codenhub-router:reloaded")).toBeNull();
+  });
+
   const failAt = async (): Promise<void> => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     vi.spyOn(globalThis, "reportError").mockImplementation(() => {});
     provide([
-      route("/", {
-        component: () => createElement(ErrorBoundary, null, createElement(Outlet)),
-        children: (route) => [
+      route(
+        "/",
+        {
+          component: () => createElement(ErrorBoundary, null, createElement(Outlet)),
+        },
+        (route) => [
           route("/", { component: Home }),
           route(
             "/a",
             lazyRoute(() => Promise.reject(new Error("missing chunk"))),
           ),
         ],
-      }),
+      ),
     ]);
     await act(async () => {
       void navigation.navigate("/a");

@@ -18,10 +18,13 @@ vi.mock("./history-navigation", () => ({ createHistoryNavigation: historyFactory
 
 const routes = [
   route("/", {}),
-  route("/users", {
-    search: (params) => ({ q: params.get("q") ?? "" }),
-    children: (route) => [route("/"), route("/:id", { search: (params) => ({ tab: params.get("tab") ?? "profile" }) })],
-  }),
+  route(
+    "/users",
+    {
+      search: (params) => ({ q: params.get("q") ?? "" }),
+    },
+    (route) => [route("/"), route("/:id", { search: (params) => ({ tab: params.get("tab") ?? "profile" }) })],
+  ),
   route("/broken", {
     search: (): Record<string, never> => {
       throw new Error("bad search");
@@ -116,7 +119,7 @@ describe("routers built from one route array", () => {
 
   it("compiles the array again once a route deeper in it changed", () => {
     let children: AnyRoute[] = [];
-    const tree = [route("/a", { children: (route) => (children = [route("/b")]) })];
+    const tree = [route("/a", {}, (route) => (children = [route("/b")]))];
     createRouter({ routes: tree });
     children.push(route("/c"));
     expect(createRouter({ routes: tree }).match("/a/c")).toHaveLength(2);
@@ -255,10 +258,7 @@ describe("intercepting navigations", () => {
     const router = createRouter({
       routes: [
         route("/"),
-        route("/users", {
-          load: () => void navigation.navigate("/"),
-          children: (route) => [route("/:id", { load: child })],
-        }),
+        route("/users", { load: () => void navigation.navigate("/") }, (route) => [route("/:id", { load: child })]),
       ],
       navigation: asNavigation(navigation),
     });
@@ -1211,11 +1211,7 @@ describe("replaying a held navigation", () => {
 
 describe("guard", () => {
   const guarded = (guard: () => void | Promise<void>) =>
-    [
-      route("/", {}),
-      route("/login", {}),
-      route("/admin", { guard, children: (route) => [route("/"), route("/:id")] }),
-    ] as const;
+    [route("/", {}), route("/login", {}), route("/admin", { guard }, (route) => [route("/"), route("/:id")])] as const;
 
   const toLogin = (): never => {
     throw redirect("/login" as never);
@@ -1291,11 +1287,14 @@ describe("guard", () => {
   it("shows the route when every guard returns, asking parents first with each one's params", async () => {
     const calls: string[] = [];
     const tree = [
-      route("/teams/:team", {
-        guard: ({ params }) => {
-          calls.push(`team ${params.team}`);
+      route(
+        "/teams/:team",
+        {
+          guard: ({ params }) => {
+            calls.push(`team ${params.team}`);
+          },
         },
-        children: (route) => [
+        (route) => [
           route("/:member", {
             guard: async ({ params, search }) => {
               calls.push(`member ${params.team}/${params.member} ${JSON.stringify(search)}`);
@@ -1303,7 +1302,7 @@ describe("guard", () => {
             search: (query) => ({ tab: query.get("tab") ?? "bio" }),
           }),
         ],
-      }),
+      ),
     ] as const;
     const { router, start } = setup({ routes: tree, url: "https://app.test/" });
     start();
@@ -1365,19 +1364,22 @@ describe("preload", () => {
     const never = new Promise(() => {});
     const tree = [
       route("/", {}),
-      route("/users", {
-        preload: ({ location }) => {
-          calls.push(`users ${location.pathname}`);
-          return never;
+      route(
+        "/users",
+        {
+          preload: ({ location }) => {
+            calls.push(`users ${location.pathname}`);
+            return never;
+          },
         },
-        children: (route) => [
+        (route) => [
           route("/:id", {
             preload: ({ params, signal }) => {
               calls.push(`user ${params.id} ${signal.aborted}`);
             },
           }),
         ],
-      }),
+      ),
     ] as const;
     const { router, start } = setup({ routes: tree });
     start();
@@ -1439,7 +1441,7 @@ describe("router.preload and guards", () => {
     const fallback = vi.fn();
     const guardSpy = vi.fn(guard);
     const tree = [
-      route("/", { load: () => "root", children: (route) => [route("/")] }),
+      route("/", { load: () => "root" }, (route) => [route("/")]),
       route("/:slug", { guard: guardSpy, load, preload }),
       route("/*", { load: fallback }),
     ];
@@ -1457,17 +1459,14 @@ describe("router.preload and guards", () => {
     const load = vi.fn();
     const tree = [
       route("/", {}),
-      route("/app", {
-        load: layout,
-        children: (route) => [
-          route("/admin", {
-            guard: () => {
-              throw redirect("/" as never);
-            },
-            load,
-          }),
-        ],
-      }),
+      route("/app", { load: layout }, (route) => [
+        route("/admin", {
+          guard: () => {
+            throw redirect("/" as never);
+          },
+          load,
+        }),
+      ]),
     ];
     const { router } = setup({ routes: tree });
     router.preload("/app/admin" as never);
@@ -1480,13 +1479,7 @@ describe("router.preload and guards", () => {
       void params.team;
     });
     const load = vi.fn();
-    const tree = [
-      route("/", {}),
-      route("/t/:team", {
-        guard,
-        children: (route) => [route("/a"), route("/b", { load })],
-      }),
-    ];
+    const tree = [route("/", {}), route("/t/:team", { guard }, (route) => [route("/a"), route("/b", { load })])];
     const { router, start } = setup({ routes: tree, url: "https://app.test/t/1/a" });
     start();
     await vi.waitFor(() => expect(router.getState().matches).toHaveLength(2));
@@ -1528,7 +1521,7 @@ describe("load", () => {
     const child = vi.fn(({ params }: { params: { id: string } }) => params.id);
     const tree = [
       route("/", {}),
-      route("/users", { load: layout, children: (route) => [route("/:id", { load: child })] }),
+      route("/users", { load: layout }, (route) => [route("/:id", { load: child })]),
     ] as const;
     const { router, start, navigation } = setup({ routes: tree });
     start();
@@ -1774,10 +1767,13 @@ describe("guard after a newer navigation", () => {
 describe("leaving default values out of a URL", () => {
   it("keeps a value a parent reads differently from the child that overrides it", () => {
     const tree = [
-      route("/p", {
-        search: (query) => ({ page: Number(query.get("page") ?? "1") }),
-        children: (route) => [route("/c", { search: (query) => ({ page: query.get("page") ?? "child" }) })],
-      }),
+      route(
+        "/p",
+        {
+          search: (query) => ({ page: Number(query.get("page") ?? "1") }),
+        },
+        (route) => [route("/c", { search: (query) => ({ page: query.get("page") ?? "child" }) })],
+      ),
     ] as const;
     const router = createRouter({ routes: tree });
     expect(router.href("/p/c", { search: { page: "2" } })).toBe("/p/c?page=2");
@@ -1825,11 +1821,14 @@ describe("leaving default values out of a URL", () => {
 
   it("reads the defaults of the page a pattern opens, not of a layout with the same pattern", () => {
     const tree = [
-      route("/x", { children: (route) => [route("/a", { search: (query) => ({ q: query.get("q") ?? "x" }) })] }),
-      route("/x/a", {
-        search: (query) => ({ q: query.get("q") ?? "y" }),
-        children: (route) => [route("/b")],
-      }),
+      route("/x", {}, (route) => [route("/a", { search: (query) => ({ q: query.get("q") ?? "x" }) })]),
+      route(
+        "/x/a",
+        {
+          search: (query) => ({ q: query.get("q") ?? "y" }),
+        },
+        (route) => [route("/b")],
+      ),
     ] as const;
     const router = createRouter({ routes: tree });
     expect(router.href("/x/a", { search: { q: "y" } })).toBe("/x/a?q=y");
@@ -2039,10 +2038,13 @@ describe("invalidate", () => {
 describe("children built from their parent", () => {
   it("builds the same tree as a list of children", () => {
     const tree = [
-      route("/orgs/:org", {
-        search: (params) => ({ q: params.get("q") ?? "" }),
-        children: (child) => [child("/"), child("/projects/:id")],
-      }),
+      route(
+        "/orgs/:org",
+        {
+          search: (params) => ({ q: params.get("q") ?? "" }),
+        },
+        (child) => [child("/"), child("/projects/:id")],
+      ),
     ] as const;
     const { router } = setup({ routes: tree });
     expect(router.match("/orgs/a/projects/1").map((match) => [match.pattern, match.params])).toEqual([
@@ -2075,15 +2077,18 @@ describe("load and the search values it reads", () => {
   const tree = (load: (context: { search: Readonly<Record<string, unknown>> }) => unknown) =>
     [
       route("/", {}),
-      route("/users", {
-        search: (query) => ({ q: query.get("q") ?? "" }),
-        children: (route) => [
+      route(
+        "/users",
+        {
+          search: (query) => ({ q: query.get("q") ?? "" }),
+        },
+        (route) => [
           route("/:id", {
             search: (query) => ({ tab: query.get("tab") ?? "profile" }),
             load: load as () => unknown,
           }),
         ],
-      }),
+      ),
     ] as const;
 
   it("loads again only when a value the hook read changes", async () => {
@@ -2326,11 +2331,14 @@ describe("guard records", () => {
     const { router, navigation, start } = setup({
       routes: [
         route("/"),
-        route("/team/:team", {
-          search: (query) => ({ mode: query.get("mode") }),
-          guard: ({ params, search }) => guard(params.team, search.mode),
-          children: (route) => [route("/a"), route("/b")],
-        }),
+        route(
+          "/team/:team",
+          {
+            search: (query) => ({ mode: query.get("mode") }),
+            guard: ({ params, search }) => guard(params.team, search.mode),
+          },
+          (route) => [route("/a"), route("/b")],
+        ),
       ],
     });
     start();
@@ -2383,10 +2391,11 @@ describe("guard records", () => {
     const { router, navigation, start } = setup({
       routes: [
         route("/"),
-        route("/users", {
-          guard,
-          children: (route) => [route("/new", { guard: notFound }), route("/:id", { guard: notFound }), route("/*")],
-        }),
+        route("/users", { guard }, (route) => [
+          route("/new", { guard: notFound }),
+          route("/:id", { guard: notFound }),
+          route("/*"),
+        ]),
       ],
     });
     start();
@@ -2521,21 +2530,24 @@ describe("form actions", () => {
     const { router, start, navigation } = setup({
       routes: [
         route("/"),
-        route("/users", {
-          guard: ({ signal }) => {
-            expect(router.getState().pending?.formData).toBe(calls.length === 0 ? formData : null);
-            expect(signal.aborted).toBe(false);
-            calls.push("guard");
+        route(
+          "/users",
+          {
+            guard: ({ signal }) => {
+              expect(router.getState().pending?.formData).toBe(calls.length === 0 ? formData : null);
+              expect(signal.aborted).toBe(false);
+              calls.push("guard");
+            },
+            action: async (context) => {
+              expect(context.formData).toBe(formData);
+              expect(context.signal.aborted).toBe(false);
+              expect(context.request).toBeUndefined();
+              calls.push("action");
+              return 12;
+            },
           },
-          action: async (context) => {
-            expect(context.formData).toBe(formData);
-            expect(context.signal.aborted).toBe(false);
-            expect(context.request).toBeUndefined();
-            calls.push("action");
-            return 12;
-          },
-          children: (route) => [route("/")],
-        }),
+          (route) => [route("/")],
+        ),
       ],
     });
     start();
@@ -2554,12 +2566,15 @@ describe("form actions", () => {
     const { router, start, navigation } = setup({
       routes: [
         route("/"),
-        route("/users", {
-          action: () => {
-            throw error;
+        route(
+          "/users",
+          {
+            action: () => {
+              throw error;
+            },
           },
-          children: (route) => [route("/:id")],
-        }),
+          (route) => [route("/:id")],
+        ),
       ],
     });
     start();
@@ -2663,15 +2678,15 @@ describe("selective invalidation", () => {
     const router = createRouter({
       navigation: asNavigation(navigation),
       routes: [
-        group("shell", {
-          load: parent,
-          children: (route) => [
-            route("/users", {
+        group("shell", { load: parent }, (route) => [
+          route(
+            "/users",
+            {
               load: ({ parent }) => dependent(parent),
-              children: (route) => [route("/:id", { load: () => ({}) })],
-            }),
-          ],
-        }),
+            },
+            (route) => [route("/:id", { load: () => ({}) })],
+          ),
+        ]),
       ],
     });
     stops.push(router.start());
@@ -2706,7 +2721,7 @@ describe("selective invalidation", () => {
     const parent = vi.fn(() => ({}));
     const { router, start } = setup({
       url: "https://app.test/users/1",
-      routes: [route("/users", { load: parent, staleTime: 0, children: (route) => [route("/:id", { load: child })] })],
+      routes: [route("/users", { load: parent, staleTime: 0 }, (route) => [route("/:id", { load: child })])],
     });
     start();
     const remove = router.block(() => true);
@@ -3258,7 +3273,7 @@ describe("adopting a server render", () => {
       );
       const child = vi.fn(async () => 8);
       const { router, start } = setup({
-        routes: [route("/", { load: () => 1, children: (route) => [route("/", { load: child })] })],
+        routes: [route("/", { load: () => 1 }, (route) => [route("/", { load: child })])],
       });
       start();
       await expect(router.getState().matches[1]?.data).resolves.toBe(7);
@@ -3335,12 +3350,13 @@ describe("building targets", () => {
   it("projects only shared parsed params through a group, on the server too", async () => {
     const router = createRouter({
       routes: [
-        route("/teams/:team", {
-          params: ({ team }) => ({ team: Number(team) }),
-          children: (_route, group) => [
-            group("shell", { children: (route) => [route("/items/:id"), route("/other/:id")] }),
-          ],
-        }),
+        route(
+          "/teams/:team",
+          {
+            params: ({ team }) => ({ team: Number(team) }),
+          },
+          (_route, group) => [group("shell", {}, (route) => [route("/items/:id"), route("/other/:id")])],
+        ),
         route("/users/:id"),
       ],
     });
@@ -3417,7 +3433,7 @@ describe("inspection", () => {
     const { router, navigation, start } = setup({
       routes: [
         route("/", { load: () => 1 }),
-        route("/users", { load: () => 2, children: (route) => [route("/:id")] }),
+        route("/users", { load: () => 2 }, (route) => [route("/:id")]),
         route("/wait", { load: () => new Promise(() => {}) }),
       ],
     });

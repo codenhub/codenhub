@@ -6,13 +6,10 @@ type EmptyObject = Record<never, never>;
 
 declare const noLoad: unique symbol;
 // What a route's `Data` is inferred as when it has no `load`, which `undefined` cannot stand for: a `load` that
-// returns `undefined` still shadows an ancestor's result as its children's `parent`. Checking a `children` function
-// written before a `load` that takes its context fixes `Data` to this, so that `load` fails to compile; the name is
-// what the error shows (TypeScript 6.0.3).
-interface WriteLoadBeforeChildren {
+// returns `undefined` still shadows an ancestor's result as its children's `parent`.
+interface NoLoad {
   readonly [noLoad]: true;
 }
-type NoLoad = WriteLoadBeforeChildren;
 
 // The data a route exposes: `undefined` without a `load`.
 type LoadedData<Data> = [Data] extends [NoLoad] ? undefined : Data;
@@ -67,48 +64,31 @@ export type StandardResult<Output> =
     };
 
 /**
- * The child routes of a route: a function of `route` and `group` typed for this route's children, so their
- * hooks see this route's params, search values, and `load` result with their types.
+ * The child routes of a route or group, the last argument of {@link route} and {@link group}: a function of `route`
+ * and `group` typed for the children of a route whose full pattern is `Pattern`, so their hooks see its params,
+ * search values, and `load` result with their types. Build the children with these arguments, not the module's
+ * exports. The router calls the function once, when the route is defined.
  */
-export interface RouteChildren<
+export type RouteChildren<
   Children extends readonly AnyRoute[],
   Pattern extends string,
   Search extends object,
   Params extends object,
   ParentData = undefined,
-> {
-  /**
-   * Builds the child routes, whose patterns are relative to this one. A route with children matches only
-   * through one of them. Build them with the `route` and `group` arguments, not the module's exports: the
-   * arguments are typed for this route, so the children's hooks see its params and search values, and their
-   * `load` sees its `load` result as `parent`. Write `load` before `children` in the object, so the children's
-   * `parent` is typed from it. The router calls the function once, when the route is defined.
-   *
-   * @example
-   * ```ts
-   * route("/orgs/:org", {
-   *   load: ({ params }) => getOrg(params.org),
-   *   children: (route, group) => [
-   *     route("/projects/:id", { load: ({ params }) => getProject(params.org, params.id) }),
-   *     group("settings", { guard: requireAdmin, children: (route) => [route("/members")] }),
-   *   ],
-   * });
-   * ```
-   */
-  readonly children?:
-    | ((
-        route: RouteBuilder<Pattern, Search, Params, ParentData>,
-        group: GroupBuilder<Pattern, Search, Params, ParentData>,
-      ) => Children)
-    | undefined;
-}
+> = (
+  route: RouteBuilder<Pattern, Search, Params, ParentData>,
+  group: GroupBuilder<Pattern, Search, Params, ParentData>,
+) => Children;
 
 // Declared invariant: measuring the variance of `RouteBuilder` and `GroupBuilder`, which refer to each other, cost
 // about 230,000 instantiations in every program that passed a `children` function (TypeScript 6.0.3).
+// `children` is an argument of its own, after the options, rather than an option: TypeScript types the arguments
+// of a call in order, so the children see the `load` result whatever the order of the options. As an option
+// written before `load`, they saw none, and that `load` failed to compile (TypeScript 6.0.3).
 /**
  * `route`, typed for the children of a route whose full pattern is `Prefix`, whose search values, its parents'
  * included, are `ParentSearch`, whose parsed params are `ParentParams`, and whose nearest `load` result, its own
- * or an ancestor's, is `ParentData`.
+ * or an ancestor's, is `ParentData`. {@link RouteBuilderFor} names these, for children built in a file of their own.
  */
 export type RouteBuilder<
   in out Prefix extends string,
@@ -134,14 +114,14 @@ export type RouteBuilder<
       ParentParams,
       ParentData,
       Action
-    > &
-    RouteChildren<
-      Children,
-      NoInfer<JoinPatterns<Prefix, P>>,
-      NoInfer<Merge<ParentSearch, Search>>,
-      NoInfer<Merge<ParentParams, Params>>,
-      NoInfer<ChildParentData<Data, ParentData>>
     >,
+  children?: RouteChildren<
+    Children,
+    NoInfer<JoinPatterns<Prefix, P>>,
+    NoInfer<Merge<ParentSearch, Search>>,
+    NoInfer<Merge<ParentParams, Params>>,
+    NoInfer<ChildParentData<Data, ParentData>>
+  >,
 ) => Route<P, NoInfer<Children>, NoInfer<Search>, NoInfer<LoadedData<Data>>, NoInfer<Params>, NoInfer<Action>>;
 
 /**
@@ -156,12 +136,62 @@ export type GroupBuilder<
 > = <const N extends string, const Children extends readonly AnyRoute[], Data = NoLoad>(
   name: N,
   options: GroupOptions<Prefix, ParentSearch, ParentParams, ParentData, Children, Data>,
+  children: RouteChildren<Children, Prefix, ParentSearch, ParentParams, NoInfer<ChildParentData<Data, ParentData>>>,
 ) => Group<N, NoInfer<Children>, NoInfer<LoadedData<Data>>>;
 
 /**
- * Options of a {@link group}: the adapter fields of a route, such as React's `component`, the `guard`, `load`,
- * and `preload` hooks, and `children`, which a group must have. A group owns no URL, so it has no `search`,
- * `params`, `action`, or `notFound`.
+ * Describes the route that children built in a file of their own belong to, for {@link RouteBuilderFor} and
+ * {@link GroupBuilderFor}.
+ */
+export interface ParentRoute {
+  /** The parent's full pattern, its ancestors' included, such as `"/orgs/:org"`. */
+  readonly pattern: string;
+  /** The search values of the parent and its ancestors, merged. */
+  readonly search?: object;
+  /**
+   * What the `params` parsers of the parent and its ancestors return, merged. Leave it out when none has one: the
+   * path's params, as strings, come from `pattern`.
+   */
+  readonly parsedParams?: object;
+  /** The nearest `load` result, the parent's own or an ancestor's. */
+  readonly data?: unknown;
+}
+
+/**
+ * The `route` argument of a children function written apart from its parent, such as in a file of its own, for
+ * the parent that `Parent` describes.
+ *
+ * @example
+ * ```ts
+ * // org-routes.ts
+ * export const orgRoutes = (
+ *   route: RouteBuilderFor<{ pattern: "/orgs/:org"; data: Promise<Org> }>,
+ * ) => [route("/projects/:id", { load: ({ params, parent }) => getProject(params.org, params.id, parent) })];
+ *
+ * // routes.ts
+ * route("/orgs/:org", { load: ({ params }) => getOrg(params.org) }, orgRoutes);
+ * ```
+ */
+export type RouteBuilderFor<Parent extends ParentRoute> = RouteBuilder<
+  Parent["pattern"],
+  OrEmpty<Parent["search"]>,
+  OrEmpty<Parent["parsedParams"]>,
+  Parent extends { readonly data: infer Data } ? Data : undefined
+>;
+
+/** The `group` argument of a children function written apart from its parent, as {@link RouteBuilderFor} is. */
+export type GroupBuilderFor<Parent extends ParentRoute> = GroupBuilder<
+  Parent["pattern"],
+  OrEmpty<Parent["search"]>,
+  OrEmpty<Parent["parsedParams"]>,
+  Parent extends { readonly data: infer Data } ? Data : undefined
+>;
+
+type OrEmpty<T> = [T] extends [object] ? T : EmptyObject;
+
+/**
+ * Options of a {@link group}: the adapter fields of a route, such as React's `component`, and the `guard`, `load`,
+ * and `preload` hooks. A group owns no URL, so it has no `search`, `params`, `action`, or `notFound`.
  */
 export type GroupOptions<
   Prefix extends string,
@@ -179,14 +209,6 @@ export type GroupOptions<
   readonly preload?: ((context: HookContext<Prefix, ParentSearch, ParentParams>) => unknown) | undefined;
   /** As a route's `staleTime`. @defaultValue `Infinity` */
   readonly staleTime?: number | undefined;
-  /**
-   * Builds the routes of the group, whose patterns are relative to the group's parent, as a route's `children`
-   * are relative to it. Write `load` before `children`, so their `parent` is typed from it.
-   */
-  readonly children: (
-    route: RouteBuilder<Prefix, ParentSearch, ParentParams, ChildParentData<Data, ParentData>>,
-    group: GroupBuilder<Prefix, ParentSearch, ParentParams, ChildParentData<Data, ParentData>>,
-  ) => Children;
 };
 
 // A child's value replaces its parent's of the same key, as the runtime merge does; nothing to merge keeps the type.

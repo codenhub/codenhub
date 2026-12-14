@@ -32,10 +32,13 @@ describe("compileRoutes", () => {
 
     it("tries a less specific branch when a more specific one rejects", () => {
       const routes = [
-        route("/:org", {
-          params: ({ org }) => (org.startsWith("@") ? { org: org.slice(1) } : null),
-          children: (route) => [route("/:repo")],
-        }),
+        route(
+          "/:org",
+          {
+            params: ({ org }) => (org.startsWith("@") ? { org: org.slice(1) } : null),
+          },
+          (route) => [route("/:repo")],
+        ),
         route("/:user/:tab?"),
       ];
       expect(leafPattern(routes, "/@acme/site")).toBe("/:org/:repo");
@@ -49,9 +52,12 @@ describe("compileRoutes", () => {
     it("passes each route only its own pattern's params, parents' parsed first", () => {
       const seen: unknown[] = [];
       const routes = [
-        route("/teams/:team", {
-          params: ({ team }) => ({ team: team.toUpperCase() }),
-          children: (route) => [
+        route(
+          "/teams/:team",
+          {
+            params: ({ team }) => ({ team: team.toUpperCase() }),
+          },
+          (route) => [
             route("/members/:member", {
               params: (params) => {
                 seen.push({ ...params });
@@ -59,7 +65,7 @@ describe("compileRoutes", () => {
               },
             }),
           ],
-        }),
+        ),
       ];
       expect(paramsOf(routes, "/teams/a/members/b")).toEqual({
         team: "A",
@@ -191,28 +197,24 @@ describe("compileRoutes", () => {
     });
 
     it("matches a layout only through its children, returning the chain from the root", () => {
-      const layout = route("/users", { children: (route) => [route("/:id")] });
+      const layout = route("/users", {}, (route) => [route("/:id")]);
       const table = compileRoutes([layout]);
       expect(table.match("/users")).toBeNull();
       expect(table.match("/users/1")?.levels.map((level) => level.pattern)).toEqual(["/users", "/users/:id"]);
     });
 
     it("treats a route with empty children as a leaf", () => {
-      expect(leafPattern([route("/users", { children: () => [] })], "/users")).toBe("/users");
+      expect(leafPattern([route("/users", {}, () => [])], "/users")).toBe("/users");
     });
   });
 
   describe("levels", () => {
     const tree = () => [
-      route("/", {
-        children: (route, group) => [
-          group("auth", {
-            children: (route) => [route("/settings"), route("/billing", { children: (route) => [route("/:invoice")] })],
-          }),
-          route("/about"),
-        ],
-      }),
-      route("/users", { children: (route) => [route("/"), route("/:id")] }),
+      route("/", {}, (route, group) => [
+        group("auth", {}, (route) => [route("/settings"), route("/billing", {}, (route) => [route("/:invoice")])]),
+        route("/about"),
+      ]),
+      route("/users", {}, (route) => [route("/"), route("/:id")]),
     ];
 
     it("adds a level for a group, without a path segment", () => {
@@ -245,10 +247,7 @@ describe("compileRoutes", () => {
 
     it("gives a route object mounted twice a level for each occurrence", () => {
       const shared = route("/members");
-      const table = compileRoutes([
-        route("/orgs/:org", { children: () => [shared] }),
-        route("/teams/:team", { children: () => [shared] }),
-      ]);
+      const table = compileRoutes([route("/orgs/:org", {}, () => [shared]), route("/teams/:team", {}, () => [shared])]);
       const orgs = table.match("/orgs/a/members")?.levels.at(-1);
       const teams = table.match("/teams/a/members")?.levels.at(-1);
       expect(orgs?.route).toBe(teams?.route);
@@ -263,7 +262,7 @@ describe("compileRoutes", () => {
     });
 
     it("skips the branches through a skipped level, its subtree included", () => {
-      const routes = [route("/:slug", { children: (route) => [route("/"), route("/edit")] }), route("/*")];
+      const routes = [route("/:slug", {}, (route) => [route("/"), route("/edit")]), route("/*")];
       const table = compileRoutes(routes);
       expect(table.match("/a")?.levels.at(-1)?.pattern).toBe("/:slug");
       expect(table.match("/a", new Set([0]))?.levels.at(-1)?.pattern).toBe("/*");
@@ -294,19 +293,13 @@ describe("compileRoutes", () => {
     });
 
     it("rejects a child and a route that share a full pattern", () => {
-      expect(codeAndMessage([route("/users", { children: (route) => [route("/")] }), route("/users")])[0]).toBe(
+      expect(codeAndMessage([route("/users", {}, (route) => [route("/")]), route("/users")])[0]).toBe(
         "router.invalid_route",
       );
     });
 
     it('rejects a search function on a "/" child', () => {
-      expect(
-        codeAndMessage([
-          route("/users", {
-            children: (route) => [route("/", { search: () => ({}) })],
-          }),
-        ]),
-      ).toEqual([
+      expect(codeAndMessage([route("/users", {}, (route) => [route("/", { search: () => ({}) })])])).toEqual([
         "router.invalid_route",
         'The "/" child of "/users" has a search function. Put it on "/users", which the "/" child shares its URL with.',
       ]);
@@ -317,49 +310,54 @@ describe("compileRoutes", () => {
     });
 
     it("names the child pattern as written when it is not valid", () => {
-      expect(codeAndMessage([route("/users", { children: (route) => [route(":id")] })])[1]).toBe(
+      expect(codeAndMessage([route("/users", {}, (route) => [route(":id")])])[1]).toBe(
         'Route pattern ":id" is not valid: it must start with "/".',
       );
     });
 
     it("rejects a splat in a parent pattern", () => {
-      expect(codeAndMessage([route("/files/*", { children: (route) => [route("/x")] })])[1]).toBe(
+      expect(codeAndMessage([route("/files/*", {}, (route) => [route("/x")])])[1]).toBe(
         'Route pattern "/files/*/x" is not valid: "*" may only be the last segment.',
       );
     });
 
     it("rejects routes in two groups that match the same URLs", () => {
       expect(
-        codeAndMessage([
-          group("a", { children: (route) => [route("/x")] }),
-          group("b", { children: (route) => [route("/x")] }),
-        ]),
+        codeAndMessage([group("a", {}, (route) => [route("/x")]), group("b", {}, (route) => [route("/x")])]),
       ).toEqual(["router.invalid_route", 'Routes "/x" and "/x" match the same URLs.']);
     });
 
     it("rejects two groups of one name, anywhere in the tree", () => {
       expect(
         codeAndMessage([
-          group("a", { children: (route) => [route("/x")] }),
-          route("/y", {
-            children: (_route, group) => [group("a", { children: (route) => [route("/z")] })],
-          }),
+          group("a", {}, (route) => [route("/x")]),
+          route("/y", {}, (_route, group) => [group("a", {}, (route) => [route("/z")])]),
         ]),
       ).toEqual(["router.invalid_route", 'Two groups are named "a".']);
     });
 
     it("rejects a group name that is not valid", () => {
-      expect(() => group("a b", { children: (route) => [route("/x")] })).toThrow(RouterError);
+      expect(() => group("a b", {}, (route) => [route("/x")])).toThrow(RouterError);
     });
 
     it("rejects children given as an array", () => {
-      expect(() => route("/a", { children: [route("/b")] } as never)).toThrow(
+      // @ts-expect-error -- `children` is a function of `route`.
+      expect(() => route("/a", {}, [route("/b")])).toThrow(
         'The children of route "/a" must be a function of route and group, such as (route) => [route("/a")], not an array.',
       );
     });
 
+    it.each([
+      ["route", () => route("/a", { children: () => [route("/b")] } as never)],
+      ["group", () => group("a", { children: () => [route("/b")] } as never, () => [route("/b")])],
+    ])("rejects children given as an option of a %s", (_kind, define) => {
+      expect(define).toThrow(
+        /are the argument after its options, such as route\("\/a", \{\}, \(route\) => \[route\("\/b"\)\]\), not a "children" option\./,
+      );
+    });
+
     it("rejects a param name that repeats a parent's", () => {
-      expect(codeAndMessage([route("/:id", { children: (route) => [route("/:id")] })])[1]).toBe(
+      expect(codeAndMessage([route("/:id", {}, (route) => [route("/:id")])])[1]).toBe(
         'Route pattern "/:id/:id" is not valid: the param "id" appears twice.',
       );
     });

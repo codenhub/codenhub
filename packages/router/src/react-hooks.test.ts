@@ -77,13 +77,10 @@ const User = (): ReactNode => {
 };
 
 const tree = (): readonly AnyRoute[] => [
-  route("/", {
-    component: Layout,
-    children: (route) => [
-      route("/", { component: Home }),
-      route("/users/:id", { component: User, search: (params) => ({ tab: params.get("tab") ?? "profile" }) }),
-    ],
-  }),
+  route("/", { component: Layout }, (route) => [
+    route("/", { component: Home }),
+    route("/users/:id", { component: User, search: (params) => ({ tab: params.get("tab") ?? "profile" }) }),
+  ]),
 ];
 
 const provide = (routes: readonly AnyRoute[] = tree(), basePath?: string): AnyRouter => {
@@ -139,12 +136,7 @@ describe("useRoute and useMatch", () => {
       layout = useRoute("(auth)" as "/");
       return String(useMatch("(auth)" as "/")?.data);
     };
-    provide([
-      group("auth", {
-        load: () => "group",
-        children: (route) => [route("/users/:id", { component: Page })],
-      }),
-    ]);
+    provide([group("auth", { load: () => "group" }, (route) => [route("/users/:id", { component: Page })])]);
     await go("/users/2#details");
     expect(text()).toBe("group");
     await act(async () => {
@@ -155,12 +147,7 @@ describe("useRoute and useMatch", () => {
 
   it("reads the action from a layout even when the index has the same pattern", async () => {
     const Page = (): ReactNode => String(useRoute("/").action);
-    provide([
-      route("/", {
-        action: async () => "saved",
-        children: (route) => [route("/", { component: Page })],
-      }),
-    ]);
+    provide([route("/", { action: async () => "saved" }, (route) => [route("/", { component: Page })])]);
     expect(text()).toBe("undefined");
     let finished!: Promise<unknown>;
     await act(async () => {
@@ -200,10 +187,13 @@ describe("useRoute and useMatch", () => {
       return { params: { ...parent.params }, search: parent.search };
     });
     provide([
-      route("/", {
-        search: (params) => ({ page: params.get("page") }),
-        children: (route) => [route("/a", { component: Parent })],
-      }),
+      route(
+        "/",
+        {
+          search: (params) => ({ page: params.get("page") }),
+        },
+        (route) => [route("/a", { component: Parent })],
+      ),
     ]);
     await go("/a?page=2");
     expect(JSON.parse(text())).toEqual({ params: {}, search: { page: "2" } });
@@ -221,13 +211,16 @@ describe("useRoute and useMatch", () => {
       return null;
     };
     provide([
-      route("/users", {
-        component: Users,
-        search: (params) => ({ q: params.get("q") ?? "" }),
-        children: (route) => [
+      route(
+        "/users",
+        {
+          component: Users,
+          search: (params) => ({ q: params.get("q") ?? "" }),
+        },
+        (route) => [
           route("/:id", { component: Page, search: (params) => ({ page: Number(params.get("page") ?? 1) }) }),
         ],
-      }),
+      ),
     ]);
     await go("/users/a%2Fb?page=3#top");
     let done: Promise<boolean> = Promise.resolve(false);
@@ -279,16 +272,19 @@ describe("useRoute and useMatch", () => {
       return createElement(Outlet);
     };
     provide([
-      route("/p", {
-        component: Layout,
-        search: (params) => ({ page: Number(params.get("page") ?? 1) }),
-        children: (route) => [
+      route(
+        "/p",
+        {
+          component: Layout,
+          search: (params) => ({ page: Number(params.get("page") ?? 1) }),
+        },
+        (route) => [
           route("/c", {
             component: () => null,
             search: (params) => ({ page: `child ${params.get("page") ?? ""}`, view: params.get("view") ?? "list" }),
           }),
         ],
-      }),
+      ),
     ]);
     await go("/p/c?page=2&view=grid");
     let done: Promise<boolean> = Promise.resolve(false);
@@ -319,10 +315,13 @@ describe("useRoute and useMatch", () => {
         : { params: { ...active.params }, search: active.search, keys: Object.keys(active) };
     });
     provide([
-      route("/", {
-        component: () => createElement(Fragment, null, createElement(Maybe), createElement(Outlet)),
-        children: (route) => [route("/users/:id", { search: (p) => ({ tab: p.get("tab") }) })],
-      }),
+      route(
+        "/",
+        {
+          component: () => createElement(Fragment, null, createElement(Maybe), createElement(Outlet)),
+        },
+        (route) => [route("/users/:id", { search: (p) => ({ tab: p.get("tab") }) })],
+      ),
     ]);
     await go("/users/2?tab=x#h");
     expect(JSON.parse(text())).toEqual({
@@ -336,16 +335,19 @@ describe("useRoute and useMatch", () => {
     let answer!: (name: string) => void;
     const Profile = (): ReactNode => `name ${use(useRoute("/users/:id").data as unknown as Promise<string>)}`;
     provide([
-      route("/", {
-        component: () => createElement(Suspense, { fallback: "loading" }, createElement(Outlet)),
-        children: (route) => [
+      route(
+        "/",
+        {
+          component: () => createElement(Suspense, { fallback: "loading" }, createElement(Outlet)),
+        },
+        (route) => [
           route("/", { component: Home }),
           route("/users/:id", {
             component: Profile,
             load: () => new Promise<string>((resolve) => (answer = resolve)),
           }),
         ],
-      }),
+      ),
     ]);
     let finished: Promise<unknown> = Promise.resolve();
     await act(async () => {
@@ -447,7 +449,7 @@ describe("useRouterState", () => {
       const { location, matches } = useRouterState();
       return `${location?.pathname ?? "none"}: ${matches.map((match) => match.pattern).join(" > ")}`;
     };
-    provide([route("/", { component: Crumbs, children: (route) => [route("/"), route("/users/:id")] })]);
+    provide([route("/", { component: Crumbs }, (route) => [route("/"), route("/users/:id")])]);
     expect(text()).toBe("/: / > /");
     await go("https://app.test/users/1");
     expect(text()).toBe("/users/1: / > /users/:id");
@@ -468,13 +470,10 @@ describe("usePendingLocation", () => {
   it("shows the destination before guards answer", async () => {
     let release!: () => void;
     provide([
-      route("/", {
-        component: Shell,
-        children: (route) => [
-          route("/", { component: Home }),
-          route("/wait", { guard: () => new Promise<void>((resolve) => (release = resolve)), component: () => "done" }),
-        ],
-      }),
+      route("/", { component: Shell }, (route) => [
+        route("/", { component: Home }),
+        route("/wait", { guard: () => new Promise<void>((resolve) => (release = resolve)), component: () => "done" }),
+      ]),
     ]);
     await act(async () => {
       void navigation.navigate("/wait");
@@ -488,10 +487,10 @@ describe("usePendingLocation", () => {
     let load = (_module: { default: ComponentType }): void => {};
     const Lazy = lazy(() => new Promise<{ default: ComponentType }>((resolve) => (load = resolve)));
     provide([
-      route("/", {
-        component: Shell,
-        children: (route) => [route("/", { component: Home }), route("/lazy", { component: Lazy })],
-      }),
+      route("/", { component: Shell }, (route) => [
+        route("/", { component: Home }),
+        route("/lazy", { component: Lazy }),
+      ]),
     ]);
     expect(text()).toBe("pending:none home");
     await act(async () => {
@@ -505,14 +504,11 @@ describe("usePendingLocation", () => {
   it("follows the newest destination when a navigation replaces one still rendering", async () => {
     const Never = lazy(() => new Promise<{ default: ComponentType }>(() => {}));
     provide([
-      route("/", {
-        component: Shell,
-        children: (route) => [
-          route("/", { component: Home }),
-          route("/never", { component: Never }),
-          route("/users/:id", { component: User, search: (params) => ({ tab: params.get("tab") ?? "profile" }) }),
-        ],
-      }),
+      route("/", { component: Shell }, (route) => [
+        route("/", { component: Home }),
+        route("/never", { component: Never }),
+        route("/users/:id", { component: User, search: (params) => ({ tab: params.get("tab") ?? "profile" }) }),
+      ]),
     ]);
     await act(async () => {
       void navigation.navigate("/never");
@@ -667,7 +663,7 @@ describe("useNavigate", () => {
       return null;
     };
     const Shell = (): ReactNode => createElement(Fragment, null, createElement(Button), createElement(Outlet));
-    provide([route("/", { component: Shell, children: (route) => [route("/"), route("/users/:id")] })]);
+    provide([route("/", { component: Shell }, (route) => [route("/"), route("/users/:id")])]);
     const before = renders;
     await go("https://app.test/users/1");
     await go("https://app.test/users/2");

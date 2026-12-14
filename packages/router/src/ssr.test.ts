@@ -181,16 +181,19 @@ describe("server rendering, then hydration", () => {
       return createElement("p", null, `user ${params.id}: ${use(data as unknown as Promise<{ name: string }>).name}`);
     };
     return [
-      route("/users", {
-        component: Users,
-        guard: () => {
-          spies.guard("/users");
+      route(
+        "/users",
+        {
+          component: Users,
+          guard: () => {
+            spies.guard("/users");
+          },
+          load: () => {
+            spies.load("/users");
+            return title;
+          },
         },
-        load: () => {
-          spies.load("/users");
-          return title;
-        },
-        children: (route) => [
+        (route) => [
           route("/:id", {
             component: User,
             guard: () => {
@@ -203,7 +206,7 @@ describe("server rendering, then hydration", () => {
             },
           }),
         ],
-      }),
+      ),
     ];
   };
 
@@ -250,15 +253,18 @@ describe("server rendering, then hydration", () => {
         return createElement("p", null, String(use(data as Promise<unknown>)));
       };
       return [
-        route("/", {
-          // Nobody reads this result: its rejection must still reach the browser without going unhandled.
-          load: () => {
-            spies.load("/");
-            return unread;
+        route(
+          "/",
+          {
+            // Nobody reads this result: its rejection must still reach the browser without going unhandled.
+            load: () => {
+              spies.load("/");
+              return unread;
+            },
+            component: () =>
+              createElement(Suspense, { fallback: createElement("p", null, "loading") }, createElement(Outlet)),
           },
-          component: () =>
-            createElement(Suspense, { fallback: createElement("p", null, "loading") }, createElement(Outlet)),
-          children: (route) => [
+          (route) => [
             route("/broken", {
               component: Page,
               errorComponent: Failure,
@@ -268,7 +274,7 @@ describe("server rendering, then hydration", () => {
               },
             }),
           ],
-        }),
+        ),
       ];
     };
     const unhandled = vi.fn();

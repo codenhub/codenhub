@@ -46,21 +46,17 @@ afterEach(() => {
 });
 
 const tree = (): readonly AnyRoute[] => [
-  route("/", {
-    children: (route) => [
+  route("/", {}, (route) => [
+    route("/"),
+    route("/users", {}, (route) => [
       route("/"),
-      route("/users", {
-        children: (route) => [
-          route("/"),
-          route("/:id", { search: (query) => ({ tab: query.get("tab") === "posts" ? "posts" : "profile" }) }),
-        ],
-      }),
-      route("/tags/:tag"),
-      route("/files/:name"),
-      route("/files/:folder/:name"),
-      route("/list"),
-    ],
-  }),
+      route("/:id", { search: (query) => ({ tab: query.get("tab") === "posts" ? "posts" : "profile" }) }),
+    ]),
+    route("/tags/:tag"),
+    route("/files/:name"),
+    route("/files/:folder/:name"),
+    route("/list"),
+  ]),
 ];
 
 // A router started on `url`, once its first state is in.

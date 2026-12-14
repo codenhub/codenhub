@@ -629,6 +629,51 @@ Follows same-origin links and form submissions while something listens to `navig
 
 **Default** — `true` when a `document` exists
 
+### ParentRoute
+
+```ts
+export interface ParentRoute {
+    readonly pattern: string;
+    readonly search?: object;
+    readonly parsedParams?: object;
+    readonly data?: unknown;
+}
+```
+
+Describes the route that children built in a file of their own belong to, for [`RouteBuilderFor`](#routebuilderfor) and [`GroupBuilderFor`](#groupbuilderfor).
+
+#### ParentRoute › data
+
+```ts
+readonly data?: unknown;
+```
+
+The nearest `load` result, the parent's own or an ancestor's.
+
+#### ParentRoute › parsedParams
+
+```ts
+readonly parsedParams?: object;
+```
+
+What the `params` parsers of the parent and its ancestors return, merged. Leave it out when none has one: the path's params, as strings, come from `pattern`.
+
+#### ParentRoute › pattern
+
+```ts
+readonly pattern: string;
+```
+
+The parent's full pattern, its ancestors' included, such as `"/orgs/:org"`.
+
+#### ParentRoute › search
+
+```ts
+readonly search?: object;
+```
+
+The search values of the parent and its ancestors, merged.
+
 ### PendingNavigation
 
 ```ts
@@ -743,36 +788,6 @@ readonly pattern: Pattern;
 ```
 
 The pattern as written, relative to the parent route; `"(name)"` for a group.
-
-### RouteChildren
-
-```ts
-export interface RouteChildren<Children extends readonly AnyRoute[], Pattern extends string, Search extends object, Params extends object, ParentData = undefined> {
-    readonly children?: ((route: RouteBuilder<Pattern, Search, Params, ParentData>, group: GroupBuilder<Pattern, Search, Params, ParentData>) => Children) | undefined;
-}
-```
-
-The child routes of a route: a function of `route` and `group` typed for this route's children, so their hooks see this route's params, search values, and `load` result with their types.
-
-#### RouteChildren › children
-
-```ts
-readonly children?: ((route: RouteBuilder<Pattern, Search, Params, ParentData>, group: GroupBuilder<Pattern, Search, Params, ParentData>) => Children) | undefined;
-```
-
-Builds the child routes, whose patterns are relative to this one. A route with children matches only through one of them. Build them with the `route` and `group` arguments, not the module's exports: the arguments are typed for this route, so the children's hooks see its params and search values, and their `load` sees its `load` result as `parent`. Write `load` before `children` in the object, so the children's `parent` is typed from it. The router calls the function once, when the route is defined.
-
-**Example**
-
-```ts
-route("/orgs/:org", {
-  load: ({ params }) => getOrg(params.org),
-  children: (route, group) => [
-    route("/projects/:id", { load: ({ params }) => getProject(params.org, params.id) }),
-    group("settings", { guard: requireAdmin, children: (route) => [route("/members")] }),
-  ],
-});
-```
 
 ### RouteHooks
 
@@ -928,10 +943,12 @@ Options of a [`route`](#route-1). Rendering adapters add their own fields by aug
 #### RouteOptions › component
 
 ```ts
-readonly component?: ComponentType;
+readonly component?: unknown;
 ```
 
-The component rendered for this route. A layout renders its active child with `<Outlet />`.
+The component rendered for this route, such as `component: NoteList`. A layout renders its active child with `<Outlet />`.
+
+Typed `unknown` and checked when rendered, as `outlets` and `lazyRoute`'s module are: typed as a component, one whose return type depends on the registered router, such as a list built from `useRoute(...).data`, made the router's type depend on itself, and every hook failed to compile (TypeScript 6.0.3).
 
 #### RouteOptions › errorComponent
 
@@ -944,7 +961,7 @@ Rendered in place of the route, and the routes below it without their own, when 
 #### RouteOptions › outlets
 
 ```ts
-readonly outlets?: Readonly<Record<string, ComponentType>> | undefined;
+readonly outlets?: Readonly<Record<string, unknown>> | undefined;
 ```
 
 Components this route provides to named `<Outlet name>` slots of its ancestors' layouts, such as a sidebar.
@@ -1362,10 +1379,20 @@ Decides whether to hold a navigation. `destination` is `null` when the page itse
 ### GroupBuilder
 
 ```ts
-export type GroupBuilder<in out Prefix extends string, in out ParentSearch extends object, in out ParentParams extends object, in out ParentData = undefined> = <const N extends string, const Children extends readonly AnyRoute[], Data = NoLoad>(name: N, options: GroupOptions<Prefix, ParentSearch, ParentParams, ParentData, Children, Data>) => Group<N, NoInfer<Children>, NoInfer<LoadedData<Data>>>;
+export type GroupBuilder<in out Prefix extends string, in out ParentSearch extends object, in out ParentParams extends object, in out ParentData = undefined> = <const N extends string, const Children extends readonly AnyRoute[], Data = NoLoad>(name: N, options: GroupOptions<Prefix, ParentSearch, ParentParams, ParentData, Children, Data>, children: RouteChildren<Children, Prefix, ParentSearch, ParentParams, NoInfer<ChildParentData<Data, ParentData>>>) => Group<N, NoInfer<Children>, NoInfer<LoadedData<Data>>>;
 ```
 
 `group`, typed for the children of a route whose full pattern is `Prefix`, as [`RouteBuilder`](#routebuilder) is for `route`. A group adds a level without a path, so its own hooks see the parent's params and search values.
+
+### GroupBuilderFor
+
+```ts
+export type GroupBuilderFor<Parent extends ParentRoute> = GroupBuilder<Parent["pattern"], OrEmpty<Parent["search"]>, OrEmpty<Parent["parsedParams"]>, Parent extends {
+    readonly data: infer Data;
+} ? Data : undefined>;
+```
+
+The `group` argument of a children function written apart from its parent, as [`RouteBuilderFor`](#routebuilderfor) is.
 
 ### GroupOptions
 
@@ -1379,15 +1406,10 @@ export type GroupOptions<Prefix extends string, ParentSearch extends object, Par
     readonly preload?: ((context: HookContext<Prefix, ParentSearch, ParentParams>) => unknown) | undefined;
     /** As a route's `staleTime`. @defaultValue `Infinity` */
     readonly staleTime?: number | undefined;
-    /**
-     * Builds the routes of the group, whose patterns are relative to the group's parent, as a route's `children`
-     * are relative to it. Write `load` before `children`, so their `parent` is typed from it.
-     */
-    readonly children: (route: RouteBuilder<Prefix, ParentSearch, ParentParams, ChildParentData<Data, ParentData>>, group: GroupBuilder<Prefix, ParentSearch, ParentParams, ChildParentData<Data, ParentData>>) => Children;
 };
 ```
 
-Options of a [`group`](#group-1): the adapter fields of a route, such as React's `component`, the `guard`, `load`, and `preload` hooks, and `children`, which a group must have. A group owns no URL, so it has no `search`, `params`, `action`, or `notFound`.
+Options of a [`group`](#group-1): the adapter fields of a route, such as React's `component`, and the `guard`, `load`, and `preload` hooks. A group owns no URL, so it has no `search`, `params`, `action`, or `notFound`.
 
 ### InspectEvent
 
@@ -1489,10 +1511,40 @@ What a route's `action` returned, awaited, for the submission that led to the pa
 ### RouteBuilder
 
 ```ts
-export type RouteBuilder<in out Prefix extends string, in out ParentSearch extends object, in out ParentParams extends object, in out ParentData = undefined> = <const P extends string, const Children extends readonly AnyRoute[] = [], const Search extends object = EmptyObject, Data = NoLoad, Params extends object = EmptyObject, Action = undefined>(pattern: P, options?: RouteOptions<Children, Search> & RouteHooks<NoInfer<P>, NoInfer<Merge<ParentSearch, Search>>, Data, Params, NoInfer<JoinPatterns<Prefix, P>>, ParentParams, ParentData, Action> & RouteChildren<Children, NoInfer<JoinPatterns<Prefix, P>>, NoInfer<Merge<ParentSearch, Search>>, NoInfer<Merge<ParentParams, Params>>, NoInfer<ChildParentData<Data, ParentData>>>) => Route<P, NoInfer<Children>, NoInfer<Search>, NoInfer<LoadedData<Data>>, NoInfer<Params>, NoInfer<Action>>;
+export type RouteBuilder<in out Prefix extends string, in out ParentSearch extends object, in out ParentParams extends object, in out ParentData = undefined> = <const P extends string, const Children extends readonly AnyRoute[] = [], const Search extends object = EmptyObject, Data = NoLoad, Params extends object = EmptyObject, Action = undefined>(pattern: P, options?: RouteOptions<Children, Search> & RouteHooks<NoInfer<P>, NoInfer<Merge<ParentSearch, Search>>, Data, Params, NoInfer<JoinPatterns<Prefix, P>>, ParentParams, ParentData, Action>, children?: RouteChildren<Children, NoInfer<JoinPatterns<Prefix, P>>, NoInfer<Merge<ParentSearch, Search>>, NoInfer<Merge<ParentParams, Params>>, NoInfer<ChildParentData<Data, ParentData>>>) => Route<P, NoInfer<Children>, NoInfer<Search>, NoInfer<LoadedData<Data>>, NoInfer<Params>, NoInfer<Action>>;
 ```
 
-`route`, typed for the children of a route whose full pattern is `Prefix`, whose search values, its parents' included, are `ParentSearch`, whose parsed params are `ParentParams`, and whose nearest `load` result, its own or an ancestor's, is `ParentData`.
+`route`, typed for the children of a route whose full pattern is `Prefix`, whose search values, its parents' included, are `ParentSearch`, whose parsed params are `ParentParams`, and whose nearest `load` result, its own or an ancestor's, is `ParentData`. [`RouteBuilderFor`](#routebuilderfor) names these, for children built in a file of their own.
+
+### RouteBuilderFor
+
+```ts
+export type RouteBuilderFor<Parent extends ParentRoute> = RouteBuilder<Parent["pattern"], OrEmpty<Parent["search"]>, OrEmpty<Parent["parsedParams"]>, Parent extends {
+    readonly data: infer Data;
+} ? Data : undefined>;
+```
+
+The `route` argument of a children function written apart from its parent, such as in a file of its own, for the parent that `Parent` describes.
+
+**Example**
+
+```ts
+// org-routes.ts
+export const orgRoutes = (
+  route: RouteBuilderFor<{ pattern: "/orgs/:org"; data: Promise<Org> }>,
+) => [route("/projects/:id", { load: ({ params, parent }) => getProject(params.org, params.id, parent) })];
+
+// routes.ts
+route("/orgs/:org", { load: ({ params }) => getOrg(params.org) }, orgRoutes);
+```
+
+### RouteChildren
+
+```ts
+export type RouteChildren<Children extends readonly AnyRoute[], Pattern extends string, Search extends object, Params extends object, ParentData = undefined> = (route: RouteBuilder<Pattern, Search, Params, ParentData>, group: GroupBuilder<Pattern, Search, Params, ParentData>) => Children;
+```
+
+The child routes of a route or group, the last argument of [`route`](#route-1) and [`group`](#group-1): a function of `route` and `group` typed for the children of a route whose full pattern is `Pattern`, so their hooks see its params, search values, and `load` result with their types. Build the children with these arguments, not the module's exports. The router calls the function once, when the route is defined.
 
 ### RouteData
 
@@ -1632,15 +1684,12 @@ Defines a group: a named layout without a path, such as one whose `guard` requir
 
 **Returns** — The group. Names are checked for uniqueness by `createRouter`.
 
-**Throws** — `RouterError` — `router.invalid_route` when `name` is not a valid name, `children` is missing or not a function, or an option a group cannot have, such as `search`, is given.
+**Throws** — `RouterError` — `router.invalid_route` when `name` is not a valid name, `children` is missing, not a function, or given as an option, or an option a group cannot have, such as `search`, is given.
 
 **Example**
 
 ```ts
-group("auth", {
-  guard: requireSession,
-  children: (route) => [route("/settings"), route("/billing")],
-});
+group("auth", { guard: requireSession }, (route) => [route("/settings"), route("/billing")]);
 ```
 
 ### route
@@ -1653,15 +1702,12 @@ Defines a route. Patterns are made of static segments, `:name` params, optional 
 
 **Returns** — The route definition. Patterns are checked by `createRouter`.
 
-**Throws** — `RouterError` — `router.invalid_route` when `children` is not a function, such as an array.
+**Throws** — `RouterError` — `router.invalid_route` when `children` is not a function, such as an array, or is given as an option.
 
 **Example**
 
 ```ts
-route("/users/:id", {
-  load: ({ params }) => getUser(params.id),
-  children: (route) => [route("/"), route("/posts")],
-});
+route("/users/:id", { load: ({ params }) => getUser(params.id) }, (route) => [route("/"), route("/posts")]);
 ```
 
 ### routerErrors
@@ -1988,7 +2034,9 @@ Not exported; declared in `src/types.ts`.
 ### NoLoad
 
 ```ts
-type NoLoad = WriteLoadBeforeChildren;
+interface NoLoad {
+    readonly [noLoad]: true;
+}
 ```
 
 Not exported; declared in `src/types.ts`.
@@ -2000,6 +2048,14 @@ type OptionalName<S> = S extends `:${infer Name}?` ? Name : never;
 ```
 
 Not exported; declared in `src/pattern.ts`.
+
+### OrEmpty
+
+```ts
+type OrEmpty<T> = [T] extends [object] ? T : EmptyObject;
+```
+
+Not exported; declared in `src/types.ts`.
 
 ### OrUndefined
 
@@ -2297,16 +2353,6 @@ type UntypedEntry = {
     readonly action: unknown;
     readonly isTarget: true;
 };
-```
-
-Not exported; declared in `src/types.ts`.
-
-### WriteLoadBeforeChildren
-
-```ts
-interface WriteLoadBeforeChildren {
-    readonly [noLoad]: true;
-}
 ```
 
 Not exported; declared in `src/types.ts`.

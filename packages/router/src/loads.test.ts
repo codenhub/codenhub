@@ -140,11 +140,14 @@ describe("createLoadCache", () => {
         v: (search as { v: string | null }).v,
       }));
       const routes = [
-        route("/p", {
-          search: (query) => ({ v: query.get("v") }),
-          load: parent,
-          children: (route) => [route("/c", { load: child }), route("/d", { load: sibling ?? child })],
-        }),
+        route(
+          "/p",
+          {
+            search: (query) => ({ v: query.get("v") }),
+            load: parent,
+          },
+          (route) => [route("/c", { load: child }), route("/d", { load: sibling ?? child })],
+        ),
       ];
       return { parent, ...setup(routes) };
     };
@@ -177,10 +180,7 @@ describe("createLoadCache", () => {
     it("restores a child when a new parent promise settled to the same value", async () => {
       const child = vi.fn(async ({ parent }: LoadContext) => ({ from: await parent }));
       const { go } = setup([
-        route("/p", {
-          load: async () => 42,
-          children: (route) => [route("/c", { load: child }), route("/d")],
-        }),
+        route("/p", { load: async () => 42 }, (route) => [route("/c", { load: child }), route("/d")]),
         route("/other"),
       ]);
       const first = go("/p/c", { to: "a" });
@@ -205,10 +205,13 @@ describe("createLoadCache", () => {
     it("switches a pending child to the selected parent's preload even when the parents resolved alike", async () => {
       const child = vi.fn(never);
       const { go, preload } = setup([
-        route("/p", {
-          load: async ({ location }) => location.pathname,
-          children: (route) => [route("/c", { load: child })],
-        }),
+        route(
+          "/p",
+          {
+            load: async ({ location }) => location.pathname,
+          },
+          (route) => [route("/c", { load: child })],
+        ),
       ]);
       const first = go("/p/c", { state: { tab: 1 } });
       await dataOf(first, 0);
@@ -240,19 +243,17 @@ describe("createLoadCache", () => {
       const promise = Promise.resolve(1);
       const seen: unknown[] = [];
       const routes = [
-        route("/ok", {
-          load: () => promise,
-          children: (route) => [route("/c", { load: ({ parent }) => seen.push(parent) })],
-        }),
-        route("/bad", {
-          load: () => {
-            throw failure;
+        route("/ok", { load: () => promise }, (route) => [route("/c", { load: ({ parent }) => seen.push(parent) })]),
+        route(
+          "/bad",
+          {
+            load: () => {
+              throw failure;
+            },
           },
-          children: (route) => [route("/c", { load: ({ parent }) => parent })],
-        }),
-        route("/none", {
-          children: (route) => [route("/c", { load: ({ parent }) => seen.push(parent) })],
-        }),
+          (route) => [route("/c", { load: ({ parent }) => parent })],
+        ),
+        route("/none", {}, (route) => [route("/c", { load: ({ parent }) => seen.push(parent) })]),
       ];
       const { go } = setup(routes);
       go("/ok/c");
@@ -265,10 +266,10 @@ describe("createLoadCache", () => {
 
     it("tells a layout from its index, which share a pattern, by level", () => {
       const routes = [
-        route("/users", {
-          load: () => "layout",
-          children: (route) => [route("/", { load: ({ parent }) => `index of ${String(parent)}` }), route("/:id")],
-        }),
+        route("/users", { load: () => "layout" }, (route) => [
+          route("/", { load: ({ parent }) => `index of ${String(parent)}` }),
+          route("/:id"),
+        ]),
         route("/other"),
       ];
       const { go, preload, table } = setup(routes);
@@ -285,10 +286,7 @@ describe("createLoadCache", () => {
     it("keeps the results of one route object mounted under two prefixes apart", () => {
       const load = vi.fn(({ params }: LoadContext) => `${String(params.org ?? "")}/${String(params.team ?? "")}`);
       const shared = route("/members", { load });
-      const routes = [
-        route("/orgs/:org", { children: () => [shared] }),
-        route("/teams/:team", { children: () => [shared] }),
-      ];
+      const routes = [route("/orgs/:org", {}, () => [shared]), route("/teams/:team", {}, () => [shared])];
       const { go, cache, screen } = setup(routes);
       const orgs = go("/orgs/a/members", { to: "a" });
       const teams = go("/teams/a/members", { to: "b" });
@@ -330,11 +328,14 @@ describe("createLoadCache", () => {
     it("loads a layout kept on screen again once it is older than `staleTime`", () => {
       const load = vi.fn(() => ({}));
       const { go } = setup([
-        route("/l", {
-          load,
-          staleTime: 1000,
-          children: (route) => [route("/x"), route("/y")],
-        }),
+        route(
+          "/l",
+          {
+            load,
+            staleTime: 1000,
+          },
+          (route) => [route("/x"), route("/y")],
+        ),
       ]);
       go("/l/x");
       vi.advanceTimersByTime(999);
@@ -348,11 +349,14 @@ describe("createLoadCache", () => {
     it("expires a zero `staleTime` within the same tick", () => {
       const load = vi.fn(() => ({}));
       const { go } = setup([
-        route("/l", {
-          load,
-          staleTime: 0,
-          children: (route) => [route("/x"), route("/y")],
-        }),
+        route(
+          "/l",
+          {
+            load,
+            staleTime: 0,
+          },
+          (route) => [route("/x"), route("/y")],
+        ),
       ]);
       go("/l/x");
       go("/l/y");
@@ -362,11 +366,14 @@ describe("createLoadCache", () => {
     it("never counts a result that has not settled as stale", () => {
       const load = vi.fn(never);
       const { go } = setup([
-        route("/l", {
-          load,
-          staleTime: 0,
-          children: (route) => [route("/x"), route("/y")],
-        }),
+        route(
+          "/l",
+          {
+            load,
+            staleTime: 0,
+          },
+          (route) => [route("/x"), route("/y")],
+        ),
       ]);
       go("/l/x");
       vi.advanceTimersByTime(10_000);
@@ -378,11 +385,14 @@ describe("createLoadCache", () => {
       let resolve = (_: unknown): void => undefined;
       const load = vi.fn(() => new Promise((done) => (resolve = done)));
       const { go, cache } = setup([
-        route("/l", {
-          load,
-          staleTime: 1000,
-          children: (route) => [route("/x"), route("/y")],
-        }),
+        route(
+          "/l",
+          {
+            load,
+            staleTime: 1000,
+          },
+          (route) => [route("/x"), route("/y")],
+        ),
       ]);
       go("/l/x");
       vi.advanceTimersByTime(5000);
@@ -447,13 +457,7 @@ describe("createLoadCache", () => {
     const layout = () => {
       const outer = vi.fn(() => ({ outer: true }));
       const inner = vi.fn(({ params }: LoadContext) => ({ id: params.id }));
-      const routes = [
-        route("/l", {
-          load: outer,
-          children: (route) => [route("/:id", { load: inner })],
-        }),
-        route("/b"),
-      ];
+      const routes = [route("/l", { load: outer }, (route) => [route("/:id", { load: inner })]), route("/b")];
       return { outer, inner, ...setup(routes) };
     };
 
@@ -493,15 +497,9 @@ describe("createLoadCache", () => {
       const b = vi.fn(({ parent }: LoadContext) => ({ parent }));
       const c = vi.fn(() => ({}));
       const routes = [
-        route("/a", {
-          load: a,
-          children: (route) => [
-            route("/b", {
-              load: b,
-              children: (route) => [route("/c", { load: c, staleTime: 0 })],
-            }),
-          ],
-        }),
+        route("/a", { load: a }, (route) => [
+          route("/b", { load: b }, (route) => [route("/c", { load: c, staleTime: 0 })]),
+        ]),
       ];
       const { go, invalidate, ofType } = setup(routes);
       const first = go("/a/b/c");
@@ -729,10 +727,7 @@ describe("createLoadCache", () => {
 
     it("stashes a page's finished results with its entry, and reports it", () => {
       const { go, ofType } = setup([
-        route("/a", {
-          load: () => 1,
-          children: (route) => [route("/x", { load: () => 2 })],
-        }),
+        route("/a", { load: () => 1 }, (route) => [route("/x", { load: () => 2 })]),
         route("/b"),
       ]);
       go("/a/x", { to: "a" });
@@ -844,12 +839,7 @@ describe("createLoadCache", () => {
         outer,
         inner,
         own,
-        ...setup([
-          route("/l", {
-            load: outer,
-            children: (route) => [route("/i", { load: inner }), route("/o", { load: own })],
-          }),
-        ]),
+        ...setup([route("/l", { load: outer }, (route) => [route("/i", { load: inner }), route("/o", { load: own })])]),
       };
     };
     const reads = (readsParent: boolean) => ({
@@ -985,10 +975,7 @@ describe("createLoadCache", () => {
   describe("inspection", () => {
     it("reports a load's start, its reuse, and its settlement with the navigation that started it", async () => {
       const { go, ofType } = setup([
-        route("/a", {
-          load: () => Promise.resolve(1),
-          children: (route) => [route("/x"), route("/y")],
-        }),
+        route("/a", { load: () => Promise.resolve(1) }, (route) => [route("/x"), route("/y")]),
       ]);
       const first = go("/a/x");
       go("/a/y");
@@ -1030,14 +1017,9 @@ describe("createLoadCache", () => {
     it("loads a group's result and passes it as `parent`, keyed by its parent's params", () => {
       const load = vi.fn(({ params }: LoadContext) => `group of ${String(params.org)}`);
       const routes = [
-        route("/orgs/:org", {
-          children: (_route, group) => [
-            group("settings", {
-              load,
-              children: (route) => [route("/a", { load: ({ parent }) => parent })],
-            }),
-          ],
-        }),
+        route("/orgs/:org", {}, (_route, group) => [
+          group("settings", { load }, (route) => [route("/a", { load: ({ parent }) => parent })]),
+        ]),
       ];
       const { go } = setup(routes);
       const first = go("/orgs/1/a");

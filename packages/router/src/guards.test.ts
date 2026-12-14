@@ -17,7 +17,7 @@ const inputs = (params: Record<string, unknown> = {}, search: object = {}, href 
 };
 
 const branch = (guard: (context: HookContext) => void | Promise<void>, child?: () => void) => {
-  const table = compileRoutes([route("/", { guard, children: (route) => [route("/child", { guard: child })] })]);
+  const table = compileRoutes([route("/", { guard }, (route) => [route("/child", { guard: child })])]);
   const inspector = createInspector();
   const events: InspectEvent[] = [];
   inspector.add((event) => events.push(event));

@@ -19,8 +19,15 @@ import type {
 declare module "./types" {
   // oxlint-disable-next-line typescript/no-unused-vars -- A merged declaration repeats the type params of the one it extends.
   interface RouteOptions<Children extends readonly AnyRoute[], Search extends object> {
-    /** The component rendered for this route. A layout renders its active child with `<Outlet />`. */
-    readonly component?: ComponentType;
+    /**
+     * The component rendered for this route, such as `component: NoteList`. A layout renders its active child with
+     * `<Outlet />`.
+     *
+     * Typed `unknown` and checked when rendered, as `outlets` and `lazyRoute`'s module are: typed as a component,
+     * one whose return type depends on the registered router, such as a list built from `useRoute(...).data`,
+     * made the router's type depend on itself, and every hook failed to compile (TypeScript 6.0.3).
+     */
+    readonly component?: unknown;
     /**
      * Rendered in place of the route, and the routes below it without their own, when one of them throws while
      * rendering, such as a `load` that failed. It shows until the next navigation.
@@ -46,7 +53,7 @@ declare module "./types" {
     /**
      * Components this route provides to named `<Outlet name>` slots of its ancestors' layouts, such as a sidebar.
      */
-    readonly outlets?: Readonly<Record<string, ComponentType>> | undefined;
+    readonly outlets?: Readonly<Record<string, unknown>> | undefined;
   }
 }
 

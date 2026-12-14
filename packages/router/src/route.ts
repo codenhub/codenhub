@@ -114,7 +114,12 @@ export function isNotFound(error: unknown): error is NotFound {
   return error instanceof NotFound;
 }
 
-function childrenOf(owner: string, children: unknown): readonly AnyRoute[] {
+function childrenOf(owner: string, options: Readonly<Record<string, unknown>>, children: unknown): readonly AnyRoute[] {
+  if (options.children !== undefined) {
+    throw invalidRoute(
+      `The children of ${owner} are the argument after its options, such as route("/a", {}, (route) => [route("/b")]), not a "children" option.`,
+    );
+  }
   if (typeof children !== "function") {
     throw invalidRoute(
       `The children of ${owner} must be a function of route and group, such as (route) => [route("/a")], not ${
@@ -135,26 +140,26 @@ function childrenOf(owner: string, children: unknown): readonly AnyRoute[] {
  *
  * @example
  * ```ts
- * route("/users/:id", {
- *   load: ({ params }) => getUser(params.id),
- *   children: (route) => [route("/"), route("/posts")],
- * });
+ * route("/users/:id", { load: ({ params }) => getUser(params.id) }, (route) => [route("/"), route("/posts")]);
  * ```
  * @param pattern - The route's pattern, starting with `/`.
- * @param options - Child routes, as a function of `route` and `group` typed for them, the search function, the
- *   `params` parser, the `load`, `preload`, `guard`, and `action` hooks, and adapter fields such as React's
- *   `component`.
+ * @param options - The search function, the `params` parser, the `load`, `preload`, `guard`, and `action` hooks,
+ *   and adapter fields such as React's `component`.
+ * @param children - The child routes, as a function of `route` and `group` typed for them, whose patterns are
+ *   relative to this one. A route with children matches only through one of them.
  * @returns The route definition. Patterns are checked by `createRouter`.
- * @throws {RouterError} `router.invalid_route` when `children` is not a function, such as an array.
+ * @throws {RouterError} `router.invalid_route` when `children` is not a function, such as an array, or is given
+ *   as an option.
  */
 export const route: RouteBuilder<"", EmptyObject, EmptyObject> = ((
   pattern: string,
   options: Readonly<Record<string, unknown>> = {},
+  children?: unknown,
 ): AnyRoute => {
-  if (options.children === undefined) {
+  if (children === undefined && options.children === undefined) {
     return { pattern, options };
   }
-  return { pattern, options: { ...options, children: childrenOf(`route "${pattern}"`, options.children) } };
+  return { pattern, options: { ...options, children: childrenOf(`route "${pattern}"`, options, children) } };
 }) as RouteBuilder<"", EmptyObject, EmptyObject>;
 
 /**
@@ -164,21 +169,19 @@ export const route: RouteBuilder<"", EmptyObject, EmptyObject> = ((
  *
  * @example
  * ```ts
- * group("auth", {
- *   guard: requireSession,
- *   children: (route) => [route("/settings"), route("/billing")],
- * });
+ * group("auth", { guard: requireSession }, (route) => [route("/settings"), route("/billing")]);
  * ```
  * @param name - The group's name: letters, digits, `_`, `.`, and `-`, unique in the route tree.
- * @param options - The routes of the group, as a function of `route` and `group`, the `guard`, `load`, and
- *   `preload` hooks, and adapter fields such as React's `component`.
+ * @param options - The `guard`, `load`, and `preload` hooks, and adapter fields such as React's `component`.
+ * @param children - The routes of the group, as a function of `route` and `group` typed for them.
  * @returns The group. Names are checked for uniqueness by `createRouter`.
- * @throws {RouterError} `router.invalid_route` when `name` is not a valid name, `children` is missing or not a
- *   function, or an option a group cannot have, such as `search`, is given.
+ * @throws {RouterError} `router.invalid_route` when `name` is not a valid name, `children` is missing, not a
+ *   function, or given as an option, or an option a group cannot have, such as `search`, is given.
  */
 export const group: GroupBuilder<"", EmptyObject, EmptyObject> = ((
   name: string,
-  options: Readonly<Record<string, unknown>>,
+  options: Readonly<Record<string, unknown>> = {},
+  children?: unknown,
 ): Group => {
   if (typeof name !== "string" || !GROUP_NAME.test(name)) {
     throw invalidRoute(
@@ -191,12 +194,12 @@ export const group: GroupBuilder<"", EmptyObject, EmptyObject> = ((
     }
   }
   const owner = `group "${name}"`;
-  if (options?.children === undefined) {
+  if (children === undefined && options.children === undefined) {
     throw invalidRoute(`The ${owner} must have children.`);
   }
   return {
     pattern: `(${name})`,
-    options: { ...options, children: childrenOf(owner, options.children) },
+    options: { ...options, children: childrenOf(owner, options, children) },
     [GROUP]: name,
   } as Group;
 }) as GroupBuilder<"", EmptyObject, EmptyObject>;

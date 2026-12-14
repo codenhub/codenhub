@@ -51,13 +51,10 @@ const User = (): ReactNode => {
 };
 
 const tree = (): readonly AnyRoute[] => [
-  route("/", {
-    component: Layout,
-    children: (route) => [
-      route("/", { component: Home }),
-      route("/users/:id", { component: User, search: (params) => ({ tab: params.get("tab") ?? "profile" }) }),
-    ],
-  }),
+  route("/", { component: Layout }, (route) => [
+    route("/", { component: Home }),
+    route("/users/:id", { component: User, search: (params) => ({ tab: params.get("tab") ?? "profile" }) }),
+  ]),
 ];
 
 const provide = (routes: readonly AnyRoute[] = tree(), basePath?: string): AnyRouter => {
@@ -95,7 +92,7 @@ describe("Link", () => {
     render(
       createElement(RouterProvider, {
         router: createRouter({
-          routes: [route("/", { component: Page, children: () => router.routes as AnyRoute[] })],
+          routes: [route("/", { component: Page }, () => router.routes as AnyRoute[])],
           basePath: "/app",
         }),
       }),

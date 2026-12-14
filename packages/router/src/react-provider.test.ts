@@ -2,7 +2,10 @@
 import {
   act,
   createElement,
+  forwardRef,
+  Fragment,
   lazy,
+  memo,
   StrictMode,
   Suspense,
   use,
@@ -14,6 +17,7 @@ import {
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { RouterError } from "./errors";
 import { QUEUE_NAME } from "./hydration";
 import { asNavigation, FakeNavigation } from "./memory-navigation";
 import { Outlet, RouterProvider, Routes, usePendingLocation, useRoute, useRouterState } from "./react";
@@ -73,13 +77,10 @@ const User = (): ReactNode => {
 };
 
 const tree = (): readonly AnyRoute[] => [
-  route("/", {
-    component: Layout,
-    children: (route) => [
-      route("/", { component: Home }),
-      route("/users/:id", { component: User, search: (params) => ({ tab: params.get("tab") ?? "profile" }) }),
-    ],
-  }),
+  route("/", { component: Layout }, (route) => [
+    route("/", { component: Home }),
+    route("/users/:id", { component: User, search: (params) => ({ tab: params.get("tab") ?? "profile" }) }),
+  ]),
 ];
 
 const provide = (routes: readonly AnyRoute[] = tree(), basePath?: string): AnyRouter => {
@@ -101,7 +102,7 @@ describe("RouterProvider", () => {
   });
 
   it("renders an Outlet for a route without a component", async () => {
-    provide([route("/users", { children: (route) => [route("/:id", { component: () => "user" })] })]);
+    provide([route("/users", {}, (route) => [route("/:id", { component: () => "user" })])]);
     await go("/users/1");
     expect(text()).toBe("user");
   });
@@ -200,11 +201,14 @@ describe("layout data", () => {
   it("reads a layout's data from its index route, which shares its pattern", async () => {
     provide([
       route("/", { component: Home }),
-      route("/notes/:id", {
-        component: Outlet,
-        load: ({ params }) => `note ${(params as { id: string }).id}`,
-        children: (route) => [route("/", { component: () => useRoute("/notes/:id" as never).data as string })],
-      }),
+      route(
+        "/notes/:id",
+        {
+          component: Outlet,
+          load: ({ params }) => `note ${(params as { id: string }).id}`,
+        },
+        (route) => [route("/", { component: () => useRoute("/notes/:id" as never).data as string })],
+      ),
     ]);
     await go("/notes/4");
     expect(text()).toBe("note 4");
@@ -216,17 +220,14 @@ describe("errorComponent", () => {
     createElement("button", { type: "button", onClick: retry }, `failed: ${(error as Error).message}`);
 
   const failingTree = (load: () => string): readonly AnyRoute[] => [
-    route("/", {
-      component: Layout,
-      children: (route) => [
-        route("/", { component: Home }),
-        route("/notes", {
-          component: () => useRoute("/notes" as never).data as string,
-          errorComponent: Failed,
-          load,
-        }),
-      ],
-    }),
+    route("/", { component: Layout }, (route) => [
+      route("/", { component: Home }),
+      route("/notes", {
+        component: () => useRoute("/notes" as never).data as string,
+        errorComponent: Failed,
+        load,
+      }),
+    ]),
   ];
 
   beforeEach(() => {
@@ -321,12 +322,7 @@ describe("errorComponent", () => {
       }
       return "fixed";
     };
-    provide([
-      route("/", {
-        component: Layout,
-        children: (route) => [route("/", { component: Flaky, errorComponent: Failed })],
-      }),
-    ]);
+    provide([route("/", { component: Layout }, (route) => [route("/", { component: Flaky, errorComponent: Failed })])]);
     expect(text()).toBe("layout:failed: broken");
     isBroken = false;
     await act(async () => container.querySelector("button")?.click());
@@ -439,12 +435,9 @@ describe("pendingComponent", () => {
     const gate = deferred<string>();
     const router = createRouter({
       routes: [
-        route("/", {
-          component: Layout,
-          children: (route) => [
-            route("/", { component: () => use(gate.promise), pendingComponent: () => "notes pending" }),
-          ],
-        }),
+        route("/", { component: Layout }, (route) => [
+          route("/", { component: () => use(gate.promise), pendingComponent: () => "notes pending" }),
+        ]),
       ],
     });
     await act(async () =>
@@ -498,18 +491,21 @@ describe("pendingComponent", () => {
     const router = createRouter({
       routes: [
         route("/", { component: Home }),
-        route("/notes", {
-          component: Layout,
-          pendingComponent: () => "layout pending",
-          pendingMs: 0,
-          children: (route) => [
+        route(
+          "/notes",
+          {
+            component: Layout,
+            pendingComponent: () => "layout pending",
+            pendingMs: 0,
+          },
+          (route) => [
             route("/:id", {
               component: () => use(gate.promise),
               pendingComponent: () => "note pending",
               pendingMinMs: 0,
             }),
           ],
-        }),
+        ),
       ],
     });
     render(createElement(RouterProvider, { router, pendingMs: 50, pendingMinMs: 100 }));
@@ -623,14 +619,11 @@ describe("pendingComponent", () => {
       createElement("main", null, `pending:${usePendingLocation()?.pathname ?? "none"} `, createElement(Outlet));
     const router = createRouter({
       routes: [
-        route("/", {
-          component: Shell,
-          children: (route) => [
-            route("/", { component: Home }),
-            route("/b", { component: Never }),
-            route("/c", { component: () => "c", guard: () => gate.promise }),
-          ],
-        }),
+        route("/", { component: Shell }, (route) => [
+          route("/", { component: Home }),
+          route("/b", { component: Never }),
+          route("/c", { component: () => "c", guard: () => gate.promise }),
+        ]),
       ],
     });
     // An app's boundary above the routes, which an urgent render of the suspended route would show.
@@ -780,13 +773,10 @@ describe("Routes", () => {
   const photos = (): AnyRouter =>
     createRouter({
       routes: [
-        route("/", {
-          component: Shell,
-          children: (route) => [
-            route("/", { component: Home }),
-            route("/photos/:id", { component: () => `photo ${useViewContext("Photo")?.location.pathname}` }),
-          ],
-        }),
+        route("/", { component: Shell }, (route) => [
+          route("/", { component: Home }),
+          route("/photos/:id", { component: () => `photo ${useViewContext("Photo")?.location.pathname}` }),
+        ]),
       ],
     });
 
@@ -841,29 +831,29 @@ describe("named Outlet", () => {
   const Failed = ({ error }: RouteErrorProps): ReactNode => `failed: ${(error as Error).message}`;
 
   const sidebars = (): readonly AnyRoute[] => [
-    route("/", {
-      component: Frame,
-      children: (route) => [
-        route("/", { component: Home }),
-        route("/a", {
+    route("/", { component: Frame }, (route) => [
+      route("/", { component: Home }),
+      route(
+        "/a",
+        {
           component: Outlet,
           outlets: { sidebar: () => "a side" },
-          children: (route) => [
-            route("/", { component: () => "a" }),
-            route("/b", { component: () => "b", outlets: { sidebar: LevelSide } }),
-          ],
-        }),
-        route("/c", {
-          component: () => "c",
-          errorComponent: Failed,
-          outlets: {
-            sidebar: () => {
-              throw new Error("side broke");
-            },
+        },
+        (route) => [
+          route("/", { component: () => "a" }),
+          route("/b", { component: () => "b", outlets: { sidebar: LevelSide } }),
+        ],
+      ),
+      route("/c", {
+        component: () => "c",
+        errorComponent: Failed,
+        outlets: {
+          sidebar: () => {
+            throw new Error("side broke");
           },
-        }),
-      ],
-    }),
+        },
+      }),
+    ]),
   ];
 
   const aside = (): string => container.querySelector("aside")?.textContent ?? "";
@@ -889,6 +879,52 @@ describe("named Outlet", () => {
     await go("/c");
     expect(aside()).toBe("failed: side broke");
     expect(container.querySelector("main")?.textContent).toBe("c");
+  });
+});
+
+describe("route components", () => {
+  const Failed = ({ error }: RouteErrorProps): ReactNode =>
+    `${(error as RouterError).code}: ${(error as RouterError).message}`;
+  const renderWith = (component: unknown, outlets?: Readonly<Record<string, unknown>>): void => {
+    const Frame = (): ReactNode =>
+      createElement(
+        Fragment,
+        null,
+        createElement(Outlet as ComponentType<OutletProps>, { name: "side" }),
+        createElement(Outlet),
+      );
+    const router = createRouter({
+      routes: [
+        route("/", { component: Frame }, (route) => [route("/", { component, ...(outlets ? { outlets } : {}) })]),
+      ],
+    });
+    render(createElement(RouterProvider, { router, errorComponent: Failed, announce: false }));
+  };
+
+  beforeEach(() => {
+    // React logs every error a boundary catches.
+    vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+
+  it("renders a function, or an object React renders as a component", () => {
+    renderWith(memo(Home), { side: forwardRef(() => "side:") });
+    expect(text()).toBe("side:home");
+  });
+
+  it.each([
+    ["an element", createElement(Home), "must be a component, such as NoteList, not an element, such as <NoteList />."],
+    ["a string", "Home", "must be a component, not string."],
+    ["null", null, "must be a component, not null."],
+  ])("rejects %s as a component", (_kind, component, message) => {
+    renderWith(component);
+    expect(text()).toBe(`router.invalid_route: The component of route "/" ${message}`);
+  });
+
+  it("rejects an element as an outlet", () => {
+    renderWith(Home, { side: createElement(Home) });
+    expect(text()).toBe(
+      'router.invalid_route: Outlet "side" of route "/" must be a component, such as NoteList, not an element, such as <NoteList />.',
+    );
   });
 });
 
@@ -1015,12 +1051,9 @@ describe("server rendering", () => {
     const Notes = (): ReactNode => use(useRoute("/notes" as never).data as Promise<string>);
     const router = createRouter({
       routes: [
-        route("/", {
-          component: Layout,
-          children: (route) => [
-            route("/notes", { component: Notes, pendingComponent: () => "loading", load: () => notes.promise }),
-          ],
-        }),
+        route("/", { component: Layout }, (route) => [
+          route("/notes", { component: Notes, pendingComponent: () => "loading", load: () => notes.promise }),
+        ]),
       ],
     });
     await router.load("https://app.test/notes");
@@ -1052,17 +1085,20 @@ describe("server rendering", () => {
     const Notes = (): ReactNode => use(useRoute("/notes" as never).data as Promise<string>);
     const router = createRouter({
       routes: [
-        route("/", {
-          component: Layout,
-          load: () => Promise.reject(new Error("layout secret")),
-          children: (route) => [
+        route(
+          "/",
+          {
+            component: Layout,
+            load: () => Promise.reject(new Error("layout secret")),
+          },
+          (route) => [
             route("/notes", {
               component: Notes,
               pendingComponent: () => "loading",
               load: () => Promise.reject(new Error("notes secret")),
             }),
           ],
-        }),
+        ),
       ],
     });
     await router.load("https://app.test/notes");
@@ -1078,16 +1114,19 @@ describe("server rendering", () => {
     const calls: string[] = [];
     const Notes = (): ReactNode => use(useRoute("/notes" as never).data as Promise<string>);
     const routes = (): readonly AnyRoute[] => [
-      route("/", {
-        component: Layout,
-        load: () => {
-          calls.push("layout");
-          return "frame";
+      route(
+        "/",
+        {
+          component: Layout,
+          load: () => {
+            calls.push("layout");
+            return "frame";
+          },
+          guard: () => {
+            calls.push("guard");
+          },
         },
-        guard: () => {
-          calls.push("guard");
-        },
-        children: (route) => [
+        (route) => [
           route("/", { component: Home }),
           route("/notes", {
             component: Notes,
@@ -1098,7 +1137,7 @@ describe("server rendering", () => {
             },
           }),
         ],
-      }),
+      ),
     ];
     const server = createRouter({ routes: routes() });
     await server.load("https://app.test/notes");

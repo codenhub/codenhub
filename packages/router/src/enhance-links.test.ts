@@ -53,13 +53,7 @@ afterEach(() => {
 });
 
 const routes = [
-  route("/", {
-    children: (route) => [
-      route("/"),
-      route("/users", { children: (route) => [route("/"), route("/:id")] }),
-      route("/about"),
-    ],
-  }),
+  route("/", {}, (route) => [route("/"), route("/users", {}, (route) => [route("/"), route("/:id")]), route("/about")]),
 ];
 
 // A router started on `url`, once its first state is in, with `router.preload` recorded.

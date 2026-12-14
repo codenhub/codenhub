@@ -25,6 +25,8 @@ function NotesLayout() {
 
 When no route matches the current URL, `RouterProvider` renders nothing. In practice that's rare: the router leaves a URL no route matches to the browser, which loads it from the server, and a `/*` route catches the rest (see [Routes](routes.md#pages-that-do-not-exist)). Unmounting `RouterProvider` stops the router: link clicks go back to being ordinary page loads.
 
+A route's `component`, its `outlets`, and a lazy module's default export are typed `unknown`, so a component whose return type comes from the router's own types, such as a list built from `use(useRoute("/notes").data)`, needs no return type written: typed as components, they made the router's type depend on itself, and TypeScript reported that the router references itself (TS7022). The router checks each one when it renders it instead, and a value that is not a component, such as the element `<Settings />` in place of `Settings`, reaches the [error boundary](#when-a-page-fails) as `router.invalid_route`.
+
 `RouterProvider` takes a few more props, each covered below. `pendingComponent`, `pendingMs`, `pendingMinMs`, and `errorComponent` apply to the whole app. Use `announce` for screen readers, `nonce` for [server rendering](server.md), and `children` to render something other than the route tree, such as a page with a [modal](#modals) over it.
 
 ## Reading the route
@@ -51,6 +53,18 @@ function NoteList() {
   return notes.map((note) => <NoteLink key={note.id} note={note} isOpen={open?.params.id === note.id} />);
 }
 ```
+
+A component two routes render, such as an editor at `/notes/:id/edit` and `/drafts/:id`, calls `useMatch` once for each, both on every render, and then picks the one that matched:
+
+```tsx
+function Editor() {
+  const note = useMatch("/notes/:id/edit");
+  const draft = useMatch("/drafts/:id");
+  const id = (note ?? draft)?.params.id;
+}
+```
+
+Writing `useMatch("/notes/:id/edit") ?? useMatch("/drafts/:id")` instead calls the second hook only when the first returns `null`, which breaks React's rule that a component calls the same hooks on every render.
 
 A component that renders on many routes and cannot name one, such as breadcrumbs or a page title, reads the whole state with `useRouterState()`: `location`, with the history entry's [`state`](navigation.md#navigating-from-code) as `location.state`; `matches`, the active route chain from the root route to the leaf; and `pending`, `blocked`, and `background`, covered below. Fields an app adds to its routes are on each match's `route.options`:
 
@@ -120,6 +134,19 @@ The setter takes the value as the route's `search` function returns it, such as 
 `params` is required exactly when the pattern has a required param. `to` accepts the patterns a URL can match, so a layout whose children are all under their own path, such as `/settings` with only `/settings/profile` below it, is not a link target, and neither is a group. Search values may be strings, numbers, booleans, bigints, dates, or arrays of them (repeated keys); `undefined` and `null` are left out, and so is a value the route reads the same without, such as a default. Each one is typed as the route's `search` function returns it, so `search={{ mode: "edt" }}` is a type error when `mode` is `"edit" | "view"`. Any other `<a>` attribute passes through.
 
 `params` and `search` may also be functions of the current values. `search` receives the target route's values in the current URL, so a "next page" link keeps every other filter: `search={(search) => ({ ...search, page: search.page + 1 })}`. `params` receives the params of the levels the target shares with the page on screen, and none for a target that shares nothing: on `/notes/:id/files/*`, a link to `/notes/:id/files/*` with `params={(params) => ({ ...params, "*": "next.png" })}` keeps the note's `id`.
+
+Those current values are typed as possibly missing, since the page on screen may not share the target's levels, so `params={(params) => params}` does not compile for a target with a required param. A link that stays in the current organization, on every page under `/orgs/:org`, reads the param from the route it renders under and passes it:
+
+```tsx
+function SettingsLink() {
+  const { params } = useRoute("/orgs/:org");
+  return (
+    <Link to="/orgs/:org/settings" params={{ org: params.org }}>
+      Settings
+    </Link>
+  );
+}
+```
 
 ### Current and active links
 
@@ -269,8 +296,6 @@ import { lazyRoute } from "@codenhub/router/react";
 route("/settings/:section?", { ...lazyRoute(() => import("./settings")) });
 ```
 
-A lazy module whose component calls a typed hook, such as `useRoute`, needs the component's return type written, such as `function Settings(): ReactNode`: the router's types reach that module through the `import()`, so without it TypeScript reports that the routes and the router reference themselves (TS7022).
-
 ## Scroll, focus, and announcements
 
 A navigation finishes only once the new page has rendered. Only then does the browser restore the scroll position and focus:
@@ -348,7 +373,7 @@ createRoot(root).render(
 Without a background, the first `<Routes>` renders the current page, and the second renders nothing. Each `<Routes>` renders its whole chain, from the root route down, so declare the modal route beside the root layout rather than inside it, or the layout renders twice:
 
 ```ts
-const routes = [route("/", { component: Layout, children: (route) => [/* ... */] }), route("/notes/:id/preview", { component: NotePreview })];
+const routes = [route("/", { component: Layout }, (route) => [/* ... */]), route("/notes/:id/preview", { component: NotePreview })];
 ```
 
 Hooks inside each `<Routes>` read that tree's chain, so the page behind keeps its params and data. The preview can check `useRouterState().background` to draw itself as a dialog over a page, or as a page of its own when opened directly. A link inside the modal with `background` keeps the same page behind. The pattern is the `background` option rather than history state the app builds, because a location holds a `URL`, which history entries cannot store.

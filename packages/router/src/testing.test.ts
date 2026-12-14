@@ -178,10 +178,13 @@ describe("createTestNavigation", () => {
     const navigation = createTestNavigation("/a");
     const router = createRouter({
       routes: [
-        route("/", {
-          component: () => createElement("main", null, "layout:", createElement(Outlet)),
-          children: (route) => [route("/a", { component: () => "a" }), route("/b", { component: () => "b" })],
-        }),
+        route(
+          "/",
+          {
+            component: () => createElement("main", null, "layout:", createElement(Outlet)),
+          },
+          (route) => [route("/a", { component: () => "a" }), route("/b", { component: () => "b" })],
+        ),
       ],
       navigation,
     });
