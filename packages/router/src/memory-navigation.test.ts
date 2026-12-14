@@ -260,6 +260,19 @@ it.each(OPAQUE_ELSEWHERE)("cannot intercept a navigation to %s from a tauri://lo
   expect(navigation.currentEntry?.url).toBe(OPAQUE_PAGE);
 });
 
+// Both are blob: URLs with no host, but only the second has an opaque origin.
+it.each([
+  ["blob:https://app.test/id", "blob:null/other"],
+  ["blob:null/other", "blob:https://app.test/id"],
+])("cannot intercept a navigation from %s to %s", (page, url) => {
+  const { navigation } = followed(page);
+  const seen: boolean[] = [];
+  navigation.addEventListener("navigate", (event) => seen.push(event.canIntercept));
+  navigation.navigate(url);
+  expect(seen).toEqual([false]);
+  expect(navigation.currentEntry?.url).toBe(page);
+});
+
 it("follows a link and intercepts a navigation within its own opaque origin", () => {
   const { navigation, urls } = followed(OPAQUE_PAGE);
   const anchor = document.createElement("a");
