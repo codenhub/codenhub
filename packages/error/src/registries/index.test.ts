@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { freezeFeedbackMap } from "../bucket";
 import { createAppError, createErrorRegistry } from "../index";
 import {
   browserErrorRegistry,
@@ -15,6 +16,16 @@ import {
 } from "./index";
 
 describe("ready registries", () => {
+  it("validates the static Supabase entries and preserves a distinct frozen record per key", () => {
+    const entries = [...Object.values(supabaseErrorCodes), ...Object.values(supabaseErrorNames)];
+    expect(new Set(entries).size).toBe(entries.length);
+    for (const map of [supabaseErrorCodes, supabaseErrorNames]) {
+      expect(Object.isFrozen(map)).toBe(true);
+      expect(Object.values(map).every(Object.isFrozen)).toBe(true);
+      expect(map).toStrictEqual(freezeFeedbackMap(map));
+    }
+  });
+
   it("should export browser and supabase registries without mutating the default registry", () => {
     expect(createAppError(new DOMException("Aborted", "AbortError"))).toMatchObject({
       type: "unknown",
