@@ -563,7 +563,7 @@ function review(pull: PullRequest): HTMLElement {
 
 /* Sidebar */
 
-function renderSidebar(context: Context | null, route: Route): void {
+function renderSidebar(state: AppState, context: Context | null, route: Route): void {
   const { view } = route;
   const tabOf =
     view.name === "package"
@@ -585,10 +585,12 @@ function renderSidebar(context: Context | null, route: Route): void {
   if (context === null) {
     worktreeName.textContent = "Not found";
     worktreeMeta.textContent = "Choose a worktree";
+    worktreeButton.title = "";
     worktreeIcon.className = "ic-circle-alert";
+    renderMenu(state, route, null);
     return;
   }
-  const { state, worktree } = context;
+  const { worktree } = context;
   worktreeName.textContent = describeWorktree(worktree);
   // The house icon already says this is the main checkout; its line says what changed in it instead.
   const changes = worktree.changes > 0 ? [`${worktree.changes} uncommitted`] : [];
@@ -606,7 +608,7 @@ function renderSidebar(context: Context | null, route: Route): void {
     node.className = `count ${tone ?? ""}`.trim();
   }
 
-  renderMenu(context);
+  renderMenu(state, route, worktree);
 }
 
 let worktreeQuery = "";
@@ -621,14 +623,14 @@ function worktreeAttentionSeverity(attention: readonly AttentionItem[]): Map<str
   return map;
 }
 
-function renderMenuItems(context: Context): HTMLElement[] {
-  const severities = worktreeAttentionSeverity(context.state.attention);
+function renderMenuItems(state: AppState, route: Route, selected: Worktree | null): HTMLElement[] {
+  const severities = worktreeAttentionSeverity(state.attention);
   const query = worktreeQuery.trim().toLowerCase();
-  const matches = sortWorktrees(context.state.worktrees).filter((worktree) => {
+  const matches = sortWorktrees(state.worktrees).filter((worktree) => {
     if (query === "") {
       return true;
     }
-    const pull = pullRequestOf(worktree, context.state.github.pullRequests);
+    const pull = pullRequestOf(worktree, state.github.pullRequests);
     const haystack = [describeWorktree(worktree), worktree.path, pull === undefined ? "" : `#${pull.number}`]
       .join(" ")
       .toLowerCase();
@@ -642,14 +644,14 @@ function renderMenuItems(context: Context): HTMLElement[] {
     if (worktree.changes > 0) {
       meta.push(`${describeChanges(worktree.changes)} uncommitted`);
     }
-    const pull = pullRequestOf(worktree, context.state.github.pullRequests);
+    const pull = pullRequestOf(worktree, state.github.pullRequests);
     if (pull !== undefined) {
       meta.push(`#${pull.number}`);
     }
-    const isSelected = worktree.path === context.worktree.path;
+    const isSelected = selected !== null && worktree.path === selected.path;
     const severity = severities.get(worktree.path);
     const item = link(
-      from(worktree, context.route.view),
+      from(worktree, route.view),
       "menu-item",
       icon(worktree.isMain ? "ic-house" : "ic-git-branch"),
       element(
@@ -677,8 +679,8 @@ function renderMenuItems(context: Context): HTMLElement[] {
   });
 }
 
-function renderMenu(context: Context): void {
-  const showFilter = context.state.worktrees.length > 4 || worktreeQuery !== "";
+function renderMenu(state: AppState, route: Route, selected: Worktree | null): void {
+  const showFilter = state.worktrees.length > 4 || worktreeQuery !== "";
   const active = worktreeMenu.contains(document.activeElement) ? document.activeElement : null;
   const focusedHref = active instanceof HTMLAnchorElement ? active.getAttribute("href") : null;
   const isFilterFocused = active instanceof HTMLInputElement;
@@ -694,12 +696,10 @@ function renderMenu(context: Context): void {
     input.addEventListener("input", () => {
       worktreeQuery = input.value;
       if (latest !== undefined) {
-        const route = parseRoute(location.hash);
-        const selection = selectWorktree(latest, route.worktree);
-        if (selection !== undefined) {
-          const list = worktreeMenu.querySelector<HTMLElement>(".menu-list");
-          list?.replaceChildren(...renderMenuItems({ ...selection, now: new Date(), route, state: latest }));
-        }
+        const currentRoute = parseRoute(location.hash);
+        const selection = selectWorktree(latest, currentRoute.worktree);
+        const list = worktreeMenu.querySelector<HTMLElement>(".menu-list");
+        list?.replaceChildren(...renderMenuItems(latest, currentRoute, selection?.worktree ?? null));
       }
     });
     children.push(element("div", "menu-search-wrap", element("label", "menu-search", icon("ic-search"), input)));
@@ -709,9 +709,9 @@ function renderMenu(context: Context): void {
       "div",
       "menu-heading",
       element("span", undefined, "Worktrees"),
-      element("span", undefined, String(context.state.worktrees.length)),
+      element("span", undefined, String(state.worktrees.length)),
     ),
-    element("div", "menu-list", ...renderMenuItems(context)),
+    element("div", "menu-list", ...renderMenuItems(state, route, selected)),
   );
   worktreeMenu.replaceChildren(...children);
   if (isFilterFocused) {
@@ -2077,7 +2077,7 @@ function compactReview(pull: PullRequest): HTMLElement {
     node.append(element("span", "visually-hidden", status.text));
     return node;
   }
-  const node = element("span", "faint", pull.isDraft ? "Draft" : `#${pull.number}`);
+  const node = element("span", "faint", status.text);
   node.title = `${status.text} · #${pull.number}`;
   return node;
 }
@@ -2952,11 +2952,19 @@ function stepItem(step: string): HTMLElement {
 
 function renderGitHub(context: Context): HTMLElement {
   const { github } = context.state;
+  const hasPriorGitHub = github.pullRequests.length > 0 || github.issues.length > 0;
   const status = github.isReading
     ? element("span", "status-text", icon("ic-loader-circle", "spin"), "Reading from GitHub…")
-    : github.readAt === null
-      ? element("span", undefined, icon("ic-git-pull-request"), "Not read from GitHub yet")
-      : element("span", undefined, icon("ic-git-pull-request"), `Updated ${describeAge(github.readAt, context.now)}`);
+    : github.error !== null
+      ? element(
+          "span",
+          undefined,
+          icon("ic-circle-alert"),
+          hasPriorGitHub ? "Last read failed · showing earlier results" : "Last read failed",
+        )
+      : github.readAt === null
+        ? element("span", undefined, icon("ic-git-pull-request"), "Not read from GitHub yet")
+        : element("span", undefined, icon("ic-git-pull-request"), `Updated ${describeAge(github.readAt, context.now)}`);
   const sections =
     github.readAt === null
       ? []
@@ -3285,9 +3293,18 @@ function renderServers(context: Context): HTMLElement {
   const { servers } = context.state;
   const status = servers.isReading
     ? element("span", "status-text", icon("ic-loader-circle", "spin"), "Listing servers…")
-    : servers.readAt === null
-      ? element("span", undefined, icon("ic-radio"), "Not listed yet")
-      : element("span", undefined, icon("ic-radio"), `Listed ${describeAge(servers.readAt, context.now)}`);
+    : servers.unavailable !== null
+      ? element("span", undefined, icon("ic-info"), "Server listing unavailable")
+      : servers.error !== null
+        ? element(
+            "span",
+            undefined,
+            icon("ic-circle-alert"),
+            servers.servers.length > 0 ? "Last listing failed · showing earlier results" : "Last listing failed",
+          )
+        : servers.readAt === null
+          ? element("span", undefined, icon("ic-radio"), "Not listed yet")
+          : element("span", undefined, icon("ic-radio"), `Listed ${describeAge(servers.readAt, context.now)}`);
   const rows = serverRowsOf(context.state);
   const groups = serverGroups(rows, context.state.worktrees);
   return page(
@@ -3349,10 +3366,12 @@ function follow(id: string, kind: "servers" | "runs" = "servers", isActive = tru
   const bar = element("div", "output-bar", meta, copyButton);
   const output = element("pre", "output");
   output.tabIndex = 0;
+  output.dataset.focusKey = `output-log-${kind}-${id}`;
 
   const jumpButton = element("button", "text-button output-jump", icon("ic-arrow-down"), "Jump to latest");
   jumpButton.type = "button";
   jumpButton.hidden = true;
+  jumpButton.dataset.focusKey = `output-jump-${kind}-${id}`;
   jumpButton.addEventListener("click", () => {
     output.scrollTop = output.scrollHeight;
     jumpButton.hidden = true;
@@ -3430,13 +3449,14 @@ function follow(id: string, kind: "servers" | "runs" = "servers", isActive = tru
         // Remove dropped lines from top and compensate scrollTop so a scrolled-up reader stays anchored.
         if (dropped > 0 && output.childElementCount > 0) {
           const beforeHeight = output.scrollHeight;
+          const beforeTop = output.scrollTop;
           const toRemove = Math.min(dropped, output.childElementCount);
           for (let i = 0; i < toRemove; i += 1) {
             output.firstElementChild?.remove();
           }
           if (!wasPinned) {
             const removedHeight = beforeHeight - output.scrollHeight;
-            output.scrollTop = Math.max(0, output.scrollTop - removedHeight);
+            output.scrollTop = Math.max(0, beforeTop - removedHeight);
           }
         }
         // Append only the new lines so active text selections inside the log survive live streaming.
@@ -3504,12 +3524,16 @@ function renderOutput(context: Context, id: string): HTMLElement {
   const openPort =
     ports.length > 0 && isRunning(row)
       ? [
-          external(
-            `http://localhost:${ports[0]}/`,
-            "text-button primary",
-            `Open :${ports[0]}`,
-            icon("ic-arrow-up-right", "out"),
-          ),
+          (() => {
+            const anchor = external(
+              `http://localhost:${ports[0]}/`,
+              "text-button primary",
+              `Open :${ports[0]}`,
+              icon("ic-arrow-up-right", "out"),
+            );
+            anchor.dataset.focusKey = `output-open-port-${id}`;
+            return anchor;
+          })(),
         ]
       : [];
   const title = header([packageName(started.package), element("span", "page-tag", started.script)], {
@@ -3530,8 +3554,12 @@ function runStateCell(run: Run): HTMLElement {
   return statusNode(describeRunState(run));
 }
 
-function stepStatusCell(step: RunStep): HTMLElement {
-  return statusNode(describeStepStatus(step));
+function stepStatusCell(run: Run, step: RunStep): HTMLElement {
+  return statusNode(
+    step.status === "running" && run.exitedAt !== null
+      ? { kind: "faint", text: "Did not finish" }
+      : describeStepStatus(step),
+  );
 }
 
 function openButton(worktree: Worktree): HTMLButtonElement {
@@ -3710,7 +3738,7 @@ function renderRun(context: Context, id: string): HTMLElement {
                   element(
                     "tr",
                     undefined,
-                    rowHeader(stepStatusCell(step)),
+                    rowHeader(stepStatusCell(run, step)),
                     element("td", undefined, packageLink(context, step.package)),
                     element("td", "muted", step.script),
                     element("td", "muted", step.durationMs === null ? "" : describeDuration(step.durationMs)),
@@ -3741,15 +3769,27 @@ document.body.append(outputDialog);
 
 let modalOutput: { kind: "runs" | "servers"; id: string } | null = null;
 let savedOutputFocus: SavedFocus | null = null;
+let modalSlots: {
+  consoleSlot: HTMLElement;
+  content: HTMLElement;
+  extras: HTMLElement;
+  head: HTMLElement;
+} | null = null;
 
 function closeOutputModal(): void {
+  modalOutput = null;
   if (outputDialog.open) {
     outputDialog.close();
   }
 }
 
 outputDialog.addEventListener("close", () => {
+  // Ignore stale close events if another modal already opened synchronously before this task ran.
+  if (outputDialog.open) {
+    return;
+  }
   modalOutput = null;
+  modalSlots = null;
   const route = parseRoute(location.hash);
   if (route.view.name !== "output" && route.view.name !== "run") {
     stopFollowing();
@@ -3769,10 +3809,31 @@ outputDialog.addEventListener("click", (event) => {
   }
 });
 
+function ensureOutputModalSlots(): NonNullable<typeof modalSlots> {
+  if (modalSlots !== null && outputDialog.contains(modalSlots.head) && outputDialog.contains(modalSlots.content)) {
+    return modalSlots;
+  }
+  const head = element("header", "output-dialog-head");
+  const extras = element("div", "output-dialog-extras");
+  const consoleSlot = element("div", "output-dialog-console");
+  const content = element("div", "output-dialog-content", extras, consoleSlot);
+  outputDialog.replaceChildren(head, content);
+  modalSlots = { consoleSlot, content, extras, head };
+  return modalSlots;
+}
+
 function renderOutputModal(context: Context): void {
   if (modalOutput === null) {
     return;
   }
+  const slots = ensureOutputModalSlots();
+  // Capture active focus inside the modal before replacing header/extras DOM. Focus inside the mounted
+  // console slot stays untouched because we leave the console shell mounted in place across live updates.
+  const activeElement = outputDialog.contains(document.activeElement) ? document.activeElement : null;
+  const focusInConsole = activeElement !== null && slots.consoleSlot.contains(activeElement);
+  const activeKey =
+    !focusInConsole && activeElement instanceof HTMLElement ? (activeElement.dataset.focusKey ?? null) : null;
+
   const { id, kind } = modalOutput;
   const fullPageHref = at(context, kind === "runs" ? { id, name: "run" } : { id, name: "output" });
   const fullPage = link(
@@ -3782,7 +3843,11 @@ function renderOutputModal(context: Context): void {
     element("span", "visually-hidden", "Open full page"),
   );
   fullPage.title = "Open full page";
-  fullPage.addEventListener("click", () => closeOutputModal());
+  fullPage.dataset.focusKey = "output-modal-full-page";
+  fullPage.addEventListener("click", () => {
+    savedOutputFocus = null;
+    closeOutputModal();
+  });
 
   const closeBtn = element("button", "icon-button", icon("ic-x"), element("span", "visually-hidden", "Close"));
   closeBtn.type = "button";
@@ -3793,13 +3858,14 @@ function renderOutputModal(context: Context): void {
   let titleNodes: (Node | string)[];
   let factNodes: Node[] = [];
   const actionNodes: Node[] = [];
-  let bodyNodes: Node[] = [];
+  const extraNodes: Node[] = [];
+  let consoleNode: HTMLElement | null = null;
 
   if (kind === "runs") {
     const run = context.state.runs.find((candidate) => candidate.id === id);
     if (run === undefined) {
       titleNodes = ["Run not found"];
-      bodyNodes = [element("p", "empty", "The app keeps its recent runs since it last started.")];
+      extraNodes.push(element("p", "empty", "The app keeps its recent runs since it last started."));
     } else {
       const worktree = context.state.worktrees.find(({ path: candidate }) => candidate === run.worktree);
       const endMs = run.exitedAt === null ? context.now.getTime() : Date.parse(run.exitedAt);
@@ -3816,9 +3882,9 @@ function renderOutputModal(context: Context): void {
       }
       const { notice, showsSteps } = describeRunSteps(run);
       if (notice !== null) {
-        bodyNodes.push(element("p", "empty", notice));
+        extraNodes.push(element("p", "empty", notice));
       } else if (showsSteps) {
-        bodyNodes.push(
+        extraNodes.push(
           table(
             [
               ["Status", ""],
@@ -3830,13 +3896,17 @@ function renderOutputModal(context: Context): void {
               element(
                 "tr",
                 undefined,
-                rowHeader(stepStatusCell(step)),
+                rowHeader(stepStatusCell(run, step)),
                 element(
                   "td",
                   undefined,
                   (() => {
                     const anchor = packageLink(context, step.package);
-                    anchor.addEventListener("click", () => closeOutputModal());
+                    anchor.dataset.focusKey = `output-modal-step-${step.package}-${step.script}`;
+                    anchor.addEventListener("click", () => {
+                      savedOutputFocus = null;
+                      closeOutputModal();
+                    });
                     return anchor;
                   })(),
                 ),
@@ -3847,19 +3917,19 @@ function renderOutputModal(context: Context): void {
           ),
         );
       }
-      bodyNodes.push(follow(id, "runs", run.exitedAt === null));
+      consoleNode = follow(id, "runs", run.exitedAt === null);
     }
   } else {
     const started = context.state.started.find((candidate) => candidate.id === id);
     if (started === undefined) {
       titleNodes = ["Output not found"];
-      bodyNodes = [
+      extraNodes.push(
         element(
           "p",
           "empty",
           "The app keeps output only for servers it started since it last launched, and only the most recent start of each environment.",
         ),
-      ];
+      );
     } else {
       const worktree = context.state.worktrees.find(({ path: candidate }) => candidate === started.worktree);
       const row = serverRowsOf(context.state).find((candidate) => candidate.started === started)!;
@@ -3871,25 +3941,23 @@ function renderOutputModal(context: Context): void {
         element("span", undefined, `Started ${describeAge(started.startedAt, context.now)}`),
       ];
       if (ports.length > 0 && isRunning(row)) {
-        actionNodes.push(
-          external(
-            `http://localhost:${ports[0]}/`,
-            "text-button primary",
-            `Open :${ports[0]}`,
-            icon("ic-arrow-up-right", "out"),
-          ),
+        const openPort = external(
+          `http://localhost:${ports[0]}/`,
+          "text-button primary",
+          `Open :${ports[0]}`,
+          icon("ic-arrow-up-right", "out"),
         );
+        openPort.dataset.focusKey = `output-modal-open-port-${id}`;
+        actionNodes.push(openPort);
       }
       actionNodes.push(...stopAction(row, worktree === undefined ? started.worktree : describeWorktree(worktree)));
-      bodyNodes.push(follow(id, "servers", isRunning(row)));
+      consoleNode = follow(id, "servers", isRunning(row));
     }
   }
 
   const title = element("h2", "output-dialog-title", ...titleNodes);
   title.id = "output-dialog-title";
-  const head = element(
-    "header",
-    "output-dialog-head",
+  slots.head.replaceChildren(
     element(
       "div",
       "output-dialog-heading",
@@ -3898,16 +3966,17 @@ function renderOutputModal(context: Context): void {
     ),
     element("div", "output-dialog-actions", ...actionNodes, fullPage, closeBtn),
   );
-  const content = element("div", "output-dialog-content", ...bodyNodes);
+  if (hasSelectionInside(slots.extras)) {
+    pendingRender = true;
+  } else {
+    slots.extras.replaceChildren(...extraNodes);
+  }
+  if (consoleNode === null) {
+    slots.consoleSlot.replaceChildren();
+  } else if (consoleNode.parentElement !== slots.consoleSlot) {
+    slots.consoleSlot.replaceChildren(consoleNode);
+  }
 
-  // Preserve active focus inside the modal across live state updates.
-  const activeKey =
-    outputDialog.contains(document.activeElement) && document.activeElement instanceof HTMLElement
-      ? (document.activeElement.dataset.focusKey ?? null)
-      : null;
-  const scroll = outputDialog.querySelector<HTMLElement>(".output-dialog-content")?.scrollTop ?? 0;
-  outputDialog.replaceChildren(head, content);
-  content.scrollTop = scroll;
   if (activeKey !== null) {
     outputDialog.querySelector<HTMLElement>(`[data-focus-key="${CSS.escape(activeKey)}"]`)?.focus();
   }
@@ -3938,19 +4007,19 @@ function openOutputModal(kind: "runs" | "servers", id: string): void {
 let shownView = "";
 let shownPackageKey = "";
 
-// Whether the user currently holds a non-collapsed text selection inside `main`.
-function hasMainSelection(): boolean {
+// Whether the user currently holds a non-collapsed text selection inside `container`.
+function hasSelectionInside(container: Node): boolean {
   const selection = window.getSelection();
   if (selection === null || selection.isCollapsed || selection.rangeCount === 0) {
     return false;
   }
   const anchor = selection.anchorNode;
   const focus = selection.focusNode;
-  return (anchor !== null && main.contains(anchor)) || (focus !== null && main.contains(focus));
+  return (anchor !== null && container.contains(anchor)) || (focus !== null && container.contains(focus));
 }
 
 document.addEventListener("selectionchange", () => {
-  if (pendingRender && !hasMainSelection()) {
+  if (pendingRender && !hasSelectionInside(main) && (modalSlots === null || !hasSelectionInside(modalSlots.extras))) {
     pendingRender = false;
     render();
   }
@@ -3963,7 +4032,7 @@ function render(force = false): void {
   const key = location.hash;
   const isSameView = key === shownView;
   // Never wipe an active text selection inside `main` during a background live update.
-  if (!force && isSameView && hasMainSelection()) {
+  if (!force && isSameView && hasSelectionInside(main)) {
     pendingRender = true;
     return;
   }
@@ -3974,8 +4043,28 @@ function render(force = false): void {
   const context: Context | null =
     selection === undefined ? null : { ...selection, now: new Date(), route, state: latest };
   const worktree = selection?.worktree;
+
+  // Capture focus inside `main` BEFORE building the replacement view, because `renderOutput`/`renderRun`
+  // reuse and reparent `following.shell` before `main.replaceChildren(view)` runs.
+  const scroll = main.scrollTop;
+  const active = main.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null;
+  const focusKey = active?.dataset.focusKey ?? null;
+  const caret =
+    active instanceof HTMLInputElement
+      ? ([active.selectionStart, active.selectionEnd] as const)
+      : ([null, null] as const);
+  let focusedHref: string | null = null;
+  let focusedHrefIndex = 0;
+  if (focusKey === null && active instanceof HTMLAnchorElement) {
+    focusedHref = active.getAttribute("href");
+    if (focusedHref !== null) {
+      const same = [...main.querySelectorAll<HTMLAnchorElement>(`a[href="${CSS.escape(focusedHref)}"]`)];
+      focusedHrefIndex = Math.max(0, same.indexOf(active));
+    }
+  }
+
   captureTabRects(document);
-  renderSidebar(context, route);
+  renderSidebar(latest, context, route);
   const view =
     context === null
       ? renderMissing(latest, route)
@@ -4007,24 +4096,6 @@ function render(force = false): void {
   }
   if (route.view.name !== "output" && route.view.name !== "run" && modalOutput === null) {
     stopFollowing();
-  }
-
-  // Live updates replace the view in place; preserve scroll, focused control (button, field, or exact link), and caret.
-  const scroll = main.scrollTop;
-  const active = main.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null;
-  const focusKey = active?.dataset.focusKey ?? null;
-  const caret =
-    active instanceof HTMLInputElement
-      ? ([active.selectionStart, active.selectionEnd] as const)
-      : ([null, null] as const);
-  let focusedHref: string | null = null;
-  let focusedHrefIndex = 0;
-  if (focusKey === null && active instanceof HTMLAnchorElement) {
-    focusedHref = active.getAttribute("href");
-    if (focusedHref !== null) {
-      const same = [...main.querySelectorAll<HTMLAnchorElement>(`a[href="${CSS.escape(focusedHref)}"]`)];
-      focusedHrefIndex = Math.max(0, same.indexOf(active));
-    }
   }
 
   const packageKey = route.view.name === "package" ? `${route.worktree ?? ""}:${route.view.package}` : "";
@@ -4062,21 +4133,32 @@ function render(force = false): void {
       lastCheckKinds.set(step.dataset.stripKey!, step.dataset.stripKind ?? "never");
     }
   }
-  if (modalOutput !== null && outputDialog.open && context !== null) {
-    renderOutputModal(context);
+  if (modalOutput !== null && outputDialog.open) {
+    if (context === null) {
+      savedOutputFocus = null;
+      closeOutputModal();
+    } else {
+      renderOutputModal(context);
+    }
   }
   shownView = key;
   shownPackageKey = packageKey;
 }
 
 let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
+let connectionState: "live" | "reconnecting" | "lost" | "connecting" = "connecting";
 
 function setConnection(state: "live" | "reconnecting" | "lost" | "connecting", text: string): void {
+  connectionState = state;
   connection.dataset.state = state;
   connection.textContent = text;
 }
 
 window.addEventListener("hashchange", () => {
+  if (outputDialog.open || modalOutput !== null) {
+    savedOutputFocus = null;
+    closeOutputModal();
+  }
   render(true);
   if (!worktreeMenu.matches(":popover-open")) {
     main.focus({ preventScroll: true });
@@ -4101,14 +4183,18 @@ const appStream = openConnection({
     render();
   },
   onStatus: (status) => {
-    clearTimeout(reconnectTimer);
     if (status === "live") {
+      clearTimeout(reconnectTimer);
+      reconnectTimer = undefined;
       setConnection("live", "Live");
-    } else {
+    } else if (connectionState !== "lost") {
       setConnection("reconnecting", "Reconnecting…");
-      reconnectTimer = setTimeout(() => {
-        setConnection("lost", "Disconnected");
-      }, 10_000);
+      if (reconnectTimer === undefined) {
+        reconnectTimer = setTimeout(() => {
+          reconnectTimer = undefined;
+          setConnection("lost", "Disconnected");
+        }, 10_000);
+      }
     }
   },
 });

@@ -577,6 +577,7 @@ describe("describeRunSteps", () => {
   it("shows steps once there are some, and nothing for a run that reports none, such as a release check", () => {
     expect(describeRunSteps(run({ steps: [step] }))).toEqual({ notice: null, showsSteps: true });
     expect(describeRunSteps(run({ command: "release", hasSteps: null }))).toEqual({ notice: null, showsSteps: false });
+    expect(describeRunSteps(run({ command: "release", hasSteps: false }))).toEqual({ notice: null, showsSteps: false });
   });
 });
 

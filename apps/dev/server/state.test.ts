@@ -207,6 +207,42 @@ describe("createTracker running checks", () => {
     expect(tracker.output(tracker.current().runs[0]!.id)?.lines()).toEqual(["@codenhub/error │ ok"]);
   });
 
+  it("tracks non-script verify steps for every package on a whole-worktree verify run", async () => {
+    const { children, readPackages, tracker } = setup();
+    readPackages.mockResolvedValue({
+      packages: [packageInfo(), packageInfo({ location: "packages/kbd", package: "@codenhub/kbd" })],
+    });
+    await tracker.refresh();
+    await tracker.idle();
+
+    expect(await tracker.startRun({ command: "verify", packages: [], worktree: "/repo" })).toBeNull();
+    expect(children[0]!.args.slice(1)).toEqual(["verify", "--events"]);
+    children[0]!.print(event({ event: "log", level: "step", text: "verify › format" }));
+    children[0]!.print(event({ event: "log", level: "step", text: "verify › lint" }));
+    children[0]!.print(event({ event: "log", level: "step", text: "verify" }));
+    children[0]!.print(
+      event({
+        event: "summary",
+        rows: [
+          { detail: "1.2s", label: "format", status: "passed" },
+          { detail: "400ms", label: "lint", status: "passed" },
+          { detail: "120ms", label: "check", status: "passed" },
+        ],
+      }),
+    );
+    children[0]!.exit(0);
+
+    const [run] = tracker.current().runs;
+    expect(run!.steps).toEqual([
+      { durationMs: 1200, package: "@codenhub/error", script: "format", status: "passed" },
+      { durationMs: 1200, package: "@codenhub/kbd", script: "format", status: "passed" },
+      { durationMs: 400, package: "@codenhub/error", script: "lint", status: "passed" },
+      { durationMs: 400, package: "@codenhub/kbd", script: "lint", status: "passed" },
+      { durationMs: 120, package: "@codenhub/error", script: "check", status: "passed" },
+      { durationMs: 120, package: "@codenhub/kbd", script: "check", status: "passed" },
+    ]);
+  });
+
   it("refuses a selection naming a package the worktree's hub does not report, and names it", async () => {
     const { children, tracker } = await ready();
 

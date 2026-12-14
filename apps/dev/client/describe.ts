@@ -1,3 +1,4 @@
+import { RELEASE_COMMAND } from "../shared/types.ts";
 import type {
   AppState,
   GitHubState,
@@ -587,14 +588,20 @@ export function describeSizeRecord(record: SizeRecord): SizeRecordEntry[] {
 }
 
 /** Whether a run's page lists its steps, or says why it cannot. */
-export function describeRunSteps(run: Pick<Run, "hasSteps" | "steps">): { notice: string | null; showsSteps: boolean } {
+export function describeRunSteps(run: Pick<Run, "command" | "hasSteps" | "steps">): {
+  notice: string | null;
+  showsSteps: boolean;
+} {
+  // A release readiness check reports a JSON report, not per-package steps, so it never shows the old-hub notice.
+  if (run.command === RELEASE_COMMAND) {
+    return { notice: null, showsSteps: false };
+  }
   if (run.hasSteps === false) {
     return {
       notice: "This worktree's hub predates --events, so the run shows its output without each package's progress.",
       showsSteps: false,
     };
   }
-  // A release readiness check reports no steps for its whole life, and says nothing about it.
   return { notice: null, showsSteps: run.steps.length > 0 };
 }
 

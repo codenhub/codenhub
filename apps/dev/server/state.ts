@@ -1039,7 +1039,14 @@ export function createTracker(sources: TrackerSources): Tracker {
           onStep: (event) => updateRun(run.id, (latest) => ({ ...latest, steps: applyStep(latest.steps, event) })),
           onText: output.text,
         },
-        { verifyPackages: command === "verify" ? names : [] },
+        {
+          verifyPackages:
+            command === "verify"
+              ? names.length > 0
+                ? names
+                : (worktree.packages ?? []).map(({ package: pkg }) => pkg)
+              : [],
+        },
       );
       child.onText((text, stream) => {
         if (hasSteps && stream === "stdout") {

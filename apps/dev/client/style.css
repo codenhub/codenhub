@@ -1544,83 +1544,7 @@ code {
     margin-inline: 0.0625rem;
   }
 
-  & > li > /* In-context Output modal: keeps the user's current view and scroll intact behind a spacious sheet. */
-
-.output-dialog {
-    width: min(60rem, calc(100vw - 2.5rem));
-    max-height: min(86dvh, 54rem);
-    padding: 0;
-    overflow: hidden;
-
-    &[open] {
-      display: flex;
-      flex-direction: column;
-    }
-  }
-
-  .output-dialog-head {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 1rem;
-    padding: 1rem 1.25rem;
-    border-bottom: 1px solid var(--line);
-  }
-
-  .output-dialog-heading {
-    display: flex;
-    flex-direction: column;
-    gap: 0.375rem;
-    min-width: 0;
-  }
-
-  .output-dialog-title {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 0.5rem;
-    margin: 0;
-    color: var(--color-text-strong);
-    font-size: 1rem;
-    font-weight: 600;
-    letter-spacing: -0.015em;
-    line-height: 1.375rem;
-  }
-
-  .output-dialog-facts {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.375rem 1rem;
-    color: var(--muted);
-    font-size: 0.75rem;
-  }
-
-  .output-dialog-actions {
-    display: flex;
-    flex: none;
-    align-items: center;
-    gap: 0.375rem;
-  }
-
-  .output-dialog-content {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    gap: 1rem;
-    min-height: 0;
-    padding: 1rem 1.25rem 1.25rem;
-    overflow-y: auto;
-    scrollbar-width: thin;
-    scrollbar-color: var(--line-strong) transparent;
-  }
-
-  .output-dialog .output {
-    min-height: 16rem;
-    max-height: 52dvh;
-  }
-
-  .spin {
+  & > li > .spin {
     flex: none;
     width: 0.75rem;
     font-size: 0.75rem;
@@ -3015,6 +2939,15 @@ td.success {
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: var(--line-strong) transparent;
+
+  & > * {
+    flex: none;
+  }
+}
+
+.output-dialog-extras:empty,
+.output-dialog-console:empty {
+  display: none;
 }
 
 .output-dialog .output {
@@ -3111,82 +3044,6 @@ td.success {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  /* In-context Output modal: keeps the user's current view and scroll intact behind a spacious sheet. */
-
-  .output-dialog {
-    width: min(60rem, calc(100vw - 2.5rem));
-    max-height: min(86dvh, 54rem);
-    padding: 0;
-    overflow: hidden;
-
-    &[open] {
-      display: flex;
-      flex-direction: column;
-    }
-  }
-
-  .output-dialog-head {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 1rem;
-    padding: 1rem 1.25rem;
-    border-bottom: 1px solid var(--line);
-  }
-
-  .output-dialog-heading {
-    display: flex;
-    flex-direction: column;
-    gap: 0.375rem;
-    min-width: 0;
-  }
-
-  .output-dialog-title {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 0.5rem;
-    margin: 0;
-    color: var(--color-text-strong);
-    font-size: 1rem;
-    font-weight: 600;
-    letter-spacing: -0.015em;
-    line-height: 1.375rem;
-  }
-
-  .output-dialog-facts {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.375rem 1rem;
-    color: var(--muted);
-    font-size: 0.75rem;
-  }
-
-  .output-dialog-actions {
-    display: flex;
-    flex: none;
-    align-items: center;
-    gap: 0.375rem;
-  }
-
-  .output-dialog-content {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    gap: 1rem;
-    min-height: 0;
-    padding: 1rem 1.25rem 1.25rem;
-    overflow-y: auto;
-    scrollbar-width: thin;
-    scrollbar-color: var(--line-strong) transparent;
-  }
-
-  .output-dialog .output {
-    min-height: 16rem;
-    max-height: 52dvh;
-  }
-
   .spin {
     animation: none;
   }
