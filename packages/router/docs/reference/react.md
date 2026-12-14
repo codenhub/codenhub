@@ -32,27 +32,39 @@ route("/settings", { ...lazyRoute(() => import("./settings")) });
 export declare function Link<P extends RouteTarget>(props: LinkProps<P>): ReactNode;
 ```
 
-An `<a>` to a route. The router intercepts the click as it does for any link, so a link opened in a new tab or copied works as a plain one. Sets `aria-current="page"` while its pathname is the current one, and `data-active` while the current page is that pathname or lies below it, such as to highlight a menu section. Resting the mouse on it for 50 ms, touching it, or focusing it preloads the routes it leads to, once per href.
+An `<a>` to a route. The router intercepts the click as it does for any link, so a link opened in a new tab or copied works as a plain one. Sets `aria-current="page"` while its pathname is the current one, and `data-active` while the current page is that pathname or lies below it, such as to highlight a menu section. By default, resting the mouse on it for 50 ms, touching it, or focusing it preloads the routes it leads to, once per href.
 
 **Throws** — `RouterError` — `router.invalid_target` when the href cannot be built, and `router.missing_provider` outside `RouterProvider`.
 
 ### Outlet
 
 ```ts
-export declare function Outlet(): ReactNode;
+export declare function Outlet(props?: OutletProps): ReactNode;
 ```
 
-Renders the active child of the route whose component renders it, or nothing when the route is the leaf.
+Renders the active child of the route whose component renders it, or nothing when the route is the leaf. With `name`, renders the named slot the levels below provide instead.
 
 **Throws** — `RouterError` — `router.missing_provider` outside `RouterProvider`.
 
 ### RouterProvider
 
 ```ts
-export declare function RouterProvider({ router, errorComponent }: RouterProviderProps): ReactNode;
+export declare function RouterProvider({ router, errorComponent, pendingComponent, announce, nonce, children, }: RouterProviderProps): ReactNode;
 ```
 
-Starts the router and renders its active route chain, from the root route's component down, each layout rendering the next level with `<Outlet />`. Renders nothing when no route matches.
+Starts the router and renders its active route chain, from the root route's component down, each layout rendering the next level with `<Outlet />`, or renders `children` instead. Renders nothing when no route matches.
+
+Navigations render in a transition, so a route's `pendingComponent` shows only while the route is new on screen; a page already shown stays until the next one is ready. Announces each new page in a polite live region, and on a server, writes the scripts that carry the render's state and its streamed `load` results to the browser.
+
+### Routes
+
+```ts
+export declare function Routes(props: RoutesProps): ReactNode;
+```
+
+Renders a route chain: the current one, or a view such as `useRouterState().background` behind a modal. Hooks inside it read its chain.
+
+**Throws** — `RouterError` — `router.missing_provider` outside `RouterProvider`.
 
 ### useBlocker
 
@@ -67,6 +79,24 @@ Holds navigations away from the page while `when` is `true`, or while it returns
 - `when` — Whether to hold navigations, or a function deciding per destination, `null` meaning the page is being left.
 
 **Returns** — The held navigation, with `proceed()` and `cancel()`, or `null`.
+
+### useLinkProps
+
+```ts
+export declare function useLinkProps<P extends RouteTarget>(to: P, ...args: HasOptions<P, LinkOptions<P> & LinkHandlers>): LinkAnchorProps;
+```
+
+The props of an `<a>` to a route, for a custom link component: spread them on the anchor. Pass your own `onClick` and `ref` in the options; `onClick` runs first, and calling `preventDefault()` in it stops the router.
+
+**Throws** — `RouterError` — `router.invalid_target` when the href cannot be built, and `router.missing_provider` outside `RouterProvider`.
+
+**Example**
+
+```tsx
+function NavButton({ to, children }) {
+  return <a className="button" {...useLinkProps(to)}>{children}</a>;
+}
+```
 
 ### useMatch
 
@@ -100,7 +130,7 @@ Returns the router's `navigate`.
 export declare function usePendingLocation(): RouterLocation | null;
 ```
 
-Reads where a navigation is going while its route renders, such as while a lazy route loads, so a page can show its own progress. Most navigations render at once, so delay any indicator, such as with a CSS `transition-delay`, to keep it from flashing.
+Reads where a navigation is going while its guards run and its route renders, so a page can show its own progress. Most navigations render at once, so delay any indicator, such as with a CSS `transition-delay`, to keep it from flashing.
 
 **Returns** — The location being navigated to, or `null` when the route on screen is the current one.
 
@@ -116,9 +146,9 @@ Reads a route of the active chain: the component's own route, or one of its pare
 
 **Parameters**
 
-- `pattern` — The route's full pattern, such as `"/users/:id"`.
+- `pattern` — The route's full pattern, such as `"/users/:id"`, or a group name such as `"(auth)"`.
 
-**Returns** — The route's params, search values, and data, and `setSearch`. The URL itself is `useRouterState().location`.
+**Returns** — The route's params, search values, data, action result, and `setSearch`. The URL itself is `useRouterState().location`.
 
 **Throws**
 
@@ -147,6 +177,55 @@ Reads the router state: the current location and the active route chain, such as
 
 **Throws** — `RouterError` — `router.missing_provider` outside `RouterProvider`.
 
+### useScrollRestoration
+
+```ts
+export declare function useScrollRestoration(id: string): RefCallback<HTMLElement>;
+```
+
+Saves and restores the scroll position of a scrolling element other than the window, such as a sidebar or a pane, per history entry: Back, Forward, and reloading the document restore it, a new page resets it, and a change of only the query keeps it. The browser restores the window's own scroll.
+
+Positions are saved when a navigation starts and when the page is hidden, in memory and in `sessionStorage`, up to the newest 200. Content that fills the element only after it mounts, such as after a `load` settles, is not there yet when the position is restored, so a position beyond it is clamped by the browser. When two mounted elements use one `id`, the last one registered is the one saved and restored, and `console.warn` names the id.
+
+**Parameters**
+
+- `id` — Names the element among those saved, the same on every page that renders it.
+
+**Returns** — A ref callback for the element.
+
+**Throws** — `RouterError` — `router.missing_provider` outside `RouterProvider`.
+
+**Example**
+
+```tsx
+<main ref={useScrollRestoration("main")}>...</main>
+```
+
+### useSearchState
+
+```ts
+export declare function useSearchState<P extends RoutePattern, K extends keyof RouteSearch<RegisteredRouter, P> & string>(pattern: P, key: K, options?: {
+    readonly debounce?: number | undefined;
+}): [
+    value: RouteSearch<RegisteredRouter, P>[K],
+    setValue: (next: SearchStateValue<P, K> | ((current: RouteSearch<RegisteredRouter, P>[K]) => SearchStateValue<P, K>)) => void
+];
+```
+
+A search value of an active route as local state, such as for a search box: the setter updates the value at once and writes the URL with a replace navigation after `debounce` milliseconds. While no write is pending, the value follows the URL, such as after Back.
+
+**Parameters**
+
+- `pattern` — The route's full pattern.
+- `key` — The search key.
+- `options` — `debounce`, in milliseconds.
+
+**Returns** — The value and its setter, which takes a value or a function of the current one.
+
+**Throws** — `RouterError` — `router.inactive_route` when the route is not active.
+
+**Default** — `0`
+
 ## Interfaces
 
 ### ActiveRoute
@@ -156,11 +235,20 @@ export interface ActiveRoute<P extends string> {
     readonly params: RouteParams<RegisteredRouter, P>;
     readonly search: RouteSearch<RegisteredRouter, P>;
     readonly data: RouteData<RegisteredRouter, P>;
+    readonly action: RouteAction<RegisteredRouter, P>;
     setSearch(update: SearchUpdate<RegisteredRouter, P>, options?: SearchOptions): Promise<boolean>;
 }
 ```
 
-What [`useRoute`](#useroute) returns. Every value is URL-derived input.
+What `useRoute` returns. Every value is URL-derived input.
+
+#### ActiveRoute › action
+
+```ts
+readonly action: RouteAction<RegisteredRouter, P>;
+```
+
+What the route's `action` returned, awaited, for the submission that led to this page, or `undefined`. Throws what the action threw.
 
 #### ActiveRoute › data
 
@@ -205,7 +293,7 @@ export interface LazyRoute {
 }
 ```
 
-What [`lazyRoute`](#lazyroute) returns, to spread into a route's options.
+What `lazyRoute` returns, to spread into a route's options.
 
 #### LazyRoute › component
 
@@ -222,6 +310,59 @@ readonly preload: () => Promise<unknown>;
 ```
 
 Starts loading the module, such as when a link to the route is pointed at.
+
+### LinkAnchorProps
+
+```ts
+export interface LinkAnchorProps {
+    readonly href: string;
+    readonly ref: RefCallback<HTMLAnchorElement>;
+    readonly onClick: MouseEventHandler<HTMLAnchorElement>;
+    readonly "aria-current"?: "page";
+    readonly "data-active"?: "";
+    readonly "data-pending"?: "";
+}
+```
+
+The props `useLinkProps` returns, to spread on an `<a>`.
+
+#### LinkAnchorProps › aria-current
+
+```ts
+readonly "aria-current"?: "page";
+```
+
+#### LinkAnchorProps › data-active
+
+```ts
+readonly "data-active"?: "";
+```
+
+#### LinkAnchorProps › data-pending
+
+```ts
+readonly "data-pending"?: "";
+```
+
+#### LinkAnchorProps › href
+
+```ts
+readonly href: string;
+```
+
+#### LinkAnchorProps › onClick
+
+```ts
+readonly onClick: MouseEventHandler<HTMLAnchorElement>;
+```
+
+#### LinkAnchorProps › ref
+
+```ts
+readonly ref: RefCallback<HTMLAnchorElement>;
+```
+
+Attaches preloading; merged with the `ref` given in the options.
 
 ### RouteErrorProps
 
@@ -240,7 +381,7 @@ The props of a route's `errorComponent`.
 readonly error: unknown;
 ```
 
-What was thrown.
+What was thrown; `isNotFound(error)` tells a `notFound()`.
 
 #### RouteErrorProps › retry
 
@@ -256,10 +397,32 @@ Loads the page again, as `router.reload()` does, and renders it in place of the 
 export interface RouterProviderProps {
     readonly router: AnyRouter;
     readonly errorComponent?: ComponentType<RouteErrorProps> | undefined;
+    readonly pendingComponent?: ComponentType | undefined;
+    readonly announce?: false | ((state: RouterState) => string) | undefined;
+    readonly nonce?: string | undefined;
+    readonly children?: ReactNode;
 }
 ```
 
-Props of [`RouterProvider`](#routerprovider).
+Props of `RouterProvider`.
+
+#### RouterProviderProps › announce
+
+```ts
+readonly announce?: false | ((state: RouterState) => string) | undefined;
+```
+
+Announces each page change to screen readers in a polite live region. `false` turns it off; a function returns the text.
+
+**Default** — reads `document.title`, then the first `<h1>`'s text, then the pathname
+
+#### RouterProviderProps › children
+
+```ts
+readonly children?: ReactNode;
+```
+
+Rendered instead of the route tree, such as to place `<Routes>` for a page and a modal over it.
 
 #### RouterProviderProps › errorComponent
 
@@ -269,6 +432,22 @@ readonly errorComponent?: ComponentType<RouteErrorProps> | undefined;
 
 Rendered in place of every route when one throws while rendering and no route above it has its own `errorComponent`, until the next navigation.
 
+#### RouterProviderProps › nonce
+
+```ts
+readonly nonce?: string | undefined;
+```
+
+The nonce the page's Content Security Policy requires on the router's inline scripts, when rendered on a server.
+
+#### RouterProviderProps › pendingComponent
+
+```ts
+readonly pendingComponent?: ComponentType | undefined;
+```
+
+Rendered while nothing is on screen yet: on the first load, while its guards run, and while the route tree suspends with no route `pendingComponent` closer.
+
 #### RouterProviderProps › router
 
 ```ts
@@ -277,12 +456,32 @@ readonly router: AnyRouter;
 
 The router, from `createRouter`.
 
+### RoutesProps
+
+```ts
+export interface RoutesProps {
+    readonly view?: RouteView | null | undefined;
+}
+```
+
+Props of `Routes`.
+
+#### RoutesProps › view
+
+```ts
+readonly view?: RouteView | null | undefined;
+```
+
+The view to render, such as `useRouterState().background` behind a modal. `null` renders nothing.
+
+**Default** — the current location and matches
+
 ### SearchOptions
 
 ```ts
 export interface SearchOptions {
     readonly replace?: boolean | undefined;
-    readonly state?: unknown;
+    readonly state?: RegisteredState | undefined;
 }
 ```
 
@@ -299,27 +498,56 @@ Replaces the current history entry instead of adding one, such as for a filter t
 #### SearchOptions › state
 
 ```ts
-readonly state?: unknown;
+readonly state?: RegisteredState | undefined;
 ```
 
-State stored with the history entry.
+State stored with the history entry, typed through `Register`'s `state`.
 
 ## Type aliases
+
+### LinkOptions
+
+```ts
+export type LinkOptions<P extends string> = TargetOptions<RegisteredRouter, P> & {
+    /** Replaces the current history entry instead of adding one. */
+    readonly replace?: boolean | undefined;
+    /** State stored with the history entry, typed through `Register`'s `state`. */
+    readonly state?: RegisteredState | undefined;
+    /**
+     * Keeps a page on screen behind the link's, such as for a modal: `true` keeps the page shown now (or its own
+     * background when it has one); a location keeps that page.
+     */
+    readonly background?: true | RouterLocation | undefined;
+    /**
+     * When to preload the routes the link leads to: when the pointer rests on it, or it is touched or focused, when it
+     * enters the viewport, or never.
+     *
+     * @defaultValue `"intent"`
+     */
+    readonly preload?: "intent" | "viewport" | false | undefined;
+    /**
+     * Whether `aria-current` and `data-active` also compare the query.
+     *
+     * @defaultValue `true` when `search` is given
+     */
+    readonly matchSearch?: boolean | undefined;
+};
+```
+
+Where a link goes and how it behaves, as `Link` and `useLinkProps` take it.
 
 ### LinkProps
 
 ```ts
-export type LinkProps<P extends string> = AnchorProps & TargetOptions<RegisteredRouter, P> & {
+export type LinkProps<P extends string> = AnchorProps & LinkOptions<P> & {
     /** The route's full pattern, such as `"/users/:id"`. */
     readonly to: P;
-    /** Replaces the current history entry instead of adding one. */
-    readonly replace?: boolean | undefined;
-    /** State stored with the history entry. */
-    readonly state?: unknown;
+    /** Merged with the ref that attaches preloading. */
+    readonly ref?: Ref<HTMLAnchorElement> | undefined;
 };
 ```
 
-Props of [`Link`](#link): a route, its params and search values, and the attributes of an `<a>`.
+Props of `Link`: a route, its params and search values, how the link behaves, and the attributes of an `<a>`.
 
 ## Internal types
 
@@ -329,4 +557,77 @@ Props of [`Link`](#link): a route, its params and search values, and the attribu
 type AnchorProps = Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "href">;
 ```
 
-Not exported; declared in `src/react.ts`.
+Not exported; declared in `src/react-types.ts`.
+
+### HasOptions
+
+```ts
+type HasOptions<P extends string, Options> = HasRequiredParams<P> extends true ? [options: Options] : [options?: Options];
+```
+
+Not exported; declared in `src/react-link.ts`.
+
+### HasRequiredParams
+
+```ts
+type HasRequiredParams<P extends string> = string extends P ? false : [RequiredName<Segments<P>>] extends [never] ? false : true;
+```
+
+Whether building a path for the pattern needs at least one param.
+
+Not exported; declared in `src/pattern.ts`.
+
+### LinkHandlers
+
+```ts
+interface LinkHandlers {
+    /** Runs before the router's; calling `preventDefault()` stops the router. */
+    readonly onClick?: MouseEventHandler<HTMLAnchorElement> | undefined;
+    /** Merged with the returned `ref`. */
+    readonly ref?: Ref<HTMLAnchorElement> | undefined;
+}
+```
+
+The handlers `useLinkProps` takes besides the link's options, which run before its own.
+
+Not exported; declared in `src/react-types.ts`.
+
+### OutletProps
+
+```ts
+interface OutletProps {
+    /**
+     * Renders a named slot instead of the active child: the first `outlets[name]` component of the levels from the
+     * leaf up to this one, or nothing when none provides it.
+     */
+    readonly name?: string | undefined;
+}
+```
+
+Props of `Outlet`.
+
+Not exported; declared in `src/react-types.ts`.
+
+### RequiredName
+
+```ts
+type RequiredName<S> = S extends `:${infer Name}` ? (Name extends `${string}?` ? never : Name) : never;
+```
+
+Not exported; declared in `src/pattern.ts`.
+
+### SearchStateValue
+
+```ts
+type SearchStateValue<P extends string, K extends keyof RouteSearch<RegisteredRouter, P>> = RouteSearch<RegisteredRouter, P>[K];
+```
+
+Not exported; declared in `src/react-hooks.ts`.
+
+### Segments
+
+```ts
+type Segments<P extends string> = P extends `/${infer Head}/${infer Rest}` ? Head | Segments<`/${Rest}`> : P extends `/${infer Last}` ? Last : never;
+```
+
+Not exported; declared in `src/pattern.ts`.

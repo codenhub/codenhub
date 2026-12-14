@@ -12,17 +12,21 @@ Durable direction for `@codenhub/router`. The repo-wide roadmap is `docs/roadmap
 
 ## Current Focus
 
-- **Prove 0.1.0 in two React applications** that need nested layouts, typed params and search, blocking, and scroll and focus handling. 0.1.0 replaces the 0.0.x router with the design in [design.md](design.md); what those applications find decides what changes before the package leaves experimental.
+- **Prove 0.1.0 in real applications**: React apps rendered in the browser and on the server, a desktop webview without the Navigation API, and a server that renders HTML strings with `enhanceLinks`. What they find decides what changes before the package leaves experimental.
 
-## Later / Possible
+## Planned
 
-- **Parent data in a child's `load`.** A child's `load` could receive its parents' results, which saves a repeated fetch in apps that ask for it; no consumer has needed it yet, so it waits.
-- **Distinct ids for a layout and its index route, or pathless layouts.** A layout and its `/` child share a pattern, so a pattern cannot name one of them alone. `useRoute(p).data` reading the level that has a `load` covers the common case; separate ids change how every route is named, so they wait for a case that one does not cover.
-- **File-based routing** as a build plugin that generates a route tree of `route()` calls, so it costs nothing at runtime and keeps the types. Not planned until a consumer asks: the folder convention is the hardest part to change once adopted, and the config API already covers the same apps.
-- **Bindings for other frameworks**, such as Svelte, on the same core.
+Nothing is deferred. Every item earlier versions of this roadmap kept for later is built in 0.1.0: parent data in a child's `load`, pathless layouts as groups, server rendering, route actions, and a History API fallback with hash mode, beside not-found handling, per-route `staleTime`, named outlets, modal routes, the route announcer, element scroll restoration, and devtools. [design.md](design.md) records each.
 
 ## Not Planned
 
-- **A route `action` for form submissions.** Decided 2026-12-13, reversing the direction recorded earlier the same day: a route `action` run from a `<form method="post">` through the `navigate` event's `formData` was meant to make forms work with JavaScript off, but an app rendered in the browser shows nothing without JavaScript, so that gain does not exist. React 19's `<form action>` followed by `router.reload()` covers forms in such an app. Revisit together with server-side rendering.
-- **Server-side rendering.** Matching stays a pure function, and `router.match()` reads `load` lazily, so it can be added without a redesign, but no consumer renders on the server.
-- **A History API fallback.** Without the Navigation API, the router falls back to full page loads instead; [design.md](design.md) gives the reason.
+- **File-based routing.** Routes declared in code infer their params, search, and data types directly, and the typed children builder, which gives a child's hooks its parent's types, has no equivalent in a folder of files. It would also need a plugin per bundler. A page can export its own `route()` for an app that wants routes beside their components.
+- **Route masking**, showing one URL while rendering another. A modal route's background location already gives the modal a real URL that can be shared and reloaded.
+- **JSON or nested query encoding.** A value with `toJSON()` and a schema per key say what each key holds; a nested encoding hides it in one opaque key.
+- **Keeping search values across links.** A value every page needs, such as a workspace, belongs in the path; a link that keeps one value passes `search` as a function of the current values.
+- **Typed props for route components.** They would be typed by the same pattern string `useRoute` takes, so they add a second way to read the same values.
+- **Fetchers**, submissions that do not navigate. An app calls its own function and then `router.invalidate(filter)`; React already has `useActionState` and `useOptimistic` for the state around it.
+- **Refetching every route when the window regains focus.** It reloads everything for the few values that go stale; `staleTime` and `invalidate()` cover those.
+- **Selector subscriptions** for links and hooks. Links read a pathname-only context, which removes the cost a selector would avoid.
+- **Bindings for other frameworks.** Link behavior lives in the core (`getLinkState`, `linkAttributes`, `preloadOnIntent`, `enhanceLinks`), so the core serves other frameworks as it is, and adding a binding later rewrites nothing.
+- **Production-only error messages.** Stripping messages from production builds is an optimization pass with no effect on behavior; error codes are already stable, so it can be done at any time.

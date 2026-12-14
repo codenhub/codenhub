@@ -1,0 +1,176 @@
+---
+title: Server rendering
+description: Render pages on a server, with React or as HTML strings, with the right status codes, redirects, and data handed to the browser.
+order: 5
+---
+
+# Render on the server
+
+A page rendered on the server shows its content before any script runs, answers search engines and link previews, and tells the browser with a status code that a page is missing or has moved. The router takes part in two ways: `router.load()` runs a request's guards, action, and loads on the server and says what status to answer with, and the router in the browser picks up what the server loaded instead of loading it again.
+
+## Loading a request
+
+Create a router for each request, and load the request's URL:
+
+```ts
+import { createRouter } from "@codenhub/router";
+
+export async function handle(request: Request): Promise<Response> {
+  const router = createRouter({ routes, context: { api: apiFor(request) } });
+  const result = await router.load(request.url, { request });
+  if (result.redirect !== null) {
+    return new Response(null, { status: result.status, headers: { Location: result.redirect } });
+  }
+  // Render result.state, then answer with result.status.
+}
+```
+
+`router.load(url, { request })` matches the URL, asks its guards, runs its [`action`](forms.md) for a form submission, and starts its loads. It resolves once the guards and the action have answered, without waiting for the loads, to:
+
+- `status`: 200, or 404 when no route matches (including after every guard that could take the URL threw `notFound()`), the leaf route has [`notFound: true`](routes.md#pages-that-do-not-exist), or a `load` threw `notFound()` right away; 302 for a guard's redirect (303 after a form submission); and 405, 415, or 500 for a submission, as [Forms](forms.md#without-javascript) lists. A `load` that throws right away also gives 500.
+- `redirect`: the target of a redirect, including the `basePath`, or `null`. Send it as the `Location` header.
+- `state`: what to render, the same object as `router.getState()`: the location and the route chain, each match with its `params`, `search`, `data`, and `action`.
+- `settled`: a promise of the status once every load has settled, [described below](#status-codes-and-settled).
+
+A guard that throws something other than `redirect()` or `notFound()` makes `router.load` reject with what it threw. The request's own `signal` aborts the guards and loads when the client disconnects.
+
+### One router per request
+
+A router holds the state of the page it rendered, so it serves one request: create it inside the handler, as above, and give it the request's own `context`, such as an API client acting for the request's user. A router shared between requests would mix one user's page into another's. For the same reason, `router.load` throws `router.running` on a router that `start()` is handling.
+
+### Safe to import on a server
+
+Every entry of the package imports on a server without touching browser globals, so the route tree, with its React components, can be shared between server and browser. Without a document, a router has no history: `navigate()`, `reload()`, and `invalidate()` reject with `router.no_navigation`, and `start()` does nothing. `href()`, `match()`, `preload()`, and `load()` work as in the browser.
+
+## Rendering with React
+
+`RouterProvider` renders a router that `router.load` loaded, and streams the data its loads return to the browser as they arrive. On the server:
+
+```tsx
+import { renderToReadableStream } from "react-dom/server";
+
+const nonce = crypto.randomUUID();
+const stream = await renderToReadableStream(
+  <html lang="en">
+    <head>
+      <meta charSet="utf-8" />
+      <title>Notes</title>
+    </head>
+    <body>
+      <div id="root">
+        <RouterProvider router={router} nonce={nonce} />
+      </div>
+    </body>
+  </html>,
+  { nonce, bootstrapModules: ["/client.js"] },
+);
+return new Response(stream, {
+  status: result.status,
+  headers: { "Content-Type": "text/html; charset=utf-8", "Content-Security-Policy": `script-src 'nonce-${nonce}'` },
+});
+```
+
+And in the browser, in `client.js`:
+
+```tsx
+import { hydrateRoot } from "react-dom/client";
+
+const router = createRouter({ routes });
+hydrateRoot(document.querySelector("#root")!, <RouterProvider router={router} />);
+```
+
+Keep `RouterProvider` inside an element, such as the `#root` div above. React sends nothing while a pending `Suspense` boundary sits at the very top of the stream, outside every element, so a provider rendered at the root of the stream waits for every load before sending a byte.
+
+The page renders as it would in the browser: a route's `pendingComponent` shows where its data is still loading, and React streams the content in when the `load` resolves. The provider writes small inline scripts carrying the router's state and each `load` result, before the route tree; `nonce` puts the page's Content Security Policy nonce on them, the same one React's `nonce` option takes. The browser does not need it.
+
+In the browser, the router adopts the server's state the first time it starts: neither the guards nor the loads run again for the first page, and a `load` still streaming resolves when its script arrives. Create one router per document, as above; a second router would not see what the first one adopted. If the browser's URL differs from the one rendered, such as after a redirect the server did not follow, the router loads the page as it would without a server.
+
+## Status codes and `settled`
+
+The status a response sends must be known before its first byte, and a streamed page starts before its loads finish. A `load` that throws `notFound()` after a `fetch`, as most do, is too late for `status`: the page shows the route's error component, but the response said 200.
+
+`result.settled` resolves to the status once every load has settled: 404 when one threw `notFound()`, 500 when another failed, or `status` otherwise. To send an accurate status, wait for it before answering, at the cost of streaming:
+
+```ts
+const status = await result.settled;
+```
+
+React's `renderToReadableStream` resolves once the shell is ready; awaiting `settled` too means the response waits for the slowest load. A page whose search ranking or caching depends on a 404 for a deleted record should wait; a page behind a login usually should not, and can stream.
+
+## What reaches the browser
+
+The browser's router starts with what each `load` returned on the server, so it does not load the first page twice. How a result travels depends on its kind:
+
+- **A promise** is sent when it settles, as its own script, even if it had already settled when the page was rendered, and stays a promise in the browser, so `use()` reads it the same on both sides.
+- **A plain value**, returned without a promise, is sent with the page's state. `undefined` is sent as is.
+- **A value that cannot be written as text**, such as a function, a `bigint`, or an object that refers to itself, is not sent: the browser runs that `load` again for the first page, along with the loads that read it as `parent`.
+
+Results are written as JSON by default, which turns a `Date` into a string and a `Map` into `{}`. Give `createRouter` a `serialize` option, with the same functions on the server and in the browser, to send richer values, such as with devalue:
+
+```ts
+import { parse, stringify } from "devalue";
+
+const router = createRouter({ routes, serialize: { stringify, parse } });
+```
+
+The default writer refuses a value with a promise inside it, which JSON would turn into `{}`, and the browser loads it again; a custom one is trusted with whatever it accepts.
+
+A `load` that fails on the server reaches the browser without its message, since a message can hold what the server knows and the user may not: the route's `errorComponent` receives an `Error` that says only that the page failed to load. A `notFound()` arrives as `NotFound`, and a `RouterError` keeps its code.
+
+Everything a `load` returns is written into the page, where anyone who can see the page can read it. Return what the page shows, never a token or a record with fields the user may not see.
+
+## Pages rendered as HTML strings
+
+A server that renders HTML strings, with templates and no React, uses the same routes and the same `router.load`. The templates build links with `router.href`, so a typo in a pattern is still a type error, and read params and data from the result's matches:
+
+```ts
+const result = await router.load(request.url, { request });
+const status = await result.settled;
+const note = await result.state.matches.at(-1)?.data;
+const html = notePage({ title: note.title, backHref: router.href("/notes") });
+return new Response(html, { status, headers: { "Content-Type": "text/html; charset=utf-8" } });
+```
+
+`router.match(path)` matches a path without loading anything, such as to build a breadcrumb from another URL.
+
+The router does not route by HTTP method: it treats every request other than GET and HEAD as a form submission to the matched route's [`action`](forms.md). Keep your server's own request routing for API endpoints, webhooks, and other methods, and hand the router only the requests for pages. A server that already routes its pages itself can still use the router for typed URLs alone: `router.href` to build links and `router.match` to read a path's params, without calling `router.load`.
+
+In the browser, `enhanceLinks(router)` gives the page's plain `<a href>` elements what React's `<Link>` adds: `aria-current` and `data-active` on the links to the current page and its section, and preloading when the user points at one. It does not start the router, so each click still loads the next page from the server:
+
+```ts
+import { createRouter, enhanceLinks } from "@codenhub/router";
+
+const router = createRouter({ routes });
+enhanceLinks(router);
+```
+
+A link's `data-preload` attribute chooses when it preloads: `intent` (the default), `viewport`, or `false`. A value it does not know means no preloading.
+
+### When the browser renders too
+
+To render pages in the browser after the first one, start the router there and render on each change, as [Without React](navigation.md#without-react) shows. The browser's router then reads the server's results instead of loading them again, once the page carries them. `@codenhub/router/server` writes the scripts that do it, which React's provider writes itself:
+
+- `hydrationScript(router, { nonce })` is the `<script>` element carrying the state `router.load` rendered. Put it in the page before the app's own scripts.
+- `loadScripts(router, { nonce })` yields one `<script>` element for each `load` that returned a promise, as it settles. Write every one of them, after the page's content, whenever the browser's router may read that data: the browser waits for each promise's script, and a missing one leaves it waiting. It keeps waiting for a `load` that never settles, so give slow loads their own timeout. A newer `router.load` on the same router ends it.
+
+```ts
+const encoder = new TextEncoder();
+const body = new ReadableStream({
+  async start(controller) {
+    controller.enqueue(encoder.encode(head + hydrationScript(router, { nonce }) + content));
+    for await (const script of loadScripts(router, { nonce })) {
+      controller.enqueue(encoder.encode(script));
+    }
+    controller.enqueue(encoder.encode(tail));
+    controller.close();
+  },
+});
+```
+
+Both throw `router.no_navigation` when `router.load` has not rendered a page, which includes a `load` that answered with a redirect: send the redirect instead.
+
+## After signing in or out
+
+Guards and loads that read the session ran on the server for the user who made the request. When the user signs in or out in the browser, call `router.invalidate()`, which asks every guard again and loads the page's data again for the new session.
+
+Next, [Devtools](devtools.md) shows what the router is doing while you build all this.

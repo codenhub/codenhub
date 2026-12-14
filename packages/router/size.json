@@ -3,96 +3,411 @@
   "entrypoints": {
     ".": {
       "exports": {
-        "RouterError": {
+        "NotFound": {
           "files": {
-            "src/errors.ts": {
-              "bytes": 95,
+            "src/route.ts": {
+              "bytes": 77,
               "declarations": {
-                "RouterError.constructor": 62,
-                "RouterError": 28,
-                "RouterError.code": 5
+                "NotFound.constructor": 33,
+                "NotFound": 28,
+                "NotFound.name": 16
               }
             },
             "(unattributed)": {
-              "bytes": 25
+              "bytes": 22
             }
           },
-          "gzip": 117,
-          "minified": 120
+          "gzip": 102,
+          "minified": 99
+        },
+        "RouterError": {
+          "files": {
+            "(unattributed)": {
+              "bytes": 127
+            },
+            "src/errors.ts": {
+              "bytes": 90,
+              "declarations": {
+                "RouterError.constructor": 62,
+                "RouterError": 23,
+                "RouterError.code": 5
+              }
+            }
+          },
+          "gzip": 178,
+          "minified": 217
+        },
+        "createMemoryNavigation": {
+          "files": {
+            "src/navigation-base.ts": {
+              "bytes": 7195,
+              "declarations": {
+                "NavigationBase.run": 2026,
+                "NavigationBase.submitForm": 624,
+                "NavigationBase.addEventListener": 612,
+                "NavigationBase.click": 437,
+                "NavigationBase.adopt": 401,
+                "NavigationBase.traverseTo": 336,
+                "NavigationBase.navigate": 335,
+                "NavigationBase.follow": 290,
+                "NavigationBase.reload": 178,
+                "NavigationBase.removeEventListener": 135,
+                "view": 130,
+                "targetsSelf": 124,
+                "NavigationBase.constructor": 123,
+                "NavigationBase.currentEntry": 109,
+                "isFragment": 90,
+                "NavigationBase.find": 83,
+                "NavigationBase.forward": 82,
+                "pendingEntry": 81,
+                "NavigationBase.back": 79,
+                "NavigationTask.constructor": 79,
+                "NavigationTask.result": 73,
+                "NavigationBase.traverse": 71,
+                "abortError": 67,
+                "NavigationTask.reject": 63,
+                "NavigationBase.canGoForward": 56,
+                "NavigationBase.submit": 55,
+                "NavigationBase.nextId": 40,
+                "NavigationBase.canGoBack": 36,
+                "NavigationBase.entries": 34,
+                "NavigationBase.listeners": 34,
+                "NavigationBase.nativeFragment": 31,
+                "NavigationBase": 29,
+                "NavigationBase.commitEntry": 22,
+                "NavigationBase.focused": 22,
+                "NavigationBase.abortOngoing": 18,
+                "NavigationBase.afterHandlers": 18,
+                "NavigationBase.intercepted": 18,
+                "NavigationBase.savePosition": 16,
+                "NavigationTask.committed": 14,
+                "NavigationBase.committed": 13,
+                "NavigationBase.scroll": 13,
+                "NavigationTask.finished": 13,
+                "NavigationBase.sync": 12,
+                "NavigationBase.active": 11,
+                "NavigationBase.sequence": 11,
+                "source": 11,
+                "NavigationTask": 10,
+                "NavigationBase.followed": 9,
+                "NavigationBase.index": 6,
+                "NavigationBase.scope": 6,
+                "NavigationBase.list": 5,
+                "NavigationBase.[URLS]": 4
+              }
+            },
+            "src/memory-navigation.ts": {
+              "bytes": 575,
+              "declarations": {
+                "Memory.constructor": 209,
+                "Memory.notIntercepted": 130,
+                "createMemoryNavigation": 129,
+                "Memory.documentLoads": 38,
+                "followed": 30,
+                "Memory": 24,
+                "Memory.loads": 9,
+                "(top level)": 6
+              }
+            },
+            "(unattributed)": {
+              "bytes": 192
+            },
+            "src/errors.ts": {
+              "bytes": 90,
+              "declarations": {
+                "RouterError.constructor": 62,
+                "RouterError": 23,
+                "RouterError.code": 5
+              }
+            },
+            "src/internal.ts": {
+              "bytes": 37,
+              "declarations": {
+                "URLS": 37
+              }
+            }
+          },
+          "gzip": 3193,
+          "minified": 8089
         },
         "createRouter": {
           "files": {
             "src/router.ts": {
-              "bytes": 6963,
+              "bytes": 18687,
               "declarations": {
-                "createRouter": 6212,
-                "normalizeBasePath": 245,
-                "settle": 106,
-                "parseTarget": 97,
-                "kindOf": 96,
-                "isAbortError": 52,
-                "appPath": 38,
+                "createRouter": 17412,
+                "normalizeBasePath": 246,
+                "kindOf": 113,
+                "envelope": 108,
+                "settle": 108,
+                "statusOf": 100,
+                "parseTarget": 98,
+                "emptyState": 78,
+                "actionIndex": 55,
+                "isAbortError": 53,
+                "guarded": 44,
+                "selection": 44,
+                "observe": 40,
+                "appPath": 39,
                 "pageOf": 34,
-                "knownSearch": 30,
-                "LOCAL_ORIGIN": 26,
-                "hooksOf": 21,
-                "(top level)": 6
+                "knownSearch": 31,
+                "emptyBranch": 25,
+                "LOCAL_ORIGIN": 22,
+                "hooksOf": 22,
+                "(top level)": 10,
+                "nextStream": 5
               }
             },
             "src/loads.ts": {
-              "bytes": 3199,
+              "bytes": 10618,
               "declarations": {
-                "createLoadCache": 2339,
-                "tracking": 574,
-                "holdsFor": 256,
-                "slotOf": 30
+                "createLoadCache": 6187,
+                "Slot.invoke": 515,
+                "Slot.finish": 458,
+                "Slot.dependsOn": 373,
+                "Slot.seed": 360,
+                "Slot.constructor": 272,
+                "Slot.start": 204,
+                "isSameParent": 198,
+                "Slot.reads": 171,
+                "Slot.restart": 168,
+                "Slot.abort": 153,
+                "Slot.settle": 139,
+                "Slot.follow": 101,
+                "Slot.settled": 101,
+                "Slot.isStale": 96,
+                "Slot.isStreaming": 95,
+                "Slot.ids": 88,
+                "isThenable": 86,
+                "Slot.read": 73,
+                "Slot.isPromise": 68,
+                "EVERYTHING": 66,
+                "Slot.isDone": 63,
+                "Slot.emit": 61,
+                "now": 58,
+                "Slot.isUsable": 42,
+                "pageOf": 37,
+                "Slot.controller": 31,
+                "changeReason": 31,
+                "Slot.outcome": 29,
+                "Slot.settledAt": 27,
+                "Slot.status": 27,
+                "Slot.seededReads": 17,
+                "Slot.state": 16,
+                "Slot": 15,
+                "Slot.deferred": 14,
+                "Slot.tracked": 13,
+                "Slot.result": 12,
+                "Slot.invalid": 11,
+                "Slot.match": 11,
+                "Slot.navigation": 11,
+                "Slot.waiters": 11,
+                "(top level)": 10,
+                "Slot.location": 9,
+                "Slot.run": 9,
+                "Slot.at": 8,
+                "Slot.id": 8,
+                "Slot.levelOf": 8,
+                "Slot.change": 7,
+                "Slot.inputs": 7,
+                "Slot.parent": 7,
+                "Slot.found": 6,
+                "Slot.index": 6,
+                "Slot.level": 6,
+                "Slot.page": 5,
+                "nextId": 5,
+                "Slot.env": 4,
+                "Slot.own": 4
+              }
+            },
+            "src/navigation-base.ts": {
+              "bytes": 7195,
+              "declarations": {
+                "NavigationBase.run": 2026,
+                "NavigationBase.submitForm": 624,
+                "NavigationBase.addEventListener": 612,
+                "NavigationBase.click": 437,
+                "NavigationBase.adopt": 401,
+                "NavigationBase.traverseTo": 336,
+                "NavigationBase.navigate": 335,
+                "NavigationBase.follow": 290,
+                "NavigationBase.reload": 178,
+                "NavigationBase.removeEventListener": 135,
+                "view": 130,
+                "targetsSelf": 124,
+                "NavigationBase.constructor": 123,
+                "NavigationBase.currentEntry": 109,
+                "isFragment": 90,
+                "NavigationBase.find": 83,
+                "NavigationBase.forward": 82,
+                "pendingEntry": 81,
+                "NavigationBase.back": 79,
+                "NavigationTask.constructor": 79,
+                "NavigationTask.result": 73,
+                "NavigationBase.traverse": 71,
+                "abortError": 67,
+                "NavigationTask.reject": 63,
+                "NavigationBase.canGoForward": 56,
+                "NavigationBase.submit": 55,
+                "NavigationBase.nextId": 40,
+                "NavigationBase.canGoBack": 36,
+                "NavigationBase.entries": 34,
+                "NavigationBase.listeners": 34,
+                "NavigationBase.nativeFragment": 31,
+                "NavigationBase": 29,
+                "NavigationBase.commitEntry": 22,
+                "NavigationBase.focused": 22,
+                "NavigationBase.abortOngoing": 18,
+                "NavigationBase.afterHandlers": 18,
+                "NavigationBase.intercepted": 18,
+                "NavigationBase.savePosition": 16,
+                "NavigationTask.committed": 14,
+                "NavigationBase.committed": 13,
+                "NavigationBase.scroll": 13,
+                "NavigationTask.finished": 13,
+                "NavigationBase.sync": 12,
+                "NavigationBase.active": 11,
+                "NavigationBase.sequence": 11,
+                "source": 11,
+                "NavigationTask": 10,
+                "NavigationBase.followed": 9,
+                "NavigationBase.index": 6,
+                "NavigationBase.scope": 6,
+                "NavigationBase.list": 5,
+                "NavigationBase.[URLS]": 4
+              }
+            },
+            "src/history-navigation.ts": {
+              "bytes": 6332,
+              "declarations": {
+                "HistoryNavigation.observe": 1086,
+                "HistoryNavigation.active": 588,
+                "HistoryNavigation.scroll": 416,
+                "seed": 408,
+                "createHistoryNavigation": 359,
+                "HistoryNavigation.commitEntry": 318,
+                "codecFor": 312,
+                "HistoryNavigation.sync": 273,
+                "HistoryNavigation.afterHandlers": 264,
+                "metadata": 245,
+                "HistoryNavigation.notIntercepted": 210,
+                "HistoryNavigation.traverse": 165,
+                "appUrl": 156,
+                "write": 150,
+                "HistoryNavigation.savePosition": 147,
+                "HistoryNavigation.constructor": 134,
+                "stored": 104,
+                "HistoryNavigation.show": 93,
+                "HistoryNavigation.go": 88,
+                "identifier": 75,
+                "store": 72,
+                "HistoryNavigation.nativeFragment": 66,
+                "HistoryNavigation.cancelPending": 62,
+                "sameOrigin": 61,
+                "HistoryNavigation.focused": 53,
+                "matches": 50,
+                "currentUrl": 48,
+                "HistoryNavigation.committed": 41,
+                "HistoryNavigation.positions": 34,
+                "HistoryNavigation.hashChanged": 33,
+                "HistoryNavigation.hide": 29,
+                "HistoryNavigation.previousRestoration": 27,
+                "HistoryNavigation.pop": 25,
+                "withoutFragment": 24,
+                "slot": 21,
+                "HistoryNavigation": 20,
+                "HistoryNavigation.nextId": 20,
+                "HistoryNavigation.restoring": 15,
+                "HistoryNavigation.fragment": 14,
+                "HistoryNavigation.pending": 13,
+                "HistoryNavigation.browser": 8,
+                "HistoryNavigation.hash": 5
               }
             },
             "src/match.ts": {
-              "bytes": 2693,
+              "bytes": 3269,
               "declarations": {
-                "compileRoutes": 1546,
-                "insert": 497,
-                "parserOf": 398,
-                "shapeOf": 102,
+                "compileRoutes": 2099,
+                "insert": 498,
+                "parserOf": 419,
+                "shapeOf": 103,
                 "createNode": 85,
                 "decodeSegment": 59,
                 "(top level)": 6
               }
             },
             "src/pattern.ts": {
-              "bytes": 2412,
+              "bytes": 2421,
               "declarations": {
-                "buildPathname": 1078,
-                "parsePattern": 848,
+                "buildPathname": 1080,
+                "parsePattern": 850,
                 "invalid": 82,
                 "invalidTarget": 80,
                 "RESERVED_PARAM_NAMES": 67,
-                "encodeSegment": 57,
-                "SEGMENT_SAFE_ESCAPES": 49,
+                "encodeSegment": 58,
+                "SEGMENT_SAFE_ESCAPES": 50,
                 "joinPatterns": 47,
-                "isDotSegment": 36,
-                "PARAM_NAME": 29,
+                "isDotSegment": 37,
+                "PARAM_NAME": 30,
                 "DOT_SEGMENT": 14,
-                "STATIC_FORBIDDEN": 13,
+                "STATIC_FORBIDDEN": 14,
+                "(top level)": 12
+              }
+            },
+            "src/hydration.ts": {
+              "bytes": 2360,
+              "declarations": {
+                "attach": 718,
+                "isEntry": 283,
+                "decodeOutcome": 257,
+                "CODES": 244,
+                "reviveError": 232,
+                "jsonSerializer": 211,
+                "drainQueue": 170,
+                "report": 93,
+                "GENERIC_MESSAGE": 48,
+                "queues": 31,
+                "isObject": 29,
+                "QUEUE_NAME": 21,
+                "(top level)": 12,
+                "isOutcome": 11
+              }
+            },
+            "src/tracking.ts": {
+              "bytes": 1984,
+              "declarations": {
+                "changeOf": 663,
+                "track": 529,
+                "watch": 303,
+                "changedKeys": 158,
+                "decodeReads": 139,
+                "encodeReads": 131,
+                "readSearch": 49,
                 "(top level)": 12
               }
             },
             "src/search.ts": {
-              "bytes": 1531,
+              "bytes": 1543,
               "declarations": {
-                "readSearch": 670,
-                "appendSearch": 384,
-                "omitDefaults": 263,
-                "parseLevels": 95,
+                "readSearch": 671,
+                "appendSearch": 386,
+                "omitDefaults": 264,
+                "parseLevels": 96,
                 "invalidSearch": 92,
-                "parseSearch": 27
+                "parseSearch": 28,
+                "(top level)": 6
+              }
+            },
+            "src/guards.ts": {
+              "bytes": 1231,
+              "declarations": {
+                "runGuards": 1231
               }
             },
             "src/blocking.ts": {
-              "bytes": 915,
+              "bytes": 940,
               "declarations": {
-                "createBlocking": 915
+                "createBlocking": 940
               }
             },
             "src/equal.ts": {
@@ -102,30 +417,274 @@
                 "(top level)": 6
               }
             },
+            "(unattributed)": {
+              "bytes": 547
+            },
+            "src/inspect.ts": {
+              "bytes": 383,
+              "declarations": {
+                "createInspector": 227,
+                "report": 92,
+                "now": 58,
+                "(top level)": 6
+              }
+            },
             "src/route.ts": {
-              "bytes": 132,
+              "bytes": 312,
               "declarations": {
                 "Redirect.constructor": 76,
-                "Redirect": 29,
+                "isNotFound": 38,
+                "GROUP": 35,
+                "NotFound.constructor": 33,
+                "Redirect": 28,
+                "isGroup": 28,
+                "NotFound": 25,
+                "NotFound.name": 16,
                 "Redirect.name": 16,
                 "Redirect.options": 8,
+                "(top level)": 6,
                 "Redirect.to": 3
               }
             },
+            "src/internal.ts": {
+              "bytes": 182,
+              "declarations": {
+                "codecOf": 93,
+                "URLS": 38,
+                "internalsOf": 30,
+                "setInternals": 21
+              }
+            },
             "src/errors.ts": {
-              "bytes": 95,
+              "bytes": 90,
               "declarations": {
                 "RouterError.constructor": 62,
-                "RouterError": 28,
+                "RouterError": 23,
                 "RouterError.code": 5
+              }
+            }
+          },
+          "gzip": 20093,
+          "minified": 58651
+        },
+        "enhanceLinks": {
+          "files": {
+            "src/enhance-links.ts": {
+              "bytes": 2188,
+              "declarations": {
+                "enhanceLinks": 2134,
+                "ATTRIBUTES": 48,
+                "(top level)": 6
+              }
+            },
+            "src/link.ts": {
+              "bytes": 1878,
+              "declarations": {
+                "linkStateAt": 483,
+                "preloadInViewport": 239,
+                "sameSearch": 227,
+                "appUrlOf": 168,
+                "pathLinkState": 142,
+                "searchOf": 140,
+                "linkAttributes": 132,
+                "pageSegments": 110,
+                "isWithin": 70,
+                "getLinkState": 47,
+                "NONE": 36,
+                "unwatch": 35,
+                "inViewport": 26,
+                "(top level)": 16,
+                "observer": 7
+              }
+            },
+            "src/equal.ts": {
+              "bytes": 557,
+              "declarations": {
+                "isEqual": 551,
+                "(top level)": 6
+              }
+            },
+            "src/internal.ts": {
+              "bytes": 157,
+              "declarations": {
+                "getInternals": 127,
+                "internalsOf": 30
               }
             },
             "(unattributed)": {
-              "bytes": 26
+              "bytes": 156
+            },
+            "src/errors.ts": {
+              "bytes": 90,
+              "declarations": {
+                "RouterError.constructor": 62,
+                "RouterError": 23,
+                "RouterError.code": 5
+              }
             }
           },
-          "gzip": 7069,
-          "minified": 18523
+          "gzip": 2238,
+          "minified": 5026
+        },
+        "getLinkState": {
+          "files": {
+            "src/link.ts": {
+              "bytes": 1429,
+              "declarations": {
+                "linkStateAt": 483,
+                "sameSearch": 227,
+                "appUrlOf": 168,
+                "pathLinkState": 142,
+                "searchOf": 140,
+                "pageSegments": 110,
+                "isWithin": 70,
+                "getLinkState": 47,
+                "NONE": 36,
+                "(top level)": 6
+              }
+            },
+            "src/equal.ts": {
+              "bytes": 557,
+              "declarations": {
+                "isEqual": 551,
+                "(top level)": 6
+              }
+            },
+            "src/internal.ts": {
+              "bytes": 157,
+              "declarations": {
+                "getInternals": 127,
+                "internalsOf": 30
+              }
+            },
+            "(unattributed)": {
+              "bytes": 152
+            },
+            "src/errors.ts": {
+              "bytes": 90,
+              "declarations": {
+                "RouterError.constructor": 62,
+                "RouterError": 23,
+                "RouterError.code": 5
+              }
+            }
+          },
+          "gzip": 1154,
+          "minified": 2385
+        },
+        "group": {
+          "files": {
+            "src/route.ts": {
+              "bytes": 1102,
+              "declarations": {
+                "group": 510,
+                "childrenOf": 360,
+                "route": 121,
+                "URL_OPTIONS": 42,
+                "GROUP": 35,
+                "GROUP_NAME": 22,
+                "(top level)": 12
+              }
+            },
+            "(unattributed)": {
+              "bytes": 121
+            },
+            "src/errors.ts": {
+              "bytes": 90,
+              "declarations": {
+                "RouterError.constructor": 62,
+                "RouterError": 23,
+                "RouterError.code": 5
+              }
+            }
+          },
+          "gzip": 662,
+          "minified": 1313
+        },
+        "isNotFound": {
+          "files": {
+            "src/route.ts": {
+              "bytes": 113,
+              "declarations": {
+                "isNotFound": 36,
+                "NotFound.constructor": 33,
+                "NotFound": 28,
+                "NotFound.name": 16
+              }
+            },
+            "(unattributed)": {
+              "bytes": 24
+            }
+          },
+          "gzip": 126,
+          "minified": 137
+        },
+        "linkAttributes": {
+          "files": {
+            "src/link.ts": {
+              "bytes": 132,
+              "declarations": {
+                "linkAttributes": 132
+              }
+            },
+            "(unattributed)": {
+              "bytes": 28
+            }
+          },
+          "gzip": 129,
+          "minified": 160
+        },
+        "notFound": {
+          "files": {
+            "src/route.ts": {
+              "bytes": 102,
+              "declarations": {
+                "NotFound.constructor": 33,
+                "NotFound": 28,
+                "notFound": 25,
+                "NotFound.name": 16
+              }
+            },
+            "(unattributed)": {
+              "bytes": 22
+            }
+          },
+          "gzip": 120,
+          "minified": 124
+        },
+        "preloadInViewport": {
+          "files": {
+            "src/link.ts": {
+              "bytes": 317,
+              "declarations": {
+                "preloadInViewport": 239,
+                "unwatch": 35,
+                "inViewport": 26,
+                "(top level)": 10,
+                "observer": 7
+              }
+            },
+            "(unattributed)": {
+              "bytes": 31
+            }
+          },
+          "gzip": 265,
+          "minified": 348
+        },
+        "preloadOnIntent": {
+          "files": {
+            "src/link.ts": {
+              "bytes": 294,
+              "declarations": {
+                "preloadOnIntent": 294
+              }
+            },
+            "(unattributed)": {
+              "bytes": 29
+            }
+          },
+          "gzip": 234,
+          "minified": 323
         },
         "redirect": {
           "files": {
@@ -150,107 +709,395 @@
         "route": {
           "files": {
             "src/route.ts": {
-              "bytes": 107,
+              "bytes": 1102,
               "declarations": {
-                "route": 107
+                "group": 510,
+                "childrenOf": 360,
+                "route": 121,
+                "URL_OPTIONS": 42,
+                "GROUP": 35,
+                "GROUP_NAME": 22,
+                "(top level)": 12
               }
             },
             "(unattributed)": {
-              "bytes": 19
+              "bytes": 121
+            },
+            "src/errors.ts": {
+              "bytes": 90,
+              "declarations": {
+                "RouterError.constructor": 62,
+                "RouterError": 23,
+                "RouterError.code": 5
+              }
             }
           },
-          "gzip": 119,
-          "minified": 126
+          "gzip": 662,
+          "minified": 1313
         },
         "routerErrors": {
           "files": {
             "src/errors.ts": {
-              "bytes": 328,
+              "bytes": 432,
               "declarations": {
-                "routerErrors": 322,
-                "(top level)": 6
+                "routerErrors": 314,
+                "DEVELOPER_MESSAGE": 118
               }
             },
             "(unattributed)": {
-              "bytes": 26
+              "bytes": 130
             }
           },
-          "gzip": 240,
-          "minified": 354
+          "gzip": 342,
+          "minified": 562
         }
       },
       "files": {
         "src/router.ts": {
-          "bytes": 6963,
+          "bytes": 18689,
           "declarations": {
-            "createRouter": 6211,
-            "normalizeBasePath": 245,
-            "settle": 106,
+            "createRouter": 17413,
+            "normalizeBasePath": 246,
+            "kindOf": 113,
+            "envelope": 108,
+            "settle": 108,
+            "statusOf": 99,
             "parseTarget": 98,
-            "kindOf": 96,
-            "isAbortError": 52,
-            "appPath": 38,
+            "emptyState": 78,
+            "actionIndex": 55,
+            "isAbortError": 53,
+            "guarded": 45,
+            "selection": 44,
+            "observe": 41,
+            "appPath": 39,
             "pageOf": 34,
-            "knownSearch": 30,
-            "LOCAL_ORIGIN": 26,
-            "hooksOf": 21,
-            "(top level)": 6
+            "knownSearch": 31,
+            "emptyBranch": 25,
+            "LOCAL_ORIGIN": 22,
+            "hooksOf": 22,
+            "(top level)": 10,
+            "nextStream": 5
           }
         },
         "src/loads.ts": {
-          "bytes": 3199,
+          "bytes": 10623,
           "declarations": {
-            "createLoadCache": 2339,
-            "tracking": 574,
-            "holdsFor": 256,
-            "slotOf": 30
+            "createLoadCache": 6188,
+            "Slot.invoke": 516,
+            "Slot.finish": 459,
+            "Slot.dependsOn": 373,
+            "Slot.seed": 360,
+            "Slot.constructor": 272,
+            "Slot.start": 204,
+            "isSameParent": 198,
+            "Slot.reads": 171,
+            "Slot.restart": 168,
+            "Slot.abort": 153,
+            "Slot.settle": 139,
+            "Slot.follow": 101,
+            "Slot.settled": 101,
+            "Slot.isStale": 97,
+            "Slot.isStreaming": 95,
+            "Slot.ids": 88,
+            "isThenable": 86,
+            "Slot.read": 73,
+            "Slot.isPromise": 68,
+            "EVERYTHING": 66,
+            "Slot.isDone": 63,
+            "Slot.emit": 61,
+            "now": 59,
+            "Slot.isUsable": 42,
+            "pageOf": 37,
+            "Slot.controller": 31,
+            "changeReason": 31,
+            "Slot.outcome": 29,
+            "Slot.settledAt": 27,
+            "Slot.status": 27,
+            "Slot.seededReads": 17,
+            "Slot.state": 16,
+            "Slot": 15,
+            "Slot.deferred": 14,
+            "Slot.tracked": 13,
+            "Slot.result": 12,
+            "Slot.invalid": 11,
+            "Slot.match": 11,
+            "Slot.navigation": 11,
+            "Slot.waiters": 11,
+            "(top level)": 10,
+            "Slot.location": 9,
+            "Slot.run": 9,
+            "Slot.at": 8,
+            "Slot.id": 8,
+            "Slot.levelOf": 8,
+            "Slot.change": 7,
+            "Slot.inputs": 7,
+            "Slot.parent": 7,
+            "Slot.found": 6,
+            "Slot.index": 6,
+            "Slot.level": 6,
+            "Slot.page": 5,
+            "nextId": 5,
+            "Slot.env": 4,
+            "Slot.own": 4
+          }
+        },
+        "src/navigation-base.ts": {
+          "bytes": 7200,
+          "declarations": {
+            "NavigationBase.run": 2028,
+            "NavigationBase.submitForm": 624,
+            "NavigationBase.addEventListener": 612,
+            "NavigationBase.click": 437,
+            "NavigationBase.adopt": 401,
+            "NavigationBase.traverseTo": 337,
+            "NavigationBase.navigate": 335,
+            "NavigationBase.follow": 290,
+            "NavigationBase.reload": 178,
+            "NavigationBase.removeEventListener": 135,
+            "view": 130,
+            "targetsSelf": 124,
+            "NavigationBase.constructor": 123,
+            "NavigationBase.currentEntry": 109,
+            "isFragment": 91,
+            "NavigationBase.find": 83,
+            "NavigationBase.forward": 82,
+            "pendingEntry": 81,
+            "NavigationBase.back": 79,
+            "NavigationTask.constructor": 79,
+            "NavigationTask.result": 73,
+            "NavigationBase.traverse": 71,
+            "abortError": 67,
+            "NavigationTask.reject": 63,
+            "NavigationBase.canGoForward": 56,
+            "NavigationBase.submit": 55,
+            "NavigationBase.nextId": 40,
+            "NavigationBase.canGoBack": 36,
+            "NavigationBase.entries": 34,
+            "NavigationBase.listeners": 34,
+            "NavigationBase.nativeFragment": 31,
+            "NavigationBase": 29,
+            "NavigationBase.commitEntry": 22,
+            "NavigationBase.focused": 22,
+            "NavigationBase.abortOngoing": 18,
+            "NavigationBase.afterHandlers": 18,
+            "NavigationBase.intercepted": 18,
+            "NavigationBase.savePosition": 16,
+            "NavigationTask.committed": 14,
+            "NavigationBase.committed": 13,
+            "NavigationBase.scroll": 13,
+            "NavigationTask.finished": 13,
+            "NavigationBase.sync": 12,
+            "NavigationBase.active": 11,
+            "NavigationBase.sequence": 11,
+            "NavigationTask": 11,
+            "source": 11,
+            "NavigationBase.followed": 9,
+            "NavigationBase.index": 6,
+            "NavigationBase.scope": 6,
+            "NavigationBase.list": 5,
+            "NavigationBase.[URLS]": 4
+          }
+        },
+        "src/history-navigation.ts": {
+          "bytes": 6348,
+          "declarations": {
+            "HistoryNavigation.observe": 1091,
+            "HistoryNavigation.active": 588,
+            "HistoryNavigation.scroll": 416,
+            "seed": 412,
+            "createHistoryNavigation": 359,
+            "HistoryNavigation.commitEntry": 319,
+            "codecFor": 312,
+            "HistoryNavigation.sync": 275,
+            "HistoryNavigation.afterHandlers": 264,
+            "metadata": 246,
+            "HistoryNavigation.notIntercepted": 210,
+            "HistoryNavigation.traverse": 165,
+            "appUrl": 156,
+            "write": 150,
+            "HistoryNavigation.savePosition": 147,
+            "HistoryNavigation.constructor": 134,
+            "stored": 104,
+            "HistoryNavigation.show": 93,
+            "HistoryNavigation.go": 88,
+            "identifier": 76,
+            "store": 72,
+            "HistoryNavigation.nativeFragment": 66,
+            "HistoryNavigation.cancelPending": 62,
+            "sameOrigin": 61,
+            "HistoryNavigation.focused": 53,
+            "matches": 51,
+            "currentUrl": 48,
+            "HistoryNavigation.committed": 41,
+            "HistoryNavigation.positions": 34,
+            "HistoryNavigation.hashChanged": 33,
+            "HistoryNavigation.hide": 29,
+            "HistoryNavigation.previousRestoration": 27,
+            "HistoryNavigation.pop": 25,
+            "withoutFragment": 24,
+            "HistoryNavigation.nextId": 21,
+            "slot": 21,
+            "HistoryNavigation": 20,
+            "HistoryNavigation.restoring": 15,
+            "HistoryNavigation.fragment": 14,
+            "HistoryNavigation.pending": 13,
+            "HistoryNavigation.browser": 8,
+            "HistoryNavigation.hash": 5
           }
         },
         "src/match.ts": {
-          "bytes": 2694,
+          "bytes": 3277,
           "declarations": {
-            "compileRoutes": 1547,
-            "insert": 497,
-            "parserOf": 398,
-            "shapeOf": 102,
-            "createNode": 85,
-            "decodeSegment": 59,
+            "compileRoutes": 2102,
+            "insert": 501,
+            "parserOf": 419,
+            "shapeOf": 103,
+            "createNode": 86,
+            "decodeSegment": 60,
             "(top level)": 6
           }
         },
         "src/pattern.ts": {
-          "bytes": 2412,
+          "bytes": 2431,
           "declarations": {
-            "buildPathname": 1078,
-            "parsePattern": 848,
+            "buildPathname": 1083,
+            "parsePattern": 852,
             "invalid": 82,
             "invalidTarget": 80,
-            "RESERVED_PARAM_NAMES": 67,
-            "encodeSegment": 57,
-            "SEGMENT_SAFE_ESCAPES": 49,
-            "joinPatterns": 47,
-            "isDotSegment": 36,
-            "PARAM_NAME": 29,
-            "DOT_SEGMENT": 14,
-            "STATIC_FORBIDDEN": 13,
+            "RESERVED_PARAM_NAMES": 68,
+            "encodeSegment": 59,
+            "SEGMENT_SAFE_ESCAPES": 50,
+            "joinPatterns": 48,
+            "isDotSegment": 38,
+            "PARAM_NAME": 30,
+            "DOT_SEGMENT": 15,
+            "STATIC_FORBIDDEN": 14,
             "(top level)": 12
           }
         },
-        "src/search.ts": {
-          "bytes": 1531,
+        "src/hydration.ts": {
+          "bytes": 2364,
           "declarations": {
-            "readSearch": 670,
-            "appendSearch": 384,
-            "omitDefaults": 263,
-            "parseLevels": 95,
-            "invalidSearch": 92,
-            "parseSearch": 27
+            "attach": 717,
+            "isEntry": 284,
+            "decodeOutcome": 257,
+            "CODES": 244,
+            "reviveError": 233,
+            "jsonSerializer": 211,
+            "drainQueue": 172,
+            "report": 92,
+            "GENERIC_MESSAGE": 49,
+            "queues": 31,
+            "isObject": 29,
+            "QUEUE_NAME": 22,
+            "(top level)": 12,
+            "isOutcome": 11
+          }
+        },
+        "src/enhance-links.ts": {
+          "bytes": 2189,
+          "declarations": {
+            "enhanceLinks": 2135,
+            "ATTRIBUTES": 48,
+            "(top level)": 6
+          }
+        },
+        "src/link.ts": {
+          "bytes": 2173,
+          "declarations": {
+            "linkStateAt": 483,
+            "preloadOnIntent": 294,
+            "preloadInViewport": 240,
+            "sameSearch": 227,
+            "appUrlOf": 168,
+            "pathLinkState": 142,
+            "searchOf": 140,
+            "linkAttributes": 132,
+            "pageSegments": 110,
+            "isWithin": 70,
+            "getLinkState": 47,
+            "NONE": 36,
+            "unwatch": 35,
+            "inViewport": 26,
+            "(top level)": 16,
+            "observer": 7
+          }
+        },
+        "src/tracking.ts": {
+          "bytes": 1983,
+          "declarations": {
+            "changeOf": 664,
+            "track": 532,
+            "watch": 304,
+            "changedKeys": 158,
+            "decodeReads": 139,
+            "encodeReads": 131,
+            "readSearch": 49,
+            "(top level)": 6
+          }
+        },
+        "src/search.ts": {
+          "bytes": 1550,
+          "declarations": {
+            "readSearch": 673,
+            "appendSearch": 386,
+            "omitDefaults": 266,
+            "parseLevels": 97,
+            "invalidSearch": 93,
+            "parseSearch": 29,
+            "(top level)": 6
+          }
+        },
+        "src/route.ts": {
+          "bytes": 1449,
+          "declarations": {
+            "group": 514,
+            "childrenOf": 361,
+            "route": 121,
+            "Redirect.constructor": 76,
+            "URL_OPTIONS": 43,
+            "redirect": 40,
+            "GROUP": 36,
+            "isNotFound": 36,
+            "NotFound.constructor": 33,
+            "isGroup": 29,
+            "NotFound": 28,
+            "Redirect": 28,
+            "notFound": 26,
+            "GROUP_NAME": 23,
+            "NotFound.name": 16,
+            "Redirect.name": 16,
+            "(top level)": 12,
+            "Redirect.options": 8,
+            "Redirect.to": 3
+          }
+        },
+        "src/guards.ts": {
+          "bytes": 1232,
+          "declarations": {
+            "runGuards": 1232
           }
         },
         "src/blocking.ts": {
-          "bytes": 915,
+          "bytes": 942,
           "declarations": {
-            "createBlocking": 915
+            "createBlocking": 942
+          }
+        },
+        "(unattributed)": {
+          "bytes": 836
+        },
+        "src/memory-navigation.ts": {
+          "bytes": 578,
+          "declarations": {
+            "Memory.constructor": 210,
+            "Memory.notIntercepted": 130,
+            "createMemoryNavigation": 130,
+            "Memory.documentLoads": 38,
+            "followed": 31,
+            "Memory": 24,
+            "Memory.loads": 9,
+            "(top level)": 6
           }
         },
         "src/equal.ts": {
@@ -261,67 +1108,111 @@
           }
         },
         "src/errors.ts": {
-          "bytes": 423,
+          "bytes": 523,
           "declarations": {
-            "routerErrors": 322,
+            "routerErrors": 314,
+            "DEVELOPER_MESSAGE": 118,
             "RouterError.constructor": 62,
-            "RouterError": 28,
-            "(top level)": 6,
+            "RouterError": 24,
             "RouterError.code": 5
           }
         },
-        "src/route.ts": {
-          "bytes": 278,
+        "src/inspect.ts": {
+          "bytes": 386,
           "declarations": {
-            "route": 107,
-            "Redirect.constructor": 76,
-            "redirect": 40,
-            "Redirect": 28,
-            "Redirect.name": 16,
-            "Redirect.options": 8,
-            "Redirect.to": 3
+            "createInspector": 229,
+            "report": 93,
+            "now": 58,
+            "(top level)": 6
           }
         },
-        "(unattributed)": {
-          "bytes": 86
+        "src/internal.ts": {
+          "bytes": 310,
+          "declarations": {
+            "getInternals": 127,
+            "codecOf": 93,
+            "URLS": 38,
+            "internalsOf": 30,
+            "setInternals": 22
+          }
+        },
+        "dist/index.js": {
+          "bytes": 4,
+          "declarations": {
+            "(top level)": 4
+          }
         }
       },
-      "gzip": 7303,
-      "minified": 19058,
-      "sha256": "fe15443f078d2769abbefd956833149d8e79b4bcf2b5ece83883427c3f2a33c2"
+      "gzip": 22549,
+      "minified": 65644,
+      "sha256": "636b5b172aa5c5ec1f3962b0257d8ff1ff20dc368095f58f409f61206f6575c4"
     },
     "./react": {
       "exports": {
         "Link": {
           "files": {
-            "src/react.ts": {
-              "bytes": 2212,
+            "src/link.ts": {
+              "bytes": 2119,
               "declarations": {
-                "Link": 989,
-                "sameSearch": 316,
-                "useHref": 267,
-                "isPlainClick": 195,
+                "linkStateAt": 483,
+                "preloadOnIntent": 294,
+                "preloadInViewport": 239,
+                "sameSearch": 227,
+                "appUrlOf": 168,
+                "pathLinkState": 142,
+                "searchOf": 140,
+                "linkAttributes": 132,
                 "pageSegments": 110,
-                "isWithin": 100,
-                "missingProvider": 87,
-                "useRouterContext": 50,
-                "useStateContext": 50,
-                "(top level)": 12,
-                "PendingContext": 10,
-                "RouterContext": 10,
-                "StateContext": 10,
-                "LevelContext": 6
+                "isWithin": 70,
+                "NONE": 36,
+                "unwatch": 35,
+                "inViewport": 26,
+                "(top level)": 10,
+                "observer": 7
               }
             },
-            "src/equal.ts": {
-              "bytes": 557,
+            "src/react-link.ts": {
+              "bytes": 2068,
               "declarations": {
-                "isEqual": 551,
+                "useLinkProps": 1089,
+                "useHref": 381,
+                "Link": 258,
+                "isPlainClick": 195,
+                "attach": 139,
                 "(top level)": 6
               }
             },
+            "src/equal.ts": {
+              "bytes": 551,
+              "declarations": {
+                "isEqual": 551
+              }
+            },
+            "src/react-context.ts": {
+              "bytes": 263,
+              "declarations": {
+                "missingProvider": 87,
+                "usePendingPathContext": 50,
+                "useRouterContext": 50,
+                "(top level)": 12,
+                "PathnameContext": 10,
+                "PendingContext": 10,
+                "PendingPathContext": 10,
+                "RouterContext": 10,
+                "StateContext": 10,
+                "ViewContext": 8,
+                "LevelContext": 6
+              }
+            },
             "(unattributed)": {
-              "bytes": 131
+              "bytes": 168
+            },
+            "src/internal.ts": {
+              "bytes": 158,
+              "declarations": {
+                "getInternals": 128,
+                "internalsOf": 30
+              }
             },
             "src/errors.ts": {
               "bytes": 95,
@@ -332,36 +1223,56 @@
               }
             }
           },
-          "gzip": 1448,
-          "minified": 2995
+          "gzip": 2393,
+          "minified": 5422
         },
         "Outlet": {
           "files": {
-            "src/react.ts": {
-              "bytes": 1112,
+            "src/react-provider.ts": {
+              "bytes": 1417,
               "declarations": {
-                "renderLevel": 210,
+                "renderSlot": 276,
+                "withFallbacks": 255,
+                "renderLevel": 161,
                 "RouteErrorBoundary.render": 127,
                 "RouteErrorBoundary.retry": 126,
+                "Outlet": 110,
                 "RouteErrorBoundary.getDerivedStateFromProps": 108,
-                "missingProvider": 87,
-                "Outlet": 70,
                 "elementOf": 63,
                 "RouteErrorBoundary.getDerivedStateFromError": 61,
                 "RouteErrorBoundary.state": 50,
-                "useRouterContext": 50,
-                "useStateContext": 50,
                 "elements": 30,
                 "RouteErrorBoundary": 24,
+                "NEVER": 20,
+                "(top level)": 6
+              }
+            },
+            "src/react-context.ts": {
+              "bytes": 375,
+              "declarations": {
+                "useViewContext": 106,
+                "missingProvider": 87,
+                "useRouterContext": 50,
+                "useStateContext": 50,
                 "(top level)": 18,
                 "PendingContext": 10,
                 "RouterContext": 10,
                 "StateContext": 10,
-                "LevelContext": 8
+                "ViewContext": 10,
+                "LevelContext": 8,
+                "PathnameContext": 8,
+                "PendingPathContext": 8
+              }
+            },
+            "src/internal.ts": {
+              "bytes": 158,
+              "declarations": {
+                "getInternals": 128,
+                "internalsOf": 30
               }
             },
             "(unattributed)": {
-              "bytes": 108
+              "bytes": 122
             },
             "src/errors.ts": {
               "bytes": 95,
@@ -372,42 +1283,106 @@
               }
             }
           },
-          "gzip": 657,
-          "minified": 1315
+          "gzip": 1003,
+          "minified": 2167
         },
         "RouterProvider": {
           "files": {
-            "src/react.ts": {
-              "bytes": 2380,
+            "src/react-provider.ts": {
+              "bytes": 5559,
               "declarations": {
-                "useFollowedState": 743,
-                "RouterProvider": 228,
-                "renderLevel": 210,
+                "useFollowedState": 802,
+                "RouterProvider": 671,
+                "Announcer": 529,
+                "HydrationScripts": 348,
+                "createPendingPaths": 348,
+                "renderSlot": 276,
+                "withFallbacks": 255,
                 "isSamePage": 193,
+                "Routes": 185,
+                "renderLevel": 162,
+                "VISUALLY_HIDDEN": 144,
+                "isOverlayOnly": 133,
+                "LoadScript": 130,
                 "RouteErrorBoundary.render": 127,
                 "RouteErrorBoundary.retry": 126,
+                "loadScriptOf": 126,
+                "pathKey": 126,
+                "Outlet": 111,
                 "RouteErrorBoundary.getDerivedStateFromProps": 108,
-                "missingProvider": 87,
-                "Outlet": 70,
+                "pageText": 107,
+                "stateScriptOf": 87,
                 "elementOf": 63,
                 "RouteErrorBoundary.getDerivedStateFromError": 61,
                 "RouteErrorBoundary.state": 50,
-                "useRouterContext": 50,
-                "useStateContext": 50,
                 "shownData": 44,
                 "tagTransition": 42,
                 "elements": 30,
+                "loadScripts": 30,
+                "stateScripts": 30,
                 "RouteErrorBoundary": 24,
+                "NEVER": 23,
                 "addTransitionType": 22,
+                "subscribeNothing": 14,
                 "(top level)": 12,
+                "onClient": 10,
+                "onServer": 10
+              }
+            },
+            "src/hydration.ts": {
+              "bytes": 1258,
+              "declarations": {
+                "stateEntry": 453,
+                "encodeOutcome": 213,
+                "encodeError": 195,
+                "scriptBody": 134,
+                "loadEntry": 111,
+                "encodeSlotReads": 77,
+                "ESCAPES": 57,
+                "(top level)": 18
+              }
+            },
+            "src/react-context.ts": {
+              "bytes": 369,
+              "declarations": {
+                "useViewContext": 106,
+                "missingProvider": 87,
+                "useRouterContext": 50,
+                "useStateContext": 50,
                 "PendingContext": 12,
+                "PathnameContext": 10,
+                "PendingPathContext": 10,
                 "RouterContext": 10,
                 "StateContext": 10,
-                "LevelContext": 8
+                "ViewContext": 10,
+                "LevelContext": 8,
+                "(top level)": 6
               }
             },
             "(unattributed)": {
-              "bytes": 223
+              "bytes": 300
+            },
+            "src/internal.ts": {
+              "bytes": 160,
+              "declarations": {
+                "getInternals": 129,
+                "internalsOf": 31
+              }
+            },
+            "src/tracking.ts": {
+              "bytes": 130,
+              "declarations": {
+                "encodeReads": 130
+              }
+            },
+            "src/route.ts": {
+              "bytes": 113,
+              "declarations": {
+                "isNotFound": 36,
+                "NotFound.constructor": 33,
+                "NotFound": 28,
+                "NotFound.name": 16
+              }
             },
             "src/errors.ts": {
               "bytes": 95,
@@ -418,37 +1393,99 @@
               }
             }
           },
-          "gzip": 1186,
-          "minified": 2698
+          "gzip": 3321,
+          "minified": 7984
+        },
+        "Routes": {
+          "files": {
+            "src/react-provider.ts": {
+              "bytes": 1602,
+              "declarations": {
+                "renderSlot": 276,
+                "withFallbacks": 255,
+                "Routes": 185,
+                "renderLevel": 161,
+                "RouteErrorBoundary.render": 127,
+                "RouteErrorBoundary.retry": 126,
+                "Outlet": 110,
+                "RouteErrorBoundary.getDerivedStateFromProps": 108,
+                "elementOf": 63,
+                "RouteErrorBoundary.getDerivedStateFromError": 61,
+                "RouteErrorBoundary.state": 50,
+                "elements": 30,
+                "RouteErrorBoundary": 24,
+                "NEVER": 20,
+                "(top level)": 6
+              }
+            },
+            "src/react-context.ts": {
+              "bytes": 375,
+              "declarations": {
+                "useViewContext": 106,
+                "missingProvider": 87,
+                "useRouterContext": 50,
+                "useStateContext": 50,
+                "(top level)": 18,
+                "PendingContext": 10,
+                "RouterContext": 10,
+                "StateContext": 10,
+                "ViewContext": 10,
+                "LevelContext": 8,
+                "PathnameContext": 8,
+                "PendingPathContext": 8
+              }
+            },
+            "src/internal.ts": {
+              "bytes": 158,
+              "declarations": {
+                "getInternals": 128,
+                "internalsOf": 30
+              }
+            },
+            "(unattributed)": {
+              "bytes": 122
+            },
+            "src/errors.ts": {
+              "bytes": 95,
+              "declarations": {
+                "RouterError.constructor": 62,
+                "RouterError": 28,
+                "RouterError.code": 5
+              }
+            }
+          },
+          "gzip": 1055,
+          "minified": 2352
         },
         "lazyRoute": {
           "files": {
-            "src/react.ts": {
-              "bytes": 446,
+            "src/react-lazy.ts": {
+              "bytes": 414,
               "declarations": {
                 "lazyRoute": 210,
                 "reloadForMissingModule": 169,
                 "RELOADED_KEY": 29,
-                "PendingContext": 10,
-                "RouterContext": 8,
-                "StateContext": 8,
-                "(top level)": 6,
-                "LevelContext": 6
+                "(top level)": 6
               }
             },
             "(unattributed)": {
-              "bytes": 71
+              "bytes": 52
             }
           },
-          "gzip": 324,
-          "minified": 517
+          "gzip": 299,
+          "minified": 466
         },
         "useBlocker": {
           "files": {
-            "src/react.ts": {
-              "bytes": 555,
+            "src/react-hooks.ts": {
+              "bytes": 320,
               "declarations": {
-                "useBlocker": 320,
+                "useBlocker": 320
+              }
+            },
+            "src/react-context.ts": {
+              "bytes": 259,
+              "declarations": {
                 "missingProvider": 87,
                 "useRouterContext": 50,
                 "useStateContext": 50,
@@ -456,6 +1493,9 @@
                 "PendingContext": 10,
                 "RouterContext": 10,
                 "StateContext": 10,
+                "PathnameContext": 8,
+                "PendingPathContext": 8,
+                "ViewContext": 8,
                 "LevelContext": 6
               }
             },
@@ -471,23 +1511,108 @@
               }
             }
           },
-          "gzip": 445,
-          "minified": 790
+          "gzip": 452,
+          "minified": 814
+        },
+        "useLinkProps": {
+          "files": {
+            "src/link.ts": {
+              "bytes": 2119,
+              "declarations": {
+                "linkStateAt": 483,
+                "preloadOnIntent": 294,
+                "preloadInViewport": 239,
+                "sameSearch": 227,
+                "appUrlOf": 168,
+                "pathLinkState": 142,
+                "searchOf": 140,
+                "linkAttributes": 132,
+                "pageSegments": 110,
+                "isWithin": 70,
+                "NONE": 36,
+                "unwatch": 35,
+                "inViewport": 26,
+                "(top level)": 10,
+                "observer": 7
+              }
+            },
+            "src/react-link.ts": {
+              "bytes": 1810,
+              "declarations": {
+                "useLinkProps": 1089,
+                "useHref": 381,
+                "isPlainClick": 195,
+                "attach": 139,
+                "(top level)": 6
+              }
+            },
+            "src/equal.ts": {
+              "bytes": 551,
+              "declarations": {
+                "isEqual": 551
+              }
+            },
+            "src/react-context.ts": {
+              "bytes": 263,
+              "declarations": {
+                "missingProvider": 87,
+                "usePendingPathContext": 50,
+                "useRouterContext": 50,
+                "(top level)": 12,
+                "PathnameContext": 10,
+                "PendingContext": 10,
+                "PendingPathContext": 10,
+                "RouterContext": 10,
+                "StateContext": 10,
+                "ViewContext": 8,
+                "LevelContext": 6
+              }
+            },
+            "src/internal.ts": {
+              "bytes": 158,
+              "declarations": {
+                "getInternals": 128,
+                "internalsOf": 30
+              }
+            },
+            "(unattributed)": {
+              "bytes": 157
+            },
+            "src/errors.ts": {
+              "bytes": 95,
+              "declarations": {
+                "RouterError.constructor": 62,
+                "RouterError": 28,
+                "RouterError.code": 5
+              }
+            }
+          },
+          "gzip": 2325,
+          "minified": 5153
         },
         "useMatch": {
           "files": {
-            "src/react.ts": {
-              "bytes": 1061,
+            "src/react-hooks.ts": {
+              "bytes": 940,
               "declarations": {
-                "useActiveRoute": 787,
+                "useActiveRoute": 901,
+                "useMatch": 39
+              }
+            },
+            "src/react-context.ts": {
+              "bytes": 373,
+              "declarations": {
+                "useViewContext": 106,
                 "missingProvider": 87,
                 "useRouterContext": 50,
                 "useStateContext": 50,
-                "useMatch": 39,
-                "(top level)": 12,
+                "(top level)": 18,
                 "PendingContext": 10,
                 "RouterContext": 10,
                 "StateContext": 10,
+                "ViewContext": 10,
+                "PathnameContext": 8,
+                "PendingPathContext": 8,
                 "LevelContext": 6
               }
             },
@@ -503,21 +1628,23 @@
               }
             }
           },
-          "gzip": 677,
-          "minified": 1298
+          "gzip": 744,
+          "minified": 1550
         },
         "useNavigate": {
           "files": {
-            "src/react.ts": {
-              "bytes": 231,
+            "src/react-context.ts": {
+              "bytes": 207,
               "declarations": {
                 "missingProvider": 87,
                 "useRouterContext": 50,
-                "useNavigate": 48,
                 "(top level)": 12,
                 "PendingContext": 10,
                 "RouterContext": 10,
+                "PathnameContext": 8,
+                "PendingPathContext": 8,
                 "StateContext": 8,
+                "ViewContext": 8,
                 "LevelContext": 6
               }
             },
@@ -531,22 +1658,31 @@
             },
             "(unattributed)": {
               "bytes": 79
+            },
+            "src/react-hooks.ts": {
+              "bytes": 48,
+              "declarations": {
+                "useNavigate": 48
+              }
             }
           },
-          "gzip": 277,
-          "minified": 405
+          "gzip": 283,
+          "minified": 429
         },
         "usePendingLocation": {
           "files": {
-            "src/react.ts": {
-              "bytes": 212,
+            "src/react-context.ts": {
+              "bytes": 209,
               "declarations": {
                 "missingProvider": 87,
-                "usePendingLocation": 79,
+                "usePendingContext": 52,
                 "(top level)": 12,
                 "PendingContext": 12,
+                "PathnameContext": 8,
+                "PendingPathContext": 8,
                 "RouterContext": 8,
                 "StateContext": 8,
+                "ViewContext": 8,
                 "LevelContext": 6
               }
             },
@@ -560,25 +1696,40 @@
             },
             "(unattributed)": {
               "bytes": 86
+            },
+            "src/react-hooks.ts": {
+              "bytes": 46,
+              "declarations": {
+                "usePendingLocation": 46
+              }
             }
           },
-          "gzip": 272,
-          "minified": 393
+          "gzip": 285,
+          "minified": 436
         },
         "useRoute": {
           "files": {
-            "src/react.ts": {
-              "bytes": 1180,
+            "src/react-hooks.ts": {
+              "bytes": 1059,
               "declarations": {
-                "useActiveRoute": 787,
-                "useRoute": 158,
+                "useActiveRoute": 901,
+                "useRoute": 158
+              }
+            },
+            "src/react-context.ts": {
+              "bytes": 373,
+              "declarations": {
+                "useViewContext": 106,
                 "missingProvider": 87,
                 "useRouterContext": 50,
                 "useStateContext": 50,
-                "(top level)": 12,
+                "(top level)": 18,
                 "PendingContext": 10,
                 "RouterContext": 10,
                 "StateContext": 10,
+                "ViewContext": 10,
+                "PathnameContext": 8,
+                "PendingPathContext": 8,
                 "LevelContext": 6
               }
             },
@@ -594,21 +1745,23 @@
               }
             }
           },
-          "gzip": 728,
-          "minified": 1417
+          "gzip": 795,
+          "minified": 1669
         },
         "useRouter": {
           "files": {
-            "src/react.ts": {
-              "bytes": 220,
+            "src/react-context.ts": {
+              "bytes": 207,
               "declarations": {
                 "missingProvider": 87,
                 "useRouterContext": 50,
-                "useRouter": 37,
                 "(top level)": 12,
                 "PendingContext": 10,
                 "RouterContext": 10,
+                "PathnameContext": 8,
+                "PendingPathContext": 8,
                 "StateContext": 8,
+                "ViewContext": 8,
                 "LevelContext": 6
               }
             },
@@ -622,23 +1775,31 @@
             },
             "(unattributed)": {
               "bytes": 77
+            },
+            "src/react-hooks.ts": {
+              "bytes": 37,
+              "declarations": {
+                "useRouter": 37
+              }
             }
           },
-          "gzip": 270,
-          "minified": 392
+          "gzip": 276,
+          "minified": 416
         },
         "useRouterState": {
           "files": {
-            "src/react.ts": {
-              "bytes": 225,
+            "src/react-context.ts": {
+              "bytes": 207,
               "declarations": {
                 "missingProvider": 87,
                 "useStateContext": 50,
-                "useRouterState": 42,
                 "(top level)": 12,
                 "PendingContext": 10,
                 "StateContext": 10,
+                "PathnameContext": 8,
+                "PendingPathContext": 8,
                 "RouterContext": 8,
+                "ViewContext": 8,
                 "LevelContext": 6
               }
             },
@@ -652,58 +1813,238 @@
             },
             "(unattributed)": {
               "bytes": 82
+            },
+            "src/react-hooks.ts": {
+              "bytes": 42,
+              "declarations": {
+                "useRouterState": 42
+              }
             }
           },
-          "gzip": 274,
-          "minified": 402
+          "gzip": 280,
+          "minified": 426
+        },
+        "useScrollRestoration": {
+          "files": {
+            "src/react-scroll.ts": {
+              "bytes": 2205,
+              "declarations": {
+                "useScrollRestoration": 1123,
+                "restore": 295,
+                "readStorage": 194,
+                "remember": 150,
+                "persist": 130,
+                "isPosition": 88,
+                "positionsOf": 62,
+                "place": 44,
+                "slot": 31,
+                "positions": 30,
+                "registered": 30,
+                "STORAGE_KEY": 28
+              }
+            },
+            "src/react-context.ts": {
+              "bytes": 373,
+              "declarations": {
+                "useViewContext": 106,
+                "missingProvider": 87,
+                "useRouterContext": 50,
+                "useStateContext": 50,
+                "(top level)": 18,
+                "PendingContext": 10,
+                "RouterContext": 10,
+                "StateContext": 10,
+                "ViewContext": 10,
+                "PathnameContext": 8,
+                "PendingPathContext": 8,
+                "LevelContext": 6
+              }
+            },
+            "(unattributed)": {
+              "bytes": 153
+            },
+            "src/errors.ts": {
+              "bytes": 95,
+              "declarations": {
+                "RouterError.constructor": 62,
+                "RouterError": 28,
+                "RouterError.code": 5
+              }
+            }
+          },
+          "gzip": 1282,
+          "minified": 2826
+        },
+        "useSearchState": {
+          "files": {
+            "src/react-hooks.ts": {
+              "bytes": 1671,
+              "declarations": {
+                "useActiveRoute": 901,
+                "useSearchState": 612,
+                "useRoute": 158
+              }
+            },
+            "src/react-context.ts": {
+              "bytes": 367,
+              "declarations": {
+                "useViewContext": 106,
+                "missingProvider": 87,
+                "useRouterContext": 50,
+                "useStateContext": 50,
+                "(top level)": 12,
+                "PendingContext": 10,
+                "RouterContext": 10,
+                "StateContext": 10,
+                "ViewContext": 10,
+                "PathnameContext": 8,
+                "PendingPathContext": 8,
+                "LevelContext": 6
+              }
+            },
+            "(unattributed)": {
+              "bytes": 183
+            },
+            "src/inspect.ts": {
+              "bytes": 98,
+              "declarations": {
+                "report": 92,
+                "(top level)": 6
+              }
+            },
+            "src/errors.ts": {
+              "bytes": 95,
+              "declarations": {
+                "RouterError.constructor": 62,
+                "RouterError": 28,
+                "RouterError.code": 5
+              }
+            }
+          },
+          "gzip": 1136,
+          "minified": 2414
         }
       },
       "files": {
-        "src/react.ts": {
-          "bytes": 6293,
+        "src/react-provider.ts": {
+          "bytes": 5598,
           "declarations": {
-            "Link": 989,
-            "useActiveRoute": 787,
-            "useFollowedState": 743,
-            "useBlocker": 320,
-            "sameSearch": 316,
-            "useHref": 267,
-            "RouterProvider": 228,
-            "lazyRoute": 210,
-            "renderLevel": 210,
-            "isPlainClick": 195,
-            "isSamePage": 193,
-            "reloadForMissingModule": 169,
-            "useRoute": 158,
+            "useFollowedState": 806,
+            "RouterProvider": 675,
+            "Announcer": 530,
+            "createPendingPaths": 349,
+            "HydrationScripts": 348,
+            "renderSlot": 278,
+            "withFallbacks": 257,
+            "isSamePage": 196,
+            "Routes": 186,
+            "renderLevel": 164,
+            "VISUALLY_HIDDEN": 145,
+            "isOverlayOnly": 134,
+            "LoadScript": 131,
+            "loadScriptOf": 130,
             "RouteErrorBoundary.render": 127,
             "RouteErrorBoundary.retry": 126,
-            "pageSegments": 110,
+            "pathKey": 126,
+            "Outlet": 113,
             "RouteErrorBoundary.getDerivedStateFromProps": 108,
-            "isWithin": 100,
-            "missingProvider": 87,
-            "usePendingLocation": 79,
-            "Outlet": 70,
-            "elementOf": 63,
+            "pageText": 107,
+            "stateScriptOf": 88,
+            "elementOf": 65,
             "RouteErrorBoundary.getDerivedStateFromError": 61,
             "RouteErrorBoundary.state": 50,
-            "useRouterContext": 50,
-            "useStateContext": 50,
-            "useNavigate": 48,
-            "shownData": 44,
-            "tagTransition": 42,
-            "useRouterState": 42,
-            "useMatch": 39,
-            "useRouter": 37,
-            "(top level)": 30,
-            "elements": 30,
-            "RELOADED_KEY": 29,
-            "RouteErrorBoundary": 24,
-            "addTransitionType": 22,
-            "PendingContext": 12,
-            "RouterContext": 10,
-            "StateContext": 10,
-            "LevelContext": 8
+            "shownData": 45,
+            "tagTransition": 44,
+            "elements": 31,
+            "loadScripts": 31,
+            "stateScripts": 30,
+            "RouteErrorBoundary": 25,
+            "NEVER": 23,
+            "addTransitionType": 23,
+            "subscribeNothing": 14,
+            "(top level)": 12,
+            "onClient": 10,
+            "onServer": 10
           }
+        },
+        "src/react-scroll.ts": {
+          "bytes": 2227,
+          "declarations": {
+            "useScrollRestoration": 1125,
+            "restore": 296,
+            "readStorage": 197,
+            "remember": 151,
+            "persist": 132,
+            "isPosition": 89,
+            "positionsOf": 65,
+            "place": 44,
+            "slot": 32,
+            "positions": 31,
+            "registered": 30,
+            "STORAGE_KEY": 29,
+            "(top level)": 6
+          }
+        },
+        "src/react-hooks.ts": {
+          "bytes": 2209,
+          "declarations": {
+            "useActiveRoute": 901,
+            "useSearchState": 613,
+            "useBlocker": 321,
+            "useRoute": 158,
+            "useNavigate": 49,
+            "usePendingLocation": 47,
+            "useRouterState": 43,
+            "useMatch": 39,
+            "useRouter": 38
+          }
+        },
+        "src/link.ts": {
+          "bytes": 2130,
+          "declarations": {
+            "linkStateAt": 487,
+            "preloadOnIntent": 295,
+            "preloadInViewport": 240,
+            "sameSearch": 227,
+            "appUrlOf": 169,
+            "pathLinkState": 143,
+            "searchOf": 140,
+            "linkAttributes": 133,
+            "pageSegments": 110,
+            "isWithin": 71,
+            "NONE": 37,
+            "unwatch": 35,
+            "inViewport": 26,
+            "(top level)": 10,
+            "observer": 7
+          }
+        },
+        "src/react-link.ts": {
+          "bytes": 2081,
+          "declarations": {
+            "useLinkProps": 1098,
+            "useHref": 382,
+            "Link": 259,
+            "isPlainClick": 196,
+            "attach": 140,
+            "(top level)": 6
+          }
+        },
+        "src/hydration.ts": {
+          "bytes": 1267,
+          "declarations": {
+            "stateEntry": 455,
+            "encodeOutcome": 214,
+            "encodeError": 197,
+            "scriptBody": 135,
+            "loadEntry": 112,
+            "encodeSlotReads": 79,
+            "ESCAPES": 57,
+            "(top level)": 18
+          }
+        },
+        "(unattributed)": {
+          "bytes": 594
         },
         "src/equal.ts": {
           "bytes": 557,
@@ -712,8 +2053,61 @@
             "(top level)": 6
           }
         },
-        "(unattributed)": {
-          "bytes": 444
+        "src/react-context.ts": {
+          "bytes": 467,
+          "declarations": {
+            "useViewContext": 106,
+            "missingProvider": 87,
+            "usePendingContext": 52,
+            "usePendingPathContext": 51,
+            "useRouterContext": 50,
+            "useStateContext": 50,
+            "PendingContext": 12,
+            "PathnameContext": 11,
+            "PendingPathContext": 10,
+            "RouterContext": 10,
+            "StateContext": 10,
+            "ViewContext": 10,
+            "LevelContext": 8
+          }
+        },
+        "src/react-lazy.ts": {
+          "bytes": 420,
+          "declarations": {
+            "lazyRoute": 212,
+            "reloadForMissingModule": 172,
+            "RELOADED_KEY": 30,
+            "(top level)": 6
+          }
+        },
+        "src/internal.ts": {
+          "bytes": 160,
+          "declarations": {
+            "getInternals": 129,
+            "internalsOf": 31
+          }
+        },
+        "src/tracking.ts": {
+          "bytes": 131,
+          "declarations": {
+            "encodeReads": 131
+          }
+        },
+        "src/route.ts": {
+          "bytes": 116,
+          "declarations": {
+            "isNotFound": 38,
+            "NotFound.constructor": 33,
+            "NotFound": 29,
+            "NotFound.name": 16
+          }
+        },
+        "src/inspect.ts": {
+          "bytes": 98,
+          "declarations": {
+            "report": 92,
+            "(top level)": 6
+          }
         },
         "src/errors.ts": {
           "bytes": 95,
@@ -724,122 +2118,738 @@
           }
         }
       },
-      "gzip": 3040,
-      "minified": 7389,
-      "sha256": "7724e151f620acc60b0c42d58530d4370a58ea3e6fb540da507f006b4ccdbd06"
+      "gzip": 6953,
+      "minified": 18150,
+      "sha256": "bdb83c6636dec0cde636ae38421961710e992f715959c8fe4d5370b5590afdf0"
     },
     "./testing": {
       "exports": {
-        "createMemoryNavigation": {
+        "createTestNavigation": {
           "files": {
-            "src/memory-navigation.ts": {
-              "bytes": 5298,
+            "src/navigation-base.ts": {
+              "bytes": 7210,
               "declarations": {
-                "FakeNavigation.run": 1193,
-                "FakeNavigation.followLinks": 574,
-                "FakeNavigation.traverseTo": 492,
-                "FakeNavigation.commit": 484,
-                "FakeNavigation.navigate": 387,
-                "FakeNavigation.removeEventListener": 235,
-                "FakeNavigation.isHashChange": 217,
-                "FakeNavigation.submit": 200,
-                "FakeNavigation.reload": 197,
-                "FakeNavigation.addEventListener": 195,
-                "FakeNavigation.currentEntry": 168,
-                "FakeNavigation.constructor": 133,
-                "FakeNavigation.forward": 126,
-                "FakeNavigation.back": 120,
-                "FakeNavigation.entries": 100,
+                "NavigationBase.run": 2026,
+                "NavigationBase.submitForm": 624,
+                "NavigationBase.addEventListener": 612,
+                "NavigationBase.click": 437,
+                "NavigationBase.adopt": 401,
+                "NavigationBase.traverseTo": 336,
+                "NavigationBase.navigate": 335,
+                "NavigationBase.follow": 290,
+                "NavigationBase.reload": 178,
+                "NavigationBase.removeEventListener": 135,
+                "view": 130,
+                "targetsSelf": 124,
+                "NavigationBase.constructor": 123,
+                "NavigationBase.currentEntry": 109,
+                "isFragment": 90,
+                "NavigationBase.find": 83,
+                "NavigationBase.forward": 82,
+                "pendingEntry": 81,
+                "NavigationBase.back": 79,
+                "NavigationTask.constructor": 79,
+                "NavigationTask.result": 73,
+                "NavigationBase.traverse": 71,
                 "abortError": 67,
-                "FakeNavigation.canGoForward": 56,
-                "FakeNavigation.historyUrls": 49,
-                "FakeNavigation.canGoBack": 36,
-                "FakeNavigation": 34,
-                "handled": 33,
+                "NavigationTask.reject": 63,
+                "NavigationBase.canGoForward": 56,
+                "NavigationBase.submit": 55,
+                "NavigationBase.nextId": 40,
+                "NavigationBase.canGoBack": 36,
+                "NavigationBase": 34,
+                "NavigationBase.entries": 34,
+                "NavigationBase.listeners": 34,
+                "NavigationBase.nativeFragment": 31,
+                "NavigationBase.commitEntry": 22,
+                "NavigationBase.focused": 22,
+                "NavigationBase.abortOngoing": 18,
+                "NavigationBase.afterHandlers": 18,
+                "NavigationBase.intercepted": 18,
+                "NavigationBase.savePosition": 16,
+                "NavigationTask": 14,
+                "NavigationTask.committed": 14,
+                "NavigationBase.committed": 13,
+                "NavigationBase.scroll": 13,
+                "NavigationTask.finished": 13,
+                "NavigationBase.sync": 12,
+                "NavigationBase.active": 11,
+                "NavigationBase.sequence": 11,
+                "source": 11,
+                "NavigationBase.followed": 9,
+                "(top level)": 6,
+                "NavigationBase.index": 6,
+                "NavigationBase.scope": 6,
+                "NavigationBase.list": 5,
+                "NavigationBase.[URLS]": 4
+              }
+            },
+            "src/memory-navigation.ts": {
+              "bytes": 575,
+              "declarations": {
+                "Memory.constructor": 209,
+                "Memory.notIntercepted": 130,
+                "createMemoryNavigation": 129,
+                "Memory.documentLoads": 38,
                 "followed": 30,
-                "FakeNavigation.isTraversalCancelable": 25,
-                "FakeNavigation.navigateListeners": 20,
-                "FakeNavigation.stopFollowing": 19,
-                "FakeNavigation.abortOngoing": 18,
-                "FakeNavigation.interceptions": 17,
-                "FakeNavigation.followsLinks": 13,
-                "(top level)": 12,
-                "FakeNavigation.nextKey": 10,
-                "FakeNavigation.loads": 9,
-                "FakeNavigation.nextId": 9,
-                "FakeNavigation.index": 8,
-                "asNavigation": 7,
-                "FakeNavigation.list": 5
+                "Memory": 24,
+                "Memory.loads": 9,
+                "(top level)": 6
               }
             },
             "src/testing.ts": {
-              "bytes": 87,
+              "bytes": 569,
               "declarations": {
-                "createMemoryNavigation": 87
+                "createTestNavigation": 432,
+                "WRAPPED": 63,
+                "after": 35,
+                "handled": 33,
+                "(top level)": 6
+              }
+            },
+            "src/errors.ts": {
+              "bytes": 95,
+              "declarations": {
+                "RouterError.constructor": 62,
+                "RouterError": 28,
+                "RouterError.code": 5
               }
             },
             "(unattributed)": {
-              "bytes": 36
+              "bytes": 62
+            },
+            "src/internal.ts": {
+              "bytes": 44,
+              "declarations": {
+                "URLS": 38,
+                "(top level)": 6
+              }
             }
           },
-          "gzip": 1936,
-          "minified": 5421
+          "gzip": 3372,
+          "minified": 8555
         }
       },
       "files": {
-        "src/memory-navigation.ts": {
-          "bytes": 5298,
+        "src/navigation-base.ts": {
+          "bytes": 7210,
           "declarations": {
-            "FakeNavigation.run": 1193,
-            "FakeNavigation.followLinks": 574,
-            "FakeNavigation.traverseTo": 492,
-            "FakeNavigation.commit": 484,
-            "FakeNavigation.navigate": 387,
-            "FakeNavigation.removeEventListener": 235,
-            "FakeNavigation.isHashChange": 217,
-            "FakeNavigation.submit": 200,
-            "FakeNavigation.reload": 197,
-            "FakeNavigation.addEventListener": 195,
-            "FakeNavigation.currentEntry": 168,
-            "FakeNavigation.constructor": 133,
-            "FakeNavigation.forward": 126,
-            "FakeNavigation.back": 120,
-            "FakeNavigation.entries": 100,
+            "NavigationBase.run": 2026,
+            "NavigationBase.submitForm": 624,
+            "NavigationBase.addEventListener": 612,
+            "NavigationBase.click": 437,
+            "NavigationBase.adopt": 401,
+            "NavigationBase.traverseTo": 336,
+            "NavigationBase.navigate": 335,
+            "NavigationBase.follow": 290,
+            "NavigationBase.reload": 178,
+            "NavigationBase.removeEventListener": 135,
+            "view": 130,
+            "targetsSelf": 124,
+            "NavigationBase.constructor": 123,
+            "NavigationBase.currentEntry": 109,
+            "isFragment": 90,
+            "NavigationBase.find": 83,
+            "NavigationBase.forward": 82,
+            "pendingEntry": 81,
+            "NavigationBase.back": 79,
+            "NavigationTask.constructor": 79,
+            "NavigationTask.result": 73,
+            "NavigationBase.traverse": 71,
             "abortError": 67,
-            "FakeNavigation.canGoForward": 56,
-            "FakeNavigation.historyUrls": 49,
-            "FakeNavigation.canGoBack": 36,
-            "FakeNavigation": 34,
-            "handled": 33,
+            "NavigationTask.reject": 63,
+            "NavigationBase.canGoForward": 56,
+            "NavigationBase.submit": 55,
+            "NavigationBase.nextId": 40,
+            "NavigationBase.canGoBack": 36,
+            "NavigationBase": 34,
+            "NavigationBase.entries": 34,
+            "NavigationBase.listeners": 34,
+            "NavigationBase.nativeFragment": 31,
+            "NavigationBase.commitEntry": 22,
+            "NavigationBase.focused": 22,
+            "NavigationBase.abortOngoing": 18,
+            "NavigationBase.afterHandlers": 18,
+            "NavigationBase.intercepted": 18,
+            "NavigationBase.savePosition": 16,
+            "NavigationTask": 14,
+            "NavigationTask.committed": 14,
+            "NavigationBase.committed": 13,
+            "NavigationBase.scroll": 13,
+            "NavigationTask.finished": 13,
+            "NavigationBase.sync": 12,
+            "NavigationBase.active": 11,
+            "NavigationBase.sequence": 11,
+            "source": 11,
+            "NavigationBase.followed": 9,
+            "(top level)": 6,
+            "NavigationBase.index": 6,
+            "NavigationBase.scope": 6,
+            "NavigationBase.list": 5,
+            "NavigationBase.[URLS]": 4
+          }
+        },
+        "src/memory-navigation.ts": {
+          "bytes": 575,
+          "declarations": {
+            "Memory.constructor": 209,
+            "Memory.notIntercepted": 130,
+            "createMemoryNavigation": 129,
+            "Memory.documentLoads": 38,
             "followed": 30,
-            "FakeNavigation.isTraversalCancelable": 25,
-            "FakeNavigation.navigateListeners": 20,
-            "FakeNavigation.stopFollowing": 19,
-            "FakeNavigation.abortOngoing": 18,
-            "FakeNavigation.interceptions": 17,
-            "FakeNavigation.followsLinks": 13,
-            "(top level)": 12,
-            "FakeNavigation.nextKey": 10,
-            "FakeNavigation.loads": 9,
-            "FakeNavigation.nextId": 9,
-            "FakeNavigation.index": 8,
-            "asNavigation": 7,
-            "FakeNavigation.list": 5
+            "Memory": 24,
+            "Memory.loads": 9,
+            "(top level)": 6
           }
         },
         "src/testing.ts": {
-          "bytes": 87,
+          "bytes": 569,
           "declarations": {
-            "createMemoryNavigation": 87
+            "createTestNavigation": 432,
+            "WRAPPED": 63,
+            "after": 35,
+            "handled": 33,
+            "(top level)": 6
+          }
+        },
+        "src/errors.ts": {
+          "bytes": 95,
+          "declarations": {
+            "RouterError.constructor": 62,
+            "RouterError": 28,
+            "RouterError.code": 5
           }
         },
         "(unattributed)": {
-          "bytes": 36
+          "bytes": 62
+        },
+        "src/internal.ts": {
+          "bytes": 44,
+          "declarations": {
+            "URLS": 38,
+            "(top level)": 6
+          }
         }
       },
-      "gzip": 1936,
-      "minified": 5421,
-      "sha256": "d4e7e33295901e01300acdd2573e9b46d3878760b4542467cdb18f10673a28f0"
+      "gzip": 3372,
+      "minified": 8555,
+      "sha256": "6a5db1be864978f4c909e0b2023d46c127fe0dba6ebcbfe23e9ab6e80ed51a65"
+    },
+    "./history": {
+      "exports": {
+        "createHistoryNavigation": {
+          "files": {
+            "src/navigation-base.ts": {
+              "bytes": 7210,
+              "declarations": {
+                "NavigationBase.run": 2026,
+                "NavigationBase.submitForm": 624,
+                "NavigationBase.addEventListener": 612,
+                "NavigationBase.click": 437,
+                "NavigationBase.adopt": 401,
+                "NavigationBase.traverseTo": 336,
+                "NavigationBase.navigate": 335,
+                "NavigationBase.follow": 290,
+                "NavigationBase.reload": 178,
+                "NavigationBase.removeEventListener": 135,
+                "view": 130,
+                "targetsSelf": 124,
+                "NavigationBase.constructor": 123,
+                "NavigationBase.currentEntry": 109,
+                "isFragment": 90,
+                "NavigationBase.find": 83,
+                "NavigationBase.forward": 82,
+                "pendingEntry": 81,
+                "NavigationBase.back": 79,
+                "NavigationTask.constructor": 79,
+                "NavigationTask.result": 73,
+                "NavigationBase.traverse": 71,
+                "abortError": 67,
+                "NavigationTask.reject": 63,
+                "NavigationBase.canGoForward": 56,
+                "NavigationBase.submit": 55,
+                "NavigationBase.nextId": 40,
+                "NavigationBase.canGoBack": 36,
+                "NavigationBase": 34,
+                "NavigationBase.entries": 34,
+                "NavigationBase.listeners": 34,
+                "NavigationBase.nativeFragment": 31,
+                "NavigationBase.commitEntry": 22,
+                "NavigationBase.focused": 22,
+                "NavigationBase.abortOngoing": 18,
+                "NavigationBase.afterHandlers": 18,
+                "NavigationBase.intercepted": 18,
+                "NavigationBase.savePosition": 16,
+                "NavigationTask": 14,
+                "NavigationTask.committed": 14,
+                "NavigationBase.committed": 13,
+                "NavigationBase.scroll": 13,
+                "NavigationTask.finished": 13,
+                "NavigationBase.sync": 12,
+                "NavigationBase.active": 11,
+                "NavigationBase.sequence": 11,
+                "source": 11,
+                "NavigationBase.followed": 9,
+                "(top level)": 6,
+                "NavigationBase.index": 6,
+                "NavigationBase.scope": 6,
+                "NavigationBase.list": 5,
+                "NavigationBase.[URLS]": 4
+              }
+            },
+            "src/history-navigation.ts": {
+              "bytes": 6312,
+              "declarations": {
+                "HistoryNavigation.observe": 1082,
+                "HistoryNavigation.active": 588,
+                "HistoryNavigation.scroll": 415,
+                "seed": 403,
+                "createHistoryNavigation": 351,
+                "HistoryNavigation.commitEntry": 317,
+                "codecFor": 307,
+                "HistoryNavigation.sync": 271,
+                "HistoryNavigation.afterHandlers": 264,
+                "metadata": 245,
+                "HistoryNavigation.notIntercepted": 210,
+                "HistoryNavigation.traverse": 165,
+                "appUrl": 155,
+                "write": 149,
+                "HistoryNavigation.savePosition": 146,
+                "HistoryNavigation.constructor": 132,
+                "stored": 103,
+                "HistoryNavigation.show": 93,
+                "HistoryNavigation.go": 88,
+                "identifier": 75,
+                "store": 71,
+                "HistoryNavigation.nativeFragment": 66,
+                "HistoryNavigation.cancelPending": 62,
+                "sameOrigin": 60,
+                "HistoryNavigation.focused": 53,
+                "matches": 50,
+                "currentUrl": 46,
+                "HistoryNavigation.committed": 40,
+                "HistoryNavigation.positions": 34,
+                "HistoryNavigation.hashChanged": 33,
+                "HistoryNavigation.hide": 29,
+                "HistoryNavigation.previousRestoration": 27,
+                "HistoryNavigation.pop": 25,
+                "HistoryNavigation": 24,
+                "withoutFragment": 23,
+                "slot": 21,
+                "HistoryNavigation.nextId": 20,
+                "HistoryNavigation.restoring": 15,
+                "HistoryNavigation.fragment": 14,
+                "HistoryNavigation.pending": 13,
+                "(top level)": 10,
+                "HistoryNavigation.browser": 8,
+                "HistoryNavigation.hash": 5,
+                "instance": 2,
+                "owner": 2
+              }
+            },
+            "src/errors.ts": {
+              "bytes": 95,
+              "declarations": {
+                "RouterError.constructor": 62,
+                "RouterError": 28,
+                "RouterError.code": 5
+              }
+            },
+            "src/internal.ts": {
+              "bytes": 44,
+              "declarations": {
+                "URLS": 38,
+                "(top level)": 6
+              }
+            },
+            "(unattributed)": {
+              "bytes": 37
+            }
+          },
+          "gzip": 4958,
+          "minified": 13698
+        }
+      },
+      "files": {
+        "src/navigation-base.ts": {
+          "bytes": 7210,
+          "declarations": {
+            "NavigationBase.run": 2026,
+            "NavigationBase.submitForm": 624,
+            "NavigationBase.addEventListener": 612,
+            "NavigationBase.click": 437,
+            "NavigationBase.adopt": 401,
+            "NavigationBase.traverseTo": 336,
+            "NavigationBase.navigate": 335,
+            "NavigationBase.follow": 290,
+            "NavigationBase.reload": 178,
+            "NavigationBase.removeEventListener": 135,
+            "view": 130,
+            "targetsSelf": 124,
+            "NavigationBase.constructor": 123,
+            "NavigationBase.currentEntry": 109,
+            "isFragment": 90,
+            "NavigationBase.find": 83,
+            "NavigationBase.forward": 82,
+            "pendingEntry": 81,
+            "NavigationBase.back": 79,
+            "NavigationTask.constructor": 79,
+            "NavigationTask.result": 73,
+            "NavigationBase.traverse": 71,
+            "abortError": 67,
+            "NavigationTask.reject": 63,
+            "NavigationBase.canGoForward": 56,
+            "NavigationBase.submit": 55,
+            "NavigationBase.nextId": 40,
+            "NavigationBase.canGoBack": 36,
+            "NavigationBase": 34,
+            "NavigationBase.entries": 34,
+            "NavigationBase.listeners": 34,
+            "NavigationBase.nativeFragment": 31,
+            "NavigationBase.commitEntry": 22,
+            "NavigationBase.focused": 22,
+            "NavigationBase.abortOngoing": 18,
+            "NavigationBase.afterHandlers": 18,
+            "NavigationBase.intercepted": 18,
+            "NavigationBase.savePosition": 16,
+            "NavigationTask": 14,
+            "NavigationTask.committed": 14,
+            "NavigationBase.committed": 13,
+            "NavigationBase.scroll": 13,
+            "NavigationTask.finished": 13,
+            "NavigationBase.sync": 12,
+            "NavigationBase.active": 11,
+            "NavigationBase.sequence": 11,
+            "source": 11,
+            "NavigationBase.followed": 9,
+            "(top level)": 6,
+            "NavigationBase.index": 6,
+            "NavigationBase.scope": 6,
+            "NavigationBase.list": 5,
+            "NavigationBase.[URLS]": 4
+          }
+        },
+        "src/history-navigation.ts": {
+          "bytes": 6312,
+          "declarations": {
+            "HistoryNavigation.observe": 1082,
+            "HistoryNavigation.active": 588,
+            "HistoryNavigation.scroll": 415,
+            "seed": 403,
+            "createHistoryNavigation": 351,
+            "HistoryNavigation.commitEntry": 317,
+            "codecFor": 307,
+            "HistoryNavigation.sync": 271,
+            "HistoryNavigation.afterHandlers": 264,
+            "metadata": 245,
+            "HistoryNavigation.notIntercepted": 210,
+            "HistoryNavigation.traverse": 165,
+            "appUrl": 155,
+            "write": 149,
+            "HistoryNavigation.savePosition": 146,
+            "HistoryNavigation.constructor": 132,
+            "stored": 103,
+            "HistoryNavigation.show": 93,
+            "HistoryNavigation.go": 88,
+            "identifier": 75,
+            "store": 71,
+            "HistoryNavigation.nativeFragment": 66,
+            "HistoryNavigation.cancelPending": 62,
+            "sameOrigin": 60,
+            "HistoryNavigation.focused": 53,
+            "matches": 50,
+            "currentUrl": 46,
+            "HistoryNavigation.committed": 40,
+            "HistoryNavigation.positions": 34,
+            "HistoryNavigation.hashChanged": 33,
+            "HistoryNavigation.hide": 29,
+            "HistoryNavigation.previousRestoration": 27,
+            "HistoryNavigation.pop": 25,
+            "HistoryNavigation": 24,
+            "withoutFragment": 23,
+            "slot": 21,
+            "HistoryNavigation.nextId": 20,
+            "HistoryNavigation.restoring": 15,
+            "HistoryNavigation.fragment": 14,
+            "HistoryNavigation.pending": 13,
+            "(top level)": 10,
+            "HistoryNavigation.browser": 8,
+            "HistoryNavigation.hash": 5,
+            "instance": 2,
+            "owner": 2
+          }
+        },
+        "src/errors.ts": {
+          "bytes": 95,
+          "declarations": {
+            "RouterError.constructor": 62,
+            "RouterError": 28,
+            "RouterError.code": 5
+          }
+        },
+        "src/internal.ts": {
+          "bytes": 44,
+          "declarations": {
+            "URLS": 38,
+            "(top level)": 6
+          }
+        },
+        "(unattributed)": {
+          "bytes": 37
+        }
+      },
+      "gzip": 4958,
+      "minified": 13698,
+      "sha256": "aa8cd0f04df72b41b64e08939277b529d9bf333ab5dbd61c7d0adf5a56fbe3f3"
+    },
+    "./server": {
+      "exports": {
+        "hydrationScript": {
+          "files": {
+            "src/hydration.ts": {
+              "bytes": 1297,
+              "declarations": {
+                "stateEntry": 452,
+                "encodeOutcome": 213,
+                "encodeError": 195,
+                "scriptBody": 133,
+                "scriptTag": 93,
+                "encodeSlotReads": 77,
+                "ESCAPES": 56,
+                "escapeAttribute": 54,
+                "(top level)": 24
+              }
+            },
+            "src/server.ts": {
+              "bytes": 247,
+              "declarations": {
+                "renderOf": 164,
+                "hydrationScript": 83
+              }
+            },
+            "src/internal.ts": {
+              "bytes": 164,
+              "declarations": {
+                "getInternals": 128,
+                "internalsOf": 30,
+                "(top level)": 6
+              }
+            },
+            "src/tracking.ts": {
+              "bytes": 130,
+              "declarations": {
+                "encodeReads": 130
+              }
+            },
+            "src/route.ts": {
+              "bytes": 109,
+              "declarations": {
+                "isNotFound": 36,
+                "NotFound.constructor": 33,
+                "NotFound": 24,
+                "NotFound.name": 16
+              }
+            },
+            "src/errors.ts": {
+              "bytes": 95,
+              "declarations": {
+                "RouterError.constructor": 62,
+                "RouterError": 28,
+                "RouterError.code": 5
+              }
+            },
+            "(unattributed)": {
+              "bytes": 29
+            }
+          },
+          "gzip": 1034,
+          "minified": 2071
+        },
+        "loadScripts": {
+          "files": {
+            "src/hydration.ts": {
+              "bytes": 955,
+              "declarations": {
+                "encodeOutcome": 213,
+                "encodeError": 195,
+                "scriptBody": 133,
+                "loadEntry": 110,
+                "scriptTag": 93,
+                "encodeSlotReads": 77,
+                "ESCAPES": 56,
+                "escapeAttribute": 54,
+                "(top level)": 24
+              }
+            },
+            "src/server.ts": {
+              "bytes": 556,
+              "declarations": {
+                "loadScripts": 392,
+                "renderOf": 164
+              }
+            },
+            "src/internal.ts": {
+              "bytes": 164,
+              "declarations": {
+                "getInternals": 128,
+                "internalsOf": 30,
+                "(top level)": 6
+              }
+            },
+            "src/tracking.ts": {
+              "bytes": 130,
+              "declarations": {
+                "encodeReads": 130
+              }
+            },
+            "src/route.ts": {
+              "bytes": 109,
+              "declarations": {
+                "isNotFound": 36,
+                "NotFound.constructor": 33,
+                "NotFound": 24,
+                "NotFound.name": 16
+              }
+            },
+            "src/errors.ts": {
+              "bytes": 95,
+              "declarations": {
+                "RouterError.constructor": 62,
+                "RouterError": 28,
+                "RouterError.code": 5
+              }
+            },
+            "(unattributed)": {
+              "bytes": 25
+            }
+          },
+          "gzip": 1044,
+          "minified": 2034
+        }
+      },
+      "files": {
+        "src/hydration.ts": {
+          "bytes": 1407,
+          "declarations": {
+            "stateEntry": 452,
+            "encodeOutcome": 213,
+            "encodeError": 195,
+            "scriptBody": 133,
+            "loadEntry": 110,
+            "scriptTag": 93,
+            "encodeSlotReads": 77,
+            "ESCAPES": 56,
+            "escapeAttribute": 54,
+            "(top level)": 24
+          }
+        },
+        "src/server.ts": {
+          "bytes": 639,
+          "declarations": {
+            "loadScripts": 392,
+            "renderOf": 164,
+            "hydrationScript": 83
+          }
+        },
+        "src/internal.ts": {
+          "bytes": 164,
+          "declarations": {
+            "getInternals": 128,
+            "internalsOf": 30,
+            "(top level)": 6
+          }
+        },
+        "src/tracking.ts": {
+          "bytes": 130,
+          "declarations": {
+            "encodeReads": 130
+          }
+        },
+        "src/route.ts": {
+          "bytes": 109,
+          "declarations": {
+            "isNotFound": 36,
+            "NotFound.constructor": 33,
+            "NotFound": 24,
+            "NotFound.name": 16
+          }
+        },
+        "src/errors.ts": {
+          "bytes": 95,
+          "declarations": {
+            "RouterError.constructor": 62,
+            "RouterError": 28,
+            "RouterError.code": 5
+          }
+        },
+        "(unattributed)": {
+          "bytes": 46
+        }
+      },
+      "gzip": 1247,
+      "minified": 2590,
+      "sha256": "ad64611cc39d7d34a28b252936bbead1d2cbf0b56f8dc79dcb3cab90b39bb9b7"
+    },
+    "./devtools": {
+      "exports": {
+        "mountDevtools": {
+          "files": {
+            "src/devtools.ts": {
+              "bytes": 8985,
+              "declarations": {
+                "mountDevtools": 6639,
+                "describe": 1276,
+                "describeError": 175,
+                "formatReads": 164,
+                "formatValue": 134,
+                "WHERE_LABELS": 108,
+                "FILTER_LABELS": 105,
+                "formatAge": 104,
+                "pathOf": 96,
+                "withKeys": 59,
+                "now": 58,
+                "CATEGORIES": 49,
+                "(top level)": 10,
+                "warned": 5,
+                "CSS": 3
+              }
+            },
+            "(unattributed)": {
+              "bytes": 2950
+            }
+          },
+          "gzip": 4614,
+          "minified": 11935
+        }
+      },
+      "files": {
+        "src/devtools.ts": {
+          "bytes": 8985,
+          "declarations": {
+            "mountDevtools": 6639,
+            "describe": 1276,
+            "describeError": 175,
+            "formatReads": 164,
+            "formatValue": 134,
+            "WHERE_LABELS": 108,
+            "FILTER_LABELS": 105,
+            "formatAge": 104,
+            "pathOf": 96,
+            "withKeys": 59,
+            "now": 58,
+            "CATEGORIES": 49,
+            "(top level)": 10,
+            "warned": 5,
+            "CSS": 3
+          }
+        },
+        "(unattributed)": {
+          "bytes": 2950
+        }
+      },
+      "gzip": 4614,
+      "minified": 11935,
+      "sha256": "885bfa25c9440abf72d847035e8b6fffaba8c9e5fc5e75aa45fc9017b324bc71"
     }
   }
 }

@@ -2,11 +2,13 @@
 title: Overview
 ---
 
-# Route browser apps with typed URLs
+# Route apps with typed URLs
 
-A browser app with more than one screen needs URLs that mean something: `/notes/groceries?mode=edit` should open the groceries note in edit mode, survive a reload, work with the back button, and open in a new tab. Doing that by hand means parsing paths, keeping links and route definitions in sync, restoring scroll and focus after each navigation, and catching the "you have unsaved changes" moment before the user loses their work. Each step is simple; doing all of them on every screen, every time, is where the bugs live.
+An app with more than one screen needs URLs that mean something: `/notes/groceries?mode=edit` should open the groceries note in edit mode, survive a reload, work with the back button, and open in a new tab. Doing that by hand means parsing paths, keeping links and route definitions in sync, loading each page's data, restoring scroll and focus after each navigation, and catching the "you have unsaved changes" moment before the user loses their work. Each step is simple; doing all of them on every screen, every time, is where the bugs live.
 
-`@codenhub/router` does that work. You declare routes once, as a typed tree, and TypeScript then checks every link and every `navigate` call against it: a typo in a path or a missing `:id` is a compile error, not a 404 in production. The browser's Navigation API does the heavy lifting (it intercepts clicks on plain `<a>` elements and restores scroll and focus), so the router stays small and mostly gets to take the credit. The core is about 5.4 kB gzipped, and the React bindings add about 1.8 kB.
+`@codenhub/router` does that work. You declare routes once, as a typed tree, and TypeScript then checks every link and every `navigate` call against it: a typo in a path or a missing `:id` is a compile error, not a 404 in production. The browser's Navigation API does the heavy lifting (it intercepts clicks on plain `<a>` elements and restores scroll and focus), so the router mostly gets to take the credit. Where a browser or webview lacks that API, the router loads a small History API fallback on its own. The same routes render on a server, in React or as plain HTML strings.
+
+The core is about 22.5 kB gzipped, and the React bindings add about 7 kB. The History API fallback, loaded only where it is needed, is about 5 kB.
 
 ## Setup
 
@@ -44,7 +46,7 @@ const router = createRouter({
   routes: [
     route("/", {
       component: Layout,
-      children: [route("/", { component: Home }), route("/notes", { component: Notes }), route("/*", { component: NotFound })],
+      children: (route) => [route("/", { component: Home }), route("/notes", { component: Notes }), route("/*", { component: NotFound, notFound: true })],
     }),
   ],
 });
@@ -58,17 +60,30 @@ declare module "@codenhub/router" {
 createRoot(document.querySelector("#root")!).render(<RouterProvider router={router} />);
 ```
 
-`RouterProvider` starts the router, renders the layout, and renders the matching page where the layout puts `<Outlet />`. The `/*` route catches every path the others do not match. Without it, a URL no route matches is left to the server; when the server answers every path with the app's page, as most static hosts do, that page then renders nothing. The `Register` declaration is what makes `<Link to="/nots">` a type error. Declare it once, next to the router.
+`RouterProvider` starts the router, renders the layout, and renders the matching page where the layout puts `<Outlet />`. `children` is a function that receives `route`, typed for that parent, so each child knows its parent's params and data. The `/*` route catches every path the others do not match, and `notFound: true` tells a server rendering the page to answer 404. Without it, a URL no route matches is left to the server. The `Register` declaration is what makes `<Link to="/nots">` a type error. Declare it once, next to the router.
 
 ## Requirements
 
-- A browser with the Navigation API, for navigations that stay in the page: Chrome or Edge 105, Firefox 147, Safari 26.2, or later. These have all shipped it since January 2026. Older browsers still work, a little slower: every link and `navigate()` loads the new page from the server, so the server must answer every path the app routes with the app's page, as it already must for a reload. Blocking shows only the browser's own "Leave site?" prompt there.
+- In a browser, nothing beyond a modern one. With the Navigation API (Chrome or Edge 105, Firefox 147, Safari 26.2, or later), the router uses it directly. Without it, such as in an older Safari or a desktop app's webview, the router loads its History API fallback the first time it starts, and navigations still stay in the page.
 - React 19 or later for `@codenhub/router/react`. The core, `@codenhub/router`, needs no framework.
-- No server rendering: the router reads the URL from the browser and renders nothing on the server.
+- On a server, any runtime with `URL`, `Request`, and `AbortController`, such as Node, Deno, Bun, or a Worker. Every entry is safe to import there.
+
+## Which setup fits your app
+
+The router serves several kinds of app. Each starts from the same route tree; what changes is who renders the page and where.
+
+- **A React app in the browser.** The quick start above. [React](react.md) covers rendering, hooks, and links, and [Navigation and blocking](navigation.md) covers navigating from code and unsaved changes.
+- **A desktop app in a webview**, such as Tauri or Electron, or any browser without the Navigation API. Nothing to configure: the fallback loads on its own. When the app is served from `file://`, or from a host that answers only one path, pass `createHistoryNavigation({ hash: true })` from `@codenhub/router/history` to keep the route in the URL's fragment, as `#/notes/42`. [Navigation and blocking](navigation.md#browsers-and-webviews-without-the-navigation-api) has the details.
+- **Pages a server renders as HTML strings**, without React. The server uses the router to match the request and build typed links (`router.load`, `router.match`, `router.href`), and the browser calls `enhanceLinks(router)` to mark the current link and preload on hover. [Server rendering](server.md#pages-rendered-as-html-strings) shows both halves.
+- **A React app rendered on the server.** `router.load(url)` runs the guards and loads for the request, React streams the page, and the browser picks up the server's data without loading it again. [Server rendering](server.md) walks through it.
+- **Plain JavaScript in the browser.** `router.start()`, `router.subscribe()`, and your own render function. [Navigation and blocking](navigation.md#without-react) shows the loop.
 
 ## Reading path
 
-1. [Routes](routes.md): writing patterns with params, optional parts, and splats; nesting layouts; typing search values; loading data; and how the router picks a route when several could match.
-2. [React](react.md): rendering routes, reading params and search values with hooks, links, and lazy routes.
-3. [Navigation and blocking](navigation.md): navigating from code, building URLs, apps that live under a base path, warning about unsaved changes, and using the core without React.
-4. [Reference](reference/index.md): every export, generated from the source.
+1. [Routes](routes.md): patterns with params, optional parts, and splats; nested layouts and groups; typed search values; guards, redirects, and not-found pages; and loading data.
+2. [React](react.md): rendering routes, reading params, search values, and data with hooks, links, modals, pending states, scroll, and testing components.
+3. [Navigation and blocking](navigation.md): navigating from code, reloading data, base paths, browsers and webviews without the Navigation API, unsaved changes, and the core without React.
+4. [Forms](forms.md): route actions that handle form submissions, with or without JavaScript.
+5. [Server rendering](server.md): rendering pages on a server, with React or as HTML strings, with the right status codes.
+6. [Devtools](devtools.md): a panel that shows what the router is doing and why.
+7. [Reference](reference/index.md): every export, generated from the source.

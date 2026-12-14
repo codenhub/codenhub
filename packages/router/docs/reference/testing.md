@@ -1,6 +1,6 @@
 ---
 title: "/testing"
-description: "Test helpers: an in-memory Navigation API, so components that use the router render in jsdom, which has none."
+description: "React test helpers: a memory navigation whose navigations run inside React's `act`, so a test awaits what they render. This entry imports `react`; tests without React use `createMemoryNavigation` from `@codenhub/router`."
 order: 2
 ---
 
@@ -10,25 +10,26 @@ order: 2
 
 ## Functions
 
-### createMemoryNavigation
+### createTestNavigation
 
 ```ts
-export declare function createMemoryNavigation(url?: string): Navigation;
+export declare function createTestNavigation(url?: string | URL, options?: MemoryNavigationOptions): MemoryNavigation;
 ```
 
-Creates an in-memory Navigation API for tests, to pass as `createRouter({ navigation })`. It starts with one history entry at `url`, and its `navigate()`, `reload()`, `back()`, `forward()`, and `traverseTo()` fire the `navigate` event the router handles. While a router is started on it, a plain click on a same-origin link in the document navigates, as in a browser, so a test can click a `Link`; a click a handler prevented, a modified click, and a link with `download` or another `target` are left alone.
+Creates a memory navigation, as `createMemoryNavigation` does, whose `navigate()`, `reload()`, `traverseTo()`, `back()`, `forward()`, `submit()`, and followed link clicks run inside React's `act`, so awaiting their `finished` promise awaits what the navigation renders. Set `globalThis.IS_REACT_ACT_ENVIRONMENT = true` in the test setup.
 
 **Parameters**
 
 - `url` — The first entry's URL, absolute or a path on `http://localhost`.
+- `options` — Whether it follows link clicks in the document.
 
-**Returns** — A Navigation API object.
+**Returns** — A navigation the router can follow.
 
 **Example**
 
 ```tsx
-const navigation = createMemoryNavigation("/users/42");
+const navigation = createTestNavigation("/users/42");
 const router = createRouter({ routes, navigation });
 render(<RouterProvider router={router} />);
-await router.navigate("/users/:id", { params: { id: "7" } });
+await navigation.navigate("/users/7").finished;
 ```
