@@ -63,7 +63,7 @@ Measure each emitted JS chunk once, with its own gzip and Brotli stream. Report 
 Measure three phases separately on the same emitted fixture. Use a fresh process for each independent trial and exclude harness launch from the module timing.
 
 1. **Startup** measures loading and evaluating a fresh module from local bytes. Record the cache state and include deferred work in a separate first-use measurement.
-2. **First use** measures the first real operation, including any lazy initialization. Moving work from import to the first request must remain visible.
+2. **First use** measures everything from import completion to the first result, including fixture setup and any lazy initialization. Prepare unrelated inputs before the import. Moving work from import to the first request must remain visible.
 3. **Steady state** measures elapsed time per operation after a fixed warmup. Exercise common successes, failures and bounded worst cases separately. Keep input preparation outside the timed region unless it is part of the caller's work. Consume and check results so the engine cannot discard the work.
 
 A validation fixture includes a valid signup, an invalid email and a large invalid collection. Compare complete suites in the same order. [Validation's measurements](../../packages/validation/docs/internal/size-and-speed.md) show how discarding results or running one case alone can change the conclusion. A Node result applies to the tested Node version. A browser-only path remains unmeasured until run in a browser.
@@ -100,7 +100,7 @@ A percentage of minified bytes has no fixed exchange rate with a percentage of C
 
 Use a declared scenario with one module load, one first use and `N` subsequent calls. Let `S` be the time saved through first use and `D` the extra time per subsequent call, both in milliseconds. With positive `D`, the saving disappears at `S / D` calls. Use the lower endpoint of a paired 95% interval for `S` and the upper endpoint for `D`. If `S` is zero or negative, there is no saving to spend.
 
-Prefer measured end-to-end time through first use. For a modeled network load, estimate transfer savings as compressed bytes saved divided by effective bytes per millisecond, then add measured local startup and first-use savings. Label the model, encoding, throughput and cache assumptions. Streaming can overlap transfer and compilation. Never add transfer a second time to an end-to-end measurement. Include a cached case with zero transfer savings.
+Use measured end-to-end time through first use when available. For older samples without this measurement, add startup and first use. Withhold break-even and margin claims unless all three phases have budgets and pass calibration. For a modeled network load, estimate transfer savings as compressed bytes saved divided by effective bytes per millisecond, then add measured local startup and first-use savings. Label the model, encoding, throughput and cache assumptions. Streaming can overlap transfer and compilation. Never add transfer a second time to an end-to-end measurement. Include a cached case with zero transfer savings.
 
 For example, saving 2,000 compressed bytes at 1,000 bytes/ms saves an estimated 2 ms on an uncached load. If local startup and first use are unchanged and a 5 µs operation grows to 5.1 µs, the extra 0.1 µs per call consumes that saving after 20,000 calls. At 1,000 calls the estimated gain is 1.9 ms. At 100,000 calls the loss is 8 ms. A cache hit removes the entire transfer benefit.
 

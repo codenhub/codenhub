@@ -18,6 +18,30 @@ const evidence: Evidence = {
 };
 
 describe("replaying a comparison", () => {
+  it("counts deferred setup through the first result even when the operation itself is fast", () => {
+    const replay = structuredClone(evidence);
+    for (const pair of replay.comparison) {
+      pair.baseline.throughFirstUse = 3;
+      pair.candidate.throughFirstUse = 8;
+    }
+    expect(decide(replay)).toMatchObject({
+      outcome: "reject",
+      reason: "firstUse exceeds budget.",
+      result: { saved: { median: -5 } },
+      coversMargin: false,
+    });
+  });
+  it.each(["startup", "firstUse", "perCall"] as const)("withholds trade-offs on noisy %s controls", (key) => {
+    const calibration = samples(0, 2);
+    for (const pair of calibration) {
+      pair.candidate[key] *= 1.5;
+    }
+    expect(decide({ ...evidence, calibration, comparison: samples(0.01) })).toMatchObject({
+      outcome: "inconclusive",
+      breakEven: null,
+      coversMargin: false,
+    });
+  });
   it.each(["calibration", "comparison"] as const)(
     "keeps a confirmed slowdown when first use is unresolved in %s",
     (side) => {

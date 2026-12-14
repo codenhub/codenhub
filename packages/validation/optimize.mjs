@@ -26,8 +26,8 @@ function scenario(id, combination, valid, prepare) {
 }
 
 function form(emailValue) {
+  const input = { name: "example", age: 1, email: emailValue };
   return ({ object, string, number, optional, email }) => {
-    const input = { name: "example", age: 1, email: emailValue };
     let schema;
     return () => {
       schema ??= object({ name: string(), age: optional(number()), email: email() });
@@ -35,6 +35,8 @@ function form(emailValue) {
     };
   };
 }
+
+const invalidCollection = Array.from({ length: 256 }, () => false);
 
 export const fixtures = [
   scenario("string-number", "string-number", true, ({ string, number }) => {
@@ -50,11 +52,10 @@ export const fixtures = [
   scenario("signup-valid", "signup", true, form("example@example.com")),
   scenario("signup-invalid", "signup", false, form("invalid")),
   scenario("collection-invalid", "collection", false, ({ array, string }) => {
-    const input = Array.from({ length: 256 }, () => false);
     let schema;
     return () => {
       schema ??= array(string(), { max: 32 });
-      return schema(input);
+      return schema(invalidCollection);
     };
   }),
 ];

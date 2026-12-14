@@ -17,9 +17,9 @@ export async function measureTrial({ fixtureUrl, moduleUrl, index, warmup, batch
   const fixture = fixtures[index];
   const start = performance.now();
   const module = await import(moduleUrl);
-  const startup = performance.now() - start;
-  const task = fixture.prepare(module);
   const first = performance.now();
+  const startup = first - start;
+  const task = fixture.prepare(module);
   const initial = task.run();
   const finished = performance.now();
   const firstUse = finished - first;

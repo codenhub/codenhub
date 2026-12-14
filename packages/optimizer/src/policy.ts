@@ -64,21 +64,30 @@ function estimate(values: number[]) {
   };
 }
 
+function elapsed(sample: Sample) {
+  return sample.throughFirstUse ?? sample.startup + sample.firstUse;
+}
+
 function summarize(pairs: Pair[]) {
+  // Older replays only recorded the operation. Keep a zero timer unresolved
+  // even if preparing the operation took measurable time.
+  function value(sample: Sample, key: "startup" | "firstUse" | "perCall") {
+    return key === "firstUse" && sample.firstUse > 0 ? elapsed(sample) - sample.startup : sample[key];
+  }
   function phase(key: "startup" | "firstUse" | "perCall") {
     // Browser timers can round one short phase to zero while resolving the other two.
     if (
       !pairs.every(({ baseline, candidate }) =>
-        [baseline[key], candidate[key]].every((time) => Number.isFinite(time) && time > 0),
+        [value(baseline, key), value(candidate, key)].every((time) => Number.isFinite(time) && time > 0),
       )
     ) {
       return null;
     }
     return {
-      baseline: median(pairs.map((pair) => pair.baseline[key])),
-      candidate: median(pairs.map((pair) => pair.candidate[key])),
-      delta: estimate(pairs.map((pair) => pair.candidate[key] - pair.baseline[key])),
-      relative: estimate(pairs.map((pair) => pair.candidate[key] / pair.baseline[key] - 1)),
+      baseline: median(pairs.map((pair) => value(pair.baseline, key))),
+      candidate: median(pairs.map((pair) => value(pair.candidate, key))),
+      delta: estimate(pairs.map((pair) => value(pair.candidate, key) - value(pair.baseline, key))),
+      relative: estimate(pairs.map((pair) => value(pair.candidate, key) / value(pair.baseline, key) - 1)),
     };
   }
   const startup = phase("startup");
@@ -89,12 +98,7 @@ function summarize(pairs: Pair[]) {
     perCall: phase("perCall"),
     saved:
       startup && firstUse
-        ? estimate(
-            pairs.map(
-              ({ baseline, candidate }) =>
-                baseline.startup + baseline.firstUse - candidate.startup - candidate.firstUse,
-            ),
-          )
+        ? estimate(pairs.map(({ baseline, candidate }) => elapsed(baseline) - elapsed(candidate)))
         : null,
   };
 }
@@ -123,7 +127,10 @@ export function decide({ calibration, comparison, budget, contract, deltas }: Ev
     { key: "startup", control: control.startup?.delta, change: result.startup?.delta, limit: budget.startup },
     { key: "firstUse", control: control.firstUse?.delta, change: result.firstUse?.delta, limit: budget.firstUse },
   ];
-  const cost = control.perCall && result.perCall ? result.perCall.delta.upper : null;
+  const calibrated = phases.every(
+    ({ control, limit }) => control && limit !== undefined && control.upper <= limit && control.lower >= -limit,
+  );
+  const cost = calibrated && result.perCall ? result.perCall.delta.upper : null;
   const saving = control.saved && result.saved ? result.saved.lower : null;
   const breakEven = cost !== null && cost > 0 && saving !== null ? Math.max(0, saving) / cost : null;
   const coversMargin =
