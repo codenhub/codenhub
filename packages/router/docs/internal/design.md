@@ -30,7 +30,7 @@ Rejected: React only, which gives up the vanilla and other-framework cases the p
 
 ## Defining routes
 
-Routes are declared once, as a tree of `route(pattern, options)` and `group(name, options)` calls passed to `createRouter({ routes, basePath, context })`. A child's pattern is relative to its parent. Route options are `children`, `search`, `params`, the `guard`, `preload`, `load`, and `action` hooks, `notFound`, `staleTime`, and adapter-owned fields such as React's `component`; the core treats a route tree as plain data and does not know which adapter reads it.
+Routes are declared once, as a tree of `route(pattern, options, children)` and `group(name, options, children)` calls passed to `createRouter({ routes, basePath, context })`, where `children` is optional for a route. A child's pattern is relative to its parent. Route options are `search`, `params`, the `guard`, `preload`, `load`, and `action` hooks, `notFound`, `staleTime`, and adapter-owned fields such as React's `component`; the core treats a route tree as plain data and does not know which adapter reads it.
 
 ```tsx
 export const router = createRouter({
