@@ -442,6 +442,35 @@ export default { sources: [fixture("kit", [], "components", { compose: (name) =>
     );
   });
 
+  it("composes the classes of a plain stylesheet, keeping its paths and what the copy reads", async () => {
+    const kit = path.join(project, "vendor", "kit", "kit.css");
+    const app = path.join(project, "styles", "app.src.css");
+
+    await mkdir(path.dirname(kit), { recursive: true });
+    await mkdir(path.dirname(app), { recursive: true });
+    await writeFile(
+      kit,
+      ":root{--kit-speed:1s;--kit-unused:0}@keyframes kit-spin{to{rotate:1turn}}@keyframes kit-unused{to{opacity:0}}" +
+        ".btn{background:url(./bg.png)}.btn:not(.btn:disabled):hover{color:red}" +
+        ".spinner{animation:kit-spin var(--kit-speed)}.card{color:blue}",
+    );
+    await writeFile(app, ".btn-save{@compose btn spinner}");
+    await writeFile(
+      path.join(project, "kit.config.mjs"),
+      `import { css } from ${JSON.stringify(pathToFileURL(path.resolve("src/index.ts")).href)};
+export default { dropUnreferenced: true, sources: [css(${JSON.stringify(kit)}), css(${JSON.stringify(app)})] };
+`,
+    );
+    await writeFile(path.join(project, "app", "views", "show.html"), '<button class="btn-save">Save</button>\n');
+
+    expect(await build("build", "--config", "kit.config.mjs", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(0);
+
+    expect(await readOutput()).toBe(
+      `/*! frisket */
+:root{--kit-speed:1s}@keyframes kit-spin{to{rotate:1turn}}.btn-save{background:url(./vendor/kit/bg.png)}.btn-save:not(.btn-save:disabled):hover{color:red}.btn-save{animation:kit-spin var(--kit-speed)}`,
+    );
+  });
+
   it("fails naming the stylesheet and line of a @compose it cannot expand", async () => {
     await writeFile(path.join(project, "app.src.css"), ".card{color:red}\n.x{@compose nope}");
     await writeFile(

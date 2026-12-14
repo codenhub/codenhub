@@ -24,7 +24,12 @@ export function rebase(css: string, from: string, to: string, edits: Edits | und
       return undefined;
     }
 
-    const relative = paths.relative(paths.dirname(to), paths.resolve(paths.dirname(from), reference));
+    // A query or fragment, as `?v=1` or `#icon`, is no part of the path, and stays as written.
+    const suffix = /[?#][\s\S]*$/.exec(reference)?.[0] ?? "";
+    const relative = paths.relative(
+      paths.dirname(to),
+      paths.resolve(paths.dirname(from), reference.slice(0, reference.length - suffix.length)),
+    );
 
     // Another drive, which no relative path reaches.
     if (paths.isAbsolute(relative)) {
@@ -33,7 +38,7 @@ export function rebase(css: string, from: string, to: string, edits: Edits | und
 
     const posix = relative.split(paths.sep).join("/");
 
-    return posix.startsWith(".") ? posix : `./${posix}`;
+    return `${posix.startsWith(".") ? posix : `./${posix}`}${suffix}`;
   };
 
   return css.replace(

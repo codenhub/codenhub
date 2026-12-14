@@ -130,5 +130,5 @@ export function css(file: string, options: CssOptions): Source {
     );
   }
 
-  return stylesheet(file, posix.resolve(file), () => text);
+  return stylesheet(file, posix.resolve(file), () => text, posix);
 }

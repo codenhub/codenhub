@@ -30,6 +30,12 @@ describe("rebase", () => {
     );
   });
 
+  it("keeps a query and a fragment as written", () => {
+    expect(rebase(`.a{background:url(icon.svg?q=/../x#a/../b)}`, from, to)).toBe(
+      `.a{background:url(../../src/vendor/icon.svg?q=/../x#a/../b)}`,
+    );
+  });
+
   it("leaves a url( inside a string alone", () => {
     const css = `.a:before{content:"url(./a.png)"}`;
 

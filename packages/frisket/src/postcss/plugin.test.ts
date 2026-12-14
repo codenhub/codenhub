@@ -774,6 +774,111 @@ describe("frisket/postcss: @compose", () => {
     expect(css).toBe(`@layer components{.btn-save{padding:1rem}}@layer components{}`);
   });
 
+  it("composes the classes of a plain stylesheet, keeping its paths and what the copy reads", async () => {
+    const app = '@import "../vendor/kit/kit.css";.btn-save{@compose btn spinner}';
+
+    await writeFiles({
+      "index.html": `<p class="btn-save"></p>`,
+      "vendor/kit/kit.css":
+        ":root{--kit-speed:1s;--kit-unused:0}@keyframes kit-spin{to{rotate:1turn}}" +
+        ".btn{background:url(./bg.png)}.btn:not(.btn:disabled):hover{color:red}" +
+        ".spinner{animation:kit-spin var(--kit-speed)}.card{color:blue}",
+      "src/app.css": app,
+    });
+
+    const { css } = await run(app, { sources: [cssFile("vendor/kit/kit.css")], dropUnreferenced: true });
+
+    expect(css).toBe(
+      ":root{--kit-speed:1s}@keyframes kit-spin{to{rotate:1turn}}" +
+        ".btn-save{background:url(../vendor/kit/bg.png)}.btn-save:not(.btn-save:disabled):hover{color:red}" +
+        ".btn-save{animation:kit-spin var(--kit-speed)}",
+    );
+  });
+
+  it("reads a plain stylesheet again on each run that only composes from it, so an edit reaches the next", async () => {
+    await writeFiles({ "vendor/kit.css": ".btn{color:red}" });
+
+    const plugin = frisket({ sources: [cssFile("vendor/kit.css")] });
+    const from = path.join(project, "src", "app.css");
+    const input = ".save{@compose btn}";
+
+    expect((await postcss([plugin]).process(input, { from })).css).toBe(".save{color:red}");
+
+    await writeFiles({ "vendor/kit.css": ".btn{color:blue}" });
+
+    expect((await postcss([plugin]).process(input, { from })).css).toBe(".save{color:blue}");
+  });
+
+  it("composes from a listed file as an earlier plugin left it, in rules added after frisket reads it", async () => {
+    const file = path.join(project, "src", "vendor", "widgets.css");
+
+    await writeFiles({ "index.html": `<p class="btn"></p>`, "src/vendor/widgets.css": ".btn{color:red}" });
+
+    const recolor: AcceptedPlugin = {
+      postcssPlugin: "fixture-recolor",
+      Once(root) {
+        root.walkDecls((decl) => {
+          decl.value = "green";
+        });
+      },
+    };
+    const inline: AcceptedPlugin = {
+      postcssPlugin: "fixture-inline",
+      Once(root, { postcss }) {
+        root.append(postcss.parse(`.save{@compose btn}`).nodes);
+      },
+    };
+    const { css } = await postcss([recolor, frisket({ sources: [cssFile("src/vendor/widgets.css")] }), inline]).process(
+      ".btn{color:red}",
+      { from: file },
+    );
+
+    expect(css).toBe(".btn{color:green}.save{color:green}");
+  });
+
+  it("keeps what a resolvable @compose reads beside one the scan cannot resolve", async () => {
+    await writeFiles({
+      "index.html": `<p class="busy"></p>`,
+      "vendor/kit/kit.css":
+        ":root{--kit-speed:1s}@keyframes kit-spin{to{rotate:1turn}}" +
+        ".btn{color:red}.spinner{animation:kit-spin var(--kit-speed)}",
+      // On disk, `helper` is composed in a file this one imports, which only the final expansion sees.
+      "src/app.css": ".local{@compose helper}.busy{@compose spinner}",
+    });
+
+    const { css } = await run(
+      `@import "../vendor/kit/kit.css";.helper{@compose btn}.local{@compose helper}.busy{@compose spinner}`,
+      {
+        sources: [cssFile("vendor/kit/kit.css")],
+        dropUnreferenced: true,
+      },
+    );
+
+    expect(css).toContain("@keyframes kit-spin");
+    expect(css).toContain("--kit-speed:1s");
+  });
+
+  it("reads nothing composed from a copy of a source's stylesheet a content entry names", async () => {
+    const widgets = ".unused{@compose spinner}";
+
+    await writeFiles({
+      "index.html": `<p></p>`,
+      "vendor/kit/kit.css":
+        ":root{--kit-speed:1s}@keyframes kit-spin{to{rotate:1turn}}" +
+        ".btn{color:red}.spinner{animation:kit-spin var(--kit-speed)}",
+      "src/widgets.css": widgets,
+      "public/widgets.css": widgets,
+    });
+
+    const { css } = await run(`@import "../vendor/kit/kit.css";`, {
+      sources: [cssFile("vendor/kit/kit.css"), cssFile("src/widgets.css")],
+      content: ["index.html", "public/widgets.css"],
+      dropUnreferenced: true,
+    });
+
+    expect(css).not.toContain("kit-spin");
+  });
+
   it("keeps the source of expanded and nested rules when the importer also composes", async () => {
     const original =
       ".unused{color:red}\n  .btn-save{@compose btn}\n@media print{.unused{color:red} .btn-save{color:tan}}";

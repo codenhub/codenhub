@@ -17,6 +17,7 @@ import {
 
 import { addBuilt, type Built } from "../built.ts";
 import { type Claims, type ModuleUses, NOTHING, type Shown } from "../claims.ts";
+import { composedNames, expandCompose, hasCompose } from "../compose.ts";
 import { addReads } from "../modules.ts";
 import type { Source } from "../source.ts";
 import type { Inside } from "../tree.ts";
@@ -248,7 +249,7 @@ export class ProjectScan {
   }
 
   async #read(file: string, text: string | undefined): Promise<Shown> {
-    return text === undefined ? NOTHING : this.#options.claims.read(file, text);
+    return text === undefined ? NOTHING : this.#withComposed(file, text, await this.#options.claims.read(file, text));
   }
 
   // A file the walk found: a stylesheet shows only what `dropUnreferenced` keeps.
@@ -256,8 +257,42 @@ export class ProjectScan {
     const text = readWalked(this.#options.label, file);
 
     return text !== undefined && STYLESHEET.test(file)
-      ? this.#options.claims.mentions(file, text)
+      ? this.#withComposed(file, text, this.#options.claims.mentions(file, text))
       : this.#read(file, text);
+  }
+
+  /* `shown`, what a file shows, with what the rules each `@compose` in it
+     copies mention, which `dropUnreferenced` keeps as the stylesheet the
+     plugin expands reads them. A file that shows nothing, as a copy of a
+     source's stylesheet, shows nothing more. When the whole file fails to
+     expand, as for a class composed in a file it imports, each class is
+     expanded alone, and one that fails shows nothing more: the plugin
+     fails on it where it expands it. */
+  async #withComposed(file: string, text: string, shown: Shown): Promise<Shown> {
+    const { claims } = this.#options;
+
+    if (
+      shown === NOTHING ||
+      !claims.isMentioning ||
+      !STYLESHEET.test(file) ||
+      claims.isOwnFile(file) ||
+      !hasCompose(text)
+    ) {
+      return shown;
+    }
+
+    const expand = (css: string) => expandCompose(css, { file, sources: claims.sources });
+    let expanded: string;
+
+    try {
+      expanded = await expand(text);
+    } catch {
+      const each = await Promise.allSettled(composedNames(text).map((name) => expand(`.x{@compose ${name}}`)));
+
+      expanded = each.map((result) => (result.status === "fulfilled" ? result.value : "")).join("");
+    }
+
+    return { ...shown, names: new Set([...shown.names, ...claims.mentions(file, expanded).names]) };
   }
 }
 

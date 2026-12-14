@@ -1,7 +1,9 @@
+import path from "node:path";
+
 import { describe, expect, it } from "vitest";
 
 import { expandCompose } from "./compose.ts";
-import type { Source } from "./source.ts";
+import { css, loadStylesheets, rebaseComposed, type Source } from "./source.ts";
 
 // A source that composes `btn` and `primary`, each with a rule in its own layer, as a package's would.
 const RULES: Record<string, string> = {
@@ -109,6 +111,138 @@ describe("expandCompose", () => {
 
     await expect(expand(".x{@compose primary}", [later])).resolves.toBe(
       "@layer utilities{@layer families{.x{--intent:blue}}}",
+    );
+  });
+});
+
+describe("css(file): compose", () => {
+  const compose = (text: string, name: string) => css("vendor/kit.css", { text }).compose!(name);
+
+  it.each([
+    [".btn{padding:1rem}.link{color:blue}", "&{padding:1rem}"],
+    [".btn:hover{color:red}", "&:hover{color:red}"],
+    [".btn-check:checked + .btn{color:red}", ".btn-check:checked + &{color:red}"],
+    [".btn .icon{margin:0}", "& .icon{margin:0}"],
+    [".form:has(.btn){gap:0}", ".form:has(&){gap:0}"],
+    [".btn, .link{color:red}", "&{color:red}"],
+    [".link, .btn:focus{color:red}", "&:focus{color:red}"],
+    [":is(.btn, .link) span{color:red}", ":is(&) span{color:red}"],
+    [":where(.link,.btn) span{color:red}", ":where(&) span{color:red}"],
+    [".btn:not(.btn:disabled){color:red}", "&:not(&:disabled){color:red}"],
+    [".btn:not(:is(.btn, .link)){color:red}", "&:not(:is(&, .link)){color:red}"],
+    [".btn-outline.btn{color:red}", ".btn-outline&{color:red}"],
+    [".btn + .btn{margin:0}", "& + &{margin:0}"],
+    [":is(.btn, #nav a){color:red}", ":is(&){color:red}"],
+    [String.raw`.md\:btn{color:red}.btn{color:blue}`, "&{color:blue}"],
+    ['.btn[data-x=".btn"]::after{content:".btn"}', '&[data-x=".btn"]::after{content:".btn"}'],
+    [".list:nth-child(2n of .btn){color:red}", ".list:nth-child(2n of &){color:red}"],
+  ])("copies %j with & for the class", (text, rules) => {
+    expect(compose(text, "btn")).toBe(rules);
+  });
+
+  it("matches an escaped class by its name", () => {
+    expect(compose(String.raw`.md\:p-4{padding:1rem}.md\3a p-4:hover{color:red}`, "md:p-4")).toBe(
+      "&{padding:1rem}&:hover{color:red}",
+    );
+  });
+
+  it("matches a class @compose names escaped, as it is written in a selector", () => {
+    expect(compose(String.raw`.w-1\/2{width:50%}`, String.raw`w-1\/2`)).toBe("&{width:50%}");
+  });
+
+  it.each([
+    [".card:not(.btn){padding:1rem}"],
+    [".card .link{color:red}"],
+    [".btn-primary{color:red}"],
+    [".card{&.btn{color:red}}"],
+    ["@keyframes btn{from{opacity:0}}"],
+    [".btn{@compose card}.card{color:red}"],
+  ])("gives undefined for %j, which names the class nowhere it composes", (text) => {
+    expect(compose(text, "btn")).toBeUndefined();
+  });
+
+  it("gives every rule that names the class, in the file's order, inside the same at-rules", () => {
+    const text =
+      "@layer base{.btn{padding:0}.card{margin:0}}" +
+      "@media (min-width:40em){@supports (display:grid){.btn{display:grid}}.card{gap:0}}" +
+      "@container side (width>1px){.btn{color:red}}" +
+      "@layer{.btn{color:blue}}" +
+      "@keyframes spin{to{rotate:1turn}}";
+
+    expect(compose(text, "btn")).toBe(
+      "@layer base{&{padding:0}}" +
+        "@media (min-width:40em){@supports (display:grid){&{display:grid}}}" +
+        "@container side (width>1px){&{color:red}}" +
+        "@layer{&{color:blue}}",
+    );
+  });
+
+  it("brings a nested rule along with its parent, its own & untouched", () => {
+    expect(compose(".btn{color:red;&:hover{color:blue}.icon &{margin:0}}", "btn")).toBe(
+      ".btn{color:red;&:hover{color:blue}.icon &{margin:0}}".replace(".btn", "&"),
+    );
+  });
+
+  it("counts a class in an @scope root for each rule inside, and one in its limit as inside :not()", () => {
+    expect(compose("@scope (.btn, .link) to (.btn .menu){.icon, a{color:red}}", "btn")).toBe(
+      "@scope (&) to (& .menu){.icon, a{color:red}}",
+    );
+    expect(compose("@scope (.card) to (.btn){.icon{color:red}}", "btn")).toBeUndefined();
+    expect(compose("@scope (.card) to (.btn){.btn .icon{color:red}.x{color:blue}}", "btn")).toBe(
+      "@scope (.card) to (&){& .icon{color:red}}",
+    );
+  });
+
+  it("writes a & of the file's own, the scoping root, as :scope", () => {
+    expect(compose("@scope (.card){& > .btn{color:red}}", "btn")).toBe("@scope (.card){:scope > &{color:red}}");
+    expect(compose("@scope (.card){@scope (& > .btn){.icon{color:red}}}", "btn")).toBe(
+      "@scope (.card){@scope (:scope > &){.icon{color:red}}}",
+    );
+  });
+
+  it("reads an @scope limit after a comment as a limit", () => {
+    expect(compose("@scope (.card) to /* limit */ (.btn){.icon{color:red}}", "btn")).toBeUndefined();
+  });
+
+  it("reads the whole file, though a build would trim it", async () => {
+    const source = css("vendor/kit.css", { text: ".btn{padding:1rem}.link{color:blue}" });
+
+    expect(source.css(new Set(["link"]))).toBe(".link{color:blue}");
+    expect(source.compose!("btn")).toBe("&{padding:1rem}");
+  });
+
+  it("composes through expandCompose with the composing class for &", async () => {
+    const kitCss = css("vendor/kit.css", {
+      text: "@layer components{.btn{padding:1rem;&:hover{color:blue}}.btn:not(.btn:disabled):hover{color:red}}@scope (.btn){.icon{margin:0}}",
+    });
+
+    await expect(expandCompose(".btn-save{@compose btn}", { file: "src/app.css", sources: [kitCss] })).resolves.toBe(
+      "@layer components{.btn-save{padding:1rem;&:hover{color:blue}}.btn-save:not(.btn-save:disabled):hover{color:red}}" +
+        "@scope (.btn-save){.icon{margin:0}}",
+    );
+  });
+
+  it("composes a class of the stylesheet that composes, when it is a source", async () => {
+    const app = css("src/app.css", { text: ".card{color:red}.btn-save{@compose card;margin:0}" });
+
+    await loadStylesheets([app]);
+
+    expect(app.css(new Set(["btn-save"]))).toBe(".btn-save{color:red}.btn-save{margin:0}");
+  });
+
+  it("rewrites the relative paths of the rules a css(file) source gives to read from the expanded stylesheet", async () => {
+    const kitCss = css("vendor/kit/kit.css", {
+      text: '.btn{background:url(./bg.png),url("data:image/png;base64,AA"),url(/root.png),url(https://x.test/a.png)}',
+    });
+
+    await expect(
+      expandCompose(".btn-save{@compose btn}", {
+        file: "src/app.css",
+        sources: [kitCss],
+        rebase: rebaseComposed(path.resolve("src/app.css"), path),
+      }),
+    ).resolves.toBe(
+      '.btn-save{background:url(../vendor/kit/bg.png),url("data:image/png;base64,AA"),url(/root.png),url(https://x.test/a.png)}',
     );
   });
 });

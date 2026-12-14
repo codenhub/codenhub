@@ -5,7 +5,7 @@ import { findFiles, UnmatchedEntryError } from "@codenhub/file-scanner";
 
 import { type Config, type Source, stylesheet } from "./core/stylesheet.ts";
 
-export { loadStylesheets, stylesheetOf } from "./core/stylesheet.ts";
+export { loadStylesheets, rebaseComposed, stylesheetOf } from "./core/stylesheet.ts";
 export type { CheckedConfig, Config, Delivery, Source } from "./core/stylesheet.ts";
 
 /**
@@ -30,7 +30,9 @@ export interface CssOptions {
  *
  * The file is read the first time it is needed, and again after the plugins see it change. The
  * command and the plugins expand each `@compose` in it from the configuration's sources; read
- * directly, a stylesheet that holds one fails.
+ * directly, a stylesheet that holds one fails. It composes its own classes too: for `@compose`,
+ * a class is every rule of the whole file whose selector names it outside `:not()`, and every rule
+ * inside an `@scope` whose root names it.
  *
  * With `options.text`, that text is the stylesheet, and the file is never read: it need not exist,
  * and still names the source, the imports it replaces, and where its relative paths start.
@@ -42,18 +44,23 @@ export function css(file: string, options: CssOptions = {}): Source {
     throw new TypeError(`css(${file}): text is not a string.`);
   }
 
-  return stylesheet(file, path.resolve(file), () => {
-    if (given !== undefined) {
-      return given;
-    }
-    try {
-      return readFileSync(path.resolve(file), "utf8");
-    } catch (error) {
-      throw new Error(`cannot read ${file}: ${error instanceof Error ? error.message : String(error)}`, {
-        cause: error,
-      });
-    }
-  });
+  return stylesheet(
+    file,
+    path.resolve(file),
+    () => {
+      if (given !== undefined) {
+        return given;
+      }
+      try {
+        return readFileSync(path.resolve(file), "utf8");
+      } catch (error) {
+        throw new Error(`cannot read ${file}: ${error instanceof Error ? error.message : String(error)}`, {
+          cause: error,
+        });
+      }
+    },
+    path,
+  );
 }
 
 // `(` starts every extglob, as `@codenhub/file-scanner` reads them.
