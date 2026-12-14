@@ -14,7 +14,41 @@ async function fixture() {
   const root = await mkdtemp(join(tmpdir(), "feedback-"));
   await writeFile(join(root, "package.json"), JSON.stringify({ type: "module", sideEffects: false }));
   const input = fileURLToPath(new URL("../../error/src/registries/supabase.ts", import.meta.url));
-  const build = await rolldown({ input });
+  // Model the pre-split layout with actual ErrorKit helpers. Current presets
+  // already ship separate maps, so optimizing their source would be a no-op.
+  const build = await rolldown({
+    input,
+    plugins: [
+      {
+        name: "legacy-preset",
+        load(id) {
+          if (id.replaceAll("\\", "/") !== input.replaceAll("\\", "/")) {
+            return null;
+          }
+          return `
+          import { freezeFeedbackMap } from "../bucket";
+          import { createErrorRegistry, freezeRegistry } from "../registry";
+          import { DEVELOPER_FAULT_MESSAGE } from "./messages";
+          const SESSION_ENDED = {
+            message: "Session ended", messageKey: "error.supabase.auth.sessionEnded", source: "supabase.auth"
+          };
+          export const supabaseErrorCodes = freezeFeedbackMap({
+            invalid_credentials: {
+              message: DEVELOPER_FAULT_MESSAGE,
+              messageKey: "error.supabase.auth.invalidCredentials", source: "supabase.auth"
+            },
+            session_expired: SESSION_ENDED
+          });
+          export const supabaseErrorNames = freezeFeedbackMap({ AuthSessionMissingError: SESSION_ENDED });
+          const registry = createErrorRegistry();
+          registry.codes.addList(Object.entries(supabaseErrorCodes));
+          registry.names.addList(Object.entries(supabaseErrorNames));
+          export const supabaseErrorRegistry = freezeRegistry(registry);
+        `;
+        },
+      },
+    ],
+  });
   try {
     await build.write({
       dir: join(root, "dist"),
@@ -32,12 +66,12 @@ async function fixture() {
   return { root, file, plan, cleanup: () => rm(root, { recursive: true, force: true }) };
 }
 
-it("prevalidates both real maps, retaining frozen distinct records, order, combined and lazy consumers", async () => {
+it("prevalidates legacy maps, retaining frozen distinct records, order, combined and lazy consumers", async () => {
   const { root, file, plan, cleanup } = await fixture();
   try {
     const original = await readFile(file, "utf8");
     const candidate = await plan();
-    expect(candidate?.records).toBe(51);
+    expect(candidate?.records).toBe(3);
     const names = ["supabaseErrorNames", "supabaseErrorCodes"];
     const load = (code: string) =>
       import(/* @vite-ignore */ "data:text/javascript;base64," + Buffer.from(code).toString("base64"));
@@ -54,7 +88,7 @@ it("prevalidates both real maps, retaining frozen distinct records, order, combi
       expect(Object.isFrozen(right[name])).toBe(true);
       records.push(...Object.values(right[name]));
     }
-    expect(new Set(records).size).toBe(51);
+    expect(new Set(records).size).toBe(3);
     expect(records.every(Object.isFrozen)).toBe(true);
     for (const [bucket, key] of [
       ["codes", "session_expired"],
