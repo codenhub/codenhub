@@ -61,7 +61,7 @@ for (const { port, label } of servers) {
       page,
       browserName,
     }) => {
-      test.fail(browserName === "webkit", WEBKIT_VIEW_TRANSITION_SCROLL_BUG);
+      test.fixme(browserName === "webkit", WEBKIT_VIEW_TRANSITION_SCROLL_BUG);
       await expectWindowRestored(page, `${origin}/app/`);
     });
   });
