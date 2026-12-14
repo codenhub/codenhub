@@ -1,6 +1,416 @@
-// A Navigation-API-shaped object over `history.pushState` and `popstate`, with hash mode, for browsers without the
-// Navigation API. `router.ts` imports it dynamically, so it stays out of the core's chunk.
+import { RouterError } from "./errors";
+import { URLS, type UrlCodec } from "./internal";
+import { NavigationBase, type BaseEntry, type NavigationTask } from "./navigation-base";
 import type { RouterNavigation } from "./types";
+
+const slot = "@codenhub/router";
+
+interface Metadata {
+  readonly key: string;
+  readonly id: string;
+  readonly index: number;
+  readonly state: unknown;
+}
+
+const identifier = () => crypto.getRandomValues(new Uint32Array(4)).join("-");
+
+const metadata = (state: unknown): Metadata | null => {
+  if (typeof state !== "object" || state === null || !(slot in state)) {
+    return null;
+  }
+  const item = state[slot] as Partial<Metadata> | null;
+  if (
+    !item ||
+    typeof item.key !== "string" ||
+    typeof item.id !== "string" ||
+    typeof item.index !== "number" ||
+    !Number.isSafeInteger(item.index) ||
+    item.index < 0
+  ) {
+    return null;
+  }
+  return { key: item.key, id: item.id, index: item.index, state: item.state };
+};
+
+const write = (browser: Window, entry: BaseEntry, index: number, href: string, push: boolean) => {
+  const history = browser.history;
+  const { key, id, state } = entry;
+  const data = { ...history.state, [slot]: { key, id, index, state } };
+  if (push) {
+    history.pushState(data, "", href);
+  } else {
+    history.replaceState(data, "", href);
+  }
+};
+
+const stored = (browser: Window, key: string): unknown => {
+  try {
+    const raw = browser.sessionStorage.getItem(key);
+    return raw === null ? null : JSON.parse(raw);
+  } catch {
+    return null;
+  }
+};
+
+const store = (browser: Window, key: string, value: unknown): void => {
+  try {
+    browser.sessionStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Storage can be unavailable or full. The live document still has its own entries and positions.
+  }
+};
+
+const withoutFragment = (url: string) => url.split("#", 1)[0];
+const appUrl = (location: Location | URL): URL => {
+  const origin = location.origin === "null" ? "http://router.invalid" : location.origin;
+  const path = location.hash.slice(1);
+  // Concatenate to the origin so a path with two leading slashes cannot select another host.
+  return new URL(origin + (path.startsWith("/") ? path : "/" + location.hash));
+};
+
+const codecFor = (browser: Window, hash: boolean): UrlCodec => ({
+  toHref: (url) => (hash ? "#" + url.pathname + url.search + url.hash : url.href),
+  fromHref: (href) => {
+    try {
+      const target = new URL(href, browser.document.baseURI);
+      if (!hash) {
+        return target;
+      }
+      if (withoutFragment(target.href) !== withoutFragment(browser.location.href) || !target.href.includes("#")) {
+        return null;
+      }
+      if (target.hash.startsWith("#/")) {
+        return appUrl(target);
+      }
+      const current = appUrl(browser.location);
+      current.hash = target.hash || "#";
+      return current;
+    } catch {
+      return null;
+    }
+  },
+});
+
+const currentUrl = (browser: Window, hash: boolean) => (hash ? appUrl(browser.location).href : browser.location.href);
+
+const matches = (entry: BaseEntry | undefined, meta: Metadata, url: string) =>
+  entry?.key === meta.key && entry.id === meta.id && entry.url === url;
+
+const sameOrigin = (url: string, origin: string): boolean => {
+  try {
+    return new URL(url).origin === origin;
+  } catch {
+    return false;
+  }
+};
+
+// A mirror describes only a contiguous, known part of history. The browser's current entry must
+// vouch for its position and identity. Never infer an offset from history.length.
+const seed = (browser: Window, hash: boolean) => {
+  const url = currentUrl(browser, hash);
+  const meta = metadata(browser.history.state);
+  const current: BaseEntry = { url, key: meta?.key ?? identifier(), id: meta?.id ?? identifier(), state: meta?.state };
+  if (meta) {
+    const saved = stored(browser, slot);
+    const origin = new URL(url).origin;
+    if (
+      Array.isArray(saved) &&
+      saved.every(
+        (item: Partial<BaseEntry> | null) =>
+          item &&
+          typeof item.key === "string" &&
+          typeof item.id === "string" &&
+          typeof item.url === "string" &&
+          sameOrigin(item.url, origin),
+      ) &&
+      matches(saved[meta.index], meta, url)
+    ) {
+      const entries: BaseEntry[] = saved;
+      entries[meta.index] = current;
+      return { entries, index: meta.index };
+    }
+  }
+  if (meta?.index !== 0) {
+    write(browser, current, 0, browser.location.href, false);
+  }
+  return { entries: [current], index: 0 };
+};
+
+interface Traversal {
+  readonly task: NavigationTask;
+  readonly from: string;
+  readonly target: string;
+  readonly delta: number;
+  readonly info: unknown;
+}
+
+class HistoryNavigation extends NavigationBase {
+  private readonly browser: Window;
+  readonly hash: boolean;
+  private pending: Traversal | null = null;
+  private restoring: { from: string; rejected: string } | null = null;
+  private fragment: string | null = null;
+  private previousRestoration: ScrollRestoration = "auto";
+  private readonly positions = new Map<string, readonly [number, number]>();
+
+  constructor(browser: Window, hash: boolean) {
+    const { entries, index } = seed(browser, hash);
+    super(entries, index, { codec: codecFor(browser, hash), followLinks: true });
+    this.browser = browser;
+    this.hash = hash;
+    this.committed();
+  }
+
+  protected override nextId(): string {
+    return identifier();
+  }
+
+  protected override active(start: boolean): void {
+    const { browser } = this;
+    if (start) {
+      this.previousRestoration = browser.history.scrollRestoration;
+      browser.history.scrollRestoration = "manual";
+      browser.addEventListener("popstate", this.pop);
+      browser.addEventListener("hashchange", this.hashChanged);
+      browser.addEventListener("pageshow", this.show);
+      browser.addEventListener("pagehide", this.hide);
+      this.sync();
+    } else {
+      browser.removeEventListener("popstate", this.pop);
+      browser.removeEventListener("hashchange", this.hashChanged);
+      browser.removeEventListener("pageshow", this.show);
+      browser.removeEventListener("pagehide", this.hide);
+      browser.history.scrollRestoration = this.previousRestoration;
+      this.cancelPending();
+      this.restoring = null;
+    }
+  }
+
+  protected override sync(visit = false): void {
+    if (visit) {
+      this.cancelPending();
+    }
+    if (this.restoring) {
+      return;
+    }
+    const meta = metadata(this.browser.history.state);
+    if (!meta || !matches(this.list[this.index], meta, currentUrl(this.browser, this.hash))) {
+      this.cancelPending();
+      const { entries, index } = seed(this.browser, this.hash);
+      this.list = entries;
+      this.index = index;
+      this.committed();
+    }
+  }
+
+  protected override commitEntry(entry: BaseEntry, type: NavigationType, index: number, observed: boolean): void {
+    const meta = metadata(this.browser.history.state);
+    // A pop has already moved the browser. Only stamp newly observed entries that lack our metadata.
+    if (observed && meta?.key === entry.key && meta.id === entry.id && meta.index === index) {
+      return;
+    }
+    write(this.browser, entry, index, this[URLS].toHref(new URL(entry.url)), !observed && type === "push");
+  }
+
+  protected override committed(): void {
+    store(this.browser, slot, this.list);
+  }
+
+  protected override nativeFragment(url: string, _type: NavigationType, event?: Event): boolean {
+    if (!event || this.hash) {
+      return false;
+    }
+    // Leave path-mode section links to the browser for native anchor scrolling.
+    this.fragment = url;
+    return true;
+  }
+
+  protected override notIntercepted(url: string, type: NavigationType, event?: Event): void {
+    if (event) {
+      return;
+    }
+    const { location } = this.browser;
+    const target = new URL(url);
+    const href = target.origin === new URL(this.currentEntry.url).origin ? this[URLS].toHref(target) : url;
+    if (type === "reload") {
+      location.reload();
+    } else if (type === "replace") {
+      location.replace(href);
+    } else {
+      location.assign(href);
+    }
+  }
+
+  private cancelPending(): void {
+    this.pending?.task.reject();
+    this.pending = null;
+  }
+
+  protected override traverse(entry: BaseEntry, index: number, info: unknown, task: NavigationTask): void {
+    this.cancelPending();
+    this.pending = { task, target: entry.key, from: this.currentEntry.key, delta: index - this.index, info };
+    if (!this.restoring) {
+      this.go(this.pending);
+    }
+  }
+
+  private go(move: Traversal): void {
+    try {
+      this.browser.history.go(move.delta);
+    } catch (error) {
+      this.pending = null;
+      move.task.reject(error);
+    }
+  }
+
+  private readonly pop = () => this.observe(false);
+  private readonly hashChanged = () => this.observe(true);
+  private readonly hide = () => this.savePosition();
+  private readonly show = (event: PageTransitionEvent) => {
+    if (!event.persisted) {
+      return;
+    }
+    this.browser.history.scrollRestoration = "manual";
+    this.observe(false, true);
+  };
+
+  private observe(hashChange: boolean, resume = false): void {
+    const { browser } = this;
+    const url = currentUrl(browser, this.hash);
+    const meta = metadata(browser.history.state);
+    const from = this.currentEntry;
+    const same = meta && matches(this.list[this.index], meta, url);
+    if (this.restoring) {
+      if (hashChange && meta?.key === this.restoring.rejected) {
+        return;
+      }
+      if (meta?.key === this.restoring.from && same) {
+        this.restoring = null;
+        if (this.pending) {
+          this.go(this.pending);
+        }
+        return;
+      }
+      // A second Back is not the expected return. Forget any enqueued replay.
+      this.restoring = null;
+      this.cancelPending();
+    }
+    if (same) {
+      if (resume) {
+        const { entries, index } = seed(browser, this.hash);
+        this.list = entries;
+        this.index = index;
+        this.committed();
+      }
+      return;
+    }
+
+    const index = meta && matches(this.list[meta.index], meta, url) ? meta.index : -1;
+    const requested = this.pending;
+    this.pending = null;
+    const matched =
+      requested &&
+      requested.from === from.key &&
+      requested.target === meta?.key &&
+      index === this.index + requested.delta;
+    if (!matched) {
+      requested?.task.reject();
+    }
+
+    // Browsers can report a new fragment via popstate followed by hashchange. After stamping
+    // the first event the second one matches the current entry and exits above.
+    const freshFragment =
+      !meta &&
+      (hashChange ||
+        (browser.history.state === null &&
+          (this.hash || withoutFragment(url) === withoutFragment(from.url)) &&
+          url !== from.url));
+    const entry: BaseEntry = { url, key: meta?.key ?? identifier(), id: meta?.id ?? identifier(), state: meta?.state };
+    const native = this.fragment === url;
+    this.fragment = null;
+    if (native) {
+      this.savePosition();
+      this.adopt(entry, "push", -1, true);
+      return;
+    }
+    const delta = index - this.index;
+    const reversible = index >= 0 && delta !== 0 && !resume;
+    this.run(
+      {
+        entry,
+        index,
+        type: freshFragment ? "push" : "traverse",
+        observed: true,
+        info: matched ? requested.info : undefined,
+        userInitiated: !matched,
+        cancelable: reversible,
+        resume,
+        cancel: () => {
+          this.restoring = { from: from.key, rejected: entry.key };
+          browser.history.go(-delta);
+        },
+      },
+      matched ? requested.task : undefined,
+    );
+  }
+
+  protected override savePosition(): void {
+    const key = this.currentEntry.key;
+    const position = [this.browser.scrollX, this.browser.scrollY] as const;
+    this.positions.set(key, position);
+    store(this.browser, slot + ".scroll." + key, position);
+  }
+
+  protected override scroll(url: string, type: NavigationType): void {
+    const { browser } = this;
+    if (type === "traverse") {
+      const key = this.currentEntry.key;
+      const position = this.positions.get(key) ?? stored(browser, slot + ".scroll." + key);
+      if (Array.isArray(position) && position.length === 2 && position.every(Number.isFinite)) {
+        browser.scrollTo(position[0], position[1]);
+        return;
+      }
+    }
+    const hash = new URL(url).hash.slice(1);
+    if (hash) {
+      let id = hash;
+      try {
+        id = decodeURIComponent(hash);
+      } catch {
+        /* A malformed escape can still be part of a literal id. */
+      }
+      const target = browser.document.getElementById(id) ?? browser.document.getElementsByName(id)[0];
+      if (target) {
+        target.scrollIntoView();
+        return;
+      }
+    }
+    browser.scrollTo(0, 0);
+  }
+
+  protected override focused(): Element | null {
+    return this.browser.document.activeElement;
+  }
+
+  protected override afterHandlers(before: Element | null): void {
+    const doc = this.browser.document;
+    if (doc.activeElement !== before && doc.activeElement !== doc.body) {
+      return;
+    }
+    for (const target of doc.querySelectorAll<HTMLElement>("[autofocus]")) {
+      target.focus({ preventScroll: true });
+      if (doc.activeElement === target) {
+        return;
+      }
+    }
+    if (doc.activeElement instanceof HTMLElement) {
+      doc.activeElement.blur();
+    }
+  }
+}
+
+let instance: HistoryNavigation | undefined;
+let owner: Document | undefined;
 
 /** Options of {@link createHistoryNavigation}. */
 export interface HistoryNavigationOptions {
@@ -26,6 +436,18 @@ export interface HistoryNavigationOptions {
  *   runs in this document.
  */
 export function createHistoryNavigation(options?: HistoryNavigationOptions): RouterNavigation {
-  void options;
-  throw new Error("not implemented");
+  if (typeof window === "undefined" || !window.history) {
+    throw new RouterError("router.no_navigation", "A history navigation needs window.history.");
+  }
+  const hash = options?.hash ?? false;
+  if (!instance || owner !== window.document) {
+    instance = new HistoryNavigation(window, hash);
+    owner = window.document;
+  } else if (instance.hash !== hash) {
+    throw new RouterError(
+      "router.no_navigation",
+      "A history navigation with other options already runs in this document.",
+    );
+  }
+  return instance as unknown as RouterNavigation;
 }

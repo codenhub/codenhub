@@ -1,0 +1,162 @@
+// @vitest-environment jsdom
+import { afterEach, expect, it, vi } from "vitest";
+
+import { createMemoryNavigation } from "./memory-navigation";
+
+afterEach(() => document.body.replaceChildren());
+
+const listening = () => {
+  const navigation = createMemoryNavigation("/", { followLinks: false });
+  navigation.addEventListener("navigate", (event) => event.intercept({ handler: async () => {} }));
+  return navigation;
+};
+
+it("pushes, replaces the same URL automatically, and preserves only the slot key on replace", async () => {
+  const navigation = listening();
+  await navigation.navigate("/a").finished;
+  const first = navigation.currentEntry;
+  await navigation.navigate("/a").finished;
+  expect(navigation.currentEntry?.key).toBe(first?.key);
+  expect(navigation.currentEntry?.id).not.toBe(first?.id);
+  await navigation.navigate("/b", { history: "replace" }).finished;
+  expect(navigation.currentEntry?.key).toBe(first?.key);
+  await navigation.navigate("/b", { history: "push" }).finished;
+  expect(navigation.entries()).toHaveLength(3);
+  expect(navigation.currentEntry?.key).not.toBe(first?.key);
+});
+
+it("commits before running handlers and finishes only when they settle", async () => {
+  const navigation = createMemoryNavigation("/", { followLinks: false });
+  const events: string[] = [];
+  const task = Promise.withResolvers<void>();
+  navigation.addEventListener("navigate", (event) => {
+    events.push(event.type);
+    event.intercept({
+      handler: () => {
+        events.push("handler");
+        return task.promise;
+      },
+    });
+  });
+  navigation.addEventListener("currententrychange", (event) => events.push(event.type));
+  navigation.addEventListener("navigatesuccess", (event) => events.push(event.type));
+  const result = navigation.navigate("/next");
+  expect((await result.committed)?.url).toBe("http://localhost/next");
+  expect(events).toEqual(["navigate", "currententrychange", "handler"]);
+  task.resolve();
+  await result.finished;
+  expect(events).toEqual(["navigate", "currententrychange", "handler", "navigatesuccess"]);
+});
+
+it("rejects both promises for a cancelled navigation", async () => {
+  const navigation = listening();
+  navigation.addEventListener("navigate", (event) => event.preventDefault());
+  const result = navigation.navigate("/next");
+  await expect(result.committed).rejects.toMatchObject({ name: "AbortError" });
+  await expect(result.finished).rejects.toMatchObject({ name: "AbortError" });
+  expect(navigation.entries()).toHaveLength(1);
+});
+
+it("reports a failed handler without undoing the commit", async () => {
+  const navigation = listening();
+  const failure = new Error("render");
+  const errors: unknown[] = [];
+  navigation.addEventListener("navigateerror", (event) => errors.push(event.error));
+  navigation.addEventListener("navigate", (event) => event.intercept({ handler: () => Promise.reject(failure) }));
+  const result = navigation.navigate("/next");
+  await expect(result.finished).rejects.toBe(failure);
+  expect(errors).toEqual([failure]);
+  expect(navigation.currentEntry?.index).toBe(1);
+});
+
+it("aborts the previous signal and ignores late completion", async () => {
+  const navigation = listening();
+  const task = Promise.withResolvers<void>();
+  const signals: AbortSignal[] = [];
+  const success = vi.fn();
+  navigation.addEventListener("navigatesuccess", success);
+  navigation.addEventListener(
+    "navigate",
+    (event) => {
+      signals.push(event.signal);
+      event.intercept({ handler: () => task.promise });
+    },
+    { once: true },
+  );
+  const slow = navigation.navigate("/slow");
+  await navigation.navigate("/next").finished;
+  await expect(slow.finished).rejects.toMatchObject({ name: "AbortError" });
+  expect(signals[0]?.aborted).toBe(true);
+  task.resolve();
+  await task.promise;
+  expect(success).toHaveBeenCalledTimes(1);
+});
+
+it("traverses by key without replacing entries and discards forward entries on push", async () => {
+  const navigation = listening();
+  const home = navigation.currentEntry;
+  await navigation.navigate("/a").finished;
+  const a = navigation.currentEntry;
+  await navigation.back().finished;
+  expect(navigation.currentEntry?.id).toBe(home?.id);
+  await navigation.forward().finished;
+  expect(navigation.currentEntry?.id).toBe(a?.id);
+  await navigation.traverseTo(home?.key ?? "").finished;
+  await navigation.navigate("/b").finished;
+  expect(navigation.canGoForward).toBe(false);
+  expect(navigation.entries().map((entry) => entry.url)).toEqual(["http://localhost/", "http://localhost/b"]);
+  await expect(navigation.traverseTo(a?.key ?? "").finished).rejects.toMatchObject({ name: "InvalidStateError" });
+});
+
+it("carries the exact reload info and POST data and retains state on reload", async () => {
+  const navigation = listening();
+  await navigation.navigate("/a", { state: { page: 2 } }).finished;
+  const events: NavigateEvent[] = [];
+  navigation.addEventListener("navigate", (event) => events.push(event));
+  const info = {};
+  await navigation.reload({ info }).finished;
+  expect(events[0]?.info).toBe(info);
+  expect(events[0]?.navigationType).toBe("reload");
+  expect(navigation.currentEntry?.getState()).toEqual({ page: 2 });
+  const data = new FormData();
+  await navigation.submit("/save", data).finished;
+  expect(events[1]?.formData).toBe(data);
+  expect(events[1]?.hashChange).toBe(false);
+});
+
+it("records document loads when no listener handles the navigation", () => {
+  const navigation = createMemoryNavigation();
+  navigation.navigate("/outside");
+  navigation.reload();
+  expect(navigation.documentLoads).toEqual(["http://localhost/outside", "http://localhost/"]);
+});
+
+it("follows clicks and submissions only inside the given element while listening", () => {
+  const scope = document.createElement("section");
+  const anchor = document.createElement("a");
+  anchor.href = "/next";
+  const form = document.createElement("form");
+  form.action = "/save";
+  document.body.append(scope, anchor, form);
+  const navigation = createMemoryNavigation("/", { followLinks: scope });
+  const urls: string[] = [];
+  const follow = (event: NavigateEvent) => {
+    urls.push(event.destination.url);
+    event.intercept();
+  };
+  navigation.addEventListener("navigate", follow);
+  const visit = () => {
+    anchor.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+    form.dispatchEvent(new SubmitEvent("submit", { bubbles: true, cancelable: true }));
+  };
+  window.addEventListener("click", (event) => event.preventDefault(), { once: true });
+  visit();
+  expect(urls).toEqual([]);
+  scope.append(anchor, form);
+  visit();
+  expect(urls).toEqual(["http://localhost/next", "http://localhost/save"]);
+  expect(navigation.currentEntry?.url).toBe("http://localhost/save");
+  navigation.removeEventListener("navigate", follow);
+  form.dispatchEvent(new SubmitEvent("submit", { bubbles: true, cancelable: true }));
+  expect(navigation.documentLoads).toEqual([]);
+});

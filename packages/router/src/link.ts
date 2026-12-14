@@ -1,6 +1,8 @@
 // Link behavior without a framework: how a link relates to the router's state, the attributes that show it, and
 // preloading on intent or in the viewport.
-import type { AnyRouter } from "./types";
+import { isEqual } from "./equal";
+import { getInternals } from "./internal";
+import type { AnyRouter, RouterLocation, RouterState } from "./types";
 
 /** How a link relates to the router's state. */
 export interface LinkState {
@@ -10,13 +12,6 @@ export interface LinkState {
   readonly active: boolean;
   /** A navigation to the link's page is pending. */
   readonly pending: boolean;
-}
-
-/** The attributes that show a link's state; a key left out means its attribute is removed. */
-export interface LinkAttributes {
-  readonly "aria-current"?: "page";
-  readonly "data-active"?: "";
-  readonly "data-pending"?: "";
 }
 
 /**
@@ -30,28 +25,177 @@ export function getLinkState(
   href: string,
   options?: { readonly matchSearch?: boolean | undefined },
 ): LinkState {
-  void router;
-  void href;
-  void options;
-  throw new Error("not implemented");
+  return linkStateAt(router, router.getState(), href, options);
 }
+
+/** The attributes that show a link's state; a key left out means its attribute is removed. */
+export interface LinkAttributes {
+  readonly "aria-current"?: "page";
+  readonly "data-active"?: "";
+  readonly "data-pending"?: "";
+}
+
+// How long, in milliseconds, a mouse stays on a link before it preloads, as an intent to follow it.
+export const HOVER_DELAY = 50;
+
+const NONE: LinkState = { current: false, active: false, pending: false };
+
+/**
+ * The app URL of a link's href, or `null` when the href is not the router's: unparsable, on another origin than
+ * `origin`, or outside `basePath`.
+ */
+export const appUrlOf = (router: AnyRouter, href: string, origin: string): URL | null => {
+  const url = getInternals(router).codec().fromHref(href);
+  if (url === null || url.origin !== origin) {
+    return null;
+  }
+  const base = router.basePath;
+  return base === "" || url.pathname === base || url.pathname.startsWith(`${base}/`) ? url : null;
+};
+
+// The segments of a pathname as matching reads them: each decoded on its own, so an encoded slash stays
+// inside its segment, and without a trailing slash.
+const pageSegments = (pathname: string): string[] =>
+  (pathname.length > 1 ? pathname.replace(/\/$/, "") : pathname).split("/").map((segment) => {
+    try {
+      return decodeURIComponent(segment);
+    } catch {
+      return segment;
+    }
+  });
+
+// Whether the page at `inner` is `outer` or lies below it, segment by segment. The app's root contains
+// every page, so a link to it would always be active; it is active only on the root itself.
+const isWithin = (outer: readonly string[], inner: readonly string[], root: readonly string[]): boolean => {
+  if (isEqual(outer, root)) {
+    return isEqual(outer, inner);
+  }
+  return outer.length <= inner.length && outer.every((segment, index) => segment === inner[index]);
+};
+
+// The search values the deepest route of `url` reads, or `null` when a search function throws.
+const searchOf = (router: AnyRouter, url: URL): Readonly<Record<string, unknown>> | null => {
+  try {
+    const path = url.pathname.slice(router.basePath.length) || "/";
+    return router.match(`${path}${url.search}`).at(-1)?.search ?? {};
+  } catch {
+    return null;
+  }
+};
+
+// Whether a link's search values are the ones of `location`. Each is compared as the route's search functions
+// read it, so a link to a default value, such as `tab: "profile"`, is current when the query leaves it out,
+// and one to `tab: "posts"` is not; a key no search function reads is compared as the query has it. A search
+// function that throws marks no link as current; the page reading it shows the error.
+const sameSearch = (
+  router: AnyRouter,
+  target: URL,
+  location: RouterLocation,
+  shown: Readonly<Record<string, unknown>> | null,
+): boolean => {
+  const parsed = searchOf(router, target);
+  if (parsed === null || shown === null) {
+    return false;
+  }
+  // The href leaves out default values, so every value the route reads is compared, not only the query's.
+  const keys = new Set([...Object.keys(parsed), ...target.searchParams.keys()]);
+  return [...keys].every((key) =>
+    Object.hasOwn(parsed, key)
+      ? isEqual(parsed[key], shown[key])
+      : isEqual(target.searchParams.getAll(key), location.searchParams.getAll(key)),
+  );
+};
+
+/**
+ * {@link getLinkState} against a given state, such as the one a framework is rendering, which can be behind
+ * `router.getState()` during a transition.
+ */
+export const linkStateAt = (
+  router: AnyRouter,
+  { location, matches, pending }: RouterState,
+  href: string,
+  options?: { readonly matchSearch?: boolean | undefined },
+): LinkState => {
+  const reference = location ?? pending?.location;
+  const target = reference === undefined ? null : appUrlOf(router, href, reference.url.origin);
+  if (target === null) {
+    return NONE;
+  }
+  const matchSearch = options?.matchSearch ?? target.search !== "";
+  const segments = pageSegments(target.pathname);
+  let current = false;
+  let active = false;
+  if (location !== null && location.url.origin === target.origin) {
+    const shown = pageSegments(location.url.pathname);
+    active =
+      isWithin(segments, shown, pageSegments(router.basePath || "/")) &&
+      (!matchSearch || sameSearch(router, target, location, matches.at(-1)?.search ?? {}));
+    current = active && segments.length === shown.length;
+  }
+  const going = pending?.location;
+  const isPending =
+    going !== undefined &&
+    going.url.origin === target.origin &&
+    isEqual(segments, pageSegments(going.url.pathname)) &&
+    (!matchSearch || sameSearch(router, target, going, searchOf(router, going.url)));
+  return current || active || isPending ? { current, active, pending: isPending } : NONE;
+};
 
 /** The attributes that show a link's state: `aria-current="page"`, `data-active`, and `data-pending`. */
 export function linkAttributes(state: LinkState): LinkAttributes {
-  void state;
-  throw new Error("not implemented");
+  return {
+    ...(state.current ? { "aria-current": "page" } : {}),
+    ...(state.active ? { "data-active": "" } : {}),
+    ...(state.pending ? { "data-pending": "" } : {}),
+  };
 }
 
 /**
- * Calls `preload` when the pointer rests on `element` for 50 ms, or it is focused or touched.
+ * Calls `preload` when the pointer rests on `element` for 50 ms, or it is focused or touched. A pointer other than a
+ * mouse, such as a pen, preloads as it enters. It may call `preload` more than once, such as on each focus.
  *
  * @returns A function that stops it.
  */
 export function preloadOnIntent(element: Element, preload: () => void): () => void {
-  void element;
-  void preload;
-  throw new Error("not implemented");
+  let hovering: ReturnType<typeof setTimeout> | undefined;
+  const stopHovering = (): void => {
+    clearTimeout(hovering);
+    hovering = undefined;
+  };
+  // A mouse passing over a link on its way elsewhere does not preload it: only one that stays on it.
+  const onEnter = (event: Event): void => {
+    stopHovering();
+    if ((event as PointerEvent).pointerType === "mouse") {
+      hovering = setTimeout(preload, HOVER_DELAY);
+    } else {
+      preload();
+    }
+  };
+  const listeners: [string, (event: Event) => void][] = [
+    ["pointerenter", onEnter],
+    ["pointerleave", stopHovering],
+    ["focus", preload],
+    ["touchstart", preload],
+  ];
+  for (const [type, listener] of listeners) {
+    element.addEventListener(type, listener, { passive: true });
+  }
+  return () => {
+    stopHovering();
+    for (const [type, listener] of listeners) {
+      element.removeEventListener(type, listener);
+    }
+  };
 }
+
+// The one observer of a document's links, created on first use, and what each element it watches calls.
+let observer: IntersectionObserver | null = null;
+const inViewport = new Map<Element, () => void>();
+
+const unwatch = (element: Element): void => {
+  inViewport.delete(element);
+  observer?.unobserve(element);
+};
 
 /**
  * Calls `preload` once when `element` first enters the viewport, sharing one `IntersectionObserver`.
@@ -59,7 +203,25 @@ export function preloadOnIntent(element: Element, preload: () => void): () => vo
  * @returns A function that stops it.
  */
 export function preloadInViewport(element: Element, preload: () => void): () => void {
-  void element;
-  void preload;
-  throw new Error("not implemented");
+  observer ??= new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        const call = inViewport.get(entry.target);
+        if (entry.isIntersecting && call !== undefined) {
+          unwatch(entry.target);
+          call();
+        }
+      }
+    },
+    { rootMargin: "0px", threshold: 0 },
+  );
+  // Its own function, so stopping an earlier watch of the same element leaves a newer one, such as for a new href.
+  const call = (): void => preload();
+  inViewport.set(element, call);
+  observer.observe(element);
+  return () => {
+    if (inViewport.get(element) === call) {
+      unwatch(element);
+    }
+  };
 }

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { RouterError } from "./errors";
 import { compileRoutes } from "./match";
-import { route } from "./router";
+import { group, route } from "./route";
 import type { AnyRoute } from "./types";
 
 const leafPattern = (routes: readonly AnyRoute[], pathname: string): string | null =>
@@ -39,7 +39,10 @@ describe("compileRoutes", () => {
         route("/:user/:tab?"),
       ];
       expect(leafPattern(routes, "/@acme/site")).toBe("/:org/:repo");
-      expect(paramsOf(routes, "/@acme/site")).toEqual({ org: "acme", repo: "site" });
+      expect(paramsOf(routes, "/@acme/site")).toEqual({
+        org: "acme",
+        repo: "site",
+      });
       expect(leafPattern(routes, "/ada/site")).toBe("/:user/:tab?");
     });
 
@@ -58,7 +61,10 @@ describe("compileRoutes", () => {
           ],
         }),
       ];
-      expect(paramsOf(routes, "/teams/a/members/b")).toEqual({ team: "A", member: "b" });
+      expect(paramsOf(routes, "/teams/a/members/b")).toEqual({
+        team: "A",
+        member: "b",
+      });
       expect(seen).toEqual([{ member: "b" }]);
     });
 
@@ -80,7 +86,11 @@ describe("compileRoutes", () => {
 
     it("throws for a schema that validates asynchronously", () => {
       const schema = {
-        "~standard": { version: 1 as const, vendor: "test", validate: async () => ({ value: {} }) },
+        "~standard": {
+          version: 1 as const,
+          vendor: "test",
+          validate: async () => ({ value: {} }),
+        },
       };
       expect(() => compileRoutes([route("/notes/:id", { params: schema })]).match("/notes/1")).toThrow(
         expect.objectContaining({ code: "router.invalid_route" }),
@@ -142,7 +152,9 @@ describe("compileRoutes", () => {
 
     it("decodes params and compares static segments with the decoded path", () => {
       const routes = [route("/café/:name")];
-      expect(paramsOf(routes, "/caf%C3%A9/a%20b%2Fc")).toEqual({ name: "a b/c" });
+      expect(paramsOf(routes, "/caf%C3%A9/a%20b%2Fc")).toEqual({
+        name: "a b/c",
+      });
     });
 
     it("lets a route miss when a segment is not valid percent-encoding, so a catch-all takes it", () => {
@@ -152,7 +164,9 @@ describe("compileRoutes", () => {
     });
 
     it("exposes the rest of the path for a splat, still percent-encoded", () => {
-      expect(paramsOf([route("/files/*")], "/files/a%2Fb/c%20d")).toEqual({ "*": "a%2Fb/c%20d" });
+      expect(paramsOf([route("/files/*")], "/files/a%2Fb/c%20d")).toEqual({
+        "*": "a%2Fb/c%20d",
+      });
       expect(paramsOf([route("/files/*")], "/files")).toEqual({ "*": "" });
     });
 
@@ -188,6 +202,77 @@ describe("compileRoutes", () => {
     });
   });
 
+  describe("levels", () => {
+    const tree = () => [
+      route("/", {
+        children: (route, group) => [
+          group("auth", {
+            children: (route) => [route("/settings"), route("/billing", { children: (route) => [route("/:invoice")] })],
+          }),
+          route("/about"),
+        ],
+      }),
+      route("/users", { children: (route) => [route("/"), route("/:id")] }),
+    ];
+
+    it("adds a level for a group, without a path segment", () => {
+      const found = compileRoutes(tree()).match("/billing/7");
+      expect(found?.levels.map((level) => [level.pattern, level.path])).toEqual([
+        ["/", "/"],
+        ["(auth)", "/"],
+        ["/billing", "/billing"],
+        ["/billing/:invoice", "/billing/:invoice"],
+      ]);
+      expect({ ...found?.params }).toEqual({ invoice: "7" });
+    });
+
+    it("numbers levels by a depth-first walk, the same for the same tree", () => {
+      const table = compileRoutes(tree());
+      expect(table.levels.map((level) => [level.id, level.pattern])).toEqual([
+        [0, "/"],
+        [1, "(auth)"],
+        [2, "/settings"],
+        [3, "/billing"],
+        [4, "/billing/:invoice"],
+        [5, "/about"],
+        [6, "/users"],
+        [7, "/users"],
+        [8, "/users/:id"],
+      ]);
+      expect(compileRoutes(tree()).levels.map((level) => level.id)).toEqual(table.levels.map((level) => level.id));
+      expect(table.levels.every((level, index) => level.id === index)).toBe(true);
+    });
+
+    it("gives a route object mounted twice a level for each occurrence", () => {
+      const shared = route("/members");
+      const table = compileRoutes([
+        route("/orgs/:org", { children: () => [shared] }),
+        route("/teams/:team", { children: () => [shared] }),
+      ]);
+      const orgs = table.match("/orgs/a/members")?.levels.at(-1);
+      const teams = table.match("/teams/a/members")?.levels.at(-1);
+      expect(orgs?.route).toBe(teams?.route);
+      expect(orgs?.id).not.toBe(teams?.id);
+    });
+
+    it("lists the levels a pattern selects: a layout and its index share one", () => {
+      const table = compileRoutes(tree());
+      expect(table.levelsOf("/users").map((level) => level.id)).toEqual([6, 7]);
+      expect(table.levelsOf("(auth)").map((level) => level.id)).toEqual([1]);
+      expect(table.levelsOf("/nothing")).toEqual([]);
+    });
+
+    it("skips the branches through a skipped level, its subtree included", () => {
+      const routes = [route("/:slug", { children: (route) => [route("/"), route("/edit")] }), route("/*")];
+      const table = compileRoutes(routes);
+      expect(table.match("/a")?.levels.at(-1)?.pattern).toBe("/:slug");
+      expect(table.match("/a", new Set([0]))?.levels.at(-1)?.pattern).toBe("/*");
+      expect(table.match("/a/edit", new Set([0]))?.levels.at(-1)?.pattern).toBe("/*");
+      expect(table.match("/a", new Set([1]))?.levels.at(-1)?.pattern).toBe("/*");
+      expect(table.match("/a", new Set([0, 3]))).toBeNull();
+    });
+  });
+
   describe("validation", () => {
     const codeAndMessage = (routes: readonly AnyRoute[]): [string, string] => {
       try {
@@ -215,7 +300,13 @@ describe("compileRoutes", () => {
     });
 
     it('rejects a search function on a "/" child', () => {
-      expect(codeAndMessage([route("/users", { children: (route) => [route("/", { search: () => ({}) })] })])).toEqual([
+      expect(
+        codeAndMessage([
+          route("/users", {
+            children: (route) => [route("/", { search: () => ({}) })],
+          }),
+        ]),
+      ).toEqual([
         "router.invalid_route",
         'The "/" child of "/users" has a search function. Put it on "/users", which the "/" child shares its URL with.',
       ]);
@@ -234,6 +325,36 @@ describe("compileRoutes", () => {
     it("rejects a splat in a parent pattern", () => {
       expect(codeAndMessage([route("/files/*", { children: (route) => [route("/x")] })])[1]).toBe(
         'Route pattern "/files/*/x" is not valid: "*" may only be the last segment.',
+      );
+    });
+
+    it("rejects routes in two groups that match the same URLs", () => {
+      expect(
+        codeAndMessage([
+          group("a", { children: (route) => [route("/x")] }),
+          group("b", { children: (route) => [route("/x")] }),
+        ]),
+      ).toEqual(["router.invalid_route", 'Routes "/x" and "/x" match the same URLs.']);
+    });
+
+    it("rejects two groups of one name, anywhere in the tree", () => {
+      expect(
+        codeAndMessage([
+          group("a", { children: (route) => [route("/x")] }),
+          route("/y", {
+            children: (_route, group) => [group("a", { children: (route) => [route("/z")] })],
+          }),
+        ]),
+      ).toEqual(["router.invalid_route", 'Two groups are named "a".']);
+    });
+
+    it("rejects a group name that is not valid", () => {
+      expect(() => group("a b", { children: (route) => [route("/x")] })).toThrow(RouterError);
+    });
+
+    it("rejects children given as an array", () => {
+      expect(() => route("/a", { children: [route("/b")] } as never)).toThrow(
+        'The children of route "/a" must be a function of route and group, such as (route) => [route("/a")], not an array.',
       );
     });
 

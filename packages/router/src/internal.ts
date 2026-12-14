@@ -190,7 +190,11 @@ export interface Turn {
 /** A `load` result a server rendered, as hydration hands it to the cache. */
 export interface SeededSlot {
   readonly level: number;
-  /** How it settled on the server, or `null` for a promise still streaming. */
+  /**
+   * The plain value or synchronous throw of a `load` that did not return a promise; `null` for a `load` that returned a
+   * promise, which the cache seeds as a pending promise. A promise whose record already arrived is seeded with `null`
+   * and settled with `settle` straight after, so its `data` stays a promise.
+   */
   readonly outcome: SlotOutcome | null;
   /** What it read on the server, or `null` for a pending one, which depends on everything. */
   readonly reads: SlotReads | null;
@@ -224,8 +228,11 @@ export interface LoadCache {
   invalidate(filter: ((match: RouteMatch) => boolean) | null, held: readonly RouteMatch[]): void;
   /** Binds slots a server rendered to the matches of the first state. */
   seed(request: ChainRequest, seeds: readonly SeededSlot[]): readonly (SlotView | null)[];
-  /** Settles a seeded slot that was pending when its late record arrives; ignored for a superseded slot. */
-  settle(slot: SlotView, outcome: SlotOutcome, reads: SlotReads): void;
+  /**
+   * Settles a seeded slot that was pending when its late record arrives; ignored for a superseded slot. `null` is a
+   * late `skip` record: the slot's `load` runs again in the browser, and so do the slots that depend on it.
+   */
+  settle(slot: SlotView, outcome: SlotOutcome | null, reads: SlotReads): void;
   /** Every slot the cache holds, for an inspection snapshot. */
   slots(): readonly {
     readonly slot: SlotView;
