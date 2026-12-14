@@ -110,6 +110,8 @@ As a proposed margin, flag a trade as worth review only when the one-time saving
 
 ## Current evidence and limits
 
+The [signup experiment](../../packages/optimizer/src/schema-experiment.test.ts) runs only in the optimizer tests. It replaces generic object traversal for the two fixed signup fixtures while keeping the individual validators. With Rolldown 1.4.0, one signup measured 13,548 minified bytes originally, 10,542 after specializing the leaves and 9,325 after specializing the whole schema. Ten signups measured 14,018, 11,012 and 9,795 bytes respectively. Identical builds exceeded the 2% noise limit on both valid and invalid Node workloads. These results support a size comparison only. Application builds and published Validation code remain unchanged.
+
 Within one entry and invocation, the optimizer reuses completed timing observations when the fixture index and both emitted bundle hashes match. Browser reuse requires the same ordered suite. Each comparison carries its own size deltas. A different bundle, failed measurement or new invocation requires fresh trials.
 
 [Running the command](../tooling.md#package-optimization) describes the isolated snapshots. The private package also accepts two sets of built files without a workspace. A package can export `fixtures` from `optimize.mjs`. Each fixture names an entry, ordered imports, a synthetic scenario and its budget. The same setup, operation and result checks run on both emitted versions. A changed fixture first runs 30 pairs of the original against itself, then 30 pairs against the alternative. The default Node run uses a fresh process per observation with the compile cache disabled. It checks an identical bundle once and skips the timing comparison.
