@@ -1,6 +1,8 @@
 import { createBlocking } from "./blocking";
 import { isEqual } from "./equal";
 import { RouterError } from "./errors";
+import { createInspector } from "./inspect";
+import { setInternals } from "./internal";
 import { createLoadCache } from "./loads";
 import { compileRoutes, type BranchMatch, type Level } from "./match";
 import { buildPathname, parsePattern } from "./pattern";
@@ -11,17 +13,22 @@ import type {
   BlockedNavigation,
   CreateRouterOptions,
   NavigationKind,
+  HookContext,
   RegisteredContext,
-  RouteContext,
   RouteHooks,
   RouteMatch,
   Router,
   RouterListener,
   RouterLocation,
+  RouterNavigation,
   RouterState,
 } from "./types";
 
-export { Redirect, redirect, route } from "./route";
+export { group, Redirect, redirect, route } from "./route";
+
+const notImplemented = (): never => {
+  throw new Error("not implemented");
+};
 
 // A pathname as matching reads it: without a trailing slash, so `/users/` and `/users` are the same page.
 const appPath = (pathname: string): string => (pathname.length > 1 ? pathname.replace(/\/$/, "") : pathname);
@@ -111,11 +118,11 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
 ): Router<Routes> {
   const basePath = normalizeBasePath(options.basePath ?? "");
   const table = compileRoutes(options.routes);
-  const getNavigation = (): Navigation | undefined =>
-    options.navigation ?? (globalThis as { navigation?: Navigation }).navigation;
+  const getNavigation = (): RouterNavigation | undefined =>
+    options.navigation ?? (globalThis as { navigation?: RouterNavigation }).navigation;
 
   const listeners = new Set<RouterListener>();
-  let state: RouterState = { location: null, matches: [], blocked: null };
+  let state: RouterState = { location: null, matches: [], pending: null, background: null, blocked: null };
   let starts = 0;
   // The URL of the navigation being intercepted, whose handler sets the state, so the entry change it
   // causes does not set it a second time without waiting for listeners.
@@ -136,7 +143,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
   // The state of the current history entry, which the location of the page on screen carries.
   const entryState = (): unknown => getNavigation()?.currentEntry?.getState();
 
-  const toLocation = (url: URL, state?: unknown): RouterLocation | null => {
+  const toLocation = (url: URL, state?: unknown, key = ""): RouterLocation | null => {
     let pathname = url.pathname;
     if (basePath !== "") {
       if (pathname === basePath) {
@@ -147,7 +154,14 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
         return null;
       }
     }
-    return { url, pathname, searchParams: url.searchParams, hash: url.hash, state };
+    return {
+      url,
+      pathname,
+      searchParams: url.searchParams,
+      hash: url.hash,
+      state: state as RouterLocation["state"],
+      key,
+    };
   };
 
   const contextOf = (
@@ -155,7 +169,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     found: BranchMatch,
     index: number,
     signal: AbortSignal,
-  ): RouteContext => ({
+  ): HookContext => ({
     location,
     params: found.params,
     signal,
@@ -208,6 +222,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
         get data() {
           return loads.read(match);
         },
+        action: undefined,
       } as RouteMatch;
       const shown = previous[index];
       const isSame = shown?.pattern === level.pattern;
@@ -260,7 +275,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     if (isSame && !isHidden && !isRefresh) {
       return false;
     }
-    const location = toLocation(url, entryState());
+    const location = toLocation(url, entryState(), key ?? "");
     const found = location === null ? null : table.match(location.pathname);
     // A route with a `guard` shows only once the guard let its page through, so nothing it guards
     // renders first, not even before `start()`.
@@ -286,7 +301,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     });
     shownKey = key;
     shownId = id;
-    state = { location, matches, blocked: null };
+    state = { location, matches, pending: null, background: null, blocked: null };
     return true;
   };
 
@@ -337,7 +352,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     entering = controller;
     navigationSignal?.addEventListener("abort", () => controller.abort(), { once: true });
     const { signal } = controller;
-    const location = toLocation(url, entryState());
+    const location = toLocation(url, entryState(), getNavigation()?.currentEntry?.key ?? "");
     const found = location === null ? null : table.match(location.pathname);
     if (location !== null && found !== null) {
       if (pageOf(url) !== allowed) {
@@ -409,7 +424,11 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
   };
 
   // Sends a held navigation again, with an `info` that passes the blockers.
-  const replayOf = (event: NavigateEvent, url: URL, navigation: Navigation): ((info: object) => Promise<boolean>) => {
+  const replayOf = (
+    event: NavigateEvent,
+    url: URL,
+    navigation: RouterNavigation,
+  ): ((info: object) => Promise<boolean>) => {
     const { navigationType, destination } = event;
     const isSoftReload = isSoftReloadEvent(event);
     return async (info) => {
@@ -504,7 +523,8 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
 
   const href = (to: string, target: TargetInput = {}): string => {
     const segments = table.segmentsOf.get(to) ?? parseTarget(to);
-    const pathname = buildPathname(to, segments, target.params ?? {});
+    const params = typeof target.params === "function" ? notImplemented() : target.params;
+    const pathname = buildPathname(to, segments, params ?? {});
     // The route the URL opens, which decides its defaults: an optional param left out, such as in
     // `/list/:id?`, can open another route, such as `/list`. Without search values, no route is needed.
     const levels = target.search === undefined ? [] : (table.match(pathname)?.levels ?? []);
@@ -612,14 +632,21 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
       return settle(navigation.reload({ info }));
     },
 
-    async invalidate() {
+    async invalidate(filter?: unknown) {
+      if (filter !== undefined) {
+        notImplemented();
+      }
       loads.invalidate(state.matches);
       return router.reload();
     },
 
     href: href as Router<Routes>["href"],
 
-    preload(to: string, target?: TargetInput) {
+    preload(to: string | URL, target?: TargetInput) {
+      if (to instanceof URL) {
+        notImplemented();
+        return;
+      }
       const url = new URL(href(to, target), currentUrl() ?? LOCAL_ORIGIN);
       const location = toLocation(url);
       const found = location === null ? null : table.match(location.pathname);
@@ -642,12 +669,26 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
         searchParams: url.searchParams,
         hash: url.hash,
         state: undefined,
+        key: "",
       };
       return toMatches(table.match(url.pathname), location);
     },
 
     block: blocking.block,
+
+    load: notImplemented,
+
+    inspect: notImplemented,
   } as Router<Routes>;
+
+  setInternals(router, {
+    table,
+    serialize: options.serialize ?? JSON,
+    inspector: createInspector(),
+    codec: notImplemented,
+    render: () => null,
+    snapshot: notImplemented,
+  });
 
   return router;
 }

@@ -1,0 +1,329 @@
+// Interfaces shared across the router's modules, fixed by the contract so each module's owner can change its
+// implementation without changing another module. Nothing here is exported by the package.
+import { RouterError } from "./errors";
+import type { GuardReason, InspectEvent, Inspector } from "./inspect";
+import type { Segment } from "./pattern";
+import type { Redirect } from "./route";
+import type { AnyRoute, AnyRouter, RouteMatch, RouterLocation, RouterState } from "./types";
+
+// --- Route table (`match.ts`) ---
+
+/**
+ * One occurrence of a route or group in the compiled tree. A route object mounted twice, such as under two prefixes,
+ * has two levels, told apart by `id`.
+ */
+export interface Level {
+  readonly route: AnyRoute;
+  /** The full path pattern, such as `"/users/:id"`; a group's is its parent's, or `"/"` at the top. */
+  readonly path: string;
+  /** The key hooks and `invalidate` select the level by: the full path pattern, or `"(name)"` for a group. */
+  readonly pattern: string;
+  /** The level's index in a depth-first walk of the tree, stable for the same tree, which every cache keys by. */
+  readonly id: number;
+}
+
+/** A URL matched to a branch of the tree. */
+export interface BranchMatch {
+  /** The branch, from the root route to the leaf. */
+  readonly levels: readonly Level[];
+  /** Percent-decoded params, as each route's `params` parsed them. */
+  readonly params: Readonly<Record<string, unknown>>;
+}
+
+/** Everything a router needs from its route tree, compiled once. */
+export interface RouteTable {
+  /**
+   * Matches a pathname, relative to `basePath`.
+   *
+   * @param skip - Level ids whose branches are not considered, such as the levels whose guards threw `notFound()`.
+   * @returns The best branch, or `null` when none matches.
+   */
+  match(pathname: string, skip?: ReadonlySet<number>): BranchMatch | null;
+  /** Every level, indexed by id. */
+  readonly levels: readonly Level[];
+  /** The levels a pattern selects, such as a layout and its `"/"` index, which share one; empty when none. */
+  levelsOf(pattern: string): readonly Level[];
+  /** Parsed segments of every full path pattern, layouts included. */
+  readonly segmentsOf: ReadonlyMap<string, readonly Segment[]>;
+}
+
+// --- Read tracking (`tracking.ts`) ---
+
+/** What a hook read of its context, which decides whether a change of its inputs asks it again. */
+export interface ReadSet {
+  /** The param keys read, or `"all"` when they were enumerated. */
+  readonly params: ReadonlySet<string> | "all";
+  /** The search keys read, with `in` and descriptors included, or `"all"` when they were enumerated. */
+  readonly search: ReadonlySet<string> | "all";
+  /** Whether `location` was read, which stands for the whole URL and the entry's state. */
+  readonly location: boolean;
+}
+
+/** The inputs a hook of one level saw, kept to compare with the next navigation's. */
+export interface HookInputs {
+  /** The params of the whole match. */
+  readonly params: Readonly<Record<string, unknown>>;
+  /** The search values of the level and its parents, parsed on first read. */
+  readonly search: () => object;
+  readonly location: RouterLocation;
+}
+
+/** What a `load` read, as hydration records it. */
+export interface SlotReads {
+  readonly reads: ReadSet;
+  /** Whether it read `parent`. */
+  readonly readsParent: boolean;
+}
+
+// --- Guards (`guards.ts`) ---
+
+/** What a guard that passed read and saw, for deciding whether the next navigation asks it again. */
+export interface GuardRecord {
+  /** The compiled level id. */
+  readonly level: number;
+  readonly inputs: HookInputs;
+  readonly reads: ReadSet;
+}
+
+/** The records of the guarded levels of a page, one per level, parents first. */
+export interface GuardBook {
+  readonly records: readonly GuardRecord[];
+}
+
+/** How the guards of a branch answered. */
+export type GuardOutcome =
+  | { readonly type: "pass"; readonly book: GuardBook }
+  | { readonly type: "redirect"; readonly redirect: Redirect }
+  /**
+   * A guard threw `notFound()`: the router matches again with `levelId` skipped, passing `passed` back, the records of
+   * the levels above it that passed in this navigation, so an unchanged one is not asked again.
+   */
+  | { readonly type: "notFound"; readonly levelId: number; readonly passed: GuardBook }
+  | { readonly type: "error"; readonly error: unknown };
+
+/** What `runGuards` needs to ask the guards of a branch. */
+export interface RunGuardsInput {
+  readonly levels: readonly Level[];
+  /** The inputs of the level at `index`. */
+  readonly inputsOf: (index: number) => HookInputs;
+  /** The book of the page on screen, or `null` when there is none, such as before the first navigation. */
+  readonly book: GuardBook | null;
+  /** Records that passed earlier in this navigation, before a `notFound()` fall-through, or `null`. */
+  readonly passed: GuardBook | null;
+  /** The reason every guard runs, such as `"traverse"`, or `null` to ask only those whose inputs changed. */
+  readonly force: GuardReason | null;
+  /** The value of `createRouter({ context })`. */
+  readonly context: unknown;
+  readonly signal: AbortSignal;
+  /** The id of the navigation, for inspection events. */
+  readonly navigation: number;
+  readonly inspector: Inspector;
+}
+
+// --- Load cache (`loads.ts`) ---
+
+/**
+ * How a navigation treats kept `load` results: `navigate` reuses what still holds, `refresh` (the page on screen
+ * again, `reload()`) and `action` (after a submission) reuse nothing, and `invalidate` reruns only what
+ * `invalidate()` marked and what depends on it.
+ */
+export type LoadMode = "navigate" | "refresh" | "invalidate" | "action";
+
+/** How a `load` settled: its value, or the error it threw or its promise rejected with. */
+export type SlotOutcome =
+  | { readonly ok: true; readonly value: unknown }
+  | { readonly ok: false; readonly error: unknown };
+
+/** A `load` result as the router, hydration, and inspection see it. */
+export interface SlotView {
+  /** Unique for the router's lifetime, so two loads of one page are told apart. */
+  readonly id: number;
+  /** The compiled level id. */
+  readonly level: number;
+  /** The pathname and query of the page it was loaded for. */
+  readonly page: string;
+  /** The slot of the nearest ancestor with a `load`, which `parent` read, or `null`. */
+  readonly parent: SlotView | null;
+  /** Pending until a promise settles; `value` for a result `load` returned as is. */
+  status(): "pending" | "fulfilled" | "rejected" | "value";
+  /** Whether `load` returned a promise, which is the only kind of result that streams. */
+  isPromise(): boolean;
+  /** How it settled, or `null` while pending or before it ran. */
+  outcome(): SlotOutcome | null;
+  /** When it settled, in `performance.now()` time, or `null`. */
+  settledAt(): number | null;
+  /** What it read so far: a pending one reads everything. */
+  reads(): SlotReads;
+  /** Settles with the outcome once the result has settled, never rejecting. */
+  settled(): Promise<SlotOutcome>;
+}
+
+/** A branch whose `load` results a navigation, a preload, or `router.load` binds. */
+export interface ChainRequest {
+  readonly location: RouterLocation;
+  readonly found: BranchMatch;
+  /** The matches whose `data` getters read the slots, one per level of `found`. */
+  readonly matches: readonly RouteMatch[];
+  readonly mode: LoadMode;
+  /** The id of the navigation, for inspection events, or 0. */
+  readonly navigation: number;
+}
+
+/** How the state moves from one page to the next, as the kept results depend on it. */
+export interface Turn {
+  /** The foreground chain shown before. */
+  readonly previous: readonly RouteMatch[];
+  /** The foreground chain shown next. */
+  readonly next: readonly RouteMatch[];
+  /** The chain kept behind the next one, such as under a modal, whose slots stay held. */
+  readonly background: readonly RouteMatch[];
+  /** The key of the history entry shown before, whose finished results stay with it when it is left. */
+  readonly from: string | null;
+  /** The key of the history entry shown next. */
+  readonly to: string | null;
+  readonly mode: LoadMode;
+  /** The keys of the entries still in the history, or `null` when unknown. */
+  readonly live: (() => ReadonlySet<string>) | null;
+  readonly navigation: number;
+}
+
+/** A `load` result a server rendered, as hydration hands it to the cache. */
+export interface SeededSlot {
+  readonly level: number;
+  /** How it settled on the server, or `null` for a promise still streaming. */
+  readonly outcome: SlotOutcome | null;
+  /** What it read on the server, or `null` for a pending one, which depends on everything. */
+  readonly reads: SlotReads | null;
+}
+
+/** The results of `load` hooks: for the pages on screen, the pages in the history, and the pages links preloaded. */
+export interface LoadCache {
+  /**
+   * Binds the slots of a chain about to show, parents first in one synchronous pass: per level, the slot shown, the
+   * slot kept with the destination's entry, then its preload, each when it still holds for the new inputs, its
+   * parent, its age, and the mode; or else a new slot, which runs when started or first read.
+   *
+   * @param kept - The key of the destination's history entry, whose kept slots it may take, or `null`.
+   * @returns The slot of each level, or `null` for a level without `load`.
+   */
+  bind(request: ChainRequest, kept: string | null): readonly (SlotView | null)[];
+  /** Starts every bound slot of `matches` that has not run, parents first. */
+  start(matches: readonly RouteMatch[]): void;
+  /** What a match's `load` returned, run on first read, parents first; throws its error. */
+  read(match: RouteMatch): unknown;
+  /** The slot bound to a match, or `null`. */
+  slotOf(match: RouteMatch): SlotView | null;
+  /** Moves ownership after a commit: stashes the left page's finished slots, and aborts what no page holds. */
+  turn(turn: Turn): void;
+  /** Starts the slots of a page a link points at, kept for a navigation to it. */
+  preload(request: ChainRequest, held: readonly RouteMatch[]): void;
+  /**
+   * Drops the kept slots the filter selects and marks the selected slots on screen and behind it stale, so the next
+   * `invalidate` mode navigation reruns them and what depends on them. `null` selects every slot.
+   */
+  invalidate(filter: ((match: RouteMatch) => boolean) | null, held: readonly RouteMatch[]): void;
+  /** Binds slots a server rendered to the matches of the first state. */
+  seed(request: ChainRequest, seeds: readonly SeededSlot[]): readonly (SlotView | null)[];
+  /** Settles a seeded slot that was pending when its late record arrives; ignored for a superseded slot. */
+  settle(slot: SlotView, outcome: SlotOutcome, reads: SlotReads): void;
+  /** Every slot the cache holds, for an inspection snapshot. */
+  slots(): readonly {
+    readonly slot: SlotView;
+    readonly where: "screen" | "history" | "preload" | "background";
+    readonly key: string | null;
+  }[];
+  /** Aborts and drops everything, such as when the router stops. */
+  clear(): void;
+}
+
+// --- URLs (`navigation-base.ts`, `history-navigation.ts`, `link.ts`) ---
+
+/**
+ * Converts between the app URLs the router works with and the hrefs the document holds, which differ in hash mode,
+ * where `#/users` in the document is `/users` to the router.
+ */
+export interface UrlCodec {
+  /** The document href of an app URL. */
+  toHref(appUrl: URL): string;
+  /** The app URL of a document href, resolved against the document's base, or `null` when it is not one of the app's. */
+  fromHref(href: string): URL | null;
+}
+
+/** The key under which a navigation object carries its {@link UrlCodec}. */
+export const URLS: unique symbol = Symbol.for("@codenhub/router.urls");
+
+/** The codec of a navigation: its own, or one that keeps URLs as they are, resolved against `base`. */
+export const codecOf = (navigation: object | null, base: string): UrlCodec => {
+  const own = (navigation as { readonly [URLS]?: UrlCodec } | null)?.[URLS];
+  return (
+    own ?? {
+      toHref: (url) => url.href,
+      fromHref: (href) => {
+        try {
+          return new URL(href, base);
+        } catch {
+          return null;
+        }
+      },
+    }
+  );
+};
+
+// --- Router internals ---
+
+/** How `load` results are turned into text and back for a page a server rendered. */
+export interface Serializer {
+  stringify(value: unknown): string;
+  parse(text: string): unknown;
+}
+
+/** What a render by `router.load` holds, for the hydration script and the streamed load scripts. */
+export interface RenderSnapshot {
+  /** The render's id, which its load scripts carry. */
+  readonly stream: string;
+  readonly state: RouterState;
+  /** The matched URL's href. */
+  readonly href: string;
+  /** The compiled level ids of the branch shown. */
+  readonly levels: readonly number[];
+  /** The level ids the guards' `notFound()` skipped. */
+  readonly skip: readonly number[];
+  readonly guards: GuardBook;
+  /** The slot of each level of the branch, or `null` for a level without `load`. */
+  readonly slots: readonly (SlotView | null)[];
+  /** The submission's action result, or `null`. */
+  readonly action: { readonly level: number; readonly outcome: SlotOutcome } | null;
+}
+
+/** What the router's other modules and entries need from a router that its public interface does not offer. */
+export interface RouterInternals {
+  readonly table: RouteTable;
+  readonly serialize: Serializer;
+  readonly inspector: Inspector;
+  /** The codec of the router's navigation, or of the server's request URL. */
+  codec(): UrlCodec;
+  /** The render of the last `router.load`, or `null`. */
+  render(): RenderSnapshot | null;
+  /** A fresh inspection snapshot, as `inspect()` sends first. */
+  snapshot(): Extract<InspectEvent, { type: "snapshot" }>;
+}
+
+const internalsOf = new WeakMap<object, RouterInternals>();
+
+/** Attaches internals to a router, once, as `createRouter` does. */
+export const setInternals = (router: AnyRouter, internals: RouterInternals): void => {
+  internalsOf.set(router, internals);
+};
+
+/**
+ * The internals of a router.
+ *
+ * @throws {RouterError} `router.invalid_target` when `router` was not created by `createRouter`.
+ */
+export const getInternals = (router: AnyRouter): RouterInternals => {
+  const internals = internalsOf.get(router);
+  if (internals === undefined) {
+    throw new RouterError("router.invalid_target", "The router was not created by createRouter.");
+  }
+  return internals;
+};

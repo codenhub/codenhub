@@ -1,15 +1,39 @@
-import { describe, expectTypeOf, it } from "vitest";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
+import ts from "typescript";
+import { afterAll, describe, expect, expectTypeOf, it } from "vitest";
+
+import type { HookContext, LoadResult, NavigateOptions, RegisteredState, RouterLocation } from "./index";
+// @ts-expect-error -- Renamed `HookContext`.
+import type { RouteContext } from "./index";
+// @ts-expect-error -- Internal.
+import type { StandardResult } from "./index";
+// @ts-expect-error -- Internal.
+import type { TargetArgs } from "./index";
+// @ts-expect-error -- Internal.
+import type { PathParamsInput as InternalPathParamsInput } from "./index";
 import type { PathParams, PathParamsInput } from "./pattern";
+import { group } from "./route";
 import { createRouter, redirect, route } from "./router";
-import type { AnyRouter, RouteData, RouteParams, RoutePattern, RouteSearch, RouteTarget, TargetOptions } from "./types";
+import type {
+  AnyRouter,
+  RouteAction,
+  RouteData,
+  RouteParams,
+  RoutePattern,
+  RouteSearch,
+  RouteTarget,
+  TargetOptions,
+} from "./types";
 
 const router = createRouter({
   routes: [
     route("/"),
     route("/users", {
       search: (params) => ({ q: params.get("q") ?? "" }),
-      children: [
+      children: (route) => [
         route("/"),
         route("/:id", {
           search: (params) => ({ tab: params.get("tab") === "posts" ? ("posts" as const) : ("profile" as const) }),
@@ -70,7 +94,10 @@ describe("route types", () => {
 
   it('accepts as a target only patterns a URL can match, not a layout without a "/" child', () => {
     const layouts = createRouter({
-      routes: [route("/settings", { children: [route("/profile")] }), route("/users", { children: [route("/")] })],
+      routes: [
+        route("/settings", { children: (route) => [route("/profile")] }),
+        route("/users", { children: (route) => [route("/")] }),
+      ],
     });
     expectTypeOf<RouteTarget<typeof layouts>>().toEqualTypeOf<"/settings/profile" | "/users">();
     expectTypeOf<RoutePattern<typeof layouts>>().toEqualTypeOf<"/settings" | "/settings/profile" | "/users">();
@@ -155,7 +182,9 @@ describe("route types", () => {
   });
 
   it("infers the route from the pattern alone, not from the params given", () => {
-    const mixed = createRouter({ routes: [route("/", { children: [route("/users/:id"), route("/files/*")] })] });
+    const mixed = createRouter({
+      routes: [route("/", { children: (route) => [route("/users/:id"), route("/files/*")] })],
+    });
     expectTypeOf(mixed.href("/files/*", { params: { "*": "a/b" } })).toEqualTypeOf<string>();
     const link = <P extends RouteTarget<typeof mixed>>(_props: TargetOptions<typeof mixed, P> & { to: P }): void => {};
     link({ to: "/files/*", params: { "*": "a/b" } });
@@ -188,7 +217,7 @@ describe("route types", () => {
       routes: [
         route("/p", {
           search: (query) => ({ page: Number(query.get("page") ?? "1"), keep: query.has("keep") }),
-          children: [route("/c", { search: (query) => ({ page: query.get("page") ?? "" }) })],
+          children: (route) => [route("/c", { search: (query) => ({ page: query.get("page") ?? "" }) })],
         }),
       ],
     });
@@ -208,7 +237,7 @@ describe("route types", () => {
             expectTypeOf(signal).toEqualTypeOf<AbortSignal>();
             return Promise.resolve([search.q]);
           },
-          children: [route("/:id", { load: ({ params }) => ({ id: params.id }) })],
+          children: (route) => [route("/:id", { load: ({ params }) => ({ id: params.id }) })],
         }),
         route("/about"),
       ],
@@ -223,7 +252,7 @@ describe("route types", () => {
       routes: [
         route("/teams/:team", {
           params: ({ team }) => (team === "" ? null : { team: team as `@${string}` }),
-          children: [
+          children: (route) => [
             route("/notes/:id/:from?", {
               params: ({ id, from }) => ({ id: Number(id), from: from === undefined ? undefined : new Date(from) }),
               load: ({ params }) => {
@@ -305,9 +334,307 @@ describe("search value literals", () => {
 describe("layout data", () => {
   it("types a layout's data by the level that loads, whatever its index route", () => {
     const layout = createRouter({
-      routes: [route("/notes/:id", { load: () => Promise.resolve(1), children: [route("/"), route("/edit")] })],
+      routes: [
+        route("/notes/:id", { load: () => Promise.resolve(1), children: (route) => [route("/"), route("/edit")] }),
+      ],
     });
     expectTypeOf<RouteData<typeof layout, "/notes/:id">>().toEqualTypeOf<Promise<number>>();
     expectTypeOf<RouteData<typeof layout, "/notes/:id/edit">>().toEqualTypeOf<undefined>();
+  });
+});
+
+describe("parent data", () => {
+  it("types `parent` as the nearest ancestor's load result, through a layout without one and through a group", () => {
+    createRouter({
+      routes: [
+        route("/orgs/:org", {
+          load: () => ({ org: 1 }),
+          children: (route, group) => [
+            route("/team", {
+              children: (route) => [
+                route("/members", {
+                  load: ({ parent }) => {
+                    expectTypeOf(parent).toEqualTypeOf<{ org: number }>();
+                  },
+                }),
+              ],
+            }),
+            group("admin", {
+              load: ({ parent }) => {
+                expectTypeOf(parent).toEqualTypeOf<{ org: number }>();
+              },
+              children: (route) => [route("/settings")],
+            }),
+            group("billing", {
+              children: (route) => [
+                route("/invoices", {
+                  load: ({ parent }) => {
+                    expectTypeOf(parent).toEqualTypeOf<{ org: number }>();
+                  },
+                }),
+              ],
+            }),
+            group("plans", {
+              load: () => "plans" as const,
+              children: (route) => [
+                route("/compare", {
+                  load: ({ parent }) => {
+                    expectTypeOf(parent).toEqualTypeOf<"plans">();
+                  },
+                }),
+              ],
+            }),
+            route("/archive", {
+              load: () => undefined,
+              children: (route) => [
+                route("/old", {
+                  load: ({ parent }) => {
+                    expectTypeOf(parent).toEqualTypeOf<undefined>();
+                  },
+                }),
+              ],
+            }),
+          ],
+        }),
+        route("/top", {
+          load: ({ parent }) => {
+            expectTypeOf(parent).toEqualTypeOf<undefined>();
+          },
+        }),
+      ],
+    });
+  });
+
+  it("rejects a `load` that takes its context after `children`, whose `parent` it cannot type", () => {
+    const rejected = (): void => {
+      route("/orgs/:org", {
+        load: () => 1,
+        children: (route) => [
+          route("/projects", {
+            children: (route) => [
+              route("/:id", {
+                load: ({ parent }) => {
+                  // The grandparent's: checking `children` first fixed `/projects` as having no `load`.
+                  expectTypeOf(parent).toEqualTypeOf<number>();
+                },
+              }),
+            ],
+            // @ts-expect-error -- Not assignable to `(context) => WriteLoadBeforeChildren`.
+            load: ({ signal }) => (signal.aborted ? "aborted" : "projects"),
+          }),
+        ],
+      });
+      // Without the context, `load` is inferred before `children` whatever their order.
+      route("/teams", {
+        children: (route) => [
+          route("/:id", {
+            load: ({ parent }) => {
+              expectTypeOf(parent).toEqualTypeOf<string>();
+            },
+          }),
+        ],
+        load: () => "teams",
+      });
+    };
+    expectTypeOf(rejected).toBeFunction();
+  });
+});
+
+describe("groups", () => {
+  const grouped = createRouter({
+    routes: [
+      route("/orgs/:org", {
+        search: (query) => ({ q: query.get("q") ?? "" }),
+        children: (route, group) => [
+          route("/"),
+          group("auth", {
+            guard: ({ params, search }) => {
+              expectTypeOf(params.org).toEqualTypeOf<string>();
+              expectTypeOf(search).toEqualTypeOf<{ readonly q: string }>();
+            },
+            children: (route) => [
+              route("/settings", {
+                load: ({ params, search }) => {
+                  expectTypeOf(params.org).toEqualTypeOf<string>();
+                  expectTypeOf(search.q).toEqualTypeOf<string>();
+                  return params.org;
+                },
+              }),
+            ],
+          }),
+        ],
+      }),
+      group("public", { children: (route) => [route("/about")] }),
+    ],
+  });
+  type Grouped = typeof grouped;
+
+  it("names a group `(name)` among the patterns, never among the targets", () => {
+    expectTypeOf<RoutePattern<Grouped>>().toEqualTypeOf<
+      "/orgs/:org" | "(auth)" | "/orgs/:org/settings" | "(public)" | "/about"
+    >();
+    expectTypeOf<RouteTarget<Grouped>>().toEqualTypeOf<"/orgs/:org" | "/orgs/:org/settings" | "/about">();
+    const rejected = (): void => {
+      // @ts-expect-error -- A group is not a link target.
+      grouped.href("(auth)");
+    };
+    expectTypeOf(rejected).toBeFunction();
+  });
+
+  it("gives a group's children its parent's prefix and params, and the group its parent's", () => {
+    expectTypeOf<RouteParams<Grouped, "(auth)">>().toEqualTypeOf<{ readonly org: string }>();
+    expectTypeOf<RouteSearch<Grouped, "(auth)">>().toEqualTypeOf<{ readonly q: string }>();
+    expectTypeOf<RouteParams<Grouped, "/orgs/:org/settings">>().toEqualTypeOf<{ readonly org: string }>();
+    expectTypeOf<RouteData<Grouped, "/orgs/:org/settings">>().toEqualTypeOf<string>();
+    expectTypeOf(grouped.href("/orgs/:org/settings", { params: { org: "a" } })).toEqualTypeOf<string>();
+  });
+
+  it("takes no URL options on a group, and requires its children", () => {
+    const rejected = (): void => {
+      // @ts-expect-error -- A group owns no URL, so it has no search values.
+      group("a", { search: (query: URLSearchParams) => ({ q: query.get("q") }), children: () => [] });
+      // @ts-expect-error -- A group must have children.
+      group("b", {});
+    };
+    expectTypeOf(rejected).toBeFunction();
+  });
+});
+
+describe("contract", () => {
+  it("rejects `children` given as a list", () => {
+    const rejected = (): void => {
+      // @ts-expect-error -- `children` is a function of `route`.
+      route("/a", { children: [route("/b")] });
+    };
+    expectTypeOf(rejected).toBeFunction();
+  });
+
+  it("types a route's action result, awaited", () => {
+    const acting = createRouter({
+      routes: [route("/notes", { action: async ({ formData }) => ({ saved: formData.has("title") }) }), route("/")],
+    });
+    expectTypeOf<RouteAction<typeof acting, "/notes">>().toEqualTypeOf<{ saved: boolean } | undefined>();
+    expectTypeOf<RouteAction<typeof acting, "/">>().toEqualTypeOf<undefined>();
+  });
+
+  it("gives `state` and `location.state` the registered state type", () => {
+    expectTypeOf<NavigateOptions<typeof router, "/">["state"]>().toEqualTypeOf<RegisteredState | undefined>();
+    expectTypeOf<RouterLocation["state"]>().toEqualTypeOf<RegisteredState | undefined>();
+  });
+
+  it("types function params by the target's current params, and checks what they return", () => {
+    const update = (): void => {
+      router.href("/users/:id", {
+        params: (current) => {
+          expectTypeOf(current).toEqualTypeOf<Partial<RouteParams<AppRouter, "/users/:id">>>();
+          return { id: 2 };
+        },
+      });
+      // @ts-expect-error -- `id` is required.
+      router.href("/users/:id", { params: () => ({}) });
+      // @ts-expect-error -- `id` is required.
+      router.href("/users/:id", {});
+    };
+    expectTypeOf(update).toBeFunction();
+  });
+
+  it("keeps a page behind a navigation, the one on screen or a location", () => {
+    const navigate = (location: RouterLocation): void => {
+      void router.navigate("/users", { background: true });
+      void router.navigate("/users", { background: location });
+      // @ts-expect-error -- `true` or a location.
+      void router.navigate("/users", { background: false });
+    };
+    expectTypeOf(navigate).toBeFunction();
+  });
+
+  it("loads a URL into a result, and invalidates by pattern or predicate", () => {
+    expectTypeOf(router.load).returns.toEqualTypeOf<Promise<LoadResult>>();
+    const invalidate = (): void => {
+      void router.invalidate("/users");
+      void router.invalidate((match) => match.pattern === "/users");
+      // @ts-expect-error -- Not a route of this router.
+      void router.invalidate("/user");
+    };
+    expectTypeOf(invalidate).toBeFunction();
+  });
+
+  it("exports the hook context, and not the internal or renamed types", () => {
+    expectTypeOf<HookContext["signal"]>().toEqualTypeOf<AbortSignal>();
+    expectTypeOf<
+      [RouteContext, StandardResult<unknown>, TargetArgs<object, "/">, InternalPathParamsInput]
+    >().toBeArray();
+  });
+});
+
+// Inside the package, so the fixture resolves React's and vitest's types as the package's own files do.
+const cache = fileURLToPath(new URL("../node_modules/.cache", import.meta.url));
+mkdirSync(cache, { recursive: true });
+const directory = mkdtempSync(join(cache, "router-registered-"));
+
+afterAll(() => {
+  rmSync(directory, { recursive: true, force: true });
+});
+
+// A registered router changes the types of every file in a program, so it is checked in a program of its own.
+const registered = (router: string, react: string): string => `import { expectTypeOf } from "vitest";
+import { createRouter, route, type RouterLocation } from ${JSON.stringify(router)};
+import { Link, useNavigate, useRoute } from ${JSON.stringify(react)};
+
+export const router = createRouter({
+  routes: [
+    route("/", {
+      children: (route, group) => [
+        route("/notes", { action: async () => ({ saved: true }) }),
+        group("auth", { children: (route) => [route("/settings")] }),
+      ],
+    }),
+  ],
+});
+
+declare module ${JSON.stringify(router)} {
+  interface Register {
+    router: typeof router;
+    state: { readonly modal: boolean };
+  }
+}
+
+export const Notes = () => {
+  const { action } = useRoute("/notes");
+  expectTypeOf(action).toEqualTypeOf<{ saved: boolean } | undefined>();
+  const navigate = useNavigate();
+  void navigate("/settings", { state: { modal: true } });
+  // @ts-expect-error -- Not the registered state.
+  void navigate("/settings", { state: { modal: "yes" } });
+  const location = router.getState().location as RouterLocation;
+  expectTypeOf(location.state).toEqualTypeOf<{ readonly modal: boolean } | undefined>();
+  return (
+    <>
+      <Link to="/settings" state={{ modal: false }} />
+      {/* @ts-expect-error -- A group is not a link target. */}
+      <Link to="(auth)" />
+    </>
+  );
+};
+`;
+
+describe("registered router", () => {
+  it("types hooks, links, and state through Register", { timeout: 60_000 }, () => {
+    const source = (path: string): string => fileURLToPath(new URL(path, import.meta.url)).replaceAll("\\", "/");
+    const file = join(directory, "app.tsx");
+    writeFileSync(file, registered(source("./index"), source("./react")));
+    const config = ts.getParsedCommandLineOfConfigFile(
+      fileURLToPath(new URL("../tsconfig.src.json", import.meta.url)),
+      {},
+      { ...ts.sys, onUnRecoverableConfigFileDiagnostic: () => {} },
+    );
+    const program = ts.createProgram([file], {
+      ...config?.options,
+      composite: false,
+      incremental: false,
+      jsx: ts.JsxEmit.ReactJSX,
+    });
+    const diagnostics = ts.getPreEmitDiagnostics(program);
+    expect(diagnostics.map((diagnostic) => ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n"))).toEqual([]);
   });
 });

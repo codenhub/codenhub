@@ -16,6 +16,10 @@ export default defineConfig({
   resolve: {
     alias: [
       { find: /^@codenhub\/router\/react$/, replacement: resolve(__dirname, "../src/react.ts") },
+      { find: /^@codenhub\/router\/history$/, replacement: resolve(__dirname, "../src/history.ts") },
+      { find: /^@codenhub\/router\/server$/, replacement: resolve(__dirname, "../src/server.ts") },
+      { find: /^@codenhub\/router\/devtools$/, replacement: resolve(__dirname, "../src/devtools.ts") },
+      { find: /^@codenhub\/router\/testing$/, replacement: resolve(__dirname, "../src/testing.ts") },
       { find: /^@codenhub\/router$/, replacement: resolve(__dirname, "../src/index.ts") },
     ],
   },

@@ -1,7 +1,7 @@
 import { isEqual } from "./equal";
 import type { BranchMatch, RouteTable } from "./match";
 import { parseSearch } from "./search";
-import type { RouteContext, RouteHooks, RouteMatch, RouterLocation } from "./types";
+import type { HookContext, LoadContext, RouteHooks, RouteMatch, RouterLocation } from "./types";
 
 /** The result of a route's `load` hook for one page, kept while the page is on screen or in the history. */
 interface Slot {
@@ -41,12 +41,12 @@ const holdsFor = (slot: Slot, search: unknown, query: string): boolean => {
 
 // The context a hook gets, whose `search` records the keys the hook reads.
 const tracking = (
-  context: RouteContext,
+  context: HookContext,
   reads: Set<string>,
   readAll: () => void,
   readQuery: () => void,
-): RouteContext => {
-  const tracked = Object.defineProperties({}, Object.getOwnPropertyDescriptors(context)) as RouteContext;
+): HookContext => {
+  const tracked = Object.defineProperties({}, Object.getOwnPropertyDescriptors(context)) as HookContext;
   let proxy: object | undefined;
   // A hook that reads the location may read the query from it, values no search function parses included.
   Object.defineProperty(tracked, "location", {
@@ -90,7 +90,7 @@ const tracking = (
   });
 };
 
-type ContextOf = (location: RouterLocation, found: BranchMatch, index: number, signal: AbortSignal) => RouteContext;
+type ContextOf = (location: RouterLocation, found: BranchMatch, index: number, signal: AbortSignal) => HookContext;
 
 /** How the state moves from one page to the next, as the load results it keeps depend on it. */
 export interface Turn {
@@ -248,6 +248,7 @@ export function createLoadCache(table: RouteTable, contextOf: ContextOf): LoadCa
           if (result === undefined) {
             try {
               const context = contextOf(location, found, index, controller.signal);
+              // `parent` is not passed yet: until the cache reads ancestors, a `load` reads it as `undefined`.
               const value = load(
                 tracking(
                   context,
@@ -258,7 +259,7 @@ export function createLoadCache(table: RouteTable, contextOf: ContextOf): LoadCa
                   () => {
                     readsQuery = true;
                   },
-                ),
+                ) as LoadContext,
               );
               result = { value };
               // A promise is done once it fulfills; one that rejects stays not done, so it is not kept.

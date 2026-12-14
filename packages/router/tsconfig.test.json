@@ -13,7 +13,11 @@
     "jsx": "react-jsx",
     "paths": {
       "@codenhub/router": ["./src/index.ts"],
-      "@codenhub/router/react": ["./src/react.ts"]
+      "@codenhub/router/react": ["./src/react.ts"],
+      "@codenhub/router/history": ["./src/history.ts"],
+      "@codenhub/router/server": ["./src/server.ts"],
+      "@codenhub/router/devtools": ["./src/devtools.ts"],
+      "@codenhub/router/testing": ["./src/testing.ts"]
     }
   },
   "extends": "../../tsconfig.json",

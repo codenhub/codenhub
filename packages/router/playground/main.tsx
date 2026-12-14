@@ -210,12 +210,12 @@ const router = createRouter({
   routes: [
     route("/", {
       component: Layout,
-      children: [
+      children: (route) => [
         route("/", { component: Home }),
         route("/users", {
           component: Users,
           search: (params) => ({ q: params.get("q") ?? "" }),
-          children: [
+          children: (route) => [
             route("/", { component: UsersIndex }),
             route("/:id", {
               component: User,

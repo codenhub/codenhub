@@ -1,0 +1,233 @@
+// The hooks that read the router and its state.
+import { useCallback, useEffect, useInsertionEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+
+import { RouterError } from "./errors";
+import { usePendingContext, useRouterContext, useStateContext } from "./react-context";
+import type { ActiveRoute } from "./react-types";
+import type {
+  BlockedNavigation,
+  Blocker,
+  RegisteredRouter,
+  RouteAction,
+  RouteData,
+  RouteParams,
+  RoutePattern,
+  RouterLocation,
+  RouterState,
+  RouteSearch,
+  SearchValue,
+} from "./types";
+type Updater = (current: Readonly<Record<string, unknown>>) => Readonly<Record<string, unknown>>;
+
+const useActiveRoute = <P extends string>(pattern: P, caller: string): ActiveRoute<P> | null => {
+  const router = useRouterContext(caller);
+  const state = useStateContext(caller);
+  const match = state.matches.findLast((candidate) => candidate.pattern === pattern);
+  // A layout and its index route share a pattern, so the data is the deepest one's that has a `load` hook.
+  const loaded =
+    state.matches.findLast(
+      (candidate) =>
+        candidate.pattern === pattern && (candidate.route.options as { load?: unknown }).load !== undefined,
+    ) ?? match;
+  const leaf = state.matches.at(-1);
+  const { location } = state;
+  // `setSearch` reads the route as it is when called, so it keeps its identity across navigations, and an effect
+  // that depends on it does not run again on every change it makes.
+  // Updated before any layout effect runs, as a child's layout effect may call it before this one's would.
+  const latest = useRef({ match, leaf, location });
+  useInsertionEffect(() => {
+    latest.current = { match, leaf, location };
+  });
+  const setSearch = useCallback<ActiveRoute<P>["setSearch"]>(
+    (update, options) => {
+      const { match, leaf, location } = latest.current;
+      if (match === undefined || leaf === undefined || location === null) {
+        return Promise.resolve(false);
+      }
+      const next = update as Updater | Readonly<Record<string, unknown>>;
+      // The page shown is the leaf's, so its pattern and params are kept, whichever level asks.
+      return (router.navigate as (to: string, target: object) => Promise<boolean>)(leaf.pattern, {
+        ...options,
+        params: leaf.params,
+        hash: location.hash,
+        search: (current: Readonly<Record<string, unknown>>) => {
+          if (typeof next !== "function") {
+            return { ...current, ...next };
+          }
+          // The function is typed by this route, so it gets this route's values, which a child may
+          // override with another type; the values only routes below it read are kept as they are.
+          const own = match.search;
+          const result = next(own);
+          // Keys keep their order in the URL; a key of this route the function leaves out is dropped.
+          const kept = Object.entries(current).filter(
+            ([key]) => !Object.hasOwn(own, key) || Object.hasOwn(result, key),
+          );
+          return Object.assign(Object.fromEntries(kept), result);
+        },
+      });
+    },
+    [router],
+  );
+  return useMemo(() => {
+    if (match === undefined || leaf === undefined || location === null) {
+      return null;
+    }
+    return {
+      params: match.params as RouteParams<RegisteredRouter, P>,
+      search: match.search as RouteSearch<RegisteredRouter, P>,
+      // Read only when the component reads it, so a hook's error reaches the component that needs its data.
+      get data() {
+        return loaded?.data as RouteData<RegisteredRouter, P>;
+      },
+      get action() {
+        return match.action as RouteAction<RegisteredRouter, P>;
+      },
+      setSearch,
+    };
+  }, [setSearch, match, loaded, leaf, location]);
+};
+
+/**
+ * Reads a route of the active chain: the component's own route, or one of its parents.
+ *
+ * @param pattern - The route's full pattern, such as `"/users/:id"`.
+ * @returns The route's params, search values, and data, and `setSearch`. The URL itself is
+ *   `useRouterState().location`.
+ * @throws {RouterError} `router.inactive_route` when the route is not active, which means the hook is
+ *   called outside the components that route renders; use {@link useMatch} where that is expected.
+ * @throws Whatever the route's search function throws.
+ */
+export function useRoute<P extends RoutePattern>(pattern: P): ActiveRoute<P> {
+  const active = useActiveRoute(pattern, "useRoute()");
+  if (active === null) {
+    throw new RouterError("router.inactive_route", `useRoute("${pattern}") was called while that route is not active.`);
+  }
+  return active;
+}
+
+/**
+ * Reads a route if it is active, such as to highlight a menu entry.
+ *
+ * @param pattern - The route's full pattern.
+ * @returns What {@link useRoute} returns, or `null` when the route is not active.
+ * @throws Whatever the route's search function throws.
+ */
+export function useMatch<P extends RoutePattern>(pattern: P): ActiveRoute<P> | null {
+  return useActiveRoute(pattern, "useMatch()");
+}
+
+/**
+ * Reads the router state: the current location and the active route chain, such as for breadcrumbs or a
+ * document title built from route options. It follows the routes on screen, so it changes together with them.
+ *
+ * @returns The state: `location`, `matches` from the root route to the leaf, and the held navigation as `blocked`.
+ * @throws {RouterError} `router.missing_provider` outside `RouterProvider`.
+ */
+export function useRouterState(): RouterState {
+  return useStateContext("useRouterState()");
+}
+
+/**
+ * Reads where a navigation is going while its route renders, such as while a lazy route loads, so a page can
+ * show its own progress. Most navigations render at once, so delay any indicator, such as with a CSS
+ * `transition-delay`, to keep it from flashing.
+ *
+ * @returns The location being navigated to, or `null` when the route on screen is the current one.
+ * @throws {RouterError} `router.missing_provider` outside `RouterProvider`.
+ */
+export function usePendingLocation(): RouterLocation | null {
+  return usePendingContext("usePendingLocation()");
+}
+
+/**
+ * Returns the router `RouterProvider` was given, such as to call `invalidate()` after a save, or `href()` for a
+ * value built outside a link. In a test, it is the router the test provided, not one a module created.
+ *
+ * @throws {RouterError} `router.missing_provider` outside `RouterProvider`.
+ */
+export function useRouter(): RegisteredRouter {
+  return useRouterContext("useRouter()") as RegisteredRouter;
+}
+
+/**
+ * Returns the router's `navigate`.
+ *
+ * @throws {RouterError} `router.missing_provider` outside `RouterProvider`.
+ */
+export function useNavigate(): RegisteredRouter["navigate"] {
+  return useRouterContext("useNavigate()").navigate as RegisteredRouter["navigate"];
+}
+
+/**
+ * Holds navigations away from the page while `when` is `true`, or while it returns `true` for a
+ * destination, and returns the held navigation so the app can ask the user. Leaving the page shows the
+ * browser's own prompt. Back and forward are held only when the browser allows it.
+ *
+ * @param when - Whether to hold navigations, or a function deciding per destination, `null` meaning the page is being left.
+ * @returns The held navigation, with `proceed()` and `cancel()`, or `null`.
+ */
+export function useBlocker(when: boolean | Blocker): BlockedNavigation | null {
+  const router = useRouterContext("useBlocker()");
+  const state = useStateContext("useBlocker()");
+  const latest = useRef(when);
+  // The destination this blocker last held, which the router passes to `blocked` as the same object.
+  const [held, setHeld] = useState<URL | null>(null);
+  useLayoutEffect(() => {
+    latest.current = when;
+  });
+  const isEnabled = when !== false;
+  useEffect(() => {
+    if (!isEnabled) {
+      return;
+    }
+    const unblock = router.block((destination) => {
+      const current = latest.current;
+      const isHeld = typeof current === "function" ? current(destination) : current;
+      if (destination !== null) {
+        setHeld(isHeld ? destination : null);
+      }
+      return isHeld;
+    });
+    return () => {
+      unblock();
+      setHeld(null);
+    };
+  }, [router, isEnabled]);
+  // Another blocker's navigation is not this one's to decide on.
+  return state.blocked !== null && state.blocked.url === held ? state.blocked : null;
+}
+
+/** What `useSearchState` takes as a new value: the value a search function parses, written as `navigate` writes it. */
+type SearchStateValue<P extends string, K extends keyof RouteSearch<RegisteredRouter, P>> = RouteSearch<
+  RegisteredRouter,
+  P
+>[K] extends SearchValue
+  ? RouteSearch<RegisteredRouter, P>[K]
+  : SearchValue;
+
+/**
+ * A search value of an active route as local state, such as for a search box: the setter updates the value at once
+ * and writes the URL with a replace navigation after `debounce` milliseconds. While no write is pending, the value
+ * follows the URL, such as after Back.
+ *
+ * @param pattern - The route's full pattern.
+ * @param key - The search key.
+ * @param options - `debounce`, in milliseconds. @defaultValue `0`
+ * @returns The value and its setter, which takes a value or a function of the current one.
+ * @throws {RouterError} `router.inactive_route` when the route is not active.
+ */
+export function useSearchState<P extends RoutePattern, K extends keyof RouteSearch<RegisteredRouter, P> & string>(
+  pattern: P,
+  key: K,
+  options?: { readonly debounce?: number | undefined },
+): [
+  value: RouteSearch<RegisteredRouter, P>[K],
+  setValue: (
+    next: SearchStateValue<P, K> | ((current: RouteSearch<RegisteredRouter, P>[K]) => SearchStateValue<P, K>),
+  ) => void,
+] {
+  void pattern;
+  void key;
+  void options;
+  throw new Error("not implemented");
+}

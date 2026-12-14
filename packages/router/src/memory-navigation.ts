@@ -1,6 +1,8 @@
-// An in-memory Navigation API for tests, since jsdom has none, published as `@codenhub/router/testing`. It models
-// what the router relies on: the `navigate` event with `intercept()` and `preventDefault()`, `currententrychange`
-// on commit, and the `committed` and `finished` promises. Browser tests cover the real API.
+// An in-memory Navigation API, for tests, since jsdom has none, Node, and embedded views, published as the core's
+// `createMemoryNavigation`. It models what the router relies on: the `navigate` event with `intercept()` and
+// `preventDefault()`, `currententrychange` on commit, and the `committed` and `finished` promises. Browser tests
+// cover the real API. The test-only knobs stay on `FakeNavigation`, which the package never exports.
+import type { RouterNavigation } from "./types";
 
 interface Entry {
   readonly url: string;
@@ -176,8 +178,13 @@ export class FakeNavigation extends EventTarget {
     });
   }
 
+  /** URLs that a browser would have loaded as new documents, because no handler intercepted them, oldest first. */
+  get documentLoads(): readonly string[] {
+    return this.loads;
+  }
+
   // A form submission, as a POST to `url` from a form on the current page.
-  submit(url: string, formData: FormData): FakeResult {
+  submit(url: string | URL, formData: FormData): FakeResult {
     const destination = new URL(url, this.currentEntry.url).href;
     return this.run({
       url: destination,
@@ -357,3 +364,54 @@ export class FakeNavigation extends EventTarget {
 }
 
 export const asNavigation = (fake: FakeNavigation): Navigation => fake as unknown as Navigation;
+
+/** Options of {@link createMemoryNavigation}. */
+export interface MemoryNavigationOptions {
+  /**
+   * Follows plain clicks on same-origin links in the document while something listens to `navigate`, as a browser
+   * would, so a test can click a link. An element limits it to the links in it.
+   *
+   * @defaultValue `true` when a `document` exists
+   */
+  readonly followLinks?: boolean | Element | undefined;
+}
+
+/** An in-memory navigation, as {@link createMemoryNavigation} creates it. */
+export interface MemoryNavigation extends RouterNavigation {
+  /** Submits a form as a browser would: a `navigate` event with `formData`, as a POST to `url`. */
+  submit(url: string | URL, formData: FormData): NavigationResult;
+  /** URLs that a browser would have loaded as new documents, because no handler intercepted them, oldest first. */
+  readonly documentLoads: readonly string[];
+}
+
+/**
+ * Creates an in-memory navigation, to pass as `createRouter({ navigation })` in tests, on Node, or in an embedded
+ * view. It starts with one history entry at `url`, and its `navigate()`, `reload()`, `back()`, `forward()`,
+ * `traverseTo()`, and `submit()` fire the `navigate` event the router handles. A navigation no handler intercepts is
+ * recorded in `documentLoads` instead of loading a document. While a router is started on it, a plain click on a
+ * same-origin link in the document navigates, as in a browser; a click a handler prevented, a modified click, and a
+ * link with `download` or another `target` are left alone. For React tests, `createTestNavigation` from
+ * `@codenhub/router/testing` runs each navigation inside `act`.
+ *
+ * @example
+ * ```ts
+ * const navigation = createMemoryNavigation("/users/42");
+ * const router = createRouter({ routes, navigation });
+ * router.start();
+ * await router.navigate("/users/:id", { params: { id: "7" } });
+ * ```
+ *
+ * @param url - The first entry's URL, absolute or a path on `http://localhost`.
+ * @param options - Whether it follows link clicks in the document.
+ * @returns A navigation the router can follow.
+ */
+export function createMemoryNavigation(
+  url: string | URL = "/",
+  options: MemoryNavigationOptions = {},
+): MemoryNavigation {
+  const followLinks = options.followLinks ?? typeof document !== "undefined";
+  // Limiting the links followed to an element's is the navigation layer's to build; until then an element follows
+  // the whole document's.
+  const fake = new FakeNavigation(new URL(url, "http://localhost").href, { followLinks: followLinks !== false });
+  return fake as unknown as MemoryNavigation;
+}

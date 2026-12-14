@@ -1,25 +1,10 @@
 import { RouterError } from "./errors";
+import type { BranchMatch, Level, RouteTable } from "./internal";
 import { joinPatterns, parsePattern, type Segment } from "./pattern";
+import { isGroup } from "./route";
 import type { AnyRoute, StandardResult, StandardSchema } from "./types";
 
-/** A route of the tree with its full pattern. */
-export interface Level {
-  readonly route: AnyRoute;
-  readonly pattern: string;
-}
-
-export interface BranchMatch {
-  readonly levels: readonly Level[];
-  /** Percent-decoded params, as each route's `params` parsed them. */
-  readonly params: Readonly<Record<string, unknown>>;
-}
-
-/** Everything a router needs from its route tree, compiled once. */
-export interface RouteTable {
-  readonly match: (pathname: string) => BranchMatch | null;
-  /** Parsed segments of every full pattern, layouts included. */
-  readonly segmentsOf: ReadonlyMap<string, readonly Segment[]>;
-}
+export type { BranchMatch, Level, RouteTable } from "./internal";
 
 /**
  * A route without children, reached through the tree with each optional param either filled or left empty.
@@ -123,6 +108,9 @@ type ParamsParser = (params: Readonly<Record<string, unknown>>) => object | null
 // The params a route's `params` option reads from its own pattern's, or `null` when it rejects them, so the route
 // does not match the URL.
 const parserOf = (route: AnyRoute, names: readonly string[]): ParamsParser | null => {
+  if (isGroup(route)) {
+    return null;
+  }
   const parse = route.options.params as ParamsParser | StandardSchema<object> | undefined;
   if (parse === undefined) {
     return null;
@@ -147,48 +135,73 @@ const parserOf = (route: AnyRoute, names: readonly string[]): ParamsParser | nul
   };
 };
 
-/** Compiles a route tree, rejecting invalid patterns and routes that would match the same URLs. */
+/** Compiles a route tree, rejecting invalid patterns, routes that would match the same URLs, and duplicate groups. */
 export function compileRoutes(routes: readonly AnyRoute[]): RouteTable {
   const root = createNode();
   let count = 0;
   const segmentsOf = new Map<string, readonly Segment[]>();
   const shapes = new Map<string, string>();
-  const parsers = new Map<AnyRoute, ParamsParser>();
+  // By level id, since a route object mounted twice has a parser per occurrence.
+  const parsers = new Map<number, ParamsParser>();
+  const levels: Level[] = [];
+  const byPattern = new Map<string, Level[]>();
+  const groups = new Set<string>();
 
   const visit = (route: AnyRoute, parents: readonly Level[]): void => {
-    const parentPattern = parents.at(-1)?.pattern ?? "/";
-    // Parse the child's own pattern first, so the error names what the developer wrote.
-    const own = parsePattern(route.pattern).flatMap((segment) =>
-      segment.kind === "param" ? [segment.name] : segment.kind === "splat" ? ["*"] : [],
-    );
-    const parser = parserOf(route, own);
-    if (parser !== null) {
-      parsers.set(route, parser);
-    }
-    if (route.pattern === "/" && parents.length > 0 && route.options.search !== undefined) {
-      throw new RouterError(
-        "router.invalid_route",
-        `The "/" child of "${parentPattern}" has a search function. Put it on "${parentPattern}", which the "/" child shares its URL with.`,
+    const parentPath = parents.at(-1)?.path ?? "/";
+    const id = levels.length;
+    let level: Level;
+    if (isGroup(route)) {
+      if (groups.has(route.pattern)) {
+        throw new RouterError("router.invalid_route", `Two groups are named "${route.pattern.slice(1, -1)}".`);
+      }
+      groups.add(route.pattern);
+      level = { route, path: parentPath, pattern: route.pattern, id };
+    } else {
+      // Parse the child's own pattern first, so the error names what the developer wrote.
+      const own = parsePattern(route.pattern).flatMap((segment) =>
+        segment.kind === "param" ? [segment.name] : segment.kind === "splat" ? ["*"] : [],
       );
+      const parser = parserOf(route, own);
+      if (parser !== null) {
+        parsers.set(id, parser);
+      }
+      if (route.pattern === "/" && parents.length > 0 && route.options.search !== undefined) {
+        throw new RouterError(
+          "router.invalid_route",
+          `The "/" child of "${parentPath}" has a search function. Put it on "${parentPath}", which the "/" child shares its URL with.`,
+        );
+      }
+      const path = joinPatterns(parentPath, route.pattern);
+      segmentsOf.set(path, parsePattern(path));
+      level = { route, path, pattern: path, id };
     }
-    const pattern = joinPatterns(parentPattern, route.pattern);
-    const segments = parsePattern(pattern);
-    segmentsOf.set(pattern, segments);
-    const levels = [...parents, { route, pattern }];
+    levels.push(level);
+    const same = byPattern.get(level.pattern);
+    if (same === undefined) {
+      byPattern.set(level.pattern, [level]);
+    } else {
+      same.push(level);
+    }
+    const branch = [...parents, level];
     const children = route.options.children ?? [];
     if (children.length > 0) {
       for (const child of children) {
-        visit(child, levels);
+        visit(child, branch);
       }
       return;
     }
+    if (isGroup(route)) {
+      throw new RouterError("router.invalid_route", `Group "${route.pattern.slice(1, -1)}" has no routes.`);
+    }
+    const segments = segmentsOf.get(level.path) ?? [];
     const shape = shapeOf(segments);
     const existing = shapes.get(shape);
     if (existing !== undefined) {
-      throw new RouterError("router.invalid_route", `Routes "${existing}" and "${pattern}" match the same URLs.`);
+      throw new RouterError("router.invalid_route", `Routes "${existing}" and "${level.path}" match the same URLs.`);
     }
-    shapes.set(shape, pattern);
-    insert(root, segments, levels, count);
+    shapes.set(shape, level.path);
+    insert(root, segments, branch, count);
     count += 1;
   };
   for (const route of routes) {
@@ -197,7 +210,9 @@ export function compileRoutes(routes: readonly AnyRoute[]): RouteTable {
 
   return {
     segmentsOf,
-    match(pathname) {
+    levels,
+    levelsOf: (pattern) => byPattern.get(pattern) ?? [],
+    match(pathname, skip) {
       const raw = pathname.split("/").slice(1);
       if (raw.at(-1) === "") {
         raw.pop();
@@ -208,6 +223,9 @@ export function compileRoutes(routes: readonly AnyRoute[]): RouteTable {
       const resolve = (candidates: (readonly [Terminal, number])[], depth: number): BranchMatch | null => {
         candidates.sort((a, b) => a[1] - b[1] || a[0].order - b[0].order);
         for (const [terminal] of candidates) {
+          if (skip !== undefined && terminal.levels.some((level) => skip.has(level.id))) {
+            continue;
+          }
           let params: Record<string, unknown> | null = Object.create(null) as Record<string, unknown>;
           for (const [index, name] of terminal.params) {
             params[name] = decoded[index] ?? "";
@@ -216,7 +234,7 @@ export function compileRoutes(routes: readonly AnyRoute[]): RouteTable {
             params["*"] = raw.slice(depth).join("/");
           }
           for (const level of terminal.levels) {
-            const parser = parsers.get(level.route);
+            const parser = parsers.get(level.id);
             if (parser === undefined) {
               continue;
             }

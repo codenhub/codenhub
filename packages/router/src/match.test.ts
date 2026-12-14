@@ -34,7 +34,7 @@ describe("compileRoutes", () => {
       const routes = [
         route("/:org", {
           params: ({ org }) => (org.startsWith("@") ? { org: org.slice(1) } : null),
-          children: [route("/:repo")],
+          children: (route) => [route("/:repo")],
         }),
         route("/:user/:tab?"),
       ];
@@ -48,7 +48,7 @@ describe("compileRoutes", () => {
       const routes = [
         route("/teams/:team", {
           params: ({ team }) => ({ team: team.toUpperCase() }),
-          children: [
+          children: (route) => [
             route("/members/:member", {
               params: (params) => {
                 seen.push({ ...params });
@@ -177,14 +177,14 @@ describe("compileRoutes", () => {
     });
 
     it("matches a layout only through its children, returning the chain from the root", () => {
-      const layout = route("/users", { children: [route("/:id")] });
+      const layout = route("/users", { children: (route) => [route("/:id")] });
       const table = compileRoutes([layout]);
       expect(table.match("/users")).toBeNull();
       expect(table.match("/users/1")?.levels.map((level) => level.pattern)).toEqual(["/users", "/users/:id"]);
     });
 
     it("treats a route with empty children as a leaf", () => {
-      expect(leafPattern([route("/users", { children: [] })], "/users")).toBe("/users");
+      expect(leafPattern([route("/users", { children: () => [] })], "/users")).toBe("/users");
     });
   });
 
@@ -209,13 +209,13 @@ describe("compileRoutes", () => {
     });
 
     it("rejects a child and a route that share a full pattern", () => {
-      expect(codeAndMessage([route("/users", { children: [route("/")] }), route("/users")])[0]).toBe(
+      expect(codeAndMessage([route("/users", { children: (route) => [route("/")] }), route("/users")])[0]).toBe(
         "router.invalid_route",
       );
     });
 
     it('rejects a search function on a "/" child', () => {
-      expect(codeAndMessage([route("/users", { children: [route("/", { search: () => ({}) })] })])).toEqual([
+      expect(codeAndMessage([route("/users", { children: (route) => [route("/", { search: () => ({}) })] })])).toEqual([
         "router.invalid_route",
         'The "/" child of "/users" has a search function. Put it on "/users", which the "/" child shares its URL with.',
       ]);
@@ -226,19 +226,19 @@ describe("compileRoutes", () => {
     });
 
     it("names the child pattern as written when it is not valid", () => {
-      expect(codeAndMessage([route("/users", { children: [route(":id")] })])[1]).toBe(
+      expect(codeAndMessage([route("/users", { children: (route) => [route(":id")] })])[1]).toBe(
         'Route pattern ":id" is not valid: it must start with "/".',
       );
     });
 
     it("rejects a splat in a parent pattern", () => {
-      expect(codeAndMessage([route("/files/*", { children: [route("/x")] })])[1]).toBe(
+      expect(codeAndMessage([route("/files/*", { children: (route) => [route("/x")] })])[1]).toBe(
         'Route pattern "/files/*/x" is not valid: "*" may only be the last segment.',
       );
     });
 
     it("rejects a param name that repeats a parent's", () => {
-      expect(codeAndMessage([route("/:id", { children: [route("/:id")] })])[1]).toBe(
+      expect(codeAndMessage([route("/:id", { children: (route) => [route("/:id")] })])[1]).toBe(
         'Route pattern "/:id/:id" is not valid: the param "id" appears twice.',
       );
     });

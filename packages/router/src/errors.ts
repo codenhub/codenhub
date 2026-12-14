@@ -14,7 +14,18 @@ export type RouterErrorCode =
   /** `useRoute` was called for a route that is not part of the active match. */
   | "router.inactive_route"
   /** A React binding was used outside `RouterProvider`. */
-  | "router.missing_provider";
+  | "router.missing_provider"
+  /**
+   * The router has no navigation to follow, such as `navigate()` on a server, or a second
+   * `createHistoryNavigation()` with other options in one document.
+   */
+  | "router.no_navigation"
+  /** `router.load()` was called while `start()` is in effect. */
+  | "router.running"
+  /** A navigation's guards redirected more than 20 times in one chain, such as a guard redirecting to its own route. */
+  | "router.redirect_loop"
+  /** A form submission the router handled reached a page none of whose routes has an `action`. */
+  | "router.method_not_allowed";
 
 /**
  * A router call that failed, with a stable {@link RouterError.code} to branch on.
@@ -59,6 +70,14 @@ export const routerErrors = {
     source: "router",
   },
   "router.invalid_target": {
+    message: DEVELOPER_MESSAGE,
+    source: "router",
+  },
+  "router.redirect_loop": {
+    message: DEVELOPER_MESSAGE,
+    source: "router",
+  },
+  "router.method_not_allowed": {
     message: DEVELOPER_MESSAGE,
     source: "router",
   },

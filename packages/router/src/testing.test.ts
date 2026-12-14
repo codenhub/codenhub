@@ -3,9 +3,9 @@ import { act, createElement, type ComponentType, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 
+import { createMemoryNavigation } from "./memory-navigation";
 import { Link, RouterProvider, useRoute } from "./react";
 import { createRouter, route } from "./router";
-import { createMemoryNavigation } from "./testing";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
