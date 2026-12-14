@@ -214,6 +214,19 @@ describe("enhanceLinks", () => {
     expect(preloaded()).toEqual(["https://app.test/app/users"]);
   });
 
+  it("ignores links to another opaque origin on a tauri://localhost page", async () => {
+    const { router, preloaded } = await startAt("tauri://localhost/users");
+    const anchors = links(
+      '<a href="javascript:/users">a</a><a href="tauri://elsewhere/users">b</a><a href="/users">c</a>',
+    );
+    enhance(router);
+    expect(states(anchors)).toEqual(["", "", "aria-current data-active"]);
+    for (const anchor of anchors) {
+      anchor.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+    }
+    expect(preloaded()).toEqual(["tauri://localhost/users"]);
+  });
+
   it("removes everything once stopped", async () => {
     const { router, preloaded } = await startAt("https://app.test/users");
     const [anchor, viewport] = links('<a href="/users">users</a><a href="/about" data-preload="viewport">about</a>');

@@ -274,3 +274,32 @@ export function compileRoutes(routes: readonly AnyRoute[]): RouteTable {
     },
   };
 }
+
+// The route objects and child arrays of a tree, in order, which is everything compiling it reads by identity.
+const partsOf = (routes: readonly AnyRoute[], parts: unknown[] = []): unknown[] => {
+  parts.push(routes, routes.length);
+  for (const route of routes) {
+    parts.push(route, route.pattern, route.options, route.options.children);
+    if (route.options.children) {
+      partsOf(route.options.children, parts);
+    }
+  }
+  return parts;
+};
+
+const compiled = new WeakMap<readonly AnyRoute[], { readonly parts: unknown[]; readonly table: RouteTable }>();
+
+/**
+ * {@link compileRoutes}, compiled once per route array, so a server that builds a router per request does not
+ * compile the same tree each time. An array changed since, or a route in it, is compiled again.
+ */
+export function routeTableOf(routes: readonly AnyRoute[]): RouteTable {
+  const parts = partsOf(routes);
+  const cached = compiled.get(routes);
+  if (cached && cached.parts.length === parts.length && cached.parts.every((part, index) => part === parts[index])) {
+    return cached.table;
+  }
+  const table = compileRoutes(routes);
+  compiled.set(routes, { parts, table });
+  return table;
+}

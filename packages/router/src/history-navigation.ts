@@ -1,5 +1,5 @@
 import { noNavigation } from "./errors";
-import { URLS, type UrlCodec } from "./internal";
+import { isSameOrigin, URLS, type UrlCodec } from "./internal";
 import { NavigationBase, type BaseEntry, type NavigationTask } from "./navigation-base";
 import type { RouterNavigation } from "./types";
 
@@ -42,11 +42,12 @@ const metadata = (state: unknown): Metadata | null => {
 const write = (browser: Window, entry: BaseEntry, index: number, href: string, push: boolean) => {
   const history = browser.history;
   const { key, id, state } = entry;
-  const data = { ...history.state, [slot]: { key, id, index, state } };
+  const meta = { [slot]: { key, id, index, state } };
   if (push) {
-    history.pushState(data, "", href);
+    // Another script's fields describe the entry they were written on, not the new one.
+    history.pushState(meta, "", href);
   } else {
-    history.replaceState(data, "", href);
+    history.replaceState({ ...history.state, ...meta }, "", href);
   }
 };
 
@@ -105,9 +106,9 @@ const currentUrl = (browser: Window, hash: boolean) => (hash ? appUrl(browser.lo
 const matches = (entry: BaseEntry | undefined, meta: Metadata, url: string) =>
   entry?.key === meta.key && entry.id === meta.id && entry.url === url;
 
-const sameOrigin = (url: string, origin: string): boolean => {
+const sameOrigin = (url: string, page: URL): boolean => {
   try {
-    return new URL(url).origin === origin;
+    return isSameOrigin(new URL(url), page);
   } catch {
     return false;
   }
@@ -121,7 +122,7 @@ const seed = (browser: Window, hash: boolean) => {
   const current = entryFrom(url, meta);
   if (meta) {
     const saved = stored(browser, slot);
-    const origin = new URL(url).origin;
+    const page = new URL(url);
     if (
       Array.isArray(saved) &&
       saved.every(
@@ -130,7 +131,7 @@ const seed = (browser: Window, hash: boolean) => {
           typeof item.key === "string" &&
           typeof item.id === "string" &&
           typeof item.url === "string" &&
-          sameOrigin(item.url, origin),
+          sameOrigin(item.url, page),
       ) &&
       matches(saved[meta.index], meta, url)
     ) {
@@ -252,7 +253,7 @@ class HistoryNavigation extends NavigationBase {
     }
     const { location } = this.browser;
     const target = new URL(url);
-    const href = target.origin === new URL(this.currentEntry.url).origin ? this[URLS].toHref(target) : url;
+    const href = isSameOrigin(target, new URL(this.currentEntry.url)) ? this[URLS].toHref(target) : url;
     if (type === "reload") {
       location.reload();
     } else if (type === "replace") {

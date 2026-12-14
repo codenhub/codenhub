@@ -14,6 +14,7 @@ import {
 import { createInspector, now, report, type GuardReason, type Inspector } from "./inspect";
 import {
   codecOf,
+  isSameOrigin,
   setInternals,
   URLS,
   type BranchMatch,
@@ -31,11 +32,11 @@ import {
   type SlotView,
 } from "./internal";
 import { createLoadCache } from "./loads";
-import { compileRoutes } from "./match";
+import { routeTableOf } from "./match";
 import { buildPathname, paramNames, parsePattern } from "./pattern";
 import { isNotFound, Redirect, type TargetInput } from "./route";
 import { appendSearch, omitDefaults, parseSearch, readSearch } from "./search";
-import { decodeReads, encodeReads } from "./tracking";
+import { changeOf, decodeReads, encodeReads } from "./tracking";
 import type {
   AnyRoute,
   CreateRouterOptions,
@@ -230,7 +231,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     (undefined extends RegisteredContext ? unknown : { readonly context: RegisteredContext }),
 ): Router<Routes> {
   const basePath = normalizeBasePath(options.basePath ?? "");
-  const table = compileRoutes(options.routes);
+  const table = routeTableOf(options.routes);
   const hasGuards = hasGuard(table.levels);
 
   const serialize = options.serialize ?? jsonSerializer;
@@ -294,6 +295,10 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
 
   const toLocation = (url: URL, entryState?: unknown, key = ""): RouterLocation | null => {
     let pathname = url.pathname;
+    // A URL without a hierarchical path, such as `mailto:someone@example.com`, names no page of the app.
+    if (!pathname.startsWith("/")) {
+      return null;
+    }
     if (basePath !== "") {
       if (pathname === basePath) {
         pathname = "/";
@@ -493,6 +498,21 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     }
   };
 
+  // How many levels of a branch a preload may load: those above the first guard that has not already allowed the
+  // page on screen with the inputs it read unchanged. A preload calls no guard, so it loads nothing a guard has
+  // not let through.
+  const unguardedDepth = (location: RouterLocation, found: BranchMatch): number => {
+    const records = shown?.book.records ?? [];
+    const index = found.levels.findIndex((level, at) => {
+      if (hooksOf(level).guard === undefined) {
+        return false;
+      }
+      const record = records.find((candidate) => candidate.level === level.id);
+      return !record || changeOf(record.reads, record.inputs, inputsOf(location, found, at)) !== null;
+    });
+    return index === -1 ? found.levels.length : index;
+  };
+
   const select = async (
     location: RouterLocation,
     initial: BranchMatch,
@@ -558,6 +578,10 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     } catch (error) {
       outcome = error instanceof Redirect ? error : { ok: false, error };
     }
+    if (signal.aborted) {
+      // The action may have changed data, and the turn that would drop what was kept from before it never comes.
+      loads.invalidate(null, held());
+    }
     throwIfAborted(signal);
     if (inspector.has()) {
       inspector.emit({
@@ -593,8 +617,8 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
   // The href of a URL the app holds, such as where to return after signing in, which the app does not build from a
   // pattern. Another origin is refused, so a crafted `returnTo` cannot send the user to another site.
   const sameOrigin = (to: URL): string => {
-    if (to.origin !== baseUrl().origin) {
-      throw invalidTargetError(`Cannot navigate to another origin: ${to.origin}.`);
+    if (!isSameOrigin(to, baseUrl())) {
+      throw invalidTargetError(`Cannot navigate to another origin: ${to.origin === "null" ? to.protocol : to.origin}.`);
     }
     return to.href;
   };
@@ -699,7 +723,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     const previous = [shown, background].find((page) => page?.location.key === key && page.location.url.href === href);
     try {
       const url = new URL(href);
-      if (url.origin !== run.url.origin) {
+      if (!isSameOrigin(url, run.url)) {
         return null;
       }
       const location =
@@ -855,6 +879,8 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     }
     const aborted = (): void => cancel(run, "superseded");
     event?.signal.addEventListener("abort", aborted, { once: true });
+    // Set once an action has run, until the turn drops the results kept from before it.
+    let owesDrop = false;
     try {
       if (inspector.has()) {
         inspector.emit({
@@ -883,14 +909,17 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
       let action: Action = null;
       if (body) {
         const result = await act(run, location, selected.found, body);
-        throwIfAborted(signal);
         if (!result) {
+          throwIfAborted(signal);
           throw new RouterError("router.method_not_allowed", "No action handles this submission.");
         }
         mode = "action";
+        owesDrop = true;
+        throwIfAborted(signal);
         if (result instanceof Redirect) {
           // A redirect leaves before the action turn can discard the results from before the mutation.
           loads.invalidate(null, held());
+          owesDrop = false;
           throwIfAborted(signal);
           follow(run, result, command, mode);
           return;
@@ -904,6 +933,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
       throwIfAborted(signal);
       const page = pageFor(location, selected, shown, action);
       loads.bind(requestFor(page, mode, run.id), type === "traverse" ? location.key : null);
+      owesDrop = false;
       throwIfAborted(signal);
       hydrated = false;
       store(page, behind, location, mode, run);
@@ -923,6 +953,10 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
         (opener as HTMLElement).focus?.({ preventScroll: true });
       }
     } catch (error) {
+      if (owesDrop) {
+        // The action ran, but this run ended before its turn dropped what was kept from before it.
+        loads.invalidate(null, held());
+      }
       if (!signal.aborted) {
         cancel(run, "error", error);
         throw error;
@@ -949,7 +983,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     const current = currentUrl();
     const location = toLocation(url, destination.getState(), destination.key);
     const found =
-      location && event.canIntercept && url.origin === current?.origin && (type !== "reload" || !!command)
+      location && event.canIntercept && !!current && isSameOrigin(url, current) && (type !== "reload" || !!command)
         ? table.match(location.pathname)
         : null;
     const intercepted = !!found && (!body || actionIndex(found) !== -1);
@@ -1457,11 +1491,12 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     preload(to: string | URL, target?: TargetInput) {
       const base = baseUrl();
       const url = to instanceof URL ? to : new URL(appHref(to, target), base);
-      const location = url.origin === base.origin ? toLocation(url) : null;
+      const location = isSameOrigin(url, base) ? toLocation(url) : null;
       const found = location && table.match(location.pathname);
       if (location && found) {
         runPreloads(location, found);
-        loads.preload(requestFor(pageFor(location, selection(found), shown), "navigate", 0), held());
+        const allowed = { ...found, levels: found.levels.slice(0, unguardedDepth(location, found)) };
+        loads.preload(requestFor(pageFor(location, selection(allowed), shown), "navigate", 0), held());
       }
     },
 

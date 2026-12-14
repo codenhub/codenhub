@@ -397,6 +397,41 @@ describe("createLoadCache", () => {
       expect(load).toHaveBeenCalledTimes(2);
     });
 
+    it.each([
+      [29_999, 1],
+      [30_000, 2],
+    ])("after a preload never shown is %i ms old, a navigation has called load %i times", (age, calls) => {
+      const load = vi.fn(() => ({}));
+      const { go, preload } = setup([route("/", {}), route("/a", { load })]);
+      go("/");
+      preload("/a");
+      vi.advanceTimersByTime(age);
+      go("/a");
+      expect(load).toHaveBeenCalledTimes(calls);
+    });
+
+    it("keeps a shorter `staleTime` for a preload", () => {
+      const load = vi.fn(() => ({}));
+      const { go, preload } = setup([route("/", {}), route("/a", { load, staleTime: 1000 })]);
+      go("/");
+      preload("/a");
+      vi.advanceTimersByTime(1000);
+      go("/a");
+      expect(load).toHaveBeenCalledTimes(2);
+    });
+
+    it("keeps reusing a shown preload by `staleTime`, not the preload window", () => {
+      const load = vi.fn(() => ({}));
+      const { go, preload } = setup([route("/", {}), route("/a", { load }), route("/b")]);
+      go("/", { to: "k0" });
+      preload("/a");
+      go("/a", { to: "a" });
+      go("/b", { to: "b" });
+      vi.advanceTimersByTime(30 * 60_000);
+      go("/a", { to: "a", kept: "a" });
+      expect(load).toHaveBeenCalledTimes(1);
+    });
+
     it("reuses kept results however old by default", () => {
       const load = vi.fn(() => ({}));
       const { go } = setup([route("/a", { load }), route("/b")]);

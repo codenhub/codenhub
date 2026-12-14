@@ -3,6 +3,7 @@
 import { isEqual } from "./equal";
 import type { ReadsInfo } from "./inspect";
 import type { HookInputs, ReadSet } from "./internal";
+import { groupQuery } from "./search";
 import type { HookContext } from "./types";
 
 /** A context whose reads are recorded. */
@@ -127,6 +128,15 @@ export const changedKeys = (
   );
 };
 
+// The keys whose values differ between two queries, each query read once.
+const changedQueryKeys = (before: URLSearchParams, after: URLSearchParams): string[] => {
+  const old = groupQuery(before);
+  const next = groupQuery(after);
+  return [...new Set([...old.keys(), ...next.keys()])].filter(
+    (key) => !isEqual(old.get(key) ?? [], next.get(key) ?? []),
+  );
+};
+
 const readSearch = (inputs: HookInputs): Readonly<Record<string, unknown>> | null => {
   try {
     return inputs.search() as Readonly<Record<string, unknown>>;
@@ -165,10 +175,15 @@ export function changeOf(reads: ReadSet, before: HookInputs, after: HookInputs):
       return { reason: "location", keys: [] };
     }
     if (old.url.search !== next.url.search) {
-      const keys = [...new Set([...old.searchParams.keys(), ...next.searchParams.keys()])].filter(
-        (key) => !isEqual(old.searchParams.getAll(key), next.searchParams.getAll(key)),
-      );
-      return { reason: "query", keys };
+      let keys: readonly string[] | undefined;
+      // Listed only when an inspection event reads them, since a query can hold thousands of keys.
+      return {
+        reason: "query",
+        get keys() {
+          keys ??= changedQueryKeys(old.searchParams, next.searchParams);
+          return keys;
+        },
+      };
     }
   }
   return null;

@@ -100,6 +100,15 @@ describe("getLinkState", () => {
     ]);
   });
 
+  it.each(["javascript:/", "data:/", "tauri://elsewhere/"])(
+    "marks no state on a link to %s from a tauri://localhost page, whose origins all read null",
+    async (href) => {
+      const router = await startAt("tauri://localhost/");
+      expect(getLinkState(router, href)).toEqual(NONE);
+      expect(getLinkState(router, "tauri://localhost/")).toEqual({ current: true, active: true, pending: false });
+    },
+  );
+
   it("marks the root link current on the root", async () => {
     const router = await startAt("https://app.test/app", { basePath: "/app" });
     expect(getLinkState(router, "/app/")).toEqual({ current: true, active: true, pending: false });
@@ -316,5 +325,17 @@ describe("preloadInViewport", () => {
     const stop = preloadInViewport(other, preload);
     stop();
     expect(observer?.observed.has(other)).toBe(false);
+  });
+});
+
+describe("getLinkState with many query keys", () => {
+  it("compares the query of a link with many keys without scanning it per key", async () => {
+    const query = Array.from({ length: 50_000 }, (_, index) => `k${index}=${index}`).join("&");
+    const router = await startAt(`https://app.test/list?${query}`);
+    const start = performance.now();
+    const state = getLinkState(router, `/list?${query}`);
+    // One scan per key takes seconds at this size; one pass takes milliseconds.
+    expect(performance.now() - start).toBeLessThan(1500);
+    expect(state.current).toBe(true);
   });
 });

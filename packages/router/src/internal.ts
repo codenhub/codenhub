@@ -322,6 +322,13 @@ export interface RouterInternals {
   hrefAt(state: RouterState, to: string, target?: TargetOptions<AnyRouter, string>): string;
 }
 
+/**
+ * Whether two URLs share an origin. Every opaque origin, such as that of a `file:`, `tauri://localhost`,
+ * `mailto:`, or `javascript:` URL, serializes as `"null"`, so those are compared by scheme and host instead.
+ */
+export const isSameOrigin = (a: URL, b: URL): boolean =>
+  a.origin === "null" || b.origin === "null" ? a.protocol === b.protocol && a.host === b.host : a.origin === b.origin;
+
 /** Whether `value` is a promise or thenable. */
 export const isThenable = (value: unknown): value is PromiseLike<unknown> =>
   (typeof value === "object" || typeof value === "function") &&

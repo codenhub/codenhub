@@ -43,6 +43,11 @@ type Where = "screen" | "history" | "preload" | "background";
 type AbortReason = "left" | "superseded" | "invalidate" | "stale" | "evicted" | "stopped";
 type EvictReason = "limit" | "invalidate" | "action" | "stale" | "entry-gone";
 /** Why a kept slot does not hold for a level, which becomes the reason its new slot runs. */
+// How long, in milliseconds from when it settled, a result a link preloaded and nobody saw is reused. Unlike a
+// page's own results, which `staleTime` keeps by default for what Back shows, nobody has seen it, so its age is
+// invisible; TanStack Router's preloads last as long.
+const PRELOAD_STALE_TIME = 30_000;
+
 interface Change {
   readonly reason: LoadReason;
   readonly keys?: readonly string[];
@@ -245,13 +250,15 @@ export function createLoadCache(table: RouteTable, contextOf: ContextOf, inspect
         get: () => parentSlot?.read(),
       });
       tracked = track(context);
-      emit({
-        type: "load-start",
-        navigation,
-        ...ids(),
-        reason: why.reason,
-        ...(why.keys && { keys: why.keys }),
-      });
+      if (inspector.has()) {
+        emit({
+          type: "load-start",
+          navigation,
+          ...ids(),
+          reason: why.reason,
+          ...(why.keys && { keys: why.keys }),
+        });
+      }
       try {
         return { ok: true, value: load(tracked.context) };
       } catch (error) {
@@ -426,7 +433,13 @@ export function createLoadCache(table: RouteTable, contextOf: ContextOf, inspect
     const { reads, readsParent } = slot.dependsOn();
     const change = changeOf(reads, slot.inputs, inputs);
     if (change) {
-      return { reason: change.reason === "location" ? "query" : change.reason, keys: change.keys };
+      // A getter, so the keys are listed only when an inspection event reads them.
+      return {
+        reason: change.reason === "location" ? "query" : change.reason,
+        get keys() {
+          return change.keys;
+        },
+      };
     }
     if (readsParent && !isSameParent(slot, parent)) {
       return { reason: "parent" };
@@ -434,8 +447,9 @@ export function createLoadCache(table: RouteTable, contextOf: ContextOf, inspect
     // `invalidate` mode reruns only what was marked and what depends on it, however old the rest.
     if (mode === "navigate") {
       const staleTime = (slot.levelOf.route.options as RouteHooks).staleTime ?? Infinity;
+      const limit = from === "preload" ? Math.min(staleTime, PRELOAD_STALE_TIME) : staleTime;
       const settled = slot.settledAt();
-      if (settled !== null && now() - settled >= staleTime) {
+      if (settled !== null && now() - settled >= limit) {
         return { reason: "stale" };
       }
     }

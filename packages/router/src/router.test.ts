@@ -94,6 +94,35 @@ describe("createRouter", () => {
   });
 });
 
+describe("routers built from one route array", () => {
+  it("share one compiled route table and keep their own state", async () => {
+    const tree = [route("/"), route("/users/:id")];
+    const first = setup({ routes: tree });
+    const second = setup({ routes: tree });
+    expect(getInternals(first.router).table).toBe(getInternals(second.router).table);
+    first.start();
+    second.start();
+    await first.router.navigate("/users/:id" as never, { params: { id: "1" } } as never);
+    expect(first.router.getState().location?.pathname).toBe("/users/1");
+    expect(second.router.getState().location?.pathname).toBe("/");
+  });
+
+  it("compiles the array again once a route was added to it", () => {
+    const tree: AnyRoute[] = [route("/")];
+    createRouter({ routes: tree });
+    tree.push(route("/later"));
+    expect(createRouter({ routes: tree }).match("/later")).toHaveLength(1);
+  });
+
+  it("compiles the array again once a route deeper in it changed", () => {
+    let children: AnyRoute[] = [];
+    const tree = [route("/a", { children: (route) => (children = [route("/b")]) })];
+    createRouter({ routes: tree });
+    children.push(route("/c"));
+    expect(createRouter({ routes: tree }).match("/a/c")).toHaveLength(2);
+  });
+});
+
 describe("start", () => {
   it("shares the lazy history adapter across restarts and queued commands", async () => {
     vi.stubGlobal("navigation", undefined);
@@ -796,6 +825,28 @@ describe("block", () => {
     expect(navigation.historyUrls).toEqual(["https://app.test/"]);
   });
 
+  it("clears the held navigation when the blocker holding it is removed and the others let it through", async () => {
+    const { router, start } = setup();
+    start();
+    const offHolding = router.block(() => true);
+    router.block(() => false);
+    await router.navigate("/users").catch(() => {});
+    expect(router.getState().blocked).not.toBeNull();
+    offHolding();
+    expect(router.getState().blocked).toBeNull();
+  });
+
+  it("keeps the held navigation when a blocker that still holds it remains", async () => {
+    const { router, start } = setup();
+    start();
+    const offFirst = router.block(() => true);
+    router.block((destination) => destination?.pathname === "/users");
+    await router.navigate("/users").catch(() => {});
+    const held = router.getState().blocked;
+    offFirst();
+    expect(router.getState().blocked).toBe(held);
+  });
+
   it("lets a navigation through when the blocker returns false", async () => {
     const { navigation, router, start } = setup();
     start();
@@ -1373,6 +1424,80 @@ describe("preload", () => {
   });
 });
 
+describe("router.preload and guards", () => {
+  it.each([
+    [
+      "a guard that redirects",
+      () => {
+        throw redirect("/" as never);
+      },
+    ],
+    ["a guard that falls through with notFound()", notFound],
+  ])("starts no load at or below %s, but runs the preload hooks", async (_, guard) => {
+    const load = vi.fn();
+    const preload = vi.fn();
+    const fallback = vi.fn();
+    const guardSpy = vi.fn(guard);
+    const tree = [
+      route("/", { load: () => "root", children: (route) => [route("/")] }),
+      route("/:slug", { guard: guardSpy, load, preload }),
+      route("/*", { load: fallback }),
+    ];
+    const { router } = setup({ routes: tree, url: "https://app.test/elsewhere/deep" });
+    router.preload("/admin" as never);
+    await setImmediate();
+    expect(guardSpy).not.toHaveBeenCalled();
+    expect(load).not.toHaveBeenCalled();
+    expect(fallback).not.toHaveBeenCalled();
+    expect(preload).toHaveBeenCalledOnce();
+  });
+
+  it("starts the loads of the levels above the first guarded one", async () => {
+    const layout = vi.fn(() => "layout");
+    const load = vi.fn();
+    const tree = [
+      route("/", {}),
+      route("/app", {
+        load: layout,
+        children: (route) => [
+          route("/admin", {
+            guard: () => {
+              throw redirect("/" as never);
+            },
+            load,
+          }),
+        ],
+      }),
+    ];
+    const { router } = setup({ routes: tree });
+    router.preload("/app/admin" as never);
+    expect(layout).toHaveBeenCalledOnce();
+    expect(load).not.toHaveBeenCalled();
+  });
+
+  it("starts loads below a guard that passed for the page on screen with the inputs it read unchanged", async () => {
+    const guard = vi.fn(({ params }: { params: { team: string } }) => {
+      void params.team;
+    });
+    const load = vi.fn();
+    const tree = [
+      route("/", {}),
+      route("/t/:team", {
+        guard,
+        children: (route) => [route("/a"), route("/b", { load })],
+      }),
+    ];
+    const { router, start } = setup({ routes: tree, url: "https://app.test/t/1/a" });
+    start();
+    await vi.waitFor(() => expect(router.getState().matches).toHaveLength(2));
+    router.preload("/t/1/b" as never);
+    expect(load).toHaveBeenCalledOnce();
+    router.preload("/t/2/b" as never);
+    expect(load).toHaveBeenCalledOnce();
+    expect(guard).toHaveBeenCalledOnce();
+  });
+});
+
 describe("load", () => {
   it("starts each level's load when a navigation enters it, and keeps the result on the match", async () => {
     const tree = [
@@ -1656,6 +1781,20 @@ describe("leaving default values out of a URL", () => {
     ] as const;
     const router = createRouter({ routes: tree });
     expect(router.href("/p/c", { search: { page: "2" } })).toBe("/p/c?page=2");
+  });
+
+  it("leaves out a default that depends on another key's value", () => {
+    const tree = [
+      route("/l", {
+        search: (query) => {
+          const view = query.get("view") ?? "list";
+          return { view, sort: query.get("sort") ?? (view === "grid" ? "name" : "date") };
+        },
+      }),
+    ] as const;
+    const router = createRouter({ routes: tree });
+    expect(router.href("/l", { search: { view: "grid", sort: "name" } })).toBe("/l?view=grid");
+    expect(router.href("/l", { search: { view: "list", sort: "name" } })).toBe("/l?sort=name");
   });
 
   it("keeps every value when a search function throws after an earlier value was found to be a default", () => {
@@ -2267,6 +2406,89 @@ describe("guard records", () => {
 });
 
 describe("form actions", () => {
+  // A list with a counting load, and an edit page whose action waits for `gate`; resolves to how often the list loaded.
+  const interrupted = async (end: () => void | Promise<void>): Promise<number> => {
+    const gate = Promise.withResolvers<void>();
+    let started = (): void => {};
+    const running = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    const load = vi.fn(() => "list");
+    const tree = [
+      route("/list", { load }),
+      route("/edit", {
+        action: async () => {
+          started();
+          await gate.promise;
+          await end();
+          return "saved";
+        },
+      }),
+    ];
+    const { navigation, start } = setup({ url: "https://app.test/list", routes: tree });
+    start();
+    await vi.waitFor(() => expect(load).toHaveBeenCalledOnce());
+    await navigation.navigate("/edit").finished;
+    void navigation.submit("/edit", new FormData());
+    await running;
+    await navigation.back().finished;
+    expect(load).toHaveBeenCalledOnce();
+    gate.resolve();
+    await setImmediate();
+    await navigation.forward().finished;
+    await navigation.back().finished;
+    return load.mock.calls.length;
+  };
+
+  // The action may have changed what the list shows, so its kept result is not shown again.
+  it("drops kept results when Back interrupts a running action", async () => {
+    expect(await interrupted(() => {})).toBe(2);
+  });
+
+  // Back lands after the action returns, a few microtasks on, at each step the run takes before its turn.
+  it.each([1, 2, 3, 4, 5, 6])(
+    "drops kept results when Back lands %i microtasks after the action returns",
+    async (delay) => {
+      const load = vi.fn(() => "list");
+      const holder: { navigation?: FakeNavigation } = {};
+      const later = (count: number, work: () => void): void => {
+        if (count === 0) {
+          work();
+        } else {
+          queueMicrotask(() => later(count - 1, work));
+        }
+      };
+      const tree = [
+        route("/list", { load }),
+        route("/edit", {
+          action: () => {
+            later(delay, () => void holder.navigation?.back());
+            return "saved";
+          },
+        }),
+      ];
+      const { navigation, start } = setup({ url: "https://app.test/list", routes: tree });
+      holder.navigation = navigation;
+      start();
+      await vi.waitFor(() => expect(load).toHaveBeenCalledOnce());
+      await navigation.navigate("/edit").finished;
+      await navigation.submit("/edit", new FormData()).finished.catch(() => {});
+      await setImmediate();
+      await navigation.forward().finished;
+      await navigation.back().finished;
+      expect(navigation.currentEntry?.url).toBe("https://app.test/list");
+      expect(load).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it("drops kept results when Back interrupts an action that then redirects", async () => {
+    expect(
+      await interrupted(() => {
+        throw redirect("/list" as never);
+      }),
+    ).toBe(2);
+  });
+
   it("replays a blocked POST to a section of the current page", async () => {
     const action = vi.fn(() => "saved");
     const { router, navigation, start } = setup({ routes: [route("/", { action })] });
@@ -3234,5 +3456,124 @@ describe("inspection", () => {
     start();
     await router.navigate("/users");
     expect(report).toHaveBeenCalledWith(error);
+  });
+});
+
+describe("queries with many keys", () => {
+  // Work per key that scans the whole query takes seconds at this size; one pass over it takes milliseconds.
+  const KEYS = 50_000;
+  const BOUND_MS = 1500;
+  const manyKeys = (): string => Array.from({ length: KEYS }, (_, index) => `k${index}=${index}`).join("&");
+  const timed = async (work: () => unknown): Promise<number> => {
+    const start = performance.now();
+    await work();
+    return performance.now() - start;
+  };
+
+  it("leaves a page whose guard read the location without scanning the query per key", async () => {
+    const { router, navigation, start } = setup({
+      url: `https://app.test/a?${manyKeys()}`,
+      routes: [
+        route("/a", {
+          guard: ({ location }) => {
+            void location;
+          },
+        }),
+        route("/b"),
+      ],
+    });
+    start();
+    observe(router);
+    await vi.waitFor(() => expect(router.getState().matches).toHaveLength(1));
+    expect(await timed(() => navigation.navigate("/a?k0=changed").finished)).toBeLessThan(BOUND_MS);
+  });
+
+  it("reads a schema's search values without scanning the query per key", () => {
+    const passThrough: StandardSchema<Record<string, unknown>> = {
+      "~standard": { version: 1, vendor: "test", validate: (input) => ({ value: input as Record<string, unknown> }) },
+    };
+    const router = createRouter({ routes: [route("/s", { search: passThrough })] });
+    const query = manyKeys();
+    const elapsed = performance.now();
+    const search = router.match(`/s?${query}`)[0]?.search;
+    expect(performance.now() - elapsed).toBeLessThan(BOUND_MS);
+    expect(search).toMatchObject({ k0: "0", [`k${KEYS - 1}`]: String(KEYS - 1) });
+  });
+
+  it("builds an href that keeps every unknown key without parsing the query once per key", () => {
+    const tree = [
+      route("/", {
+        search: (query) => ({ ...Object.fromEntries(query), page: Number(query.get("page") ?? "1") }),
+      }),
+    ] as const;
+    const router = createRouter({ routes: tree });
+    const values = Object.fromEntries(Array.from({ length: KEYS }, (_, index) => [`k${index}`, String(index)]));
+    const start = performance.now();
+    const href = router.href("/", { search: { ...values, page: 1 } });
+    expect(performance.now() - start).toBeLessThan(BOUND_MS);
+    expect(href).toBe(`/?${manyKeys()}`);
+  });
+});
+
+describe("pages on an opaque origin", () => {
+  // Each pair is a page and a URL elsewhere, both with an origin that serializes as "null".
+  const elsewhere = [
+    ["tauri://localhost/", "javascript:/alert(1)"],
+    ["tauri://localhost/", "mailto:someone@example.com"],
+    ["tauri://localhost/", "tauri://elsewhere/"],
+    ["file:///", "javascript:/alert(1)"],
+    ["file:///", "data:text/html,hi"],
+  ] as const;
+
+  it.each(elsewhere)("rejects navigate() from %s to %s", async (page, target) => {
+    const { navigation, router, start } = setup({ url: page, routes: [route("/"), route("/*")] });
+    start();
+    await expect(router.navigate(new URL(target))).rejects.toMatchObject({
+      code: "router.invalid_target",
+      message: `Cannot navigate to another origin: ${new URL(target).protocol}.`,
+    });
+    expect(navigation.historyUrls).toEqual([page]);
+  });
+
+  it.each(elsewhere)("fails a guard's redirect() from %s to %s", async (page, target) => {
+    const tree = [
+      route("/"),
+      route("/admin", {
+        guard: () => {
+          throw redirect(new URL(target));
+        },
+      }),
+    ];
+    const { navigation, router, start } = setup({ url: page, routes: tree });
+    start();
+    await expect(router.navigate("/admin" as never)).rejects.toMatchObject({ code: "router.invalid_target" });
+    expect(navigation.historyUrls).not.toContain(target);
+  });
+
+  it.each(elsewhere)("does not preload from %s for %s", (page, target) => {
+    const preload = vi.fn();
+    const load = vi.fn();
+    const { router } = setup({ url: page, routes: [route("/", { preload, load }), route("/*", { preload, load })] });
+    router.preload(new URL(target));
+    expect(preload).not.toHaveBeenCalled();
+    expect(load).not.toHaveBeenCalled();
+  });
+
+  it("navigates to a stored URL on the page's own opaque origin", async () => {
+    const { navigation, router, start } = setup({ url: "tauri://localhost/", routes: [route("/"), route("/notes")] });
+    start();
+    await expect(router.navigate(new URL("tauri://localhost/notes"))).resolves.toBe(true);
+    expect(navigation.historyUrls).toEqual(["tauri://localhost/", "tauri://localhost/notes"]);
+  });
+
+  it("does not read a URL whose path does not start with a slash as an app page", () => {
+    const preload = vi.fn();
+    // Two `mailto:` URLs share an origin, so only the path tells this one apart from an app page.
+    const { router } = setup({
+      url: "mailto:me@example.com",
+      routes: [route("/", { preload }), route("/*", { preload })],
+    });
+    router.preload(new URL("mailto:someone@example.com"));
+    expect(preload).not.toHaveBeenCalled();
   });
 });

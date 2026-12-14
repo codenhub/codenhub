@@ -122,7 +122,9 @@ export function createBlocking(host: BlockingHost): Blocking {
       return () => {
         blockers.delete(entry);
         sync();
-        if (blockers.size === 0 && host.blocked() !== null) {
+        const held = host.blocked();
+        // The held navigation stays only while a remaining blocker would still hold it.
+        if (held !== null && ![...blockers].map((blocker) => blocker(held.url)).includes(true)) {
           host.setBlocked(null);
         }
       };

@@ -36,6 +36,20 @@ export const appendSearch = (params: URLSearchParams, key: string, value: Search
   params.append(key, String(value));
 };
 
+/** The values of each key of a query, in the order keys first appear, read in one pass. */
+export const groupQuery = (query: URLSearchParams): Map<string, string[]> => {
+  const groups = new Map<string, string[]>();
+  for (const [key, value] of query) {
+    const values = groups.get(key);
+    if (values === undefined) {
+      groups.set(key, [value]);
+    } else {
+      values.push(value);
+    }
+  }
+  return groups;
+};
+
 const invalidSearch = (pattern: string, reason: string): RouterError =>
   new RouterError("router.invalid_search", `The search values of "${pattern}" cannot be read: ${reason}.`);
 
@@ -51,10 +65,7 @@ export const readSearch = (level: Level, query: URLSearchParams): object => {
     return search(new URLSearchParams(query));
   }
   let input: Record<string, unknown> = Object.fromEntries(
-    [...new Set(query.keys())].map((key) => {
-      const values = query.getAll(key);
-      return [key, values.length === 1 ? values[0] : values];
-    }),
+    [...groupQuery(query)].map(([key, values]) => [key, values.length === 1 ? values[0] : values]),
   );
   for (;;) {
     const result = search["~standard"].validate(input);
@@ -105,11 +116,18 @@ export const omitDefaults = (query: URLSearchParams, levels: readonly Level[]): 
   }
   try {
     const parsed = parseLevels(levels, query);
+    const last = parsed.at(-1) ?? {};
+    // Only a key read with no query at all has a default, so only those are parsed again, each once, instead of
+    // every key of a query that can hold thousands. A default that depends on another key is still a value then.
+    const defaults = parseLevels(levels, new URLSearchParams()).at(-1) ?? {};
     const kept = new URLSearchParams(query);
-    for (const key of new Set(query.keys())) {
+    for (const key of groupQuery(query).keys()) {
+      if (!Object.hasOwn(defaults, key) || !Object.hasOwn(last, key)) {
+        continue;
+      }
       const without = new URLSearchParams(kept);
       without.delete(key);
-      if (Object.hasOwn(parsed.at(-1) ?? {}, key) && isEqual(parseLevels(levels, without), parsed)) {
+      if (isEqual(parseLevels(levels, without), parsed)) {
         kept.delete(key);
       }
     }
