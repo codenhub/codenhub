@@ -1033,11 +1033,14 @@ export function createTracker(sources: TrackerSources): Tracker {
       }
       updateRun(run.id, (latest) => ({ ...latest, hasSteps }));
       const output = createRunOutput(log, name);
-      const reader = createEventReader({
-        onOutput: output.output,
-        onStep: (event) => updateRun(run.id, (latest) => ({ ...latest, steps: applyStep(latest.steps, event) })),
-        onText: output.text,
-      });
+      const reader = createEventReader(
+        {
+          onOutput: output.output,
+          onStep: (event) => updateRun(run.id, (latest) => ({ ...latest, steps: applyStep(latest.steps, event) })),
+          onText: output.text,
+        },
+        { verifyPackages: command === "verify" ? names : [] },
+      );
       child.onText((text, stream) => {
         if (hasSteps && stream === "stdout") {
           reader.push(text);
