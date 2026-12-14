@@ -44,6 +44,7 @@ import {
   describeSize,
   describeSizeChange,
   describeSizeRecord,
+  type SizeRecordEntry,
   describeStepStatus,
   describeStopRun,
   describeStopServer,
@@ -78,15 +79,19 @@ import {
   runningReleaseOf,
   runsFor,
   type Selection,
+  gzipTotal,
+  openWork,
+  orderBy,
   type PackageFilter,
-  type PackageSort,
+  packageType,
+  type PackageType,
   selectPackages,
+  type SortValue,
   selectWorktree,
   serverGroups,
   type ServerRow,
   serverRowsOf,
   sortWorktrees,
-  workInWorktree,
 } from "./model.ts";
 import { createCommitLists, createSizeRecords } from "./records.ts";
 import { type PackageTab, parseRoute, type Route, routeHref, type View } from "./route.ts";
@@ -202,6 +207,78 @@ function table(columns: readonly (readonly [string, string])[], rows: HTMLTableR
     "sheet",
     element("table", "table", element("thead", undefined, header), element("tbody", undefined, ...rows)),
   );
+}
+
+/** A column of a table: its heading, the class of its cells, and the value it orders the rows by, when it can. */
+interface Column<T> {
+  label: string;
+  className?: string;
+  sortBy?: (row: T) => SortValue;
+  /** Whether the first click puts the most or the newest first, as counts, sizes, and dates want. */
+  descendingFirst?: boolean;
+}
+
+/** The column that orders each table and which way, by the table's name, kept here because every event rebuilds the page. */
+const tableOrders = new Map<string, { column: string; descending: boolean }>();
+
+/**
+ * A table whose every column with a value to order by orders its rows from its heading: a click orders by it, a
+ * second reverses it. Until then the rows keep the order given, or `initial`'s.
+ */
+function dataTable<T>(
+  name: string,
+  columns: readonly Column<T>[],
+  rows: readonly T[],
+  rowOf: (row: T) => HTMLTableRowElement,
+  initial?: { column: string; descending: boolean },
+): HTMLElement {
+  const order = tableOrders.get(name) ?? initial;
+  const sorted =
+    order === undefined ? undefined : columns.find(({ label, sortBy }) => label === order.column && sortBy);
+  const ordered =
+    order === undefined || sorted?.sortBy === undefined ? rows : orderBy(rows, sorted.sortBy, order.descending);
+  const head = element("tr");
+  for (const column of columns) {
+    const cell = element("th", column.className);
+    cell.scope = "col";
+    if (column.sortBy === undefined) {
+      cell.append(column.label);
+    } else {
+      const isSorted = column === sorted;
+      const descending = isSorted && order!.descending;
+      const button = element(
+        "button",
+        isSorted ? "sort-button sorted" : "sort-button",
+        column.label,
+        icon(isSorted ? (descending ? "ic-arrow-down" : "ic-arrow-up") : "ic-arrow-up-down", "sort-mark"),
+      );
+      button.type = "button";
+      button.dataset.focusKey = `sort-${name}-${column.label}`;
+      button.title = `Order by ${column.label.toLowerCase()}`;
+      if (isSorted) {
+        cell.setAttribute("aria-sort", descending ? "descending" : "ascending");
+      }
+      button.addEventListener("click", () => {
+        tableOrders.set(name, {
+          column: column.label,
+          descending: isSorted ? !descending : (column.descendingFirst ?? false),
+        });
+        render();
+      });
+      cell.append(button);
+    }
+    head.append(cell);
+  }
+  return element(
+    "div",
+    "sheet",
+    element("table", "table", element("thead", undefined, head), element("tbody", undefined, ...ordered.map(rowOf))),
+  );
+}
+
+/** When a dated row last changed, as a number a table orders by. */
+function timeOf(iso: string): number {
+  return Date.parse(iso);
 }
 
 function rowHeader(...children: (Node | string)[]): HTMLTableCellElement {
@@ -503,8 +580,11 @@ function commitCount(count: number): string {
   return `${count} ${count === 1 ? "commit" : "commits"}`;
 }
 
-/** A ring split into its parts with the total in its middle, beside a legend that names and counts every part. */
-function doughnut(slices: readonly Slice[]): HTMLElement {
+/**
+ * A ring split into its parts with the total in its middle, beside a legend that names and counts every part, or
+ * `rows` of its own when the parts are better named one by one. With nothing to count, the legend says `empty`.
+ */
+function doughnut(slices: readonly Slice[], empty: string, rows?: readonly HTMLElement[]): HTMLElement {
   const parts = slices.filter(({ count }) => count > 0);
   const total = parts.reduce((sum, { count }) => sum + count, 0);
   const svg = document.createElementNS(SVG, "svg");
@@ -543,32 +623,28 @@ function doughnut(slices: readonly Slice[]): HTMLElement {
     element(
       "ul",
       "chart-legend",
-      ...parts.map(({ count, text, tone }) =>
-        element(
-          "li",
-          undefined,
-          element("span", `dot ${tone}`.trim()),
-          element("span", "chart-label", text),
-          element("span", "chart-count", String(count)),
-        ),
-      ),
+      ...(total === 0
+        ? [element("li", "chart-empty", empty)]
+        : (rows ??
+          parts.map(({ count, text, tone }) =>
+            element(
+              "li",
+              undefined,
+              element("span", `dot ${tone}`.trim()),
+              element("span", "chart-label", text),
+              element("span", "chart-count", String(count)),
+            ),
+          ))),
     ),
   );
 }
 
 /** A card holding one chart, its title leading to the page that lists what it counts. */
-function chartCard(href: string, iconName: string, title: string, body: HTMLElement, count?: number): HTMLElement {
+function chartCard(href: string, iconName: string, title: string, body: HTMLElement): HTMLElement {
   return element(
     "section",
     "card chart-card",
-    link(
-      href,
-      "chart-title",
-      icon(iconName),
-      title,
-      ...(count === undefined ? [] : [element("span", "section-count", String(count))]),
-      icon("ic-arrow-right", "go"),
-    ),
+    link(href, "chart-title", icon(iconName), title, icon("ic-arrow-right", "go")),
     body,
   );
 }
@@ -607,66 +683,18 @@ function pullSlices(pulls: readonly PullRequest[]): Slice[] {
   ];
 }
 
-/** A branch with nothing of its own: no commit main lacks, no uncommitted change, nothing running. */
-function isIdle(context: Context, worktree: Worktree): boolean {
-  const work = workInWorktree(context.state, worktree.path);
-  return (
-    !worktree.isMain &&
-    worktree.ahead === 0 &&
-    worktree.changes === 0 &&
-    work.servers.length === 0 &&
-    work.runs.length === 0
-  );
-}
-
-/** Open issues by the package they name, most first, as bars on one scale; one naming several counts once, apart. */
-function issueBars(context: Context): HTMLElement {
-  const { issues } = context.state.github;
-  const byPackage = new Map<string, number>();
-  let unnamed = 0;
-  let several = 0;
-  for (const issue of issues) {
-    const names = packagesOfIssue(issue, context.names);
-    if (names.length === 1) {
-      byPackage.set(names[0]!, (byPackage.get(names[0]!) ?? 0) + 1);
-    } else if (names.length === 0) {
-      unnamed += 1;
-    } else {
-      several += 1;
-    }
-  }
-  const ranked = [...byPackage].sort(([a, x], [b, y]) => y - x || a.localeCompare(b));
-  const rest = ranked.slice(4).reduce((sum, [, count]) => sum + count, 0);
-  const rows: { label: Node; count: number }[] = [
-    ...ranked.slice(0, 4).map(([name, count]) => ({
-      count,
-      label: link(at(context, { name: "package", package: name }), "chart-label", shortName(name)),
-    })),
-    ...(rest > 0 ? [{ count: rest, label: element("span", "chart-label muted", "Others") }] : []),
-    ...(several > 0 ? [{ count: several, label: element("span", "chart-label muted", "Several") }] : []),
-    ...(unnamed > 0 ? [{ count: unnamed, label: element("span", "chart-label muted", "No package") }] : []),
+/** Open issues by their `type:` label: what is broken first, then what is asked for, then the rest. */
+function issueSlices(issues: readonly Issue[]): Slice[] {
+  const typed = (label: string): number => issues.filter(({ labels }) => labels.includes(label)).length;
+  const bugs = typed("type:bug");
+  const security = typed("type:security");
+  const features = typed("type:feature");
+  return [
+    { count: security, text: "Security", tone: "danger" },
+    { count: bugs, text: "Bugs", tone: "warning" },
+    { count: features, text: "Features", tone: "strong" },
+    { count: Math.max(0, issues.length - bugs - security - features), text: "Other", tone: "soft" },
   ];
-  const most = Math.max(1, ...rows.map(({ count }) => count));
-  return element(
-    "div",
-    "chart",
-    element("div", "ring-figure", element("span", "ring-center", element("strong", undefined, String(issues.length)))),
-    element(
-      "ul",
-      "chart-legend",
-      ...rows.map(({ count, label }) => {
-        const fill = element("span", "issue-fill");
-        fill.style.width = `${(100 * count) / most}%`;
-        return element(
-          "li",
-          "issue-row",
-          label,
-          element("span", "issue-track", fill),
-          element("span", "chart-count", String(count)),
-        );
-      }),
-    ),
-  );
 }
 
 function renderCharts(context: Context): HTMLElement {
@@ -675,16 +703,27 @@ function renderCharts(context: Context): HTMLElement {
   const { github } = context.state;
   const cards: HTMLElement[] = [];
   if (context.worktree.packages !== null) {
-    cards.push(chartCard(packagesView, "ic-package", "Releases", doughnut(releaseSlices(context.worktree.packages))));
+    cards.push(
+      chartCard(
+        packagesView,
+        "ic-package",
+        "Releases",
+        doughnut(releaseSlices(context.worktree.packages), "No published package"),
+      ),
+    );
   }
   if (github.readAt !== null) {
     cards.push(
-      chartCard(gitHubView, "ic-git-pull-request", "Pull requests", doughnut(pullSlices(github.pullRequests))),
-      chartCard(gitHubView, "ic-circle-dot", "Issues", issueBars(context)),
+      chartCard(
+        gitHubView,
+        "ic-git-pull-request",
+        "Pull requests",
+        doughnut(pullSlices(github.pullRequests), "No open pull request"),
+      ),
+      chartCard(gitHubView, "ic-circle-dot", "Issues", doughnut(issueSlices(github.issues), "No open issue")),
     );
   }
-  const running = runningList(context);
-  cards.push(chartCard(at(context, { name: "servers" }), "ic-server", "Running", running.body, running.count));
+  cards.push(chartCard(at(context, { name: "servers" }), "ic-server", "Running", runningChart(context)));
   return element("div", "chart-grid", ...cards);
 }
 
@@ -817,11 +856,10 @@ function attentionGroup(context: Context): HTMLElement | null {
 const RUNNING_SHOWN = 4;
 
 /**
- * Everything running on the machine now, servers and checks, a row each across the whole card, since their names
- * need the width a ring would take: its name leading to its output, and its port to the server. Stopping is on the
- * pages that list them.
+ * Everything running on the machine now as a ring of servers and checks, beside a row for each: its name leading to
+ * its output, and its port to the server or how long the check has run. Stopping is on the pages that list them.
  */
-function runningList(context: Context): { body: HTMLElement; count: number } {
+function runningChart(context: Context): HTMLElement {
   const byPath = new Map(context.state.worktrees.map((worktree) => [worktree.path, worktree]));
   const branch = (path: string | null): string => {
     const worktree = path === null ? undefined : byPath.get(path);
@@ -831,54 +869,52 @@ function runningList(context: Context): { body: HTMLElement; count: number } {
     const where = branch(path);
     return element("span", "chart-label", text, ...(where === "" ? [] : [element("span", "faint", ` on ${where}`)]));
   };
+  const servers = serverRowsOf(context.state).filter(isRunning);
+  const runs = context.state.runs.filter(({ exitedAt }) => exitedAt === null).toReversed();
   const rows: HTMLElement[] = [
-    ...serverRowsOf(context.state)
-      .filter(isRunning)
-      .map((row) => {
-        const ports = row.server?.ports ?? [];
-        const pkg = row.server?.package ?? row.started?.package ?? null;
-        const script = row.server?.script ?? row.started?.script ?? null;
-        const text = pkg === null || script === null ? describeServerRow(row) : `${shortName(pkg)} ${script}`;
-        const label = name(text, row.server?.worktree ?? row.started?.worktree ?? null);
-        label.title = describeServerRow(row);
-        return element(
-          "li",
-          "running-row",
-          ports.length > 0
-            ? element("span", "live-dot", element("span", "visually-hidden", "Listening"))
-            : icon("ic-loader-circle", "spin muted"),
-          row.started === null ? label : link(at(context, { name: "output", id: row.started.id }), "", label),
-          ports.length === 0
-            ? element("span", "chart-count faint", "Starting")
-            : external(`http://localhost:${ports[0]}/`, "chart-count port-link", `:${ports[0]}`),
-        );
-      }),
-    ...context.state.runs
-      .filter(({ exitedAt }) => exitedAt === null)
-      .toReversed()
-      .map((run) =>
-        element(
-          "li",
-          "running-row",
-          icon("ic-loader-circle", "spin muted"),
-          link(at(context, { name: "run", id: run.id }), "", name(describeRun(run).replace(/^hub /, ""), run.worktree)),
-          element("span", "chart-count faint", describeAge(run.startedAt, context.now)),
-        ),
+    ...servers.map((row) => {
+      const ports = row.server?.ports ?? [];
+      const pkg = row.server?.package ?? row.started?.package ?? null;
+      const script = row.server?.script ?? row.started?.script ?? null;
+      const text = pkg === null || script === null ? describeServerRow(row) : `${shortName(pkg)} ${script}`;
+      const label = name(text, row.server?.worktree ?? row.started?.worktree ?? null);
+      label.title = describeServerRow(row);
+      return element(
+        "li",
+        "running-row",
+        ports.length > 0
+          ? element("span", "live-dot", element("span", "visually-hidden", "Listening"))
+          : icon("ic-loader-circle", "spin muted"),
+        row.started === null ? label : link(at(context, { name: "output", id: row.started.id }), "", label),
+        ports.length === 0
+          ? element("span", "chart-count faint", "Starting")
+          : external(`http://localhost:${ports[0]}/`, "chart-count port-link", `:${ports[0]}`),
+      );
+    }),
+    ...runs.map((run) =>
+      element(
+        "li",
+        "running-row",
+        icon("ic-loader-circle", "spin muted"),
+        link(at(context, { name: "run", id: run.id }), "", name(describeRun(run).replace(/^hub /, ""), run.worktree)),
+        element("span", "chart-count faint", describeAge(run.startedAt, context.now)),
       ),
+    ),
   ];
   const shown = rows.length > RUNNING_SHOWN + 1 ? rows.slice(0, RUNNING_SHOWN) : rows;
-  return {
-    body:
-      rows.length === 0
-        ? element("p", "chart-empty", "Nothing running")
-        : element(
-            "ul",
-            "chart-legend running-legend",
-            ...shown,
-            ...(shown.length < rows.length ? [element("li", "chart-more", `${rows.length - shown.length} more`)] : []),
-          ),
-    count: rows.length,
-  };
+  const chart = doughnut(
+    [
+      { count: servers.length, text: "Servers", tone: "success" },
+      { count: runs.length, text: "Checks", tone: "mid" },
+    ],
+    "Nothing running",
+    [
+      ...shown,
+      ...(shown.length < rows.length ? [element("li", "chart-more", `${rows.length - shown.length} more`)] : []),
+    ],
+  );
+  chart.querySelector(".chart-legend")?.classList.add("running-legend");
+  return chart;
 }
 
 /**
@@ -902,132 +938,6 @@ function uncommitted(worktree: Worktree): HTMLElement {
   );
   node.title = worktree.changes === 0 ? "No uncommitted change" : `${describeChanges(worktree.changes)} uncommitted`;
   return node;
-}
-
-/** The labels over the worktree columns, read by sight only: each cell says what it is in its own words. */
-function worktreeHead(): HTMLElement {
-  const head = element(
-    "li",
-    "worktree-row worktree-head",
-    ...["Branch", "Pull request", "Packages changed", "Status", "Uncommitted", "Against main"].map((label) =>
-      element("span", undefined, label),
-    ),
-  );
-  head.setAttribute("aria-hidden", "true");
-  return head;
-}
-
-/** A pull request's review state, its words in a span of their own so a narrow list can keep only the mark. */
-function reviewNode(review: Status): HTMLElement {
-  const node = statusNode({ kind: review.kind, text: "" });
-  node.append(element("span", "review-text", review.text));
-  node.title = review.text;
-  return node;
-}
-
-/** A worktree as one row: its name, pull request, the packages it changes, what it serves, and how it stands. */
-function worktreeRow(context: Context, worktree: Worktree, flagged: number): HTMLElement {
-  const pull = pullRequestOf(worktree, context.state.github.pullRequests);
-  const work = workInWorktree(context.state, worktree.path);
-  const isCurrent = worktree.path === context.worktree.path;
-  const name = link(
-    from(worktree, { name: "overview" }),
-    "worktree-name",
-    icon(worktree.isMain ? "ic-house" : "ic-git-branch"),
-    element("span", undefined, describeWorktree(worktree)),
-  );
-  name.title = `See the hub from ${describeWorktree(worktree)}`;
-  if (isCurrent) {
-    name.setAttribute("aria-current", "true");
-  }
-  const touched = worktree.isMain ? [] : (worktree.touched ?? []);
-  const state: Node[] = [];
-  if (flagged > 0) {
-    const node = element("span", "signal danger", icon("ic-circle-alert"), `${flagged} to look at`);
-    node.title = "Listed under Needs attention";
-    state.push(node);
-  }
-  if (work.runs.length > 0) {
-    state.push(element("span", "signal", icon("ic-loader-circle", "spin"), "Checking"));
-  }
-  for (const { server } of work.servers) {
-    const ports = server?.ports ?? [];
-    state.push(
-      ...(ports.length === 0
-        ? [element("span", "live-dot")]
-        : ports.map((port) => external(`http://localhost:${port}/`, "chip", element("span", "live-dot"), `:${port}`))),
-    );
-  }
-  const review = pull === undefined ? null : describeReview(pull);
-  return element(
-    "li",
-    isCurrent ? "worktree-row current" : "worktree-row",
-    name,
-    element(
-      "span",
-      "worktree-pull",
-      ...(pull === undefined || review === null
-        ? []
-        : [pullLink(pull), ...(review.text === "" ? [] : [reviewNode(review)])]),
-    ),
-    element(
-      "span",
-      "worktree-touched",
-      ...touched
-        .slice(0, 3)
-        .map((touchedName) =>
-          link(from(worktree, { name: "package", package: touchedName }), "chip", shortName(touchedName)),
-        ),
-      ...(touched.length > 3 ? [element("span", "faint", `+${touched.length - 3}`)] : []),
-    ),
-    element("span", "worktree-state", ...state),
-    uncommitted(worktree),
-    worktree.isMain ? element("span", "ahead-behind faint", "Base branch") : aheadBehind(worktree),
-  );
-}
-
-/** Whether the idle worktrees are unfolded, kept here because every event rebuilds the page. */
-let showsIdle = false;
-
-/** Every worktree as a list; the branches with nothing of their own fold away under their count. */
-function renderWorktrees(context: Context): HTMLElement {
-  const flagged = new Map<string, number>();
-  for (const { worktree } of context.state.attention) {
-    flagged.set(worktree, (flagged.get(worktree) ?? 0) + 1);
-  }
-  const worktrees = sortWorktrees(context.state.worktrees);
-  const row = (worktree: Worktree): HTMLElement => worktreeRow(context, worktree, flagged.get(worktree.path) ?? 0);
-  const idle = worktrees.filter((worktree) => isIdle(context, worktree) && worktree.path !== context.worktree.path);
-  const content: Node[] = [
-    element(
-      "ul",
-      "card list worktree-list",
-      worktreeHead(),
-      ...worktrees.filter((worktree) => !idle.includes(worktree)).map(row),
-    ),
-  ];
-  if (idle.length > 0) {
-    const folded = element(
-      "details",
-      "idle-worktrees",
-      element(
-        "summary",
-        undefined,
-        icon("ic-chevron-right", "chevron"),
-        `${idle.length} idle ${idle.length === 1 ? "branch" : "branches"}`,
-        element("span", "faint", "Nothing uncommitted, unmerged, or running"),
-      ),
-      element("ul", "card list worktree-list", ...idle.map(row)),
-    );
-    folded.open = showsIdle;
-    folded.addEventListener("toggle", () => {
-      showsIdle = folded.open;
-    });
-    content.push(folded);
-  }
-  const section = group("Worktrees", worktrees.length, ...content);
-  section.id = "worktrees";
-  return section;
 }
 
 /** The selected worktree's state in one line under the title. */
@@ -1069,7 +979,6 @@ function renderOverview(context: Context): HTMLElement {
     ...packageNotices(context),
     renderCharts(context),
     ...[attentionGroup(context)].filter((node) => node !== null),
-    renderWorktrees(context),
   );
 }
 
@@ -1078,6 +987,9 @@ function renderOverview(context: Context): HTMLElement {
 /** Commits since the release in a few words: how many, and whether the version already carries them. */
 function releaseCell(info: PackageInfo, isMain: boolean): HTMLTableCellElement {
   const { release } = info;
+  if (info.isPrivate) {
+    return element("td", "faint", "–");
+  }
   if (release === null) {
     return element("td", "faint", "Unknown");
   }
@@ -1135,28 +1047,17 @@ function nameCell(context: Context, info: PackageInfo): HTMLTableCellElement {
   return cell;
 }
 
-/** The package list's search, filter, and order, kept here because every event rebuilds the page. */
-const packageView: { filter: PackageFilter; query: string; sort: PackageSort } = {
-  filter: "all",
-  query: "",
-  sort: "name",
+/** The package list's search and type, kept here because every event rebuilds the page. */
+const packageView: { filter: PackageFilter; query: string } = { filter: "all", query: "" };
+
+const PACKAGE_TYPES: Record<PackageType, readonly [string, string, string]> = {
+  app: ["App", "Apps", "ic-app-window"],
+  private: ["Private", "Private", "ic-lock"],
+  public: ["Public", "Public", "ic-globe"],
 };
 
-const PACKAGE_FILTERS: readonly (readonly [PackageFilter, string, string])[] = [
-  ["all", "All", "ic-layers"],
-  ["unreleased", "Unreleased changes", "ic-package"],
-  ["work", "Open work", "ic-git-pull-request"],
-];
-
-const PACKAGE_SORTS: readonly (readonly [PackageSort, string])[] = [
-  ["name", "Name"],
-  ["commits", "Commits since release"],
-  ["size", "Size"],
-  ["work", "Open work"],
-];
-
-/** The search box, the filters, and the order over the package list; each change redraws the list at once. */
-function packageControls(): HTMLElement {
+/** The search box and the types over the package list, each type with how many packages it holds. */
+function packageControls(packages: readonly PackageInfo[]): HTMLElement {
   const search = element("input", "search-input");
   search.type = "search";
   search.placeholder = "Search packages";
@@ -1174,56 +1075,49 @@ function packageControls(): HTMLElement {
       render();
     }
   });
+  const choices: [PackageFilter, string, string, number][] = [
+    ["all", "All", "ic-layers", packages.length],
+    ...(["public", "private", "app"] as const).map((type): [PackageFilter, string, string, number] => [
+      type,
+      PACKAGE_TYPES[type][1],
+      PACKAGE_TYPES[type][2],
+      packages.filter((info) => packageType(info) === type).length,
+    ]),
+  ];
   const filters = element(
     "div",
     "segmented",
-    ...PACKAGE_FILTERS.map(([value, label, iconName]) => {
-      const button = element("button", "segment", icon(iconName), label);
-      button.type = "button";
-      button.setAttribute("aria-pressed", String(packageView.filter === value));
-      button.dataset.focusKey = `package-filter-${value}`;
-      button.addEventListener("click", () => {
-        packageView.filter = value;
-        render();
-      });
-      return button;
-    }),
+    ...choices
+      .filter(([value, , , count]) => value === "all" || count > 0)
+      .map(([value, label, iconName, count]) => {
+        const button = element("button", "segment", icon(iconName), label, element("span", "tab-count", String(count)));
+        button.type = "button";
+        button.setAttribute("aria-pressed", String(packageView.filter === value));
+        button.dataset.focusKey = `package-filter-${value}`;
+        button.addEventListener("click", () => {
+          packageView.filter = value;
+          render();
+        });
+        return button;
+      }),
   );
   filters.setAttribute("role", "group");
-  filters.setAttribute("aria-label", "Show");
-  const sort = element(
-    "select",
-    "sort-select",
-    ...PACKAGE_SORTS.map(([value, label]) => {
-      const option = element("option", undefined, label);
-      option.value = value;
-      option.selected = packageView.sort === value;
-      return option;
-    }),
-  );
-  sort.dataset.focusKey = "package-sort";
-  sort.setAttribute("aria-label", "Sort by");
-  sort.addEventListener("change", () => {
-    packageView.sort = sort.value as PackageSort;
-    render();
-  });
-  return element(
-    "div",
-    "list-controls",
-    element("label", "search", icon("ic-search"), search),
-    filters,
-    element("label", "sort-by", element("span", "faint", "Sort by"), sort),
-  );
+  filters.setAttribute("aria-label", "Type");
+  return element("div", "list-controls", element("label", "search", icon("ic-search"), search), filters);
+}
+
+/** A package's type in a word, led by its icon. */
+function typeCell(info: PackageInfo): HTMLTableCellElement {
+  const [label, , iconName] = PACKAGE_TYPES[packageType(info)];
+  return element("td", "type-cell", icon(iconName), label);
 }
 
 function renderPackages(context: Context): HTMLElement {
   const { worktree } = context;
   const sections: HTMLElement[] = [];
   if (worktree.packages !== null) {
-    const shown = selectPackages(worktree.packages, context.work, packageView);
-    const published = shown.filter(({ isPrivate }) => !isPrivate);
-    const internal = shown.filter(({ isPrivate }) => isPrivate);
-    sections.push(packageControls());
+    const shown = selectPackages(worktree.packages, packageView);
+    sections.push(packageControls(worktree.packages));
     if (shown.length === 0) {
       const clear = element("button", "text-button", "Show every package");
       clear.type = "button";
@@ -1233,59 +1127,39 @@ function renderPackages(context: Context): HTMLElement {
         render();
       });
       sections.push(element("div", "empty-state", element("p", "empty", "No package matches."), clear));
-    }
-    if (published.length > 0) {
+    } else {
+      const typeOrder: Record<PackageType, number> = { app: 2, private: 1, public: 0 };
+      const work = (info: PackageInfo): PackageWork | undefined => context.work.get(info.package);
       sections.push(
-        group(
-          "Published",
-          published.length,
-          table(
-            [
-              ["Package", ""],
-              ["Version", ""],
-              ["Since release", ""],
-              ["Size, gzip", "number"],
-              ["Work", ""],
-            ],
-            published.map((info) => {
-              const size = describeSize(info);
-              return element(
-                "tr",
-                "row-link",
-                nameCell(context, info),
-                versionCell(context, info),
-                releaseCell(info, worktree.isMain),
-                element("td", size === null ? "number faint" : "number", size ?? "–"),
-                workCell(context.work.get(info.package)),
-              );
-            }),
-          ),
-        ),
-      );
-    }
-    if (internal.length > 0) {
-      sections.push(
-        group(
-          "Internal",
-          internal.length,
-          table(
-            [
-              ["Package", ""],
-              ["Version", ""],
-              ["Environments", ""],
-              ["Work", ""],
-            ],
-            internal.map((info) =>
-              element(
-                "tr",
-                "row-link",
-                nameCell(context, info),
-                element("td", undefined, info.version ?? ""),
-                element("td", info.environments.length === 0 ? "faint" : "", info.environments.join(", ") || "–"),
-                workCell(context.work.get(info.package)),
-              ),
-            ),
-          ),
+        dataTable<PackageInfo>(
+          "packages",
+          [
+            { label: "Package", sortBy: (info) => info.package.replace(/^@[^/]+\//, "") },
+            { label: "Type", sortBy: (info) => typeOrder[packageType(info)] },
+            { label: "Version", sortBy: (info) => info.version },
+            {
+              descendingFirst: true,
+              label: "Since release",
+              sortBy: (info) => (info.release?.tag ? info.release.commitsSince : null),
+            },
+            { className: "number", descendingFirst: true, label: "Size, gzip", sortBy: gzipTotal },
+            { descendingFirst: true, label: "Work", sortBy: (info) => openWork(work(info)) || null },
+          ],
+          shown,
+          (info) => {
+            const size = describeSize(info);
+            return element(
+              "tr",
+              "row-link",
+              nameCell(context, info),
+              typeCell(info),
+              versionCell(context, info),
+              releaseCell(info, worktree.isMain),
+              element("td", size === null ? "number faint" : "number", size ?? "–"),
+              workCell(work(info)),
+            );
+          },
+          { column: "Package", descending: false },
         ),
       );
     }
@@ -1299,6 +1173,14 @@ function renderPackages(context: Context): HTMLElement {
 
 /* One package */
 
+/** How far a pull request's review has come, as a number a table orders by: approved first, drafts last. */
+function reviewRank(pull: PullRequest): number {
+  if (pull.isDraft) {
+    return 0;
+  }
+  return pull.reviewDecision === "APPROVED" ? 3 : pull.reviewDecision === "CHANGES_REQUESTED" ? 1 : 2;
+}
+
 function pullRows(context: Context, pulls: readonly PullRequest[], withPackages: boolean): HTMLElement {
   if (pulls.length === 0) {
     return element("p", "empty", "No open pull request.");
@@ -1306,90 +1188,80 @@ function pullRows(context: Context, pulls: readonly PullRequest[], withPackages:
   const branches = new Map(
     context.state.worktrees.flatMap((worktree) => (worktree.branch === null ? [] : [[worktree.branch, worktree]])),
   );
-  const columns: [string, string][] = [
-    ["Pull request", ""],
-    ...(withPackages ? [["Packages", ""] as [string, string]] : []),
-    ["Branch", ""],
-    ["Review", ""],
-    ["Updated", ""],
+  const packagesOf = (pull: PullRequest): string[] => packagesChangedBy(pull, context.state.worktrees, context.names);
+  const columns: Column<PullRequest>[] = [
+    { label: "Pull request", sortBy: (pull) => pull.number, descendingFirst: true },
+    ...(withPackages
+      ? [{ label: "Packages", sortBy: (pull: PullRequest) => packagesOf(pull).map(shortName).join(" ") || null }]
+      : []),
+    { label: "Branch", sortBy: (pull) => pull.branch },
+    { descendingFirst: true, label: "Review", sortBy: reviewRank },
+    { descendingFirst: true, label: "Updated", sortBy: (pull) => timeOf(pull.updatedAt) },
   ];
-  return table(
-    columns,
-    pulls.map((pull) => {
-      const local = branches.get(pull.branch);
-      const title = rowHeader(
-        element(
-          "div",
-          "cell-main cell-title",
-          icon(pull.isDraft ? "ic-git-pull-request-draft" : "ic-git-pull-request", "row-icon"),
-          external(
-            pull.url,
-            "title-link",
-            element("span", "faint", `#${pull.number} `),
-            pull.title,
-            icon("ic-arrow-up-right", "out"),
-          ),
+  return dataTable(withPackages ? "pulls" : "package-pulls", columns, pulls, (pull) => {
+    const local = branches.get(pull.branch);
+    const title = rowHeader(
+      element(
+        "div",
+        "cell-main cell-title",
+        icon(pull.isDraft ? "ic-git-pull-request-draft" : "ic-git-pull-request", "row-icon"),
+        external(
+          pull.url,
+          "title-link",
+          element("span", "faint", `#${pull.number} `),
+          pull.title,
+          icon("ic-arrow-up-right", "out"),
         ),
-      );
-      return element(
-        "tr",
+      ),
+    );
+    return element(
+      "tr",
+      undefined,
+      title,
+      ...(withPackages ? [element("td", undefined, packageChips(context, packagesOf(pull)))] : []),
+      element(
+        "td",
         undefined,
-        title,
-        ...(withPackages
-          ? [
-              element(
-                "td",
-                undefined,
-                packageChips(context, packagesChangedBy(pull, context.state.worktrees, context.names)),
-              ),
-            ]
-          : []),
-        element(
-          "td",
-          undefined,
-          local === undefined ? element("span", "muted", pull.branch) : branchLink(local, context.route.view),
-        ),
-        element("td", undefined, review(pull)),
-        element("td", "faint", describeAge(pull.updatedAt, context.now)),
-      );
-    }),
-  );
+        local === undefined ? element("span", "muted", pull.branch) : branchLink(local, context.route.view),
+      ),
+      element("td", undefined, review(pull)),
+      element("td", "faint", describeAge(pull.updatedAt, context.now)),
+    );
+  });
 }
 
 function issueRows(context: Context, issues: readonly Issue[], withPackages: boolean): HTMLElement {
   if (issues.length === 0) {
     return element("p", "empty", "No open issue.");
   }
-  const columns: [string, string][] = [
-    ["Issue", ""],
-    ...(withPackages ? [["Packages", ""] as [string, string]] : []),
-    ["Updated", ""],
+  const packagesOf = (issue: Issue): string[] => packagesOfIssue(issue, context.names);
+  const columns: Column<Issue>[] = [
+    { descendingFirst: true, label: "Issue", sortBy: (issue) => issue.number },
+    ...(withPackages
+      ? [{ label: "Packages", sortBy: (issue: Issue) => packagesOf(issue).map(shortName).join(" ") || null }]
+      : []),
+    { descendingFirst: true, label: "Updated", sortBy: (issue) => timeOf(issue.updatedAt) },
   ];
-  return table(
-    columns,
-    issues.map((issue) =>
-      element(
-        "tr",
-        undefined,
-        rowHeader(
-          element(
-            "div",
-            "cell-main cell-title",
-            icon("ic-circle-dot", "row-icon"),
-            external(
-              issue.url,
-              "title-link",
-              element("span", "faint", `#${issue.number} `),
-              issue.title,
-              icon("ic-arrow-up-right", "out"),
-            ),
+  return dataTable(withPackages ? "issues" : "package-issues", columns, issues, (issue) =>
+    element(
+      "tr",
+      undefined,
+      rowHeader(
+        element(
+          "div",
+          "cell-main cell-title",
+          icon("ic-circle-dot", "row-icon"),
+          external(
+            issue.url,
+            "title-link",
+            element("span", "faint", `#${issue.number} `),
+            issue.title,
+            icon("ic-arrow-up-right", "out"),
           ),
         ),
-        ...(withPackages
-          ? [element("td", undefined, packageChips(context, packagesOfIssue(issue, context.names)))]
-          : []),
-        element("td", "faint", describeAge(issue.updatedAt, context.now)),
       ),
+      ...(withPackages ? [element("td", undefined, packageChips(context, packagesOf(issue)))] : []),
+      element("td", "faint", describeAge(issue.updatedAt, context.now)),
     ),
   );
 }
@@ -2023,35 +1895,36 @@ function branchRows(context: Context, name: string, branches: readonly Worktree[
   // A column no branch has anything for is left out, rather than a column of dashes.
   const hasPulls = rows.some(({ pull }) => pull !== undefined);
   const hasVersions = rows.some(({ version }) => version !== null && version !== here);
-  return table(
-    [
-      ["Branch", ""],
-      ...(hasPulls ? [["Pull request", ""] as const] : []),
-      ...(hasVersions ? [["Version", ""] as const] : []),
-      ["Uncommitted", "number"],
-      ["Against main", "number"],
-    ],
-    rows.map(({ pull, version, worktree }) =>
-      element(
-        "tr",
-        undefined,
-        rowHeader(
-          element(
-            "div",
-            "cell-main cell-title",
-            icon("ic-git-branch", "row-icon"),
-            link(from(worktree, context.route.view), "title-link", describeWorktree(worktree)),
-          ),
+  type Row = (typeof rows)[number];
+  const columns: Column<Row>[] = [
+    { label: "Branch", sortBy: ({ worktree }) => describeWorktree(worktree) },
+    ...(hasPulls
+      ? [{ descendingFirst: true, label: "Pull request", sortBy: ({ pull }: Row) => pull?.number ?? null }]
+      : []),
+    ...(hasVersions ? [{ descendingFirst: true, label: "Version", sortBy: ({ version }: Row) => version }] : []),
+    { className: "number", descendingFirst: true, label: "Uncommitted", sortBy: ({ worktree }) => worktree.changes },
+    { className: "number", descendingFirst: true, label: "Against main", sortBy: ({ worktree }) => worktree.ahead },
+  ];
+  return dataTable("package-branches", columns, rows, ({ pull, version, worktree }) =>
+    element(
+      "tr",
+      undefined,
+      rowHeader(
+        element(
+          "div",
+          "cell-main cell-title",
+          icon("ic-git-branch", "row-icon"),
+          link(from(worktree, context.route.view), "title-link", describeWorktree(worktree)),
         ),
-        ...(hasPulls
-          ? [element("td", undefined, pull === undefined ? element("span", "faint", "None") : pullLink(pull))]
-          : []),
-        ...(hasVersions
-          ? [element("td", version !== null && version !== here ? undefined : "faint", version ?? "–")]
-          : []),
-        element("td", "number", uncommitted(worktree)),
-        element("td", "number", aheadBehind(worktree)),
       ),
+      ...(hasPulls
+        ? [element("td", undefined, pull === undefined ? element("span", "faint", "None") : pullLink(pull))]
+        : []),
+      ...(hasVersions
+        ? [element("td", version !== null && version !== here ? undefined : "faint", version ?? "–")]
+        : []),
+      element("td", "number", uncommitted(worktree)),
+      element("td", "number", aheadBehind(worktree)),
     ),
   );
 }
@@ -2375,32 +2248,13 @@ function releaseGroup(context: Context, info: PackageInfo): HTMLElement {
 }
 
 /** An entrypoint as it is imported, `@codenhub/styles/reset` for `./reset`, rather than its bare subpath. */
-function entrypointName(name: string, subpath: string): string {
-  return subpath === "." ? name : `${name}/${subpath.replace(/^\.\//, "")}`;
-}
-
-/** Rows of a name, a bar as long as its share of the largest, and its size, so the heavy parts stand out. */
-function sizeBars(rows: readonly { name: string; bytes: number; detail: string; note?: string }[]): HTMLElement {
-  const largest = Math.max(1, ...rows.map(({ bytes }) => bytes));
-  return element(
-    "ul",
-    "size-bars",
-    ...rows.map(({ bytes, detail, name, note }) => {
-      const fill = element("span", "size-fill");
-      fill.style.width = `${Math.max(1, (100 * bytes) / largest)}%`;
-      const row = element(
-        "li",
-        "size-row",
-        element("code", "size-name", name),
-        element("span", "size-track", fill),
-        element("span", "size-value", detail),
-      );
-      if (note) {
-        row.title = note;
-      }
-      return row;
-    }),
-  );
+/** A bar as long as a part's share of the largest, so the heavy parts stand out down a table. */
+function shareCell(bytes: number, largest: number): HTMLTableCellElement {
+  const fill = element("span", "share-fill");
+  fill.style.width = `${Math.max(1, (100 * bytes) / Math.max(1, largest))}%`;
+  const cell = element("td", "share-cell", element("span", "share-track", fill));
+  cell.setAttribute("aria-hidden", "true");
+  return cell;
 }
 
 /** An entrypoint's size now, and how each figure moved since the release, empty when nothing measured it now. */
@@ -2446,23 +2300,18 @@ function sizeChange(change: string): HTMLElement {
   return element("span", change.startsWith("+") ? "size-change up" : "size-change", change);
 }
 
-/** One labeled figure of the size tab's head, with how far it moved since the release. */
-function sizeStat(label: string, bytes: number, change: string): HTMLElement {
-  return element(
-    "div",
-    "size-stat",
-    element("span", "size-stat-label", label),
-    element("strong", "size-stat-value", formatBytes(bytes)),
-    ...(change === "" ? [] : [sizeChange(change)]),
-  );
-}
-
 /** The entrypoint the size tab shows for each package, by subpath, while the app stays open. */
 const sizeChoices = new Map<string, string>();
 
+/** A figure of the size tab's cards: the number large, with what it is or how it moved beside it. */
+function figure(value: string, ...after: Node[]): HTMLElement {
+  return element("p", "tile-figure", element("strong", undefined, value), ...after);
+}
+
 /**
- * The size tab. With several entrypoints, a list of them on the left picks the one shown on the right; for the one
- * shown, what it weighs, what each export costs imported alone, and which source files the bytes come from.
+ * The size tab: with several entrypoints, a strip to pick one, as the package's tabs are picked. For the one picked, a
+ * card each for what it weighs and what it is made of, then what each export costs imported alone and which source
+ * files its bytes come from, each table ordered from its headings.
  */
 function sizeTab(context: Context, info: PackageInfo): HTMLElement {
   const entries = sizeEntries(context, info);
@@ -2470,119 +2319,168 @@ function sizeTab(context: Context, info: PackageInfo): HTMLElement {
   if (chosen === undefined) {
     return element("div", "package-main wide", element("p", "empty", "size.json lists no entrypoint."));
   }
-  const detail = element(
-    "div",
-    "size-detail",
-    element("h2", "size-entry-title", element("code", undefined, entrypointName(info.package, chosen.subpath))),
-    element(
+  const sections: Node[] = [];
+  if (entries.length > 1) {
+    const strip = element(
       "div",
-      "size-stats",
-      sizeStat("Gzip", chosen.now.gzip, chosen.change.gzip),
-      sizeStat("Minified", chosen.now.minified, chosen.change.minified),
-    ),
-    ...sizeBreakdown(context, info, chosen.subpath),
-    element("p", "size-source faint", sizeSource(context, info)),
-  );
-  if (entries.length === 1) {
-    return element("div", "package-main wide", detail);
-  }
-  const list = element(
-    "div",
-    "size-entries",
-    element("h2", "section-title", "Entrypoints", element("span", "section-count", String(entries.length))),
-    element(
-      "ul",
-      "card list entry-list",
-      ...entries.map(({ change, now, subpath }) => {
+      "segmented scrolls",
+      ...entries.map(({ now, subpath }) => {
         const button = element(
           "button",
-          "entry",
-          element("code", "entry-name", subpath === "." ? shortName(info.package) : subpath.replace(/^\.\//, "")),
-          element(
-            "span",
-            "entry-figures",
-            element("strong", undefined, formatBytes(now.gzip)),
-            ...(change.gzip === "" ? [] : [sizeChange(change.gzip)]),
-          ),
+          "segment",
+          icon("ic-file-code"),
+          subpath === "." ? shortName(info.package) : subpath.replace(/^\.\//, ""),
+          element("span", "tab-count", formatBytes(now.gzip)),
         );
         button.type = "button";
         button.setAttribute("aria-pressed", String(subpath === chosen.subpath));
+        button.dataset.focusKey = `size-entry-${subpath}`;
         button.addEventListener("click", () => {
           sizeChoices.set(info.package, subpath);
           render();
         });
-        return element("li", undefined, button);
+        return button;
       }),
+    );
+    strip.setAttribute("role", "group");
+    strip.setAttribute("aria-label", "Entrypoint");
+    sections.push(strip);
+  }
+  const breakdown = sizeBreakdown(context, info, chosen.subpath);
+  const parts = typeof breakdown === "object" && breakdown !== null ? breakdown : null;
+  const largest = <T>(rows: readonly T[], name: (row: T) => string): Node =>
+    element("p", "tile-line muted", rows.length === 0 ? "None recorded" : `Largest: ${name(rows[0]!)}`);
+  sections.push(
+    element(
+      "div",
+      "tile-grid",
+      tile(
+        "ic-package",
+        "Gzip",
+        null,
+        figure(formatBytes(chosen.now.gzip), ...(chosen.change.gzip === "" ? [] : [sizeChange(chosen.change.gzip)])),
+        element("p", "tile-line muted", "What a browser downloads"),
+      ),
+      tile(
+        "ic-file-code",
+        "Minified",
+        null,
+        figure(
+          formatBytes(chosen.now.minified),
+          ...(chosen.change.minified === "" ? [] : [sizeChange(chosen.change.minified)]),
+        ),
+        element("p", "tile-line muted", "What a browser parses"),
+      ),
+      tile(
+        "ic-braces",
+        "Exports",
+        null,
+        figure(parts === null ? "–" : String(parts.exports.length)),
+        ...(parts === null ? [] : [largest(parts.exports, ({ name }) => name)]),
+      ),
+      tile(
+        "ic-files",
+        "Source files",
+        null,
+        figure(parts === null ? "–" : String(parts.sources.length)),
+        ...(parts === null ? [] : [largest(parts.sources, ({ file }) => file.replace(/^.*\//, ""))]),
+      ),
     ),
-    element("p", "size-source faint", "Gzip. Pick one to see what makes it up."),
   );
-  return element("div", "size-layout", list, detail);
+  if (parts === null) {
+    sections.push(
+      breakdown === null
+        ? element("p", "status-text muted", icon("ic-loader-circle", "spin"), "Reading the size record")
+        : typeof breakdown === "string"
+          ? element("div", "notice danger", icon("ic-circle-alert"), element("div", undefined, breakdown))
+          : element("p", "empty", "The release recorded no breakdown of this entrypoint."),
+    );
+  } else {
+    const mostExport = Math.max(0, ...parts.exports.map(({ gzip }) => gzip));
+    const mostSource = Math.max(0, ...parts.sources.map(({ bytes }) => bytes));
+    type Export = (typeof parts.exports)[number];
+    type Source = (typeof parts.sources)[number];
+    sections.push(
+      group(
+        "Exports",
+        parts.exports.length,
+        parts.exports.length === 0
+          ? element("p", "empty", "None recorded.")
+          : dataTable<Export>(
+              "size-exports",
+              [
+                { label: "Export", sortBy: ({ name }) => name },
+                { label: "Share" },
+                { className: "number", descendingFirst: true, label: "Gzip alone", sortBy: ({ gzip }) => gzip },
+                { className: "number", descendingFirst: true, label: "Minified", sortBy: ({ minified }) => minified },
+                { label: "Mostly from" },
+              ],
+              parts.exports,
+              ({ gzip, minified, name, sources }) =>
+                element(
+                  "tr",
+                  undefined,
+                  rowHeader(element("code", undefined, name)),
+                  shareCell(gzip, mostExport),
+                  element("td", "number", formatBytes(gzip)),
+                  element("td", "number muted", formatBytes(minified)),
+                  element("td", "faint clip", sources),
+                ),
+            ),
+      ),
+      group(
+        "Source files",
+        parts.sources.length,
+        parts.sources.length === 0
+          ? element("p", "empty", "None recorded.")
+          : dataTable<Source>(
+              "size-sources",
+              [
+                { label: "File", sortBy: ({ file }) => file },
+                { label: "Share" },
+                { className: "number", descendingFirst: true, label: "Minified", sortBy: ({ bytes }) => bytes },
+                { label: "Largest declarations" },
+              ],
+              parts.sources,
+              ({ bytes, declarations, file }) =>
+                element(
+                  "tr",
+                  undefined,
+                  rowHeader(element("code", undefined, file)),
+                  shareCell(bytes, mostSource),
+                  element("td", "number", formatBytes(bytes)),
+                  element("td", "faint clip", declarations),
+                ),
+            ),
+      ),
+    );
+  }
+  sections.push(element("p", "size-source faint", sizeSource(context, info)));
+  return element("div", "package-main wide", ...sections);
 }
 
 /**
- * What each export of an entrypoint costs and which sources its bytes come from, as the release recorded them. The
- * record is read when the tab opens, since the tab is opened for it.
+ * What each export of an entrypoint costs and which sources its bytes come from, as the release recorded them:
+ * `null` while the record is read, which starts when the tab opens since the tab is opened for it, a string for why it
+ * could not be read, and `undefined` when it holds nothing for this entrypoint.
  */
-function sizeBreakdown(context: Context, info: PackageInfo, subpath: string): HTMLElement[] {
+function sizeBreakdown(
+  context: Context,
+  info: PackageInfo,
+  subpath: string,
+): SizeRecordEntry | string | null | undefined {
   const record = sizeRecords.get(context.worktree, info);
   if (record === undefined || record === "loading") {
     if (record === undefined) {
       // Loading renders again at once, so it waits until this render has finished.
       queueMicrotask(() => void sizeRecords.load(context.worktree, info));
     }
-    return [element("p", "status-text muted", icon("ic-loader-circle", "spin"), "Reading the size record")];
+    return null;
   }
   if (typeof record === "string") {
-    return [element("div", "notice danger", icon("ic-circle-alert"), element("div", undefined, record))];
+    return record;
   }
-  const entry = describeSizeRecord(record).find((candidate) => candidate.subpath === subpath);
-  if (entry === undefined) {
-    return [element("p", "empty", "The release recorded no breakdown of this entrypoint.")];
-  }
-  return [
-    element(
-      "div",
-      "size-breakdown",
-      group(
-        "Exports",
-        entry.exports.length,
-        element("p", "group-lede muted", "What each costs imported alone, gzipped"),
-        entry.exports.length === 0
-          ? element("p", "empty", "None recorded.")
-          : element(
-              "div",
-              "card size-card",
-              sizeBars(
-                entry.exports.map(({ gzip, minified, name, sources: largest }) => ({
-                  bytes: gzip,
-                  detail: formatBytes(gzip),
-                  name,
-                  note: `${formatBytes(minified)} minified. ${largest}`,
-                })),
-              ),
-            ),
-      ),
-      group(
-        "Source files",
-        entry.sources.length,
-        element("p", "group-lede muted", "Where its bytes come from, minified"),
-        entry.sources.length === 0
-          ? element("p", "empty", "None recorded.")
-          : element(
-              "div",
-              "card size-card",
-              sizeBars(
-                entry.sources.map(({ bytes, declarations, file }) => ({
-                  bytes,
-                  detail: formatBytes(bytes),
-                  name: file,
-                  note: declarations,
-                })),
-              ),
-            ),
-      ),
-    ),
-  ];
+  return describeSizeRecord(record).find((candidate) => candidate.subpath === subpath);
 }
 
 /** A command set as code, with a button that copies it, since it is meant to be pasted into a terminal. */

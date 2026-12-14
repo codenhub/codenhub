@@ -28,13 +28,14 @@ import {
   releaseOf,
   runningReleaseOf,
   runsFor,
+  orderBy,
+  packageType,
   selectPackages,
   selectWorktree,
   serverGroups,
   serverRowsOf,
   sortWorktrees,
   workByPackage,
-  workInWorktree,
 } from "./model.ts";
 
 const names = ["@codenhub/styles", "@codenhub/icons", "frisket", "@codenhub/vite-plugin-add-loader"];
@@ -482,45 +483,6 @@ describe("hasNoServers", () => {
   });
 });
 
-describe("workInWorktree", () => {
-  const listed = (servers: ReturnType<typeof server>[]) => ({
-    error: null,
-    isReading: false,
-    readAt: "2026-12-09T12:00:00.000Z",
-    servers,
-    unavailable: null,
-  });
-
-  it("lists the servers that run in a worktree and its runs under way, newest run first", () => {
-    const state = appState({
-      runs: [
-        run({ exitedAt: null, id: "1" }),
-        run({ id: "2" }),
-        run({ exitedAt: null, id: "3", worktree: "/wt" }),
-        run({ exitedAt: null, id: "4" }),
-      ],
-      servers: listed([server({ pid: 1 }), server({ pid: 2, worktree: "/wt" }), server({ pid: 3, worktree: null })]),
-      started: [
-        started({ exitedAt: "2026-12-09T12:05:00.000Z", id: "s1", script: "debug" }),
-        started({ id: "s2", script: "demo" }),
-        started({ id: "s3", worktree: "/wt" }),
-      ],
-    });
-
-    const work = workInWorktree(state, "/repo");
-
-    expect(work.servers.map(({ server: listedServer, started: start }) => listedServer?.pid ?? start?.id)).toEqual([
-      1,
-      "s2",
-    ]);
-    expect(work.runs.map(({ id }) => id)).toEqual(["4", "1"]);
-  });
-
-  it("finds nothing in a worktree where nothing runs", () => {
-    expect(workInWorktree(appState({ runs: [run()] }), "/repo")).toEqual({ runs: [], servers: [] });
-  });
-});
-
 describe("packageTabs", () => {
   it("offers a size tab only for a package that records its size", () => {
     expect(packageTabs(packageInfo({ size: { bundler: "rolldown", entrypoints: {} } }))).toEqual([
@@ -585,33 +547,31 @@ describe("checkResults", () => {
   });
 });
 
+describe("packageType", () => {
+  it("tells published packages, private ones, and sites under apps apart", () => {
+    expect(packageType({ isPrivate: false, location: "packages/styles" })).toBe("public");
+    expect(packageType({ isPrivate: true, location: "packages/tools" })).toBe("private");
+    expect(packageType({ isPrivate: true, location: "apps/docs" })).toBe("app");
+    expect(packageType({ isPrivate: true, location: "apps\\dev" })).toBe("app");
+  });
+});
+
 describe("selectPackages", () => {
-  const sized = (gzip: number) => ({ bundler: "rolldown", entrypoints: { ".": { gzip, minified: gzip * 3 } } });
-  const styles = packageInfo({
-    description: "Class names on plain HTML",
-    package: "@codenhub/styles",
-    release: { commitsSince: 8, isVersionRaised: false, tag: "@codenhub/styles@0.16.1" },
-    size: sized(9_600),
-  });
-  const icons = packageInfo({
-    description: "SVG icons",
-    package: "@codenhub/icons",
-    release: { commitsSince: 0, isVersionRaised: false, tag: "@codenhub/icons@0.7.0" },
-    size: sized(400),
-  });
+  const styles = packageInfo({ description: "Class names on plain HTML", package: "@codenhub/styles" });
+  const icons = packageInfo({ description: "SVG icons", package: "@codenhub/icons" });
   const tools = packageInfo({
     description: "The hub CLI",
     isPrivate: true,
+    location: "packages/tools",
     package: "@codenhub/tools",
-    release: null,
-    size: null,
   });
-  const all = [styles, icons, tools];
-  const work = new Map([["@codenhub/icons", { branches: [], issues: [issue({})], pullRequests: [] }]]);
+  const docs = packageInfo({ isPrivate: true, location: "apps/docs", package: "@codenhub/docs" });
+  const all = [styles, tools, icons, docs];
   const names = (packages: readonly { package: string }[]) => packages.map(({ package: name }) => name);
 
   it("keeps every package by name when nothing is asked", () => {
-    expect(names(selectPackages(all, work, { filter: "all", query: "", sort: "name" }))).toEqual([
+    expect(names(selectPackages(all, { filter: "all", query: "" }))).toEqual([
+      "@codenhub/docs",
       "@codenhub/icons",
       "@codenhub/styles",
       "@codenhub/tools",
@@ -619,37 +579,37 @@ describe("selectPackages", () => {
   });
 
   it("searches names and descriptions for every word, ignoring case", () => {
-    expect(names(selectPackages(all, work, { filter: "all", query: "PLAIN html", sort: "name" }))).toEqual([
-      "@codenhub/styles",
-    ]);
-    expect(names(selectPackages(all, work, { filter: "all", query: "tools", sort: "name" }))).toEqual([
-      "@codenhub/tools",
-    ]);
-    expect(selectPackages(all, work, { filter: "all", query: "styles svg", sort: "name" })).toEqual([]);
+    expect(names(selectPackages(all, { filter: "all", query: "PLAIN html" }))).toEqual(["@codenhub/styles"]);
+    expect(names(selectPackages(all, { filter: "all", query: "tools" }))).toEqual(["@codenhub/tools"]);
+    expect(selectPackages(all, { filter: "all", query: "styles svg" })).toEqual([]);
   });
 
-  it("filters to unreleased changes or to open work", () => {
-    expect(names(selectPackages(all, work, { filter: "unreleased", query: "", sort: "name" }))).toEqual([
+  it("keeps one type", () => {
+    expect(names(selectPackages(all, { filter: "public", query: "" }))).toEqual([
+      "@codenhub/icons",
       "@codenhub/styles",
     ]);
-    expect(names(selectPackages(all, work, { filter: "work", query: "", sort: "name" }))).toEqual(["@codenhub/icons"]);
+    expect(names(selectPackages(all, { filter: "private", query: "" }))).toEqual(["@codenhub/tools"]);
+    expect(names(selectPackages(all, { filter: "app", query: "" }))).toEqual(["@codenhub/docs"]);
+  });
+});
+
+describe("orderBy", () => {
+  const rows = [
+    { name: "b", size: 2, version: "0.9.2" },
+    { name: "a", size: null, version: "0.10.0" },
+    { name: "c", size: 2, version: null },
+    { name: "d", size: 5, version: "0.1.0" },
+  ];
+  const names = (ordered: readonly { name: string }[]) => ordered.map(({ name }) => name).join("");
+
+  it("orders numbers by size either way, with rows that have none last", () => {
+    expect(names(orderBy(rows, ({ size }) => size, false))).toBe("bcda");
+    expect(names(orderBy(rows, ({ size }) => size, true))).toBe("dbca");
   });
 
-  it("orders by the most commits, size, or work first, with what has none last", () => {
-    expect(names(selectPackages(all, work, { filter: "all", query: "", sort: "commits" }))).toEqual([
-      "@codenhub/styles",
-      "@codenhub/icons",
-      "@codenhub/tools",
-    ]);
-    expect(names(selectPackages(all, work, { filter: "all", query: "", sort: "size" }))).toEqual([
-      "@codenhub/styles",
-      "@codenhub/icons",
-      "@codenhub/tools",
-    ]);
-    expect(names(selectPackages(all, work, { filter: "all", query: "", sort: "work" }))).toEqual([
-      "@codenhub/icons",
-      "@codenhub/styles",
-      "@codenhub/tools",
-    ]);
+  it("orders text as people read numbers in it", () => {
+    expect(names(orderBy(rows, ({ version }) => version, false))).toBe("dbac");
+    expect(names(orderBy(rows, ({ version }) => version, true))).toBe("abdc");
   });
 });

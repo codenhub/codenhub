@@ -581,8 +581,7 @@ code {
   }
 }
 
-.search-input,
-.sort-select {
+.search-input {
   height: 2rem;
   border: 0;
   border-radius: var(--radius-m);
@@ -604,29 +603,6 @@ code {
     outline: 2px solid var(--focus-ring);
     outline-offset: 1px;
   }
-}
-
-.sort-select {
-  padding: 0 2rem 0 0.75rem;
-  appearance: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-  background-position: right 0.625rem center;
-  background-repeat: no-repeat;
-  cursor: pointer;
-
-  &:focus-visible {
-    outline: 2px solid var(--focus-ring);
-    outline-offset: 1px;
-  }
-}
-
-.sort-by {
-  display: inline-flex;
-  flex: none;
-  white-space: nowrap;
-  align-items: center;
-  gap: 0.5rem;
-  margin-left: auto;
 }
 
 /* Choices of which only one holds, as one strip: the chosen one is raised out of the well. */
@@ -718,25 +694,29 @@ code {
   padding: 2rem 2.5rem 4rem;
 }
 
-/* A package's tabs: links under its heading on one hairline across the page, the current one underlined. */
+/* A package's tabs: the same strip as the app's other choices of which only one holds, the current one raised. */
 .page-tabs {
   display: flex;
-  gap: 1.5rem;
-  margin-top: -0.75rem;
+  gap: 0.125rem;
+  align-self: flex-start;
+  max-width: 100%;
+  margin-top: -0.5rem;
+  padding: 0.125rem;
   overflow-x: auto;
-  border-bottom: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  background: var(--well-strong);
   scrollbar-width: none;
 }
 
 .page-tab {
   display: inline-flex;
+  flex: none;
   align-items: center;
   gap: 0.375rem;
-  margin-bottom: -1px;
-  padding: 0.5rem 0 0.625rem;
-  border-bottom: 2px solid transparent;
+  height: 1.75rem;
+  padding: 0 0.75rem 0 0.625rem;
+  border-radius: var(--radius-s);
   color: var(--muted);
-  font-size: 0.875rem;
   font-weight: 500;
   text-decoration: none;
   white-space: nowrap;
@@ -750,7 +730,8 @@ code {
   }
 
   &[aria-current="page"] {
-    border-bottom-color: var(--color-text-strong);
+    background: var(--raised);
+    box-shadow: var(--shadow-raised);
     color: var(--color-text-strong);
   }
 
@@ -1321,34 +1302,6 @@ a.card {
   color: var(--faint);
 }
 
-.chart-card > .running-legend {
-  flex: none;
-}
-
-.chart-card > .chart-empty {
-  display: flex;
-  flex: 1;
-  align-items: center;
-}
-
-.issue-row .chart-label {
-  flex: 0 1 4.5rem;
-}
-
-.issue-track {
-  flex: 1;
-  height: 0.375rem;
-  min-width: 1.5rem;
-}
-
-.issue-fill {
-  display: block;
-  height: 100%;
-  min-width: 0.375rem;
-  border-radius: 999px;
-  background: color-mix(in oklab, var(--color-text) 58%, var(--card));
-}
-
 .dot {
   flex: none;
   width: 0.5rem;
@@ -1382,162 +1335,12 @@ a.card {
   color: var(--faint);
 }
 
-/* Worktrees: one row each, its columns aligned down the list so names, packages, and counts scan as columns. */
-
-.worktree-list {
-  container-type: inline-size;
-}
-
-.worktree-row {
-  display: grid;
-  grid-template-columns: minmax(10rem, 1.3fr) 10rem minmax(0, 1.2fr) 8.5rem 5rem 9.5rem;
-  align-items: center;
-  gap: 1rem;
-  min-height: 2.5rem;
-  padding: 0.375rem 0.875rem;
-
-  &.current {
-    background: var(--hover);
-  }
-}
-
-/* The column labels, as a table's header row: small and faint, aligned like the cells under them. */
-.worktree-head {
-  min-height: 2rem;
-  color: var(--faint);
-  font-size: 0.75rem;
-  font-weight: 500;
-
-  & > span:nth-child(n + 5) {
-    text-align: right;
-  }
-}
-
-/* Narrower, the packages and what runs move under the name, so neither the name nor the packages are cut. */
-@container (max-width: 60rem) {
-  .worktree-head {
-    display: none;
-  }
-
-  .worktree-row {
-    grid-template-columns: minmax(0, 1fr) auto 5rem 9.5rem;
-    gap: 0.25rem 1rem;
-    padding-block: 0.5rem;
-
-    & > .worktree-touched {
-      grid-row: 2;
-      grid-column: 1;
-    }
-
-    & > .worktree-state {
-      grid-row: 2;
-      grid-column: 2 / -1;
-    }
-  }
-}
-
-.worktree-name {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  min-width: 0;
-  color: var(--color-text-strong);
-  font-weight: 500;
-  text-decoration: none;
-
-  & > i {
-    flex: none;
-    color: var(--faint);
-  }
-
-  & > span {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  &:hover > span {
-    text-decoration: underline;
-    text-decoration-color: var(--line-strong);
-    text-underline-offset: 0.1875rem;
-  }
-}
-
-.worktree-pull,
-.worktree-touched,
-.worktree-state {
-  display: flex;
-  align-items: center;
-  gap: 0.375rem;
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-}
-
-.worktree-pull .status-text {
-  overflow: hidden;
-  font-size: 0.75rem;
-  text-overflow: ellipsis;
-}
-
 .changes,
 .ahead-behind {
   color: var(--muted);
   font-variant-numeric: tabular-nums;
   text-align: right;
   white-space: nowrap;
-}
-
-.idle-worktrees {
-  margin-top: 0.5rem;
-
-  & > summary {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.375rem;
-    padding: 0.375rem 0.5rem;
-    margin-left: -0.5rem;
-    border-radius: var(--radius-s);
-    color: var(--muted);
-    cursor: pointer;
-    list-style: none;
-
-    &::-webkit-details-marker {
-      display: none;
-    }
-
-    &:hover {
-      background: var(--hover);
-      color: var(--color-text);
-    }
-  }
-
-  & .chevron {
-    transition: rotate 0.15s var(--ease-out);
-  }
-
-  & .faint {
-    margin-left: 0.375rem;
-  }
-
-  &[open] .chevron {
-    rotate: 90deg;
-  }
-
-  &[open] > summary {
-    margin-bottom: 0.5rem;
-  }
-}
-
-.signal {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  color: var(--muted);
-
-  &.danger {
-    color: var(--danger-ink);
-  }
 }
 
 /* The selected worktree's state in one line, under the Overview's title. */
@@ -1824,8 +1627,48 @@ a.card {
 /* Size: where the figures come from, then each entrypoint with what it weighs, and the change since the release. */
 
 .size-source {
-  margin: -0.375rem 0 0;
+  margin-top: -0.75rem;
   font-size: 0.8125rem;
+}
+
+/* A part's share of the largest in its table, as a bar in a column of its own. */
+.share-cell {
+  width: 30%;
+  min-width: 6rem;
+}
+
+.share-track {
+  display: block;
+  height: 0.375rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--well-strong);
+}
+
+.share-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: color-mix(in oklab, var(--color-text) 58%, var(--card));
+}
+
+/* A cell of reference text that gives way to the columns before it. */
+.table td.clip {
+  max-width: 18rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* A strip of choices too many for a narrow screen scrolls on its own. */
+.segmented.scrolls {
+  align-self: flex-start;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+
+  & > .segment {
+    flex: none;
+  }
 }
 
 .size-change {
@@ -1835,54 +1678,6 @@ a.card {
   &.up {
     color: var(--warning-ink);
   }
-}
-
-.size-card {
-  padding: 1rem 1.125rem;
-}
-
-.size-bars {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  width: 100%;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.size-row {
-  display: grid;
-  grid-template-columns: minmax(6rem, 14rem) minmax(4rem, 1fr) auto;
-  gap: 0.875rem;
-  align-items: center;
-}
-
-.size-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.size-track {
-  height: 0.5rem;
-  border-radius: 999px;
-  background: var(--well-strong);
-  overflow: hidden;
-}
-
-.size-fill {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: var(--color-text);
-}
-
-.size-value {
-  color: var(--muted);
-  font-size: 0.75rem;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
 }
 
 .subhead {
@@ -2361,130 +2156,6 @@ i.env-state {
   margin: 0.375rem 0.75rem 0;
 }
 
-/* The Size tab: the entrypoints to pick from, then the one picked, with its figures and what makes it up. */
-
-.size-layout {
-  display: grid;
-  grid-template-columns: 17rem minmax(0, 1fr);
-  gap: 2rem;
-  align-items: start;
-}
-
-.size-entries {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-}
-
-.entry-list {
-  padding: 0.25rem;
-
-  & > li + li {
-    border-top: 0;
-  }
-}
-
-.entry {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0.75rem;
-  width: 100%;
-  padding: 0.5rem 0.625rem;
-  border: 0;
-  border-radius: var(--radius-m);
-  background: transparent;
-  color: var(--color-text);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-
-  &:hover {
-    background: var(--hover);
-  }
-
-  &[aria-pressed="true"] {
-    background: var(--selected);
-    color: var(--color-text-strong);
-  }
-}
-
-.entry-name {
-  overflow: hidden;
-  font-size: 0.8125rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.entry-figures {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 0.375rem;
-  font-size: 0.8125rem;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-
-  & > strong {
-    font-weight: 600;
-  }
-}
-
-.size-detail {
-  display: flex;
-  flex-direction: column;
-  gap: 1.5rem;
-  min-width: 0;
-  container-type: inline-size;
-}
-
-.size-entry-title {
-  margin-bottom: -0.75rem;
-  color: var(--color-text-strong);
-  font-size: 0.875rem;
-  font-weight: 600;
-}
-
-.size-stats {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 1rem 3rem;
-}
-
-.size-stat {
-  display: grid;
-  grid-template-columns: auto auto;
-  justify-content: start;
-  align-items: baseline;
-  gap: 0 0.5rem;
-  font-variant-numeric: tabular-nums;
-}
-
-.size-stat-label {
-  grid-column: 1 / -1;
-  color: var(--muted);
-  font-size: 0.8125rem;
-}
-
-.size-stat-value {
-  color: var(--color-text-strong);
-  font-size: 2rem;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  line-height: 2.5rem;
-}
-
-.size-breakdown {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 2rem;
-}
-
-@container (min-width: 52rem) {
-  .size-breakdown {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
 /* Small links to a branch, a pull request, or a package. */
 
 .chips {
@@ -2585,8 +2256,62 @@ i.env-state {
     color: var(--color-text-strong);
   }
 
+  & tbody th code {
+    font-weight: 400;
+  }
+
   & .number {
     text-align: right;
+  }
+}
+
+/* A heading that orders its table: the arrow shows the order in use, and on other headings only under the pointer. */
+.sort-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin: 0 -0.375rem;
+  padding: 0.125rem 0.375rem;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+
+  & > .sort-mark {
+    font-size: 0.75rem;
+    opacity: 0;
+  }
+
+  &:hover,
+  &.sorted {
+    color: var(--color-text-strong);
+  }
+
+  &:hover > .sort-mark,
+  &:focus-visible > .sort-mark,
+  &.sorted > .sort-mark {
+    opacity: 1;
+  }
+
+  &:hover {
+    background: var(--hover);
+  }
+}
+
+.number > .sort-button {
+  flex-direction: row-reverse;
+}
+
+.type-cell {
+  color: var(--muted);
+
+  & > i {
+    margin-right: 0.375rem;
+    color: var(--faint);
+    font-size: 0.875rem;
+    vertical-align: -0.125rem;
   }
 }
 
@@ -2902,15 +2627,6 @@ td.success {
 
 /* Beside a list of attention items, the running column leaves each too narrow to read below this width. */
 @media (max-width: 72rem) {
-  .size-layout {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  /* One column: the entrypoint names stay near their figures. */
-  .size-entries {
-    max-width: 30rem;
-  }
-
   /* Actions that wrap under the title start at its edge. */
   .page-heading > .page-actions,
   .env-controls {
@@ -2964,19 +2680,6 @@ td.success {
 
   .facts {
     gap: 0.75rem 1.5rem;
-  }
-
-  .worktree-row {
-    grid-template-columns: minmax(0, 1fr) auto auto;
-    gap: 0.25rem 0.75rem;
-
-    & > .worktree-pull {
-      display: none;
-    }
-  }
-
-  .idle-worktrees summary > .faint {
-    display: none;
   }
 
   .release-head {
@@ -3079,15 +2782,6 @@ td.success {
 
   .commit-subject {
     white-space: normal;
-  }
-
-  .size-row {
-    grid-template-columns: minmax(0, 1fr) auto;
-
-    & > .size-track {
-      grid-column: 1 / -1;
-      grid-row: 2;
-    }
   }
 
   .attention-item {

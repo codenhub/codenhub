@@ -306,22 +306,6 @@ export function flaggedWorktrees(attention: readonly AttentionItem[]): Set<strin
   return new Set(attention.map(({ worktree }) => worktree));
 }
 
-/** What runs in a worktree: the servers that run there, and the runs under way there, newest first. */
-export interface WorktreeWork {
-  servers: ServerRow[];
-  runs: Run[];
-}
-
-/** What runs in a worktree, such as to say what removing or switching it would stop. */
-export function workInWorktree(state: Pick<AppState, "runs" | "servers" | "started">, path: string): WorktreeWork {
-  return {
-    runs: state.runs.filter((run) => run.worktree === path && run.exitedAt === null).toReversed(),
-    servers: serverRowsOf(state).filter(
-      (row) => (row.server?.worktree ?? row.started?.worktree) === path && isRunning(row),
-    ),
-  };
-}
-
 /** Whether to say no development server runs: listed, none listed, and none started by the app. */
 export function hasNoServers(state: Pick<AppState, "servers" | "started">): boolean {
   return state.servers.readAt !== null && state.servers.unavailable === null && serverRowsOf(state).length === 0;
@@ -406,50 +390,70 @@ export function isUnreleasedItem(item: Pick<AttentionItem, "id" | "target">): bo
   return item.target?.kind === "package" && item.id.endsWith(":unreleased");
 }
 
-/** Which packages the package list keeps: every one, those with commits since their release, or those with open work. */
-export type PackageFilter = "all" | "unreleased" | "work";
+/** What a package is to the repository: published to npm, kept private, or a site under `apps/`. */
+export type PackageType = "public" | "private" | "app";
 
-/** How the package list orders its rows: by name, or by what there is most of first. */
-export type PackageSort = "name" | "commits" | "size" | "work";
+export function packageType(info: Pick<PackageInfo, "isPrivate" | "location">): PackageType {
+  // Sites are private packages too; where they live is what sets them apart.
+  if (/^apps[\\/]/.test(info.location)) {
+    return "app";
+  }
+  return info.isPrivate ? "private" : "public";
+}
 
-function openWork(work: PackageWork | undefined): number {
+/** Which packages the package list keeps: every one, or those of one type. */
+export type PackageFilter = "all" | PackageType;
+
+/** Open pull requests, issues, and branches on a package, together. */
+export function openWork(work: PackageWork | undefined): number {
   return (work?.branches.length ?? 0) + (work?.pullRequests.length ?? 0) + (work?.issues.length ?? 0);
 }
 
-function gzipTotal(info: PackageInfo): number {
-  // A package that records no size sorts after one that weighs nothing.
-  return info.size === null ? -1 : Object.values(info.size.entrypoints).reduce((total, entry) => total + entry.gzip, 0);
+/** The gzipped size of every entrypoint together, or `null` for a package that records none. */
+export function gzipTotal(info: PackageInfo): number | null {
+  return info.size === null
+    ? null
+    : Object.values(info.size.entrypoints).reduce((total, entry) => total + entry.gzip, 0);
 }
 
 /**
- * The packages a search, a filter, and an order leave: a search keeps those whose name or description holds every
- * word of it, ignoring case; an order other than by name puts the most first and breaks ties by name.
+ * The packages a search and a type leave, by name: a search keeps those whose name or description holds every word of
+ * it, ignoring case.
  */
 export function selectPackages(
   packages: readonly PackageInfo[],
-  work: ReadonlyMap<string, PackageWork>,
-  { filter, query, sort }: { filter: PackageFilter; query: string; sort: PackageSort },
+  { filter, query }: { filter: PackageFilter; query: string },
 ): PackageInfo[] {
   const words = query
     .toLowerCase()
     .split(/\s+/)
     .filter((word) => word !== "");
-  const kept = packages.filter((info) => {
-    const text = `${info.package} ${info.description ?? ""}`.toLowerCase();
-    if (!words.every((word) => text.includes(word))) {
-      return false;
+  return packages
+    .filter((info) => {
+      const text = `${info.package} ${info.description ?? ""}`.toLowerCase();
+      return words.every((word) => text.includes(word)) && (filter === "all" || packageType(info) === filter);
+    })
+    .toSorted((a, b) => a.package.localeCompare(b.package));
+}
+
+/** What a table orders a column by; `null` is a row with nothing in that column. */
+export type SortValue = string | number | null;
+
+/**
+ * Rows in the order of one column's values: numbers by size, text as people read it, so `0.10.0` follows `0.9.2`.
+ * Rows with nothing in the column come last either way, and rows that tie keep the order they came in.
+ */
+export function orderBy<T>(rows: readonly T[], value: (row: T) => SortValue, descending: boolean): T[] {
+  return rows.toSorted((a, b) => {
+    const x = value(a);
+    const y = value(b);
+    if (x === null || y === null) {
+      return x === y ? 0 : x === null ? 1 : -1;
     }
-    if (filter === "unreleased") {
-      return (info.release?.commitsSince ?? 0) > 0;
-    }
-    return filter === "work" ? openWork(work.get(info.package)) > 0 : true;
+    const order =
+      typeof x === "number" && typeof y === "number"
+        ? x - y
+        : String(x).localeCompare(String(y), undefined, { numeric: true, sensitivity: "base" });
+    return descending ? -order : order;
   });
-  const measure: Record<PackageSort, (info: PackageInfo) => number> = {
-    commits: (info) => info.release?.commitsSince ?? -1,
-    name: () => 0,
-    size: gzipTotal,
-    work: (info) => openWork(work.get(info.package)),
-  };
-  const by = measure[sort];
-  return kept.toSorted((a, b) => by(b) - by(a) || a.package.localeCompare(b.package));
 }
