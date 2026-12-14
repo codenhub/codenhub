@@ -1,6 +1,6 @@
 ---
 status: APPROVED
-last_updated: 2026-12-06
+last_updated: 2026-12-14
 scope: "`@compose` in `frisket`: a project's own classes built from the classes its sources write, on the command and the Vite and PostCSS plugins, and the optional source method that makes a class composable."
 ---
 
@@ -59,14 +59,53 @@ interface Source {
 }
 ```
 
-`frisket` asks the sources in the configuration's order and takes the first answer. It replaces `&` with the composed class's selector, and checks only that what it gets is CSS. A source decides which rules are a class's own, since a selector does not say which class a rule belongs to, as [CSS build → A CSS file](./css-build.md#a-css-file) records: `:where(.card:not(.flush))` is `card`'s rule, not `flush`'s. So `css(file)` composes nothing, and a stylesheet's classes are composable only through a source that knows them.
+`frisket` asks the sources in the configuration's order and takes the first answer. It replaces `&` with the composed class's selector, and checks only that what it gets is CSS. A source decides which rules are a class's own, since a selector does not say which class a rule belongs to, as [CSS build → A CSS file](./css-build.md#a-css-file) records: `:where(.card:not(.flush))` is `card`'s rule, not `flush`'s. `css(file)` decides by the rule in [A plain stylesheet](#a-plain-stylesheet).
 
 The method is optional, so a source written for an earlier `frisket` keeps working, and a `frisket` that predates it ignores it. Adding it to a package is a minor release of that package.
+
+## A plain stylesheet
+
+A project on Bootstrap, or on a stylesheet of its own, lists it as `css(file)` and composes its classes like a package's:
+
+```ts
+// frisket.config.ts
+export default defineConfig({ sources: [css("node_modules/bootstrap/dist/css/bootstrap.css")] });
+```
+
+```css
+/* src/app.css */
+.btn-save {
+  @compose btn btn-primary btn-sm;
+}
+```
+
+`css(file)` gives `compose(name)` every rule of its file whose selector names `.name` outside `:not()`, with `&` in place of every `.name` it names, in the file's order. The aim is the one `@compose` has everywhere: an element with `class="btn-save"` gets what `class="btn btn-primary btn-sm"` gets. So:
+
+- **Every position counts, not only the subject.** `.btn:hover`, `.btn-check:checked + .btn`, `.btn .icon`, and `.form:has(.btn)` are all `btn`'s, as `&:hover`, `.btn-check:checked + &`, `& .icon`, and `.form:has(&)`, since each styles something differently when an element has the class. Each selector of a list is judged on its own, so `.btn, .link` gives `&` alone. The same holds inside `:is()`, `:where()`, and `:has()`: an alternative that does not name the class is dropped from a list that does, so `:is(.btn, .link)` gives `:is(&)`, and the copy never matches a `.link` that has no composed class.
+- **`:not()` is left alone.** `.card:not(.flush)` is not `flush`'s: the copy `.card:not(.flat-card)` would pad a card that has `flush`, and no rule `frisket` adds can stop the original from padding an element that has `flat-card` and not `flush`. A rule that also names the class outside `:not()` is the class's, and the class is replaced inside `:not()` too, so `.btn:not(.btn:disabled)` gives `&:not(&:disabled)` and a disabled saved button stays excluded.
+- **At-rules come along.** A rule inside `@media`, `@supports`, `@container`, `@layer`, or `@scope` comes back inside the same at-rules, in the same order, so the copy applies under the same conditions and, in a named layer, joins the original's layer and weighs what it weighs. An anonymous `@layer { }` is the exception listed below. A class in an `@scope` root counts as one in the selector of each rule inside, and one in its limit, after `to`, as one inside `:not()`: `@scope (.btn) { .icon { } }` gives `@scope (&) { .icon { } }`, so an icon inside a saved button is in scope. A rule nested in another rule comes along with the rule it is nested in; a class named only in a nested rule's selector makes nothing composable, for now.
+- **Relative paths keep their file.** Each relative path a copied rule names in a `url()` or an `@import` is rewritten to reach the same file from the stylesheet that holds `@compose`, as it is wherever a source's copy lands ([configuration](../../packages/frisket/docs/configuration.md)). `compose(name)` does not know that stylesheet, so `frisket` rewrites the rules `css(file)` gives when it expands them, the one place that knows both files. A `data:` URL, a path from the root, and a full URL are left as written.
+- **What the copy reads stays.** A custom property, keyframes name, or font family a composed rule reads is read by the project's stylesheet, so [`dropUnreferenced`](../../packages/frisket/docs/configuration.md#dropunreferenced) keeps it whether or not a page names the class it came from.
+- **A rule that holds `@compose`** gives nothing: its classes are composable from the stylesheet that defines them, as [What a project writes](#what-a-project-writes) records.
+- **A class no rule names, outside `:not()`,** gives `undefined`, so `frisket` asks the next source, and the error stays `no source composes "btn"` when none does.
+
+`css(file)` reads the whole file, before any trim, so composing a class no page names still works. A source can give the same class too: the configuration's order decides, as for any two sources.
+
+Where this differs from writing the classes in the markup, and the stylesheet must be written another way for now:
+
+- **A selector that needs two of the composed classes on one element.** `.btn-outline.btn-primary` gives `&.btn-primary` for `btn-outline` and `.btn-outline&` for `btn-primary`, and an element with `btn-save` alone matches neither. Add the class to the markup, or write the rule by hand.
+- **A selector that names the class twice,** as `.btn + .btn`, gives `& + &`: two saved buttons in a row match it, a saved button beside a plain `.btn` does not.
+- **A rule that names the class only inside `:not()`**, as above.
+- **Two classes that set the same property.** The copies come class by class, in the order `@compose` names them, so the class named last wins a tie, while in markup the rule later in the stylesheet wins whatever the order of `class`. With `.btn-primary { color: white }` before `.btn-link { color: blue }` in the file, `class="btn-link btn-primary"` is blue and `@compose btn-link btn-primary` is white. Name the classes in the order the stylesheet defines them.
+- **An `:is()` whose dropped alternatives were the more specific.** `:is()` weighs what its most specific alternative weighs, so `:is(.btn, #nav a)` weighs an id and its copy `:is(&)` a class. `:where()` weighs nothing either way.
+- **A rule in an anonymous layer.** Each `@layer { }` block is a layer of its own, so the copy lands in a new one, after every layer the page has declared so far. With `@layer { .btn { color: red } }` then `@layer theme { .btn { color: blue } }`, a `.btn` is blue and the composed class is red. Name the layer, or write the rule by hand.
 
 ## Not in the first version
 
 - **A composed class under a variant**, as `md:btn-save`. `frisket` knows a composed class's rules, so it could write them through `writeCandidate` once it also finds the class in the project's files.
 - **Variants inside `@compose`**, as `@compose md:btn`, which Tailwind's `@apply` takes.
+- **A plain stylesheet's selectors that need two composed classes**, as `.btn-outline.btn-primary`. `compose(name)` is asked one class at a time; matching them needs the whole list, a change to the method.
+- **The classes of the stylesheet that composes**, as `.btn-save { @compose card; }` beside `.card` in the same file on Vite and PostCSS, where that file is no source. On the command it is one when the configuration lists it.
 - **Trimming a composed class on the plugins.** On Vite and PostCSS a composed class is written whether or not a page names it, as every rule of the project's own stylesheet is today. Tailwind writes an `@utility` only when it is used, so the same page costs more bytes on this route. Trimming it means invalidating the stylesheet whenever the scan first finds one of its classes.
 
 ## Decisions
@@ -78,8 +117,13 @@ The maintainer decided on 2026-12-06:
 - **A composed class is written on the plugins whether or not a page names it**, in the first version, as [Not in the first version](#not-in-the-first-version) records: trimming it needs the stylesheet rebuilt whenever the scan first finds one of its classes, for a few KB on a page that composes.
 - **`@codenhub/styles` ships its table expanded**, 219.2 KB as JSON and 13.0 KB gzipped in the tarball, as measured in [its design](../../packages/styles/docs/internal/compose.md#cost). Rejected for now: keeping shared bodies unexpanded to shrink it, which adds an expansion step to the source; it can come later without breaking anything.
 
+The maintainer decided on 2026-12-14:
+
+- **`css(file)` composes its classes**, by the rule in [A plain stylesheet](#a-plain-stylesheet). This reverses the 2026-12-06 decision that it composes nothing. That decision weighed the general case, a selector that does not say which class a rule belongs to, and not two things. Without it, `@compose` serves only a package that writes its own source, which today is `@codenhub/styles`, so a project on Bootstrap or on its own stylesheet gets nothing from a feature `frisket` presents as its own. And the general case has a precise answer for the one question `@compose` asks, what an element with the class gets: replacing the class outside `:not()` reproduces it, and the cases it misses are the ones listed there.
+
 ## Releases
 
 - **`frisket` 0.3.0** adds the directive and the method. It breaks nothing a project writes today: `@compose` is not CSS, so no working stylesheet holds it.
 - **`@codenhub/styles`** implements `compose` in its source, as [its design](../../packages/styles/docs/internal/compose.md) records, in a minor release that raises its `frisket` peer to `^0.3.0`.
 - **`@codenhub/icons`** may implement it later; nothing here asks it to.
+- **`frisket` 0.6.0** adds `compose` to `css(file)`. A `@compose` that failed with `no source composes` can now succeed. A configuration that lists a `css(file)` before a package source, with a class both define, gets the stylesheet's rules where it got the package's, which the changelog says.
