@@ -275,13 +275,15 @@ export function compileRoutes(routes: readonly AnyRoute[]): RouteTable {
   };
 }
 
-// The route objects and child arrays of a tree, in order, which is everything compiling it reads by identity.
+// Everything compiling a tree reads, in order: its routes, child arrays, and the options compiling reads from them.
+// Options are mutable objects, so each one compiling reads is listed, not only the object holding it.
 const partsOf = (routes: readonly AnyRoute[], parts: unknown[] = []): unknown[] => {
   parts.push(routes, routes.length);
   for (const route of routes) {
-    parts.push(route, route.pattern, route.options, route.options.children);
-    if (route.options.children) {
-      partsOf(route.options.children, parts);
+    const { options } = route;
+    parts.push(route, route.pattern, options, options.children, options.params, options.search);
+    if (options.children) {
+      partsOf(options.children, parts);
     }
   }
   return parts;

@@ -281,13 +281,13 @@
               }
             },
             "src/match.ts": {
-              "bytes": 3325,
+              "bytes": 3329,
               "declarations": {
                 "compileRoutes": 1850,
                 "insert": 484,
                 "parserOf": 356,
                 "routeTableOf": 165,
-                "partsOf": 152,
+                "partsOf": 156,
                 "shapeOf": 103,
                 "createNode": 86,
                 "decodeSegment": 60,
@@ -433,8 +433,8 @@
               }
             }
           },
-          "gzip": 19895,
-          "minified": 55094
+          "gzip": 19905,
+          "minified": 55098
         },
         "enhanceLinks": {
           "files": {
@@ -889,13 +889,13 @@
           }
         },
         "src/match.ts": {
-          "bytes": 3331,
+          "bytes": 3335,
           "declarations": {
             "compileRoutes": 1853,
             "insert": 484,
             "parserOf": 356,
             "routeTableOf": 167,
-            "partsOf": 152,
+            "partsOf": 156,
             "shapeOf": 103,
             "createNode": 86,
             "decodeSegment": 60,
@@ -1099,9 +1099,9 @@
           }
         }
       },
-      "gzip": 22433,
-      "minified": 62049,
-      "sha256": "d53e33f7b9c93204a908090fb732966e6f5288bc2d531bfa6e39484fc27dd247"
+      "gzip": 22443,
+      "minified": 62053,
+      "sha256": "57b3098b31b6c5eaf1cfb27d825d9e3b31b73c9f1a5f1acdae051cbc81f37aa9"
     },
     "./react": {
       "exports": {

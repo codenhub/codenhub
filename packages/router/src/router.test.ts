@@ -124,6 +124,24 @@ describe("routers built from one route array", () => {
     children.push(route("/c"));
     expect(createRouter({ routes: tree }).match("/a/c")).toHaveLength(2);
   });
+
+  it("compiles the array again once a route's params option was replaced", () => {
+    const options: { params?: (params: { id: string }) => { id: number } | null } = {};
+    const tree = [route("/users/:id", options)];
+    expect(createRouter({ routes: tree }).match("/users/abc")).toHaveLength(1);
+    options.params = ({ id }) => (/^\d+$/.test(id) ? { id: Number(id) } : null);
+    const router = createRouter({ routes: tree });
+    expect(router.match("/users/abc")).toEqual([]);
+    expect(router.match("/users/123")?.[0]?.params).toEqual({ id: 123 });
+  });
+
+  it("compiles the array again once a route's search option was added", () => {
+    const options: { search?: (query: unknown) => object } = {};
+    const tree = [route("/a", {}, (route) => [route("/", options)])];
+    createRouter({ routes: tree });
+    options.search = () => ({});
+    expect(() => createRouter({ routes: tree })).toThrow(RouterError);
+  });
 });
 
 describe("start", () => {
