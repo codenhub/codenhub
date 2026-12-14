@@ -55,16 +55,19 @@ for (const { port, label } of servers) {
       expect(await isSameDocument(page)).toBe(true);
     });
 
-    test("returns keyboard focus to the link that opened the modal on Back", async ({ page, browserName }) => {
+    test("returns keyboard focus to the link that opened the modal on Back", async ({ page }) => {
       await page.goto(`${app}/photos`);
       const opener = page.locator("#photo-harbor");
       await page.waitForFunction(() => window.playgroundRouter !== undefined);
-      // WebKit's default Tab order skips plain links. Make this one a Tab stop for the keyboard test.
-      if (browserName === "webkit") {
-        await opener.evaluate((link) => link.setAttribute("tabindex", "0"));
-      }
-      await page.locator("#photo-dunes").focus();
-      await page.keyboard.press("Tab");
+      // Wait out StrictMode's second router start, as the test above does, so Enter reaches the running router.
+      await expect
+        .poll(async () => {
+          const loads = (await routerCalls(page)).filter((call) => call === "load /photos").length;
+          return (await page.locator("#gallery-loads").textContent()) === String(loads);
+        })
+        .toBe(true);
+      // Focused directly rather than by Tab, whose order in WebKit skips plain links and is what this test is not about.
+      await opener.focus();
       await expect(opener).toBeFocused();
       await page.keyboard.press("Enter");
       await page.locator("#close-photo").focus();

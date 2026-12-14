@@ -2,7 +2,7 @@
 // the History API fallback.
 import { expect, test, type Page } from "@playwright/test";
 
-import { dialogText, documentLoads, HELD, isSameDocument, markDocument, press, routerCalls, servers } from "./helpers";
+import { dialogText, HELD, isSameDocument, markDocument, press, routerCalls, servers } from "./helpers";
 
 const modes = [
   { path: "/app", label: "Navigation API" },
@@ -47,7 +47,6 @@ for (const { port, label } of servers) {
         expect(await guestbookLoads(page)).toBe(before + 1);
         await expect(page).toHaveURL(`${app}/guestbook`);
         expect(await isSameDocument(page)).toBe(true);
-        expect(await documentLoads(page)).toBe(1);
       });
 
       // The two submit buttons share the form; the clicked one's name and value reach the action.

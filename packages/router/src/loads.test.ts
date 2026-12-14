@@ -1038,9 +1038,11 @@ describe("track", () => {
     const tracked = track(contextFor({ q: "x", page: 1 }));
     void tracked.context.params.id;
     void ("page" in tracked.context.search);
+    void Object.getOwnPropertyDescriptor(tracked.context.search, "q");
+    void Object.getOwnPropertyDescriptor(tracked.context.params, "slug");
     expect(encodeReads(tracked.reads())).toEqual({
-      params: ["id"],
-      search: ["page"],
+      params: ["id", "slug"],
+      search: ["page", "q"],
       location: false,
     });
     expect(tracked.readsParent()).toBe(false);

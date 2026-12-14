@@ -2,7 +2,7 @@
 // back/forward cache, with its scripts' state, or load it again; either way the router must go on working.
 import { expect, test, type Page } from "@playwright/test";
 
-import { documentLoads, isSameDocument, markDocument, servers } from "./helpers";
+import { isSameDocument, markDocument, servers } from "./helpers";
 
 const modes = [
   { path: "/app", label: "Navigation API" },
@@ -46,11 +46,9 @@ for (const { port, label } of servers) {
         expect(await isSameDocument(page)).toBe(restored === true);
 
         await markDocument(page);
-        const loads = await documentLoads(page);
         await page.locator("#users a", { hasText: "grace" }).click();
         await expect(page.locator("#user")).toHaveText("grace");
         expect(await isSameDocument(page)).toBe(true);
-        expect(await documentLoads(page)).toBe(loads);
         await page.goBack();
         await expect(page.locator("#pick")).toBeVisible();
         expect(await isSameDocument(page)).toBe(true);

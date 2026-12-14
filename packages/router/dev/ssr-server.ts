@@ -58,7 +58,15 @@ const toRequest = async (request: IncomingMessage, url: URL): Promise<Request> =
 };
 
 const server = createServer((request, response) => {
-  const url = new URL(request.url ?? "/", `http://localhost:${PORT}`);
+  let url: URL;
+  try {
+    url = new URL(request.url ?? "/", `http://localhost:${PORT}`);
+  } catch {
+    response.statusCode = 400;
+    response.setHeader("Content-Type", "text/plain; charset=utf-8");
+    response.end("Bad request target.");
+    return;
+  }
   if (!isPage(request, url.pathname)) {
     vite.middlewares(request, response);
     return;
@@ -79,7 +87,7 @@ const server = createServer((request, response) => {
   })();
 });
 
-server.listen(PORT, () => {
+server.listen(PORT, "localhost", () => {
   // oxlint-disable-next-line no-console -- a dev server says where it listens, as Vite does
   console.log(`Server-rendered playground: http://localhost:${PORT}${BASE}/ssr`);
 });

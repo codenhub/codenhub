@@ -87,9 +87,9 @@ describe("Link", () => {
     return isPrevented;
   };
 
-  const linkTo = (props: Record<string, unknown>): void => {
+  const linkTo = (props: Record<string, unknown>, followLinks = false): void => {
     const router = createRouter({ routes: tree(), basePath: "/app" });
-    navigation = new FakeNavigation("https://app.test/app/users/1");
+    navigation = new FakeNavigation("https://app.test/app/users/1", { followLinks });
     vi.stubGlobal("navigation", asNavigation(navigation));
     const Page = (): ReactNode => createElement(TestLink, props, "go");
     render(
@@ -329,9 +329,12 @@ describe("Link", () => {
 
   it("leaves a plain link's click to the browser, which the router intercepts", () => {
     const onClick = vi.fn();
-    linkTo({ to: "/", onClick });
-    expect(click()).toBe(false);
+    linkTo({ to: "/", onClick }, true);
+    click();
     expect(onClick).toHaveBeenCalledOnce();
+    // The fake follows the click as a browser does; the router intercepts the navigation it starts.
+    expect(navigation.currentEntry.url).toBe("https://app.test/app");
+    expect(navigation.interceptions.map((item) => item.url)).toEqual(["https://app.test/app"]);
   });
 
   it("navigates with replace and state on a plain click", () => {

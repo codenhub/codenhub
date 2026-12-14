@@ -60,8 +60,9 @@ test.describe("server rendering", () => {
     // oxlint-disable-next-line no-await-in-loop -- one chunk after another, in the order the server sent them
     for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) {
       html += decoder.decode(chunk.value, { stream: true });
-      // The first chunk holding the page's title is the shell; the slow text has not been sent with it.
-      if (shell === null && html.includes('id="title"')) {
+      // The shell is what has arrived once the fallback has; the title may land in an earlier chunk, so wait for the
+      // fallback itself. The slow text has not been sent with it.
+      if (shell === null && html.includes("Waiting for the slow section…")) {
         shell = html;
       }
     }

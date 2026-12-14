@@ -32,10 +32,6 @@ export const markDocument = (page: Page): Promise<void> =>
   page.evaluate(() => void Object.assign(window, { routerTestMark: true }));
 export const isSameDocument = (page: Page): Promise<boolean> => page.evaluate(() => "routerTestMark" in window);
 
-/** How many documents the tab has loaded since the page opened: 1 until a full page load. */
-export const documentLoads = (page: Page): Promise<number> =>
-  page.evaluate(() => performance.getEntriesByType("navigation").length);
-
 /** Counts the commits of the page's router from now on; read them with {@link commits}. */
 export const countCommits = async (page: Page): Promise<void> => {
   await page.waitForFunction(() => window.playgroundRouter !== undefined);

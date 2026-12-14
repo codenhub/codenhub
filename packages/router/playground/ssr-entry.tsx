@@ -11,11 +11,20 @@ import { Document } from "./ssr-document";
 const CLIENT_ENTRY = "/app/ssr-client.tsx";
 
 export async function render(request: Request, response: ServerResponse): Promise<void> {
+  // Registered before the load, so a disconnect while it runs is noticed too.
+  let closed = false;
+  let onClose = (): void => {
+    closed = true;
+  };
+  response.on("close", () => onClose());
   const router = createPlaygroundRouter({ basePath: "/app" });
   const result = await router.load(request.url, { request });
   if (result.redirect !== null) {
     response.writeHead(result.status, { Location: result.redirect });
     response.end();
+    return;
+  }
+  if (closed) {
     return;
   }
   await new Promise<void>((resolve) => {
@@ -43,6 +52,6 @@ export async function render(request: Request, response: ServerResponse): Promis
         },
       },
     );
-    response.on("close", () => abort());
+    onClose = abort;
   });
 }

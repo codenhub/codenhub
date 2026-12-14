@@ -6,7 +6,6 @@ import {
   countCommits,
   commits,
   dialogText,
-  documentLoads,
   HELD,
   isSameDocument,
   markDocument,
@@ -68,7 +67,6 @@ for (const { port, label } of servers) {
         await expect(page).toHaveURL(`${app}/users/ada?tab=posts`);
         await expect(page.locator("#link-ada-posts")).toHaveAttribute("aria-current", "page");
         expect(await isSameDocument(page)).toBe(true);
-        expect(await documentLoads(page)).toBe(1);
       });
 
       test("restores the page and the window's scroll on back and forward", async ({ page }) => {
