@@ -352,10 +352,10 @@ describe("release readiness", () => {
 
   it("introduces the steps of every stage", () => {
     expect((["cut", "fix", "tag", "unknown"] as const).map(describeReleaseStage)).toEqual([
-      "This version is released. The next release starts with a new version:",
-      "Not ready to publish. Fix each of these first:",
-      "Ready. To publish it:",
-      "The next step cannot be told:",
+      "Released — raise the version to start the next release",
+      "Not ready to publish — fix these first",
+      "Ready to publish",
+      "Next step could not be determined",
     ]);
   });
 
@@ -481,7 +481,7 @@ describe("describeSidebar", () => {
     const state = { ...appState(), attention: [item("warning"), item("warning")] };
     expect(describeSidebar(state, worktree()).overview).toEqual({
       count: 2,
-      title: "2 item(s) need attention",
+      title: "2 items need attention",
       tone: "warning",
     });
     expect(describeSidebar({ ...state, attention: [item("warning"), item("error")] }, worktree()).overview.tone).toBe(
@@ -501,9 +501,9 @@ describe("describeSidebar", () => {
     state.github.issues.push({ labels: [], number: 1, title: "", updatedAt: "", url: "" });
     const counts = describeSidebar(state, worktree({ packages: [packageInfo()] }));
     expect(counts.packages).toEqual({ count: 1, title: "Packages this worktree's hub reports", tone: null });
-    expect(counts.github).toEqual({ count: 1, title: "0 pull requests and 1 issues open", tone: null });
+    expect(counts.github).toEqual({ count: 1, title: "0 pull requests and 1 issue open", tone: null });
     expect(counts.servers).toEqual({ count: 2, title: "Development servers running on this machine", tone: null });
-    expect(counts.runs).toEqual({ count: 1, title: "1 check(s) running", tone: null });
+    expect(counts.runs).toEqual({ count: 1, title: "1 check running", tone: null });
     expect(describeSidebar(state, worktree({ packages: null })).packages.count).toBe(0);
   });
 });
@@ -577,6 +577,7 @@ describe("describeRunSteps", () => {
   it("shows steps once there are some, and nothing for a run that reports none, such as a release check", () => {
     expect(describeRunSteps(run({ steps: [step] }))).toEqual({ notice: null, showsSteps: true });
     expect(describeRunSteps(run({ command: "release", hasSteps: null }))).toEqual({ notice: null, showsSteps: false });
+    expect(describeRunSteps(run({ command: "release", hasSteps: false }))).toEqual({ notice: null, showsSteps: false });
   });
 });
 

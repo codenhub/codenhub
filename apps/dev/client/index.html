@@ -34,7 +34,7 @@
           </button>
           <div id="worktree-menu" class="menu" popover aria-label="Worktrees"></div>
         </div>
-        <nav class="nav tabs" aria-label="Views">
+        <nav class="nav tabs" data-tab-group="sidebar-nav" aria-label="Views">
           <a class="nav-item" href="#/" data-view="overview" title="G then O">
             <i class="ic-layout-dashboard" aria-hidden="true"></i>
             <span class="nav-label">Overview</span>
@@ -63,13 +63,17 @@
         </nav>
         <div class="sidebar-footer">
           <span id="connection" class="connection" role="status">Connecting</span>
-          <button id="refresh" class="icon-button" type="button" title="Read everything again">
-            <i class="ic-refresh-cw" aria-hidden="true"></i>
-            <span class="visually-hidden">Read everything again</span>
+          <button id="shortcuts" class="icon-button" type="button" title="Keyboard shortcuts (?)" aria-keyshortcuts="?">
+            <i class="ic-keyboard" aria-hidden="true"></i>
+            <span class="visually-hidden">Keyboard shortcuts</span>
           </button>
-          <button id="theme-toggle" class="icon-button" type="button" title="Switch between light and dark">
-            <i class="ic-sun-moon" aria-hidden="true"></i>
-            <span class="visually-hidden">Switch between light and dark</span>
+          <button id="refresh" class="icon-button" type="button" title="Refresh all data">
+            <i id="refresh-icon" class="ic-refresh-cw" aria-hidden="true"></i>
+            <span class="visually-hidden">Refresh all data</span>
+          </button>
+          <button id="theme-toggle" class="icon-button" type="button" title="Switch theme">
+            <i id="theme-icon" class="ic-sun" aria-hidden="true"></i>
+            <span class="visually-hidden">Switch theme</span>
           </button>
         </div>
       </aside>

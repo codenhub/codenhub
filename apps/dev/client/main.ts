@@ -60,7 +60,6 @@ import {
   canStopRow,
   canStopRun,
   environmentRow,
-  flaggedWorktrees,
   hasNoServers,
   isRunning,
   isWebAddress,
@@ -96,11 +95,27 @@ import {
 import { createCommitLists, createSizeRecords } from "./records.ts";
 import { type PackageTab, parseRoute, type Route, routeHref, type View } from "./route.ts";
 import { connectThroughPort } from "./shared-connection.ts";
-import { connect, type Connection, type ConnectionStatus } from "./streams.ts";
+import { connect, OUTPUT_LINE_LIMIT, type Connection, type ConnectionStatus } from "./streams.ts";
 import { transport } from "./transport.ts";
 
 const theme = createTheme(themeOptions).init();
-document.querySelector("#theme-toggle")?.addEventListener("click", theme.toggle);
+const themeToggle = document.querySelector<HTMLButtonElement>("#theme-toggle")!;
+const themeIcon = document.querySelector<HTMLElement>("#theme-icon")!;
+
+function syncThemeToggle(colorScheme: "light" | "dark"): void {
+  const isDark = colorScheme === "dark";
+  themeIcon.className = isDark ? "ic-sun" : "ic-moon";
+  const label = isDark ? "Switch to light theme" : "Switch to dark theme";
+  themeToggle.title = label;
+  const hidden = themeToggle.querySelector(".visually-hidden");
+  if (hidden !== null) {
+    hidden.textContent = label;
+  }
+}
+
+syncThemeToggle(theme.get().colorScheme);
+theme.subscribe(({ theme: active }) => syncThemeToggle(active.colorScheme));
+themeToggle.addEventListener("click", theme.toggle);
 
 const main = document.querySelector<HTMLElement>("#main")!;
 const worktreeButton = document.querySelector<HTMLButtonElement>("#worktree-button")!;
@@ -111,8 +126,139 @@ const worktreeMenu = document.querySelector<HTMLElement>("#worktree-menu")!;
 const tabs = [...document.querySelectorAll<HTMLAnchorElement>(".tabs [data-view]")];
 const connection = document.querySelector<HTMLElement>("#connection")!;
 const refresh = document.querySelector<HTMLButtonElement>("#refresh")!;
+const refreshIcon = document.querySelector<HTMLElement>("#refresh-icon")!;
+const shortcutsButton = document.querySelector<HTMLButtonElement>("#shortcuts")!;
 
 let latest: AppState | undefined;
+// Action keys whose request is currently in flight, kept across live redraws so buttons stay disabled with a spinner.
+const inFlight = new Set<string>();
+// Commands recently copied, kept across live redraws so the checkmark stays visible for 1.5 s.
+const copiedCommands = new Map<string, ReturnType<typeof setTimeout>>();
+// Deferred live redraw while the user holds a non-collapsed text selection inside `main`.
+let pendingRender = false;
+// Last measured active tab geometry per `[data-tab-group]`, so sliding indicators animate across full redraws.
+interface TabRect {
+  key: string;
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+const lastTabRects = new Map<string, TabRect>();
+// Last seen check status per `${worktree}:${pkg}:${command}`, so timeline bars and rows animate on state change.
+const lastCheckKinds = new Map<string, string>();
+const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+function activeTabIn(group: HTMLElement): HTMLElement | null {
+  return group.querySelector<HTMLElement>('[aria-current="page"], [aria-pressed="true"]');
+}
+
+function tabKeyOf(item: HTMLElement): string {
+  return item.dataset.tabKey ?? item.dataset.view ?? item.getAttribute("href") ?? item.textContent ?? "";
+}
+
+function captureTabRects(root: ParentNode = document): void {
+  for (const group of root.querySelectorAll<HTMLElement>("[data-tab-group]")) {
+    const id = group.dataset.tabGroup;
+    const active = activeTabIn(group);
+    if (id === undefined || active === null || active.offsetWidth === 0) {
+      continue;
+    }
+    lastTabRects.set(id, {
+      height: active.offsetHeight,
+      key: tabKeyOf(active),
+      left: active.offsetLeft,
+      top: active.offsetTop,
+      width: active.offsetWidth,
+    });
+  }
+}
+
+function syncTabThumbs(animate: boolean, root: ParentNode = document): void {
+  const canAnimate = animate && !reducedMotion();
+  for (const group of root.querySelectorAll<HTMLElement>("[data-tab-group]")) {
+    const id = group.dataset.tabGroup;
+    const active = activeTabIn(group);
+    if (id === undefined || active === null || active.offsetWidth === 0) {
+      continue;
+    }
+    let thumb = group.querySelector<HTMLElement>(":scope > .tab-thumb");
+    if (thumb === null) {
+      thumb = element("span", "tab-thumb");
+      thumb.setAttribute("aria-hidden", "true");
+      group.prepend(thumb);
+    }
+    group.dataset.hasThumb = "";
+    const next: TabRect = {
+      height: active.offsetHeight,
+      key: tabKeyOf(active),
+      left: active.offsetLeft,
+      top: active.offsetTop,
+      width: active.offsetWidth,
+    };
+    const prev = lastTabRects.get(id);
+    thumb.style.transform = `translate(${next.left}px, ${next.top}px)`;
+    thumb.style.width = `${next.width}px`;
+    thumb.style.height = `${next.height}px`;
+    if (canAnimate && prev !== undefined && prev.key !== next.key) {
+      thumb.getAnimations().forEach((anim) => anim.cancel());
+      thumb.animate(
+        [
+          {
+            height: `${prev.height}px`,
+            transform: `translate(${prev.left}px, ${prev.top}px)`,
+            width: `${prev.width}px`,
+          },
+          {
+            height: `${next.height}px`,
+            transform: `translate(${next.left}px, ${next.top}px)`,
+            width: `${next.width}px`,
+          },
+        ],
+        { duration: 220, easing: "cubic-bezier(0.2, 0, 0, 1)" },
+      );
+    }
+    lastTabRects.set(id, next);
+  }
+}
+
+function animateCheckTransitions(): void {
+  const canAnimate = !reducedMotion();
+  for (const step of main.querySelectorAll<HTMLElement>("[data-strip-key]")) {
+    const key = step.dataset.stripKey!;
+    const kind = step.dataset.stripKind ?? "never";
+    const prev = lastCheckKinds.get(key);
+    lastCheckKinds.set(key, kind);
+    if (!canAnimate || prev === undefined || prev === kind) {
+      continue;
+    }
+    const bar = step.querySelector<HTMLElement>(".strip-bar");
+    bar?.animate(
+      [
+        { opacity: 0.45, transform: "scaleX(0.2)", transformOrigin: "left center" },
+        { opacity: 1, transform: "scaleX(1)", transformOrigin: "left center" },
+      ],
+      { duration: 320, easing: "cubic-bezier(0.2, 0, 0, 1)" },
+    );
+    const row = main.querySelector<HTMLElement>(`[data-check-key="${CSS.escape(key)}"]`);
+    if (row !== null) {
+      const tint =
+        kind === "success"
+          ? "color-mix(in oklab, var(--success-ink) 12%, transparent)"
+          : kind === "danger"
+            ? "color-mix(in oklab, var(--danger-ink) 13%, transparent)"
+            : kind === "warning"
+              ? "color-mix(in oklab, var(--warning-ink) 13%, transparent)"
+              : "var(--hover)";
+      row.animate([{ backgroundColor: tint }, { backgroundColor: "transparent" }], {
+        duration: 460,
+        easing: "cubic-bezier(0.2, 0, 0, 1)",
+      });
+    }
+  }
+}
+
+window.addEventListener("resize", () => syncTabThumbs(false));
 
 // Reading `localStorage` itself throws where storage is blocked, so it is read only inside the calls.
 const token = readToken({
@@ -171,6 +317,25 @@ function statusNode({ kind, text }: Status): HTMLElement {
 function link(href: string, className: string, ...children: (Node | string)[]): HTMLAnchorElement {
   const node = element("a", className, ...children);
   node.href = href;
+  return node;
+}
+
+// Plain left-click opens the in-context Output modal; modified click navigates to the full route.
+function outputLink(
+  context: Context,
+  target: { kind: "runs" | "servers"; id: string },
+  className: string,
+  ...children: (Node | string)[]
+): HTMLAnchorElement {
+  const href = at(context, target.kind === "runs" ? { id: target.id, name: "run" } : { id: target.id, name: "output" });
+  const node = link(href, className, ...children);
+  node.addEventListener("click", (event) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) {
+      return;
+    }
+    event.preventDefault();
+    openOutputModal(target.kind, target.id);
+  });
   return node;
 }
 
@@ -254,7 +419,7 @@ function dataTable<T>(
       );
       button.type = "button";
       button.dataset.focusKey = `sort-${name}-${column.label}`;
-      button.title = `Order by ${column.label.toLowerCase()}`;
+      button.title = `Sort by ${column.label.toLowerCase()}`;
       if (isSorted) {
         cell.setAttribute("aria-sort", descending ? "descending" : "ascending");
       }
@@ -398,7 +563,7 @@ function review(pull: PullRequest): HTMLElement {
 
 /* Sidebar */
 
-function renderSidebar(context: Context | null, route: Route): void {
+function renderSidebar(state: AppState, context: Context | null, route: Route): void {
   const { view } = route;
   const tabOf =
     view.name === "package"
@@ -420,10 +585,12 @@ function renderSidebar(context: Context | null, route: Route): void {
   if (context === null) {
     worktreeName.textContent = "Not found";
     worktreeMeta.textContent = "Choose a worktree";
+    worktreeButton.title = "";
     worktreeIcon.className = "ic-circle-alert";
+    renderMenu(state, route, null);
     return;
   }
-  const { state, worktree } = context;
+  const { worktree } = context;
   worktreeName.textContent = describeWorktree(worktree);
   // The house icon already says this is the main checkout; its line says what changed in it instead.
   const changes = worktree.changes > 0 ? [`${worktree.changes} uncommitted`] : [];
@@ -441,46 +608,120 @@ function renderSidebar(context: Context | null, route: Route): void {
     node.className = `count ${tone ?? ""}`.trim();
   }
 
-  renderMenu(context);
+  renderMenu(state, route, worktree);
 }
 
-function renderMenu(context: Context): void {
-  const flagged = flaggedWorktrees(context.state.attention);
-  const items = sortWorktrees(context.state.worktrees).map((worktree) => {
+let worktreeQuery = "";
+
+function worktreeAttentionSeverity(attention: readonly AttentionItem[]): Map<string, "error" | "warning"> {
+  const map = new Map<string, "error" | "warning">();
+  for (const item of attention) {
+    if (item.severity === "error" || !map.has(item.worktree)) {
+      map.set(item.worktree, item.severity);
+    }
+  }
+  return map;
+}
+
+function renderMenuItems(state: AppState, route: Route, selected: Worktree | null): HTMLElement[] {
+  const severities = worktreeAttentionSeverity(state.attention);
+  const query = worktreeQuery.trim().toLowerCase();
+  const matches = sortWorktrees(state.worktrees).filter((worktree) => {
+    if (query === "") {
+      return true;
+    }
+    const pull = pullRequestOf(worktree, state.github.pullRequests);
+    const haystack = [describeWorktree(worktree), worktree.path, pull === undefined ? "" : `#${pull.number}`]
+      .join(" ")
+      .toLowerCase();
+    return haystack.includes(query);
+  });
+  if (matches.length === 0) {
+    return [element("div", "menu-empty", `No worktree matches “${worktreeQuery.trim()}”.`)];
+  }
+  return matches.map((worktree) => {
     const meta = [worktree.isMain ? "Main checkout" : describeDivergence(worktree)];
     if (worktree.changes > 0) {
       meta.push(`${describeChanges(worktree.changes)} uncommitted`);
     }
-    const pull = pullRequestOf(worktree, context.state.github.pullRequests);
+    const pull = pullRequestOf(worktree, state.github.pullRequests);
     if (pull !== undefined) {
       meta.push(`#${pull.number}`);
     }
-    const isSelected = worktree.path === context.worktree.path;
+    const isSelected = selected !== null && worktree.path === selected.path;
+    const severity = severities.get(worktree.path);
     const item = link(
-      from(worktree, context.route.view),
+      from(worktree, route.view),
       "menu-item",
-      icon(flagged.has(worktree.path) ? "ic-circle-alert" : worktree.isMain ? "ic-house" : "ic-git-branch"),
+      icon(worktree.isMain ? "ic-house" : "ic-git-branch"),
       element(
         "span",
         "menu-text",
         element("span", "menu-name", describeWorktree(worktree)),
         element("span", "menu-meta", meta.join(" · ")),
       ),
+      ...(severity === undefined
+        ? []
+        : [
+            element(
+              "span",
+              severity === "error" ? "menu-flag danger" : "menu-flag",
+              element("span", "visually-hidden", severity === "error" ? "Has error" : "Needs attention"),
+            ),
+          ]),
       icon(isSelected ? "ic-check" : "", "menu-check"),
     );
     item.title = worktree.path;
     if (isSelected) {
       item.setAttribute("aria-current", "true");
     }
-    if (flagged.has(worktree.path)) {
-      item.classList.add("flagged");
-    }
     return item;
   });
-  const focused = worktreeMenu.contains(document.activeElement) ? document.activeElement?.getAttribute("href") : null;
-  worktreeMenu.replaceChildren(element("div", "menu-heading", "Worktrees"), ...items);
-  if (focused !== null && focused !== undefined) {
-    worktreeMenu.querySelector<HTMLElement>(`a[href="${CSS.escape(focused)}"]`)?.focus();
+}
+
+function renderMenu(state: AppState, route: Route, selected: Worktree | null): void {
+  const showFilter = state.worktrees.length > 4 || worktreeQuery !== "";
+  const active = worktreeMenu.contains(document.activeElement) ? document.activeElement : null;
+  const focusedHref = active instanceof HTMLAnchorElement ? active.getAttribute("href") : null;
+  const isFilterFocused = active instanceof HTMLInputElement;
+  const caret = isFilterFocused ? ([active.selectionStart, active.selectionEnd] as const) : null;
+
+  const children: Node[] = [];
+  if (showFilter) {
+    const input = element("input");
+    input.type = "search";
+    input.placeholder = "Filter worktrees…";
+    input.value = worktreeQuery;
+    input.setAttribute("aria-label", "Filter worktrees");
+    input.addEventListener("input", () => {
+      worktreeQuery = input.value;
+      if (latest !== undefined) {
+        const currentRoute = parseRoute(location.hash);
+        const selection = selectWorktree(latest, currentRoute.worktree);
+        const list = worktreeMenu.querySelector<HTMLElement>(".menu-list");
+        list?.replaceChildren(...renderMenuItems(latest, currentRoute, selection?.worktree ?? null));
+      }
+    });
+    children.push(element("div", "menu-search-wrap", element("label", "menu-search", icon("ic-search"), input)));
+  }
+  children.push(
+    element(
+      "div",
+      "menu-heading",
+      element("span", undefined, "Worktrees"),
+      element("span", undefined, String(state.worktrees.length)),
+    ),
+    element("div", "menu-list", ...renderMenuItems(state, route, selected)),
+  );
+  worktreeMenu.replaceChildren(...children);
+  if (isFilterFocused) {
+    const input = worktreeMenu.querySelector<HTMLInputElement>("input");
+    input?.focus();
+    if (input !== null && caret !== null && caret[0] !== null) {
+      input.setSelectionRange(caret[0], caret[1]);
+    }
+  } else if (focusedHref !== null) {
+    worktreeMenu.querySelector<HTMLElement>(`a[href="${CSS.escape(focusedHref)}"]`)?.focus();
   }
 }
 
@@ -488,19 +729,42 @@ function renderMenu(context: Context): void {
 worktreeMenu.addEventListener("toggle", (event) => {
   if ((event as ToggleEvent).newState !== "open") {
     worktreeButton.setAttribute("aria-expanded", "false");
+    if (worktreeQuery !== "") {
+      worktreeQuery = "";
+      render();
+    }
     return;
   }
   worktreeButton.setAttribute("aria-expanded", "true");
   const box = worktreeButton.getBoundingClientRect();
   worktreeMenu.style.top = `${box.bottom + 4}px`;
   worktreeMenu.style.left = `${box.left}px`;
-  worktreeMenu.style.minWidth = `${box.width}px`;
-  (worktreeMenu.querySelector<HTMLElement>('[aria-current="true"]') ?? worktreeMenu.querySelector("a"))?.focus();
+  worktreeMenu.style.minWidth = `${Math.max(box.width, 256)}px`;
+  const filter = worktreeMenu.querySelector<HTMLInputElement>("input");
+  if (filter !== null) {
+    filter.focus();
+  } else {
+    (worktreeMenu.querySelector<HTMLElement>('[aria-current="true"]') ?? worktreeMenu.querySelector("a"))?.focus();
+  }
 });
 
 worktreeMenu.addEventListener("keydown", (event) => {
   const items = [...worktreeMenu.querySelectorAll<HTMLElement>("a")];
-  const index = items.indexOf(document.activeElement as HTMLElement);
+  if (items.length === 0) {
+    return;
+  }
+  const active = document.activeElement as HTMLElement | null;
+  if (active instanceof HTMLInputElement) {
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      items[0]?.focus();
+    } else if (event.key === "Enter") {
+      event.preventDefault();
+      items[0]?.click();
+    }
+    return;
+  }
+  const index = items.indexOf(active as HTMLElement);
   const next =
     event.key === "ArrowDown"
       ? items[(index + 1) % items.length]
@@ -567,9 +831,7 @@ function iconTile(name: string, tone = ""): HTMLElement {
   return element("span", `icon-tile ${tone}`.trim(), icon(name));
 }
 
-const SVG = "http://www.w3.org/2000/svg";
-
-/** One part of a chart: how many, what they are, and the tone they are drawn in. */
+// One part of a segmented metric bar: how many, what they are, and the tone they are drawn in.
 interface Slice {
   count: number;
   text: string;
@@ -581,52 +843,45 @@ function commitCount(count: number): string {
 }
 
 /**
- * A ring split into its parts with the total in its middle, beside a legend that names and counts every part, or
- * `rows` of its own when the parts are better named one by one. With nothing to count, the legend says `empty`.
+ * A KPI metric card with a thin segmented horizontal proportion bar (Apple Storage / Linear style)
+ * and a scannable legend beneath.
  */
-function doughnut(slices: readonly Slice[], empty: string, rows?: readonly HTMLElement[]): HTMLElement {
+function metricCard(
+  href: string,
+  iconName: string,
+  title: string,
+  slices: readonly Slice[],
+  empty: string,
+): HTMLElement {
   const parts = slices.filter(({ count }) => count > 0);
   const total = parts.reduce((sum, { count }) => sum + count, 0);
-  const svg = document.createElementNS(SVG, "svg");
-  svg.setAttribute("viewBox", "0 0 40 40");
-  svg.setAttribute("class", "ring");
-  // The legend beside it says the same in words; the ring's own titles only answer a pointer resting on a part.
-  svg.setAttribute("role", "presentation");
-  // A path length of 100 makes each part's dash its percentage; an offset of 25 starts it at the top.
-  const circle = (className: string, length: number, start: number): SVGCircleElement => {
-    const node = document.createElementNS(SVG, "circle");
-    node.setAttribute("class", className);
-    node.setAttribute("cx", "20");
-    node.setAttribute("cy", "20");
-    node.setAttribute("r", "16");
-    node.setAttribute("pathLength", "100");
-    node.setAttribute("stroke-dasharray", `${length} ${100 - length}`);
-    node.setAttribute("stroke-dashoffset", String(25 - start));
-    return node;
-  };
-  svg.append(circle("ring-track", 100, 0));
-  const gap = parts.length > 1 ? 2 : 0;
-  let start = 0;
-  for (const { count, text, tone } of parts) {
-    const share = (100 * count) / total;
-    const part = circle(`ring-part ${tone}`.trim(), Math.max(share - gap, 1), start + gap / 2);
-    const title = document.createElementNS(SVG, "title");
-    title.textContent = `${text}: ${count}`;
-    part.append(title);
-    svg.append(part);
-    start += share;
-  }
-  return element(
+  const bar = element(
     "div",
-    "chart",
-    element("div", "ring-figure", svg, element("span", "ring-center", element("strong", undefined, String(total)))),
+    "seg-bar",
+    ...parts.map(({ count, text, tone }) => {
+      const segment = element("span", `seg-part ${tone}`.trim());
+      segment.style.flexGrow = String(count);
+      segment.title = `${text}: ${count}`;
+      return segment;
+    }),
+  );
+  bar.setAttribute("role", "presentation");
+  return element(
+    "section",
+    "card metric-card",
+    element(
+      "div",
+      "metric-head",
+      link(href, "chart-title", icon(iconName), title, icon("ic-arrow-right", "go")),
+      element("span", total === 0 ? "metric-total zero" : "metric-total", String(total)),
+    ),
+    bar,
     element(
       "ul",
       "chart-legend",
       ...(total === 0
         ? [element("li", "chart-empty", empty)]
-        : (rows ??
-          parts.map(({ count, text, tone }) =>
+        : parts.map(({ count, text, tone }) =>
             element(
               "li",
               undefined,
@@ -634,19 +889,28 @@ function doughnut(slices: readonly Slice[], empty: string, rows?: readonly HTMLE
               element("span", "chart-label", text),
               element("span", "chart-count", String(count)),
             ),
-          ))),
+          )),
     ),
   );
 }
 
-/** A card holding one chart, its title leading to the page that lists what it counts. */
-function chartCard(href: string, iconName: string, title: string, body: HTMLElement): HTMLElement {
-  return element(
+// Skeleton metric card shown while initial data loads so the 4-column grid stays steady.
+function skeletonCard(href: string, iconName: string, title: string): HTMLElement {
+  const card = element(
     "section",
-    "card chart-card",
-    link(href, "chart-title", icon(iconName), title, icon("ic-arrow-right", "go")),
-    body,
+    "card metric-card",
+    element(
+      "div",
+      "metric-head",
+      link(href, "chart-title", icon(iconName), title, icon("ic-arrow-right", "go")),
+      element("span", "metric-total zero", "–"),
+    ),
+    element("div", "skeleton-bar"),
+    element("div", "skeleton-line mid"),
+    element("div", "skeleton-line short"),
   );
+  card.setAttribute("aria-busy", "true");
+  return card;
 }
 
 /** Published packages by where their release stands. */
@@ -657,8 +921,8 @@ function releaseSlices(packages: readonly PackageInfo[]): Slice[] {
     { count: count(({ commitsSince, tag }) => tag !== null && commitsSince === 0), text: "Released", tone: "success" },
     {
       count: count(({ commitsSince, isVersionRaised, tag }) => tag !== null && commitsSince > 0 && isVersionRaised),
-      text: "Raised",
-      tone: "strong",
+      text: "Version raised",
+      tone: "mid",
     },
     {
       count: count(({ commitsSince, isVersionRaised, tag }) => tag !== null && commitsSince > 0 && !isVersionRaised),
@@ -677,8 +941,8 @@ function pullSlices(pulls: readonly PullRequest[]): Slice[] {
   const changes = decided("CHANGES_REQUESTED");
   return [
     { count: approved, text: "Approved", tone: "success" },
-    { count: changes, text: "Changes asked", tone: "danger" },
-    { count: open.length - approved - changes, text: "Awaiting review", tone: "strong" },
+    { count: changes, text: "Changes requested", tone: "warning" },
+    { count: open.length - approved - changes, text: "Awaiting review", tone: "mid" },
     { count: pulls.length - open.length, text: "Draft", tone: "soft" },
   ];
 }
@@ -692,7 +956,7 @@ function issueSlices(issues: readonly Issue[]): Slice[] {
   return [
     { count: security, text: "Security", tone: "danger" },
     { count: bugs, text: "Bugs", tone: "warning" },
-    { count: features, text: "Features", tone: "strong" },
+    { count: features, text: "Features", tone: "mid" },
     { count: Math.max(0, issues.length - bugs - security - features), text: "Other", tone: "soft" },
   ];
 }
@@ -704,27 +968,36 @@ function renderCharts(context: Context): HTMLElement {
   const cards: HTMLElement[] = [];
   if (context.worktree.packages !== null) {
     cards.push(
-      chartCard(
+      metricCard(
         packagesView,
         "ic-package",
         "Releases",
-        doughnut(releaseSlices(context.worktree.packages), "No published package"),
+        releaseSlices(context.worktree.packages),
+        "No published package",
       ),
     );
+  } else if (context.worktree.isReading) {
+    cards.push(skeletonCard(packagesView, "ic-package", "Releases"));
   }
   if (github.readAt !== null) {
     cards.push(
-      chartCard(
+      metricCard(
         gitHubView,
         "ic-git-pull-request",
         "Pull requests",
-        doughnut(pullSlices(github.pullRequests), "No open pull request"),
+        pullSlices(github.pullRequests),
+        "No open pull request",
       ),
-      chartCard(gitHubView, "ic-circle-dot", "Issues", doughnut(issueSlices(github.issues), "No open issue")),
+      metricCard(gitHubView, "ic-circle-dot", "Issues", issueSlices(github.issues), "No open issue"),
+    );
+  } else if (github.isReading) {
+    cards.push(
+      skeletonCard(gitHubView, "ic-git-pull-request", "Pull requests"),
+      skeletonCard(gitHubView, "ic-circle-dot", "Issues"),
     );
   }
-  cards.push(chartCard(at(context, { name: "servers" }), "ic-server", "Running", runningChart(context)));
-  return element("div", "chart-grid", ...cards);
+  cards.push(runningCard(context));
+  return element("div", "metric-grid", ...cards);
 }
 
 /** Where an attention item's title leads: its package or its run, seen from its own worktree; none for the rest. */
@@ -749,10 +1022,11 @@ function attentionRow(
   title: Node,
   detail: Node,
   actions: readonly Node[],
+  hasLink = false,
 ): HTMLElement {
   return element(
     "li",
-    `attention-item ${severity}`,
+    `attention-item ${severity}${hasLink ? " has-link" : ""}`,
     iconTile(iconName, severity === "error" ? "danger" : "warning"),
     element("div", "attention-text", title, detail),
     ...(actions.length === 0 ? [] : [element("span", "row-actions", ...actions)]),
@@ -788,6 +1062,7 @@ function renderAttentionItem(item: AttentionItem, context: Context): HTMLElement
       : link(href, "attention-title", element("strong", undefined, ...title), icon("ic-arrow-right", "go")),
     detail,
     actions,
+    href !== null,
   );
 }
 
@@ -856,21 +1131,21 @@ function attentionGroup(context: Context): HTMLElement | null {
 const RUNNING_SHOWN = 4;
 
 /**
- * Everything running on the machine now as a ring of servers and checks, beside a row for each: its name leading to
- * its output, and its port to the server or how long the check has run. Stopping is on the pages that list them.
+ * Everything running on the machine now as a clean full-width activity card: live count in the header
+ * and each running server or check below with its port or age.
  */
-function runningChart(context: Context): HTMLElement {
+function runningCard(context: Context): HTMLElement {
   const byPath = new Map(context.state.worktrees.map((worktree) => [worktree.path, worktree]));
   const branch = (path: string | null): string => {
     const worktree = path === null ? undefined : byPath.get(path);
     if (worktree === undefined) {
-      return path ?? "an unknown worktree";
+      return path === null ? "" : "removed";
     }
     return worktree.isMain ? "" : describeWorktree(worktree);
   };
   const name = (text: string, path: string | null): HTMLElement => {
     const where = branch(path);
-    return element("span", "chart-label", text, ...(where === "" ? [] : [element("span", "faint", ` on ${where}`)]));
+    return element("span", "chart-label", text, ...(where === "" ? [] : [element("span", "faint", ` · ${where}`)]));
   };
   const servers = serverRowsOf(context.state).filter(isRunning);
   const runs = context.state.runs.filter(({ exitedAt }) => exitedAt === null).toReversed();
@@ -888,7 +1163,7 @@ function runningChart(context: Context): HTMLElement {
         ports.length > 0
           ? element("span", "live-dot", element("span", "visually-hidden", "Listening"))
           : icon("ic-loader-circle", "spin muted"),
-        row.started === null ? label : link(at(context, { name: "output", id: row.started.id }), "", label),
+        row.started === null ? label : outputLink(context, { id: row.started.id, kind: "servers" }, "", label),
         ports.length === 0
           ? element("span", "chart-count faint", "Starting")
           : external(`http://localhost:${ports[0]}/`, "chart-count port-link", `:${ports[0]}`),
@@ -899,25 +1174,64 @@ function runningChart(context: Context): HTMLElement {
         "li",
         "running-row",
         icon("ic-loader-circle", "spin muted"),
-        link(at(context, { name: "run", id: run.id }), "", name(describeRun(run).replace(/^hub /, ""), run.worktree)),
+        outputLink(
+          context,
+          { id: run.id, kind: "runs" },
+          "",
+          name(describeRun(run).replace(/^hub /, ""), run.worktree),
+        ),
         element("span", "chart-count faint", describeAge(run.startedAt, context.now)),
       ),
     ),
   ];
+  const total = servers.length + runs.length;
   const shown = rows.length > RUNNING_SHOWN + 1 ? rows.slice(0, RUNNING_SHOWN) : rows;
-  const chart = doughnut(
-    [
-      { count: servers.length, text: "Servers", tone: "success" },
-      { count: runs.length, text: "Checks", tone: "mid" },
-    ],
-    "Nothing running",
-    [
-      ...shown,
-      ...(shown.length < rows.length ? [element("li", "chart-more", `${rows.length - shown.length} more`)] : []),
-    ],
+  const bar = element(
+    "div",
+    "seg-bar",
+    ...(servers.length > 0
+      ? [
+          (() => {
+            const s = element("span", "seg-part success");
+            s.style.flexGrow = String(servers.length);
+            s.title = `Servers: ${servers.length}`;
+            return s;
+          })(),
+        ]
+      : []),
+    ...(runs.length > 0
+      ? [
+          (() => {
+            const r = element("span", "seg-part mid");
+            r.style.flexGrow = String(runs.length);
+            r.title = `Checks: ${runs.length}`;
+            return r;
+          })(),
+        ]
+      : []),
   );
-  chart.querySelector(".chart-legend")?.classList.add("running-legend");
-  return chart;
+  bar.setAttribute("role", "presentation");
+  return element(
+    "section",
+    "card metric-card",
+    element(
+      "div",
+      "metric-head",
+      link(at(context, { name: "servers" }), "chart-title", icon("ic-server"), "Running", icon("ic-arrow-right", "go")),
+      element("span", total === 0 ? "metric-total zero" : "metric-total", String(total)),
+    ),
+    bar,
+    element(
+      "ul",
+      "chart-legend running-legend",
+      ...(total === 0
+        ? [element("li", "chart-empty", "No servers or checks running")]
+        : [
+            ...shown,
+            ...(shown.length < rows.length ? [element("li", "chart-more", `${rows.length - shown.length} more`)] : []),
+          ]),
+    ),
+  );
 }
 
 /**
@@ -947,26 +1261,25 @@ function uncommitted(worktree: Worktree): HTMLElement {
 function worktreeLine(context: Context): HTMLElement {
   const { worktree, state } = context;
   const pull = pullRequestOf(worktree, state.github.pullRequests);
+  const isInitialRead = worktree.packages === null && worktree.isReading;
   const items: Node[] = [];
   if (!worktree.isMain) {
     items.push(element("span", undefined, icon("ic-git-compare-arrows"), aheadBehind(worktree, true)));
   }
-  items.push(
-    element(
-      "span",
-      undefined,
-      icon("ic-file-pen-line"),
-      worktree.changes === 0 ? "Nothing uncommitted" : `${describeChanges(worktree.changes)} uncommitted`,
-    ),
-  );
+  if (worktree.changes > 0) {
+    items.push(
+      element("span", undefined, icon("ic-file-pen-line"), `${describeChanges(worktree.changes)} uncommitted`),
+    );
+  } else if (!worktree.isMain || (state.attention.length === 0 && !isInitialRead)) {
+    items.push(element("span", undefined, icon("ic-file-pen-line"), "Working tree clean"));
+  }
   if (pull !== undefined) {
     items.push(element("span", undefined, pullLink(pull), review(pull)));
   }
   if (worktree.isReading) {
-    items.push(element("span", undefined, icon("ic-loader-circle", "spin"), "Reading packages"));
-  }
-  // Said here only when it holds: what needs attention otherwise has a section of its own under the charts.
-  if (state.attention.length === 0) {
+    items.push(element("span", undefined, icon("ic-loader-circle", "spin"), "Reading packages…"));
+  } else if (state.attention.length === 0 && worktree.packages !== null) {
+    // Only claim all-clear once packages have actually been read.
     items.push(element("span", "all-clear", icon("ic-circle-check"), "Nothing needs attention"));
   }
   return element("div", "status-line", ...items);
@@ -974,14 +1287,17 @@ function worktreeLine(context: Context): HTMLElement {
 
 function renderOverview(context: Context): HTMLElement {
   const { worktree } = context;
+  const notices = worktree.packages === null && worktree.isReading ? [] : packageNotices(context);
+  const attention = attentionGroup(context);
+  const charts = renderCharts(context);
   return page(
     header([worktree.isMain ? "Overview" : describeWorktree(worktree)], {
       actions: [openButton(worktree)],
       facts: worktreeLine(context),
     }),
-    ...packageNotices(context),
-    renderCharts(context),
-    ...[attentionGroup(context)].filter((node) => node !== null),
+    ...notices,
+    // Spec: answer "what needs my attention?" before anything else; adjacent cards share one uniform 1rem gap.
+    attention === null ? charts : element("div", "card-stack", attention, charts),
   );
 }
 
@@ -1063,7 +1379,7 @@ const PACKAGE_TYPES: Record<PackageType, readonly [string, string, string]> = {
 function packageControls(packages: readonly PackageInfo[]): HTMLElement {
   const search = element("input", "search-input");
   search.type = "search";
-  search.placeholder = "Search packages";
+  search.placeholder = "Search packages…";
   search.value = packageView.query;
   search.dataset.focusKey = "package-search";
   search.setAttribute("aria-label", "Search packages by name or description");
@@ -1078,6 +1394,27 @@ function packageControls(packages: readonly PackageInfo[]): HTMLElement {
       render();
     }
   });
+  let searchEnd: HTMLElement;
+  if (packageView.query === "") {
+    searchEnd = element("kbd", "kbd", "/");
+    searchEnd.setAttribute("aria-hidden", "true");
+  } else {
+    const clear = element(
+      "button",
+      "icon-button search-clear",
+      icon("ic-x"),
+      element("span", "visually-hidden", "Clear search"),
+    );
+    clear.type = "button";
+    clear.title = "Clear search";
+    clear.dataset.focusKey = "package-search-clear";
+    clear.addEventListener("click", () => {
+      packageView.query = "";
+      render();
+      main.querySelector<HTMLInputElement>('[data-focus-key="package-search"]')?.focus();
+    });
+    searchEnd = clear;
+  }
   const choices: [PackageFilter, string, string, number][] = [
     ["all", "All", "ic-layers", packages.length],
     ...(["public", "private", "app"] as const).map((type): [PackageFilter, string, string, number] => [
@@ -1097,6 +1434,7 @@ function packageControls(packages: readonly PackageInfo[]): HTMLElement {
         button.type = "button";
         button.setAttribute("aria-pressed", String(packageView.filter === value));
         button.dataset.focusKey = `package-filter-${value}`;
+        button.dataset.tabKey = value;
         button.addEventListener("click", () => {
           packageView.filter = value;
           render();
@@ -1104,9 +1442,10 @@ function packageControls(packages: readonly PackageInfo[]): HTMLElement {
         return button;
       }),
   );
+  filters.dataset.tabGroup = "package-filter";
   filters.setAttribute("role", "group");
   filters.setAttribute("aria-label", "Type");
-  return element("div", "list-controls", element("label", "search", icon("ic-search"), search), filters);
+  return element("div", "list-controls", element("label", "search", icon("ic-search"), search, searchEnd), filters);
 }
 
 /** A package's type in a word, led by its icon. */
@@ -1122,14 +1461,17 @@ function renderPackages(context: Context): HTMLElement {
     const shown = selectPackages(worktree.packages, packageView);
     sections.push(packageControls(worktree.packages));
     if (shown.length === 0) {
-      const clear = element("button", "text-button", "Show every package");
+      const clear = element("button", "text-button", "Clear filters");
       clear.type = "button";
+      clear.dataset.focusKey = "package-clear-filters";
       clear.addEventListener("click", () => {
         packageView.query = "";
         packageView.filter = "all";
         render();
       });
-      sections.push(element("div", "empty-state", element("p", "empty", "No package matches."), clear));
+      const query = packageView.query.trim();
+      const message = query === "" ? "No packages in this category." : `No package matches “${query}”.`;
+      sections.push(element("div", "empty-state", element("p", "empty", message), clear));
     } else {
       const typeOrder: Record<PackageType, number> = { app: 2, private: 1, public: 0 };
       const work = (info: PackageInfo): PackageWork | undefined => context.work.get(info.package);
@@ -1145,7 +1487,7 @@ function renderPackages(context: Context): HTMLElement {
               label: "Since release",
               sortBy: (info) => (info.release?.tag ? info.release.commitsSince : null),
             },
-            { className: "number", descendingFirst: true, label: "Size, gzip", sortBy: gzipTotal },
+            { className: "number", descendingFirst: true, label: "Gzip", sortBy: gzipTotal },
             { descendingFirst: true, label: "Work", sortBy: (info) => openWork(work(info)) || null },
           ],
           shown,
@@ -1269,7 +1611,6 @@ function issueRows(context: Context, issues: readonly Issue[], withPackages: boo
   );
 }
 
-/** One figure of a package: what it is, its value, and the words that explain the value. */
 /** A short label for a state that is not the default, such as an experimental or internal package. */
 function badge(text: string, tone = ""): HTMLElement {
   return element("span", `badge ${tone}`.trim(), text);
@@ -1420,19 +1761,24 @@ function latestVerify(context: Context, name: string): Run | undefined {
 }
 
 /** The checks in the order they run, one segment each, colored by how it last ended and named beneath when wide. */
-function checkStrip(results: readonly CheckResult[], labeled: boolean): HTMLElement {
+function checkStrip(results: readonly CheckResult[], labeled: boolean, keyPrefix?: string): HTMLElement {
   return element(
     "ol",
     labeled ? "check-strip labeled" : "check-strip",
     ...results.map((result) => {
       const status = resultStatus(result);
+      const kind = status?.kind ?? "never";
       const segment = element(
         "li",
-        `strip-step ${status?.kind ?? "never"}`,
+        `strip-step ${kind}`,
         element("span", "strip-bar"),
-        element(labeled ? "span" : "span", labeled ? "strip-label" : "visually-hidden", result.command),
+        element("span", labeled ? "strip-label" : "visually-hidden", result.command),
         element("span", "visually-hidden", `: ${status?.text ?? "Not run"}`),
       );
+      if (keyPrefix !== undefined) {
+        segment.dataset.stripKey = `${keyPrefix}:${result.command}`;
+        segment.dataset.stripKind = kind;
+      }
       segment.title = `${result.command}: ${status?.text ?? "Not run yet"}`;
       return segment;
     }),
@@ -1440,19 +1786,19 @@ function checkStrip(results: readonly CheckResult[], labeled: boolean): HTMLElem
 }
 
 /** Runs every check of the package in turn, or stops the run under way. */
-/** On the checks tab running them all is the page's action; on the overview the release action leads, so it is secondary. */
 function verifyButton(context: Context, name: string, tier: "primary" | "" = "primary"): HTMLElement {
   const running = latestVerify(context, name);
   if (running !== undefined && canStopRun(running)) {
     return stopRunButton(running);
   }
+  const focusKey = `verify-${context.worktree.path}-${name}`;
   const button = actionButton(
     "Run all checks",
     "ic-play",
-    (target) => {
-      void act(() => api.startRun({ command: "verify", packages: [name], worktree: context.worktree.path }), target);
+    () => {
+      void act(focusKey, () => api.startRun({ command: "verify", packages: [name], worktree: context.worktree.path }));
     },
-    tier,
+    { focusKey, tier },
   );
   button.title = "Runs hub verify: every check below, in order, stopping at the first failure.";
   return button;
@@ -1487,9 +1833,11 @@ function packageTabBar(context: Context, info: PackageInfo, work: PackageWork, c
       if (tab === current) {
         anchor.setAttribute("aria-current", "page");
       }
+      anchor.dataset.tabKey = tab;
       return anchor;
     }),
   );
+  nav.dataset.tabGroup = "package-tabs";
   nav.setAttribute("aria-label", "Package");
   return nav;
 }
@@ -1543,12 +1891,20 @@ function environmentControl(context: Context, info: PackageInfo, script: string)
     script,
     worktree: context.worktree.path,
   });
+  const startFocusKey = `env-start-${context.worktree.path}-${info.package}-${script}`;
   const start = (iconName: string, text: string): HTMLButtonElement =>
-    actionButton(text, iconName, (target) => {
-      void act(() => api.startServer({ package: info.package, script, worktree: context.worktree.path }), target);
-    });
+    actionButton(
+      text,
+      iconName,
+      () => {
+        void act(startFocusKey, () =>
+          api.startServer({ package: info.package, script, worktree: context.worktree.path }),
+        );
+      },
+      { focusKey: startFocusKey },
+    );
   const output = (id: string): HTMLAnchorElement => {
-    const anchor = link(at(context, { name: "output", id }), "", "");
+    const anchor = outputLink(context, { id, kind: "servers" }, "", "");
     envIconButton(anchor, "ic-square-terminal", `Output of ${script}`);
     return anchor;
   };
@@ -1630,7 +1986,9 @@ function checksTile(context: Context, info: PackageInfo): HTMLElement {
     "ic-list-checks",
     "Checks",
     at(context, { name: "package", package: info.package, tab: "checks" }),
-    ...(kind === null && results.every((result) => result.run === null) ? [] : [checkStrip(results, false)]),
+    ...(kind === null && results.every((result) => result.run === null)
+      ? []
+      : [checkStrip(results, false, `${context.worktree.path}:${info.package}:tile`)]),
     element(
       "p",
       "tile-line",
@@ -1707,27 +2065,48 @@ function documentationTile(info: PackageInfo): HTMLElement {
   );
 }
 
+// Compact review indicator for tight tile rows so PR titles keep room to read.
+function compactReview(pull: PullRequest): HTMLElement {
+  const status = describeReview(pull);
+  if (status.text === "") {
+    return element("span", "faint", `#${pull.number}`);
+  }
+  if (status.kind === "success" || status.kind === "warning") {
+    const node = statusNode({ kind: status.kind, text: "" });
+    node.title = `${status.text} · #${pull.number}`;
+    node.append(element("span", "visually-hidden", status.text));
+    return node;
+  }
+  const node = element("span", "faint", status.text);
+  node.title = `${status.text} · #${pull.number}`;
+  return node;
+}
+
 /** The open pull requests and issues on the package, the first few by title, and how many branches change it. */
 function workTile(context: Context, info: PackageInfo, work: PackageWork): HTMLElement {
   const items = [
-    ...work.pullRequests.map((pull) =>
-      element(
+    ...work.pullRequests.map((pull) => {
+      const title = external(pull.url, "tile-item-title", pull.title);
+      title.title = `#${pull.number} ${pull.title}`;
+      return element(
         "li",
         "tile-item",
         icon(pull.isDraft ? "ic-git-pull-request-draft" : "ic-git-pull-request", "muted"),
-        external(pull.url, "tile-item-title", pull.title),
-        review(pull),
-      ),
-    ),
-    ...work.issues.map((issue) =>
-      element(
+        title,
+        compactReview(pull),
+      );
+    }),
+    ...work.issues.map((issue) => {
+      const title = external(issue.url, "tile-item-title", issue.title);
+      title.title = `#${issue.number} ${issue.title}`;
+      return element(
         "li",
         "tile-item",
         icon("ic-circle-dot", "muted"),
-        external(issue.url, "tile-item-title", issue.title),
+        title,
         element("span", "faint", `#${issue.number}`),
-      ),
-    ),
+      );
+    }),
   ];
   const shown = items.slice(0, 4);
   const more = items.length - shown.length;
@@ -1763,21 +2142,21 @@ function overviewTab(context: Context, info: PackageInfo, work: PackageWork): HT
       element("div", "notice danger", icon("ic-circle-alert"), element("div", undefined, info.errors.join(" "))),
     );
   }
-  // Release readiness asks npm and builds a tarball, which a private package never has.
-  if (!info.isPrivate) {
-    sections.push(releaseGroup(context, info));
-  }
-  sections.push(
-    element(
-      "div",
-      "tile-grid",
-      checksTile(context, info),
-      ...(info.size === null ? [] : [sizeTile(context, info)]),
-      workTile(context, info, work),
-      documentationTile(info),
-    ),
-    ...nextReleaseGroup(context, info),
+  const tiles = element(
+    "div",
+    "tile-grid",
+    checksTile(context, info),
+    ...(info.size === null ? [] : [sizeTile(context, info)]),
+    workTile(context, info, work),
+    documentationTile(info),
   );
+  // Release readiness asks npm and builds a tarball, which a private package never has.
+  if (info.isPrivate) {
+    sections.push(tiles);
+  } else {
+    sections.push(element("div", "card-stack", releaseGroup(context, info), tiles));
+  }
+  sections.push(...nextReleaseGroup(context, info));
   return element("div", "package-main wide", ...sections);
 }
 
@@ -1818,7 +2197,7 @@ function checksTab(context: Context, info: PackageInfo): HTMLElement {
       ),
       verifyButton(context, name),
     ),
-    checkStrip(results, true),
+    checkStrip(results, true, `${context.worktree.path}:${name}`),
   );
   const list = element(
     "ul",
@@ -1827,7 +2206,7 @@ function checksTab(context: Context, info: PackageInfo): HTMLElement {
       const status = resultStatus(result);
       const last = result.run;
       const running = last !== null && result.step === null && canStopRun(last);
-      return element(
+      const line = element(
         "li",
         `check-line ${status?.kind ?? "never"}`,
         status === null ? icon("ic-circle-dashed", "faint") : statusNode({ kind: status.kind, text: "" }),
@@ -1863,17 +2242,18 @@ function checksTab(context: Context, info: PackageInfo): HTMLElement {
         element(
           "span",
           "row-actions",
-          ...(last === null ? [] : [link(at(context, { name: "run", id: last.id }), "text-button quiet", "Output")]),
+          ...(last === null ? [] : [outputLink(context, { id: last.id, kind: "runs" }, "text-button quiet", "Output")]),
           running ? stopRunButton(last) : runButton(context.worktree, result.command, name, "Run"),
         ),
       );
+      line.dataset.checkKey = `${context.worktree.path}:${name}:${result.command}`;
+      return line;
     }),
   );
   return element(
     "div",
     "package-main wide",
-    summary,
-    list,
+    element("div", "card-stack", summary, list),
     ...(runs.length === 0 ? [] : [group("Every run", runs.length, runRows(context, runs))]),
   );
 }
@@ -1913,7 +2293,7 @@ function branchRows(context: Context, name: string, branches: readonly Worktree[
       : []),
     ...(hasVersions ? [{ descendingFirst: true, label: "Version", sortBy: ({ version }: Row) => version }] : []),
     ...(hasSizes
-      ? [{ className: "number", descendingFirst: true, label: "Size, gzip", sortBy: ({ size }: Row) => size }]
+      ? [{ className: "number", descendingFirst: true, label: "Gzip", sortBy: ({ size }: Row) => size }]
       : []),
     { className: "number", descendingFirst: true, label: "Uncommitted", sortBy: ({ worktree }) => worktree.changes },
     { className: "number", descendingFirst: true, label: "Against main", sortBy: ({ worktree }) => worktree.ahead },
@@ -2099,6 +2479,7 @@ function nextReleaseGroup(context: Context, info: PackageInfo): HTMLElement[] {
   if (!isOpen) {
     const more = element("button", "text-button quiet commit-more", `Show all ${commits.length} commits`);
     more.type = "button";
+    more.dataset.focusKey = `commits-more-${info.package}`;
     more.addEventListener("click", () => {
       openCommitLists.add(info.package);
       render();
@@ -2196,20 +2577,23 @@ function releaseGroup(context: Context, info: PackageInfo): HTMLElement {
   const readiness = releaseOf(context.state.releases, worktree.path, name);
   const running = runningReleaseOf(context.state.runs, worktree.path, name);
   const report = readiness?.report;
+  const checkFocusKey = `release-check-${worktree.path}-${name}`;
   const check = actionButton(
     readiness === undefined ? "Check readiness" : "Check again",
     readiness === undefined ? "ic-play" : "ic-rotate-cw",
-    (target) => {
-      void act(() => api.startRun({ command: RELEASE_COMMAND, packages: [name], worktree: worktree.path }), target);
+    () => {
+      void act(checkFocusKey, () =>
+        api.startRun({ command: RELEASE_COMMAND, packages: [name], worktree: worktree.path }),
+      );
     },
-    readiness === undefined ? "primary" : "",
+    { focusKey: checkFocusKey, tier: readiness === undefined ? "primary" : "" },
   );
   check.title = "Runs hub release: builds the package and compares it with npm. Publishes nothing.";
   const actions =
     running !== undefined
       ? [
           element("span", "status-text muted", icon("ic-loader-circle", "spin"), "Checking"),
-          link(at(context, { name: "run", id: running.id }), "text-button quiet", "Output"),
+          outputLink(context, { id: running.id, kind: "runs" }, "text-button quiet", "Output"),
         ]
       : [check];
   const content: Node[] = [
@@ -2228,22 +2612,17 @@ function releaseGroup(context: Context, info: PackageInfo): HTMLElement {
         "readiness-head",
         statusNode({
           kind: RELEASE_STAGE_TONES[report.next.stage],
-          text: describeReleaseStage(report.next.stage).replace(/:$/, ""),
+          text: describeReleaseStage(report.next.stage),
         }),
         element(
           "span",
           "faint",
           `Checked ${describeAge(readiness.readAt, context.now)}${passes ? `, all ${report.checks.length} checks pass` : ""}`,
         ),
-        link(at(context, { name: "run", id: readiness.runId }), "text-button quiet", "Output"),
+        outputLink(context, { id: readiness.runId, kind: "runs" }, "text-button quiet", "Output"),
       ),
     );
-    if (report.next.steps.length > 0) {
-      outcome.append(element("ol", "steps", ...report.next.steps.map(stepItem)));
-    }
-    if (passes) {
-      content.push(outcome);
-    } else {
+    if (!passes) {
       outcome.append(
         element(
           "ul",
@@ -2258,15 +2637,15 @@ function releaseGroup(context: Context, info: PackageInfo): HTMLElement {
               element("span", "check-name", item.name),
             );
             row.title = item.detail;
-            if (status.kind !== "success" && report.next.steps.length === 0) {
-              row.append(element("span", "muted", item.detail));
-            }
             return row;
           }),
         ),
       );
-      content.push(outcome);
     }
+    if (report.next.steps.length > 0) {
+      outcome.append(element("ol", "steps", ...report.next.steps.map(stepItem)));
+    }
+    content.push(outcome);
   }
   const node = group("Release", null, element("div", "card release-card", ...content));
   node.classList.add("release");
@@ -2373,6 +2752,7 @@ function sizeTab(context: Context, info: PackageInfo): HTMLElement {
         button.type = "button";
         button.setAttribute("aria-pressed", String(subpath === chosen.subpath));
         button.dataset.focusKey = `size-entry-${subpath}`;
+        button.dataset.tabKey = subpath;
         button.addEventListener("click", () => {
           sizeChoices.set(info.package, subpath);
           render();
@@ -2380,6 +2760,7 @@ function sizeTab(context: Context, info: PackageInfo): HTMLElement {
         return button;
       }),
     );
+    strip.dataset.tabGroup = `size-entry-${info.package}`;
     strip.setAttribute("role", "group");
     strip.setAttribute("aria-label", "Entrypoint");
     sections.push(strip);
@@ -2521,25 +2902,41 @@ function sizeBreakdown(
   return describeSizeRecord(record).find((candidate) => candidate.subpath === subpath);
 }
 
+// Copies text to the clipboard and persists the "Copied" state across live redraws for 1.5 s.
+async function copyText(key: string, text: string): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    showMessage("Could not copy to clipboard.\n\nSelect the text and copy it manually.");
+    return;
+  }
+  const previous = copiedCommands.get(key);
+  if (previous !== undefined) {
+    clearTimeout(previous);
+  }
+  copiedCommands.set(
+    key,
+    setTimeout(() => {
+      copiedCommands.delete(key);
+      render();
+    }, 1500),
+  );
+  render();
+}
+
 /** A command set as code, with a button that copies it, since it is meant to be pasted into a terminal. */
 function commandBlock(command: string): HTMLElement {
-  const button = element("button", "icon-button copy", icon("ic-copy"), element("span", "visually-hidden", "Copy"));
+  const isCopied = copiedCommands.has(command);
+  const button = element(
+    "button",
+    isCopied ? "icon-button copy copied" : "icon-button copy",
+    icon(isCopied ? "ic-check" : "ic-copy"),
+    element("span", "visually-hidden", isCopied ? "Copied" : "Copy"),
+  );
   button.type = "button";
-  button.title = "Copy the command";
-  button.addEventListener("click", async () => {
-    try {
-      await navigator.clipboard.writeText(command);
-    } catch {
-      showMessage("The command could not be copied. Select it and copy it by hand.");
-      return;
-    }
-    button.replaceChildren(icon("ic-check"), element("span", "visually-hidden", "Copied"));
-    button.title = "Copied";
-    setTimeout(() => {
-      button.replaceChildren(icon("ic-copy"), element("span", "visually-hidden", "Copy"));
-      button.title = "Copy the command";
-    }, 1500);
-  });
+  button.title = isCopied ? "Copied" : "Copy command";
+  button.dataset.focusKey = `copy-${command}`;
+  button.addEventListener("click", () => void copyText(command, command));
   return element("div", "command", element("code", undefined, command), button);
 }
 
@@ -2555,20 +2952,30 @@ function stepItem(step: string): HTMLElement {
 
 function renderGitHub(context: Context): HTMLElement {
   const { github } = context.state;
-  const read = github.isReading
-    ? element("span", "status-text", icon("ic-loader-circle", "spin"), "Reading now")
-    : describeAge(github.readAt, context.now);
+  const hasPriorGitHub = github.pullRequests.length > 0 || github.issues.length > 0;
+  const status = github.isReading
+    ? element("span", "status-text", icon("ic-loader-circle", "spin"), "Reading from GitHub…")
+    : github.error !== null
+      ? element(
+          "span",
+          undefined,
+          icon("ic-circle-alert"),
+          hasPriorGitHub ? "Last read failed · showing earlier results" : "Last read failed",
+        )
+      : github.readAt === null
+        ? element("span", undefined, icon("ic-git-pull-request"), "Not read from GitHub yet")
+        : element("span", undefined, icon("ic-git-pull-request"), `Updated ${describeAge(github.readAt, context.now)}`);
+  const sections =
+    github.readAt === null
+      ? []
+      : [
+          group("Pull requests", github.pullRequests.length, pullRows(context, github.pullRequests, true)),
+          group("Issues", github.issues.length, issueRows(context, github.issues, true)),
+        ];
   return page(
-    header(["Issues & pull requests"], {
-      facts: element(
-        "div",
-        "status-line",
-        element("span", undefined, icon("ic-git-pull-request"), "Read from GitHub ", read),
-      ),
-    }),
+    header(["Issues & PRs"], { facts: element("div", "status-line", status) }),
     ...gitHubNotice(context),
-    group("Pull requests", github.pullRequests.length, pullRows(context, github.pullRequests, true)),
-    group("Issues", github.issues.length, issueRows(context, github.issues, true)),
+    ...sections,
   );
 }
 
@@ -2578,45 +2985,103 @@ function serversNotice(context: Context): HTMLElement[] {
   return noticeNode(describeServersNotice(context.state.servers), "ic-info");
 }
 
-/* Dialogs: one in-page dialog, for a question before something that cannot be undone and for a refusal. */
+/* Dialogs: one in-page dialog, for confirmations, refusals, and the keyboard shortcut reference. */
 
 const dialog = element("dialog", "dialog");
-dialog.setAttribute("aria-labelledby", "dialog-message");
+dialog.setAttribute("aria-labelledby", "dialog-title");
 document.body.append(dialog);
+
+interface SavedFocus {
+  focusKey: string | null;
+  href: string | null;
+  hrefIndex: number;
+  fallback: HTMLElement | null;
+}
+
+function captureFocus(): SavedFocus {
+  const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  if (active === null || active === document.body) {
+    return { fallback: null, focusKey: null, href: null, hrefIndex: 0 };
+  }
+  const focusKey = active.dataset.focusKey ?? null;
+  if (focusKey !== null) {
+    return { fallback: active, focusKey, href: null, hrefIndex: 0 };
+  }
+  if (active instanceof HTMLAnchorElement && main.contains(active)) {
+    const href = active.getAttribute("href");
+    if (href !== null) {
+      const same = [...main.querySelectorAll<HTMLAnchorElement>(`a[href="${CSS.escape(href)}"]`)];
+      return { fallback: active, focusKey: null, href, hrefIndex: Math.max(0, same.indexOf(active)) };
+    }
+  }
+  return { fallback: active, focusKey: null, href: null, hrefIndex: 0 };
+}
+
+function restoreFocus(saved: SavedFocus): void {
+  if (saved.focusKey !== null) {
+    const target = document.querySelector<HTMLElement>(`[data-focus-key="${CSS.escape(saved.focusKey)}"]`);
+    if (target !== null) {
+      target.focus();
+      return;
+    }
+  }
+  if (saved.href !== null) {
+    const same = [...main.querySelectorAll<HTMLAnchorElement>(`a[href="${CSS.escape(saved.href)}"]`)];
+    const target = same[saved.hrefIndex] ?? same[0];
+    if (target !== undefined) {
+      target.focus();
+      return;
+    }
+  }
+  if (saved.fallback !== null && saved.fallback.isConnected) {
+    saved.fallback.focus();
+  }
+}
 
 /** The last question asked, so the next waits for its answer instead of replacing it in the one dialog. */
 let asking: Promise<unknown> = Promise.resolve();
 
 /** Asks in the page's own dialog, after any question still open; answers `true` only when the confirming button is chosen. */
-async function ask(message: string, confirmLabel: string | null): Promise<boolean> {
+async function ask(
+  message: string,
+  confirmLabel: string | null,
+  confirmTier: "primary" | "danger" = "primary",
+): Promise<boolean> {
   const before = asking;
   const answer = (async () => {
     await before;
-    return showDialog(message, confirmLabel);
+    return showDialog(message, confirmLabel, confirmTier);
   })();
   asking = answer;
   return answer;
 }
 
-function showDialog(message: string, confirmLabel: string | null): Promise<boolean> {
-  const text = element("p", "dialog-message", message);
-  text.id = "dialog-message";
+function showDialog(
+  message: string,
+  confirmLabel: string | null,
+  confirmTier: "primary" | "danger" = "primary",
+): Promise<boolean> {
+  const saved = captureFocus();
+  const [headline, ...rest] = message.split("\n\n");
+  const title = element("h2", "dialog-title", headline ?? message);
+  title.id = "dialog-title";
+  const body = rest.length === 0 ? [] : [element("p", "dialog-body", rest.join("\n\n"))];
   const buttons = element("div", "dialog-actions");
-  const choose = (value: string): HTMLButtonElement => {
-    const button = element("button", value === "confirm" ? "text-button primary" : "text-button");
+  const choose = (value: string, tier: string): HTMLButtonElement => {
+    const button = element("button", `text-button ${tier}`.trim());
     button.type = "submit";
     button.value = value;
     return button;
   };
-  const dismiss = choose("cancel");
+  const dismiss = choose("cancel", confirmLabel === null ? "primary" : "");
   dismiss.append(confirmLabel === null ? "OK" : "Cancel");
   buttons.append(dismiss);
   if (confirmLabel !== null) {
-    const confirm = choose("confirm");
+    const confirm = choose("confirm", confirmTier);
     confirm.append(confirmLabel);
     buttons.append(confirm);
   }
-  const form = element("form", undefined, text, buttons);
+  const form = element("form", undefined, title, ...body, buttons);
   form.method = "dialog";
   dialog.replaceChildren(form);
   dialog.returnValue = "";
@@ -2624,7 +3089,14 @@ function showDialog(message: string, confirmLabel: string | null): Promise<boole
   // The safe choice has focus, so Enter never stops something by accident.
   dismiss.focus();
   return new Promise((resolve) => {
-    dialog.addEventListener("close", () => resolve(dialog.returnValue === "confirm"), { once: true });
+    dialog.addEventListener(
+      "close",
+      () => {
+        restoreFocus(saved);
+        resolve(dialog.returnValue === "confirm");
+      },
+      { once: true },
+    );
   });
 }
 
@@ -2632,27 +3104,101 @@ function showMessage(message: string): void {
   void ask(message, null);
 }
 
-/** Sends a request that starts or stops something, and says why when the app refuses it. */
-async function act(request: () => Promise<ActResult>, button: HTMLButtonElement): Promise<void> {
-  button.disabled = true;
-  const result = await request();
+const SHORTCUTS: readonly (readonly [string, readonly string[]])[] = [
+  ["Go to Overview", ["G", "O"]],
+  ["Go to Packages", ["G", "P"]],
+  ["Go to Issues & PRs", ["G", "I"]],
+  ["Go to Servers", ["G", "S"]],
+  ["Go to Checks", ["G", "C"]],
+  ["Switch worktree", ["W"]],
+  ["Search packages", ["/"]],
+  ["Keyboard shortcuts", ["?"]],
+  ["Close menu or dialog", ["Esc"]],
+];
+
+function showShortcutsDialog(): void {
+  if (dialog.open) {
+    return;
+  }
+  const saved = captureFocus();
+  const title = element("h2", "dialog-title", "Keyboard shortcuts");
+  title.id = "dialog-title";
+  const list = element(
+    "ul",
+    "shortcuts-list",
+    ...SHORTCUTS.map(([label, keys]) =>
+      element(
+        "li",
+        undefined,
+        element("span", undefined, label),
+        element(
+          "span",
+          "shortcut-keys",
+          ...keys.flatMap((key, index) => [
+            ...(index > 0 ? [document.createTextNode("then")] : []),
+            element("kbd", "kbd", key),
+          ]),
+        ),
+      ),
+    ),
+  );
+  const close = element("button", "text-button primary", "Done");
+  close.type = "submit";
+  close.value = "close";
+  const form = element("form", undefined, title, list, element("div", "dialog-actions", close));
+  form.method = "dialog";
+  dialog.replaceChildren(form);
+  dialog.returnValue = "";
+  dialog.showModal();
+  close.focus();
+  dialog.addEventListener("close", () => restoreFocus(saved), { once: true });
+}
+
+// Sends a request that starts or stops something, keeping its button disabled with a spinner across live updates.
+async function act(focusKey: string, request: () => Promise<ActResult>): Promise<void> {
+  if (inFlight.has(focusKey)) {
+    return;
+  }
+  inFlight.add(focusKey);
+  render();
+  let result: ActResult;
+  try {
+    result = await request();
+  } finally {
+    inFlight.delete(focusKey);
+    render();
+  }
   if (!result.ok) {
     showMessage(result.refusal);
   }
-  button.disabled = false;
+}
+
+interface ActionButtonOptions {
+  focusKey: string;
+  tier?: "primary" | "danger" | "";
 }
 
 function actionButton(
   label: string,
   iconName: string,
-  onClick: (button: HTMLButtonElement) => unknown,
-  tier: "primary" | "" = "",
+  onClick: () => unknown,
+  { focusKey, tier = "" }: ActionButtonOptions,
 ): HTMLButtonElement {
-  const button = element("button", `text-button ${tier}`.trim(), icon(iconName), label);
+  const busy = inFlight.has(focusKey);
+  const button = element(
+    "button",
+    `text-button ${tier}`.trim(),
+    busy ? icon("ic-loader-circle", "spin") : icon(iconName),
+    label,
+  );
   button.type = "button";
-  button.addEventListener("click", () => void onClick(button));
+  button.dataset.focusKey = focusKey;
+  button.addEventListener("click", () => void onClick());
   const blocked = describeActionBlock(token);
-  if (blocked !== null) {
+  if (busy) {
+    button.disabled = true;
+    button.setAttribute("aria-busy", "true");
+  } else if (blocked !== null) {
     button.disabled = true;
     button.title = blocked;
   }
@@ -2660,17 +3206,35 @@ function actionButton(
 }
 
 function stopButton(server: Server, where: string): HTMLButtonElement {
-  return actionButton("Stop", "ic-square", async (button) => {
-    if (await ask(describeStopServer(server, where), "Stop server")) {
-      await act(() => api.stopServer({ pid: server.pid }), button);
-    }
-  });
+  const focusKey = `stop-server-${server.pid}`;
+  return actionButton(
+    "Stop",
+    "ic-square",
+    async () => {
+      if (await ask(describeStopServer(server, where), "Stop server", "danger")) {
+        await act(focusKey, () => api.stopServer({ pid: server.pid }));
+      }
+    },
+    { focusKey },
+  );
 }
 
 function stateCell(row: ServerRow): HTMLElement {
   const status = describeServerState(row);
   return status.kind === "live"
-    ? chips(...row.server!.ports.map((port) => external(`http://localhost:${port}/`, "chip", `:${port}`)))
+    ? chips(
+        ...row.server!.ports.map((port) => {
+          const anchor = external(
+            `http://localhost:${port}/`,
+            "chip",
+            element("span", "live-dot"),
+            `:${port}`,
+            icon("ic-arrow-up-right", "out"),
+          );
+          anchor.title = `Open localhost:${port}`;
+          return anchor;
+        }),
+      )
     : statusNode(status);
 }
 
@@ -2679,7 +3243,9 @@ function rowActions(context: Context, row: ServerRow, where: string): HTMLElemen
   return element(
     "span",
     "row-actions",
-    ...(started === null ? [] : [link(at(context, { name: "output", id: started.id }), "text-button quiet", "Output")]),
+    ...(started === null
+      ? []
+      : [outputLink(context, { id: started.id, kind: "servers" }, "text-button quiet", "Output")]),
     ...stopAction(row, where),
   );
 }
@@ -2691,8 +3257,8 @@ function stopAction(row: ServerRow, where: string): HTMLElement[] {
 function serverRows(context: Context, rows: readonly ServerRow[], where: string): HTMLElement {
   return table(
     [
-      ["Port", ""],
-      ["Runs", ""],
+      ["Status", ""],
+      ["Server", ""],
       ["Started", ""],
       ["", ""],
     ],
@@ -2703,16 +3269,20 @@ function serverRows(context: Context, rows: readonly ServerRow[], where: string)
         runs.title = `${server.command}\nProcess ${server.pid}`;
       }
       const startedAt = server?.startedAt ?? started?.startedAt ?? null;
+      const startedCell =
+        startedAt === null
+          ? (() => {
+              const span = element("span", "faint", "Unknown");
+              span.title = "Started outside the app";
+              return span;
+            })()
+          : describeAge(startedAt, context.now);
       return element(
         "tr",
         undefined,
         rowHeader(stateCell(row)),
         element("td", undefined, runs),
-        element(
-          "td",
-          "muted",
-          startedAt === null ? element("span", "faint", "Found running") : describeAge(startedAt, context.now),
-        ),
+        element("td", "muted", startedCell),
         element("td", "actions", rowActions(context, row, where)),
       );
     }),
@@ -2721,60 +3291,217 @@ function serverRows(context: Context, rows: readonly ServerRow[], where: string)
 
 function renderServers(context: Context): HTMLElement {
   const { servers } = context.state;
-  const read = servers.isReading
-    ? element("span", "status-text", icon("ic-loader-circle", "spin"), "Listing now")
-    : describeAge(servers.readAt, context.now);
+  const status = servers.isReading
+    ? element("span", "status-text", icon("ic-loader-circle", "spin"), "Listing servers…")
+    : servers.unavailable !== null
+      ? element("span", undefined, icon("ic-info"), "Server listing unavailable")
+      : servers.error !== null
+        ? element(
+            "span",
+            undefined,
+            icon("ic-circle-alert"),
+            servers.servers.length > 0 ? "Last listing failed · showing earlier results" : "Last listing failed",
+          )
+        : servers.readAt === null
+          ? element("span", undefined, icon("ic-radio"), "Not listed yet")
+          : element("span", undefined, icon("ic-radio"), `Listed ${describeAge(servers.readAt, context.now)}`);
   const rows = serverRowsOf(context.state);
   const groups = serverGroups(rows, context.state.worktrees);
   return page(
-    header(["Servers"], {
-      facts: element(
-        "div",
-        "status-line",
-        element("span", undefined, icon("ic-radio"), "Listening on this machine, listed ", read),
-      ),
-    }),
+    header(["Servers"], { facts: element("div", "status-line", status) }),
     ...serversNotice(context),
     ...(hasNoServers(context.state) ? [element("p", "empty", NO_SERVERS)] : []),
     ...groups.map(([name, list]) => group(name, list.length, serverRows(context, list, name))),
   );
 }
 
-/** A package's environments in the worktree seen from, each with whether it runs and how to start it. */
 /* Output */
 
-/** The output being followed, kept across renders so live state does not restart the stream. */
-let following: { id: string; stop: () => void; output: HTMLPreElement } | null = null;
+interface OutputViewer {
+  id: string;
+  stop: () => void;
+  shell: HTMLElement;
+  setActive: (isActive: boolean) => void;
+}
+
+// The output being followed, kept across renders so live state does not restart the stream or drop selection.
+let following: OutputViewer | null = null;
 
 function stopFollowing(): void {
   following?.stop();
   following = null;
 }
 
-function follow(id: string, kind: "servers" | "runs" = "servers"): HTMLPreElement {
+function follow(id: string, kind: "servers" | "runs" = "servers", isActive = true): HTMLElement {
   if (following?.id === `${kind}/${id}`) {
-    return following.output;
+    following.setActive(isActive);
+    return following.shell;
   }
   stopFollowing();
+
+  let active = isActive;
+  let currentLines: readonly string[] = [];
+  let isMissing = false;
+  let reachedCap = false;
+
+  const meta = element("span", "output-meta");
+  const copyButton = element("button", "text-button quiet", icon("ic-copy"), "Copy");
+  copyButton.type = "button";
+  copyButton.dataset.focusKey = `copy-output-${kind}-${id}`;
+  copyButton.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(currentLines.join("\n"));
+    } catch {
+      showMessage("Could not copy output.\n\nSelect the text and copy it manually.");
+      return;
+    }
+    copyButton.replaceChildren(icon("ic-check"), "Copied");
+    copyButton.classList.add("copied");
+    setTimeout(() => {
+      copyButton.replaceChildren(icon("ic-copy"), "Copy");
+      copyButton.classList.remove("copied");
+    }, 1500);
+  });
+
+  const bar = element("div", "output-bar", meta, copyButton);
   const output = element("pre", "output");
   output.tabIndex = 0;
+  output.dataset.focusKey = `output-log-${kind}-${id}`;
+
+  const jumpButton = element("button", "text-button output-jump", icon("ic-arrow-down"), "Jump to latest");
+  jumpButton.type = "button";
+  jumpButton.hidden = true;
+  jumpButton.dataset.focusKey = `output-jump-${kind}-${id}`;
+  jumpButton.addEventListener("click", () => {
+    output.scrollTop = output.scrollHeight;
+    jumpButton.hidden = true;
+  });
+
+  const isPinned = (): boolean => output.scrollHeight - output.scrollTop - output.clientHeight < 12;
+
+  output.addEventListener("scroll", () => {
+    if (isPinned()) {
+      jumpButton.hidden = true;
+    }
+  });
+
+  const shell = element("div", "output-shell", bar, element("div", "output-body", output, jumpButton));
+
+  const updateMeta = (): void => {
+    const count = currentLines.length;
+    copyButton.disabled = count === 0;
+    const parts: Node[] = [];
+    if (active) {
+      parts.push(element("span", "live-dot"), element("span", undefined, "Streaming"));
+    }
+    if (count > 0) {
+      const label = `${count.toLocaleString()} ${count === 1 ? "line" : "lines"}`;
+      parts.push(
+        element("span", "faint", reachedCap ? `${label} (capped at ${OUTPUT_LINE_LIMIT.toLocaleString()})` : label),
+      );
+    } else if (!active && !isMissing) {
+      parts.push(element("span", "faint", "No output"));
+    }
+    meta.replaceChildren(...parts);
+  };
+
+  const renderEmpty = (): void => {
+    if (isMissing) {
+      output.replaceChildren(
+        element(
+          "div",
+          "output-empty",
+          "No output kept for this process. The app keeps output only for what it started since it last launched.",
+        ),
+      );
+      return;
+    }
+    output.replaceChildren(
+      active
+        ? element("div", "output-empty", icon("ic-loader-circle", "spin"), "Waiting for output…")
+        : element("div", "output-empty", "No output written."),
+    );
+  };
+
+  updateMeta();
+  renderEmpty();
+
   const stop = appStream.follow(
     { id, kind },
     {
-      onLines: ({ lines }) => {
-        const isAtEnd = output.scrollHeight - output.scrollTop - output.clientHeight < 8;
-        output.textContent = lines.join("\n");
-        if (isAtEnd) {
-          output.scrollTop = output.scrollHeight;
+      onLines: ({ appended, dropped, lines }) => {
+        isMissing = false;
+        const wasPinned = isPinned();
+        const hadEmpty = currentLines.length === 0;
+        currentLines = lines;
+        if (lines.length >= OUTPUT_LINE_LIMIT) {
+          reachedCap = true;
         }
+        if (lines.length === 0) {
+          renderEmpty();
+          jumpButton.hidden = true;
+          updateMeta();
+          return;
+        }
+        if (hadEmpty) {
+          output.replaceChildren();
+        }
+        // Remove dropped lines from top and compensate scrollTop so a scrolled-up reader stays anchored.
+        if (dropped > 0 && output.childElementCount > 0) {
+          const beforeHeight = output.scrollHeight;
+          const beforeTop = output.scrollTop;
+          const toRemove = Math.min(dropped, output.childElementCount);
+          for (let i = 0; i < toRemove; i += 1) {
+            output.firstElementChild?.remove();
+          }
+          if (!wasPinned) {
+            const removedHeight = beforeHeight - output.scrollHeight;
+            output.scrollTop = Math.max(0, beforeTop - removedHeight);
+          }
+        }
+        // Append only the new lines so active text selections inside the log survive live streaming.
+        if (appended > 0) {
+          const fragment = document.createDocumentFragment();
+          const start = lines.length - appended;
+          for (let i = start; i < lines.length; i += 1) {
+            fragment.append(element("span", "out-line", `${lines[i]}\n`));
+          }
+          output.append(fragment);
+        }
+        if (wasPinned) {
+          output.scrollTop = output.scrollHeight;
+          jumpButton.hidden = true;
+        } else if (appended > 0) {
+          jumpButton.hidden = false;
+        }
+        updateMeta();
       },
       onMissing: () => {
-        output.textContent = "The app keeps no output by this ID; it keeps only what it started since it last started.";
+        isMissing = true;
+        currentLines = [];
+        jumpButton.hidden = true;
+        renderEmpty();
+        updateMeta();
       },
     },
   );
-  following = { id: `${kind}/${id}`, output, stop };
-  return output;
+
+  following = {
+    id: `${kind}/${id}`,
+    setActive: (nextActive) => {
+      if (active === nextActive) {
+        return;
+      }
+      active = nextActive;
+      updateMeta();
+      if (currentLines.length === 0) {
+        renderEmpty();
+      }
+    },
+    shell,
+    stop,
+  };
+  return shell;
 }
 
 function renderOutput(context: Context, id: string): HTMLElement {
@@ -2786,24 +3513,39 @@ function renderOutput(context: Context, id: string): HTMLElement {
       header(["Output not found"], {
         crumb,
         lede: [
-          "The app keeps the output of what it started since it last started, and only the last start of each environment.",
+          "The app keeps output only for servers it started since it last launched, and only the most recent start of each environment.",
         ],
       }),
     );
   }
   const worktree = context.state.worktrees.find(({ path: candidate }) => candidate === started.worktree);
   const row = serverRowsOf(context.state).find((candidate) => candidate.started === started)!;
+  const ports = row.server?.ports ?? [];
+  const openPort =
+    ports.length > 0 && isRunning(row)
+      ? [
+          (() => {
+            const anchor = external(
+              `http://localhost:${ports[0]}/`,
+              "text-button primary",
+              `Open :${ports[0]}`,
+              icon("ic-arrow-up-right", "out"),
+            );
+            anchor.dataset.focusKey = `output-open-port-${id}`;
+            return anchor;
+          })(),
+        ]
+      : [];
   const title = header([packageName(started.package), element("span", "page-tag", started.script)], {
-    // The Output page leaves out the link to itself.
-    actions: stopAction(row, worktree === undefined ? started.worktree : describeWorktree(worktree)),
+    actions: [...openPort, ...stopAction(row, worktree === undefined ? started.worktree : describeWorktree(worktree))],
     crumb,
     facts: facts([
       ["Worktree", worktree === undefined ? started.worktree : describeWorktree(worktree)],
       ["Started", describeAge(started.startedAt, context.now)],
-      ["State", stateCell(row)],
+      ["Status", stateCell(row)],
     ]),
   });
-  return page(title, follow(id));
+  return page(title, follow(id, "servers", isRunning(row)));
 }
 
 /* Checks */
@@ -2812,27 +3554,45 @@ function runStateCell(run: Run): HTMLElement {
   return statusNode(describeRunState(run));
 }
 
-function stepStatusCell(step: RunStep): HTMLElement {
-  return statusNode(describeStepStatus(step));
+function stepStatusCell(run: Run, step: RunStep): HTMLElement {
+  return statusNode(
+    step.status === "running" && run.exitedAt !== null
+      ? { kind: "faint", text: "Did not finish" }
+      : describeStepStatus(step),
+  );
 }
 
 function openButton(worktree: Worktree): HTMLButtonElement {
-  return actionButton("Open in editor", "ic-folder-open", (button) => {
-    void act(() => api.open({ worktree: worktree.path }), button);
-  });
+  const focusKey = `open-${worktree.path}`;
+  return actionButton(
+    "Open in editor",
+    "ic-folder-open",
+    () => {
+      void act(focusKey, () => api.open({ worktree: worktree.path }));
+    },
+    { focusKey },
+  );
 }
 
-function runButton(worktree: Worktree, command: string, name: string | null, label: string): HTMLButtonElement {
-  const button = actionButton(label, "ic-play", (target) => {
-    void act(() => api.startRun({ command, packages: name === null ? [] : [name], worktree: worktree.path }), target);
-  });
+function runButton(worktree: Worktree, command: string, name: string | null, label = "Run"): HTMLButtonElement {
+  const focusKey = `run-${worktree.path}-${command}-${name ?? "all"}`;
+  const button = actionButton(
+    label,
+    "ic-play",
+    () => {
+      void act(focusKey, () =>
+        api.startRun({ command, packages: name === null ? [] : [name], worktree: worktree.path }),
+      );
+    },
+    { focusKey },
+  );
   button.setAttribute("aria-label", `${label}: ${command}`);
   return button;
 }
 
 /**
  * Every check that can run, for a package or the whole worktree, one row each: what it looks at, how its last run
- * here ended and when, and the button that runs it again or stops it.
+ * here ended and when, and the button that runs it or stops it.
  */
 function checkList(context: Context, name: string | null): HTMLElement {
   const runs = runsFor(context.state.runs, context.worktree.path, name);
@@ -2854,7 +3614,7 @@ function checkList(context: Context, name: string | null): HTMLElement {
       const action =
         last !== undefined && canStopRun(last)
           ? stopRunButton(last)
-          : runButton(context.worktree, command, name, last === undefined ? "Run" : "Run again");
+          : runButton(context.worktree, command, name, "Run");
       return element(
         "li",
         `check-line${state === null ? " never" : ` ${state.kind}`}`,
@@ -2870,7 +3630,7 @@ function checkList(context: Context, name: string | null): HTMLElement {
           "row-actions",
           ...(last === undefined
             ? []
-            : [link(at(context, { name: "run", id: last.id }), "text-button quiet", "Output")]),
+            : [outputLink(context, { id: last.id, kind: "runs" }, "text-button quiet", "Output")]),
           action,
         ),
       );
@@ -2879,18 +3639,24 @@ function checkList(context: Context, name: string | null): HTMLElement {
 }
 
 function stopRunButton(run: Run): HTMLButtonElement {
-  return actionButton("Stop", "ic-square", async (button) => {
-    if (await ask(describeStopRun(run), "Stop check")) {
-      await act(() => api.stopRun({ id: run.id }), button);
-    }
-  });
+  const focusKey = `stop-run-${run.id}`;
+  return actionButton(
+    "Stop",
+    "ic-square",
+    async () => {
+      if (await ask(describeStopRun(run), "Stop check", "danger")) {
+        await act(focusKey, () => api.stopRun({ id: run.id }));
+      }
+    },
+    { focusKey },
+  );
 }
 
 function runRows(context: Context, runs: readonly Run[]): HTMLElement {
   const byPath = new Map(context.state.worktrees.map((worktree) => [worktree.path, worktree]));
   return table(
     [
-      ["State", ""],
+      ["Status", ""],
       ["Check", ""],
       ["Worktree", ""],
       ["Started", ""],
@@ -2911,7 +3677,7 @@ function runRows(context: Context, runs: readonly Run[]): HTMLElement {
           element(
             "span",
             "row-actions",
-            link(at(context, { name: "run", id: run.id }), "text-button quiet", "Output"),
+            outputLink(context, { id: run.id, kind: "runs" }, "text-button quiet", "Output"),
             ...(canStopRun(run) ? [stopRunButton(run)] : []),
           ),
         ),
@@ -2920,26 +3686,14 @@ function runRows(context: Context, runs: readonly Run[]): HTMLElement {
   );
 }
 
-/** The checks that can run for a package, or the whole worktree, and every run of them so far. */
-function checksGroup(context: Context, name: string | null): HTMLElement[] {
-  const runs = runsFor(context.state.runs, context.worktree.path, name);
-  // On a package's page the tab already names them, so the list stands without a heading.
-  return [
-    name === null
-      ? group(`All packages in ${describeWorktree(context.worktree)}`, null, checkList(context, null))
-      : checkList(context, name),
-    ...(runs.length < 2 ? [] : [group("Every run", runs.length, runRows(context, runs))]),
-  ];
-}
-
 function renderRuns(context: Context): HTMLElement {
   const runs = context.state.runs.toReversed();
   return page(
     header(["Checks"]),
-    ...checksGroup(context, null).slice(0, 1),
+    group(`All packages in ${describeWorktree(context.worktree)}`, null, checkList(context, null)),
     runs.length === 0
       ? element("p", "empty", "No check has run since the app started.")
-      : group("Every run", runs.length, runRows(context, runs)),
+      : group("Recent runs — all worktrees", runs.length, runRows(context, runs)),
   );
 }
 
@@ -2948,16 +3702,19 @@ function renderRun(context: Context, id: string): HTMLElement {
   const crumb = link(at(context, { name: "runs" }), "crumb", icon("ic-arrow-left"), "Checks");
   if (run === undefined) {
     stopFollowing();
-    return page(header(["Run not found"], { crumb, lede: ["The app keeps its last runs since it last started."] }));
+    return page(header(["Run not found"], { crumb, lede: ["The app keeps its recent runs since it last started."] }));
   }
   const worktree = context.state.worktrees.find(({ path: candidate }) => candidate === run.worktree);
+  const endMs = run.exitedAt === null ? context.now.getTime() : Date.parse(run.exitedAt);
+  const durationMs = Math.max(0, endMs - Date.parse(run.startedAt));
   const title = header([describeRun(run)], {
     actions: canStopRun(run) ? [stopRunButton(run)] : [],
     crumb,
     facts: facts([
       ["Worktree", worktree === undefined ? run.worktree : describeWorktree(worktree)],
       ["Started", describeAge(run.startedAt, context.now)],
-      ["State", runStateCell(run)],
+      ["Duration", describeDuration(durationMs)],
+      ["Status", runStateCell(run)],
     ]),
   });
   const { notice, showsSteps } = describeRunSteps(run);
@@ -2972,16 +3729,16 @@ function renderRun(context: Context, id: string): HTMLElement {
               run.steps.length,
               table(
                 [
-                  ["State", ""],
+                  ["Status", ""],
                   ["Package", ""],
                   ["Script", ""],
-                  ["Took", ""],
+                  ["Duration", ""],
                 ],
                 run.steps.map((step) =>
                   element(
                     "tr",
                     undefined,
-                    rowHeader(stepStatusCell(step)),
+                    rowHeader(stepStatusCell(run, step)),
                     element("td", undefined, packageLink(context, step.package)),
                     element("td", "muted", step.script),
                     element("td", "muted", step.durationMs === null ? "" : describeDuration(step.durationMs)),
@@ -2990,35 +3747,324 @@ function renderRun(context: Context, id: string): HTMLElement {
               ),
             ),
           ];
-  return page(title, ...steps, group("Output", null, follow(id, "runs")));
+  return page(title, ...steps, group("Output", null, follow(id, "runs", run.exitedAt === null)));
 }
 
 function renderMissing(state: AppState, route: Route): HTMLElement {
-  const main = state.worktrees.find(({ isMain }) => isMain);
+  const mainCheckout = state.worktrees.find(({ isMain }) => isMain);
   return page(
     header(["Worktree not found"], {
       lede: [
         "It was removed, or its folder moved. ",
-        ...(main === undefined ? [] : [link(from(main, route.view), "", "See the main checkout")]),
+        ...(mainCheckout === undefined ? [] : [link(from(mainCheckout, route.view), "", "See the main checkout")]),
       ],
     }),
   );
 }
 
-/* Rendering */
+// Dedicated Output modal: lets users inspect run/server logs without leaving their current view.
+const outputDialog = element("dialog", "dialog output-dialog");
+outputDialog.setAttribute("aria-labelledby", "output-dialog-title");
+document.body.append(outputDialog);
 
-let shownView = "";
+let modalOutput: { kind: "runs" | "servers"; id: string } | null = null;
+let savedOutputFocus: SavedFocus | null = null;
+let modalSlots: {
+  consoleSlot: HTMLElement;
+  content: HTMLElement;
+  extras: HTMLElement;
+  head: HTMLElement;
+} | null = null;
 
-function render(): void {
+function closeOutputModal(): void {
+  modalOutput = null;
+  if (outputDialog.open) {
+    outputDialog.close();
+  }
+}
+
+outputDialog.addEventListener("close", () => {
+  // Ignore stale close events if another modal already opened synchronously before this task ran.
+  if (outputDialog.open) {
+    return;
+  }
+  modalOutput = null;
+  modalSlots = null;
+  const route = parseRoute(location.hash);
+  if (route.view.name !== "output" && route.view.name !== "run") {
+    stopFollowing();
+  }
+  outputDialog.replaceChildren();
+  if (savedOutputFocus !== null) {
+    const saved = savedOutputFocus;
+    savedOutputFocus = null;
+    restoreFocus(saved);
+  }
+});
+
+// Clicking the dimmed backdrop outside the sheet closes the modal.
+outputDialog.addEventListener("click", (event) => {
+  if (event.target === outputDialog) {
+    closeOutputModal();
+  }
+});
+
+function ensureOutputModalSlots(): NonNullable<typeof modalSlots> {
+  if (modalSlots !== null && outputDialog.contains(modalSlots.head) && outputDialog.contains(modalSlots.content)) {
+    return modalSlots;
+  }
+  const head = element("header", "output-dialog-head");
+  const extras = element("div", "output-dialog-extras");
+  const consoleSlot = element("div", "output-dialog-console");
+  const content = element("div", "output-dialog-content", extras, consoleSlot);
+  outputDialog.replaceChildren(head, content);
+  modalSlots = { consoleSlot, content, extras, head };
+  return modalSlots;
+}
+
+function renderOutputModal(context: Context): void {
+  if (modalOutput === null) {
+    return;
+  }
+  const slots = ensureOutputModalSlots();
+  // Capture active focus inside the modal before replacing header/extras DOM. Focus inside the mounted
+  // console slot stays untouched because we leave the console shell mounted in place across live updates.
+  const activeElement = outputDialog.contains(document.activeElement) ? document.activeElement : null;
+  const focusInConsole = activeElement !== null && slots.consoleSlot.contains(activeElement);
+  const activeKey =
+    !focusInConsole && activeElement instanceof HTMLElement ? (activeElement.dataset.focusKey ?? null) : null;
+
+  const { id, kind } = modalOutput;
+  const fullPageHref = at(context, kind === "runs" ? { id, name: "run" } : { id, name: "output" });
+  const fullPage = link(
+    fullPageHref,
+    "icon-button",
+    icon("ic-arrow-up-right"),
+    element("span", "visually-hidden", "Open full page"),
+  );
+  fullPage.title = "Open full page";
+  fullPage.dataset.focusKey = "output-modal-full-page";
+  fullPage.addEventListener("click", () => {
+    savedOutputFocus = null;
+    closeOutputModal();
+  });
+
+  const closeBtn = element("button", "icon-button", icon("ic-x"), element("span", "visually-hidden", "Close"));
+  closeBtn.type = "button";
+  closeBtn.title = "Close (Esc)";
+  closeBtn.dataset.focusKey = "output-modal-close";
+  closeBtn.addEventListener("click", closeOutputModal);
+
+  let titleNodes: (Node | string)[];
+  let factNodes: Node[] = [];
+  const actionNodes: Node[] = [];
+  const extraNodes: Node[] = [];
+  let consoleNode: HTMLElement | null = null;
+
+  if (kind === "runs") {
+    const run = context.state.runs.find((candidate) => candidate.id === id);
+    if (run === undefined) {
+      titleNodes = ["Run not found"];
+      extraNodes.push(element("p", "empty", "The app keeps its recent runs since it last started."));
+    } else {
+      const worktree = context.state.worktrees.find(({ path: candidate }) => candidate === run.worktree);
+      const endMs = run.exitedAt === null ? context.now.getTime() : Date.parse(run.exitedAt);
+      const durationMs = Math.max(0, endMs - Date.parse(run.startedAt));
+      titleNodes = [describeRun(run)];
+      factNodes = [
+        runStateCell(run),
+        element("span", undefined, worktree === undefined ? run.worktree : describeWorktree(worktree)),
+        element("span", undefined, `Started ${describeAge(run.startedAt, context.now)}`),
+        element("span", undefined, describeDuration(durationMs)),
+      ];
+      if (canStopRun(run)) {
+        actionNodes.push(stopRunButton(run));
+      }
+      const { notice, showsSteps } = describeRunSteps(run);
+      if (notice !== null) {
+        extraNodes.push(element("p", "empty", notice));
+      } else if (showsSteps) {
+        extraNodes.push(
+          table(
+            [
+              ["Status", ""],
+              ["Package", ""],
+              ["Script", ""],
+              ["Duration", ""],
+            ],
+            run.steps.map((step) =>
+              element(
+                "tr",
+                undefined,
+                rowHeader(stepStatusCell(run, step)),
+                element(
+                  "td",
+                  undefined,
+                  (() => {
+                    const anchor = packageLink(context, step.package);
+                    anchor.dataset.focusKey = `output-modal-step-${step.package}-${step.script}`;
+                    anchor.addEventListener("click", () => {
+                      savedOutputFocus = null;
+                      closeOutputModal();
+                    });
+                    return anchor;
+                  })(),
+                ),
+                element("td", "muted", step.script),
+                element("td", "muted", step.durationMs === null ? "" : describeDuration(step.durationMs)),
+              ),
+            ),
+          ),
+        );
+      }
+      consoleNode = follow(id, "runs", run.exitedAt === null);
+    }
+  } else {
+    const started = context.state.started.find((candidate) => candidate.id === id);
+    if (started === undefined) {
+      titleNodes = ["Output not found"];
+      extraNodes.push(
+        element(
+          "p",
+          "empty",
+          "The app keeps output only for servers it started since it last launched, and only the most recent start of each environment.",
+        ),
+      );
+    } else {
+      const worktree = context.state.worktrees.find(({ path: candidate }) => candidate === started.worktree);
+      const row = serverRowsOf(context.state).find((candidate) => candidate.started === started)!;
+      const ports = row.server?.ports ?? [];
+      titleNodes = [packageName(started.package), element("span", "page-tag", started.script)];
+      factNodes = [
+        stateCell(row),
+        element("span", undefined, worktree === undefined ? started.worktree : describeWorktree(worktree)),
+        element("span", undefined, `Started ${describeAge(started.startedAt, context.now)}`),
+      ];
+      if (ports.length > 0 && isRunning(row)) {
+        const openPort = external(
+          `http://localhost:${ports[0]}/`,
+          "text-button primary",
+          `Open :${ports[0]}`,
+          icon("ic-arrow-up-right", "out"),
+        );
+        openPort.dataset.focusKey = `output-modal-open-port-${id}`;
+        actionNodes.push(openPort);
+      }
+      actionNodes.push(...stopAction(row, worktree === undefined ? started.worktree : describeWorktree(worktree)));
+      consoleNode = follow(id, "servers", isRunning(row));
+    }
+  }
+
+  const title = element("h2", "output-dialog-title", ...titleNodes);
+  title.id = "output-dialog-title";
+  slots.head.replaceChildren(
+    element(
+      "div",
+      "output-dialog-heading",
+      title,
+      ...(factNodes.length === 0 ? [] : [element("div", "output-dialog-facts", ...factNodes)]),
+    ),
+    element("div", "output-dialog-actions", ...actionNodes, fullPage, closeBtn),
+  );
+  if (hasSelectionInside(slots.extras)) {
+    pendingRender = true;
+  } else {
+    slots.extras.replaceChildren(...extraNodes);
+  }
+  if (consoleNode === null) {
+    slots.consoleSlot.replaceChildren();
+  } else if (consoleNode.parentElement !== slots.consoleSlot) {
+    slots.consoleSlot.replaceChildren(consoleNode);
+  }
+
+  if (activeKey !== null) {
+    outputDialog.querySelector<HTMLElement>(`[data-focus-key="${CSS.escape(activeKey)}"]`)?.focus();
+  }
+}
+
+function openOutputModal(kind: "runs" | "servers", id: string): void {
   if (latest === undefined) {
     return;
   }
   const route = parseRoute(location.hash);
   const selection = selectWorktree(latest, route.worktree);
+  if (selection === undefined) {
+    return;
+  }
+  if (!outputDialog.open) {
+    savedOutputFocus = captureFocus();
+  }
+  modalOutput = { id, kind };
+  renderOutputModal({ ...selection, now: new Date(), route, state: latest });
+  if (!outputDialog.open) {
+    outputDialog.showModal();
+    outputDialog.querySelector<HTMLElement>('[data-focus-key="output-modal-close"]')?.focus();
+  }
+}
+
+/* Rendering */
+
+let shownView = "";
+let shownPackageKey = "";
+
+// Whether the user currently holds a non-collapsed text selection inside `container`.
+function hasSelectionInside(container: Node): boolean {
+  const selection = window.getSelection();
+  if (selection === null || selection.isCollapsed || selection.rangeCount === 0) {
+    return false;
+  }
+  const anchor = selection.anchorNode;
+  const focus = selection.focusNode;
+  return (anchor !== null && container.contains(anchor)) || (focus !== null && container.contains(focus));
+}
+
+document.addEventListener("selectionchange", () => {
+  if (pendingRender && !hasSelectionInside(main) && (modalSlots === null || !hasSelectionInside(modalSlots.extras))) {
+    pendingRender = false;
+    render();
+  }
+});
+
+function render(force = false): void {
+  if (latest === undefined) {
+    return;
+  }
+  const key = location.hash;
+  const isSameView = key === shownView;
+  // Never wipe an active text selection inside `main` during a background live update.
+  if (!force && isSameView && hasSelectionInside(main)) {
+    pendingRender = true;
+    return;
+  }
+  pendingRender = false;
+
+  const route = parseRoute(key);
+  const selection = selectWorktree(latest, route.worktree);
   const context: Context | null =
     selection === undefined ? null : { ...selection, now: new Date(), route, state: latest };
   const worktree = selection?.worktree;
-  renderSidebar(context, route);
+
+  // Capture focus inside `main` BEFORE building the replacement view, because `renderOutput`/`renderRun`
+  // reuse and reparent `following.shell` before `main.replaceChildren(view)` runs.
+  const scroll = main.scrollTop;
+  const active = main.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null;
+  const focusKey = active?.dataset.focusKey ?? null;
+  const caret =
+    active instanceof HTMLInputElement
+      ? ([active.selectionStart, active.selectionEnd] as const)
+      : ([null, null] as const);
+  let focusedHref: string | null = null;
+  let focusedHrefIndex = 0;
+  if (focusKey === null && active instanceof HTMLAnchorElement) {
+    focusedHref = active.getAttribute("href");
+    if (focusedHref !== null) {
+      const same = [...main.querySelectorAll<HTMLAnchorElement>(`a[href="${CSS.escape(focusedHref)}"]`)];
+      focusedHrefIndex = Math.max(0, same.indexOf(active));
+    }
+  }
+
+  captureTabRects(document);
+  renderSidebar(latest, context, route);
   const view =
     context === null
       ? renderMissing(latest, route)
@@ -3048,49 +4094,72 @@ function render(): void {
       ),
     );
   }
-  if (route.view.name !== "output" && route.view.name !== "run") {
+  if (route.view.name !== "output" && route.view.name !== "run" && modalOutput === null) {
     stopFollowing();
   }
 
-  // Live updates replace the view in place; keep the scroll position and the focused link, so the page holds still.
-  const key = location.hash;
-  const isSameView = key === shownView;
-  const scroll = main.scrollTop;
-  const active = main.contains(document.activeElement) ? document.activeElement : null;
-  const focused = active instanceof HTMLAnchorElement ? active.getAttribute("href") : null;
-  // A field keeps its focus and caret too, so typing in a search box survives the redraw each keystroke makes.
-  const field = active instanceof HTMLElement && active.dataset.focusKey !== undefined ? active : null;
-  const caret =
-    field instanceof HTMLInputElement ? ([field.selectionStart, field.selectionEnd] as const) : ([null, null] as const);
+  const packageKey = route.view.name === "package" ? `${route.worktree ?? ""}:${route.view.package}` : "";
+  const isSamePackageTabSwitch = !isSameView && packageKey !== "" && packageKey === shownPackageKey;
+
   main.replaceChildren(view);
   if (isSameView) {
     main.scrollTop = scroll;
-    if (focused !== null) {
-      main.querySelector<HTMLElement>(`a[href="${CSS.escape(focused)}"]`)?.focus();
-    }
-    if (field !== null) {
-      const next = main.querySelector<HTMLElement>(`[data-focus-key="${CSS.escape(field.dataset.focusKey!)}"]`);
+    if (focusKey !== null) {
+      const next = main.querySelector<HTMLElement>(`[data-focus-key="${CSS.escape(focusKey)}"]`);
       next?.focus();
       if (next instanceof HTMLInputElement && caret[0] !== null) {
         next.setSelectionRange(caret[0], caret[1]);
       }
+    } else if (focusedHref !== null) {
+      const same = [...main.querySelectorAll<HTMLAnchorElement>(`a[href="${CSS.escape(focusedHref)}"]`)];
+      (same[focusedHrefIndex] ?? same[0])?.focus();
     }
   } else {
     main.scrollTop = 0;
     document.title = describeTitle(route.view, worktree);
-    // A new view eases in; a live update of the same view never moves.
-    view.classList.add("enter");
+    if (isSamePackageTabSwitch) {
+      // Switching tabs within a package eases only the tab body, keeping the header steady.
+      view.querySelector(".package-main")?.classList.add("enter");
+    } else {
+      view.classList.add("enter");
+    }
+  }
+  syncTabThumbs(true, document);
+  if (isSameView) {
+    animateCheckTransitions();
+  } else {
+    // Seed current strip kinds so subsequent live updates animate from this view's initial state.
+    for (const step of main.querySelectorAll<HTMLElement>("[data-strip-key]")) {
+      lastCheckKinds.set(step.dataset.stripKey!, step.dataset.stripKind ?? "never");
+    }
+  }
+  if (modalOutput !== null && outputDialog.open) {
+    if (context === null) {
+      savedOutputFocus = null;
+      closeOutputModal();
+    } else {
+      renderOutputModal(context);
+    }
   }
   shownView = key;
+  shownPackageKey = packageKey;
 }
 
-function setConnection(state: "live" | "lost" | "connecting", text: string): void {
+let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
+let connectionState: "live" | "reconnecting" | "lost" | "connecting" = "connecting";
+
+function setConnection(state: "live" | "reconnecting" | "lost" | "connecting", text: string): void {
+  connectionState = state;
   connection.dataset.state = state;
   connection.textContent = text;
 }
 
 window.addEventListener("hashchange", () => {
-  render();
+  if (outputDialog.open || modalOutput !== null) {
+    savedOutputFocus = null;
+    closeOutputModal();
+  }
+  render(true);
   if (!worktreeMenu.matches(":popover-open")) {
     main.focus({ preventScroll: true });
   }
@@ -3115,9 +4184,17 @@ const appStream = openConnection({
   },
   onStatus: (status) => {
     if (status === "live") {
+      clearTimeout(reconnectTimer);
+      reconnectTimer = undefined;
       setConnection("live", "Live");
-    } else {
-      setConnection("lost", "Reconnecting");
+    } else if (connectionState !== "lost") {
+      setConnection("reconnecting", "Reconnecting…");
+      if (reconnectTimer === undefined) {
+        reconnectTimer = setTimeout(() => {
+          reconnectTimer = undefined;
+          setConnection("lost", "Disconnected");
+        }, 10_000);
+      }
     }
   },
 });
@@ -3132,7 +4209,7 @@ window.addEventListener("pageshow", (event) => {
 });
 
 /*
- * Keyboard: G, then the first letter of a view, opens it, as in Linear and GitHub; W opens the worktree list.
+ * Keyboard: G then a view's letter opens it, W opens the worktree list, / focuses search, ? opens shortcuts.
  * Inactive while typing, with a modifier held, or with a dialog or menu open.
  */
 const VIEW_KEYS: Record<string, "overview" | "packages" | "github" | "servers" | "runs"> = {
@@ -3154,8 +4231,23 @@ document.addEventListener("keydown", (event) => {
     target.isContentEditable ||
     target.closest("input, textarea, select") !== null ||
     dialog.open ||
+    outputDialog.open ||
     worktreeMenu.matches(":popover-open")
   ) {
+    return;
+  }
+  if (event.key === "?") {
+    event.preventDefault();
+    showShortcutsDialog();
+    return;
+  }
+  if (event.key === "/") {
+    const searchInput = main.querySelector<HTMLInputElement>('[data-focus-key="package-search"]');
+    if (searchInput !== null) {
+      event.preventDefault();
+      searchInput.focus();
+      searchInput.select();
+    }
     return;
   }
   const key = event.key.toLowerCase();
@@ -3172,14 +4264,18 @@ document.addEventListener("keydown", (event) => {
   }
 });
 
+shortcutsButton.addEventListener("click", showShortcutsDialog);
+
 refresh.addEventListener("click", async () => {
   refresh.disabled = true;
+  refreshIcon.classList.add("spin");
   const failure = describeRefresh(await api.refresh());
-  if (failure !== null) {
-    setConnection("lost", failure);
-  }
+  refreshIcon.classList.remove("spin");
   refresh.disabled = false;
+  if (failure !== null) {
+    showMessage(`${failure}\n\nTry refreshing again, or check that the dev app server is still running.`);
+  }
 });
 
 // Ages such as "2 min ago" move on without new state.
-setInterval(render, 30_000);
+setInterval(() => render(), 30_000);

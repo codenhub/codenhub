@@ -2,68 +2,74 @@
 @import "@codenhub/styles";
 @import "@codenhub/icons";
 
-/* The app's own rules, after the package's. Surfaces, from back to front: the chrome, the window's ground the
-   sidebar sits on; the frame, the sheet holding the view; the card, a filled step on the frame for each set of rows
-   or figures; the well, recessed for output and commands; controls raised on any of them; and what floats over the
-   page, the menu and the dialog. A container is shaped by its fill alone, never by an outline: lines are kept for
-   the rows inside a card and the tabs' baseline, and rings for controls whose bounds must show. Values follow the maintainer's other apps
-   (Vista, Symbolon): 13px text, rows of 28 to 38px, colour for status only. Colours are set with light-dark(), so
-   `@codenhub/theme` switches them by setting `color-scheme`. */
+/* Linear- and Apple-inspired surface hierarchy, from back to front:
+   - chrome: dimmer recessed window ground the sidebar sits on
+   - frame: elevated workspace sheet holding the active view
+   - card: stepped surface with a razor-thin hairline for metrics, tables, and rows
+   - well: recessed surface for output logs and copyable commands
+   - raised: tactile buttons, inputs, chips, and selected segments
+   - float: menus and dialogs above the workspace
+   Colours resolve through light-dark() so `@codenhub/theme` switches them via `color-scheme`. */
 
 :root {
-  --chrome: light-dark(#f2f2f2, #0a0a0a);
-  --frame: light-dark(#ffffff, #141414);
-  --raised: light-dark(#ffffff, #2a2a2a);
-  --raised-hover: light-dark(#f7f7f7, #313131);
-  --well: light-dark(#efefef, #0e0e0e);
-  --line: light-dark(#e4e4e4, #2a2a2a);
-  --line-strong: light-dark(#d4d4d4, #333333);
-  --hover: light-dark(rgb(0 0 0 / 4.5%), rgb(255 255 255 / 5.5%));
-  --selected: light-dark(rgb(0 0 0 / 7%), rgb(255 255 255 / 9%));
-  --muted: light-dark(#5c5c5c, #a3a3a3);
-  /* The faintest text that still reads at 4.5:1 on the chrome, the frame, and the well. */
-  --faint: light-dark(#6b6b6b, #8c8c8c);
-  --card: light-dark(#f5f5f5, #1c1c1c);
-  --card-hover: light-dark(#efefef, #222222);
-  --well-strong: light-dark(#e9e9e9, #262626);
-  --focus-ring: light-dark(#0a0a0a, #fafafa);
+  --chrome: light-dark(#f3f3f5, #0a0a0c);
+  --frame: light-dark(#ffffff, #121215);
+  --card: light-dark(#f8f8fa, #18181c);
+  --card-hover: light-dark(#f1f1f4, #1f1f24);
+  --well: light-dark(#f0f0f3, #0d0d10);
+  --well-strong: light-dark(#e7e7ec, #232329);
+  --raised: light-dark(#ffffff, #232329);
+  --raised-hover: light-dark(#f7f7f9, #2b2b33);
+  --line: light-dark(#e6e6eb, #24242b);
+  --line-strong: light-dark(#d3d3dc, #33333d);
+  --hover: light-dark(rgb(9 9 11 / 4.5%), rgb(255 255 255 / 5.5%));
+  --selected: light-dark(rgb(9 9 11 / 7.5%), rgb(255 255 255 / 9%));
+  --muted: light-dark(#52525b, #a1a1aa);
+  /* Passes 4.5:1 on chrome, frame, card, well, and raised in both themes. */
+  --faint: light-dark(#64646d, #8e8e98);
+  --focus-ring: light-dark(#09090b, #f4f4f6);
 
-  /* Status, from the package's intent tokens. The compiled package declares only the palette colours it uses, so
-     a palette variable such as --color-amber-700 is empty here; each ink reads 4.5:1 on the frame as text. */
+  /* Semantic status inks, each meeting 4.5:1 as text on frame and card. */
   --success-ink: light-dark(var(--color-success), var(--color-success-strong));
   --warning-ink: light-dark(
-    color-mix(in oklab, var(--color-warning) 62%, var(--color-warning-strong)),
+    color-mix(in oklab, var(--color-warning) 58%, var(--color-warning-strong)),
     var(--color-warning-strong)
   );
   --danger-ink: light-dark(var(--color-destructive), var(--color-destructive-strong));
+  --danger-fill: light-dark(#be123c, #c81e3f);
+  --danger-fill-hover: light-dark(#9f1239, #b01836);
 
-  /* Elevation: a hairline ring with a tight contact shadow for what sits on a sheet, and a soft ambient shadow for
-     what floats over the page. */
-  --ring: light-dark(rgb(0 0 0 / 8%), rgb(255 255 255 / 7%));
-  --shadow-raised: 0 0 0 1px var(--ring), 0 1px 2px light-dark(rgb(0 0 0 / 5%), rgb(0 0 0 / 40%));
+  /* Elevation: razor-thin specular hairlines + restrained contact shadows. */
+  --ring: light-dark(rgb(9 9 11 / 9%), rgb(255 255 255 / 9%));
+  --card-ring: inset 0 0 0 1px light-dark(rgb(9 9 11 / 5.5%), rgb(255 255 255 / 5.5%));
+  --shadow-raised:
+    inset 0 1px 0 light-dark(rgb(255 255 255 / 80%), rgb(255 255 255 / 6%)), 0 0 0 1px var(--ring),
+    0 1px 2px light-dark(rgb(9 9 11 / 5%), rgb(0 0 0 / 35%));
   --shadow-frame:
-    0 0 0 1px light-dark(rgb(0 0 0 / 6%), rgb(255 255 255 / 6%)), 0 1px 3px light-dark(rgb(0 0 0 / 4%), rgb(0 0 0 / 0%));
+    0 0 0 1px light-dark(rgb(9 9 11 / 6.5%), rgb(255 255 255 / 7%)),
+    0 2px 8px -2px light-dark(rgb(9 9 11 / 5%), rgb(0 0 0 / 35%));
   --shadow-float:
-    0 0 0 1px light-dark(rgb(0 0 0 / 8%), rgb(255 255 255 / 9%)),
-    0 4px 8px -2px light-dark(rgb(0 0 0 / 8%), rgb(0 0 0 / 40%)),
-    0 16px 40px -8px light-dark(rgb(0 0 0 / 18%), rgb(0 0 0 / 60%));
+    0 0 0 1px light-dark(rgb(9 9 11 / 9%), rgb(255 255 255 / 11%)),
+    0 4px 12px -2px light-dark(rgb(9 9 11 / 8%), rgb(0 0 0 / 45%)),
+    0 20px 44px -8px light-dark(rgb(9 9 11 / 18%), rgb(0 0 0 / 68%));
 
+  --radius-xs: 0.25rem;
   --radius-s: 0.375rem;
   --radius-m: 0.5rem;
   --radius-l: 0.75rem;
-  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-out: cubic-bezier(0.2, 0, 0, 1);
 
-  /* The package's neutrals, on the same greys. */
+  /* Align @codenhub/styles base tokens to the app's neutrals. */
   --color-background: var(--chrome);
-  --color-text: light-dark(#0a0a0a, #fafafa);
-  --color-text-strong: light-dark(#0a0a0a, #fafafa);
+  --color-text: light-dark(#18181b, #ececef);
+  --color-text-strong: light-dark(#09090b, #f7f7f9);
   --color-text-secondary: var(--muted);
   --ui-ink: var(--line);
   --ui-rule-ink: var(--line);
 
   --font-default: "Inter Variable", "Inter", "Segoe UI", system-ui, sans-serif;
   --font-code: ui-monospace, "Cascadia Mono", "SF Mono", Consolas, monospace;
-  --sidebar-width: 15rem;
+  --sidebar-width: 14.75rem;
 }
 
 html,
@@ -96,6 +102,22 @@ code {
   font-size: 0.75rem;
 }
 
+.kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.25rem;
+  height: 1.25rem;
+  padding: 0 0.3125rem;
+  border-radius: var(--radius-xs);
+  background: var(--well-strong);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  color: var(--muted);
+  font-family: var(--font-default);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  line-height: 1;
+}
+
 .skip-link {
   position: absolute;
   left: 0.5rem;
@@ -105,6 +127,8 @@ code {
   border-radius: var(--radius-s);
   background: var(--frame);
   box-shadow: var(--shadow-float);
+  color: var(--color-text-strong);
+  text-decoration: none;
 
   &:focus {
     top: 0.5rem;
@@ -120,25 +144,26 @@ code {
 }
 
 .sidebar {
+  position: relative;
   display: flex;
   flex-direction: column;
-  gap: 1rem;
+  gap: 0.875rem;
   min-height: 0;
-  padding: 0.875rem 0.5rem 0.75rem;
+  padding: 0.875rem 0.625rem 0.75rem;
 }
 
 .brand {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  padding: 0.25rem 0.625rem 0.125rem;
+  padding: 0.25rem 0.5rem 0.125rem;
 }
 
-/* The logo comes in dark artwork for a bright ground and bright artwork for a dark one; the theme shows one. */
 .logo {
   display: block;
-  width: 5rem;
+  width: 4.75rem;
   height: auto;
+  opacity: 0.92;
 }
 
 .logo-on-dark,
@@ -151,12 +176,13 @@ code {
 }
 
 .nav {
+  position: relative;
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 0.125rem;
 }
 
-/* The worktree selector: which checkout the hub is seen from. */
+/* Worktree selector */
 
 .switcher-button {
   display: flex;
@@ -178,17 +204,18 @@ code {
   }
 }
 
-/* The checkout's mark: a tile like an app icon, filled for the main checkout's house and a worktree's branch alike. */
+/* Quiet tactile tile: never louder than the workspace content. */
 .switcher-mark {
   display: grid;
   flex: none;
   place-items: center;
-  width: 2rem;
-  height: 2rem;
+  width: 1.875rem;
+  height: 1.875rem;
   border-radius: var(--radius-m);
-  background: var(--color-text-strong);
-  color: var(--frame);
-  font-size: 1rem;
+  background: var(--raised);
+  box-shadow: var(--shadow-raised);
+  color: var(--color-text-strong);
+  font-size: 0.9375rem;
 }
 
 .switcher-text {
@@ -202,6 +229,7 @@ code {
   overflow: hidden;
   color: var(--color-text-strong);
   font-weight: 600;
+  letter-spacing: -0.008em;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -234,32 +262,85 @@ code {
   background: var(--frame);
   color: var(--color-text);
   box-shadow: var(--shadow-float);
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+
+.menu-search-wrap {
+  position: sticky;
+  top: -0.25rem;
+  z-index: 1;
+  margin: -0.25rem -0.25rem 0.25rem;
+  padding: 0.375rem;
+  border-bottom: 1px solid var(--line);
+  background: var(--frame);
+}
+
+.menu-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+
+  & > i {
+    position: absolute;
+    left: 0.5rem;
+    color: var(--faint);
+    font-size: 0.8125rem;
+    pointer-events: none;
+  }
+
+  & > input {
+    width: 100%;
+    height: 1.875rem;
+    padding: 0 0.5rem 0 1.75rem;
+    border: 0;
+    border-radius: var(--radius-s);
+    background: var(--well);
+    color: var(--color-text);
+    font: inherit;
+    font-size: 0.8125rem;
+
+    &::placeholder {
+      color: var(--faint);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--focus-ring);
+      outline-offset: -1px;
+    }
+  }
 }
 
 .menu-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   padding: 0.375rem 0.625rem 0.25rem;
   color: var(--faint);
   font-size: 0.75rem;
   font-weight: 500;
 }
 
+.menu-empty {
+  padding: 0.75rem 0.625rem;
+  color: var(--faint);
+  font-size: 0.8125rem;
+  text-align: center;
+}
+
 .menu-item {
   display: flex;
   align-items: center;
   gap: 0.625rem;
-  padding: 0.375rem 0.625rem;
+  padding: 0.4375rem 0.625rem;
   border-radius: var(--radius-m);
   color: var(--color-text);
   text-decoration: none;
 
-  & > i {
+  & > i:first-child {
     flex: none;
     font-size: 0.9375rem;
     color: var(--muted);
-  }
-
-  &.flagged > i:first-child {
-    color: var(--warning-ink);
   }
 
   &:hover,
@@ -291,17 +372,37 @@ code {
   color: var(--faint);
   font-size: 0.75rem;
   line-height: 1rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.menu-flag {
+  flex: none;
+  width: 0.4375rem;
+  height: 0.4375rem;
+  border-radius: 50%;
+  background: var(--warning-ink);
+
+  &.danger {
+    background: var(--danger-ink);
+  }
 }
 
 .menu-check {
+  flex: none;
   width: 0.9375rem;
+  color: var(--color-text-strong);
+  font-size: 0.875rem;
 }
 
 .nav-item {
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  height: 1.875rem;
+  gap: 0.5625rem;
+  height: 1.9375rem;
   padding: 0 0.625rem;
   border-radius: var(--radius-m);
   color: var(--muted);
@@ -311,21 +412,34 @@ code {
   & > i {
     flex: none;
     font-size: 0.9375rem;
+    color: var(--faint);
   }
 
   &:hover {
     background: var(--hover);
     color: var(--color-text);
+
+    & > i {
+      color: var(--muted);
+    }
   }
 
   &[aria-current="page"] {
     background: var(--selected);
     color: var(--color-text-strong);
+
+    & > i {
+      color: var(--color-text-strong);
+    }
   }
 
   &:focus-visible {
     outline-offset: -2px;
   }
+}
+
+.nav[data-has-thumb] > .nav-item[aria-current="page"] {
+  background: transparent;
 }
 
 .nav-label {
@@ -336,47 +450,45 @@ code {
   white-space: nowrap;
 }
 
+/* Uniform plain tabular numerals for every sidebar count — no background pills. */
 .count {
   flex: none;
-  min-width: 1.25rem;
-  height: 1.25rem;
-  padding: 0 0.375rem;
-  border-radius: 999px;
-  background: var(--hover);
-  color: var(--muted);
+  color: var(--faint);
   font-size: 0.75rem;
   font-weight: 500;
-  line-height: 1.25rem;
-  text-align: center;
+  line-height: 1.1875rem;
+  text-align: right;
 
-  /* A count that asks for action is filled, so it reads on any row, the selected one included. */
   &.danger {
-    background: var(--danger-ink);
-    color: var(--frame);
+    color: var(--danger-ink);
+    font-weight: 600;
   }
 
   &.warning {
-    background: var(--warning-ink);
-    color: var(--frame);
+    color: var(--warning-ink);
+    font-weight: 600;
   }
 }
 
 .sidebar-footer {
   display: flex;
   align-items: center;
-  gap: 0.25rem;
+  gap: 0.125rem;
   margin-top: auto;
-  padding: 0 0.25rem 0 0.625rem;
+  padding: 0.25rem 0.125rem 0 0.5rem;
 }
 
 .connection {
   flex: 1;
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.4375rem;
   min-width: 0;
+  overflow: hidden;
   color: var(--faint);
   font-size: 0.75rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 
   &::before {
     content: "";
@@ -390,6 +502,14 @@ code {
   &[data-state="live"]::before {
     background: var(--success-ink);
     box-shadow: 0 0 0 3px color-mix(in oklab, var(--success-ink) 20%, transparent);
+  }
+
+  &[data-state="reconnecting"] {
+    color: var(--warning-ink);
+
+    &::before {
+      background: var(--warning-ink);
+    }
   }
 
   &[data-state="lost"] {
@@ -414,19 +534,22 @@ code {
   font-size: 0.9375rem;
   cursor: pointer;
 
-  &:hover {
+  &:hover:not(:disabled) {
     background: var(--hover);
-    color: var(--color-text);
+    color: var(--color-text-strong);
+  }
+
+  &:active:not(:disabled) {
+    background: var(--selected);
   }
 
   &:disabled {
-    opacity: 0.4;
+    opacity: 0.45;
     cursor: default;
   }
 }
 
-/* Buttons in three tiers sharing one height, radius, and type: primary, the one action a view leads with; the
-   default, raised on the sheet; and quiet, for links such as Output beside other actions. */
+/* Tactile buttons in four clear tiers: primary, default raised, quiet, and danger. */
 .text-button {
   display: inline-flex;
   align-items: center;
@@ -457,7 +580,7 @@ code {
     color: var(--faint);
   }
 
-  &:hover {
+  &:hover:not(:disabled) {
     background: var(--raised-hover);
   }
 
@@ -466,18 +589,42 @@ code {
   }
 
   &.primary {
-    background: var(--color-text);
+    background: var(--color-text-strong);
     color: var(--frame);
     box-shadow:
-      inset 0 1px 0 rgb(255 255 255 / 12%),
-      0 1px 2px rgb(0 0 0 / 16%);
+      inset 0 1px 0 light-dark(rgb(255 255 255 / 14%), rgb(0 0 0 / 12%)),
+      0 1px 2px light-dark(rgb(9 9 11 / 18%), rgb(0 0 0 / 40%));
 
     & > i {
       color: inherit;
     }
 
-    &:hover {
-      background: color-mix(in oklab, var(--color-text) 86%, var(--frame));
+    &:hover:not(:disabled) {
+      background: color-mix(in oklab, var(--color-text-strong) 86%, var(--frame));
+    }
+
+    &:active:not(:disabled) {
+      background: color-mix(in oklab, var(--color-text-strong) 78%, var(--frame));
+    }
+  }
+
+  &.danger {
+    background: var(--danger-fill);
+    color: #ffffff;
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 14%),
+      0 1px 2px rgb(0 0 0 / 24%);
+
+    & > i {
+      color: inherit;
+    }
+
+    &:hover:not(:disabled) {
+      background: var(--danger-fill-hover);
+    }
+
+    &:active:not(:disabled) {
+      background: color-mix(in oklab, var(--danger-fill-hover) 88%, #000000);
     }
   }
 
@@ -486,9 +633,13 @@ code {
     box-shadow: none;
     color: var(--muted);
 
-    &:hover {
+    &:hover:not(:disabled) {
       background: var(--hover);
-      color: var(--color-text);
+      color: var(--color-text-strong);
+    }
+
+    &:active:not(:disabled) {
+      background: var(--selected);
     }
   }
 
@@ -509,7 +660,8 @@ code {
   gap: 0.375rem;
 }
 
-/* Every check as a row: what it looks at, how it last ended here, and the button that runs it; columns line up. */
+/* Check list */
+
 .check-list {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
@@ -521,7 +673,7 @@ code {
   grid-template-columns: subgrid;
   column-gap: 1.5rem;
   align-items: center;
-  min-height: 3rem;
+  min-height: 2.875rem;
   padding: 0.375rem 0.75rem 0.375rem 1rem;
 }
 
@@ -555,7 +707,8 @@ code {
   justify-content: flex-end;
 }
 
-/* Over a list: a search box, a set of filters, and the order, on one row that wraps on a narrow screen. */
+/* List controls: search + segmented filters */
+
 .list-controls {
   display: flex;
   flex-wrap: wrap;
@@ -567,36 +720,38 @@ code {
 .search {
   position: relative;
   display: flex;
+  align-items: center;
   flex: 1 1 16rem;
   max-width: 24rem;
 
   & > i {
     position: absolute;
-    top: 50%;
     left: 0.625rem;
-    translate: 0 -50%;
     color: var(--faint);
     font-size: 0.875rem;
+    pointer-events: none;
+  }
+
+  & > .kbd {
+    position: absolute;
+    right: 0.4375rem;
     pointer-events: none;
   }
 }
 
 .search-input {
+  width: 100%;
   height: 2rem;
+  padding: 0 2.25rem 0 2rem;
   border: 0;
   border-radius: var(--radius-m);
   background: var(--raised);
   box-shadow: var(--shadow-raised);
   color: var(--color-text);
   font: inherit;
-}
-
-.search-input {
-  width: 100%;
-  padding: 0 0.75rem 0 2rem;
 
   &::placeholder {
-    color: var(--muted);
+    color: var(--faint);
   }
 
   &:focus-visible {
@@ -605,21 +760,34 @@ code {
   }
 }
 
-/* Choices of which only one holds, as one strip: the chosen one is raised out of the well. */
+.search-clear {
+  position: absolute;
+  right: 0.25rem;
+  width: 1.5rem;
+  height: 1.5rem;
+  font-size: 0.8125rem;
+}
+
+/* Segmented controls */
+
 .segmented {
+  position: relative;
   display: inline-flex;
   gap: 0.125rem;
-  padding: 0.125rem;
+  padding: 0.1875rem;
   border-radius: var(--radius-m);
   background: var(--well-strong);
+  box-shadow: inset 0 1px 1px light-dark(rgb(9 9 11 / 4%), rgb(0 0 0 / 25%));
 }
 
 .segment {
+  position: relative;
+  z-index: 1;
   display: inline-flex;
   align-items: center;
   gap: 0.375rem;
-  height: 1.75rem;
-  padding: 0 0.75rem 0 0.625rem;
+  height: 1.625rem;
+  padding: 0 0.6875rem 0 0.5625rem;
   border: 0;
   border-radius: var(--radius-s);
   background: transparent;
@@ -644,33 +812,120 @@ code {
   }
 }
 
+.segmented[data-has-thumb] > .segment[aria-pressed="true"],
+.page-tabs[data-has-thumb] > .page-tab[aria-current="page"] {
+  background: transparent;
+  box-shadow: none;
+}
+
+/* Sliding active indicator for sidebar nav, segmented controls, and package tabs. */
+.tab-thumb {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  pointer-events: none;
+  border-radius: var(--radius-s);
+  background: var(--raised);
+  box-shadow: var(--shadow-raised);
+  will-change: transform, width, height;
+}
+
+.nav > .tab-thumb {
+  border-radius: var(--radius-m);
+  background: var(--selected);
+  box-shadow: none;
+}
+
 .empty-state {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 0.75rem;
+  padding: 1.5rem 1.25rem;
+  border-radius: var(--radius-l);
+  background: var(--card);
+  box-shadow: var(--card-ring);
 }
 
-/* Output as it is written: recessed into the sheet, scrolling on its own and following new lines. */
+/* Output console: recessed well with toolbar, line counter, copy action, and Jump-to-latest pill. */
+
+.output-shell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: var(--radius-l);
+  background: var(--well);
+  box-shadow: var(--card-ring);
+}
+
+.output-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: 2.375rem;
+  padding: 0.3125rem 0.5rem 0.3125rem 0.875rem;
+  border-bottom: 1px solid var(--line);
+  background: var(--card);
+}
+
+.output-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.output-body {
+  position: relative;
+}
+
 .output {
-  min-height: 12rem;
-  max-height: max(16rem, calc(100dvh - 18rem));
+  min-height: 14rem;
+  max-height: max(18rem, calc(100dvh - 20rem));
   margin: 0;
   padding: 0.875rem 1rem;
   overflow: auto;
   overscroll-behavior: contain;
-  border-radius: var(--radius-l);
-  background: var(--well);
   font-family: var(--font-code);
   font-size: 0.75rem;
   line-height: 1.6;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+  scrollbar-width: thin;
 
   &:focus-visible {
-    outline-offset: 0;
+    outline-offset: -2px;
   }
 }
+
+.out-line {
+  display: block;
+  min-height: 1.2rem;
+}
+
+.output-empty {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--faint);
+  font-family: var(--font-default);
+  font-size: 0.8125rem;
+}
+
+.output-jump {
+  position: absolute;
+  right: 0.875rem;
+  bottom: 0.875rem;
+  z-index: 2;
+  box-shadow: var(--shadow-float);
+}
+
+/* Main workspace frame */
 
 .frame {
   min-width: 0;
@@ -679,6 +934,7 @@ code {
   border-radius: var(--radius-l);
   background: var(--frame);
   box-shadow: var(--shadow-frame);
+  scrollbar-width: thin;
 
   &:focus {
     outline: none;
@@ -688,33 +944,37 @@ code {
 .page {
   display: flex;
   flex-direction: column;
-  gap: 2.25rem;
+  gap: 1.875rem;
   max-width: 82rem;
   margin-inline: auto;
-  padding: 2rem 2.5rem 4rem;
+  padding: 1.875rem 2.5rem 4rem;
 }
 
-/* A package's tabs: the same strip as the app's other choices of which only one holds, the current one raised. */
+/* Package tabs */
+
 .page-tabs {
+  position: relative;
   display: flex;
   gap: 0.125rem;
   align-self: flex-start;
   max-width: 100%;
-  margin-top: -0.5rem;
-  padding: 0.125rem;
+  padding: 0.1875rem;
   overflow-x: auto;
   border-radius: var(--radius-m);
   background: var(--well-strong);
+  box-shadow: inset 0 1px 1px light-dark(rgb(9 9 11 / 4%), rgb(0 0 0 / 25%));
   scrollbar-width: none;
 }
 
 .page-tab {
+  position: relative;
+  z-index: 1;
   display: inline-flex;
   flex: none;
   align-items: center;
   gap: 0.375rem;
-  height: 1.75rem;
-  padding: 0 0.75rem 0 0.625rem;
+  height: 1.625rem;
+  padding: 0 0.6875rem 0 0.5625rem;
   border-radius: var(--radius-s);
   color: var(--muted);
   font-weight: 500;
@@ -740,16 +1000,17 @@ code {
   }
 }
 
+/* Uniform plain tabular count inside tabs and segments — no background pill. */
 .tab-count {
-  min-width: 1.25rem;
-  padding-inline: 0.375rem;
-  border-radius: 999px;
-  background: var(--well-strong);
-  color: var(--muted);
+  color: var(--faint);
   font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
-  line-height: 1.25rem;
-  text-align: center;
+  font-weight: 500;
+
+  .segment[aria-pressed="true"] &,
+  .page-tab[aria-current="page"] & {
+    color: var(--muted);
+  }
 }
 
 /* Page header */
@@ -757,7 +1018,7 @@ code {
 .page-header {
   display: flex;
   flex-direction: column;
-  gap: 1.25rem;
+  gap: 0.875rem;
 }
 
 .page-heading {
@@ -768,7 +1029,6 @@ code {
   gap: 0.75rem 1.5rem;
 }
 
-/* The title and its description keep a readable measure; wide actions move under them instead of squeezing them. */
 .page-heading-text {
   display: flex;
   flex: 1 1 28rem;
@@ -783,7 +1043,6 @@ code {
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 0.375rem;
-  /* Centred on the title's first line: a 1.875rem line around controls 1.75rem tall. */
   padding-top: 0.0625rem;
 }
 
@@ -792,13 +1051,13 @@ code {
   align-items: center;
   gap: 0.375rem;
   align-self: flex-start;
-  margin-bottom: -0.5rem;
+  margin-bottom: -0.25rem;
   color: var(--muted);
   font-weight: 500;
   text-decoration: none;
 
   &:hover {
-    color: var(--color-text);
+    color: var(--color-text-strong);
   }
 }
 
@@ -810,7 +1069,7 @@ code {
   font-size: 1.375rem;
   font-weight: 600;
   line-height: 1.875rem;
-  letter-spacing: -0.018em;
+  letter-spacing: -0.022em;
   color: var(--color-text-strong);
   overflow-wrap: anywhere;
 }
@@ -823,15 +1082,10 @@ code {
 }
 
 .lede {
-  max-width: 44rem;
+  max-width: 46rem;
   color: var(--muted);
 }
 
-.prose {
-  max-width: 44rem;
-}
-
-/* A path cut at its start, where worktree paths repeat, so the distinctive end stays in view. */
 .path {
   display: block;
   min-width: 0;
@@ -884,22 +1138,18 @@ code {
 .group {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: 0.625rem;
 }
 
 .section-title {
   display: flex;
   align-items: baseline;
   gap: 0.5rem;
-  font-size: 0.875rem;
+  font-size: 0.8125rem;
   font-weight: 600;
+  letter-spacing: -0.008em;
   line-height: 1.25rem;
   color: var(--color-text-strong);
-}
-
-h3.section-title {
-  margin-top: 0.5rem;
-  font-size: 0.8125rem;
 }
 
 .section-count {
@@ -913,16 +1163,19 @@ h3.section-title {
 
 .notice {
   display: flex;
+  align-items: flex-start;
   gap: 0.625rem;
-  padding: 0.75rem 1rem;
+  padding: 0.6875rem 0.9375rem;
   border-radius: var(--radius-l);
   background: var(--well);
+  box-shadow: var(--card-ring);
   color: var(--muted);
 
   & > i {
     flex: none;
     margin-top: 0.125rem;
     font-size: 0.9375rem;
+    color: var(--faint);
   }
 
   & strong {
@@ -930,35 +1183,57 @@ h3.section-title {
     font-weight: 600;
   }
 
+  & a {
+    color: var(--color-text-strong);
+    font-weight: 500;
+    text-decoration: underline;
+    text-decoration-color: var(--line-strong);
+    text-underline-offset: 0.1875rem;
+
+    &:hover {
+      text-decoration-color: var(--color-text-strong);
+    }
+  }
+
   &.danger {
-    background: color-mix(in oklab, var(--danger-ink) 7%, var(--frame));
+    background: color-mix(in oklab, var(--danger-ink) 8%, var(--frame));
+    box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--danger-ink) 22%, transparent);
     color: var(--color-text);
 
     & > i {
       color: var(--danger-ink);
     }
   }
-}
 
-/* Cards: a filled step on the frame, the same radius everywhere; a card is something to open or a set of rows to scan. */
+  &.read-only {
+    padding: 0.5625rem 0.875rem;
+    background: color-mix(in oklab, var(--warning-ink) 7%, var(--frame));
+    box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--warning-ink) 20%, transparent);
+    color: var(--color-text);
 
-.card {
-  /* The styles package draws a card's edge; here its fill alone shapes it. */
-  border: 0;
-  border-radius: var(--radius-l);
-  background: var(--card);
-}
-
-a.card {
-  color: inherit;
-  text-decoration: none;
-
-  &:hover {
-    background: var(--card-hover);
+    & > i {
+      color: var(--warning-ink);
+    }
   }
 }
 
-/* A small square naming what a row is about, toned by how much it matters. */
+/* Cards & sheets */
+
+.card {
+  border: 0;
+  border-radius: var(--radius-l);
+  background: var(--card);
+  box-shadow: var(--card-ring);
+}
+
+.sheet {
+  overflow-x: auto;
+  border: 0;
+  border-radius: var(--radius-l);
+  background: var(--card);
+  box-shadow: var(--card-ring);
+}
+
 .icon-tile {
   display: inline-grid;
   flex: none;
@@ -971,7 +1246,7 @@ a.card {
   font-size: 0.9375rem;
 
   &.danger {
-    background: color-mix(in oklab, var(--danger-ink) 13%, transparent);
+    background: color-mix(in oklab, var(--danger-ink) 14%, transparent);
     color: var(--danger-ink);
   }
 
@@ -986,15 +1261,6 @@ a.card {
   }
 }
 
-/* Lists and tables: a card whose rows are split by hairlines. */
-
-.sheet {
-  overflow-x: auto;
-  border: 0;
-  border-radius: var(--radius-l);
-  background: var(--card);
-}
-
 .list {
   margin: 0;
   padding: 0;
@@ -1005,25 +1271,46 @@ a.card {
   }
 }
 
+/* Attention list */
+
 .attention-item {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   gap: 0.25rem 0.875rem;
   align-items: start;
-  padding: 0.875rem 1rem;
+  padding: 0.8125rem 1rem;
+
+  &:first-child {
+    border-radius: var(--radius-l) var(--radius-l) 0 0;
+  }
+
+  &:last-child {
+    border-radius: 0 0 var(--radius-l) var(--radius-l);
+  }
+
+  &:only-child {
+    border-radius: var(--radius-l);
+  }
+
+  & > .icon-tile {
+    margin-top: 0.0625rem;
+  }
 
   & > .row-actions {
     justify-content: flex-end;
-    padding-top: 0.125rem;
+    align-self: center;
+  }
+
+  &.has-link:hover {
+    background: var(--hover);
   }
 }
 
 .attention-text {
   display: flex;
   flex-direction: column;
-  gap: 0.125rem;
+  gap: 0.1875rem;
   min-width: 0;
-  padding-top: 0.25rem;
 
   & strong {
     font-weight: 550;
@@ -1062,50 +1349,73 @@ a.card {
 
   &:hover .go,
   &:focus-visible .go {
-    color: var(--color-text);
+    color: var(--color-text-strong);
     translate: 0 0;
     opacity: 1;
   }
 }
 
-/* The header's word that nothing needs attention, in the colour of a pass. */
 .status-line > .all-clear > i {
   color: var(--success-ink);
 }
 
-/* A green dot that breathes while a server listens. */
 .live-dot {
   flex: none;
-  width: 0.5rem;
-  height: 0.5rem;
+  width: 0.4375rem;
+  height: 0.4375rem;
   border-radius: 50%;
-}
-
-.live-dot {
   background: var(--success-ink);
   box-shadow: 0 0 0 3px color-mix(in oklab, var(--success-ink) 20%, transparent);
 }
 
-/* The overview's charts: a ring of what a count is made of, or bars for counts on one scale, beside a legend that
-   names and counts every part, so no colour is read alone. */
+/* Overview metric cards: crisp KPI + Apple/Linear segmented proportion bar + full-width live running list. */
 
-.chart-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
-  gap: 0.75rem;
-}
-
-.chart-card {
+/* Adjacent cards share one uniform 1rem gap vertically and horizontally. */
+.card-stack {
   display: flex;
   flex-direction: column;
-  gap: 0.875rem;
+  gap: 1rem;
   min-width: 0;
-  padding: 0.875rem 1rem 1rem;
 }
 
-/* A card's title, on the overview and a package's: its icon, its name, and an arrow that shows on hover when the
-   title leads to the page or tab it sums up. */
-.chart-title {
+.metric-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.metric-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+  padding: 0.9375rem 1.0625rem 1rem;
+}
+
+.metric-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.metric-total {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4375rem;
+  color: var(--color-text-strong);
+  font-size: 1.25rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.5rem;
+
+  &.zero {
+    color: var(--faint);
+  }
+}
+
+.chart-title,
+.tile-link {
   display: inline-flex;
   align-items: center;
   gap: 0.375rem;
@@ -1113,10 +1423,7 @@ a.card {
   color: var(--color-text-strong);
   font-weight: 600;
   text-decoration: none;
-}
 
-.chart-title,
-.tile-link {
   & > i:first-child {
     color: var(--muted);
     font-size: 0.875rem;
@@ -1127,9 +1434,6 @@ a.card {
     font-size: 0.8125rem;
     opacity: 0;
     translate: -0.125rem 0;
-    transition:
-      opacity 150ms var(--ease-out),
-      translate 150ms var(--ease-out);
   }
 
   &:hover > .go,
@@ -1140,77 +1444,51 @@ a.card {
   }
 }
 
-.chart {
+/* Segmented horizontal proportion bar (macOS Storage / Linear Cycle style). */
+.seg-bar {
   display: flex;
-  align-items: center;
-  gap: 1rem;
-  min-width: 0;
+  gap: 2px;
+  height: 0.375rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--well-strong);
 }
 
-.ring-figure {
-  position: relative;
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 4.75rem;
-  height: 4.75rem;
-}
-
-.ring {
-  position: absolute;
-  inset: 0;
-  width: 100%;
+.seg-part {
+  min-width: 0.25rem;
   height: 100%;
-  fill: none;
-  stroke-width: 4.5;
-}
+  background: var(--color-text-strong);
 
-.ring-track {
-  stroke: var(--well-strong);
-}
+  &:first-child {
+    border-radius: 999px 0 0 999px;
+  }
 
-.ring-part {
-  stroke: var(--color-text);
-  stroke-linecap: butt;
+  &:last-child {
+    border-radius: 0 999px 999px 0;
+  }
+
+  &:only-child {
+    border-radius: 999px;
+  }
 
   &.mid {
-    stroke: color-mix(in oklab, var(--color-text) 58%, var(--card));
+    background: color-mix(in oklab, var(--color-text) 56%, var(--card));
   }
 
   &.soft {
-    stroke: color-mix(in oklab, var(--color-text) 26%, var(--card));
+    background: color-mix(in oklab, var(--color-text) 24%, var(--card));
   }
 
   &.success {
-    stroke: var(--success-ink);
+    background: var(--success-ink);
   }
 
   &.warning {
-    stroke: var(--warning-ink);
+    background: var(--warning-ink);
   }
 
   &.danger {
-    stroke: var(--danger-ink);
-  }
-}
-
-.ring-center {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-
-  & strong {
-    color: var(--color-text-strong);
-    font-size: 1.375rem;
-    font-weight: 600;
-    line-height: 1.625rem;
-    letter-spacing: -0.02em;
-  }
-
-  & span {
-    color: var(--faint);
-    font-size: 0.6875rem;
-    line-height: 0.875rem;
+    background: var(--danger-ink);
   }
 }
 
@@ -1218,7 +1496,7 @@ a.card {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 0.25rem;
+  gap: 0.3125rem;
   min-width: 0;
   margin: 0;
   padding: 0;
@@ -1239,20 +1517,6 @@ a.card {
   color: var(--color-text);
   text-overflow: ellipsis;
   white-space: nowrap;
-
-  a& {
-    text-decoration: none;
-
-    &:hover {
-      text-decoration: underline;
-      text-decoration-color: var(--line-strong);
-      text-underline-offset: 0.1875rem;
-    }
-  }
-
-  &.muted {
-    color: var(--muted);
-  }
 }
 
 .chart-count {
@@ -1261,7 +1525,6 @@ a.card {
   font-weight: 500;
 }
 
-/* The Running card's rows: what runs, leading to its output, and the port it serves on. */
 .running-legend {
   & > li > a {
     display: flex;
@@ -1283,16 +1546,20 @@ a.card {
 
   & > li > .spin {
     flex: none;
-    width: 0.625rem;
+    width: 0.75rem;
     font-size: 0.75rem;
   }
 }
 
 .port-link {
+  color: var(--color-text-strong);
+  font-family: var(--font-code);
+  font-size: 0.75rem;
   text-decoration: none;
 
   &:hover {
     text-decoration: underline;
+    text-decoration-color: var(--line-strong);
     text-underline-offset: 0.1875rem;
   }
 }
@@ -1304,17 +1571,17 @@ a.card {
 
 .dot {
   flex: none;
-  width: 0.5rem;
-  height: 0.5rem;
+  width: 0.4375rem;
+  height: 0.4375rem;
   border-radius: 50%;
-  background: var(--color-text);
+  background: var(--color-text-strong);
 
   &.mid {
-    background: color-mix(in oklab, var(--color-text) 58%, var(--card));
+    background: color-mix(in oklab, var(--color-text) 56%, var(--card));
   }
 
   &.soft {
-    background: color-mix(in oklab, var(--color-text) 26%, var(--card));
+    background: color-mix(in oklab, var(--color-text) 24%, var(--card));
   }
 
   &.success {
@@ -1330,9 +1597,30 @@ a.card {
   }
 }
 
+/* Skeleton placeholders while initial data loads: preserve grid geometry so nothing jumps. */
+.skeleton-bar {
+  height: 0.375rem;
+  border-radius: 999px;
+  background: var(--well-strong);
+}
+
+.skeleton-line {
+  height: 0.75rem;
+  border-radius: var(--radius-xs);
+  background: var(--well-strong);
+
+  &.short {
+    width: 58%;
+  }
+
+  &.mid {
+    width: 78%;
+  }
+}
+
 .chip-count {
-  margin-left: 0.125rem;
-  color: var(--faint);
+  margin-left: 0.1875rem;
+  color: var(--muted);
 }
 
 .changes,
@@ -1343,7 +1631,7 @@ a.card {
   white-space: nowrap;
 }
 
-/* The selected worktree's state in one line, under the Overview's title. */
+/* Status line under Overview / GitHub / Servers titles */
 .status-line {
   display: flex;
   flex-wrap: wrap;
@@ -1363,16 +1651,14 @@ a.card {
   }
 }
 
-/* A package: its figures across the top, then what to act on beside what to look up. */
+/* Package detail */
 
 .package-main {
   display: flex;
   flex-direction: column;
-  gap: 2rem;
+  gap: 1.75rem;
   min-width: 0;
 }
-
-/* Release: the track from npm to this worktree with its one action, then the last readiness check, if any. */
 
 .release-card {
   display: flex;
@@ -1403,16 +1689,19 @@ a.card {
 
 .track-stop {
   display: flex;
-  flex: none;
+  flex: 0 1 auto;
   flex-direction: column;
   gap: 0.125rem;
   min-width: 0;
 }
 
 .track-label {
+  overflow: hidden;
   color: var(--faint);
   font-size: 0.75rem;
   line-height: 1rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .track-value {
@@ -1421,6 +1710,7 @@ a.card {
   font-weight: 600;
   line-height: 1.75rem;
   letter-spacing: -0.02em;
+  white-space: nowrap;
 }
 
 .track-detail {
@@ -1430,13 +1720,12 @@ a.card {
   white-space: nowrap;
 }
 
-/* The commits between the two versions, as a line with their count on it and an arrow toward this worktree. */
 .track-line {
   position: relative;
   display: flex;
   flex: 1;
   justify-content: center;
-  min-width: 6rem;
+  min-width: 5.5rem;
   max-width: 18rem;
 
   &::before {
@@ -1471,6 +1760,7 @@ a.card {
   padding: 0.125rem 0.625rem;
   border-radius: 999px;
   background: var(--well-strong);
+  box-shadow: inset 0 0 0 1px var(--line);
   color: var(--color-text-strong);
   font-size: 0.75rem;
   font-weight: 500;
@@ -1486,8 +1776,8 @@ a.card {
 .readiness {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
-  padding: 0.875rem 1.25rem 1rem;
+  gap: 0.875rem;
+  padding: 0.9375rem 1.25rem 1.0625rem;
   border-top: 1px solid var(--line);
   border-radius: 0 0 var(--radius-l) var(--radius-l);
 }
@@ -1508,39 +1798,40 @@ a.card {
   }
 }
 
+/* Compact inline precondition chips: no orphaned grid rows. */
 .checklist {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
-  gap: 0.125rem 1.5rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .check-item {
-  display: grid;
-  align-content: start;
-  grid-template-columns: 1rem minmax(0, 1fr);
-  gap: 0 0.5rem;
-  align-items: baseline;
-  padding: 0.25rem 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3125rem;
+  padding: 0.1875rem 0.5625rem;
+  border-radius: 999px;
+  background: var(--well-strong);
+  color: var(--color-text);
+  font-size: 0.75rem;
+  font-weight: 500;
 
-  & > .status-text {
-    grid-row: span 2;
+  &.success {
+    background: color-mix(in oklab, var(--success-ink) 11%, transparent);
   }
 
-  & > .check-name {
-    color: var(--color-text);
+  &.danger {
+    background: color-mix(in oklab, var(--danger-ink) 12%, transparent);
   }
 
-  & > .muted {
-    grid-column: 2;
-    font-size: 0.75rem;
-    line-height: 1rem;
+  &.warning {
+    background: color-mix(in oklab, var(--warning-ink) 13%, transparent);
   }
 }
 
-/* A state that sets a package apart from the default, after its name. */
 .badge {
   align-self: center;
   padding: 0 0.5rem;
@@ -1553,15 +1844,17 @@ a.card {
   line-height: 1.375rem;
 
   &.warning {
+    background: color-mix(in oklab, var(--warning-ink) 15%, transparent);
     color: var(--warning-ink);
   }
 
   &.danger {
+    background: color-mix(in oklab, var(--danger-ink) 14%, transparent);
     color: var(--danger-ink);
   }
 }
 
-/* A panel's checklist: a mark, what is checked, and what was found, with any files named beneath. */
+/* Documentation checklist */
 .checks-list {
   display: flex;
   flex-direction: column;
@@ -1619,21 +1912,15 @@ a.card {
   }
 }
 
-.version-there {
-  color: var(--color-text-strong);
-  font-weight: 500;
-}
-
-/* Size: where the figures come from, then each entrypoint with what it weighs, and the change since the release. */
+/* Size tab */
 
 .size-source {
   margin-top: -0.75rem;
   font-size: 0.8125rem;
 }
 
-/* A part's share of the largest in its table, as a bar in a column of its own. */
 .share-cell {
-  width: 30%;
+  width: 28%;
   min-width: 6rem;
 }
 
@@ -1649,17 +1936,15 @@ a.card {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: color-mix(in oklab, var(--color-text) 58%, var(--card));
+  background: color-mix(in oklab, var(--color-text) 56%, var(--card));
 }
 
-/* A cell of reference text that gives way to the columns before it. */
 .table td.clip {
   max-width: 18rem;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-/* A strip of choices too many for a narrow screen scrolls on its own. */
 .segmented.scrolls {
   align-self: flex-start;
   max-width: 100%;
@@ -1674,22 +1959,15 @@ a.card {
 .size-change {
   color: var(--success-ink);
   font-size: 0.75rem;
+  font-weight: 500;
+  white-space: nowrap;
 
   &.up {
     color: var(--warning-ink);
   }
 }
 
-.subhead {
-  margin-top: 0.375rem;
-  color: var(--color-text-strong);
-  font-size: 0.8125rem;
-  font-weight: 600;
-}
-
-/* A package's header: its environments as one toolbar. Each is a raised control of the buttons' height and shape
-   whatever its state, told apart by what leads it: a play icon when off, a live dot while it serves, an alert when
-   its last start failed. */
+/* Package environments toolbar */
 
 .env-controls {
   display: flex;
@@ -1708,6 +1986,12 @@ span.env {
   background: var(--raised);
   box-shadow: var(--shadow-raised);
   white-space: nowrap;
+
+  &.failed {
+    box-shadow:
+      inset 0 0 0 1px color-mix(in oklab, var(--danger-ink) 32%, transparent),
+      0 1px 2px light-dark(rgb(9 9 11 / 5%), rgb(0 0 0 / 35%));
+  }
 }
 
 .env-state {
@@ -1737,6 +2021,8 @@ i.env-state {
   align-items: center;
   gap: 0.125rem;
   color: var(--color-text);
+  font-family: var(--font-code);
+  font-size: 0.75rem;
   text-decoration: none;
 
   & > .out {
@@ -1751,7 +2037,6 @@ i.env-state {
   }
 }
 
-/* The icons at a control's end, square, the last one meeting its rounded corner. */
 .env-icon {
   display: inline-grid;
   flex: none;
@@ -1776,7 +2061,7 @@ i.env-state {
     margin-right: 0;
   }
 
-  &:hover {
+  &:hover:not(:disabled) {
     background: var(--hover);
     color: var(--color-text-strong);
   }
@@ -1796,7 +2081,7 @@ i.env-state {
   display: flex;
   flex-wrap: wrap;
   gap: 0.25rem 1.25rem;
-  margin-top: 0.5rem;
+  margin-top: 0.375rem;
 }
 
 .package-link {
@@ -1826,30 +2111,29 @@ i.env-state {
   }
 }
 
-/* The kind of a row in a table of pull requests, issues, or branches, before its title. */
 .row-icon {
   flex: none;
   color: var(--muted);
   font-size: 0.875rem;
 }
 
-/* Overview cards: a title that leads to the card's tab, what it sums up, and a footer line or action. */
+/* Package summary tiles */
 
 .tile {
   display: flex;
   flex-direction: column;
   gap: 0.625rem;
   min-width: 0;
-  padding: 0.875rem 1rem 1rem;
+  padding: 0.9375rem 1.0625rem 1rem;
   border-radius: var(--radius-l);
   background: var(--card);
+  box-shadow: var(--card-ring);
 }
 
-/* One row of equal cards, like the overview's charts; a card's footer keeps to its bottom edge. */
 .tile-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
-  gap: 0.75rem;
+  gap: 1rem;
 }
 
 .tile-title {
@@ -1857,14 +2141,6 @@ i.env-state {
   font-size: 0.8125rem;
   font-weight: 600;
   line-height: 1.25rem;
-}
-
-.tile-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.375rem;
-  color: inherit;
-  text-decoration: none;
 }
 
 .tile-line {
@@ -1882,22 +2158,25 @@ i.env-state {
   justify-content: space-between;
   gap: 0.75rem;
   margin-top: auto;
-  padding-top: 0.125rem;
+  padding-top: 0.25rem;
   font-size: 0.8125rem;
 }
 
+/* Keep the numeric figure and its unit on one line; let secondary deltas wrap cleanly. */
 .tile-figure {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 0.375rem;
+  gap: 0.125rem 0.4375rem;
   font-variant-numeric: tabular-nums;
 
   & > strong {
     color: var(--color-text-strong);
-    font-size: 1.75rem;
+    font-size: 1.625rem;
     font-weight: 600;
-    letter-spacing: -0.02em;
-    line-height: 2.25rem;
+    letter-spacing: -0.024em;
+    line-height: 2rem;
+    white-space: nowrap;
   }
 }
 
@@ -1938,6 +2217,7 @@ i.env-state {
 .tile-items {
   display: flex;
   flex-direction: column;
+  gap: 0.125rem;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -1946,13 +2226,14 @@ i.env-state {
 .tile-item {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: 0.5rem;
+  gap: 0.4375rem;
   align-items: center;
-  min-height: 1.875rem;
+  min-height: 1.75rem;
   font-size: 0.8125rem;
 
   & > i {
     color: var(--faint);
+    font-size: 0.875rem;
   }
 }
 
@@ -1970,7 +2251,7 @@ i.env-state {
   }
 }
 
-/* The checks in the order they run, one segment each, colored by how each last ended. */
+/* Check strip */
 
 .check-strip {
   display: grid;
@@ -2019,10 +2300,27 @@ i.env-state {
   height: 0.375rem;
   border-radius: 999px;
   background: var(--step);
+  transition: background-color 260ms var(--ease-out);
 }
 
 .strip-step.pending > .strip-bar {
   background: repeating-linear-gradient(-45deg, var(--muted) 0 0.25rem, var(--line-strong) 0.25rem 0.5rem);
+  background-size: 0.7071rem 0.7071rem;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .strip-step.pending > .strip-bar {
+    animation: strip-flow 0.65s linear infinite;
+  }
+}
+
+@keyframes strip-flow {
+  from {
+    background-position: 0 0;
+  }
+  to {
+    background-position: 0.7071rem 0;
+  }
 }
 
 .strip-label {
@@ -2032,8 +2330,6 @@ i.env-state {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-
-/* The Checks tab: how the checks stand together, with the action that runs them all. */
 
 .checks-summary {
   display: flex;
@@ -2062,7 +2358,7 @@ i.env-state {
   align-items: center;
   gap: 0.5rem;
   color: var(--color-text-strong);
-  font-size: 1rem;
+  font-size: 0.9375rem;
   font-weight: 600;
 }
 
@@ -2074,10 +2370,10 @@ i.env-state {
   }
 }
 
-/* What the next release holds: its commits grouped by kind, under a line that counts each kind. */
+/* Commits */
 
 .group-lede {
-  margin-top: -0.5rem;
+  margin-top: -0.375rem;
   font-size: 0.8125rem;
 }
 
@@ -2102,7 +2398,7 @@ i.env-state {
   display: flex;
   align-items: baseline;
   gap: 0.375rem;
-  padding: 0.625rem 1rem 0.25rem;
+  padding: 0.5625rem 1rem 0.25rem;
   color: var(--color-text-strong);
   font-size: 0.8125rem;
   font-weight: 600;
@@ -2124,7 +2420,11 @@ i.env-state {
   gap: 1rem;
   align-items: baseline;
   padding: 0.3125rem 1rem;
-  font-size: 0.875rem;
+  font-size: 0.8125rem;
+
+  &:hover {
+    background: var(--hover);
+  }
 }
 
 .commit-subject {
@@ -2136,7 +2436,7 @@ i.env-state {
 .commit-scope {
   margin-left: 0.5rem;
   color: var(--faint);
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
 }
 
 .commit-hash {
@@ -2146,7 +2446,7 @@ i.env-state {
 
 .commit-age {
   color: var(--faint);
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
   text-align: right;
   white-space: nowrap;
 }
@@ -2156,7 +2456,7 @@ i.env-state {
   margin: 0.375rem 0.75rem 0;
 }
 
-/* Small links to a branch, a pull request, or a package. */
+/* Chips */
 
 .chips {
   display: inline-flex;
@@ -2168,9 +2468,9 @@ i.env-state {
 .chip {
   display: inline-flex;
   align-items: center;
-  gap: 0.25rem;
+  gap: 0.3125rem;
   max-width: 16rem;
-  height: 1.375rem;
+  height: 1.4375rem;
   padding: 0 0.4375rem;
   overflow: hidden;
   border: 0;
@@ -2190,6 +2490,12 @@ i.env-state {
     color: var(--muted);
   }
 
+  & > i.out {
+    margin-left: -0.125rem;
+    font-size: 0.6875rem;
+    color: var(--faint);
+  }
+
   &:hover {
     background: var(--raised-hover);
   }
@@ -2206,6 +2512,7 @@ i.env-state {
 
   &:hover {
     text-decoration: underline;
+    text-decoration-color: var(--line-strong);
     text-underline-offset: 0.1875rem;
   }
 
@@ -2216,6 +2523,8 @@ i.env-state {
     vertical-align: -0.0625rem;
   }
 }
+
+/* Tables */
 
 .table {
   width: 100%;
@@ -2241,7 +2550,7 @@ i.env-state {
   }
 
   & thead th {
-    height: 2rem;
+    height: 2.0625rem;
     color: var(--faint);
     font-size: 0.75rem;
     font-weight: 500;
@@ -2265,7 +2574,6 @@ i.env-state {
   }
 }
 
-/* A heading that orders its table: the arrow shows the order in use, and on other headings only under the pointer. */
 .sort-button {
   display: inline-flex;
   align-items: center;
@@ -2315,7 +2623,6 @@ i.env-state {
   }
 }
 
-/* A row that opens a view: the link in its first cell covers the whole row. */
 .row-link {
   position: relative;
 
@@ -2345,7 +2652,6 @@ i.env-state {
   }
 }
 
-/* Other links in a covered row sit above the cover. */
 .row-link a:not(.cover) {
   position: relative;
   z-index: 1;
@@ -2362,7 +2668,6 @@ i.env-state {
   max-width: 40rem;
 }
 
-/* A title led by the icon of its kind, the icon centred on the title's first line. */
 .cell-title:has(> .row-icon) {
   flex-direction: row;
   align-items: flex-start;
@@ -2431,17 +2736,12 @@ td.success {
   color: var(--success-ink);
 }
 
-/* Release: where it stands, then each step, with its command ready to copy. */
-
-.stage {
-  font-weight: 500;
-  color: var(--color-text-strong);
-}
+/* Release steps & copyable commands */
 
 .steps {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: 0.625rem;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -2451,6 +2751,7 @@ td.success {
     display: grid;
     grid-template-columns: 1.25rem minmax(0, 1fr);
     gap: 0.375rem 0.625rem;
+    align-items: start;
     counter-increment: step;
 
     &::before {
@@ -2460,7 +2761,7 @@ td.success {
       width: 1.25rem;
       height: 1.25rem;
       border-radius: 50%;
-      background: var(--selected);
+      background: var(--well-strong);
       color: var(--muted);
       font-size: 0.75rem;
       font-weight: 600;
@@ -2480,6 +2781,7 @@ td.success {
   padding: 0.25rem 0.25rem 0.25rem 0.75rem;
   border-radius: var(--radius-m);
   background: var(--well);
+  box-shadow: var(--card-ring);
 
   & > code {
     flex: 1;
@@ -2491,13 +2793,16 @@ td.success {
   }
 }
 
-/* The page's own dialog: a question before something that cannot be undone, or why the app refused. */
+.icon-button.copied {
+  color: var(--success-ink);
+}
+
+/* Modal dialogs: confirmation, refusal, and keyboard shortcuts */
 
 .dialog {
-  width: min(26rem, calc(100vw - 2rem));
-  /* The styles' reset zeroes every margin, which pins a modal dialog to the top left. */
+  width: min(27rem, calc(100vw - 2rem));
   margin: auto;
-  padding: 1.25rem;
+  padding: 1.25rem 1.375rem;
   border: 0;
   border-radius: var(--radius-l);
   background: var(--frame);
@@ -2505,13 +2810,25 @@ td.success {
   box-shadow: var(--shadow-float);
 
   &::backdrop {
-    background: rgb(0 0 0 / 32%);
+    background: light-dark(rgb(9 9 11 / 28%), rgb(0 0 0 / 54%));
+    backdrop-filter: blur(4px);
   }
 }
 
-.dialog-message {
-  font-size: 0.875rem;
+.dialog-title {
+  margin: 0;
+  color: var(--color-text-strong);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  letter-spacing: -0.012em;
   line-height: 1.375rem;
+}
+
+.dialog-body {
+  margin: 0.5rem 0 0;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  line-height: 1.3125rem;
   white-space: pre-line;
 }
 
@@ -2520,6 +2837,122 @@ td.success {
   justify-content: flex-end;
   gap: 0.5rem;
   margin-top: 1.25rem;
+}
+
+.shortcuts-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  margin: 0.875rem 0 0;
+  padding: 0;
+  list-style: none;
+
+  & > li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.3125rem 0;
+    border-top: 1px solid var(--line);
+    color: var(--color-text);
+
+    &:first-child {
+      border-top: 0;
+    }
+  }
+}
+
+.shortcut-keys {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  color: var(--faint);
+  font-size: 0.75rem;
+}
+
+/* In-context Output modal: keeps the user's current view and scroll intact behind a spacious sheet. */
+
+.output-dialog {
+  width: min(60rem, calc(100vw - 2.5rem));
+  max-height: min(86dvh, 54rem);
+  padding: 0;
+  overflow: hidden;
+
+  &[open] {
+    display: flex;
+    flex-direction: column;
+  }
+}
+
+.output-dialog-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem 1.25rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.output-dialog-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  min-width: 0;
+}
+
+.output-dialog-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem;
+  margin: 0;
+  color: var(--color-text-strong);
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  line-height: 1.375rem;
+}
+
+.output-dialog-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem 1rem;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.output-dialog-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.output-dialog-content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1rem;
+  min-height: 0;
+  padding: 1rem 1.25rem 1.25rem;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+
+  & > * {
+    flex: none;
+  }
+}
+
+.output-dialog-extras:empty,
+.output-dialog-console:empty {
+  display: none;
+}
+
+.output-dialog .output {
+  min-height: 16rem;
+  max-height: 52dvh;
 }
 
 .spin {
@@ -2532,7 +2965,7 @@ td.success {
   }
 }
 
-/* Motion: what responded and where it came from, short, and none when reduced motion is asked for. */
+/* Motion: short, purposeful, and disabled when reduced motion is requested. */
 @media (prefers-reduced-motion: no-preference) {
   .nav-item,
   .menu-item,
@@ -2541,28 +2974,32 @@ td.success {
   .icon-button,
   .text-button,
   .row-link,
-  .crumb {
+  .attention-item,
+  .crumb,
+  .segment,
+  .page-tab {
     transition:
-      background-color 120ms ease,
-      color 120ms ease;
+      background-color 120ms var(--ease-out),
+      color 120ms var(--ease-out),
+      box-shadow 120ms var(--ease-out),
+      transform 80ms var(--ease-out);
   }
 
-  a.card {
-    transition:
-      background-color 120ms ease,
-      border-color 120ms ease;
+  .text-button:active:not(:disabled) {
+    transform: scale(0.985);
   }
 
   .attention-title .go,
-  .chart-title .go {
+  .chart-title .go,
+  .tile-link .go {
     transition:
-      opacity 140ms ease,
+      opacity 140ms var(--ease-out),
       translate 140ms var(--ease-out);
   }
 
-  /* A new view eases in; live updates of the same view never move. */
-  .page.enter {
-    animation: rise 200ms var(--ease-out);
+  .page.enter,
+  .package-main.enter {
+    animation: rise 180ms var(--ease-out);
   }
 
   .menu:popover-open {
@@ -2612,7 +3049,6 @@ td.success {
   }
 }
 
-/* Touch: controls grow to a fingertip. */
 @media (pointer: coarse) {
   .nav-item,
   .text-button,
@@ -2625,15 +3061,19 @@ td.success {
   }
 }
 
-/* Beside a list of attention items, the running column leaves each too narrow to read below this width. */
+/* Medium screens: 2x2 overview cards, left-aligned wrapped actions. */
 @media (max-width: 72rem) {
-  /* Actions that wrap under the title start at its edge. */
+  .metric-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .page-heading > .page-actions,
   .env-controls {
     justify-content: flex-start;
   }
 }
 
+/* Narrow screens: top chrome with scrollable nav and clean stacked cards. */
 @media (max-width: 48rem) {
   .app {
     grid-template-columns: minmax(0, 1fr);
@@ -2642,40 +3082,45 @@ td.success {
 
   .sidebar {
     gap: 0.5rem;
-    padding-bottom: 0;
+    padding: 0.75rem 0.625rem 0;
   }
 
   .tabs {
     flex-direction: row;
     overflow-x: auto;
     scrollbar-width: none;
+    mask-image: linear-gradient(to right, #000 0%, #000 calc(100% - 1.5rem), transparent 100%);
+    padding-right: 1.5rem;
   }
 
   .tabs .nav-item {
     flex: none;
   }
 
+  .page-tab {
+    padding: 0 0.5625rem 0 0.5rem;
+    gap: 0.3125rem;
+  }
+
   .sidebar-footer {
     position: absolute;
-    top: 0.75rem;
+    top: 0.6875rem;
     right: 0.5rem;
+    padding: 0;
   }
 
   .frame {
     margin: 0.5rem;
+    border-radius: var(--radius-m);
   }
 
   .page {
-    gap: 1.75rem;
+    gap: 1.5rem;
     padding: 1.25rem 1rem 2rem;
   }
 
-  .page-heading {
-    flex-wrap: wrap;
-  }
-
-  .page-actions {
-    justify-content: flex-start;
+  .metric-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .facts {
@@ -2697,7 +3142,7 @@ td.success {
   }
 
   .track-line {
-    min-width: 4rem;
+    min-width: 3.5rem;
   }
 
   .check-list {
@@ -2736,7 +3181,6 @@ td.success {
     display: none;
   }
 
-  /* The command shares a line with its actions; what it does and how it last went wrap under it at full width. */
   .check-list.marked {
     grid-template-columns: auto minmax(0, 1fr) auto;
 
@@ -2793,8 +3237,20 @@ td.success {
     }
   }
 
-  /* The first column stays narrow enough that the status columns start on screen; the table scrolls for the rest. */
   .cell-main {
     max-width: 14rem;
+  }
+}
+
+@media (max-width: 30rem) {
+  .release-track {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.625rem;
+  }
+
+  .track-line {
+    width: 100%;
+    max-width: none;
   }
 }

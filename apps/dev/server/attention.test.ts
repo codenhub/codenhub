@@ -25,7 +25,7 @@ describe("findAttention", () => {
       target: { kind: "package", package: "@codenhub/error" },
       worktree: "/repo",
     });
-    expect(items[0]?.detail).toContain("3 commit(s) since 0.4.0, version not raised");
+    expect(items[0]?.detail).toContain("3 commits since 0.4.0, version not raised");
   });
 
   it("leaves out a package whose version was already raised", () => {
@@ -67,7 +67,10 @@ describe("findAttention", () => {
     const behind = packageInfo({ translations: { count: 2, stale: ["README.es.md"], unsourced: [] } });
 
     expect(findIn([worktree({ isMain: false, packages: [behind] })])).toEqual([
-      expect.objectContaining({ detail: expect.stringContaining("1 of 2 translation(s)"), severity: "warning" }),
+      expect.objectContaining({
+        detail: expect.stringContaining("1 of 2 translations no longer matches English"),
+        severity: "warning",
+      }),
     ]);
   });
 });
@@ -176,8 +179,7 @@ describe("findAttention on servers", () => {
   it("warns about a server running from a worktree that no longer exists", () => {
     expect(findAttentionIn(listed([server({ pid: 77, ports: [5185, 5186], worktree: "/gone" })]))).toEqual([
       {
-        detail:
-          "It runs from /gone, which is no longer a worktree here, so no branch is using it. Stop it from the Servers page to free port 5185, 5186.",
+        detail: "Running from /gone, which is no longer a worktree here. Stop it to free ports 5185, 5186.",
         id: "server:77",
         severity: "warning",
         target: { kind: "server", pid: 77 },
@@ -199,8 +201,7 @@ describe("findAttention on servers", () => {
 
     expect(findAttentionIn(listed([found]))).toEqual([
       expect.objectContaining({
-        detail:
-          "It runs from /gone, which is no longer a worktree here, so no branch is using it. Stop it from the Servers page.",
+        detail: "Running from /gone, which is no longer a worktree here. Stop it.",
         title: "node astro.js dev is left running from a removed worktree",
       }),
     ]);

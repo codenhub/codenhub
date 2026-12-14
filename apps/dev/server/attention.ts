@@ -110,8 +110,11 @@ export function findAttention(state: Omit<AppState, "attention">, outcomes: read
       }
       const behind = (info.translations?.stale.length ?? 0) + (info.translations?.unsourced.length ?? 0);
       if (behind > 0) {
+        const total = info.translations?.count ?? behind;
+        const unit = total === 1 ? "translation" : "translations";
+        const verb = behind === 1 ? "no longer matches" : "no longer match";
         items.push({
-          detail: `${behind} of ${info.translations?.count} translation(s) no longer match their English, and block its next release until updated.`,
+          detail: `${behind} of ${total} ${unit} ${verb} English, blocking the next release until updated.`,
           id: `${worktree.path}:${info.package}:translations`,
           severity: "warning",
           target: { kind: "package", package: info.package },
@@ -127,8 +130,9 @@ export function findAttention(state: Omit<AppState, "attention">, outcomes: read
         release.commitsSince > 0 &&
         !release.isVersionRaised
       ) {
+        const commits = `${release.commitsSince} ${release.commitsSince === 1 ? "commit" : "commits"}`;
         items.push({
-          detail: `${release.commitsSince} commit(s) since ${released(release.tag)}, version not raised. Release it, or leave it if the changes don't reach consumers.`,
+          detail: `${commits} since ${released(release.tag)}, version not raised. Release it, or leave it if the changes don't reach consumers.`,
           id: `${worktree.path}:${info.package}:unreleased`,
           severity: "warning",
           target: { kind: "package", package: info.package },
@@ -185,10 +189,13 @@ function leftoverServers(servers: readonly Server[], worktrees: readonly Worktre
     }
     const name =
       server.package !== null && server.script !== null ? `${server.package} › ${server.script}` : server.command;
-    const port = server.ports.length === 0 ? "" : ` to free port ${server.ports.join(", ")}`;
+    const port =
+      server.ports.length === 0
+        ? ""
+        : ` to free ${server.ports.length === 1 ? "port" : "ports"} ${server.ports.join(", ")}`;
     return [
       {
-        detail: `It runs from ${server.worktree}, which is no longer a worktree here, so no branch is using it. Stop it from the Servers page${port}.`,
+        detail: `Running from ${server.worktree}, which is no longer a worktree here. Stop it${port}.`,
         id: `server:${server.pid}`,
         severity: "warning",
         target: { kind: "server", pid: server.pid },

@@ -57,6 +57,64 @@ describe("createEventReader", () => {
     const output = JSON.stringify({ event: "output", schemaVersion: 1, stream: "stderr", text: "a\nb" });
     expect(read(`${output}\n`)).toEqual(['output - "a\\nb"']);
   });
+
+  it("tracks format, lint, and check steps during a verify run from step logs and verify summary", () => {
+    const steps: StepEvent[] = [];
+    let tick = 1_000;
+    const reader = createEventReader(
+      {
+        onOutput: () => {},
+        onStep: (event) => steps.push(event),
+        onText: () => {},
+      },
+      { now: () => (tick += 250), verifyPackages: ["@codenhub/styles"] },
+    );
+    const lines = [
+      { event: "log", level: "step", schemaVersion: 1, text: "verify › format" },
+      { event: "log", level: "step", schemaVersion: 1, text: "verify › lint" },
+      { event: "log", level: "step", schemaVersion: 1, text: "verify › build" },
+      { event: "package-start", package: "@codenhub/styles", schemaVersion: 1, script: "build" },
+      {
+        durationMs: 800,
+        event: "package-end",
+        package: "@codenhub/styles",
+        schemaVersion: 1,
+        script: "build",
+        status: "passed",
+      },
+      { event: "log", level: "step", schemaVersion: 1, text: "verify › check" },
+      { event: "log", level: "step", schemaVersion: 1, text: "verify" },
+      {
+        event: "summary",
+        rows: [
+          { detail: "420ms", label: "format", status: "passed" },
+          { detail: "1.2s", label: "lint", status: "passed" },
+          { detail: "0.8s", label: "build", status: "passed" },
+          { detail: 'no selected package defines "test:browser"', label: "test:browser", status: "skipped" },
+          { detail: "1.5s", label: "check", status: "failed" },
+        ],
+        schemaVersion: 1,
+      },
+    ];
+    for (const line of lines) {
+      reader.push(`${JSON.stringify(line)}\n`);
+    }
+    reader.end();
+
+    expect(steps).toEqual([
+      { event: "package-start", package: "@codenhub/styles", script: "format" },
+      { durationMs: 250, event: "package-end", package: "@codenhub/styles", script: "format", status: "passed" },
+      { event: "package-start", package: "@codenhub/styles", script: "lint" },
+      { durationMs: 250, event: "package-end", package: "@codenhub/styles", script: "lint", status: "passed" },
+      { event: "package-start", package: "@codenhub/styles", script: "build" },
+      { durationMs: 800, event: "package-end", package: "@codenhub/styles", script: "build", status: "passed" },
+      { event: "package-start", package: "@codenhub/styles", script: "check" },
+      { durationMs: 420, event: "package-end", package: "@codenhub/styles", script: "format", status: "passed" },
+      { durationMs: 1200, event: "package-end", package: "@codenhub/styles", script: "lint", status: "passed" },
+      { durationMs: 0, event: "package-end", package: "@codenhub/styles", script: "test:browser", status: "skipped" },
+      { durationMs: 1500, event: "package-end", package: "@codenhub/styles", script: "check", status: "failed" },
+    ]);
+  });
 });
 
 describe("applyStep", () => {
