@@ -23,7 +23,44 @@ A design system's classes are meant to be combined: a save button is `btn primar
 
 `frisket` replaces the rule with the rules of `btn`, `primary`, `soft`, and `sm`, in that order, with `.btn-save` wherever they had their own class. The page gets the same styles as `class="btn primary soft sm"`, and every rule stays in the `@layer` its source put it in, so `.btn-save` weighs what the four classes weigh together.
 
-The classes come from your sources: a source that offers them gives `frisket` their rules, as [Writing a source](writing-a-source.md#composename-optional) describes. `css(file)` offers none, since a stylesheet alone does not say which of its rules belong to which class. Check a package's own documentation for whether its source composes.
+The classes come from your sources: a source that offers them gives `frisket` their rules, as [Writing a source](writing-a-source.md#composename-optional) describes. A `css(file)` source offers the classes of its stylesheet, as [A plain stylesheet](#a-plain-stylesheet) describes. Check a package's own documentation for whether its source composes.
+
+## A plain stylesheet
+
+A project on Bootstrap, or on a stylesheet of its own, lists it as a source and composes its classes the same way:
+
+```js
+// frisket.config.js
+export default { sources: [css("node_modules/bootstrap/dist/css/bootstrap.css")] };
+```
+
+```css
+/* src/app.css */
+.btn-save {
+  @compose btn btn-primary btn-sm;
+}
+```
+
+A stylesheet does not say which of its rules belong to which class, so `css(file)` gives every rule whose selector names the class anywhere but inside `:not()`, with `.btn-save` in its place, inside the same `@media`, `@supports`, `@container`, `@layer`, and `@scope` blocks:
+
+| In `bootstrap.css`                                       | In your stylesheet                   |
+| -------------------------------------------------------- | ------------------------------------ |
+| `.btn:hover`                                             | `.btn-save:hover`                    |
+| `.btn-check:checked + .btn`                              | `.btn-check:checked + .btn-save`     |
+| `.btn, .link` or `:is(.btn, .link)`                      | `.btn-save` or `:is(.btn-save)`      |
+| `.btn:not(.btn:disabled)`                                | `.btn-save:not(.btn-save:disabled)`  |
+| `@scope (.btn) { .icon { … } }`                          | `@scope (.btn-save) { .icon { … } }` |
+| `.card:not(.btn)`, or `.btn` only nested in another rule | nothing: the rule is not `btn`'s     |
+
+The whole stylesheet is read, so a class no page names composes too. A relative `url()` in a composed rule is rewritten to reach the same file from your stylesheet, as for the stylesheet's own copy; on Vite, which has resolved your stylesheet's paths before `@compose` is expanded, such a path is not resolved again and breaks in the build, so write a path from the root or a full URL there. What a composed rule reads, a custom property, keyframes, or a font, stays under [`dropUnreferenced`](configuration.md#dropunreferenced).
+
+Where the result differs from writing the classes in your markup, write the rule by hand, or keep the class in the markup:
+
+- **A selector that needs two of the classes on one element.** `.btn-outline.btn-primary` becomes `.btn-outline.btn-save` and `.btn-save.btn-primary`, and an element with `btn-save` alone matches neither.
+- **A selector that names the class twice.** `.btn + .btn` becomes `.btn-save + .btn-save`: a saved button after a plain `.btn` does not match it.
+- **Two classes that set the same property.** The class `@compose` names last wins, while in markup the rule later in the stylesheet wins. Name the classes in the order the stylesheet defines them.
+- **An `:is()` that loses its most specific selector.** `:is(.btn, #nav a)` weighs an id; its copy `:is(.btn-save)` weighs a class.
+- **A rule in an unnamed `@layer { }`.** Its copy lands in a new layer of its own, after every layer declared so far.
 
 ## What a rule may hold
 
