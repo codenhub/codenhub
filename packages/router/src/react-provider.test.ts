@@ -1043,7 +1043,7 @@ describe("server rendering", () => {
     const scripts = routerScripts(html);
     expect(scripts.map(({ entry }) => entry.t)).toEqual(["state", "load"]);
     expect(scripts.every(({ attributes }) => attributes.includes('nonce="n0nce"'))).toBe(true);
-    expect([...html.matchAll(/<script\b[^>]*>/g)].every(([tag]) => tag.includes('nonce="n0nce"'))).toBe(true);
+    expect([...html.matchAll(/<script\b[^>]*>/gi)].every(([tag]) => tag.includes('nonce="n0nce"'))).toBe(true);
     expect(scripts[1]?.entry.result).toEqual({ ok: true, value: '"my notes"' });
     expect(html).toContain("my notes");
   });
