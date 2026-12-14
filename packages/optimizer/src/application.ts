@@ -4,6 +4,7 @@ import { rolldown, type OutputChunk, type Plugin } from "rolldown";
 
 import { measureCode } from "./analysis.ts";
 import { isExternal, resolution } from "./bundle.ts";
+import { duplicates } from "./duplicates.ts";
 import type { Project } from "./report.ts";
 import { planSpecialization } from "./specialize.ts";
 import { planVariants } from "./splits.ts";
@@ -11,6 +12,7 @@ import { planVariants } from "./splits.ts";
 export interface Application {
   id: string;
   file: string;
+  compileSchemas?: boolean;
 }
 
 export async function bundleApplication(input: string, project: Project, plugins: Plugin[] = []) {
@@ -175,12 +177,31 @@ export async function analyzeApplication(app: Application, baseline: Project, wo
     if (plan) {
       const sizes = summarize(await bundleApplication(app.file, working, [plan.plugin]));
       if (plan.calls.length) {
-        candidates.push({ kind: "specialize", calls: plan.calls.sort(), sizes, delta: delta(after, sizes) });
+        // The combined candidate reuses the plugin, which records a second set of calls.
+        candidates.push({ kind: "specialize", calls: plan.calls.slice().sort(), sizes, delta: delta(after, sizes) });
+      }
+    }
+    if (app.compileSchemas) {
+      const { planSchemaCompilation } = await import("./schema-experiment.ts");
+      const schema = await planSchemaCompilation(validation.file);
+      if (schema) {
+        const plugins = plan ? [plan.plugin, schema.plugin] : [schema.plugin];
+        const sizes = summarize(await bundleApplication(app.file, working, plugins));
+        if (schema.calls.length) {
+          candidates.push({ kind: "compile-schema", calls: schema.calls.sort(), sizes, delta: delta(after, sizes) });
+        }
       }
     }
   }
   candidates.sort(
     (a, b) => a.delta.initial.minified - b.delta.initial.minified || a.delta.total.minified - b.delta.total.minified,
   );
-  return { id: app.id, baseline: before, working: after, delta: delta(before, after), candidates };
+  return {
+    id: app.id,
+    baseline: before,
+    working: after,
+    delta: delta(before, after),
+    duplicates: { baseline: duplicates(original, baseline), working: duplicates(current, working) },
+    candidates,
+  };
 }

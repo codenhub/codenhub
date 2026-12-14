@@ -59,6 +59,10 @@ function render(context: CommandContext, report: Awaited<ReturnType<typeof optim
     reporter.info(`App ${app.id} (shared included in total)`);
     reporter.info(`  Base      ${format(app.baseline)}`);
     reporter.info(`  Working   ${format(app.working)}`);
+    for (const group of app.duplicates.working.groups) {
+      const labels = group.copies.map((copy) => copy.package + (copy.version ? "@" + copy.version : ""));
+      reporter.info(`  Possible duplication in ${labels.join(", ")} (estimated ${group.extra} minified B)`);
+    }
     for (const candidate of app.candidates) {
       const detail = candidate.calls ? candidate.calls.length + " calls" : candidate.file;
       reporter.info(`  ${candidate.kind} (${detail}, unverified)  ${format(candidate.sizes)}`);
@@ -103,6 +107,9 @@ function render(context: CommandContext, report: Awaited<ReturnType<typeof optim
         }
       }
     }
+    if (entry.timingPeers.length) {
+      reporter.info(`  Timings include installed peers excluded from sizes: ${entry.timingPeers.join(", ")}`);
+    }
     for (const { timing, label } of [entry, ...entry.candidates].flatMap((item) =>
       item.timings.map((timing) => ({ timing, label: "kind" in item ? item.kind + " " + item.file : "working" })),
     )) {
@@ -118,11 +125,14 @@ function render(context: CommandContext, report: Awaited<ReturnType<typeof optim
         );
         if (memory.before || memory.after) {
           const bytes = (n: number | null | undefined) => (n === null || n === undefined ? "unavailable" : n + " B");
-          const usage = (key: "peakRssBytes" | "retainedHeapBytes") =>
+          const usage = (key: "peakRssBytes" | "retainedHeapBytes" | "allocatedBytesPerCall") =>
             bytes(memory.before?.[key]) + (after ? " -> " + bytes(memory.after?.[key]) : "");
           reporter.info(
             `    Separate probe · peak process RSS ${usage("peakRssBytes")}, retained heap change ${usage("retainedHeapBytes")}`,
           );
+          if ([memory.before, memory.after].some((item) => typeof item?.allocatedBytesPerCall === "number")) {
+            reporter.info(`    Allocated per steady call ${usage("allocatedBytesPerCall")}`);
+          }
         } else {
           reporter.info("    Memory unavailable.");
         }
@@ -161,11 +171,12 @@ export function createOptimizeCommand(): CommandDefinition {
   return {
     name: "optimize",
     summary: "Compare consumer and application bundles with isolated optimizations.",
-    usage: "hub optimize [targets...] [--base=<ref>] [--app=<entry>] [--browser] [--json]",
+    usage: "hub optimize [targets...] [--base=<ref>] [--app=<entry>] [--compile-schemas] [--browser] [--json]",
     supportsJson: true,
     async run(context) {
       const { options, workspace, reporter } = context;
       const browser = context.passthrough.includes("--browser");
+      const compileSchemas = context.passthrough.includes("--compile-schemas");
       const apps = context.passthrough.filter((arg) => arg === "--app" || arg.startsWith("--app="));
       const custom = apps[0]?.slice("--app=".length);
       if (apps.length && (!custom?.trim() || apps.length > 1)) {
@@ -214,10 +225,11 @@ export function createOptimizeCommand(): CommandDefinition {
               const working = project(after, imports);
               working.applications = Object.entries(config?.applications ?? {}).map(([id, entry]) => ({
                 id,
+                compileSchemas,
                 file: resolve(after.directory, entry),
               }));
               if (custom) {
-                working.applications.push({ id: "custom", file: resolve(workspace.root, custom) });
+                working.applications.push({ id: "custom", file: resolve(workspace.root, custom), compileSchemas });
               }
               if (browser && !workloads?.fixtures.length) {
                 throw new BuildError("Browser measurements require fixtures in optimize.mjs.");
