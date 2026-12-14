@@ -1,38 +1,148 @@
 import { createBlocking } from "./blocking";
 import { isEqual } from "./equal";
-import { RouterError } from "./errors";
+import { invalidRoute, invalidTargetError, noNavigation, RouterError } from "./errors";
+import { runGuards } from "./guards";
+import {
+  decodeOutcome,
+  drainQueue,
+  jsonSerializer,
+  type EncodedSlotReads,
+  type HydrationQueue,
+  type LoadEntry,
+  type StateEntry,
+} from "./hydration";
+import { createInspector, now, report, type GuardReason, type Inspector } from "./inspect";
+import {
+  codecOf,
+  setInternals,
+  URLS,
+  type BranchMatch,
+  type ChainRequest,
+  type GuardBook,
+  type HookInputs,
+  type Level,
+  type LoadCache,
+  type LoadMode,
+  type RenderSnapshot,
+  type RouterInternals,
+  type SeededSlot,
+  type SlotOutcome,
+  type SlotReads,
+  type SlotView,
+} from "./internal";
 import { createLoadCache } from "./loads";
-import { compileRoutes, type BranchMatch, type Level } from "./match";
-import { buildPathname, parsePattern } from "./pattern";
-import { Redirect, type TargetInput } from "./route";
+import { compileRoutes } from "./match";
+import { buildPathname, paramNames, parsePattern } from "./pattern";
+import { isNotFound, Redirect, type TargetInput } from "./route";
 import { appendSearch, omitDefaults, parseSearch, readSearch } from "./search";
+import { decodeReads, encodeReads } from "./tracking";
 import type {
   AnyRoute,
-  BlockedNavigation,
   CreateRouterOptions,
+  HookContext,
+  LoadResult,
   NavigationKind,
   RegisteredContext,
-  RouteContext,
   RouteHooks,
   RouteMatch,
   Router,
   RouterListener,
   RouterLocation,
+  RouterNavigation,
   RouterState,
+  RouteView,
 } from "./types";
 
-export { Redirect, redirect, route } from "./route";
+export { group, Redirect, redirect, route } from "./route";
+
+interface Selection {
+  readonly found: BranchMatch;
+  readonly book: GuardBook;
+  readonly skip: readonly number[];
+}
+
+interface Page extends Selection, RouteView {
+  // Kept only with the live background, never in the entry's serialized state.
+  readonly opener?: Element | null;
+}
+
+interface Run {
+  readonly id: number;
+  readonly signal: AbortSignal;
+  readonly url: URL;
+  abort(): void;
+}
+
+interface Command {
+  readonly mode: LoadMode;
+  readonly formData?: FormData | null;
+  readonly redirects?: number;
+  intercepted?: boolean;
+  // The first navigation is aborted by its redirect. Forward failures down the chain to its caller.
+  redirected?: Promise<boolean>;
+}
+
+interface EntryState {
+  readonly "~router": { readonly background: { readonly href: string; readonly key: string } };
+  readonly state: unknown;
+}
+
+type Action = RenderSnapshot["action"];
+const emptyState = (): RouterState => ({ location: null, matches: [], pending: null, background: null, blocked: null });
+const emptyBranch: BranchMatch = { levels: [], params: {} };
+const selection = (found: BranchMatch): Selection => ({ found, book: { records: [] }, skip: [] });
+const hasGuard = (levels: readonly Level[]): boolean => levels.some((level) => hooksOf(level).guard !== undefined);
+const actionIndex = (found: BranchMatch): number =>
+  found.levels.findLastIndex((level) => hooksOf(level).action !== undefined);
+const throwIfAborted = (signal: AbortSignal): void => signal.throwIfAborted();
+const hasDocument = (): boolean => typeof document !== "undefined";
+const envelope = (state: unknown): EntryState | null => {
+  const value = state as EntryState | null;
+  const background = value?.["~router"]?.background;
+  return typeof background?.href === "string" && typeof background.key === "string" ? value : null;
+};
+
+const statusOf = (status: LoadResult["status"], results: readonly (SlotOutcome | null)[]): LoadResult["status"] => {
+  for (const outcome of results) {
+    if (outcome && !outcome.ok) {
+      if (!isNotFound(outcome.error)) {
+        return 500;
+      }
+      if (status !== 500) {
+        status = 404;
+      }
+    }
+  }
+  return status;
+};
 
 // A pathname as matching reads it: without a trailing slash, so `/users/` and `/users` are the same page.
 const appPath = (pathname: string): string => (pathname.length > 1 ? pathname.replace(/\/$/, "") : pathname);
 
 // The base URL `match()` parses an app-local path against; any origin works, since only the path is read.
-const LOCAL_ORIGIN = "http://router.invalid";
+const LOCAL_ORIGIN = "http://localhost";
 
 const hooksOf = (level: Level): RouteHooks => level.route.options as RouteHooks;
 
 // A URL without its fragment: a fragment change stays on the same page.
 const pageOf = (url: URL): string => url.origin + url.pathname + url.search;
+
+const makeLocation = (url: URL, pathname: string, state: unknown, key: string): RouterLocation => ({
+  url,
+  pathname,
+  searchParams: url.searchParams,
+  hash: url.hash,
+  state: state as RouterLocation["state"],
+  key,
+});
+
+const searchOf = (found: BranchMatch, index: number, location: RouterLocation): object =>
+  parseSearch(found.levels.slice(0, index + 1), location.searchParams);
+
+const decodeSlotReads = (entry: EncodedSlotReads): SlotReads => ({
+  reads: decodeReads(entry.reads),
+  readsParent: entry.readsParent,
+});
 
 const normalizeBasePath = (basePath: string): string => {
   if (basePath === "" || basePath === "/") {
@@ -40,10 +150,9 @@ const normalizeBasePath = (basePath: string): string => {
   }
   // One trailing slash after a segment is allowed, as bundlers spell a base, such as Vite's
   // `import.meta.env.BASE_URL`; `//` and `/app//` keep theirs and fail as empty segments.
-  const trimmed = /[^/]\/$/.test(basePath) ? basePath.slice(0, -1) : basePath;
-  const segments = parsePattern(trimmed);
-  if (segments.some((segment) => segment.kind !== "static")) {
-    throw new RouterError("router.invalid_route", `basePath "${basePath}" may only hold static segments.`);
+  const trimmed = basePath.replace(/([^/])\/$/, "$1");
+  if (parsePattern(trimmed).some((segment) => segment.kind !== "static")) {
+    throw invalidRoute(`basePath "${basePath}" may only hold static segments.`);
   }
   // Compared with `URL.pathname`, so spelled as the URL parser spells it, such as `/café` as `/caf%C3%A9`.
   // A static segment cannot hold `%`, so nothing gets encoded twice.
@@ -56,7 +165,7 @@ const parseTarget = (to: string): ReturnType<typeof parsePattern> => {
     return parsePattern(to);
   } catch (error) {
     if (error instanceof RouterError) {
-      throw new RouterError("router.invalid_target", error.message);
+      throw invalidTargetError(error.message);
     }
     throw error;
   }
@@ -69,17 +178,26 @@ const knownSearch = new WeakMap<RouteMatch, object>();
 // How a navigation moved through the history, from the index of the entry it left to the one it reached.
 const kindOf = (type: NavigationType, from: number, to: number): NavigationKind | undefined =>
   type === "traverse"
-    ? to < from
-      ? "back"
-      : "forward"
-    : type === "replace"
-      ? "replace"
-      : type === "push"
-        ? "push"
-        : undefined;
+    ? from < 0 || to < 0
+      ? undefined
+      : to < from
+        ? "back"
+        : "forward"
+    : type === "reload"
+      ? undefined
+      : type;
 
 const isAbortError = (error: unknown): boolean =>
   typeof error === "object" && error !== null && (error as { name?: unknown }).name === "AbortError";
+
+/** Reports an error from a hook or notification that has no caller to await it. */
+const observe = async (task: Promise<unknown>): Promise<void> => {
+  try {
+    await task;
+  } catch (error) {
+    report(error);
+  }
+};
 
 const settle = async (result: NavigationResult): Promise<boolean> => {
   try {
@@ -93,6 +211,8 @@ const settle = async (result: NavigationResult): Promise<boolean> => {
     throw error;
   }
 };
+
+let nextStream = 0;
 
 /**
  * Creates a router for a route tree. Creating it has no side effects; call `start()` to handle navigations,
@@ -111,32 +231,68 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
 ): Router<Routes> {
   const basePath = normalizeBasePath(options.basePath ?? "");
   const table = compileRoutes(options.routes);
-  const getNavigation = (): Navigation | undefined =>
-    options.navigation ?? (globalThis as { navigation?: Navigation }).navigation;
+  const hasGuards = hasGuard(table.levels);
 
+  const serialize = options.serialize ?? jsonSerializer;
   const listeners = new Set<RouterListener>();
-  let state: RouterState = { location: null, matches: [], blocked: null };
+  const events = createInspector();
+  let state = emptyState();
+  let shown: Page | null = null;
+  let background: Page | null = null;
+  let shownId: string | null = null;
+  let render: RenderSnapshot | null = null;
+  let server: Run | null = null;
+  let entering: Run | null = null;
+  let nextId = 0;
   let starts = 0;
-  // The URL of the navigation being intercepted, whose handler sets the state, so the entry change it
-  // causes does not set it a second time without waiting for listeners.
+  let generation = 0;
+  let attached: RouterNavigation | null = null;
+  let shim: RouterNavigation | null = null;
+  let pendingShim: Promise<RouterNavigation> | null = null;
   let interceptedUrl: string | null = null;
-  // The page, a URL without its fragment, whose guards let it through, so its routes may show.
-  let allowed: string | null = null;
-  // Whether the state hides the routes of its URL until their guards answer.
-  let isHidden = false;
-  // The entry whose hooks are running, aborted when another starts.
-  let entering: AbortController | null = null;
-  // The `info` of each reload `reload()` started, and of its replay past the blockers: the router handles those
-  // in the document, while the browser's own reload, such as the user pressing F5, loads the page again.
-  const softReloads = new WeakSet<object>();
-  // The key of the history entry whose page the state shows, and its id, which a replace changes.
-  let shownKey: string | undefined;
-  let shownId: string | undefined;
+  let hydrated = false;
+  let triedHydration = false;
+  let detachQueue: (() => void) | undefined;
+  const streaming = new Map<number, SlotView>();
+  const stopStream = (): void => {
+    detachQueue?.();
+    detachQueue = undefined;
+    streaming.clear();
+  };
+  const commands = new WeakMap<object, Command>();
+  const newRun = (url: URL): Run => {
+    const controller = new AbortController();
+    return { url, signal: controller.signal, id: ++nextId, abort: () => controller.abort() };
+  };
 
-  // The state of the current history entry, which the location of the page on screen carries.
-  const entryState = (): unknown => getNavigation()?.currentEntry?.getState();
+  const navigationOf = (): RouterNavigation | null =>
+    options.navigation ?? shim ?? (hasDocument() ? (globalThis.navigation ?? null) : null);
+  const activeNavigation = (): RouterNavigation | null => (server ? null : navigationOf());
+  const entryOf = (navigation: RouterNavigation | null = navigationOf()) => navigation?.currentEntry;
+  const resolveNavigation = (): RouterNavigation | Promise<RouterNavigation> | null => {
+    const navigation = navigationOf();
+    if (navigation || !hasDocument() || typeof history === "undefined") {
+      return navigation;
+    }
+    pendingShim ??= (async () => {
+      const { createHistoryNavigation } = await import("./history-navigation");
+      shim = createHistoryNavigation();
+      return shim;
+    })();
+    return pendingShim;
+  };
 
-  const toLocation = (url: URL, state?: unknown): RouterLocation | null => {
+  const currentUrl = (): URL | null => {
+    if (server) {
+      return server.url;
+    }
+    const href = entryOf()?.url ?? (hasDocument() ? globalThis.location?.href : null);
+    return href ? new URL(href) : null;
+  };
+  const baseUrl = (): URL => currentUrl() ?? new URL(LOCAL_ORIGIN);
+  const codec = () => codecOf(activeNavigation(), currentUrl()?.href ?? LOCAL_ORIGIN);
+
+  const toLocation = (url: URL, entryState?: unknown, key = ""): RouterLocation | null => {
     let pathname = url.pathname;
     if (basePath !== "") {
       if (pathname === basePath) {
@@ -147,55 +303,114 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
         return null;
       }
     }
-    return { url, pathname, searchParams: url.searchParams, hash: url.hash, state };
+    const wrapper = envelope(entryState);
+    return makeLocation(url, pathname, wrapper ? wrapper.state : entryState, key);
   };
+
+  const inputsOf = (location: RouterLocation, found: BranchMatch, index: number): HookInputs => ({
+    params: found.params,
+    location,
+    search: () => searchOf(found, index, location),
+  });
 
   const contextOf = (
     location: RouterLocation,
     found: BranchMatch,
     index: number,
     signal: AbortSignal,
-  ): RouteContext => ({
+  ): HookContext => ({
     location,
     params: found.params,
     signal,
     context: options.context,
     get search() {
-      return parseSearch(found.levels.slice(0, index + 1), location.searchParams);
+      return searchOf(found, index, location);
     },
   });
 
-  const loads = createLoadCache(table, contextOf);
+  // Only schedule inspection work when a subscriber is present. Several slots can settle in the same turn.
+  let queued = false;
+  const changed = (): void => {
+    if (!queued && events.has()) {
+      queued = true;
+      queueMicrotask(() => {
+        queued = false;
+        if (events.has()) {
+          events.emit(snapshot());
+        }
+      });
+    }
+  };
+  const inspector: Inspector = {
+    ...events,
+    emit(event) {
+      events.emit(event);
+      if (event.type.startsWith("load-") || event.type.startsWith("cache-")) {
+        changed();
+      }
+    },
+  };
+  const cache = (): LoadCache => createLoadCache(table, contextOf, inspector);
+  let loads = cache();
+  const snapshot: RouterInternals["snapshot"] = () => {
+    const time = now();
+    return {
+      type: "snapshot",
+      time,
+      navigation: entering?.id ?? server?.id ?? 0,
+      state,
+      slots: loads.slots().map(({ slot, where, key }) => {
+        const settled = slot.settledAt();
+        return {
+          slot: slot.id,
+          level: slot.level,
+          pattern: table.levels[slot.level]?.pattern ?? "",
+          page: slot.page,
+          where,
+          status: slot.status(),
+          age: settled === null ? null : Math.max(0, time - settled),
+          key,
+        };
+      }),
+      guards: [shown, background].flatMap(
+        (page) =>
+          page?.book.records.map(({ level, reads }) => ({
+            level,
+            pattern: table.levels[level]?.pattern ?? "",
+            reads: encodeReads(reads),
+          })) ?? [],
+      ),
+    };
+  };
 
-  // `previous` is the chain shown before: values equal to its own are returned as its objects, so code
-  // that depends on them, such as a React effect, runs again only when they change.
+  // A framework may still be rendering an earlier selection, including a guard's fall-through branch.
+  const branches = new WeakMap<readonly RouteMatch[], BranchMatch>();
   const toMatches = (
-    found: BranchMatch | null,
+    found: BranchMatch,
+    owner: LoadCache,
     location: RouterLocation,
     previous: readonly RouteMatch[] = [],
-    isRefresh = false,
-    restored?: Parameters<typeof loads.slotFor>[5],
+    action: Action = null,
   ): readonly RouteMatch[] => {
-    if (found === null) {
-      return [];
-    }
     const { searchParams } = location;
     const before = previous[0]?.params;
-    const params = before !== undefined && isEqual(before, found.params) ? before : found.params;
+    const params = before && isEqual(before, found.params) ? before : found.params;
+    // Capture only parsed values. Retaining previous matches in the lazy getter would keep every past page alive.
+    const priorSearch = previous.map((match, index) =>
+      match.pattern === found.levels[index]?.pattern ? knownSearch.get(match) : undefined,
+    );
     const searches: object[] = [];
     // Each level's search merges its parents', computed on first read so an error reaches the reader.
     const searchAt = (index: number): object => {
       for (let level = searches.length; level <= index; level += 1) {
         const current = found.levels[level];
         const search = { ...searches[level - 1], ...(current === undefined ? {} : readSearch(current, searchParams)) };
-        const shown = previous[level];
-        const old =
-          shown !== undefined && shown.pattern === found.levels[level]?.pattern ? knownSearch.get(shown) : undefined;
-        searches.push(old !== undefined && isEqual(old, search) ? old : search);
+        const old = priorSearch[level];
+        searches.push(old && isEqual(old, search) ? old : search);
       }
       return searches[index] ?? {};
     };
-    return found.levels.map((level, index) => {
+    const matches = found.levels.map((level, index) => {
       const match = {
         route: level.route,
         pattern: level.pattern,
@@ -206,22 +421,43 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
           return search;
         },
         get data() {
-          return loads.read(match);
+          return owner.read(match);
+        },
+        get action() {
+          if (!action || level.id !== action.level) {
+            return undefined;
+          }
+          if (!action.outcome.ok) {
+            throw action.outcome.error;
+          }
+          return action.outcome.value;
         },
       } as RouteMatch;
-      const shown = previous[index];
-      const isSame = shown?.pattern === level.pattern;
-      const known = isSame ? knownSearch.get(shown) : undefined;
-      if (known !== undefined) {
+      const known = priorSearch[index];
+      if (known) {
         knownSearch.set(match, known);
-      }
-      const slot = loads.slotFor(location, found, index, isSame ? shown : undefined, isRefresh, restored);
-      if (slot !== undefined) {
-        loads.bind(match, slot);
       }
       return match;
     });
+    branches.set(matches, found);
+    return matches;
   };
+
+  const requestFor = (page: Page, mode: LoadMode, navigation: number): ChainRequest => ({
+    location: page.location,
+    matches: page.matches,
+    found: page.found,
+    mode,
+    navigation,
+  });
+
+  const pageFor = (location: RouterLocation, selected: Selection, previous?: Page | null, action?: Action): Page => ({
+    location,
+    ...selected,
+    matches: toMatches(selected.found, loads, location, previous?.matches, action),
+  });
+
+  const held = (): readonly RouteMatch[] => (background ? [...state.matches, ...background.matches] : state.matches);
 
   // How the current state was reached. A listener that navigates makes a newer state before the later listeners
   // are called, so each reads the state and its kind as they are when it is called, never a mismatched pair.
@@ -230,287 +466,156 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
   // Calls every listener now; a throw becomes a rejection, so one failing listener does not skip the rest.
   const notify = (kind?: NavigationKind): Promise<unknown> => {
     stateKind = kind;
-    return Promise.all([...listeners].map(async (listener) => listener(state, stateKind)));
+    // A listener an earlier one removed is skipped, as the DOM does.
+    return Promise.all([...listeners].map(async (listener) => listeners.has(listener) && listener(state, stateKind)));
   };
 
-  // For a notification nothing awaits, report a failure as an uncaught error would be.
-  const report = async (pending: Promise<unknown>): Promise<void> => {
-    try {
-      await pending;
-    } catch (error) {
-      globalThis.reportError(error);
-    }
+  const publish = (patch?: Partial<RouterState>): void => {
+    state = { ...state, ...patch };
+    void observe(notify());
   };
+  const blocking = createBlocking({
+    blocked: () => state.blocked,
+    setBlocked: (blocked) => publish({ blocked }),
+  });
 
-  const setBlocked = (blocked: BlockedNavigation | null): void => {
-    state = { ...state, blocked };
-    void report(notify());
-  };
-
-  const blocking = createBlocking({ blocked: () => state.blocked, setBlocked });
-
-  // Returns whether the state changed. `isRefresh` builds the state again for a navigation to the page on
-  // screen, so its routes load again.
-  const updateLocation = (url: URL, isRefresh = false): boolean => {
-    const navigation = getNavigation();
-    const key = navigation?.currentEntry?.key ?? undefined;
-    const id = navigation?.currentEntry?.id ?? undefined;
-    // Another entry of the same URL, such as one a navigation with new state replaced, shows its own state.
-    const isSame = state.location?.url.href === url.href && key === shownKey && id === shownId;
-    if (isSame && !isHidden && !isRefresh) {
-      return false;
-    }
-    const location = toLocation(url, entryState());
-    const found = location === null ? null : table.match(location.pathname);
-    // A route with a `guard` shows only once the guard let its page through, so nothing it guards
-    // renders first, not even before `start()`.
-    const hide = found !== null && pageOf(url) !== allowed && found.levels.some((level) => hooksOf(level).guard);
-    if (isSame && hide) {
-      return false;
-    }
-    isHidden = hide;
-    const isOtherEntry = key !== shownKey;
-    const restored = isOtherEntry ? loads.restore(key) : undefined;
-    const matches =
-      location === null || hide
-        ? []
-        : toMatches(found, location, state.matches, isRefresh, isRefresh ? undefined : restored);
-    loads.turn({
-      previous: state.matches,
-      next: matches,
-      from: shownKey,
-      isOtherEntry,
-      isRefresh,
-      restored,
-      live: navigation === undefined ? undefined : () => new Set(navigation.entries().map((entry) => entry.key)),
-    });
-    shownKey = key;
-    shownId = id;
-    state = { location, matches, blocked: null };
-    return true;
-  };
-
-  const runPreloads = (location: RouterLocation, found: BranchMatch, signal: AbortSignal): void => {
+  const runPreloads = (location: RouterLocation, found: BranchMatch, signal = new AbortController().signal): void => {
     for (const [index, level] of found.levels.entries()) {
+      if (signal.aborted) {
+        return;
+      }
       const { preload } = hooksOf(level);
       if (preload !== undefined) {
         // Nothing waits for a preload, so its failure is reported as an uncaught error would be. An async
         // wrapper turns a preload that throws into a rejection, so the next level still preloads.
-        void report((async () => preload(contextOf(location, found, index, signal)))());
+        void observe((async () => preload(contextOf(location, found, index, signal)))());
       }
     }
   };
 
-  // Replaces the current entry with a redirect's target, past every blocker: the user already left the
-  // page the blockers guard.
-  const redirectTo = (target: string): void => {
-    const navigation = getNavigation();
-    if (navigation === undefined) {
-      globalThis.location.replace(target);
-      return;
+  const select = async (
+    location: RouterLocation,
+    initial: BranchMatch,
+    book: GuardBook | null,
+    force: GuardReason | null,
+    run: Run,
+  ): Promise<Selection | Redirect> => {
+    let found = initial;
+    let passed: GuardBook | null = null;
+    const skip = new Set<number>();
+    const { signal } = run;
+    while (true) {
+      // oxlint-disable-next-line no-await-in-loop -- Each fall-through excludes the level that just declined.
+      const outcome = await runGuards({
+        levels: found.levels,
+        inputsOf: (index) => inputsOf(location, found, index),
+        book,
+        force,
+        passed,
+        context: options.context,
+        signal,
+        navigation: run.id,
+        inspector,
+      });
+      throwIfAborted(signal);
+      switch (outcome.type) {
+        case "pass":
+          return { found, book: outcome.book, skip: [...skip] };
+        case "error":
+          throw outcome.error;
+        case "redirect":
+          return outcome.redirect;
+        case "notFound":
+          passed = outcome.passed;
+          skip.add(outcome.levelId);
+          found = table.match(location.pathname, skip) ?? emptyBranch;
+      }
     }
-    const info = blocking.pass();
-    void report(
-      (async () => {
-        try {
-          await settle(navigation.navigate(target, { history: "replace", info }));
-        } finally {
-          blocking.release(info, true);
+  };
+
+  const act = async (
+    run: Run,
+    location: RouterLocation,
+    found: BranchMatch,
+    formData: FormData,
+    request?: Request,
+  ): Promise<Action | Redirect> => {
+    const index = actionIndex(found);
+    const level = found.levels[index];
+    const action = level && hooksOf(level).action;
+    if (level === undefined || action === undefined) {
+      return null;
+    }
+    const { signal } = run;
+    if (inspector.has()) {
+      inspector.emit({ type: "action-start", navigation: run.id, pattern: level.pattern, level: level.id });
+    }
+    throwIfAborted(signal);
+    let outcome: SlotOutcome | Redirect;
+    try {
+      const context = Object.assign(contextOf(location, found, index, signal), { formData, request });
+      outcome = { ok: true, value: await action(context) };
+    } catch (error) {
+      outcome = error instanceof Redirect ? error : { ok: false, error };
+    }
+    throwIfAborted(signal);
+    if (inspector.has()) {
+      inspector.emit({
+        type: "action-end",
+        navigation: run.id,
+        pattern: level.pattern,
+        level: level.id,
+        outcome: outcome instanceof Redirect ? "redirect" : outcome.ok ? "value" : "error",
+      });
+    }
+    return outcome instanceof Redirect ? outcome : { level: level.id, outcome };
+  };
+
+  const currentParams = (pattern: string, snapshot: RouterState): Record<string, unknown> => {
+    const params: Record<string, unknown> = {};
+    const found = branches.get(snapshot.matches);
+    const target = table.levelsOf(pattern).at(-1);
+    if (!found || !target) {
+      return params;
+    }
+    // Only a shared ancestor can supply the current params. Siblings can have the same param names.
+    const shared = found.levels.findLast((level) => level.id <= target.id && target.id < (table.ends[level.id] ?? 0));
+    if (shared) {
+      for (const key of paramNames(table.segmentsOf.get(shared.path) ?? [])) {
+        if (Object.hasOwn(found.params, key)) {
+          params[key] = found.params[key];
         }
-      })(),
-    );
-  };
-
-  // Shows a URL once its routes' guards let it through, parents first, and starts their preloads
-  // when `isNew`, as for a navigation rather than a fragment change.
-  const enter = async (
-    url: URL,
-    kind: NavigationKind | undefined,
-    isNew: boolean,
-    navigationSignal?: AbortSignal,
-    isRefresh = false,
-  ): Promise<unknown> => {
-    // A newer entry, or the router stopping, ends this one, so a late hook answer neither shows a page the
-    // user left nor redirects them away from the one they went to.
-    const controller = new AbortController();
-    entering?.abort();
-    entering = controller;
-    navigationSignal?.addEventListener("abort", () => controller.abort(), { once: true });
-    const { signal } = controller;
-    const location = toLocation(url, entryState());
-    const found = location === null ? null : table.match(location.pathname);
-    if (location !== null && found !== null) {
-      if (pageOf(url) !== allowed) {
-        for (const [index, level] of found.levels.entries()) {
-          const { guard } = hooksOf(level);
-          // Awaited only when there is a guard, so a route without one shows in the same task.
-          let thrown: Redirect | null = null;
-          if (guard !== undefined) {
-            try {
-              // The async wrapper turns a guard that throws synchronously into a rejection, so its redirect starts
-              // after a microtask; see the package's AGENTS.md for WebKit.
-              // oxlint-disable-next-line no-await-in-loop -- parents first, so a child's guard runs only once its parent let the page through
-              await (async () => guard(contextOf(location, found, index, signal)))();
-            } catch (error) {
-              if (!(error instanceof Redirect)) {
-                throw error;
-              }
-              thrown = error;
-            }
-          }
-          // Checked before the target is built, so a redirect from a navigation the user already left fails nothing.
-          if (signal.aborted) {
-            return;
-          }
-          if (thrown !== null) {
-            redirectTo(thrown.to instanceof URL ? sameOrigin(thrown.to) : href(thrown.to, thrown.options));
-            return;
-          }
-        }
-        allowed = pageOf(url);
-      }
-      if (isNew) {
-        runPreloads(location, found, signal);
-        // A preload may start another navigation, which takes over from this one.
-        if (signal.aborted) {
-          return;
-        }
       }
     }
-    const isChanged = updateLocation(
-      url,
-      isRefresh && found !== null && found.levels.some((level) => hooksOf(level).load),
-    );
-    if (isNew) {
-      // Starts the `load` hooks of the page on screen, before it renders, so no request waits for a component.
-      loads.start(state.matches);
-    }
-    return isChanged ? notify(kind) : undefined;
-  };
-
-  const isSoftReloadEvent = (event: NavigateEvent): boolean =>
-    event.navigationType === "reload" &&
-    typeof event.info === "object" &&
-    event.info !== null &&
-    softReloads.has(event.info);
-
-  // Whether the router handles a navigation in this document; the browser loads a new one for any other.
-  const isInterceptable = (event: NavigateEvent, url: URL): boolean => {
-    if (
-      !event.canIntercept ||
-      event.formData !== null ||
-      (event.navigationType === "reload" && !isSoftReloadEvent(event))
-    ) {
-      return false;
-    }
-    const location = toLocation(url);
-    // A URL no route matches is left to the browser, so pages the app does not own still load.
-    return location !== null && table.match(location.pathname) !== null;
-  };
-
-  // Sends a held navigation again, with an `info` that passes the blockers.
-  const replayOf = (event: NavigateEvent, url: URL, navigation: Navigation): ((info: object) => Promise<boolean>) => {
-    const { navigationType, destination } = event;
-    const isSoftReload = isSoftReloadEvent(event);
-    return async (info) => {
-      if (isSoftReload) {
-        softReloads.add(info);
-      }
-      return settle(
-        navigationType === "traverse"
-          ? navigation.traverseTo(destination.key, { info })
-          : navigationType === "reload"
-            ? navigation.reload({ info })
-            : navigation.navigate(url.href, { history: navigationType, state: destination.getState(), info }),
-      );
-    };
-  };
-
-  // Without the Navigation API, the page's own URL: every navigation then loads a new document.
-  const currentUrl = (): URL | null => {
-    const navigation = getNavigation();
-    const url = navigation === undefined ? globalThis.location?.href : navigation.currentEntry?.url;
-    return url === undefined || url === null ? null : new URL(url);
-  };
-
-  const onNavigate = (event: NavigateEvent): void => {
-    const navigation = getNavigation();
-    if (navigation === undefined || event.hashChange || event.downloadRequest !== null) {
-      return;
-    }
-    const url = new URL(event.destination.url);
-    const isIntercepted = isInterceptable(event, url);
-    if (blocking.check(event, url, isIntercepted, replayOf(event, url, navigation)) || !isIntercepted) {
-      return;
-    }
-    interceptedUrl = url.href;
-    const kind = kindOf(event.navigationType, navigation.currentEntry?.index ?? 0, event.destination.index);
-    // A push or replace that stays on the page, such as a filter writing the query, keeps scroll and focus,
-    // so an input being typed in stays focused. A new fragment scrolls to it, and a traversal restores scroll.
-    const current = currentUrl();
-    const reset =
-      event.navigationType === "traverse" ||
-      current === null ||
-      url.hash !== current.hash ||
-      appPath(url.pathname) !== appPath(current.pathname)
-        ? "after-transition"
-        : "manual";
-    event.intercept({
-      scroll: reset,
-      focusReset: reset,
-      handler: async () => {
-        // A navigation to the page on screen, such as a link to it, loads its routes again.
-        const isRefresh = state.location !== null && pageOf(state.location.url) === pageOf(url);
-        // A new navigation asks the guards again, even for the page shown.
-        allowed = null;
-        await enter(url, kind, true, event.signal, isRefresh);
-      },
-    });
-  };
-
-  const onEntryChange = (event: NavigationCurrentEntryChangeEvent): void => {
-    const entry = getNavigation()?.currentEntry;
-    const url = entry?.url;
-    if (url === undefined || url === null) {
-      return;
-    }
-    if (url === interceptedUrl) {
-      interceptedUrl = null;
-      return;
-    }
-    // Such as a fragment navigation, which the router leaves to the browser.
-    const kind =
-      event.navigationType === null ? undefined : kindOf(event.navigationType, event.from.index, entry?.index ?? 0);
-    void report(enter(new URL(url), kind, false));
-  };
-
-  // Without the Navigation API, a fragment link is the one navigation that keeps the document.
-  const onHashChange = (): void => {
-    const url = currentUrl();
-    if (url !== null) {
-      void report(enter(url, undefined, false));
-    }
+    return params;
   };
 
   // The href of a URL the app holds, such as where to return after signing in, which the app does not build from a
   // pattern. Another origin is refused, so a crafted `returnTo` cannot send the user to another site.
   const sameOrigin = (to: URL): string => {
-    const origin = new URL(currentUrl() ?? LOCAL_ORIGIN).origin;
-    if (to.origin !== origin) {
-      throw new RouterError("router.invalid_target", `Cannot navigate to another origin: ${to.origin}.`);
+    if (to.origin !== baseUrl().origin) {
+      throw invalidTargetError(`Cannot navigate to another origin: ${to.origin}.`);
     }
     return to.href;
   };
 
-  const href = (to: string, target: TargetInput = {}): string => {
+  const currentQuery = (snapshot: RouterState): URLSearchParams => {
+    // The current request can have a query even before guards finish or outside the app's base path.
+    const request = snapshot === state ? server?.url : undefined;
+    return snapshot.location?.searchParams ?? request?.searchParams ?? new URLSearchParams();
+  };
+
+  const appHref = (to: string, target: TargetInput = {}, snapshot?: RouterState): string => {
     const segments = table.segmentsOf.get(to) ?? parseTarget(to);
-    const pathname = buildPathname(to, segments, target.params ?? {});
+    const params =
+      typeof target.params === "function" ? target.params(currentParams(to, snapshot ?? readState())) : target.params;
+    const pathname = buildPathname(to, segments, params ?? {});
     // The route the URL opens, which decides its defaults: an optional param left out, such as in
     // `/list/:id?`, can open another route, such as `/list`. Without search values, no route is needed.
     const levels = target.search === undefined ? [] : (table.match(pathname)?.levels ?? []);
     const values =
       typeof target.search === "function"
-        ? target.search(parseSearch(levels, readState().location?.searchParams ?? new URLSearchParams()))
+        ? target.search(parseSearch(levels, currentQuery(snapshot ?? readState())))
         : target.search;
     const search = new URLSearchParams();
     for (const [key, value] of Object.entries(values ?? {})) {
@@ -523,13 +628,724 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     return `${basePath}${basePath !== "" && pathname === "/" ? "" : pathname}${query}${hash}`;
   };
 
+  const href = (to: string, target?: TargetInput, snapshot?: RouterState): string => {
+    const path = appHref(to, target, snapshot);
+    const navigation = activeNavigation();
+    if (navigation && URLS in navigation) {
+      const app = new URL(path, currentUrl() ?? LOCAL_ORIGIN);
+      const encoded = codec().toHref(app);
+      return encoded === app.href ? path : encoded;
+    }
+    return path;
+  };
+
+  const targetOf = (redirect: Redirect): string =>
+    redirect.to instanceof URL ? sameOrigin(redirect.to) : appHref(redirect.to, redirect.options);
+
+  const store = (
+    page: Page | null,
+    behind: Page | null,
+    location: RouterLocation | null,
+    mode: LoadMode,
+    run?: Run,
+  ): void => {
+    const navigation = attached;
+    const next = page?.matches ?? [];
+    const behindMatches = behind?.matches ?? [];
+    loads.turn({
+      previous: state.matches,
+      next,
+      background: behindMatches,
+      from: state.location?.key || null,
+      to: location?.key || null,
+      mode,
+      navigation: run?.id ?? 0,
+      live: navigation ? () => new Set(navigation.entries().map((entry) => entry.key)) : null,
+    });
+    // Aborting a dropped load can synchronously start a newer navigation.
+    run?.signal.throwIfAborted();
+    shown = page;
+    background = behind;
+    if (streaming.size) {
+      const live = new Set([...next, ...behindMatches].map(loads.slotOf));
+      for (const [level, slot] of streaming) {
+        if (!live.has(slot)) {
+          streaming.delete(level);
+        }
+      }
+      if (!streaming.size) {
+        stopStream();
+      }
+    }
+    shownId = entryOf(activeNavigation())?.id ?? null;
+    state = {
+      location,
+      matches: next,
+      pending: null,
+      blocked: null,
+      background: behind ? { location: behind.location, matches: behind.matches } : null,
+    };
+    changed();
+  };
+
+  const restoreBackground = async (
+    run: Run,
+    value: EntryState,
+    mode: LoadMode,
+    force: GuardReason | null,
+    focused: Element | null = null,
+  ): Promise<Page | null> => {
+    const { href, key } = value["~router"].background;
+    const previous = [shown, background].find((page) => page?.location.key === key && page.location.url.href === href);
+    try {
+      const url = new URL(href);
+      if (url.origin !== run.url.origin) {
+        return null;
+      }
+      const location =
+        previous?.location ??
+        toLocation(
+          url,
+          attached
+            ?.entries()
+            .find((entry) => entry.key === key)
+            ?.getState(),
+          key,
+        );
+      const found = location && table.match(location.pathname);
+      if (!location || !found) {
+        return null;
+      }
+      const selected =
+        previous && force === null
+          ? previous
+          : hasGuard(found.levels)
+            ? await select(location, found, previous?.book ?? null, force ?? "first", run)
+            : selection(found);
+      throwIfAborted(run.signal);
+      if (
+        selected instanceof Redirect ||
+        selected.found.levels.length === 0 ||
+        (selected.skip.length > 0 && selected !== previous)
+      ) {
+        return null;
+      }
+      const page = pageFor(location, selected, previous);
+      loads.bind(requestFor(page, mode, run.id), key);
+      return { ...page, opener: previous === shown ? focused : (previous?.opener ?? null) };
+    } catch {
+      // A background that is no longer allowed cannot redirect or fail the foreground.
+      return null;
+    }
+  };
+
+  const cancel = (run: Run, reason: "superseded" | "stopped" | "error", error?: unknown): void => {
+    if (entering !== run) {
+      return;
+    }
+    entering = null;
+    run.abort();
+    if (inspector.has()) {
+      inspector.emit({ type: "navigation-cancel", navigation: run.id, url: run.url.href, reason, error });
+    }
+    if (state.pending !== null && entering === null) {
+      publish({ pending: null });
+    }
+  };
+
+  const send = async (
+    dispatch: (info: object) => NavigationResult,
+    command: Command = { mode: "navigate" },
+    info: object = {},
+  ): Promise<boolean> => {
+    commands.set(info, command);
+    try {
+      const success = await settle(dispatch(info));
+      if (command.redirected) {
+        await command.redirected;
+      }
+      return success;
+    } finally {
+      commands.delete(info);
+    }
+  };
+
+  const follow = (run: Run, redirect: Redirect, command: Command | undefined, mode: LoadMode): void => {
+    const navigation = attached;
+    if (!navigation) {
+      return;
+    }
+    const redirects = (command?.redirects ?? 0) + 1;
+    if (redirects > 20) {
+      throw new RouterError("router.redirect_loop", "More than 20 redirects in one navigation.");
+    }
+    const target = targetOf(redirect);
+    if (inspector.has()) {
+      inspector.emit({ type: "navigation-redirect", from: run.url.href, to: target, navigation: run.id });
+    }
+    throwIfAborted(run.signal);
+    // Hand pending directly to the redirect's handler, even when the platform aborts the old event first.
+    entering = null;
+    const pass = blocking.pass();
+    const next: Command = { redirects, mode };
+    const redirected = (async () => {
+      let success = false;
+      try {
+        success = await send((info) => navigation.navigate(target, { history: "replace", info }), next, pass);
+        return success;
+      } finally {
+        blocking.release(pass, success);
+      }
+    })();
+    if (command && next.intercepted) {
+      command.redirected = redirected;
+    } else {
+      // A document load never settles here. Release the original caller and stop showing pending.
+      void observe(redirected);
+    }
+    if (!next.intercepted && !entering && state.pending) {
+      publish({ pending: null });
+    }
+  };
+
+  const enter = async (
+    location: RouterLocation,
+    found: BranchMatch,
+    type: NavigationType | "start",
+    kind?: NavigationKind,
+    event?: NavigateEvent,
+    command?: Command,
+  ): Promise<void> => {
+    const { url } = location;
+    const initial = type === "start";
+    const focused = event && hasDocument() ? document.activeElement : null;
+    const opener = type === "traverse" && background?.location.key === location.key ? background.opener : null;
+    const body = event?.formData ?? command?.formData ?? null;
+    const same = !!state.location && pageOf(state.location.url) === pageOf(url);
+    let mode = command?.mode ?? "navigate";
+    if (mode === "navigate" && !initial && type !== "traverse" && same) {
+      mode = "refresh";
+    }
+    const force: GuardReason | null = body
+      ? "submit"
+      : initial || type === "traverse"
+        ? type
+        : mode === "invalidate"
+          ? mode
+          : type === "reload"
+            ? type
+            : mode !== "navigate"
+              ? "refresh"
+              : null;
+
+    const run = newRun(url);
+    const { signal } = run;
+    const previous = entering;
+    entering = run;
+    if (previous) {
+      previous.abort();
+      if (inspector.has()) {
+        inspector.emit({
+          type: "navigation-cancel",
+          navigation: previous.id,
+          url: previous.url.href,
+          reason: "superseded",
+        });
+      }
+    }
+    const aborted = (): void => cancel(run, "superseded");
+    event?.signal.addEventListener("abort", aborted, { once: true });
+    try {
+      if (inspector.has()) {
+        inspector.emit({
+          type: "navigation-start",
+          url: url.href,
+          navigationType: initial ? "load" : type,
+          formData: body !== null,
+          navigation: run.id,
+        });
+      }
+      if (signal.aborted || event?.signal.aborted) {
+        aborted();
+        return;
+      }
+      const guarded = hasGuard(found.levels);
+      if (!initial || guarded) {
+        publish({ pending: { location, formData: body }, blocked: null });
+        throwIfAborted(signal);
+      }
+      const selected = guarded ? await select(location, found, shown?.book ?? null, force, run) : selection(found);
+      throwIfAborted(signal);
+      if (selected instanceof Redirect) {
+        follow(run, selected, command, mode === "action" ? mode : "navigate");
+        return;
+      }
+      let action: Action = null;
+      if (body) {
+        const result = await act(run, location, selected.found, body);
+        throwIfAborted(signal);
+        if (!result) {
+          throw new RouterError("router.method_not_allowed", "No action handles this submission.");
+        }
+        mode = "action";
+        if (result instanceof Redirect) {
+          // A redirect leaves before the action turn can discard the results from before the mutation.
+          loads.invalidate(null, held());
+          throwIfAborted(signal);
+          follow(run, result, command, mode);
+          return;
+        }
+        action = result;
+      }
+      const wrapper = envelope(entryOf(attached)?.getState());
+      const behind = wrapper ? await restoreBackground(run, wrapper, mode, force, focused) : null;
+      throwIfAborted(signal);
+      runPreloads(location, selected.found, signal);
+      throwIfAborted(signal);
+      const page = pageFor(location, selected, shown, action);
+      loads.bind(requestFor(page, mode, run.id), type === "traverse" ? location.key : null);
+      throwIfAborted(signal);
+      hydrated = false;
+      store(page, behind, location, mode, run);
+      loads.start(page.matches);
+      if (behind) {
+        loads.start(behind.matches);
+      }
+      throwIfAborted(signal);
+      entering = null;
+      if (inspector.has()) {
+        inspector.emit({ type: "navigation-commit", url: url.href, navigation: run.id, kind });
+      }
+      await notify(kind);
+      // Both the browser and the History fallback honor focus moved by the handler. If focus() has no effect
+      // (for example, a disabled button), their normal focus reset still runs.
+      if (opener?.isConnected && shown === page && !event?.signal.aborted) {
+        (opener as HTMLElement).focus?.({ preventScroll: true });
+      }
+    } catch (error) {
+      if (!signal.aborted) {
+        cancel(run, "error", error);
+        throw error;
+      }
+    } finally {
+      event?.signal.removeEventListener("abort", aborted);
+    }
+  };
+
+  const onNavigate = (event: NavigateEvent): void => {
+    const navigation = attached;
+    if (!navigation || event.downloadRequest !== null) {
+      return;
+    }
+    const { navigationType: type, destination, info } = event;
+    const command = commands.get(info);
+    commands.delete(info);
+    const body = event.formData ?? command?.formData ?? null;
+    // A replay still owes its POST. A redirect must keep its counter and any action revalidation.
+    if (event.hashChange && !body && !command?.redirects) {
+      return;
+    }
+    const url = new URL(destination.url);
+    const current = currentUrl();
+    const location = toLocation(url, destination.getState(), destination.key);
+    const found =
+      location && event.canIntercept && url.origin === current?.origin && (type !== "reload" || !!command)
+        ? table.match(location.pathname)
+        : null;
+    const intercepted = !!found && (!body || actionIndex(found) !== -1);
+    const replay = (pass: object): Promise<boolean> => {
+      const go = (nextInfo: object) =>
+        type === "traverse"
+          ? navigation.traverseTo(destination.key, { info: nextInfo })
+          : type === "reload"
+            ? navigation.reload({ info: nextInfo })
+            : navigation.navigate(url.href, { history: type, state: destination.getState(), info: nextInfo });
+      return type === "reload" && !command
+        ? settle(go(pass))
+        : send(go, { mode: command?.mode ?? "navigate", formData: body }, pass);
+    };
+    if (blocking.check(event, url, intercepted, replay)) {
+      if (inspector.has()) {
+        inspector.emit({ type: "navigation-cancel", reason: "blocked", url: url.href, navigation: ++nextId });
+      }
+      return;
+    }
+    if (!intercepted || !location || !found) {
+      return;
+    }
+    if (command) {
+      command.intercepted = true;
+    }
+    interceptedUrl = url.href;
+    const kind = kindOf(type, entryOf(navigation)?.index ?? 0, destination.index);
+    const reset =
+      type === "traverse" ||
+      !current ||
+      url.hash !== current.hash ||
+      appPath(url.pathname) !== appPath(current.pathname)
+        ? "after-transition"
+        : "manual";
+    event.intercept({
+      scroll: reset,
+      focusReset: reset,
+      handler: async () => {
+        if (attached === navigation && !event.signal.aborted) {
+          const key = entryOf(navigation)?.key ?? location.key;
+          await enter(key === location.key ? location : { ...location, key }, found, type, kind, event, command);
+        }
+      },
+    });
+  };
+
+  const onEntryChange = (event: NavigationCurrentEntryChangeEvent): void => {
+    const entry = entryOf(attached);
+    if (!entry?.url) {
+      return;
+    }
+    if (entry.url === interceptedUrl) {
+      interceptedUrl = null;
+      return;
+    }
+    const location = toLocation(new URL(entry.url), entry.getState(), entry.key);
+    const kind =
+      event.navigationType === null ? undefined : kindOf(event.navigationType, event.from.index, entry.index);
+    // A fragment-only move preserves the exact branch the guards selected, even a catch-all.
+    if (shown && location && pageOf(location.url) === pageOf(shown.location.url)) {
+      shownId = entry.id;
+      shown = { ...shown, location };
+      state = { ...state, location, blocked: null };
+      void observe(notify(kind));
+    } else if (location) {
+      void observe(enter(location, table.match(location.pathname) ?? emptyBranch, "start", kind));
+    }
+  };
+
+  const receive = (entry: LoadEntry): void => {
+    const slot = streaming.get(entry.route);
+    if (!slot) {
+      return;
+    }
+    streaming.delete(entry.route);
+    const outcome = decodeOutcome(entry.result, serialize);
+    loads.settle(slot, outcome, decodeSlotReads(entry));
+    // A late skip can replace a dependent that already settled. Wake readers of its getter.
+    if (!outcome && held().some((match) => loads.slotOf(match) === slot)) {
+      publish();
+    }
+    if (!streaming.size) {
+      stopStream();
+    }
+  };
+
+  const seed = (queue: HydrationQueue, entry: StateEntry, location: RouterLocation): boolean => {
+    let serverUrl: URL;
+    try {
+      serverUrl = new URL(entry.href);
+    } catch {
+      return false;
+    }
+    if (entry.v !== 1 || pageOf(serverUrl) !== pageOf(location.url)) {
+      return false;
+    }
+    const found = table.match(location.pathname, new Set(entry.skip)) ?? emptyBranch;
+    if (
+      !isEqual(
+        found.levels.map((level) => level.id),
+        entry.routes,
+      )
+    ) {
+      return false;
+    }
+    const records = entry.guards.flatMap(({ route, reads }) => {
+      const index = found.levels.findIndex((level) => level.id === route);
+      return index < 0 ? [] : [{ level: route, inputs: inputsOf(location, found, index), reads: decodeReads(reads) }];
+    });
+    const result = entry.action && decodeOutcome(entry.action.result, serialize);
+    const action = result && entry.action ? { level: entry.action.route, outcome: result } : null;
+    const page = pageFor(location, { found, book: { records }, skip: entry.skip }, null, action);
+    // Read dependencies from records that arrived with the shell before deciding which children to restart.
+    let buffered: Map<number, LoadEntry> | null = new Map();
+    detachQueue = queue.listen(entry.stream, (record) => {
+      if (!buffered) {
+        receive(record);
+      } else if (!buffered.has(record.route)) {
+        buffered.set(record.route, record);
+      }
+    });
+    const seeds: SeededSlot[] = [];
+    for (const slot of entry.slots) {
+      if (slot.kind === "promise") {
+        const record = buffered.get(slot.route);
+        seeds.push({ level: slot.route, outcome: null, reads: record ? decodeSlotReads(record) : null });
+      } else {
+        const outcome = decodeOutcome(slot.result, serialize);
+        if (outcome) {
+          seeds.push({ level: slot.route, outcome, reads: decodeSlotReads(slot) });
+        }
+      }
+    }
+    const slots = loads.seed(requestFor(page, "navigate", 0), seeds);
+    store(page, null, location, "navigate");
+    hydrated = true;
+    for (const slot of slots) {
+      if (slot?.isPromise() && !slot.outcome()) {
+        streaming.set(slot.level, slot);
+      }
+    }
+    const early = buffered;
+    buffered = null;
+    for (const record of early.values()) {
+      receive(record);
+    }
+    if (!streaming.size) {
+      stopStream();
+    }
+    loads.start(page.matches);
+    return true;
+  };
+
+  // Before start, guarded matches stay hidden. A server render is already authorized; adopt it
+  // on the first browser read, before any framework asks a match for its data.
+  const readEntry = (starting: boolean): void => {
+    const entry = entryOf();
+    const url = currentUrl();
+    if (!url) {
+      return;
+    }
+    const notifyIfStarting = (): void => {
+      if (starting) {
+        void observe(notify());
+      }
+    };
+    const raw = entry?.getState();
+    const location = toLocation(url, raw, entry?.key ?? "");
+    if (!location) {
+      if (state.location) {
+        store(null, null, null, "navigate");
+        notifyIfStarting();
+      }
+      return;
+    }
+    if (!triedHydration && hasDocument()) {
+      triedHydration = true;
+      const queue = drainQueue();
+      const payload = queue?.take();
+      if (queue && payload) {
+        if (seed(queue, payload, location)) {
+          notifyIfStarting();
+          return;
+        }
+        queue.discard(payload.stream);
+      }
+    }
+    const sameUrl = state.location?.url.href === url.href;
+    const sameEntry = sameUrl && state.location?.key === location.key && shownId === (entry?.id ?? null);
+    if (hydrated && sameUrl && shown && state.location?.key === "" && entry) {
+      shown = { ...shown, location };
+      store(shown, background, location, "navigate");
+      notifyIfStarting();
+      return;
+    }
+    if (sameEntry && (!starting || hydrated)) {
+      return;
+    }
+    hydrated = false;
+    const found = table.match(location.pathname) ?? emptyBranch;
+    const guarded = hasGuard(found.levels);
+    if (starting) {
+      if (sameEntry && shown && !guarded && !envelope(raw)) {
+        runPreloads(location, found);
+        loads.start(shown.matches);
+        return;
+      }
+      if (!state.location && guarded) {
+        state = { ...state, location };
+      }
+      void observe(enter(location, found, "start"));
+      return;
+    }
+    const page = guarded ? null : pageFor(location, selection(found), shown);
+    if (page) {
+      loads.bind(requestFor(page, "navigate", 0), location.key || null);
+    }
+    store(page, null, location, "navigate");
+  };
   const readState = (): RouterState => {
-    // Before `start()`, follow the current entry without notifying, so a first render can read it.
-    const url = starts === 0 ? currentUrl() : null;
-    if (url !== null) {
-      updateLocation(url);
+    if (!starts && !server) {
+      readEntry(false);
     }
     return state;
+  };
+
+  // The server saw the URL but could not see the background stored in the browser's history entry.
+  const restoreUnderHydration = async (page: Page, wrapper: EntryState): Promise<void> => {
+    const run = newRun(page.location.url);
+    entering = run;
+    const behind = await restoreBackground(run, wrapper, "navigate", "start");
+    if (entering !== run) {
+      return;
+    }
+    entering = null;
+    if (behind && shown === page) {
+      store(page, behind, page.location, "navigate", run);
+      loads.start(behind.matches);
+      await notify();
+    }
+  };
+
+  const attach = (navigation: RouterNavigation, token: number): void => {
+    if (generation !== token || !starts || attached) {
+      return;
+    }
+    attached = navigation;
+    navigation.addEventListener("navigate", onNavigate);
+    navigation.addEventListener("currententrychange", onEntryChange);
+    blocking.sync(true);
+    readEntry(true);
+    if (hydrated && shown && !background && !entering && attached === navigation) {
+      const wrapper = envelope(entryOf(navigation)?.getState());
+      if (wrapper) {
+        void observe(restoreUnderHydration(shown, wrapper));
+      }
+    }
+  };
+
+  const operate = async (operation: (navigation: RouterNavigation) => Promise<boolean>): Promise<boolean> => {
+    const resolved = resolveNavigation();
+    if (!resolved) {
+      throw noNavigation("This router has no navigation.");
+    }
+    const navigation = resolved instanceof Promise ? await resolved : resolved;
+    if (starts) {
+      attach(navigation, generation);
+    }
+    return operation(navigation);
+  };
+  const reload = (navigation: RouterNavigation, mode: LoadMode) =>
+    send((info) => navigation.reload({ info }), { mode });
+
+  const serverLoad = async (path: URL | string, request?: Request): Promise<LoadResult> => {
+    if (starts) {
+      throw new RouterError("router.running", "Cannot load a server render while handling navigations.");
+    }
+    const url = new URL(path, request?.url ?? LOCAL_ORIGIN);
+    const run = newRun(url);
+    const { signal } = run;
+    server?.abort();
+    stopStream();
+    hydrated = false;
+    loads.clear();
+    loads = cache();
+    const owner = loads;
+    server = run;
+    shown = null;
+    background = null;
+    render = null;
+    state = emptyState();
+    const disconnect = () => {
+      owner.clear();
+      request?.signal.removeEventListener("abort", run.abort);
+    };
+    signal.addEventListener("abort", disconnect, { once: true });
+    request?.signal.addEventListener("abort", run.abort, { once: true });
+    if (request?.signal.aborted) {
+      run.abort();
+    }
+    throwIfAborted(signal);
+    const location = toLocation(url);
+    const submission = request !== undefined && request.method !== "GET" && request.method !== "HEAD";
+    if (inspector.has()) {
+      inspector.emit({
+        type: "navigation-start",
+        url: url.href,
+        navigationType: "load",
+        formData: submission,
+        navigation: run.id,
+      });
+    }
+    const redirected = (redirect: Redirect): LoadResult => {
+      const target = targetOf(redirect);
+      const status = submission ? 303 : 302;
+      if (inspector.has()) {
+        inspector.emit({ type: "navigation-redirect", navigation: run.id, from: url.href, to: target });
+      }
+      return { state, status, settled: Promise.resolve(status), redirect: target };
+    };
+    try {
+      const found = location && table.match(location.pathname);
+      const selected =
+        location && found && hasGuard(found.levels)
+          ? await select(location, found, null, "first", run)
+          : selection(found ?? emptyBranch);
+      throwIfAborted(signal);
+      if (selected instanceof Redirect) {
+        return redirected(selected);
+      }
+      const leaf = selected.found.levels.at(-1);
+      let status: LoadResult["status"] = !leaf || hooksOf(leaf).notFound ? 404 : 200;
+      let action: Action = null;
+      if (submission && location) {
+        if (actionIndex(selected.found) === -1) {
+          status = 405;
+        } else {
+          let form: FormData | null;
+          try {
+            form = await request.formData();
+          } catch {
+            form = null;
+          }
+          throwIfAborted(signal);
+          if (!form) {
+            status = 415;
+          } else {
+            const result = await act(run, location, selected.found, form, request);
+            throwIfAborted(signal);
+            if (result instanceof Redirect) {
+              return redirected(result);
+            }
+            action = result;
+            status = statusOf(status, [action?.outcome ?? null]);
+          }
+        }
+      }
+      const page = location ? pageFor(location, selected, null, action) : null;
+      const slots = page ? owner.bind(requestFor(page, "navigate", run.id), null) : [];
+      throwIfAborted(signal);
+      store(page, null, location, "navigate", run);
+      owner.start(state.matches);
+      throwIfAborted(signal);
+      const results = slots.filter((slot) => slot !== null);
+      status = statusOf(
+        status,
+        results.map((slot) => (slot.isPromise() ? null : slot.outcome())),
+      );
+      const settled = (async () => statusOf(status, await Promise.all(results.map((slot) => slot.settled()))))();
+      render = {
+        stream: String(++nextStream),
+        href: url.href,
+        state,
+        slots,
+        guards: selected.book,
+        action,
+        levels: selected.found.levels.map((level) => level.id),
+        skip: selected.skip,
+      };
+      if (inspector.has()) {
+        inspector.emit({ type: "navigation-commit", url: url.href, kind: undefined, navigation: run.id });
+      }
+      return { state, status, settled, redirect: null };
+    } catch (error) {
+      if (inspector.has()) {
+        inspector.emit({
+          type: "navigation-cancel",
+          navigation: run.id,
+          url: url.href,
+          reason: signal.aborted ? "superseded" : "error",
+          error,
+        });
+      }
+      throw error;
+    }
   };
 
   const router: Router<Routes> = {
@@ -537,39 +1353,66 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     basePath,
 
     start() {
-      const navigation = getNavigation();
-      starts += 1;
-      if (starts === 1) {
-        if (navigation === undefined) {
-          globalThis.addEventListener?.("hashchange", onHashChange);
-        } else {
-          navigation.addEventListener("navigate", onNavigate);
-          navigation.addEventListener("currententrychange", onEntryChange);
+      const resolved = resolveNavigation();
+      if (!resolved) {
+        return () => {};
+      }
+      if (++starts === 1) {
+        if (server) {
+          server.abort();
+          server = null;
+          render = null;
+          shown = null;
+          state = emptyState();
         }
-        blocking.sync(true);
-        allowed = null;
-        const url = currentUrl();
-        if (url !== null) {
-          void report(enter(url, undefined, true));
+        const token = ++generation;
+        if (resolved instanceof Promise) {
+          void (async () => {
+            try {
+              attach(await resolved, token);
+            } catch (error) {
+              if (token === generation) {
+                report(error);
+              }
+            }
+          })();
+        } else {
+          attach(resolved, token);
         }
       }
-      let isStopped = false;
+      let stopped = false;
       return () => {
-        if (isStopped) {
+        if (stopped) {
           return;
         }
-        isStopped = true;
-        starts -= 1;
-        if (starts === 0) {
-          if (navigation === undefined) {
-            globalThis.removeEventListener?.("hashchange", onHashChange);
-          } else {
-            navigation.removeEventListener("navigate", onNavigate);
-            navigation.removeEventListener("currententrychange", onEntryChange);
-          }
+        stopped = true;
+        if (--starts === 0) {
+          const token = ++generation;
+          attached?.removeEventListener("navigate", onNavigate);
+          attached?.removeEventListener("currententrychange", onEntryChange);
+          attached = null;
+          interceptedUrl = null;
           blocking.sync(false);
-          entering?.abort();
-          entering = null;
+          if (entering) {
+            cancel(entering, "stopped");
+          }
+          const clear = (): void => {
+            if (token !== generation || server) {
+              return;
+            }
+            hydrated = false;
+            stopStream();
+            loads.clear();
+            shown = null;
+            background = null;
+            shownId = null;
+          };
+          // Strict Mode restarts effects synchronously. Keep the one-shot adoption across that restart.
+          if (hydrated) {
+            queueMicrotask(clear);
+          } else {
+            clear();
+          }
         }
       };
     },
@@ -583,51 +1426,42 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
       };
     },
 
-    async navigate(to: string | URL, target?: TargetInput) {
-      const url = to instanceof URL ? sameOrigin(to) : href(to, target);
-      const navigation = getNavigation();
-      if (navigation === undefined) {
-        // The page unloads, so nothing is left to tell whether the navigation finished.
-        if (target?.replace === true) {
-          globalThis.location.replace(url);
-        } else {
-          globalThis.location.assign(url);
-        }
-        return new Promise<boolean>(() => {});
-      }
-      // "auto", as for a link, so a navigation to the page on screen replaces its entry instead of adding another.
-      return settle(
-        navigation.navigate(url, { history: target?.replace === true ? "replace" : "auto", state: target?.state }),
-      );
+    navigate(to: string | URL, target?: TargetInput) {
+      return operate((navigation) => {
+        const url = to instanceof URL ? sameOrigin(to) : appHref(to, target);
+        const keep = target?.background === true ? (background?.location ?? readState().location) : target?.background;
+        const value = keep
+          ? { "~router": { background: { href: keep.url.href, key: keep.key } }, state: target?.state }
+          : target?.state;
+        const navOptions = { history: target?.replace === true ? "replace" : "auto", state: value } as const;
+        // A plain GET only needs redirect-chain bookkeeping if a guard could redirect it.
+        return !hasGuards
+          ? settle(navigation.navigate(url, navOptions))
+          : send((info) => navigation.navigate(url, { ...navOptions, info }));
+      });
     },
 
-    async reload() {
-      const navigation = getNavigation();
-      if (navigation === undefined) {
-        globalThis.location.reload();
-        return new Promise<boolean>(() => {});
-      }
-      const info = {};
-      softReloads.add(info);
-      return settle(navigation.reload({ info }));
+    reload() {
+      return operate((navigation) => reload(navigation, "refresh"));
     },
 
-    async invalidate() {
-      loads.invalidate(state.matches);
-      return router.reload();
+    invalidate(filter?: string | ((match: RouteMatch) => boolean)) {
+      return operate((navigation) => {
+        loads.invalidate(typeof filter === "string" ? (match) => match.pattern === filter : (filter ?? null), held());
+        return reload(navigation, "invalidate");
+      });
     },
 
     href: href as Router<Routes>["href"],
 
-    preload(to: string, target?: TargetInput) {
-      const url = new URL(href(to, target), currentUrl() ?? LOCAL_ORIGIN);
-      const location = toLocation(url);
-      const found = location === null ? null : table.match(location.pathname);
-      if (location !== null && found !== null) {
-        runPreloads(location, found, new AbortController().signal);
-        // Started now and kept for a navigation to this page; a level the page shares with the one on screen keeps
-        // its result.
-        loads.preload(toMatches(found, location, state.matches), pageOf(url));
+    preload(to: string | URL, target?: TargetInput) {
+      const base = baseUrl();
+      const url = to instanceof URL ? to : new URL(appHref(to, target), base);
+      const location = url.origin === base.origin ? toLocation(url) : null;
+      const found = location && table.match(location.pathname);
+      if (location && found) {
+        runPreloads(location, found);
+        loads.preload(requestFor(pageFor(location, selection(found), shown), "navigate", 0), held());
       }
     },
 
@@ -635,19 +1469,43 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
       if (!path.startsWith("/") || path.startsWith("//")) {
         return [];
       }
-      const url = new URL(path, LOCAL_ORIGIN);
-      const location = {
-        url,
-        pathname: url.pathname,
-        searchParams: url.searchParams,
-        hash: url.hash,
-        state: undefined,
-      };
-      return toMatches(table.match(url.pathname), location);
+      const url = new URL(path, server?.url ?? LOCAL_ORIGIN);
+      const found = table.match(url.pathname);
+      if (!found) {
+        return [];
+      }
+      const location = makeLocation(url, url.pathname, undefined, "");
+      const isolated = createLoadCache(table, contextOf, createInspector());
+      const matches = toMatches(found, isolated, location);
+      isolated.bind({ location, found, matches, mode: "navigate", navigation: 0 }, null);
+      return matches;
     },
 
     block: blocking.block,
+
+    load(path: string | URL, options?: { request?: Request }) {
+      return serverLoad(path, options?.request);
+    },
+
+    inspect(listener: Parameters<Inspector["add"]>[0]) {
+      const remove = inspector.add(listener);
+      try {
+        listener(snapshot());
+      } catch (error) {
+        report(error);
+      }
+      return remove;
+    },
   } as Router<Routes>;
 
+  setInternals(router, {
+    table,
+    serialize,
+    inspector,
+    codec,
+    render: () => render,
+    snapshot,
+    hrefAt: (state, to, target) => href(to, target as TargetInput | undefined, state),
+  });
   return router;
 }

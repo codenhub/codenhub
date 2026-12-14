@@ -1,16 +1,26 @@
 // @vitest-environment jsdom
+import { Session } from "node:inspector/promises";
+import { setImmediate } from "node:timers/promises";
+
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { RouterError } from "./errors";
+import { drainQueue, QUEUE_NAME, type StateEntry } from "./hydration";
+import type { InspectEvent } from "./inspect";
+import { getInternals, URLS } from "./internal";
 import { asNavigation, FakeNavigation } from "./memory-navigation";
-import { createRouter, Redirect, redirect, route } from "./router";
+import { notFound } from "./route";
+import { createRouter, group, Redirect, redirect, route } from "./router";
 import type { AnyRoute, NavigationKind, RouterState, StandardSchema } from "./types";
+
+const historyFactory = vi.hoisted(() => vi.fn<() => Navigation>());
+vi.mock("./history-navigation", () => ({ createHistoryNavigation: historyFactory }));
 
 const routes = [
   route("/", {}),
   route("/users", {
     search: (params) => ({ q: params.get("q") ?? "" }),
-    children: [route("/"), route("/:id", { search: (params) => ({ tab: params.get("tab") ?? "profile" }) })],
+    children: (route) => [route("/"), route("/:id", { search: (params) => ({ tab: params.get("tab") ?? "profile" }) })],
   }),
   route("/broken", {
     search: (): Record<string, never> => {
@@ -43,6 +53,7 @@ afterEach(() => {
   }
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  historyFactory.mockReset();
 });
 
 describe("createRouter", () => {
@@ -84,20 +95,22 @@ describe("createRouter", () => {
 });
 
 describe("start", () => {
-  it("follows the page's URL without a Navigation API, including fragment changes", () => {
-    const location = { href: "https://app.test/users/42?tab=posts" };
-    vi.stubGlobal("location", location);
+  it("shares the lazy history adapter across restarts and queued commands", async () => {
+    vi.stubGlobal("navigation", undefined);
+    const navigation = new FakeNavigation("https://app.test/users/42?tab=posts");
+    vi.stubGlobal("location", { href: navigation.currentEntry.url });
+    historyFactory.mockReturnValue(asNavigation(navigation));
     const router = createRouter({ routes });
-    const kinds: (NavigationKind | undefined)[] = [];
-    router.subscribe((_state, kind) => {
-      kinds.push(kind);
-    });
     expect(patternsOf(router.getState())).toEqual(["/users", "/users/:id"]);
+    expect(historyFactory).not.toHaveBeenCalled();
+    router.start()();
     stops.push(router.start());
-    location.href = "https://app.test/users/42?tab=posts#files";
-    globalThis.dispatchEvent(new HashChangeEvent("hashchange"));
+    await expect(router.navigate("/users")).resolves.toBe(true);
+    expect(historyFactory).toHaveBeenCalledTimes(1);
+    expect(navigation.interceptions).toHaveLength(1);
+    await navigation.navigate("#files").finished;
     expect(router.getState().location?.hash).toBe("#files");
-    expect(kinds).toEqual([undefined]);
+    expect(router.getState().location?.key).toBe(navigation.currentEntry.key);
   });
 
   it("reads the current entry, from the root route to the leaf", () => {
@@ -140,7 +153,7 @@ describe("start", () => {
   it("has no location outside the basePath, including paths that only start like it", () => {
     const { router, start } = setup({ url: "https://app.test/apple", basePath: "/app" });
     start();
-    expect(router.getState()).toEqual({ location: null, matches: [], blocked: null });
+    expect(router.getState()).toEqual({ location: null, matches: [], pending: null, blocked: null, background: null });
   });
 
   it("keeps handling navigations until every start is stopped", () => {
@@ -172,11 +185,83 @@ describe("getState", () => {
 
   it("returns an empty state with neither a Navigation API nor a page URL, as on a server", () => {
     vi.stubGlobal("location", undefined);
-    expect(createRouter({ routes: [] }).getState()).toEqual({ location: null, matches: [], blocked: null });
+    expect(createRouter({ routes: [] }).getState()).toEqual({
+      location: null,
+      matches: [],
+      pending: null,
+      blocked: null,
+      background: null,
+    });
   });
 });
 
 describe("intercepting navigations", () => {
+  it("releases the previous matches and their data on repeated replacements", async () => {
+    const navigation = new FakeNavigation();
+    const router = createRouter({
+      routes: [route("/", { load: () => ({}) })],
+      navigation: asNavigation(navigation),
+    });
+    stops.push(router.start());
+    const first = new WeakRef(router.getState().matches[0]?.data as object);
+    for (let i = 0; i < 12; i++) {
+      // oxlint-disable-next-line no-await-in-loop -- Each reload replaces the previous result.
+      await router.reload();
+    }
+    // A WeakRef keeps its target alive until the current job ends.
+    await setImmediate();
+    const session = new Session();
+    session.connect();
+    try {
+      await session.post("HeapProfiler.collectGarbage");
+      expect(first.deref()).toBeUndefined();
+    } finally {
+      session.disconnect();
+    }
+  });
+
+  it("does not start child loads after their layout navigates away", async () => {
+    const child = vi.fn();
+    const navigation = new FakeNavigation();
+    const router = createRouter({
+      routes: [
+        route("/"),
+        route("/users", {
+          load: () => void navigation.navigate("/"),
+          children: (route) => [route("/:id", { load: child })],
+        }),
+      ],
+      navigation: asNavigation(navigation),
+    });
+    stops.push(router.start());
+    await expect(router.navigate("/users/:id", { params: { id: "7" } })).resolves.toBe(false);
+    expect(router.getState().location?.pathname).toBe("/");
+    expect(child).not.toHaveBeenCalled();
+  });
+
+  it("lets a navigation started by an outgoing load's abort handler take over", async () => {
+    const navigation = new FakeNavigation();
+    const load = vi.fn();
+    const router = createRouter({
+      routes: [
+        route("/", {
+          load: ({ signal }) => {
+            signal.addEventListener("abort", () => void navigation.navigate("/latest"), { once: true });
+            return new Promise(() => {});
+          },
+        }),
+        route("/superseded", { load }),
+        route("/latest"),
+      ],
+      navigation: asNavigation(navigation),
+    });
+    stops.push(router.start());
+    await expect(router.navigate("/superseded")).resolves.toBe(false);
+    expect(navigation.currentEntry.url).toBe("https://app.test/latest");
+    expect(router.getState().location?.pathname).toBe("/latest");
+    expect(load).not.toHaveBeenCalled();
+  });
+
   it("intercepts a navigation to a route, letting the browser restore scroll and focus after it", async () => {
     const { navigation, router, states, start } = setup();
     start();
@@ -232,12 +317,15 @@ describe("intercepting navigations", () => {
     expect(lastLeaf?.search).toEqual({ q: "a", tab: "posts" });
   });
 
-  it("notifies once per navigation", async () => {
+  it("publishes pending and then clears it in the same notification as the commit", async () => {
     const { navigation, states, start } = setup();
     start();
     states.length = 0;
     await navigation.navigate("/users/1").finished;
-    expect(states).toHaveLength(1);
+    expect(states.map(({ pending, location }) => [pending?.location.pathname, location?.pathname])).toEqual([
+      ["/users/1", "/"],
+      [undefined, "/users/1"],
+    ]);
   });
 
   it("leaves a URL no route matches to the browser", () => {
@@ -291,8 +379,13 @@ describe("intercepting navigations", () => {
   it("tells listeners how each navigation moved through the history", async () => {
     const { navigation, router, start } = setup();
     const kinds: (NavigationKind | undefined)[] = [];
-    router.subscribe((_state, kind) => {
-      kinds.push(kind);
+    const pendingKinds: (NavigationKind | undefined)[] = [];
+    router.subscribe((state, kind) => {
+      if (state.pending === null) {
+        kinds.push(kind);
+      } else {
+        pendingKinds.push(kind);
+      }
     });
     start();
     await navigation.navigate("/users/1").finished;
@@ -302,6 +395,23 @@ describe("intercepting navigations", () => {
     await navigation.forward().finished;
     // The first state, read when the router starts, comes from no navigation.
     expect(kinds).toEqual([undefined, "push", "replace", "push", "back", "forward"]);
+    expect(pendingKinds).toEqual([undefined, undefined, undefined, undefined, undefined]);
+  });
+
+  it("leaves the direction unknown when the destination has no history index", async () => {
+    const { navigation, router, start } = setup();
+    navigation.addEventListener("navigate", (event) => {
+      const move = event as NavigateEvent;
+      if (move.navigationType === "traverse") {
+        Object.defineProperty(move.destination, "index", { value: -1 });
+      }
+    });
+    start();
+    await router.navigate("/users");
+    const listener = vi.fn();
+    router.subscribe(listener);
+    await navigation.back().finished;
+    expect(listener).toHaveBeenLastCalledWith(router.getState(), undefined);
   });
 
   it("pairs each state with the kind of the navigation that made it when a listener redirects", async () => {
@@ -309,13 +419,15 @@ describe("intercepting navigations", () => {
     start();
     let redirected: Promise<unknown> | undefined;
     router.subscribe((state) => {
-      if (state.location?.pathname === "/users/1") {
+      if (state.pending === null && state.location?.pathname === "/users/1") {
         redirected = navigation.navigate("/users/2", { history: "replace" }).finished;
       }
     });
     const seen: string[] = [];
     router.subscribe((state, kind) => {
-      seen.push(`${state.location?.pathname} ${kind}`);
+      if (state.pending === null) {
+        seen.push(`${state.location?.pathname} ${kind}`);
+      }
     });
     // The redirect replaces the push, which then rejects as aborted.
     await expect(navigation.navigate("/users/1").finished).rejects.toThrow("aborted");
@@ -364,6 +476,18 @@ describe("intercepting navigations", () => {
     unsubscribe();
     await navigation.navigate("/users/1").finished;
     expect(listener).not.toHaveBeenCalled();
+  });
+
+  it("skips a listener that an earlier listener removed during the same notification", async () => {
+    const { navigation, router, start } = setup();
+    start();
+    await navigation.navigate("/users/1").finished;
+    const second = vi.fn();
+    let removeSecond = (): void => {};
+    router.subscribe(() => removeSecond());
+    removeSecond = router.subscribe(second);
+    await navigation.navigate("/users/2").finished;
+    expect(second).not.toHaveBeenCalled();
   });
 
   it("throws a search function's error when the search values are read, not when navigating", async () => {
@@ -417,14 +541,14 @@ describe("navigate", () => {
     });
   });
 
-  it("loads the page without a Navigation API, replacing the entry when asked", () => {
-    const location = { href: "https://app.test/", assign: vi.fn(), replace: vi.fn() };
-    vi.stubGlobal("location", location);
-    const router = createRouter({ routes, basePath: "/app" });
-    void router.navigate("/users/:id", { params: { id: "1" } });
-    void router.navigate("/users/:id", { params: { id: "2" }, replace: true });
-    expect(location.assign).toHaveBeenCalledWith("/app/users/1");
-    expect(location.replace).toHaveBeenCalledWith("/app/users/2");
+  it("prefers explicit navigation to the lazy adapter", async () => {
+    vi.stubGlobal("navigation", undefined);
+    const { router, start, navigation } = setup();
+    start();
+    await router.navigate("/users/:id", { params: { id: "1" } });
+    await router.navigate("/users/:id", { params: { id: "2" }, replace: true });
+    expect(navigation.historyUrls).toEqual(["https://app.test/", "https://app.test/users/2"]);
+    expect(historyFactory).not.toHaveBeenCalled();
   });
 
   it("resolves false when a blocker cancels the navigation", async () => {
@@ -513,12 +637,17 @@ describe("reload", () => {
     expect(navigation.loads).toEqual(["https://app.test/users"]);
   });
 
-  it("reloads the document without a Navigation API", () => {
-    const location = { href: "https://app.test/", reload: vi.fn() };
-    vi.stubGlobal("location", location);
+  it("reports a history adapter failure and rejects queued reloads", async () => {
+    vi.stubGlobal("navigation", undefined);
+    const error = new Error("adapter unavailable");
+    historyFactory.mockImplementation(() => {
+      throw error;
+    });
+    const report = vi.spyOn(globalThis, "reportError").mockImplementation(() => {});
     const router = createRouter({ routes });
-    void router.reload();
-    expect(location.reload).toHaveBeenCalled();
+    stops.push(router.start());
+    await expect(router.reload()).rejects.toBe(error);
+    expect(report).toHaveBeenCalledWith(error);
   });
 });
 
@@ -956,8 +1085,10 @@ describe("listener failures", () => {
     const { router, start } = setup();
     start();
     const failure = new Error("listener failed");
-    router.subscribe(async () => {
-      throw failure;
+    router.subscribe(async (state) => {
+      if (state.pending === null) {
+        throw failure;
+      }
     });
     await expect(router.navigate("/users")).rejects.toBe(failure);
   });
@@ -1029,7 +1160,11 @@ describe("replaying a held navigation", () => {
 
 describe("guard", () => {
   const guarded = (guard: () => void | Promise<void>) =>
-    [route("/", {}), route("/login", {}), route("/admin", { guard, children: [route("/"), route("/:id")] })] as const;
+    [
+      route("/", {}),
+      route("/login", {}),
+      route("/admin", { guard, children: (route) => [route("/"), route("/:id")] }),
+    ] as const;
 
   const toLogin = (): never => {
     throw redirect("/login" as never);
@@ -1109,7 +1244,7 @@ describe("guard", () => {
         guard: ({ params }) => {
           calls.push(`team ${params.team}`);
         },
-        children: [
+        children: (route) => [
           route("/:member", {
             guard: async ({ params, search }) => {
               calls.push(`member ${params.team}/${params.member} ${JSON.stringify(search)}`);
@@ -1140,11 +1275,11 @@ describe("guard", () => {
     await vi.waitFor(() => expect(patternsOf(router.getState())).toEqual(["/admin", "/admin/:id"]));
   });
 
-  it("asks again on every navigation, but not for a fragment change on the page it let through", async () => {
+  it("asks again on a same-URL navigation, but not for a fragment change on the page it let through", async () => {
     const guard = vi.fn();
     const { navigation, router, start } = setup({ routes: guarded(guard), url: "https://app.test/admin" });
     start();
-    await vi.waitFor(() => expect(guard).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(router.getState().matches).toHaveLength(2));
     await navigation.navigate("/admin#top").finished;
     expect(guard).toHaveBeenCalledTimes(1);
     await router.navigate("/admin" as never);
@@ -1162,13 +1297,14 @@ describe("guard", () => {
     await expect(router.navigate("/admin" as never)).rejects.toBe(failure);
   });
 
-  it("replaces the page without a Navigation API", async () => {
-    const location = { href: "https://app.test/admin", assign: vi.fn(), replace: vi.fn() };
-    vi.stubGlobal("location", location);
+  it("replaces the page through the lazy adapter on a guard redirect", async () => {
+    vi.stubGlobal("navigation", undefined);
+    const navigation = new FakeNavigation("https://app.test/admin");
+    historyFactory.mockReturnValue(asNavigation(navigation));
     const router = createRouter({ routes: guarded(toLogin) });
     stops.push(router.start());
-    await vi.waitFor(() => expect(location.replace).toHaveBeenCalledWith("/login"));
-    expect(router.getState().matches).toEqual([]);
+    await vi.waitFor(() => expect(navigation.historyUrls).toEqual(["https://app.test/login"]));
+    expect(patternsOf(router.getState())).toEqual(["/login"]);
   });
 });
 
@@ -1183,7 +1319,7 @@ describe("preload", () => {
           calls.push(`users ${location.pathname}`);
           return never;
         },
-        children: [
+        children: (route) => [
           route("/:id", {
             preload: ({ params, signal }) => {
               calls.push(`user ${params.id} ${signal.aborted}`);
@@ -1267,7 +1403,7 @@ describe("load", () => {
     const child = vi.fn(({ params }: { params: { id: string } }) => params.id);
     const tree = [
       route("/", {}),
-      route("/users", { load: layout, children: [route("/:id", { load: child })] }),
+      route("/users", { load: layout, children: (route) => [route("/:id", { load: child })] }),
     ] as const;
     const { router, start, navigation } = setup({ routes: tree });
     start();
@@ -1294,6 +1430,25 @@ describe("load", () => {
     await navigation.navigate("/users?q=b").finished;
     expect(router.getState().matches[0]?.data).toBe("b");
     expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it("loads again once a search value its parser rejected is corrected", async () => {
+    const parse = (value: string | null): number => {
+      const n = Number(value);
+      if (!Number.isInteger(n)) {
+        throw new TypeError("n must be an integer");
+      }
+      return n;
+    };
+    const tree = [
+      route("/", {}),
+      route("/items", { search: (params) => ({ n: parse(params.get("n")) }), load: ({ search }) => search.n }),
+    ] as const;
+    const { router, start, navigation } = setup({ routes: tree });
+    start();
+    await navigation.navigate("/items?n=bad").finished.catch(() => undefined);
+    await navigation.navigate("/items?n=2").finished;
+    expect(router.getState().matches[0]?.data).toBe(2);
   });
 
   it("loads again on a navigation to the page already shown", async () => {
@@ -1496,7 +1651,7 @@ describe("leaving default values out of a URL", () => {
     const tree = [
       route("/p", {
         search: (query) => ({ page: Number(query.get("page") ?? "1") }),
-        children: [route("/c", { search: (query) => ({ page: query.get("page") ?? "child" }) })],
+        children: (route) => [route("/c", { search: (query) => ({ page: query.get("page") ?? "child" }) })],
       }),
     ] as const;
     const router = createRouter({ routes: tree });
@@ -1531,10 +1686,10 @@ describe("leaving default values out of a URL", () => {
 
   it("reads the defaults of the page a pattern opens, not of a layout with the same pattern", () => {
     const tree = [
-      route("/x", { children: [route("/a", { search: (query) => ({ q: query.get("q") ?? "x" }) })] }),
+      route("/x", { children: (route) => [route("/a", { search: (query) => ({ q: query.get("q") ?? "x" }) })] }),
       route("/x/a", {
         search: (query) => ({ q: query.get("q") ?? "y" }),
-        children: [route("/b")],
+        children: (route) => [route("/b")],
       }),
     ] as const;
     const router = createRouter({ routes: tree });
@@ -1650,12 +1805,14 @@ describe("navigate to a URL", () => {
     expect(navigation.historyUrls).toEqual(["https://app.test/"]);
   });
 
-  it("loads the URL without a Navigation API", () => {
-    const location = { href: "https://app.test/", assign: vi.fn(), replace: vi.fn() };
-    vi.stubGlobal("location", location);
+  it("waits for the lazy adapter before checking a URL's origin", async () => {
+    vi.stubGlobal("navigation", undefined);
+    const navigation = new FakeNavigation("https://app.test/");
+    historyFactory.mockReturnValue(asNavigation(navigation));
     const router = createRouter({ routes });
-    void router.navigate(new URL("https://app.test/users?q=a"), { replace: true });
-    expect(location.replace).toHaveBeenCalledWith("https://app.test/users?q=a");
+    stops.push(router.start());
+    await router.navigate(new URL("https://app.test/users?q=a"), { replace: true });
+    expect(navigation.historyUrls).toEqual(["https://app.test/users?q=a"]);
   });
 });
 
@@ -1781,7 +1938,7 @@ describe("load and the search values it reads", () => {
       route("/", {}),
       route("/users", {
         search: (query) => ({ q: query.get("q") ?? "" }),
-        children: [
+        children: (route) => [
           route("/:id", {
             search: (query) => ({ tab: query.get("tab") ?? "profile" }),
             load: load as () => unknown,
@@ -1883,5 +2040,1199 @@ describe("results kept in the history", () => {
     expect(load).toHaveBeenCalledTimes(12);
     await navigation.traverseTo(navigation.entries()[1]?.key ?? "").finished;
     expect(load).toHaveBeenCalledTimes(13);
+  });
+});
+
+const observe = (router: Pick<ReturnType<typeof createRouter>, "inspect">): InspectEvent[] => {
+  const events: InspectEvent[] = [];
+  const remove = router.inspect((event) => events.push(event));
+  stops.push(remove);
+  return events;
+};
+
+describe("pending navigation", () => {
+  it("sets the destination before the initial guard, and clears it on stop", () => {
+    const guard = vi.fn(() => new Promise<void>(() => {}));
+    const { router, states } = setup({ routes: [route("/", { guard })] });
+    const stop = router.start();
+    expect(states[0]?.pending?.location.pathname).toBe("/");
+    expect(states[0]?.matches).toEqual([]);
+    expect(guard).toHaveBeenCalledOnce();
+    stop();
+    expect(states.at(-1)?.pending).toBeNull();
+  });
+
+  it("skips blocked destinations and clears an error without committing it", async () => {
+    const { router, states, start } = setup({
+      routes: [
+        route("/"),
+        route("/users", {
+          guard: () => {
+            throw new Error("denied");
+          },
+        }),
+      ],
+    });
+    start();
+    const unblock = router.block(() => true);
+    expect(await router.navigate("/users")).toBe(false);
+    expect(states.every((state) => state.pending === null)).toBe(true);
+    unblock();
+    await expect(router.navigate("/users")).rejects.toThrow("denied");
+    expect(states.at(-2)?.pending?.location.pathname).toBe("/users");
+    expect(states.at(-1)?.pending).toBeNull();
+    expect(router.getState().location?.pathname).toBe("/");
+  });
+
+  it("lets a pending listener take over before a guard runs", async () => {
+    const guard = vi.fn();
+    const { router, start } = setup({ routes: [route("/"), route("/users", { guard })] });
+    start();
+    router.subscribe(({ pending }) => {
+      if (pending?.location.pathname === "/users") {
+        void router.navigate("/");
+      }
+    });
+    expect(await router.navigate("/users")).toBe(false);
+    expect(guard).not.toHaveBeenCalled();
+    expect(router.getState().pending).toBeNull();
+    expect(router.getState().location?.pathname).toBe("/");
+  });
+
+  it("clears a cancelled submission without committing its late action or redirect", async () => {
+    const result = Promise.withResolvers<void>();
+    const action = vi.fn(() => result.promise);
+    const { states, navigation, start, router } = setup({ routes: [route("/"), route("/save", { action })] });
+    start();
+    states.length = 0;
+    const submission = navigation.submit("/save", new FormData());
+    expect(action).toHaveBeenCalledOnce();
+    void navigation.navigate("/outside");
+    await expect(submission.finished).rejects.toMatchObject({ name: "AbortError" });
+    result.reject(new Redirect("/"));
+    await Promise.resolve();
+    expect(states.map((state) => state.pending?.location.pathname)).toEqual(["/save", undefined]);
+    expect(router.getState().location?.pathname).toBe("/");
+    expect(navigation.currentEntry.url).toBe("https://app.test/save");
+  });
+
+  it("moves pending directly to the redirect target", async () => {
+    const { states, navigation, start } = setup({
+      routes: [
+        route("/"),
+        route("/a", {
+          guard: () => {
+            throw new Redirect("/b");
+          },
+        }),
+        route("/b"),
+      ],
+    });
+    start();
+    states.length = 0;
+    await expect(navigation.navigate("/a").finished).rejects.toMatchObject({ name: "AbortError" });
+    await vi.waitFor(() => expect(states.at(-1)?.location?.pathname).toBe("/b"));
+    expect(states.map((state) => state.pending?.location.pathname)).toEqual(["/a", "/b", undefined]);
+  });
+
+  it("rejects a redirect loop at the 21st redirect and leaves the shown state alone", async () => {
+    const guard = vi.fn(() => {
+      throw new Redirect("/users");
+    });
+    const { router, start } = setup({ routes: [route("/"), route("/users", { guard })] });
+    start();
+    const before = router.getState();
+    await expect(router.navigate("/users")).rejects.toMatchObject({ code: "router.redirect_loop" });
+    expect(guard).toHaveBeenCalledTimes(21);
+    expect(router.getState()).toEqual(before);
+  });
+
+  it("keeps guard redirects between sections in the same redirect chain", async () => {
+    let count = 0;
+    const guard = () => {
+      // Bound the reproduction even if a fragment change loses the redirect counter.
+      if (++count < 24) {
+        throw new Redirect(new URL(`https://app.test/users#${count % 2 ? "first" : "second"}`));
+      }
+    };
+    const { router, start } = setup({ routes: [route("/"), route("/users", { guard })] });
+    start();
+    await expect(router.navigate("/users")).rejects.toMatchObject({ code: "router.redirect_loop" });
+    expect(count).toBe(21);
+    expect(router.getState().location?.pathname).toBe("/");
+  });
+
+  it("clears pending without waiting for a redirect to another document", async () => {
+    const { router, navigation, start } = setup({
+      routes: [
+        route("/"),
+        route("/users", {
+          guard: () => {
+            throw new Redirect("/outside");
+          },
+        }),
+      ],
+    });
+    start();
+    const result = router.navigate("/users");
+    await vi.waitFor(() => expect(navigation.documentLoads).toHaveLength(1));
+    expect(router.getState().pending).toBeNull();
+    await expect(result).resolves.toBe(false);
+  });
+});
+
+describe("guard records", () => {
+  it("reuses the guarded layout across children and reports the changes that ask it again", async () => {
+    const guard = vi.fn();
+    const { router, navigation, start } = setup({
+      routes: [
+        route("/"),
+        route("/team/:team", {
+          search: (query) => ({ mode: query.get("mode") }),
+          guard: ({ params, search }) => guard(params.team, search.mode),
+          children: (route) => [route("/a"), route("/b")],
+        }),
+      ],
+    });
+    start();
+    const events = observe(router);
+    await navigation.navigate("/team/1/a").finished;
+    await navigation.navigate("/team/1/b?extra").finished;
+    expect(guard).toHaveBeenCalledOnce();
+    await navigation.navigate("/team/2/b").finished;
+    await navigation.navigate("/team/2/a?mode=x").finished;
+    await navigation.back().finished;
+    await navigation.forward().finished;
+    await router.reload();
+    await router.invalidate();
+    await navigation.navigate("/team/2/a?mode=x").finished;
+    const starts = events.filter((event) => event.type === "guard-start");
+    expect(starts.map(({ reason }) => reason)).toEqual([
+      "first",
+      "params",
+      "search",
+      "traverse",
+      "traverse",
+      "reload",
+      "invalidate",
+      "refresh",
+    ]);
+    expect(starts[1]?.keys).toEqual(["team"]);
+    expect(starts[2]?.keys).toEqual(["mode"]);
+  });
+
+  it("does not remember a superseded guard's late answer", async () => {
+    const answer = Promise.withResolvers<void>();
+    const guard = vi.fn(({ params }: { params: { id: string } }) => {
+      if (params.id === "2") {
+        return answer.promise;
+      }
+    });
+    const { navigation, start } = setup({ routes: [route("/"), route("/:id", { guard })] });
+    start();
+    await navigation.navigate("/1").finished;
+    const slow = navigation.navigate("/2").finished;
+    await navigation.navigate("/1?next").finished;
+    answer.resolve();
+    await expect(slow).rejects.toMatchObject({ name: "AbortError" });
+    await navigation.navigate("/1?last").finished;
+    expect(guard).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps the allowed branch after two fall-throughs, including fragment changes", async () => {
+    const guard = vi.fn();
+    const { router, navigation, start } = setup({
+      routes: [
+        route("/"),
+        route("/users", {
+          guard,
+          children: (route) => [route("/new", { guard: notFound }), route("/:id", { guard: notFound }), route("/*")],
+        }),
+      ],
+    });
+    start();
+    await navigation.navigate("/users/new").finished;
+    expect(patternsOf(router.getState())).toEqual(["/users", "/users/*"]);
+    await navigation.navigate("#details").finished;
+    expect(patternsOf(router.getState())).toEqual(["/users", "/users/*"]);
+    expect(guard).toHaveBeenCalledOnce();
+  });
+
+  it("commits an empty branch if no route remains", async () => {
+    const { navigation, router, start } = setup({ routes: [route("/"), route("/users", { guard: notFound })] });
+    start();
+    await navigation.navigate("/users").finished;
+    expect(router.getState().matches).toEqual([]);
+  });
+});
+
+describe("form actions", () => {
+  it("replays a blocked POST to a section of the current page", async () => {
+    const action = vi.fn(() => "saved");
+    const { router, navigation, start } = setup({ routes: [route("/", { action })] });
+    start();
+    router.block(() => true);
+    const body = new FormData();
+    await expect(navigation.submit("/#result", body).finished).rejects.toMatchObject({ name: "AbortError" });
+    router.getState().blocked?.proceed();
+    await vi.waitFor(() => expect(router.getState().location?.hash).toBe("#result"));
+    expect(action).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ formData: body }));
+    expect(router.getState().matches[0]?.action).toBe("saved");
+  });
+
+  it("revalidates after an action redirects to a section on the same page", async () => {
+    const load = vi.fn(() => ({}));
+    const action = vi.fn(() => {
+      throw new Redirect(new URL("https://app.test/#result"));
+    });
+    const { router, navigation, start } = setup({ routes: [route("/", { load, action })] });
+    start();
+    await expect(navigation.submit("/", new FormData()).finished).rejects.toMatchObject({ name: "AbortError" });
+    await vi.waitFor(() => expect(router.getState().location?.hash).toBe("#result"));
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(action).toHaveBeenCalledOnce();
+  });
+
+  it("publishes the body first, then guards, then runs the parent action and clears its result on leave", async () => {
+    const formData = new FormData();
+    const calls: string[] = [];
+    const { router, start, navigation } = setup({
+      routes: [
+        route("/"),
+        route("/users", {
+          guard: ({ signal }) => {
+            expect(router.getState().pending?.formData).toBe(calls.length === 0 ? formData : null);
+            expect(signal.aborted).toBe(false);
+            calls.push("guard");
+          },
+          action: async (context) => {
+            expect(context.formData).toBe(formData);
+            expect(context.signal.aborted).toBe(false);
+            expect(context.request).toBeUndefined();
+            calls.push("action");
+            return 12;
+          },
+          children: (route) => [route("/")],
+        }),
+      ],
+    });
+    start();
+    const events = observe(router);
+    await navigation.submit("/users", formData).finished;
+    expect(calls).toEqual(["guard", "action"]);
+    expect(events.find(({ type }) => type === "guard-start")).toMatchObject({ reason: "submit" });
+    expect(router.getState().matches.map((match) => match.action)).toEqual([12, undefined]);
+    await navigation.navigate("/").finished;
+    await navigation.back().finished;
+    expect(router.getState().matches[0]?.action).toBeUndefined();
+  });
+
+  it("keeps an action error lazy on its handling level", async () => {
+    const error = new Error("action failed");
+    const { router, start, navigation } = setup({
+      routes: [
+        route("/"),
+        route("/users", {
+          action: () => {
+            throw error;
+          },
+          children: (route) => [route("/:id")],
+        }),
+      ],
+    });
+    start();
+    await navigation.submit("/users/3", new FormData()).finished;
+    expect(() => router.getState().matches[0]?.action).toThrow(error);
+    expect(router.getState().matches[1]?.action).toBeUndefined();
+  });
+
+  it("dispatches only to the final branch and fails when no handler remains", async () => {
+    const action = vi.fn();
+    const { start, navigation } = setup({
+      routes: [route("/"), route("/save", { guard: notFound, action }), route("/*")],
+    });
+    start();
+    await expect(navigation.submit("/save", new FormData()).finished).rejects.toMatchObject({
+      code: "router.method_not_allowed",
+    });
+    expect(action).not.toHaveBeenCalled();
+    void navigation.submit("/unknown", new FormData());
+    expect(navigation.documentLoads).toEqual(["https://app.test/unknown"]);
+  });
+
+  it("replays the original form once without putting it into history or trusting caller info", async () => {
+    const action = vi.fn();
+    const { router, start, navigation } = setup({ routes: [route("/"), route("/save", { action })] });
+    start();
+    const unblock = router.block(() => true);
+    const body = new FormData();
+    await expect(navigation.submit("/save", body).finished).rejects.toMatchObject({ name: "AbortError" });
+    expect(action).not.toHaveBeenCalled();
+    const held = router.getState().blocked;
+    held?.proceed();
+    held?.proceed();
+    await vi.waitFor(() => expect(router.getState().location?.pathname).toBe("/save"));
+    expect(action.mock.calls[0]?.[0].formData).toBe(body);
+    expect(navigation.currentEntry.getState()).toBeUndefined();
+    unblock();
+    await navigation.navigate("/save", { info: { formData: body } }).finished;
+    expect(action).toHaveBeenCalledOnce();
+  });
+
+  it("discards kept data and refreshes the page after a mutation", async () => {
+    const load = vi.fn(() => ({}));
+    const { router, navigation, start } = setup({
+      routes: [route("/", { load }), route("/users", { load, action: () => 1 }), route("/users/:id", { load })],
+    });
+    start();
+    const events = observe(router);
+    await navigation.navigate("/users").finished;
+    router.preload("/users/:id", { params: { id: "3" } });
+    await navigation.submit("/users", new FormData()).finished;
+    expect(load).toHaveBeenCalledTimes(4);
+    expect(events.filter((event) => event.type === "cache-evict").map(({ reason }) => reason)).toEqual([
+      "action",
+      "action",
+    ]);
+    await navigation.traverseTo(navigation.entries()[0]?.key ?? "").finished;
+    await navigation.navigate("/users/3").finished;
+    expect(load).toHaveBeenCalledTimes(6);
+  });
+
+  it("replaces on redirect and refreshes preloaded data without forwarding the body", async () => {
+    const load = vi.fn(() => ({}));
+    const action = vi.fn();
+    const { router, navigation, start } = setup({
+      routes: [
+        route("/"),
+        route("/save", {
+          action: () => {
+            throw new Redirect("/users");
+          },
+        }),
+        route("/users", { load, action }),
+      ],
+    });
+    start();
+    router.preload("/users");
+    await expect(navigation.submit("/save", new FormData()).finished).rejects.toMatchObject({ name: "AbortError" });
+    await vi.waitFor(() => expect(router.getState().location?.pathname).toBe("/users"));
+    expect(navigation.historyUrls).toEqual(["https://app.test/", "https://app.test/users"]);
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(action).not.toHaveBeenCalled();
+  });
+});
+
+describe("selective invalidation", () => {
+  it("keeps an unrelated preload through a filtered reload", async () => {
+    const load = vi.fn(() => ({}));
+    const { start, router } = setup({ routes: [route("/", { load: () => 1 }), route("/users", { load })] });
+    start();
+    router.preload("/users");
+    await router.invalidate("/");
+    await router.navigate("/users");
+    expect(load).toHaveBeenCalledOnce();
+  });
+
+  it("revalidates a group and its dependent without replacing independent data", async () => {
+    const parent = vi.fn(() => ({}));
+    const dependent = vi.fn();
+    const navigation = new FakeNavigation("https://app.test/users/1");
+    const router = createRouter({
+      navigation: asNavigation(navigation),
+      routes: [
+        group("shell", {
+          load: parent,
+          children: (route) => [
+            route("/users", {
+              load: ({ parent }) => dependent(parent),
+              children: (route) => [route("/:id", { load: () => ({}) })],
+            }),
+          ],
+        }),
+      ],
+    });
+    stops.push(router.start());
+    const leaf = router.getState().matches[2]?.data;
+    await router.invalidate("(shell)");
+    expect(parent).toHaveBeenCalledTimes(2);
+    expect(dependent).toHaveBeenCalledTimes(2);
+    expect(router.getState().matches[2]?.data).toBe(leaf);
+    await router.invalidate("/users/:id");
+    expect(router.getState().matches[2]?.data).not.toBe(leaf);
+    expect(dependent).toHaveBeenCalledTimes(2);
+  });
+
+  it("forgets only the selected history and preload slots", async () => {
+    const load = vi.fn(() => ({}));
+    const { router, navigation, start } = setup({ routes: [route("/"), route("/users/:id", { load })] });
+    start();
+    await navigation.navigate("/users/1").finished;
+    await navigation.navigate("/users/2").finished;
+    await navigation.navigate("/").finished;
+    router.preload("/users/:id", { params: { id: "3" } });
+    await router.invalidate((match) => match.params.id !== "2");
+    await navigation.back().finished;
+    expect(load).toHaveBeenCalledTimes(3);
+    await navigation.back().finished;
+    await navigation.navigate("/users/3").finished;
+    expect(load).toHaveBeenCalledTimes(5);
+  });
+
+  it("retains the filter on proceed and leaves stale marks on cancel", async () => {
+    const child = vi.fn(() => ({}));
+    const parent = vi.fn(() => ({}));
+    const { router, start } = setup({
+      url: "https://app.test/users/1",
+      routes: [route("/users", { load: parent, staleTime: 0, children: (route) => [route("/:id", { load: child })] })],
+    });
+    start();
+    const remove = router.block(() => true);
+    await router.invalidate("/users/:id");
+    router.getState().blocked?.proceed();
+    await vi.waitFor(() => expect(child).toHaveBeenCalledTimes(2));
+    expect(parent).toHaveBeenCalledOnce();
+    await router.invalidate("/users/:id");
+    router.getState().blocked?.cancel();
+    remove();
+    await router.invalidate(() => false);
+    expect(child).toHaveBeenCalledTimes(3);
+    expect(parent).toHaveBeenCalledOnce();
+  });
+});
+
+describe("modal routes", () => {
+  it("returns focus after rendering the background, including after visiting a second modal", async () => {
+    const { router, navigation, start } = setup();
+    start();
+    const opener = document.createElement("button");
+    const close = document.createElement("button");
+    document.body.append(opener, close);
+    stops.push(
+      () => opener.remove(),
+      () => close.remove(),
+    );
+    opener.focus();
+    await router.navigate("/users", { background: true });
+    close.focus();
+    await router.navigate("/users/:id", { params: { id: "1" }, background: true });
+    await navigation.back().finished;
+    expect(document.activeElement).toBe(close);
+    let beforeRender: Element | null = null;
+    router.subscribe(async (state) => {
+      if (state.location?.pathname === "/") {
+        await Promise.resolve();
+        beforeRender = document.activeElement;
+        close.remove();
+      }
+    });
+    await navigation.back().finished;
+    expect(beforeRender).toBe(close);
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it("does not restore focus on an ordinary Back or a different entry with the background's URL", async () => {
+    const { router, navigation, start } = setup();
+    start();
+    const opener = document.createElement("button");
+    document.body.append(opener);
+    stops.push(() => opener.remove());
+    opener.focus();
+    await router.navigate("/users");
+    opener.blur();
+    await navigation.back().finished;
+    expect(document.activeElement).toBe(document.body);
+    await router.navigate("/users");
+    await router.navigate("/");
+    opener.focus();
+    await router.navigate("/users", { background: true });
+    opener.blur();
+    await navigation.traverseTo(navigation.entries()[0]?.key ?? "").finished;
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it("holds an in-flight background through another modal and returns to it on Back", async () => {
+    const pending = Promise.withResolvers<number>();
+    const load = vi.fn(() => pending.promise);
+    const { router, navigation, start } = setup({ routes: [route("/", { load }), route("/users/:id")] });
+    start();
+    const background = router.getState().location;
+    await router.navigate("/users/:id", { params: { id: "1" }, state: { page: 1 }, background: true });
+    expect(navigation.currentEntry.getState()).toEqual({
+      "~router": { background: { href: background?.url.href, key: background?.key } },
+      state: { page: 1 },
+    });
+    expect(router.getState().location?.state).toEqual({ page: 1 });
+    expect(router.getState().background?.matches[0]?.data).toBe(pending.promise);
+    await router.navigate("/users/:id", { params: { id: "2" }, background: true });
+    expect(router.getState().background?.location).toEqual(background);
+    pending.resolve(1);
+    await navigation.back().finished;
+    await navigation.back().finished;
+    expect(router.getState().background).toBeNull();
+    expect(load).toHaveBeenCalledOnce();
+  });
+
+  it("guards a cold background, revalidates it while open and drops it when denied", async () => {
+    const load = vi.fn(() => ({}));
+    const guard = vi.fn(() => {});
+    const navigation = new FakeNavigation();
+    const first = createRouter({ routes, navigation: asNavigation(navigation) });
+    const stop = first.start();
+    await first.navigate("/users", { background: true });
+    stop();
+    const router = createRouter({
+      routes: [route("/", { load, guard }), route("/users")],
+      navigation: asNavigation(navigation),
+    });
+    stops.push(router.start());
+    await vi.waitFor(() => expect(router.getState().background?.location.pathname).toBe("/"));
+    expect(guard).toHaveBeenCalledOnce();
+    await router.invalidate("/");
+    expect(load).toHaveBeenCalledTimes(2);
+    guard.mockImplementation(() => {
+      throw new Redirect("/");
+    });
+    await router.reload();
+    expect(router.getState().background).toBeNull();
+    expect(router.getState().location?.pathname).toBe("/users");
+    expect(guard).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe("server rendering", () => {
+  it("never consults the document navigation while rendering a request", async () => {
+    const read = vi.fn(() => {
+      throw new Error("read browser navigation");
+    });
+    const navigation = Object.defineProperty({}, "currentEntry", { get: read });
+    vi.stubGlobal("navigation", navigation);
+    const router = createRouter({ routes });
+    await router.load("https://app.test/users");
+    expect(router.href("/users")).toBe("/users");
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  const post = (body: BodyInit = new URLSearchParams()) => new Request("https://app.test/", { method: "POST", body });
+
+  it("matches against the request and publishes a render without client listeners or preloads", async () => {
+    const preload = vi.fn();
+    const listener = vi.fn();
+    const router = createRouter({ routes: [route("/users", { load: () => 7, preload })], basePath: "/app" });
+    router.subscribe(listener);
+    const result = await router.load("/app/users", { request: new Request("https://app.test/") });
+    expect(result.status).toBe(200);
+    expect(result.state.location?.url.href).toBe("https://app.test/app/users");
+    expect(result.state.location?.key).toBe("");
+    expect(result.state.matches[0]?.data).toBe(7);
+    expect(router.getState()).toBe(result.state);
+    expect(getInternals(router).render()?.state).toBe(result.state);
+    expect(listener).not.toHaveBeenCalled();
+    expect(preload).not.toHaveBeenCalled();
+    const outside = await router.load("/users");
+    expect(outside.status).toBe(404);
+    expect(outside.state.location).toBeNull();
+  });
+
+  it("uses the request origin in a Worker and ignores ambient navigation without a document", async () => {
+    vi.stubGlobal("document", undefined);
+    vi.stubGlobal("location", { href: "https://worker.test/" });
+    vi.stubGlobal("navigation", asNavigation(new FakeNavigation("https://worker.test/")));
+    const router = createRouter({
+      routes: [
+        route("/old", {
+          guard: () => {
+            throw new Redirect(new URL("https://app.test/new"));
+          },
+        }),
+      ],
+    });
+    const stop = router.start();
+    const result = await router.load("/old", { request: new Request("https://app.test/") });
+    expect(result.status).toBe(302);
+    expect(result.redirect).toBe("https://app.test/new");
+    await expect(router.navigate("/old")).rejects.toMatchObject({ code: "router.no_navigation" });
+    await expect(router.reload()).rejects.toMatchObject({ code: "router.no_navigation" });
+    await expect(router.invalidate()).rejects.toMatchObject({ code: "router.no_navigation" });
+    expect(historyFactory).not.toHaveBeenCalled();
+    stop();
+  });
+
+  it("runs an explicitly supplied navigation without a document", async () => {
+    vi.stubGlobal("document", undefined);
+    const { router, start } = setup();
+    start();
+    await expect(router.load("/")).rejects.toMatchObject({ code: "router.running" });
+    await expect(router.navigate("/users")).resolves.toBe(true);
+  });
+
+  it("uses the request query in a guard redirect's search updater", async () => {
+    const router = createRouter({
+      routes: [
+        route("/old", {
+          guard: () => {
+            throw new Redirect("/new", { search: (current) => ({ page: Number(current.page) + 1 }) });
+          },
+        }),
+        route("/new", { search: (query) => ({ page: Number(query.get("page")) }) }),
+      ],
+    });
+    const result = await router.load("https://app.test/old?page=3");
+    expect(result.redirect).toBe("/new?page=4");
+    expect(result.state.matches).toEqual([]);
+  });
+
+  it("handles form data, redirects, and HTTP failures after guard selection", async () => {
+    const action = vi.fn();
+    const router = createRouter({
+      basePath: "/app",
+      routes: [
+        route("/save", {
+          action: (input) => {
+            action(input);
+            throw new Redirect("/done");
+          },
+        }),
+        route("/done", { load: () => 42 }),
+        route("/missing", { action: notFound }),
+        route("/dead", {
+          action: () => {
+            throw new Error("failed");
+          },
+        }),
+        route("/old", { action, guard: notFound }),
+        route("/*"),
+      ],
+    });
+    const request = post(new URLSearchParams({ op: "save" }));
+    const result = await router.load("/app/save", { request });
+    expect(result.status).toBe(303);
+    expect(result.redirect).toBe("/app/done");
+    expect(action.mock.calls[0]?.[0].request).toBe(request);
+    expect(action.mock.calls[0]?.[0].formData.get("op")).toBe("save");
+    expect((await router.load("/app/save", { request: post("plain") })).status).toBe(415);
+    expect((await router.load("/app/missing", { request: post() })).status).toBe(404);
+    expect((await router.load("/app/dead", { request: post() })).status).toBe(500);
+    expect((await router.load("/app/old", { request: post() })).status).toBe(405);
+    const unhandled = await router.load("/app/done", { request: post() });
+    expect(unhandled.status).toBe(405);
+    expect(unhandled.state.matches[0]?.data).toBe(42);
+    expect(action).toHaveBeenCalledOnce();
+  });
+
+  it("distinguishes synchronous errors from those that settle after the shell", async () => {
+    const fail = () => {
+      throw new Error("unavailable");
+    };
+    const router = createRouter({
+      routes: [
+        route("/missing", { notFound: true }),
+        route("/gone", { load: notFound }),
+        route("/denied", { guard: fail }),
+        route("/failed", { load: fail }),
+        route("/late", { load: async () => notFound() }),
+        route("/reject", { load: async () => fail() }),
+      ],
+    });
+    expect((await router.load("/")).status).toBe(404);
+    expect((await router.load("/missing")).status).toBe(404);
+    expect((await router.load("/gone")).status).toBe(404);
+    expect((await router.load("/failed")).status).toBe(500);
+    await expect(router.load("/denied")).rejects.toThrow("unavailable");
+    const late = await router.load("/late");
+    expect(late.status).toBe(200);
+    expect(await late.settled).toBe(404);
+    expect(await (await router.load("/reject")).settled).toBe(500);
+  });
+
+  it("isolates consecutive renders and aborts guards and loads on replacement or disconnect", async () => {
+    const signals: AbortSignal[] = [];
+    const pause = Promise.withResolvers<void>();
+    const router = createRouter({
+      routes: [
+        route("/wait", {
+          guard: ({ signal }) => {
+            signals.push(signal);
+            return pause.promise;
+          },
+        }),
+        route("/next", {
+          load: ({ signal }) => {
+            signals.push(signal);
+            return {};
+          },
+        }),
+      ],
+    });
+    const old = router.load("/wait");
+    const next = await router.load("/next");
+    pause.resolve();
+    await expect(old).rejects.toMatchObject({ name: "AbortError" });
+    expect(signals[0]?.aborted).toBe(true);
+    expect(router.getState()).toBe(next.state);
+    const disconnect = new AbortController();
+    const request = new Request("https://app.test/", { signal: disconnect.signal });
+    const last = await router.load("/next", { request });
+    expect(last.state.matches[0]?.data).not.toBe(next.state.matches[0]?.data);
+    expect(signals[1]?.aborted).toBe(true);
+    disconnect.abort();
+    expect(signals[2]?.aborted).toBe(true);
+  });
+
+  it("aborts a delayed server guard when the client disconnects", async () => {
+    const disconnect = new AbortController();
+    const request = new Request("https://app.test/", { signal: disconnect.signal });
+    const guard = vi.fn(
+      ({ signal }: { signal: AbortSignal }) =>
+        new Promise<void>((resolve) => signal.addEventListener("abort", () => resolve())),
+    );
+    const load = vi.fn();
+    const router = createRouter({ routes: [route("/", { guard, load })] });
+    const pending = router.load("/", { request });
+    disconnect.abort();
+    await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+    expect(guard.mock.calls[0]?.[0].signal.aborted).toBe(true);
+    expect(load).not.toHaveBeenCalled();
+  });
+});
+
+describe("adopting a server render", () => {
+  const reads = { params: [], search: [], location: false };
+  const seed = (overrides: Partial<StateEntry> = {}) => {
+    const entry: StateEntry = {
+      t: "state",
+      v: 1,
+      stream: "first",
+      href: "https://app.test/",
+      skip: [],
+      routes: [0],
+      guards: [{ route: 0, reads }],
+      slots: [{ route: 0, kind: "value", reads, readsParent: false, result: { ok: true, value: "7" } }],
+      ...overrides,
+    };
+    const queue = [JSON.stringify(entry)];
+    vi.stubGlobal(QUEUE_NAME, queue);
+    return queue;
+  };
+
+  it("shows seeded matches immediately and keeps them through a restart, including the browser fragment", () => {
+    seed();
+    const guard = vi.fn();
+    const load = vi.fn();
+    const { router, start, navigation } = setup({
+      routes: [route("/", { guard, load, staleTime: 0 })],
+      url: "https://app.test/#section",
+    });
+    const events = observe(router);
+    expect(router.getState().matches[0]?.data).toBe(7);
+    expect(router.getState().location?.hash).toBe("#section");
+    expect(router.getState().location?.key).toBe(navigation.currentEntry.key);
+    router.start()();
+    start();
+    expect(router.getState().matches[0]?.data).toBe(7);
+    expect(guard).not.toHaveBeenCalled();
+    expect(load).not.toHaveBeenCalled();
+    expect(events).toContainEqual(expect.objectContaining({ type: "load-reuse", from: "hydration" }));
+  });
+
+  it("drops a stopped stream after the synchronous restart window", async () => {
+    const queue = seed({ slots: [{ kind: "promise", route: 0 }] });
+    const load = vi.fn();
+    const { router, states } = setup({ routes: [route("/", { load })] });
+    router.start()();
+    await Promise.resolve();
+    states.length = 0;
+    queue.push(
+      JSON.stringify({ t: "load", stream: "first", route: 0, reads, readsParent: false, result: { skip: true } }),
+    );
+    expect(load).not.toHaveBeenCalled();
+    expect(states).toEqual([]);
+  });
+
+  it("reconstructs the entry's background without rerunning the hydrated foreground", async () => {
+    const navigation = new FakeNavigation();
+    const first = createRouter({ routes, navigation: asNavigation(navigation) });
+    const stop = first.start();
+    await first.navigate("/users", { background: true });
+    stop();
+    seed({
+      href: "https://app.test/users",
+      routes: [1],
+      guards: [{ route: 1, reads }],
+      slots: [{ route: 1, kind: "value", reads, readsParent: false, result: { ok: true, value: "7" } }],
+    });
+    const guard = vi.fn();
+    const load = vi.fn();
+    const behind = vi.fn();
+    const router = createRouter({
+      navigation: asNavigation(navigation),
+      routes: [route("/", { guard: behind, load: () => 1 }), route("/users", { guard, load })],
+    });
+    stops.push(router.start());
+    expect(router.getState().matches[0]?.data).toBe(7);
+    await vi.waitFor(() => expect(router.getState().background?.matches[0]?.data).toBe(1));
+    expect(behind).toHaveBeenCalledOnce();
+    expect(guard).not.toHaveBeenCalled();
+    expect(load).not.toHaveBeenCalled();
+  });
+
+  it("adopts the server's fall-through selection and skips rechecking an unchanged guard", async () => {
+    seed({ routes: [1], skip: [0], guards: [{ route: 1, reads }], slots: [] });
+    const guard = vi.fn();
+    const { router, start, navigation } = setup({ routes: [route("/", { guard: notFound }), route("/*", { guard })] });
+    start();
+    expect(patternsOf(router.getState())).toEqual(["/*"]);
+    await navigation.navigate("#more").finished;
+    expect(patternsOf(router.getState())).toEqual(["/*"]);
+    await navigation.navigate("/other").finished;
+    expect(guard).not.toHaveBeenCalled();
+  });
+
+  it.each([{ href: "https://app.test/?other" }, { routes: [3] }])("rejects a mismatched render %j", async (change) => {
+    seed(change);
+    const guard = vi.fn();
+    const load = vi.fn(() => 1);
+    const { router, start } = setup({ routes: [route("/", { guard, load })] });
+    start();
+    await vi.waitFor(() => expect(router.getState().matches[0]?.data).toBe(1));
+    expect(guard).toHaveBeenCalledOnce();
+  });
+
+  it("routes a late result by stream and level and ignores duplicates", async () => {
+    const queue = seed({ slots: [{ kind: "promise", route: 0 }] });
+    const load = vi.fn();
+    const { router, start } = setup({ routes: [route("/", { load })] });
+    start();
+    const pending = router.getState().matches[0]?.data;
+    const push = (stream: string, value: string) =>
+      queue.push(
+        JSON.stringify({
+          t: "load",
+          route: 0,
+          stream,
+          reads,
+          readsParent: false,
+          result: { ok: true, value },
+        }),
+      );
+    push("other", "3");
+    push("first", "5");
+    push("first", "8");
+    await expect(pending).resolves.toBe(5);
+    expect(load).not.toHaveBeenCalled();
+  });
+
+  it("discards both buffered and late records when the server URL does not match", () => {
+    const queue = seed({ href: "https://app.test/other", slots: [{ kind: "promise", route: 0 }] });
+    const record = JSON.stringify({
+      t: "load",
+      stream: "first",
+      route: 0,
+      reads,
+      readsParent: false,
+      result: { ok: true, value: "7" },
+    });
+    queue.push(record);
+    const { start } = setup();
+    start();
+    queue.push(record);
+    const listener = vi.fn();
+    drainQueue()?.listen("first", listener)();
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it("stops decoding an abandoned stream when the last pending route leaves", async () => {
+    const queue = seed({ guards: [], slots: [{ kind: "promise", route: 0 }] });
+    const parse = vi.fn(() => 1);
+    const navigation = new FakeNavigation();
+    const router = createRouter({
+      routes: [route("/", { load: async () => 2 }), route("/users")],
+      navigation: asNavigation(navigation),
+      serialize: { stringify: JSON.stringify, parse },
+    });
+    stops.push(router.start());
+    await router.navigate("/users");
+    queue.push(
+      JSON.stringify({
+        t: "load",
+        stream: "first",
+        route: 0,
+        reads,
+        readsParent: false,
+        result: { ok: true, value: "1" },
+      }),
+    );
+    expect(parse).not.toHaveBeenCalled();
+  });
+
+  it("does not adopt an abandoned streamed result after leaving and returning to its level", async () => {
+    const queue = seed({ guards: [], slots: [{ kind: "promise", route: 0 }] });
+    const load = vi.fn(async () => 42);
+    const { router, navigation, start } = setup({ routes: [route("/", { load }), route("/users")] });
+    start();
+    await navigation.navigate("/users").finished;
+    await navigation.back().finished;
+    queue.push(
+      JSON.stringify({
+        t: "load",
+        stream: "first",
+        route: 0,
+        reads,
+        readsParent: false,
+        result: { ok: true, value: "1" },
+      }),
+    );
+    await expect(router.getState().matches[0]?.data).resolves.toBe(42);
+    expect(load).toHaveBeenCalledOnce();
+  });
+
+  it("preserves a buffered result as a settled promise before the first read", async () => {
+    const queue = seed({ slots: [{ kind: "promise", route: 0 }] });
+    queue.push(
+      JSON.stringify({
+        t: "load",
+        route: 0,
+        stream: "first",
+        reads,
+        readsParent: false,
+        result: { ok: true, value: "8" },
+      }),
+    );
+    const load = vi.fn();
+    const { router, start } = setup({ routes: [route("/", { load })] });
+    const data = router.getState().matches[0]?.data;
+    expect(data).toMatchObject({ status: "fulfilled", value: 8 });
+    start();
+    await expect(data).resolves.toBe(8);
+    expect(router.getState().matches[0]?.data).toBe(data);
+    expect(load).not.toHaveBeenCalled();
+  });
+
+  it.each(["value", "promise"] as const)(
+    "keeps an independent buffered child when its parent's %s could not be serialized",
+    async (kind) => {
+      const queue = seed({
+        routes: [0, 1],
+        guards: [],
+        slots: [
+          kind === "value" ? { kind, route: 0, result: { skip: true }, reads, readsParent: false } : { kind, route: 0 },
+          { kind: "promise", route: 1 },
+        ],
+      });
+      if (kind === "promise") {
+        queue.push(
+          JSON.stringify({ t: "load", stream: "first", route: 0, reads, readsParent: false, result: { skip: true } }),
+        );
+      }
+      queue.push(
+        JSON.stringify({
+          t: "load",
+          stream: "first",
+          route: 1,
+          reads,
+          readsParent: false,
+          result: { ok: true, value: "7" },
+        }),
+      );
+      const child = vi.fn(async () => 8);
+      const { router, start } = setup({
+        routes: [route("/", { load: () => 1, children: (route) => [route("/", { load: child })] })],
+      });
+      start();
+      await expect(router.getState().matches[1]?.data).resolves.toBe(7);
+      expect(child).not.toHaveBeenCalled();
+    },
+  );
+
+  it("runs only a skipped slot without repeating a POST", () => {
+    seed({
+      slots: [{ kind: "value", route: 0, result: { skip: true }, reads, readsParent: false }],
+      action: { route: 0, result: { ok: true, value: "12" } },
+    });
+    const action = vi.fn();
+    const load = vi.fn(() => 9);
+    const { router, start } = setup({ routes: [route("/", { load, action })] });
+    start();
+    expect(router.getState().matches[0]?.data).toBe(9);
+    expect(router.getState().matches[0]?.action).toBe(12);
+    expect(action).not.toHaveBeenCalled();
+    expect(load).toHaveBeenCalledOnce();
+  });
+
+  it("restarts a late skipped slot", async () => {
+    const queue = seed({ slots: [{ kind: "promise", route: 0 }] });
+    const load = vi.fn(async () => 9);
+    const { router, start, states } = setup({ routes: [route("/", { load })] });
+    start();
+    const before = router.getState();
+    states.length = 0;
+    queue.push(
+      JSON.stringify({ t: "load", route: 0, stream: "first", reads, readsParent: false, result: { skip: true } }),
+    );
+    expect(states).toHaveLength(1);
+    expect(router.getState()).not.toBe(before);
+    await expect(router.getState().matches[0]?.data).resolves.toBe(9);
+    expect(load).toHaveBeenCalledOnce();
+  });
+});
+
+describe("building targets", () => {
+  it("builds function targets from the rendered page while the next transition is pending", async () => {
+    const { router, start, navigation } = setup({ url: "https://app.test/users/1?tab=posts" });
+    start();
+    const { hrefAt } = getInternals(router);
+    const target = {
+      params: (current: Record<string, unknown>) => ({ id: String(current.id) }),
+      search: (current: Record<string, unknown>) => ({ tab: String(current.tab) }),
+    };
+    const rendered = router.getState();
+    expect(hrefAt(rendered, "/users/:id", target)).toBe(router.href("/users/:id", target));
+    const transition = Promise.withResolvers<void>();
+    router.subscribe((_state, kind) => (kind === "push" ? transition.promise : undefined));
+    const next = navigation.navigate("/users/2");
+    await next.committed;
+    try {
+      expect(hrefAt(rendered, "/users/:id", target)).toBe("/users/1?tab=posts");
+      expect(router.href("/users/:id", target)).toBe("/users/2");
+      expect(hrefAt(router.getState(), "/users/:id", target)).toBe(router.href("/users/:id", target));
+    } finally {
+      transition.resolve();
+      await next.finished;
+    }
+  });
+
+  it("keeps the request query for links from a server error page outside the base path", async () => {
+    const router = createRouter({ routes, basePath: "/app" });
+    await router.load("https://app.test/elsewhere?q=recent");
+    const target = { search: (current: Record<string, unknown>) => ({ q: String(current.q) }) };
+    expect(router.getState().location).toBeNull();
+    expect(router.href("/users", target)).toBe("/app/users?q=recent");
+    expect(getInternals(router).hrefAt(router.getState(), "/users", target)).toBe(router.href("/users", target));
+  });
+
+  it("projects only shared parsed params through a group, on the server too", async () => {
+    const router = createRouter({
+      routes: [
+        route("/teams/:team", {
+          params: ({ team }) => ({ team: Number(team) }),
+          children: (_route, group) => [
+            group("shell", { children: (route) => [route("/items/:id"), route("/other/:id")] }),
+          ],
+        }),
+        route("/users/:id"),
+      ],
+    });
+    const params = vi.fn(() => ({ team: 4, id: "new" }));
+    expect(router.href("/teams/:team/other/:id", { params })).toBe("/teams/4/other/new");
+    expect(params).toHaveBeenCalledWith({});
+    await router.load("/teams/3/items/old");
+    router.href("/teams/:team/other/:id", { params });
+    expect(params).toHaveBeenLastCalledWith({ team: 3 });
+    router.href("/teams/:team/items/:id", { params });
+    expect(params).toHaveBeenLastCalledWith({ team: 3, id: "old" });
+    router.href("/users/:id", { params });
+    expect(params).toHaveBeenLastCalledWith({});
+  });
+
+  it("encodes the DOM href once and keeps app URLs for navigation and preload", async () => {
+    const load = vi.fn();
+    const { router, navigation, start } = setup({ routes: [route("/"), route("/users", { load })] });
+    Object.assign(navigation, {
+      [URLS]: {
+        toHref: (url: URL) => "#" + url.pathname + url.search + url.hash,
+        fromHref: (href: string) => new URL(href.slice(1), "https://app.test/"),
+      },
+    });
+    start();
+    expect(router.href("/users", { hash: "info" })).toBe("#/users#info");
+    router.preload(new URL("https://other.test/users"));
+    expect(load).not.toHaveBeenCalled();
+    router.preload(new URL("https://app.test/users"));
+    expect(load).toHaveBeenCalledOnce();
+    await router.navigate("/users");
+    expect(navigation.currentEntry.url).toBe("https://app.test/users");
+    expect(load).toHaveBeenCalledOnce();
+  });
+});
+
+describe("inspection", () => {
+  it("sends the snapshot synchronously and updates guard and slot details on commit and late settlement", async () => {
+    const data = Promise.withResolvers<number>();
+    const { router, navigation, start } = setup({
+      routes: [
+        route("/"),
+        route("/users/:id", {
+          guard: ({ params }) => {
+            void params.id;
+          },
+          load: () => data.promise,
+        }),
+      ],
+    });
+    start();
+    const events = observe(router);
+    expect(events.map(({ type }) => type)).toEqual(["snapshot"]);
+    await navigation.navigate("/users/1").finished;
+    const transitions = events.filter(({ type }) => type !== "snapshot");
+    expect(transitions.map(({ type }) => type)).toEqual([
+      "navigation-start",
+      "guard-start",
+      "guard-end",
+      "load-start",
+      "navigation-commit",
+    ]);
+    expect(new Set(transitions.map(({ navigation }) => navigation)).size).toBe(1);
+    expect(events.findLast(({ type }) => type === "snapshot")).toMatchObject({
+      slots: [{ status: "pending" }],
+      guards: [{ reads: { params: ["id"] } }],
+    });
+    data.resolve(7);
+    await vi.waitFor(() => expect(events.at(-1)).toMatchObject({ type: "snapshot", slots: [{ status: "fulfilled" }] }));
+    expect(events.find(({ type }) => type === "load-settle")?.navigation).toBe(transitions[0]?.navigation);
+  });
+
+  it("reports why results were reused or abandoned", async () => {
+    const { router, navigation, start } = setup({
+      routes: [
+        route("/", { load: () => 1 }),
+        route("/users", { load: () => 2, children: (route) => [route("/:id")] }),
+        route("/wait", { load: () => new Promise(() => {}) }),
+      ],
+    });
+    start();
+    const events = observe(router);
+    router.preload("/users/:id", { params: { id: "1" } });
+    await navigation.navigate("/users/1").finished;
+    await navigation.navigate("/users/2").finished;
+    await navigation.back().finished;
+    await navigation.back().finished;
+    await router.navigate("/users/:id", { params: { id: "3" }, background: true });
+    await navigation.back().finished;
+    await navigation.navigate("/wait").finished;
+    await router.navigate("/");
+    const sources = events.filter((event) => event.type === "load-reuse").map((event) => event.from);
+    expect(sources).toEqual(expect.arrayContaining(["preload", "screen", "history", "background"]));
+    expect(events).toContainEqual(expect.objectContaining({ type: "load-abort", reason: "left" }));
+  });
+
+  it("does not emit when nobody is inspecting", async () => {
+    const { router, start } = setup({ routes: [route("/"), route("/users", { guard: () => {}, load: () => 1 })] });
+    const emit = vi.spyOn(getInternals(router).inspector, "emit");
+    start();
+    await router.navigate("/users");
+    expect(emit).not.toHaveBeenCalled();
+  });
+
+  it("reports unobserved errors to the console when the host lacks reportError", async () => {
+    vi.stubGlobal("reportError", undefined);
+    const report = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { router, start } = setup();
+    const error = new Error("listener failed");
+    router.inspect(() => {
+      throw error;
+    });
+    start();
+    await router.navigate("/users");
+    expect(report).toHaveBeenCalledWith(error);
   });
 });

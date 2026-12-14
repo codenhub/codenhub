@@ -1,3 +1,4 @@
+import { report } from "./inspect";
 import type { BlockedNavigation, Blocker } from "./types";
 
 /** What the blockers need from the router. */
@@ -54,6 +55,9 @@ export function createBlocking(host: BlockingHost): Blocking {
   };
 
   const sync = (): void => {
+    if (typeof document === "undefined" || typeof window === "undefined") {
+      return;
+    }
     if (isRunning && blockers.size > 0) {
       globalThis.addEventListener?.("beforeunload", onBeforeUnload);
     } else {
@@ -94,7 +98,7 @@ export function createBlocking(host: BlockingHost): Blocking {
             isDone = await replay(info);
           } catch (error) {
             // Nothing awaits `proceed()`, so report the failure as an uncaught error would be.
-            globalThis.reportError(error);
+            report(error);
           } finally {
             release(info, isDone);
           }
@@ -140,8 +144,8 @@ export function createBlocking(host: BlockingHost): Blocking {
       }
       if (
         isConfirmed ||
-        // A replay cannot resend a form's body, so a submission is left to the browser's own prompt.
-        event.formData !== null ||
+        // Only the router's own actions can receive the original body again on replay.
+        (event.formData !== null && !isIntercepted) ||
         !event.cancelable ||
         // Every blocker is asked, so each one learns whether it is among those holding the navigation.
         ![...blockers].map((blocker) => blocker(url)).includes(true)

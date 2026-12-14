@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Router playground</title>
+    <!-- Root-relative paths, which Vite prefixes with the base: the dev servers serve this file for every page under /app/shim. -->
+    <script>
+      // Imitates a browser without the Navigation API, such as an older webview.
+      try {
+        delete window.navigation;
+      } catch {}
+      if (window.navigation !== undefined) {
+        Object.defineProperty(window, "navigation", { value: undefined, configurable: true, writable: true });
+      }
+    </script>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body class="bg-background text-text font-default min-h-screen">
+    <div id="root"></div>
+    <script type="module" src="/shim.tsx"></script>
+  </body>
+</html>

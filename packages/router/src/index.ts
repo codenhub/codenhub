@@ -1,27 +1,45 @@
 /**
- * Typed browser routing on the Navigation API: declare routes, match URLs, navigate, and hold navigations.
+ * Typed routing on the Navigation API: declare routes, match URLs, navigate, hold navigations, and render on a
+ * server.
  *
  * @packageDocumentation
  */
 
+export { enhanceLinks } from "./enhance-links";
 export { RouterError, routerErrors, type RouterErrorCode } from "./errors";
-export type { PathParams, PathParamsInput } from "./pattern";
+export type { InspectEvent } from "./inspect";
+export { getLinkState, linkAttributes, preloadInViewport, preloadOnIntent, type LinkState } from "./link";
+export { createMemoryNavigation, type MemoryNavigation, type MemoryNavigationOptions } from "./memory-navigation";
+export type { PathParams } from "./pattern";
 export { createRouter } from "./router";
-export { redirect, route, type Redirect } from "./route";
+export { group, isNotFound, NotFound, notFound, redirect, route, type Redirect } from "./route";
 export type {
+  ActionContext,
   AnyRoute,
   AnyRouter,
   BlockedNavigation,
   Blocker,
   CreateRouterOptions,
+  Group,
+  GroupBuilder,
+  GroupOptions,
+  HookContext,
+  LoadContext,
+  LoadOptions,
+  LoadResult,
   NavigateOptions,
   NavigationKind,
   ParamsInput,
   ParamsParser,
+  PendingNavigation,
+  RegisteredContext,
   RegisteredRouter,
+  RegisteredState,
   Register,
   Route,
-  RouteContext,
+  RouteAction,
+  RouteBuilder,
+  RouteChildren,
   RouteData,
   RouteHooks,
   RouteMatch,
@@ -30,15 +48,15 @@ export type {
   RoutePattern,
   RouteSearch,
   RouteTarget,
+  RouteView,
   Router,
   RouterListener,
   RouterLocation,
+  RouterNavigation,
   RouterState,
   StandardSchema,
   SearchUpdate,
   SearchValue,
   SearchValues,
-  StandardResult,
-  TargetArgs,
   TargetOptions,
 } from "./types";

@@ -5,31 +5,37 @@ import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { afterAll, describe, expect, it } from "vitest";
 
-const SECTIONS = 100;
-
-// An app of 100 sections of 11 routes each, with search values at two levels, registered, and using every
-// typed entry point once: `href` with params and search values, a search function, the hooks, and `Link`.
-const fixture = (router: string, react: string): string => {
+// An app of sections of 11 routes each, with search values at two levels, registered, and using every typed
+// entry point once: `href` with params and search values, a search function, the hooks, and `Link`. With
+// `groups`, each section puts its last six routes in a group, which takes the place of one of them, so the app has
+// as many levels as without.
+const fixture = (router: string, react: string, sections: number, groups: boolean): string => {
   const children = ["/item", "/:id", "/:id/edit", "/:a/:b?", "/files/*"];
-  const section = (index: number): string => `    route("/section${index}", {
+  const rows = (offset: number): string[] => [
+    `route("${children[offset]!.replaceAll(/(:[a-z]+)/g, `$1${offset}`)}", { search: (q) => ({ tab: q.get("tab") ?? "x" }) }),`,
+    `route("${children[offset]!.replaceAll(/(:[a-z]+)/g, `$1${offset + 5}`).replace("/item", "/item2")}"),`,
+  ];
+  const section = (index: number): string => {
+    const own = [0, 1].flatMap(rows);
+    const grouped = [2, 3, 4].flatMap(rows);
+    const inner = groups
+      ? [...own, `group("g${index}", { children: (route) => [\n${grouped.slice(0, -1).join("\n")}\n] }),`]
+      : [...own, ...grouped];
+    return `    route("/section${index}", {
       search: (q) => ({ page: Number(q.get("page") ?? "1"), sort: q.get("sort") === "asc" ? ("asc" as const) : ("desc" as const) }),
-      children: [
+      children: (route${groups ? ", group" : ""}) => [
         route("/"),
-${children
-  .flatMap((child, offset) => [
-    `        route("${child.replaceAll(/(:[a-z]+)/g, `$1${offset}`)}", { search: (q) => ({ tab: q.get("tab") ?? "x" }) }),`,
-    `        route("${child.replaceAll(/(:[a-z]+)/g, `$1${offset + 5}`).replace("/item", "/item2")}"),`,
-  ])
-  .join("\n")}
+${inner.join("\n")}
       ],
     }),`;
+  };
   return `import { createRouter, route } from ${JSON.stringify(router)};
 import { Link, useNavigate, useRoute } from ${JSON.stringify(react)};
 
 export const router = createRouter({
   routes: [
     route("/"),
-${Array.from({ length: SECTIONS }, (_, index) => section(index)).join("\n")}
+${Array.from({ length: sections }, (_, index) => section(index)).join("\n")}
   ],
 });
 
@@ -49,7 +55,7 @@ export const Page = () => {
   return (
     <>
       <Link to="/section1/item" search={{ sort: "asc" }} />
-      <Link to="/section18/:id6" params={{ id6: "1" }} search={(current) => ({ ...current, page: 3 })} />
+      <Link to="/section17/:id6" params={{ id6: "1" }} search={(current) => ({ ...current, page: 3 })} />
     </>
   );
 };
@@ -65,27 +71,43 @@ afterAll(() => {
   rmSync(directory, { recursive: true, force: true });
 });
 
+// Type-checks the fixture against the package's source, expecting no errors, and returns how many types the
+// checker instantiated.
+const instantiations = (name: string, sections: number, groups: boolean): number => {
+  const source = (path: string): string => fileURLToPath(new URL(path, import.meta.url)).replaceAll("\\", "/");
+  const file = join(directory, `${name}.tsx`);
+  writeFileSync(file, fixture(source("./index"), source("./react"), sections, groups));
+  const config = ts.getParsedCommandLineOfConfigFile(
+    fileURLToPath(new URL("../tsconfig.src.json", import.meta.url)),
+    {},
+    { ...ts.sys, onUnRecoverableConfigFileDiagnostic: () => {} },
+  );
+  const options: ts.CompilerOptions = {
+    ...config?.options,
+    composite: false,
+    incremental: false,
+    jsx: ts.JsxEmit.ReactJSX,
+  };
+  const program = ts.createProgram([file], options);
+  const diagnostics = ts.getPreEmitDiagnostics(program);
+  expect(diagnostics.map((diagnostic) => ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n"))).toEqual([]);
+  return program.getInstantiationCount();
+};
+
 describe("type-checking cost", () => {
   it("stays about linear in the number of routes, for an app of 1,100", { timeout: 60_000 }, () => {
-    const source = (name: string): string => fileURLToPath(new URL(name, import.meta.url)).replaceAll("\\", "/");
-    const file = join(directory, "app.tsx");
-    writeFileSync(file, fixture(source("./index"), source("./react")));
-    const config = ts.getParsedCommandLineOfConfigFile(
-      fileURLToPath(new URL("../tsconfig.src.json", import.meta.url)),
-      {},
-      { ...ts.sys, onUnRecoverableConfigFileDiagnostic: () => {} },
-    );
-    const options: ts.CompilerOptions = {
-      ...config?.options,
-      composite: false,
-      incremental: false,
-      jsx: ts.JsxEmit.ReactJSX,
-    };
-    const program = ts.createProgram([file], options);
-    const diagnostics = ts.getPreEmitDiagnostics(program);
-    expect(diagnostics.map((diagnostic) => ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n"))).toEqual([]);
-    // About 340,000 with TypeScript 6.0.3. Finding a route's search values by filtering every route, as
-    // 0.1.0 did, took 7.8 million, and grows with the square of the number of routes.
-    expect(program.getInstantiationCount()).toBeLessThan(1_000_000);
+    // 772,222 with TypeScript 6.0.3, against 695,329 before groups and `parent`. Finding a route's search values
+    // by filtering every route, as 0.1.0 did, took 7.8 million, and grows with the square of the number of routes.
+    expect(instantiations("large", 100, false)).toBeLessThan(1_000_000);
   });
+
+  it(
+    "stays within 1.2 times the cost before groups, for an app of about 200 routes in groups",
+    { timeout: 60_000 },
+    () => {
+      // 194,037 with TypeScript 6.0.3 (168,538 without the groups). Before groups and `parent`, the same app with a
+      // pathless layout, `route("/", { children })`, in place of each group took 189,325.
+      expect(instantiations("groups", 18, true)).toBeLessThanOrEqual(Math.round(189_325 * 1.2));
+    },
+  );
 });

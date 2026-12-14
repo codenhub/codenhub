@@ -1,12 +1,12 @@
 ---
 title: Routes
-description: Patterns, params, search values, nested layouts, and how a URL picks its route.
+description: Patterns, params, search values, nested layouts and groups, guards, not-found pages, and loading data.
 order: 1
 ---
 
 # Declare routes
 
-Routes are a tree of `route()` calls passed to `createRouter`. Each one has a pattern and options: a `component` to render and an `errorComponent` for when it fails (from `@codenhub/router/react`), `children`, a `search` function or schema, and the `guard`, `preload`, and `load` hooks. The notes app grows into this:
+Routes are a tree of `route()` calls passed to `createRouter`. Each one has a pattern and options: a `component` to render, with an `errorComponent` and a `pendingComponent` (from `@codenhub/router/react`); `children`; a `search` function or schema and a `params` parser; the `guard`, `preload`, `load`, and `action` hooks; and `notFound` and `staleTime`. The notes app grows into this:
 
 ```ts
 import { createRouter, route } from "@codenhub/router";
@@ -15,21 +15,22 @@ export const router = createRouter({
   routes: [
     route("/", {
       component: Layout,
-      children: [
+      children: (route) => [
         route("/", { component: Home }),
         route("/notes", {
           component: NotesLayout,
-          search: (params) => ({ q: params.get("q") ?? "" }),
-          children: [
+          search: (query) => ({ q: query.get("q") ?? "" }),
+          children: (route) => [
             route("/", { component: PickANote }),
             route("/:id", {
               component: Note,
-              search: (params) => ({ mode: params.get("mode") === "edit" ? "edit" : "view" }),
+              search: (query) => ({ mode: query.get("mode") === "edit" ? "edit" : "view" }),
             }),
             route("/:id/files/*", { component: Attachment }),
           ],
         }),
         route("/settings/:section?", { component: Settings }),
+        route("/*", { component: NotFound, notFound: true }),
       ],
     }),
   ],
@@ -78,11 +79,7 @@ Links and `navigate` then take the parsed type, such as `params={{ id: note.id }
 
 A route with `children` is a layout: its component renders the shared parts and puts the matched child where it renders `<Outlet />`. A child's pattern continues its parent's, so `/:id` under `/notes` is `/notes/:id`, and that full pattern is the name you give hooks and links.
 
-A child with the pattern `/` matches its parent's own URL: `/notes` renders `NotesLayout` with `PickANote` inside it. A route with children matches only through one of them. Without that `/` child, `/notes` would match nothing, since there would be no page to put in the layout's outlet. A route without a `component` renders its children directly, which is handy for grouping routes under a shared pattern or search function.
-
-### Children that read their parent
-
-`children` can also be a function. It receives `route`, typed for that parent's children, so the hooks of the routes it builds see the parent's params and search values with their types, parsed params included:
+`children` is a function. It receives `route` (and `group`, described below), typed for that parent's children, so the hooks of the routes it builds see the parent's params, search values, and data with their types, parsed params included:
 
 ```ts
 route("/notes/:id", {
@@ -98,17 +95,39 @@ route("/notes/:id", {
 });
 ```
 
-A plain array works too, and at runtime a hook receives the same values either way. The array only loses the types: TypeScript types each child in an array before it knows which parent the array belongs to, so a child's hooks see only the params and search values of their own pattern. Use the function whenever a child's hook reads something its parent declares.
+A plain array of children is rejected with `router.invalid_route`: it would type each child before knowing its parent, so a child's hooks would lose the parent's params and data.
+
+A child with the pattern `/` matches its parent's own URL: `/notes` renders `NotesLayout` with `PickANote` inside it. A route with children matches only through one of them. Without that `/` child, `/notes` would match nothing, since there would be no page to put in the layout's outlet. A route without a `component` renders its children directly, which is handy for sharing a pattern or a search function.
+
+### Groups
+
+Some layouts own no part of the URL: a signed-in area whose pages share a guard and a sidebar, or a marketing shell around `/about` and `/pricing`. `group(name, options)` is a level of the tree with a `component`, `guard`, `load`, and `preload`, and children whose patterns continue the group's parent, as if the group were not there. `children` hands you `group` as its second argument:
+
+```ts
+route("/", {
+  component: Layout,
+  children: (route, group) => [
+    route("/", { component: Home }),
+    group("account", {
+      component: AccountShell,
+      guard: requireSession,
+      children: (route) => [route("/settings", { component: Settings }), route("/billing", { component: Billing })],
+    }),
+  ],
+});
+```
+
+`/settings` and `/billing` both render inside `AccountShell`, and both ask `requireSession` first. Hooks read the group as `"(account)"`, such as `useRoute("(account)").data`, and `router.invalidate("(account)")` reloads its data. A group is never a link target. Its name is letters, digits, `_`, `.`, and `-`, unique in the tree. A group owns no URL, so it cannot have `search`, `params`, `action`, or `notFound`; `group()` throws `router.invalid_route` when given one.
 
 ## Search values
 
-A `search` function turns the query string into the values a route reads, with defaults and validation in one place. It receives a copy of the URL's `URLSearchParams` and returns an object, and that object's type is what `useRoute(...).search` gives you. Literal values keep their literal types without `as const`, so `mode` above is `"edit" | "view"`, not `string`, and every value is `readonly`. The same rule types a constant as itself: a function that returns `{ page: 1 }` makes `page` the type `1`, so read it from the query, as in `Number(params.get("page") ?? "1")`, and it is a `number`. A child's search values merge over its parents', so `Note` sees both `q` and `mode`.
+A `search` function turns the query string into the values a route reads, with defaults and validation in one place. It receives a copy of the URL's `URLSearchParams` and returns an object, and that object's type is what `useRoute(...).search` gives you. Literal values keep their literal types without `as const`, so `mode` above is `"edit" | "view"`, not `string`, and every value is `readonly`. The same rule types a constant as itself: a function that returns `{ page: 1 }` makes `page` the type `1`, so read it from the query, as in `Number(query.get("page") ?? "1")`, and it is a `number`. A child's search values merge over its parents', so `Note` sees both `q` and `mode`.
 
-The function runs when a component first reads the values, not during navigation. If it throws, the error reaches the component that read them, where an error boundary can catch it. Treat it as parsing untrusted input, as with `mode` above: fall back to a default rather than trusting the value.
+The function runs when something first reads the values, not on every navigation. If it throws, the error reaches whatever read them, such as a component, where an error boundary can catch it. Treat it as parsing untrusted input, as with `mode` above: fall back to a default rather than trusting the value.
 
 Links and navigations leave a value out of the URL when the route reads the same thing without it, such as `mode: "view"` above, so a note has one address whether or not a link spells out its defaults: a link to `/notes/:id` with `search={{ mode: "view" }}` is `/notes/groceries`. The check runs the route's `search` functions on the query with and without each value, so it also holds when one default depends on another value.
 
-A value given to a link or `navigate` can be any value the route reads, including a `Date`, which is written as its `toJSON()` string, such as `2026-12-13T00:00:00.000Z`; an invalid date is left out. Read it back with `new Date(params.get("from") ?? "")`.
+A value given to a link or `navigate` can be any value the route reads, including a `Date`, which is written as its `toJSON()` string, such as `2026-12-13T00:00:00.000Z`; an invalid date is left out. Read it back with `new Date(query.get("from") ?? "")`.
 
 ### With a schema
 
@@ -134,26 +153,50 @@ A `guard` function decides, before a page shows, whether the user may see it, su
 import { redirect, route } from "@codenhub/router";
 
 route("/account", {
-  guard: async ({ location }) => {
-    if (!(await session.isSignedIn())) {
+  guard: async ({ location, context }) => {
+    if (!(await context.session.isSignedIn())) {
       throw redirect("/login", { search: { next: location.pathname } });
     }
   },
-  children: [route("/", { component: Account }), route("/billing", { component: Billing })],
+  children: (route) => [route("/", { component: Account }), route("/billing", { component: Billing })],
 });
 ```
 
-It receives the URL being opened as `location`, the route's `params` and `search` values, the app's [`context`](#giving-hooks-the-apps-services), and a `signal` that aborts when a newer navigation replaces this one. The router asks every guard of the page, parents first, and goes to the first redirect one throws, replacing the history entry so Back does not land on the page that redirected. Blockers are not asked again: the user already left the page they guard. Until the answers are in, the current page stays on screen, and on a first load the routes below a guard render nothing, so a guarded page never flashes. If a guard throws anything other than `redirect()`, the navigation fails with its error. Without the Navigation API, the redirect loads the target with `location.replace()`.
+It receives the URL being opened as `location`, the route's `params` and `search` values, the app's [`context`](#giving-hooks-the-apps-services), and a `signal` that aborts when a newer navigation replaces this one. The router asks every guard of the page, parents first, and goes to the first redirect one throws, replacing the history entry so Back does not land on the page that redirected. Blockers are not asked again: the user already left the page they guard. Until the answers are in, the current page stays on screen, and on a first load nothing below a guard renders, so a guarded page never flashes; React's `RouterProvider` shows its [`pendingComponent`](react.md#showing-progress) meanwhile. If a guard throws anything other than `redirect()` or `notFound()`, the navigation fails with its error.
 
-The router asks again on every navigation, including one to the same page, but not on a fragment change. A target that redirects back loops, so make sure each redirect's target does not redirect to it.
+A guard runs again only when something it read changed: a param or search value it read, or the URL when it read `location`. Moving between two notes asks a guard that read `params.id` again, and leaves one that read nothing alone. Back and Forward, `router.reload()`, `router.invalidate()`, a form submission, and the first page always ask every guard. The router does not watch `context`, so after the user signs in or out, call `router.invalidate()` to ask the guards again.
+
+A target that redirects back loops. After 20 redirects in one navigation, the router stops and the navigation fails with `router.redirect_loop`, so make sure each redirect's target does not redirect to it.
 
 To go to a URL the app stored, such as the address a user asked for before signing in, throw `redirect(url)` with a `URL`. As with [`navigate(url)`](navigation.md#navigating-from-code), only a URL of the page's origin is followed; another origin fails the navigation with `router.invalid_target`, so a crafted `next` cannot send the user to another site.
 
 A guard is a convenience for the user, not access control. Anyone can change the code running in their browser, so the server must still refuse data the user may not see.
 
+## Pages that do not exist
+
+Two things mean "not found", and the router handles both.
+
+A URL no route matches, such as `/nots`, is caught by a splat route. Mark it with `notFound: true`, as the tree above does, and a server rendering the page answers 404 instead of 200. A splat ranks below every route without one, so it only catches what those do not. Without such a route, the router leaves a URL nothing matches to the browser, which loads it from the server, as it would without a router. That keeps links to pages your app does not own working, such as `/admin`, served by another app, or a static `/privacy.html`.
+
+A URL that matches but names nothing, such as `/notes/deleted-yesterday`, is the page's to discover. Throw `notFound()`:
+
+```ts
+import { notFound, route } from "@codenhub/router";
+
+route("/notes/:id", {
+  guard: async ({ params, context }) => {
+    if (!(await context.api.noteExists(params.id))) {
+      throw notFound();
+    }
+  },
+});
+```
+
+From a `guard`, the URL falls through to the next route that matches it, such as the `/*` catch-all, as if this route's pattern had not matched; when nothing else does, the page has no routes, and `RouterProvider` renders nothing. From a `load` or an `action`, it reaches the route's [`errorComponent`](react.md#when-a-page-fails) as a `NotFound` error, which `isNotFound(error)` tells apart from a failure. Either way, a server rendering the page answers 404.
+
 ## Loading ahead
 
-A `preload` function starts work a page will need, such as loading its code, before the page renders. The router calls it on every route of a page, with the same context as `guard`, when a navigation enters the page, after its guards let it through, and when the page first loads. `<Link>` also calls it when the user is about to follow the link, once per link and URL, so the work often finishes before the click: when the mouse has rested on the link for 50 ms, when a finger or pen touches it, and when it gets keyboard focus. A mouse passing over a link on its way somewhere else starts nothing.
+A `preload` function starts work a page will need, such as loading its code, before the page renders. The router calls it on every route of a page, with the same context as `guard`, when a navigation enters the page, after its guards let it through, and when the page first loads. A link also calls it when the user is about to follow the link, once per link and URL, so the work often finishes before the click: when the mouse has rested on the link for 50 ms, when a finger or pen touches it, and when it gets keyboard focus. A mouse passing over a link on its way somewhere else starts nothing. A link can also preload when it scrolls into view, or never; [Links](react.md#links) has the options.
 
 For a page's code, `lazyRoute` from `@codenhub/router/react` gives the route a lazy component and a `preload` that share one import, so pointing at a link starts the download the navigation then waits for:
 
@@ -163,13 +206,13 @@ import { lazyRoute } from "@codenhub/router/react";
 route("/settings", { ...lazyRoute(() => import("./settings")) });
 ```
 
-The module needs a default export. After a deploy, a tab opened before it asks for files the new build no longer has, so the import fails; `lazyRoute` then reloads the page once, which loads the new build. If the import fails again within ten seconds, the error reaches the error boundary instead, so a module that is broken rather than stale cannot reload the page in a loop.
+The module needs a default export. After a deploy, a tab opened before it asks for files the new build no longer has, so the import fails; `lazyRoute` then reloads the page once, which loads the new build. If an import fails again in the page that reload opened, the error reaches the error boundary instead, so a module that is broken rather than stale cannot reload the page in a loop. While the browser is offline, a failed import reaches the error boundary without reloading, so the app can offer to try again instead of the browser showing its offline page. If the reload is cancelled, such as when the user answers "Stay" to a prompt to leave the page, the route stays pending until the user navigates elsewhere.
 
-Nothing waits for `preload`: the page renders as soon as it can, and the router's transition keeps the current page on screen while a lazy component loads. Return values are ignored, and a failure is reported as an uncaught error. `preload` runs every time the user points at a link to a new URL.
+Nothing waits for `preload`: the page renders as soon as it can. Return values are ignored, and a failure is reported as an uncaught error. It may run more than once for one URL, so let a cache answer the second call, as the module loader does for `import()`.
 
 ## Loading data
 
-A `load` function starts the data a page needs as soon as a navigation enters it, before React renders, and the router keeps what it returns on the match. Return a promise and read it with React's `use()`:
+A `load` function starts the data a page needs as soon as a navigation enters it, before anything renders, and the router keeps what it returns on the match. Return a promise and read it with React's `use()`:
 
 ```tsx
 import { use } from "react";
@@ -185,19 +228,44 @@ function Note() {
 }
 ```
 
-`load` receives the same context as `preload`. A child's `load` that reads its parent's params or search values gets their types when the parent builds it with a [`children` function](#children-that-read-their-parent). Its return type is the type of `data`, which is `undefined` for a route without `load`. Nothing waits for it: the page renders right away, and while `use()` waits for the promise, the router's transition keeps the current page on screen, as it does for a lazy route. A `<Suspense>` boundary inside the page shows its fallback instead, if you'd rather show the new page at once.
+`load` receives the same context as `guard`, plus `parent`. Its return type is the type of `data`, which is `undefined` for a route without `load`. Nothing waits for it: the page renders right away, and while `use()` waits for the promise, React keeps the current page on screen, or shows the route's `pendingComponent` when the route is new on screen, as [Showing progress](react.md#showing-progress) describes.
 
-Each level keeps its data while its params, and the search values its `load` read, stay the same. The router notes which keys of `search` a finished `load` read, so a note's `load` that reads only `params` does not run again when the user types into the list's `q` filter, and a layout's `load` does not run again when only the page inside it changes. Spreading `search` or listing its keys counts as reading all of them, and reading `location`, which holds the query too, makes the `load` run again on any change of the query, values no route parses included. A `load` still running is compared on every value, since it may read more before it finishes. A navigation to the page already shown, with the same path and query, runs every `load` of the page again.
+### Data that depends on a parent
 
-To refresh after a change, such as once a form saved, call `router.reload()`: it loads the page on screen again without adding a history entry, and keeps scroll and focus. When the change shows on other pages too, such as a renamed note that the list shows as well, call `router.invalidate()` instead. It forgets every result the router kept, for the pages in the history and the links pointed at, then loads the page on screen again as `reload()` does, and resolves the same way; Back and Forward then load their pages again.
+`parent` is what the nearest ancestor route or group with a `load` returned for this page, as it returned it: usually a promise, which the router does not await for you, so a child can start its own work at once and wait only where it needs the parent's result:
 
-When a link was pointed at, the navigation to its URL uses the data its `load` already started. Once a navigation lands, what links started for the pages the user did not go to is aborted through its `signal`. Back and Forward show a page with the data it had, without loading again, for the ten pages left most recently, as long as its `load` finished without failing and its history entry still exists; an older page, a new link to the same page, and `router.reload()` load it again. The `signal` aborts once the page is left before its data arrived, its data is replaced, or the router no longer keeps it, so pass it to `fetch`.
+```ts
+route("/notes/:id", {
+  load: ({ params, signal }) => fetchNote(params.id, { signal }),
+  children: (route) => [
+    route("/history", {
+      load: async ({ parent, signal }) => fetchHistory((await parent).historyId, { signal }),
+    }),
+  ],
+});
+```
+
+Write `load` before `children` in the options, as here: TypeScript reads the options in order, and the children are typed from the `load` above them. Written the other way round, the error lands on the `load` written after `children`, here the parent's own, not the child's, and names `WriteLoadBeforeChildren`; move that `load` above `children`. This applies to a `load` that takes its context, such as `({ params })`.
+
+### When data loads again
+
+Each level keeps its data while what its `load` read stays the same. The router notes which params and which keys of `search` a finished `load` read, so a note's `load` that reads only `params` does not run again when the user types into the list's `q` filter, and a layout's `load` does not run again when only the page inside it changes. A `load` that read `parent` runs again when the parent's result changes. Spreading `search` or listing its keys counts as reading all of them, and reading `location`, which holds the query too, makes the `load` run again on any change of the query, values no route parses included. A `load` still running is compared on every value, since it may read more before it finishes. A navigation to the page already shown, with the same path and query, runs every `load` of the page again.
+
+Back and Forward show a page with the data it had, without loading again, for the ten pages left most recently, as long as its `load` finished without failing and its history entry still exists; an older page, a new link to the same page, and `router.reload()` load it again. When a link was pointed at, the navigation to its URL uses the data its `load` already started. Once a navigation lands, what links started for the pages the user did not go to is aborted through its `signal`. The `signal` also aborts once the page is left before its data arrived, its data is replaced, or the router no longer keeps it, so pass it to `fetch`.
+
+By default, a kept result is reused however old it is. For data that goes stale, such as a feed, give the route a `staleTime` in milliseconds: a result that settled longer ago than that loads again when a navigation would reuse it, from the history, from a link that preloaded it, or kept on screen by a layout.
+
+```ts
+route("/notes", { load: ({ signal }) => fetchNotes({ signal }), staleTime: 60_000 });
+```
+
+To refresh after a change, such as once a form saved, call `router.reload()`: it loads the page on screen again without adding a history entry, and keeps scroll and focus. When the change shows on other pages too, such as a renamed note that the list shows as well, call `router.invalidate()` instead. It forgets the results the router kept, for the pages in the history and the links pointed at, then loads the page on screen again. Give it a pattern, such as `router.invalidate("/notes")`, to forget only that level's results, or a function of each match; a result that depends on one it forgot, through `parent`, is forgotten too. [Forms](forms.md) covers the case where the router does this for you.
 
 If `load` throws, reading `data` throws the same error, and a rejected promise throws from `use()`; either way it reaches the route's [`errorComponent`](react.md#when-a-page-fails), or the nearest error boundary. The router keeps a page's data only with its history entry: for data shared between pages, or kept fresh while the user stays, call a data library's cache from `load`.
 
 ### Giving hooks the app's services
 
-Hooks often need something the app creates once, such as an API client or a data library's query client. Pass it to `createRouter` as `context`, and every hook receives it, so hooks do not import module singletons, and a test can give its router its own:
+Hooks often need something the app creates once, such as an API client or a data library's query client. Pass it to `createRouter` as `context`, and every hook receives it, so hooks do not import module singletons, and a test, or a server handling one request, can give its router its own:
 
 ```ts
 export const router = createRouter({ routes, context: { api, queryClient } });
@@ -220,10 +288,6 @@ The `context` key of `Register` types it in every hook, and `createRouter` then 
 
 When several routes match a URL, the most specific one wins, wherever it is declared. URL segments are compared from left to right: static text beats a param, a param beats an optional param, and an optional param beats a splat. With `/notes/new` and `/notes/:id` both declared, `/notes/new` always opens the "new note" page, even if `/notes/:id` comes first in the tree. The flip side: a note whose id is `new` can never be opened at `/notes/:id`, so keep ids out of the way of static segments.
 
-Two leaf routes of the same shape, with the same static text and the same kinds of params in the same places, such as `/notes/:id` and `/notes/:slug`, match exactly the same URLs. That is a mistake the router cannot settle, and rather than flip a coin, `createRouter` throws `router.invalid_route` naming both. Routes of different shapes may still overlap, such as `/*` and `/:lang?/*`; the rules above pick one. When the winner's [`params`](#parsing-params) rejects the URL, the next most specific route is tried.
+Two leaf routes of the same shape, with the same static text and the same kinds of params in the same places, such as `/notes/:id` and `/notes/:slug`, match exactly the same URLs. That is a mistake the router cannot settle, and rather than flip a coin, `createRouter` throws `router.invalid_route` naming both. Routes of different shapes may still overlap, such as `/*` and `/:lang?/*`; the rules above pick one, so at `/`, `/*` beats `/:lang?/*`, which would leave its optional param empty. When the winner's [`params`](#parsing-params) rejects the URL, or its guard throws [`notFound()`](#pages-that-do-not-exist), the next most specific route is tried.
 
-## When nothing matches
-
-A URL no route matches is not handled by the router at all: the browser loads it from the server, as it would without a router. That keeps links to pages your app does not own working, such as `/admin`, served by another app, or a static `/privacy.html`. It also means your server decides what a "not found" page looks like. Serve the app's HTML only for the paths it routes, or serve a 404 page for the rest.
-
-If you'd rather show an in-app "not found" page, declare a splat route for it, such as `route("/*", { component: NotFound })`. It ranks below every route without a splat, so it only catches what those do not. Against another splat route, the rules above still apply: at `/`, `/*` beats `/:lang?/*`, which would leave its optional param empty.
+Next, [React](react.md) renders these routes and reads them from components.
