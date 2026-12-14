@@ -7,12 +7,15 @@ import type {
   PullRequest,
   ReleaseReadiness,
   Run,
+  RunStep,
   Server,
   StartedServer,
+  UnreleasedCommit,
   Worktree,
 } from "../shared/types.ts";
 import { RELEASE_COMMAND } from "../shared/types.ts";
-import { describeRelease, describeReleaseStatus, describeWorktree, serverStateOf, shortName } from "./describe.ts";
+import { describeWorktree, serverStateOf, shortName } from "./describe.ts";
+import type { PackageTab } from "./route.ts";
 
 /** Packages a set of labels names with `pkg:<short name>`. */
 function fromLabels(labels: readonly string[], byShortName: ReadonlyMap<string, string>): string[] {
@@ -303,113 +306,159 @@ export function flaggedWorktrees(attention: readonly AttentionItem[]): Set<strin
   return new Set(attention.map(({ worktree }) => worktree));
 }
 
-/** What the overview of a worktree counts; `null` where it was not read. */
-export interface OverviewCounts {
-  packages: { total: number; published: number } | null;
-  /** Public packages with commits their version does not carry yet. */
-  unreleased: number;
-  /** Whether one of them is something to act on, which only the main checkout says. */
-  isUnreleasedWarning: boolean;
-  /** Packages a branch changes. */
-  workedOn: number;
-  /** Branches, other than the main checkout, changing a package. */
-  branches: number;
-  github: { pullRequests: number; drafts: number; issues: number } | null;
-}
-
-/** Counts what the overview of the selected worktree shows. */
-export function overviewCounts(selection: Selection, state: Pick<AppState, "github">): OverviewCounts {
-  const { worktree, work } = selection;
-  const packages = worktree.packages;
-  const published = packages?.filter(({ isPrivate }) => !isPrivate) ?? [];
-  const active = [...work.values()].filter(({ branches }) => branches.length > 0);
-  const { github } = state;
-  return {
-    branches: new Set(active.flatMap(({ branches }) => branches.map(({ path }) => path))).size,
-    github:
-      github.readAt === null
-        ? null
-        : {
-            drafts: github.pullRequests.filter(({ isDraft }) => isDraft).length,
-            issues: github.issues.length,
-            pullRequests: github.pullRequests.length,
-          },
-    isUnreleasedWarning: published.some((info) => describeReleaseStatus(info, worktree.isMain).kind === "warning"),
-    packages: packages === null ? null : { published: published.length, total: packages.length },
-    unreleased: published.filter((info) => describeRelease(info).isPending).length,
-    workedOn: active.length,
-  };
-}
-
-/** The packages in progress: those a branch or a pull request changes. An open issue alone does not count. */
-export function inProgress(work: ReadonlyMap<string, PackageWork>): [string, PackageWork][] {
-  return [...work].filter(([, { branches, pullRequests }]) => branches.length > 0 || pullRequests.length > 0);
-}
-
-/** What runs in a worktree: the servers that run there, and the runs under way there, newest first. */
-export interface WorktreeWork {
-  servers: ServerRow[];
-  runs: Run[];
-}
-
-/** What runs in a worktree, such as to say what removing or switching it would stop. */
-export function workInWorktree(state: Pick<AppState, "runs" | "servers" | "started">, path: string): WorktreeWork {
-  return {
-    runs: state.runs.filter((run) => run.worktree === path && run.exitedAt === null).toReversed(),
-    servers: serverRowsOf(state).filter(
-      (row) => (row.server?.worktree ?? row.started?.worktree) === path && isRunning(row),
-    ),
-  };
-}
-
 /** Whether to say no development server runs: listed, none listed, and none started by the app. */
 export function hasNoServers(state: Pick<AppState, "servers" | "started">): boolean {
   return state.servers.readAt !== null && state.servers.unavailable === null && serverRowsOf(state).length === 0;
 }
 
-/** A part of a package's page. */
-export type PackageSection =
-  | "packages notice"
-  | "errors"
-  | "environments"
-  | "checks"
-  | "release"
-  | "commits"
-  | "documentation"
-  | "size"
-  | "other worktrees"
-  | "branches"
-  | "pull requests"
-  | "issues";
+/** The tabs a package's page offers: a size tab only for a package that records its size. */
+export function packageTabs(info: PackageInfo): PackageTab[] {
+  return info.size === null ? ["overview", "checks", "work"] : ["overview", "checks", "size", "work"];
+}
+
+/** A kind of change, as a conventional commit's type names it, in the order a release note lists them. */
+export type CommitKind = "breaking" | "feature" | "fix" | "performance" | "docs" | "other";
+
+/** A commit read as a conventional commit: its kind, its scope when it names one, and its subject without either. */
+export interface ReadCommit extends UnreleasedCommit {
+  kind: CommitKind;
+  scope: string | null;
+  summary: string;
+}
+
+const COMMIT_KINDS: Record<string, CommitKind> = { docs: "docs", feat: "feature", fix: "fix", perf: "performance" };
+const COMMIT_ORDER: readonly CommitKind[] = ["breaking", "feature", "fix", "performance", "docs", "other"];
+
+/** Reads a commit subject such as `feat(styles)!: add a dialog`; one that follows no convention is `other`. */
+export function readCommit(commit: UnreleasedCommit): ReadCommit {
+  const match = /^(\w+)(?:\(([^)]*)\))?(!)?:\s*(.+)$/.exec(commit.subject);
+  if (match === null) {
+    return { ...commit, kind: "other", scope: null, summary: commit.subject };
+  }
+  const [, type = "", scope, bang, summary = ""] = match;
+  return {
+    ...commit,
+    kind:
+      bang === "!"
+        ? "breaking"
+        : Object.hasOwn(COMMIT_KINDS, type.toLowerCase())
+          ? COMMIT_KINDS[type.toLowerCase()]!
+          : "other",
+    scope: scope || null,
+    summary,
+  };
+}
+
+/** Commits grouped by kind, breaking changes first, each group keeping the commits' order; empty kinds left out. */
+export function groupCommits(commits: readonly UnreleasedCommit[]): { kind: CommitKind; commits: ReadCommit[] }[] {
+  const read = commits.map(readCommit);
+  return COMMIT_ORDER.map((kind) => ({ kind, commits: read.filter((commit) => commit.kind === kind) })).filter(
+    (group) => group.commits.length > 0,
+  );
+}
+
+/** How one check last ended for a package: on its own, or as a step of a full `verify` run, whichever is newer. */
+export interface CheckResult {
+  command: string;
+  /** The run it came from, or `null` when it never ran here. */
+  run: Run | null;
+  /** The step of a `verify` run it came from, or `null` when it ran on its own. */
+  step: RunStep | null;
+  /** Milliseconds it took, or `null` while it runs or when unknown. */
+  durationMs: number | null;
+}
 
 /**
- * The parts a package's page shows, in order, from what the worktree's hub reports of it, or `undefined`
- * when it reports nothing: then only why the packages are not read, and the work on the package.
+ * The last result of each check but `verify` for one package, newest first among the check's own runs and the steps
+ * of `verify` runs, which run every check in turn and report each one.
+ * @param runs Its runs in a worktree, newest first, as `runsFor` gives them.
  */
-export function packageSections(info: PackageInfo | undefined): PackageSection[] {
-  const work: PackageSection[] = ["branches", "pull requests", "issues"];
-  if (info === undefined) {
-    return ["packages notice", ...work];
+export function checkResults(runs: readonly Run[], name: string, commands: readonly string[]): CheckResult[] {
+  return commands.map((command) => {
+    for (const run of runs) {
+      if (run.command === command) {
+        const durationMs = run.exitedAt === null ? null : Date.parse(run.exitedAt) - Date.parse(run.startedAt);
+        return { command, durationMs, run, step: null };
+      }
+      const step =
+        run.command === "verify" ? run.steps.find((s) => s.package === name && s.script === command) : undefined;
+      if (step !== undefined) {
+        return { command, durationMs: step.durationMs, run, step };
+      }
+    }
+    return { command, durationMs: null, run: null, step: null };
+  });
+}
+
+/** Whether an attention item says a package has changes its version does not carry, which the overview folds together. */
+export function isUnreleasedItem(item: Pick<AttentionItem, "id" | "target">): boolean {
+  return item.target?.kind === "package" && item.id.endsWith(":unreleased");
+}
+
+/** What a package is to the repository: published to npm, kept private, or a site under `apps/`. */
+export type PackageType = "public" | "private" | "app";
+
+export function packageType(info: Pick<PackageInfo, "isPrivate" | "location">): PackageType {
+  // Sites are private packages too; where they live is what sets them apart.
+  if (/^apps[\\/]/.test(info.location)) {
+    return "app";
   }
-  const sections: PackageSection[] = [];
-  if (info.errors.length > 0) {
-    sections.push("errors");
-  }
-  if (info.environments.length > 0) {
-    sections.push("environments");
-  }
-  sections.push("checks");
-  // Release readiness asks npm and builds a tarball, which a private package never has.
-  if (!info.isPrivate) {
-    sections.push("release");
-  }
-  // Without a release, a worktree's hub lists no commits since one.
-  if (info.release !== null) {
-    sections.push("commits");
-  }
-  sections.push("documentation");
-  if (info.size !== null) {
-    sections.push("size");
-  }
-  return [...sections, "other worktrees", ...work];
+  return info.isPrivate ? "private" : "public";
+}
+
+/** Which packages the package list keeps: every one, or those of one type. */
+export type PackageFilter = "all" | PackageType;
+
+/** Open pull requests, issues, and branches on a package, together. */
+export function openWork(work: PackageWork | undefined): number {
+  return (work?.branches.length ?? 0) + (work?.pullRequests.length ?? 0) + (work?.issues.length ?? 0);
+}
+
+/** The gzipped size of every entrypoint together, or `null` for a package that records none. */
+export function gzipTotal(info: PackageInfo): number | null {
+  return info.size === null
+    ? null
+    : Object.values(info.size.entrypoints).reduce((total, entry) => total + entry.gzip, 0);
+}
+
+/**
+ * The packages a search and a type leave, by name: a search keeps those whose name or description holds every word of
+ * it, ignoring case.
+ */
+export function selectPackages(
+  packages: readonly PackageInfo[],
+  { filter, query }: { filter: PackageFilter; query: string },
+): PackageInfo[] {
+  const words = query
+    .toLowerCase()
+    .split(/\s+/)
+    .filter((word) => word !== "");
+  return packages
+    .filter((info) => {
+      const text = `${info.package} ${info.description ?? ""}`.toLowerCase();
+      return words.every((word) => text.includes(word)) && (filter === "all" || packageType(info) === filter);
+    })
+    .toSorted((a, b) => a.package.localeCompare(b.package));
+}
+
+/** What a table orders a column by; `null` is a row with nothing in that column. */
+export type SortValue = string | number | null;
+
+/**
+ * Rows in the order of one column's values: numbers by size, text as people read it, so `0.10.0` follows `0.9.2`.
+ * Rows with nothing in the column come last either way, and rows that tie keep the order they came in.
+ */
+export function orderBy<T>(rows: readonly T[], value: (row: T) => SortValue, descending: boolean): T[] {
+  return rows.toSorted((a, b) => {
+    const x = value(a);
+    const y = value(b);
+    if (x === null || y === null) {
+      return x === y ? 0 : x === null ? 1 : -1;
+    }
+    const order =
+      typeof x === "number" && typeof y === "number"
+        ? x - y
+        : String(x).localeCompare(String(y), undefined, { numeric: true, sensitivity: "base" });
+    return descending ? -order : order;
+  });
 }

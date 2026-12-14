@@ -10,10 +10,11 @@ import {
   canStopRun,
   environmentRow,
   flaggedWorktrees,
+  isUnreleasedItem,
   hasNoServers,
-  inProgress,
-  overviewCounts,
-  packageSections,
+  checkResults,
+  groupCommits,
+  packageTabs,
   isRunFor,
   isRunning,
   isWebAddress,
@@ -23,15 +24,18 @@ import {
   packagesOfIssue,
   packagesOfPullRequest,
   pullRequestOf,
+  readCommit,
   releaseOf,
   runningReleaseOf,
   runsFor,
+  orderBy,
+  packageType,
+  selectPackages,
   selectWorktree,
   serverGroups,
   serverRowsOf,
   sortWorktrees,
   workByPackage,
-  workInWorktree,
 } from "./model.ts";
 
 const names = ["@codenhub/styles", "@codenhub/icons", "frisket", "@codenhub/vite-plugin-add-loader"];
@@ -447,65 +451,12 @@ describe("flaggedWorktrees", () => {
   });
 });
 
-describe("overview", () => {
-  const styles = packageInfo({
-    package: "@codenhub/styles",
-    release: { commitsSince: 2, isVersionRaised: false, tag: "@codenhub/styles@1.0.0" },
-  });
-  const icons = packageInfo({ package: "@codenhub/icons" });
-  const tools = packageInfo({ isPrivate: true, package: "@codenhub/tools", release: null });
-  const branchA = worktree({
-    branch: "a",
-    isMain: false,
-    path: "/a",
-    touched: ["@codenhub/styles", "@codenhub/icons"],
-  });
-  const branchB = worktree({ branch: "b", isMain: false, path: "/b", touched: ["@codenhub/styles"] });
-
-  it("counts packages, those changed since release, the work on them, and what GitHub has open", () => {
-    const main = worktree({ packages: [styles, icons, tools] });
-    const state = appState({
-      github: github({
-        issues: [issue({ labels: ["pkg:icons"] })],
-        pullRequests: [pull({ isDraft: true }), pull({ number: 3 })],
-        readAt: "2026-12-09T12:00:00.000Z",
-      }),
-      worktrees: [main, branchA, branchB],
-    });
-    const selection = selectWorktree(state, null)!;
-    expect(overviewCounts(selection, state)).toEqual({
-      branches: 2,
-      github: { drafts: 1, issues: 1, pullRequests: 2 },
-      isUnreleasedWarning: true,
-      packages: { published: 2, total: 3 },
-      unreleased: 1,
-      workedOn: 2,
-    });
-  });
-
-  it("warns of a package changed since release only in the main checkout, and knows nothing unread", () => {
-    const branch = worktree({ branch: "c", isMain: false, packages: null, path: "/c" });
-    const state = appState({ worktrees: [worktree({ packages: [styles] }), branch] });
-    expect(overviewCounts(selectWorktree(state, "/c")!, state)).toMatchObject({
-      github: null,
-      isUnreleasedWarning: false,
-      packages: null,
-      unreleased: 0,
-    });
-    const own = appState({ worktrees: [worktree(), worktree({ ...branch, packages: [styles] })] });
-    expect(overviewCounts(selectWorktree(own, "/c")!, own)).toMatchObject({
-      isUnreleasedWarning: false,
-      unreleased: 1,
-    });
-  });
-
-  it("lists as in progress the packages a branch or a pull request changes, but not those with issues alone", () => {
-    const state = appState({
-      github: github({ issues: [issue({ labels: ["pkg:icons"] })], pullRequests: [pull({ labels: ["pkg:frisket"] })] }),
-      worktrees: [worktree({ packages: [] }), branchB],
-    });
-    const work = workByPackage(state, ["@codenhub/styles", "@codenhub/icons", "frisket"]);
-    expect(inProgress(work).map(([name]) => name)).toEqual(["@codenhub/styles", "frisket"]);
+describe("isUnreleasedItem", () => {
+  it("knows a package's unreleased changes from its other items", () => {
+    const package_ = { kind: "package", package: "@codenhub/styles" } as const;
+    expect(isUnreleasedItem({ id: "/repo:@codenhub/styles:unreleased", target: package_ })).toBe(true);
+    expect(isUnreleasedItem({ id: "/repo:@codenhub/styles:translations", target: package_ })).toBe(false);
+    expect(isUnreleasedItem({ id: "/repo:unreleased", target: null })).toBe(false);
   });
 });
 
@@ -532,88 +483,138 @@ describe("hasNoServers", () => {
   });
 });
 
-describe("workInWorktree", () => {
-  const listed = (servers: ReturnType<typeof server>[]) => ({
-    error: null,
-    isReading: false,
-    readAt: "2026-12-09T12:00:00.000Z",
-    servers,
-    unavailable: null,
-  });
-
-  it("lists the servers that run in a worktree and its runs under way, newest run first", () => {
-    const state = appState({
-      runs: [
-        run({ exitedAt: null, id: "1" }),
-        run({ id: "2" }),
-        run({ exitedAt: null, id: "3", worktree: "/wt" }),
-        run({ exitedAt: null, id: "4" }),
-      ],
-      servers: listed([server({ pid: 1 }), server({ pid: 2, worktree: "/wt" }), server({ pid: 3, worktree: null })]),
-      started: [
-        started({ exitedAt: "2026-12-09T12:05:00.000Z", id: "s1", script: "debug" }),
-        started({ id: "s2", script: "demo" }),
-        started({ id: "s3", worktree: "/wt" }),
-      ],
-    });
-
-    const work = workInWorktree(state, "/repo");
-
-    expect(work.servers.map(({ server: listedServer, started: start }) => listedServer?.pid ?? start?.id)).toEqual([
-      1,
-      "s2",
+describe("packageTabs", () => {
+  it("offers a size tab only for a package that records its size", () => {
+    expect(packageTabs(packageInfo({ size: { bundler: "rolldown", entrypoints: {} } }))).toEqual([
+      "overview",
+      "checks",
+      "size",
+      "work",
     ]);
-    expect(work.runs.map(({ id }) => id)).toEqual(["4", "1"]);
-  });
-
-  it("finds nothing in a worktree where nothing runs", () => {
-    expect(workInWorktree(appState({ runs: [run()] }), "/repo")).toEqual({ runs: [], servers: [] });
+    expect(packageTabs(packageInfo({ size: null }))).toEqual(["overview", "checks", "work"]);
   });
 });
 
-describe("packageSections", () => {
-  it("shows release readiness only for a public package, and its commits only when it has a release", () => {
-    expect(packageSections(packageInfo({ environments: [] }))).toEqual([
-      "checks",
-      "release",
-      "commits",
-      "documentation",
-      "other worktrees",
-      "branches",
-      "pull requests",
-      "issues",
+describe("groupCommits", () => {
+  const commit = (subject: string) => ({ date: "2026-12-09T12:00:00.000Z", hash: subject, subject });
+
+  it("groups conventional commits by kind, breaking changes first, keeping their order", () => {
+    const groups = groupCommits([
+      commit("fix(styles): keep the focus ring"),
+      commit("feat: add a dialog"),
+      commit("chore: bump"),
+      commit("feat(styles)!: rename the tokens"),
+      commit("fix: wrap long names"),
     ]);
-    expect(packageSections(packageInfo({ environments: [], isPrivate: true, release: null }))).toEqual([
-      "checks",
-      "documentation",
-      "other worktrees",
-      "branches",
-      "pull requests",
-      "issues",
+    expect(groups.map(({ commits, kind }) => [kind, commits.map((read) => read.summary)])).toEqual([
+      ["breaking", ["rename the tokens"]],
+      ["feature", ["add a dialog"]],
+      ["fix", ["keep the focus ring", "wrap long names"]],
+      ["other", ["bump"]],
     ]);
   });
 
-  it("adds what the package has: errors, environments, and a size", () => {
-    const info = packageInfo({
-      errors: ["size.json could not be read."],
-      size: { bundler: "rolldown", entrypoints: {} },
+  it("reads the scope, and keeps a subject that follows no convention whole", () => {
+    expect(readCommit(commit("perf(store): skip a copy"))).toMatchObject({ kind: "performance", scope: "store" });
+    expect(readCommit(commit("Merge pull request #12"))).toMatchObject({
+      kind: "other",
+      scope: null,
+      summary: "Merge pull request #12",
     });
-    expect(packageSections(info)).toEqual([
-      "errors",
-      "environments",
-      "checks",
-      "release",
-      "commits",
-      "documentation",
-      "size",
-      "other worktrees",
-      "branches",
-      "pull requests",
-      "issues",
+  });
+
+  it("reads a type named like an object's own property as other", () => {
+    expect(readCommit(commit("constructor: refresh docs"))).toMatchObject({ kind: "other" });
+    expect(readCommit(commit("toString(store)!: drop a method"))).toMatchObject({ kind: "breaking" });
+  });
+});
+
+describe("checkResults", () => {
+  it("takes each check's newest result, from its own run or a step of a verify run", () => {
+    const verify = run({
+      command: "verify",
+      id: "verify",
+      steps: [
+        { durationMs: 1200, package: "@codenhub/styles", script: "format", status: "passed" },
+        { durationMs: 900, package: "@codenhub/icons", script: "lint", status: "failed" },
+      ],
+    });
+    const format = run({ command: "format", id: "old-format" });
+    const lint = run({ command: "lint", id: "lint" });
+    const results = checkResults([verify, format, lint], "@codenhub/styles", ["format", "lint", "test"]);
+    expect(results.map(({ run: from, step }) => [from?.id ?? null, step?.script ?? null])).toEqual([
+      ["verify", "format"],
+      ["lint", null],
+      [null, null],
+    ]);
+    expect(results[0]!.durationMs).toBe(1200);
+    expect(results[1]!.durationMs).toBe(60_000);
+  });
+});
+
+describe("packageType", () => {
+  it("tells published packages, private ones, and sites under apps apart", () => {
+    expect(packageType({ isPrivate: false, location: "packages/styles" })).toBe("public");
+    expect(packageType({ isPrivate: true, location: "packages/tools" })).toBe("private");
+    expect(packageType({ isPrivate: true, location: "apps/docs" })).toBe("app");
+    expect(packageType({ isPrivate: true, location: "apps\\dev" })).toBe("app");
+  });
+});
+
+describe("selectPackages", () => {
+  const styles = packageInfo({ description: "Class names on plain HTML", package: "@codenhub/styles" });
+  const icons = packageInfo({ description: "SVG icons", package: "@codenhub/icons" });
+  const tools = packageInfo({
+    description: "The hub CLI",
+    isPrivate: true,
+    location: "packages/tools",
+    package: "@codenhub/tools",
+  });
+  const docs = packageInfo({ isPrivate: true, location: "apps/docs", package: "@codenhub/docs" });
+  const all = [styles, tools, icons, docs];
+  const names = (packages: readonly { package: string }[]) => packages.map(({ package: name }) => name);
+
+  it("keeps every package by name when nothing is asked", () => {
+    expect(names(selectPackages(all, { filter: "all", query: "" }))).toEqual([
+      "@codenhub/docs",
+      "@codenhub/icons",
+      "@codenhub/styles",
+      "@codenhub/tools",
     ]);
   });
 
-  it("shows why the packages are not read, then the work, for a package this worktree does not report", () => {
-    expect(packageSections(undefined)).toEqual(["packages notice", "branches", "pull requests", "issues"]);
+  it("searches names and descriptions for every word, ignoring case", () => {
+    expect(names(selectPackages(all, { filter: "all", query: "PLAIN html" }))).toEqual(["@codenhub/styles"]);
+    expect(names(selectPackages(all, { filter: "all", query: "tools" }))).toEqual(["@codenhub/tools"]);
+    expect(selectPackages(all, { filter: "all", query: "styles svg" })).toEqual([]);
+  });
+
+  it("keeps one type", () => {
+    expect(names(selectPackages(all, { filter: "public", query: "" }))).toEqual([
+      "@codenhub/icons",
+      "@codenhub/styles",
+    ]);
+    expect(names(selectPackages(all, { filter: "private", query: "" }))).toEqual(["@codenhub/tools"]);
+    expect(names(selectPackages(all, { filter: "app", query: "" }))).toEqual(["@codenhub/docs"]);
+  });
+});
+
+describe("orderBy", () => {
+  const rows = [
+    { name: "b", size: 2, version: "0.9.2" },
+    { name: "a", size: null, version: "0.10.0" },
+    { name: "c", size: 2, version: null },
+    { name: "d", size: 5, version: "0.1.0" },
+  ];
+  const names = (ordered: readonly { name: string }[]) => ordered.map(({ name }) => name).join("");
+
+  it("orders numbers by size either way, with rows that have none last", () => {
+    expect(names(orderBy(rows, ({ size }) => size, false))).toBe("bcda");
+    expect(names(orderBy(rows, ({ size }) => size, true))).toBe("dbca");
+  });
+
+  it("orders text as people read numbers in it", () => {
+    expect(names(orderBy(rows, ({ version }) => version, false))).toBe("dbac");
+    expect(names(orderBy(rows, ({ version }) => version, true))).toBe("abdc");
   });
 });

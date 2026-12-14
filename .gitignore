@@ -59,6 +59,7 @@ docs/plans
 /apps/docs/public/favicon.ico
 /apps/demo/public/assets/
 /apps/demo/public/favicon.ico
+/apps/dev/client/public/assets/
 /packages/*/demo/public/assets/
 /packages/*/demo/public/favicon.ico
 

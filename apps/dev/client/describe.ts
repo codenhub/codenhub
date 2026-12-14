@@ -5,6 +5,7 @@ import type {
   PullRequest,
   ReleaseCheck,
   ReleaseNextStep,
+  RUN_COMMANDS,
   Run,
   RunStep,
   Server,
@@ -14,7 +15,7 @@ import type {
   Worktree,
 } from "../shared/types.ts";
 import type { RefreshResult } from "./api.ts";
-import type { OverviewCounts, ServerRow } from "./model.ts";
+import type { ServerRow } from "./model.ts";
 import type { View } from "./route.ts";
 
 /** A package's name without its scope, as labels and commit scopes write it: `@codenhub/styles` is `styles`. */
@@ -97,16 +98,6 @@ export function describeRelease(info: Pick<PackageInfo, "isPrivate" | "release">
   return release.isVersionRaised
     ? { isPending: false, text: `${commits}, version raised` }
     : { isPending: true, text: `${commits}, version not raised` };
-}
-
-/** Says how a package's translations stand, for a column headed "Translations". */
-export function describeTranslations(info: Pick<PackageInfo, "translations">): string {
-  const { translations } = info;
-  if (translations === null || translations.count === 0) {
-    return "None";
-  }
-  const behind = translations.stale.length + translations.unsourced.length;
-  return behind === 0 ? String(translations.count) : `${behind} of ${translations.count} behind`;
 }
 
 /**
@@ -229,22 +220,23 @@ export function describePackageStatus(info: Pick<PackageInfo, "errors" | "status
   return { kind: "muted", text: status.charAt(0).toUpperCase() + status.slice(1) };
 }
 
-/**
- * What a package has waiting for release, as a status: a warning only in the main checkout.
- * @param isMain Whether the package is seen from the main checkout.
- */
-export function describeReleaseStatus(info: Pick<PackageInfo, "isPrivate" | "release">, isMain: boolean): Status {
-  const release = describeRelease(info);
-  // Every branch carries commits since the last release by design; only on main is that something to act on.
-  if (release.isPending && isMain) {
-    return { kind: "warning", text: release.text };
-  }
-  return { kind: release.text === "Nothing new" ? "faint" : "plain", text: release.text };
+/** A command line with each path cut to its file name, as in `node vite.js --port 3417`, since the folders say little. */
+function describeCommand(command: string): string {
+  const words = command.match(/"[^"]*"|\S+/g) ?? [];
+  return words
+    .map((word) => word.replace(/^"|"$/g, ""))
+    .map((word) => {
+      // A path ending in a separator, such as `/demo/`, has no file name to keep, so it stays whole.
+      const base = /[\\/]/.test(word) && !word.startsWith("-") ? word.slice(word.search(/[^\\/]*$/)) : word;
+      return base === "" ? word : base;
+    })
+    .map((word, index) => (index === 0 ? word.replace(/\.exe$/i, "") : word))
+    .join(" ");
 }
 
 /** What a server runs, as people know it: the package and script `hub` recorded, or the command found. */
 export function describeServer(server: Server): string {
-  return server.package === null ? server.command : `${server.package} › ${server.script ?? "?"}`;
+  return server.package === null ? describeCommand(server.command) : `${server.package} › ${server.script ?? "?"}`;
 }
 
 /** What a server row runs: the listed server's, or what the app started. */
@@ -299,6 +291,23 @@ export function serverStateOf({ server, started }: ServerRow): ServerState {
 /** Whether a server listens, starts, stops, or ended, and how. */
 export function describeServerState(row: ServerRow): Status {
   return SERVER_STATUS[serverStateOf(row)](row);
+}
+
+/** What each check looks at, as `docs/tooling.md` describes its `hub` command, so a list of them reads without it. */
+const CHECK_PURPOSES: Record<(typeof RUN_COMMANDS)[number], string> = {
+  build: "Builds the output",
+  check: "The repository's rules, such as required files and metadata",
+  format: "Formatting, with oxfmt and Prettier",
+  lint: "Lint rules, with oxlint",
+  test: "Unit tests",
+  "test:browser": "Browser tests, with Playwright",
+  typecheck: "Types, with the TypeScript compiler",
+  verify: "Every check above, in order, stopping at the first failure",
+};
+
+/** What a check looks at, in a few words. */
+export function describeCheck(command: (typeof RUN_COMMANDS)[number]): string {
+  return CHECK_PURPOSES[command];
 }
 
 /** A run as the command it is, such as `hub test styles`. */
@@ -396,46 +405,6 @@ export function describeReleaseStep(step: string): { text: string; command: stri
   const colon = step.indexOf(": ");
   const command = colon === -1 ? "" : step.slice(colon + 2);
   return /^(pnpm|git) /.test(command) ? { command, text: step.slice(0, colon + 1) } : { command: null, text: step };
-}
-
-/** One documentation file that needs work, what is wrong with it, and the English it follows, if any. */
-export interface DocumentationRow {
-  file: string;
-  state: string;
-  follows: string;
-}
-
-/**
- * The documentation files a package lacks or whose translation is behind, and what to say when there
- * are none.
- */
-export function describeDocumentation(info: Pick<PackageInfo, "documentation" | "translations">): {
-  rows: DocumentationRow[];
-  summary: string;
-} {
-  const missing = info.documentation?.missing ?? [];
-  const stale = info.translations?.stale ?? [];
-  const unsourced = info.translations?.unsourced ?? [];
-  const rows = [
-    ...missing.map((file) => ({ file, follows: "", state: "Missing; hub check requires it" })),
-    ...stale.map((file) => ({
-      file,
-      follows: info.translations?.staleSources?.[file] ?? "",
-      state: "Behind its English",
-    })),
-    ...unsourced.map((file) => ({
-      file,
-      follows: "",
-      state: "Records no English source, so its drift cannot be judged",
-    })),
-  ];
-  const summary =
-    info.documentation === undefined
-      ? "This worktree's hub does not report missing documentation files."
-      : info.documentation === null
-        ? "No rule asks this package for documentation files."
-        : "Every required file is present, and every translation follows its English.";
-  return { rows, summary };
 }
 
 /** Why an action button is disabled when the page has no token. */
@@ -559,64 +528,6 @@ export function describeSidebar(
   };
 }
 
-/** One figure of the overview, and the view that shows what it counts. */
-export interface Tile {
-  label: string;
-  value: string;
-  detail: string;
-  tone: "warning" | null;
-  view: "packages" | "github";
-}
-
-/** The overview's figures, as `overviewCounts` counts them. */
-export function describeOverviewTiles(counts: OverviewCounts): Tile[] {
-  const { github, packages } = counts;
-  const notRead = "–";
-  return [
-    {
-      detail:
-        packages === null
-          ? "Not read here"
-          : `${packages.published} published, ${packages.total - packages.published} internal`,
-      label: "Packages",
-      tone: null,
-      value: packages === null ? notRead : String(packages.total),
-      view: "packages",
-    },
-    {
-      detail: counts.unreleased === 0 ? "Every version carries its changes" : "Commits the version does not carry yet",
-      label: "Changed since release",
-      tone: counts.isUnreleasedWarning ? "warning" : null,
-      value: packages === null ? notRead : String(counts.unreleased),
-      view: "packages",
-    },
-    {
-      detail:
-        counts.workedOn === 0
-          ? "No branch changes a package"
-          : `By ${counts.branches} branch${counts.branches === 1 ? "" : "es"}`,
-      label: "Being worked on",
-      tone: null,
-      value: String(counts.workedOn),
-      view: "packages",
-    },
-    {
-      detail: github === null ? "Not read yet" : `${github.drafts} drafts`,
-      label: "Pull requests",
-      tone: null,
-      value: github === null ? notRead : String(github.pullRequests),
-      view: "github",
-    },
-    {
-      detail: github === null ? "Not read yet" : "Open on GitHub",
-      label: "Issues",
-      tone: null,
-      value: github === null ? notRead : String(github.issues),
-      view: "github",
-    },
-  ];
-}
-
 /**
  * What to ask before stopping a server, naming what it runs, its ports, and its process.
  * @param where The worktree it runs in, as the page names it.
@@ -673,27 +584,6 @@ export function describeSizeRecord(record: SizeRecord): SizeRecordEntry[] {
       })),
     subpath,
   }));
-}
-
-/**
- * The version npm serves for a public package, faint when it is not the worktree's own; `null` for a
- * private package.
- */
-export function describeRegistryStatus(
-  info: Pick<PackageInfo, "isPrivate" | "package" | "version">,
-  versions: Readonly<Record<string, string | null>>,
-): Status | null {
-  const text = describeRegistry(info, versions);
-  return text === null ? null : { kind: text === info.version ? "plain" : "faint", text };
-}
-
-/**
- * Another worktree's version of a package, muted when it is the version of the worktree seen from, so a
- * branch's change to it stands out.
- * @param seen The version in the worktree seen from, or `undefined` when it does not report the package.
- */
-export function describeVersionAgainst(version: string | null, seen: string | null | undefined): Status {
-  return { kind: version === seen ? "muted" : "plain", text: version ?? "" };
 }
 
 /** Whether a run's page lists its steps, or says why it cannot. */

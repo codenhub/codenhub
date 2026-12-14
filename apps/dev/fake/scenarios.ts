@@ -161,7 +161,7 @@ function fresh(now: Date): Pick<FakeData["state"], "github" | "registry"> {
           url: "https://github.com/codenhub/codenhub/issues/412",
         },
         {
-          labels: [],
+          labels: ["type:feature"],
           number: 398,
           title: "icons: add the brand marks",
           updatedAt: ago(now, 4_000),
