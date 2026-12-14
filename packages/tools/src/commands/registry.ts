@@ -215,6 +215,13 @@ const COMMANDS: readonly LazyCommand[] = [
     usage: "hub list [targets...] [--json]",
   },
   {
+    load: async () => (await import("./optimize-command.ts")).createOptimizeCommand(),
+    name: "optimize",
+    summary: "Compare consumer and application bundles with isolated optimizations.",
+    supportsJson: true,
+    usage: "hub optimize [targets...] [--base=<ref>] [--app=<entry>] [--browser] [--json]",
+  },
+  {
     load: async () => (await import("./info-command.ts")).createInfoCommand(),
     name: "info",
     summary: "Report what each selected package is: version, release position, translations, size, environments.",

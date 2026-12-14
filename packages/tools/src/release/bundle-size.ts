@@ -1,16 +1,16 @@
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { isBuiltin } from "node:module";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join } from "node:path";
 import { gzipSync } from "node:zlib";
 
-import { rolldown, VERSION, type OutputChunk, type Plugin } from "rolldown";
+import { attributeBytes, BUNDLER, bundleConsumer, importSets } from "@codenhub/optimizer/measurement";
+import type { OutputChunk } from "rolldown";
 
 import { withBuildLock } from "../process/build-lock.ts";
 import { execute } from "../process/execute.ts";
 import type { WorkspacePackage } from "../workspace/discover.ts";
 import type { SizeCheck } from "./readiness.ts";
-import { attributeBytes } from "./size-attribution.ts";
+import { readSizeImports } from "./size-imports.ts";
 import {
   compareSizeReports,
   listMeasuredEntrypoints,
@@ -18,74 +18,47 @@ import {
   SIZE_FILE,
   type EntrypointSize,
   type ExportSize,
+  type MarginalSize,
   type SizeReport,
 } from "./size-report.ts";
 
-/** The bundler as `size.json` names it. */
-export const BUNDLER = `rolldown@${VERSION}`;
-
-function isExternal(id: string, peers: readonly string[]): boolean {
-  return isBuiltin(id) || peers.some((peer) => id === peer || id.startsWith(`${peer}/`));
-}
-
-const VIRTUAL_ENTRY = "\0codenhub-size-export";
-const IDENTIFIER = /^[\p{ID_Start}$_][\p{ID_Continue}$‌‍]*$/u;
-
-/** Hands rolldown the source map a built file has beside it, so its output map reaches the sources. */
-const readSourceMaps: Plugin = {
-  async load(id) {
-    if (id.startsWith("\0")) {
-      return null;
-    }
-    try {
-      const [code, map] = await Promise.all([readFile(id, "utf8"), readFile(`${id}.map`, "utf8")]);
-      return { code, map };
-    } catch {
-      return null;
-    }
-  },
-  name: "codenhub-size-source-maps",
-};
-
-/** Bundles one entry the way every measurement does, and returns the single minified chunk. */
-async function bundleMinified(input: string, peers: readonly string[], plugins: Plugin[]): Promise<OutputChunk> {
-  const bundle = await rolldown({
-    external: (id) => isExternal(id, peers),
-    input,
-    onLog: (level, log, handler) => {
-      if (log.code === "UNRESOLVED_IMPORT") {
-        handler("error", log);
-        return;
-      }
-      if (level !== "debug" && level !== "info") {
-        handler(level, log);
-      }
-    },
-    platform: "neutral",
-    plugins,
-    resolve: { conditionNames: ["import", "default"], mainFields: ["module", "main"] },
-  });
-  try {
-    // A hidden map adds no comment to the code, so the measured bytes are the
-    // ones a build without a map produces.
-    const { output } = await bundle.generate({
-      codeSplitting: false,
-      format: "esm",
-      minify: true,
-      sourcemap: "hidden",
-      // Absolute sources, so attribution never depends on the working
-      // directory rolldown would otherwise make them relative to.
-      sourcemapPathTransform: (source, sourcemapPath) => resolve(dirname(sourcemapPath), source),
-    });
-    return output[0];
-  } finally {
-    await bundle.close();
-  }
-}
+export { BUNDLER };
 
 function sizeOf(chunk: OutputChunk): { code: Buffer; gzip: number; minified: number } {
   const code = Buffer.from(chunk.code, "utf8");
   return { code, gzip: gzipSync(code, { level: 9 }).length, minified: code.length };
+}
+
+async function measureMarginals(
+  file: string,
+  peers: readonly string[],
+  combinations: string[][],
+  exports: Record<string, ExportSize>,
+): Promise<MarginalSize[]> {
+  const sets = importSets(combinations);
+  for (const names of sets) {
+    for (const name of names) {
+      if (!Object.hasOwn(exports, name)) {
+        throw new Error(`size-imports.json references a missing runtime export "${name}".`);
+      }
+    }
+  }
+  const sizes = new Map(
+    await Promise.all(
+      sets.map(async (names) => {
+        const bytes =
+          names.length === 1
+            ? exports[names[0]].minified
+            : Buffer.byteLength((await bundleConsumer(file, peers, names)).code);
+        return [JSON.stringify(names), bytes] as const;
+      }),
+    ),
+  );
+  return combinations.map((imports) => {
+    const before = sizes.get(JSON.stringify(imports.slice(0, -1)))!;
+    const after = sizes.get(JSON.stringify(imports))!;
+    return { imports, before, after, marginal: after - before };
+  });
 }
 
 /**
@@ -102,6 +75,7 @@ function sizeOf(chunk: OutputChunk): { code: Buffer; gzip: number; minified: num
  * @param file Absolute path of the built entrypoint.
  * @param peers Peer dependency names to leave external.
  * @param packageDirectory Directory source files are named relative to, defaulting to the one above the entrypoint's.
+ * @param combinations Ordered import lists whose last export's incremental cost is measured.
  * @returns The entrypoint's size.
  * @throws When rolldown cannot bundle the entrypoint.
  */
@@ -109,21 +83,14 @@ export async function measureEntrypoint(
   file: string,
   peers: readonly string[],
   packageDirectory: string = dirname(dirname(file)),
+  combinations: string[][] = [],
 ): Promise<EntrypointSize> {
-  const whole = await bundleMinified(file, peers, [readSourceMaps]);
+  const whole = await bundleConsumer(file, peers);
   const { code, gzip, minified } = sizeOf(whole);
   const exports: Record<string, ExportSize> = Object.fromEntries(
     await Promise.all(
       whole.exports.map(async (name) => {
-        const specifier = IDENTIFIER.test(name) ? name : JSON.stringify(name);
-        const alone = await bundleMinified(VIRTUAL_ENTRY, peers, [
-          {
-            load: (id) => (id === VIRTUAL_ENTRY ? `export { ${specifier} } from ${JSON.stringify(file)};` : null),
-            name: "codenhub-size-export",
-            resolveId: (id) => (id === VIRTUAL_ENTRY ? id : null),
-          },
-          readSourceMaps,
-        ]);
+        const alone = await bundleConsumer(file, peers, [name]);
         const { gzip: exportGzip, minified: exportMinified } = sizeOf(alone);
         const exportFiles = await attributeBytes(alone, packageDirectory);
         return [name, { files: exportFiles, gzip: exportGzip, minified: exportMinified }] as const;
@@ -134,6 +101,7 @@ export async function measureEntrypoint(
     exports,
     files: await attributeBytes(whole, packageDirectory),
     gzip,
+    ...(combinations.length ? { marginals: await measureMarginals(file, peers, combinations, exports) } : {}),
     minified,
     sha256: createHash("sha256").update(code).digest("hex"),
   };
@@ -192,10 +160,16 @@ export async function measurePackage(
   }
   const peers = Object.keys((workspacePackage.manifest.peerDependencies as Record<string, unknown> | undefined) ?? {});
   const measure = options.measure ?? measureEntrypoint;
+  const imports = await readSizeImports(workspacePackage.directory, workspacePackage.manifest);
   const measured = await Promise.all(
     listMeasuredEntrypoints(workspacePackage.manifest).map(
       async ({ subpath, target }) =>
-        [subpath, await measure(join(workspacePackage.directory, target), peers, workspacePackage.directory)] as const,
+        [
+          subpath,
+          await measure(join(workspacePackage.directory, target), peers, workspacePackage.directory, [
+            ...(imports.get(subpath)?.values() ?? []),
+          ]),
+        ] as const,
     ),
   );
   return { bundler: BUNDLER, entrypoints: Object.fromEntries(measured) };

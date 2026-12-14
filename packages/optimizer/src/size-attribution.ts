@@ -5,7 +5,20 @@ import { dirname, extname, isAbsolute, join, relative } from "node:path";
 import type { OutputChunk } from "rolldown";
 import { parseAst } from "rolldown/parseAst";
 
-import type { SourceSize } from "./size-report.ts";
+/** The minified bytes one source contributed to a bundle. */
+export interface SourceSize {
+  /** Byte count. */
+  bytes: number;
+  /**
+   * The same bytes by the top-level declaration they came from, largest
+   * first, summing to `bytes`: a function or variable by name, a class
+   * member as `Class.member` (`Class.#name` when private) with the class's
+   * own heading and braces under `Class`, `default` for an anonymous default
+   * export, and `(top level)` for anything outside a declaration. Absent for a dependency, for `(unattributed)`, and
+   * for a file that could not be parsed.
+   */
+  declarations?: Record<string, number>;
+}
 
 /** Key for bytes no source map points anywhere: code the bundler added. */
 export const UNATTRIBUTED = "(unattributed)";

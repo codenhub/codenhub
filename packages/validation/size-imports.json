@@ -1,0 +1,7 @@
+{
+  ".": {
+    "string-number": ["string", "number"],
+    "signup": ["object", "string", "number", "optional", "email"],
+    "collection": ["string", "array"]
+  }
+}

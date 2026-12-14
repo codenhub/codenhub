@@ -8,7 +8,7 @@ scope: How CodenHub finds smaller JavaScript bundles and checks what a change co
 
 A maintainer runs `pnpm hub optimize error` to find out which imports bring in unnecessary code. After making a change, they run it again to compare the working tree with the branch's merge base with `main`. The report answers three questions. Which consumers save bytes? What work disappears or moves to each call? Is the evidence strong enough to recommend the change?
 
-This is a proposal for a private workspace package and a command. It leaves the [release size checks](packages-bundle-size.md), package APIs and publish requirements unchanged.
+The private workspace package and command try module splits, repeated-data factoring and static Validation calls in isolated bundles. This draft describes the implemented search and the evidence needed before recommending a source change. The [release size checks](packages-bundle-size.md#marginal-cost-of-an-import) share the selected import lists. The search and timing results are advisory.
 
 ## First use case
 
@@ -24,7 +24,23 @@ The report should point to that initialization and suggest isolating the maps be
 
 The first implementation analyzes trusted code locally. It writes build products and reports outside the source trees, cleans temporary builds on failure and leaves the user's edits and release records alone. Builds and benchmark functions execute code with the runner's permissions. A pull request from an untrusted source cannot opt itself into execution with repository credentials.
 
-Publishing the package is a separate decision after an external project can use it without CodenHub. Automatic rewrites, arbitrary program search, runtime unpacking, a public CLI and a timing gate in CI are outside the first version.
+Publishing the package is a separate decision after an external project can use it without CodenHub. Editing source automatically, arbitrary program search, runtime unpacking, a public CLI and a timing gate in CI are outside the first version.
+
+## Search for smaller modules
+
+The primary measure is tree-shaken, minified JavaScript in UTF-8 bytes. Compressed bytes describe transfer. Timing measures work. They have different units and the report keeps them separate.
+
+For an entry whose package declares `sideEffects: false`, inspect the built modules retained by individual imports. Try one partition per local module in stable path order. Move each eligible exported constant behind its own in-memory module and move the constants it depends on once, so two maps referring to one shared value still share it. Keep the original bindings available to the registry and its callers. Rebundle the affected consumers and the whole entry with the release settings. Rank partitions by the largest measured saving on a single import set. Adding their savings would double-count shared code.
+
+The first search handles simple constant data and a single imported factory applied to an object literal. It skips computed keys, spreads, methods, mutable bindings and dependencies it cannot isolate. An imported factory might have effects or read state. Neither a smaller bundle nor package-level side-effect metadata proves it safe to reorder initialization. Check the retained declarations, module path and behavior before implementing a split. The optimizer never adds purity annotations to the published code.
+
+For each eligible module, also try factoring alone and after the split. Look for repeated objects of string literals with the same ordered keys and, when present, the same `source`. Share constant fields and common prefixes through a local constructor function. Each occurrence still gets its own ordinary object. Skip computed keys, accessors, methods, spreads, duplicate keys and `__proto__`. A constructor adds work during initialization, and compression may already remove most of the repetition. Check both costs.
+
+In applications that import Validation, try a single build-time specialization of direct, zero-argument `string()` and `number()` calls in top-level JavaScript declarations and default calls. Resolve named imports including aliases and skip nested scopes. Options, checks, escaped factories and namespace accesses keep their original implementation. The optimizer checks the reviewed emitted factory and argument parser hashes before reusing the package's own predicates, leaf runner, words and validator builder. Each call gets fresh checks and frozen options. Private helpers stay out of the public namespace. If the reviewed code changes, skip the transformation until the new branch has been checked against the original behavior.
+
+For ErrorKit's Supabase registry, also try prevalidating `supabaseErrorCodes` and `supabaseErrorNames` after the split. Both maps hold fixed feedback written in the package, so the checks `freezeFeedbackMap` runs at import time always pass. The candidate runs those checks while generating the bundle and emits one frozen record per key and a frozen map, keeping keys in order. A key that shares a record in the source still gets its own record, as `freezeFeedbackMap` copies it. The optimizer reads only string literals, the imported developer-fault message and references to earlier shared records. It skips the candidate when a map has a computed key, a spread, `__proto__`, a duplicate key, an unknown reference, any statement between the records and the maps, or when the hashes of the reviewed validating helpers change. Feedback that callers register at runtime still goes through the original validation, and other registries are out of scope.
+
+These experiments never modify a published build. Platform substitutions, property mangling and minifier changes remain outside the search.
 
 ## What gets measured
 
@@ -35,6 +51,12 @@ Measure built output with the [bundle size spec](packages-bundle-size.md) settin
 For a signup form, bundle `object`, `string`, `number` and `optional` together, then add `email`. The cost of adding `email` is the second bundle's size minus the first's. Adding standalone export sizes would count shared helpers repeatedly. Show negative deltas too. A change in minification can make a larger import set smaller.
 
 The first diagnostic looks for a small export that retains unrelated top-level work. Show the import, the retained declarations, the dependency path and a suggested boundary to test. When the source map stops at `dist`, say so. A large retained share alone cannot tell whether the code is required. Only a measured alternative earns a savings figure.
+
+### Application bundles
+
+Bundle the same trusted ESM application against both isolated builds with Rolldown code splitting enabled. Map the selected package and its public JavaScript subpaths to the corresponding build, respecting `sideEffects`. Keep built-ins and declared peers external. Follow static imports from the entry for **initial** JS. Each reachable dynamic target starts another static traversal, including nested lazy loads. **Deferred** JS is everything reachable only after one or more dynamic imports. **Shared** JS is reachable statically from more than one loading root. It can load initially or later and is already included in **total**, which equals initial plus deferred.
+
+Measure each emitted JS chunk once, with its own gzip and Brotli stream. Report its hash and edges and compare each group against the base. Compare each application candidate with the working bundle, sorted by initial and then total minified delta. An application can save initial bytes while growing total transfer. The optimizer bundles the app without running it. Application measurements provide size evidence only, separate from package workload timings and release measurements.
 
 ### Startup and repeated work
 
@@ -83,6 +105,16 @@ Prefer measured end-to-end time through first use. For a modeled network load, e
 For example, saving 2,000 compressed bytes at 1,000 bytes/ms saves an estimated 2 ms on an uncached load. If local startup and first use are unchanged and a 5 µs operation grows to 5.1 µs, the extra 0.1 µs per call consumes that saving after 20,000 calls. At 1,000 calls the estimated gain is 1.9 ms. At 100,000 calls the loss is 8 ms. A cache hit removes the entire transfer benefit.
 
 As a proposed margin, flag a trade as worth review only when the one-time saving covers at least twice the projected recurring cost, `S >= 2 × N × D`, and every required scenario fits its own limits. With no local startup change, the minimum compressed bytes saved are twice the call count times the extra milliseconds per call times the throughput in bytes per millisecond. At 1,000 calls in the example, that requires at least 200 compressed bytes saved on the uncached path. If a required cached path loses time, the report shows that loss separately and withholds a general recommendation. Unknown call counts, missing profiles or uncertain savings cannot justify a slowdown.
+
+## Current evidence and limits
+
+[Running the command](../tooling.md#package-optimization) describes the isolated snapshots. The private package also accepts two sets of built files without a workspace. A package can export `fixtures` from `optimize.mjs`. Each fixture names an entry, ordered imports, a synthetic scenario and its budget. The same setup, operation and result checks run on both emitted versions. A changed fixture first runs 30 pairs of the original against itself, then 30 pairs against the alternative. The default Node run uses a fresh process per observation with the compile cache disabled. It checks an identical bundle once and skips the timing comparison.
+
+A pilot run of the original sizes the steady-state measurement. It repeats batches of 10,000 calls until about 20 ms of work is timed, up to 100 batches, and holds that count fixed for calibration and both sides of the comparison. Every result in each batch is checked. Each observation also records the time from the fresh import to the first result, and the mean time of 2,048 further imports of the same module. Those imports hit the module map of the same process or browser context, so they measure a cached module, not a reload from an HTTP or disk cache. A separate probe, outside the timing pairs, measures memory: in Node, the retained heap change after forced collection and the process's peak RSS; in Chromium, the retained heap change through the DevTools protocol. Firefox and WebKit report memory as unavailable. These diagnostics are reported beside the decision and do not change it.
+
+With `--browser`, each engine runs separately. Each observation launches a fresh browser for the entry's suite, with a new context and module cache per fixture. The clock starts after creating local Blob URLs and loading the fixture. It covers dynamic import and evaluation of the consumer bundle. Browser launch, network transfer and page rendering are outside the measurement. When the emitted bytes are identical, the engine still runs 30 observations to establish a baseline. A zero median is reported as below timer resolution. A zero sample in a paired comparison leaves that phase inconclusive and prevents a break-even estimate. A confirmed breach in another calibrated phase still rejects the change.
+
+The ErrorKit fixtures check frozen maps and compare ordered entries. Validation covers `string` with `number`, a valid signup, an invalid email and a bounded invalid collection. These workloads have no declared startup or first-use budgets. The tool reports the measurements and withholds latency claims. An in-memory candidate has no verified source-level type and regression suite, so it remains unverified even when the fixture agrees. The decision function also accepts independently verified evidence for replay. A source change still needs the normal checks. Modeled networks, memory ceilings, reloads from an HTTP cache and proof of general equivalence are outside the current measurements.
 
 ## Report and acceptance criteria
 

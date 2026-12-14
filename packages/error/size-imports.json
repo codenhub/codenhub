@@ -1,0 +1,8 @@
+{
+  "./registries/node": {
+    "node-maps": ["nodeErrorNames", "nodeErrorCodes"]
+  },
+  "./registries/supabase": {
+    "supabase-maps": ["supabaseErrorNames", "supabaseErrorCodes"]
+  }
+}
