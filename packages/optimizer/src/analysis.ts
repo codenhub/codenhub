@@ -42,20 +42,34 @@ export function hash(text: string): string {
   return createHash("sha256").update(text).digest("hex");
 }
 
-export function measureCode(source: string) {
+export function measureCode(source: string, cache?: Map<string, Encoded>): Encoded {
+  const sha256 = hash(source);
+  const cached = cache?.get(sha256);
+  if (cached) {
+    return cached;
+  }
   const code = Buffer.from(source);
-  return {
+  const result = {
     minified: code.length,
     gzip: gzipSync(code, { level: encoding.gzipLevel }).length,
     brotli: brotliCompressSync(code, { params: { [constants.BROTLI_PARAM_QUALITY]: encoding.brotliQuality } }).length,
-    sha256: hash(source),
+    sha256,
   };
+  cache?.set(sha256, result);
+  return result;
 }
 
-async function measure(chunk: OutputChunk, names: string[], root: string): Promise<Measurement> {
+type Encoded = Pick<Measurement, "minified" | "gzip" | "brotli" | "sha256">;
+
+async function measure(
+  chunk: OutputChunk,
+  names: string[],
+  root: string,
+  cache: Map<string, Encoded>,
+): Promise<Measurement> {
   return {
     names,
-    ...measureCode(chunk.code),
+    ...measureCode(chunk.code, cache),
     files: await attributeBytes(chunk, root),
   };
 }
@@ -64,6 +78,26 @@ export interface Consumer {
   size: Measurement;
   code: string;
   modules: string[];
+  timing?: { peers: string[]; bundle: () => Promise<string> };
+}
+
+// Only fixtures pay for a second build. Keep the release measurement external
+// and use the same plugins and selected exports when including installed peers.
+function timingInput(entry: Entry, chunk: OutputChunk, names: string[], plugins: Plugin[] = []) {
+  const imports = [...chunk.imports, ...chunk.dynamicImports];
+  const peers = entry.peers?.filter((peer) => imports.some((id) => id === peer || id.startsWith(peer + "/")));
+  if (!peers?.length) {
+    return undefined;
+  }
+  let code: Promise<string> | undefined;
+  async function build() {
+    const bundled = await bundleConsumer(entry.file, [], names.length ? names : undefined, plugins);
+    return bundled.code;
+  }
+  return {
+    peers,
+    bundle: () => (code ??= build()),
+  };
 }
 
 export interface Analysis {
@@ -73,7 +107,7 @@ export interface Analysis {
 }
 
 /** Measure all runtime exports, the complete entry and selected real combinations. */
-export async function analyze(entry: Entry): Promise<Analysis> {
+export async function analyze(entry: Entry, cache = new Map<string, Encoded>()): Promise<Analysis> {
   const graph = new Map<string, string[]>();
   const trace: Plugin = {
     name: "trace-consumer-imports",
@@ -112,7 +146,8 @@ export async function analyze(entry: Entry): Promise<Analysis> {
     imports.map(async (names) => {
       const chunk = names.length ? await bundleConsumer(entry.file, entry.peers ?? [], names) : whole;
       return {
-        size: await measure(chunk, names, entry.root),
+        size: await measure(chunk, names, entry.root, cache),
+        timing: timingInput(entry, chunk, names),
         code: chunk.code,
         modules: chunk.moduleIds.map((id) => resolve(id)),
       };
@@ -145,7 +180,11 @@ export interface Candidate {
 }
 
 /** Compare all affected imports, including the complete entry. */
-export async function search(entry: Entry, current: Analysis): Promise<Candidate[]> {
+export async function search(
+  entry: Entry,
+  current: Analysis,
+  cache = new Map<string, Encoded>(),
+): Promise<Candidate[]> {
   if (!entry.sideEffectFree) {
     return [];
   }
@@ -159,7 +198,7 @@ export async function search(entry: Entry, current: Analysis): Promise<Candidate
   for (const variant of plans.flat()) {
     const file = resolve(entry.root, variant.file);
     // oxlint-disable-next-line no-await-in-loop -- each variant already bundles all affected consumers in parallel.
-    const consumers = await tryVariants(entry, current, [variant]);
+    const consumers = await tryVariants(entry, current, [variant], cache);
     const { changes } = compare(
       current.consumers.map((c) => c.size),
       consumers.map((c) => c.size),
@@ -181,22 +220,22 @@ export async function search(entry: Entry, current: Analysis): Promise<Candidate
   // Standalone savings overlap. Rank by the largest single reduction, never their sum.
   const best = (candidate: Candidate) => Math.min(...candidate.changes.map((change) => change.delta ?? 0));
   candidates.sort((a, b) => best(a) - best(b));
-  // One additional build per entry. Two rewrites of the same module would
-  // compete for the same load hook, so only combine distinct modules.
-  const first = candidates[0];
-  const second = candidates.find((item) => item.file !== first.file);
-  if (second) {
+  const singlesOnly = candidates.slice();
+  for (const [first, second] of complementaryPairs(singlesOnly, current.consumers)) {
     const pair = [first, second];
     const variants = pair.map((item) => sources.get(item)!);
-    const consumers = await tryVariants(entry, current, variants);
+    // oxlint-disable-next-line no-await-in-loop -- a pair already rebundles all its consumers concurrently.
+    const consumers = await tryVariants(entry, current, variants, cache);
     const { changes } = compare(
       current.consumers.map((c) => c.size),
       consumers.map((c) => c.size),
     );
-    // Skip a pair if a single transform already does at least as well everywhere.
+    // A transfer improvement can break a tie on parsed size. Never add savings.
     if (
       changes.some(({ delta }) => delta !== null && delta < 0) &&
-      candidates.every((item) => consumers.some((c, i) => c.size.minified < item.consumers[i].size.minified))
+      candidates.every((item) =>
+        consumers.some((c, i) => measures.some((metric) => c.size[metric] < item.consumers[i].size[metric])),
+      )
     ) {
       candidates.push({
         kind: "pair",
@@ -213,7 +252,41 @@ export async function search(entry: Entry, current: Analysis): Promise<Candidate
   return candidates.sort((a, b) => best(a) - best(b));
 }
 
-async function tryVariants(entry: Entry, current: Analysis, variants: Variant[]): Promise<Consumer[]> {
+const measures = ["minified", "gzip", "brotli"] as const;
+
+/** Consider the leading pair for each encoding, reusing pairs that win on multiple axes. */
+export function complementaryPairs(candidates: Candidate[], current: Consumer[]) {
+  const pairs = new Map<string, [Candidate, Candidate]>();
+  for (const metric of measures) {
+    const ranked = candidates
+      .map((candidate, index) => ({
+        index,
+        saving: Math.max(...candidate.consumers.map((c, i) => current[i].size[metric] - c.size[metric])),
+      }))
+      .filter(({ saving }) => saving > 0)
+      .sort((a, b) => b.saving - a.saving);
+    const first = ranked[0]?.index;
+    if (first === undefined) {
+      continue;
+    }
+    // Rewrites of the same module compete for its load hook.
+    const second = ranked.find(({ index }) => candidates[index].file !== candidates[first].file)?.index;
+    if (second === undefined) {
+      continue;
+    }
+    const a = Math.min(first, second);
+    const b = Math.max(first, second);
+    pairs.set(a + ":" + b, [candidates[a], candidates[b]]);
+  }
+  return [...pairs.values()];
+}
+
+async function tryVariants(
+  entry: Entry,
+  current: Analysis,
+  variants: Variant[],
+  cache: Map<string, Encoded>,
+): Promise<Consumer[]> {
   const files = variants.map((variant) => resolve(entry.root, variant.file));
   const plugins = variants.map((variant) => variant.plugin);
   const consumers = await Promise.all(
@@ -223,7 +296,12 @@ async function tryVariants(entry: Entry, current: Analysis, variants: Variant[])
         return { ...consumer, size: { ...consumer.size } };
       }
       const chunk = await bundleConsumer(entry.file, entry.peers ?? [], names.length ? names : undefined, plugins);
-      return { size: await measure(chunk, names, entry.root), code: chunk.code, modules: chunk.moduleIds };
+      return {
+        size: await measure(chunk, names, entry.root, cache),
+        code: chunk.code,
+        modules: chunk.moduleIds,
+        timing: timingInput(entry, chunk, names, plugins),
+      };
     }),
   );
   recordMarginals(consumers);
