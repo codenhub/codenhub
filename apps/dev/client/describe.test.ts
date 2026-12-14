@@ -1,14 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import { appState, packageInfo, run, server, worktree } from "../server/fixtures.ts";
+import { RUN_COMMANDS } from "../shared/types.ts";
 import type { AttentionItem, GitHubState, ServersState, SizeRecord, StartedServer } from "../shared/types.ts";
 import {
   describeActionBlock,
   describeGitHubNotice,
-  describeOverviewTiles,
   describePackagesNotice,
   describeRefresh,
-  describeRegistryStatus,
   describeRunSteps,
   describeServersNotice,
   describeSidebar,
@@ -16,19 +15,17 @@ import {
   describeStopRun,
   describeStopServer,
   describeTitle,
-  describeVersionAgainst,
   NO_TOKEN,
   describeAge,
   describeChanges,
+  describeCheck,
   describeDivergence,
-  describeDocumentation,
   describeDuration,
   describePackageStatus,
   describeRegistry,
   describeRelease,
   describeReleaseCheck,
   describeReleaseStage,
-  describeReleaseStatus,
   describeReleaseStep,
   describeReview,
   describeRun,
@@ -38,7 +35,6 @@ import {
   describeServerState,
   describeSize,
   describeStepStatus,
-  describeTranslations,
   describeSizeChange,
   describeWorktree,
   formatBytes,
@@ -96,16 +92,6 @@ describe("describeRelease", () => {
       isPending: true,
       text: "12 commits since 0.4.0, version not raised",
     });
-  });
-});
-
-describe("describeTranslations", () => {
-  it("says whether translations are current", () => {
-    expect(describeTranslations(packageInfo())).toBe("None");
-    expect(describeTranslations(packageInfo({ translations: { count: 14, stale: [], unsourced: [] } }))).toBe("14");
-    expect(describeTranslations(packageInfo({ translations: { count: 14, stale: ["a"], unsourced: ["b"] } }))).toBe(
-      "2 of 14 behind",
-    );
   });
 });
 
@@ -218,24 +204,17 @@ describe("describePackageStatus", () => {
   });
 });
 
-describe("describeReleaseStatus", () => {
-  const pending = packageInfo({ release: { commitsSince: 2, isVersionRaised: false, tag: "@codenhub/error@0.4.0" } });
-
-  it("warns of changes waiting for release only in the main checkout", () => {
-    const text = "2 commits since 0.4.0, version not raised";
-    expect(describeReleaseStatus(pending, true)).toEqual({ kind: "warning", text });
-    expect(describeReleaseStatus(pending, false)).toEqual({ kind: "plain", text });
-  });
-
-  it("fades a package with nothing new", () => {
-    expect(describeReleaseStatus(packageInfo(), true)).toEqual({ kind: "faint", text: "Nothing new" });
-  });
-});
-
 describe("describeServer", () => {
   it("names a recorded server by package and script, and a found one by its command", () => {
     expect(describeServer(server())).toBe("@codenhub/error › dev");
     expect(describeServer(server({ isRegistered: false, package: null, script: null }))).toBe("node vite.js");
+  });
+
+  it("cuts the paths of a found server's command to their file names", () => {
+    const command = String.raw`"C:\Program Files\nodejs\node.exe" C:\repo\node_modules\vite\bin\vite.js --port 3417`;
+    expect(describeServer(server({ command, isRegistered: false, package: null, script: null }))).toBe(
+      "node vite.js --port 3417",
+    );
   });
 
   it("names a row the list lacks by what the app started", () => {
@@ -285,6 +264,15 @@ describe("describeServerState", () => {
       { kind: "danger", text: "Ended without an exit code" },
       { kind: "danger", text: "Ended with code 1" },
     ]);
+  });
+});
+
+describe("describeCheck", () => {
+  it("says what each check looks at, and that verify runs the others", () => {
+    for (const command of RUN_COMMANDS) {
+      expect(describeCheck(command)).not.toBe("");
+    }
+    expect(describeCheck("verify")).toBe("Every check above, in order, stopping at the first failure");
   });
 });
 
@@ -378,35 +366,6 @@ describe("release readiness", () => {
   it("leaves a step whole when no command follows its colon", () => {
     expect(describeReleaseStep("Note: merge first")).toEqual({ command: null, text: "Note: merge first" });
     expect(describeReleaseStep("Merge the pull request")).toEqual({ command: null, text: "Merge the pull request" });
-  });
-});
-
-describe("describeDocumentation", () => {
-  it("lists missing files, translations behind with the English they follow, and those with no source", () => {
-    const info = {
-      documentation: { missing: ["README.md"] },
-      translations: {
-        count: 3,
-        stale: ["README.pt.md"],
-        staleSources: { "README.pt.md": "README.md" },
-        unsourced: ["README.es.md"],
-      },
-    };
-    expect(describeDocumentation(info).rows).toEqual([
-      { file: "README.md", follows: "", state: "Missing; hub check requires it" },
-      { file: "README.pt.md", follows: "README.md", state: "Behind its English" },
-      { file: "README.es.md", follows: "", state: "Records no English source, so its drift cannot be judged" },
-    ]);
-  });
-
-  it("says why there is nothing to list", () => {
-    const summary = (documentation: { missing: string[] } | null | undefined) =>
-      describeDocumentation({ documentation, translations: null }).summary;
-    expect([summary(undefined), summary(null), summary({ missing: [] })]).toEqual([
-      "This worktree's hub does not report missing documentation files.",
-      "No rule asks this package for documentation files.",
-      "Every required file is present, and every translation follows its English.",
-    ]);
   });
 });
 
@@ -542,55 +501,6 @@ describe("describeSidebar", () => {
   });
 });
 
-describe("describeOverviewTiles", () => {
-  it("words each count, toned only when a change since release needs acting on", () => {
-    const tiles = describeOverviewTiles({
-      branches: 2,
-      github: { drafts: 1, issues: 4, pullRequests: 3 },
-      isUnreleasedWarning: true,
-      packages: { published: 5, total: 7 },
-      unreleased: 1,
-      workedOn: 3,
-    });
-    expect(tiles).toEqual([
-      { detail: "5 published, 2 internal", label: "Packages", tone: null, value: "7", view: "packages" },
-      {
-        detail: "Commits the version does not carry yet",
-        label: "Changed since release",
-        tone: "warning",
-        value: "1",
-        view: "packages",
-      },
-      { detail: "By 2 branches", label: "Being worked on", tone: null, value: "3", view: "packages" },
-      { detail: "1 drafts", label: "Pull requests", tone: null, value: "3", view: "github" },
-      { detail: "Open on GitHub", label: "Issues", tone: null, value: "4", view: "github" },
-    ]);
-  });
-
-  it("words what is not read yet and what there is none of", () => {
-    const tiles = describeOverviewTiles({
-      branches: 0,
-      github: null,
-      isUnreleasedWarning: false,
-      packages: null,
-      unreleased: 0,
-      workedOn: 0,
-    });
-    expect(tiles.map(({ value, detail }) => [value, detail])).toEqual([
-      ["–", "Not read here"],
-      ["–", "Every version carries its changes"],
-      ["0", "No branch changes a package"],
-      ["–", "Not read yet"],
-      ["–", "Not read yet"],
-    ]);
-    expect(describeOverviewTiles({ ...nothingCounted(), branches: 1, workedOn: 1 })[2]!.detail).toBe("By 1 branch");
-  });
-});
-
-function nothingCounted(): Parameters<typeof describeOverviewTiles>[0] {
-  return { branches: 0, github: null, isUnreleasedWarning: false, packages: null, unreleased: 0, workedOn: 0 };
-}
-
 describe("stop confirmations", () => {
   it("names a server's command, ports, worktree, and process, and that its children stop too", () => {
     expect(describeStopServer(server({ pid: 9101, ports: [5183, 5184] }), "main")).toBe(
@@ -644,25 +554,6 @@ describe("describeSizeRecord", () => {
         subpath: ".",
       },
     ]);
-  });
-});
-
-describe("versions against another", () => {
-  it("fades the version npm serves when it differs from this worktree's", () => {
-    const versions = { "@codenhub/error": "0.4.0" };
-    expect(describeRegistryStatus(packageInfo(), versions)).toEqual({ kind: "plain", text: "0.4.0" });
-    expect(describeRegistryStatus(packageInfo({ version: "0.5.0" }), versions)).toEqual({
-      kind: "faint",
-      text: "0.4.0",
-    });
-    expect(describeRegistryStatus(packageInfo(), {})).toEqual({ kind: "faint", text: "Unknown" });
-    expect(describeRegistryStatus(packageInfo({ isPrivate: true }), versions)).toBeNull();
-  });
-
-  it("mutes another worktree's version when it is the one seen from", () => {
-    expect(describeVersionAgainst("0.4.0", "0.4.0")).toEqual({ kind: "muted", text: "0.4.0" });
-    expect(describeVersionAgainst("0.5.0", "0.4.0")).toEqual({ kind: "plain", text: "0.5.0" });
-    expect(describeVersionAgainst(null, undefined)).toEqual({ kind: "plain", text: "" });
   });
 });
 

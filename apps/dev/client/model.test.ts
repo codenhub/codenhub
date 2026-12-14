@@ -10,10 +10,11 @@ import {
   canStopRun,
   environmentRow,
   flaggedWorktrees,
+  isUnreleasedItem,
   hasNoServers,
-  inProgress,
-  overviewCounts,
-  packageSections,
+  checkResults,
+  groupCommits,
+  packageTabs,
   isRunFor,
   isRunning,
   isWebAddress,
@@ -23,9 +24,11 @@ import {
   packagesOfIssue,
   packagesOfPullRequest,
   pullRequestOf,
+  readCommit,
   releaseOf,
   runningReleaseOf,
   runsFor,
+  selectPackages,
   selectWorktree,
   serverGroups,
   serverRowsOf,
@@ -310,7 +313,7 @@ describe("serverGroups", () => {
       ["main", [inMain, again]],
       ["feat/a", [inBranch]],
       ["/gone", [removed]],
-      ["Worktree unknown", [unknown]],
+      ["Outside the repository", [unknown]],
     ]);
   });
 
@@ -447,65 +450,12 @@ describe("flaggedWorktrees", () => {
   });
 });
 
-describe("overview", () => {
-  const styles = packageInfo({
-    package: "@codenhub/styles",
-    release: { commitsSince: 2, isVersionRaised: false, tag: "@codenhub/styles@1.0.0" },
-  });
-  const icons = packageInfo({ package: "@codenhub/icons" });
-  const tools = packageInfo({ isPrivate: true, package: "@codenhub/tools", release: null });
-  const branchA = worktree({
-    branch: "a",
-    isMain: false,
-    path: "/a",
-    touched: ["@codenhub/styles", "@codenhub/icons"],
-  });
-  const branchB = worktree({ branch: "b", isMain: false, path: "/b", touched: ["@codenhub/styles"] });
-
-  it("counts packages, those changed since release, the work on them, and what GitHub has open", () => {
-    const main = worktree({ packages: [styles, icons, tools] });
-    const state = appState({
-      github: github({
-        issues: [issue({ labels: ["pkg:icons"] })],
-        pullRequests: [pull({ isDraft: true }), pull({ number: 3 })],
-        readAt: "2026-12-09T12:00:00.000Z",
-      }),
-      worktrees: [main, branchA, branchB],
-    });
-    const selection = selectWorktree(state, null)!;
-    expect(overviewCounts(selection, state)).toEqual({
-      branches: 2,
-      github: { drafts: 1, issues: 1, pullRequests: 2 },
-      isUnreleasedWarning: true,
-      packages: { published: 2, total: 3 },
-      unreleased: 1,
-      workedOn: 2,
-    });
-  });
-
-  it("warns of a package changed since release only in the main checkout, and knows nothing unread", () => {
-    const branch = worktree({ branch: "c", isMain: false, packages: null, path: "/c" });
-    const state = appState({ worktrees: [worktree({ packages: [styles] }), branch] });
-    expect(overviewCounts(selectWorktree(state, "/c")!, state)).toMatchObject({
-      github: null,
-      isUnreleasedWarning: false,
-      packages: null,
-      unreleased: 0,
-    });
-    const own = appState({ worktrees: [worktree(), worktree({ ...branch, packages: [styles] })] });
-    expect(overviewCounts(selectWorktree(own, "/c")!, own)).toMatchObject({
-      isUnreleasedWarning: false,
-      unreleased: 1,
-    });
-  });
-
-  it("lists as in progress the packages a branch or a pull request changes, but not those with issues alone", () => {
-    const state = appState({
-      github: github({ issues: [issue({ labels: ["pkg:icons"] })], pullRequests: [pull({ labels: ["pkg:frisket"] })] }),
-      worktrees: [worktree({ packages: [] }), branchB],
-    });
-    const work = workByPackage(state, ["@codenhub/styles", "@codenhub/icons", "frisket"]);
-    expect(inProgress(work).map(([name]) => name)).toEqual(["@codenhub/styles", "frisket"]);
+describe("isUnreleasedItem", () => {
+  it("knows a package's unreleased changes from its other items", () => {
+    const package_ = { kind: "package", package: "@codenhub/styles" } as const;
+    expect(isUnreleasedItem({ id: "/repo:@codenhub/styles:unreleased", target: package_ })).toBe(true);
+    expect(isUnreleasedItem({ id: "/repo:@codenhub/styles:translations", target: package_ })).toBe(false);
+    expect(isUnreleasedItem({ id: "/repo:unreleased", target: null })).toBe(false);
   });
 });
 
@@ -571,49 +521,135 @@ describe("workInWorktree", () => {
   });
 });
 
-describe("packageSections", () => {
-  it("shows release readiness only for a public package, and its commits only when it has a release", () => {
-    expect(packageSections(packageInfo({ environments: [] }))).toEqual([
+describe("packageTabs", () => {
+  it("offers a size tab only for a package that records its size", () => {
+    expect(packageTabs(packageInfo({ size: { bundler: "rolldown", entrypoints: {} } }))).toEqual([
+      "overview",
       "checks",
-      "release",
-      "commits",
-      "documentation",
-      "other worktrees",
-      "branches",
-      "pull requests",
-      "issues",
-    ]);
-    expect(packageSections(packageInfo({ environments: [], isPrivate: true, release: null }))).toEqual([
-      "checks",
-      "documentation",
-      "other worktrees",
-      "branches",
-      "pull requests",
-      "issues",
-    ]);
-  });
-
-  it("adds what the package has: errors, environments, and a size", () => {
-    const info = packageInfo({
-      errors: ["size.json could not be read."],
-      size: { bundler: "rolldown", entrypoints: {} },
-    });
-    expect(packageSections(info)).toEqual([
-      "errors",
-      "environments",
-      "checks",
-      "release",
-      "commits",
-      "documentation",
       "size",
-      "other worktrees",
-      "branches",
-      "pull requests",
-      "issues",
+      "work",
+    ]);
+    expect(packageTabs(packageInfo({ size: null }))).toEqual(["overview", "checks", "work"]);
+  });
+});
+
+describe("groupCommits", () => {
+  const commit = (subject: string) => ({ date: "2026-12-09T12:00:00.000Z", hash: subject, subject });
+
+  it("groups conventional commits by kind, breaking changes first, keeping their order", () => {
+    const groups = groupCommits([
+      commit("fix(styles): keep the focus ring"),
+      commit("feat: add a dialog"),
+      commit("chore: bump"),
+      commit("feat(styles)!: rename the tokens"),
+      commit("fix: wrap long names"),
+    ]);
+    expect(groups.map(({ commits, kind }) => [kind, commits.map((read) => read.summary)])).toEqual([
+      ["breaking", ["rename the tokens"]],
+      ["feature", ["add a dialog"]],
+      ["fix", ["keep the focus ring", "wrap long names"]],
+      ["other", ["bump"]],
     ]);
   });
 
-  it("shows why the packages are not read, then the work, for a package this worktree does not report", () => {
-    expect(packageSections(undefined)).toEqual(["packages notice", "branches", "pull requests", "issues"]);
+  it("reads the scope, and keeps a subject that follows no convention whole", () => {
+    expect(readCommit(commit("perf(store): skip a copy"))).toMatchObject({ kind: "performance", scope: "store" });
+    expect(readCommit(commit("Merge pull request #12"))).toMatchObject({
+      kind: "other",
+      scope: null,
+      summary: "Merge pull request #12",
+    });
+  });
+});
+
+describe("checkResults", () => {
+  it("takes each check's newest result, from its own run or a step of a verify run", () => {
+    const verify = run({
+      command: "verify",
+      id: "verify",
+      steps: [
+        { durationMs: 1200, package: "@codenhub/styles", script: "format", status: "passed" },
+        { durationMs: 900, package: "@codenhub/icons", script: "lint", status: "failed" },
+      ],
+    });
+    const format = run({ command: "format", id: "old-format" });
+    const lint = run({ command: "lint", id: "lint" });
+    const results = checkResults([verify, format, lint], "@codenhub/styles", ["format", "lint", "test"]);
+    expect(results.map(({ run: from, step }) => [from?.id ?? null, step?.script ?? null])).toEqual([
+      ["verify", "format"],
+      ["lint", null],
+      [null, null],
+    ]);
+    expect(results[0]!.durationMs).toBe(1200);
+    expect(results[1]!.durationMs).toBe(60_000);
+  });
+});
+
+describe("selectPackages", () => {
+  const sized = (gzip: number) => ({ bundler: "rolldown", entrypoints: { ".": { gzip, minified: gzip * 3 } } });
+  const styles = packageInfo({
+    description: "Class names on plain HTML",
+    package: "@codenhub/styles",
+    release: { commitsSince: 8, isVersionRaised: false, tag: "@codenhub/styles@0.16.1" },
+    size: sized(9_600),
+  });
+  const icons = packageInfo({
+    description: "SVG icons",
+    package: "@codenhub/icons",
+    release: { commitsSince: 0, isVersionRaised: false, tag: "@codenhub/icons@0.7.0" },
+    size: sized(400),
+  });
+  const tools = packageInfo({
+    description: "The hub CLI",
+    isPrivate: true,
+    package: "@codenhub/tools",
+    release: null,
+    size: null,
+  });
+  const all = [styles, icons, tools];
+  const work = new Map([["@codenhub/icons", { branches: [], issues: [issue({})], pullRequests: [] }]]);
+  const names = (packages: readonly { package: string }[]) => packages.map(({ package: name }) => name);
+
+  it("keeps every package by name when nothing is asked", () => {
+    expect(names(selectPackages(all, work, { filter: "all", query: "", sort: "name" }))).toEqual([
+      "@codenhub/icons",
+      "@codenhub/styles",
+      "@codenhub/tools",
+    ]);
+  });
+
+  it("searches names and descriptions for every word, ignoring case", () => {
+    expect(names(selectPackages(all, work, { filter: "all", query: "PLAIN html", sort: "name" }))).toEqual([
+      "@codenhub/styles",
+    ]);
+    expect(names(selectPackages(all, work, { filter: "all", query: "tools", sort: "name" }))).toEqual([
+      "@codenhub/tools",
+    ]);
+    expect(selectPackages(all, work, { filter: "all", query: "styles svg", sort: "name" })).toEqual([]);
+  });
+
+  it("filters to unreleased changes or to open work", () => {
+    expect(names(selectPackages(all, work, { filter: "unreleased", query: "", sort: "name" }))).toEqual([
+      "@codenhub/styles",
+    ]);
+    expect(names(selectPackages(all, work, { filter: "work", query: "", sort: "name" }))).toEqual(["@codenhub/icons"]);
+  });
+
+  it("orders by the most commits, size, or work first, with what has none last", () => {
+    expect(names(selectPackages(all, work, { filter: "all", query: "", sort: "commits" }))).toEqual([
+      "@codenhub/styles",
+      "@codenhub/icons",
+      "@codenhub/tools",
+    ]);
+    expect(names(selectPackages(all, work, { filter: "all", query: "", sort: "size" }))).toEqual([
+      "@codenhub/styles",
+      "@codenhub/icons",
+      "@codenhub/tools",
+    ]);
+    expect(names(selectPackages(all, work, { filter: "all", query: "", sort: "work" }))).toEqual([
+      "@codenhub/icons",
+      "@codenhub/styles",
+      "@codenhub/tools",
+    ]);
   });
 });

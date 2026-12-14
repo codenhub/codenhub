@@ -23,5 +23,21 @@
     "typescript": "catalog:",
     "vite": "catalog:",
     "vitest": "catalog:"
+  },
+  "codenhub": {
+    "assets": [
+      {
+        "from": "favicon/favicon.svg",
+        "to": "client/public/assets/favicon.svg"
+      },
+      {
+        "from": "logo/logo-dark.svg",
+        "to": "client/public/assets/logo/logo-dark.svg"
+      },
+      {
+        "from": "logo/logo-light.svg",
+        "to": "client/public/assets/logo/logo-light.svg"
+      }
+    ]
   }
 }

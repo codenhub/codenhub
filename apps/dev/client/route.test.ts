@@ -17,6 +17,22 @@ describe("parseRoute", () => {
     expect(parseRoute("#/servers")).toEqual({ view: { name: "servers" }, worktree: null });
   });
 
+  it("reads a package's tab, and opens its overview for a tab it does not know", () => {
+    expect(parseRoute("#/packages/%40codenhub%2Fstyles/size").view).toEqual({
+      name: "package",
+      package: "@codenhub/styles",
+      tab: "size",
+    });
+    expect(parseRoute("#/packages/%40codenhub%2Fstyles/overview").view).toEqual({
+      name: "package",
+      package: "@codenhub/styles",
+    });
+    expect(parseRoute("#/packages/%40codenhub%2Fstyles/nope").view).toEqual({
+      name: "package",
+      package: "@codenhub/styles",
+    });
+  });
+
   it("falls back to the overview for an address it does not know, such as the old worktree page", () => {
     expect(parseRoute("#/worktree/C%3A%2Frepo").view).toEqual({ name: "overview" });
     expect(parseRoute("#/packages/%E0%A4%A").view).toEqual({ name: "packages" });
@@ -29,6 +45,8 @@ describe("routeHref", () => {
       { name: "overview" },
       { name: "packages" },
       { name: "package", package: "@codenhub/vite-plugin-add-loader" },
+      { name: "package", package: "@codenhub/styles", tab: "checks" },
+      { name: "package", package: "@codenhub/styles", tab: "work" },
       { name: "github" },
       { name: "servers" },
       { name: "output", id: "12" },
