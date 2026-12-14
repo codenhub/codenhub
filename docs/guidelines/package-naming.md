@@ -64,24 +64,24 @@ The agency mark is a default, not a ceiling. A package may use its own dedicated
 
 Resolved display name per package, decided against the branding test and the naming vocabulary above. `packages/tools` is excluded: it is `private: true` and has no consumer-facing title to resolve.
 
-This table resolves the _displayed_ name only. Whether the npm package name and workspace folder change to match is a separate, unresolved decision — some of these packages (`styles`, `validation`, `store`, `theme`, `error`, `skills`) are already published, and renaming a published npm package name means deprecating it and publishing fresh under the new one, which `docs/specs/packages-lifecycle.md` treats as irreversible. Until that decision is made, every package keeps its current `@codenhub/*` name and folder regardless of its resolved display name below.
+This table resolves the _displayed_ name only. Whether the npm package name and workspace folder change to match is a separate, unresolved decision — some of these packages (`styles`, `validation`, `store`, `theme`, `error`, `skills`) are already published, and renaming a published npm package name means deprecating it and publishing fresh under the new one, which `docs/specs/packages-lifecycle.md` treats as irreversible. Until that decision is made, every package keeps its current `@codenhub/*` name and folder regardless of its resolved display name below, unless its note says it was renamed.
 
-| Package      | Classification  | Display name      | Notes                                                                                                                  |
-| ------------ | --------------- | ----------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `components` | Neutral, system | `ComponentSystem` |                                                                                                                        |
-| `error`      | Neutral, kit    | `ErrorKit`        |                                                                                                                        |
-| `i18n`       | Neutral, plain  | `i18n`            | Already distinctive as a numeronym; industry convention keeps it lowercase.                                            |
-| `icons`      | Neutral, kit    | `IconKit`         |                                                                                                                        |
-| `jwt`        | Neutral, kit    | `JwtKit`          | Fused like `IconKit`.                                                                                                  |
-| `kbd`        | Neutral, plain  | `Kbd`             | Not a dictionary word; already distinctive unfused.                                                                    |
-| `oidc`       | Neutral, kit    | `OidcKit`         | Fused like `JwtKit`.                                                                                                   |
-| `router`     | Neutral, plain  | `Router`          |                                                                                                                        |
-| `skills`     | Branded         | `Coden Skills`    |                                                                                                                        |
-| `store`      | Neutral, system | `StoreSystem`     |                                                                                                                        |
-| `styles`     | Neutral, kit    | `StyleKit`        |                                                                                                                        |
-| `theme`      | Neutral, system | `ThemeSystem`     |                                                                                                                        |
-| `toaster`    | Neutral, plain  | `Toaster`         | Singular concrete noun; reads as a name unfused, same reasoning as `Kbd`. Package and folder already renamed to match. |
-| `validation` | Neutral, kit    | `ValidationKit`   |                                                                                                                        |
+| Package      | Classification  | Display name      | Notes                                                                                                                             |
+| ------------ | --------------- | ----------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `components` | Neutral, system | `ComponentSystem` |                                                                                                                                   |
+| `error`      | Neutral, kit    | `ErrorKit`        |                                                                                                                                   |
+| `hadar`      | Neutral, plain  | `hadar`           | Unscoped, with a name of its own like `frisket`; published as `@codenhub/router` up to 0.0.2. Package and folder renamed with it. |
+| `i18n`       | Neutral, plain  | `i18n`            | Already distinctive as a numeronym; industry convention keeps it lowercase.                                                       |
+| `icons`      | Neutral, kit    | `IconKit`         |                                                                                                                                   |
+| `jwt`        | Neutral, kit    | `JwtKit`          | Fused like `IconKit`.                                                                                                             |
+| `kbd`        | Neutral, plain  | `Kbd`             | Not a dictionary word; already distinctive unfused.                                                                               |
+| `oidc`       | Neutral, kit    | `OidcKit`         | Fused like `JwtKit`.                                                                                                              |
+| `skills`     | Branded         | `Coden Skills`    |                                                                                                                                   |
+| `store`      | Neutral, system | `StoreSystem`     |                                                                                                                                   |
+| `styles`     | Neutral, kit    | `StyleKit`        |                                                                                                                                   |
+| `theme`      | Neutral, system | `ThemeSystem`     |                                                                                                                                   |
+| `toaster`    | Neutral, plain  | `Toaster`         | Singular concrete noun; reads as a name unfused, same reasoning as `Kbd`. Package and folder already renamed to match.            |
+| `validation` | Neutral, kit    | `ValidationKit`   |                                                                                                                                   |
 
 Plugins (`plugins/vite/add-loader`, `plugins/vite/defer-css`) are exceptions to this table: their npm names already follow their host ecosystem's own plugin-naming convention (`vite-plugin-*`), which takes precedence over the vocabulary above. Their existing `codenhub.label` values (`Vite Add Loader`, `Vite Deferred CSS`) already follow that convention and stay unchanged.
 

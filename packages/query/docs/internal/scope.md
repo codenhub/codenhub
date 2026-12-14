@@ -10,7 +10,7 @@ scope: Why a data package is being created, what it must cover before its first 
 
 ## 1. Context
 
-An audit of `@codenhub/router` in December 2026 asked whether the router's data layer is complete. The router can start a page's data before it renders, keep it while the page is on screen, reuse it on Back, and drop it after a form action. It cannot hold data that no URL owns, and every refresh it offers is a navigation. Each case below needs TanStack Query or a library like it today:
+An audit of `hadar` in December 2026 asked whether the router's data layer is complete. The router can start a page's data before it renders, keep it while the page is on screen, reuse it on Back, and drop it after a form action. It cannot hold data that no URL owns, and every refresh it offers is a navigation. Each case below needs TanStack Query or a library like it today:
 
 - **A refresh after a change made outside a navigation.** An editor page holds navigations while it has unsaved changes. The user stars a note in the sidebar; the app saves it and calls `router.invalidate("/notes/:id")`, which resolves `false`: the blocker held it, the data stays old, and the router now asks "leave this page?" (verified against the router at `07a70c961`).
 - **Data that no URL owns:** search-as-you-type results, the pages of an infinite list, a status polled every few seconds, an unread count in the header.
@@ -56,7 +56,7 @@ The package is released when all of this is built, not as a minimal surface that
 
 ## 3. Invariants
 
-1. **Agnostic.** The package never imports `@codenhub/router` and has no option, name, mode, or code path that exists for one router. Anything it offers to a router it offers to every router, and to code with none.
+1. **Agnostic.** The package never imports `hadar` and has no option, name, mode, or code path that exists for one router. Anything it offers to a router it offers to every router, and to code with none.
 2. **Seamless with the router, through generic contracts only.** Both packages meet through what each exposes to everyone: promises, `AbortSignal`, keys, the router's `context`, `load`, and `preload`, and a serializable cache state. Neither depends on the other. When integrating needs more than a few lines of app code, the gap is closed by a generic contract on whichever side lacks it, never by a special case for the other package.
 3. **Correct on a server.** Importing it reads no browser global. A server render gets its own cache, so one user's data never reaches another's response.
 4. **Complete before release.** See decision 4.
@@ -71,14 +71,14 @@ How the two packages are expected to fit, to be confirmed by the design session 
 - Components read the data from the cache by key, so a change anywhere, such as a mutation or a refetch on focus, updates every component showing it, without a navigation and without a blocker in the way.
 - Changing data invalidates keys in the cache. `router.invalidate()` stays for what only the router holds: guards after sign-in or sign-out, and route data loaded without a cache.
 
-The router keeps its own route results, since an app without this package still needs Back to show what the user saw. The router adds no cache options of its own in the meantime (`packages/router/docs/internal/design.md`, "Data packages").
+The router keeps its own route results, since an app without this package still needs Back to show what the user saw. The router adds no cache options of its own in the meantime (`packages/hadar/docs/internal/design.md`, "Data packages").
 
 ## 5. Decisions
 
 Approved by the maintainer on 2026-12-14, in the router audit:
 
 1. **Data is its own package**, for the reasons of section 1. Rejected: growing the router into a data layer as React Router does, which leaves polling, infinite lists, merged requests, and shared records unowned; and keeping data with third-party libraries, which contradicts the goal of section 1.
-2. **The package is agnostic** (invariant 1). Rejected: options or modes for `@codenhub/router`, which would make the package worse for every other caller and tie its releases to the router's.
+2. **The package is agnostic** (invariant 1). Rejected: options or modes for `hadar`, which would make the package worse for every other caller and tie its releases to the router's.
 3. **The router does not depend on it.** The router integrates with any data library through its generic hooks, as every package here integrates with outside tools; this one is built to fit those hooks without glue.
 4. **Everything in section 2 ships in the first release.** A package created to own a subject owns all of it; a small surface that exists for its own sake leaves apps on another library, which is the problem the package exists to remove.
 5. **Designed in its own session, before any code**, with this document as its input. Nothing is built during the router audit.

@@ -98,8 +98,8 @@ Each environment, and each browser suite that starts a server of its own, asks f
 | 5184 | `styles/debug`, and the styles browser suite |
 | 5185 | `theme/dev`                                  |
 | 5186 | `theme/debug`                                |
-| 5187 | `router/dev`                                 |
-| 5188 | `router/debug`                               |
+| 5187 | `hadar/dev`                                  |
+| 5188 | `hadar/debug`                                |
 | 5189 | `toaster/dev`                                |
 | 5190 | `toaster/debug`                              |
 | 5191 | `theme/demo`                                 |

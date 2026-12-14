@@ -140,7 +140,7 @@ Any web page open in a browser can send requests to `localhost`, so listening lo
 
 The server is plain Node, with `node:http` and `node:child_process`. It serves a handful of endpoints and an event stream, which do not need a framework.
 
-The page is TypeScript built with Vite, as the package dev environments are. It uses the repository's own packages where they fit a real need of the app and are reliable today: `@codenhub/styles` for the interface and `@codenhub/theme` for light and dark themes. It does not use `@codenhub/store`, which is async key-value persistence without change notifications, while the page's state is replaced whole by each event and needs neither. It does not use `@codenhub/router` or `@codenhub/components` either: the app has too few views to need a router, and neither package has been maintained recently enough to depend on.
+The page is TypeScript built with Vite, as the package dev environments are. It uses the repository's own packages where they fit a real need of the app and are reliable today: `@codenhub/styles` for the interface and `@codenhub/theme` for light and dark themes. It does not use `@codenhub/store`, which is async key-value persistence without change notifications, while the page's state is replaced whole by each event and needs neither. It does not use `hadar` or `@codenhub/components` either: the app has too few views to need a router, and neither package has been maintained recently enough to depend on.
 
 Rejected: Astro with a server adapter. Astro suits content sites such as `apps/docs`; this app is almost entirely live state and streamed output.
 
