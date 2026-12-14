@@ -20,12 +20,24 @@ export interface Workloads {
   browser?: boolean;
 }
 
+type NodeTiming = Awaited<ReturnType<typeof benchmark>>;
+type BrowserTimings = Awaited<ReturnType<typeof measureBrowsers>>;
+
+// Reuse only observations of the exact same fixture and emitted inputs within
+// this entry. Missing measurements and failed trials get another attempt.
+function observations() {
+  const node = new Map<string, NodeTiming>();
+  const browsers = new Map<string, BrowserTimings>();
+  return { node, browsers };
+}
+
 const sizes = (consumers: Consumer[]) => consumers.map((consumer) => consumer.size);
 
 async function compareConsumers(
   entry: string,
   before: Consumer[],
   after: Consumer[],
+  cache: ReturnType<typeof observations>,
   workloads?: Workloads,
   timeoutMs?: number,
 ) {
@@ -36,6 +48,7 @@ async function compareConsumers(
     | { id: string; outcome: string; reason: string; result?: undefined }
   > = [];
   const cases: BrowserCase[] = [];
+  const suite: string[] = [];
   const deltas = changes.flatMap((change) => (change.delta === null ? [] : [change.delta]));
   for (const [index, fixture] of (workloads?.fixtures ?? []).entries()) {
     if (!workloads || fixture.entry !== entry) {
@@ -46,16 +59,44 @@ async function compareConsumers(
     const right = after.find(matches);
     if (!left || !right) {
       timings.push({ id: fixture.id, outcome: "inconclusive", reason: "Missing fixture import." });
-    } else if (workloads.browser) {
+      continue;
+    }
+    const key = [index, left.size.sha256, right.size.sha256].join(":");
+    if (workloads.browser) {
+      suite.push(key);
       cases.push({ fixture, index, before: left.code, after: right.code });
     } else {
+      const previous = cache.node.get(key);
+      if (previous) {
+        timings.push({ ...previous, deltas });
+        continue;
+      }
       // oxlint-disable-next-line no-await-in-loop -- concurrent trials would measure contention between fixtures.
-      timings.push(await benchmark(fixture, workloads.file, index, left.code, right.code, deltas, timeoutMs));
+      const timing = await benchmark(fixture, workloads.file, index, left.code, right.code, deltas, timeoutMs);
+      if (timing.diagnostics && timing.outcome !== "reject") {
+        cache.node.set(key, timing);
+      }
+      timings.push(timing);
     }
   }
   if (workloads && cases.length) {
     const { measureBrowsers } = await import("./browser.ts");
-    timings.push(...(await measureBrowsers(workloads.file, cases, deltas, timeoutMs)));
+    const key = suite.join(",");
+    const previous = cache.browsers.get(key);
+    if (previous) {
+      timings.push(...previous.map((timing) => ({ ...timing, deltas })));
+    } else {
+      const results = await measureBrowsers(workloads.file, cases, deltas, timeoutMs);
+      if (
+        results.every(
+          (timing) =>
+            timing.observed && timing.outcome !== "reject" && (timing.outcome === "no improvement" || timing.measured),
+        )
+      ) {
+        cache.browsers.set(key, results);
+      }
+      timings.push(...results);
+    }
   }
   const rejection = timings.find((timing) => timing.outcome === "reject");
   const incomplete = timings.find((timing) => timing.outcome === "inconclusive");
@@ -88,19 +129,28 @@ export async function optimize(baseline: Project, working: Project, workloads?: 
       original ? analyze({ ...original, combinations: options.combinations }) : undefined,
       analyze(options),
     ]);
-    const comparison = await compareConsumers(name, before?.consumers ?? [], after.consumers, workloads, timeoutMs);
+    const cache = observations();
+    const comparison = await compareConsumers(
+      name,
+      before?.consumers ?? [],
+      after.consumers,
+      cache,
+      workloads,
+      timeoutMs,
+    );
     const candidates = [];
     for (const candidate of await search(options, after)) {
       const { file, declarations, path, consumers } = candidate;
       candidates.push({
         kind: candidate.kind,
+        parts: candidate.parts,
         records: candidate.records,
         file,
         declarations,
         path,
         sizes: sizes(consumers),
         // oxlint-disable-next-line no-await-in-loop -- each comparison must have the runner to itself.
-        ...(await compareConsumers(name, after.consumers, consumers, workloads, timeoutMs)),
+        ...(await compareConsumers(name, after.consumers, consumers, cache, workloads, timeoutMs)),
       });
     }
     return {

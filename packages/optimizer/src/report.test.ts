@@ -2,14 +2,81 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 
 import { analyze, search } from "./analysis.ts";
+import * as runner from "./benchmark.ts";
+import * as browser from "./browser.ts";
 import { optimize } from "./report.ts";
 
 const roots: string[] = [];
 afterEach(async () => {
+  vi.restoreAllMocks();
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
+});
+
+it.each(["node", "browser"])("rebundles two modules and reuses an unchanged %s workload", async (runtime) => {
+  const entry = await fixture();
+  const other = join(entry.root, "other.js");
+  await writeFile(other, (await readFile(entry.file, "utf8")).replaceAll("small", "second"));
+  await writeFile(
+    join(entry.root, "main.js"),
+    `
+    export {small} from "./index.js";
+    export {second} from "./other.js";
+    export const fixed = 1;
+  `,
+  );
+  const file = join(entry.root, "workload.mjs");
+  await writeFile(
+    file,
+    `export const fixtures=[{
+    prepare({fixed}) {return {run:()=>fixed, inspect:value=>value, check:value=>{if(value!==1)throw Error()}}}
+  }];`,
+  );
+  const project = {
+    entries: {
+      ".": {
+        ...entry,
+        file: join(entry.root, "main.js"),
+        combinations: [["small", "second"]],
+      },
+    },
+  };
+  const benchmark = vi.spyOn(runner, "benchmark");
+  const suites = vi.spyOn(browser, "measureBrowsers").mockImplementation((_file, cases, deltas) =>
+    browser.measureEngine("webkit", "source", cases, deltas, async () => ({
+      version: "test",
+      results: cases.map(() => ({
+        fingerprint: "same",
+        sample: { startup: 2, firstUse: 1, perCall: 0.01 },
+      })),
+    })),
+  );
+  const result = await optimize(project, project, {
+    file,
+    browser: runtime === "browser",
+    fixtures: [
+      {
+        entry: ".",
+        names: ["fixed"],
+        budget: {},
+        id: "fixed",
+        prepare() {
+          throw Error();
+        },
+      },
+    ],
+  });
+  const { candidates } = result.entries[0];
+  const pair = candidates.find((item) => item.kind === "pair")!;
+  expect(pair.parts?.map((part) => part.file).sort()).toEqual(["index.js", "other.js"]);
+  const both = pair.changes.findIndex((change) => change.names.length === 2);
+  for (const single of candidates.filter((item) => item.kind === "split")) {
+    expect(pair.sizes[both].minified).toBeLessThan(single.sizes[both].minified);
+  }
+  expect(runtime === "browser" ? suites : benchmark).toHaveBeenCalledTimes(1);
+  expect(pair.timings[0]).toMatchObject({ deltas: pair.changes.map((change) => change.delta) });
 });
 
 async function fixture() {
