@@ -1189,10 +1189,10 @@
         "Outlet": {
           "files": {
             "src/react-provider.ts": {
-              "bytes": 2262,
+              "bytes": 2271,
               "declarations": {
                 "PendingBoundary": 336,
-                "renderSlot": 271,
+                "renderSlot": 280,
                 "withFallbacks": 243,
                 "Placeholder": 205,
                 "renderLevel": 179,
@@ -1259,13 +1259,13 @@
               }
             }
           },
-          "gzip": 1575,
-          "minified": 3567
+          "gzip": 1579,
+          "minified": 3576
         },
         "RouterProvider": {
           "files": {
             "src/react-provider.ts": {
-              "bytes": 6236,
+              "bytes": 6245,
               "declarations": {
                 "useFollowedState": 898,
                 "RouterProvider": 705,
@@ -1273,7 +1273,7 @@
                 "createPendingPaths": 349,
                 "PendingBoundary": 336,
                 "HydrationScripts": 301,
-                "renderSlot": 272,
+                "renderSlot": 281,
                 "withFallbacks": 243,
                 "Placeholder": 205,
                 "isSamePage": 189,
@@ -1393,16 +1393,16 @@
               }
             }
           },
-          "gzip": 3878,
-          "minified": 9346
+          "gzip": 3881,
+          "minified": 9355
         },
         "Routes": {
           "files": {
             "src/react-provider.ts": {
-              "bytes": 2438,
+              "bytes": 2447,
               "declarations": {
                 "PendingBoundary": 336,
-                "renderSlot": 271,
+                "renderSlot": 280,
                 "withFallbacks": 243,
                 "Placeholder": 205,
                 "renderLevel": 179,
@@ -1470,8 +1470,8 @@
               }
             }
           },
-          "gzip": 1633,
-          "minified": 3743
+          "gzip": 1637,
+          "minified": 3752
         },
         "lazyRoute": {
           "files": {
@@ -1917,7 +1917,7 @@
       },
       "files": {
         "src/react-provider.ts": {
-          "bytes": 6276,
+          "bytes": 6285,
           "declarations": {
             "useFollowedState": 898,
             "RouterProvider": 705,
@@ -1925,7 +1925,7 @@
             "createPendingPaths": 349,
             "PendingBoundary": 339,
             "HydrationScripts": 306,
-            "renderSlot": 274,
+            "renderSlot": 283,
             "withFallbacks": 245,
             "Placeholder": 211,
             "isSamePage": 191,
@@ -2133,9 +2133,9 @@
           }
         }
       },
-      "gzip": 7580,
-      "minified": 19357,
-      "sha256": "07b84c873e4dcfc5e0b50b3ae433bda19c1c4879df1fe85e1d592fe1cc0602b9"
+      "gzip": 7582,
+      "minified": 19366,
+      "sha256": "dad70ed7449c9de830957b8a681bdcb94db8f0c11bcde9fff71ad8a6f3d3b5d1"
     },
     "./testing": {
       "exports": {

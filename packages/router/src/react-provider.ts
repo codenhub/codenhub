@@ -247,7 +247,7 @@ const renderSlot = (router: AnyRouter, view: RouteView | null, level: number, na
     const match = view.matches[index];
     const outlets = match?.route.options.outlets;
     const slot = outlets && Object.hasOwn(outlets, name) ? outlets[name] : undefined;
-    if (match && slot) {
+    if (match && slot !== undefined) {
       const element = checkedElementOf(slot, `Outlet "${name}" of route "${match.pattern}"`);
       return renderMatch(router, view.location, match, index, element, false);
     }

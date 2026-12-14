@@ -935,6 +935,15 @@ describe("route components", () => {
     );
   });
 
+  it.each([
+    ["null", null],
+    ["false", false],
+    ["an empty string", ""],
+  ])("rejects %s as an outlet", (_kind, slot) => {
+    renderWith(Home, { side: slot });
+    expect(text()).toMatch(/^router\.invalid_route: Outlet "side" of route "\/" must be a component, not /);
+  });
+
   const Own = ({ error }: RouteErrorProps): ReactNode => `own ${(error as RouterError).code};`;
 
   it("rejects a component in the route's own error boundary", () => {
