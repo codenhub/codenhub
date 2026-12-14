@@ -134,7 +134,8 @@ export function compare(before: Measurement[], after: Measurement[]) {
 }
 
 export interface Candidate {
-  kind: Variant["kind"];
+  kind: Variant["kind"] | "pair";
+  parts?: { file: string; kind: Variant["kind"]; path: string[] }[];
   records: number;
   file: string;
   declarations: string[];
@@ -153,17 +154,18 @@ export async function search(entry: Entry, current: Analysis): Promise<Candidate
     .filter((file) => current.paths.has(file))
     .sort();
   const candidates: Candidate[] = [];
+  const sources = new Map<Candidate, Variant>();
   const plans = await Promise.all(modules.map((file) => planVariants(file, entry.root, entry.packageName)));
   for (const variant of plans.flat()) {
     const file = resolve(entry.root, variant.file);
     // oxlint-disable-next-line no-await-in-loop -- each variant already bundles all affected consumers in parallel.
-    const consumers = await tryVariant(entry, current, variant, file);
+    const consumers = await tryVariants(entry, current, [variant]);
     const { changes } = compare(
       current.consumers.map((c) => c.size),
       consumers.map((c) => c.size),
     );
     if (changes.some((change) => change.delta !== null && change.delta < 0)) {
-      candidates.push({
+      const candidate = {
         kind: variant.kind,
         records: variant.records,
         file: variant.file,
@@ -171,24 +173,56 @@ export async function search(entry: Entry, current: Analysis): Promise<Candidate
         path: current.paths.get(file)!.map((id) => relative(entry.root, id).replaceAll("\\", "/")),
         consumers,
         changes,
-      });
+      };
+      candidates.push(candidate);
+      sources.set(candidate, variant);
     }
   }
   // Standalone savings overlap. Rank by the largest single reduction, never their sum.
   const best = (candidate: Candidate) => Math.min(...candidate.changes.map((change) => change.delta ?? 0));
+  candidates.sort((a, b) => best(a) - best(b));
+  // One additional build per entry. Two rewrites of the same module would
+  // compete for the same load hook, so only combine distinct modules.
+  const first = candidates[0];
+  const second = candidates.find((item) => item.file !== first.file);
+  if (second) {
+    const pair = [first, second];
+    const variants = pair.map((item) => sources.get(item)!);
+    const consumers = await tryVariants(entry, current, variants);
+    const { changes } = compare(
+      current.consumers.map((c) => c.size),
+      consumers.map((c) => c.size),
+    );
+    // Skip a pair if a single transform already does at least as well everywhere.
+    if (
+      changes.some(({ delta }) => delta !== null && delta < 0) &&
+      candidates.every((item) => consumers.some((c, i) => c.size.minified < item.consumers[i].size.minified))
+    ) {
+      candidates.push({
+        kind: "pair",
+        parts: variants.map(({ kind, file }, i) => ({ kind, file, path: pair[i].path })),
+        records: first.records + second.records,
+        file: variants.map((variant) => variant.file).join(" + "),
+        declarations: pair.flatMap((item) => item.declarations),
+        path: variants.map((variant) => variant.kind + " in " + variant.file),
+        consumers,
+        changes,
+      });
+    }
+  }
   return candidates.sort((a, b) => best(a) - best(b));
 }
 
-async function tryVariant(entry: Entry, current: Analysis, variant: Variant, file: string): Promise<Consumer[]> {
+async function tryVariants(entry: Entry, current: Analysis, variants: Variant[]): Promise<Consumer[]> {
+  const files = variants.map((variant) => resolve(entry.root, variant.file));
+  const plugins = variants.map((variant) => variant.plugin);
   const consumers = await Promise.all(
     current.consumers.map(async (consumer) => {
       const names = consumer.size.names;
-      if (!consumer.modules.includes(file)) {
+      if (!files.some((file) => consumer.modules.includes(file))) {
         return { ...consumer, size: { ...consumer.size } };
       }
-      const chunk = await bundleConsumer(entry.file, entry.peers ?? [], names.length ? names : undefined, [
-        variant.plugin,
-      ]);
+      const chunk = await bundleConsumer(entry.file, entry.peers ?? [], names.length ? names : undefined, plugins);
       return { size: await measure(chunk, names, entry.root), code: chunk.code, modules: chunk.moduleIds };
     }),
   );

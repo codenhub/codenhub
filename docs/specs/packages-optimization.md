@@ -28,6 +28,8 @@ Publishing the package is a separate decision after an external project can use 
 
 ## Search for smaller modules
 
+After ranking single-module changes, rebundle one additional combination per entry. Combine the strongest result with the highest-ranked change to a different module. Keep that pair only if it saves bytes over the original and no individual change matches or beats it on every measured import. The report lists both component transformations and their import paths. This bounded search can miss combinations that need a weaker individual change.
+
 The primary measure is tree-shaken, minified JavaScript in UTF-8 bytes. Compressed bytes describe transfer. Timing measures work. They have different units and the report keeps them separate.
 
 For an entry whose package declares `sideEffects: false`, inspect the built modules retained by individual imports. Try one partition per local module in stable path order. Move each eligible exported constant behind its own in-memory module and move the constants it depends on once, so two maps referring to one shared value still share it. Keep the original bindings available to the registry and its callers. Rebundle the affected consumers and the whole entry with the release settings. Rank partitions by the largest measured saving on a single import set. Adding their savings would double-count shared code.
@@ -107,6 +109,8 @@ For example, saving 2,000 compressed bytes at 1,000 bytes/ms saves an estimated 
 As a proposed margin, flag a trade as worth review only when the one-time saving covers at least twice the projected recurring cost, `S >= 2 × N × D`, and every required scenario fits its own limits. With no local startup change, the minimum compressed bytes saved are twice the call count times the extra milliseconds per call times the throughput in bytes per millisecond. At 1,000 calls in the example, that requires at least 200 compressed bytes saved on the uncached path. If a required cached path loses time, the report shows that loss separately and withholds a general recommendation. Unknown call counts, missing profiles or uncertain savings cannot justify a slowdown.
 
 ## Current evidence and limits
+
+Within one entry and invocation, the optimizer reuses completed timing observations when the fixture index and both emitted bundle hashes match. Browser reuse requires the same ordered suite. Each comparison carries its own size deltas. A different bundle, failed measurement or new invocation requires fresh trials.
 
 [Running the command](../tooling.md#package-optimization) describes the isolated snapshots. The private package also accepts two sets of built files without a workspace. A package can export `fixtures` from `optimize.mjs`. Each fixture names an entry, ordered imports, a synthetic scenario and its budget. The same setup, operation and result checks run on both emitted versions. A changed fixture first runs 30 pairs of the original against itself, then 30 pairs against the alternative. The default Node run uses a fresh process per observation with the compile cache disabled. It checks an identical bundle once and skips the timing comparison.
 
