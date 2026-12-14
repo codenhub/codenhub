@@ -116,6 +116,8 @@ interface Stylesheet {
    * processes, with each `@compose` in it expanded from `sources`.
    */
   load(sources: readonly Source[], onNotice?: (notice: string) => void, text?: string): Promise<void>;
+  /** Whether the file, as last read, holds `@compose`, so its expansion reads other sources. */
+  composes(): boolean;
   /**
    * The source's CSS for `found`, with everything inside each of `inside`'s names, telling
    * `onDrop`, when given, each selector it removes, for the report, and `edits` what it changed.
@@ -232,6 +234,7 @@ export function stylesheet(file: string, resolved: string, readText: () => strin
       return rules;
     },
     positions: () => new Positions(text, expansion),
+    composes: () => hasCompose(text),
     keptByComment() {
       const kept: ReturnType<Stylesheet["keptByComment"]> = [];
       const lineOf = lineIn(text, expansion);

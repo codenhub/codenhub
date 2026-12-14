@@ -195,6 +195,13 @@ describe("css(file): compose", () => {
 
   it("writes a & of the file's own, the scoping root, as :scope", () => {
     expect(compose("@scope (.card){& > .btn{color:red}}", "btn")).toBe("@scope (.card){:scope > &{color:red}}");
+    expect(compose("@scope (.card){@scope (& > .btn){.icon{color:red}}}", "btn")).toBe(
+      "@scope (.card){@scope (:scope > &){.icon{color:red}}}",
+    );
+  });
+
+  it("reads an @scope limit after a comment as a limit", () => {
+    expect(compose("@scope (.card) to /* limit */ (.btn){.icon{color:red}}", "btn")).toBeUndefined();
   });
 
   it("reads the whole file, though a build would trim it", async () => {

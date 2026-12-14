@@ -17,7 +17,7 @@ import {
 
 import { addBuilt, type Built } from "../built.ts";
 import { type Claims, type ModuleUses, NOTHING, type Shown } from "../claims.ts";
-import { expandCompose, hasCompose } from "../compose.ts";
+import { composedNames, expandCompose, hasCompose } from "../compose.ts";
 import { addReads } from "../modules.ts";
 import type { Source } from "../source.ts";
 import type { Inside } from "../tree.ts";
@@ -263,21 +263,33 @@ export class ProjectScan {
 
   /* `shown`, what a file shows, with what the rules each `@compose` in it
      copies mention, which `dropUnreferenced` keeps as the stylesheet the
-     plugin expands reads them. A `@compose` that fails shows nothing more:
-     the plugin fails on it where it expands it. */
+     plugin expands reads them. A file that shows nothing, as a copy of a
+     source's stylesheet, shows nothing more. When the whole file fails to
+     expand, as for a class composed in a file it imports, each class is
+     expanded alone, and one that fails shows nothing more: the plugin
+     fails on it where it expands it. */
   async #withComposed(file: string, text: string, shown: Shown): Promise<Shown> {
     const { claims } = this.#options;
 
-    if (!claims.isMentioning || !STYLESHEET.test(file) || claims.isOwnFile(file) || !hasCompose(text)) {
+    if (
+      shown === NOTHING ||
+      !claims.isMentioning ||
+      !STYLESHEET.test(file) ||
+      claims.isOwnFile(file) ||
+      !hasCompose(text)
+    ) {
       return shown;
     }
 
+    const expand = (css: string) => expandCompose(css, { file, sources: claims.sources });
     let expanded: string;
 
     try {
-      expanded = await expandCompose(text, { file, sources: claims.sources });
+      expanded = await expand(text);
     } catch {
-      return shown;
+      const each = await Promise.allSettled(composedNames(text).map((name) => expand(`.x{@compose ${name}}`)));
+
+      expanded = each.map((result) => (result.status === "fulfilled" ? result.value : "")).join("");
     }
 
     return { ...shown, names: new Set([...shown.names, ...claims.mentions(file, expanded).names]) };

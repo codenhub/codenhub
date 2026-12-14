@@ -1480,6 +1480,32 @@ import "./view.js";
     );
   });
 
+  it("expands a plain stylesheet again when a stylesheet it composes from changes", async () => {
+    await writeFiles({
+      "index.html": PAGE(`<p>Hello</p>`),
+      "main.js": `import "./vendor/kit.css";\nimport "./app.css";\nimport "./view.js";\n`,
+      "view.js": VIEW(`<button class="btn-save">Save</button>`),
+      "vendor/kit.css": ".btn{color:red}",
+      "app.css": ".btn-save{@compose btn}",
+    });
+    await withDevServer(
+      async (dev) => {
+        const stylesheet = (await dev.load("/main.js")).find((url) => /\/\.vite\/frisket\/.*app/.test(url));
+
+        expect(stylesheet).toBeDefined();
+        expect(await dev.fetch(stylesheet!, "text/css")).toContain("color:red");
+
+        const from = dev.messages.length;
+
+        await writeFiles({ "vendor/kit.css": ".btn{color:blue}" });
+        await dev.waitFor((message) => updates(message, stylesheet!), from);
+
+        expect(await dev.fetch(stylesheet!, "text/css")).toContain("color:blue");
+      },
+      { sources: [cssFile("vendor/kit.css"), cssFile("app.css")] },
+    );
+  });
+
   it("keeps the changed file's own update beside the stylesheet's", async () => {
     await writeFiles(SCRIPT_PAGE);
     await withDevServer(async (dev) => {

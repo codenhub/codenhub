@@ -768,6 +768,8 @@ export function nestClass(
  */
 export function nestScope(prelude: string, name: string): { text: string; isNamed: boolean } {
   let text = "";
+  // What precedes, comments blanked, so `to /* limit */ (` still reads as `to (`.
+  let bare = "";
   let isNamed = false;
 
   for (let i = 0; i < prelude.length; i++) {
@@ -775,16 +777,19 @@ export function nestScope(prelude: string, name: string): { text: string; isName
 
     if (next !== i) {
       text += prelude.slice(i, next);
+      bare += " ";
       i = next - 1;
     } else if (prelude[i] === "(") {
       const close = findTop(prelude, i + 1, prelude.length, ")");
-      const nested = nestClass(prelude.slice(i + 1, close), name, /\bto\s*$/i.test(text));
+      const nested = nestClass(prelude.slice(i + 1, close), name, /\bto\s*$/i.test(bare));
 
       isNamed ||= nested.isNamed;
       text += `(${nested.text}${prelude.slice(close, close + 1)}`;
+      bare += "()";
       i = close;
     } else {
       text += prelude[i];
+      bare += prelude[i];
     }
   }
 

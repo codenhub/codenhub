@@ -126,10 +126,16 @@ export class Builder {
     }
 
     /* A plain stylesheet changed: its rules, and the classes it claims, which
-       decide the classes read from every file. */
+       decide the classes read from every file, and every plain stylesheet
+       that composes, whose expansion may have read it. */
     return this.#enqueue(async () => {
       await waitUntilWritten(file);
-      for (const source of changed) {
+
+      const composing = claims.sources.filter(
+        (source) => !changed.includes(source) && stylesheetOf(source)?.composes() === true,
+      );
+
+      for (const source of [...changed, ...composing]) {
         // oxlint-disable-next-line no-await-in-loop -- one stylesheet at a time, so a failure names the first that failed
         await stylesheetOf(source)!.load(claims.sources, this.#options.warn);
         this.#writtenFor.delete(source);

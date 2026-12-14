@@ -33,6 +33,22 @@ export function hasCompose(css: string): boolean {
   return new RegExp(DIRECTIVE.source).test(blankInert(css));
 }
 
+/** Each class a `@compose` in `css` names, outside its comments and strings, in order. */
+export function composedNames(css: string): string[] {
+  const inert = blankInert(css);
+
+  return [...inert.matchAll(DIRECTIVE)].flatMap(({ index }) => {
+    const start = index + "@compose".length;
+    const end = /[;{}]|$/.exec(inert.slice(start))!.index;
+
+    return css
+      .slice(start, start + end)
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean);
+  });
+}
+
 /**
  * `css` with each `@compose` replaced by the rules of the classes it names. A
  * stylesheet without one comes back as it is.
@@ -236,7 +252,10 @@ export function rulesNaming(nodes: readonly Node[], name: string): string | unde
 function copiedFor(nodes: readonly Node[], name: string, isScoped: boolean): Node[] {
   return nodes.flatMap((node): Node[] => {
     if (node.kind === "group") {
-      const scope = /^\s*@scope(?![\w-])/i.test(node.prelude) ? nestScope(node.prelude, name) : undefined;
+      // A `&` in an `@scope` root is the outer scoping root, as in a rule's selector.
+      const scope = /^\s*@scope(?![\w-])/i.test(node.prelude)
+        ? nestScope(replaceAmpersand(node.prelude, ":scope"), name)
+        : undefined;
       const children = copiedFor(node.children, name, isScoped || scope?.isNamed === true);
 
       return children.length === 0 ? [] : [{ ...node, prelude: scope?.text ?? node.prelude, children }];

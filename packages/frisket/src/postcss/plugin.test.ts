@@ -795,6 +795,49 @@ describe("frisket/postcss: @compose", () => {
     );
   });
 
+  it("keeps what a resolvable @compose reads beside one the scan cannot resolve", async () => {
+    await writeFiles({
+      "index.html": `<p class="busy"></p>`,
+      "vendor/kit/kit.css":
+        ":root{--kit-speed:1s}@keyframes kit-spin{to{rotate:1turn}}" +
+        ".btn{color:red}.spinner{animation:kit-spin var(--kit-speed)}",
+      // On disk, `helper` is composed in a file this one imports, which only the final expansion sees.
+      "src/app.css": ".local{@compose helper}.busy{@compose spinner}",
+    });
+
+    const { css } = await run(
+      `@import "../vendor/kit/kit.css";.helper{@compose btn}.local{@compose helper}.busy{@compose spinner}`,
+      {
+        sources: [cssFile("vendor/kit/kit.css")],
+        dropUnreferenced: true,
+      },
+    );
+
+    expect(css).toContain("@keyframes kit-spin");
+    expect(css).toContain("--kit-speed:1s");
+  });
+
+  it("reads nothing composed from a copy of a source's stylesheet a content entry names", async () => {
+    const widgets = ".unused{@compose spinner}";
+
+    await writeFiles({
+      "index.html": `<p></p>`,
+      "vendor/kit/kit.css":
+        ":root{--kit-speed:1s}@keyframes kit-spin{to{rotate:1turn}}" +
+        ".btn{color:red}.spinner{animation:kit-spin var(--kit-speed)}",
+      "src/widgets.css": widgets,
+      "public/widgets.css": widgets,
+    });
+
+    const { css } = await run(`@import "../vendor/kit/kit.css";`, {
+      sources: [cssFile("vendor/kit/kit.css"), cssFile("src/widgets.css")],
+      content: ["index.html", "public/widgets.css"],
+      dropUnreferenced: true,
+    });
+
+    expect(css).not.toContain("kit-spin");
+  });
+
   it("keeps the source of expanded and nested rules when the importer also composes", async () => {
     const original =
       ".unused{color:red}\n  .btn-save{@compose btn}\n@media print{.unused{color:red} .btn-save{color:tan}}";
