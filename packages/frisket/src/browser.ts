@@ -14,7 +14,7 @@ import { type Config as RootConfig, type Source, stylesheet } from "./core/style
 export type { DroppedSelector, Report } from "./core/report.ts";
 export type { Delivery, Source } from "./core/stylesheet.ts";
 export type { LanguageName, Reader, ReaderResult } from "./readers.ts";
-export type { UnreferencedKind } from "./unreferenced.ts";
+export type { Dropped, UnreferencedKind } from "./unreferenced.ts";
 
 /** What `build()` takes: the root's configuration, with each source given whole, since the browser reads no file. */
 export interface Config extends Omit<RootConfig, "sources"> {

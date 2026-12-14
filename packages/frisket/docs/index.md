@@ -67,8 +67,10 @@ Any stylesheet works the same way, your own included. With Vite or PostCSS, pass
 | Requirement | Details                                                                                                  |
 | ----------- | -------------------------------------------------------------------------------------------------------- |
 | Node.js     | 24 or newer, for the command and both plugins. Each fails at once on an older one, naming both versions. |
+| Check       | `htmlparser2` ^12.0.0 and `css-select` ^7.0.0, optional peers only for `frisket check`.                  |
 | Vite        | `vite` >= 5.0.0, an optional peer, only for `frisket/vite`.                                              |
 | PostCSS     | `postcss` >= 8.1.0, an optional peer, only for `frisket/postcss`.                                        |
+| Minifier    | `lightningcss` >= 1.0.0, an optional peer, only for the command to minify its output.                    |
 
 ## Reading path
 

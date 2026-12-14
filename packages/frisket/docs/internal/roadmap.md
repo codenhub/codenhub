@@ -1,6 +1,6 @@
 ---
 status: APPROVED
-last_updated: 2026-12-13
+last_updated: 2026-12-14
 scope: Where `frisket` is going, what its next release holds, and what it does not plan to do.
 ---
 
@@ -16,7 +16,7 @@ scope: Where `frisket` is going, what its next release holds, and what it does n
 
 Sources already generate CSS, as `@codenhub/styles` writes its utilities through one. Competing as a generator engine, as UnoCSS does, is [not planned](#not-planned).
 
-The next minor release carries all of the following, as [Versioning](../../../../docs/specs/packages-lifecycle.md#versioning) asks of planned work:
+0.6.0 carries all of the following, as [Versioning](../../../../docs/specs/packages-lifecycle.md#versioning) asks of planned work:
 
 - **No codenhub-specific output.** The command stops writing the four-layer statement of [CSS packages](../../../../docs/specs/css-packages.md#one-order-stated-first) into every stylesheet: a project trimming Bootstrap never asked for it, and it fixes that project's layer order. The packages that need the statement already state it in their own CSS. The variants, `LAYERS`, and `LAYER_ORDER` leave the root export for the private `@codenhub/style-system`, and `splitVariant` and `sortKey` move into `@codenhub/styles`, the one package that sorts by them, and `writeCandidate` takes the variant table as an argument, so the root export holds nothing of this repository's CSS model.
 - **`keep` by pattern.** A regular expression in `keep`, as `/^modal-/`, keeps every class it matches, for classes a third-party script adds at runtime, such as Bootstrap's `.collapsing` and `.modal-backdrop`.
@@ -53,6 +53,7 @@ The next minor release carries all of the following, as [Versioning](../../../..
 - **CSS modules judged by their importers**: `sources: ["src/**/*.module.css"]` lists every module, and each keeps the classes the files importing it read from it, as `styles.primary`. PurgeCSS 9.1 trims modules this way, and judging them by the whole project keeps one component's `ghost` for another's. [Trimming CSS](../../../../docs/specs/css-trim.md#css-modules) settles it.
 - **`frisket/browser`**: `build()` from text, with no Node.js, for a playground, as [CSS build](../../../../docs/specs/css-build.md#in-the-browser) settles. The playground page itself follows the release.
 - **Catching what a script adds, in `vite dev`**: when an element of the page matches a selector the trim removed, as Bootstrap's `.dropdown-menu.show` once the dropdown opens, the terminal names the selector and the `keep` entry that brings it back, on by default and off with `frisket(config, { guard: false })`, as [CSS build](../../../../docs/specs/css-build.md#catching-what-a-script-adds) settles. A trimmer that reads files cannot see a class a script adds, and until now the first sign was a broken page.
+- **`@compose` from a plain stylesheet**: a class in a `css(file)` stylesheet composes the rules of a class from another stylesheet listed in `sources`, as [Composing classes](../../../../docs/specs/css-compose.md#a-plain-stylesheet) settles.
 - **PostCSS 8.1 as the floor** of the PostCSS plugin, which does nothing on 8.0 ([#972](https://github.com/codenhub/codenhub/issues/972)).
 
 ## Toward 1.0
@@ -63,7 +64,7 @@ The next minor release carries all of the following, as [Versioning](../../../..
 
 ## Later / Possible
 
-Nothing at present: the planned work is all in the next release.
+- **`frisket/vite` on Vite 9** ([#949](https://github.com/codenhub/codenhub/issues/949)). Vite 8 warns that the alias option `customResolver`, which resolves a stylesheet listed by its path, goes away in Vite 9, and the plugin's own `resolveId` cannot replace it, since Vite resolves `@import` in CSS through aliases alone. The fix waits for a Vite 9 pre-release to show what replaces it, rather than guessing at an API that may still change.
 
 ## Not Planned
 
