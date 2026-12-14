@@ -1,0 +1,19 @@
+{
+  "name": "hadar-dev",
+  "version": "0.0.2",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "ssr": "node ssr-server.ts"
+  },
+  "devDependencies": {
+    "@codenhub/styles": "workspace:*",
+    "@tailwindcss/vite": "catalog:",
+    "hadar": "workspace:*",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "tailwindcss": "catalog:",
+    "vite": "catalog:"
+  }
+}

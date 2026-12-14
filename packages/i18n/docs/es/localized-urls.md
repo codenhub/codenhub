@@ -2,7 +2,7 @@
 title: URLs localizadas
 description: Pon el locale en la ruta, traduce la propia ruta, lee ambas de vuelta, enlaza a otros idiomas, genera cada página localizada y lleva a cada visitante a su propio idioma en un sitio estático.
 order: 4
-source: d64c653dc4b9e1b6119d6c7749e9cb23b3bafbee
+source: 3f5bc336754d0d37dd0736c7fffcf50f6465188a
 ---
 
 # URLs localizadas
@@ -265,7 +265,7 @@ routing.localizeAll("/products/:id");
 // [{ locale: "en", pathname: "/products/:id" }, { locale: "pt", pathname: "/pt/produtos/:id" }, { locale: "es", pathname: "/es/products/:id" }]
 ```
 
-Registra cada una con su locale. Con `@codenhub/router`, queda así:
+Registra cada una con su locale. Con `hadar`, queda así:
 
 ```ts
 for (const { locale, pathname } of routing.localizeAll("/products/:id")) {
@@ -273,9 +273,9 @@ for (const { locale, pathname } of routing.localizeAll("/products/:id")) {
 }
 ```
 
-`@codenhub/router` toma la primera ruta que coincide, en el orden en que las registras. Cuando dos rutas de un locale pueden coincidir con la misma URL, como `/pt/produtos/novo` y `/pt/produtos/:id`, registra primero la que tiene palabras fijas.
+`hadar` toma la primera ruta que coincide, en el orden en que las registras. Cuando dos rutas de un locale pueden coincidir con la misma URL, como `/pt/produtos/novo` y `/pt/produtos/:id`, registra primero la que tiene palabras fijas.
 
-Un patrón que termina en `:name*` se traduce por el comodín de la tabla, nunca por un parámetro: con `/help/:id` y `/help/:path*` en la tabla, `localizeAll("/help/:path*")` da el portugués `/pt/ajuda/:path*`, no el `/pt/ajuda/artigo/:path*` de un segmento. `localizeAll()` escribe un comodín como `:name*`. Tradúcelo a la sintaxis de tu framework cuando lo registres, como `[...path]` en un router basado en archivos. `@codenhub/router` no tiene comodines, así que con él enruta esas rutas reescribiéndolas a la ruta canónica.
+Un patrón que termina en `:name*` se traduce por el comodín de la tabla, nunca por un parámetro: con `/help/:id` y `/help/:path*` en la tabla, `localizeAll("/help/:path*")` da el portugués `/pt/ajuda/:path*`, no el `/pt/ajuda/artigo/:path*` de un segmento. `localizeAll()` escribe un comodín como `:name*`. Tradúcelo a la sintaxis de tu framework cuando lo registres, como `[...path]` en un router basado en archivos. `hadar` no tiene comodines, así que con él enruta esas rutas reescribiéndolas a la ruta canónica.
 
 ## Quita el prefijo
 

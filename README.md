@@ -19,12 +19,12 @@ Shared packages, apps, and project standards for and by [coden.agency](https://c
 - `packages/crypto`: Argon2id password hashing that gives the same bytes on Node.js, Bun, Deno, Cloudflare Workers and browsers.
 - `packages/error`: Typed error normalization, result helpers, and opt-in registry presets for TypeScript apps.
 - `packages/frisket`: A CSS trimmer that does not break your pages: drops the rules no file uses from any stylesheet, judging escaped, nested, and never-matching selectors, as a command or a Vite or PostCSS plugin.
+- `packages/hadar`: Typed router built on the Navigation API, with React bindings: nested layouts, typed params and search, and navigation blocking.
 - `packages/i18n`: Runtime-neutral translations with optional browser and locale-path integrations.
 - `packages/icons`: Zero-runtime CSS icons from Lucide, Phosphor, Material Symbols, and Simple Icons, for Tailwind v4, Vite, PostCSS, or plain CSS.
 - `packages/jwt`: JWS signing and verification, JWK import and export, key sets and key rotation on Web Crypto, for untrusted tokens.
 - `packages/kbd`: Page-wide and target-scoped keyboard shortcut event binding registry.
 - `packages/oidc`: OpenID Connect for both sides: a relying-party client and an OpenID Provider on the Fetch API, built on @codenhub/jwt.
-- `packages/router`: Typed router built on the Navigation API, with React bindings: nested layouts, typed params and search, and navigation blocking.
 - `packages/skills`: Installer CLI for a curated collection of AI agent skills, for every major agent harness.
 - `packages/store`: Typed, validated key-value storage with one API over memory, Web Storage, IndexedDB, the file system, Cloudflare KV and Durable Objects.
 - `packages/styles`: Build a consistent, themeable interface by writing class names on plain HTML, with one stylesheet of tokens, a reset, layout and type helpers, and component classes, and no JavaScript.

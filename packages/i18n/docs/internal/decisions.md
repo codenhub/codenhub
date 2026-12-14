@@ -336,9 +336,9 @@ Without a document, such as in a Web Worker, `initializeBrowserI18n()` throws a 
 Paths such as `/sobre` for `/about` ship with 0.2.0, before 1.0, as `docs/specs/packages-lifecycle.md`, "Versioning", asks of planned features. Rejected: deferring to 0.3.0 because the feature is additive and needs its own design, which is true, but does not make deferring the only plausible option.
 
 - **A table keyed by canonical path**, the path the app routes on, with each locale's form. A locale or path the table doesn't list keeps the canonical words. `parse` returns the canonical path, so the result shape is the same as without a table.
-- **Fixed segments and `:name` parameters**, as in `@codenhub/router`, so a route pattern translates with `localizeAll` and can be registered once per locale. Forms use the canonical path's parameters in any order, because word order differs between languages.
+- **Fixed segments and `:name` parameters**, as in `hadar`, so a route pattern translates with `localizeAll` and can be registered once per locale. Forms use the canonical path's parameters in any order, because word order differs between languages.
 - **Fixed segments match case-sensitively**, like router routes and URL paths. Only the locale prefix ignores case. Unicode entries match their percent-encoding. The locale prefix is read the same way (0.5.0), so `/%70t/sobre` is the `/pt/sobre` a server that decodes the path serves, and `/pt/%65n/about` is refused like `/pt/en/about`.
-- **A fixed segment wins over a parameter** at the first segment where two patterns differ. Rejected: first match in table order, as `@codenhub/router` does, because the order of an object's keys is easy to change without noticing.
+- **A fixed segment wins over a parameter** at the first segment where two patterns differ. Rejected: first match in table order, as `hadar` does, because the order of an object's keys is easy to change without noticing.
 - **Mistakes are rejected at creation**: invalid paths, unconfigured locales, a path starting with a locale, parameters that differ between forms, and two pages with the same path in one locale.
 - **`localize` reads an unprefixed path as canonical, and a prefixed one as that locale's URL**, so `localize("/pt/sobre", "en")` is `/about`. Reading every input as a URL first, which would let `localize(location.pathname, …)` switch language from `/sobre`, was rejected: it can't tell the canonical English page `/sobre` from the Portuguese URL `/sobre`, so the clash check below could never fire. Switching language goes through `parse` instead, as the guide shows. Rejected too: reading every path as canonical and throwing on a prefixed one, for a canonical page whose first word is a locale code, such as `/my/orders` with Burmese configured. No URL leads to such a page, since `parse` reads its prefix as a locale, and the table refuses such a path where it lists one, while the throw breaks every app that passes a prefixed path, as the guide shows.
 - **`localize` throws a `RangeError` when its result would be parsed as another page or locale.** This is the net for pages the table doesn't list. A static build that localizes its page list finds every clash at build time.
@@ -353,7 +353,7 @@ A table without them can't translate a tree of pages, such as documentation or C
 - **The prefix decision stays per route**: under `"when-ambiguous"`, a catch-all form keeps the prefix for all its URLs when any other locale's path overlaps any of them.
 - **A pattern passed to `localize` whose last segment is `:name*` matches only a catch-all** (0.5.0). Matched by a parameter, `/help/:path*` would become the one-segment `/ajuda/artigo/:path*`, a pattern for another page. A request path ending in a literal `:name*` segment is read the same way, which no real URL has.
 
-`@codenhub/router` has no catch-all, so `localizeAll` output with one is for frameworks that have their own syntax for it.
+`hadar` has no catch-all, so `localizeAll` output with one is for frameworks that have their own syntax for it.
 
 ### The locale prefix is dropped only where a path is unambiguous
 

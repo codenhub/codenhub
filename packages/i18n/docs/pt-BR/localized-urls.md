@@ -2,7 +2,7 @@
 title: URLs localizadas
 description: Coloque o locale no caminho, traduza o próprio caminho, leia os dois de volta, crie links para outros idiomas, gere todas as páginas localizadas e mande os visitantes para o idioma deles num site estático.
 order: 4
-source: d64c653dc4b9e1b6119d6c7749e9cb23b3bafbee
+source: 3f5bc336754d0d37dd0736c7fffcf50f6465188a
 ---
 
 # URLs localizadas
@@ -265,7 +265,7 @@ routing.localizeAll("/products/:id");
 // [{ locale: "en", pathname: "/products/:id" }, { locale: "pt", pathname: "/pt/produtos/:id" }, { locale: "es", pathname: "/es/products/:id" }]
 ```
 
-Registre cada uma com o seu locale. Com o `@codenhub/router`, fica assim:
+Registre cada uma com o seu locale. Com o `hadar`, fica assim:
 
 ```ts
 for (const { locale, pathname } of routing.localizeAll("/products/:id")) {
@@ -273,9 +273,9 @@ for (const { locale, pathname } of routing.localizeAll("/products/:id")) {
 }
 ```
 
-O `@codenhub/router` pega a primeira rota que corresponder, na ordem em que você as registra. Quando dois caminhos de um locale podem corresponder à mesma URL, como `/pt/produtos/novo` e `/pt/produtos/:id`, registre primeiro o que tem palavras fixas.
+O `hadar` pega a primeira rota que corresponder, na ordem em que você as registra. Quando dois caminhos de um locale podem corresponder à mesma URL, como `/pt/produtos/novo` e `/pt/produtos/:id`, registre primeiro o que tem palavras fixas.
 
-Um padrão que termina em `:name*` é traduzido pelo catch-all da tabela, nunca por um parâmetro: com `/help/:id` e `/help/:path*` na tabela, `localizeAll("/help/:path*")` dá o português `/pt/ajuda/:path*`, e não o `/pt/ajuda/artigo/:path*` de um segmento. `localizeAll()` escreve um catch-all como `:name*`. Traduza isso para a sintaxe do seu framework quando registrá-lo, como `[...path]` num router baseado em arquivos. O `@codenhub/router` não tem catch-all, então, com ele, roteie esses caminhos reescrevendo para o caminho canônico.
+Um padrão que termina em `:name*` é traduzido pelo catch-all da tabela, nunca por um parâmetro: com `/help/:id` e `/help/:path*` na tabela, `localizeAll("/help/:path*")` dá o português `/pt/ajuda/:path*`, e não o `/pt/ajuda/artigo/:path*` de um segmento. `localizeAll()` escreve um catch-all como `:name*`. Traduza isso para a sintaxe do seu framework quando registrá-lo, como `[...path]` num router baseado em arquivos. O `hadar` não tem catch-all, então, com ele, roteie esses caminhos reescrevendo para o caminho canônico.
 
 ## Dispense o prefixo
 

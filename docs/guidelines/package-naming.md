@@ -70,12 +70,12 @@ This table resolves the _displayed_ name only. Whether the npm package name and 
 | ------------ | --------------- | ----------------- | ---------------------------------------------------------------------------------------------------------------------- |
 | `components` | Neutral, system | `ComponentSystem` |                                                                                                                        |
 | `error`      | Neutral, kit    | `ErrorKit`        |                                                                                                                        |
+| `hadar`      | Neutral, plain  | `hadar`           | Unscoped, with a name of its own like `frisket`; published as `@codenhub/router` up to 0.0.2.                          |
 | `i18n`       | Neutral, plain  | `i18n`            | Already distinctive as a numeronym; industry convention keeps it lowercase.                                            |
 | `icons`      | Neutral, kit    | `IconKit`         |                                                                                                                        |
 | `jwt`        | Neutral, kit    | `JwtKit`          | Fused like `IconKit`.                                                                                                  |
 | `kbd`        | Neutral, plain  | `Kbd`             | Not a dictionary word; already distinctive unfused.                                                                    |
 | `oidc`       | Neutral, kit    | `OidcKit`         | Fused like `JwtKit`.                                                                                                   |
-| `router`     | Neutral, plain  | `Router`          |                                                                                                                        |
 | `skills`     | Branded         | `Coden Skills`    |                                                                                                                        |
 | `store`      | Neutral, system | `StoreSystem`     |                                                                                                                        |
 | `styles`     | Neutral, kit    | `StyleKit`        |                                                                                                                        |
