@@ -14,6 +14,7 @@ import {
   type ComponentType,
   type ReactNode,
 } from "react";
+import { createPortal } from "react-dom";
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -885,7 +886,11 @@ describe("named Outlet", () => {
 describe("route components", () => {
   const Failed = ({ error }: RouteErrorProps): ReactNode =>
     `${(error as RouterError).code}: ${(error as RouterError).message}`;
-  const renderWith = (component: unknown, outlets?: Readonly<Record<string, unknown>>): void => {
+  const renderWith = (
+    component: unknown,
+    outlets?: Readonly<Record<string, unknown>>,
+    errorComponent?: ComponentType<RouteErrorProps>,
+  ): void => {
     const Frame = (): ReactNode =>
       createElement(
         Fragment,
@@ -895,7 +900,9 @@ describe("route components", () => {
       );
     const router = createRouter({
       routes: [
-        route("/", { component: Frame }, (route) => [route("/", { component, ...(outlets ? { outlets } : {}) })]),
+        route("/", { component: Frame }, (route) => [
+          route("/", { component, ...(outlets ? { outlets } : {}), ...(errorComponent ? { errorComponent } : {}) }),
+        ]),
       ],
     });
     render(createElement(RouterProvider, { router, errorComponent: Failed, announce: false }));
@@ -915,6 +922,7 @@ describe("route components", () => {
     ["an element", createElement(Home), "must be a component, such as NoteList, not an element, such as <NoteList />."],
     ["a string", "Home", "must be a component, not string."],
     ["null", null, "must be a component, not null."],
+    ["a portal", createPortal("away", document.body), "must be a component, not a portal."],
   ])("rejects %s as a component", (_kind, component, message) => {
     renderWith(component);
     expect(text()).toBe(`router.invalid_route: The component of route "/" ${message}`);
@@ -925,6 +933,18 @@ describe("route components", () => {
     expect(text()).toBe(
       'router.invalid_route: Outlet "side" of route "/" must be a component, such as NoteList, not an element, such as <NoteList />.',
     );
+  });
+
+  const Own = ({ error }: RouteErrorProps): ReactNode => `own ${(error as RouterError).code};`;
+
+  it("rejects a component in the route's own error boundary", () => {
+    renderWith(createElement(Home), undefined, Own);
+    expect(text()).toBe("own router.invalid_route;");
+  });
+
+  it("rejects an outlet in the route's own error boundary, keeping the layout around it", () => {
+    renderWith(Home, { side: createElement(Home) }, Own);
+    expect(text()).toBe("own router.invalid_route;home");
   });
 });
 

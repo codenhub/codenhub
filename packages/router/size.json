@@ -128,7 +128,7 @@
               }
             }
           },
-          "gzip": 3231,
+          "gzip": 3233,
           "minified": 8160
         },
         "createRouter": {
@@ -433,7 +433,7 @@
               }
             }
           },
-          "gzip": 19905,
+          "gzip": 19909,
           "minified": 55098
         },
         "enhanceLinks": {
@@ -501,7 +501,7 @@
               }
             }
           },
-          "gzip": 2325,
+          "gzip": 2326,
           "minified": 5211
         },
         "getLinkState": {
@@ -1099,9 +1099,9 @@
           }
         }
       },
-      "gzip": 22443,
+      "gzip": 22445,
       "minified": 62053,
-      "sha256": "57b3098b31b6c5eaf1cfb27d825d9e3b31b73c9f1a5f1acdae051cbc81f37aa9"
+      "sha256": "11a49c3711f8c5074efeaebcca648fcdec9a2f1dd22b5bf0ab1419d50ffdc13c"
     },
     "./react": {
       "exports": {
@@ -1183,37 +1183,46 @@
               }
             }
           },
-          "gzip": 2462,
+          "gzip": 2463,
           "minified": 5587
         },
         "Outlet": {
           "files": {
             "src/react-provider.ts": {
-              "bytes": 2162,
+              "bytes": 2262,
               "declarations": {
                 "PendingBoundary": 336,
                 "renderSlot": 271,
                 "withFallbacks": 243,
                 "Placeholder": 205,
-                "renderLevel": 176,
+                "renderLevel": 179,
                 "RouteErrorBoundary.retry": 126,
                 "RouteErrorBoundary.render": 120,
                 "RouteErrorBoundary.getDerivedStateFromProps": 108,
                 "Outlet": 105,
                 "memo": 68,
                 "Content": 66,
+                "checkedElementOf": 64,
                 "RouteErrorBoundary.getDerivedStateFromError": 61,
                 "RouteErrorBoundary.state": 50,
-                "renderMatch": 48,
+                "renderMatch": 45,
                 "wait": 37,
+                "Rethrow": 30,
                 "elements": 30,
                 "RouteErrorBoundary": 24,
                 "TimingContext": 24,
                 "elementOf": 21,
+                "(top level)": 18,
                 "subscribeNothing": 13,
-                "(top level)": 12,
                 "onClient": 9,
                 "onServer": 9
+              }
+            },
+            "src/react-component.ts": {
+              "bytes": 402,
+              "declarations": {
+                "componentOf": 373,
+                "portalType": 29
               }
             },
             "src/react-context.ts": {
@@ -1227,12 +1236,6 @@
                 "StateContext": 26,
                 "ViewContext": 26,
                 "LevelContext": 24
-              }
-            },
-            "src/react-component.ts": {
-              "bytes": 265,
-              "declarations": {
-                "componentOf": 265
               }
             },
             "(unattributed)": {
@@ -1256,60 +1259,62 @@
               }
             }
           },
-          "gzip": 1498,
-          "minified": 3330
+          "gzip": 1575,
+          "minified": 3567
         },
         "RouterProvider": {
           "files": {
             "src/react-provider.ts": {
-              "bytes": 6133,
+              "bytes": 6236,
               "declarations": {
                 "useFollowedState": 898,
-                "RouterProvider": 706,
+                "RouterProvider": 705,
                 "Announcer": 530,
                 "createPendingPaths": 349,
                 "PendingBoundary": 336,
-                "HydrationScripts": 299,
+                "HydrationScripts": 301,
                 "renderSlot": 272,
                 "withFallbacks": 243,
                 "Placeholder": 205,
                 "isSamePage": 189,
+                "renderLevel": 180,
                 "Routes": 177,
-                "renderLevel": 177,
                 "isOverlayOnly": 134,
                 "VISUALLY_HIDDEN": 133,
                 "RouteErrorBoundary.retry": 126,
                 "RouteErrorBoundary.render": 120,
-                "LoadScript": 117,
+                "LoadScript": 116,
                 "Outlet": 108,
                 "RouteErrorBoundary.getDerivedStateFromProps": 108,
                 "pageText": 107,
                 "scriptElement": 82,
                 "memo": 68,
                 "Content": 66,
+                "checkedElementOf": 65,
                 "RouteErrorBoundary.getDerivedStateFromError": 61,
                 "RouteErrorBoundary.state": 50,
-                "renderMatch": 48,
+                "renderMatch": 45,
                 "shownData": 44,
                 "tagTransition": 44,
-                "NEVER": 38,
+                "NEVER": 39,
                 "wait": 37,
+                "Rethrow": 31,
                 "elements": 31,
-                "loadScripts": 31,
                 "stateScripts": 31,
-                "pathKey": 26,
+                "loadScripts": 30,
+                "pathKey": 27,
+                "(top level)": 24,
                 "RouteErrorBoundary": 24,
                 "TimingContext": 24,
                 "addTransitionType": 23,
                 "elementOf": 22,
-                "(top level)": 18,
                 "subscribeNothing": 13,
                 "onClient": 9,
                 "onServer": 9
               }
             },
             "src/hydration.ts": {
-              "bytes": 1274,
+              "bytes": 1275,
               "declarations": {
                 "stateEntry": 448,
                 "encodeOutcome": 213,
@@ -1317,12 +1322,12 @@
                 "scriptBody": 178,
                 "loadEntry": 111,
                 "encodeSlotReads": 77,
-                "streamsSlot": 39,
+                "streamsSlot": 40,
                 "(top level)": 12
               }
             },
             "src/react-context.ts": {
-              "bytes": 479,
+              "bytes": 478,
               "declarations": {
                 "useViewContext": 107,
                 "missingProvider": 87,
@@ -1330,27 +1335,28 @@
                 "useStateContext": 50,
                 "PendingContext": 29,
                 "PathnameContext": 27,
-                "PendingPathContext": 27,
+                "PendingPathContext": 26,
                 "RouterContext": 26,
                 "StateContext": 26,
                 "ViewContext": 26,
                 "LevelContext": 24
               }
             },
+            "src/react-component.ts": {
+              "bytes": 404,
+              "declarations": {
+                "componentOf": 374,
+                "portalType": 30
+              }
+            },
             "(unattributed)": {
               "bytes": 320
             },
-            "src/react-component.ts": {
-              "bytes": 265,
-              "declarations": {
-                "componentOf": 265
-              }
-            },
             "src/internal.ts": {
-              "bytes": 160,
+              "bytes": 158,
               "declarations": {
-                "getInternals": 129,
-                "internalsOf": 31
+                "getInternals": 128,
+                "internalsOf": 30
               }
             },
             "src/errors.ts": {
@@ -1364,18 +1370,18 @@
               }
             },
             "src/route.ts": {
-              "bytes": 114,
+              "bytes": 116,
               "declarations": {
-                "isNotFound": 37,
+                "isNotFound": 38,
                 "NotFound.constructor": 33,
-                "NotFound": 28,
+                "NotFound": 29,
                 "NotFound.name": 16
               }
             },
             "src/link.ts": {
-              "bytes": 110,
+              "bytes": 111,
               "declarations": {
-                "pageSegments": 110
+                "pageSegments": 111
               }
             },
             "src/tracking.ts": {
@@ -1387,38 +1393,47 @@
               }
             }
           },
-          "gzip": 3801,
-          "minified": 9103
+          "gzip": 3878,
+          "minified": 9346
         },
         "Routes": {
           "files": {
             "src/react-provider.ts": {
-              "bytes": 2338,
+              "bytes": 2438,
               "declarations": {
                 "PendingBoundary": 336,
                 "renderSlot": 271,
                 "withFallbacks": 243,
                 "Placeholder": 205,
+                "renderLevel": 179,
                 "Routes": 176,
-                "renderLevel": 176,
                 "RouteErrorBoundary.retry": 126,
                 "RouteErrorBoundary.render": 120,
                 "RouteErrorBoundary.getDerivedStateFromProps": 108,
                 "Outlet": 105,
                 "memo": 68,
                 "Content": 66,
+                "checkedElementOf": 64,
                 "RouteErrorBoundary.getDerivedStateFromError": 61,
                 "RouteErrorBoundary.state": 50,
-                "renderMatch": 48,
+                "renderMatch": 45,
                 "wait": 37,
+                "Rethrow": 30,
                 "elements": 30,
                 "RouteErrorBoundary": 24,
                 "TimingContext": 24,
                 "elementOf": 21,
+                "(top level)": 18,
                 "subscribeNothing": 13,
-                "(top level)": 12,
                 "onClient": 9,
                 "onServer": 9
+              }
+            },
+            "src/react-component.ts": {
+              "bytes": 402,
+              "declarations": {
+                "componentOf": 373,
+                "portalType": 29
               }
             },
             "src/react-context.ts": {
@@ -1432,12 +1447,6 @@
                 "StateContext": 26,
                 "ViewContext": 26,
                 "LevelContext": 24
-              }
-            },
-            "src/react-component.ts": {
-              "bytes": 265,
-              "declarations": {
-                "componentOf": 265
               }
             },
             "(unattributed)": {
@@ -1461,8 +1470,8 @@
               }
             }
           },
-          "gzip": 1555,
-          "minified": 3506
+          "gzip": 1633,
+          "minified": 3743
         },
         "lazyRoute": {
           "files": {
@@ -1475,9 +1484,10 @@
               }
             },
             "src/react-component.ts": {
-              "bytes": 265,
+              "bytes": 402,
               "declarations": {
-                "componentOf": 265
+                "componentOf": 373,
+                "portalType": 29
               }
             },
             "src/errors.ts": {
@@ -1494,8 +1504,8 @@
               "bytes": 72
             }
           },
-          "gzip": 573,
-          "minified": 990
+          "gzip": 609,
+          "minified": 1127
         },
         "useBlocker": {
           "files": {
@@ -1608,7 +1618,7 @@
               }
             }
           },
-          "gzip": 2396,
+          "gzip": 2397,
           "minified": 5318
         },
         "useMatch": {
@@ -1907,19 +1917,19 @@
       },
       "files": {
         "src/react-provider.ts": {
-          "bytes": 6176,
+          "bytes": 6276,
           "declarations": {
             "useFollowedState": 898,
-            "RouterProvider": 706,
+            "RouterProvider": 705,
             "Announcer": 530,
             "createPendingPaths": 349,
-            "PendingBoundary": 340,
+            "PendingBoundary": 339,
             "HydrationScripts": 306,
-            "renderSlot": 273,
-            "withFallbacks": 246,
-            "Placeholder": 212,
+            "renderSlot": 274,
+            "withFallbacks": 245,
+            "Placeholder": 211,
             "isSamePage": 191,
-            "renderLevel": 179,
+            "renderLevel": 183,
             "Routes": 178,
             "isOverlayOnly": 134,
             "VISUALLY_HIDDEN": 133,
@@ -1932,22 +1942,24 @@
             "scriptElement": 83,
             "memo": 68,
             "Content": 67,
+            "checkedElementOf": 67,
             "RouteErrorBoundary.getDerivedStateFromError": 61,
-            "renderMatch": 51,
             "RouteErrorBoundary.state": 50,
+            "renderMatch": 47,
             "shownData": 45,
             "tagTransition": 44,
             "NEVER": 39,
             "wait": 38,
+            "Rethrow": 31,
             "elements": 31,
             "loadScripts": 31,
             "stateScripts": 31,
             "pathKey": 26,
             "RouteErrorBoundary": 25,
             "TimingContext": 25,
+            "(top level)": 24,
             "addTransitionType": 23,
-            "elementOf": 23,
-            "(top level)": 18,
+            "elementOf": 22,
             "subscribeNothing": 14,
             "onClient": 10,
             "onServer": 10
@@ -1956,16 +1968,16 @@
         "src/react-scroll.ts": {
           "bytes": 2088,
           "declarations": {
-            "useScrollRestoration": 1051,
-            "restore": 268,
+            "useScrollRestoration": 1050,
+            "restore": 267,
             "readStorage": 197,
-            "remember": 152,
+            "remember": 151,
             "persist": 132,
             "isPosition": 63,
-            "positionsOf": 54,
+            "positionsOf": 56,
             "place": 44,
             "slot": 32,
-            "positions": 30,
+            "positions": 31,
             "registered": 30,
             "STORAGE_KEY": 29,
             "(top level)": 6
@@ -1997,11 +2009,11 @@
           }
         },
         "src/link.ts": {
-          "bytes": 2043,
+          "bytes": 2045,
           "declarations": {
             "linkStateAt": 417,
             "preloadOnIntent": 295,
-            "sameSearch": 237,
+            "sameSearch": 239,
             "preloadInViewport": 233,
             "appUrlOf": 153,
             "searchOf": 140,
@@ -2058,17 +2070,18 @@
           }
         },
         "src/react-lazy.ts": {
-          "bytes": 521,
+          "bytes": 522,
           "declarations": {
-            "lazyRoute": 284,
+            "lazyRoute": 285,
             "reloadForMissingModule": 207,
             "RELOADED_KEY": 30
           }
         },
         "src/react-component.ts": {
-          "bytes": 271,
+          "bytes": 411,
           "declarations": {
-            "componentOf": 265,
+            "componentOf": 375,
+            "portalType": 30,
             "(top level)": 6
           }
         },
@@ -2099,18 +2112,18 @@
             "NotFound.name": 16
           }
         },
+        "src/search.ts": {
+          "bytes": 114,
+          "declarations": {
+            "groupQuery": 114
+          }
+        },
         "src/tracking.ts": {
           "bytes": 114,
           "declarations": {
             "encodeReads": 83,
             "listOf": 25,
             "(top level)": 6
-          }
-        },
-        "src/search.ts": {
-          "bytes": 113,
-          "declarations": {
-            "groupQuery": 113
           }
         },
         "src/inspect.ts": {
@@ -2120,9 +2133,9 @@
           }
         }
       },
-      "gzip": 7514,
-      "minified": 19113,
-      "sha256": "40d9f7387a04e83083960594df5cdb7876393ac8cf036e8ef103bcc4e50c592b"
+      "gzip": 7580,
+      "minified": 19357,
+      "sha256": "07b84c873e4dcfc5e0b50b3ae433bda19c1c4879df1fe85e1d592fe1cc0602b9"
     },
     "./testing": {
       "exports": {
@@ -2229,7 +2242,7 @@
               "bytes": 62
             }
           },
-          "gzip": 3411,
+          "gzip": 3413,
           "minified": 8624
         }
       },
@@ -2335,9 +2348,9 @@
           "bytes": 62
         }
       },
-      "gzip": 3411,
+      "gzip": 3413,
       "minified": 8624,
-      "sha256": "9d79a47180364198bdd108fc179bf05a124ed8980e2f6c436fd886cbd6298061"
+      "sha256": "3cae1ce21c065bda1bc8a2098b5f98ceecab2a97148f76ed9edb6675643bbe5e"
     },
     "./history": {
       "exports": {
@@ -2473,7 +2486,7 @@
               "bytes": 37
             }
           },
-          "gzip": 4998,
+          "gzip": 5004,
           "minified": 13732
         }
       },
@@ -2608,9 +2621,9 @@
           "bytes": 37
         }
       },
-      "gzip": 4998,
+      "gzip": 5004,
       "minified": 13732,
-      "sha256": "4f54f5a9e2f074e61d213b33f37a0e99bd34df750c95e202bef8594a28d4e227"
+      "sha256": "1dcfaa4493f74e6169bef7fa52ce0d99dda533e810d4d345a621cf1d4a63d3cf"
     },
     "./server": {
       "exports": {

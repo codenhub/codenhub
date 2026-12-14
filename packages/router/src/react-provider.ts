@@ -197,15 +197,28 @@ const withFallbacks = (
     : suspended;
 };
 
+// Throws while rendering, so an invalid route component reaches its route's error boundary, not the parent's.
+function Rethrow({ error }: { readonly error: unknown }): never {
+  throw error;
+}
+
+// The element of `value` checked as a component, or one that throws why it is not one.
+const checkedElementOf = (value: unknown, what: string): ReactElement => {
+  try {
+    return elementOf(componentOf(value, what));
+  } catch (error) {
+    return createElement(Rethrow, { error });
+  }
+};
+
 const renderMatch = (
   router: AnyRouter,
   location: RouterLocation,
   match: RouteMatch,
   index: number,
-  component: ComponentType,
+  element: ReactElement,
   isRoute: boolean,
-): ReactNode =>
-  createElement(LevelContext, { value: index }, withFallbacks(router, location, match, elementOf(component), isRoute));
+): ReactNode => createElement(LevelContext, { value: index }, withFallbacks(router, location, match, element, isRoute));
 
 const renderLevel = (router: AnyRouter, view: RouteView | null, index: number): ReactNode => {
   const match = view?.matches[index];
@@ -218,7 +231,9 @@ const renderLevel = (router: AnyRouter, view: RouteView | null, index: number): 
     view.location,
     match,
     index,
-    component === undefined ? Outlet : componentOf(component, `The component of route "${match.pattern}"`),
+    component === undefined
+      ? elementOf(Outlet)
+      : checkedElementOf(component, `The component of route "${match.pattern}"`),
     true,
   );
 };
@@ -233,8 +248,8 @@ const renderSlot = (router: AnyRouter, view: RouteView | null, level: number, na
     const outlets = match?.route.options.outlets;
     const slot = outlets && Object.hasOwn(outlets, name) ? outlets[name] : undefined;
     if (match && slot) {
-      const component = componentOf(slot, `Outlet "${name}" of route "${match.pattern}"`);
-      return renderMatch(router, view.location, match, index, component, false);
+      const element = checkedElementOf(slot, `Outlet "${name}" of route "${match.pattern}"`);
+      return renderMatch(router, view.location, match, index, element, false);
     }
   }
   return null;
