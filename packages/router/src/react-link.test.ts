@@ -1,12 +1,11 @@
 // @vitest-environment jsdom
-import { act, createElement, createRef, Fragment, Profiler, type ComponentType, type ReactNode } from "react";
+import { act, createElement, createRef, Fragment, Profiler, use, type ComponentType, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { URLS } from "./internal";
 import { asNavigation, FakeNavigation } from "./memory-navigation";
 import { Link, Outlet, RouterProvider, useLinkProps, useRoute, useRouterState } from "./react";
-import { StateContext } from "./react-context";
 import { createRouter, route } from "./router";
 import type { AnyRoute, AnyRouter } from "./types";
 
@@ -471,14 +470,7 @@ describe("Link", () => {
   });
 
   it("builds and matches a function link against the snapshot on screen even after the core moves ahead", async () => {
-    const router = provide([
-      route("/users/:id", {
-        search: (query) => ({ tab: query.get("tab") ?? "profile" }),
-      }),
-    ]);
-    await go("/users/1?tab=posts");
-    const shown = router.getState();
-    await go("/users/2");
+    const gate = Promise.withResolvers<string>();
     const Current = (): ReactNode =>
       createElement(
         "a",
@@ -488,19 +480,24 @@ describe("Link", () => {
           replace: true,
         }),
       );
-    render(
-      createElement(
-        RouterProvider,
-        { router },
-        createElement(StateContext.Provider, { value: shown }, createElement(Current)),
-      ),
-    );
+    const router = provide([
+      route("/users/:id", {
+        component: () => (useRoute("/users/:id").params.id === "2" ? use(gate.promise) : createElement(Current)),
+        search: (query) => ({ tab: query.get("tab") ?? "profile" }),
+      }),
+    ]);
+    await go("/users/1?tab=posts");
+    await act(async () => {
+      void navigation.navigate("/users/2").finished.catch(() => {});
+    });
+    expect(router.getState().location?.pathname).toBe("/users/2");
     const link = container.querySelector("a");
     expect(link?.getAttribute("href")).toBe("/users/1?tab=posts");
     expect(link?.getAttribute("aria-current")).toBe("page");
     expect(click()).toBe(true);
-    await act(async () => {});
+    await act(async () => gate.resolve("user 2"));
     expect(navigation.currentEntry.url).toBe("https://app.test/users/1?tab=posts");
+    expect(container.querySelector("a")?.getAttribute("href")).toBe("/users/1?tab=posts");
   });
 
   it("keeps unrelated pathname links asleep during a query change, including while its guard waits", async () => {

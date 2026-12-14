@@ -64,7 +64,7 @@ const tree = (): readonly AnyRoute[] => [
 
 const provide = (routes: readonly AnyRoute[] = tree(), basePath?: string): AnyRouter => {
   const router = createRouter({ routes, ...(basePath === undefined ? {} : { basePath }) });
-  render(createElement(RouterProvider, { router }));
+  render(createElement(RouterProvider, { router, announce: false }));
   return router;
 };
 

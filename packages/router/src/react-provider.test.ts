@@ -58,7 +58,12 @@ const go = async (url: string): Promise<void> => {
   await finished;
 };
 
-const text = (): string => container.textContent ?? "";
+// The live region is a sibling of the page. It can receive the announcement on any frame after a navigation.
+const text = (): string =>
+  [...container.childNodes]
+    .filter((node) => !(node instanceof Element && node.matches('[aria-live="polite"]')))
+    .map((node) => node.textContent)
+    .join("");
 
 const Layout = (): ReactNode => createElement("main", null, "layout:", createElement(Outlet));
 const Home = (): ReactNode => "home";
@@ -378,6 +383,20 @@ describe("errorComponent and pending", () => {
 });
 
 describe("pendingComponent", () => {
+  it("shows the new route's fallback even when its sibling also has one", async () => {
+    const gate = deferred<string>();
+    provide([
+      route("/", { component: Home, pendingComponent: () => "loading home" }),
+      route("/notes", { component: () => use(gate.promise), pendingComponent: () => "loading notes" }),
+    ]);
+    await act(async () => {
+      void navigation.navigate("/notes");
+    });
+    expect(text()).toBe("loading notes");
+    await act(async () => gate.resolve("notes"));
+    expect(text()).toBe("notes");
+  });
+
   it("shows a route's pendingComponent when the route is new on screen, and keeps a shown route instead", async () => {
     const results = new Map<string, ReturnType<typeof deferred<string>>>();
     const Item = (): ReactNode => use(useRoute("/items/:id" as never).data as Promise<string>);
@@ -504,13 +523,15 @@ describe("announcer", () => {
 
   it("announces nothing for the first page under StrictMode, which runs its effects twice", async () => {
     const router = createRouter({ routes: tree() });
-    render(createElement(StrictMode, null, createElement(RouterProvider, { router })));
+    const announce = vi.fn(() => "User 7");
+    render(createElement(StrictMode, null, createElement(RouterProvider, { router, announce })));
     flushFrame();
     expect(announced()).toBe("");
-    document.title = "User 7";
+    expect(announce).not.toHaveBeenCalled();
     await go("/users/7");
     flushFrame();
     expect(announced()).toBe("User 7");
+    expect(announce).toHaveBeenCalledOnce();
   });
 
   it("falls back to the first h1's text, then to the pathname", async () => {
@@ -853,6 +874,7 @@ describe("server rendering", () => {
     const scripts = routerScripts(html);
     expect(scripts.map(({ entry }) => entry.t)).toEqual(["state", "load"]);
     expect(scripts.every(({ attributes }) => attributes.includes('nonce="n0nce"'))).toBe(true);
+    expect([...html.matchAll(/<script\b[^>]*>/g)].every(([tag]) => tag.includes('nonce="n0nce"'))).toBe(true);
     expect(scripts[1]?.entry.result).toEqual({ ok: true, value: '"my notes"' });
     expect(html).toContain("my notes");
   });

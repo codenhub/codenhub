@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
-import { act, createElement, useState, type ReactNode } from "react";
+import { act, createElement, Fragment, StrictMode, useState, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { Outlet, RouterProvider, useScrollRestoration } from "./react";
+import { Outlet, RouterProvider, Routes, useRouterState, useScrollRestoration, type RoutesProps } from "./react";
 import { createRouter, route } from "./router";
 import { createTestNavigation } from "./testing";
 import type { AnyRoute, AnyRouter } from "./types";
@@ -76,6 +76,37 @@ const hide = (): void => {
 };
 
 describe("useScrollRestoration", () => {
+  it("keeps the background pane on its own entry while a modal is open, including under StrictMode", async () => {
+    const Views = (): ReactNode => {
+      const { background } = useRouterState();
+      return createElement(
+        Fragment,
+        null,
+        createElement<RoutesProps>(Routes, { view: background ?? undefined }),
+        background && createElement(Routes),
+      );
+    };
+    const navigation = createTestNavigation("/a");
+    const router = createRouter({
+      navigation,
+      routes: [
+        route("/a", { component: () => createElement(Pane, { id: "page" }) }),
+        route("/modal", { component: () => "modal" }),
+      ],
+    });
+    act(() => {
+      root.render(createElement(StrictMode, null, createElement(RouterProvider, { router }, createElement(Views))));
+    });
+    pane("page").scrollTop = 100;
+    await router.navigate("/modal", { background: true });
+    expect(pane("page").scrollTop).toBe(100);
+    pane("page").scrollTop = 130;
+    hide();
+    expect(Object.values(stored())).toEqual([[0, 130]]);
+    await navigation.back().finished;
+    expect(pane("page").scrollTop).toBe(130);
+  });
+
   it("restores the position of an entry on Back and Forward, by its key", async () => {
     const { navigation } = mount("/a");
     pane().scrollTop = 120;
@@ -149,6 +180,16 @@ describe("useScrollRestoration", () => {
     expect(pane().scrollTop).toBe(0);
     hide();
     expect(Object.values(stored())).toEqual([[0, 0]]);
+  });
+
+  it("resets a pane mounted by a different page when replace keeps the same entry key", async () => {
+    const { navigation } = mount("/a", [
+      route("/a", { component: () => createElement(Pane, { id: "page" }) }),
+      route("/b", { component: () => createElement(Pane, { id: "page" }) }),
+    ]);
+    pane("page").scrollTop = 80;
+    await navigation.navigate("/b", { history: "replace" }).finished;
+    expect(pane("page").scrollTop).toBe(0);
   });
 
   it("restores into an element that mounts after the page committed, as on Back to a page with the pane", async () => {

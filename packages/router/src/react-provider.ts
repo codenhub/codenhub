@@ -114,10 +114,14 @@ const withFallbacks = (
   isRoute: boolean,
 ): ReactNode => {
   const { errorComponent, pendingComponent } = match.route.options;
-  const suspended =
-    isRoute && pendingComponent !== undefined
-      ? createElement(Suspense, { fallback: elementOf(pendingComponent) }, element)
-      : element;
+  let suspended = element;
+  if (isRoute && pendingComponent !== undefined) {
+    // Siblings at the same depth need distinct boundaries. A change of params on the same route keeps its page.
+    const level = getInternals(router)
+      .table.levelsOf(match.pattern)
+      .find((level) => level.route === match.route);
+    suspended = createElement(Suspense, { key: level?.id, fallback: elementOf(pendingComponent) }, element);
+  }
   return errorComponent === undefined
     ? suspended
     : createElement(RouteErrorBoundary, { router, location, fallback: errorComponent }, suspended);

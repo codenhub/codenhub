@@ -119,6 +119,55 @@ describe("hydrationScript", () => {
 });
 
 describe("loadScripts", () => {
+  it("tracks settlement while the renderer writes the shell before pulling the first script", async () => {
+    const parent = Promise.withResolvers<string>();
+    const child = Promise.withResolvers<string>();
+    const router = createRouter({
+      routes: [
+        route("/a", {
+          load: () => parent.promise,
+          children: (route) => [route("/b", { load: () => child.promise })],
+        }),
+      ],
+    });
+    const { settled } = await router.load("/a/b");
+    const scripts = loadScripts(router);
+    child.resolve("child");
+    parent.resolve("parent");
+    await settled;
+    expect((await collect(scripts)).map((tag) => loadOf(tag).result)).toEqual([
+      { ok: true, value: '"child"' },
+      { ok: true, value: '"parent"' },
+    ]);
+  });
+
+  it("keeps settlement order while the renderer is writing an earlier script", async () => {
+    const parent = Promise.withResolvers<string>();
+    const child = Promise.withResolvers<string>();
+    const router = createRouter({
+      routes: [
+        route("/a", {
+          load: () => parent.promise,
+          children: (route) => [
+            route("/b", {
+              load: () => child.promise,
+              children: (route) => [route("/c", { load: async () => "first" })],
+            }),
+          ],
+        }),
+      ],
+    });
+    const { settled } = await router.load("/a/b/c");
+    const scripts = loadScripts(router)[Symbol.asyncIterator]();
+    expect(loadOf((await scripts.next()).value as string).result).toEqual({ ok: true, value: '"first"' });
+    child.resolve("child");
+    parent.resolve("parent");
+    await settled;
+    expect(loadOf((await scripts.next()).value as string).result).toEqual({ ok: true, value: '"child"' });
+    expect(loadOf((await scripts.next()).value as string).result).toEqual({ ok: true, value: '"parent"' });
+    expect((await scripts.next()).done).toBe(true);
+  });
+
   it("yields each promise result as it settles, then ends", async () => {
     const slow = Promise.withResolvers<string>();
     const fast = Promise.withResolvers<string>();

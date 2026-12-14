@@ -50,6 +50,21 @@ const actWarnings = (spy: { mock: { calls: unknown[][] } }): unknown[][] =>
   spy.mock.calls.filter((call) => String(call[0]).includes("act("));
 
 describe("createTestNavigation", () => {
+  it("flushes a router reload before its promise resolves", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const navigation = createTestNavigation("/");
+    let loads = 0;
+    const router = createRouter({
+      navigation,
+      routes: [route("/", { component: () => String(useRoute("/").data), load: () => ++loads })],
+    });
+    act(() => root.render(createElement(RouterProvider, { router, announce: false })));
+    expect(container.textContent).toBe("1");
+    await expect(router.reload()).resolves.toBe(true);
+    expect(container.textContent).toBe("2");
+    expect(actWarnings(error)).toEqual([]);
+  });
+
   it("finishes after React has rendered, with no act around the wait", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     const navigation = createTestNavigation("/users/42");

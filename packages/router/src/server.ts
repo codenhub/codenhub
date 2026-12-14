@@ -7,7 +7,7 @@
 
 import { RouterError } from "./errors";
 import { loadEntry, scriptTag, stateEntry, type LoadEntry } from "./hydration";
-import { getInternals, type RenderSnapshot, type RouterInternals } from "./internal";
+import { getInternals, type RenderSnapshot, type RouterInternals, type SlotView } from "./internal";
 import type { AnyRouter } from "./types";
 
 /** Options of {@link hydrationScript} and {@link loadScripts}. */
@@ -44,30 +44,32 @@ export function hydrationScript(router: AnyRouter, options?: ScriptOptions): str
  */
 export function loadScripts(router: AnyRouter, options?: ScriptOptions): AsyncIterable<string> {
   const { internals, render } = renderOf(router);
-  return stream(internals, render, options?.nonce);
-}
-
-const tagged = async (id: number, entry: Promise<LoadEntry>): Promise<readonly [number, LoadEntry]> => [
-  id,
-  await entry,
-];
-
-async function* stream(internals: RouterInternals, render: RenderSnapshot, nonce?: string): AsyncGenerator<string> {
-  // The slots the state entry sent as promises, the ones whose results the browser waits for.
-  const waiting = new Map<number, Promise<readonly [number, LoadEntry]>>();
+  const nonce = options?.nonce;
+  // Record completions from this call, even while the renderer is writing the shell or an earlier script.
+  // Racing promises that already settled would give their declaration order instead.
+  const ready: LoadEntry[] = [];
+  const waiting = new Map<number, Promise<void>>();
+  const collect = async (slot: SlotView): Promise<void> => {
+    ready.push(await loadEntry(render.stream, slot, internals.serialize));
+    waiting.delete(slot.id);
+  };
   for (const slot of render.slots) {
     if (slot !== null && (slot.isPromise() || slot.outcome() === null)) {
-      waiting.set(slot.id, tagged(slot.id, loadEntry(render.stream, slot, internals.serialize)));
+      waiting.set(slot.id, collect(slot));
     }
   }
-  while (waiting.size > 0) {
-    // oxlint-disable-next-line no-await-in-loop -- each result is sent as soon as it settles, in settle order
-    const [id, entry] = await Promise.race(waiting.values());
-    // A newer `router.load` replaced this render, and the browser will never read the old one's results.
-    if (internals.render() !== render) {
-      return;
+  async function* stream(): AsyncGenerator<string> {
+    while (ready.length > 0 || waiting.size > 0) {
+      if (ready.length === 0) {
+        // oxlint-disable-next-line no-await-in-loop -- send the next script as soon as any result is ready
+        await Promise.race(waiting.values());
+      }
+      // A newer `router.load` replaced this render, and the browser will never read the old one's results.
+      if (internals.render() !== render) {
+        return;
+      }
+      yield scriptTag(ready.shift()!, nonce);
     }
-    waiting.delete(id);
-    yield scriptTag(entry, nonce);
   }
+  return stream();
 }
