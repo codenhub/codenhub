@@ -368,6 +368,36 @@ it("restores scroll by outgoing key on Back and honors manual scroll and focus",
   expect(document.activeElement).toBe(document.body);
 });
 
+it.each(["available", "removed", "disabled"])(
+  "restores scroll and hands focus back to an %s opener when possible",
+  async (state) => {
+    const navigation = await fresh();
+    const { createRouter, route } = await import("./router");
+    const router = createRouter({ routes: [route("/"), route("/photo")], navigation });
+    detach.push(router.start());
+    const home = snapshot();
+    const opener = document.createElement("button");
+    const close = document.createElement("button");
+    const fallback = document.createElement("input");
+    fallback.autofocus = true;
+    document.body.append(opener, close, fallback);
+    opener.focus();
+    vi.spyOn(window, "scrollY", "get").mockReturnValue(123);
+    await router.navigate("/photo", { background: true });
+    close.focus();
+    if (state === "removed") {
+      opener.remove();
+    }
+    opener.disabled = state === "disabled";
+    vi.spyOn(history, "go").mockImplementation(() => {});
+    const back = navigation.back();
+    pop(home);
+    await back.finished;
+    expect(window.scrollTo).toHaveBeenLastCalledWith(0, 123);
+    expect(document.activeElement).toBe(state === "available" ? opener : fallback);
+  },
+);
+
 it("forgets scroll positions for forward entries discarded by a push", async () => {
   const navigation = await fresh();
   listen(navigation);

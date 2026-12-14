@@ -957,6 +957,26 @@ readonly pendingComponent?: ComponentType;
 
 Rendered in place of the route while it suspends, such as on a `load` result read with `use()`, when the route is new on screen. Navigations render in a transition, so a route already on screen keeps showing instead.
 
+#### RouteOptions › pendingMinMs
+
+```ts
+readonly pendingMinMs?: number;
+```
+
+Minimum milliseconds to keep this route's `pendingComponent` on screen once shown. Set to `0` for no minimum.
+
+**Default** — `RouterProvider`'s `pendingMinMs` (400 ms)
+
+#### RouteOptions › pendingMs
+
+```ts
+readonly pendingMs?: number;
+```
+
+Milliseconds to wait before showing this route's `pendingComponent`. Set to `0` to show it at once.
+
+**Default** — `RouterProvider`'s `pendingMs` (300 ms)
+
 #### RouteOptions › search
 
 ```ts

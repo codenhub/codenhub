@@ -127,6 +127,16 @@ for (const { port, label } of servers) {
         await expect.poll(() => page.evaluate(() => document.activeElement === document.body)).toBe(true);
       });
 
+      test("returns focus to the gallery link when Back closes the photo", async ({ page }) => {
+        await page.locator("#link-photos").click();
+        const opener = page.locator("#photo-harbor");
+        await opener.press("Enter");
+        await page.locator("#close-photo").focus();
+        await page.goBack();
+        await expect(page.getByRole("dialog")).toHaveCount(0);
+        await expect(opener).toBeFocused();
+      });
+
       test("leaves a link out of the app to the browser", async ({ page }) => {
         await page.locator("#link-outside").click();
         await expect(page).toHaveURL(`${origin}/elsewhere`);

@@ -32,6 +32,18 @@ declare module "./types" {
      */
     readonly pendingComponent?: ComponentType;
     /**
+     * Milliseconds to wait before showing this route's `pendingComponent`. Set to `0` to show it at once.
+     *
+     * @defaultValue `RouterProvider`'s `pendingMs` (300 ms)
+     */
+    readonly pendingMs?: number;
+    /**
+     * Minimum milliseconds to keep this route's `pendingComponent` on screen once shown. Set to `0` for no minimum.
+     *
+     * @defaultValue `RouterProvider`'s `pendingMinMs` (400 ms)
+     */
+    readonly pendingMinMs?: number;
+    /**
      * Components this route provides to named `<Outlet name>` slots of its ancestors' layouts, such as a sidebar.
      */
     readonly outlets?: Readonly<Record<string, ComponentType>> | undefined;
@@ -60,6 +72,20 @@ export interface RouterProviderProps {
    * suspends with no route `pendingComponent` closer.
    */
   readonly pendingComponent?: ComponentType | undefined;
+  /**
+   * Milliseconds to wait before showing a `pendingComponent`, for the provider and routes without their own
+   * `pendingMs`. Set to `0` to show it at once.
+   *
+   * @defaultValue `300`
+   */
+  readonly pendingMs?: number | undefined;
+  /**
+   * Minimum milliseconds a `pendingComponent` stays on screen once shown, for the provider and routes without
+   * their own `pendingMinMs`. Set to `0` for no minimum.
+   *
+   * @defaultValue `400`
+   */
+  readonly pendingMinMs?: number | undefined;
   /**
    * Announces each page change to screen readers in a polite live region. `false` turns it off; a function returns
    * the text.

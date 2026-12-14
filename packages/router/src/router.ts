@@ -61,7 +61,10 @@ interface Selection {
   readonly skip: readonly number[];
 }
 
-interface Page extends Selection, RouteView {}
+interface Page extends Selection, RouteView {
+  // Kept only with the live background, never in the entry's serialized state.
+  readonly opener?: Element | null;
+}
 
 interface Run {
   readonly id: number;
@@ -689,6 +692,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     value: EntryState,
     mode: LoadMode,
     force: GuardReason | null,
+    focused: Element | null = null,
   ): Promise<Page | null> => {
     const { href, key } = value["~router"].background;
     const previous = [shown, background].find((page) => page?.location.key === key && page.location.url.href === href);
@@ -727,7 +731,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
       }
       const page = pageFor(location, selected, previous);
       loads.bind(requestFor(page, mode, run.id), key);
-      return page;
+      return { ...page, opener: previous === shown ? focused : (previous?.opener ?? null) };
     } catch {
       // A background that is no longer allowed cannot redirect or fail the foreground.
       return null;
@@ -813,6 +817,8 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
   ): Promise<void> => {
     const { url } = location;
     const initial = type === "start";
+    const focused = event && hasDocument() ? document.activeElement : null;
+    const opener = type === "traverse" && background?.location.key === location.key ? background.opener : null;
     const body = event?.formData ?? command?.formData ?? null;
     const same = !!state.location && pageOf(state.location.url) === pageOf(url);
     let mode = command?.mode ?? "navigate";
@@ -891,7 +897,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
         action = result;
       }
       const wrapper = envelope(entryOf(attached)?.getState());
-      const behind = wrapper ? await restoreBackground(run, wrapper, mode, force) : null;
+      const behind = wrapper ? await restoreBackground(run, wrapper, mode, force, focused) : null;
       throwIfAborted(signal);
       runPreloads(location, selected.found, signal);
       throwIfAborted(signal);
@@ -910,6 +916,11 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
         inspector.emit({ type: "navigation-commit", url: url.href, navigation: run.id, kind });
       }
       await notify(kind);
+      // Both the browser and the History fallback honor focus moved by the handler. If focus() has no effect
+      // (for example, a disabled button), their normal focus reset still runs.
+      if (opener?.isConnected && shown === page && !event?.signal.aborted) {
+        (opener as HTMLElement).focus?.({ preventScroll: true });
+      }
     } catch (error) {
       if (!signal.aborted) {
         cancel(run, "error", error);

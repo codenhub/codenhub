@@ -383,6 +383,37 @@ describe("errorComponent and pending", () => {
 });
 
 describe("pendingComponent", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const advance = async (ms: number): Promise<void> => {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(ms);
+    });
+  };
+
+  it("keeps the previous page until a fast route is ready and skips the skeleton entirely", async () => {
+    const gate = deferred<string>();
+    const skeleton = vi.fn(() => "loading");
+    provide([
+      route("/", { component: Home }),
+      route("/notes", { component: () => use(gate.promise), pendingComponent: skeleton }),
+    ]);
+    await act(async () => {
+      void navigation.navigate("/notes");
+    });
+    await advance(80);
+    expect(text()).toBe("home");
+    await act(async () => gate.resolve("notes"));
+    expect(text()).toBe("notes");
+    await advance(700);
+    expect(skeleton).not.toHaveBeenCalled();
+  });
+
   it("shows the new route's fallback even when its sibling also has one", async () => {
     const gate = deferred<string>();
     provide([
@@ -392,9 +423,112 @@ describe("pendingComponent", () => {
     await act(async () => {
       void navigation.navigate("/notes");
     });
+    await advance(299);
+    expect(text()).toBe("home");
+    await advance(1);
     expect(text()).toBe("loading notes");
+    await advance(50);
     await act(async () => gate.resolve("notes"));
+    await advance(349);
+    expect(text()).toBe("loading notes");
+    await advance(1);
     expect(text()).toBe("notes");
+  });
+
+  it("leaves just the first route's slot empty and inherits both provider times in StrictMode", async () => {
+    const gate = deferred<string>();
+    const router = createRouter({
+      routes: [
+        route("/", {
+          component: Layout,
+          children: (route) => [
+            route("/", { component: () => use(gate.promise), pendingComponent: () => "notes pending" }),
+          ],
+        }),
+      ],
+    });
+    await act(async () =>
+      root.render(
+        createElement(
+          StrictMode,
+          null,
+          createElement(RouterProvider, {
+            router,
+            pendingComponent: () => "app pending",
+            pendingMs: 50,
+            pendingMinMs: 100,
+          }),
+        ),
+      ),
+    );
+    await advance(49);
+    expect(text()).toBe("layout:");
+    await advance(1);
+    expect(text()).toBe("layout:notes pending");
+    await act(async () => gate.resolve("notes"));
+    await advance(99);
+    expect(text()).toBe("layout:notes pending");
+    await advance(1);
+    expect(text()).toBe("layout:notes");
+  });
+
+  it("lets a route override the provider's delay and minimum independently", async () => {
+    const gate = deferred<string>();
+    const router = createRouter({
+      routes: [
+        route("/", { component: Home }),
+        route("/notes", {
+          component: () => use(gate.promise),
+          pendingComponent: () => "loading",
+          pendingMs: 0,
+        }),
+      ],
+    });
+    render(createElement(RouterProvider, { router, pendingMs: 1000, pendingMinMs: 10 }));
+    await go("/notes");
+    expect(text()).toBe("loading");
+    await act(async () => gate.resolve("notes"));
+    expect(text()).toBe("loading");
+    await advance(10);
+    expect(text()).toBe("notes");
+  });
+
+  it("uses the closest route's timing even when its new layout has a faster fallback", async () => {
+    const gate = deferred<string>();
+    const router = createRouter({
+      routes: [
+        route("/", { component: Home }),
+        route("/notes", {
+          component: Layout,
+          pendingComponent: () => "layout pending",
+          pendingMs: 0,
+          children: (route) => [
+            route("/:id", {
+              component: () => use(gate.promise),
+              pendingComponent: () => "note pending",
+              pendingMinMs: 0,
+            }),
+          ],
+        }),
+      ],
+    });
+    render(createElement(RouterProvider, { router, pendingMs: 50, pendingMinMs: 100 }));
+    await act(async () => {
+      void navigation.navigate("/notes/1");
+    });
+    await advance(49);
+    expect(text()).toBe("home");
+    await advance(1);
+    expect(text()).toBe("layout:note pending");
+    await act(async () => gate.resolve("note"));
+    expect(text()).toBe("layout:note");
+  });
+
+  it("does not start timers for a route that renders immediately", () => {
+    const timer = vi.spyOn(globalThis, "setTimeout");
+    provide([route("/", { component: Home, pendingComponent: () => "loading" })]);
+    expect(text()).toBe("home");
+    expect(timer).not.toHaveBeenCalled();
   });
 
   it("shows a route's pendingComponent when the route is new on screen, and keeps a shown route instead", async () => {
@@ -405,6 +539,8 @@ describe("pendingComponent", () => {
       route("/items/:id", {
         component: Item,
         pendingComponent: () => "loading",
+        pendingMs: 0,
+        pendingMinMs: 0,
         load: ({ params }) => {
           const result = deferred<string>();
           results.set((params as { id: string }).id, result);
@@ -421,6 +557,7 @@ describe("pendingComponent", () => {
     await act(async () => {
       void navigation.navigate("/items/2");
     });
+    await advance(1000);
     expect(text()).toBe("item 1");
     await act(async () => results.get("2")?.resolve("item 2"));
     expect(text()).toBe("item 2");
@@ -429,10 +566,39 @@ describe("pendingComponent", () => {
   it("shows the provider's pendingComponent while the first page's guards run", async () => {
     const gate = deferred<void>();
     const router = createRouter({ routes: [route("/", { component: Home, guard: () => gate.promise })] });
-    render(createElement(RouterProvider, { router, pendingComponent: () => "starting" }));
+    await act(async () =>
+      root.render(
+        createElement(RouterProvider, { router, pendingComponent: () => "starting", pendingMs: 10, pendingMinMs: 20 }),
+      ),
+    );
+    expect(text()).toBe("");
+    await advance(10);
     expect(text()).toBe("starting");
     await act(async () => gate.resolve());
+    await advance(19);
+    expect(text()).toBe("starting");
+    await advance(1);
     expect(text()).toBe("home");
+  });
+
+  it("counts a first-page guard and a suspended route as one wait for the provider", async () => {
+    const guard = deferred<void>();
+    const data = deferred<string>();
+    const router = createRouter({
+      routes: [route("/", { guard: () => guard.promise, component: () => use(data.promise) })],
+    });
+    await act(async () => root.render(createElement(RouterProvider, { router, pendingComponent: () => "starting" })));
+    await advance(150);
+    await act(async () => guard.resolve());
+    await advance(149);
+    expect(text()).toBe("");
+    await advance(1);
+    expect(text()).toBe("starting");
+    await act(async () => data.resolve("ready"));
+    await advance(399);
+    expect(text()).toBe("starting");
+    await advance(1);
+    expect(text()).toBe("ready");
   });
 
   it("shows the provider's pendingComponent while the route tree suspends with no route's own closer", async () => {
@@ -442,7 +608,10 @@ describe("pendingComponent", () => {
     vi.stubGlobal("navigation", asNavigation(navigation));
     const router = createRouter({ routes: [route("/lazy", { component: Lazy })] });
     await act(async () => root.render(createElement(RouterProvider, { router, pendingComponent: () => "starting" })));
+    expect(text()).toBe("");
+    await advance(300);
     expect(text()).toBe("starting");
+    await advance(500);
     await act(async () => load({ default: () => "lazy" }));
     expect(text()).toBe("lazy");
   });

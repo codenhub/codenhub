@@ -1,8 +1,28 @@
 // The playground's page shapes: a modal over the page it opened from, a group's layout, a named outlet, and a
 // route's pending component.
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
-import { holdData, isSameDocument, markDocument, releaseData, routerCalls, servers } from "./helpers";
+import { HELD, holdData, isSameDocument, markDocument, releaseData, routerCalls, servers } from "./helpers";
+
+// Observe the DOM in the page. Polling from the test can miss a flash or part of the time a skeleton was visible.
+const watchSkeleton = async (page: Page) => {
+  // Home is visible before the provider starts intercepting clicks.
+  await page.waitForFunction(() => window.playgroundRouter !== undefined);
+  return page.evaluateHandle(() => {
+    const times: number[] = [];
+    const observer = new MutationObserver((changes) => {
+      for (const { addedNodes, removedNodes } of changes) {
+        for (const node of [...addedNodes, ...removedNodes]) {
+          if (node instanceof Element && node.id === "data-pending") {
+            times.push(performance.now());
+          }
+        }
+      }
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    return times;
+  });
+};
 
 for (const { port, label } of servers) {
   const app = `http://localhost:${port}/app`;
@@ -35,6 +55,24 @@ for (const { port, label } of servers) {
       expect(await isSameDocument(page)).toBe(true);
     });
 
+    test("returns keyboard focus to the link that opened the modal on Back", async ({ page, browserName }) => {
+      await page.goto(`${app}/photos`);
+      const opener = page.locator("#photo-harbor");
+      await page.waitForFunction(() => window.playgroundRouter !== undefined);
+      // WebKit's default Tab order skips plain links. Make this one a Tab stop for the keyboard test.
+      if (browserName === "webkit") {
+        await opener.evaluate((link) => link.setAttribute("tabindex", "0"));
+      }
+      await page.locator("#photo-dunes").focus();
+      await page.keyboard.press("Tab");
+      await expect(opener).toBeFocused();
+      await page.keyboard.press("Enter");
+      await page.locator("#close-photo").focus();
+      await page.goBack();
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      await expect(opener).toBeFocused();
+    });
+
     test("opens a modal's address on its own as a page", async ({ page }) => {
       await page.goto(`${app}/photos/dunes`);
       await expect(page.locator("#title")).toHaveText("Photo dunes");
@@ -58,15 +96,32 @@ for (const { port, label } of servers) {
       await expect(page.locator("#sidebar-users")).toHaveText("3 users");
     });
 
-    test("shows a route's pending component while its load runs", async ({ page }) => {
+    test("skips the skeleton for a fast load", async ({ page }) => {
       await page.goto(`${app}/`);
       await expect(page.locator("#title")).toHaveText("Home");
       await holdData(page);
-      await page.locator("#link-data").click();
+      const times = await watchSkeleton(page);
+      await page.evaluate(() => {
+        document.querySelector<HTMLElement>("#link-data")?.click();
+        setTimeout(() => window.releaseData?.(), 80);
+      });
+      await expect(page.locator("#data-value")).toHaveText("The data of 1");
+      expect(await times.jsonValue()).toEqual([]);
+    });
+
+    test("keeps a slow route's skeleton visible for the minimum even when its load finishes", async ({ page }) => {
+      await page.goto(`${app}/`);
+      await expect(page.locator("#title")).toHaveText("Home");
+      await holdData(page);
+      const times = await watchSkeleton(page);
+      await page.locator("#link-data").click(HELD);
       await expect(page.locator("#data-pending")).toHaveText("Loading the data…");
       await releaseData(page);
       await expect(page.locator("#data-value")).toHaveText("The data of 1");
       await expect(page.locator("#data-pending")).toHaveCount(0);
+      const changes = await times.jsonValue();
+      expect(changes).toHaveLength(2);
+      expect(Number(changes[1]) - Number(changes[0])).toBeGreaterThanOrEqual(400);
     });
   });
 }

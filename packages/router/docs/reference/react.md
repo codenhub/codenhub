@@ -49,7 +49,7 @@ Renders the active child of the route whose component renders it, or nothing whe
 ### RouterProvider
 
 ```ts
-export declare function RouterProvider({ router, errorComponent, pendingComponent, announce, nonce, children, }: RouterProviderProps): ReactNode;
+export declare function RouterProvider({ router, errorComponent, pendingComponent, pendingMs, pendingMinMs, announce, nonce, children, }: RouterProviderProps): ReactNode;
 ```
 
 Starts the router and renders its active route chain, from the root route's component down, each layout rendering the next level with `<Outlet />`, or renders `children` instead. Renders nothing when no route matches.
@@ -398,6 +398,8 @@ export interface RouterProviderProps {
     readonly router: AnyRouter;
     readonly errorComponent?: ComponentType<RouteErrorProps> | undefined;
     readonly pendingComponent?: ComponentType | undefined;
+    readonly pendingMs?: number | undefined;
+    readonly pendingMinMs?: number | undefined;
     readonly announce?: false | ((state: RouterState) => string) | undefined;
     readonly nonce?: string | undefined;
     readonly children?: ReactNode;
@@ -447,6 +449,26 @@ readonly pendingComponent?: ComponentType | undefined;
 ```
 
 Rendered while nothing is on screen yet: on the first load, while its guards run, and while the route tree suspends with no route `pendingComponent` closer.
+
+#### RouterProviderProps › pendingMinMs
+
+```ts
+readonly pendingMinMs?: number | undefined;
+```
+
+Minimum milliseconds a `pendingComponent` stays on screen once shown, for the provider and routes without their own `pendingMinMs`. Set to `0` for no minimum.
+
+**Default** — `400`
+
+#### RouterProviderProps › pendingMs
+
+```ts
+readonly pendingMs?: number | undefined;
+```
+
+Milliseconds to wait before showing a `pendingComponent`, for the provider and routes without their own `pendingMs`. Set to `0` to show it at once.
+
+**Default** — `300`
 
 #### RouterProviderProps › router
 

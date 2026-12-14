@@ -25,7 +25,7 @@ function NotesLayout() {
 
 When no route matches the current URL, `RouterProvider` renders nothing. In practice that's rare: the router leaves a URL no route matches to the browser, which loads it from the server, and a `/*` route catches the rest (see [Routes](routes.md#pages-that-do-not-exist)). Unmounting `RouterProvider` stops the router: link clicks go back to being ordinary page loads.
 
-`RouterProvider` takes a few more props, each covered below: `pendingComponent` and `errorComponent` for the whole app, `announce` for screen readers, `nonce` for [server rendering](server.md), and `children` to render something other than the route tree, such as a page with a [modal](#modals) over it.
+`RouterProvider` takes a few more props, each covered below. `pendingComponent`, `pendingMs`, `pendingMinMs`, and `errorComponent` apply to the whole app. Use `announce` for screen readers, `nonce` for [server rendering](server.md), and `children` to render something other than the route tree, such as a page with a [modal](#modals) over it.
 
 ## Reading the route
 
@@ -203,7 +203,7 @@ For a change made by a form, a route [`action`](forms.md) does the reloading for
 
 The router renders each navigation in a [transition](https://react.dev/reference/react/startTransition). While the next page's code loads, or a promise it reads with `use()` waits, the page on screen stays, and the browser shows its own loading indicator, as it does for a page loaded from the server. A navigation that keeps the same path, routes, and data, such as a filter bound to the URL, renders at once instead: nothing in it can suspend, and in a transition a controlled input bound to the URL would lose its caret and the characters typed while it rendered.
 
-To show the new page at once with a placeholder where it waits, give its route a `pendingComponent`. It shows in place of the route while the route suspends, as long as the route is new on screen; a route already showing keeps its content until the next one is ready:
+Give a route a `pendingComponent` to show a placeholder if the wait takes long enough for someone to notice.
 
 ```tsx
 route("/:id", {
@@ -213,13 +213,20 @@ route("/:id", {
 });
 ```
 
-Coming from another page, such as the list, the skeleton shows at once. Going from one note to another keeps the same route on screen, so the current note stays until the next one is ready; to show the skeleton there too, read the data in a child component wrapped in your own `<Suspense key={params.id}>`.
+Coming from the list, a note that loads in 80 ms replaces the list directly. Two settings keep the skeleton from flashing on screen.
 
-The first page has nothing to keep on screen. `RouterProvider`'s own `pendingComponent` shows while its guards run, and while the routes suspend with no route `pendingComponent` closer:
+- `pendingMs` defaults to **300 ms**. The list stays on screen for that long while the note suspends. Set it to `0` to show the skeleton at once.
+- `pendingMinMs` defaults to **400 ms**. Once the skeleton appears, it stays for at least that long, even if the note is ready a moment later. Set it to `0` to show the note as soon as it is ready.
+
+Set either time on `RouterProvider` for the whole app. A route can override either setting alongside its own `pendingComponent`, inheriting the other. Set both to `0` for an immediate placeholder with no minimum.
 
 ```tsx
-<RouterProvider router={router} pendingComponent={Spinner} />
+<RouterProvider router={router} pendingComponent={Spinner} pendingMs={300} pendingMinMs={400} />
 ```
+
+On the first page, the waiting slot stays empty until the delay passes. The provider's own `pendingComponent` covers first-page guards and a suspending route tree with no closer placeholder. [Server rendering](server.md) streams the placeholder and content as they become available. Hydration keeps the server's HTML in place without starting these timers.
+
+Going from one note to another keeps the same route on screen, so the current note stays until the next one is ready. To show a skeleton there too, read the data in a child component wrapped in your own `<Suspense key={params.id}>`.
 
 A slot rendered by a [named outlet](#named-outlets) is covered by its route's `errorComponent`, not by its `pendingComponent`, so a sidebar slot that suspends waits inside the layout's boundary.
 
@@ -270,6 +277,7 @@ A navigation finishes only once the new page has rendered. Only then does the br
 
 - A new page scrolls to the top, or to the element its `#fragment` names. Back and forward restore the position the user left.
 - Focus moves to the start of the document, or to an element with `autofocus`, so keyboard users start from the top of the new page.
+- When Back closes a [modal](#modals), focus returns to the element that had focus when it opened, if that element can still take focus.
 - A navigation that stays on the same path, such as a filter writing `?q=` as the user types, keeps the scroll position and focus, so the input being typed in stays focused.
 
 The browser does this for the document only. An element that scrolls on its own, such as a note list in an `overflow: auto` sidebar, gets the same treatment from `useScrollRestoration(id)`, whose ref you put on the element:
@@ -343,7 +351,9 @@ Without a background, the first `<Routes>` renders the current page, and the sec
 const routes = [route("/", { component: Layout, children: (route) => [/* ... */] }), route("/notes/:id/preview", { component: NotePreview })];
 ```
 
-Hooks inside each `<Routes>` read that tree's chain, so the page behind keeps its params and data. The preview can check `useRouterState().background` to draw itself as a dialog over a page, or as a page of its own when opened directly. Closing it is a Back navigation, such as `history.back()`. A link inside the modal with `background` keeps the same page behind. The pattern is the `background` option rather than history state the app builds, because a location holds a `URL`, which history entries cannot store.
+Hooks inside each `<Routes>` read that tree's chain, so the page behind keeps its params and data. The preview can check `useRouterState().background` to draw itself as a dialog over a page, or as a page of its own when opened directly. A link inside the modal with `background` keeps the same page behind. The pattern is the `background` option rather than history state the app builds, because a location holds a `URL`, which history entries cannot store.
+
+Close the preview with Back, for example by calling `history.back()`. When Back reaches the background entry, the router returns focus to the element that had it when the preview opened, usually the Preview link. That lets a keyboard user tab to the next note. If the link was removed, can no longer take focus, or the document reloaded, the [usual focus behavior](#scroll-focus-and-announcements) applies.
 
 ## When a page fails
 

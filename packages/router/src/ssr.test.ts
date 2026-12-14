@@ -135,6 +135,33 @@ const text = (element: HTMLElement): string => {
 };
 
 describe("server rendering, then hydration", () => {
+  it("keeps the streamed skeleton through hydration and reveals the server content without a client timer", async () => {
+    const gate = Promise.withResolvers<string>();
+    const routes = [
+      route("/", {
+        pendingComponent: () => createElement("p", null, "loading notes"),
+        pendingMs: 60_000,
+        pendingMinMs: 60_000,
+        load: () => gate.promise,
+        component: () => createElement("h1", null, use(useRouterState().matches[0]?.data as Promise<string>)),
+      }),
+    ];
+    const url = "https://app.test/";
+    const rendered = await serve(routes, url);
+    const container = insert(rendered.shell);
+    const skeleton = container.querySelector("p");
+    expect(skeleton?.textContent).toBe("loading notes");
+    const recoverable = await hydrate(container, clientRouter(routes, url));
+    expect(container.querySelector("p")).toBe(skeleton);
+    gate.resolve("Notes");
+    const late = await rendered.rest();
+    await act(async () => {
+      insert(late);
+    });
+    await vi.waitFor(() => expect(container.querySelector("h1")?.textContent).toBe("Notes"));
+    expect(recoverable).not.toHaveBeenCalled();
+  });
+
   // A layout whose title streams in late, around a user page whose data settles at once and whose guard, in the
   // browser, never answers: if the browser ran it, the page would stay hidden.
   const usersApp = (spies: Calls, title: Promise<{ title: string }>, browser: boolean): readonly AnyRoute[] => {

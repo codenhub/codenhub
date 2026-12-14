@@ -2471,6 +2471,55 @@ describe("selective invalidation", () => {
 });
 
 describe("modal routes", () => {
+  it("returns focus after rendering the background, including after visiting a second modal", async () => {
+    const { router, navigation, start } = setup();
+    start();
+    const opener = document.createElement("button");
+    const close = document.createElement("button");
+    document.body.append(opener, close);
+    stops.push(
+      () => opener.remove(),
+      () => close.remove(),
+    );
+    opener.focus();
+    await router.navigate("/users", { background: true });
+    close.focus();
+    await router.navigate("/users/:id", { params: { id: "1" }, background: true });
+    await navigation.back().finished;
+    expect(document.activeElement).toBe(close);
+    let beforeRender: Element | null = null;
+    router.subscribe(async (state) => {
+      if (state.location?.pathname === "/") {
+        await Promise.resolve();
+        beforeRender = document.activeElement;
+        close.remove();
+      }
+    });
+    await navigation.back().finished;
+    expect(beforeRender).toBe(close);
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it("does not restore focus on an ordinary Back or a different entry with the background's URL", async () => {
+    const { router, navigation, start } = setup();
+    start();
+    const opener = document.createElement("button");
+    document.body.append(opener);
+    stops.push(() => opener.remove());
+    opener.focus();
+    await router.navigate("/users");
+    opener.blur();
+    await navigation.back().finished;
+    expect(document.activeElement).toBe(document.body);
+    await router.navigate("/users");
+    await router.navigate("/");
+    opener.focus();
+    await router.navigate("/users", { background: true });
+    opener.blur();
+    await navigation.traverseTo(navigation.entries()[0]?.key ?? "").finished;
+    expect(document.activeElement).toBe(document.body);
+  });
+
   it("holds an in-flight background through another modal and returns to it on Back", async () => {
     const pending = Promise.withResolvers<number>();
     const load = vi.fn(() => pending.promise);

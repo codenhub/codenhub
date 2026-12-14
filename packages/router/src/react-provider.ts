@@ -2,6 +2,7 @@
 // pending and error fallbacks, the route announcer, and the scripts that carry a server render to the browser.
 import {
   Component,
+  createContext,
   createElement,
   Fragment,
   startTransition,
@@ -107,6 +108,71 @@ const memo = <K extends WeakKey, V>(map: WeakMap<K, V>, key: K, create: () => V)
 const elements = new WeakMap<ComponentType, ReactElement>();
 const elementOf = (component: ComponentType): ReactElement => memo(elements, component, () => createElement(component));
 
+interface PendingClock {
+  delay?: Promise<void>;
+  minimum?: Promise<void>;
+}
+
+interface Timing extends Pick<RouterProviderProps, "pendingMs" | "pendingMinMs"> {
+  readonly transition?: PendingClock | undefined;
+}
+
+const TimingContext = /* @__PURE__ */ createContext<Timing>({});
+const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+interface PendingProps {
+  readonly match?: RouteMatch;
+  readonly component: ComponentType;
+  readonly guarding?: boolean;
+  readonly children?: ReactNode;
+}
+
+function Placeholder({
+  clock,
+  timing,
+  component,
+}: {
+  readonly clock: PendingClock;
+  readonly timing: Timing;
+  readonly component: ComponentType;
+}): ReactNode {
+  const server = useSyncExternalStore(subscribeNothing, onClient, onServer);
+  const { pendingMs = 300, pendingMinMs = 400, transition } = timing;
+  // React discards a suspended mount on retry. Keep the delay with the transition so retries and enclosing
+  // fallbacks wait for the same timer, started by the closest route that suspended.
+  const start = transition ?? clock;
+  if (!server && (start.delay || pendingMs > 0)) {
+    use((start.delay ??= wait(pendingMs)));
+  }
+  useLayoutEffect(() => {
+    if (pendingMinMs > 0) {
+      clock.minimum ??= wait(pendingMinMs);
+    }
+  }, [clock, pendingMinMs]);
+  return elementOf(component);
+}
+
+// Retry the content only once the placeholder's minimum, measured from its commit, has passed.
+function Content({ clock, children }: { readonly clock: PendingClock; readonly children?: ReactNode }): ReactNode {
+  if (clock.minimum) {
+    use(clock.minimum);
+  }
+  return children;
+}
+
+function PendingBoundary({ match, component, guarding, children }: PendingProps): ReactNode {
+  const defaults = useContext(TimingContext);
+  const { pendingMs = defaults.pendingMs, pendingMinMs = defaults.pendingMinMs } = match?.route.options ?? {};
+  const [clock] = useState<PendingClock>({});
+  const timing = { pendingMs, pendingMinMs, transition: defaults.transition };
+  const placeholder = createElement(Placeholder, { clock, timing, component });
+  // During a transition let the delay suspend the navigation itself, keeping the previous page. On the first
+  // page catch it here so only this slot is empty, even when a parent has its own pending component.
+  const fallback =
+    match && defaults.transition ? placeholder : createElement(Suspense, { fallback: null }, placeholder);
+  return createElement(Suspense, { fallback }, guarding ? fallback : createElement(Content, { clock }, children));
+}
+
 // A level's element inside its pending fallback, then its error boundary, so the boundary also catches what
 // the fallback throws.
 const withFallbacks = (
@@ -123,7 +189,7 @@ const withFallbacks = (
     const level = getInternals(router)
       .table.levelsOf(match.pattern)
       .find((level) => level.route === match.route);
-    suspended = createElement(Suspense, { key: level?.id, fallback: elementOf(pendingComponent) }, element);
+    suspended = createElement(PendingBoundary, { key: level?.id, match, component: pendingComponent }, element);
   }
   return errorComponent
     ? createElement(RouteErrorBoundary, { router, location, fallback: errorComponent }, suspended)
@@ -183,6 +249,7 @@ interface PendingRender {
 interface Followed {
   readonly router: AnyRouter;
   readonly state: RouterState;
+  readonly transition?: PendingClock | undefined;
 }
 
 // What the router shows while a navigation is under way, rendered at once over the page on screen.
@@ -224,7 +291,7 @@ const isOverlayOnly = (before: RouterState, after: RouterState): boolean =>
  * data, such as of a search value nothing loads from, renders at once instead, as does a navigation starting or being
  * blocked, which shows over the page on screen and never renders a page that is still loading.
  */
-const useFollowedState = (router: AnyRouter): RouterState => {
+const useFollowedState = (router: AnyRouter): Omit<Followed, "router"> => {
   const [shown, setShown] = useState<Followed>(() => ({ router, state: router.getState() }));
   const page = shown.router === router ? shown.state : router.getState();
   // Cleared by the transition that renders the next page, so pending clears in the same commit as the page shows,
@@ -262,7 +329,7 @@ const useFollowedState = (router: AnyRouter): RouterState => {
         }
         startTransition(() => {
           tagTransition(kind);
-          setShown({ router, state: next });
+          setShown({ router, state: next, transition: committed.current.matches.length ? {} : undefined });
           setOverlay(null);
         });
       });
@@ -293,7 +360,7 @@ const useFollowedState = (router: AnyRouter): RouterState => {
     // Per render of a notification, not per state: a reload can commit the state already on screen.
   }, [shown, page]);
 
-  return state;
+  return { state, transition: shown.router === router ? shown.transition : undefined };
 };
 
 // The segments of a pathname as links compare them: each decoded on its own, without a trailing slash.
@@ -474,11 +541,14 @@ export function RouterProvider({
   router,
   errorComponent,
   pendingComponent,
+  pendingMs,
+  pendingMinMs,
   announce,
   nonce,
   children,
 }: RouterProviderProps): ReactNode {
-  const state = useFollowedState(router);
+  const { state, transition } = useFollowedState(router);
+  const timing = useMemo(() => ({ pendingMs, pendingMinMs, transition }), [pendingMs, pendingMinMs, transition]);
   const [paths] = useState(createPendingPaths);
   const pendingPathname = state.pending?.location.url.pathname ?? null;
   useLayoutEffect(() => paths.set(pendingPathname), [paths, pendingPathname]);
@@ -491,9 +561,14 @@ export function RouterProvider({
   const content = children === undefined ? createElement(Routes) : children;
   let tree: ReactNode = content;
   if (pendingComponent) {
-    const fallback = elementOf(pendingComponent);
-    // Nothing on screen yet while the first page's guards run.
-    tree = createElement(Suspense, { fallback }, state.matches.length === 0 && state.pending ? fallback : content);
+    tree = createElement(
+      PendingBoundary,
+      {
+        component: pendingComponent,
+        guarding: state.matches.length === 0 && !!state.pending,
+      },
+      content,
+    );
   }
   if (errorComponent) {
     tree = createElement(RouteErrorBoundary, { router, location: state.location, fallback: errorComponent }, tree);
@@ -516,10 +591,14 @@ export function RouterProvider({
             PathnameContext,
             { value: state.location?.url.pathname ?? null },
             createElement(
-              PendingPathContext,
-              { value: paths },
-              tree,
-              announce === false ? null : createElement(Announcer, { state, announce }),
+              TimingContext,
+              { value: timing },
+              createElement(
+                PendingPathContext,
+                { value: paths },
+                tree,
+                announce === false ? null : createElement(Announcer, { state, announce }),
+              ),
             ),
           ),
         ),
