@@ -152,12 +152,13 @@ export class Claims {
    * source reads the file.
    */
   mentions(file: string, text: string): Shown {
-    return this.isMentioning && !isOwnOutput(text) && !this.#isOwnFile(file)
+    return this.isMentioning && !isOwnOutput(text) && !this.isOwnFile(file)
       ? { classes: new Set(), names: mentionsIn(text), patterns: [] }
       : NOTHING;
   }
 
-  #isOwnFile(file: string): boolean {
+  /** Whether `file` is a `css()` source's own stylesheet. */
+  isOwnFile(file: string): boolean {
     this.#ownFiles ??= new Set(
       this.sources.flatMap((source) => {
         const own = stylesheetOf(source)?.file;
@@ -204,7 +205,7 @@ export class Claims {
       names.add(`[${attribute.toLowerCase()}`);
     }
 
-    if (this.isMentioning && !this.#isOwnFile(file)) {
+    if (this.isMentioning && !this.isOwnFile(file)) {
       mentionsIn(text, names);
     }
 

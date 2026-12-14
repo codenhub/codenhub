@@ -12,6 +12,7 @@ import {
   purgeWithin,
   serialize,
   unclosedBlockLines,
+  unescapeIdent,
 } from "../tree.ts";
 import type { UnreferencedKind } from "../unreferenced.ts";
 import type { Paths } from "./paths.ts";
@@ -213,7 +214,8 @@ export function stylesheet(file: string, resolved: string, readText: () => strin
     compose(name) {
       original ??= parse(tree === undefined ? readText() : text);
 
-      return rulesNaming(original, name);
+      // `@compose w-1\/2` and `@compose w-1/2` name the same class.
+      return rulesNaming(original, unescapeIdent(name));
     },
   };
 

@@ -31,7 +31,8 @@ export interface CssOptions {
  * The file is read the first time it is needed, and again after the plugins see it change. The
  * command and the plugins expand each `@compose` in it from the configuration's sources; read
  * directly, a stylesheet that holds one fails. It composes its own classes too: for `@compose`,
- * a class is every rule of the whole file whose selector names it outside `:not()`.
+ * a class is every rule of the whole file whose selector names it outside `:not()`, and every rule
+ * inside an `@scope` whose root names it.
  *
  * With `options.text`, that text is the stylesheet, and the file is never read: it need not exist,
  * and still names the source, the imports it replaces, and where its relative paths start.

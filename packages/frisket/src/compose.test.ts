@@ -146,6 +146,10 @@ describe("css(file): compose", () => {
     );
   });
 
+  it("matches a class @compose names escaped, as it is written in a selector", () => {
+    expect(compose(String.raw`.w-1\/2{width:50%}`, String.raw`w-1\/2`)).toBe("&{width:50%}");
+  });
+
   it.each([
     [".card:not(.btn){padding:1rem}"],
     [".card .link{color:red}"],

@@ -268,7 +268,7 @@ export class ProjectScan {
   async #withComposed(file: string, text: string, shown: Shown): Promise<Shown> {
     const { claims } = this.#options;
 
-    if (!claims.isMentioning || !STYLESHEET.test(file) || !hasCompose(text)) {
+    if (!claims.isMentioning || !STYLESHEET.test(file) || claims.isOwnFile(file) || !hasCompose(text)) {
       return shown;
     }
 

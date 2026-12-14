@@ -31,6 +31,8 @@ A project on Bootstrap, or on a stylesheet of its own, lists it as a source and 
 
 ```js
 // frisket.config.js
+import { css } from "frisket";
+
 export default { sources: [css("node_modules/bootstrap/dist/css/bootstrap.css")] };
 ```
 
