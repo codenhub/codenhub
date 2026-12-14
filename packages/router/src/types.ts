@@ -168,8 +168,8 @@ export interface ParentRoute {
  *   route: RouteBuilderFor<{ pattern: "/orgs/:org"; data: Promise<Org> }>,
  * ) => [route("/projects/:id", { load: ({ params, parent }) => getProject(params.org, params.id, parent) })];
  *
- * // routes.ts
- * route("/orgs/:org", { load: ({ params }) => getOrg(params.org) }, orgRoutes);
+ * // routes.ts: through an arrow, so TypeScript types the parent's `load` before checking `orgRoutes`.
+ * route("/orgs/:org", { load: ({ params }) => getOrg(params.org) }, (route) => orgRoutes(route));
  * ```
  */
 export type RouteBuilderFor<Parent extends ParentRoute> = RouteBuilder<
