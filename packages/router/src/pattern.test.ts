@@ -122,6 +122,7 @@ describe("buildPathname", () => {
       { id: Number.POSITIVE_INFINITY },
       'the param "id" is not a string, a finite number, or a value with toJSON()',
     ],
+    ["/users/:id", { id: null }, 'the param "id" is not a string, a finite number, or a value with toJSON()'],
     ["/users/:id", { id: "." }, 'the param "id" is a dot segment'],
     ["/users/:id", { id: ".." }, 'the param "id" is a dot segment'],
   ])("rejects %j with %j: %s", (pattern, params, reason) => {

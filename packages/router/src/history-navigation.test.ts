@@ -677,3 +677,35 @@ it("reconciles the mirror when a persisted page returns to the same entry", asyn
   window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
   expect(navigation.entries().at(-1)?.key).toBe(latest);
 });
+
+it.each([
+  ["no event, as in Firefox", false],
+  ["a popstate matching the current entry, as in Chromium and WebKit", true],
+])("does not await a section link to the current URL, which fires %s", async (_, fires) => {
+  const navigation = await fresh();
+  const events: NavigateEvent[] = [];
+  listen(navigation, (event) => {
+    events.push(event);
+    if (!event.hashChange) {
+      event.intercept();
+    }
+  });
+  const section = document.createElement("a");
+  section.href = "#bio";
+  document.body.append(section);
+  click(section);
+  pop({ url: "/#bio", state: null });
+  const bio = snapshot();
+  click(section);
+  if (fires) {
+    pop(bio);
+  }
+  await navigation.navigate("/next").finished;
+  pop(bio);
+  expect(events.at(-1)?.navigationType).toBe("traverse");
+  expect(navigation.entries().map((entry) => entry.url)).toEqual([
+    "http://localhost:3000/",
+    "http://localhost:3000/#bio",
+    "http://localhost:3000/next",
+  ]);
+});

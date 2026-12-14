@@ -114,7 +114,7 @@ const reviveError = (record: unknown): Error => {
   if (record.notFound === true && name === "NotFound") {
     return new NotFound();
   }
-  if (name === "RouterError" && typeof message === "string" && typeof code === "string" && code in CODES) {
+  if (name === "RouterError" && typeof message === "string" && typeof code === "string" && Object.hasOwn(CODES, code)) {
     return new RouterError(code as RouterErrorCode, message);
   }
   return new Error(typeof message === "string" ? message : GENERIC_MESSAGE);

@@ -133,7 +133,7 @@ export function buildPathname(
         ? ""
         : (type === "number" && Number.isFinite(value)) || type === "bigint" || type === "boolean"
           ? String(value)
-          : type === "object" && typeof (value as { toJSON?: unknown }).toJSON === "function"
+          : type === "object" && typeof (value as { toJSON?: unknown } | null)?.toJSON === "function"
             ? (value as { toJSON: () => unknown }).toJSON()
             : value;
     if (typeof text !== "string") {

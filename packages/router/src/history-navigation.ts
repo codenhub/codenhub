@@ -240,8 +240,9 @@ class HistoryNavigation extends NavigationBase {
     if (!event || this.hash) {
       return false;
     }
-    // Leave path-mode section links to the browser for native anchor scrolling.
-    this.fragment = url;
+    // Leave path-mode section links to the browser for native anchor scrolling. A link to the fragment already
+    // shown may fire no event, so it is not awaited.
+    this.fragment = url === this.currentEntry.url ? null : url;
     return true;
   }
 

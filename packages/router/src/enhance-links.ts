@@ -33,12 +33,13 @@ export function enhanceLinks(router: AnyRouter, root?: ParentNode & Node): () =>
   };
 
   // Once per href per link, so pointing at a link again does not run its routes' preloads again.
-  const preloaded = new WeakMap<Element, string>();
+  const preloaded = new WeakMap<Element, Set<string>>();
   const preload = (anchor: Element): void => {
     const href = anchor.getAttribute("href");
     const url = appUrlOfLink(anchor);
-    if (href !== null && url !== null && preloaded.get(anchor) !== href) {
-      preloaded.set(anchor, href);
+    const seen = preloaded.get(anchor) ?? new Set();
+    if (href !== null && url !== null && !seen.has(href)) {
+      preloaded.set(anchor, seen.add(href));
       router.preload(url);
     }
   };
@@ -107,7 +108,7 @@ export function enhanceLinks(router: AnyRouter, root?: ParentNode & Node): () =>
     for (const anchor of links) {
       const href = anchor.getAttribute("href");
       // A link already preloaded for its href, such as by a focus, has nothing left to watch for.
-      if (href === null || anchor.getAttribute("data-preload") !== "viewport" || preloaded.get(anchor) === href) {
+      if (href === null || anchor.getAttribute("data-preload") !== "viewport" || preloaded.get(anchor)?.has(href)) {
         continue;
       }
       seen.add(anchor);

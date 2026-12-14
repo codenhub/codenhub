@@ -205,10 +205,12 @@ export function createInspector(): Inspector {
         return;
       }
       const event = { ...init, time: now() } as InspectEvent;
-      // A snapshot, so a listener added while this event is emitted waits for the next one.
+      // A snapshot, so a listener added while this event is emitted waits for the next one; one removed is skipped.
       for (const listener of Array.from(listeners)) {
         try {
-          listener(event);
+          if (listeners.has(listener)) {
+            listener(event);
+          }
         } catch (error) {
           report(error);
         }

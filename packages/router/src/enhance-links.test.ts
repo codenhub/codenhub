@@ -147,6 +147,10 @@ describe("enhanceLinks", () => {
     anchor?.setAttribute("href", "/users/3");
     anchor?.dispatchEvent(new Event("touchstart", { bubbles: true }));
     expect(preloaded()).toEqual(["https://app.test/users/2", "https://app.test/users/3"]);
+    // Once per link and URL, as the React Link does, even after the href changed back.
+    anchor?.setAttribute("href", "/users/2");
+    anchor?.dispatchEvent(new Event("touchstart", { bubbles: true }));
+    expect(preloaded()).toHaveLength(2);
   });
 
   it("drops a delayed hover when the link is removed or stops preloading on intent", async () => {

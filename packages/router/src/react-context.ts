@@ -1,6 +1,7 @@
 // The React contexts the provider sets, and the readers that fail with `router.missing_provider` outside it. Split
 // so a component re-renders only for what it reads: the router never changes, the state changes per navigation, and
-// links read only the pathnames.
+// links read only the pathnames, except one that sets `search`, a function `params`, or `matchSearch`, which reads
+// the state.
 import { createContext, useContext } from "react";
 
 import { RouterError } from "./errors";

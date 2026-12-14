@@ -24,8 +24,8 @@ import type { RouterState } from "./types";
 // `tracking.ts` is another package's work; the codec only needs its read-set encoding.
 vi.mock("./tracking", () => ({
   encodeReads: (reads: ReadSet) => ({
-    params: reads.params === "all" ? "all" : [...reads.params].sort(),
-    search: reads.search === "all" ? "all" : [...reads.search].sort(),
+    params: reads.params === "all" ? "all" : [...reads.params],
+    search: reads.search === "all" ? "all" : [...reads.search],
     location: reads.location,
   }),
 }));
@@ -442,6 +442,13 @@ describe("error records", () => {
     ) as { ok: false; error: unknown };
     expect(forged.error).toBeInstanceOf(Error);
     expect(forged.error).not.toBeInstanceOf(RouterError);
+    for (const code of ["toString", "__proto__", "constructor", "hasOwnProperty"]) {
+      const inherited = decodeOutcome(
+        { ok: false, error: { name: "RouterError", message: "x", code } },
+        jsonSerializer,
+      );
+      expect(inherited && !inherited.ok && inherited.error).not.toBeInstanceOf(RouterError);
+    }
     const malformed = decodeOutcome({ ok: false, error: null } as never, jsonSerializer) as {
       ok: false;
       error: unknown;
@@ -525,7 +532,7 @@ describe("stateEntry", () => {
       guards: [
         {
           route: 0,
-          reads: { params: ["a", "b"], search: "all", location: true },
+          reads: { params: ["b", "a"], search: "all", location: true },
         },
       ],
       slots: [
