@@ -60,7 +60,7 @@ const toRequest = async (request: IncomingMessage, url: URL): Promise<Request> =
 const server = createServer((request, response) => {
   let url: URL;
   try {
-    url = new URL(request.url ?? "/", `http://localhost:${PORT}`);
+    url = new URL(request.url ?? "/", `http://127.0.0.1:${PORT}`);
   } catch {
     response.statusCode = 400;
     response.setHeader("Content-Type", "text/plain; charset=utf-8");
@@ -87,7 +87,7 @@ const server = createServer((request, response) => {
   })();
 });
 
-server.listen(PORT, "localhost", () => {
+server.listen(PORT, "127.0.0.1", () => {
   // oxlint-disable-next-line no-console -- a dev server says where it listens, as Vite does
-  console.log(`Server-rendered playground: http://localhost:${PORT}${BASE}/ssr`);
+  console.log(`Server-rendered playground: http://127.0.0.1:${PORT}${BASE}/ssr`);
 });

@@ -7,7 +7,7 @@ export const servers = [
 ] as const;
 
 /** The server that renders the playground on the server, from source. */
-export const SSR_ORIGIN = "http://localhost:5189";
+export const SSR_ORIGIN = "http://127.0.0.1:5189";
 
 // In WebKit, Playwright's auto-waiting calls wait for a navigation the page cancelled until another one
 // finishes, so while a navigation is held the tests read and click through `evaluate`. See AGENTS.md.
