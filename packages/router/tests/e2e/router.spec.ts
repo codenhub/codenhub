@@ -1,27 +1,17 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 
-const servers = [
-  { port: 5187, label: "dev (live source)" },
-  { port: 5188, label: "debug (built output)" },
-];
-
-// In WebKit, Playwright's auto-waiting calls wait for a navigation the page cancelled until another one
-// finishes, so while a navigation is held the tests read and click through `evaluate`. See AGENTS.md.
-const HELD = { noWaitAfter: true } as const;
-const dialogText = (page: Page): Promise<string | null> =>
-  page.evaluate(() => document.querySelector("[role=alertdialog] p")?.textContent ?? null);
-const titleText = (page: Page): Promise<string | null> =>
-  page.evaluate(() => document.querySelector("#title")?.textContent ?? null);
-// WebKit 26.6 breaks the session history once a page cancels a traversal: the next back from script reloads
-// the page, and the next back from the browser skips an entry. See AGENTS.md.
-const WEBKIT_TRAVERSAL_BUG = "WebKit mishandles the history after a cancelled traversal.";
-const press = (page: Page, selector: string): Promise<void> =>
-  page.evaluate((target) => document.querySelector<HTMLElement>(target)?.click(), selector);
-
-// A value on `window` survives navigations the router intercepts and is gone after a full page load.
-const markDocument = (page: Page): Promise<void> =>
-  page.evaluate(() => void Object.assign(window, { routerTestMark: true }));
-const isSameDocument = (page: Page): Promise<boolean> => page.evaluate(() => "routerTestMark" in window);
+import {
+  dialogText,
+  HELD,
+  holdSlow,
+  isSameDocument,
+  markDocument,
+  press,
+  releaseSlow,
+  servers,
+  titleText,
+  WEBKIT_TRAVERSAL_BUG,
+} from "./helpers";
 
 for (const { port, label } of servers) {
   const origin = `http://localhost:${port}`;
@@ -148,35 +138,32 @@ for (const { port, label } of servers) {
       await link.scrollIntoViewIfNeeded();
       const scrolled = await page.evaluate(() => scrollY);
       expect(scrolled).toBeGreaterThan(0);
-      await page.evaluate(() => {
-        window.slowGate = new Promise((resolve) => {
-          window.releaseSlow = () => resolve(undefined);
-        });
-      });
+      await holdSlow(page);
       await link.focus();
       await link.click(HELD);
       await expect.poll(() => page.evaluate(() => location.pathname)).toBe("/app/slow");
       expect(await titleText(page)).toBe("Home");
-      await page.evaluate(() => window.releaseSlow?.());
+      await releaseSlow(page);
       await expect(page.locator("#title")).toHaveText("Slow page");
       await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
       expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
     });
 
-    test("tells the page where a navigation is going while its route loads", async ({ page }) => {
-      await page.evaluate(() => {
-        window.slowGate = new Promise((resolve) => {
-          window.releaseSlow = () => resolve(undefined);
-        });
-      });
+    test("tells the page and the link where a navigation is going while its route loads", async ({ page }) => {
+      const isLinkPending = () =>
+        page.evaluate(() => document.querySelector("#link-slow")?.hasAttribute("data-pending"));
+      await holdSlow(page);
       expect(await page.locator("#pending").count()).toBe(0);
+      expect(await isLinkPending()).toBe(false);
       await page.locator("#link-slow").click(HELD);
       await expect
         .poll(() => page.evaluate(() => document.querySelector("#pending")?.textContent))
         .toBe(" Loading /slow…");
-      await page.evaluate(() => window.releaseSlow?.());
+      expect(await isLinkPending()).toBe(true);
+      await releaseSlow(page);
       await expect(page.locator("#title")).toHaveText("Slow page");
       expect(await page.locator("#pending").count()).toBe(0);
+      expect(await isLinkPending()).toBe(false);
     });
 
     test("animates a navigation through React's <ViewTransition>, named by how it moved through the history", async ({
