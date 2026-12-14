@@ -405,7 +405,16 @@ Each navigation's transition is named after how it moved through the history: `n
   animation: 200ms ease-out both slide-in-left;
 }
 /* ...and the mirror image for .slide-forward, with your own @keyframes. */
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation-duration: 0s;
+  }
+}
 ```
+
+The browser runs view transitions even when the user asked for reduced motion, so turn the animations off there, as the last rule does; the page still changes.
 
 React renders navigations that overlap together, with the names of all of them, and a `<ViewTransition>` picks the first name it maps. So when the user clicks a link to a lazy page and presses Back before it loads, the page animates as `navigation-push`, not `navigation-back`. It is the price of not making anyone wait.
 
