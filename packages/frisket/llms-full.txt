@@ -1343,6 +1343,7 @@ Where the result differs from writing the classes in your markup, write the rule
 - **A selector that names the class twice.** `.btn + .btn` becomes `.btn-save + .btn-save`: a saved button after a plain `.btn` does not match it.
 - **Two classes that set the same property.** The class `@compose` names last wins, while in markup the rule later in the stylesheet wins. Name the classes in the order the stylesheet defines them.
 - **An `:is()` that loses its most specific selector.** `:is(.btn, #nav a)` weighs an id; its copy `:is(.btn-save)` weighs a class.
+- **A class a nested rule names.** `.btn { & + .btn { } }` becomes `.btn-save + .btn`: two saved buttons in a row do not match it.
 - **A rule in an unnamed `@layer { }`.** Its copy lands in a new layer of its own, after every layer declared so far.
 
 ## What a rule may hold
