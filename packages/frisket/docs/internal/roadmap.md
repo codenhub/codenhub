@@ -53,6 +53,7 @@ Sources already generate CSS, as `@codenhub/styles` writes its utilities through
 - **CSS modules judged by their importers**: `sources: ["src/**/*.module.css"]` lists every module, and each keeps the classes the files importing it read from it, as `styles.primary`. PurgeCSS 9.1 trims modules this way, and judging them by the whole project keeps one component's `ghost` for another's. [Trimming CSS](../../../../docs/specs/css-trim.md#css-modules) settles it.
 - **`frisket/browser`**: `build()` from text, with no Node.js, for a playground, as [CSS build](../../../../docs/specs/css-build.md#in-the-browser) settles. The playground page itself follows the release.
 - **Catching what a script adds, in `vite dev`**: when an element of the page matches a selector the trim removed, as Bootstrap's `.dropdown-menu.show` once the dropdown opens, the terminal names the selector and the `keep` entry that brings it back, on by default and off with `frisket(config, { guard: false })`, as [CSS build](../../../../docs/specs/css-build.md#catching-what-a-script-adds) settles. A trimmer that reads files cannot see a class a script adds, and until now the first sign was a broken page.
+- **`@compose` from a plain stylesheet**: a class in a `css(file)` stylesheet composes the rules of a class from another stylesheet listed in `sources`, as [Composing classes](../../../../docs/specs/css-compose.md#a-plain-stylesheet) settles.
 - **PostCSS 8.1 as the floor** of the PostCSS plugin, which does nothing on 8.0 ([#972](https://github.com/codenhub/codenhub/issues/972)).
 
 ## Toward 1.0
@@ -63,7 +64,7 @@ Sources already generate CSS, as `@codenhub/styles` writes its utilities through
 
 ## Later / Possible
 
-Nothing at present: the planned work all shipped in 0.6.0.
+- **`frisket/vite` on Vite 9** ([#949](https://github.com/codenhub/codenhub/issues/949)). Vite 8 warns that the alias option `customResolver`, which resolves a stylesheet listed by its path, goes away in Vite 9, and the plugin's own `resolveId` cannot replace it, since Vite resolves `@import` in CSS through aliases alone. The fix waits for a Vite 9 pre-release to show what replaces it, rather than guessing at an API that may still change.
 
 ## Not Planned
 

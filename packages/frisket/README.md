@@ -6,7 +6,7 @@ A package can also plug in as a _source_ that writes its CSS on demand, only for
 
 It is named after the frisket of a printing press, the sheet cut open only where the page should print: ink reaches only those parts, and only the CSS your classes use reaches your stylesheet.
 
-> [!WARNING] This package is experimental until 1.0. Until then, a minor release may change the configuration, the command, and how the plugins deliver CSS: which imports they replace, where a source's own stylesheet goes, and which files they read. `frisket/source`, the interface and helpers a package's source writes its rules with, stays experimental after 1.0 too.
+> [!WARNING] This package is experimental. Only the Vite plugin trimming the `@codenhub/styles` and `@codenhub/icons` sources runs in a shipped project, the sites in this repository. The command, the PostCSS plugin, `build()`, `frisket/browser`, and trimming a stylesheet listed with `css(file)` are tested against fixtures of each build tool and framework, but no project ships with them yet, so a minor release may still change how they are configured and how they deliver CSS. `frisket/source`, the interface and helpers a package's source writes its rules with, stays experimental after 1.0 too.
 
 ## Installation
 

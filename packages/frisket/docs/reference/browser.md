@@ -178,6 +178,29 @@ readonly text: string;
 
 The stylesheet's text.
 
+### Dropped
+
+```ts
+export interface Dropped {
+    readonly kind: UnreferencedKind;
+    readonly name: string;
+}
+```
+
+What a build left out, by kind and name, as `{ kind: "keyframes", name: "spin" }`.
+
+#### Dropped › kind
+
+```ts
+readonly kind: UnreferencedKind;
+```
+
+#### Dropped › name
+
+```ts
+readonly name: string;
+```
+
 ### DroppedSelector
 
 ```ts
@@ -391,18 +414,3 @@ export type UnreferencedKind = "property" | "keyframes" | "font-face";
 ```
 
 A kind of CSS `dropUnreferenced` can drop: `"property"` for custom properties and `@property` rules, `"keyframes"` for `@keyframes` rules, and `"font-face"` for `@font-face` rules.
-
-## Internal types
-
-### Dropped
-
-```ts
-interface Dropped {
-    readonly kind: UnreferencedKind;
-    readonly name: string;
-}
-```
-
-What a build left out, by kind and name, as `{ kind: "keyframes", name: "spin" }`.
-
-Not exported; declared in `src/unreferenced.ts`.
