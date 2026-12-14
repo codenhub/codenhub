@@ -35,7 +35,7 @@ npm install -D htmlparser2 css-select
 npx frisket check --pages "dist/**/*.html"
 ```
 
-If it lists `.article table` and says to keep `"table"`, open the page it names. If the table belongs there, add `"table"` to [`keep`](configuration.md#keep) and rebuild. If the check passes but the rule is still missing, look at the HTML on disk. A table a script inserts after the page loads needs `keep` too.
+If it lists `.article table` and says to keep `"table"`, open the page it names. If the table belongs there, add `"table"` to [`keep`](configuration.md#keep) and rebuild. If the check passes but the rule is still missing, look at the HTML on disk. A table a script inserts after the page loads needs `keep` too; under Vite, [the dev server names it](vite.md#catching-what-a-script-adds) when the script runs.
 
 ## A rule ships that nothing uses
 

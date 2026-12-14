@@ -1215,6 +1215,8 @@ interface DevServer {
   watching: (folder: string) => Promise<void>;
   // Waits until the server's watcher reports the file at `name` in the project written again with its own text.
   watchingFile: (name: string) => Promise<void>;
+  // Sends the server an event, as a page's `import.meta.hot.send` does.
+  send: (event: string, data: unknown) => void;
 }
 
 const WAIT = { timeout: 10_000, interval: 50 };
@@ -1337,7 +1339,9 @@ async function withDevServer(
 
     await waitFor((message) => message.type === "connected", 0);
     await watching(server.config.root);
-    await use({ server, messages, fetch: fetchText, load, waitFor, watching, watchingFile });
+    const send = (event: string, data: unknown): void => socket?.send(JSON.stringify({ type: "custom", event, data }));
+
+    await use({ server, messages, fetch: fetchText, load, waitFor, watching, watchingFile, send });
   } finally {
     socket?.close();
     await server.close();
@@ -1348,6 +1352,9 @@ async function withDevServer(
 function updates(message: HotMessage, url: string): boolean {
   return message.type === "update" && message.updates?.some((update) => update.path.split("?")[0] === url) === true;
 }
+
+// A module that takes its own updates, as a framework's component does, so a change to it updates in place.
+const VIEW = (markup: string) => `export const view = ${JSON.stringify(markup)};\nimport.meta.hot?.accept();\n`;
 
 // The URL the page loads `marks()`'s own module by, as the tag the plugin adds to every page names it: a script, which holds the CSS as text.
 const MARKS = "/@id/virtual:marks.css";
@@ -1361,8 +1368,6 @@ function updatesMarks(message: HotMessage): boolean {
 
 // A watcher can take seconds to report a change on a loaded machine.
 describe("frisket/vite: live update", { timeout: 40_000 }, () => {
-  // A module that takes its own updates, as a framework's component does, so a change to it updates in place.
-  const VIEW = (markup: string) => `export const view = ${JSON.stringify(markup)};\nimport.meta.hot?.accept();\n`;
   const SCRIPT_PAGE = {
     "index.html": PAGE(`<p>Hello</p>`),
     "main.js": `import "fixture-kit";\nimport "./view.js";\n`,
@@ -2040,6 +2045,162 @@ import "./view.js";
     } finally {
       await server.close();
     }
+  });
+});
+
+// A page that shows `.widget` only, so the trim drops `.gadget` and `.menu.show`.
+describe("frisket/vite: the guard", { timeout: 40_000 }, () => {
+  const FILES = {
+    "index.html": PAGE(`<p class="widget menu">Hi</p>`),
+    "main.js": `import "./widgets.css";\nimport "./style.css";\n`,
+    "widgets.css": ".widget{color:red}.gadget{color:blue}.menu.show{display:block}",
+    "style.css": "p{margin:0}",
+  };
+  const CONFIG: Config = { sources: [cssFile("widgets.css")] };
+  const GUARD = "/@id/__x00__virtual:frisket-guard";
+  const IMPORTS_GUARD = /import\s*["']\/@id\/__x00__virtual:frisket-guard["']/;
+
+  it("serves the page the selectors the trim removed, with the names that bring each back", async () => {
+    await writeFiles(FILES);
+    await withDevServer(async (dev) => {
+      await dev.load("/main.js");
+
+      const guard = await dev.fetch(GUARD);
+
+      expect(guard).toContain('"selector":".gadget"');
+      expect(guard).toContain('"selector":".menu.show","source":"widgets.css","missing":[".show"]');
+      expect(guard).not.toContain('"selector":".widget"');
+    }, CONFIG);
+  });
+
+  it("is loaded by every page, through the HTML and through each stylesheet a script imports", async () => {
+    await writeFiles(FILES);
+    await withDevServer(async (dev) => {
+      await dev.load("/main.js");
+
+      expect(await dev.fetch("/")).toContain(`<script type="module" src="${GUARD}"></script>`);
+      expect(await dev.fetch("/widgets.css")).toMatch(IMPORTS_GUARD);
+      expect(await dev.fetch("/style.css")).toMatch(IMPORTS_GUARD);
+    }, CONFIG);
+  });
+
+  it("is not loaded by a stylesheet imported as text or rendered on the server", async () => {
+    await writeFiles(FILES);
+    await withDevServer(async (dev) => {
+      expect(await dev.fetch("/style.css?inline")).not.toMatch(/frisket-guard/);
+      expect(await dev.fetch("/style.css?raw")).not.toMatch(/frisket-guard/);
+      expect((await dev.server.transformRequest("/style.css", { ssr: true }))?.code).not.toMatch(/frisket-guard/);
+    }, CONFIG);
+  });
+
+  it("prints a selector a page reports once, and nothing for one the server did not send", async () => {
+    await writeFiles(FILES);
+
+    const warnings: string[] = [];
+
+    await withDevServer(
+      async (dev) => {
+        await dev.load("/main.js");
+        await dev.fetch(GUARD);
+        dev.send("frisket:match", { source: "made up", selector: "body", page: "/" });
+        dev.send("frisket:match", { source: "widgets.css", selector: ".menu.show", page: "/docs" });
+        dev.send("frisket:match", { source: "widgets.css", selector: ".menu.show", page: "/docs" });
+        // Vite 8 warns of the deprecated `customResolver` too (#949).
+        const own = () => warnings.filter((warning) => warning.includes("frisket/vite:"));
+
+        await vi.waitFor(() => expect(own()).toHaveLength(1), WAIT);
+        // Long enough for a second line, which would be a bug, to arrive.
+        await delay(200);
+
+        expect(own()).toStrictEqual([
+          expect.stringContaining(
+            'frisket/vite: .menu.show (widgets.css) matched an element at /docs; add to keep: [".show"]',
+          ),
+        ]);
+        // A page loaded now, as on a reload, no longer tests it, and so warns of it no more.
+        expect(await dev.fetch(GUARD)).not.toContain('"selector":".menu.show"');
+        expect(await dev.fetch(GUARD)).toContain('"selector":".gadget"');
+      },
+      CONFIG,
+      // As Vite runs for a person: Vite 8 prints the page's warnings itself when it detects an AI agent.
+      { customLogger: collectingLogger(warnings), server: { host: "127.0.0.1", port: 0, forwardConsole: false } },
+    );
+  });
+
+  // Vite 8 prints the page's own warning, the same line, instead.
+  it.skipIf(viteMajor < 8)("prints nothing of its own when Vite prints the page's warnings", async () => {
+    await writeFiles(FILES);
+
+    const warnings: string[] = [];
+
+    await withDevServer(
+      async (dev) => {
+        await dev.load("/main.js");
+        await dev.fetch(GUARD);
+        dev.send("frisket:match", { source: "widgets.css", selector: ".menu.show", page: "/docs" });
+        await delay(200);
+
+        expect(warnings.filter((warning) => warning.includes("frisket/vite:"))).toStrictEqual([]);
+      },
+      CONFIG,
+      { customLogger: collectingLogger(warnings), server: { host: "127.0.0.1", port: 0, forwardConsole: true } },
+    );
+  });
+
+  it("is not served or loaded with guard: false", async () => {
+    await writeFiles(FILES);
+    await withDevServer(
+      async (dev) => {
+        await dev.load("/main.js");
+
+        expect(await dev.fetch("/")).not.toMatch(/frisket-guard/);
+        expect(await dev.fetch("/widgets.css")).not.toMatch(/frisket-guard/);
+        expect(await dev.fetch("/style.css")).not.toMatch(/frisket-guard/);
+      },
+      CONFIG,
+      { plugins: [frisket(CONFIG, { guard: false })] },
+    );
+  });
+
+  it("sends the page the selectors the trim removes after a file changes", async () => {
+    await writeFiles({ ...FILES, "main.js": `${FILES["main.js"]}import "./view.js";\n`, "view.js": VIEW("") });
+    await withDevServer(async (dev) => {
+      await dev.load("/main.js");
+
+      expect(await dev.fetch(GUARD)).toContain('"selector":".gadget"');
+
+      const from = dev.messages.length;
+
+      await writeFiles({ "view.js": VIEW(`<p class="gadget">Hi</p>`) });
+      await dev.waitFor(
+        (message) =>
+          message.type === "update" &&
+          message.updates?.some((update) => update.path.includes("virtual:frisket-guard")) === true,
+        from,
+      );
+
+      expect(await dev.fetch(GUARD)).not.toContain('"selector":".gadget"');
+    }, CONFIG);
+  });
+
+  it.each([
+    ["no object", "off", "the second argument must be an object"],
+    ["a guard that is not true or false", { guard: "false" }, 'guard must be true or false.*it is "false"'],
+  ])("fails when its options are %s", (_case, options, message) => {
+    expect(() => frisket(CONFIG, options as never)).toThrow(new RegExp(`^frisket/vite: ${message}`));
+  });
+
+  it("leaves a build without it", async () => {
+    await writeFiles(FILES);
+
+    const { css, html } = await build([cssFile("widgets.css")]);
+    const folder = path.join(project, "dist");
+    const scripts = (await readdir(folder, { recursive: true })).filter((name) => name.endsWith(".js"));
+    const js = await Promise.all(scripts.map((name) => readFile(path.join(folder, name), "utf8")));
+
+    expect(hasRuleFor(css, "widget")).toBe(true);
+    expect(scripts).not.toHaveLength(0);
+    expect([html, ...js].join("")).not.toMatch(/frisket|runGuard/);
   });
 });
 

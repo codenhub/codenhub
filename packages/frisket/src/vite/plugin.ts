@@ -17,6 +17,7 @@ import { keptLine } from "../savings.ts";
 import type { Config, Source } from "../source.ts";
 import { Builder, type OwnModule, type ReplacedImport, type Written } from "./builder.ts";
 import { LABEL, pluginError } from "./errors.ts";
+import { GUARD_EVENT, GUARD_MODULE, GuardLog, guardModuleOf } from "./guard.ts";
 import { sourceMap } from "./map.ts";
 import { createOutputFolder } from "./output.ts";
 
@@ -26,6 +27,8 @@ import { createOutputFolder } from "./output.ts";
    leaves its result kept this long once it settles: a change queued behind a
    long burst is never dropped while it is still running. */
 const CHANGE_KEPT_MS = 60_000;
+// A stylesheet Vite serves as text rather than as a module that injects it, which can import nothing.
+const CSS_AS_TEXT = /[?&](?:inline|raw|url|direct|worker|sharedworker)(?:[=&]|$)/;
 // Vite's test for a module it processes as CSS, which matches a Vue or Svelte style block by its `lang.css` query too.
 const CSS_REQUEST = /\.(?:css|less|sass|scss|styl|stylus|pcss|postcss|sss)(?:$|\?)/;
 
@@ -36,6 +39,16 @@ interface ModuleGraphOf<Module> {
   invalidateModule(module: Module, seen: Set<Module>, timestamp: number, isHmr: boolean): void;
 }
 
+/** What only the Vite plugin reads, beside the configuration every route shares. */
+export interface ViteOptions {
+  /**
+   * Whether `vite dev` watches each page for an element that matches a selector the trim removed,
+   * and prints the selector and the `keep` entry that brings it back. A build ships no part of it.
+   * Defaults to `true`.
+   */
+  readonly guard?: boolean;
+}
+
 /**
  * Returns a Vite plugin that writes the CSS of `config`'s sources for the
  * classes the project's files under Vite's `root`, and the files `content`
@@ -44,14 +57,20 @@ interface ModuleGraphOf<Module> {
  * served as the virtual module it names and linked from every HTML entry.
  * Each `@compose` in a stylesheet becomes the rules of the classes it names.
  *
+ * In `vite dev`, it also watches each page for an element that matches a selector the trim removed,
+ * as Bootstrap's `.dropdown-menu.show` once a script opens the dropdown, and prints the selector and
+ * the `keep` entry that brings it back. `options.guard: false` turns that off.
+ *
  * @throws Error when Node.js is older than 24, or when `config` lists no
- *   sources or a `content` that is not an array of non-empty strings. Vite's
+ *   sources or a `content` that is not an array of non-empty strings, or
+ *   when `options` is not an object or its `guard` is not a boolean. Vite's
  *   start or build fails instead for a `content` entry that matches no file, a
  *   file the plugin cannot read, a source that fails, or a stylesheet it cannot
  *   write; a stylesheet fails to load for a `@compose` it cannot expand.
  */
-export function frisket(config: Config): Plugin {
+export function frisket(config: Config, options: ViteOptions = {}): Plugin[] {
   const { sources, content, keep, languages, dropUnreferenced, report } = readOptions(LABEL, config);
+  const isGuarding = guardOption(options);
   const claims = new Claims(sources, {
     isMentioning: dropUnreferenced.size > 0,
     languages,
@@ -73,6 +92,8 @@ export function frisket(config: Config): Plugin {
   // Vite's root, as Vite names it and as the system resolves it.
   let root = { vite: "", real: "" };
   let isServe = false;
+  // What the dev server's pages have reported, so a page loaded later tests only the rest.
+  let guardLog = new GuardLog();
   let maps = false;
   let logger: Logger | undefined;
   // `vite preview` serves a finished build, so the plugin reads and writes nothing for it.
@@ -157,7 +178,7 @@ export function frisket(config: Config): Plugin {
     return builder;
   };
 
-  return {
+  const plugin: Plugin = {
     name: "frisket",
     config: {
       order: "post",
@@ -247,6 +268,7 @@ export function frisket(config: Config): Plugin {
         modules,
         claims,
         kinds: dropUnreferenced,
+        guard: isServe && isGuarding,
         ...(report !== undefined && { report: path.resolve(config.root, report) }),
         scan: new ProjectScan({
           label: LABEL,
@@ -265,11 +287,19 @@ export function frisket(config: Config): Plugin {
     resolveId(id) {
       const raw = id.replace(/^\//, "").replace(/^@id\//, "");
 
+      if (raw === GUARD_MODULE && isServe && isGuarding) {
+        return `\0${GUARD_MODULE}`;
+      }
+
       const own = modules.find(({ name, id }) => raw === name || raw === id);
 
       return own === undefined ? undefined : `\0${own.id}`;
     },
     load(id) {
+      if (id === `\0${GUARD_MODULE}`) {
+        return guardModuleOf(guardLog.unreported(started().guardEntries()));
+      }
+
       return id.startsWith("\0") && modules.some((own) => own.id === id.slice(1))
         ? started().moduleCss(id.slice(1))
         : undefined;
@@ -310,20 +340,30 @@ export function frisket(config: Config): Plugin {
        the server updates in place, and in a build as the asset emitted for it,
        which a policy refusing inline styles still loads. */
     transformIndexHtml(_html, context) {
-      return modules.map(({ id }): HtmlTagDescriptor => {
-        const asset = assets.get(id);
+      /* In dev, the guard, for a stylesheet only a `<link>` loads, by the URL a
+         stylesheet's import of it becomes, so the page runs it once. */
+      const guard: HtmlTagDescriptor[] =
+        context.server !== undefined && isGuarding
+          ? [{ tag: "script", attrs: { type: "module", src: `${base}@id/__x00__${GUARD_MODULE}` }, injectTo: "head" }]
+          : [];
 
-        if (context.server !== undefined) {
-          // `base` ends in "/", as Vite guarantees.
-          return { tag: "script", attrs: { type: "module", src: `${base}@id/${id}` }, injectTo: "head" };
-        }
-        if (asset === undefined) {
-          // Called outside a Vite build, which emitted no asset to link.
-          return { tag: "style", children: started().moduleCss(id), injectTo: "head" };
-        }
+      return [
+        ...guard,
+        ...modules.map(({ id }): HtmlTagDescriptor => {
+          const asset = assets.get(id);
 
-        return { tag: "link", attrs: { rel: "stylesheet", href: `__VITE_ASSET__${asset}__` }, injectTo: "head" };
-      });
+          if (context.server !== undefined) {
+            // `base` ends in "/", as Vite guarantees.
+            return { tag: "script", attrs: { type: "module", src: `${base}@id/${id}` }, injectTo: "head" };
+          }
+          if (asset === undefined) {
+            // Called outside a Vite build, which emitted no asset to link.
+            return { tag: "style", children: started().moduleCss(id), injectTo: "head" };
+          }
+
+          return { tag: "link", attrs: { rel: "stylesheet", href: `__VITE_ASSET__${asset}__` }, injectTo: "head" };
+        }),
+      ];
     },
     /* Emitted here rather than in `transformIndexHtml`, which Vite 5 and 6 call
        without a plugin context; Vite calls that hook after this one. A build
@@ -344,6 +384,33 @@ export function frisket(config: Config): Plugin {
     configureServer(server) {
       // The types are the newest Vite's, which always has environments.
       environmentCount = Object.keys((server as Partial<ViteDevServer>).environments ?? {}).length || 1;
+
+      if (isGuarding) {
+        guardLog = new GuardLog();
+
+        const log = guardLog;
+        // Vite 8 can print the page's warnings itself, the guard's among them; it does when it detects an AI agent.
+        const { forwardConsole } = server.config.server as { forwardConsole?: { logLevels?: readonly string[] } };
+        const isForwarded = forwardConsole?.logLevels?.includes("warn") === true;
+
+        server.ws.on(GUARD_EVENT, (data: unknown) => {
+          const line = log.lineFor(data, started().guardEntries());
+
+          if (line === undefined) {
+            return;
+          }
+          if (!isForwarded) {
+            server.config.logger.warn(`${LABEL}: ${line}`, { timestamp: true });
+          }
+
+          // A page loaded from now on no longer tests it, so a reload does not warn again.
+          const module = server.moduleGraph.getModuleById(`\0${GUARD_MODULE}`);
+
+          if (module !== undefined) {
+            server.moduleGraph.invalidateModule(module);
+          }
+        });
+      }
 
       const outside = content
         .map((entry) => path.resolve(root.vite, globBase(entry)))
@@ -437,6 +504,39 @@ export function frisket(config: Config): Plugin {
       return rewritten.forBuild && CSS_REQUEST.test(id) ? true : undefined;
     },
   };
+
+  /* After Vite's own CSS handling has made a stylesheet the module that
+     injects it, and before Vite rewrites that module's imports, each such
+     module in the page imports the guard: every page that loads a stylesheet
+     loads the guard with it, a framework's own pages too. */
+  const guard: Plugin = {
+    name: "frisket:guard",
+    apply: "serve",
+    enforce: "post",
+    transform(code, id, transformOptions) {
+      if (!isGuarding || transformOptions?.ssr === true || !CSS_REQUEST.test(id) || CSS_AS_TEXT.test(id)) {
+        return undefined;
+      }
+
+      return { code: `${code}\nimport ${JSON.stringify(GUARD_MODULE)};\n`, map: null };
+    },
+  };
+
+  return [plugin, guard];
+}
+
+// `options.guard`, checked, so a typo such as `guard: "false"` fails rather than leaving it on.
+function guardOption(options: ViteOptions): boolean {
+  if (typeof options !== "object" || options === null || Array.isArray(options)) {
+    throw pluginError("the second argument must be an object, as in frisket(config, { guard: false }).");
+  }
+  if (options.guard !== undefined && typeof options.guard !== "boolean") {
+    throw pluginError(
+      `guard must be true or false, as in frisket(config, { guard: false }); it is ${JSON.stringify(options.guard)}.`,
+    );
+  }
+
+  return options.guard ?? true;
 }
 
 const NOTHING: Written = { files: [], modules: [] };

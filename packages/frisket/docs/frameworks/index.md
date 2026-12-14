@@ -9,7 +9,7 @@ order: 10
 
 A CSS framework's components move. A dropdown opens, a modal dims the page behind it, a burger menu folds out, and each of those is a class or an attribute a script adds while the page runs. Your templates write `class="dropdown-menu"`, never `class="dropdown-menu show"`, so `frisket` reads your files, finds no `show`, and drops `.dropdown-menu.show { display: block }`. The page builds, the button is there, and the menu never opens.
 
-`keep` is the way out: it names what to treat as found though no file shows it, as [Configuration](../configuration.md#keep) describes. The hard part is knowing what to name, and that is what these pages hold: the names each framework's scripts add, read from the framework's own source, and tried in a browser on a page that opens each component, built once with the list and once without.
+`keep` is the way out: it names what to treat as found though no file shows it, as [Configuration](../configuration.md#keep) describes. The hard part is knowing what to name, and that is what these pages hold: the names each framework's scripts add, read from the framework's own source, and tried in a browser on a page that opens each component, built once with the list and once without. For a framework these pages do not cover, or a component they missed, [the Vite dev server names each one](../vite.md#catching-what-a-script-adds) the first time a script adds it.
 
 | Framework | Its scripts                                                        | Tried with      | Page                      |
 | --------- | ------------------------------------------------------------------ | --------------- | ------------------------- |
