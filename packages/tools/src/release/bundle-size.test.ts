@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { analyze } from "@codenhub/optimizer";
 import { rolldown } from "rolldown";
 import { describe, expect, it } from "vitest";
 
@@ -103,6 +104,24 @@ function createPackage(directory: string): WorkspacePackage {
 const built = async () => ({ isSuccess: true, output: "" });
 
 describe("measureEntrypoint", () => {
+  it("agrees with optimization on the whole bundle and every individual import", async () => {
+    const root = await createBuiltPackage();
+    const file = join(root, "dist/index.js");
+    const peers = ["peer"];
+    const release = await measureEntrypoint(file, peers, root);
+    const { consumers } = await analyze({ root, file, peers });
+    expect(consumers[0].size).toMatchObject({
+      minified: release.minified,
+      gzip: release.gzip,
+      sha256: release.sha256,
+      files: release.files,
+    });
+    expect(consumers.slice(1).map(({ size }) => size.names[0])).toEqual(Object.keys(release.exports!).sort());
+    for (const { size } of consumers.slice(1)) {
+      expect(size).toMatchObject(release.exports![size.names[0]]);
+    }
+  });
+
   it("inlines dependencies and dynamic imports and leaves peers and builtins external", async () => {
     const directory = await createBuiltPackage();
     const entry = join(directory, "dist/index.js");
@@ -257,6 +276,52 @@ describe("measureEntrypoint", () => {
 });
 
 describe("measurePackage", () => {
+  it("measures selected imports like the optimizer without executing a benchmark file", async () => {
+    const root = await createBuiltPackage();
+    const pkg = createPackage(root);
+    const file = join(root, "dist/index.js");
+    await writeFile(
+      file,
+      "const shared = () => Math.random(); export const a = shared, b = () => shared()+1, c = () => shared()+2;",
+    );
+    const groups = { pair: ["a", "b"], reverse: ["b", "a"], triple: ["a", "b", "c"] };
+    await writeFile(join(root, "size-imports.json"), JSON.stringify({ ".": groups }));
+    await writeFile(join(root, "optimize.mjs"), 'throw new Error("Benchmarks must stay out of releases.");');
+    const report = await measurePackage(pkg, { build: built });
+    const { consumers } = await analyze({ file, root, peers: ["peer"], combinations: Object.values(groups) });
+    const size = (names: string[]) =>
+      consumers.find((c) => JSON.stringify(c.size.names) === JSON.stringify(names))!.size;
+    expect(report.entrypoints["."].marginals).toEqual(
+      Object.values(groups).map((imports) => ({
+        imports,
+        before: size(imports.slice(0, -1)).minified,
+        after: size(imports).minified,
+        marginal: size(imports).marginal,
+      })),
+    );
+    await writeFile(join(root, "size.json"), serializeSizeReport(report));
+    expect((await checkBundleSize(pkg, { build: built })).status).toBe("ready");
+    await writeFile(join(root, "size-imports.json"), JSON.stringify({ ".": { pair: groups.pair } }));
+    const stale = await checkBundleSize(pkg, { build: built });
+    expect(stale.status).toBe("blocked");
+    expect(stale.detail).toContain("recorded but not measured");
+  });
+
+  it.each([
+    "{",
+    "null",
+    '{".":[]}',
+    '{"./styles":{"pair":["answer","later"]}}',
+    '{".":{"pair":["answer","answer"]}}',
+    '{".":{"a":["answer","later"],"b":["answer","later"]}}',
+    '{".":{"pair":["answer","unknown"]}}',
+  ])("refuses malformed selections and missing imports in %s", async (data) => {
+    const root = await createBuiltPackage();
+    const pkg = createPackage(root);
+    await writeFile(join(root, "size-imports.json"), data);
+    await expect(measurePackage(pkg, { build: built })).rejects.toThrow("size-imports.json");
+  });
+
   it("builds first and measures every JavaScript entrypoint", async () => {
     const directory = await createBuiltPackage();
     const workspacePackage = createPackage(directory);

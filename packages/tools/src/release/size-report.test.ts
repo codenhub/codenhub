@@ -75,6 +75,32 @@ describe("listMeasuredEntrypoints", () => {
 });
 
 describe("parseSizeReport", () => {
+  it("round-trips a signed marginal, including a smaller bundle with more imports", () => {
+    const report = structuredClone(REPORT);
+    report.entrypoints["."].marginals = [{ imports: ["create", "helper"], before: 700, after: 699, marginal: -1 }];
+    expect(parseSizeReport(serializeSizeReport(report), "size.json")).toEqual(report);
+  });
+
+  it("refuses ambiguous import lists, invalid byte counts and inconsistent differences", () => {
+    const row = { imports: ["create", "helper"], before: 700, after: 730, marginal: 30 };
+    for (const marginals of [
+      {},
+      [row, row],
+      [null],
+      [{ ...row, imports: ["create"] }],
+      [{ ...row, imports: ["a", "a"] }],
+      [{ ...row, imports: [1, "b"] }],
+      [{ ...row, before: -1, after: 29 }],
+      [{ ...row, after: 730.5, marginal: 30.5 }],
+      [{ ...row, marginal: -30 }],
+      [{ ...row, after: undefined }],
+    ]) {
+      const entry = { ...REPORT.entrypoints["."], marginals };
+      expect(() => parseSizeReport(JSON.stringify({ bundler: "r", entrypoints: { ".": entry } }), "size.json")).toThrow(
+        "marginals",
+      );
+    }
+  });
   it("reads back what serializeSizeReport writes", () => {
     expect(parseSizeReport(serializeSizeReport(REPORT), "size.json")).toEqual(REPORT);
   });
@@ -143,6 +169,25 @@ describe("parseSizeReport", () => {
 });
 
 describe("compareSizeReports", () => {
+  it("compares both totals by ordered imports, even when their difference and the whole entry are unchanged", () => {
+    const recorded = structuredClone(REPORT);
+    const first = { imports: ["create", "helper"], before: 700, after: 730, marginal: 30 };
+    const reverse = { imports: ["helper", "create"], before: 50, after: 730, marginal: 680 };
+    recorded.entrypoints["."].marginals = [first, reverse];
+    const measured = structuredClone(recorded);
+    measured.entrypoints["."].marginals = [reverse, first];
+    expect(compareSizeReports(recorded, measured)).toEqual([]);
+    expect(compareSizeReports(REPORT, measured)).toEqual([]);
+    measured.entrypoints["."].marginals = [{ ...first, before: 701, after: 731 }];
+    expect(compareSizeReports(recorded, measured)).toEqual([
+      '. imports ["create","helper"] is 701 to 731 bytes (marginal 30), recorded 700 to 730 (marginal 30)',
+      '. imports ["helper","create"] is recorded but not measured',
+    ]);
+    expect(compareSizeReports(measured, recorded)).toContain(
+      '. imports ["helper","create"] is measured but not recorded',
+    );
+    expect(compareSizeReports(recorded, REPORT)).toHaveLength(2);
+  });
   it("agrees when only gzipped lengths differ", () => {
     const measured = structuredClone(REPORT);
     const root = measured.entrypoints["."]!;

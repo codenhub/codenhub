@@ -1,6 +1,6 @@
 ---
 status: IMPLEMENTED
-last_updated: 2026-12-10
+last_updated: 2026-12-14
 scope: Repository-wide developer tooling and root workspace scripts.
 ---
 
@@ -53,7 +53,7 @@ Root scripts map directly onto it:
 
 `pnpm format` duplicates `pnpm format:check` on purpose. When a name matches no script, pnpm runs the executable of that name from `PATH` instead, and on Windows `format` is the system disk formatter; the alias keeps the obvious name pointed at the repository's formatter.
 
-`hub browsers`, `hub assets`, `hub new`, `hub info`, `hub servers`, `hub stop`, `hub release`, `hub publish`, `hub preview:deploy`, and `hub labels` have no root script of their own. They are occasional commands rather than part of a change loop, and they read as what they are through `pnpm hub <command>`. `hub deploy:affected` has none either: `.github/workflows/deploy.yml` runs it, not a contributor.
+`hub browsers`, `hub assets`, `hub new`, `hub info`, `hub optimize`, `hub servers`, `hub stop`, `hub release`, `hub publish`, `hub preview:deploy`, and `hub labels` have no root script of their own. They are occasional commands rather than part of a change loop, and they read as what they are through `pnpm hub <command>`. `hub deploy:affected` has none either: `.github/workflows/deploy.yml` runs it, not a contributor.
 
 A command name without its own definition runs the package script of that name, so package-specific scripts such as `dev` and `debug` work without registration. A name that no workspace package defines fails rather than succeeding; see "How a package script is run". Package scripts also accept the package-first form, such as `hub styles dev`, when the first token identifies one package and the second names one of its scripts. `dev`, `debug`, `demo`, `preview`, and `dev:ui` keep that package attached to the terminal, stream output as it arrives, and run without the default timeout.
 
@@ -183,7 +183,7 @@ A package run whose script is still running when it exceeds its limit is killed,
 
 ## Machine-readable output
 
-`hub list`, `hub info`, `hub servers`, `hub stop`, `hub check`, `hub release` (its readiness report), and `hub deploy:affected` print one JSON object with `--json`, the same shape for every command, so a script, an agent, or `apps/dev` reads any of them the same way:
+`hub list`, `hub info`, `hub optimize`, `hub servers`, `hub stop`, `hub check`, `hub release` (its readiness report), and `hub deploy:affected` print one JSON object with `--json`, the same shape for every command, so a script, an agent, or `apps/dev` reads any of them the same way:
 
 ```json
 {
@@ -222,6 +222,24 @@ A selection that matches no package prints the object with empty `results` and `
 - `end` is the last line of a run that ends on its own, failed or not. A run that is stopped from outside, by a signal or `taskkill`, or that crashes before it can report, ends without one, so a reader takes a stream that closes without `end` as a run that did not finish. `command` is the command as typed, empty when the command line could not be read, and `outcome` is the same answer as the exit code.
 
 `schemaVersion` follows the rule of the machine-readable result above. A run with `--events` never lets a child write to the terminal, so its output is never shortened and nothing a child prints breaks the line format; a child that would have streamed to the terminal, such as one asked for with `--fix` or `--verbose`, has its output sent as events instead. The shapes are `HubEvent` in `packages/tools/src/reporting/events.ts`.
+
+## Package optimization
+
+Run `pnpm hub optimize error` or `pnpm hub optimize validation --json` on trusted local code. The command runs the selected packages' build scripts and loads their optional `optimize.mjs` workloads with your permissions. Use `--dry-run` to inspect the selection without executing either. Packages without a build or JavaScript entry are skipped.
+
+The command needs Git, `tar` and an installed workspace. It unpacks the package and root TypeScript config from the merge base with `main` (or `--base=<ref>`) and copies their working files, including untracked files Git does not ignore, into separate temporary directories. Both builds use the current installation through linked `node_modules` directories. A comparison isolates package changes under the same dependencies. It cannot reproduce historical dependency changes or builds that need other checkout files. The temporary directories are removed after success or failure.
+
+The first comparison in each entry measures the working tree against the base. Each proposed split, repeated-data factoring or combination then compares against the working tree. Read the import rows separately because consumers can share code. The command reports hypotheses for a maintainer to test in source. It never edits the package, updates `size.json` or changes the release gate.
+
+Run `pnpm hub optimize validation --app=packages/validation/optimize/signup.mjs --json` to include a trusted ESM application alongside the package examples. Supply one absolute or workspace-relative file that Rolldown can bundle directly. The optimizer uses the same app for both builds and resolves imports of the selected package and its subpaths against each build. It never executes the app. The report omits its path and source. A package can export an `applications` object mapping scenario names to relative entry files from `optimize.mjs`.
+
+ErrorKit's example loads Supabase names first and the registry on demand. Validation compares one signup schema with ten and tries specializing direct `string()` and `number()` calls. In `applications`, initial and deferred JS add up to total. Shared chunks already count toward one of those groups. Check the compressed deltas too, since separate downloads compress independently. These are size comparisons only. The browser flag runs package workloads separately.
+
+For a selected combination, `last adds` measures how much the last import adds to the preceding ones. For example, `pnpm hub optimize validation` bundles `string` alone and then `string` with `number`. The difference is the `marginal` field on the combined row in `working`, `baseline` and candidate `sizes`. Select combinations in [`size-imports.json`](specs/packages-bundle-size.md#marginal-cost-of-an-import) to track them in `size.json` from the next release cut. A workload in `optimize.mjs` can reference its entry's list by `combination` instead of repeating the names. Workloads that supply their own `names` still run, but only the data file selects what the release records.
+
+Use `pnpm hub optimize validation --browser` to run the package's workloads in headless Chromium, Firefox and WebKit. The command checks the Playwright cache and installs missing engines. The default run uses Node. A browser fixture must work as a self-contained ESM module without Node imports. Browser launches can take several minutes. Add `--json` to keep each engine's version and raw samples. A browser that cannot load the emitted module or resolve a timing leaves that evidence inconclusive.
+
+The JSON result includes a versioned report per measured package. Each entry holds the sizes, import changes and candidate measurements. Its timings include fresh-process controls and paired samples when a workload's emitted code changed. A successful command means the analysis ran. A candidate can still be rejected or have inconclusive evidence. [Package optimization](specs/packages-optimization.md) explains how to interpret the measurements and their limits.
 
 ## Package info
 
@@ -471,7 +489,7 @@ It names its target one of two ways. `--from-tag=<tag>` reads a release tag of t
 
 A tag whose version npm already has is answered with success and nothing else: no verification, no preflight, no publish. That is what the tag of a manually published first release looks like when it reaches the workflow, and failing it would only stop the rest of the workflow from recording a release that already happened. A selector naming an already-published version is still refused, by the `version` precondition below.
 
-It then runs `verify` for those packages, runs the same preflight `hub release` reports plus two preconditions of its own, and only publishes when every precondition is `ready`. The first is `tag`: the release tag `<package name>@<version>` must exist and name the commit being published, because every version on npm must have one (`docs/specs/packages-lifecycle.md`, "Who publishes"). In the workflow the tag is what was checked out, so it passes by construction; on a maintainer's machine it means tagging before publishing, and the command prints the `git push` for the tag once the version is on npm. The second, `size`, builds the package again and re-measures it, and blocks when `size.json` is missing, unreadable, or disagrees with the build in the bundler version or in any entrypoint's minified length or SHA-256; the gzipped length is recorded but not compared, because it can differ between CPUs for identical bytes. The `tarball` precondition, in both commands, also blocks a release whose tarball would include `size.json`. Where it differs from the report is that an unresolved precondition blocks a publish even though it only warns in `hub release`. A report may leave a question open for a person to answer; a publish cannot, because by the time anyone reads the answer the version is on the registry for good.
+It then runs `verify` for those packages, runs the same preflight `hub release` reports plus two preconditions of its own, and only publishes when every precondition is `ready`. The first is `tag`: the release tag `<package name>@<version>` must exist and name the commit being published, because every version on npm must have one (`docs/specs/packages-lifecycle.md`, "Who publishes"). In the workflow the tag is what was checked out, so it passes by construction; on a maintainer's machine it means tagging before publishing, and the command prints the `git push` for the tag once the version is on npm. The second, `size`, builds the package again and re-measures it, and blocks when `size.json` is missing, unreadable, or disagrees with the build in the bundler version or in any of the [deterministic measurements](specs/packages-bundle-size.md#what-sizejson-records), including recorded import combinations. Gzip lengths can differ between CPUs for identical bytes and are excluded from comparison. The `tarball` precondition, in both commands, also blocks a release whose tarball would include `size.json`. Where it differs from the report is that an unresolved precondition blocks a publish even though it only warns in `hub release`. A report may leave a question open for a person to answer; a publish cannot, because by the time anyone reads the answer the version is on the registry for good.
 
 A package is published in three steps: its `prepublishOnly` script, then `pnpm pack`, then `npm publish` on the tarball that produced. Neither tool can do the whole job. `npm publish` on a directory ships the manifest as written, and a `workspace:*` or `catalog:` range reaching the registry verbatim makes the version impossible to install; `pnpm pack` rewrites those ranges to the versions they resolve to, and packs the same files `npm pack` would. pnpm cannot do the OIDC exchange trusted publishing depends on, so npm still does the publish. A tarball publish runs none of the package's lifecycle scripts, which is why `prepublishOnly` is run explicitly first.
 

@@ -1,6 +1,6 @@
 ---
 status: APPROVED
-last_updated: 2026-12-05
+last_updated: 2026-12-14
 scope: The bundle size `size.json` records for each release of a public package.
 ---
 
@@ -20,9 +20,25 @@ This document defines what a release's `size.json` measures and records, and whe
 - **By rolldown, at the version the lockfile pins.** It is the bundler under tsdown and Vite 8, so the number is what most consumers' builds produce, and it adds no second bundler to the toolchain. Rejected: esbuild, already in the catalog, whose minifier differs from what tsdown and Vite users get.
 - **Not CSS, wildcard subpaths, or `./package.json`.** A CSS entrypoint is not bundled the way JavaScript is, and rolldown's CSS bundling is still experimental, so a CSS number would sit next to JavaScript numbers it cannot be compared with. A wildcard subpath has no single file to measure. A package with no JavaScript entrypoint records an empty `size.json` and shows no size.
 
+## Marginal cost of an import
+
+The optional `size-imports.json` at a package root selects representative combinations for both release measurement and [package optimization](packages-optimization.md). Its keys are measured JavaScript subpaths. Each subpath maps local fixture names to ordered lists of at least two distinct runtime exports. Release measurement reads only the data file. It never loads the package's benchmark module. An unknown subpath, missing export, malformed list or repeated combination fails measurement.
+
+For example, [Validation](../../packages/validation/size-imports.json) asks how much adding `number` costs when an application already imports `string`. Bundle all but the last name and then the entire list with the same settings. Reuse a single-export measurement or shared prefix when available. Measuring selected combinations keeps the work proportional to the list of use cases. Measuring every pair would add thousands of bundles for Validation alone.
+
+The entry's optional `marginals` array records the ordered imports and both minified UTF-8 byte counts. The signed difference can be negative when minification changes. For example, a row in the root entry can look like this.
+
+```json
+{ "imports": ["string", "number"], "before": 4961, "after": 7098, "marginal": 2137 }
+```
+
+Here `before` and `after` refer to the two import lists in **one build**. Compare both totals across releases. A smaller starting bundle can increase the cost of the last import even if the combined bundle also shrinks. Reversing the list asks a different question.
+
+Whenever a recorded entry has `marginals`, the same checks as for individual exports compare the set of ordered lists and all three byte counts against a fresh measurement. The order of rows and the local fixture names do not matter. A stale measurement fails the check. A larger marginal cost by itself never blocks a release. Releases without the field remain readable and skip that comparison.
+
 ## What `size.json` records
 
-`size.json` names the bundler and its version, and for each measured subpath the minified byte length, the gzipped byte length, the SHA-256 of the minified output, the minified and gzipped length of each export alone under `exports`, and the bytes by source under `files`, largest first, each as `{ "bytes": n, "declarations": { ... } }` with `declarations` absent for a dependency, for `(unattributed)`, and for a file that could not be parsed; each export carries its own `files` the same way. The publish check compares the bundler version, the minified length, the hash, each export's minified length, and every byte count under each `files`, its declarations included, and never a gzipped length. Exports and files are compared even when the hash matches, because they can change without it: dropping a `/* @__PURE__ */` annotation leaves the minified whole bundle identical but changes what an export tree-shakes to, and moving code between files or declarations changes its attribution. A release recorded before a field was measured lacks it, and that field is not compared for it. The gzipped length is never compared because gzip output is not fixed by its input. Node.js bundles Chromium's fork of zlib, which picks its match-finding hash by the CPU features it detects, and any zlib change between Node.js versions can move it too, so identical minified bytes can gzip to different lengths on a maintainer's machine and on the runner, and a gzip comparison would fail a correct release. The hash proves the bytes are the ones that were measured, and the gzip figure follows from them. Rejected: a pure-JavaScript deflate compared exactly, which adds a dependency to make a number reproducible that the hash already pins; and comparing gzip within a tolerance, which is a weaker check with an arbitrary margin.
+`size.json` names the bundler and its version, and for each measured subpath the minified byte length, the gzipped byte length, the SHA-256 of the minified output, the minified and gzipped length of each export alone under `exports`, the [selected combinations](#marginal-cost-of-an-import) under `marginals` when configured, and the bytes by source under `files`, largest first, each as `{ "bytes": n, "declarations": { ... } }` with `declarations` absent for a dependency, for `(unattributed)`, and for a file that could not be parsed; each export carries its own `files` the same way. The publish check compares the bundler version, the minified length, the hash, each export's minified length, the recorded marginal measurements, and every byte count under each `files`, its declarations included, and never a gzipped length. Exports and files are compared even when the hash matches, because they can change without it: dropping a `/* @__PURE__ */` annotation leaves the minified whole bundle identical but changes what an export tree-shakes to, and moving code between files or declarations changes its attribution. A release recorded before a field was measured lacks it, and that field is not compared for it. The gzipped length is never compared because gzip output is not fixed by its input. Node.js bundles Chromium's fork of zlib, which picks its match-finding hash by the CPU features it detects, and any zlib change between Node.js versions can move it too, so identical minified bytes can gzip to different lengths on a maintainer's machine and on the runner, and a gzip comparison would fail a correct release. The hash proves the bytes are the ones that were measured, and the gzip figure follows from them. Rejected: a pure-JavaScript deflate compared exactly, which adds a dependency to make a number reproducible that the hash already pins; and comparing gzip within a tolerance, which is a weaker check with an arbitrary margin.
 
 ## When it is compared
 

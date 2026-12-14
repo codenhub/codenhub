@@ -1,0 +1,38 @@
+import { expect, it } from "vitest";
+
+import { factor } from "./factor.ts";
+
+it("shares keys and prefixes without merging instances or changing property order", async () => {
+  const source = `export const __record0 = "kept";
+    export const records=[
+      {message:"first",messageKey:"error.test.one",source:"test"},
+      {message:"second",messageKey:"error.test.two",source:"test"},
+      {message:"first",messageKey:"error.test.one",source:"test"}
+    ];`;
+  const result = factor(source)!;
+  expect(result.records).toBe(3);
+  expect(result.code.match(/error\.test\./gu)).toHaveLength(1);
+  const load = (code: string) =>
+    import(/* @vite-ignore */ "data:text/javascript;base64," + Buffer.from(code).toString("base64"));
+  const original = await load(source);
+  const candidate = await load(result.code);
+  expect(candidate.__record0).toBe("kept");
+  expect(candidate.records).toStrictEqual(original.records);
+  expect(Object.keys(candidate.records[0])).toEqual(["message", "messageKey", "source"]);
+  expect(candidate.records[0]).not.toBe(candidate.records[2]);
+});
+
+it.each([
+  '["a"]:"x"',
+  'get a(){return "x"}',
+  "...other",
+  '__proto__:"x"',
+  '"__proto__":"x"',
+  'a:"x",a:"y"',
+  "a:fn()",
+  "a:value",
+  'a(){return "x"}',
+])("leaves unsafe records containing %s untouched", (field) => {
+  const record = "{" + field + ',b:"y",c:"z"}';
+  expect(factor("const data=[" + record + "," + record + "];")).toBeUndefined();
+});

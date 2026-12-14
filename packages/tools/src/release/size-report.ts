@@ -1,20 +1,9 @@
+import type { SourceSize } from "@codenhub/optimizer/measurement";
+
+export type { SourceSize };
+
 /** File at a package root recording the bundle size of the release it was cut for. */
 export const SIZE_FILE = "size.json";
-
-/** The minified bytes one source contributed to a bundle. */
-export interface SourceSize {
-  /** Byte count. */
-  bytes: number;
-  /**
-   * The same bytes by the top-level declaration they came from, largest
-   * first, summing to `bytes`: a function or variable by name, a class
-   * member as `Class.member` (`Class.#name` when private) with the class's
-   * own heading and braces under `Class`, `default` for an anonymous default
-   * export, and `(top level)` for anything outside a declaration. Absent for a dependency, for `(unattributed)`, and
-   * for a file that could not be parsed.
-   */
-  declarations?: Record<string, number>;
-}
 
 /**
  * Minified bytes of a bundle by where they came from, largest first, summing
@@ -23,6 +12,15 @@ export interface SourceSize {
  * dependency, or `(unattributed)` for code the bundler added.
  */
 export type SourceBreakdown = Record<string, SourceSize>;
+
+/** What adding the last import costs, in minified UTF-8 bytes. */
+export interface MarginalSize {
+  imports: string[];
+  before: number;
+  after: number;
+  /** Signed because a change in minification can shrink the larger import set. */
+  marginal: number;
+}
 
 /** What importing one export alone costs, tree-shaken. */
 export interface ExportSize {
@@ -47,6 +45,8 @@ export interface EntrypointSize {
    * from a release recorded before exports were measured.
    */
   exports?: Record<string, ExportSize>;
+  /** Only combinations selected for this entry when the release was cut. */
+  marginals?: MarginalSize[];
   /** Where the whole bundle's bytes came from. Absent from a release recorded before files were measured. */
   files?: SourceBreakdown;
 }
@@ -115,6 +115,45 @@ function isNonNegativeInteger(value: unknown): value is number {
   return typeof value === "number" && Number.isInteger(value) && value >= 0;
 }
 
+/** The prefix must be nonempty and the last name must actually add an import. */
+export function isImportList(value: unknown): value is string[] {
+  return (
+    Array.isArray(value) &&
+    value.length >= 2 &&
+    value.every((name) => typeof name === "string") &&
+    new Set(value).size === value.length
+  );
+}
+
+function parseMarginals(value: unknown, subpath: string, fail: (reason: string) => never): MarginalSize[] {
+  if (!Array.isArray(value)) {
+    return fail(`"${subpath}" marginals must be an array`);
+  }
+  const seen = new Set<string>();
+  return value.map((row, index) => {
+    const field = `"${subpath}" marginals[${index}]`;
+    const { imports, before, after, marginal } = asRecord(row, field, fail);
+    if (!isImportList(imports)) {
+      return fail(`${field} needs at least two distinct import names`);
+    }
+    const key = JSON.stringify(imports);
+    if (seen.has(key)) {
+      return fail(`${field} repeats an import combination`);
+    }
+    seen.add(key);
+    if (
+      !isNonNegativeInteger(before) ||
+      !isNonNegativeInteger(after) ||
+      !Number.isSafeInteger(before) ||
+      !Number.isSafeInteger(after) ||
+      marginal !== after - before
+    ) {
+      return fail(`${field} needs non-negative integer byte counts and marginal equal to after minus before`);
+    }
+    return { imports, before, after, marginal };
+  });
+}
+
 /**
  * Reads `size.json` contents, refusing anything but the shape {@link SizeReport} describes.
  * @param contents File contents.
@@ -144,7 +183,7 @@ export function parseSizeReport(contents: string, source: string): SizeReport {
   }
   const sizes: Record<string, EntrypointSize> = {};
   for (const [subpath, size] of Object.entries(entrypoints)) {
-    const { exports, files, gzip, minified, sha256 } = (size ?? {}) as Record<string, unknown>;
+    const { exports, files, gzip, marginals, minified, sha256 } = (size ?? {}) as Record<string, unknown>;
     if (!isNonNegativeInteger(minified) || !isNonNegativeInteger(gzip) || typeof sha256 !== "string") {
       return fail(`"${subpath}" needs integer "minified" and "gzip" and a "sha256" string`);
     }
@@ -152,6 +191,9 @@ export function parseSizeReport(contents: string, source: string): SizeReport {
       return fail(`"${subpath}" has a "sha256" that is not 64 lowercase hex digits`);
     }
     const entry: EntrypointSize = { gzip, minified, sha256 };
+    if (marginals !== undefined) {
+      entry.marginals = parseMarginals(marginals, subpath, fail);
+    }
     if (exports !== undefined) {
       // A null prototype, so an export named `__proto__` is kept as a key.
       entry.exports = Object.create(null) as Record<string, ExportSize>;
@@ -254,6 +296,23 @@ export function compareSizeReports(recorded: SizeReport, measured: SizeReport): 
             : [`${name} is ${is.minified} bytes minified, recorded ${was.minified}`]),
           ...compareBreakdowns(was.files, is.files).map((line) => `${name} ${line}`),
         ]),
+      );
+    }
+    if (now !== undefined && before.marginals !== undefined) {
+      const byImports = (rows: MarginalSize[]) =>
+        Object.fromEntries(rows.map((row) => [JSON.stringify(row.imports), row]));
+      differences.push(
+        ...compareKeyed(
+          byImports(before.marginals),
+          byImports(now.marginals ?? []),
+          `${subpath} imports `,
+          (names, was, is) =>
+            was.before === is.before && was.after === is.after && was.marginal === is.marginal
+              ? []
+              : [
+                  `${names} is ${is.before} to ${is.after} bytes (marginal ${is.marginal}), recorded ${was.before} to ${was.after} (marginal ${was.marginal})`,
+                ],
+        ),
       );
     }
     if (now !== undefined) {

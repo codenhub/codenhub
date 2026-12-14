@@ -1,6 +1,6 @@
 ---
 status: IMPLEMENTED
-last_updated: 2026-12-02
+last_updated: 2026-12-14
 scope: Index of repository-wide documentation.
 ---
 
@@ -54,6 +54,7 @@ Package-specific consumer and maintainer documentation lives with each workspace
 | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
 | [Package lifecycle](specs/packages-lifecycle.md)                 | Package metadata, scripts, exports, builds, publication, versioning, and release readiness.            |
 | [Bundle size](specs/packages-bundle-size.md)                     | What a release's `size.json` measures and records, and when it is compared.                            |
+| [Package optimization](specs/packages-optimization.md)           | How to compare bundle savings with startup and runtime costs (draft).                                  |
 | [Package metadata](specs/packages-metadata.md)                   | Package identity and presentation metadata in package.json#codenhub.                                   |
 | [Package documentation](specs/packages-documentation.md)         | Consumer and maintainer documentation surfaces, ownership, completeness, and publication.              |
 | [Package README](specs/packages-readme.md)                       | Public package README requirements.                                                                    |

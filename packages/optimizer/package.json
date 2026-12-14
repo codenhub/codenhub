@@ -1,0 +1,30 @@
+{
+  "name": "@codenhub/optimizer",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Measure ESM consumer bundles and test isolated module splits.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./measurement": "./src/measurement.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "test:watch": "vitest",
+    "typecheck": "tsc -b"
+  },
+  "dependencies": {
+    "rolldown": "catalog:"
+  },
+  "devDependencies": {
+    "@playwright/test": "catalog:",
+    "@types/node": "catalog:",
+    "@vitest/coverage-v8": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}
