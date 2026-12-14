@@ -1976,6 +1976,36 @@ import "./view.js";
     });
   });
 
+  it("updates the stylesheet server-side rendering loads when one file is reported twice in one millisecond", async () => {
+    await writeFiles({
+      ...SCRIPT_PAGE,
+      "src/card.txt": "Card\n",
+      "entry.js": `export { default } from "fixture-kit?inline";\n`,
+    });
+    await withDevServer(async (dev) => {
+      const before = (await dev.server.ssrLoadModule("/entry.js")) as { default: string };
+
+      expect(hasRuleFor(before.default, "btn")).toBe(false);
+
+      await writeFile(path.join(project, "src", "card.txt"), BUTTON);
+
+      // Vite 6 stamps each change with the clock, so the watcher's own report of the file can share the stamp of another's.
+      const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now());
+
+      try {
+        dev.server.watcher.emit("change", path.join(project, "src", "card.txt"));
+        dev.server.watcher.emit("change", path.join(project, "src", "card.txt"));
+        await vi.waitFor(async () => {
+          const after = (await dev.server.ssrLoadModule("/entry.js")) as { default: string };
+
+          expect(hasRuleFor(after.default, "btn")).toBe(true);
+        }, WAIT);
+      } finally {
+        clock.mockRestore();
+      }
+    });
+  });
+
   it("shows the terminal an error for a file it cannot write, after a file is created", async () => {
     const errors: string[] = [];
     const logger = vite.createLogger("silent");
