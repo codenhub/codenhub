@@ -1,4 +1,4 @@
-// Serves the playground rendered on the server, from source, on port 5189: Node's `http`, Vite in middleware mode
+// Serves the playground rendered on the server, from source, on port 5203: Node's `http`, Vite in middleware mode
 // for the browser's modules, and React's `renderToPipeableStream` for the pages (`playground/ssr-entry.tsx`).
 // Node runs this file as it is, stripping its types; it imports nothing but packages and Node, and Vite loads the
 // rest.
@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 
 import { createServer as createViteServer } from "vite";
 
-const PORT = 5189;
+const PORT = 5203;
 const BASE = "/app";
 
 const configFile = fileURLToPath(new URL("vite.config.ts", import.meta.url));

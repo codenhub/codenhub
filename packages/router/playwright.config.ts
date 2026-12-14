@@ -24,7 +24,7 @@ export default defineConfig({
     {
       // The playground rendered on the server; only `ssr.spec.ts` uses it.
       command: "pnpm --filter=@codenhub/router-dev ssr",
-      url: "http://127.0.0.1:5189/app/ssr",
+      url: "http://127.0.0.1:5203/app/ssr",
       reuseExistingServer: !process.env.CI,
       env: { ROUTER_E2E: "1" },
     },
