@@ -264,6 +264,8 @@ export function mountDevtools(router: AnyRouter, options: DevtoolsOptions = {}):
   let opened = options.open === true;
   let filter: Filter = "all";
   let mounted = true;
+  // While open, re-renders the cache each second, so the ages it shows keep counting.
+  let ticker: ReturnType<typeof setInterval> | undefined;
 
   // Layout. Every node is built here; app strings only ever arrive through `textContent`.
   const host = h("div", { "data-codenhub-router-devtools": "" });
@@ -470,6 +472,8 @@ export function mountDevtools(router: AnyRouter, options: DevtoolsOptions = {}):
 
   const setOpen = (value: boolean): void => {
     opened = value;
+    clearInterval(ticker);
+    ticker = value ? setInterval(() => mark("cache"), 1000) : undefined;
     panel.hidden = !value;
     toggle.setAttribute("aria-expanded", String(value));
     flush();
@@ -638,6 +642,7 @@ export function mountDevtools(router: AnyRouter, options: DevtoolsOptions = {}):
       return;
     }
     mounted = false;
+    clearInterval(ticker);
     stopInspecting();
     stopSubscribing();
     host.remove();

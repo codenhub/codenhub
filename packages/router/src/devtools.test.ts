@@ -305,6 +305,26 @@ describe("kept data and why a load ran", () => {
     expect(text).toContain("fulfilled");
   });
 
+  it("keeps the ages current once a second while open, with no timer while closed or unmounted", () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "performance"] });
+    try {
+      const f = fake({ slots: [slot({ age: 120 })] });
+      const view = mount(f);
+      expect(view.text("cache-body")).toContain("120 ms old");
+      vi.advanceTimersByTime(2000);
+      expect(view.text("cache-body")).toContain("2.1 s old");
+
+      view.toggle().click();
+      expect(vi.getTimerCount()).toBe(0);
+      view.toggle().click();
+      expect(vi.getTimerCount()).toBe(1);
+      view.unmount();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("explains why a load ran or was reused, and updates its status as it settles", () => {
     const f = fake({ slots: [slot({ status: "pending", age: null })] });
     const view = mount(f);

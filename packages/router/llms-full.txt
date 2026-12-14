@@ -389,7 +389,7 @@ import { lazyRoute } from "@codenhub/router/react";
 route("/settings", { ...lazyRoute(() => import("./settings")) });
 ```
 
-The module needs a default export. After a deploy, a tab opened before it asks for files the new build no longer has, so the import fails; `lazyRoute` then reloads the page once, which loads the new build. If the import fails again within ten seconds, the error reaches the error boundary instead, so a module that is broken rather than stale cannot reload the page in a loop.
+The module needs a default export. After a deploy, a tab opened before it asks for files the new build no longer has, so the import fails; `lazyRoute` then reloads the page once, which loads the new build. If an import fails again in the page that reload opened, the error reaches the error boundary instead, so a module that is broken rather than stale cannot reload the page in a loop. While the browser is offline, a failed import reaches the error boundary without reloading, so the app can offer to try again instead of the browser showing its offline page. If the reload is cancelled, such as when the user answers "Stay" to a prompt to leave the page, the route stays pending until the user navigates elsewhere.
 
 Nothing waits for `preload`: the page renders as soon as it can. Return values are ignored, and a failure is reported as an uncaught error. It may run more than once for one URL, so let a cache answer the second call, as the module loader does for `import()`.
 
@@ -1002,6 +1002,8 @@ The fallback takes a moment to load. A link clicked in that moment, before it is
 
 The fallback does what the browser would: it intercepts link clicks and form submissions, restores the window's scroll position on Back and Forward, moves focus to the new page, and holds navigations for blockers. Two things differ. The browser tells the fallback about a Back or Forward only after the URL has changed, so holding one moves the history back to where it was, and the address bar can flicker. And only a step to an entry the fallback recorded can be held: Back to a page from before the app's document loaded, such as the site the user came from, goes through.
 
+The fallback remembers the entries it recorded in the tab's session storage, as JSON, so they survive a reload. After a reload, the current entry keeps its state as it was, but the state of the other entries, read through `navigation.entries()`, comes back as JSON holds it: a `Date` becomes a string and a `Map` an empty object. Going Back or Forward to one of them still gives its full state. A state JSON cannot hold, such as a `BigInt` or an object that refers to itself, stops the list from being saved, so after a reload the fallback knows only the current entry, and a Back to an earlier one cannot be held.
+
 ### Hash mode
 
 An app served from `file://`, or from a host that answers only one path, cannot use paths in the URL: reloading `/notes/42` asks the server for a file that is not there. Hash mode keeps the app's path in the URL's fragment instead, as `index.html#/notes/42`, which never reaches the server:
@@ -1347,7 +1349,7 @@ A link's `data-preload` attribute chooses when it preloads: `intent` (the defaul
 To render pages in the browser after the first one, start the router there and render on each change, as [Without React](docs/navigation.md#without-react) shows. The browser's router then reads the server's results instead of loading them again, once the page carries them. `@codenhub/router/server` writes the scripts that do it, which React's provider writes itself:
 
 - `hydrationScript(router, { nonce })` is the `<script>` element carrying the state `router.load` rendered. Put it in the page before the app's own scripts.
-- `loadScripts(router, { nonce })` yields one `<script>` element for each `load` that returned a promise, as it settles. Write every one of them, after the page's content, whenever the browser's router may read that data: the browser waits for each promise's script, and a missing one leaves it waiting. It keeps waiting for a `load` that never settles, so give slow loads their own timeout. A newer `router.load` on the same router ends it.
+- `loadScripts(router, { nonce })` yields one `<script>` element for each `load` that returned a promise, as it settles. Write every one of them, after the page's content, whenever the browser's router may read that data: the browser waits for each promise's script, and a missing one leaves it waiting. It keeps waiting for a `load` that never settles, so give slow loads their own timeout. A newer `router.load` on the same router ends it, but only once one of its pending loads settles.
 
 ```ts
 const encoder = new TextEncoder();

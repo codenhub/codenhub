@@ -125,4 +125,48 @@ describe("lazyRoute", () => {
     expect(text()).toBe("error Error: missing chunk");
     expect(reportError).toHaveBeenCalledWith(new Error("missing chunk"));
   });
+
+  const failAt = async (): Promise<void> => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(globalThis, "reportError").mockImplementation(() => {});
+    provide([
+      route("/", {
+        component: () => createElement(ErrorBoundary, null, createElement(Outlet)),
+        children: (route) => [
+          route("/", { component: Home }),
+          route(
+            "/a",
+            lazyRoute(() => Promise.reject(new Error("missing chunk"))),
+          ),
+        ],
+      }),
+    ]);
+    await act(async () => {
+      void navigation.navigate("/a");
+    });
+  };
+
+  it("does not reload again in the page a reload opened, however long after it started", async () => {
+    // The previous page reloaded five seconds before this one started; this import fails twenty seconds in.
+    const marker = String(performance.timeOrigin - 5000);
+    sessionStorage.setItem("codenhub-router:reloaded", marker);
+    vi.spyOn(Date, "now").mockReturnValue(performance.timeOrigin + 20_000);
+    await failAt();
+    expect(text()).toBe("error Error: missing chunk");
+    expect(sessionStorage.getItem("codenhub-router:reloaded")).toBe(marker);
+  });
+
+  it("reloads in a page opened long after an earlier reload", async () => {
+    sessionStorage.setItem("codenhub-router:reloaded", String(performance.timeOrigin - 60_000));
+    await failAt();
+    expect(text()).toBe("home");
+    expect(Number(sessionStorage.getItem("codenhub-router:reloaded"))).toBeGreaterThan(performance.timeOrigin);
+  });
+
+  it("does not reload while the browser is offline", async () => {
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    await failAt();
+    expect(text()).toBe("error Error: missing chunk");
+    expect(sessionStorage.getItem("codenhub-router:reloaded")).toBeNull();
+  });
 });

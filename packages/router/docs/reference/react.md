@@ -18,7 +18,7 @@ export declare function lazyRoute(importer: () => Promise<{
 }>): LazyRoute;
 ```
 
-Splits a route's component into its own module, loaded when a navigation enters the route or a link to it is pointed at, whichever comes first. When the module fails to load, as it does once a deploy has removed it, the page reloads to fetch the new build, once; a module that fails again is thrown to the error boundary.
+Splits a route's component into its own module, loaded when a navigation enters the route or a link to it is pointed at, whichever comes first. When the module fails to load, as it does once a deploy has removed it, the page reloads to fetch the new build, once; a module that fails again in the reloaded page, or while the browser is offline, is thrown to the error boundary.
 
 **Example**
 

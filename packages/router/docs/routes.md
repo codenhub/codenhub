@@ -206,7 +206,7 @@ import { lazyRoute } from "@codenhub/router/react";
 route("/settings", { ...lazyRoute(() => import("./settings")) });
 ```
 
-The module needs a default export. After a deploy, a tab opened before it asks for files the new build no longer has, so the import fails; `lazyRoute` then reloads the page once, which loads the new build. If the import fails again within ten seconds, the error reaches the error boundary instead, so a module that is broken rather than stale cannot reload the page in a loop.
+The module needs a default export. After a deploy, a tab opened before it asks for files the new build no longer has, so the import fails; `lazyRoute` then reloads the page once, which loads the new build. If an import fails again in the page that reload opened, the error reaches the error boundary instead, so a module that is broken rather than stale cannot reload the page in a loop. While the browser is offline, a failed import reaches the error boundary without reloading, so the app can offer to try again instead of the browser showing its offline page. If the reload is cancelled, such as when the user answers "Stay" to a prompt to leave the page, the route stays pending until the user navigates elsewhere.
 
 Nothing waits for `preload`: the page renders as soon as it can. Return values are ignored, and a failure is reported as an uncaught error. It may run more than once for one URL, so let a cache answer the second call, as the module loader does for `import()`.
 

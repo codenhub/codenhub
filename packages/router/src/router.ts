@@ -466,7 +466,8 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
   // Calls every listener now; a throw becomes a rejection, so one failing listener does not skip the rest.
   const notify = (kind?: NavigationKind): Promise<unknown> => {
     stateKind = kind;
-    return Promise.all([...listeners].map(async (listener) => listener(state, stateKind)));
+    // A listener an earlier one removed is skipped, as the DOM does.
+    return Promise.all([...listeners].map(async (listener) => listeners.has(listener) && listener(state, stateKind)));
   };
 
   const publish = (patch?: Partial<RouterState>): void => {

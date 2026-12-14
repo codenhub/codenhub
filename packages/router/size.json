@@ -133,9 +133,9 @@
         "createRouter": {
           "files": {
             "src/router.ts": {
-              "bytes": 17322,
+              "bytes": 17332,
               "declarations": {
-                "createRouter": 15902,
+                "createRouter": 15912,
                 "normalizeBasePath": 213,
                 "envelope": 108,
                 "settle": 108,
@@ -426,8 +426,8 @@
               }
             }
           },
-          "gzip": 19536,
-          "minified": 53998
+          "gzip": 19541,
+          "minified": 54008
         },
         "enhanceLinks": {
           "files": {
@@ -719,9 +719,9 @@
       },
       "files": {
         "src/router.ts": {
-          "bytes": 17321,
+          "bytes": 17331,
           "declarations": {
-            "createRouter": 15899,
+            "createRouter": 15909,
             "normalizeBasePath": 213,
             "envelope": 108,
             "settle": 108,
@@ -1070,9 +1070,9 @@
           }
         }
       },
-      "gzip": 21972,
-      "minified": 60794,
-      "sha256": "f6da128904a129636c24e87b682b5d6759fcbcf91131640cf089897996be8247"
+      "gzip": 21977,
+      "minified": 60804,
+      "sha256": "61ed2e7a6c0b58a049b6bf2c02cbdd3b740f5b192c28de583f8cac38fcdcd6f9"
     },
     "./react": {
       "exports": {
@@ -1410,10 +1410,10 @@
         "lazyRoute": {
           "files": {
             "src/react-lazy.ts": {
-              "bytes": 414,
+              "bytes": 449,
               "declarations": {
                 "lazyRoute": 210,
-                "reloadForMissingModule": 169,
+                "reloadForMissingModule": 204,
                 "RELOADED_KEY": 29,
                 "(top level)": 6
               }
@@ -1422,8 +1422,8 @@
               "bytes": 52
             }
           },
-          "gzip": 299,
-          "minified": 466
+          "gzip": 327,
+          "minified": 501
         },
         "useBlocker": {
           "files": {
@@ -1979,10 +1979,10 @@
           }
         },
         "src/react-lazy.ts": {
-          "bytes": 420,
+          "bytes": 455,
           "declarations": {
             "lazyRoute": 212,
-            "reloadForMissingModule": 172,
+            "reloadForMissingModule": 207,
             "RELOADED_KEY": 30,
             "(top level)": 6
           }
@@ -2027,9 +2027,9 @@
           }
         }
       },
-      "gzip": 7229,
-      "minified": 18340,
-      "sha256": "8a80cb1d7a9d57b6f6a549d198b125748159688e42a6ea8821cbb72470e8b202"
+      "gzip": 7251,
+      "minified": 18375,
+      "sha256": "41a2f1b0e9ac287984a0220b2f25e0d1783076e8a88672448464162115a7c94e"
     },
     "./testing": {
       "exports": {
@@ -2716,9 +2716,9 @@
         "mountDevtools": {
           "files": {
             "src/devtools.ts": {
-              "bytes": 8720,
+              "bytes": 8799,
               "declarations": {
-                "mountDevtools": 6644,
+                "mountDevtools": 6723,
                 "describe": 1043,
                 "describeError": 175,
                 "formatReads": 164,
@@ -2746,15 +2746,15 @@
               }
             }
           },
-          "gzip": 4598,
-          "minified": 11734
+          "gzip": 4630,
+          "minified": 11813
         }
       },
       "files": {
         "src/devtools.ts": {
-          "bytes": 8720,
+          "bytes": 8799,
           "declarations": {
-            "mountDevtools": 6644,
+            "mountDevtools": 6723,
             "describe": 1043,
             "describeError": 175,
             "formatReads": 164,
@@ -2782,9 +2782,9 @@
           }
         }
       },
-      "gzip": 4598,
-      "minified": 11734,
-      "sha256": "5ef7493cde782f418b9c85614db50defadb64f3df1e570f85634ff72d0a361e9"
+      "gzip": 4630,
+      "minified": 11813,
+      "sha256": "c8d286300fb362fe0274146248fdfbcba737890ae422365d1f297038680b162a"
     }
   }
 }

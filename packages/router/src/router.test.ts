@@ -478,6 +478,18 @@ describe("intercepting navigations", () => {
     expect(listener).not.toHaveBeenCalled();
   });
 
+  it("skips a listener that an earlier listener removed during the same notification", async () => {
+    const { navigation, router, start } = setup();
+    start();
+    await navigation.navigate("/users/1").finished;
+    const second = vi.fn();
+    let removeSecond = (): void => {};
+    router.subscribe(() => removeSecond());
+    removeSecond = router.subscribe(second);
+    await navigation.navigate("/users/2").finished;
+    expect(second).not.toHaveBeenCalled();
+  });
+
   it("throws a search function's error when the search values are read, not when navigating", async () => {
     const { navigation, router, start } = setup();
     start();
