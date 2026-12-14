@@ -480,19 +480,33 @@ it("submits a GET into the app query without changing the host query", async () 
   expect(location.hash).toBe("#/find?q=a#result");
 });
 
-it("uses a virtual origin for file documents and refuses a different file", async () => {
-  const file = new URL("file:///app/index.html?host=1#/a?tab=1#b");
-  vi.stubGlobal("window", {
-    location: file,
-    history: { state: null, replaceState: vi.fn() },
-    document: { baseURI: file.href },
-  });
-  const navigation = await fresh(true);
-  const codec = codecOf(navigation, file.href);
-  expect(navigation.currentEntry?.url).toBe("http://router.invalid/a?tab=1#b");
-  expect(codec.fromHref("#/next")?.href).toBe("http://router.invalid/next");
-  expect(codec.fromHref("file:///other/index.html?host=1#/next")).toBeNull();
-});
+it.each([
+  ["null", "Firefox"],
+  ["file://", "Chromium and WebKit"],
+])(
+  "uses a virtual origin for file documents whose origin reads %j (%s) and refuses a different file",
+  async (origin) => {
+    const url = new URL("file:///app/index.html?host=1#/a?tab=1#b");
+    const file = {
+      href: url.href,
+      origin,
+      protocol: url.protocol,
+      pathname: url.pathname,
+      search: url.search,
+      hash: url.hash,
+    };
+    vi.stubGlobal("window", {
+      location: file,
+      history: { state: null, replaceState: vi.fn() },
+      document: { baseURI: file.href },
+    });
+    const navigation = await fresh(true);
+    const codec = codecOf(navigation, file.href);
+    expect(navigation.currentEntry?.url).toBe("http://router.invalid/a?tab=1#b");
+    expect(codec.fromHref("#/next")?.href).toBe("http://router.invalid/next");
+    expect(codec.fromHref("file:///other/index.html?host=1#/next")).toBeNull();
+  },
+);
 
 it("shares a document instance and rejects incompatible options or a missing browser", async () => {
   const navigation = await fresh();

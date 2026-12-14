@@ -62,7 +62,9 @@ const store = (browser: Window, key: string, value: unknown): void => {
 
 const withoutFragment = (url: string) => url.split("#", 1)[0];
 const appUrl = (location: Location | URL): URL => {
-  const origin = location.origin === "null" ? "http://router.invalid" : location.origin;
+  // Firefox gives a file document the origin "null"; Chromium and WebKit give "file://".
+  const origin =
+    location.origin === "null" || location.protocol === "file:" ? "http://router.invalid" : location.origin;
   const path = location.hash.slice(1);
   // Concatenate to the origin so a path with two leading slashes cannot select another host.
   return new URL(origin + (path.startsWith("/") ? path : "/" + location.hash));

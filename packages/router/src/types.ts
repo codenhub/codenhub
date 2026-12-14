@@ -1,6 +1,5 @@
 import type { InspectEvent } from "./inspect";
 import type { HasRequiredParams, JoinPatterns, PathParams, PathParamsInput } from "./pattern";
-import type { GROUP } from "./route";
 
 // `Record<never, never>` rather than `{}`, which would accept any non-nullish value.
 type EmptyObject = Record<never, never>;
@@ -394,10 +393,7 @@ export interface Group<
   Name extends string = string,
   Children extends readonly AnyRoute[] = readonly AnyRoute[],
   Data = unknown,
-> extends Route<`(${Name})`, Children, EmptyObject, Data, EmptyObject, undefined> {
-  /** The group's name, as given. */
-  readonly [GROUP]: Name;
-}
+> extends Route<`(${Name})`, Children, EmptyObject, Data, EmptyObject, undefined> {}
 
 /** Any route, whatever its pattern, children, search values, data, params, and action. */
 // oxlint-disable-next-line typescript/no-explicit-any -- Variance: a route with specific children must be assignable here.

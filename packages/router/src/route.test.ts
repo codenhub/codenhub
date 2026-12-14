@@ -77,7 +77,7 @@ describe("group", () => {
   it("is a level named `(name)` with its children, which isGroup tells from a route", () => {
     const auth = group("auth", { children: (route) => [route("/settings")] });
     expect(auth.pattern).toBe("(auth)");
-    expect(auth[GROUP]).toBe("auth");
+    expect((auth as unknown as Record<typeof GROUP, string>)[GROUP]).toBe("auth");
     expect(isGroup(auth)).toBe(true);
     expect(isGroup(route("/(auth)"))).toBe(false);
     expect(auth.options.children?.map((child: AnyRoute) => child.pattern)).toEqual(["/settings"]);
