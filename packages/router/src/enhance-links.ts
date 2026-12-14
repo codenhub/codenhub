@@ -69,7 +69,9 @@ export function enhanceLinks(router: AnyRouter, root?: ParentNode & Node): () =>
       hovered = anchor;
       hovering = setTimeout(() => {
         stopHovering();
-        preload(anchor);
+        if (linkAt(anchor) === anchor) {
+          preload(anchor);
+        }
       }, HOVER_DELAY);
     } else {
       preload(anchor);

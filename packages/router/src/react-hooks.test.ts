@@ -17,6 +17,8 @@ import { asNavigation, FakeNavigation } from "./memory-navigation";
 import {
   Outlet,
   RouterProvider,
+  Routes,
+  type RoutesProps,
   useBlocker,
   useMatch,
   useNavigate,
@@ -24,7 +26,9 @@ import {
   usePendingLocation,
   useRoute,
   useRouterState,
+  useSearchState,
 } from "./react";
+import { group } from "./route";
 import { createRouter, route } from "./router";
 import type { AnyRoute, AnyRouter, BlockedNavigation } from "./types";
 
@@ -44,6 +48,7 @@ beforeEach(() => {
 
 afterEach(() => {
   act(() => root.unmount());
+  vi.useRealTimers();
   container.remove();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -83,7 +88,7 @@ const tree = (): readonly AnyRoute[] => [
 
 const provide = (routes: readonly AnyRoute[] = tree(), basePath?: string): AnyRouter => {
   const router = createRouter({ routes, ...(basePath === undefined ? {} : { basePath }) });
-  render(createElement(RouterProvider, { router }));
+  render(createElement(RouterProvider, { router, announce: false }));
   return router;
 };
 
@@ -99,6 +104,96 @@ const probe = (use: () => unknown): ComponentType =>
   };
 
 describe("useRoute and useMatch", () => {
+  it("keeps the modal and background matches separate for two views of the same route", async () => {
+    const Page = (): ReactNode => {
+      const { params, search } = useRoute("/users/:id");
+      return `[${params.id} ${search.tab} ${useMatch("/users/:id")?.data}]`;
+    };
+    const Views = (): ReactNode =>
+      createElement(
+        Fragment,
+        null,
+        createElement<RoutesProps>(Routes, { view: useRouterState().background }),
+        createElement(Routes),
+      );
+    const router = createRouter({
+      routes: [
+        route("/users/:id", {
+          component: Page,
+          search: (query) => ({ tab: query.get("tab") ?? "profile" }),
+          load: ({ params }) => `user-${params.id}`,
+        }),
+      ],
+    });
+    render(createElement(RouterProvider, { router, announce: false }, createElement(Views)));
+    await go("/users/1?tab=posts");
+    await act(async () => {
+      void router.navigate("/users/:id", { params: { id: "2" }, background: true });
+    });
+    expect(text()).toBe("[1 posts user-1][2 profile user-2]");
+  });
+
+  it("reads a pathless group's data and updates the leaf's query through the group", async () => {
+    let layout!: ReturnType<typeof useRoute<"/">>;
+    const Page = (): ReactNode => {
+      layout = useRoute("(auth)" as "/");
+      return String(useMatch("(auth)" as "/")?.data);
+    };
+    provide([
+      group("auth", {
+        load: () => "group",
+        children: (route) => [route("/users/:id", { component: Page })],
+      }),
+    ]);
+    await go("/users/2#details");
+    expect(text()).toBe("group");
+    await act(async () => {
+      void layout.setSearch({ tab: "posts" });
+    });
+    expect(navigation.currentEntry.url).toBe("https://app.test/users/2?tab=posts#details");
+  });
+
+  it("reads the action from a layout even when the index has the same pattern", async () => {
+    const Page = (): ReactNode => String(useRoute("/").action);
+    provide([
+      route("/", {
+        action: async () => "saved",
+        children: (route) => [route("/", { component: Page })],
+      }),
+    ]);
+    expect(text()).toBe("undefined");
+    let finished!: Promise<unknown>;
+    await act(async () => {
+      finished = navigation.submit("/", new FormData()).finished;
+    });
+    await finished;
+    expect(text()).toBe("saved");
+    await go("/?next");
+    expect(text()).toBe("undefined");
+  });
+
+  it("leaves a failed action unread until the component asks for it", async () => {
+    const failure = new Error("save failed");
+    let page!: ReturnType<typeof useRoute<"/">>;
+    const Page = (): ReactNode => {
+      page = useRoute("/");
+      return "page";
+    };
+    provide([
+      route("/", {
+        component: Page,
+        action: () => {
+          throw failure;
+        },
+      }),
+    ]);
+    await act(async () => {
+      void navigation.submit("/", new FormData());
+    });
+    expect(text()).toBe("page");
+    expect(() => page.action).toThrow(failure);
+  });
+
   it("reads a parent route from a child's component", async () => {
     const Parent = probe(() => {
       const parent = useRoute("/");
@@ -370,6 +465,25 @@ describe("usePendingLocation", () => {
     return createElement(Fragment, null, `pending:${pending?.pathname ?? "none"} `, createElement(Outlet));
   };
 
+  it("shows the destination before guards answer", async () => {
+    let release!: () => void;
+    provide([
+      route("/", {
+        component: Shell,
+        children: (route) => [
+          route("/", { component: Home }),
+          route("/wait", { guard: () => new Promise<void>((resolve) => (release = resolve)), component: () => "done" }),
+        ],
+      }),
+    ]);
+    await act(async () => {
+      void navigation.navigate("/wait");
+    });
+    expect(text()).toBe("pending:/wait home");
+    await act(async () => release());
+    expect(text()).toBe("pending:none done");
+  });
+
   it("returns the destination while its route renders, and null once it shows", async () => {
     let load = (_module: { default: ComponentType }): void => {};
     const Lazy = lazy(() => new Promise<{ default: ComponentType }>((resolve) => (load = resolve)));
@@ -411,6 +525,121 @@ describe("usePendingLocation", () => {
   it("throws router.missing_provider outside RouterProvider", () => {
     render(createElement(probe(() => usePendingLocation())));
     expect(text()).toBe("error router.missing_provider");
+  });
+});
+
+describe("useSearchState", () => {
+  const setup = (debounce?: number) => {
+    type SetPage = (value: number | ((current: number) => number)) => void;
+    let write!: SetPage;
+    const Page = (): ReactNode => {
+      // This test router parses a numeric page, unlike the registered playground router.
+      const [value, setValue] = useSearchState("/", "page" as never, { debounce }) as unknown as [number, SetPage];
+      write = setValue;
+      return String(value);
+    };
+    provide([
+      route("/", {
+        component: Page,
+        search: (query) => ({ page: Number(query.get("page") ?? 1), tab: query.get("tab") ?? "" }),
+      }),
+    ]);
+    return (value: Parameters<typeof write>[0]): void => write(value);
+  };
+
+  it("writes synchronously by default and follows external navigations while idle", async () => {
+    const set = setup();
+    expect(text()).toBe("1");
+    const navigate = vi.spyOn(navigation, "navigate");
+    await act(async () => {
+      set(2);
+      expect(navigate).toHaveBeenCalledOnce();
+    });
+    expect(text()).toBe("2");
+    expect(navigation.historyUrls).toEqual(["https://app.test/?page=2"]);
+    await go("/?page=4");
+    expect(text()).toBe("4");
+  });
+
+  it("updates immediately and replaces once after the latest set, composing functional updates", async () => {
+    vi.useFakeTimers();
+    const set = setup(100);
+    const navigate = vi.spyOn(navigation, "navigate");
+    act(() => {
+      set(2);
+      vi.advanceTimersByTime(70);
+      set((value) => Number(value) + 1);
+      set((value) => Number(value) + 1);
+    });
+    expect(text()).toBe("4");
+    act(() => {
+      vi.advanceTimersByTime(99);
+    });
+    expect(navigate).not.toHaveBeenCalled();
+    await act(async () => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(navigate).toHaveBeenCalledOnce();
+    expect(navigation.historyUrls).toEqual(["https://app.test/?page=4"]);
+  });
+
+  it("keeps a pending edit through an external change and writes it over the latest query", async () => {
+    vi.useFakeTimers();
+    const set = setup(100);
+    act(() => set(3));
+    await go("/?page=2&tab=posts");
+    expect(text()).toBe("3");
+    await act(async () => {
+      vi.advanceTimersByTime(100);
+    });
+    expect(navigation.currentEntry.url).toBe("https://app.test/?page=3&tab=posts");
+    await go("/?page=5");
+    expect(text()).toBe("5");
+  });
+
+  it("keeps the latest edit when an earlier navigation finishes", async () => {
+    vi.useFakeTimers();
+    const set = setup(100);
+    const navigate = vi.spyOn(navigation, "navigate");
+    act(() => set(2));
+    await act(async () => {
+      vi.advanceTimersByTime(100);
+      set(3);
+    });
+    expect(navigate).toHaveBeenCalledOnce();
+    expect(text()).toBe("3");
+    await act(async () => {
+      vi.advanceTimersByTime(100);
+    });
+    expect(navigation.historyUrls).toEqual(["https://app.test/?page=3"]);
+  });
+
+  it("cancels an outstanding write on unmount", () => {
+    vi.useFakeTimers();
+    const set = setup(100);
+    const navigate = vi.spyOn(navigation, "navigate");
+    act(() => set(3));
+    render(null);
+    vi.advanceTimersByTime(100);
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it("returns to the parsed value when the navigation rejects and reports its error", async () => {
+    const set = setup();
+    const report = vi.fn();
+    vi.stubGlobal("reportError", report);
+    const error = new Error("navigation failed");
+    vi.spyOn(navigation, "navigate").mockImplementationOnce(() => {
+      throw error;
+    });
+    await act(async () => set(3));
+    expect(report).toHaveBeenCalledWith(error);
+    expect(text()).toBe("1");
+  });
+
+  it("throws router.inactive_route for an inactive pattern", () => {
+    provide([route("/", { component: probe(() => useSearchState("/users", "q")) })]);
+    expect(text()).toBe("error router.inactive_route");
   });
 });
 

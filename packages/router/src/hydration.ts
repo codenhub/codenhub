@@ -270,6 +270,8 @@ export function settledThenable(outcome: SlotOutcome): Promise<unknown> {
 export interface HydrationQueue {
   /** The state entry not yet adopted, or `null`; it is adopted once. */
   take(): StateEntry | null;
+  /** Drops the buffered and future records of a render the client cannot adopt. */
+  discard(stream: string): void;
   /**
    * Calls `listener` with every load entry of `stream`, buffered ones first, then each one as its script runs.
    *
@@ -335,7 +337,8 @@ const attach = (array: unknown[]): HydrationQueue => {
       return;
     }
     const subscribed = listeners.get(entry.stream);
-    if (subscribed === undefined || subscribed.size === 0) {
+    // Buffer only before the first listener. An empty set means this stream was already consumed.
+    if (subscribed === undefined) {
       const list = buffered.get(entry.stream) ?? [];
       list.push(entry);
       buffered.set(entry.stream, list);
@@ -366,6 +369,10 @@ const attach = (array: unknown[]): HydrationQueue => {
 
   return {
     take: () => states.shift() ?? null,
+    discard(stream) {
+      buffered.delete(stream);
+      listeners.set(stream, new Set());
+    },
     listen(stream, listener) {
       const subscribed = listeners.get(stream) ?? new Set();
       listeners.set(stream, subscribed);

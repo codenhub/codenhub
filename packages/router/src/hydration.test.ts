@@ -748,6 +748,15 @@ describe("drainQueue", () => {
     expect(seen).toEqual([1]);
   });
 
+  it("discards late records after the stream's final listener detaches", () => {
+    const queue = drainQueue();
+    queue?.listen("a", () => {})();
+    push(load("a", 1));
+    const seen: number[] = [];
+    queue?.listen("a", (entry) => seen.push(entry.route));
+    expect(seen).toEqual([]);
+  });
+
   it("keeps state entries of other streams for a later take", () => {
     push(state("a"));
     push(state("b"));

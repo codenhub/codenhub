@@ -255,11 +255,14 @@ class Slot implements SlotView {
       this.seededReads = reads ?? EVERYTHING;
       this.finish(outcome);
     } else {
-      const { promise, resolve, reject } = Promise.withResolvers<unknown>();
+      // Buffered records already tell us whether this promise depended on a skipped parent.
+      this.seededReads = reads;
+      const promise = new Promise<unknown>((resolve, reject) => {
+        this.deferred = { resolve, reject };
+      });
       const thenable = Object.assign(promise, {
         status: "pending",
       }) as Thenable;
-      this.deferred = { resolve, reject };
       this.run = { ok: true, value: thenable };
       this.follow(thenable);
     }
@@ -355,7 +358,7 @@ class Slot implements SlotView {
     const promise = this.run !== null && this.run.ok && isThenable(this.run.value);
     this.state = outcome.ok ? (promise ? "fulfilled" : "value") : "rejected";
     const fields = (this.run as { value?: Partial<Thenable> } | null)?.value;
-    if (fields?.status === "pending") {
+    if (promise && fields?.status === "pending") {
       Object.assign(
         fields,
         outcome.ok ? { status: "fulfilled", value: outcome.value } : { status: "rejected", reason: outcome.error },
@@ -396,15 +399,16 @@ class Slot implements SlotView {
 
 // Whether a child that read `parent` sees the same thing: the same slot, or another that settled with the same
 // result. A parent slot that has not run or is still loading counts as changed.
-const isSameParent = (before: Slot | null, after: Slot | null): boolean => {
+const isSameParent = (child: Slot, after: Slot | null): boolean => {
+  const before = child.parent;
   if (before === after) {
     return true;
   }
-  if (before === null || after === null || after.status() === "pending") {
+  if (child.status() === "pending" || before === null || after === null) {
     return false;
   }
-  const old = before.run;
-  const next = after.run;
+  const old = before.outcome();
+  const next = after.outcome();
   return old !== null && next !== null && old.ok && next.ok && Object.is(old.value, next.value);
 };
 
@@ -497,7 +501,7 @@ export function createLoadCache(table: RouteTable, contextOf: ContextOf, inspect
     if (change !== null) {
       return { reason: changeReason(change.reason), keys: change.keys };
     }
-    if (readsParent && !isSameParent(slot.parent, parent)) {
+    if (readsParent && !isSameParent(slot, parent)) {
       return { reason: "parent" };
     }
     // `invalidate` mode reruns only what was marked and what depends on it, however old the rest.
@@ -565,7 +569,9 @@ export function createLoadCache(table: RouteTable, contextOf: ContextOf, inspect
   // Starts a chain's slots, parents first, so a child's `parent` is its parent's result.
   const startAll = (slots: readonly (Slot | null | undefined)[]): void => {
     for (const slot of slots) {
-      slot?.start();
+      if (slot && !slot.controller.signal.aborted) {
+        slot.start();
+      }
     }
   };
 
@@ -742,13 +748,16 @@ export function createLoadCache(table: RouteTable, contextOf: ContextOf, inspect
           evict(null, slot, "action", navigation);
           drop(slot, "evicted");
         }
-      } else {
+      } else if (turn.mode !== "invalidate") {
         // What links preloaded for pages the user did not go to stops.
         for (const slot of preloads.values()) {
           drop(slot, "superseded");
         }
       }
-      preloads.clear();
+      // A filtered reload already removed its selected preloads in invalidate().
+      if (turn.mode !== "invalidate") {
+        preloads.clear();
+      }
       if (isStashing && left.size > 0 && turn.from !== null) {
         stash.delete(turn.from);
         stash.set(turn.from, left);

@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
-import { act, createElement, Fragment, type ComponentType, type ReactNode } from "react";
+import { act, createElement, createRef, Fragment, Profiler, type ComponentType, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { URLS } from "./internal";
 import { asNavigation, FakeNavigation } from "./memory-navigation";
-import { Link, Outlet, RouterProvider, useRoute, useRouterState } from "./react";
+import { Link, Outlet, RouterProvider, useLinkProps, useRoute, useRouterState } from "./react";
+import { StateContext } from "./react-context";
 import { createRouter, route } from "./router";
 import type { AnyRoute, AnyRouter } from "./types";
 
@@ -65,6 +67,9 @@ const provide = (routes: readonly AnyRoute[] = tree(), basePath?: string): AnyRo
   return router;
 };
 
+// These tests provide different routes from the playground registered in this TypeScript project.
+const TestLink = Link as ComponentType<Record<string, unknown>>;
+
 describe("Link", () => {
   // Records whether the link's own handler prevented the click, then stops jsdom from following it.
   const click = (init: MouseEventInit = {}): boolean => {
@@ -87,7 +92,7 @@ describe("Link", () => {
     const router = createRouter({ routes: tree(), basePath: "/app" });
     navigation = new FakeNavigation("https://app.test/app/users/1");
     vi.stubGlobal("navigation", asNavigation(navigation));
-    const Page = (): ReactNode => createElement(Link as ComponentType<Record<string, unknown>>, props, "go");
+    const Page = (): ReactNode => createElement(TestLink, props, "go");
     render(
       createElement(RouterProvider, {
         router: createRouter({
@@ -101,12 +106,7 @@ describe("Link", () => {
   it("preloads the routes it leads to once per href when pointed at or focused, calling the user's handlers too", () => {
     const preload = vi.fn();
     const onFocus = vi.fn();
-    const Page = (): ReactNode =>
-      createElement(
-        Link as ComponentType<Record<string, unknown>>,
-        { to: "/users/:id", params: { id: "2" }, onFocus },
-        "go",
-      );
+    const Page = (): ReactNode => createElement(TestLink, { to: "/users/:id", params: { id: "2" }, onFocus }, "go");
     render(
       createElement(RouterProvider, {
         router: createRouter({ routes: [route("/", { component: Page }), route("/users/:id", { preload })] }),
@@ -114,7 +114,7 @@ describe("Link", () => {
     );
     const link = container.querySelector("a");
     act(() => {
-      link?.dispatchEvent(new MouseEvent("pointerover", { bubbles: true, relatedTarget: document.body }));
+      link?.dispatchEvent(new Event("touchstart"));
       link?.focus();
     });
     expect(onFocus).toHaveBeenCalledOnce();
@@ -128,8 +128,7 @@ describe("Link", () => {
     vi.useFakeTimers();
     try {
       const preload = vi.fn();
-      const Page = (): ReactNode =>
-        createElement(Link as ComponentType<Record<string, unknown>>, { to: "/users/:id", params: { id: "2" } }, "go");
+      const Page = (): ReactNode => createElement(TestLink, { to: "/users/:id", params: { id: "2" } }, "go");
       render(
         createElement(RouterProvider, {
           router: createRouter({ routes: [route("/", { component: Page }), route("/users/:id", { preload })] }),
@@ -139,14 +138,14 @@ describe("Link", () => {
       const pointer = (type: string, relatedTarget: Element | null): MouseEvent =>
         Object.assign(new MouseEvent(type, { bubbles: true, relatedTarget }), { pointerType: "mouse" });
       act(() => {
-        link?.dispatchEvent(pointer("pointerover", document.body));
+        link?.dispatchEvent(pointer("pointerenter", document.body));
         vi.advanceTimersByTime(30);
-        link?.dispatchEvent(pointer("pointerout", document.body));
+        link?.dispatchEvent(pointer("pointerleave", document.body));
         vi.advanceTimersByTime(100);
       });
       expect(preload).not.toHaveBeenCalled();
       act(() => {
-        link?.dispatchEvent(pointer("pointerover", document.body));
+        link?.dispatchEvent(pointer("pointerenter", document.body));
         vi.advanceTimersByTime(50);
       });
       expect(preload).toHaveBeenCalledOnce();
@@ -171,11 +170,7 @@ describe("Link", () => {
       // Renders again on every navigation, giving the link new but equal objects each time.
       const { location } = useRouterState();
       const id = location?.searchParams.get("id") ?? "1";
-      return createElement(
-        Link as ComponentType<Record<string, unknown>>,
-        { to: "/users/:id", params: { id }, search: { tab: "posts" } },
-        "go",
-      );
+      return createElement(TestLink, { to: "/users/:id", params: { id }, search: { tab: "posts" } }, "go");
     };
     const router = provide([
       route("/", { component: Page, search: (query) => ({ q: query.get("q") ?? "", id: query.get("id") ?? "1" }) }),
@@ -193,7 +188,7 @@ describe("Link", () => {
   it.each(["https://app.test/app/", "https://app.test/app"])("marks the root link as current at %s", (url) => {
     navigation = new FakeNavigation(url);
     vi.stubGlobal("navigation", asNavigation(navigation));
-    const Page = (): ReactNode => createElement(Link as ComponentType<Record<string, unknown>>, { to: "/" }, "home");
+    const Page = (): ReactNode => createElement(TestLink, { to: "/" }, "home");
     render(
       createElement(RouterProvider, {
         router: createRouter({ routes: [route("/", { component: Page })], basePath: "/app" }),
@@ -214,9 +209,7 @@ describe("Link", () => {
           { to: "/users" },
           { to: "/users/:id", params: { id: "1" } },
           { to: "/users/:id", params: { id: "12" } },
-        ].map((props, index) =>
-          createElement(Link as ComponentType<Record<string, unknown>>, { key: index, ...props }),
-        ),
+        ].map((props, index) => createElement(TestLink, { key: index, ...props })),
       );
     render(
       createElement(RouterProvider, {
@@ -238,12 +231,7 @@ describe("Link", () => {
   it("marks a link as current whatever the URL's trailing slash or percent-encoding", () => {
     navigation = new FakeNavigation("https://app.test/tags/a%3Ab/");
     vi.stubGlobal("navigation", asNavigation(navigation));
-    const Page = (): ReactNode =>
-      createElement(
-        Link as ComponentType<Record<string, unknown>>,
-        { to: "/tags/:tag", params: { tag: "a:b" } },
-        "tag",
-      );
+    const Page = (): ReactNode => createElement(TestLink, { to: "/tags/:tag", params: { tag: "a:b" } }, "tag");
     render(
       createElement(RouterProvider, { router: createRouter({ routes: [route("/tags/:tag", { component: Page })] }) }),
     );
@@ -257,12 +245,12 @@ describe("Link", () => {
       createElement(
         Fragment,
         null,
-        createElement(Link as ComponentType<Record<string, unknown>>, {
+        createElement(TestLink, {
           key: "one",
           to: "/files/:name",
           params: { name: "a/b" },
         }),
-        createElement(Link as ComponentType<Record<string, unknown>>, {
+        createElement(TestLink, {
           key: "two",
           to: "/files/:folder/:name",
           params: { folder: "a", name: "b" },
@@ -289,14 +277,14 @@ describe("Link", () => {
         Fragment,
         null,
         ["profile", "posts"].map((tab) =>
-          createElement(Link as ComponentType<Record<string, unknown>>, {
+          createElement(TestLink, {
             key: tab,
             to: "/users/:id",
             params: { id: "7" },
             search: { tab },
           }),
         ),
-        createElement(Link as ComponentType<Record<string, unknown>>, {
+        createElement(TestLink, {
           key: "any",
           to: "/users/:id",
           params: { id: "7" },
@@ -325,8 +313,8 @@ describe("Link", () => {
       createElement(
         Fragment,
         null,
-        createElement(Link as ComponentType<Record<string, unknown>>, { key: "a", to: "/list", search: { q: "a" } }),
-        createElement(Link as ComponentType<Record<string, unknown>>, { key: "b", to: "/list", search: { q: "b" } }),
+        createElement(TestLink, { key: "a", to: "/list", search: { q: "a" } }),
+        createElement(TestLink, { key: "b", to: "/list", search: { q: "b" } }),
       );
     render(createElement(RouterProvider, { router: createRouter({ routes: [route("/list", { component: Links })] }) }));
     expect([...container.querySelectorAll("a")].map((anchor) => anchor.getAttribute("aria-current"))).toEqual([
@@ -351,7 +339,7 @@ describe("Link", () => {
     linkTo({ to: "/", replace: true, state: { a: 1 } });
     const navigate = vi.spyOn(navigation, "navigate");
     expect(click()).toBe(true);
-    expect(navigate).toHaveBeenCalledWith("/app", { history: "replace", state: { a: 1 } });
+    expect(navigate).toHaveBeenCalledWith("/app", expect.objectContaining({ history: "replace", state: { a: 1 } }));
   });
 
   it.each([{ ctrlKey: true }, { metaKey: true }, { shiftKey: true }, { altKey: true }, { button: 1 }])(
@@ -377,5 +365,235 @@ describe("Link", () => {
     const navigate = vi.spyOn(navigation, "navigate");
     click();
     expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it("merges the custom anchor's ref and honors its click handler", () => {
+    const ref = createRef<HTMLAnchorElement>();
+    const Custom = (): ReactNode =>
+      createElement("a", useLinkProps("/form", { ref, replace: true, onClick: (event) => event.preventDefault() }));
+    const router = provide([route("/", { component: Custom }), route("/form")]);
+    const navigate = vi.spyOn(router, "navigate");
+    const preload = vi.spyOn(router, "preload");
+    expect(ref.current?.getAttribute("href")).toBe("/form");
+    ref.current?.focus();
+    expect(preload).toHaveBeenCalledOnce();
+    expect(click()).toBe(true);
+    expect(navigate).not.toHaveBeenCalled();
+    render(null);
+    expect(ref.current).toBeNull();
+  });
+
+  it("cleans up both the callback ref and the preload listeners", () => {
+    const cleanup = vi.fn();
+    const ref = vi.fn(() => cleanup);
+    const Page = (): ReactNode => createElement(TestLink, { to: "/form", ref });
+    const router = provide([route("/", { component: Page }), route("/form")]);
+    const preload = vi.spyOn(router, "preload");
+    const link = container.querySelector("a");
+    expect(ref).toHaveBeenCalledWith(link);
+    render(null);
+    expect(cleanup).toHaveBeenCalledOnce();
+    link?.dispatchEvent(new Event("touchstart"));
+    expect(preload).not.toHaveBeenCalled();
+  });
+
+  it("preloads on intersection alone in viewport mode, and never when disabled", () => {
+    let intersect!: (target: Element) => void;
+    const observe = vi.fn();
+    const unobserve = vi.fn();
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        observe = observe;
+        unobserve = unobserve;
+        constructor(callback: IntersectionObserverCallback) {
+          intersect = (target) =>
+            callback(
+              [{ target, isIntersecting: true } as IntersectionObserverEntry],
+              this as unknown as IntersectionObserver,
+            );
+        }
+      },
+    );
+    const router = createRouter({ routes: tree() });
+    const page = (to: string): ReactNode =>
+      createElement(
+        RouterProvider,
+        { router },
+        createElement(TestLink, { to, preload: "viewport" }),
+        createElement(TestLink, { to: "/", preload: false }),
+      );
+    render(page("/one"));
+    const preload = vi.spyOn(router, "preload");
+    const links = container.querySelectorAll("a");
+    for (const link of links) {
+      link.focus();
+      link.dispatchEvent(new Event("touchstart"));
+    }
+    expect(preload).not.toHaveBeenCalled();
+    expect(observe).toHaveBeenCalledOnce();
+    const first = links.item(0);
+    intersect(first);
+    intersect(first);
+    expect(preload).toHaveBeenCalledOnce();
+    expect(unobserve).toHaveBeenCalledWith(first);
+    render(page("/two"));
+    intersect(first);
+    expect(preload).toHaveBeenCalledTimes(2);
+  });
+
+  it("resolves function params and search on each page and preloads each href once", async () => {
+    const Next = (): ReactNode =>
+      createElement(
+        "a",
+        useLinkProps("/users/:id", {
+          params: (current) => ({ id: String(Number(current.id) + 1) }),
+          search: (current) => ({ tab: current.tab === "posts" ? "profile" : "posts" }),
+        }),
+      );
+    const router = provide([
+      route("/users/:id", {
+        component: Next,
+        search: (query) => ({ tab: query.get("tab") ?? "profile" }),
+      }),
+    ]);
+    const preload = vi.spyOn(router, "preload");
+    await go("/users/1");
+    const link = container.querySelector("a");
+    expect(link?.getAttribute("href")).toBe("/users/2?tab=posts");
+    link?.dispatchEvent(new Event("touchstart"));
+    link?.focus();
+    expect(preload).toHaveBeenCalledOnce();
+    await go("/users/2?tab=posts");
+    expect(link?.getAttribute("href")).toBe("/users/3");
+    link?.dispatchEvent(new Event("touchstart"));
+    expect(preload).toHaveBeenCalledTimes(2);
+  });
+
+  it("builds and matches a function link against the snapshot on screen even after the core moves ahead", async () => {
+    const router = provide([
+      route("/users/:id", {
+        search: (query) => ({ tab: query.get("tab") ?? "profile" }),
+      }),
+    ]);
+    await go("/users/1?tab=posts");
+    const shown = router.getState();
+    await go("/users/2");
+    const Current = (): ReactNode =>
+      createElement(
+        "a",
+        useLinkProps("/users/:id", {
+          params: (current) => ({ id: String(current.id) }),
+          search: (current) => ({ tab: current.tab }),
+          replace: true,
+        }),
+      );
+    render(
+      createElement(
+        RouterProvider,
+        { router },
+        createElement(StateContext.Provider, { value: shown }, createElement(Current)),
+      ),
+    );
+    const link = container.querySelector("a");
+    expect(link?.getAttribute("href")).toBe("/users/1?tab=posts");
+    expect(link?.getAttribute("aria-current")).toBe("page");
+    expect(click()).toBe(true);
+    await act(async () => {});
+    expect(navigation.currentEntry.url).toBe("https://app.test/users/1?tab=posts");
+  });
+
+  it("keeps unrelated pathname links asleep during a query change, including while its guard waits", async () => {
+    let release!: () => void;
+    const router = createRouter({
+      routes: [
+        route("/", {
+          search: (query) => ({ q: query.get("q") ?? "" }),
+          guard: ({ search }) => (search.q ? new Promise<void>((resolve) => (release = resolve)) : undefined),
+        }),
+        route("/other"),
+      ],
+    });
+    const plain = vi.fn();
+    const filtered = vi.fn();
+    render(
+      createElement(
+        RouterProvider,
+        { router },
+        createElement(Profiler, { id: "plain", onRender: plain }, createElement(TestLink, { to: "/other" })),
+        createElement(
+          Profiler,
+          { id: "filtered", onRender: filtered },
+          createElement(TestLink, { to: "/", search: { q: "x" } }),
+        ),
+        createElement(TestLink, { to: "/" }),
+      ),
+    );
+    await act(async () => {});
+    plain.mockClear();
+    filtered.mockClear();
+    let finished!: Promise<unknown>;
+    await act(async () => {
+      finished = navigation.navigate("/?q=x").finished;
+    });
+    const pending = (): boolean[] =>
+      [...container.querySelectorAll("a")].map((link) => link.hasAttribute("data-pending"));
+    expect(pending()).toEqual([false, true, true]);
+    expect(plain).not.toHaveBeenCalled();
+    await act(async () => release());
+    await finished;
+    expect(pending()).toEqual([false, false, false]);
+    expect(plain).not.toHaveBeenCalled();
+    expect(filtered).toHaveBeenCalled();
+    expect(container.querySelectorAll("a").item(1).getAttribute("aria-current")).toBe("page");
+  });
+
+  it("compares app pathnames and preloads the app URL when the document uses hash links", async () => {
+    Object.assign(navigation, {
+      [URLS]: {
+        toHref: (url: URL) => "#" + url.pathname + url.search + url.hash,
+        fromHref: (href: string) => new URL(href.slice(1), "https://app.test/"),
+      },
+    });
+    const router = createRouter({ routes: tree() });
+    render(
+      createElement(
+        RouterProvider,
+        { router },
+        createElement(TestLink, { to: "/users/:id", params: { id: "7" }, hash: "info" }),
+      ),
+    );
+    const link = container.querySelector("a");
+    expect(link?.getAttribute("href")).toBe("#/users/7#info");
+    const preload = vi.spyOn(router, "preload");
+    link?.focus();
+    expect(preload).toHaveBeenCalledWith(expect.objectContaining({ href: "https://app.test/users/7#info" }));
+    await go("/users/7");
+    expect(link?.getAttribute("aria-current")).toBe("page");
+  });
+
+  it("switches between pathname and search matching as props change", async () => {
+    const router = createRouter({ routes: [route("/", { search: (query) => ({ q: query.get("q") ?? "" }) })] });
+    const page = (matchSearch: boolean): ReactNode =>
+      createElement(RouterProvider, { router }, createElement(TestLink, { to: "/", matchSearch }));
+    render(page(false));
+    await go("/?q=x");
+    const link = container.querySelector("a");
+    expect(link?.getAttribute("aria-current")).toBe("page");
+    render(page(true));
+    expect(link?.hasAttribute("aria-current")).toBe(false);
+    render(page(false));
+    expect(link?.getAttribute("aria-current")).toBe("page");
+  });
+
+  it("keeps the current page as the background on a plain modal click", async () => {
+    const router = createRouter({ routes: [route("/"), route("/modal")] });
+    render(createElement(RouterProvider, { router }, createElement(TestLink, { to: "/modal", background: true })));
+    const before = router.getState().location;
+    expect(click({ ctrlKey: true })).toBe(false);
+    expect(click()).toBe(true);
+    await act(async () => {});
+    expect(router.getState().location?.pathname).toBe("/modal");
+    expect(router.getState().background?.location).toEqual(before);
   });
 });

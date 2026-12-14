@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from "vitest";
 
+import { RouterError } from "./errors";
 import { createMemoryNavigation } from "./memory-navigation";
+import { createRouter, route } from "./router";
 
 afterEach(() => document.body.replaceChildren());
 
@@ -129,6 +131,41 @@ it("records document loads when no listener handles the navigation", () => {
   navigation.navigate("/outside");
   navigation.reload();
   expect(navigation.documentLoads).toEqual(["http://localhost/outside", "http://localhost/"]);
+});
+
+it("rejects a programmatic submission to a matched route without an action", async () => {
+  const navigation = createMemoryNavigation();
+  const router = createRouter({ navigation, routes: [route("/"), route("/other")] });
+  const stop = router.start();
+  try {
+    const result = navigation.submit("/other", new FormData());
+    expect(navigation.documentLoads).toEqual(["http://localhost/other"]);
+    await expect(result.finished).rejects.toBeInstanceOf(RouterError);
+    await expect(result.finished).rejects.toMatchObject({ code: "router.method_not_allowed" });
+    await expect(result.committed).rejects.toMatchObject({ code: "router.method_not_allowed" });
+    expect(router.getState().location?.pathname).toBe("/");
+  } finally {
+    stop();
+  }
+});
+
+it("leaves the native default intact for an unhandled POST from a form", () => {
+  const navigation = createMemoryNavigation();
+  const router = createRouter({ navigation, routes: [route("/"), route("/other")] });
+  const stop = router.start();
+  const error = vi.fn();
+  navigation.addEventListener("navigateerror", error);
+  const form = document.createElement("form");
+  form.method = "post";
+  form.action = "/other";
+  document.body.append(form);
+  try {
+    expect(form.dispatchEvent(new SubmitEvent("submit", { bubbles: true, cancelable: true }))).toBe(true);
+    expect(error).not.toHaveBeenCalled();
+    expect(navigation.documentLoads).toEqual(["http://localhost/other"]);
+  } finally {
+    stop();
+  }
 });
 
 it("follows clicks and submissions only inside the given element while listening", () => {

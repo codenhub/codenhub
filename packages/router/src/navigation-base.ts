@@ -133,7 +133,7 @@ export abstract class NavigationBase extends EventTarget {
   protected focused(): Element | null {
     return null;
   }
-  protected abstract notIntercepted(url: string, type: NavigationType, source?: Event): void;
+  protected abstract notIntercepted(url: string, type: NavigationType, source?: Event, formData?: FormData): void;
   protected nativeFragment(_url: string, _type: NavigationType, _source?: Event): boolean {
     return false;
   }
@@ -472,7 +472,7 @@ export abstract class NavigationBase extends EventTarget {
     try {
       if (!intercepted && !move.observed && type !== "traverse") {
         if (!hashChange) {
-          this.notIntercepted(url, type, source);
+          this.notIntercepted(url, type, source, move.formData);
           return task.result;
         }
         if (this.nativeFragment(url, type, source)) {

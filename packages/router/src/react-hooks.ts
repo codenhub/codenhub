@@ -2,7 +2,8 @@
 import { useCallback, useEffect, useInsertionEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { RouterError } from "./errors";
-import { usePendingContext, useRouterContext, useStateContext } from "./react-context";
+import { report } from "./inspect";
+import { usePendingContext, useRouterContext, useStateContext, useViewContext } from "./react-context";
 import type { ActiveRoute } from "./react-types";
 import type {
   BlockedNavigation,
@@ -15,22 +16,28 @@ import type {
   RouterLocation,
   RouterState,
   RouteSearch,
-  SearchValue,
+  SearchValues,
 } from "./types";
+
 type Updater = (current: Readonly<Record<string, unknown>>) => Readonly<Record<string, unknown>>;
 
 const useActiveRoute = <P extends string>(pattern: P, caller: string): ActiveRoute<P> | null => {
   const router = useRouterContext(caller);
-  const state = useStateContext(caller);
-  const match = state.matches.findLast((candidate) => candidate.pattern === pattern);
+  const view = useViewContext(caller);
+  const match = view?.matches.findLast((candidate) => candidate.pattern === pattern);
   // A layout and its index route share a pattern, so the data is the deepest one's that has a `load` hook.
   const loaded =
-    state.matches.findLast(
+    view?.matches.findLast(
       (candidate) =>
         candidate.pattern === pattern && (candidate.route.options as { load?: unknown }).load !== undefined,
     ) ?? match;
-  const leaf = state.matches.at(-1);
-  const { location } = state;
+  // The deepest action handles a submission independently of which level loads the page.
+  const handler = view?.matches.findLast(
+    (candidate) =>
+      candidate.pattern === pattern && (candidate.route.options as { action?: unknown }).action !== undefined,
+  );
+  const leaf = view?.matches.at(-1);
+  const location = view?.location ?? null;
   // `setSearch` reads the route as it is when called, so it keeps its identity across navigations, and an effect
   // that depends on it does not run again on every change it makes.
   // Updated before any layout effect runs, as a child's layout effect may call it before this one's would.
@@ -80,18 +87,18 @@ const useActiveRoute = <P extends string>(pattern: P, caller: string): ActiveRou
         return loaded?.data as RouteData<RegisteredRouter, P>;
       },
       get action() {
-        return match.action as RouteAction<RegisteredRouter, P>;
+        return handler?.action as RouteAction<RegisteredRouter, P>;
       },
       setSearch,
     };
-  }, [setSearch, match, loaded, leaf, location]);
+  }, [setSearch, match, loaded, handler, leaf, location]);
 };
 
 /**
  * Reads a route of the active chain: the component's own route, or one of its parents.
  *
- * @param pattern - The route's full pattern, such as `"/users/:id"`.
- * @returns The route's params, search values, and data, and `setSearch`. The URL itself is
+ * @param pattern - The route's full pattern, such as `"/users/:id"`, or a group name such as `"(auth)"`.
+ * @returns The route's params, search values, data, action result, and `setSearch`. The URL itself is
  *   `useRouterState().location`.
  * @throws {RouterError} `router.inactive_route` when the route is not active, which means the hook is
  *   called outside the components that route renders; use {@link useMatch} where that is expected.
@@ -128,7 +135,7 @@ export function useRouterState(): RouterState {
 }
 
 /**
- * Reads where a navigation is going while its route renders, such as while a lazy route loads, so a page can
+ * Reads where a navigation is going while its guards run and its route renders, so a page can
  * show its own progress. Most navigations render at once, so delay any indicator, such as with a CSS
  * `transition-delay`, to keep it from flashing.
  *
@@ -197,13 +204,10 @@ export function useBlocker(when: boolean | Blocker): BlockedNavigation | null {
   return state.blocked !== null && state.blocked.url === held ? state.blocked : null;
 }
 
-/** What `useSearchState` takes as a new value: the value a search function parses, written as `navigate` writes it. */
 type SearchStateValue<P extends string, K extends keyof RouteSearch<RegisteredRouter, P>> = RouteSearch<
   RegisteredRouter,
   P
->[K] extends SearchValue
-  ? RouteSearch<RegisteredRouter, P>[K]
-  : SearchValue;
+>[K];
 
 /**
  * A search value of an active route as local state, such as for a search box: the setter updates the value at once
@@ -226,8 +230,58 @@ export function useSearchState<P extends RoutePattern, K extends keyof RouteSear
     next: SearchStateValue<P, K> | ((current: RouteSearch<RegisteredRouter, P>[K]) => SearchStateValue<P, K>),
   ) => void,
 ] {
-  void pattern;
-  void key;
-  void options;
-  throw new Error("not implemented");
+  type Value = SearchStateValue<P, K>;
+  const { search, setSearch } = useRoute(pattern);
+  const parsed = search[key];
+  const debounce = options?.debounce ?? 0;
+  const field = useMemo(() => ({ pattern, key, setSearch }), [pattern, key, setSearch]);
+  type Edit = { field: typeof field; value: Value; timer?: ReturnType<typeof setTimeout> };
+  const [edit, setEdit] = useState<Edit | null>(null);
+  // A second functional update in the same event must see the first, even before React renders it.
+  const pending = useRef<Edit | null>(null);
+  const latest = useRef(parsed);
+  useInsertionEffect(() => {
+    latest.current = parsed;
+  }, [parsed]);
+  useLayoutEffect(
+    () => () => {
+      clearTimeout(pending.current?.timer);
+      pending.current = null;
+    },
+    [field],
+  );
+
+  const setValue = useCallback(
+    (next: Value | ((current: Value) => Value)) => {
+      const previous = pending.current;
+      const current = previous === null ? latest.current : previous.value;
+      const value = typeof next === "function" ? (next as (current: Value) => Value)(current) : next;
+      clearTimeout(previous?.timer);
+      const write: Edit = { field, value };
+      pending.current = write;
+      setEdit(write);
+      const commit = async (): Promise<void> => {
+        try {
+          // A computed property loses its key type. The setter takes the parsed type even for a custom parser.
+          const update = { [field.key]: value } as unknown as SearchValues<RegisteredRouter, P>;
+          await field.setSearch(update, { replace: true });
+        } catch (error) {
+          report(error);
+        } finally {
+          // A navigation may finish after the user has typed again. Only its own edit can be retired.
+          if (pending.current === write) {
+            pending.current = null;
+            setEdit(null);
+          }
+        }
+      };
+      if (debounce > 0) {
+        write.timer = setTimeout(() => void commit(), debounce);
+      } else {
+        void commit();
+      }
+    },
+    [field, debounce],
+  );
+  return [edit?.field === field ? edit.value : parsed, setValue];
 }

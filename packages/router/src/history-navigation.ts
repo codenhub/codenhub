@@ -210,6 +210,17 @@ class HistoryNavigation extends NavigationBase {
       return;
     }
     write(this.browser, entry, index, this[URLS].toHref(new URL(entry.url)), !observed && type === "push");
+    // Only a successful push permanently discards the forward entries.
+    if (type === "push") {
+      for (const { key } of this.list.slice(index)) {
+        this.positions.delete(key);
+        try {
+          this.browser.sessionStorage.removeItem(slot + ".scroll." + key);
+        } catch {
+          // Storage is best effort, as when saving a position.
+        }
+      }
+    }
   }
 
   protected override committed(): void {

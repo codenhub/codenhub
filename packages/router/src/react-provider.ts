@@ -1,46 +1,53 @@
-// RouterProvider, Routes, and Outlet: following the router's state in React and rendering its route chain.
+// RouterProvider, Routes, and Outlet: following the router's state in React and rendering its route chains, with the
+// pending and error fallbacks, the route announcer, and the scripts that carry a server render to the browser.
 import {
   Component,
   createElement,
+  Fragment,
   startTransition,
+  Suspense,
+  use,
   useContext,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ComponentType,
+  type CSSProperties,
   type ReactElement,
   type ReactNode,
 } from "react";
 // Read through the namespace, so React 19.0 to 19.2, which lack `addTransitionType`, still load the module.
 import * as React from "react";
 
+import { loadEntry, scriptBody, stateEntry } from "./hydration";
+import { getInternals, type RenderSnapshot, type SlotView } from "./internal";
 import {
   LevelContext,
+  PathnameContext,
   PendingContext,
+  PendingPathContext,
   RouterContext,
   StateContext,
   useRouterContext,
   useStateContext,
+  useViewContext,
+  ViewContext,
+  type PendingPathStore,
 } from "./react-context";
 import type { OutletProps, RouteErrorProps, RouterProviderProps, RoutesProps } from "./react-types";
-import type { AnyRouter, NavigationKind, RouteMatch, RouterLocation, RouterState } from "./types";
-
-const renderLevel = (router: AnyRouter, state: RouterState, index: number): ReactNode => {
-  const match = state.matches[index];
-  if (match === undefined) {
-    return null;
-  }
-  const { component = Outlet, errorComponent } = match.route.options;
-  const element = elementOf(component);
-  return createElement(
-    LevelContext.Provider,
-    { value: index },
-    errorComponent === undefined
-      ? element
-      : createElement(RouteErrorBoundary, { router, location: state.location, fallback: errorComponent }, element),
-  );
-};
+import type {
+  AnyRouter,
+  BlockedNavigation,
+  NavigationKind,
+  PendingNavigation,
+  RouteMatch,
+  RouterLocation,
+  RouterState,
+  RouteView,
+} from "./types";
 
 interface BoundaryProps {
   readonly router: AnyRouter;
@@ -54,7 +61,8 @@ interface BoundaryState {
   readonly failure: { readonly error: unknown } | null;
 }
 
-// Forgets its error on every new location, so leaving a failed page shows the next one.
+// Forgets its error on every new location, so leaving a failed page shows the next one. A navigation that is only
+// pending keeps the location, so it keeps the error too.
 class RouteErrorBoundary extends Component<BoundaryProps, BoundaryState> {
   override state: BoundaryState = { location: this.props.location, failure: null };
 
@@ -96,6 +104,58 @@ const elementOf = (component: ComponentType): ReactElement => {
   return element;
 };
 
+// A level's element inside its pending fallback, then its error boundary, so the boundary also catches what
+// the fallback throws.
+const withFallbacks = (
+  router: AnyRouter,
+  location: RouterLocation,
+  match: RouteMatch,
+  element: ReactElement,
+  isRoute: boolean,
+): ReactNode => {
+  const { errorComponent, pendingComponent } = match.route.options;
+  const suspended =
+    isRoute && pendingComponent !== undefined
+      ? createElement(Suspense, { fallback: elementOf(pendingComponent) }, element)
+      : element;
+  return errorComponent === undefined
+    ? suspended
+    : createElement(RouteErrorBoundary, { router, location, fallback: errorComponent }, suspended);
+};
+
+const renderLevel = (router: AnyRouter, view: RouteView | null, index: number): ReactNode => {
+  const match = view?.matches[index];
+  if (view === null || match === undefined) {
+    return null;
+  }
+  const { component = Outlet } = match.route.options;
+  return createElement(
+    LevelContext.Provider,
+    { value: index },
+    withFallbacks(router, view.location, match, elementOf(component), true),
+  );
+};
+
+// The named slot an `<Outlet name>` at `level` shows: the deepest level's, up to the outlet's own.
+const renderSlot = (router: AnyRouter, view: RouteView | null, level: number, name: string): ReactNode => {
+  if (view === null) {
+    return null;
+  }
+  for (let index = view.matches.length - 1; index >= Math.max(level, 0); index -= 1) {
+    const match = view.matches[index];
+    const outlets = match?.route.options.outlets;
+    const slot = outlets !== undefined && Object.hasOwn(outlets, name) ? outlets[name] : undefined;
+    if (match !== undefined && slot !== undefined) {
+      return createElement(
+        LevelContext.Provider,
+        { value: index },
+        withFallbacks(router, view.location, match, elementOf(slot), false),
+      );
+    }
+  }
+  return null;
+};
+
 const addTransitionType = (React as { addTransitionType?: (type: string) => void }).addTransitionType;
 
 // Names the navigation's transition, so a `<ViewTransition>` can animate a step back differently from a
@@ -111,9 +171,18 @@ interface PendingRender {
   readonly resolve: () => void;
 }
 
-interface FollowedState {
+// A router state the provider rendered, paired with its router, so a new router never renders with the last
+// one's state before its effect runs.
+interface Followed {
+  readonly router: AnyRouter;
   readonly state: RouterState;
-  readonly pendingLocation: RouterLocation | null;
+}
+
+// What the router shows while a navigation is under way, rendered at once over the page on screen.
+interface Overlay {
+  readonly router: AnyRouter;
+  readonly pending: PendingNavigation | null;
+  readonly blocked: BlockedNavigation | null;
 }
 
 // What a level shows: its data, or the error its `load` threw.
@@ -135,91 +204,342 @@ const isSamePage = (before: RouterState, after: RouterState): boolean =>
     return shown?.route === match.route && shownData(shown) === shownData(match);
   });
 
+// Whether only what shows progress changed: a navigation started, was blocked, or was released.
+const isOverlayOnly = (before: RouterState, after: RouterState): boolean =>
+  after.location === before.location &&
+  after.matches === before.matches &&
+  after.background === before.background &&
+  (after.pending !== before.pending || after.blocked !== before.blocked);
+
 /**
- * Follows a router's state. A location change renders in a transition, so a lazy route keeps the current
- * page on screen while it loads, and the navigation finishes once the new route has committed. A change that
- * keeps the page and its data, such as of a search value nothing loads from, renders at once instead.
+ * Follows a router's state. A new page renders in a transition, so a route still loading keeps the current page on
+ * screen, and the navigation finishes once React has committed the new page. A change that keeps the page and its
+ * data, such as of a search value nothing loads from, renders at once instead, as does a navigation starting or being
+ * blocked, which shows over the page on screen and never renders a page that is still loading.
  */
-const useFollowedState = (router: AnyRouter): FollowedState => {
-  // Paired with its router, so a new router never renders with the last one's state before its effect runs.
-  const [current, setCurrent] = useState(() => ({ router, state: router.getState() }));
-  const state = current.router === router ? current.state : router.getState();
-  // Set at once when a navigation starts, and cleared by the transition that renders it, so it clears in the
-  // same commit as the new route shows, and a newer navigation's location outlives an older one's commit.
-  const [pendingAt, setPendingAt] = useState<{ router: AnyRouter; location: RouterLocation | null } | null>(null);
-  const pendingLocation = pendingAt?.router === router ? pendingAt.location : null;
-  const pending = useRef<PendingRender[]>([]);
-  const seen = useRef(state);
-  // The state on screen, which a lazy route still loading in a transition has not replaced yet.
-  const committed = useRef(state);
+const useFollowedState = (router: AnyRouter): RouterState => {
+  const [shown, setShown] = useState<Followed>(() => ({ router, state: router.getState() }));
+  const page = shown.router === router ? shown.state : router.getState();
+  // Cleared by the transition that renders the next page, so pending clears in the same commit as the page shows,
+  // and a newer navigation's pending outlives an older one's commit.
+  const [overlay, setOverlay] = useState<Overlay | null>(null);
+  const over = overlay?.router === router ? overlay : null;
+  const state = useMemo(
+    () =>
+      over === null || (over.pending === page.pending && over.blocked === page.blocked)
+        ? page
+        : { ...page, pending: over.pending, blocked: over.blocked },
+    [page, over],
+  );
+  const renders = useRef<PendingRender[]>([]);
+  const seen = useRef(page);
+  // The page on screen, which a route still loading in a transition has not replaced yet.
+  const committed = useRef(page);
 
   useEffect(() => {
-    const unsubscribe = router.subscribe((next, kind) => {
-      const isNewLocation = next.location !== seen.current.location;
+    const follow = (next: RouterState, kind: NavigationKind | undefined): Promise<void> | undefined => {
+      const before = seen.current;
       seen.current = next;
-      if (!isNewLocation) {
-        setCurrent({ router, state: next });
-        return;
+      if (isOverlayOnly(before, next)) {
+        setOverlay({ router, pending: next.pending, blocked: next.blocked });
+        return undefined;
       }
       return new Promise<void>((resolve) => {
-        pending.current.push({ state: next, resolve });
+        renders.current.push({ state: next, resolve });
         if (isSamePage(committed.current, next)) {
           // Only search values or the hash changed and nothing loads, so nothing suspends: rendered at once, as an
           // input bound to the URL needs to keep what the user types and where the caret is.
-          setCurrent({ router, state: next });
+          setShown({ router, state: next });
+          setOverlay(null);
           return;
         }
-        setPendingAt({ router, location: next.location });
         startTransition(() => {
           tagTransition(kind);
-          setCurrent({ router, state: next });
-          setPendingAt(null);
+          setShown({ router, state: next });
+          setOverlay(null);
         });
       });
-    });
+    };
+    const unsubscribe = router.subscribe(follow);
     const stop = router.start();
-    seen.current = router.getState();
-    setCurrent({ router, state: seen.current });
+    // Starting can change the state without a notification, such as by adopting a server render.
+    const started = router.getState();
+    if (started !== seen.current) {
+      void follow(started, undefined);
+    }
     return () => {
       unsubscribe();
       stop();
-      for (const render of pending.current.splice(0)) {
+      for (const render of renders.current.splice(0)) {
         render.resolve();
       }
     };
   }, [router]);
 
   useLayoutEffect(() => {
-    committed.current = state;
+    committed.current = page;
     // React may skip a superseded transition, so a commit also finishes every navigation before it.
-    const index = pending.current.findIndex((render) => render.state === state);
-    for (const render of pending.current.splice(0, index + 1)) {
+    const index = renders.current.findIndex((render) => render.state === page);
+    for (const render of renders.current.splice(0, index + 1)) {
       render.resolve();
     }
-  }, [state]);
+    // Per render of a notification, not per state: a reload can commit the state already on screen.
+  }, [shown, page]);
 
-  return { state, pendingLocation };
+  return state;
 };
+
+// The segments of a pathname as links compare them: each decoded on its own, without a trailing slash.
+const pathKey = (pathname: string): string =>
+  JSON.stringify(
+    (pathname.length > 1 ? pathname.replace(/\/$/, "") : pathname).split("/").map((segment) => {
+      try {
+        return decodeURIComponent(segment);
+      } catch {
+        return segment;
+      }
+    }),
+  );
+
+interface PendingPaths extends PendingPathStore {
+  /** Sets the pending pathname the provider rendered, waking the listeners of the old and the new one. */
+  set(pathname: string | null): void;
+}
+
+const createPendingPaths = (): PendingPaths => {
+  let current: string | null = null;
+  const listeners = new Map<string, Set<() => void>>();
+  return {
+    isPending: (pathname) => current !== null && pathKey(pathname) === current,
+    subscribe(pathname, listener) {
+      const key = pathKey(pathname);
+      const set = listeners.get(key) ?? new Set();
+      listeners.set(key, set);
+      set.add(listener);
+      return () => {
+        set.delete(listener);
+        if (set.size === 0 && listeners.get(key) === set) {
+          listeners.delete(key);
+        }
+      };
+    },
+    set(pathname) {
+      const next = pathname === null ? null : pathKey(pathname);
+      const previous = current;
+      if (next === previous) {
+        return;
+      }
+      current = next;
+      for (const key of [previous, next]) {
+        for (const listener of key === null ? [] : [...(listeners.get(key) ?? [])]) {
+          listener();
+        }
+      }
+    },
+  };
+};
+
+// Hidden from sight but read by screen readers.
+const VISUALLY_HIDDEN: CSSProperties = {
+  position: "absolute",
+  width: "1px",
+  height: "1px",
+  padding: 0,
+  margin: "-1px",
+  overflow: "hidden",
+  clip: "rect(0, 0, 0, 0)",
+  whiteSpace: "nowrap",
+  border: 0,
+};
+
+const pageText = (state: RouterState): string =>
+  document.title.trim() || document.querySelector("h1")?.textContent?.trim() || (state.location?.pathname ?? "");
+
+interface AnnouncerProps {
+  readonly state: RouterState;
+  readonly announce: ((state: RouterState) => string) | undefined;
+}
+
+// Announces a new page after it painted: a new pathname or leaf route, never a change of search values or the
+// fragment, nor the first page, whose load the screen reader announces itself.
+function Announcer({ state, announce }: AnnouncerProps): ReactNode {
+  const [text, setText] = useState("");
+  const latest = useRef({ state, announce });
+  const shown = useRef<{ readonly pathname: string | undefined; readonly leaf: unknown } | null>(null);
+  const pathname = state.location?.pathname;
+  const leaf = state.matches.at(-1)?.route;
+
+  useLayoutEffect(() => {
+    latest.current = { state, announce };
+  });
+
+  useEffect(() => {
+    const before = shown.current;
+    shown.current = { pathname, leaf };
+    // The first page, the first page again once its guards let it show, and StrictMode running the effect again.
+    if (
+      before === null ||
+      pathname === undefined ||
+      (before.pathname === pathname && (before.leaf === undefined || before.leaf === leaf))
+    ) {
+      return undefined;
+    }
+    // Cleared first, so the same text twice is still announced.
+    setText("");
+    const frame = requestAnimationFrame(() => {
+      const current = latest.current;
+      setText(current.announce === undefined ? pageText(current.state) : current.announce(current.state));
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [pathname, leaf]);
+
+  return createElement("div", { "aria-live": "polite", "aria-atomic": "true", style: VISUALLY_HIDDEN }, text);
+}
+
+// A promise that never settles: what the hydrating browser waits on, so React keeps the server's scripts as they are.
+const NEVER = new Promise<never>(() => {});
+const subscribeNothing = (): (() => void) => () => {};
+const onClient = (): boolean => false;
+const onServer = (): boolean => true;
+
+const stateScripts = new WeakMap<RenderSnapshot, string>();
+const loadScripts = new WeakMap<SlotView, Promise<string>>();
+
+const stateScriptOf = (router: AnyRouter, render: RenderSnapshot): string => {
+  let script = stateScripts.get(render);
+  if (script === undefined) {
+    script = scriptBody(stateEntry(render, getInternals(router).serialize));
+    stateScripts.set(render, script);
+  }
+  return script;
+};
+
+// Fulfilled once the slot settled, with its success or failure record, so a rejected `load` still gets its script.
+const loadScriptOf = (router: AnyRouter, render: RenderSnapshot, slot: SlotView): Promise<string> => {
+  let script = loadScripts.get(slot);
+  if (script === undefined) {
+    const { serialize } = getInternals(router);
+    script = (async () => scriptBody(await loadEntry(render.stream, slot, serialize)))();
+    loadScripts.set(slot, script);
+  }
+  return script;
+};
+
+interface ScriptProps {
+  readonly router: AnyRouter;
+  readonly nonce: string | undefined;
+}
+
+function LoadScript({
+  router,
+  render,
+  slot,
+  nonce,
+}: ScriptProps & { render: RenderSnapshot; slot: SlotView }): ReactNode {
+  const body = use(loadScriptOf(router, render, slot));
+  return createElement("script", { nonce, dangerouslySetInnerHTML: { __html: body } });
+}
+
+// On the server, the state script, then one script per `load` that returned a promise, each in its own boundary so
+// it streams as its promise settles, whatever the route tree does with it. A hydrating browser suspends here for
+// good, so React keeps the server's nodes and never runs or queues an entry again; a browser render shows nothing.
+function HydrationScripts({ router, nonce }: ScriptProps): ReactNode {
+  const isServerRender = useSyncExternalStore(subscribeNothing, onClient, onServer);
+  if (!isServerRender) {
+    return null;
+  }
+  const render = getInternals(router).render();
+  if (render === null) {
+    // A server render without `router.load` has nothing to send; in a document, this is hydration.
+    return typeof document === "undefined" ? null : use(NEVER);
+  }
+  return [
+    createElement("script", {
+      key: "state",
+      nonce,
+      dangerouslySetInnerHTML: { __html: stateScriptOf(router, render) },
+    }),
+    ...render.slots.flatMap((slot) =>
+      slot === null || (!slot.isPromise() && slot.outcome() !== null)
+        ? []
+        : [
+            createElement(
+              Suspense,
+              { key: slot.id, fallback: null },
+              createElement(LoadScript, { router, render, slot, nonce }),
+            ),
+          ],
+    ),
+  ];
+}
 
 /**
  * Starts the router and renders its active route chain, from the root route's component down, each layout
- * rendering the next level with `<Outlet />`. Renders nothing when no route matches.
+ * rendering the next level with `<Outlet />`, or renders `children` instead. Renders nothing when no route matches.
+ *
+ * Navigations render in a transition, so a route's `pendingComponent` shows only while the route is new on screen;
+ * a page already shown stays until the next one is ready. Announces each new page in a polite live region, and on a
+ * server, writes the scripts that carry the render's state and its streamed `load` results to the browser.
  */
-export function RouterProvider({ router, errorComponent }: RouterProviderProps): ReactNode {
-  const { state, pendingLocation } = useFollowedState(router);
-  const routes = renderLevel(router, state, 0);
+export function RouterProvider({
+  router,
+  errorComponent,
+  pendingComponent,
+  announce,
+  nonce,
+  children,
+}: RouterProviderProps): ReactNode {
+  const state = useFollowedState(router);
+  const [paths] = useState(createPendingPaths);
+  const pendingPathname = state.pending?.location.url.pathname ?? null;
+  useLayoutEffect(() => paths.set(pendingPathname), [paths, pendingPathname]);
+  // The same element on every render, so React never updates, and so never replaces, the server's scripts.
+  const scripts = useMemo(
+    () => createElement(Suspense, { fallback: null }, createElement(HydrationScripts, { router, nonce })),
+    [router, nonce],
+  );
+
+  let tree: ReactNode;
+  if (pendingComponent === undefined) {
+    tree = children === undefined ? createElement(Routes) : children;
+  } else {
+    const fallback = elementOf(pendingComponent);
+    // Nothing on screen yet while the first page's guards run.
+    const isStarting = state.matches.length === 0 && state.pending !== null;
+    tree = createElement(
+      Suspense,
+      { fallback },
+      isStarting ? fallback : children === undefined ? createElement(Routes) : children,
+    );
+  }
+  if (errorComponent !== undefined) {
+    tree = createElement(RouteErrorBoundary, { router, location: state.location, fallback: errorComponent }, tree);
+  }
+
   return createElement(
-    RouterContext.Provider,
-    { value: router },
+    Fragment,
+    null,
+    scripts,
     createElement(
-      PendingContext.Provider,
-      { value: pendingLocation },
+      RouterContext.Provider,
+      { value: router },
       createElement(
         StateContext.Provider,
         { value: state },
-        errorComponent === undefined
-          ? routes
-          : createElement(RouteErrorBoundary, { router, location: state.location, fallback: errorComponent }, routes),
+        createElement(
+          PendingContext.Provider,
+          { value: state.pending?.location ?? null },
+          createElement(
+            PathnameContext.Provider,
+            { value: state.location?.url.pathname ?? null },
+            createElement(
+              PendingPathContext.Provider,
+              { value: paths },
+              tree,
+              announce === false ? null : createElement(Announcer, { state, announce }),
+            ),
+          ),
+        ),
       ),
     ),
   );
@@ -232,8 +552,12 @@ export function RouterProvider({ router, errorComponent }: RouterProviderProps):
  * @throws {RouterError} `router.missing_provider` outside `RouterProvider`.
  */
 export function Routes(props: RoutesProps): ReactNode {
-  void props;
-  throw new Error("not implemented");
+  const router = useRouterContext("<Routes>");
+  const state = useStateContext("<Routes>");
+  const { view } = props;
+  const chain =
+    view === undefined ? (state.location === null ? null : { location: state.location, matches: state.matches }) : view;
+  return createElement(ViewContext.Provider, { value: view ?? null }, renderLevel(router, chain, 0));
 }
 
 /**
@@ -244,10 +568,7 @@ export function Routes(props: RoutesProps): ReactNode {
  */
 export function Outlet(props: OutletProps = {}): ReactNode {
   const router = useRouterContext("<Outlet>");
-  const state = useStateContext("<Outlet>");
+  const view = useViewContext("<Outlet>");
   const level = useContext(LevelContext);
-  if (props.name !== undefined) {
-    throw new Error("not implemented");
-  }
-  return renderLevel(router, state, level + 1);
+  return props.name === undefined ? renderLevel(router, view, level + 1) : renderSlot(router, view, level, props.name);
 }

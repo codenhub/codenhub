@@ -73,11 +73,30 @@ const isWithin = (outer: readonly string[], inner: readonly string[], root: read
   return outer.length <= inner.length && outer.every((segment, index) => segment === inner[index]);
 };
 
+/** The active and current attributes for a link that subscribes only to the rendered pathname. */
+export const pathLinkState = (
+  pathname: string | null,
+  target: string,
+  root: string,
+): Pick<LinkState, "active" | "current"> => {
+  if (pathname === null || target === "") {
+    return { active: false, current: false };
+  }
+  const segments = pageSegments(target);
+  const shown = pageSegments(pathname);
+  const active = isWithin(segments, shown, pageSegments(root));
+  return { active, current: active && segments.length === shown.length };
+};
+
 // The search values the deepest route of `url` reads, or `null` when a search function throws.
-const searchOf = (router: AnyRouter, url: URL): Readonly<Record<string, unknown>> | null => {
+const searchOf = (
+  router: AnyRouter,
+  url: URL,
+  matches?: RouterState["matches"],
+): Readonly<Record<string, unknown>> | null => {
   try {
     const path = url.pathname.slice(router.basePath.length) || "/";
-    return router.match(`${path}${url.search}`).at(-1)?.search ?? {};
+    return (matches ?? router.match(`${path}${url.search}`)).at(-1)?.search ?? {};
   } catch {
     return null;
   }
@@ -122,21 +141,19 @@ export const linkStateAt = (
     return NONE;
   }
   const matchSearch = options?.matchSearch ?? target.search !== "";
-  const segments = pageSegments(target.pathname);
   let current = false;
   let active = false;
   if (location !== null && location.url.origin === target.origin) {
-    const shown = pageSegments(location.url.pathname);
+    const path = pathLinkState(location.url.pathname, target.pathname, router.basePath || "/");
     active =
-      isWithin(segments, shown, pageSegments(router.basePath || "/")) &&
-      (!matchSearch || sameSearch(router, target, location, matches.at(-1)?.search ?? {}));
-    current = active && segments.length === shown.length;
+      path.active && (!matchSearch || sameSearch(router, target, location, searchOf(router, location.url, matches)));
+    current = active && path.current;
   }
   const going = pending?.location;
   const isPending =
     going !== undefined &&
     going.url.origin === target.origin &&
-    isEqual(segments, pageSegments(going.url.pathname)) &&
+    isEqual(pageSegments(target.pathname), pageSegments(going.url.pathname)) &&
     (!matchSearch || sameSearch(router, target, going, searchOf(router, going.url)));
   return current || active || isPending ? { current, active, pending: isPending } : NONE;
 };

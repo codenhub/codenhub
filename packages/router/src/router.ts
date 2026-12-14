@@ -2,7 +2,14 @@ import { createBlocking } from "./blocking";
 import { isEqual } from "./equal";
 import { RouterError } from "./errors";
 import { runGuards } from "./guards";
-import { decodeOutcome, drainQueue, jsonSerializer, type HydrationQueue, type StateEntry } from "./hydration";
+import {
+  decodeOutcome,
+  drainQueue,
+  jsonSerializer,
+  type HydrationQueue,
+  type LoadEntry,
+  type StateEntry,
+} from "./hydration";
 import { createInspector, report, type GuardReason, type Inspector } from "./inspect";
 import {
   codecOf,
@@ -224,6 +231,12 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
   let hydrated = false;
   let triedHydration = false;
   let detachQueue: (() => void) | undefined;
+  const streaming = new Map<number, SlotView>();
+  const stopStream = (): void => {
+    detachQueue?.();
+    detachQueue = undefined;
+    streaming.clear();
+  };
   const commands = new WeakMap<object, Command>();
 
   const navigationOf = (): RouterNavigation | null =>
@@ -348,6 +361,8 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     };
   };
 
+  // A framework may still be rendering an earlier selection, including a guard's fall-through branch.
+  const branches = new WeakMap<readonly RouteMatch[], BranchMatch>();
   const toMatches = (
     found: BranchMatch,
     owner: LoadCache,
@@ -358,20 +373,22 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     const { searchParams } = location;
     const before = previous[0]?.params;
     const params = before !== undefined && isEqual(before, found.params) ? before : found.params;
+    // Capture only parsed values. Retaining previous matches in the lazy getter would keep every past page alive.
+    const priorSearch = previous.map((match, index) =>
+      match.pattern === found.levels[index]?.pattern ? knownSearch.get(match) : undefined,
+    );
     const searches: object[] = [];
     // Each level's search merges its parents', computed on first read so an error reaches the reader.
     const searchAt = (index: number): object => {
       for (let level = searches.length; level <= index; level += 1) {
         const current = found.levels[level];
         const search = { ...searches[level - 1], ...(current === undefined ? {} : readSearch(current, searchParams)) };
-        const shown = previous[level];
-        const old =
-          shown !== undefined && shown.pattern === found.levels[level]?.pattern ? knownSearch.get(shown) : undefined;
+        const old = priorSearch[level];
         searches.push(old !== undefined && isEqual(old, search) ? old : search);
       }
       return searches[index] ?? {};
     };
-    return found.levels.map((level, index) => {
+    const matches = found.levels.map((level, index) => {
       const match = {
         route: level.route,
         pattern: level.pattern,
@@ -394,14 +411,14 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
           return action.outcome.value;
         },
       } as RouteMatch;
-      const shown = previous[index];
-      const isSame = shown?.pattern === level.pattern;
-      const known = isSame ? knownSearch.get(shown) : undefined;
+      const known = priorSearch[index];
       if (known !== undefined) {
         knownSearch.set(match, known);
       }
       return match;
     });
+    branches.set(matches, found);
+    return matches;
   };
 
   const requestFor = (page: Page, mode: LoadMode, navigation: number): ChainRequest => ({
@@ -535,11 +552,11 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
   // A compiled occurrence owns a contiguous range of level ids. Compute its end lazily only for
   // function params, which need to distinguish siblings with the same param names.
   let ends: number[] | undefined;
-  const currentParams = (pattern: string): Record<string, unknown> => {
+  const currentParams = (pattern: string, snapshot: RouterState): Record<string, unknown> => {
     const params: Record<string, unknown> = {};
-    readState();
+    const found = branches.get(snapshot.matches);
     const target = table.levelsOf(pattern).at(-1);
-    if (!shown || !target) {
+    if (!found || !target) {
       return params;
     }
     if (ends === undefined) {
@@ -556,12 +573,12 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
       visit(options.routes);
       ends = ranges;
     }
-    const shared = shown.found.levels.findLast((level) => level.id <= target.id && target.id < (ends?.[level.id] ?? 0));
+    const shared = found.levels.findLast((level) => level.id <= target.id && target.id < (ends?.[level.id] ?? 0));
     if (shared !== undefined) {
       for (const segment of table.segmentsOf.get(shared.path) ?? []) {
         const key = segment.kind === "param" ? segment.name : segment.kind === "splat" ? "*" : null;
-        if (key !== null && Object.hasOwn(shown.found.params, key)) {
-          params[key] = shown.found.params[key];
+        if (key !== null && Object.hasOwn(found.params, key)) {
+          params[key] = found.params[key];
         }
       }
     }
@@ -578,21 +595,23 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     return to.href;
   };
 
-  const appHref = (to: string, target: TargetInput = {}): string => {
+  const currentQuery = (snapshot: RouterState): URLSearchParams => {
+    // The current request can have a query even before guards finish or outside the app's base path.
+    const request = snapshot === state ? server?.url : undefined;
+    return snapshot.location?.searchParams ?? request?.searchParams ?? new URLSearchParams();
+  };
+
+  const appHref = (to: string, target: TargetInput = {}, snapshot?: RouterState): string => {
     const segments = table.segmentsOf.get(to) ?? parseTarget(to);
-    const params = typeof target.params === "function" ? target.params(currentParams(to)) : target.params;
+    const params =
+      typeof target.params === "function" ? target.params(currentParams(to, snapshot ?? readState())) : target.params;
     const pathname = buildPathname(to, segments, params ?? {});
     // The route the URL opens, which decides its defaults: an optional param left out, such as in
     // `/list/:id?`, can open another route, such as `/list`. Without search values, no route is needed.
     const levels = target.search === undefined ? [] : (table.match(pathname)?.levels ?? []);
     const values =
       typeof target.search === "function"
-        ? target.search(
-            parseSearch(
-              levels,
-              server?.url.searchParams ?? readState().location?.searchParams ?? new URLSearchParams(),
-            ),
-          )
+        ? target.search(parseSearch(levels, currentQuery(snapshot ?? readState())))
         : target.search;
     const search = new URLSearchParams();
     for (const [key, value] of Object.entries(values ?? {})) {
@@ -605,8 +624,8 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     return `${basePath}${basePath !== "" && pathname === "/" ? "" : pathname}${query}${hash}`;
   };
 
-  const href = (to: string, target?: TargetInput): string => {
-    const path = appHref(to, target);
+  const href = (to: string, target?: TargetInput, snapshot?: RouterState): string => {
+    const path = appHref(to, target, snapshot);
     const navigation = server === null ? navigationOf() : null;
     if (navigation && URLS in navigation) {
       const app = new URL(path, currentUrl() ?? LOCAL_ORIGIN);
@@ -624,7 +643,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     behind: Page | null,
     location: RouterLocation | null,
     mode: LoadMode,
-    id: number,
+    run?: Run,
   ): void => {
     const navigation = attached;
     const next = page?.matches ?? [];
@@ -635,11 +654,24 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
       from: state.location?.key || null,
       to: location?.key || null,
       mode,
-      navigation: id,
+      navigation: run?.id ?? 0,
       live: navigation === null ? null : () => new Set(navigation.entries().map((entry) => entry.key)),
     });
+    // Aborting a dropped load can synchronously start a newer navigation.
+    run?.controller.signal.throwIfAborted();
     shown = page;
     background = behind;
+    if (streaming.size) {
+      const live = new Set([...next, ...(behind?.matches ?? [])].map(loads.slotOf));
+      for (const [level, slot] of streaming) {
+        if (!live.has(slot)) {
+          streaming.delete(level);
+        }
+      }
+      if (!streaming.size) {
+        stopStream();
+      }
+    }
     shownId = server === null ? (navigationOf()?.currentEntry?.id ?? null) : null;
     state = {
       location,
@@ -868,7 +900,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
       loads.bind(requestFor(page, mode, run.id), type === "traverse" ? location.key : null);
       signal.throwIfAborted();
       hydrated = false;
-      store(page, behind, location, mode, run.id);
+      store(page, behind, location, mode, run);
       loads.start(page.matches);
       if (behind !== null) {
         loads.start(behind.matches);
@@ -891,13 +923,17 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
 
   const onNavigate = (event: NavigateEvent): void => {
     const navigation = attached;
-    if (navigation === null || event.hashChange || event.downloadRequest !== null) {
+    if (navigation === null || event.downloadRequest !== null) {
       return;
     }
     const { navigationType: type, destination, info } = event;
     const command = commands.get(info);
     commands.delete(info);
     const body = event.formData ?? command?.formData ?? null;
+    // A replay still owes its POST. A redirect must keep its counter and any action revalidation.
+    if (event.hashChange && body === null && !command?.redirects) {
+      return;
+    }
     const url = new URL(destination.url);
     const current = currentUrl();
     const location = toLocation(url, destination.getState(), destination.key);
@@ -978,6 +1014,23 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     }
   };
 
+  const receive = (entry: LoadEntry): void => {
+    const slot = streaming.get(entry.route);
+    if (!slot) {
+      return;
+    }
+    streaming.delete(entry.route);
+    const outcome = decodeOutcome(entry.result, serialize);
+    loads.settle(slot, outcome, { reads: decodeReads(entry.reads), readsParent: entry.readsParent });
+    // A late skip can replace a dependent that already settled. Wake readers of its getter.
+    if (outcome === null && held().some((match) => loads.slotOf(match) === slot)) {
+      publish({ ...state });
+    }
+    if (!streaming.size) {
+      stopStream();
+    }
+  };
+
   const seed = (queue: HydrationQueue, entry: StateEntry, location: RouterLocation): boolean => {
     let serverUrl: URL;
     try {
@@ -1004,10 +1057,24 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     const result = entry.action && decodeOutcome(entry.action.result, serialize);
     const action = result && entry.action ? { level: entry.action.route, outcome: result } : null;
     const page = pageFor(location, { found, book: { records }, skip: entry.skip }, null, action);
+    // Read dependencies from records that arrived with the shell before deciding which children to restart.
+    let buffered: Map<number, LoadEntry> | null = new Map();
+    detachQueue = queue.listen(entry.stream, (record) => {
+      if (buffered === null) {
+        receive(record);
+      } else if (!buffered.has(record.route)) {
+        buffered.set(record.route, record);
+      }
+    });
     const seeds: SeededSlot[] = [];
     for (const slot of entry.slots) {
       if (slot.kind === "promise") {
-        seeds.push({ level: slot.route, outcome: null, reads: null });
+        const record = buffered.get(slot.route);
+        seeds.push({
+          level: slot.route,
+          outcome: null,
+          reads: record ? { reads: decodeReads(record.reads), readsParent: record.readsParent } : null,
+        });
       } else {
         const outcome = decodeOutcome(slot.result, serialize);
         if (outcome !== null) {
@@ -1020,39 +1087,20 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
       }
     }
     const slots = loads.seed(requestFor(page, "navigate", 0), seeds);
-    store(page, null, location, "navigate", 0);
+    store(page, null, location, "navigate");
     hydrated = true;
-    const pending = new Map<number, SlotView>();
     for (const slot of slots) {
-      if (slot && seeds.some((seed) => seed.level === slot.level && seed.outcome === null)) {
-        pending.set(slot.level, slot);
+      if (slot?.isPromise() && slot.outcome() === null) {
+        streaming.set(slot.level, slot);
       }
     }
-    if (pending.size > 0) {
-      detachQueue = queue.listen(entry.stream, (entry) => {
-        const slot = pending.get(entry.route);
-        if (slot) {
-          pending.delete(entry.route);
-          const outcome = decodeOutcome(entry.result, serialize);
-          loads.settle(slot, outcome, {
-            reads: decodeReads(entry.reads),
-            readsParent: entry.readsParent,
-          });
-          // A late skip can replace a dependent that already settled. Wake readers of its getter.
-          if (outcome === null && held().some((match) => loads.slotOf(match) === slot)) {
-            publish({ ...state });
-          }
-          if (!pending.size) {
-            detachQueue?.();
-            detachQueue = undefined;
-          }
-        }
-      });
-      // Buffered entries are delivered synchronously, before listen returns its disposer.
-      if (!pending.size) {
-        detachQueue();
-        detachQueue = undefined;
-      }
+    const early = buffered;
+    buffered = null;
+    for (const record of early.values()) {
+      receive(record);
+    }
+    if (!streaming.size) {
+      stopStream();
     }
     loads.start(page.matches);
     return true;
@@ -1070,7 +1118,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     const location = toLocation(url, raw, entry?.key ?? "");
     if (location === null) {
       if (state.location !== null) {
-        store(null, null, null, "navigate", 0);
+        store(null, null, null, "navigate");
         if (starting) {
           void observe(notify());
         }
@@ -1081,18 +1129,21 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
       triedHydration = true;
       const queue = drainQueue();
       const payload = queue?.take();
-      if (queue && payload && seed(queue, payload, location)) {
-        if (starting) {
-          void observe(notify());
+      if (queue && payload) {
+        if (seed(queue, payload, location)) {
+          if (starting) {
+            void observe(notify());
+          }
+          return;
         }
-        return;
+        queue.discard(payload.stream);
       }
     }
     const sameUrl = state.location?.url.href === url.href;
     const sameEntry = sameUrl && state.location?.key === location.key && shownId === (entry?.id ?? null);
     if (hydrated && sameUrl && shown && state.location?.key === "" && entry) {
       shown = { ...shown, location };
-      store(shown, background, location, "navigate", 0);
+      store(shown, background, location, "navigate");
       if (starting) {
         void observe(notify());
       }
@@ -1119,7 +1170,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     if (page) {
       loads.bind(requestFor(page, "navigate", 0), location.key || null);
     }
-    store(page, null, location, "navigate", 0);
+    store(page, null, location, "navigate");
   };
   const readState = (): RouterState => {
     if (!starts && server === null) {
@@ -1138,7 +1189,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     }
     entering = null;
     if (behind && shown === page) {
-      store(page, behind, page.location, "navigate", run.id);
+      store(page, behind, page.location, "navigate", run);
       loads.start(behind.matches);
       await notify();
     }
@@ -1186,8 +1237,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     const run = { url, controller, id: ++nextId };
     const { signal } = controller;
     server?.controller.abort();
-    detachQueue?.();
-    detachQueue = undefined;
+    stopStream();
     hydrated = false;
     loads.clear();
     loads = cache();
@@ -1267,7 +1317,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
       const page = location ? pageFor(location, selected, null, action) : null;
       const slots = page ? owner.bind(requestFor(page, "navigate", run.id), null) : [];
       signal.throwIfAborted();
-      store(page, null, location, "navigate", run.id);
+      store(page, null, location, "navigate", run);
       owner.start(state.matches);
       signal.throwIfAborted();
       const results = slots.filter((slot) => slot !== null);
@@ -1357,8 +1407,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
               return;
             }
             hydrated = false;
-            detachQueue?.();
-            detachQueue = undefined;
+            stopStream();
             loads.clear();
             shown = null;
             background = null;
@@ -1466,6 +1515,14 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     },
   } as Router<Routes>;
 
-  setInternals(router, { table, serialize, inspector, codec, render: () => render, snapshot });
+  setInternals(router, {
+    table,
+    serialize,
+    inspector,
+    codec,
+    render: () => render,
+    snapshot,
+    hrefAt: (state, to, target) => href(to, target as TargetInput | undefined, state),
+  });
   return router;
 }

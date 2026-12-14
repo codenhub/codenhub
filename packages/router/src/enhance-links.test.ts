@@ -149,6 +149,20 @@ describe("enhanceLinks", () => {
     expect(preloaded()).toEqual(["https://app.test/users/2", "https://app.test/users/3"]);
   });
 
+  it("drops a delayed hover when the link is removed or stops preloading on intent", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const { router, preloaded } = await startAt("https://app.test/");
+    const [removed, disabled] = links('<a href="/users/2">2</a><a href="/users/3">3</a>');
+    enhance(router);
+    removed?.dispatchEvent(pointer("pointerover", document.body));
+    removed?.remove();
+    vi.advanceTimersByTime(50);
+    disabled?.dispatchEvent(pointer("pointerover", document.body));
+    disabled?.setAttribute("data-preload", "false");
+    vi.advanceTimersByTime(50);
+    expect(preloaded()).toEqual([]);
+  });
+
   it("preloads a link with data-preload=viewport when it first enters the viewport, and never one with false", async () => {
     const { router, preloaded } = await startAt("https://app.test/");
     const [viewport, never] = links(

@@ -1,11 +1,26 @@
 // @vitest-environment jsdom
-import { act, createElement, lazy, Suspense, type ComponentType, type ReactNode } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import {
+  act,
+  createElement,
+  lazy,
+  StrictMode,
+  Suspense,
+  use,
+  useContext,
+  useSyncExternalStore,
+  type ComponentType,
+  type ReactNode,
+} from "react";
+import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { QUEUE_NAME } from "./hydration";
 import { asNavigation, FakeNavigation } from "./memory-navigation";
-import { Outlet, RouterProvider, useRoute } from "./react";
+import { Outlet, RouterProvider, Routes, usePendingLocation, useRoute, useRouterState } from "./react";
 import type { RouteErrorProps } from "./react";
+import { LevelContext, usePathnameContext, usePendingPathContext, useViewContext } from "./react-context";
+import type { OutletProps } from "./react-types";
+import { isNotFound, notFound } from "./route";
 import { createRouter, route } from "./router";
 import type { AnyRoute, AnyRouter } from "./types";
 
@@ -71,7 +86,7 @@ const provide = (routes: readonly AnyRoute[] = tree(), basePath?: string): AnyRo
 describe("RouterProvider", () => {
   it("renders the route chain, each layout rendering the next level in its Outlet", () => {
     provide();
-    expect(container.innerHTML).toBe("<main>layout:home</main>");
+    expect(container.querySelector("main")?.outerHTML).toBe("<main>layout:home</main>");
   });
 
   it("renders the new route after a navigation", async () => {
@@ -90,7 +105,8 @@ describe("RouterProvider", () => {
     navigation = new FakeNavigation("https://app.test/elsewhere");
     vi.stubGlobal("navigation", asNavigation(navigation));
     provide();
-    expect(container.innerHTML).toBe("");
+    expect(text()).toBe("");
+    expect(container.querySelector("main")).toBeNull();
   });
 
   it("keeps the current route on screen while a lazy route loads, and finishes the navigation once it shows", async () => {
@@ -139,6 +155,31 @@ describe("RouterProvider", () => {
     act(() => root.unmount());
     root = createRoot(container);
     await expect(finished).resolves.toMatchObject({ url: "https://app.test/lazy" });
+  });
+
+  it("finishes a reload of the page on screen, with or without a load to run again", async () => {
+    let loads = 0;
+    const router = provide([
+      route("/", { component: Home }),
+      route("/notes", {
+        component: () => "notes",
+        load: () => {
+          loads += 1;
+        },
+      }),
+    ]);
+    let finished: Promise<boolean> = Promise.resolve(false);
+    await act(async () => {
+      finished = router.reload();
+    });
+    await expect(finished).resolves.toBe(true);
+    await go("/notes");
+    await act(async () => {
+      finished = router.reload();
+    });
+    await expect(finished).resolves.toBe(true);
+    expect(loads).toBe(2);
+    expect(text()).toBe("notes");
   });
 
   it("stops handling navigations once unmounted", () => {
@@ -285,5 +326,633 @@ describe("errorComponent", () => {
     isBroken = false;
     await act(async () => container.querySelector("button")?.click());
     await vi.waitFor(() => expect(text()).toBe("layout:fixed"));
+  });
+});
+
+const deferred = <T>(): { promise: Promise<T>; resolve: (value: T) => void; reject: (error: unknown) => void } => {
+  let resolve: (value: T) => void = () => {};
+  let reject: (error: unknown) => void = () => {};
+  const promise = new Promise<T>((onResolve, onReject) => {
+    resolve = onResolve;
+    reject = onReject;
+  });
+  return { promise, resolve, reject };
+};
+
+describe("errorComponent and pending", () => {
+  it("gives a route's errorComponent the NotFound its load threw", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    provide([
+      route("/", { component: Home }),
+      route("/notes/:id", {
+        component: () => useRoute("/notes/:id" as never).data as string,
+        errorComponent: ({ error }) => (isNotFound(error) ? "no such note" : "failed"),
+        load: () => notFound(),
+      }),
+    ]);
+    await go("/notes/1");
+    expect(text()).toBe("no such note");
+  });
+
+  it("keeps a route's error on screen while a navigation away is still pending", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const gate = deferred<void>();
+    provide([
+      route("/", { component: Home }),
+      route("/notes", {
+        component: () => {
+          throw new Error("broken");
+        },
+        errorComponent: ({ error }) => `failed: ${(error as Error).message}`,
+      }),
+      route("/held", { component: () => "held", guard: () => gate.promise }),
+    ]);
+    await go("/notes");
+    await act(async () => {
+      void navigation.navigate("/held");
+    });
+    expect(text()).toBe("failed: broken");
+    await act(async () => gate.resolve());
+    expect(text()).toBe("held");
+  });
+});
+
+describe("pendingComponent", () => {
+  it("shows a route's pendingComponent when the route is new on screen, and keeps a shown route instead", async () => {
+    const results = new Map<string, ReturnType<typeof deferred<string>>>();
+    const Item = (): ReactNode => use(useRoute("/items/:id" as never).data as Promise<string>);
+    provide([
+      route("/", { component: Home }),
+      route("/items/:id", {
+        component: Item,
+        pendingComponent: () => "loading",
+        load: ({ params }) => {
+          const result = deferred<string>();
+          results.set((params as { id: string }).id, result);
+          return result.promise;
+        },
+      }),
+    ]);
+    await act(async () => {
+      void navigation.navigate("/items/1");
+    });
+    expect(text()).toBe("loading");
+    await act(async () => results.get("1")?.resolve("item 1"));
+    expect(text()).toBe("item 1");
+    await act(async () => {
+      void navigation.navigate("/items/2");
+    });
+    expect(text()).toBe("item 1");
+    await act(async () => results.get("2")?.resolve("item 2"));
+    expect(text()).toBe("item 2");
+  });
+
+  it("shows the provider's pendingComponent while the first page's guards run", async () => {
+    const gate = deferred<void>();
+    const router = createRouter({ routes: [route("/", { component: Home, guard: () => gate.promise })] });
+    render(createElement(RouterProvider, { router, pendingComponent: () => "starting" }));
+    expect(text()).toBe("starting");
+    await act(async () => gate.resolve());
+    expect(text()).toBe("home");
+  });
+
+  it("shows the provider's pendingComponent while the route tree suspends with no route's own closer", async () => {
+    let load = (_module: { default: ComponentType }): void => {};
+    const Lazy = lazy(() => new Promise<{ default: ComponentType }>((resolve) => (load = resolve)));
+    navigation = new FakeNavigation("https://app.test/lazy");
+    vi.stubGlobal("navigation", asNavigation(navigation));
+    const router = createRouter({ routes: [route("/lazy", { component: Lazy })] });
+    await act(async () => root.render(createElement(RouterProvider, { router, pendingComponent: () => "starting" })));
+    expect(text()).toBe("starting");
+    await act(async () => load({ default: () => "lazy" }));
+    expect(text()).toBe("lazy");
+  });
+
+  it("keeps the shown page and the newest pending location until React has committed the destination", async () => {
+    const gate = deferred<void>();
+    const Never = lazy(() => new Promise<{ default: ComponentType }>(() => {}));
+    const Shell = (): ReactNode =>
+      createElement("main", null, `pending:${usePendingLocation()?.pathname ?? "none"} `, createElement(Outlet));
+    const router = createRouter({
+      routes: [
+        route("/", {
+          component: Shell,
+          children: (route) => [
+            route("/", { component: Home }),
+            route("/b", { component: Never }),
+            route("/c", { component: () => "c", guard: () => gate.promise }),
+          ],
+        }),
+      ],
+    });
+    // An app's boundary above the routes, which an urgent render of the suspended route would show.
+    render(createElement(Suspense, { fallback: "fallback" }, createElement(RouterProvider, { router })));
+    await act(async () => {
+      navigation.navigate("/b").finished.catch(() => {});
+    });
+    expect(text()).toBe("pending:/b home");
+    let finished: Promise<unknown> = Promise.resolve();
+    await act(async () => {
+      finished = navigation.navigate("/c").finished;
+    });
+    expect(text()).toBe("pending:/c home");
+    await act(async () => gate.resolve());
+    expect(text()).toBe("pending:none c");
+    await expect(finished).resolves.toMatchObject({ url: "https://app.test/c" });
+  });
+});
+
+describe("announcer", () => {
+  let frames: Map<number, FrameRequestCallback>;
+  let nextFrame = 0;
+
+  beforeEach(() => {
+    frames = new Map();
+    vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback): number => {
+      nextFrame += 1;
+      frames.set(nextFrame, callback);
+      return nextFrame;
+    });
+    vi.stubGlobal("cancelAnimationFrame", (id: number): void => {
+      frames.delete(id);
+    });
+    document.title = "";
+  });
+
+  const flushFrame = (): void => {
+    act(() => {
+      const due = [...frames.values()];
+      frames.clear();
+      for (const callback of due) {
+        callback(performance.now());
+      }
+    });
+  };
+
+  const region = (): Element | null => container.querySelector('[aria-live="polite"]');
+  const announced = (): string | null | undefined => region()?.textContent;
+
+  it("announces the document title in a polite, visually hidden live region after a pathname change", async () => {
+    provide();
+    expect(region()?.getAttribute("aria-atomic")).toBe("true");
+    expect((region() as HTMLElement | null)?.style.position).toBe("absolute");
+    document.title = "User 7";
+    await go("/users/7");
+    flushFrame();
+    expect(announced()).toBe("User 7");
+  });
+
+  it("announces nothing for the first page under StrictMode, which runs its effects twice", async () => {
+    const router = createRouter({ routes: tree() });
+    render(createElement(StrictMode, null, createElement(RouterProvider, { router })));
+    flushFrame();
+    expect(announced()).toBe("");
+    document.title = "User 7";
+    await go("/users/7");
+    flushFrame();
+    expect(announced()).toBe("User 7");
+  });
+
+  it("falls back to the first h1's text, then to the pathname", async () => {
+    provide([
+      route("/", { component: Home }),
+      route("/about", { component: () => createElement("h1", null, " About us ") }),
+      route("/plain", { component: () => "plain" }),
+    ]);
+    await go("/about");
+    flushFrame();
+    expect(announced()).toBe("About us");
+    await go("/plain");
+    flushFrame();
+    expect(announced()).toBe("/plain");
+  });
+
+  it("announces nothing on the first render", () => {
+    document.title = "Home";
+    provide();
+    flushFrame();
+    expect(frames.size).toBe(0);
+    expect(announced()).toBe("");
+  });
+
+  it("announces nothing for a change of search values or fragment, nor while a navigation is pending", async () => {
+    document.title = "User";
+    const gate = deferred<void>();
+    provide([
+      route("/", { component: Home }),
+      route("/users/:id", { component: () => "user", search: (query) => ({ tab: query.get("tab") ?? "" }) }),
+      route("/held", { component: () => "held", guard: () => gate.promise }),
+    ]);
+    await go("/users/7?tab=a");
+    flushFrame();
+    expect(announced()).toBe("User");
+    document.title = "Changed";
+    await go("/users/7?tab=b");
+    await go("/users/7?tab=b#top");
+    await act(async () => {
+      void navigation.navigate("/held");
+    });
+    expect(frames.size).toBe(0);
+    expect(announced()).toBe("User");
+  });
+
+  it("renders no live region with announce={false}", () => {
+    const router = createRouter({ routes: tree() });
+    render(createElement(RouterProvider, { router, announce: false }));
+    expect(region()).toBeNull();
+  });
+
+  it("announces what a custom function returns", async () => {
+    const router = createRouter({ routes: tree() });
+    render(createElement(RouterProvider, { router, announce: (state) => `Now at ${state.location?.pathname}` }));
+    await go("/users/2");
+    flushFrame();
+    expect(announced()).toBe("Now at /users/2");
+  });
+
+  it("announces the same text twice by clearing it first", async () => {
+    document.title = "Same";
+    provide();
+    await go("/users/1");
+    flushFrame();
+    expect(announced()).toBe("Same");
+    await go("/users/2");
+    expect(announced()).toBe("");
+    flushFrame();
+    expect(announced()).toBe("Same");
+  });
+});
+
+describe("Routes", () => {
+  const Shell = (): ReactNode =>
+    createElement("section", null, `[${useViewContext("Shell")?.location.pathname}]`, createElement(Outlet));
+
+  const photos = (): AnyRouter =>
+    createRouter({
+      routes: [
+        route("/", {
+          component: Shell,
+          children: (route) => [
+            route("/", { component: Home }),
+            route("/photos/:id", { component: () => `photo ${useViewContext("Photo")?.location.pathname}` }),
+          ],
+        }),
+      ],
+    });
+
+  const App = (): ReactNode => {
+    const { background } = useRouterState();
+    return [
+      createElement(Routes, { key: "page", view: background ?? undefined }),
+      background === null ? null : createElement(Routes, { key: "modal" }),
+    ];
+  };
+
+  it("renders the page behind a modal from the background view, each chain read by its own hooks", async () => {
+    const router = photos();
+    render(createElement(RouterProvider, { router }, createElement(App)));
+    expect(text()).toBe("[/]home");
+    let done: Promise<boolean> = Promise.resolve(true);
+    await act(async () => {
+      done = router.navigate(new URL("https://app.test/photos/1"), { background: true });
+    });
+    await done;
+    expect(text()).toBe("[/]home[/photos/1]photo /photos/1");
+    let finished: Promise<unknown> = Promise.resolve();
+    await act(async () => {
+      finished = navigation.back().finished;
+    });
+    await finished;
+    expect(text()).toBe("[/]home");
+  });
+
+  it("renders nothing for a null view", () => {
+    const router = photos();
+    render(createElement(RouterProvider, { router }, createElement(Routes, { view: null })));
+    expect(text()).toBe("");
+  });
+
+  it("renders the provider's children instead of the default Routes", () => {
+    const router = photos();
+    render(createElement(RouterProvider, { router }, "custom ", createElement(Routes)));
+    expect(text()).toBe("custom [/]home");
+  });
+});
+
+describe("named Outlet", () => {
+  const Frame = (): ReactNode =>
+    createElement(
+      "div",
+      null,
+      createElement("aside", null, createElement(Outlet as ComponentType<OutletProps>, { name: "sidebar" })),
+      createElement("main", null, createElement(Outlet)),
+    );
+  const LevelSide = (): ReactNode => `b side at ${useContext(LevelContext)}`;
+  const Failed = ({ error }: RouteErrorProps): ReactNode => `failed: ${(error as Error).message}`;
+
+  const sidebars = (): readonly AnyRoute[] => [
+    route("/", {
+      component: Frame,
+      children: (route) => [
+        route("/", { component: Home }),
+        route("/a", {
+          component: Outlet,
+          outlets: { sidebar: () => "a side" },
+          children: (route) => [
+            route("/", { component: () => "a" }),
+            route("/b", { component: () => "b", outlets: { sidebar: LevelSide } }),
+          ],
+        }),
+        route("/c", {
+          component: () => "c",
+          errorComponent: Failed,
+          outlets: {
+            sidebar: () => {
+              throw new Error("side broke");
+            },
+          },
+        }),
+      ],
+    }),
+  ];
+
+  const aside = (): string => container.querySelector("aside")?.textContent ?? "";
+
+  it("renders nothing when no level provides the slot", () => {
+    provide(sidebars());
+    expect(aside()).toBe("");
+    expect(text()).toBe("home");
+  });
+
+  it("renders the slot of the deepest level that provides it, in that level's context", async () => {
+    provide(sidebars());
+    await go("/a");
+    expect(aside()).toBe("a side");
+    await go("/a/b");
+    expect(aside()).toBe("b side at 2");
+    expect(text()).toBe("b side at 2b");
+  });
+
+  it("renders the slot inside its level's error boundary", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    provide(sidebars());
+    await go("/c");
+    expect(aside()).toBe("failed: side broke");
+    expect(container.querySelector("main")?.textContent).toBe("c");
+  });
+});
+
+describe("pathname contexts", () => {
+  it("renders a pathname reader again only when the pathname changes", async () => {
+    let renders = 0;
+    const Reader = (): ReactNode => {
+      renders += 1;
+      return `at ${usePathnameContext("Reader")}`;
+    };
+    navigation = new FakeNavigation("https://app.test/app/");
+    vi.stubGlobal("navigation", asNavigation(navigation));
+    provide(
+      [
+        route("/", { component: Reader }),
+        route("/users/:id", { component: Reader, search: (query) => ({ tab: query.get("tab") ?? "" }) }),
+      ],
+      "/app",
+    );
+    expect(text()).toBe("at /app/");
+    await go("/app/users/7");
+    expect(text()).toBe("at /app/users/7");
+    const before = renders;
+    await go("/app/users/7?tab=posts");
+    expect(renders).toBe(before);
+  });
+
+  it("wakes only the links whose pathname a pending navigation concerns", async () => {
+    const counts = { user: 0, other: 0 };
+    const Probe = ({ path, name }: { readonly path: string; readonly name: "user" | "other" }): ReactNode => {
+      const store = usePendingPathContext("Probe");
+      const isPending = useSyncExternalStore(
+        (listener) => store.subscribe(path, listener),
+        () => store.isPending(path),
+      );
+      counts[name] += 1;
+      return `${name}:${isPending} `;
+    };
+    const Page = (): ReactNode => [
+      createElement(Probe, { key: "user", path: "/users/7", name: "user" }),
+      createElement(Probe, { key: "other", path: "/other", name: "other" }),
+    ];
+    const gate: { promise?: Promise<void> } = {};
+    navigation = new FakeNavigation("https://app.test/users/7");
+    vi.stubGlobal("navigation", asNavigation(navigation));
+    provide([
+      route("/users/:id", {
+        component: Page,
+        search: (query) => ({ tab: query.get("tab") ?? "" }),
+        guard: ({ search }) => {
+          void (search as { tab: string }).tab;
+          return gate.promise;
+        },
+      }),
+    ]);
+    // The first page's guard settles after the render.
+    await act(async () => {});
+    expect(text()).toBe("user:false other:false ");
+    const before = { ...counts };
+    const held = deferred<void>();
+    gate.promise = held.promise;
+    await act(async () => {
+      void navigation.navigate("/users/7?tab=posts");
+    });
+    expect(text()).toBe("user:true other:false ");
+    await act(async () => held.resolve());
+    expect(text()).toBe("user:false other:false ");
+    expect(counts.other).toBe(before.other);
+  });
+});
+
+describe("server rendering", () => {
+  afterEach(() => {
+    delete (globalThis as Record<string, unknown>)[QUEUE_NAME];
+  });
+
+  // Renders on the server's stream, calling `onShell` with a reader of the HTML written so far, and resolves to the
+  // whole page. Without `onShell`, it writes once every boundary has settled, so each is complete in place.
+  const renderStream = async (
+    node: ReactNode,
+    onShell?: (html: () => string) => void,
+    nonce?: string,
+  ): Promise<string> => {
+    const { Writable } = await import("node:stream");
+    const { renderToPipeableStream } = await import("react-dom/server");
+    return new Promise((resolve, reject) => {
+      let html = "";
+      const writable = new Writable({
+        write(chunk: Buffer, _encoding, callback) {
+          html += chunk.toString();
+          callback();
+        },
+      });
+      writable.on("finish", () => resolve(html));
+      const { pipe } = renderToPipeableStream(node, {
+        ...(nonce === undefined ? {} : { nonce }),
+        onShellReady() {
+          if (onShell !== undefined) {
+            pipe(writable);
+            onShell(() => html);
+          }
+        },
+        onAllReady() {
+          if (onShell === undefined) {
+            pipe(writable);
+          }
+        },
+        onShellError: reject,
+        onError: () => {},
+      });
+    });
+  };
+
+  // Every entry the router's scripts push, in document order, with each script's attributes.
+  const routerScripts = (html: string): { attributes: string; entry: Record<string, unknown> }[] =>
+    [...html.matchAll(/<script([^>]*)>(\(self\.__codenhubRouter[^<]*)<\/script>/g)].map(([, attributes, body]) => {
+      const pushed: string[] = [];
+      new Function("self", body ?? "")({ [QUEUE_NAME]: pushed });
+      return { attributes: attributes ?? "", entry: JSON.parse(pushed[0] ?? "null") as Record<string, unknown> };
+    });
+
+  it("emits the state script before the page, and each streamed load's script once it settles, with the nonce", async () => {
+    const notes = deferred<string>();
+    const Notes = (): ReactNode => use(useRoute("/notes" as never).data as Promise<string>);
+    const router = createRouter({
+      routes: [
+        route("/", {
+          component: Layout,
+          children: (route) => [
+            route("/notes", { component: Notes, pendingComponent: () => "loading", load: () => notes.promise }),
+          ],
+        }),
+      ],
+    });
+    await router.load("https://app.test/notes");
+    let written = (): string => "";
+    // Inside an element, as in a page's <body>: React 19.3 holds the whole stream while a boundary outside every
+    // element is pending.
+    const page = renderStream(
+      createElement("div", null, createElement(RouterProvider, { router, nonce: "n0nce" })),
+      (html) => {
+        written = html;
+      },
+      "n0nce",
+    );
+    await vi.waitFor(() => expect(written()).toContain("loading"));
+    const shell = written();
+    expect(routerScripts(shell).map(({ entry }) => entry.t)).toEqual(["state"]);
+    expect(shell.indexOf(QUEUE_NAME)).toBeLessThan(shell.indexOf("layout:"));
+    notes.resolve("my notes");
+    const html = await page;
+    const scripts = routerScripts(html);
+    expect(scripts.map(({ entry }) => entry.t)).toEqual(["state", "load"]);
+    expect(scripts.every(({ attributes }) => attributes.includes('nonce="n0nce"'))).toBe(true);
+    expect(scripts[1]?.entry.result).toEqual({ ok: true, value: '"my notes"' });
+    expect(html).toContain("my notes");
+  });
+
+  it("streams a failure record for a rejected load, read by a page or by none, without its message", async () => {
+    const Notes = (): ReactNode => use(useRoute("/notes" as never).data as Promise<string>);
+    const router = createRouter({
+      routes: [
+        route("/", {
+          component: Layout,
+          load: () => Promise.reject(new Error("layout secret")),
+          children: (route) => [
+            route("/notes", {
+              component: Notes,
+              pendingComponent: () => "loading",
+              load: () => Promise.reject(new Error("notes secret")),
+            }),
+          ],
+        }),
+      ],
+    });
+    await router.load("https://app.test/notes");
+    const html = await renderStream(createElement(RouterProvider, { router }));
+    const scripts = routerScripts(html);
+    const loads = scripts.filter(({ entry }) => entry.t === "load");
+    expect(loads.map(({ entry }) => (entry.result as { ok: boolean }).ok)).toEqual([false, false]);
+    // React's development build writes the page's own error into its markup; the router's scripts never do.
+    expect(JSON.stringify(scripts)).not.toContain("secret");
+  });
+
+  it("hydrates the server's markup without a mismatch, running no guard or load and keeping the scripts", async () => {
+    const calls: string[] = [];
+    const Notes = (): ReactNode => use(useRoute("/notes" as never).data as Promise<string>);
+    const routes = (): readonly AnyRoute[] => [
+      route("/", {
+        component: Layout,
+        load: () => {
+          calls.push("layout");
+          return "frame";
+        },
+        guard: () => {
+          calls.push("guard");
+        },
+        children: (route) => [
+          route("/", { component: Home }),
+          route("/notes", {
+            component: Notes,
+            pendingComponent: () => "loading",
+            load: async () => {
+              calls.push("notes");
+              return "my notes";
+            },
+          }),
+        ],
+      }),
+    ];
+    const server = createRouter({ routes: routes() });
+    await server.load("https://app.test/notes");
+    // The whole page at once: jsdom's document is never "loading", and React 19 client-renders a boundary that is
+    // still pending when it hydrates in a loaded document.
+    const html = await renderStream(createElement("div", null, createElement(RouterProvider, { router: server })));
+    const host = document.createElement("div");
+    host.innerHTML = html;
+    document.body.append(host);
+    // As the browser runs the scripts while it parses the page.
+    for (const script of host.querySelectorAll("script")) {
+      if (script.textContent?.includes(QUEUE_NAME) === true) {
+        new Function(script.textContent)();
+      }
+    }
+    const scripts = [...host.querySelectorAll("script")];
+    calls.length = 0;
+    navigation = new FakeNavigation("https://app.test/notes");
+    vi.stubGlobal("navigation", asNavigation(navigation));
+    const client = createRouter({ routes: routes() });
+    const onRecoverableError = vi.fn();
+    const errors = vi.spyOn(console, "error");
+    let hydrated: Root | undefined;
+    await act(async () => {
+      hydrated = hydrateRoot(host, createElement("div", null, createElement(RouterProvider, { router: client })), {
+        onRecoverableError,
+      });
+    });
+    expect(onRecoverableError).not.toHaveBeenCalled();
+    // Rendering on the server and hydrating in one test shares React's contexts between two renderers, which React
+    // warns about; a browser never runs both.
+    expect(errors.mock.calls.filter(([message]) => !String(message).includes("multiple renderers"))).toEqual([]);
+    expect(calls).toEqual([]);
+    expect(host.textContent).toContain("layout:my notes");
+    expect([...host.querySelectorAll("script")]).toEqual(scripts);
+    let finished: Promise<unknown> = Promise.resolve();
+    await act(async () => {
+      finished = navigation.navigate("/").finished;
+    });
+    await finished;
+    expect(host.textContent).toContain("layout:home");
+    // The server's script nodes, untouched, and no copy of them.
+    expect([...host.querySelectorAll("script")]).toEqual(scripts);
+    expect(scripts.every((script) => script.isConnected)).toBe(true);
+    act(() => hydrated?.unmount());
+    host.remove();
   });
 });

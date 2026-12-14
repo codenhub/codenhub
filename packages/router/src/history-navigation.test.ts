@@ -368,6 +368,19 @@ it("restores scroll by outgoing key on Back and honors manual scroll and focus",
   expect(document.activeElement).toBe(document.body);
 });
 
+it("forgets scroll positions for forward entries discarded by a push", async () => {
+  const navigation = await fresh();
+  listen(navigation);
+  const home = snapshot();
+  await navigation.navigate("/discarded").finished;
+  const discarded = navigation.currentEntry?.key;
+  pop(home);
+  const stored = () => window.sessionStorage.getItem(`${slot}.scroll.${discarded}`);
+  expect(stored()).not.toBeNull();
+  await navigation.navigate("/new").finished;
+  expect(stored()).toBeNull();
+});
+
 it("scrolls once on early request and preserves focus moved by the adapter", async () => {
   const navigation = await fresh();
   const input = document.createElement("input");

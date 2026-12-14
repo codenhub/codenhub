@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { getInternals, setInternals, type UrlCodec } from "./internal";
-import { getLinkState, linkAttributes, preloadInViewport, preloadOnIntent } from "./link";
+import { getLinkState, linkAttributes, pathLinkState, preloadInViewport, preloadOnIntent } from "./link";
 import { createMemoryNavigation } from "./memory-navigation";
 import { route } from "./route";
 import { createRouter } from "./router";
@@ -80,6 +80,15 @@ const startAt = async (
 
 const NONE = { current: false, active: false, pending: false };
 
+it("matches pathnames alone with the same root and segment rules as a full link", () => {
+  expect(pathLinkState(null, "/app", "/app")).toEqual({ active: false, current: false });
+  expect(pathLinkState("/app/", "/app", "/app")).toEqual({ active: true, current: true });
+  expect(pathLinkState("/app/files/a%2Fb", "/app", "/app")).toEqual({ active: false, current: false });
+  expect(pathLinkState("/app/files/a%2Fb", "/app/files", "/app")).toEqual({ active: true, current: false });
+  expect(pathLinkState("/app/files/a%2Fb", "/app/files/a", "/app")).toEqual({ active: false, current: false });
+  expect(pathLinkState("/app/files/a%2Fb", "/app/files/a%2fb/", "/app")).toEqual({ active: true, current: true });
+});
+
 describe("getLinkState", () => {
   it("marks a link active on its page and the pages below it, and the root link only on the root", async () => {
     const router = await startAt("https://app.test/app/users/1/", { basePath: "/app" });
@@ -153,6 +162,23 @@ describe("getLinkState", () => {
       const router = await startAt("https://app.test/list?q=a");
       expect(getLinkState(router, "/list?q=a").current).toBe(true);
       expect(getLinkState(router, "/list?q=b").current).toBe(false);
+    });
+
+    it("keeps links usable when the current page cannot parse its query", async () => {
+      const router = await startAt("/list?page=bad", {
+        routes: [
+          route("/list", {
+            search: (query) => {
+              if (query.get("page") === "bad") {
+                throw new Error("invalid page");
+              }
+              return { page: query.get("page") };
+            },
+          }),
+        ],
+      });
+      expect(getLinkState(router, "/list?page=1")).toEqual(NONE);
+      expect(() => router.getState().matches[0]?.search).toThrow("invalid page");
     });
   });
 

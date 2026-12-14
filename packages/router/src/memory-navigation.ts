@@ -1,3 +1,4 @@
+import { RouterError } from "./errors";
 import { NavigationBase, type BaseEntry, type BaseResult, type NavigationTask } from "./navigation-base";
 import type { RouterNavigation } from "./types";
 
@@ -27,8 +28,11 @@ class Memory extends NavigationBase {
     return this.loads;
   }
 
-  protected override notIntercepted(url: string): void {
+  protected override notIntercepted(url: string, _type: NavigationType, source?: Event, formData?: FormData): void {
     this.loads.push(url);
+    if (!source && formData) {
+      throw new RouterError("router.method_not_allowed", "No action handles this submission.");
+    }
   }
 }
 
@@ -80,7 +84,10 @@ export interface MemoryNavigationOptions {
 
 /** An in-memory navigation, as {@link createMemoryNavigation} creates it. */
 export interface MemoryNavigation extends RouterNavigation {
-  /** Submits a form as a browser would: a `navigate` event with `formData`, as a POST to `url`. */
+  /**
+   * Submits a form as a browser would: a `navigate` event with `formData`, as a POST to `url`. An unhandled
+   * submission is recorded in `documentLoads` and rejects with `router.method_not_allowed`.
+   */
   submit(url: string | URL, formData: FormData): NavigationResult;
   /** URLs that a browser would have loaded as new documents, because no handler intercepted them, oldest first. */
   readonly documentLoads: readonly string[];

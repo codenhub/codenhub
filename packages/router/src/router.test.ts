@@ -1,8 +1,11 @@
 // @vitest-environment jsdom
+import { Session } from "node:inspector/promises";
+import { setImmediate } from "node:timers/promises";
+
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { RouterError } from "./errors";
-import { QUEUE_NAME, type StateEntry } from "./hydration";
+import { drainQueue, QUEUE_NAME, type StateEntry } from "./hydration";
 import type { InspectEvent } from "./inspect";
 import { getInternals, URLS } from "./internal";
 import { asNavigation, FakeNavigation } from "./memory-navigation";
@@ -193,6 +196,72 @@ describe("getState", () => {
 });
 
 describe("intercepting navigations", () => {
+  it("releases the previous matches and their data on repeated replacements", async () => {
+    const navigation = new FakeNavigation();
+    const router = createRouter({
+      routes: [route("/", { load: () => ({}) })],
+      navigation: asNavigation(navigation),
+    });
+    stops.push(router.start());
+    const first = new WeakRef(router.getState().matches[0]?.data as object);
+    for (let i = 0; i < 12; i++) {
+      // oxlint-disable-next-line no-await-in-loop -- Each reload replaces the previous result.
+      await router.reload();
+    }
+    // A WeakRef keeps its target alive until the current job ends.
+    await setImmediate();
+    const session = new Session();
+    session.connect();
+    try {
+      await session.post("HeapProfiler.collectGarbage");
+      expect(first.deref()).toBeUndefined();
+    } finally {
+      session.disconnect();
+    }
+  });
+
+  it("does not start child loads after their layout navigates away", async () => {
+    const child = vi.fn();
+    const navigation = new FakeNavigation();
+    const router = createRouter({
+      routes: [
+        route("/"),
+        route("/users", {
+          load: () => void navigation.navigate("/"),
+          children: (route) => [route("/:id", { load: child })],
+        }),
+      ],
+      navigation: asNavigation(navigation),
+    });
+    stops.push(router.start());
+    await expect(router.navigate("/users/:id", { params: { id: "7" } })).resolves.toBe(false);
+    expect(router.getState().location?.pathname).toBe("/");
+    expect(child).not.toHaveBeenCalled();
+  });
+
+  it("lets a navigation started by an outgoing load's abort handler take over", async () => {
+    const navigation = new FakeNavigation();
+    const load = vi.fn();
+    const router = createRouter({
+      routes: [
+        route("/", {
+          load: ({ signal }) => {
+            signal.addEventListener("abort", () => void navigation.navigate("/latest"), { once: true });
+            return new Promise(() => {});
+          },
+        }),
+        route("/superseded", { load }),
+        route("/latest"),
+      ],
+      navigation: asNavigation(navigation),
+    });
+    stops.push(router.start());
+    await expect(router.navigate("/superseded")).resolves.toBe(false);
+    expect(navigation.currentEntry.url).toBe("https://app.test/latest");
+    expect(router.getState().location?.pathname).toBe("/latest");
+    expect(load).not.toHaveBeenCalled();
+  });
+
   it("intercepts a navigation to a route, letting the browser restore scroll and focus after it", async () => {
     const { navigation, router, states, start } = setup();
     start();
@@ -2047,6 +2116,21 @@ describe("pending navigation", () => {
     expect(router.getState()).toEqual(before);
   });
 
+  it("keeps guard redirects between sections in the same redirect chain", async () => {
+    let count = 0;
+    const guard = () => {
+      // Bound the reproduction even if a fragment change loses the redirect counter.
+      if (++count < 24) {
+        throw new Redirect(new URL(`https://app.test/users#${count % 2 ? "first" : "second"}`));
+      }
+    };
+    const { router, start } = setup({ routes: [route("/"), route("/users", { guard })] });
+    start();
+    await expect(router.navigate("/users")).rejects.toMatchObject({ code: "router.redirect_loop" });
+    expect(count).toBe(21);
+    expect(router.getState().location?.pathname).toBe("/");
+  });
+
   it("clears pending without waiting for a redirect to another document", async () => {
     const { router, navigation, start } = setup({
       routes: [
@@ -2152,6 +2236,32 @@ describe("guard records", () => {
 });
 
 describe("form actions", () => {
+  it("replays a blocked POST to a section of the current page", async () => {
+    const action = vi.fn(() => "saved");
+    const { router, navigation, start } = setup({ routes: [route("/", { action })] });
+    start();
+    router.block(() => true);
+    const body = new FormData();
+    await expect(navigation.submit("/#result", body).finished).rejects.toMatchObject({ name: "AbortError" });
+    router.getState().blocked?.proceed();
+    await vi.waitFor(() => expect(router.getState().location?.hash).toBe("#result"));
+    expect(action).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ formData: body }));
+    expect(router.getState().matches[0]?.action).toBe("saved");
+  });
+
+  it("revalidates after an action redirects to a section on the same page", async () => {
+    const load = vi.fn(() => ({}));
+    const action = vi.fn(() => {
+      throw new Redirect(new URL("https://app.test/#result"));
+    });
+    const { router, navigation, start } = setup({ routes: [route("/", { load, action })] });
+    start();
+    await expect(navigation.submit("/", new FormData()).finished).rejects.toMatchObject({ name: "AbortError" });
+    await vi.waitFor(() => expect(router.getState().location?.hash).toBe("#result"));
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(action).toHaveBeenCalledOnce();
+  });
+
   it("publishes the body first, then guards, then runs the parent action and clears its result on leave", async () => {
     const formData = new FormData();
     const calls: string[] = [];
@@ -2283,6 +2393,16 @@ describe("form actions", () => {
 });
 
 describe("selective invalidation", () => {
+  it("keeps an unrelated preload through a filtered reload", async () => {
+    const load = vi.fn(() => ({}));
+    const { start, router } = setup({ routes: [route("/", { load: () => 1 }), route("/users", { load })] });
+    start();
+    router.preload("/users");
+    await router.invalidate("/");
+    await router.navigate("/users");
+    expect(load).toHaveBeenCalledOnce();
+  });
+
   it("revalidates a group and its dependent without replacing independent data", async () => {
     const parent = vi.fn(() => ({}));
     const dependent = vi.fn();
@@ -2722,6 +2842,49 @@ describe("adopting a server render", () => {
     expect(load).not.toHaveBeenCalled();
   });
 
+  it("discards both buffered and late records when the server URL does not match", () => {
+    const queue = seed({ href: "https://app.test/other", slots: [{ kind: "promise", route: 0 }] });
+    const record = JSON.stringify({
+      t: "load",
+      stream: "first",
+      route: 0,
+      reads,
+      readsParent: false,
+      result: { ok: true, value: "7" },
+    });
+    queue.push(record);
+    const { start } = setup();
+    start();
+    queue.push(record);
+    const listener = vi.fn();
+    drainQueue()?.listen("first", listener)();
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it("stops decoding an abandoned stream when the last pending route leaves", async () => {
+    const queue = seed({ guards: [], slots: [{ kind: "promise", route: 0 }] });
+    const parse = vi.fn(() => 1);
+    const navigation = new FakeNavigation();
+    const router = createRouter({
+      routes: [route("/", { load: async () => 2 }), route("/users")],
+      navigation: asNavigation(navigation),
+      serialize: { stringify: JSON.stringify, parse },
+    });
+    stops.push(router.start());
+    await router.navigate("/users");
+    queue.push(
+      JSON.stringify({
+        t: "load",
+        stream: "first",
+        route: 0,
+        reads,
+        readsParent: false,
+        result: { ok: true, value: "1" },
+      }),
+    );
+    expect(parse).not.toHaveBeenCalled();
+  });
+
   it("does not adopt an abandoned streamed result after leaving and returning to its level", async () => {
     const queue = seed({ guards: [], slots: [{ kind: "promise", route: 0 }] });
     const load = vi.fn(async () => 42);
@@ -2765,6 +2928,42 @@ describe("adopting a server render", () => {
     expect(load).not.toHaveBeenCalled();
   });
 
+  it.each(["value", "promise"] as const)(
+    "keeps an independent buffered child when its parent's %s could not be serialized",
+    async (kind) => {
+      const queue = seed({
+        routes: [0, 1],
+        guards: [],
+        slots: [
+          kind === "value" ? { kind, route: 0, result: { skip: true }, reads, readsParent: false } : { kind, route: 0 },
+          { kind: "promise", route: 1 },
+        ],
+      });
+      if (kind === "promise") {
+        queue.push(
+          JSON.stringify({ t: "load", stream: "first", route: 0, reads, readsParent: false, result: { skip: true } }),
+        );
+      }
+      queue.push(
+        JSON.stringify({
+          t: "load",
+          stream: "first",
+          route: 1,
+          reads,
+          readsParent: false,
+          result: { ok: true, value: "7" },
+        }),
+      );
+      const child = vi.fn(async () => 8);
+      const { router, start } = setup({
+        routes: [route("/", { load: () => 1, children: (route) => [route("/", { load: child })] })],
+      });
+      start();
+      await expect(router.getState().matches[1]?.data).resolves.toBe(7);
+      expect(child).not.toHaveBeenCalled();
+    },
+  );
+
   it("runs only a skipped slot without repeating a POST", () => {
     seed({
       slots: [{ kind: "value", route: 0, result: { skip: true }, reads, readsParent: false }],
@@ -2798,6 +2997,39 @@ describe("adopting a server render", () => {
 });
 
 describe("building targets", () => {
+  it("builds function targets from the rendered page while the next transition is pending", async () => {
+    const { router, start, navigation } = setup({ url: "https://app.test/users/1?tab=posts" });
+    start();
+    const { hrefAt } = getInternals(router);
+    const target = {
+      params: (current: Record<string, unknown>) => ({ id: String(current.id) }),
+      search: (current: Record<string, unknown>) => ({ tab: String(current.tab) }),
+    };
+    const rendered = router.getState();
+    expect(hrefAt(rendered, "/users/:id", target)).toBe(router.href("/users/:id", target));
+    const transition = Promise.withResolvers<void>();
+    router.subscribe((_state, kind) => (kind === "push" ? transition.promise : undefined));
+    const next = navigation.navigate("/users/2");
+    await next.committed;
+    try {
+      expect(hrefAt(rendered, "/users/:id", target)).toBe("/users/1?tab=posts");
+      expect(router.href("/users/:id", target)).toBe("/users/2");
+      expect(hrefAt(router.getState(), "/users/:id", target)).toBe(router.href("/users/:id", target));
+    } finally {
+      transition.resolve();
+      await next.finished;
+    }
+  });
+
+  it("keeps the request query for links from a server error page outside the base path", async () => {
+    const router = createRouter({ routes, basePath: "/app" });
+    await router.load("https://app.test/elsewhere?q=recent");
+    const target = { search: (current: Record<string, unknown>) => ({ q: String(current.q) }) };
+    expect(router.getState().location).toBeNull();
+    expect(router.href("/users", target)).toBe("/app/users?q=recent");
+    expect(getInternals(router).hrefAt(router.getState(), "/users", target)).toBe(router.href("/users", target));
+  });
+
   it("projects only shared parsed params through a group, on the server too", async () => {
     const router = createRouter({
       routes: [

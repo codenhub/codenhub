@@ -4,7 +4,7 @@ import { RouterError } from "./errors";
 import type { GuardReason, InspectEvent, Inspector } from "./inspect";
 import type { Segment } from "./pattern";
 import type { Redirect } from "./route";
-import type { AnyRoute, AnyRouter, RouteMatch, RouterLocation, RouterState } from "./types";
+import type { AnyRoute, AnyRouter, RouteMatch, RouterLocation, RouterState, TargetOptions } from "./types";
 
 // --- Route table (`match.ts`) ---
 
@@ -313,6 +313,11 @@ export interface RouterInternals {
   render(): RenderSnapshot | null;
   /** A fresh inspection snapshot, as `inspect()` sends first. */
   snapshot(): Extract<InspectEvent, { type: "snapshot" }>;
+  /**
+   * `router.href(to, target)` with function `params` and `search` given the params and search of `state`, such as the
+   * state a framework is rendering, which can be behind `router.getState()` during a transition.
+   */
+  hrefAt(state: RouterState, to: string, target?: TargetOptions<AnyRouter, string>): string;
 }
 
 const internalsOf = new WeakMap<object, RouterInternals>();

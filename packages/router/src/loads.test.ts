@@ -126,6 +126,13 @@ const setup = (routes: readonly AnyRoute[]) => {
 const dataOf = (matches: readonly RouteMatch[], index = -1): unknown => matches.at(index)?.data;
 
 describe("createLoadCache", () => {
+  it("leaves a plain result with a pending status untouched", () => {
+    const order = { status: "pending" };
+    const { go } = setup([route("/", { load: () => order })]);
+    expect(dataOf(go("/"))).toBe(order);
+    expect(order).toEqual({ status: "pending" });
+  });
+
   describe("parent", () => {
     // `/p` reads the search value `v`, so changing it loads `/p` again while the child's own inputs hold.
     const tree = (child: (context: LoadContext) => unknown, sibling?: (context: LoadContext) => unknown) => {
@@ -167,12 +174,49 @@ describe("createLoadCache", () => {
       expect(dataOf(second)).toBe(dataOf(first));
     });
 
+    it("restores a child when a new parent promise settled to the same value", async () => {
+      const child = vi.fn(async ({ parent }: LoadContext) => ({ from: await parent }));
+      const { go } = setup([
+        route("/p", {
+          load: async () => 42,
+          children: (route) => [route("/c", { load: child }), route("/d")],
+        }),
+        route("/other"),
+      ]);
+      const first = go("/p/c", { to: "a" });
+      await dataOf(first);
+      go("/other", { to: "b" });
+      const next = go("/p/d", { to: "c" });
+      await dataOf(next, 0);
+      expect(dataOf(next, 0)).not.toBe(dataOf(first, 0));
+      const back = go("/p/c", { to: "a", kept: "a" });
+      expect(dataOf(back)).toBe(dataOf(first));
+      expect(child).toHaveBeenCalledOnce();
+    });
+
     it("loads a child that has not settled again when the parent slot changes, read or not", () => {
       const child = vi.fn(never);
       const { go } = tree(child);
       go("/p/c?v=1");
       go("/p/c?v=2");
       expect(child).toHaveBeenCalledTimes(2);
+    });
+
+    it("switches a pending child to the selected parent's preload even when the parents resolved alike", async () => {
+      const child = vi.fn(never);
+      const { go, preload } = setup([
+        route("/p", {
+          load: async ({ location }) => location.pathname,
+          children: (route) => [route("/c", { load: child })],
+        }),
+      ]);
+      const first = go("/p/c", { state: { tab: 1 } });
+      await dataOf(first, 0);
+      const next = preload("/p/c");
+      await dataOf(next, 0);
+      const shown = go("/p/c", { to: "b" });
+      expect(dataOf(shown, 0)).toBe(dataOf(next, 0));
+      expect(dataOf(shown)).toBe(dataOf(next));
     });
 
     it("passes the preloaded parent to a preloaded child, and a navigation takes both", () => {
@@ -807,6 +851,21 @@ describe("createLoadCache", () => {
       expect(first.matches[0]?.data).toBe("outer");
       expect(() => first.matches[1]?.data).toThrow("inner failed");
       expect(ofType("load-reuse").map((event) => event.from)).toEqual(["hydration", "hydration"]);
+    });
+
+    it("seeds a streaming result in webviews without Promise.withResolvers", async () => {
+      const { request, cache } = routes();
+      const first = request("/l/i");
+      const unavailable = vi.spyOn(Promise, "withResolvers").mockImplementation(() => {
+        throw new TypeError("Promise.withResolvers is unavailable");
+      });
+      try {
+        const [outer] = cache.seed(first, [{ level: 0, outcome: null, reads: null }]);
+        cache.settle(outer as SlotView, { ok: true, value: "late" }, reads(false));
+      } finally {
+        unavailable.mockRestore();
+      }
+      await expect(first.matches[0]?.data).resolves.toBe("late");
     });
 
     it("settles a pending seeded slot when its late record arrives, and ignores a superseded one", async () => {
