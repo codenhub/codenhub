@@ -45,7 +45,7 @@ const WRAPPED = ["navigate", "reload", "traverseTo", "back", "forward", "submit"
  * ```
  *
  * @param url - The first entry's URL, absolute or a path on `http://localhost`.
- * @param options - Whether it follows link clicks in the document.
+ * @param options - `followLinks`: whether it follows same-origin link clicks and form submissions, or an element to limit that to; on by default when a `document` exists.
  * @returns A navigation the router can follow.
  */
 export function createTestNavigation(url?: string | URL, options?: MemoryNavigationOptions): MemoryNavigation {

@@ -30,6 +30,9 @@ route("/notes/:id/edit", {
 ```
 
 ```tsx
+import { use } from "react";
+import { useRoute } from "@codenhub/router/react";
+
 function EditNote() {
   const { data, action } = useRoute("/notes/:id/edit");
   const note = use(data);
@@ -61,6 +64,8 @@ The page's deepest route with an `action` handles the submission, so a layout's 
 `useRouterState().pending` is the navigation in progress, and for a submission, its `formData` holds what the user sent. A form can disable its button, or show the new title before the server confirms it:
 
 ```tsx
+import { useRouterState } from "@codenhub/router/react";
+
 function SaveButton() {
   const { pending } = useRouterState();
   const isSaving = pending !== null && pending.formData !== null;

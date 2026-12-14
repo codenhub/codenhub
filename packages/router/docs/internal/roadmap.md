@@ -14,7 +14,7 @@ Durable direction for `@codenhub/router`. The repo-wide roadmap is `docs/roadmap
 
 - **Prove 0.1.0 in real applications**: React apps rendered in the browser and on the server, a desktop webview without the Navigation API, and a server that renders HTML strings with `enhanceLinks`. What they find decides what changes before the package leaves experimental.
 
-## Planned
+## Deferred
 
 Nothing is deferred. Every item earlier versions of this roadmap kept for later is built in 0.1.0: parent data in a child's `load`, pathless layouts as groups, server rendering, route actions, and a History API fallback with hash mode, beside not-found handling, per-route `staleTime`, named outlets, modal routes, the route announcer, element scroll restoration, and devtools. [design.md](design.md) records each.
 

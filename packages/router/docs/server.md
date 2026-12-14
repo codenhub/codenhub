@@ -126,7 +126,11 @@ A server that renders HTML strings, with templates and no React, uses the same r
 ```ts
 const result = await router.load(request.url, { request });
 const status = await result.settled;
+// `data` is what the leaf's `load` returned: await it, as a `load` that fetches returns a promise.
 const note = await result.state.matches.at(-1)?.data;
+if (note === undefined) {
+  return new Response("Not found", { status: 404 });
+}
 const html = notePage({ title: note.title, backHref: router.href("/notes") });
 return new Response(html, { status, headers: { "Content-Type": "text/html; charset=utf-8" } });
 ```

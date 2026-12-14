@@ -6,7 +6,7 @@ order: 6
 
 # See what the router is doing
 
-"Why did this load run again?" and "why did Back show old data?" are hard to answer from the outside. `@codenhub/router/devtools` mounts a panel into the page that shows the router's state, what each guard and `load` read, which results it keeps and where, and a log of every navigation, guard, load, and action with the reason it ran.
+"Why did this load run again?" and "why did Back show old data?" are hard to answer from the outside. `@codenhub/router/devtools` mounts a panel into the page that shows the router's state, what each guard read, which results it keeps and where, and a log of every navigation, guard, load, and action with the reason it ran.
 
 ## Mounting the panel
 
@@ -23,7 +23,7 @@ It needs no framework, so it works the same for React apps, plain JavaScript, an
 
 ## What it shows
 
-- **State**: the current location, the navigation in progress, the one a blocker holds, the page behind a modal, and the route chain, with each level's `load` result, its status, and its age.
+- **State**: the current location, the navigation in progress, the one a blocker holds, the page behind a modal, and the route chain, with each level's `load` status.
 - **Guards**: each guard of the page, with the params and search keys it read, or whether it read the whole URL, and how it last answered. A guard runs again only when one of those changed, so this is where to look when one runs too often, or not often enough.
 - **Cache**: the `load` results the router keeps: on screen, behind a modal, with a history entry for Back and Forward, or from a link that preloaded them, each with its page and age.
 - **Log**: the newest 300 events, filterable by kind: navigations and how they ended, guards and their outcome, loads and why each ran (`params`, `search`, `parent`, `stale`, `invalidate`, `action`, and so on), results reused or dropped, and actions.

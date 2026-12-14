@@ -245,7 +245,7 @@ route("/notes/:id", {
 });
 ```
 
-Write `load` before `children` in the options, as here: TypeScript reads the options in order, and the children are typed from the `load` above them. Written the other way round, the child's `load` fails to compile with an error that names `WriteLoadBeforeChildren`.
+Write `load` before `children` in the options, as here: TypeScript reads the options in order, and the children are typed from the `load` above them. Written the other way round, the error lands on the `load` written after `children`, here the parent's own, not the child's, and names `WriteLoadBeforeChildren`; move that `load` above `children`. This applies to a `load` that takes its context, such as `({ params })`.
 
 ### When data loads again
 

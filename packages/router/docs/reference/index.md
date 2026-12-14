@@ -403,7 +403,7 @@ export interface HookContext<Pattern extends string = string, Search extends obj
 }
 ```
 
-What a route's `guard` and `preload` receive about the URL being entered. Every value is URL-derived input. `params` holds the whole URL's params, typed by the route's pattern, its parents' included for a route built by a parent's `children` function; `search` holds the values of the route and its parents, computed on first read.
+What a route's `guard` and `preload` receive about the URL being entered. `location`, `params`, and `search` are URL-derived input; `context` is the app's object and `signal` the navigation's cancellation signal. `params` holds the whole URL's params, typed by the route's pattern, its parents' included for a route built by a parent's `children` function; `search` holds the values of the route and its parents, computed on first read.
 
 #### HookContext › context
 

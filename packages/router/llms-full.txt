@@ -86,7 +86,7 @@ Links are plain `<a href>` elements: the router takes over clicks through the br
 
 - In a browser, the Navigation API (Chrome or Edge 105, Firefox 147, Safari 26.2, or later) is used when present; elsewhere, such as in older Safari or a desktop app's webview, the router loads its History API fallback by itself.
 - React 19 or later for `@codenhub/router/react`. React is an optional peer dependency; the core needs no framework.
-- On a server, a runtime with `URL` and `Request`, such as Node, Deno, Bun, or a Worker. Every entry is safe to import there.
+- On a server, a runtime with `URL`, `Request`, and `AbortController`, such as Node, Deno, Bun, or a Worker. Every entry is safe to import there.
 
 ## Notes
 
@@ -428,7 +428,7 @@ route("/notes/:id", {
 });
 ```
 
-Write `load` before `children` in the options, as here: TypeScript reads the options in order, and the children are typed from the `load` above them. Written the other way round, the child's `load` fails to compile with an error that names `WriteLoadBeforeChildren`.
+Write `load` before `children` in the options, as here: TypeScript reads the options in order, and the children are typed from the `load` above them. Written the other way round, the error lands on the `load` written after `children`, here the parent's own, not the child's, and names `WriteLoadBeforeChildren`; move that `load` above `children`. This applies to a `load` that takes its context, such as `({ params })`.
 
 ### When data loads again
 
@@ -1123,6 +1123,9 @@ route("/notes/:id/edit", {
 ```
 
 ```tsx
+import { use } from "react";
+import { useRoute } from "@codenhub/router/react";
+
 function EditNote() {
   const { data, action } = useRoute("/notes/:id/edit");
   const note = use(data);
@@ -1154,6 +1157,8 @@ The page's deepest route with an `action` handles the submission, so a layout's 
 `useRouterState().pending` is the navigation in progress, and for a submission, its `formData` holds what the user sent. A form can disable its button, or show the new title before the server confirms it:
 
 ```tsx
+import { useRouterState } from "@codenhub/router/react";
+
 function SaveButton() {
   const { pending } = useRouterState();
   const isSaving = pending !== null && pending.formData !== null;
@@ -1313,7 +1318,11 @@ A server that renders HTML strings, with templates and no React, uses the same r
 ```ts
 const result = await router.load(request.url, { request });
 const status = await result.settled;
+// `data` is what the leaf's `load` returned: await it, as a `load` that fetches returns a promise.
 const note = await result.state.matches.at(-1)?.data;
+if (note === undefined) {
+  return new Response("Not found", { status: 404 });
+}
 const html = notePage({ title: note.title, backHref: router.href("/notes") });
 return new Response(html, { status, headers: { "Content-Type": "text/html; charset=utf-8" } });
 ```
@@ -1366,7 +1375,7 @@ Next, [Devtools](docs/devtools.md) shows what the router is doing while you buil
 
 # See what the router is doing
 
-"Why did this load run again?" and "why did Back show old data?" are hard to answer from the outside. `@codenhub/router/devtools` mounts a panel into the page that shows the router's state, what each guard and `load` read, which results it keeps and where, and a log of every navigation, guard, load, and action with the reason it ran.
+"Why did this load run again?" and "why did Back show old data?" are hard to answer from the outside. `@codenhub/router/devtools` mounts a panel into the page that shows the router's state, what each guard read, which results it keeps and where, and a log of every navigation, guard, load, and action with the reason it ran.
 
 ## Mounting the panel
 
@@ -1383,7 +1392,7 @@ It needs no framework, so it works the same for React apps, plain JavaScript, an
 
 ## What it shows
 
-- **State**: the current location, the navigation in progress, the one a blocker holds, the page behind a modal, and the route chain, with each level's `load` result, its status, and its age.
+- **State**: the current location, the navigation in progress, the one a blocker holds, the page behind a modal, and the route chain, with each level's `load` status.
 - **Guards**: each guard of the page, with the params and search keys it read, or whether it read the whole URL, and how it last answered. A guard runs again only when one of those changed, so this is where to look when one runs too often, or not often enough.
 - **Cache**: the `load` results the router keeps: on screen, behind a modal, with a history entry for Back and Forward, or from a link that preloaded them, each with its page and age.
 - **Log**: the newest 300 events, filterable by kind: navigations and how they ended, guards and their outcome, loads and why each ran (`params`, `search`, `parent`, `stale`, `invalidate`, `action`, and so on), results reused or dropped, and actions.

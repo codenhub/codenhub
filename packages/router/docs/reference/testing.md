@@ -21,7 +21,7 @@ Creates a memory navigation, as `createMemoryNavigation` does, whose `navigate()
 **Parameters**
 
 - `url` — The first entry's URL, absolute or a path on `http://localhost`.
-- `options` — Whether it follows link clicks in the document.
+- `options` — `followLinks`: whether it follows same-origin link clicks and form submissions, or an element to limit that to; on by default when a `document` exists.
 
 **Returns** — A navigation the router can follow.
 

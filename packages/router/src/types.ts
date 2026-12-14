@@ -206,7 +206,8 @@ export type RegisteredContext = Register extends { context: infer C } ? C : unkn
 export type RegisteredState = Register extends { state: infer S } ? S : unknown;
 
 /**
- * What a route's `guard` and `preload` receive about the URL being entered. Every value is URL-derived input.
+ * What a route's `guard` and `preload` receive about the URL being entered. `location`, `params`, and `search` are
+ * URL-derived input; `context` is the app's object and `signal` the navigation's cancellation signal.
  * `params` holds the whole URL's params, typed by the route's pattern, its parents' included for a route built
  * by a parent's `children` function; `search` holds the values of the route and its parents, computed on first
  * read.

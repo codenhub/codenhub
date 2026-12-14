@@ -182,7 +182,7 @@ Browser integration uses the Navigation API, which every major engine supports f
 ## Devtools
 
 - **`mountDevtools(router, options)` shows the router's state, guards, kept results, and a log**, in a shadow root so the app's styles do not reach it, from `@codenhub/router/devtools`, which an app imports only in development. On a server it does nothing and warns once, since devtools are often mounted from shared code that also runs there. Rejected: throwing on a server, which breaks a shared entry for a development aid.
-- **The log leaves out what may hold personal data.** It keeps a URL's path with its params, never its query or fragment, and an error's name and code, never its message; the state section shows the live query. It keeps the newest 300 entries. Rejected: logging full URLs, which puts tokens and emails from queries into a panel that screenshots and recordings capture.
+- **The log leaves out what may hold personal data.** It keeps a URL's path with its params, never its query or fragment, and an error's name and code, never its message; the state section shows the live query, since it is the page being looked at, so a screenshot of the panel can still hold one. It keeps the newest 300 entries. Rejected: logging full URLs, which puts tokens and emails from queries into a panel that screenshots and recordings capture.
 - **`router.inspect(listener)`** reports the same events with full URLs and raw errors, for an app's own tools and server logs, which decide themselves what to keep.
 
 ## Errors
