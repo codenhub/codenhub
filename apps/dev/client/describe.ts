@@ -386,10 +386,10 @@ export function describeReleaseCheck(check: Pick<ReleaseCheck, "status">): Statu
 }
 
 const RELEASE_STAGES: Record<ReleaseNextStep["stage"], string> = {
-  cut: "This version is released. The next release starts with a new version:",
-  fix: "Not ready to publish. Fix each of these first:",
-  tag: "Ready. To publish it:",
-  unknown: "The next step cannot be told:",
+  cut: "Released — raise the version to start the next release",
+  fix: "Not ready to publish — fix these first",
+  tag: "Ready to publish",
+  unknown: "Next step could not be determined",
 };
 
 /** What the next step towards publishing is, introducing the list of its steps. */
@@ -409,7 +409,7 @@ export function describeReleaseStep(step: string): { text: string; command: stri
 
 /** Why an action button is disabled when the page has no token. */
 export const NO_TOKEN =
-  "Open the app from the address it printed, which carries its token, to start or stop servers and checks, or open the editor.";
+  "Open the URL printed in the terminal (with its token) to start or stop servers and checks, or open the editor.";
 
 /** Turns actions off: why, when the page has no token, or `null` when it has one. */
 export function describeActionBlock(token: string | null): string | null {
@@ -510,16 +510,16 @@ export function describeSidebar(
   return {
     github: {
       count: github.pullRequests.length + github.issues.length,
-      title: `${github.pullRequests.length} pull requests and ${github.issues.length} issues open`,
+      title: `${plural(github.pullRequests.length, "pull request")} and ${plural(github.issues.length, "issue")} open`,
       tone: null,
     },
     overview: {
       count: attention.length,
-      title: `${attention.length} item(s) need attention`,
+      title: `${plural(attention.length, "item")} ${attention.length === 1 ? "needs" : "need"} attention`,
       tone: attention.some(({ severity }) => severity === "error") ? "danger" : "warning",
     },
     packages: { count: worktree.packages?.length ?? 0, title: "Packages this worktree's hub reports", tone: null },
-    runs: { count: running, title: `${running} check(s) running`, tone: null },
+    runs: { count: running, title: `${plural(running, "check")} running`, tone: null },
     servers: {
       count: state.servers.servers.length,
       title: "Development servers running on this machine",
