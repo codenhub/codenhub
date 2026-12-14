@@ -225,7 +225,11 @@ function describeCommand(command: string): string {
   const words = command.match(/"[^"]*"|\S+/g) ?? [];
   return words
     .map((word) => word.replace(/^"|"$/g, ""))
-    .map((word) => (/[\\/]/.test(word) && !word.startsWith("-") ? word.slice(word.search(/[^\\/]*$/)) : word))
+    .map((word) => {
+      // A path ending in a separator, such as `/demo/`, has no file name to keep, so it stays whole.
+      const base = /[\\/]/.test(word) && !word.startsWith("-") ? word.slice(word.search(/[^\\/]*$/)) : word;
+      return base === "" ? word : base;
+    })
     .map((word, index) => (index === 0 ? word.replace(/\.exe$/i, "") : word))
     .join(" ");
 }

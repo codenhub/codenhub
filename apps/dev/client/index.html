@@ -13,7 +13,7 @@
       <aside class="sidebar">
         <div class="brand">
           <img class="logo logo-on-light" src="/assets/logo/logo-dark.svg" width="80" height="21" alt="Coden" />
-          <img class="logo logo-on-dark" src="/assets/logo/logo-light.svg" width="80" height="21" alt="" />
+          <img class="logo logo-on-dark" src="/assets/logo/logo-light.svg" width="80" height="21" alt="Coden" />
         </div>
         <div class="switcher">
           <button
@@ -26,6 +26,7 @@
           >
             <span class="switcher-mark"><i id="worktree-icon" class="ic-house" aria-hidden="true"></i></span>
             <span class="switcher-text">
+              <span class="visually-hidden">Worktree:</span>
               <span id="worktree-name" class="switcher-name">Main checkout</span>
               <span id="worktree-meta" class="switcher-meta"></span>
             </span>
@@ -34,27 +35,27 @@
           <div id="worktree-menu" class="menu" popover aria-label="Worktrees"></div>
         </div>
         <nav class="nav tabs" aria-label="Views">
-          <a class="nav-item" href="#/" data-view="overview" aria-keyshortcuts="G O" title="G then O">
+          <a class="nav-item" href="#/" data-view="overview" title="G then O">
             <i class="ic-layout-dashboard" aria-hidden="true"></i>
             <span class="nav-label">Overview</span>
             <span id="count-overview" class="count" hidden></span>
           </a>
-          <a class="nav-item" href="#/packages" data-view="packages" aria-keyshortcuts="G P" title="G then P">
+          <a class="nav-item" href="#/packages" data-view="packages" title="G then P">
             <i class="ic-package" aria-hidden="true"></i>
             <span class="nav-label">Packages</span>
             <span id="count-packages" class="count" hidden></span>
           </a>
-          <a class="nav-item" href="#/github" data-view="github" aria-keyshortcuts="G I" title="G then I">
+          <a class="nav-item" href="#/github" data-view="github" title="G then I">
             <i class="ic-git-pull-request" aria-hidden="true"></i>
             <span class="nav-label">Issues &amp; PRs</span>
             <span id="count-github" class="count" hidden></span>
           </a>
-          <a class="nav-item" href="#/servers" data-view="servers" aria-keyshortcuts="G S" title="G then S">
+          <a class="nav-item" href="#/servers" data-view="servers" title="G then S">
             <i class="ic-server" aria-hidden="true"></i>
             <span class="nav-label">Servers</span>
             <span id="count-servers" class="count" hidden></span>
           </a>
-          <a class="nav-item" href="#/runs" data-view="runs" aria-keyshortcuts="G C" title="G then C">
+          <a class="nav-item" href="#/runs" data-view="runs" title="G then C">
             <i class="ic-list-checks" aria-hidden="true"></i>
             <span class="nav-label">Checks</span>
             <span id="count-runs" class="count" hidden></span>

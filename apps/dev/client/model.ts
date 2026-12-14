@@ -222,7 +222,7 @@ export function serverGroups(rows: readonly ServerRow[], worktrees: readonly Wor
   }
   const nameOf = (path: string | null): string => {
     const worktree = path === null ? undefined : byPath.get(path);
-    return worktree === undefined ? (path ?? "Outside the repository") : describeWorktree(worktree);
+    return worktree === undefined ? (path ?? "Worktree unknown") : describeWorktree(worktree);
   };
   const names = [...groups.keys()].map(nameOf);
   return [...groups].map(([path, list], index) => {
@@ -338,7 +338,12 @@ export function readCommit(commit: UnreleasedCommit): ReadCommit {
   const [, type = "", scope, bang, summary = ""] = match;
   return {
     ...commit,
-    kind: bang === "!" ? "breaking" : (COMMIT_KINDS[type.toLowerCase()] ?? "other"),
+    kind:
+      bang === "!"
+        ? "breaking"
+        : Object.hasOwn(COMMIT_KINDS, type.toLowerCase())
+          ? COMMIT_KINDS[type.toLowerCase()]!
+          : "other",
     scope: scope || null,
     summary,
   };

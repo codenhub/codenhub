@@ -596,7 +596,7 @@ code {
   padding: 0 0.75rem 0 2rem;
 
   &::placeholder {
-    color: var(--faint);
+    color: var(--muted);
   }
 
   &:focus-visible {

@@ -314,7 +314,7 @@ describe("serverGroups", () => {
       ["main", [inMain, again]],
       ["feat/a", [inBranch]],
       ["/gone", [removed]],
-      ["Outside the repository", [unknown]],
+      ["Worktree unknown", [unknown]],
     ]);
   });
 
@@ -521,6 +521,11 @@ describe("groupCommits", () => {
       scope: null,
       summary: "Merge pull request #12",
     });
+  });
+
+  it("reads a type named like an object's own property as other", () => {
+    expect(readCommit(commit("constructor: refresh docs"))).toMatchObject({ kind: "other" });
+    expect(readCommit(commit("toString(store)!: drop a method"))).toMatchObject({ kind: "breaking" });
   });
 });
 

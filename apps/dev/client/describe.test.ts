@@ -217,6 +217,13 @@ describe("describeServer", () => {
     );
   });
 
+  it("keeps whole a path with no file name, such as a base folder", () => {
+    const command = "node node_modules/vite/bin/vite.js --base /demo/";
+    expect(describeServer(server({ command, isRegistered: false, package: null, script: null }))).toBe(
+      "node vite.js --base /demo/",
+    );
+  });
+
   it("names a row the list lacks by what the app started", () => {
     expect(describeServerRow({ server: null, started: started({ script: "preview" }) })).toBe(
       "@codenhub/error › preview",

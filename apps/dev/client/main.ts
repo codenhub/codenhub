@@ -1086,7 +1086,7 @@ function packageControls(packages: readonly PackageInfo[]): HTMLElement {
   ];
   const filters = element(
     "div",
-    "segmented",
+    "segmented scrolls",
     ...choices
       .filter(([value, , , count]) => value === "all" || count > 0)
       .map(([value, label, iconName, count]) => {
@@ -1875,26 +1875,33 @@ function checksTab(context: Context, info: PackageInfo): HTMLElement {
   );
 }
 
-/** The branches changing the package: how each stands against main, its pull request, and its version when it differs. */
+/** The branches changing the package: how each stands against main, its pull request, and its version and size when they differ. */
 function branchRows(context: Context, name: string, branches: readonly Worktree[]): HTMLElement {
   if (branches.length === 0) {
     return element("p", "empty", "No branch changes it.");
   }
-  const here = context.worktree.packages?.find((info) => info.package === name)?.version ?? null;
-  const versions = new Map(
+  const seen = context.worktree.packages?.find((info) => info.package === name);
+  const here = seen?.version ?? null;
+  const hereSize = seen === undefined ? null : gzipTotal(seen);
+  const reports = new Map(
     otherReports(context.state.worktrees, context.worktree.path, name).map(({ info, worktree }) => [
       worktree.path,
-      info.version,
+      info,
     ]),
   );
-  const rows = branches.map((worktree) => ({
-    pull: pullRequestOf(worktree, context.state.github.pullRequests),
-    version: versions.get(worktree.path) ?? null,
-    worktree,
-  }));
+  const rows = branches.map((worktree) => {
+    const info = reports.get(worktree.path);
+    return {
+      pull: pullRequestOf(worktree, context.state.github.pullRequests),
+      size: info === undefined ? null : gzipTotal(info),
+      version: info?.version ?? null,
+      worktree,
+    };
+  });
   // A column no branch has anything for is left out, rather than a column of dashes.
   const hasPulls = rows.some(({ pull }) => pull !== undefined);
   const hasVersions = rows.some(({ version }) => version !== null && version !== here);
+  const hasSizes = rows.some(({ size }) => size !== null && size !== hereSize);
   type Row = (typeof rows)[number];
   const columns: Column<Row>[] = [
     { label: "Branch", sortBy: ({ worktree }) => describeWorktree(worktree) },
@@ -1902,10 +1909,13 @@ function branchRows(context: Context, name: string, branches: readonly Worktree[
       ? [{ descendingFirst: true, label: "Pull request", sortBy: ({ pull }: Row) => pull?.number ?? null }]
       : []),
     ...(hasVersions ? [{ descendingFirst: true, label: "Version", sortBy: ({ version }: Row) => version }] : []),
+    ...(hasSizes
+      ? [{ className: "number", descendingFirst: true, label: "Size, gzip", sortBy: ({ size }: Row) => size }]
+      : []),
     { className: "number", descendingFirst: true, label: "Uncommitted", sortBy: ({ worktree }) => worktree.changes },
     { className: "number", descendingFirst: true, label: "Against main", sortBy: ({ worktree }) => worktree.ahead },
   ];
-  return dataTable("package-branches", columns, rows, ({ pull, version, worktree }) =>
+  return dataTable("package-branches", columns, rows, ({ pull, size, version, worktree }) =>
     element(
       "tr",
       undefined,
@@ -1922,6 +1932,15 @@ function branchRows(context: Context, name: string, branches: readonly Worktree[
         : []),
       ...(hasVersions
         ? [element("td", version !== null && version !== here ? undefined : "faint", version ?? "–")]
+        : []),
+      ...(hasSizes
+        ? [
+            element(
+              "td",
+              size !== null && size !== hereSize ? "number" : "number faint",
+              size === null ? "–" : formatBytes(size),
+            ),
+          ]
         : []),
       element("td", "number", uncommitted(worktree)),
       element("td", "number", aheadBehind(worktree)),
@@ -2120,7 +2139,7 @@ function releaseState(info: PackageInfo): Status {
 function releaseTrack(context: Context, info: PackageInfo): HTMLElement {
   const { release } = info;
   const npm = describeRegistry(info, context.state.registry.versions) ?? "–";
-  const commits = release?.commitsSince ?? 0;
+  const commits = release?.commitsSince ?? null;
   const stop = (label: string, value: string, ...detail: Node[]): HTMLElement =>
     element(
       "div",
@@ -2142,8 +2161,12 @@ function releaseTrack(context: Context, info: PackageInfo): HTMLElement {
     ),
     element(
       "div",
-      commits === 0 ? "track-line quiet" : "track-line",
-      element("span", "track-commits", commits === 0 ? "No new commits" : commitCount(commits)),
+      commits === null || commits === 0 ? "track-line quiet" : "track-line",
+      element(
+        "span",
+        "track-commits",
+        commits === null ? "Commits unknown" : commits === 0 ? "No new commits" : commitCount(commits),
+      ),
     ),
     stop(
       context.worktree.isMain ? "On main" : `On ${describeWorktree(context.worktree)}`,
@@ -2272,7 +2295,8 @@ function sizeEntries(context: Context, info: PackageInfo): SizeEntry[] {
     const now = measured?.now ?? recorded;
     const before = measured?.released ?? null;
     const changed = (figure: "gzip" | "minified"): string => {
-      if (measured === undefined) {
+      // A figure the check did not measure now is the recorded one, and comparing it would claim a change it never saw.
+      if (measured === undefined || measured.now === null) {
         return "";
       }
       const change = describeSizeChange(now[figure], before?.[figure] ?? null);
@@ -2285,7 +2309,9 @@ function sizeEntries(context: Context, info: PackageInfo): SizeEntry[] {
 /** Where the figures come from, the last readiness check or the release's record, and the bundler that made them. */
 function sizeSource(context: Context, info: PackageInfo): string {
   const report = releaseOf(context.state.releases, context.worktree.path, info.package)?.report;
-  const released = info.release?.tag ? tagVersion(info.release.tag) : null;
+  // A readiness report names the tag it measured against, which a newer tag does not change.
+  const tag = report ? report.releasedTag : info.release?.tag;
+  const released = tag ? tagVersion(tag) : null;
   const source = report
     ? released === null
       ? "Measured by the last readiness check"
@@ -2410,10 +2436,10 @@ function sizeTab(context: Context, info: PackageInfo): HTMLElement {
               "size-exports",
               [
                 { label: "Export", sortBy: ({ name }) => name },
-                { label: "Share" },
+                { descendingFirst: true, label: "Share", sortBy: ({ gzip }) => gzip },
                 { className: "number", descendingFirst: true, label: "Gzip alone", sortBy: ({ gzip }) => gzip },
                 { className: "number", descendingFirst: true, label: "Minified", sortBy: ({ minified }) => minified },
-                { label: "Mostly from" },
+                { label: "Mostly from", sortBy: ({ sources }) => sources },
               ],
               parts.exports,
               ({ gzip, minified, name, sources }) =>
@@ -2437,9 +2463,9 @@ function sizeTab(context: Context, info: PackageInfo): HTMLElement {
               "size-sources",
               [
                 { label: "File", sortBy: ({ file }) => file },
-                { label: "Share" },
+                { descendingFirst: true, label: "Share", sortBy: ({ bytes }) => bytes },
                 { className: "number", descendingFirst: true, label: "Minified", sortBy: ({ bytes }) => bytes },
-                { label: "Largest declarations" },
+                { label: "Largest declarations", sortBy: ({ declarations }) => declarations },
               ],
               parts.sources,
               ({ bytes, declarations, file }) =>
@@ -2546,8 +2572,21 @@ const dialog = element("dialog", "dialog");
 dialog.setAttribute("aria-labelledby", "dialog-message");
 document.body.append(dialog);
 
-/** Asks in the page's own dialog; answers `true` only when the confirming button is chosen. */
-function ask(message: string, confirmLabel: string | null): Promise<boolean> {
+/** The last question asked, so the next waits for its answer instead of replacing it in the one dialog. */
+let asking: Promise<unknown> = Promise.resolve();
+
+/** Asks in the page's own dialog, after any question still open; answers `true` only when the confirming button is chosen. */
+async function ask(message: string, confirmLabel: string | null): Promise<boolean> {
+  const before = asking;
+  const answer = (async () => {
+    await before;
+    return showDialog(message, confirmLabel);
+  })();
+  asking = answer;
+  return answer;
+}
+
+function showDialog(message: string, confirmLabel: string | null): Promise<boolean> {
   const text = element("p", "dialog-message", message);
   text.id = "dialog-message";
   const buttons = element("div", "dialog-actions");
