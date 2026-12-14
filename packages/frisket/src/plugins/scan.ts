@@ -17,6 +17,7 @@ import {
 
 import { addBuilt, type Built } from "../built.ts";
 import { type Claims, type ModuleUses, NOTHING, type Shown } from "../claims.ts";
+import { expandCompose, hasCompose } from "../compose.ts";
 import { addReads } from "../modules.ts";
 import type { Source } from "../source.ts";
 import type { Inside } from "../tree.ts";
@@ -248,7 +249,7 @@ export class ProjectScan {
   }
 
   async #read(file: string, text: string | undefined): Promise<Shown> {
-    return text === undefined ? NOTHING : this.#options.claims.read(file, text);
+    return text === undefined ? NOTHING : this.#withComposed(file, text, await this.#options.claims.read(file, text));
   }
 
   // A file the walk found: a stylesheet shows only what `dropUnreferenced` keeps.
@@ -256,8 +257,30 @@ export class ProjectScan {
     const text = readWalked(this.#options.label, file);
 
     return text !== undefined && STYLESHEET.test(file)
-      ? this.#options.claims.mentions(file, text)
+      ? this.#withComposed(file, text, this.#options.claims.mentions(file, text))
       : this.#read(file, text);
+  }
+
+  /* `shown`, what a file shows, with what the rules each `@compose` in it
+     copies mention, which `dropUnreferenced` keeps as the stylesheet the
+     plugin expands reads them. A `@compose` that fails shows nothing more:
+     the plugin fails on it where it expands it. */
+  async #withComposed(file: string, text: string, shown: Shown): Promise<Shown> {
+    const { claims } = this.#options;
+
+    if (!claims.isMentioning || !STYLESHEET.test(file) || !hasCompose(text)) {
+      return shown;
+    }
+
+    let expanded: string;
+
+    try {
+      expanded = await expandCompose(text, { file, sources: claims.sources });
+    } catch {
+      return shown;
+    }
+
+    return { ...shown, names: new Set([...shown.names, ...claims.mentions(file, expanded).names]) };
   }
 }
 

@@ -739,6 +739,113 @@ export function classesOf(nodes: readonly Node[], names = new Set<string>()): Se
   return names;
 }
 
+/**
+ * `list`, a selector list, as `@compose` copies it for the class `name`: every `.name` written as
+ * `&`, inside `:not()` too, and, of the list and of each `:is()`, `:where()`, and `:has()`, only
+ * the selectors that name it outside `:not()`, when one does. `isNamed` says whether one does:
+ * never for an `isNegated` list, read as inside `:not()`. An `isWhole` list keeps every selector
+ * of its own, as a rule inside an `@scope` whose root names the class, or another pseudo-class's
+ * argument, as `:not()`'s.
+ */
+export function nestClass(
+  list: string,
+  name: string,
+  isNegated = false,
+  isWhole = false,
+): { text: string; isNamed: boolean } {
+  const selectors = splitTop(list, ",").map((selector) => nestInSelector(selector, name, isNegated));
+  const named = selectors.filter((selector) => selector.isNamed);
+
+  return named.length === 0 || isWhole
+    ? { text: selectors.map(({ text }) => text).join(","), isNamed: named.length > 0 }
+    : { text: named.map(({ text }) => text.trim()).join(","), isNamed: true };
+}
+
+/**
+ * An `@scope` rule's prelude, as `@compose` copies it for the class `name`: its root as
+ * {@link nestClass} copies a list, and its limit, after `to`, as one inside `:not()`. `isNamed`
+ * says whether the root names the class.
+ */
+export function nestScope(prelude: string, name: string): { text: string; isNamed: boolean } {
+  let text = "";
+  let isNamed = false;
+
+  for (let i = 0; i < prelude.length; i++) {
+    const next = skipInert(prelude, i);
+
+    if (next !== i) {
+      text += prelude.slice(i, next);
+      i = next - 1;
+    } else if (prelude[i] === "(") {
+      const close = findTop(prelude, i + 1, prelude.length, ")");
+      const nested = nestClass(prelude.slice(i + 1, close), name, /\bto\s*$/i.test(text));
+
+      isNamed ||= nested.isNamed;
+      text += `(${nested.text}${prelude.slice(close, close + 1)}`;
+      i = close;
+    } else {
+      text += prelude[i];
+    }
+  }
+
+  return { text, isNamed };
+}
+
+// One complex selector as `nestClass` copies it, and whether it names the class outside `:not()`.
+function nestInSelector(selector: string, name: string, isNegated: boolean): { text: string; isNamed: boolean } {
+  let text = "";
+  let isNamed = false;
+
+  for (let i = 0; i < selector.length; i++) {
+    const next = skipInert(selector, i);
+
+    if (next !== i) {
+      text += selector.slice(i, next);
+      i = next - 1;
+      continue;
+    }
+
+    const char = selector[i]!;
+
+    if (char === "\\") {
+      text += selector.slice(i, i + 2);
+      i++;
+    } else if (char === "[") {
+      const close = findTop(selector, i + 1, selector.length, "]");
+
+      text += selector.slice(i, close + 1);
+      i = close;
+    } else if (char === ".") {
+      const raw = IDENT.exec(selector.slice(i + 1))?.[0] ?? "";
+      const isClass = raw !== "" && unescapeIdent(raw) === name;
+
+      text += isClass ? "&" : `.${raw}`;
+      isNamed ||= isClass && !isNegated;
+      i += raw.length;
+    } else if (char === ":" && /^::?[\w-]+\(/.test(selector.slice(i))) {
+      const pseudo = /^::?([\w-]+)\(/.exec(selector.slice(i))!;
+      const open = i + pseudo[0].length;
+      const close = findTop(selector, open, selector.length, ")");
+      const argument = selector.slice(open, close);
+      const kind = pseudo[1]!.toLowerCase();
+      // `:nth-child()` and the like read a selector only after `of`.
+      const of = NOT_SELECTOR.test(kind) ? /\sof\s/i.exec(argument) : undefined;
+      const from = of === undefined ? 0 : of === null ? argument.length : of.index + of[0].length;
+      const nested = ANY_OF.has(kind)
+        ? nestClass(argument, name, isNegated)
+        : nestClass(argument.slice(from), name, isNegated || kind === "not", true);
+
+      isNamed ||= nested.isNamed;
+      text += `${selector.slice(i, open)}${argument.slice(0, from)}${nested.text}${selector.slice(close, close + 1)}`;
+      i = close;
+    } else {
+      text += char;
+    }
+  }
+
+  return { text, isNamed };
+}
+
 /** A name a selector reads, in its role: element and attribute names in lowercase, as HTML matches them. */
 export interface SelectorName {
   readonly role: "class" | "element" | "id" | "attribute";

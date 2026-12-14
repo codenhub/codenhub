@@ -15,7 +15,7 @@ import { globBase, ProjectScan } from "../plugins/scan.ts";
 import { Edits, type Positions } from "../positions.ts";
 import { fileOf, rebase } from "../rebase.ts";
 import { collectInto, type DroppedSelector, reportOf, type Report, writeReport } from "../report.ts";
-import { type Config, loadStylesheets, type Source, stylesheetOf } from "../source.ts";
+import { type Config, loadStylesheets, rebaseComposed, type Source, stylesheetOf } from "../source.ts";
 import { dropUnreferenced, type UnreferencedKind } from "../unreferenced.ts";
 
 const LABEL = "frisket/postcss";
@@ -316,6 +316,7 @@ export const frisket = (config?: Config): Plugin => {
             file: from === undefined ? "the stylesheet" : path.relative(process.cwd(), from),
             sources,
             edits,
+            rebase: rebaseComposed(from, path),
           }),
         );
       } catch (error) {

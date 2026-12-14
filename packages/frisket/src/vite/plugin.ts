@@ -14,7 +14,7 @@ import { type FileEvent, globBase, ProjectScan } from "../plugins/scan.ts";
 import { Edits, Positions } from "../positions.ts";
 import { fileOf } from "../rebase.ts";
 import { keptLine } from "../savings.ts";
-import type { Config, Source } from "../source.ts";
+import { type Config, rebaseComposed, type Source } from "../source.ts";
 import { Builder, type OwnModule, type ReplacedImport, type Written } from "./builder.ts";
 import { LABEL, pluginError } from "./errors.ts";
 import { GUARD_EVENT, GUARD_MODULE, GuardLog, guardModuleOf } from "./guard.ts";
@@ -326,6 +326,7 @@ export function frisket(config: Config, options: ViteOptions = {}): Plugin[] {
           file: root.vite === "" ? file : path.relative(root.vite, file),
           sources,
           edits,
+          rebase: rebaseComposed(file, path),
         });
 
         return {

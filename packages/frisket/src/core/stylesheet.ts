@@ -1,4 +1,4 @@
-import { expandCompose, hasCompose } from "../compose.ts";
+import { expandCompose, hasCompose, rulesNaming } from "../compose.ts";
 import { type ModuleRules, moduleRulesOf } from "../modules.ts";
 import { Edits, Positions } from "../positions.ts";
 import type { LanguageName, Reader } from "../readers.ts";
@@ -14,6 +14,8 @@ import {
   unclosedBlockLines,
 } from "../tree.ts";
 import type { UnreferencedKind } from "../unreferenced.ts";
+import type { Paths } from "./paths.ts";
+import { rebase } from "./rebase.ts";
 
 /**
  * Where a source's CSS is delivered: in place of the imports it names, or as a stylesheet of its
@@ -140,6 +142,18 @@ function lineIn(text: string, expansion: Edits): (at: number) => number {
   return (at) => text.slice(0, positions.original(at).offset).split(/\r\n?|\n|\f/).length;
 }
 
+/**
+ * For `expandCompose`, the rules a `css()` source gives with their relative paths rewritten to read
+ * from `to`, the stylesheet expanded, when it is known.
+ */
+export function rebaseComposed(to: string | undefined, paths: Paths): (css: string, source: Source) => string {
+  return (css, source) => {
+    const from = stylesheets.get(source)?.file;
+
+    return from === undefined || to === undefined ? css : rebase(css, from, to, undefined, paths);
+  };
+}
+
 /** Reads each `css()` source's file again, with each `@compose` in it expanded from `sources`. */
 export async function loadStylesheets(sources: readonly Source[], onNotice?: (notice: string) => void): Promise<void> {
   await Promise.all(sources.map((source) => stylesheetOf(source)?.load(sources, onNotice)));
@@ -147,11 +161,13 @@ export async function loadStylesheets(sources: readonly Source[], onNotice?: (no
 
 /**
  * The source of a plain stylesheet, `file`, as `css()` makes it: `resolved` is the file as the
- * build names it, beside the files it reads, and `readText` reads its text, the first time it is
- * needed and again on each load.
+ * build names it, beside the files it reads, as `paths` reads it, and `readText` reads its text,
+ * the first time it is needed and again on each load.
  */
-export function stylesheet(file: string, resolved: string, readText: () => string): Source {
+export function stylesheet(file: string, resolved: string, readText: () => string, paths: Paths): Source {
   let tree: readonly Node[] | undefined;
+  // The file as read, before `@compose` is expanded, which `compose` gives the rules of.
+  let original: readonly Node[] | undefined;
   // The file as read, which a copy of it matches, and as expanded.
   let text = "";
   let expansion = new Edits();
@@ -160,6 +176,7 @@ export function stylesheet(file: string, resolved: string, readText: () => strin
 
   const use = (read: string, expanded: string): void => {
     text = read;
+    original = undefined;
     tree = parse(expanded);
     classes = classesOf(tree);
     rules = undefined;
@@ -192,6 +209,11 @@ export function stylesheet(file: string, resolved: string, readText: () => strin
     },
     css(found) {
       return serialize(purgeWithin(read(), found, new Set()));
+    },
+    compose(name) {
+      original ??= parse(tree === undefined ? readText() : text);
+
+      return rulesNaming(original, name);
     },
   };
 
@@ -227,7 +249,9 @@ export function stylesheet(file: string, resolved: string, readText: () => strin
       for (const line of unclosedBlockLines(read)) {
         onNotice?.(`${file}:${line}: a block opened here is never closed; frisket closed it at the end of the file.`);
       }
-      use(read, await expandCompose(read, { file, sources, edits }));
+      // Read before expanding, so a `@compose` of this file composes the file's own classes.
+      original = parse(read);
+      use(read, await expandCompose(read, { file, sources, edits, rebase: rebaseComposed(resolved, paths) }));
       expansion = edits;
 
       const lineOf = lineIn(text, expansion);

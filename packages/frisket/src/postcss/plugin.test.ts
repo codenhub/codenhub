@@ -774,6 +774,27 @@ describe("frisket/postcss: @compose", () => {
     expect(css).toBe(`@layer components{.btn-save{padding:1rem}}@layer components{}`);
   });
 
+  it("composes the classes of a plain stylesheet, keeping its paths and what the copy reads", async () => {
+    const app = '@import "../vendor/kit/kit.css";.btn-save{@compose btn spinner}';
+
+    await writeFiles({
+      "index.html": `<p class="btn-save"></p>`,
+      "vendor/kit/kit.css":
+        ":root{--kit-speed:1s;--kit-unused:0}@keyframes kit-spin{to{rotate:1turn}}" +
+        ".btn{background:url(./bg.png)}.btn:not(.btn:disabled):hover{color:red}" +
+        ".spinner{animation:kit-spin var(--kit-speed)}.card{color:blue}",
+      "src/app.css": app,
+    });
+
+    const { css } = await run(app, { sources: [cssFile("vendor/kit/kit.css")], dropUnreferenced: true });
+
+    expect(css).toBe(
+      ":root{--kit-speed:1s}@keyframes kit-spin{to{rotate:1turn}}" +
+        ".btn-save{background:url(../vendor/kit/bg.png)}.btn-save:not(.btn-save:disabled):hover{color:red}" +
+        ".btn-save{animation:kit-spin var(--kit-speed)}",
+    );
+  });
+
   it("keeps the source of expanded and nested rules when the importer also composes", async () => {
     const original =
       ".unused{color:red}\n  .btn-save{@compose btn}\n@media print{.unused{color:red} .btn-save{color:tan}}";

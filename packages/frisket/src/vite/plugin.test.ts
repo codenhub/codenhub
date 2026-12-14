@@ -983,6 +983,29 @@ describe("frisket/vite: @compose", () => {
     expect(css).not.toContain("btn-unused");
   });
 
+  it("composes the classes of a plain stylesheet, keeping what the copy reads", async () => {
+    await writeFiles({
+      "index.html": PAGE(`<button class="btn-save">Save</button>`, "/src/main.js"),
+      "src/main.js": `import "../vendor/kit/kit.css";\nimport "./styles/app.css";\n`,
+      "vendor/kit/kit.css":
+        ":root{--kit-speed:1s;--kit-unused:0}@keyframes kit-spin{to{rotate:1turn}}" +
+        ".btn{padding:1rem}.btn:not(.btn:disabled):hover{color:red}" +
+        ".spinner{animation:kit-spin var(--kit-speed)}.card{color:blue}",
+      "src/styles/app.css": ".btn-save{@compose btn spinner}\n",
+    });
+
+    const { css } = await build(undefined, {
+      plugins: [frisket({ sources: [cssFile("vendor/kit/kit.css")], dropUnreferenced: true })],
+    });
+
+    expect(css).toContain(".btn-save:not(.btn-save:disabled):hover{color:red}");
+    expect(css).toContain(".btn-save{padding:1rem}");
+    expect(css).toContain("@keyframes kit-spin");
+    expect(css).toContain("--kit-speed:1s");
+    expect(css).not.toContain("--kit-unused");
+    expect(css).not.toContain(".card");
+  });
+
   it("maps composed rules through an importer that also composes", async () => {
     await writeFiles({
       "index.html": '<p class="widget"></p>',

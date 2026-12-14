@@ -4,7 +4,7 @@
 import { askAsync } from "./claims.ts";
 import type { Source } from "./core/stylesheet.ts";
 import type { Edits } from "./positions.ts";
-import { IDENT, type Node, parse, serialize, splitTop, unescapeIdent } from "./tree.ts";
+import { IDENT, nestClass, nestScope, type Node, parse, serialize, splitTop, unescapeIdent } from "./tree.ts";
 
 const DIRECTIVE = /@compose(?![\w-])/g;
 // One class and nothing else, its name escaped or not, as `.btn-save` or `.btn\:save`.
@@ -15,6 +15,8 @@ interface ComposeOptions {
   file: string;
   sources: readonly Source[];
   edits?: Edits;
+  /** The rules `source` gives, with their relative paths rewritten to read from the stylesheet expanded. */
+  rebase?: (css: string, source: Source) => string;
 }
 
 interface Composed {
@@ -39,7 +41,7 @@ export function hasCompose(css: string): boolean {
  *   rule whose selector is one class, one that names no class, a variant, or a
  *   class no source composes, a class composed twice, or a cycle.
  */
-export async function expandCompose(css: string, { file, sources, edits }: ComposeOptions): Promise<string> {
+export async function expandCompose(css: string, { file, sources, edits, rebase }: ComposeOptions): Promise<string> {
   const inert = blankInert(css);
   const directives = [...inert.matchAll(DIRECTIVE)].map((match) => match.index);
 
@@ -140,7 +142,7 @@ export async function expandCompose(css: string, { file, sources, edits }: Compo
     if (rules === undefined) {
       rules =
         own === undefined
-          ? fromSources(name, sources, () => fail(at, `no source composes "${name}"`))
+          ? fromSources(name, sources, rebase, () => fail(at, `no source composes "${name}"`))
           : composedRules(own, [...chain, name]);
       expanded.set(name, rules);
     }
@@ -193,7 +195,12 @@ export async function expandCompose(css: string, { file, sources, edits }: Compo
   return written;
 }
 
-async function fromSources(name: string, sources: readonly Source[], none: () => never): Promise<string> {
+async function fromSources(
+  name: string,
+  sources: readonly Source[],
+  rebase: ComposeOptions["rebase"],
+  none: () => never,
+): Promise<string> {
   for (const source of sources) {
     if (source.compose === undefined) {
       continue;
@@ -203,7 +210,7 @@ async function fromSources(name: string, sources: readonly Source[], none: () =>
     const rules: unknown = await askAsync(source, () => source.compose!(name));
 
     if (typeof rules === "string") {
-      return rules;
+      return rebase === undefined ? rules : rebase(rules, source);
     }
     if (rules !== undefined) {
       throw new Error(
@@ -215,12 +222,52 @@ async function fromSources(name: string, sources: readonly Source[], none: () =>
   return none();
 }
 
-// `css` with `&` in each rule's selector, outside strings and escapes, written as `selector`.
+/**
+ * What `css(file)` gives `@compose` for the class `name` from `nodes`, its file: each rule whose
+ * selector names `.name` outside `:not()`, or that an `@scope` whose root names it holds, with `&`
+ * for every `.name`, inside the same at-rules, in the file's order. `undefined` when none does.
+ */
+export function rulesNaming(nodes: readonly Node[], name: string): string | undefined {
+  const copy = serialize(copiedFor(nodes, name, false));
+
+  return copy === "" ? undefined : copy;
+}
+
+function copiedFor(nodes: readonly Node[], name: string, isScoped: boolean): Node[] {
+  return nodes.flatMap((node): Node[] => {
+    if (node.kind === "group") {
+      const scope = /^\s*@scope(?![\w-])/i.test(node.prelude) ? nestScope(node.prelude, name) : undefined;
+      const children = copiedFor(node.children, name, isScoped || scope?.isNamed === true);
+
+      return children.length === 0 ? [] : [{ ...node, prelude: scope?.text ?? node.prelude, children }];
+    }
+    // A selector that holds neither the name nor an escape cannot name the class, so a large file is read quickly.
+    if (
+      node.kind !== "block" ||
+      !node.isRule ||
+      (!isScoped && !node.prelude.includes(name) && !node.prelude.includes("\\")) ||
+      hasCompose(node.body)
+    ) {
+      return [];
+    }
+
+    // A `&` of the file's own, outside any rule, is the scoping root, which `:scope` names without the class's `&`.
+    const copy = nestClass(replaceAmpersand(node.prelude, ":scope"), name, false, isScoped);
+
+    return copy.isNamed || isScoped ? [{ ...node, prelude: copy.text }] : [];
+  });
+}
+
+// `css` with `&` in each rule's selector and each `@scope`'s prelude, outside strings and escapes, written as `selector`.
 function withSubject(css: string, selector: string): string {
   const rewrite = (nodes: readonly Node[]): Node[] =>
     nodes.map((node) => {
       if (node.kind === "group") {
-        return { ...node, children: rewrite(node.children) };
+        const prelude = /^\s*@scope(?![\w-])/i.test(node.prelude)
+          ? replaceAmpersand(node.prelude, selector)
+          : node.prelude;
+
+        return { ...node, prelude, children: rewrite(node.children) };
       }
 
       return node.kind === "block" && node.isRule
