@@ -8,7 +8,7 @@ An app with more than one screen needs URLs that mean something: `/notes/groceri
 
 `@codenhub/router` does that work. You declare routes once, as a typed tree, and TypeScript then checks every link and every `navigate` call against it: a typo in a path or a missing `:id` is a compile error, not a 404 in production. The browser's Navigation API does the heavy lifting (it intercepts clicks on plain `<a>` elements and restores scroll and focus), so the router mostly gets to take the credit. Where a browser or webview lacks that API, the router loads a small History API fallback on its own. The same routes render on a server, in React or as plain HTML strings.
 
-The core is about 21.9 kB gzipped, and the React bindings add about 7.2 kB. The History API fallback, loaded only where it is needed, is about 5.0 kB.
+A React app that uses `createRouter`, `route`, `RouterProvider`, `Link`, `Outlet`, and a few hooks downloads about 21 kB gzipped of the router up front, about 16 kB of it the core. The History API fallback, about 5 kB more, is downloaded only by browsers without the Navigation API.
 
 ## Setup
 
